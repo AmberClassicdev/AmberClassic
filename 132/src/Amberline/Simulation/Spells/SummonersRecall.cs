@@ -143,9 +143,18 @@ public sealed partial class SpellSystem
     /// <summary>
     /// Whether the cast announcement names the one unit the request targeted (Ignite, Exhaust, Smite, Teleport, Garrison) rather
     /// than the ground at the cast point with no unit: the self and area summoners announce without a target.
+    /// <para>
+    /// Amber Classic fix: Garrison only when its own data says it targets a unit (<see cref="SpellData.TargetsUnit"/>, the TargettingType the
+    /// session already reads to parse the request, <see cref="SummonerTargetsUnit"/>). V1.0.0.128 made it untargeted ("has been changed to be
+    /// an untargeted spell ... only castable when in range of an eligible capture point", wiki patch history), and the 1.0.0.132
+    /// SummonerOdinGarrison.luaobj finds the point itself: CanCast needs an OdinGuardianBuff unit within 1250, SelfExecute takes the nearest one
+    /// within 1800 and refunds the cooldown when there is none. Treated as unit-targeted (the 1.0.0.126 spell, batch 502), the untargeted cast
+    /// the 132 client sends named no unit and was refused every time.
+    /// </para>
     /// </summary>
-    private static bool AnnouncesUnitTarget(string spellName) =>
-        spellName is "SummonerDot" or "SummonerExhaust" or "SummonerSmite" or "SummonerTeleport" or "SummonerOdinGarrison";
+    private bool AnnouncesUnitTarget(string spellName) =>
+        spellName is "SummonerDot" or "SummonerExhaust" or "SummonerSmite" or "SummonerTeleport" ||
+        spellName == "SummonerOdinGarrison" && _data.Spell(spellName).TargetsUnit;
 
     /// <summary>
     /// The units a summoner cast reaches. Null when the request is refused (no legal unit target). A unit-targeted
@@ -327,7 +336,8 @@ public sealed partial class SpellSystem
     {
         if (!request.IsSummoner) return null;
         var name = SummonerSpellName(hero, request.Slot);
-        if (name is not ("SummonerDot" or "SummonerExhaust" or "SummonerSmite" or "SummonerOdinGarrison")) return null;
+        // Amber Classic fix: an untargeted Garrison (AnnouncesUnitTarget) has no unit to walk to.
+        if (name is not ("SummonerDot" or "SummonerExhaust" or "SummonerSmite" or "SummonerOdinGarrison") || !AnnouncesUnitTarget(name)) return null;
         if (!SummonerCasterGate(hero, name) || hero.SummonerCooldowns[request.Slot] > 0.0 ||
             hero.Buffs.Any(buff => buff.Name == "ZhonyasRingShield")) return null;
         var target = _world.Get(request.TargetNetId);
