@@ -332,19 +332,25 @@ public static partial class ChampionLiveRegressionChecks
                 AssertTooltip(entries, 64, 77, 0, 0, "existing item slot coexists");
             }
 
+            // Batch 936: a stat push sends the table only to a client whose last table of the hero differs (ReplicationDelivery.
+            // IsRepeatedSpellTooltips), so what is asserted is the table each client holds (Capture.Tables) after the push.
             void Publish(IReadOnlyList<ItemTooltipEntry> expected, string label)
             {
                 match.Clear();
                 runtime.HeroStats.Push(hero);
                 runtime.Delivery.Flush();
-                AssertValues(match.Captures[0].Packets, expected, label);
-                AssertValues(match.Captures[1].Packets, expected, label + " visible observer");
-                // Exercise the other live adapter as well as HeroStats.Push.
+                AssertValues(Held(0), expected, label);
+                AssertValues(Held(1), expected, label + " visible observer");
+                // Exercise the other live adapter as well as HeroStats.Push: it repeats nothing the client holds.
                 match.Clear();
                 runtime.CombatTransport.SendHeroStats(hero);
                 runtime.Delivery.Flush();
-                AssertValues(match.Captures[0].Packets, expected, label + " combat transport");
+                AssertValues(Held(0), expected, label + " combat transport");
+                TestAssert.False(match.Captures[0].Packets.Any(IsHeroTooltip), row.Champion + ": " + label + ": the second push repeats no table");
             }
+
+            IEnumerable<PlaintextPacket> Held(int seat) => match.Captures[seat].Tables.TryGetValue(hero.NetId, out var held)
+                ? new[] { held } : Array.Empty<PlaintextPacket>();
 
             void Restore(IReadOnlyList<ItemTooltipEntry> expected, string label)
             {
@@ -520,8 +526,9 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.False(hero.Buffs.Any(buff => buff.Name == "LeviathanStats"),
             "Leviathan re-buy has no stale icon");
         // The fresh copy re-seeds its own BBExecutePeriodically clock, so the check buff that pays the stacks is
-        // back one second after the purchase.
-        runtime.Tick(1.1);
+        // back one second after the purchase. Batch 897: the copy's hook runs on the holder's 0.25 s self-update line, so the clock is seeded
+        // up to a line after the purchase and fires on the first line at or after one second on: 1.25 s at most.
+        runtime.Tick(1.35);
         runtime.Combat.ScheduleRespawn(secondEnemy);
         TestAssert.True(runtime.Combat.RespawnImmediately(secondEnemy),
             "second enemy respawns for duplicate-copy check");

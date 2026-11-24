@@ -47,14 +47,15 @@ internal static class BbSpellTargeting
     /// Team and kind filter of a line, a cone or an area, applied relative to the attacker. A line or a cone picks no ward. An area query
     /// (<see cref="AreaGate"/>) picks a ward when its flags carry <c>AffectWards</c> (batch 841, see there).
     /// </summary>
-    public static bool Admits(Entity? attacker, Entity unit, HashSet<string> flags) => Admits(attacker, unit, flags, areaQuery: false);
+    public static bool Admits(Entity? attacker, Entity unit, HashSet<string> flags) => Admits(attacker, unit, flags, areaQuery: false, structures: false);
 
-    private static bool Admits(Entity? attacker, Entity unit, HashSet<string> flags, bool areaQuery)
+    private static bool Admits(Entity? attacker, Entity unit, HashSet<string> flags, bool areaQuery, bool structures)
     {
         // NotAffectSelf (SpellData*Flags): the caster is no victim of its own spell. Ezreal's Essence Flux wave passes through allied heroes and
         // carries the flag (EzrealEssenceFluxMissile: AffectEnemies | AffectFriends | AffectHeroes | NotAffectSelf); the area scan skipped it already.
         if (ReferenceEquals(unit, attacker) && flags.Contains("NotAffectSelf")) return false;
-        var candidate = ChampionSpellSupport.IsAreaEffectTarget(unit) || areaQuery && unit.IsWard && unit.Alive && flags.Contains("AffectWards");
+        var candidate = ChampionSpellSupport.IsAreaEffectTarget(unit) || areaQuery && unit.IsWard && unit.Alive && flags.Contains("AffectWards") ||
+                        structures && unit.Alive && unit.UnitType is (UnitType.Turret or UnitType.Structure);
         if (!candidate && !(flags.Contains("AffectDead") && unit.UnitType != UnitType.Missile)) return false;
         if (!Targetable(attacker, unit, flags)) return false;
         if (!unit.Alive && !flags.Contains("AffectDead")) return false;
@@ -118,11 +119,20 @@ internal static class BbSpellTargeting
     /// Reconstruction: lines and cones keep refusing wards (<see cref="Admits(Entity?, Entity, HashSet{string})"/>); the inibin flags of the
     /// attack spells and of Graves's Collateral Damage carry the bit, and nothing shipped says whether those reach a ward.
     /// </para>
+    /// <para>
+    /// Batch 886: a turret and a building (inhibitor, nexus) are candidates of a script's area scan (<paramref name="structures"/>, the
+    /// <c>BBForEachUnitInTargetArea</c> family), and the type test then takes them only for <c>AffectTurrets</c> / <c>AffectBuildings</c>
+    /// (<see cref="KindFlag"/>). Shipped evidence (1.0.0.126 and 1.0.0.132): Spells/JackInTheBox.luaobj wakes on a scan naming
+    /// <c>AffectBuildings AffectTurrets</c> and its last shot rung scans <c>AffectEnemies AffectBuildings AffectTurrets</c>; the other scans
+    /// that name them are listed in the batch 886 record. Before, every structure failed the candidate test, so no such scan ever found one.
+    /// Reconstruction: a spell's own area (its inibin flags, the module victims and chain hops) keeps refusing structures; many attack and
+    /// area spell inibins carry the turret bit, and which of them reach a structure in retail is not settled here.
+    /// </para>
     /// </summary>
-    private static bool AreaGate(Entity? attacker, Entity unit, HashSet<string> flags) =>
+    private static bool AreaGate(Entity? attacker, Entity unit, HashSet<string> flags, bool structures = false) =>
         ReferenceEquals(unit, attacker) && flags.Contains("AlwaysSelf")
             ? Targetable(attacker, unit, flags) && (unit.Alive || flags.Contains("AffectDead"))
-            : Admits(attacker, unit, flags, areaQuery: true);
+            : Admits(attacker, unit, flags, areaQuery: true, structures);
 
     /// <summary>
     /// The team step of the client's shared target gate (team 300 is the literal 0x12c): a
@@ -225,9 +235,13 @@ internal static class BbSpellTargeting
         return !(along > 0.0 && across > 0.0 && radius * radius < along * along + across * across);
     }
 
-    /// <summary>Units of an area (the client's circle, <see cref="InCircle"/>) that pass <see cref="AreaGate"/>, in world order.</summary>
-    public static List<Entity> Area(SpellSystem system, Entity? attacker, Position2 centre, double range, HashSet<string> flags) =>
-        system.World.Entities.Values.Where(unit => InCircle(unit, centre, range) && AreaGate(attacker, unit, flags)).ToList();
+    /// <summary>
+    /// Units of an area (the client's circle, <see cref="InCircle"/>) that pass <see cref="AreaGate"/>, in world order. A script's area scan
+    /// passes <paramref name="structures"/> (see <see cref="AreaGate"/>).
+    /// </summary>
+    public static List<Entity> Area(SpellSystem system, Entity? attacker, Position2 centre, double range, HashSet<string> flags,
+        bool structures = false) =>
+        system.World.Entities.Values.Where(unit => InCircle(unit, centre, range) && AreaGate(attacker, unit, flags, structures)).ToList();
 
     /// <summary>
     /// The client's circle broad phase: the circle query (called from the area scans, under the multigrid query).
@@ -274,29 +288,41 @@ internal sealed record BbChainParameters(IReadOnlyList<double> MaximumHits, bool
 
     /// <summary>
     /// Reconstruction (M3): the stock server's hop choice is not in the shipped client (the client only follows the list it is
-    /// given), so the rule is the one the parameters name. From the unit the missile is on, the next hop is the nearest unit the
-    /// spell's flags admit within BounceRadius that the parameters allow (the unit just hit is skipped unless
-    /// CanHitSameTargetConsecutively, any earlier hop unless CanHitSameTarget); the caster is the last resort and only
-    /// when CanHitCaster. The chain ends when nothing qualifies or MaximumHits is reached.
+    /// given), so the rule is the one the parameters name (<see cref="NextHop"/>). The chain ends when nothing qualifies or MaximumHits is reached.
     /// </summary>
-    public IReadOnlyList<Entity> Build(SpellSystem system, Entity caster, Entity first, SpellData spell, int rank, HashSet<string> flags)
+    public IReadOnlyList<Entity> Build(SpellSystem system, Entity caster, Entity first, SpellData spell, int rank, HashSet<string> flags) =>
+        Extend(system, caster, [first], first.Position, spell, flags, Hits(rank));
+
+    /// <summary>
+    /// Batch 938: <paramref name="chain"/> (the units hit so far, the missile on the last at <paramref name="from"/>) continued hop by hop up to
+    /// <paramref name="limit"/> units. A flight replans the rest of its list with it when a planned unit is dead, so the replacement obeys the
+    /// same rules as the plan (one unit in a dead one's place could also stand later in the list: Bouncing Blades then hit it twice).
+    /// </summary>
+    public List<Entity> Extend(SpellSystem system, Entity caster, List<Entity> chain, Position2 from, SpellData spell, HashSet<string> flags,
+        int limit)
     {
-        var chain = new List<Entity> { first };
-        var limit = Hits(rank);
-        while (chain.Count < limit)
+        while (chain.Count < limit && NextHop(system, caster, from, chain, spell, flags) is { } next)
         {
-            var next = NextHop(system, caster, chain[^1].Position, chain, spell, flags);
-            if (next is null) break;
             chain.Add(next);
+            from = next.Position;
         }
         return chain;
     }
 
     /// <summary>
-    /// The hop after the unit the missile is on at <paramref name="from"/> (the last of <paramref name="chain"/>): the nearest living unit the
-    /// spell's flags admit within BounceRadius that the parameters allow, the caster as the last resort when CanHitCaster, or null when there
-    /// is none, which ends the chain. Batch 177 part 4 (the owner, 24 October 2026: "E keeps bouncing off a dead target"): a bounce goes only to
-    /// a living unit, so a dead one is never chosen here; a corpse a missile was already flying to is the caller's rule.
+    /// The hop after the unit the missile is on at <paramref name="from"/> (the last of <paramref name="chain"/>), among the living units the
+    /// spell's flags admit within BounceRadius that the parameters allow (the unit just hit is skipped unless CanHitSameTargetConsecutively, any
+    /// earlier hop unless CanHitSameTarget), or null when there is none, which ends the chain. Batch 177 part 4 (the owner, 24 October 2026:
+    /// "E keeps bouncing off a dead target"): a bounce goes only to a living unit; a corpse a missile was already flying to is the caller's rule.
+    /// <para>
+    /// Reconstruction (batch 938): the nearest unit this chain has not hit yet, then the caster (CanHitCaster), then the nearest unit it has hit.
+    /// The nearest allowed unit alone (the rule before) is, with CanHitSameTarget, almost always the unit the missile just came from, so Spell Flux
+    /// went A, B, A, B, A whatever stood around ("hits only 2 enemies in most cases", community report 22 November 2026). The caster's place: the
+    /// shipped tip (fontconfig <c>game_character_tips_Ryze</c>: "Ryze can use himself as a conduit for his Spell Flux ability if there are no
+    /// additional enemies to bounce the spell off of") puts him after new units, and V1.0.0.139's "New Effect: Prioritizes enemy champions over
+    /// Ryze" (wiki patch history) says that before it, in 1.0.0.126 and 132, he was not behind enemy champions, so he comes before a repeat. With
+    /// CanHitSameTarget 0 and CanHitCaster 0 (Bouncing Blades, Ricochet, Alpha Strike, Hate Spike) the order is the nearest new unit, as before.
+    /// </para>
     /// </summary>
     public Entity? NextHop(SpellSystem system, Entity caster, Position2 from, IReadOnlyList<Entity> chain, SpellData spell, HashSet<string> flags)
     {
@@ -304,11 +330,11 @@ internal sealed record BbChainParameters(IReadOnlyList<double> MaximumHits, bool
         var radius = BounceRadius(spell);
         bool Allowed(Entity unit) => (CanHitSameTargetConsecutively || !ReferenceEquals(unit, current)) &&
                                      (CanHitSameTarget || !chain.Contains(unit));
-        var next = BbSpellTargeting.Area(system, caster, from, radius, flags)
+        var units = BbSpellTargeting.Area(system, caster, from, radius, flags)
             .Where(unit => !ReferenceEquals(unit, caster) && unit.Alive && Allowed(unit))
-            .OrderBy(unit => BbSpellHost.Distance(unit.Position, from)).ThenBy(unit => unit.NetId).FirstOrDefault();
-        if (next is null && CanHitCaster && caster.Alive && Allowed(caster) && BbSpellHost.Distance(caster.Position, from) <= radius)
-            next = caster;
-        return next;
+            .OrderBy(unit => BbSpellHost.Distance(unit.Position, from)).ThenBy(unit => unit.NetId).ToList();
+        return units.FirstOrDefault(unit => !chain.Contains(unit))
+               ?? (CanHitCaster && caster.Alive && Allowed(caster) && BbSpellHost.Distance(caster.Position, from) <= radius ? caster : null)
+               ?? units.FirstOrDefault();
     }
 }

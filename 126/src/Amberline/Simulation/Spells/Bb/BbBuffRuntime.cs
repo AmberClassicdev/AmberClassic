@@ -287,6 +287,9 @@ internal sealed class BbBuffRuntime
     /// <summary>The write that leaves the bit at its rest value: the unit's script status lets go, and every buff's hold of the status with it (the single bit of the client).</summary>
     private void ReleaseStatus(Entity unit, BbSetStatus status, bool rest)
     {
+        // Batch 885: a rest write also lets go of what an ending buff of the unit still holds while its deactivation runs (StatusHandOverFrame).
+        foreach (var handover in _handovers)
+            if (ReferenceEquals(handover.Instance.Owner, unit)) handover.Carried.Remove(status);
         var carried = ReleaseScriptStatus(unit, status);
         foreach (var holder in _instances.Values.Where(item => ReferenceEquals(item.Owner, unit) && unit.Buffs.Contains(item.State) &&
                      item.HeldStatuses.TryGetValue(status, out var held) && StatusActs(status, held)).ToArray())
@@ -905,10 +908,11 @@ internal sealed class BbBuffRuntime
             _instances.TryGetValue(live, out var renewed) &&
             _host.Spells.CurrentTime + request.Duration * 0.5 < renewed.WireEndsAt)
         {
-            live.ExpiresAt = request.Duration;
-            var pendingPop = PendingVeilPop(renewed);
-            foreach (var entry in request.Vars.Entries) renewed.InstanceVars[entry.Key] = entry.Value;
-            if (pendingPop) renewed.InstanceVars["WillRemove"] = true;
+            live.ExpiresAt = live.TimerSpan = request.Duration;
+            // Batch 896: a renewal keeps the instance's variables (see the renewal in the loop below); the replace kept in place here stands
+            // for the new instance retail makes, which starts from the add's.
+            if ((BbBuffAddType)request.AddType == BbBuffAddType.BUFF_REPLACE_EXISTING)
+                foreach (var entry in request.Vars.Entries) renewed.InstanceVars[entry.Key] = entry.Value;
             return live;
         }
         // Reconstruction (batch 326): a BUFF_RENEW_EXISTING add of a buff from that same buff's own OnBuffDeactivate renews the instance whose
@@ -1011,8 +1015,18 @@ internal sealed class BbBuffRuntime
         // OnBuffActivate (BbHookFrame.PreActivation), so what this run writes must not reach the instance: Wither's BuffOnUpdateStats ticked
         // its BBExecutePeriodically here with TimeBetweenTicks still unset (period 0), one step of the slow before the activation sized it,
         // and the slow reached -0.50 instead of the script's -0.35 - 4 x 0.03 = -0.47 (the tooltip's 47 percent).
+        // Batch 896: a BUFF_RENEW_EXISTING add that renews a live script buff without raising its count keeps the instance's variables (see
+        // the renewal in the loop below), so its sample is taken from them: the renewal's payload swap and stats push carry what the buff
+        // holds, not the add's fresh values (Burnout's speed would flash back to +30 % until the hook's end).
+        var renewing = addType == BbBuffAddType.BUFF_RENEW_EXISTING &&
+                       request.Target.Buffs.FirstOrDefault(buff => string.Equals(buff.Name, request.Name, StringComparison.Ordinal)) is { } held &&
+                       held.Stacks >= Math.Min(Math.Max(1, request.Stacks), Math.Max(1, request.MaxStack)) &&
+                       _instances.TryGetValue(held, out var heldInstance)
+            ? heldInstance
+            : null;
+        var ownVars = renewing?.InstanceVars ?? request.Vars;
         var sampled = script is null ? new StatsSample(new BuffPayload(), "") : TrySample(script, request.Target, request.Caster,
-            Copy(request.Vars), frame, instance: null);
+            Copy(ownVars), frame, instance: null);
         var payload = sampled.Payload;
         // The particle of a buff whose own script draws it in OnBuffActivate is the script's, not the server-owned
         // persistent one (see DrawsActivationEffect): the add carries the claim with it, so the buff lifecycle leaves
@@ -1068,7 +1082,7 @@ internal sealed class BbBuffRuntime
         // the way a hand-written one is (ItemPassiveService.AddMourning reads the same two blocks of Mourning.luaobj).
         // SummonerDot.luaobj is the shipped case: before this, its Period / DamagePerTick / MaxTicks read 0 and the DoT
         // existed only as running script, which the record, the tick numbers and the checks all disagree with.
-        FillScriptPeriodic(script, payload, request.Vars, request.Caster);
+        FillScriptPeriodic(script, payload, ownVars, request.Caster);
         // Reconstruction: BUFF_STACKS_AND_RENEWS with StacksExclusive (the default; the client's add reader defaults it to true) keeps its
         // stacks per caster. The shipped Silver Bolts mark counts and removes its stacks by caster (BBGetBuffCountFromCaster, BBSpellBuffRemove with
         // the caster as Attacker) and its first stack clears only that caster's other marks, so two Vaynes on one target each own a mark with its own
@@ -1096,7 +1110,7 @@ internal sealed class BbBuffRuntime
         var wanted = Math.Min(Math.Max(1, request.Stacks), maxStack);
         var applications = addType switch
         {
-            BbBuffAddType.BUFF_STACKS_AND_OVERLAPS or BbBuffAddType.BUFF_RENEW_EXISTING => wanted,
+            BbBuffAddType.BUFF_STACKS_AND_OVERLAPS or BbBuffAddType.BUFF_RENEW_EXISTING or BbBuffAddType.BUFF_REPLACE_EXISTING => wanted,
             BbBuffAddType.BUFF_STACKS_AND_RENEWS or BbBuffAddType.BUFF_STACKS_AND_CONTINUE => Math.Max(1, request.Stacks),
             _ => 1,
         };
@@ -1118,11 +1132,17 @@ internal sealed class BbBuffRuntime
                     // with his name when his bomb is on the target, then adds its own bomb REPLACE_EXISTING; the bomb blasts again at its end only
                     // when it expires (OnBuffDeactivate, Expired), so a per-caster add would let the other bomb go off a second time. The wiki's
                     // V1.0.0.96 "Bug Fix: Not detonating an enemy Zilean's bomb when landing on the same unit" shows the detonation is retail.
-                    state = services.Add(request.Target, request.Name, type, request.Duration, request.Caster.NetId, payload,
-                        request.CanMitigateDuration);
+                    // Batch 891 (a 1.0.0.132 player report, 18 November 2026: "Ahri R has only 2 dashes instead of 3"): only the first application
+                    // replaces; the others raise the new instance's count to NumberOfStacks (capped by MaxStack), each a stack of its own (E29). The
+                    // same text runs in the 132 copy, whose shipped users are AhriTumble (2) and AhriFoxFireMissile (3); 1.0.0.126 ships no replacing
+                    // add with more than one stack, so nothing changes here. Reconstruction: the retail server's buff manager is not shipped.
+                    state = index == 0
+                        ? services.Add(request.Target, request.Name, type, request.Duration, request.Caster.NetId, payload, request.CanMitigateDuration)
+                        : services.AddStacking(request.Target, request.Name, type, request.Duration, request.Caster.NetId, maxStack, payload,
+                            canMitigateDuration: request.CanMitigateDuration);
                     break;
                 case BbBuffAddType.BUFF_RENEW_EXISTING:
-                    // The live instance keeps its slot, start time and visuals; duration and variables are refreshed. The first application
+                    // The live instance keeps its slot, start time, visuals and variables (batch 896); its duration is refreshed. The first application
                     // keeps the count (the cap is the live count); the later ones raise it.
                     state = present is null
                         ? services.Add(request.Target, request.Name, type, request.Duration, request.Caster.NetId, payload,
@@ -1167,6 +1187,7 @@ internal sealed class BbBuffRuntime
             {
                 instance = new BbBuffInstance { Script = script, Name = request.Name, Owner = request.Target, State = state };
                 _instances[state] = instance;
+                NoteHandOverAdd(instance);
                 instance.StartTime = _host.Spells.CurrentTime;
                 instance.Shortened = state.ExpiresAt < request.Duration - 1e-9;
                 // The mutation clock of this life (BbBuffInstance.MutateNextAt): an add that carries a TickRate accumulates
@@ -1215,15 +1236,25 @@ internal sealed class BbBuffRuntime
                 });
                 instance.InstanceVars = vars;
             }
-            else
+            else if (periodicReapply)
             {
-                // A renewal hands over fresh NextBuffVars; the live instance keeps what its own hooks stored since (the effect ids
-                // OnBuffActivate wrote for OnBuffDeactivate to remove) and takes the new values over by name. Replacing the table lost
-                // those ids: Radiance's aura on allies and Taric's Shatter-ready sparks were never removed.
-                var pendingPop = PendingVeilPop(instance);
+                // Batch 407's overlapping re-add stands for the new instance retail makes, which starts from the add's variables: the live
+                // instance keeps what its own hooks stored (the effect ids OnBuffActivate wrote for OnBuffDeactivate to remove) and takes
+                // the new values over by name.
                 foreach (var entry in vars.Entries) instance.InstanceVars[entry.Key] = entry.Value;
-                if (pendingPop) instance.InstanceVars["WillRemove"] = true;
             }
+            // Batch 896 (owner decision, 18 November 2026: "Fix in its own batch"): every other add that makes no new instance or stack (a
+            // BUFF_RENEW_EXISTING of a live buff, a STACKS_AND_RENEWS or STACKS_AND_CONTINUE one at its MaxStack) renews the instance and
+            // hands it none of its variables: the duration, caster, tick rate and spell chain are the add's, the variables stay the ones
+            // the instance's own hooks keep. Reconstruction from the shipped scripts (the retail buff manager is server code the client
+            // does not hold), on both lines: AuraofDespairParticle re-adds AuraofDespairDrainLife with BUFF_RENEW_EXISTING only while
+            // CharVars.LifeLossPercent equals the LastLifeLossPercent it noted, and with BUFF_REPLACE_EXISTING when it changed, so a new
+            // value needs a new instance; RadianceAura's OnBuffActivate cuts a minion's share to a third and its ability power to 0 while
+            // Radiance renews it with the hero half every second; DeadlyVenom_Internal's LastCount guard, BansheesVeil's and
+            // OdinDebacleCloak's WillRemove and 1.0.0.132's Burnout (Shyvana: the activation's +0.2 bonus AD in DamagePerTick, the x0.85
+            // decay of MovementSpeed, renewed by every hit) all assume the same. Handing the variables over (the earlier rule) lost Burnout's bonus
+            // AD and reset its speed at each hit (batch 892), gave Radiance's minions the hero half and undid a popped veil (the
+            // BansheesVeil special case batch 188 needed, now gone).
             instance.TickRate = request.TickRate;
             instance.StatsSignature = sampled.Signature;
             ApplyForeign(instance, sampled.Foreign); // null removes the carriers of a hook that no longer asks for another unit (batch 318)
@@ -1239,15 +1270,14 @@ internal sealed class BbBuffRuntime
             // ConsecrationAuraNoParticle with BUFF_RENEW_EXISTING (pc 0038-0039) every second, and that buff's OnBuffActivate is
             // BBIncPermanentStat IncPermanentFlatSpellBlockMod +16 (pc 0006-0012), its OnBuffDeactivate -16 (pc 0035-0041): a rerun
             // would pile up 16 spell block a second, where Consecration gives a flat 16. A stacking add is a new instance in retail and
-            // keeps running the hook (Pyromania counts its stacks there). Reconstruction: that the renewal also hands over the add's
-            // variables (NextBuffVars) is not shown by a script.
+            // keeps running the hook (Pyromania counts its stacks there). The renewal keeps the instance's variables (batch 896, above).
             // Batch 490: a BUFF_STACKS_AND_RENEWS add at MaxStack raises nothing either, so it is the same renewal. Running OnBuffActivate
             // there gave each capped add an activation no stack deactivates: Rageblade's BBIncPermanentStat pair (+0.04 attack speed,
             // +6 AP per stack, MaxStack 8) kept a stack per hit past the cap for good (owner: 2078 AP that never came down).
             if (known && !raised && addType is BbBuffAddType.BUFF_RENEW_EXISTING or BbBuffAddType.BUFF_STACKS_AND_RENEWS)
             {
-                // The renewal replaced the payload with the sample taken before the variables were handed over; take it again (when the
-                // hook that renewed it ends, batch 467).
+                // The renewal's payload is the sample taken before the add; take it again from the live instance (when the hook that
+                // renewed it ends, batch 467).
                 ResampleAfterAdd(instance, frame, sampled);
                 instance.StatsNextAt = _host.Spells.CurrentTime + StatsUpdateInterval;
                 continue;
@@ -1263,14 +1293,6 @@ internal sealed class BbBuffRuntime
         }
         return state;
     }
-
-    // Reconstruction (batch 188): a BansheesVeil that has popped (WillRemove) keeps the pop through a renewal. The item's periodic
-    // re-add (Items/3102, every 2 s while no BansheesVeilTimer is on the unit) hands over WillRemove = false in NextBuffVars, and
-    // the veil's swap (BuffOnUpdateStats, the next 0.25 s sample) has not run yet when the re-add lands inside that window: the
-    // renewal would undo the pop and the veil would stay up with no timer (spell-shields-eat-the-first-ability...). The item's
-    // no-timer test cannot see a pending swap, so the renewal keeps the pop. Retail's renewal of a popped veil is not recovered.
-    private static bool PendingVeilPop(BbBuffInstance instance) =>
-        instance.Name == "BansheesVeil" && instance.InstanceVars["WillRemove"] is true;
 
     private static BbTable Copy(BbTable source)
     {
@@ -1387,7 +1409,7 @@ internal sealed class BbBuffRuntime
     }
 
     /// <summary>
-    /// Batch 467: the stats sample an add takes after its activation (or a renewal after it takes the new variables) runs when the hook
+    /// Batch 467: the stats sample an add takes after its activation (or a renewal's, from the instance's own variables) runs when the hook
     /// that made the add ends, not inside it. Retail polls <c>BuffOnUpdateStats</c> when the holder's stats are rebuilt, which no running
     /// script can interleave with, and the shipped scripts are written to that order: OdinCaptureChannel's ChannelingStart adds
     /// OdinGuardianSuppression (block 2) before the channeller's team stack (blocks 8 and 9), and the suppression's stats hook clears it
@@ -1995,7 +2017,22 @@ internal sealed class BbBuffRuntime
             // buff tick, and the shipped scripts are written to a quarter second of it). It replaced "every buff update", which
             // was the simulation step: Twisted Fate's shuffle turned a card every other step (66 ms, owner finding 20).
             var due = true;
-            if (instance.TickRate > 0.0)
+            if (instance.TickRate > 0.0 && instance.ActionsCarriesPeriodic && instance.ActionsFirstLinePending)
+            {
+                // Batch 937 (players, 22 November 2026: Pantheon's E strikes twice at the channel's end). Reconstruction: a TickRate hook that
+                // carries a BBExecutePeriodically runs at the buff's first update, then once per TickRate, so the periodic seeds its
+                // LastTimeExecuted on the line the later runs keep (TickElapsed starts after this run). The evidence is the shipped tooltip
+                // alone: Entropy is "80 True Damage over 2.5 seconds" from EntropyBurning (TickRate 1, Duration 2.5, 40 a pulse, ExecuteImmediately
+                // false), two pulses only when the seed is at the add. (The native's zeroed mLastTickTimeUpdateActions is not evidence for it:
+                // the bare TickRate hooks below keep their first run one TickRate after the add, which their shipped numbers require: Death
+                // Lotus throws 10 daggers (wiki V1.0.0.75 "Daggers increased to 10 from 9"; at the add it would be 11), Explosive Shot deals
+                // Effect3 110 = 5 x 22 over 5 s (6 ticks at the add), and Time Bomb counts 3, 2, 1 at 1, 2, 3 s before its blast at 4 s.)
+                // Seeded one TickRate late, at the first 30 Hz step past the line (0.267 s for 0.25), the periodic's due missed the next run on
+                // the line by part of a step and waited a whole TickRate: Pantheon_Heartseeker's second strike came at 0.733 s beside the Expired
+                // one of OnBuffDeactivate.
+                instance.ActionsFirstLinePending = false;
+            }
+            else if (instance.TickRate > 0.0)
             {
                 instance.TickElapsed += dt;
                 due = instance.TickElapsed + 1e-9 >= instance.TickRate;
@@ -2103,16 +2140,126 @@ internal sealed class BbBuffRuntime
 
     private void RunDeactivation(BbBuffInstance instance, bool expired)
     {
-        if (instance.Stacks.Count == 0)
-            _router.RunBuffHook(instance, "OnBuffDeactivate", _host.Spells.World.Get(instance.CasterNetId),
-                prepare: scope => scope.Vars["Expired"] = expired);
-        foreach (var stack in instance.Stacks.ToArray())
-            RunStackHook(instance, stack, "OnBuffDeactivate", scope => scope.Vars["Expired"] = expired);
+        var handover = BeginHandOver(instance);
+        try
+        {
+            if (instance.Stacks.Count == 0)
+                _router.RunBuffHook(instance, "OnBuffDeactivate", _host.Spells.World.Get(instance.CasterNetId),
+                    prepare: scope => scope.Vars["Expired"] = expired);
+            foreach (var stack in instance.Stacks.ToArray())
+                RunStackHook(instance, stack, "OnBuffDeactivate", scope => scope.Vars["Expired"] = expired);
+        }
+        finally
+        {
+            if (handover is not null) _handovers.Remove(handover);
+        }
+        if (handover is not null) CompleteHandOver(handover);
         foreach (var id in instance.SupersededEffects)
             if (_host.KilledEffects.Add(id)) _host.Spells.Effects.KillEffect(id);
         // Batch 726: what the buff's tables still own outlived it (BbSpellHost.RetireOwnedEffects).
         _host.RetireOwnedEffects(instance.InstanceVars);
         foreach (var stack in instance.Stacks) _host.RetireOwnedEffects(stack.Vars);
+    }
+
+    /// <summary>
+    /// Batch 885: the statuses an ending buff still holds, kept while its <c>OnBuffDeactivate</c> runs for the buff that deactivation adds on the same
+    /// unit to take over (<see cref="CompleteHandOver"/>).
+    /// </summary>
+    private sealed class StatusHandOverFrame(BbBuffInstance instance, Dictionary<BbSetStatus, bool> carried, IReadOnlyDictionary<BbSetStatus, string[]> successors)
+    {
+        public BbBuffInstance Instance { get; } = instance;
+        public Dictionary<BbSetStatus, bool> Carried { get; } = carried;
+        public IReadOnlyDictionary<BbSetStatus, string[]> Successors { get; } = successors;
+        public List<BbBuffInstance> Added { get; } = [];
+    }
+
+    private readonly List<StatusHandOverFrame> _handovers = new();
+    private readonly Dictionary<BbScript, IReadOnlyDictionary<BbSetStatus, string[]>> _statusSuccessors = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Batch 885 (player report on 1.0.0.132: Fizz attacks while he is untargetable on his spear). Reconstruction, an exception to the holder rule
+    /// of <see cref="WriteStatus"/> (a buff's status writes end with the buff): a status the ending buff holds is handed to a buff its
+    /// <c>OnBuffDeactivate</c> adds on the same unit (<c>BBSpellBuffAdd</c>, <c>TargetVar</c> Owner, a literal <c>BuffName</c>) when that buff's script,
+    /// or the script of a buff it adds the same way, writes the status's rest value; it then holds the status until such a rest write or its own end.
+    /// The shipped scripts that write the restore there show the bit staying on past the first buff: FizzJump switches Ghosted on and Targetable,
+    /// CanAttack and CanMove off, its deactivation adds FizzJumpDelay (Fizz on top of his spear, "becoming untargetable", the 132 tooltip), whose
+    /// deactivation writes Targetable, Ghosted and CanAttack back and adds FizzTrickSlam, which writes CanMove back. A writer with no such restore
+    /// (Jarvan IV's Cataclysm, the batch 222 audit) still releases at its end. Every shipped chain this rule reads (batch 885 record): on 132
+    /// FizzJump to FizzJumpDelay, and DeathDefiedSpirit, FizzShark and OrianaGhostMinion to ExpirationTimer (which holds Targetable off itself); on
+    /// 126 MonkeyKingDecoyClone to MonkeyKingKillCloneW (Ghosted), SpiritFire to SpiritFireAoE and the same ExpirationTimer chains.
+    /// </summary>
+    private StatusHandOverFrame? BeginHandOver(BbBuffInstance instance)
+    {
+        if (instance.HeldStatuses.Count == 0) return null;
+        var successors = StatusSuccessors(instance.Script);
+        if (successors.Count == 0) return null;
+        var carried = instance.HeldStatuses.Where(pair => StatusActs(pair.Key, pair.Value) && successors.ContainsKey(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+        if (carried.Count == 0) return null;
+        var frame = new StatusHandOverFrame(instance, carried, successors);
+        _handovers.Add(frame);
+        return frame;
+    }
+
+    private void NoteHandOverAdd(BbBuffInstance instance)
+    {
+        foreach (var frame in _handovers)
+            if (ReferenceEquals(frame.Instance.Owner, instance.Owner)) frame.Added.Add(instance);
+    }
+
+    /// <summary>After the deactivation: each status no rest write released goes to the live buff it added whose script restores it.</summary>
+    private void CompleteHandOver(StatusHandOverFrame frame)
+    {
+        foreach (var successor in frame.Added)
+        {
+            if (frame.Carried.Count == 0) return;
+            if (!successor.Owner.Buffs.Contains(successor.State) || !_instances.ContainsKey(successor.State)) continue;
+            var taken = false;
+            foreach (var (status, value) in frame.Carried.ToArray())
+            {
+                if (!frame.Successors[status].Contains(successor.Name, StringComparer.OrdinalIgnoreCase)) continue;
+                frame.Carried.Remove(status);
+                if (successor.HeldStatuses.TryGetValue(status, out var held) && StatusActs(status, held)) continue;
+                successor.HeldStatuses[status] = value;
+                taken = true;
+            }
+            if (taken) Resample(successor);
+        }
+    }
+
+    /// <summary>For each status: the buffs the script's <c>OnBuffDeactivate</c> adds on its owner whose scripts (or a buff they add) write its rest value.</summary>
+    private IReadOnlyDictionary<BbSetStatus, string[]> StatusSuccessors(BbScript script)
+    {
+        if (_statusSuccessors.TryGetValue(script, out var known)) return known;
+        var map = new Dictionary<BbSetStatus, string[]>();
+        foreach (var name in OwnerBuffAdds(script, "OnBuffDeactivate"))
+        {
+            if (_scripts.FindOrShipped(name) is not { } successor) continue;
+            var rest = RestStatusWrites(successor);
+            foreach (var next in OwnerBuffAdds(successor, null))
+                if (_scripts.FindOrShipped(next) is { } nested) rest.UnionWith(RestStatusWrites(nested));
+            foreach (var status in rest)
+                map[status] = map.TryGetValue(status, out var names) ? [.. names, name] : [name];
+        }
+        _statusSuccessors[script] = map;
+        return map;
+    }
+
+    private static bool OnOwner(BbBlock block) => block.Text("TargetVar") is null or "Owner";
+
+    private static IEnumerable<string> OwnerBuffAdds(BbScript script, string? hook) =>
+        script.Walk().Where(step => (hook is null || step.Hook == hook) && step.Block.Function == "BBSpellBuffAdd" && OnOwner(step.Block))
+            .Select(step => step.Block.Text("BuffName")).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private static HashSet<BbSetStatus> RestStatusWrites(BbScript script)
+    {
+        var rest = new HashSet<BbSetStatus>();
+        foreach (var (_, block) in script.Walk())
+            if (block.Function == "BBSetStatus" && OnOwner(block) && block.Param("Status") is BbValue.Reference reference &&
+                block.Param("SrcValue") is BbValue.Bool value && Enum.TryParse<BbSetStatus>(reference.Name, out var status) &&
+                !StatusActs(status, value.Value))
+                rest.Add(status);
+        return rest;
     }
 
     /// <summary>

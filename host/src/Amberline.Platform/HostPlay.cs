@@ -13,7 +13,7 @@ namespace Amberline.Platform;
 /// folder, the page's port, Maestro 8393, the local game address) and starts the companion beside the program
 /// (<c>..\companion</c>) with <c>--desktop --stage-root data\stage</c>. The companion's local path does the rest: it reuses this
 /// running Platform, makes the stage's AIR copy from the host's AIR folder (the source is only read) and opens AIR. The game and AIR
-/// folders stay where the host keeps them. The friends' Play file is never used here: its proxy would take this Platform's loopback
+/// folders stay where the host keeps them. The friends' player app is never used here: its proxy would take this Platform's loopback
 /// ports. One companion at a time: a second press while the first still runs starts nothing.
 /// </summary>
 public sealed class HostPlay(Func<ProcessStartInfo, Process?> start)
@@ -131,7 +131,7 @@ public sealed class HostPlay(Func<ProcessStartInfo, Process?> start)
             try { await antiforgery.ValidateRequestAsync(context); }
             catch (AntiforgeryValidationException)
             {
-                return HostMode.Page("<h1>Play on this PC</h1><p class=problem role=alert>The page expired. Please try again.</p>" +
+                return HostMode.Page("<h1>Play on this PC</h1><p class=problem role=alert>The page expired. Try again.</p>" +
                     Button(Program.RegistrationToken(context, antiforgery)), StatusCodes.Status400BadRequest);
             }
             var (started, page) = loop.Play.Run(loop.Paths, settings);

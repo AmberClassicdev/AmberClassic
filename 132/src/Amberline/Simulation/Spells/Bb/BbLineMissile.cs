@@ -59,18 +59,21 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
     private readonly Position2? _launchFrom;
     private readonly bool _completesCast;
     // SpellData*Flags bit 2 (Instacast): the client runs such a cast through the instant-cast routine, which never
-    // reaches the cast routine, so the cast answer creates no missile object (see Launch).
+    // reaches the cast routine, so the cast answer creates no missile object (see Launch). Batch 930: also a FireWithoutCasting child, which
+    // reaches no view as a cast answer (BbChampionModule.CastChild), so its creation 0x41 is the missile on every client.
     private readonly bool _instant;
     // Batch 713: how far above the terrain the line flies (LaunchHeight); every point the clients and the scripts get from it carries it.
     private readonly double _height;
     private Position2 _origin;
     private Position2 _position;
+    // The centre of the unit whose hit destroyed the line: where it ends (Strike, batch 909).
+    private Position2? _struckEnd;
     private Position2 _direction;
 
     public BbLineMissile(Action<BbLineMissile> forget, BbSpellHost host, BbScript script, string spellName, Entity caster, int slot, int rank,
         SpellCastInfo castInfo, double delay, Position2 aim, SpellData data, HashSet<string> flags, Entity? tracked = null,
         MissileCasterProjection? projection = null, bool completesCast = false, Position2? launchFrom = null, int itemId = 0,
-        double launchHeight = 0.0)
+        double launchHeight = 0.0, bool createdByMissilePacket = false)
     {
         _launchFrom = launchFrom;
         _height = LaunchHeight(caster, launchFrom is not null, launchHeight);
@@ -97,7 +100,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         _maxSpeed = ChampionSpellSupport.RawNumber(data, "SpellData*MissileMaxSpeed");
         _width = ChampionSpellSupport.LineWidth(data, 90.0);
         _flags = flags;
-        _instant = data.IsInstant;
+        _instant = data.IsInstant || createdByMissilePacket;
         _bounces = BbChampionModule.RawCount(data, "SpellData*LineMissileBounces");
         _fromStart = BbChampionModule.RawCount(data, "SpellData*LineMissileCollisionFromStartPoint") != 0;
         _tracked = tracked is not null && Tracks(data) ? tracked : null;
@@ -301,13 +304,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
             // TargetExecute destroys them on him; the sweep met him at LineWidth plus his radius (140 and 315 units out), so the 0x5D removed
             // each blade that far from him (obj_SpellMissile's DestroyClientMissile handler flags it at once). Reconstruction: whether retail's
             // server-only sweep also skipped the tracked unit is not in the client; the arrival collide and the scripts' Target == Owner branch are.
-            // Amber Classic fix: a line that comes back to its own caster and whose TargetExecute has its own Target == caster branch
-            // (AhriOrbReturn: destroy the orb and reset CharVars.OrbofDeceptionIsActive) is handed the caster on arrival even when its flags
-            // admit no friend. Without it the flag stayed 1 after the first Essence Theft heal, so every later Orb took the heal branch and
-            // Orb of Deception never gave a passive charge again.
-            if (_tracked.Alive && !_hit.Contains(_tracked.NetId) &&
-                (Admissible(system, _tracked) || (_tracked.NetId == Caster.NetId && HandlesOwnArrival(_script))))
-                Strike(system, _tracked);
+            if (_tracked.Alive && !_hit.Contains(_tracked.NetId) && (ReachesItsCaster(system) || Admissible(system, _tracked))) Strike(system, _tracked);
             return Finish(system, _tracked);
         }
         ChampionSpellSupport.RefreshMissile(system, Caster, _castInfo, _origin, _position, goal, _speed, casterProjection: _projection, lineHeight: _height);
@@ -400,16 +397,25 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         }
     }
 
-    /// <summary>Amber Classic: whether the line's TargetExecute tests its target against its caster (<c>BBIf Target</c> against
-    /// <c>Attacker</c> or <c>Owner</c>), the branch a returning line runs when it reaches the unit that cast it.</summary>
-    private static bool HandlesOwnArrival(BbScript script) =>
-        script.Walk().Any(item => item.Hook == "TargetExecute" && item.Block.Function == "BBIf" &&
-                                  ((item.Block.Text("Src1Var") == "Target" && item.Block.Text("Src2Var") is "Attacker" or "Owner") ||
-                                   (item.Block.Text("Src2Var") == "Target" && item.Block.Text("Src1Var") is "Attacker" or "Owner")));
-
     private bool Admissible(SpellSystem system, Entity unit) =>
         BbSpellTargeting.Admits(Caster, unit, _flags) && system.Combat.IsTargetable(unit, null) &&
         ChampionSpellSupport.ScriptCollisionAllows(system, Caster, unit);
+
+    /// <summary>
+    /// Batch 891 (player report, 18 November 2026: "Ahri Q never gives passive charges after the first Essence Theft heal"): a tracking line that
+    /// reaches its own caster strikes him when its flags carry <c>AlwaysSelf</c> (0x40000), the shared target gate's step 2, which admits the
+    /// attacker whatever his team and kind once the targetable step (step 1) has passed; <see cref="BbSpellTargeting"/>'s area gate models the same
+    /// step. <c>AhriOrbReturn</c> (0x5C400: enemies, neutral, minions, heroes, AlwaysSelf; no AffectFriends) is cast at Ahri by AhriOrbMissile's end
+    /// hook, and its TargetExecute's Target == Attacker branch destroys it and sets <c>CharVars.OrbofDeceptionIsActive</c> back to 0. The team step
+    /// refused her, so after the first charged Q the flag stayed 1 and every later orb hit took Essence Theft's heal branch and gave no charge
+    /// (AhriOrbDamage, AhriOrbDamageSilence). The only other shipped tracking line with the flag is <c>OrianaReturn</c> (both lines), reached only
+    /// through OrianaGhostEnemy, which only OrianaDissonance adds, a spell in no book. Reconstruction: arrival only, the sweep along the path still
+    /// refuses the caster (253 shipped spells carry AlwaysSelf); retail's server gate for the arrival collide is not in the client, and a caster
+    /// the targetable step refuses (Zhonya's Hourglass) is still not struck.
+    /// </summary>
+    private bool ReachesItsCaster(SpellSystem system) =>
+        ReferenceEquals(_tracked, Caster) && _flags.Contains("AlwaysSelf") && BbSpellTargeting.Targetable(Caster, Caster, _flags) &&
+        system.Combat.IsTargetable(Caster, null);
 
     private void Strike(SpellSystem system, Entity unit)
     {
@@ -422,9 +428,17 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         // the line on this hit (Mystic Shot, Thundering Shuriken) keeps the next unit of the step unhit. Reconstruction: retail's grouping is not in
         // the client, which takes any count.
         system.Effects.SendLineMissileHitList(_missileNetId, [unit.NetId]);
-        var at = new Position3(unit.Position.X, system.Movement.Navigation.HeightAt(unit.Position), unit.Position.Z);
+        var centre = unit.Position;
+        var at = new Position3(centre.X, system.Movement.Navigation.HeightAt(centre), centre.Z);
         _host.Router.RunTargetExecute(_script, Caster, _slot, _rank, 0.0, at, at, unit, targetsHit: _hits++, missileNetId: _missileNetId,
             itemId: _itemId);
+        // Batch 909 (owner decision, 19 November 2026, from Sejuani's champion spotlight: Glacial Prison's explosion "centered on the target"). A
+        // line its own hit destroys (the TargetExecute's BBDestroyMissile) ends at the centre of the unit it struck: that is the MissileEndPosition
+        // its end hooks get, not the head's point at the step, which the swept contact (LineWidth + the unit's radius) left 150-175 units short of
+        // the unit. Who reads it (the 132 scripts' end hooks on a line destroyed on a hit): SejuaniGlacialPrisonStart's nova, sejuani_ult_tar and
+        // its 450 area; GravesChargeShotShot's cone, cast from 150 short of the end; FizzMarinerDoomMissile's fish position, which its
+        // TargetExecute already takes from the target. Reconstruction: retail's server-side end of a line at a hit is not in the client.
+        if (_flight.Destroyed) _struckEnd ??= centre;
     }
 
     private bool Finish(SpellSystem system, Entity? reached = null)
@@ -436,7 +450,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         // retiring it put an 0xA6 on the wire while it lived, and the next visibility refresh created it a second time.
         if (_projection is { } projected && system.World.Get(projected.NetId) is null or { Placemarker: true, Announced: false })
             system.Effects.RetireProjectedCaster(projected.NetId);
-        _flight.End(_position, reached);
+        _flight.End(_struckEnd ?? _position, reached);
         _forget(this);
         return false;
     }

@@ -506,6 +506,13 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// </summary>
     private void DrawDefaultHitEffects(BbScript script, Entity target, BbHookFrame frame)
     {
+        // Batch 931 (Reconstruction; players, 21 November 2026: the "global sound bug, very problematic on Graves", and batch 930's "Q hits
+        // everyone in the cone immediately"): Buckshot's cast-frame list is its aim cone (TTYPE_Cone, LockConeToPlayer), and GravesClusterShot has no
+        // TargetExecute: the hits are its pellets' (GravesClusterShotAttack.TargetExecute creates Graves_ClusterShot_Tar on the unit each pellet hits).
+        // Its inibin also names Graves_ClusterShot_Tar as HitEffectName, so the pass drew the pellet impact, and the GravesClusterShotAttack/hit sound
+        // that particle carries, on every unit in the 900 cone at the cast frame: 0.23 s before any pellet and on units no pellet reaches, on every
+        // client. Where the stock server ran this pass is server code; the scripts show the impact belongs to the pellet hits.
+        if (frame.MissileNetId == 0 && string.Equals(script.Name, "GravesClusterShot", StringComparison.OrdinalIgnoreCase)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
         // Batch 410 (finding 85): Annie's InfernalGuardian torch in Pantheon's Grand Skyfall inibins is a copy from another champion, so the
@@ -650,13 +657,13 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// (<c>BbItemModule.Poll</c>, which must not lapse a corpse's <c>DoranT2Health</c> or its Will Revive marker).
     /// </para>
     /// Reconstruction (hook timing is server-only). Batch 246: a hero's poll runs on its self-buff line (<paramref name="due"/>,
-    /// <see cref="BbSelfUpdate"/>: a bare hook on the 0.25 s line, a hook that owns a periodic every update); batch 256: a bound unit's
+    /// <see cref="BbSelfUpdate"/>: every hook on the 0.25 s line, since batch 897 one that owns a periodic too); batch 256: a bound unit's
     /// poll (<see cref="BbUnitCharacterModule.Poll"/>) runs on its own line by the same rule.
     /// </summary>
     public void RunUpdateSelfBuffActions(Entity unit, bool due = true)
     {
         if (CharacterOf(unit) is not { } script || script.Event("UpdateSelfBuffActions") is null || !Owns(unit)) return;
-        if (!BbSelfUpdate.Runs(script, "UpdateSelfBuffActions", due)) return;
+        if (!due) return;
         // The shipped scripts name the hero as Owner, Attacker or Target interchangeably (tooltip calls use all three).
         var scope = NewScope(unit, unit, unit, unit, null, CharInstanceVars(unit));
         Run(script, "UpdateSelfBuffActions", scope, new BbHookFrame("UpdateSelfBuffActions", script.Name, unit) { Caster = unit });
@@ -680,7 +687,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
     public void RunUpdateSelfBuffStats(Entity unit, bool due = true)
     {
         if (CharacterOf(unit) is not { } script || script.Event("UpdateSelfBuffStats") is null || !Owns(unit)) return;
-        if (!BbSelfUpdate.Runs(script, "UpdateSelfBuffStats", due)) return;
+        if (!due) return;
         var collector = new BbStatCollector();
         if (unit.Alive)
         {
@@ -904,7 +911,8 @@ internal sealed partial class BbHookRouter : IBbHookSink
             // its DamageAmount write (the x1.43 of all fifteen 126 jungle CharScripts, their only write; in 1.0.0.132 only the seven Twisted
             // Treeline scripts keep it, batch 781) does not reach a champion. Retail
             // 2011 footage (patch 1.0.0.125; 99 clean hits of seven monster types on a champion, levels 1-12, within 1 %) shows
-            // AD x dr_UnitToHero 0.7 x 100/(100 + armour) and no x1.43. The result is known, the mechanism is not. The rest of the
+            // AD x dr_UnitToHero 0.7 x 100/(100 + armour) and no x1.43. The result is known, the mechanism is not.
+            // In 1.0.0.132 the swing reaches a champion at AD x 1.0, then armour (December 2011 footage, batch 932: CombatRules.Line.cs). The rest of the
             // hook still runs on a champion (the Dragon's Burning, redDragon's splash, the Wraiths' and Ghast's EternalThirst_buf.troy),
             // and a hit on anything else (minions, pets, clones) keeps the x1.43, which the footage cannot show. Every swing of a camp
             // monster reaches its CharOnHitUnit only here (CombatService's ModifyBasicAttackDamage, through the hook fan-out), and only
@@ -1273,9 +1281,30 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// </summary>
     private readonly Dictionary<uint, List<(uint Target, double At, ScriptAttackOverride Attack)>> _launchedAttacks = new();
 
-    private void RecordLaunchedAttack(Entity attacker, Entity target)
+    /// <summary>
+    /// Batch 884 ("Volibear's Q sometimes plays its fling without flinging"): the override each swing started with, by the swing's missile id. An
+    /// override swing leaves as a cast of the override spell when it starts (<see cref="RunAttackCast"/>), and the client plays that spell to its
+    /// cast frame, so the spell is fixed when the swing starts, as a cast's spell is. A buff that ends in the windup and takes its override back
+    /// with <c>BBRemoveOverrideAutoAttack CancelAttack=false</c> (VolibearQ's 4 s running out between the swing's start and its cast frame) leaves
+    /// that swing going (<c>BbNativeHandlers.RemoveOverrideAutoAttack</c>), and the swing lands as the spell it started as: VolibearQAttack's
+    /// TargetExecute flings. Before, the launch read the override that was left (none) and the swing landed as a plain hit after the client had
+    /// played the fling. Reconstruction: the retail server's attack routine is not shipped; the cast packet names the spell at the start.
+    /// A swing stopped in its windup never launches, so its entry is only pruned (after the chain-plan lifetime).
+    /// </summary>
+    private readonly Dictionary<uint, (double At, ScriptAttackOverride Attack)> _startedAttacks = new();
+
+    private void RecordStartedAttack(Entity attacker, uint missileNetId)
     {
-        if (attacker.ScriptAttackOverride is not { } attack || !Owns(attacker)) return;
+        if (missileNetId == 0 || attacker.ScriptAttackOverride is not { } attack || !Owns(attacker)) return;
+        var now = _host.Spells.CurrentTime;
+        foreach (var (stale, _) in _startedAttacks.Where(item => now - item.Value.At > ChainPlanLifetime).ToArray()) _startedAttacks.Remove(stale);
+        _startedAttacks[missileNetId] = (now, attack);
+    }
+
+    private void RecordLaunchedAttack(Entity attacker, Entity target, uint missileNetId)
+    {
+        var started = _startedAttacks.Remove(missileNetId, out var swing) ? swing.Attack : null;
+        if ((started ?? attacker.ScriptAttackOverride) is not { } attack || !Owns(attacker)) return;
         var now = _host.Spells.CurrentTime;
         if (!_launchedAttacks.TryGetValue(attacker.NetId, out var launched)) _launchedAttacks[attacker.NetId] = launched = new();
         launched.RemoveAll(item => now - item.At > ChainPlanLifetime);
@@ -1486,6 +1515,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// </summary>
     private void RunAttackSent(Entity attacker, Entity target, uint missileNetId)
     {
+        RecordStartedAttack(attacker, missileNetId);
         if (attacker.ScriptAttackOverride is not { } attack || !Owns(attacker) || _scripts.Find(attack.SpellName) is not { } script ||
             BbChainParameters.Read(script) is not { } chain) return;
         var data = _host.Spells.Data.Spell(attack.SpellName, 5);
@@ -1697,6 +1727,8 @@ internal sealed partial class BbHookRouter : IBbHookSink
     public void OnUnitDeath(Entity unit, uint killerNetId) =>
         Guard("sink", "OnUnitDeath", () =>
         {
+            // Batch 892: the death ends the unit's script moves first, while their buffs are still on it (BbScriptMoves.EndForDeath).
+            _host.Moves.EndForDeath(unit);
             Buffs.OnUnitDeath(unit, killerNetId);
             RunNearbyDeath(unit, killerNetId);
         });
@@ -1782,7 +1814,17 @@ internal sealed partial class BbHookRouter : IBbHookSink
     public double ModifyBasicAttackDamage(Entity attacker, Entity target, double damage, bool attackOverride, BasicAttackOutcome outcome)
     {
         var result = damage;
+        // Batch 892: a hit hook's own DAMAGESOURCE_ATTACK hits are swings of their own for the hit pipeline (the 132 dragon Twin Bite's
+        // BuffOnHitUnit cleaves every other unit in front of Shyvana that way), and each re-enters OnAttackOverrideDamage and OnBasicAttackHit,
+        // which take this attacker's swing record. The swing whose hooks are running keeps the spell it was fired with, so its TargetExecute
+        // still runs after its hit (ShyvanaDoubleAttackHitDragon's second strike). Reconstruction: retail's attack routine is server-only.
+        var swung = _hitAttacks.TryGetValue(attacker.NetId, out var hit) ? hit : null;
+        var live = _liveRuns.TryGetValue(attacker.NetId, out var run) ? run : null;
         Guard("sink", "ModifyBasicAttackDamage", () => result = RunHitUnit(attacker, target, damage, outcome));
+        if (swung is not null) _hitAttacks[attacker.NetId] = swung;
+        else _hitAttacks.Remove(attacker.NetId);
+        if (live is not null) _liveRuns[attacker.NetId] = live;
+        else _liveRuns.Remove(attacker.NetId);
         return result;
     }
 

@@ -531,9 +531,17 @@ public sealed class BbChampionModule : IChampionSpellModule
         // Reconstruction (16 October 2026 playtest): the cast animation has to override the attack animation that is playing: the client only yields to a cast whose controller
         // starts (a windup cast of the champion's own slots), so the swing is stopped before the cast reaches it, as the cast-approach
         // path does for a hero that has to walk into range (SpellSystem.ApproachCastPoint).
-        if (takesOrder && attacking && system.Effects.IsReferenceReady(hero)) system.Effects.SendStopAttack(hero);
+        // Batch 911 (owner, 19 November 2026: "Fizz Q still sometimes makes him run really fast instead of playing the dashing animation"): a
+        // windup cast pressed during the hero's own unlocked dash goes at once (batch 663), and its stop was a one-point path after the dash's 0x68,
+        // which every client installs in place of the dash (batch 862: the actor stands, then the landing's stop moves it across). Fizz's R
+        // pressed in his Q dash sent it, and a 0x39 for a swing no client played (the Q's AI_ATTACKTO set the target, DropSwing had dropped the
+        // swing). A forced move owns the hero's client route (HeroAttackOrderSystem.Move, BuffLifecycle's control stop), so neither goes out then
+        // unless a swing still plays on the client. Reconstruction: the retail server's cast stop is server code.
+        var dashing = hero.ForcedMove is { Completed: false };
+        if (takesOrder && attacking && (!dashing || hero.ClientSwingMissileNetId != 0) && system.Effects.IsReferenceReady(hero))
+            system.Effects.SendStopAttack(hero);
         // The cast's stop is a one-point path, installed on receipt (the client's follow-path routine): seated on its anchor at once.
-        if (takesOrder && system.Effects.IsReferenceReady(hero))
+        if (takesOrder && !dashing && system.Effects.IsReferenceReady(hero))
             system.Effects.SendWaypoints(hero, system.Movement.InstallStop(hero), system.World.Clock.SyncId());
         // No 0x8A here (batch 168): the cast's own cooldown travels in the cast answer below and the client starts it
         // itself, at the cast frame for a windup spell (the client's cast-frame routine ->
@@ -954,7 +962,18 @@ public sealed class BbChampionModule : IChampionSpellModule
         // Batch 582 (owner finding 25, Gragas R's second barrel): an Instacast child that launches a missile reaches no view as a cast answer, only as
         // its missile's creation 0x41 (ProtocolSpellEffectSink.SendInstantMissileCast has the client evidence). The answer built a second missile on
         // the client whenever the parent's SpellCaster was still current there. The instacast container's child keeps its answer (above).
-        var instantMissile = data.IsInstant && !(parentOfChild is { IsInstant: true } && !child.FireWithoutCasting);
+        // Batch 930 (players, 21 November 2026, Graves's Buckshot: "no projectile, just hits everyone in the cone immediately", "damage is calculated
+        // half a second after"): a line child cast with FireWithoutCasting takes the same route on every view. Its answer is cast at once only while
+        // The client's spellbook holds a SpellCaster (the client: the extra-slot branch sits under the
+        // spellbook+0x2c test); the parent's caster releases that slot at its end time (the client -> Stop ->
+        // The client), and the answer then builds a SpellCaster whose cast frame, so the missile, comes the child's own cast time
+        // later (GravesClusterShotAttack and Ashe's VolleyAttack 0.5 s, after the server's hits). The children leave at the parent's cast frame, 0.217 to
+        // 0.25 s after its answer, against its 0.25 s, so a few milliseconds of network jitter decided it. The 0x41 builds the missile in either state.
+        // The non-Instacast FireWithoutCasting line children: VolleyAttack, LuxLightBindingMis, LuxPrismaticWaveMissile,
+        // AlZaharCalloftheVoidMissile, CaitlynAceintheHoleMissile, RumbleCarpetBombMissile, TalonShadowAssaultMisOne; 1.0.0.132 also GravesClusterShotAttack, AhriOrbMissile,
+        // AhriOrbReturn and AhriSeduceMissile; and the Instacast ones already here. Reconstruction: what retail's server sent for them is not in the client.
+        var instantMissile = (data.IsInstant || child.FireWithoutCasting && castType == 3) &&
+                             !(parentOfChild is { IsInstant: true } && !child.FireWithoutCasting);
         void SendChildCast(SpellCastInfo cast)
         {
             if (!system.Effects.IsReferenceReady(hero)) return;
@@ -1006,7 +1025,7 @@ public sealed class BbChampionModule : IChampionSpellModule
             var delay = child.FireWithoutCasting ? 0.0 : parent is not null ? (parent.IsInstant ? data.CastDelay : 0.0) : data.CastTime;
             var line = new BbLineMissile(Forget, host, script, name, hero, parentSlot, rank, info, delay,
                 tracked?.Position ?? lineEnd, data, flags, tracked, projection, completesCast: container, launchFrom: child.CastPosition,
-                launchHeight: child.CastHeight);
+                launchHeight: child.CastHeight, createdByMissilePacket: instantMissile);
             _lines.Add(line);
             system.EnqueueSharedProjectile(line);
             return;
@@ -1097,9 +1116,13 @@ public sealed class BbChampionModule : IChampionSpellModule
             BbTargetType.TTYPE_Target => unitTarget is { Alive: true } ? [unitTarget] : Array.Empty<Entity>(),
             BbTargetType.TTYPE_SelfAOE => BbSpellTargeting.Area(sys, hero, hero.Position, data.CastRadius, flags),
             BbTargetType.TTYPE_Area => BbSpellTargeting.Area(sys, hero, child.Position, data.CastRadius, flags),
-            // A cone child (Udyr's Phoenix Breath, cast from the third attack): the units in the cone from the caster toward the point, by the
-            // spell's own cone data, as for a slot cone (CastCone).
-            BbTargetType.TTYPE_Cone => Cone.Units(sys, data, hero.Position, new Position2(child.End.X - hero.Position.X, child.End.Z - hero.Position.Z), hero),
+            // A cone child (Udyr's Phoenix Breath, cast from the third attack): the units in the cone from the cast position toward the point, by
+            // the spell's own cone data, as for a slot cone (CastCone). Reconstruction (batch 893; the retail server's cone origin is not in the
+            // exe): the cast position is the script's OverrideCastPosition when it names one (launchFrom), as for the launch of every other child.
+            // Graves' GravesChargeShotXplode is cast from a marker the script puts 150 units short of where the shell stopped, facing its end, and
+            // its tooltip says the shell "explodes dealing damage in a cone"; from Graves the cone (CastConeDistance 800) missed the units behind
+            // the target and hit the ones beside him. No other cone child cast in a champion closure (126 or 132) overrides its cast position.
+            BbTargetType.TTYPE_Cone => Cone.Units(sys, data, launchFrom, new Position2(child.End.X - launchFrom.X, child.End.Z - launchFrom.Z), hero),
             _ => Array.Empty<Entity>(),
         };
         void Land(SpellSystem sys)

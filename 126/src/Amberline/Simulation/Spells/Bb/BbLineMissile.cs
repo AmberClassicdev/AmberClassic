@@ -55,7 +55,8 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
     private readonly Position2? _launchFrom;
     private readonly bool _completesCast;
     // SpellData*Flags bit 2 (Instacast): the client runs such a cast through the instant-cast routine, which never
-    // reaches the cast routine, so the cast answer creates no missile object (see Launch).
+    // reaches the cast routine, so the cast answer creates no missile object (see Launch). Batch 930: also a FireWithoutCasting child, which
+    // reaches no view as a cast answer (BbChampionModule.CastChild), so its creation 0x41 is the missile on every client.
     private readonly bool _instant;
     // Batch 713: how far above the terrain the line flies (LaunchHeight); every point the clients and the scripts get from it carries it.
     private readonly double _height;
@@ -66,7 +67,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
     public BbLineMissile(Action<BbLineMissile> forget, BbSpellHost host, BbScript script, string spellName, Entity caster, int slot, int rank,
         SpellCastInfo castInfo, double delay, Position2 aim, SpellData data, HashSet<string> flags, Entity? tracked = null,
         MissileCasterProjection? projection = null, bool completesCast = false, Position2? launchFrom = null, int itemId = 0,
-        double launchHeight = 0.0)
+        double launchHeight = 0.0, bool createdByMissilePacket = false)
     {
         _launchFrom = launchFrom;
         _height = LaunchHeight(caster, launchFrom is not null, launchHeight);
@@ -90,7 +91,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         _fixedTravel = data.MissileFixedTravelTime;
         _width = ChampionSpellSupport.LineWidth(data, 90.0);
         _flags = flags;
-        _instant = data.IsInstant;
+        _instant = data.IsInstant || createdByMissilePacket;
         _bounces = BbChampionModule.RawCount(data, "SpellData*LineMissileBounces");
         _fromStart = BbChampionModule.RawCount(data, "SpellData*LineMissileCollisionFromStartPoint") != 0;
         _tracked = tracked is not null && Tracks(data) ? tracked : null;
@@ -288,7 +289,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
             // TargetExecute destroys them on him; the sweep met him at LineWidth plus his radius (140 and 315 units out), so the 0x5D removed
             // each blade that far from him (obj_SpellMissile's DestroyClientMissile handler flags it at once). Reconstruction: whether retail's
             // server-only sweep also skipped the tracked unit is not in the client; the arrival collide and the scripts' Target == Owner branch are.
-            if (_tracked.Alive && !_hit.Contains(_tracked.NetId) && Admissible(system, _tracked)) Strike(system, _tracked);
+            if (_tracked.Alive && !_hit.Contains(_tracked.NetId) && (ReachesItsCaster(system) || Admissible(system, _tracked))) Strike(system, _tracked);
             return Finish(system, _tracked);
         }
         ChampionSpellSupport.RefreshMissile(system, Caster, _castInfo, _origin, _position, goal, _speed, casterProjection: _projection, lineHeight: _height);
@@ -354,6 +355,20 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
     private bool Admissible(SpellSystem system, Entity unit) =>
         BbSpellTargeting.Admits(Caster, unit, _flags) && system.Combat.IsTargetable(unit, null) &&
         ChampionSpellSupport.ScriptCollisionAllows(system, Caster, unit);
+
+    /// <summary>
+    /// Batch 891 (a 1.0.0.132 player report, 18 November 2026: Ahri's returning orb never reached her): a tracking line that reaches its own caster
+    /// strikes him when its flags carry <c>AlwaysSelf</c> (0x40000), the shared target gate's step 2, which admits the attacker whatever his team
+    /// and kind once the targetable step (step 1) has passed; <see cref="BbSpellTargeting"/>'s area gate models the same step. The same text runs in
+    /// the 132 copy, where it lets AhriOrbReturn's Target == Attacker branch reset Essence Theft. On this line the only shipped tracking line with the
+    /// flag is <c>OrianaReturn</c> (0x50006), reached only through OrianaGhostEnemy, which only OrianaDissonance adds, a spell in no book: its
+    /// TargetExecute adds OrianaGhostSelf and clears OrianaReturn, whose deactivation renews OrianaGhostSelf, so the ball ends on Orianna as the
+    /// end hook alone left it. Reconstruction: arrival only, the sweep along the path still refuses the caster; retail's server gate for the
+    /// arrival collide is not in the client, and a caster the targetable step refuses is still not struck.
+    /// </summary>
+    private bool ReachesItsCaster(SpellSystem system) =>
+        ReferenceEquals(_tracked, Caster) && _flags.Contains("AlwaysSelf") && BbSpellTargeting.Targetable(Caster, Caster, _flags) &&
+        system.Combat.IsTargetable(Caster, null);
 
     private void Strike(SpellSystem system, Entity unit)
     {

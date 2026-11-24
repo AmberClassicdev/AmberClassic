@@ -255,6 +255,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
 
     private void ApplyDamage(BbCall call)
     {
+        if (_host.DeathCleanup) return; // batch 892: a corpse's move cleanup deals no damage (BbScriptMoves.EndForDeath)
         var attacker = Unit(call, "AttackerVar");
         var target = Unit(call, "TargetVar");
         // The client's damage native stores nothing without a target: it tests the Target lookup first.
@@ -817,6 +818,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     {
         var target = Unit(call, "TargetVar");
         if (target is null) return;
+        // Batch 892: a corpse's move cleanup adds buffs to the corpse only (BbScriptMoves.EndForDeath).
+        if (_host.DeathCleanup && !ReferenceEquals(target, _host.Frame.Owner)) return;
         // A placemarker that applies a buff to another unit (Propel's control, whose AttackerVar is the placemarker that casts it) applies as the unit
         // that owns it (see PlacemarkerApplier); every other add keeps its attacker, and the target when it names none. A placemarker that applies a
         // buff to its own owner keeps its attacker: Gragas's barrel adds GragasBarrelRollBoom to him with the barrel as AttackerVar, and the shipped
@@ -977,7 +980,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         EffectCreateTap?.Invoke(new EffectCreateEvent(effect, bound?.NetId ?? 0, targetObject?.NetId ?? 0, position, sourceOperand is BbTable,
             Premature(bound) || Premature(targetObject), known, audience.Allied, audience.OnlyHero, audience.EnemyName is not null,
             bound is { } tapped && IsPlacemarkerCube(tapped), copied));
-        // FOWVisibilityRadius and SendIfOnScreenOrDiscard have no counterpart on the sink; FOWTeam names the own team of the other-team name
+        // SendIfOnScreenOrDiscard has no counterpart on the sink (the server holds no camera); FOWVisibilityRadius goes with the effect (batch 931, the
+        // extent of its point sight, ReplicationDelivery.CanRouteEffectCreate); FOWTeam names the own team of the other-team name
         // (BbNativeHandlers.Effects.cs) and (batch 473) the effect's own fog-of-war team, which gets an effect on no current unit wherever it is
         // (ReplicationDelivery.CanRouteEffectCreate). An effect bound to a placemarker cube is sent unbound (below) and keeps the audience its
         // binding gave it, the cube's team, when the script names no FOWTeam (Rumble's RumbleCarpetBombSoundEnd).
@@ -1055,7 +1059,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 livePositions: (placemarker is null || beam is not null || postTarget is not null) && faces && persistent ? () => (PositionOf(sourceOperand) ?? (bound ?? targetObject)!.Position,
                     PositionOf(targetOperand) ?? targetObject!.Position) : null,
                 flags: (ushort)((faces ? 0x0080 : 0) | (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
-                fowTeam: EffectTeam(call, "FOWTeam", "FOWTeamOverrideVar") ?? placemarker?.Team) : 0u;
+                fowTeam: EffectTeam(call, "FOWTeam", "FOWTeamOverrideVar") ?? placemarker?.Team,
+                fowRadius: call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
             // Batch 398 (Reconstruction): an unbound placemarker effect the script never removes ends with its cube. The client's bound emitter ends with its
             // unit, and this effect is sent unbound, so BbBuffRuntime.OnUnitDeath kills it when the cube's corpse goes (batch 404).
             // Batch 419 (Reconstruction, batch 418 evidence): a cube that is already dead has had its OnUnitDeath, so its effect ends with its corpse from here.
@@ -1231,6 +1236,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     /// </summary>
     private void SpellCast(BbCall call)
     {
+        if (_host.DeathCleanup) return; // batch 892: a corpse's move cleanup casts nothing (BbScriptMoves.EndForDeath)
         var caster = Unit(call, "CasterVar") ?? throw new BbRuntimeException("BBSpellCast has no caster");
         var type = (BbSlotType)(int)(call.Value("SlotType") as double? ?? 0.0);
         // InventorySlots children are only the disconnect trigger: 83 shipped scripts cast inventory slot 6, all of them CharOnDisconnect or the
@@ -1576,18 +1582,34 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // attack available at once.
         if (Unit(call, "TargetVar") is not { } unit) return;
         Spells.Combat.InterruptBasicAttack(unit);
+        // Batch 899: a swing the client still plays (its 0x0D, and only an instacast since: FizzJump) is told now, or the client plays its cast
+        // frame (the hit's sound and particles) mid-hop. Reconstruction: the retail native's own stop packet is server code.
+        if (unit.ClientSwingDropped && Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendStopAttack(unit);
         if (Flag(call, "Reset", false)) unit.AttackCooldown = 0.0;
     }
 
     private void PlayAnimation(BbCall call)
     {
         if (Unit(call, "TargetVar") is not { } unit || call.Value("AnimationName") is not string name) return;
-        if (!Spells.Effects.IsReferenceReady(unit)) return;
         // The animation native parses AnimationName, ScaleTime, Loop, Blend and Lock; ScaleTime is the playback time the clip is scaled to. The
         // optional booleans default to Loop false, Blend true and Lock true (8 of the 93 shipped calls omit Lock; BBUnlockAnimation,
-        // the unlock native, is what releases it and sets the CanAttack bit again).
+        // the unlock native, is what releases it and sets the CanAttack bit again, UnlockAnimation below).
+        var lockAnimation = Flag(call, "Lock", true);
+        // Batch 911 (owner, 19 November 2026: "Fizz still autoattacks when using E"): a locked clip that a buff's OnBuffDeactivate plays on its own
+        // owner outlives that buff, and the unit does not start a swing until the clip is unlocked: the CanAttack bit is written off as that hook's
+        // BBSetStatus would write it (BbBuffRuntime.WriteStatus: the unit's script status), and the unlock writes it back. Evidence: retail's
+        // server body of BBUnlockAnimation ORs the CanAttack bit back in (UnlockAnimation below); FizzJumpDelay's deactivation writes CanAttack
+        // true, then plays the slam Spell3c locked, and leaves the attack to the UnlockAnimation that FizzTrickSlam's end adds 0.45 s later, so
+        // Fizz swung at the slam's start and hit before the slam landed; GuardianAngel, ChronoRevive and the YorickRADelay buffs play a locked
+        // idle1 in their deactivation and unlock it at once; UrgotSwap2's deactivation plays teleDwn locked and adds UnlockAnimation (0.25 s).
+        // Reconstruction: the retail BBPlayAnimation body is not in the client (a parser stub in both builds). A lock played by a spell's own hook
+        // or by a live buff is left alone: RenektonCleave, Bushwhack and CaitlynYordleTrap lock in SelfExecute and never unlock (a hold there
+        // would last for good), and a live buff's other hooks are released with the buff anyway.
+        if (lockAnimation && _host.HasFrame && _host.Frame is { Hook: "OnBuffDeactivate", Buff: { } ending } && ReferenceEquals(ending.Owner, unit))
+            _host.Buffs.WriteStatus(unit, BbSetStatus.SetCanAttack, false, ending, "OnBuffDeactivate");
+        if (!Spells.Effects.IsReferenceReady(unit)) return;
         var loop = Flag(call, "Loop", false);
-        Spells.Effects.PlayAnimation(unit, name, loop: loop, lockAnimation: Flag(call, "Lock", true),
+        Spells.Effects.PlayAnimation(unit, name, loop: loop, lockAnimation: lockAnimation,
             blend: Flag(call, "Blend", true), duration: (float)Sum(call, "ScaleTime"));
         // Reconstruction (batch 476): a looped play by a channel's hook is that channel's loop (BbScriptChannels.NoteLoop).
         if (loop) _host.Channels.NoteLoop(unit);
@@ -1595,7 +1617,12 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
 
     private void UnlockAnimation(BbCall call)
     {
-        if (Unit(call, "OwnerVar") is not { } unit || !Spells.Effects.IsReferenceReady(unit)) return;
+        if (Unit(call, "OwnerVar") is not { } unit) return;
+        // Batch 911: retail's server body of the unlock native (in the 1.0.0.126 client) zeroes the unit's lock (+0x454,
+        // +0x87c), broadcasts the 0x2B and ORs bit 0, CanAttack, into the ActionState word at +0xa1c, the bit BBSetStatus SetCanAttack true sets.
+        // So the unlock is also that rest write (BbBuffRuntime.WriteStatus), before the wire guard: a hold must not outlive an unlock nobody sees.
+        _host.Buffs.WriteStatus(unit, BbSetStatus.SetCanAttack, true, _host.HasFrame ? _host.Frame.Buff : null, _host.HasFrame ? _host.Frame.Hook : "");
+        if (!Spells.Effects.IsReferenceReady(unit)) return;
         // The unlock native clears the animation lock (the 0x2B unlock the dashes already use).
         Spells.Effects.StopAnimation(unit, Flag(call, "Blend", true));
     }
@@ -1623,7 +1650,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var inclusive = Flag(call, "InclusiveBuffFilter", true);
         var iterator = call.Value("IteratorVar") ?? throw new BbRuntimeException("BBForEachUnitInTargetArea has no IteratorVar");
 
-        var picked = BbSpellTargeting.Area(Spells, attacker, center, range, flags);
+        // Batch 886: a script scan takes turrets and buildings its flags name (BbSpellTargeting.AreaGate; Jack in the Box shoots them).
+        var picked = BbSpellTargeting.Area(Spells, attacker, center, range, flags, structures: true);
         if (buffFilter is not null)
             picked = picked.Where(unit => unit.Buffs.Any(buff =>
                 string.Equals(buff.Name, buffFilter, StringComparison.OrdinalIgnoreCase)) == inclusive).ToList();
@@ -1702,7 +1730,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             _ => throw new BbRuntimeException("BBForEachUnitInTargetAreaAddBuff has no center"),
         };
         var flags = (call.Value("Flags") as string ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-        var picked = BbSpellTargeting.Area(Spells, attacker, center, Sum(call, "Range"), flags);
+        var picked = BbSpellTargeting.Area(Spells, attacker, center, Sum(call, "Range"), flags, structures: true);
         // The pair reads as it does in BBForEachUnitInTargetArea (the same buff filter): a unit is kept when it carries BuffNameFilter and
         // InclusiveBuffFilter is true (the default), or when it does not and the filter is false. No shipped call of this native names a
         // BuffNameFilter (the three pass InclusiveBuffFilter alone, where the key is inert), so nothing is filtered here.

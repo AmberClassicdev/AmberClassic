@@ -232,17 +232,14 @@ public sealed class SessionSpawnService
             // for the batch-10 loading-card workaround, so they must not be counted twice.
             packets.Add(SpawnPackets.StartSpawn());
         }
-        // Amber Classic fix: the recipient's own hero goes first. The 1.0.0.132 client crashed (null read in
-        // msvcr80, from a std::string built on a NULL name) right after StartSpawn whenever it was not the
-        // roster's first seat (netUID 1+): it got another seat's revealed hero burst (visibility, stats, 0xF4,
-        // spells) before its own hero existed. The first seat, which already got its own hero first, never
-        // crashed, and a reconnect (no reveal of the other seats) did not either. Stable order otherwise; the
-        // spectator stream (recipient null) keeps the roster order.
-        var ordered = recipient is null
-            ? participants
-            : participants.Where(member => member == recipient)
-                .Concat(participants.Where(member => member != recipient)).ToList();
-        foreach (var member in ordered)
+        // Reconstruction (batch 890): a seat gets its own hero first, then the others in roster order. The stock 1.0.0.132 client's
+        // health-bar init builds a std:string from a name that only
+        // The client writes, and SetFilenames runs only once the local Player exists (it asserts
+        // "Player || IsReplaying()"); another hero's revealed burst ahead of the own hero left the name null and the client read address 0,
+        // so every human seat after the first crashed at StartSpawn. Retail evidently had the local Player first; the 1.0.0.126 client's
+        // getter checks for the Player itself, so the roster order never crashed there. The spectator stream (no
+        // recipient) keeps roster order: the replay client passes the IsReplaying() test.
+        foreach (var member in recipient is null ? participants : [recipient, .. participants.Where(other => other != recipient)])
         {
             var hero = member.Hero ?? throw new InvalidOperationException("Participant hero is not created.");
             // NOT RETAIL: retail flags every bot hero (byte 16) and the client names it from
@@ -316,9 +313,11 @@ public sealed class SessionSpawnService
             }
 
             // Batch 460: the map's recall item and its spell (Mission.inibin ExtraSummonerItem*ItemID: 2001 Recall, 2005 OdinRecall on map 8).
+            // Batch 906: the spell the recall slot holds now. 414 Improved Recall's BBSetSpell (RecallImproved) runs when the page binds,
+            // before this client could take its 0x35.
             packets.Add(ItemsPackets.SetItem(hero.NetId, 6, checked((uint)_gameData.ExtraSummonerItemId), 1, 0));
-            packets.Add(SpellPackets.SetSpellData(hero.NetId,
-                ProtocolEncoding.HashString(_gameData.RecallSpellName), 10));
+            packets.Add(SpellPackets.SetSpellData(hero.NetId, ProtocolEncoding.HashString(
+                hero.ActiveSpellNames.Count > 10 && hero.ActiveSpellNames[10] is { Length: > 0 } recall ? recall : _gameData.RecallSpellName), 10));
             if (reveal && member != recipient)
                 packets.AddRange(VisionPackets.LeaveVisibility(hero.NetId));
         }

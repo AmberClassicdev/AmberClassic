@@ -75,11 +75,14 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
     // Batch 724: and the global Taunt that BBApplyTaunt adds (Taunt.luaobj has no PersistsThroughDeath). Galio's Idol of Durand taunts from a
     // buff on Galio, so nothing on the victim took the taunt away when the victim died: the corpse kept the row and the status bit, and a revive
     // inside the taunt brought it back taunted.
+    // Batch 884: and the global Fear (Fear.luaobj has no PersistsThroughDeath) on every unit, not only a hero (TemporaryHeroDeathBuffs). Its
+    // OnBuffDeactivate removes the 1.0.0.132 fear particle (BbNativeHandlers.ApplyFear); a minion or monster killed under Majestic Roar kept the
+    // row, and with it the particle, on its corpse until the 2 s ran out.
     private static readonly HashSet<string> RecipientDeathControls =
     [
         "BlindMonkRKick", "BlindMonkRDamage", "OrianaStun",
         "MoveAwayCollision", "RocketGrab2", "PowerFistSlow",
-        "VayneCondemnMissile", "Stun", "Taunt",
+        "VayneCondemnMissile", "Stun", "Taunt", "Fear",
         "SweepingBlow", "Propel",
     ];
 
@@ -599,7 +602,7 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
             sourceKind is null) ?? amount;
         // The masteries' own CharOnPreDamage (Talents/125 Tenacity, Talents/144 Defensive) in the same stage, after the
         // target's script buffs and its champion's own hook — where the hand-written reductions sat.
-        return LoadoutHooks?.OnPreDamage(target, source, amount, damageType) ?? amount;
+        return LoadoutHooks?.OnPreDamage(target, source, amount, damageType, sourceKind) ?? amount;
     }
 
     public double ModifyDamageDealtAfterMitigation(Entity? source, Entity target, double amount,

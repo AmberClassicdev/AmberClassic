@@ -7,8 +7,8 @@ namespace Amberline.Platform;
 /// NOT RETAIL: the home host's Settings (batch 641; Amberline Host design, sections 2.3 and 2.6; retail had no host page). It changes,
 /// after the first run, what the first run asked, with the first run's own pages and checks: the server name and the address
 /// (<see cref="HostSteps.MapSettings"/>), the game and AIR client folders (<see cref="HostFolders.MapSettings"/>, which restarts), the
-/// update check (the Updates page) and the Play file (H8's download, and the certificate's Make new Play files). A change friends
-/// must hear about says so and links the Play file. Batch 656: Sign-ups holds the switch of <see cref="HostSelfRegistration"/> and, while
+/// update check (the Updates page) and the invite link (batch 917: Users' invite box, and the certificate's Make a new invite link). A
+/// change friends must hear about says so and links the invite link. Batch 656: Sign-ups holds the switch of <see cref="HostSelfRegistration"/> and, while
 /// it is on, the link to send. Batch 681: Game files holds the switch of <see cref="HostFileShare"/> and what it shares. Batch 680: Cheat
 /// commands holds the list of <see cref="CheatRule"/>. Batch 684: Games holds <see cref="HostGamesSetting"/>, how many games run at
 /// once. Uninstall Amberline
@@ -36,7 +36,7 @@ public static class HostSettingsPage
     public static Func<long, bool> CheatRule(string settingsFile) => account =>
         HostMode.ReadOrDefault(settingsFile).CheatLogins().Contains(account);
 
-    private const string PlayFileLink = $"<a href={HostInvite.PlayFilePath} download>Download the Play file</a>";
+    private const string InviteLinkLink = $"<a href={HostInvite.InviteLinkPath}>Copy the invite link</a>";
 
     /// <summary>
     /// Settings and its pages in the full home Platform; <paramref name="games"/> counts the matches a restart or an uninstall would end.
@@ -197,7 +197,7 @@ public static class HostSettingsPage
         }));
         return $"""
             <section class=folder aria-labelledby=news-title><h2 id=news-title>Launcher news</h2>
-            <p class=tip>The 2011 launcher shows up to {LauncherNews.MaxHeadlines} headlines, each with an optional link, and the server's status when it opens. Use plain letters, digits and punctuation only: no quotation marks and no backslashes. A headline keeps its date while its title and link stay the same; a new or changed one is dated the day you save it. Until you save one, the launcher shows a welcome headline.</p>
+            <p class=tip>When the 2011 launcher opens, it shows the server's status and up to {LauncherNews.MaxHeadlines} headlines, each with an optional link. Use only plain letters, digits and punctuation, without quotation marks or backslashes. A new or changed headline gets the date you save it. Until you save one, the launcher shows a welcome headline.</p>
             <form method=post action={NewsPath} data-news-budget={LauncherNews.MaxBytes}>{token}
             {fields}
             <p class=hint id=news-budget aria-live=polite>{NewsCounter(rows)}</p>
@@ -240,12 +240,12 @@ public static class HostSettingsPage
             """;
         var notice = problem is not null ? HostPages.Errors((problem, typed is null ? null : "games")) : saved switch
         {
-            "name" => $"<p class=notice role=status>Saved. Send your users the new Play file to show the new name. {PlayFileLink}</p>",
-            "address" => $"<p class=notice role=status>Saved. Send your users the new Play file: their old one looks at the old address. {PlayFileLink}</p>",
+            "name" => $"<p class=notice role=status>Saved. Send your users the new invite link to show the new name. {InviteLinkLink}</p>",
+            "address" => $"<p class=notice role=status>Saved. Send your users the new invite link. Their old link still uses the old address. {InviteLinkLink}</p>",
             "folders" => "<p class=notice role=status>Saved. Amberline restarted to use the new folders.</p>",
             "register" or "share" or "paid" or "champions" => "<p class=notice role=status>Saved.</p>",
             "news" => "<p class=notice role=status>Saved. The 2011 launcher shows them the next time it opens.</p>",
-            "cheats" => "<p class=notice role=status>Saved. It counts for games that start from now on.</p>",
+            "cheats" => "<p class=notice role=status>Saved. It applies to games that start from now on.</p>",
             HostGamesSetting.Saved => $"<p class=notice role=status>{HostGamesSetting.SavedNotice}</p>",
             _ => "",
         };
@@ -265,7 +265,7 @@ public static class HostSettingsPage
             <section class=folder aria-labelledby=paid-title><h2 id=paid-title>Skins and RP</h2>
             <form method=post action={PaidContentPath}>{token}
             <label class=choice><input type=checkbox name=on value=on{(settings.PaidContentOff ? "" : " checked")}>Offer skins and RP</label>
-            <p class=tip>Off: everyone plays the default looks, and the store shows no skins and no RP. Nothing anyone owns is removed.</p>
+            <p class=tip>When this is off, everyone plays the default looks, and the store shows no skins and no RP. Nothing anyone owns is removed.</p>
             <div class=buttons><button type=submit>Save</button></div></form></section>
             """;
         var roster = controls is null ? null : Roster();
@@ -294,9 +294,9 @@ public static class HostSettingsPage
             {{HostGamesSetting.Section(settings, token, typed is null ? null : problem, typed)}}
             <section class=folder aria-labelledby=updates-title><h2 id=updates-title>Updates</h2><p>{{updates}}</p>
             <p><a href=/host/updates>Change the update check</a></p></section>
-            <section class=folder aria-labelledby=play-title><h2 id=play-title>Play file</h2>
-            <p>{{PlayFileLink}}</p>
-            <p><a href="{{HostAttention.CertificatePath}}?from=settings">Make new Play files</a>: every user's old Play file stops working.</p></section>
+            <section class=folder aria-labelledby=play-title><h2 id=play-title>Invite link</h2>
+            <p>{{InviteLinkLink}}</p>
+            <p><a href="{{HostAttention.CertificatePath}}?from=settings">Make a new invite link</a>. Every user's old invite link and shortcut then stop working.</p></section>
             <section class=folder aria-labelledby=register-title><h2 id=register-title>Sign-ups</h2>
             <form method=post action={{RegisterPath}}>{{token}}
             <label class=choice><input type=checkbox name=on value=on{{(signUp.On ? " checked" : "")}}>Let people register themselves</label>
@@ -334,9 +334,9 @@ public static class HostSettingsPage
                 ? Tick("clients", clients, $"Also delete the game and AIR client copies ({HostUninstall.Size(plan.Size(UninstallKind.Clients))})") : "") +
             (plan.Has(UninstallKind.Data)
                 ? Tick("data", data, $"Also delete your logins and settings ({HostUninstall.Size(plan.Size(UninstallKind.Data))}). " +
-                    "Users' logins and Play files stop working for good.") : "");
+                    "Users' logins and invite links stop working for good.") : "");
         var firewall = await HostUninstall.FirewallRulesAsync(loop.Network, cancel)
-            ? "<li>its Windows Firewall rules (Windows asks once, for Windows Command Processor: choose Yes)</li>" : "";
+            ? "<li>its Windows Firewall rules. Windows asks once, for Windows Command Processor. Choose Yes.</li>" : "";
         return HostMode.Page($$"""
             {{Heading}}
             {{HostPages.Errors(shown)}}
@@ -360,7 +360,7 @@ public static class HostSettingsPage
             lines.Count == 0 ? "" : $"<h2>{title}</h2><ul>{string.Concat(lines.Select(line => $"<li>{Encode(line)}</li>"))}</ul>";
         return $"""
             <h1>{HostPages.Product} is uninstalled</h1>
-            <p>Amberline has stopped; its window closes by itself.</p>
+            <p>Amberline has stopped. Its window closes by itself.</p>
             {List("Removed", result.Done)}
             {List("Kept", result.Kept)}
             {List("Still to do", result.ByHand)}

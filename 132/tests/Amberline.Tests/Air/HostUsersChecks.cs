@@ -334,14 +334,18 @@ public static class HostUsersChecks
             StringComparison.Ordinal) && page.Contains("<p id=users-none class=empty hidden>No users match your search.</p>", StringComparison.Ordinal),
             "the three columns and the search's empty line: " + page);
         TestAssert.True(page.Contains($"<a class=button href={HostInvite.AddPath}>Add a user</a>", StringComparison.Ordinal) &&
-            !page.Contains("Get the Play file", StringComparison.Ordinal) && !page.Contains("Copy sign-up link", StringComparison.Ordinal),
-            "Add a user; no Play file while Amberline's template is missing (it would download an error page); no sign-up link while sign-ups are off: " + page);
-        // Review fix 3b: with the template beside the Platform (and the address known), Get the Play file is offered.
+            !page.Contains("Copy sign-up link", StringComparison.Ordinal) && !page.Contains("Play file", StringComparison.Ordinal) &&
+            page.Contains("<button type=button data-copy=invite-link data-needs-script hidden>Copy invite link</button>", StringComparison.Ordinal),
+            "Add a user and Copy invite link; no sign-up link while sign-ups are off: " + page);
+        // Batch 917 (restates review fix 3b's Play file), follow-up: a development build (no BUILD.json version) names the line's first
+        // player-app release; a release names its own.
+        string Tag(string users) => Amberline.AirCompanion.InviteLink.Decode(WebUtility.HtmlDecode(
+            Regex.Match(users, "<pre id=invite-link class=message>([^<]+)</pre>").Groups[1].Value)).Invite?.Tag ?? "no link: " + users;
+        TestAssert.Equal(Amberline.AirCompanion.InviteLink.TagPrefix + Amberline.AirCompanion.InviteLink.FirstPlayerRelease, Tag(page), "a development build's link");
         Directory.CreateDirectory(site.Loop.Paths.App);
-        File.WriteAllText(Path.Combine(site.Loop.Paths.App, HostInvite.TemplateFile), "@echo off\r\n");
+        File.WriteAllText(Path.Combine(site.Loop.Paths.App, "..", "BUILD.json"), "{\"version\":\"1.4.0\"}");
         page = await site.PageAsync(Users, HttpStatusCode.OK);
-        TestAssert.True(page.Contains($"<a class=\"button secondary\" href={HostInvite.PlayFilePath} download>Get the Play file</a>", StringComparison.Ordinal),
-            "Get the Play file, once its template is there: " + page);
+        TestAssert.Equal(PlatformLine.ReleaseTagPrefix + "1.4.0", Tag(page), "a release's link");
         TestAssert.Equal("gone1 never1 online1 player1 seen1 self1", string.Join(" ", Regex.Matches(page, "<tr><td><b>([a-z0-9_]+)</b>").Select(match => match.Groups[1].Value)),
             "every user, by username");
         TestAssert.True(page.Contains("aria-current=page>Users</a>", StringComparison.Ordinal), "the sidebar marks Users: " + page);
@@ -372,7 +376,7 @@ public static class HostUsersChecks
         TestAssert.True(Row(page, "seen1").Contains("<td class=words>Last seen 3 hours ago</td>", StringComparison.Ordinal), "the last login, as relative time: " + page);
         TestAssert.True(Row(page, "never1").Contains("<b>never1</b></td><td class=words>Never seen here</td>", StringComparison.Ordinal),
             "a summoner name like the username is not repeated: " + page);
-        TestAssert.True(page.Contains("<p class=tip>New password and Disable log the user out at once and keep their games. Delete cannot be undone.</p>",
+        TestAssert.True(page.Contains("<p class=tip>New password and Disable log the user out immediately and keep their games. Delete cannot be undone.</p>",
             StringComparison.Ordinal), "the tip: " + page);
         HostPagesChecks.Accessible(page, "GET " + Users, HostDashboard.Policy);
 
@@ -412,9 +416,9 @@ public static class HostUsersChecks
         string disabled;
         using (new FileStream(Path.Combine(site.Root, "data", "remote", "remote-access.json"), FileMode.Open, FileAccess.Read, FileShare.None))
             disabled = await PostAsync(site.Browser, Users + "/disable", token, HttpStatusCode.OK, id);
-        TestAssert.True(disabled.Contains("<p class=notice role=status>user1 can no longer log in, and was logged out. Their games stay.</p>", StringComparison.Ordinal) &&
+        TestAssert.True(disabled.Contains("<p class=notice role=status>user1 can no longer log in and was logged out. Their games stay.</p>", StringComparison.Ordinal) &&
             Row(disabled, "user1").Contains("<span class=mark>Disabled</span>", StringComparison.Ordinal), "the notice and the row: " + disabled);
-        TestAssert.True(disabled.Contains("<p class=warn>Amberline could not save every change just now: their remote sign-in.</p>", StringComparison.Ordinal),
+        TestAssert.True(disabled.Contains("<p class=warn>Amberline could not save every change: their remote sign-in.</p>", StringComparison.Ordinal),
             "the page says the remote sign-in could not be saved: " + disabled);
         TestAssert.True(accounts.Authenticate("user1", Password) is null, "the password no longer works");
         TestAssert.True(site.Access.AccountFor(tunnel) is null && site.Sessions.AccountForConnection("rtmp-" + user.Id) is null, "the token and the session ended");
@@ -472,7 +476,7 @@ public static class HostUsersChecks
             done = await PostAsync(site.Browser, Users + "/delete", Token(confirm), HttpStatusCode.OK, ("accountId", user.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         TestAssert.True(done.Contains("<p class=notice role=status>user1 is deleted.</p>", StringComparison.Ordinal) && done.Contains("<h1>Users (0)</h1>", StringComparison.Ordinal) &&
             Row(done, "user1").Length == 0, "the notice, and the row is gone: " + done);
-        TestAssert.True(done.Contains("<p class=warn>Amberline could not save every change just now: their remote sign-in.</p>", StringComparison.Ordinal),
+        TestAssert.True(done.Contains("<p class=warn>Amberline could not save every change: their remote sign-in.</p>", StringComparison.Ordinal),
             "the page says which step could not be saved: " + done);
         TestAssert.True(accounts.Find(user.Id) is null && site.Sessions.AccountForConnection("rtmp-" + user.Id) is null, "the login and its session are gone");
         TestAssert.True(site.Access.AccountFor(tunnel) is null, "the remote sign-in ends in this run all the same");
@@ -736,16 +740,17 @@ public static class HostUsersChecks
 
     private static async Task EmptyAsync()
     {
-        // Review fix 3b: Amberline does not know its address yet, so although its template is there, no Play file is offered.
+        // Review fix 3b, batch 917: Amberline does not know its address yet, so although it is a release, no invite link is offered.
         await using var site = await Site.OpenAsync("league-host-users-empty", address: () => null);
         Directory.CreateDirectory(site.Loop.Paths.App);
-        File.WriteAllText(Path.Combine(site.Loop.Paths.App, HostInvite.TemplateFile), "@echo off\r\n");
+        File.WriteAllText(Path.Combine(site.Loop.Paths.App, "..", "BUILD.json"), "{\"version\":\"1.4.0\"}");
         var page = await site.PageAsync(Users, HttpStatusCode.OK);
         TestAssert.True(page.Contains("<h1>Users (0)</h1>", StringComparison.Ordinal) &&
             page.Contains("<p class=empty>No users yet. Add one or turn on sign-ups.</p>", StringComparison.Ordinal) &&
             !page.Contains("<table", StringComparison.Ordinal) && !page.Contains("user-search", StringComparison.Ordinal) &&
             page.Contains($"href={HostInvite.AddPath}>Add a user</a>", StringComparison.Ordinal), "the empty line and Add a user: " + page);
-        TestAssert.False(page.Contains("Get the Play file", StringComparison.Ordinal), "no Play file before the address is known: " + page);
+        TestAssert.True(!page.Contains("Copy invite link", StringComparison.Ordinal) &&
+            page.Contains("The invite link appears here once Amberline knows your address.", StringComparison.Ordinal), "no invite link before the address is known: " + page);
         HostPagesChecks.Accessible(page, "the empty Users page", HostDashboard.Policy);
     }
 

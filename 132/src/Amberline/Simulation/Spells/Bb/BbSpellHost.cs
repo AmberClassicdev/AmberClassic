@@ -104,6 +104,10 @@ internal sealed class BbSpellHost : IBbHost
     public BbHookRouter Router { get; internal set; } = null!;
     /// <summary>The displacements this host's scripts started (<c>BBMove</c> and its siblings); the module ticks them.</summary>
     internal BbScriptMoves Moves { get; }
+
+    /// <summary>Batch 892 (NOT RETAIL, owner decision 18 November 2026): a dying unit's move failure hooks run as cleanup (BbScriptMoves.EndForDeath):
+    /// their damage, spell casts and buff adds on other units are dropped.</summary>
+    internal bool DeathCleanup { get; set; }
     /// <summary>The channelled spells this host's scripts run (<c>ChannelDuration</c> and the <c>Channeling*</c> hooks); the module ticks them.</summary>
     internal BbScriptChannels Channels { get; }
     public BbHookFrame Frame => _frames.Count > 0 ? _frames.Peek()
@@ -822,6 +826,10 @@ internal sealed class BbSpellHost : IBbHost
     /// they write that slot's cooldown. A slot with no item, or an item with no active spell, holds "".</summary>
     private string InventorySpellName(Entity hero, int index)
     {
+        // Batch 906: a hero's inventory slot 6 is the map's recall item (spell slot 10): it answers the spell that slot holds, which
+        // MasteryImprovedRecallBuff compares to Recall / OdinRecall before its BBSetSpell (it read "" and never swapped).
+        if (index == Amberline.Simulation.Inventory.SlotCount && hero.UnitType == UnitType.Hero)
+            return Spells.SummonerScripts?.RecallSpellNameOf(hero) ?? Spells.Data.RecallSpellName;
         if ((uint)index >= (uint)hero.Inventory.Count || hero.Inventory[index] is not { } held) return "";
         return (_items ??= new ItemCatalog(Spells.Data.Paths)).Get(held.ItemId)?.SpellName ?? "";
     }
