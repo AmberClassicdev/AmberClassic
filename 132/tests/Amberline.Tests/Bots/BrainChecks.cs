@@ -1,0 +1,244 @@
+using System.Buffers.Binary;
+using Amberline.Core;
+using Amberline.Network.Protocol;
+using Amberline.Simulation.Bots.Brains;
+using Amberline.Simulation.Spells;
+
+namespace Amberline.Tests.Bots;
+
+/// <summary>
+/// NOT RETAIL (Sundial port, step 1): the minimal brain on hand-built observations, and its acts as the packets the 132 client sends,
+/// read back by the server's own parsers. No game data: a straight lane from (0, 0) to (10000, 0), Order's fountain at (-500, 0).
+/// </summary>
+public static class BrainChecks
+{
+    private const uint Me = 0x40000001;
+
+    [Check("brain.packets-parse")]
+    public static void ActsAreTheClientPackets()
+    {
+        var move = BrainPackets.Encode(Me, BrainAction.Move(new Position2(1200, 3400)), _ => 0.0)!;
+        TestAssert.Equal(0x76, move[0], "a move is IssueOrderReq");
+        TestAssert.Equal(Me, BinaryPrimitives.ReadUInt32LittleEndian(move.AsSpan(1)), "from the hero");
+        TestAssert.Equal(2, move[5], "order 2, move");
+        TestAssert.Near(1200, BinaryPrimitives.ReadSingleLittleEndian(move.AsSpan(6)), 1e-3, "x");
+        TestAssert.Near(3400, BinaryPrimitives.ReadSingleLittleEndian(move.AsSpan(14)), 1e-3, "z");
+
+        var attack = BrainPackets.Encode(Me, BrainAction.Attack(0x40000099, new Position2(10, 20)), _ => 0.0)!;
+        TestAssert.Equal(3, attack[5], "order 3, attack");
+        TestAssert.Equal(0x40000099u, BinaryPrimitives.ReadUInt32LittleEndian(attack.AsSpan(18)), "the target");
+
+        var recall = BrainPackets.Encode(Me, BrainAction.Cast(BrainPackets.RecallSlot, new Position2(5, 6)), _ => 42.0)!;
+        TestAssert.Equal(0xA3, recall[0], "a cast is the 132 CastSpellReq, which DuelSession admits");
+        var parsed = SpellSystem.ParseCastRequest(recall);
+        TestAssert.True(parsed is not null, "SpellSystem reads it");
+        TestAssert.Equal(SpellSystem.RecallSlot, parsed!.Value.Slot, "Recall's slot");
+        TestAssert.False(parsed.Value.IsSummoner, "in the champion book");
+
+        var upgrade = BrainPackets.Encode(Me, BrainAction.Upgrade(3), _ => 0.0)!;
+        TestAssert.Equal(6, upgrade.Length, "NPC_UpgradeSpellReq is 6 bytes");
+        TestAssert.Equal(0x3E, upgrade[0], "opcode");
+        TestAssert.Equal(3, upgrade[5], "slot");
+
+        var buy = BrainPackets.Encode(Me, BrainAction.Buy(1001), _ => 0.0)!;
+        var request = ItemsPackets.ParseBuyItem(buy);
+        TestAssert.Equal(1001u, request.ItemId, "the shop reads the item");
+    }
+
+    [Check("brain.minimal-learns")]
+    public static void SpendsSkillPoints()
+    {
+        var brain = new MinimalBrain();
+        var o = Lane(hp: 1.0, at: 3000);
+        o.Self.SkillPoints = 1;
+        foreach (var spell in o.Self.Spells) spell.Upgradeable = spell.Slot < 3;
+        var acts = Decide(brain, o);
+        TestAssert.True(acts.Contains(BrainAction.Upgrade(0)), "first point: Q");
+
+        // Q refused (the server said no): the next decision tries W.
+        o.Time += 0.5;
+        o.Results.Add(new BrainActionResult(BrainAction.Upgrade(0), false));
+        acts = Decide(brain, o);
+        TestAssert.True(acts.Contains(BrainAction.Upgrade(1)), "after a refusal: W");
+
+        o.Time += 0.5;
+        o.Results.Clear();
+        o.Self.Spells[3].Upgradeable = true;
+        acts = Decide(brain, o);
+        TestAssert.True(acts.Contains(BrainAction.Upgrade(3)), "the ultimate first when it may rank");
+    }
+
+    [Check("brain.minimal-last-hit")]
+    public static void TakesTheLastHit()
+    {
+        var o = Lane(hp: 1.0, at: 3000);
+        o.Minions.Add(Minion(10, Team.Order, 3300));
+        var weak = Minion(20, Team.Chaos, 3500, health: 30);
+        var full = Minion(21, Team.Chaos, 3450, health: 400);
+        o.Minions.Add(weak);
+        o.Minions.Add(full);
+        var acts = Decide(new MinimalBrain(), o);
+        TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Attack, Target: 20 }), "attacks the minion its hit kills");
+        TestAssert.False(acts.Any(act => act is { Kind: BrainActionKind.Attack, Target: 21 }), "not the full one");
+
+        // The forecast: a minion its allies will have brought low when the attack lands.
+        var o2 = Lane(hp: 1.0, at: 3000);
+        o2.Minions.Add(Minion(10, Team.Order, 3300));
+        var soon = Minion(22, Team.Chaos, 3500, health: 120);
+        soon.HealthAtAttack = 40;
+        o2.Minions.Add(soon);
+        TestAssert.True(Decide(new MinimalBrain(), o2).Any(act => act is { Kind: BrainActionKind.Attack, Target: 22 }), "forecast last hit");
+    }
+
+    [Check("brain.minimal-holds-behind-wave")]
+    public static void HoldsBehindItsWaveOutOfTurretReach()
+    {
+        var o = Lane(hp: 1.0, at: 4500);
+        o.Minions.Add(Minion(10, Team.Order, 5000));
+        var acts = Decide(new MinimalBrain(), o);
+        var move = acts.Single(act => act.Kind == BrainActionKind.Move);
+        TestAssert.True(move.Point.X < 5000 && move.Point.X > 4000, $"holds just behind its front (x {move.Point.X:0})");
+
+        // Its wave under an enemy turret it does not tank: it holds outside the turret's reach.
+        var t = Lane(hp: 1.0, at: 6500);
+        t.Structures.Add(Turret(900, Team.Chaos, 7500));
+        t.Minions.Add(Minion(10, Team.Order, 7000));
+        var goal = Decide(new MinimalBrain(), t).Single(act => act.Kind == BrainActionKind.Move).Point;
+        TestAssert.True(MinimalBrain.Distance(goal, new Position2(7500, 0)) > 775 + 88 + 65,
+            $"out of the turret's reach (x {goal.X:0})");
+
+        // Three of its minions tank it: it may go in.
+        for (var i = 0; i < 3; i++) t.Minions.Add(Minion((uint)(11 + i), Team.Order, 7100 + i * 10));
+        var tanked = MinimalBrain.KeepOutOfTurrets(t, new Position2(7000, 0));
+        TestAssert.Near(7000, tanked.X, 1.0, "a tanked turret does not push the point back");
+    }
+
+    [Check("brain.minimal-turret-aggro")]
+    public static void BacksOffATurretShootingIt()
+    {
+        var o = Lane(hp: 0.8, at: 7000);
+        var turret = Turret(900, Team.Chaos, 7500);
+        turret.AttackTarget = Me;
+        o.Structures.Add(turret);
+        var acts = Decide(new MinimalBrain(), o);
+        var move = acts.Single(act => act.Kind == BrainActionKind.Move);
+        TestAssert.True(move.Point.X < 7000, $"steps back toward its side (x {move.Point.X:0})");
+    }
+
+    [Check("brain.minimal-retreats")]
+    public static void GoesHomeWhenHurtAndComesBack()
+    {
+        // Hurt with an enemy minion close: no Recall (it would be broken), a walk back along the lane.
+        var brain = new MinimalBrain();
+        var o = Lane(hp: 0.2, at: 5000);
+        o.Minions.Add(Minion(20, Team.Chaos, 5300));
+        var acts = Decide(brain, o);
+        TestAssert.False(acts.Any(act => act.Kind == BrainActionKind.Cast), "no Recall with a minion close");
+        var walk = acts.Single(act => act.Kind == BrainActionKind.Move);
+        TestAssert.True(walk.Point.X < 5000, $"walks home (x {walk.Point.X:0})");
+        TestAssert.Equal("retreat", brain.Task, "task");
+
+        // Out of reach of everything: Recall.
+        o.Time += 1.0;
+        o.Minions.Clear();
+        acts = Decide(brain, o);
+        TestAssert.True(acts.Contains(BrainAction.Cast(BrainPackets.RecallSlot, o.Self.Unit.Position)), "Recall when safe");
+
+        // Channelling: nothing that would break it.
+        o.Time += 0.1;
+        o.Self.Unit.Recalling = true;
+        TestAssert.Equal(0, Decide(brain, o).Count, "no act while it channels");
+
+        // Home but not yet healed: it stays.
+        o.Time += 8.0;
+        o.Self.Unit.Recalling = false;
+        o.Self.Unit.Position = o.OwnFountain;
+        o.Self.Unit.Health = 0.6 * o.Self.Unit.MaxHealth;
+        Decide(brain, o);
+        TestAssert.Equal("heal", brain.Task, "heals at its fountain");
+
+        // Healed: back to its lane.
+        o.Time += 5.0;
+        o.Self.Unit.Health = o.Self.Unit.MaxHealth;
+        acts = Decide(brain, o);
+        TestAssert.Equal("walk", brain.Task, "walks back to its lane once healed");
+        TestAssert.True(acts.Single(act => act.Kind == BrainActionKind.Move).Point.X > o.OwnFountain.X, "toward the lane");
+    }
+
+    [Check("brain.minimal-click-rate")]
+    public static void ClicksNoFasterThanAHand()
+    {
+        var brain = new MinimalBrain();
+        var o = Lane(hp: 1.0, at: 4500);
+        o.Minions.Add(Minion(10, Team.Order, 5000));
+        var first = Decide(brain, o).Count(act => act.Kind == BrainActionKind.Move);
+        o.Time += 0.1;
+        o.Self.Unit.Path.Add(new Position2(4800, 0));
+        var second = Decide(brain, o).Count(act => act.Kind == BrainActionKind.Move);
+        TestAssert.Equal(1, first, "one click");
+        TestAssert.Equal(0, second, "no new click 0.1 s later toward the same spot");
+    }
+
+    [Check("brain.minimal-deterministic")]
+    public static void SameObservationsSameActs()
+    {
+        string Run()
+        {
+            var brain = new MinimalBrain();
+            var log = new List<string>();
+            for (var step = 0; step < 50; step++)
+            {
+                var o = Lane(hp: 1.0 - step * 0.018, at: 4000 + step * 20);
+                o.Time = step * 0.1;
+                o.Minions.Add(Minion(10, Team.Order, 4600));
+                o.Minions.Add(Minion(20, Team.Chaos, 4800, health: 300 - step * 6));
+                log.AddRange(Decide(brain, o).Select(act => act.ToString()));
+            }
+            return string.Join('\n', log);
+        }
+        TestAssert.Equal(Run(), Run(), "deterministic");
+    }
+
+    private static List<BrainAction> Decide(MinimalBrain brain, Observation o)
+    {
+        var acts = new List<BrainAction>();
+        brain.Decide(o, acts);
+        return acts;
+    }
+
+    private static Observation Lane(double hp, double at)
+    {
+        var o = new Observation
+        {
+            Time = 100.0,
+            OwnFountain = new Position2(-500, 0),
+            EnemyFountain = new Position2(10500, 0),
+            LaneId = 1,
+            Lane = { new Position2(0, 0), new Position2(5000, 0), new Position2(10000, 0) },
+        };
+        var me = o.Self.Unit;
+        me.Id = Me;
+        me.Kind = UnitKind.Hero;
+        me.Team = Team.Order;
+        me.Position = new Position2(at, 0);
+        me.MaxHealth = 600;
+        me.Health = hp * 600;
+        me.AttackRange = 550;
+        me.AttackDamage = 55;
+        me.Radius = 65;
+        o.Self.RecallReady = true;
+        return o;
+    }
+
+    private static UnitView Minion(uint id, Team team, double x, double health = 450) => new()
+    {
+        Id = id, Kind = UnitKind.Minion, Team = team, Lane = 1, Position = new Position2(x, 0), Health = health, MaxHealth = 450,
+        HealthAtAttack = health, AttackRange = 110, AttackDamage = 12, Radius = 48,
+    };
+
+    private static UnitView Turret(uint id, Team team, double x) => new()
+    {
+        Id = id, Kind = UnitKind.Turret, Team = team, Position = new Position2(x, 0), Health = 1300, MaxHealth = 1300,
+        AttackRange = 775, AttackDamage = 150, Radius = 88,
+    };
+}

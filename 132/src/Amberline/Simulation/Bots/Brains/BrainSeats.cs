@@ -1,0 +1,265 @@
+// Ported in part from the Sundial server (src/core/game_brain.cpp), https://git.riotzed.com/RiotZed/server-public
+// Copyright (c) 2026 the Sundial authors. MIT License: see Brains/LICENSE-Sundial.txt.
+using Amberline.Core;
+using Amberline.Network.Sessions;
+using Amberline.Simulation.Combat;
+using Amberline.Simulation.Minions;
+using Amberline.Simulation.Spells;
+
+namespace Amberline.Simulation.Bots.Brains;
+
+/// <summary>
+/// NOT RETAIL. Runs brains on bot seats (Sundial's GameState brain host). Every <see cref="DecisionSeconds"/>, staggered by seat, it
+/// builds each brain seat's <see cref="Observation"/> from what that seat's team sees, asks the brain, and sends every act through
+/// <see cref="Send"/>: the seat's own client path, so the session's gate and the server's handlers judge it exactly as a player's
+/// click. The seat is released from Bot.luaobj (<see cref="BotController.SetSeatScripted"/>) while its brain plays it.
+/// </summary>
+public sealed class BrainSeats
+{
+    /// <summary>A decision about every tenth of a second (Sundial's kBrainPeriod, 3 of its 30 Hz ticks).</summary>
+    public const double DecisionSeconds = 0.1;
+
+    private readonly WorldState _world;
+    private readonly CombatService _combat;
+    private readonly SpellSystem _spells;
+    private readonly WaveScheduler? _waves;
+    private readonly BotController? _bots;
+    private readonly Func<SessionParticipant, Entity, bool> _sees;
+    private readonly Dictionary<ulong, Seat> _seats = new();
+    private readonly List<BrainAction> _acts = new();
+
+    /// <summary>
+    /// Sends one act's plaintext through the seat's client path and answers whether the server took it (the headless match: the
+    /// session's wire boundary, as <c>PilotTutorial</c> does).
+    /// </summary>
+    public required Func<SessionParticipant, byte[], bool> Send { get; init; }
+
+    /// <summary>Whether the shop takes a purchase from the hero now (<c>ShopService.CanShop</c>); none: never.</summary>
+    public Func<Entity, bool>? CanShop { get; init; }
+
+    /// <summary>The ground height at a point, for a cast request's positions.</summary>
+    public Func<Position2, double> Height { get; init; } = _ => 0.0;
+
+    /// <param name="sees">Whether the seat's team sees a unit (its client's view).</param>
+    public BrainSeats(WorldState world, CombatService combat, SpellSystem spells, WaveScheduler? waves,
+        BotController? bots, Func<SessionParticipant, Entity, bool> sees)
+    {
+        _world = world ?? throw new ArgumentNullException(nameof(world));
+        _combat = combat ?? throw new ArgumentNullException(nameof(combat));
+        _spells = spells ?? throw new ArgumentNullException(nameof(spells));
+        _waves = waves;
+        _bots = bots;
+        _sees = sees ?? throw new ArgumentNullException(nameof(sees));
+    }
+
+    /// <summary>Puts a brain on a seat and releases the seat from the bot scripts.</summary>
+    public void Attach(SessionParticipant participant, IBrain brain, int laneId)
+    {
+        ArgumentNullException.ThrowIfNull(participant);
+        ArgumentNullException.ThrowIfNull(brain);
+        var stagger = _seats.Count % 3 * (DecisionSeconds / 3.0);
+        _seats[participant.PlayerId] = new Seat(participant, brain, laneId) { NextDecision = stagger };
+        _bots?.SetSeatScripted(participant.PlayerId, true);
+    }
+
+    public bool Drives(ulong playerId) => _seats.ContainsKey(playerId);
+
+    public BrainSeatStats? StatsOf(ulong playerId) => _seats.TryGetValue(playerId, out var seat) ? seat.Stats : null;
+
+    /// <summary>One step after the simulation's: the brains due now decide on the same state, then their acts go out in seat order.</summary>
+    public void Tick()
+    {
+        if (_combat.GameOver) return;
+        var now = _combat.CurrentTime;
+        foreach (var seat in _seats.Values)
+        {
+            if (now + 1e-9 < seat.NextDecision || seat.Participant.Hero is not { } hero) continue;
+            seat.NextDecision = Math.Max(seat.NextDecision + DecisionSeconds, now);
+            seat.Stats.Sample(hero, now);
+            var observation = Observe(seat, hero, now);
+            _acts.Clear();
+            seat.Brain.Decide(observation, _acts);
+            seat.Stats.Decisions++;
+            seat.Stats.Count(seat.Brain.Task, DecisionSeconds);
+            seat.Results.Clear();
+            foreach (var act in _acts)
+            {
+                var payload = BrainPackets.Encode(hero.NetId, act, Height);
+                var accepted = payload is not null && Send(seat.Participant, payload);
+                seat.Results.Add(new BrainActionResult(act, accepted));
+                seat.Stats.Acts[(int)act.Kind]++;
+                if (!accepted) seat.Stats.Refused[(int)act.Kind]++;
+            }
+        }
+    }
+
+    // --- the observation (Sundial's GameState::observe), from the seat's team view only ---
+
+    internal Observation Observe(Seat seat, Entity hero, double now)
+    {
+        var participant = seat.Participant;
+        var o = new Observation
+        {
+            Time = now,
+            OwnFountain = MapDefinitions.TeamSpawn(hero.Team),
+            EnemyFountain = MapDefinitions.TeamSpawn(hero.Team == Team.Order ? Team.Chaos : Team.Order),
+            LaneId = seat.LaneId,
+        };
+        o.Results.AddRange(seat.Results);
+        var lanes = MapDefinitions.Lanes;
+        if (_waves is not null && seat.LaneId >= 0 && seat.LaneId < 3 && LaneName(seat.LaneId) is { } lane && lanes.Contains(lane))
+            o.Lane.AddRange(_waves.LaneRoute(hero.Team, lane));
+
+        var self = o.Self;
+        self.Unit = View(hero, hero, visible: true);
+        for (var slot = 0; slot < 4; slot++)
+        {
+            var spell = self.Spells[slot];
+            spell.Rank = slot < hero.SpellRanks.Count ? hero.SpellRanks[slot] : 0;
+            spell.Cooldown = slot < hero.SpellCooldowns.Count ? hero.SpellCooldowns[slot] : 0.0;
+            spell.Ready = spell.Rank > 0 && spell.Cooldown <= 0.0;
+            spell.Upgradeable = hero.SkillPoints > 0 && _spells.CanRankUp(hero, slot).Allowed;
+        }
+        self.SkillPoints = hero.SkillPoints;
+        self.Gold = hero.Gold;
+        for (var index = 0; index < self.Items.Length && index < hero.Inventory.Count; index++)
+            self.Items[index] = hero.Inventory[index]?.ItemId ?? 0;
+        self.CanShop = CanShop?.Invoke(hero) ?? false;
+        self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
+        self.AttackWindup = hero.AttackTarget is uint swing && _world.Get(swing) is { } swung && _combat.HasCommittedWindup(hero, swung);
+        self.AttackWait = Math.Max(0.0, hero.AttackCooldown);
+        self.RecallReady = true;
+
+        foreach (var unit in _world.Entities.Values)
+        {
+            if (ReferenceEquals(unit, hero)) continue;
+            switch (unit.Kind)
+            {
+                case EntityKind.Hero:
+                    if (unit.Team == hero.Team) o.Allies.Add(View(hero, unit, visible: true));
+                    else if (unit.Alive && _sees(participant, unit)) o.Enemies.Add(View(hero, unit, visible: true));
+                    break;
+                case EntityKind.Minion when unit.Alive && unit.MinionLane is not null:
+                    if (unit.Team == hero.Team) o.Minions.Add(View(hero, unit, visible: true));
+                    else if (_sees(participant, unit)) o.Minions.Add(View(hero, unit, visible: true));
+                    break;
+                case EntityKind.Turret or EntityKind.Inhibitor or EntityKind.Nexus:
+                    // Structures always appear, as the client draws them in fog; an enemy one's live values only while seen.
+                    var seen = unit.Team == hero.Team || _sees(participant, unit);
+                    o.Structures.Add(View(hero, unit, seen));
+                    break;
+            }
+        }
+        // The last-hit forecast needs the attackers, so it runs once every unit is in.
+        foreach (var minion in o.Minions)
+            if (minion.Team != hero.Team) minion.HealthAtAttack = HealthAtAttack(hero, minion);
+        return o;
+    }
+
+    private UnitView View(Entity observer, Entity unit, bool visible)
+    {
+        var view = new UnitView
+        {
+            Id = unit.NetId,
+            Kind = unit.Kind switch
+            {
+                EntityKind.Hero => UnitKind.Hero,
+                EntityKind.Turret => UnitKind.Turret,
+                EntityKind.Inhibitor => UnitKind.Inhibitor,
+                EntityKind.Nexus => UnitKind.Nexus,
+                _ => UnitKind.Minion,
+            },
+            Team = unit.Team,
+            Visible = visible,
+            Dead = !unit.Alive,
+            Lane = unit.MinionLane switch { "L" => 0, "C" => 1, "R" => 2, _ => -1 },
+            Position = unit.Position,
+            Radius = unit.CombatRadius,
+        };
+        if (!visible) return view;
+        view.Targetable = unit.Alive && _combat.IsTargetable(unit, observer);
+        view.Health = unit.Health;
+        view.MaxHealth = unit.MaxHealth;
+        view.HealthAtAttack = unit.Health;
+        view.Mana = unit.Mana;
+        view.MaxMana = unit.MaxMana;
+        view.Level = unit.Level;
+        view.AttackRange = unit.AttackRange;
+        view.AttackDamage = unit.AttackDamage;
+        view.Armor = unit.Armor;
+        view.MoveSpeed = unit.Speed;
+        view.Melee = unit.AttackRange <= 300.0;
+        view.AttackTarget = unit.AttackTarget ?? 0;
+        view.Recalling = unit.Kind == EntityKind.Hero && unit.Buffs.Any(buff => buff.Name.StartsWith("Recall", StringComparison.Ordinal));
+        view.Path.AddRange(unit.Waypoints);
+        return view;
+    }
+
+    /// <summary>
+    /// Reconstruction (Sundial's Combat::health_at_attack, server.bot.utility.last-hits): the minion's health when a basic attack the
+    /// bot orders now would land: its wind-up and, for a ranged hero, the missile's flight; less one swing of every unit attacking
+    /// it whose next swing falls within that time. An estimate from what the bot's client shows (who attacks whom), not the
+    /// server's pending hits.
+    /// </summary>
+    private double HealthAtAttack(Entity hero, UnitView minion)
+    {
+        var distance = MinimalBrain.Distance(hero.Position, minion.Position);
+        var flight = hero.AttackRange > 300.0 && hero.MissileSpeed > 0.0 ? distance / hero.MissileSpeed : 0.0;
+        var lands = Math.Max(0.1, hero.AttackWindup) + flight;
+        var health = minion.Health;
+        foreach (var attacker in _world.Entities.Values)
+        {
+            if (!attacker.Alive || attacker.AttackTarget != minion.Id || ReferenceEquals(attacker, hero) || attacker.Team == minion.Team)
+                continue;
+            if (attacker.AttackCooldown <= lands) health -= attacker.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, minion.Armor));
+        }
+        return health;
+    }
+
+    private static string? LaneName(int lane) => lane switch { 0 => "L", 1 => "C", 2 => "R", _ => null };
+
+    internal sealed class Seat(SessionParticipant participant, IBrain brain, int laneId)
+    {
+        public SessionParticipant Participant { get; } = participant;
+        public IBrain Brain { get; } = brain;
+        public int LaneId { get; } = laneId;
+        public double NextDecision { get; set; }
+        public List<BrainActionResult> Results { get; } = new();
+        public BrainSeatStats Stats { get; } = new();
+    }
+}
+
+/// <summary>Diagnostics of one brain seat: decisions, acts sent and refused by kind, and seconds spent per task.</summary>
+public sealed class BrainSeatStats
+{
+    public int Decisions { get; internal set; }
+    public int[] Acts { get; } = new int[Enum.GetValues<BrainActionKind>().Length];
+    public int[] Refused { get; } = new int[Enum.GetValues<BrainActionKind>().Length];
+    public SortedDictionary<string, double> TaskSeconds { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Seconds alive, and alive standing with no attack away from its fountain (BotController's idle rule).</summary>
+    public double AliveSeconds { get; private set; }
+    public double IdleSeconds { get; private set; }
+    /// <summary>Seconds going home or healing there: the retreat, recall and heal tasks.</summary>
+    public double RetreatSeconds => TaskSeconds.GetValueOrDefault("retreat") + TaskSeconds.GetValueOrDefault("recall") +
+        TaskSeconds.GetValueOrDefault("heal");
+
+    private double _lastSample = double.NaN;
+
+    internal void Count(string task, double seconds) =>
+        TaskSeconds[task] = TaskSeconds.GetValueOrDefault(task) + seconds;
+
+    internal void Sample(Entity hero, double now)
+    {
+        var elapsed = double.IsNaN(_lastSample) ? 0.0 : now - _lastSample;
+        _lastSample = now;
+        if (!hero.Alive) return;
+        AliveSeconds += elapsed;
+        var fountain = MapDefinitions.TeamSpawn(hero.Team);
+        var atFountain = MinimalBrain.Distance(hero.Position, fountain) <= CombatService.FountainHealRadius;
+        var moving = hero.Waypoints.Count > 0 &&
+                (hero.Waypoints.Count > 1 || MinimalBrain.Distance(hero.Position, hero.Waypoints[0]) > 3.0) ||
+            hero.Target is Position2 target && MinimalBrain.Distance(hero.Position, target) > 3.0;
+        if (!moving && hero.AttackTarget is null && !atFountain) IdleSeconds += elapsed;
+    }
+}

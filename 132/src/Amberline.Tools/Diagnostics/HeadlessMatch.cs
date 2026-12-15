@@ -11,6 +11,7 @@ using Amberline.Network.Protocol;
 using Amberline.Network.Replication;
 using Amberline.Network.Sessions;
 using Amberline.Simulation.Bots;
+using Amberline.Simulation.Bots.Brains;
 using Amberline.Simulation.Spells;
 using Amberline.Tools.Scenarios;
 
@@ -68,6 +69,15 @@ public sealed record HeadlessMatchOptions(
     /// </summary>
     public string? SpectatorStream { get; init; }
     public string? SpectatorKey { get; init; }
+
+    /// <summary>
+    /// NOT RETAIL (Sundial port, step 1): the brain that plays <see cref="BrainSeats"/> instead of Bot.luaobj (<c>--brain minimal</c>);
+    /// null leaves every seat to the scripts.
+    /// </summary>
+    public string? Brain { get; init; }
+
+    /// <summary>The seats the brain plays (<c>--brain-seats 0,1,2</c>); null for every seat.</summary>
+    public IReadOnlyList<int>? BrainSeats { get; init; }
 }
 
 /// <summary>What one team's five bots did; the check that both sides act reads these.</summary>
@@ -297,6 +307,8 @@ public static class HeadlessMatch
         string? output = null;
         string? spectator = null;
         List<string>? roster = null;
+        string? brain = null;
+        List<int>? brainSeats = null;
         var plans = new List<PlanBuilder>();
         PlanBuilder Plan(string flag) => plans.Count != 0 ? plans[^1]
             : throw new ArgumentException($"{flag} needs a --reconnect-seat before it");
@@ -356,6 +368,18 @@ public static class HeadlessMatch
                         : throw new ArgumentException("--reconnect-fault must be layer-last, no-cooldowns or no-names");
                     break;
                 }
+                case "--brain":
+                    brain = Value();
+                    if (!string.Equals(brain, "minimal", StringComparison.OrdinalIgnoreCase))
+                        throw new ArgumentException("--brain supports only 'minimal' (Sundial port, step 1)");
+                    brain = "minimal";
+                    break;
+                case "--brain-seats":
+                    brainSeats = Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Select(text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number is >= 0 and <= 9
+                            ? number : throw new ArgumentException("--brain-seats takes seats from 0 to 9, comma separated"))
+                        .Distinct().ToList();
+                    break;
                 case "--roster":
                     roster = [];
                     while (index + 1 < args.Count && !args[index + 1].StartsWith("--", StringComparison.Ordinal))
@@ -373,11 +397,15 @@ public static class HeadlessMatch
         if (plans.Any(plan => plan.At is null)) throw new ArgumentException("every --reconnect-seat needs a --reconnect-at");
         if (plans.Select(plan => plan.Seat).Distinct().Count() != plans.Count) throw new ArgumentException("a seat can reconnect only once");
         if (plans.Any(plan => plan.Seat >= resolved.Length)) throw new ArgumentException($"--reconnect-seat must be a seat from 0 to {resolved.Length - 1}");
+        if (brainSeats is not null && brain is null) throw new ArgumentException("--brain-seats needs a --brain");
+        if (brainSeats?.Any(seat => seat >= resolved.Length) == true) throw new ArgumentException($"--brain-seats must be seats from 0 to {resolved.Length - 1}");
         return new HeadlessMatchOptions(value,
             Path.GetFullPath(output ?? Path.Combine(Environment.CurrentDirectory, $"match-seed-{value}")),
             minutes, chosen)
         {
             MapId = mapId,
+            Brain = brain,
+            BrainSeats = brainSeats,
             Reconnects = plans.Select(plan => new ReconnectPlan(plan.Seat, plan.At!.Value, plan.Drop, plan.Load, plan.When, plan.Prime, plan.Fault)).ToArray(),
             SpectatorStream = spectator is null ? null : Path.GetFullPath(spectator),
             SpectatorKey = spectator is null ? null : Environment.GetEnvironmentVariable(Amberline.Network.Spectator.SpectatorRecording.KeyVariable)
@@ -722,8 +750,8 @@ public static class HeadlessMatch
     private static void WriteBotReport(string outDirectory, Driver driver)
     {
         var retreat = Array.IndexOf(BotMeasure.TaskNames, "Retreat");
-        var csv = new StringBuilder("champion,team,kills,deaths,minions,spells,idle_s,flee_s,alive_s\n");
-        Console.WriteLine("bot-report champion team K D minions spells idle_s flee_s");
+        var csv = new StringBuilder("champion,team,kills,deaths,minions,spells,idle_s,flee_s,alive_s,controller,decisions,acts,refused,level,gold\n");
+        Console.WriteLine("bot-report champion team K D minions spells idle_s flee_s controller");
         foreach (var seat in driver.Runtime.Session.Participants.Where(seat => seat.Hero is not null))
         {
             var hero = seat.Hero!;
@@ -731,11 +759,24 @@ public static class HeadlessMatch
             var idle = measure?.IdleSeconds ?? 0.0;
             var flee = measure is not null && retreat >= 0 ? measure.TaskSeconds[retreat] : 0.0;
             var alive = measure?.AliveSeconds ?? 0.0;
+            var controller = "script";
+            int decisions = 0, acts = 0, refused = 0;
+            // A brain seat (Sundial port) is measured by its brain host: the same idle rule, and its retreat, recall and heal tasks as fleeing.
+            if (driver.Brains?.StatsOf(seat.PlayerId) is { } brain)
+            {
+                controller = "minimal";
+                idle = brain.IdleSeconds;
+                flee = brain.RetreatSeconds;
+                alive = brain.AliveSeconds;
+                decisions = brain.Decisions;
+                acts = brain.Acts.Sum();
+                refused = brain.Refused.Sum();
+            }
             var spells = hero.MatchStatistics.SpellCasts.Sum();
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"  {seat.ChampionName,-14} {seat.Team,-5} {hero.ChampionKills,3} {hero.ChampionDeaths,3} {hero.LaneMinionsKilled,7} {spells,6} {idle,6:0.0} {flee,6:0.0}"));
+                $"  {seat.ChampionName,-14} {seat.Team,-5} {hero.ChampionKills,3} {hero.ChampionDeaths,3} {hero.LaneMinionsKilled,7} {spells,6} {idle,6:0.0} {flee,6:0.0} {controller}"));
             csv.Append(string.Create(CultureInfo.InvariantCulture,
-                $"{seat.ChampionName},{seat.Team},{hero.ChampionKills},{hero.ChampionDeaths},{hero.LaneMinionsKilled},{spells},{idle:0.0},{flee:0.0},{alive:0.0}\n"));
+                $"{seat.ChampionName},{seat.Team},{hero.ChampionKills},{hero.ChampionDeaths},{hero.LaneMinionsKilled},{spells},{idle:0.0},{flee:0.0},{alive:0.0},{controller},{decisions},{acts},{refused},{hero.Level},{hero.Gold:0}\n"));
         }
         Directory.CreateDirectory(outDirectory);
         File.WriteAllText(Path.Combine(outDirectory, "bot-report.csv"), csv.ToString());
@@ -825,6 +866,7 @@ public static class HeadlessMatch
                 });
             });
             for (var seat = 0; seat < roster.Length; seat++) _peerOf[seat + 1] = seat;
+            if (options.Brain is not null) Brains = AttachBrains(options);
             foreach (var plan in options.Reconnects) _reconnects.Add(new ReconnectDirector(this, plan, log));
             log.Write("SESSION", "INFO", "match.composed", new Dictionary<string, object?>
             {
@@ -832,6 +874,38 @@ public static class HeadlessMatch
                 ["rng_seed"] = options.Seed,
                 ["roster"] = roster,
             });
+        }
+
+        /// <summary>NOT RETAIL (Sundial port, step 1): the brain seats, null when every seat runs Bot.luaobj.</summary>
+        public BrainSeats? Brains { get; }
+
+        /// <summary>
+        /// Puts the brain on the chosen seats before the first step. Each act goes through the seat's own wire boundary as the stock
+        /// client sends it (the whole blocks of a channel-1 packet Blowfish-encrypted, the tail clear), as <see cref="PilotTutorial"/>
+        /// does; the session's own gate (sight, ownership, locks) and handlers judge it.
+        /// </summary>
+        private BrainSeats AttachBrains(HeadlessMatchOptions options)
+        {
+            var gameplay = Runtime.Dependencies.Gameplay;
+            var navigation = Runtime.Navigation;
+            var brains = new BrainSeats(Runtime.World, Runtime.Combat, Runtime.Spells, Runtime.Waves, Runtime.Bots,
+                (seat, unit) => seat.View.Visible.Contains(unit.NetId))
+            {
+                Height = point => navigation.HeightAt(point),
+                Send = (seat, payload) =>
+                {
+                    if (seat.ConnectionId is not long connection || seat.Hero is not { } hero) return false;
+                    var blocks = payload.Length - payload.Length % LegacyBlowfishCipher.BlockSize;
+                    // A purchase goes to the shop dispatcher, which reports nothing back: it was taken if it cost gold.
+                    var gold = hero.Gold;
+                    Send(Runtime.Session.Receive(connection, 1, [.. Runtime.Cipher.Encrypt(payload.AsSpan(0, blocks)), .. payload[blocks..]], gameplay));
+                    return payload[0] == 0x88 ? hero.Gold < gold : Runtime.Session.LastGameplayAccepted;
+                },
+            };
+            var participants = Runtime.Session.Participants;
+            foreach (var index in options.BrainSeats ?? Enumerable.Range(0, participants.Count).ToList())
+                brains.Attach(participants[index], new MinimalBrain(), BotController.RoleLaneIndex(participants[index].ChampionName));
+            return brains;
         }
 
         public IReadOnlyList<ReconnectReport> ReconnectReports() => _reconnects.Select(director => director.Report()).ToArray();
@@ -1064,6 +1138,7 @@ public static class HeadlessMatch
             var gcPause = GC.GetTotalPauseDuration();
             Runtime.Tick(Step);
             if (_options.MapId == GameMaps.Tutorial) PilotTutorial();
+            Brains?.Tick();
             // MatchRuntimeNetwork.Tick: the returning seat's state burst follows the simulation step and its delivery flush.
             // MatchRuntimeNetwork.SendReconnectStates takes the ready returning seats once; each goes to the director of its seat.
             if (_reconnects.Count != 0)

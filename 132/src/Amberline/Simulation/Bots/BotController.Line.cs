@@ -31,6 +31,14 @@ public sealed partial class BotController
         .ToDictionary(row => row.Name, row => row.Lane!, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// NOT RETAIL (Sundial port, step 1): the lane index (0 L, 1 C, 2 R) a brain seat plays, by the same role rule as the scripts'
+    /// lane choice above; otherwise mid, or the map's first lane where it has no mid; -1 on a map with no lane.
+    /// </summary>
+    internal static int RoleLaneIndex(string champion) =>
+        MapDefinitions.Lanes.Count == 3 && RoleLanes.TryGetValue(champion, out var lane) ? LaneIndex(lane)
+        : MapDefinitions.Lanes.Count == 0 ? -1 : LaneIndex(MapDefinitions.Lanes.Contains("C") ? "C" : MapDefinitions.Lanes[0]);
+
+    /// <summary>
     /// Reconstruction: how retail's game server made the bots follow the role rule is not recoverable. The shipped Bot.luaobj and
     /// TaskPushLane.luaobj are byte-identical on 126 and 132 and score a lane only by distance, teammates on it and a random term
     /// (TaskPushLane.txt proto 0.1), and the natives they call live in the game server, not in the client. So the rule sits in the one
