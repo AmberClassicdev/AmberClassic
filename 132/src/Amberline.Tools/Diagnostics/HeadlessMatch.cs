@@ -605,6 +605,7 @@ public static class HeadlessMatch
                     },
                 });
             }
+        if (driver is not null) WriteBotReport(options.OutDirectory, driver);
         var order = teams["Order"].Kills;
         var chaos = teams["Chaos"].Kills;
         // Jungle clears, the other half of "the bots still play the map": camp creeps the heroes
@@ -711,6 +712,33 @@ public static class HeadlessMatch
                 entity.Alive && Amberline.Simulation.Minions.OdinWaves.ScriptOf(entity) is not null),
             Spectator: driver?.Spectator is { } spectator ? spectator.Statistics + FormattableString.Invariant(
                 $" ended={spectator.Ended} stopped={spectator.Stopped} delivery-ms={driver.Runtime.Delivery.SpectatorTime.TotalMilliseconds:0.0}") : null);
+    }
+
+    /// <summary>
+    /// End-of-game report, one line per bot: deaths, kills, lane minions killed, spells cast, and seconds idle and
+    /// fleeing (the Retreat task). Printed to the console and written as bot-report.csv in the match's output
+    /// folder, so a loop over fixed seeds can compare two builds of the bots.
+    /// </summary>
+    private static void WriteBotReport(string outDirectory, Driver driver)
+    {
+        var retreat = Array.IndexOf(BotMeasure.TaskNames, "Retreat");
+        var csv = new StringBuilder("champion,team,kills,deaths,minions,spells,idle_s,flee_s,alive_s\n");
+        Console.WriteLine("bot-report champion team K D minions spells idle_s flee_s");
+        foreach (var seat in driver.Runtime.Session.Participants.Where(seat => seat.Hero is not null))
+        {
+            var hero = seat.Hero!;
+            var measure = driver.Runtime.Bots?.MeasureOf(seat.PlayerId);
+            var idle = measure?.IdleSeconds ?? 0.0;
+            var flee = measure is not null && retreat >= 0 ? measure.TaskSeconds[retreat] : 0.0;
+            var alive = measure?.AliveSeconds ?? 0.0;
+            var spells = hero.MatchStatistics.SpellCasts.Sum();
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"  {seat.ChampionName,-14} {seat.Team,-5} {hero.ChampionKills,3} {hero.ChampionDeaths,3} {hero.LaneMinionsKilled,7} {spells,6} {idle,6:0.0} {flee,6:0.0}"));
+            csv.Append(string.Create(CultureInfo.InvariantCulture,
+                $"{seat.ChampionName},{seat.Team},{hero.ChampionKills},{hero.ChampionDeaths},{hero.LaneMinionsKilled},{spells},{idle:0.0},{flee:0.0},{alive:0.0}\n"));
+        }
+        Directory.CreateDirectory(outDirectory);
+        File.WriteAllText(Path.Combine(outDirectory, "bot-report.csv"), csv.ToString());
     }
 
     private static string ResolveGitCommit()
