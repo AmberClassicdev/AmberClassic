@@ -684,46 +684,85 @@ public sealed class UtilityBrain : IBrain
     // --- spells: a generic rule by targeting type (Sundial's cast_spells() is step 2b) ---
 
     /// <summary>
-    /// Reconstruction, NOT Sundial's full cast rules: one cast per decision, the ultimate first when it may finish its target or an
-    /// all-in is on, then Q, W, E. It casts at enemy heroes only while trading, all in or hunted down (retreat: dashes home), never
-    /// on minions; aims by the slot's targeting type, leads a missile at the target's path, and does not fire a line a minion
-    /// blocks unless the spell passes through minions.
+    /// Sundial's cast_spells() without its effects table (combos, heals and shields, toggles: step 2b): one cast per decision, the
+    /// ultimate first when it may finish its target or an all-in is on, then the basic spells least recently tried. It casts at the
+    /// fight's hero, else the nearest one in sight within 1300, holding fire between trades; farms with a unit spell that hits
+    /// minions above half its mana; keeps a fifth of its mana; never spends the ultimate on a minion; retreating, it only dashes
+    /// home. It aims by the slot's targeting type, leads a missile at the target's path, and does not fire a line a minion blocks
+    /// unless the spell passes through minions.
     /// </summary>
     private bool CastSpells(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
         if (me.Dead || o.Self.Casting || o.Self.AttackWindup) return false;
+        var hp = me.HealthFraction;
+        var mana = o.Self.UsesMana && me.MaxMana > 0.0 ? me.Mana / me.MaxMana : 1.0;
         var fighting = _option is Option.Trade or Option.Allin;
-        var target = fighting ? Enemy(o, _focus) : null;
-        UnitView? chaser = null;
-        if (_option == Option.Retreat)
+        var escaping = _option == Option.Retreat;
+        // The hero to cast at: the fight's, else the nearest one the team sees within 1300 (Sundial's focus_target).
+        var focusTarget = Enemy(o, _focus);
+        if (focusTarget is null)
+        {
+            var best = 1300.0;
             foreach (var e in o.Enemies)
-                if (!e.Dead && Distance(e.Position, me.Position) < 700.0 && (chaser is null || Distance(e.Position, me.Position) < Distance(chaser.Position, me.Position)))
+                if (!e.Dead && e.Targetable && Distance(e.Position, me.Position) < best)
+                {
+                    best = Distance(e.Position, me.Position);
+                    focusTarget = e;
+                }
+        }
+        UnitView? chaser = null;
+        if (escaping)
+            foreach (var e in o.Enemies)
+                if (!e.Dead && Distance(e.Position, me.Position) < 700.0 &&
+                    (chaser is null || Distance(e.Position, me.Position) < Distance(chaser.Position, me.Position)))
                     chaser = e;
-        if (target is null && chaser is null) return false;
-        if (fighting && Resting(o) && _option == Option.Trade) return false;
-        foreach (var slot in new[] { Ultimate, 0, 1, 2 })
+        // Between trades its spells are kept from heroes (unless one presses it, or it has the better of a hurt one).
+        var holdFire = !fighting && !escaping && Resting(o) && Presser(o) is null &&
+            !(focusTarget is not null && focusTarget.HealthFraction < PressBelow && hp - focusTarget.HealthFraction >= PressLead);
+        // The ultimate first, then the basic spells least recently tried (an inexpensive Q must not starve W and E).
+        var order = new[] { 0, 1, 2 }.OrderBy(slot => _slotTried[slot]).Prepend(Ultimate);
+        foreach (var slot in order)
         {
             var s = o.Self.Spells[slot];
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) ||
-                o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 1.5)
+                o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
             var dash = Dashes.Contains(s.Name);
             BrainAction? act;
-            if (chaser is not null)
+            if (escaping)
             {
-                // Retreating: only a dash, toward home.
-                if (!dash || me.HealthFraction >= 0.4) continue;
+                // Retreating: only a dash, toward home, with a hero close and its health low.
+                if (chaser is null || !dash || hp >= 0.4) continue;
                 var to = Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0)));
                 act = BrainAction.Cast(slot, to);
             }
             else
             {
-                var t = target!;
-                var ehp = t.HealthFraction;
-                if (slot == Ultimate && _option != Option.Allin && ehp >= 0.4) continue;
-                if (dash && !(_option == Option.Allin && ehp < 0.3)) continue;
-                act = Aim(o, s, t);
+                // Below a fifth of its mana, only the ultimate and an all-in.
+                if (mana < 0.2 && s.ManaCost > 0.0 && slot != Ultimate && _option != Option.Allin) continue;
+                var enemies = (s.Flags & AffectEnemies) != 0;
+                var friendsOnly = (s.Flags & AffectFriends) != 0 && !enemies;
+                var target = focusTarget;
+                if (s.Targeting is Unit or UnitOrLocation && !friendsOnly && target is { Targetable: false }) target = null;
+                // Farming takes enemy minions only, and not on a lane short of mana (Sundial: half of it).
+                if (target is null && s.Targeting == Unit && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= 0.5)
+                {
+                    var nearest = EffectiveRange(s) + 150.0;
+                    foreach (var m in o.Minions)
+                        if (!m.Dead && m.Team != me.Team && m.Targetable && m.Lane == o.LaneId && Distance(m.Position, me.Position) < nearest)
+                        {
+                            nearest = Distance(m.Position, me.Position);
+                            target = m;
+                        }
+                }
+                if (target is null) continue;
+                var hero = target.Kind == UnitKind.Hero;
+                if (!hero && slot == Ultimate) continue;
+                if (hero && holdFire && slot != Ultimate) continue;
+                if (hero && slot == Ultimate && _option != Option.Allin && target.HealthFraction >= 0.4) continue;
+                if (dash && !(hero && _option == Option.Allin && target.HealthFraction < 0.3)) continue;
+                act = Aim(o, s, target);
             }
             if (act is not BrainAction chosen) continue;
             acts.Add(chosen);

@@ -303,6 +303,37 @@ public static class BrainChecks
         TestAssert.False(Run(new UtilityBrain(), Fight(true)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "not through a minion");
     }
 
+    [Check("brain.utility-spell-rules")]
+    public static void UtilityKeepsItsUltimateAndManaAndFarmsWithSpells()
+    {
+        static Observation With(Action<SpellView> spell, double mana = 1.0)
+        {
+            var o = Lane(hp: 0.9, at: 4500);
+            o.Self.Unit.MaxMana = 400;
+            o.Self.Unit.Mana = mana * 400;
+            var s = o.Self.Spells[3];
+            s.Rank = 1; s.Ready = true; s.Name = "TestUlt"; s.Targeting = 1; s.Flags = 0x400 | 0x8000; s.Range = 600; s.ManaCost = 100;
+            spell(s);
+            return o;
+        }
+        // An ultimate is never spent on a minion.
+        var o1 = With(_ => { });
+        o1.Minions.Add(Minion(20, Team.Chaos, 4800));
+        TestAssert.False(Run(new UtilityBrain(), o1).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 3 }), "no ultimate on a minion");
+
+        // A unit Q that hits minions farms above half its mana, not below.
+        static Observation Farm(double mana)
+        {
+            var o = With(s => s.Rank = 0, mana);
+            var q = o.Self.Spells[0];
+            q.Rank = 1; q.Ready = true; q.Name = "TestQ"; q.Targeting = 1; q.Flags = 0x400 | 0x8000; q.Range = 600; q.ManaCost = 50;
+            o.Minions.Add(Minion(20, Team.Chaos, 4800, health: 400));
+            return o;
+        }
+        TestAssert.True(Run(new UtilityBrain(), Farm(0.8)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0, Target: 20 }), "farms with Q");
+        TestAssert.False(Run(new UtilityBrain(), Farm(0.3)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "keeps its mana");
+    }
+
     [Check("brain.utility-potion")]
     public static void UtilityDrinksAPotionWhenHurt()
     {
