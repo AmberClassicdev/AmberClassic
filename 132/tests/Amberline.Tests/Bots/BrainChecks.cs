@@ -460,6 +460,22 @@ public static class BrainChecks
         TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Attack, Target: 900 }), $"attacks the turret ({brain.Task})");
     }
 
+    [Check("brain.utility-presses-a-won-fight")]
+    public static void UtilityTakesATurretWhenTwoEnemiesAreDead()
+    {
+        Observation Siege(int dead)
+        {
+            var o = Lane(hp: 1.0, at: 6800);
+            o.Structures.Add(Turret(900, Team.Chaos, 7500));
+            o.Allies.Add(new UnitView { Id = 50, Kind = UnitKind.Hero, Team = Team.Order, Position = new Position2(6850, 100), Health = 600, MaxHealth = 600, Level = 9 });
+            o.EnemiesDead = dead;
+            return o;
+        }
+        TestAssert.False(Run(new UtilityBrain(), Siege(0)).Any(act => act is { Kind: BrainActionKind.Attack, Target: 900 }), "no wave, enemies alive: waits");
+        var brain = new UtilityBrain();
+        TestAssert.True(Run(brain, Siege(2)).Any(act => act is { Kind: BrainActionKind.Attack, Target: 900 }), $"two enemies dead: takes it ({brain.Task})");
+    }
+
     [Check("brain.utility-deterministic")]
     public static void UtilitySameObservationsSameActs()
     {

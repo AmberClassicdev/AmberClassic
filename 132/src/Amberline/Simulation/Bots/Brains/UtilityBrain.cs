@@ -573,7 +573,11 @@ public sealed class UtilityBrain : IBrain
             foreach (var m in o.Minions)
                 if (m.Team == me.Team && !m.Dead && Distance(m.Position, covering.Position) < covering.AttackRange + 50.0) tanks++;
 
-        var retreat = aggro ? 0.95 : covering is not null && tanks < 2 ? 0.8 : 0.0;
+        // Pressing a won fight (this port's rule, see the push score): a bot the turret is not shooting may stand in its reach.
+        var pressing2 = covering is not null && o.EnemiesDead >= 2 && hp >= 0.5 &&
+            !o.Enemies.Any(e => !e.Dead && Distance(e.Position, covering.Position) < 1500.0) &&
+            o.Allies.Any(a => !a.Dead && Distance(a.Position, covering.Position) < 1500.0);
+        var retreat = aggro ? 0.95 : covering is not null && tanks < 2 && !pressing2 ? 0.8 : 0.0;
         if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
         else if (hp < 0.35 && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
         if (enemyPower > 1.6 * allyPower && hp < 0.75) retreat = Math.Max(retreat, 0.75);
@@ -636,9 +640,12 @@ public sealed class UtilityBrain : IBrain
             var late = o.Time >= 600.0;
             var siege = late && hp >= 0.55 && attackers >= defenders && under >= 3 && !aggro;
             var held = defenders == 0 || (attackers >= defenders + 1 && hp >= 0.4) || siege;
+            // NOT SUNDIAL (this port's own rule): two enemy heroes dead and none at the structure, a healthy team takes it without
+            // waiting for a wave, as players press a won fight; Sundial's turret push wants two of its minions under the turret.
+            var opening = o.EnemiesDead >= 2 && defenders == 0 && hp >= 0.5 && attackers >= 2;
             var v = s.Kind == UnitKind.Turret
-                ? (under >= 2 && s.AttackTarget != me.Id && held ? (siege ? 0.86 : 0.65) : 0.0)
-                : (held && !UnderEnemyTurret(o, s.Position, -100.0) ? (late ? 0.88 : 0.7) : 0.0);
+                ? ((under >= 2 || opening) && s.AttackTarget != me.Id && held ? (siege || opening ? 0.86 : 0.65) : 0.0)
+                : (held && !UnderEnemyTurret(o, s.Position, -100.0) ? (late || opening ? 0.88 : 0.7) : 0.0);
             if (v > bestPush) { bestPush = v; _pushTarget = s.Id; }
         }
         _scores[(int)Option.Push] = bestPush;
