@@ -1,0 +1,1033 @@
+// Ported from the Sundial server (src/core/brain_utility.cpp and the sustain rule of src/core/brain_sr.cpp),
+// https://git.riotzed.com/RiotZed/server-public. Copyright (c) 2026 the Sundial authors. MIT License: see Brains/LICENSE-Sundial.txt.
+using Amberline.Core;
+using static Amberline.Simulation.Bots.Brains.MinimalBrain;
+
+namespace Amberline.Simulation.Bots.Brains;
+
+/// <summary>
+/// NOT RETAIL. Step 2 of the Sundial port: Sundial's utility brain on Summoner's Rift. Every decision it scores its options (group,
+/// farm, trade, all-in, retreat, push) from its health, the heroes its team sees near it, the enemy turrets' reach and aggro and the
+/// minions under them, and plays the best one with hysteresis; it trades in bursts with pauses, orbwalks, takes last hits, hunts a
+/// hurt hero that left its sight, uses its summoner spells and Health Potions, recalls to heal and shop (Sundial's RiftPolicy
+/// sustain rule) and spends skill points.
+/// <para>Not ported yet (see the port's handoff): Sundial's full cast rules (cast_spells with the spell-effects table, combos,
+/// overrides beyond dashes and passives), charge spells, the item builds (step 3, with the 1.0.0.132 items), lane rotations and
+/// splits, jungle and objectives, wards, the support's tether. Spells here follow a generic rule by targeting type.</para>
+/// </summary>
+public sealed class UtilityBrain : IBrain
+{
+    private enum Option { Group, Farm, Trade, Allin, Retreat, Push }
+
+    private enum Rest { Lane, Returning, Healing }
+
+    // Spell::Enums::TargetingType and SpellFlags.
+    private const int Self = 0, Unit = 1, Area = 2, Cone = 3, SelfAoe = 4, UnitOrLocation = 5, Location = 6, Direction = 7;
+    private const int AffectEnemies = 0x400, AffectFriends = 0x800;
+    private const int Ultimate = 3;
+
+    // Sundial's constants (brain_utility.cpp, brain_sr.hpp), Summoner's Rift fight policy.
+    private const double CommitSeconds = 0.75, KeepBonus = 0.12;
+    private const double RetreatOverride = 0.8, ThreatHealth = 0.6, AllinHealthFloor = 0.35;
+    private const double TradeBurst = 1.5, TradeBurstSpread = 2.5, TradePause = 5.0, TradePauseSpread = 15.0, TradeApproach = 3.5;
+    private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08,
+        TradeWaveCost = 0.2;
+    private const double WaveNear = 900.0, WaveStandoff = 800.0, WaveHome = 0.2;
+    private const double LastHitSoon = 2.0, LastHitWalk = 400.0;
+    private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 800.0, IgniteAllin = 0.5, FlashChased = 0.35, FlashKill = 0.25;
+    private const double AimFloor = 300.0, TemperLow = 0.7, TemperHigh = 1.4, PressBelow = 0.5, PressLead = 0.2;
+    private const double HuntHealth = 0.5, HuntNear = 1500.0, HuntSeconds = 5.0, HuntBeyond = 700.0;
+    private const double PotionBelow = 0.6, PotionsUntil = 900.0, PotionsOpening = 100.0;
+    private const int PotionsAVisit = 2;
+    private const double RecallClear = 1900.0, RecallChase = 2000.0, RecallFaced = 1500.0, RecallSettle = 3.0;
+
+    /// <summary>Sundial's short list of spells whose use their data cannot express (the ones this port acts on).</summary>
+    private static readonly HashSet<string> Dashes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "RocketJump", "FizzJump", "RiftWalk", "LeblancSlide", "EzrealArcaneShift", "GravesMove", "VayneTumble", "Deceive",
+        "RivenFeint", "RenektonSliceAndDice", "AhriTumble", "CarpetBomb", "ShenShadowDash", "ShyvanaTransformCast", "Gate",
+    };
+    private static readonly HashSet<string> Pierces = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "EzrealTrueshotBarrage", "LuxMaliceCannon", "EnchantedCrystalArrow", "KogMawVoidOoze", "CaitlynPiltoverPeacemaker",
+        "NocturneDuskbringer", "OlafAxeThrowCast", "EzrealEssenceFlux",
+    };
+    private static readonly HashSet<string> Passives = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ToxicShot", "SilverBolts", "CardmasterStack", "ViW", "VarusW",
+    };
+
+    private readonly uint _seed;
+
+    // State.
+    private Option _option = Option.Group;
+    private double _optionSince = -100;
+    private uint _focus;
+    private Position2? _goal;
+    private double _goalTime = -100;
+    private uint _attacking;
+    private double _attackTime = -100;
+    private readonly double[] _slotTried = [-100, -100, -100, -100];
+    private readonly double[] _slotRefused = [-100, -100, -100, -100];
+    private readonly double[] _summonerTried = [-100, -100];
+    private double _holdTime = -100, _holdSide = 1, _kiteSide = 1;
+    private bool _stepped;
+    private readonly Dictionary<int, double> _itemRefused = new();
+    private double _lastUpgrade = -100;
+    private Position2 _progressAnchor;
+    private double _progressTime = -100;
+    private double _tradeUntil = -100, _tradeRest = -100;
+    private uint _trades;
+    private uint _prey;
+    private Position2 _preyAt;
+    private double _preyTime = -100;
+    private int _deadSeen;
+    private double _huntUntil = -100;
+    private Position2 _huntPoint;
+    private bool _huntOn;
+    private int _potions;
+    private double _potionTried = -100;
+    private double _teleportUntil = -100;
+    // RiftPolicy.sustain.
+    private Rest _rest = Rest.Lane;
+    private double _restSince = -100, _lastTrip = -100, _recallTried = -100, _health, _damaged = -100, _faced = -100;
+
+    // Per decision.
+    private readonly double[] _scores = new double[6];
+    private uint _tradeTarget, _allinTarget, _pushTarget;
+    private readonly bool[] _upgradeRefused = new bool[4];
+
+    /// <param name="seed">Its temper's seed (Sundial: one draw of the game's generator at the brain's making); any fixed value.</param>
+    public UtilityBrain(uint seed = 0) => _seed = seed;
+
+    public string Task { get; private set; } = "none";
+
+    public void Decide(Observation o, List<BrainAction> acts)
+    {
+        Array.Clear(_upgradeRefused);
+        foreach (var r in o.Results)
+        {
+            if (r.Accepted) continue;
+            switch (r.Action.Kind)
+            {
+                case BrainActionKind.Buy: _itemRefused[r.Action.Item] = o.Time; break;
+                case BrainActionKind.Cast when r.Action.Slot < 4: _slotRefused[r.Action.Slot] = o.Time; break;
+                case BrainActionKind.Upgrade: _upgradeRefused[r.Action.Slot & 3] = true; break;
+                case BrainActionKind.Move or BrainActionKind.Attack: _goal = null; _attacking = 0; break;
+            }
+        }
+        var me = o.Self.Unit;
+        Learn(o, acts);
+        Shop(o, acts);
+        if (o.Lane.Count < 2) { Task = "no-lane"; return; }
+        if (Sustain(o, acts)) return;
+        if (me.Dead)
+        {
+            Task = "dead";
+            _progressTime = o.Time;
+            _progressAnchor = me.Position;
+            _option = Option.Group;
+            _goal = null;
+            _attacking = 0;
+            return;
+        }
+        if (o.Self.CanShop && acts.Any(a => a.Kind == BrainActionKind.Buy)) { Task = "shop"; return; }
+        // A stationary, idle bot recovers with a short step back along its lane (casts, wind-ups and crowd control excepted).
+        if (_progressTime < 0 || Distance(me.Position, _progressAnchor) > 20.0 || o.Self.Casting || o.Self.AttackWindup ||
+            me.Immobile || o.Self.CanShop)
+        {
+            _progressAnchor = me.Position;
+            _progressTime = o.Time;
+        }
+        else if (o.Time > 60.0 && o.Time - _progressTime > 8.0)
+        {
+            Task = "unstick";
+            _goal = null;
+            _attacking = 0;
+            MoveOnLane(o, LanePoint(o, Math.Max(0.0, Progress(o, me.Position) - 0.03)), acts);
+            _progressTime = o.Time;
+            return;
+        }
+
+        Score(o);
+        var best = (int)_option;
+        var bestScore = _scores[best] + KeepBonus;
+        var committed = o.Time - _optionSince < CommitSeconds;
+        for (var i = 0; i < _scores.Length; i++)
+        {
+            if (_scores[i] > bestScore && (!committed || (Option)i == Option.Retreat || _scores[best] <= 0.0))
+            {
+                best = i;
+                bestScore = _scores[i];
+            }
+        }
+        if (_scores[(int)Option.Retreat] >= RetreatOverride) best = (int)Option.Retreat;
+        if ((Option)best != _option)
+        {
+            _option = (Option)best;
+            _optionSince = o.Time;
+        }
+        _focus = _option == Option.Allin ? _allinTarget : _option == Option.Trade ? _tradeTarget : 0;
+        if (_option is Option.Allin or Option.Trade && _focus == 0) _option = Option.Group;
+        // A trade's clock starts when it reaches its hero; one that does not get there is given up.
+        if (_option == Option.Trade && o.Time >= _tradeRest)
+        {
+            var e = Enemy(o, _focus);
+            if (e is not null && Distance(e.Position, me.Position) <= me.AttackRange + me.Radius + e.Radius + 100.0) BeginTrade(o);
+            else if (o.Time - _optionSince > TradeApproach && (e is null || !e.Recalling))
+            {
+                BeginTrade(o);
+                _tradeRest = o.Time + 0.5 * (_tradeRest - _tradeUntil);
+                _tradeUntil = o.Time;
+            }
+        }
+        Task = _option.ToString().ToLowerInvariant();
+        if (o.Time < _teleportUntil) return;
+        if (CastSummoners(o, acts)) return;
+        if (Drink(o, acts)) return;
+        if (Hunt(o, acts)) { Task = "hunt"; return; }
+        if (o.Self.AttackWindup && _option != Option.Retreat) return;
+        if (TryLastHit(o, acts)) return;
+        if (CastSpells(o, acts)) return;
+        if (o.Self.Casting) return;
+        Play(o, acts);
+    }
+
+    // --- skill points (Sundial's learn()) ---
+
+    private void Learn(Observation o, List<BrainAction> acts)
+    {
+        if (o.Self.SkillPoints <= 0 || o.Time - _lastUpgrade < 0.2) return;
+        var sp = o.Self.Spells;
+        int? slot = null;
+        if (sp[Ultimate].Upgradeable && !_upgradeRefused[Ultimate]) slot = Ultimate;
+        else
+        {
+            // Spells that reach enemies before others, shorter first-rank cooldown first.
+            var order = new[] { 0, 1, 2 }.OrderBy(s => (sp[s].Flags & AffectEnemies) != 0 ? 0 : 1).ThenBy(s => sp[s].Rank1Cooldown).ToArray();
+            foreach (var s in order)
+                if (slot is null && sp[s].Rank == 0 && sp[s].Upgradeable && !_upgradeRefused[s]) slot = s;
+            foreach (var s in order)
+                if (slot is null && sp[s].Upgradeable && !_upgradeRefused[s]) slot = s;
+        }
+        if (slot is int chosen)
+        {
+            acts.Add(BrainAction.Upgrade(chosen));
+            _lastUpgrade = o.Time;
+        }
+    }
+
+    // --- the shop: Health Potions only until the 1.0.0.132 builds (step 3) ---
+
+    private void Shop(Observation o, List<BrainAction> acts)
+    {
+        if (!o.Self.CanShop) { _potions = 0; return; }
+        if (_potions >= PotionsAVisit || o.Time >= PotionsUntil || o.Self.Gold < 35.0) return;
+        if (_itemRefused.TryGetValue(BrainSeats.HealthPotion, out var refused) && o.Time - refused < 30.0) return;
+        var room = o.Self.Items.Take(6).Any(i => i == BrainSeats.HealthPotion || i == 0);
+        if (!room) return;
+        acts.Add(BrainAction.Buy(BrainSeats.HealthPotion));
+        _potions++;
+    }
+
+    /// <summary>Hurt and away from its fountain, it drinks one, and no second while that one works.</summary>
+    private bool Drink(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting || me.Health >= PotionBelow * me.MaxHealth || o.Time - _potionTried < 1.0 ||
+            Distance(me.Position, o.OwnFountain) < 1500.0 ||
+            o.Self.Buffs.Any(b => string.Equals(b, "RegenerationPotion", StringComparison.OrdinalIgnoreCase)))
+            return false;
+        foreach (var item in o.Self.Actives)
+        {
+            if (item.Item != BrainSeats.HealthPotion) continue;
+            acts.Add(BrainAction.Cast(item.Slot, me.Position, me.Id));
+            _potionTried = o.Time;
+            Task = "potion";
+            return true;
+        }
+        return false;
+    }
+
+    // --- recall, heal and shop (Sundial's RiftPolicy::sustain) ---
+
+    private bool Sustain(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Health < _health) _damaged = o.Time;
+        _health = me.Health;
+        foreach (var e in o.Enemies)
+            if (!e.Dead && Distance(e.Position, me.Position) < RecallFaced) _faced = o.Time;
+        if (me.Dead)
+        {
+            _rest = Rest.Healing;
+            _restSince = o.Time;
+            return false;
+        }
+        var hp = me.HealthFraction;
+        var mana = o.Self.UsesMana && me.MaxMana > 0 ? me.Mana / me.MaxMana : 1.0;
+        var home = Distance(me.Position, o.OwnFountain) < 900.0;
+        if (home && _rest != Rest.Healing)
+        {
+            _rest = Rest.Healing;
+            _restSince = o.Time;
+        }
+        if (_rest == Rest.Healing)
+        {
+            if (!home) _rest = Rest.Lane;
+            else if ((hp >= 0.92 && mana >= 0.8) || o.Time - _restSince > 20.0)
+            {
+                _rest = Rest.Lane;
+                _lastTrip = o.Time;
+            }
+            else
+            {
+                Task = "heal";
+                return true;
+            }
+        }
+        const double healAt = 0.3;
+        if (_rest == Rest.Lane && !home && (hp < healAt || o.Time - _lastTrip >= 35.0) &&
+            (hp < healAt || (mana < 0.12 && hp < 0.5)))
+        {
+            _rest = Rest.Returning;
+            _restSince = o.Time;
+        }
+        if (_rest != Rest.Returning) return false;
+        Task = "recall";
+        if (o.Self.Casting) return true;
+        var safe = o.Time - _damaged >= 2.0 && o.Time - _faced >= RecallSettle;
+        foreach (var e in o.Enemies)
+            if (!e.Dead && Distance(e.Position, me.Position) < RecallClear) safe = false;
+        foreach (var m in o.Minions)
+            if (m.Team != me.Team && !m.Dead && Distance(m.Position, me.Position) < 750.0) safe = false;
+        foreach (var s in o.Structures)
+            if (s.Team != me.Team && !s.Dead && s.Kind == UnitKind.Turret &&
+                Distance(s.Position, me.Position) < s.AttackRange + s.Radius + me.Radius + 250.0)
+                safe = false;
+        if (safe && o.Self.RecallReady && o.Time - _recallTried >= 4.0)
+        {
+            acts.Add(BrainAction.Cast(BrainPackets.RecallSlot, me.Position));
+            _recallTried = o.Time;
+        }
+        else if (!safe || !o.Self.RecallReady)
+        {
+            // Walk back along the lane; this also recovers from a refused or broken Recall.
+            Task = "retreat";
+            var t = Progress(o, me.Position) - 0.08;
+            if (t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain))
+                Move(o, o.OwnFountain, acts);
+            else
+                MoveOnLane(o, KeepOutOfTurrets(o, LanePoint(o, t)), acts);
+            return true;
+        }
+        return true;
+    }
+
+    // --- orders (Sundial's move(), move_on_lane(), attack(), hold(), orbwalk()) ---
+
+    private void Move(Observation o, Position2 point, List<BrainAction> acts)
+    {
+        point = AvoidTurrets(o, point);
+        var me = o.Self.Unit;
+        var walking = me.Path.Count != 0;
+        var reclick = walking && Distance(me.Position, point) > 600.0 && o.Time - _goalTime >= 0.7;
+        if (_goal is Position2 goal && Distance(goal, point) < 150.0 && (walking || Distance(me.Position, point) < 100.0) &&
+            _attacking == 0 && !reclick)
+            return;
+        if (o.Time - _goalTime < 0.25 && _goal is Position2 recent && Distance(recent, point) < 400.0 && _attacking == 0) return;
+        acts.Add(BrainAction.Move(point));
+        _goal = point;
+        _goalTime = o.Time;
+        _attacking = 0;
+    }
+
+    private void MoveOnLane(Observation o, Position2 point, List<BrainAction> acts)
+    {
+        var here = Progress(o, o.Self.Unit.Position);
+        var step = 1000.0 / LaneLength(o);
+        Move(o, LanePoint(o, Math.Clamp(Progress(o, point), here - step, here + step)), acts);
+    }
+
+    private void Attack(Observation o, uint target, Position2 at, List<BrainAction> acts)
+    {
+        if (_attacking == target && (o.Self.Unit.AttackTarget == target || o.Time - _attackTime < 1.0)) return;
+        acts.Add(BrainAction.Attack(target, at));
+        _stepped = false;
+        _attacking = target;
+        _attackTime = o.Time;
+        _goal = null;
+    }
+
+    private void Hold(Observation o, Position2 point, List<BrainAction> acts)
+    {
+        if (Distance(o.Self.Unit.Position, point) > 1000.0) { MoveOnLane(o, point, acts); return; }
+        if (o.Time - _holdTime >= 0.6)
+        {
+            _holdSide = -_holdSide;
+            _holdTime = o.Time;
+        }
+        var vx = o.EnemyFountain.X - o.OwnFountain.X;
+        var vz = o.EnemyFountain.Z - o.OwnFountain.Z;
+        var length = Math.Sqrt(vx * vx + vz * vz);
+        if (length > 0.0) point = new Position2(point.X - vz / length * 120.0 * _holdSide, point.Z + vx / length * 120.0 * _holdSide);
+        Move(o, point, acts);
+    }
+
+    /// <summary>A ranged hero steps between attacks: away from a melee hero closing in, else aside (Sundial's kiting).</summary>
+    private void Orbwalk(Observation o, UnitView target, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        var reach = me.AttackRange + me.Radius + target.Radius;
+        var d = Distance(me.Position, target.Position);
+        if (!me.Melee && !_stepped && _attacking == target.Id && me.AttackTarget == target.Id && !o.Self.AttackWindup &&
+            o.Self.AttackWait > 0.3 && d < reach)
+        {
+            Position2 step;
+            if (target.Kind == UnitKind.Hero && target.Melee && d < 0.85 * reach) step = Toward(me.Position, target.Position, -250.0);
+            else
+            {
+                _kiteSide = -_kiteSide;
+                var dx = (target.Position.X - me.Position.X) / Math.Max(d, 1.0);
+                var dz = (target.Position.Z - me.Position.Z) / Math.Max(d, 1.0);
+                step = new Position2(me.Position.X - dz * 150.0 * _kiteSide, me.Position.Z + dx * 150.0 * _kiteSide);
+            }
+            acts.Add(BrainAction.Move(step));
+            _goal = step;
+            _goalTime = o.Time;
+            _stepped = true;
+            return;
+        }
+        if (_stepped && _attacking == target.Id)
+        {
+            if (o.Self.AttackWait > 0.15) return;
+            _attacking = 0;
+        }
+        Attack(o, target.Id, target.Position, acts);
+    }
+
+    private bool TryLastHit(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (_option is not (Option.Farm or Option.Group or Option.Trade) || o.Self.Casting || o.Self.AttackWindup ||
+            o.Self.AttackWait > 0.15 || UnderEnemyTurret(o, me.Position, 0.0))
+            return false;
+        UnitView? kill = null;
+        foreach (var m in o.Minions)
+        {
+            if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || UnderEnemyTurret(o, m.Position, 0.0) ||
+                Distance(m.Position, me.Position) > me.AttackRange + me.Radius + m.Radius)
+                continue;
+            if (LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
+        }
+        if (kill is null) return false;
+        Task = "last-hit";
+        Orbwalk(o, kill, acts);
+        return true;
+    }
+
+    // --- the options (Sundial's score()) ---
+
+    private void Score(Observation o)
+    {
+        Array.Clear(_scores);
+        _tradeTarget = _allinTarget = _pushTarget = 0;
+        var me = o.Self.Unit;
+        var hp = me.HealthFraction;
+        var allyPower = (hp + 0.2) * (me.Level + 3.0);
+        var enemyPower = 0.0;
+        var enemiesNear = 0;
+        foreach (var a in o.Allies)
+            if (!a.Dead && Distance(a.Position, me.Position) < 1200.0) allyPower += (a.Health / Math.Max(1.0, a.MaxHealth) + 0.2) * (a.Level + 3.0);
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead || Distance(e.Position, me.Position) >= 1400.0) continue;
+            enemyPower += (e.Health / Math.Max(1.0, e.MaxHealth) + 0.2) * (e.Level + 3.0);
+            enemiesNear++;
+        }
+        var aggro = TurretTargetsMe(o);
+        var covering = TurretCovering(o, me.Position, 0.0);
+        var tanks = 0;
+        if (covering is not null)
+            foreach (var m in o.Minions)
+                if (m.Team == me.Team && !m.Dead && Distance(m.Position, covering.Position) < covering.AttackRange + 50.0) tanks++;
+
+        var retreat = aggro ? 0.95 : covering is not null && tanks < 2 ? 0.8 : 0.0;
+        if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
+        else if (hp < 0.35 && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
+        if (enemyPower > 1.6 * allyPower && hp < 0.75) retreat = Math.Max(retreat, 0.75);
+        var danger = Threat(o, me.Position, 0);
+        if (danger >= 1.3 * me.Health && hp < ThreatHealth) retreat = Math.Max(retreat, 0.8);
+        var mobbed = MinionsOn(o, null) * TradeSeconds > MobCost * me.Health;
+        if (mobbed && (enemiesNear > 0 || Progress(o, me.Position) >= WaveHome)) retreat = Math.Max(retreat, 0.66);
+        var pressing = Presser(o);
+        if (pressing is not null && hp < 0.55 && hp < pressing.Health / Math.Max(1.0, pressing.MaxHealth) - 0.15)
+            retreat = Math.Max(retreat, 0.66);
+        _scores[(int)Option.Retreat] = retreat;
+
+        double bestAllin = 0, bestTrade = 0;
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead || !e.Targetable) continue;
+            var d = Distance(e.Position, me.Position);
+            var guarded = UnderEnemyTurret(o, e.Position, 0.0);
+            var ehp = e.MaxHealth > 0.0 ? e.Health / e.MaxHealth : 1.0;
+            var strike = me.AttackRange + me.Radius + e.Radius;
+            var standAt = d > strike ? Toward(e.Position, me.Position, strike) : me.Position;
+            var wave = MinionsOn(o, standAt) * TradeSeconds;
+            var costly = wave > TradeWaveCost * me.Health;
+            var survives = hp >= AllinHealthFloor && Threat(o, e.Position, 0) + wave < me.Health;
+            if (d < 1300.0 && Burst(o, e) >= e.Health && survives && !guarded)
+            {
+                var s = 0.85 + 0.1 * (1.0 - ehp) - (d > 900.0 ? 0.1 : 0.0);
+                if (s > bestAllin) { bestAllin = s; _allinTarget = e.Id; }
+            }
+            var spent = o.Time >= _tradeRest &&
+                o.Self.Spells.Count(s => s.Slot < Ultimate && s.Rank > 0 && !s.Ready && s.Cooldown > 1.0) >= 2 &&
+                !o.Self.Spells.Any(s => s.Slot < Ultimate && s.Rank > 0 && s.Ready);
+            var winning = ehp < PressBelow && hp - ehp >= PressLead;
+            var heldBack = ((Resting(o) || spent) && pressing is null && !winning) || mobbed || costly;
+            var poke = hp >= 0.45 && enemyPower <= 1.2 * allyPower ? 900.0 : 350.0;
+            if (d < me.AttackRange + me.Radius + e.Radius + poke && hp >= 0.3 && !guarded && !heldBack &&
+                !UnderEnemyTurret(o, me.Position, 0.0) && danger < 1.5 * me.Health)
+            {
+                var s = 0.62 + 0.2 * (hp - ehp);
+                if (s > bestTrade) { bestTrade = s; _tradeTarget = e.Id; }
+            }
+            if (e.Recalling && d < RecallChase && hp >= 0.3 && !guarded && !UnderEnemyTurret(o, me.Position, 0.0) &&
+                danger < 1.5 * me.Health && enemyPower <= 1.2 * allyPower && bestTrade < 0.8)
+            {
+                bestTrade = 0.8;
+                _tradeTarget = e.Id;
+            }
+        }
+        _scores[(int)Option.Allin] = bestAllin;
+        _scores[(int)Option.Trade] = bestTrade;
+
+        var bestPush = 0.0;
+        foreach (var s in o.Structures)
+        {
+            if (s.Team == me.Team || s.Dead || !s.Targetable || (s.RoleLane >= 0 && s.RoleLane != o.LaneId)) continue;
+            if (Distance(s.Position, me.Position) > 2000.0) continue;
+            var under = o.Minions.Count(m => m.Team == me.Team && !m.Dead && Distance(m.Position, s.Position) < s.AttackRange + 150.0);
+            var defenders = o.Enemies.Count(e => !e.Dead && Distance(e.Position, s.Position) < 1500.0);
+            var attackers = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, s.Position) < 1500.0);
+            var late = o.Time >= 600.0;
+            var siege = late && hp >= 0.55 && attackers >= defenders && under >= 3 && !aggro;
+            var held = defenders == 0 || (attackers >= defenders + 1 && hp >= 0.4) || siege;
+            var v = s.Kind == UnitKind.Turret
+                ? (under >= 2 && s.AttackTarget != me.Id && held ? (siege ? 0.86 : 0.65) : 0.0)
+                : (held && !UnderEnemyTurret(o, s.Position, -100.0) ? (late ? 0.88 : 0.7) : 0.0);
+            if (v > bestPush) { bestPush = v; _pushTarget = s.Id; }
+        }
+        _scores[(int)Option.Push] = bestPush;
+        _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
+            Distance(m.Position, me.Position) < 1200.0) ? 0.45 : 0.0;
+        _scores[(int)Option.Group] = 0.3;
+    }
+
+    private bool Resting(Observation o) => o.Time >= _tradeUntil && o.Time < _tradeRest;
+
+    /// <summary>The lengths of this trade and of the pause after it, its own each time, from a temper fixed all game.</summary>
+    private void BeginTrade(Observation o)
+    {
+        var h = unchecked(o.Self.Unit.Id * 2654435761u ^ (_trades++ * 40503u + 0x9E3779B9u));
+        h ^= h >> 15;
+        h = unchecked(h * 2246822519u);
+        h ^= h >> 13;
+        var t = unchecked((o.Self.Unit.Id ^ _seed) * 2246822519u);
+        t ^= t >> 15;
+        t = unchecked(t * 2654435761u);
+        t ^= t >> 13;
+        var temper = TemperLow + (TemperHigh - TemperLow) * (t & 0xFF) / 255.0;
+        _tradeUntil = o.Time + (TradeBurst + TradeBurstSpread * (h & 0xFF) / 255.0) / temper;
+        _tradeRest = _tradeUntil + (TradePause + TradePauseSpread * ((h >> 8) & 0xFF) / 255.0) * temper;
+    }
+
+    private UnitView? Presser(Observation o)
+    {
+        var me = o.Self.Unit;
+        UnitView? by = null;
+        foreach (var e in o.Enemies)
+        {
+            var d = Distance(e.Position, me.Position);
+            if (!e.Dead && e.AttackTarget == me.Id && d < e.AttackRange + e.Radius + me.Radius + 300.0 &&
+                (by is null || d < Distance(by.Position, me.Position)))
+                by = e;
+        }
+        return by;
+    }
+
+    /// <summary>Damage a second from the enemy minions attacking it (anywhere), or from those within their call of a point.</summary>
+    private static double MinionsOn(Observation o, Position2? at)
+    {
+        var me = o.Self.Unit;
+        var taken = 100.0 / (100.0 + Math.Max(0.0, me.Armor));
+        var dps = 0.0;
+        foreach (var m in o.Minions)
+            if (m.Team != me.Team && !m.Dead && m.Lane == o.LaneId &&
+                (at is Position2 p ? Distance(m.Position, p) < MinionCall : m.AttackTarget == me.Id))
+                dps += MinionHitsASecond * m.AttackDamage * taken;
+        return dps;
+    }
+
+    /// <summary>What it and the allies near the target take off it in a few seconds (Sundial's kill estimate).</summary>
+    private static double Burst(Observation o, UnitView target)
+    {
+        var me = o.Self.Unit;
+        var physical = 3.0 * me.AttackDamage;
+        var magic = 0.0;
+        foreach (var s in o.Self.Spells)
+            if (s.Ready && (s.Flags & AffectEnemies) != 0) magic += (s.Slot == Ultimate ? 100.0 : 40.0) * s.Rank + 8.0 * me.Level;
+        foreach (var a in o.Allies)
+        {
+            if (a.Dead || Distance(a.Position, target.Position) >= 900.0) continue;
+            physical += 2.0 * a.AttackDamage;
+            magic += 20.0 * a.Level;
+        }
+        return physical * 100.0 / (100.0 + Math.Max(0.0, target.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, target.SpellBlock));
+    }
+
+    /// <summary>What the visible enemy heroes within 1100 of a point can take off it in a few seconds (Sundial's threat).</summary>
+    private static double Threat(Observation o, Position2 at, uint except)
+    {
+        var me = o.Self.Unit;
+        double physical = 0, magic = 0;
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead || e.Id == except || Distance(e.Position, at) > 1100.0) continue;
+            physical += 3.0 * e.AttackDamage;
+            magic += 50.0 + 25.0 * e.Level;
+        }
+        return physical * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, me.SpellBlock));
+    }
+
+    // --- summoner spells (Sundial's cast_summoners(), Summoner's Rift) ---
+
+    private bool CastSummoners(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        var hp = me.HealthFraction;
+        var target = Enemy(o, _focus);
+        UnitView? closest = null;
+        foreach (var e in o.Enemies)
+            if (!e.Dead && (closest is null || Distance(e.Position, me.Position) < Distance(closest.Position, me.Position))) closest = e;
+        var near = closest is not null ? Distance(closest.Position, me.Position) : 1e9;
+        foreach (var s in o.Self.Summoners)
+        {
+            if (!s.Ready || o.Time - _summonerTried[s.Slot] < 1.0) continue;
+            BrainAction? act = null;
+            var self = new BrainAction(BrainActionKind.Summoner, s.Slot, me.Id, me.Position, me.Position);
+            switch (s.Name)
+            {
+                case "SummonerHeal" or "SummonerBarrier":
+                    if ((hp < HealSelf && near < 900.0) || (s.Name == "SummonerHeal" && o.Allies.Any(al => !al.Dead &&
+                            al.Health < HealAlly * al.MaxHealth && Distance(al.Position, me.Position) < HealReach &&
+                            o.Enemies.Any(e => !e.Dead && Distance(e.Position, al.Position) < 900.0))))
+                        act = self;
+                    break;
+                case "SummonerDot":
+                    foreach (var e in o.Enemies)
+                        if (e.Targetable && !e.Dead && Distance(e.Position, me.Position) < 600.0 &&
+                            (e.Health < 70.0 + 20.0 * me.Level || (e.Id == _focus && _option == Option.Allin && e.Health < IgniteAllin * e.MaxHealth)))
+                        {
+                            act = self with { Target = e.Id, Point = e.Position, End = e.Position };
+                            break;
+                        }
+                    break;
+                case "SummonerExhaust":
+                    if (target is not null && target.Targetable && _option == Option.Allin && Distance(target.Position, me.Position) < 650.0)
+                        act = self with { Target = target.Id, Point = target.Position, End = target.Position };
+                    else if (_option == Option.Retreat && closest is not null && closest.Targetable && near < 450.0 && hp < 0.4)
+                        act = self with { Target = closest.Id, Point = closest.Position, End = closest.Position };
+                    break;
+                case "SummonerHaste":
+                    if ((_option == Option.Allin && target is not null && Distance(target.Position, me.Position) > me.AttackRange + 200.0) ||
+                        (_option == Option.Retreat && near < 700.0 && hp < 0.4))
+                        act = self;
+                    break;
+                case "SummonerFlash":
+                    var doomed = hp < 0.35 && near < 600.0 && Threat(o, me.Position, 0) >= me.Health;
+                    var chased = hp < FlashChased && closest is not null && near < 500.0 && closest.AttackTarget == me.Id;
+                    if (_option == Option.Retreat && ((hp < 0.2 && near < 450.0) || doomed || chased))
+                    {
+                        var to = Toward(me.Position, o.OwnFountain, 400.0);
+                        act = self with { Point = to, End = to };
+                    }
+                    else if (_option == Option.Allin && target is not null && target.Health < FlashKill * target.MaxHealth)
+                    {
+                        var d = Distance(target.Position, me.Position);
+                        var reach = me.AttackRange + me.Radius + target.Radius;
+                        if (d > reach && d < reach + 400.0)
+                        {
+                            var to = Toward(me.Position, target.Position, 400.0);
+                            act = self with { Point = to, End = to };
+                        }
+                    }
+                    break;
+                case "SummonerMana":
+                    if (o.Self.UsesMana && me.MaxMana > 0.0 && me.Mana < 0.3 * me.MaxMana) act = self;
+                    break;
+                case "SummonerBoost":
+                    if (me.Immobile && near < 900.0) act = self;
+                    break;
+            }
+            if (act is not BrainAction chosen) continue;
+            acts.Add(chosen);
+            _summonerTried[s.Slot] = o.Time;
+            Task = s.Name;
+            return true;
+        }
+        return false;
+    }
+
+    // --- spells: a generic rule by targeting type (Sundial's cast_spells() is step 2b) ---
+
+    /// <summary>
+    /// Reconstruction, NOT Sundial's full cast rules: one cast per decision, the ultimate first when it may finish its target or an
+    /// all-in is on, then Q, W, E. It casts at enemy heroes only while trading, all in or hunted down (retreat: dashes home), never
+    /// on minions; aims by the slot's targeting type, leads a missile at the target's path, and does not fire a line a minion
+    /// blocks unless the spell passes through minions.
+    /// </summary>
+    private bool CastSpells(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting || o.Self.AttackWindup) return false;
+        var fighting = _option is Option.Trade or Option.Allin;
+        var target = fighting ? Enemy(o, _focus) : null;
+        UnitView? chaser = null;
+        if (_option == Option.Retreat)
+            foreach (var e in o.Enemies)
+                if (!e.Dead && Distance(e.Position, me.Position) < 700.0 && (chaser is null || Distance(e.Position, me.Position) < Distance(chaser.Position, me.Position)))
+                    chaser = e;
+        if (target is null && chaser is null) return false;
+        if (fighting && Resting(o) && _option == Option.Trade) return false;
+        foreach (var slot in new[] { Ultimate, 0, 1, 2 })
+        {
+            var s = o.Self.Spells[slot];
+            if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) ||
+                o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 1.5)
+                continue;
+            var dash = Dashes.Contains(s.Name);
+            BrainAction? act;
+            if (chaser is not null)
+            {
+                // Retreating: only a dash, toward home.
+                if (!dash || me.HealthFraction >= 0.4) continue;
+                var to = Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0)));
+                act = BrainAction.Cast(slot, to);
+            }
+            else
+            {
+                var t = target!;
+                var ehp = t.HealthFraction;
+                if (slot == Ultimate && _option != Option.Allin && ehp >= 0.4) continue;
+                if (dash && !(_option == Option.Allin && ehp < 0.3)) continue;
+                act = Aim(o, s, t);
+            }
+            if (act is not BrainAction chosen) continue;
+            acts.Add(chosen);
+            _slotTried[slot] = o.Time;
+            Task = $"cast-{slot}";
+            return true;
+        }
+        return false;
+    }
+
+    private BrainAction? Aim(Observation o, SpellView s, UnitView target)
+    {
+        var me = o.Self.Unit;
+        var enemies = (s.Flags & AffectEnemies) != 0;
+        var friends = (s.Flags & AffectFriends) != 0;
+        var range = EffectiveRange(s);
+        var d = Distance(me.Position, target.Position);
+        switch (s.Targeting)
+        {
+            case Self:
+                // A self buff, cast with its target in reach of its basic attack.
+                return d <= me.AttackRange + me.Radius + target.Radius + 150.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
+            case SelfAoe:
+                var area = Math.Max(s.Radius, s.Range);
+                return !enemies ? (d <= me.AttackRange + 300.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null)
+                    : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
+            case Unit:
+                if (enemies && target.Targetable && d <= range + target.Radius) return BrainAction.Cast(s.Slot, target.Position, target.Id);
+                if (friends && !enemies && me.HealthFraction < 0.7) return BrainAction.Cast(s.Slot, me.Position, me.Id);
+                return null;
+            case UnitOrLocation or Area or Location or Cone or Direction:
+                if (!enemies) return null;
+                var leads = s.CastType is 1 or 2 or 3 && s.MissileSpeed is > 0.0 and < 10000.0;
+                var aim = Intercept(me.Position, target, s.CastTime, leads ? s.MissileSpeed : 0.0);
+                var reach = Distance(me.Position, aim);
+                if (reach > range + (s.Targeting is Area or Location ? s.Radius : target.Radius)) return null;
+                if (s.Targeting is Cone or Direction or UnitOrLocation && s.LineWidth > 0.0 && leads && !Pierces.Contains(s.Name) &&
+                    Blocked(o, me.Position, aim, s.LineWidth))
+                    return null;
+                if (s.Targeting is Cone or Direction && reach < AimFloor) aim = Toward(me.Position, aim, AimFloor);
+                return s.Targeting == UnitOrLocation && target.Targetable && !leads
+                    ? BrainAction.Cast(s.Slot, target.Position, target.Id)
+                    : BrainAction.Cast(s.Slot, aim);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The range it casts within: the drawn one, else the cast range; a location spell with a range of thousands aims within 1100.</summary>
+    private static double EffectiveRange(SpellView s)
+    {
+        if (s.DisplayRange > 1.0) return s.DisplayRange;
+        if (s.Range < 4000.0) return s.Range;
+        return s.Targeting == Area ? 25000.0 : 1100.0;
+    }
+
+    /// <summary>An enemy minion on the line from the caster to the aim (its width and the minion's radius).</summary>
+    private static bool Blocked(Observation o, Position2 from, Position2 to, double width)
+    {
+        foreach (var m in o.Minions)
+        {
+            if (m.Team == o.Self.Unit.Team || m.Dead) continue;
+            var vx = to.X - from.X;
+            var vz = to.Z - from.Z;
+            var len = vx * vx + vz * vz;
+            var t = len > 0.0 ? Math.Clamp(((m.Position.X - from.X) * vx + (m.Position.Z - from.Z) * vz) / len, 0.0, 1.0) : 0.0;
+            if (t < 0.98 && Distance(m.Position, new Position2(from.X + t * vx, from.Z + t * vz)) < 0.5 * width + m.Radius) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Where a unit walking its path stands after some seconds.</summary>
+    internal static Position2 Predict(UnitView u, double seconds)
+    {
+        if (u.Path.Count < 1 || u.MoveSpeed <= 0.0 || u.Immobile) return u.Position;
+        var left = seconds * u.MoveSpeed;
+        var at = u.Position;
+        foreach (var next in u.Path)
+        {
+            var leg = Distance(at, next);
+            if (leg >= left) return Toward(at, next, left);
+            left -= leg;
+            at = next;
+        }
+        return at;
+    }
+
+    /// <summary>The point to aim a missile at so it meets the unit on its path (a fixed-point iteration on the flight time).</summary>
+    internal static Position2 Intercept(Position2 from, UnitView u, double delay, double speed)
+    {
+        var aim = Predict(u, delay);
+        if (speed <= 0.0) return aim;
+        for (var i = 0; i < 4; i++) aim = Predict(u, delay + Distance(from, aim) / speed);
+        return aim;
+    }
+
+    // --- the hunt (Sundial's hunt()) ---
+
+    private bool Hunt(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        var seen = Enemy(o, _prey);
+        if (seen is not null) _huntUntil = -100;
+        else if (_prey != 0 && o.Time >= _huntUntil && o.Time - _preyTime < 1.0 && o.EnemiesDead == _deadSeen)
+        {
+            _huntUntil = o.Time + HuntSeconds;
+            _huntPoint = _preyAt;
+            _huntOn = false;
+        }
+        _prey = 0;
+        var nearest = HuntNear;
+        foreach (var e in o.Enemies)
+        {
+            var d = Distance(e.Position, me.Position);
+            if (e.Dead || e.Kind != UnitKind.Hero || e.Health >= HuntHealth * e.MaxHealth || d >= nearest) continue;
+            nearest = d;
+            _prey = e.Id;
+            _preyAt = e.Position;
+            _preyTime = o.Time;
+        }
+        _deadSeen = o.EnemiesDead;
+        if (o.Time >= _huntUntil) return false;
+        if (me.HealthFraction < 0.5 || o.Self.Casting || _option is Option.Retreat or Option.Allin or Option.Trade)
+        {
+            _huntUntil = -100;
+            return false;
+        }
+        if (!_huntOn && Distance(me.Position, _huntPoint) < 200.0)
+        {
+            _huntPoint = Toward(_huntPoint, o.EnemyFountain, HuntBeyond);
+            _huntOn = true;
+        }
+        else if (_huntOn && Distance(me.Position, _huntPoint) < 150.0)
+        {
+            _huntUntil = -100;
+            return false;
+        }
+        var foes = o.Enemies.Count(e => !e.Dead && Distance(e.Position, _huntPoint) < 1200.0);
+        var friends = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
+        if (foes > friends || UnderEnemyTurret(o, _huntPoint, TurretMargin) || UnderEnemyTurret(o, me.Position, 0.0))
+        {
+            _huntUntil = -100;
+            return false;
+        }
+        Move(o, _huntPoint, acts);
+        return true;
+    }
+
+    // --- playing the chosen option (Sundial's play()) ---
+
+    private void Play(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        var front = 0.25;
+        var minionFront = false;
+        foreach (var m in o.Minions)
+            if (m.Team == me.Team && !m.Dead && m.Lane == o.LaneId)
+            {
+                front = Math.Max(front, Progress(o, m.Position));
+                minionFront = true;
+            }
+        if (!minionFront)
+            foreach (var a in o.Allies)
+                if (!a.Dead && NearLane(o, a.Position)) front = Math.Max(front, Progress(o, a.Position) - 0.02);
+        var hp = me.HealthFraction;
+        var back = ((me.Melee ? 120.0 : 0.5 * Math.Min(me.AttackRange, 550.0)) + (hp < 0.4 ? 700.0 : 0.0)) / LaneLength(o);
+        var stand = LanePoint(o, front - back);
+        // Spacing: at the edge of its reach from the nearest enemy hero in sight, its side not outweighed.
+        UnitView? nearest = null;
+        foreach (var e in o.Enemies)
+            if (!e.Dead && e.Targetable && (nearest is null || Distance(e.Position, me.Position) < Distance(nearest.Position, me.Position)))
+                nearest = e;
+        if (nearest is not null)
+        {
+            var allyPower = o.Allies.Count(a => !a.Dead && Distance(a.Position, nearest.Position) < 1600.0);
+            var enemyPower = o.Enemies.Count(e => !e.Dead && Distance(e.Position, nearest.Position) < 1000.0);
+            if (hp >= 0.4 && Distance(nearest.Position, me.Position) < 2000.0 && enemyPower <= allyPower + 1 &&
+                !UnderEnemyTurret(o, nearest.Position, 0.0))
+            {
+                var keep = me.Melee ? Math.Max(nearest.AttackRange + nearest.Radius + me.Radius + 150.0, 400.0)
+                    : me.AttackRange + me.Radius + nearest.Radius + 50.0;
+                var edge = Toward(nearest.Position, me.Position, keep);
+                if (Progress(o, edge) <= 0.65) stand = edge;
+            }
+        }
+        // A hurt bot holds where it would not back off again.
+        if (hp < ThreatHealth)
+        {
+            var step = 150.0 / LaneLength(o);
+            bool BacksOff(Position2 p) => Threat(o, p, 0) >= 1.3 * me.Health ||
+                (hp < 0.35 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, p) < 1400.0));
+            var steps = 0;
+            while (steps < 12 && BacksOff(stand))
+            {
+                stand = LanePoint(o, Progress(o, stand) - step);
+                steps++;
+            }
+            if (steps > 0) stand = LanePoint(o, Progress(o, stand) - step);
+        }
+        switch (_option)
+        {
+            case Option.Retreat:
+            {
+                var t = Math.Min(Progress(o, me.Position) - 0.08, front - 0.06);
+                if (t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain)) Move(o, o.OwnFountain, acts);
+                else MoveOnLane(o, KeepOutOfTurrets(o, LanePoint(o, t)), acts);
+                break;
+            }
+            case Option.Allin or Option.Trade:
+                if (Enemy(o, _focus) is { } e) Orbwalk(o, e, acts);
+                break;
+            case Option.Push:
+                foreach (var s in o.Structures)
+                    if (s.Id == _pushTarget) Attack(o, s.Id, s.Position, acts);
+                break;
+            case Option.Farm:
+                Farm(o, stand, acts);
+                break;
+            case Option.Group:
+                Hold(o, KeepOutOfTurrets(o, stand), acts);
+                break;
+        }
+    }
+
+    private void Farm(Observation o, Position2 stand, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (Outwaved(o))
+        {
+            var foremost = Progress(o, me.Position) + WaveStandoff / LaneLength(o);
+            foreach (var m in o.Minions)
+                if (m.Team != me.Team && !m.Dead && m.Lane == o.LaneId && Distance(m.Position, me.Position) < WaveNear)
+                    foremost = Math.Min(foremost, Progress(o, m.Position));
+            Hold(o, KeepOutOfTurrets(o, LanePoint(o, foremost - WaveStandoff / LaneLength(o))), acts);
+            return;
+        }
+        UnitView? kill = null, weakest = null, next = null;
+        foreach (var m in o.Minions)
+        {
+            if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || UnderEnemyTurret(o, m.Position, 0.0)) continue;
+            var d = Distance(m.Position, me.Position);
+            var hit = Hit(me, m);
+            if (d <= me.AttackRange + me.Radius + m.Radius + LastHitWalk && m.HealthAtAttack <= LastHitSoon * hit &&
+                (next is null || m.Health < next.Health))
+                next = m;
+            if (d > me.AttackRange + me.Radius + m.Radius + 300.0) continue;
+            if (LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
+            if (weakest is null || m.Health < weakest.Health) weakest = m;
+        }
+        var heroesNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 800.0);
+        if (kill is not null) Orbwalk(o, kill, acts);
+        else if (next is not null)
+        {
+            var reach = me.AttackRange + me.Radius + next.Radius;
+            if (Distance(next.Position, me.Position) > reach - 40.0)
+                Hold(o, KeepOutOfTurrets(o, Toward(next.Position, me.Position, reach - 60.0)), acts);
+            else if (_attacking == 0 || o.Minions.All(m => m.Id != _attacking)) Hold(o, me.Position, acts);
+        }
+        else if (weakest is not null && !heroesNear) Orbwalk(o, weakest, acts);
+        else if (_attacking == 0 || o.Minions.All(m => m.Id != _attacking)) Hold(o, KeepOutOfTurrets(o, stand), acts);
+    }
+
+    /// <summary>An enemy wave it would face alone and that would cost it too much.</summary>
+    private static bool Outwaved(Observation o)
+    {
+        var me = o.Self.Unit;
+        if (Progress(o, me.Position) < WaveHome) return false;
+        var taken = 100.0 / (100.0 + Math.Max(0.0, me.Armor));
+        var dps = 0.0;
+        foreach (var m in o.Minions)
+        {
+            if (m.Dead || m.Lane != o.LaneId || Distance(m.Position, me.Position) >= WaveNear) continue;
+            if (m.Team == me.Team) return false;
+            dps += MinionHitsASecond * m.AttackDamage * taken;
+        }
+        if (o.Structures.Any(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, me.Position) < s.AttackRange))
+            return false;
+        return dps * TradeSeconds > WaveCost * me.Health;
+    }
+
+    // --- what it reads of the world ---
+
+    private static UnitView? Enemy(Observation o, uint id)
+    {
+        if (id == 0) return null;
+        foreach (var e in o.Enemies)
+            if (e.Id == id) return e;
+        return null;
+    }
+
+    private static bool NearLane(Observation o, Position2 p)
+    {
+        var t = Progress(o, p);
+        return Distance(LanePoint(o, t), p) < 1000.0;
+    }
+
+    private static UnitView? TurretCovering(Observation o, Position2 p, double margin)
+    {
+        var me = o.Self.Unit;
+        foreach (var s in o.Structures)
+            if (s.Kind == UnitKind.Turret && s.Team != me.Team && !s.Dead && Distance(s.Position, p) <= s.AttackRange + s.Radius + me.Radius + margin)
+                return s;
+        return null;
+    }
+
+    private static Position2 AvoidTurrets(Observation o, Position2 point) => MinimalBrain.AvoidTurretsOf(o, point);
+}

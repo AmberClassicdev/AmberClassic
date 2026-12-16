@@ -217,6 +217,147 @@ public static class BrainChecks
         TestAssert.Equal(Run(), Run(), "deterministic");
     }
 
+    // --- the utility brain (Sundial port, step 2) ---
+
+    [Check("brain.utility-trades")]
+    public static void UtilityTradesWithAHeroInReach()
+    {
+        var o = Lane(hp: 1.0, at: 4500);
+        o.Minions.Add(Minion(10, Team.Order, 4700));
+        o.Enemies.Add(Hero(77, 5100, health: 500));
+        var brain = new UtilityBrain();
+        var acts = Run(brain, o);
+        TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Attack, Target: 77 }), $"attacks the hero ({brain.Task})");
+    }
+
+    [Check("brain.utility-allin-ignite")]
+    public static void UtilityGoesAllInAndIgnitesALowHero()
+    {
+        var o = Lane(hp: 0.9, at: 4500);
+        o.Self.Summoners[1].Name = "SummonerDot";
+        o.Self.Summoners[1].Ready = true;
+        o.Enemies.Add(Hero(77, 4900, health: 60));
+        var brain = new UtilityBrain();
+        var acts = Run(brain, o);
+        TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 77 }), $"Ignite on the low hero ({brain.Task})");
+    }
+
+    [Check("brain.utility-turret-retreat")]
+    public static void UtilityLeavesATurretShootingIt()
+    {
+        var o = Lane(hp: 0.9, at: 7000);
+        var turret = Turret(900, Team.Chaos, 7500);
+        turret.AttackTarget = Me;
+        o.Structures.Add(turret);
+        var brain = new UtilityBrain();
+        var move = Run(brain, o).Single(act => act.Kind == BrainActionKind.Move);
+        TestAssert.Equal("retreat", brain.Task, "task");
+        TestAssert.True(move.Point.X < 7000, $"backs off (x {move.Point.X:0})");
+    }
+
+    [Check("brain.utility-recalls")]
+    public static void UtilityRecallsWhenHurtAndAlone()
+    {
+        var o = Lane(hp: 0.2, at: 3000);
+        o.Time = 300.0;
+        var brain = new UtilityBrain();
+        var acts = Run(brain, o);
+        TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Cast, Slot: BrainPackets.RecallSlot }), $"Recall ({brain.Task})");
+
+        // An enemy hero in sight: it walks back first.
+        var seen = Lane(hp: 0.2, at: 3000);
+        seen.Time = 300.0;
+        seen.Enemies.Add(Hero(77, 4500, health: 500));
+        var walker = new UtilityBrain();
+        var walk = Run(walker, seen);
+        TestAssert.False(walk.Any(act => act.Kind == BrainActionKind.Cast), "no Recall in sight of a hero");
+        TestAssert.True(walk.Any(act => act.Kind == BrainActionKind.Move && act.Point.X < 3000), "walks home");
+    }
+
+    [Check("brain.utility-skillshot")]
+    public static void UtilityAimsALineAndKeepsItOffMinions()
+    {
+        Observation Fight(bool minionInLine)
+        {
+            var o = Lane(hp: 0.9, at: 4500);
+            var q = o.Self.Spells[0];
+            q.Rank = 1; q.Ready = true; q.Name = "TestLine"; q.Targeting = 7; q.Flags = 0x400; q.Range = 1000; q.LineWidth = 80;
+            q.MissileSpeed = 1200; q.CastType = 1; q.CastTime = 0.25;
+            var target = Hero(77, 5300, health: 80);
+            target.MoveSpeed = 330;
+            target.Path.Add(new Position2(5300, 600));
+            o.Enemies.Add(target);
+            // On the led line (the hero walks toward z 600, so the shot leaves toward about z 300).
+            if (minionInLine)
+            {
+                var blocker = Minion(20, Team.Chaos, 4900);
+                blocker.Position = new Position2(4900, 150);
+                o.Minions.Add(blocker);
+            }
+            return o;
+        }
+        var clear = Run(new UtilityBrain(), Fight(false));
+        var cast = clear.SingleOrDefault(act => act is { Kind: BrainActionKind.Cast, Slot: 0 });
+        TestAssert.True(cast.Kind == BrainActionKind.Cast, "casts the line at the hero");
+        TestAssert.True(cast.Point.Z > 50.0, $"leads the walking hero (z {cast.Point.Z:0})");
+        TestAssert.False(Run(new UtilityBrain(), Fight(true)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "not through a minion");
+    }
+
+    [Check("brain.utility-potion")]
+    public static void UtilityDrinksAPotionWhenHurt()
+    {
+        var o = Lane(hp: 0.5, at: 3000);
+        o.Self.Items[2] = 2003;
+        o.Self.Actives.Add(new ItemView { Slot = 6, Item = 2003 });
+        var acts = Run(new UtilityBrain(), o);
+        TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Cast, Slot: 6 }), "drinks from its item slot");
+    }
+
+    [Check("brain.utility-pushes-turret")]
+    public static void UtilityHitsATurretItsMinionsTank()
+    {
+        var o = Lane(hp: 1.0, at: 6900);
+        o.Structures.Add(Turret(900, Team.Chaos, 7500));
+        for (var i = 0; i < 3; i++) o.Minions.Add(Minion((uint)(10 + i), Team.Order, 7100 + i * 20));
+        var brain = new UtilityBrain();
+        var acts = Run(brain, o);
+        TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Attack, Target: 900 }), $"attacks the turret ({brain.Task})");
+    }
+
+    [Check("brain.utility-deterministic")]
+    public static void UtilitySameObservationsSameActs()
+    {
+        string Play()
+        {
+            var brain = new UtilityBrain(42);
+            var log = new List<string>();
+            for (var step = 0; step < 80; step++)
+            {
+                var o = Lane(hp: 1.0 - step * 0.01, at: 4000 + step * 10);
+                o.Time = 100.0 + step * 0.1;
+                o.Minions.Add(Minion(10, Team.Order, 4600));
+                o.Minions.Add(Minion(20, Team.Chaos, 4800, health: 300 - step * 3));
+                o.Enemies.Add(Hero(77, 5200 - step * 5, health: 500 - step * 4));
+                log.AddRange(Run(brain, o).Select(act => act.ToString()));
+            }
+            return string.Join('\n', log);
+        }
+        TestAssert.Equal(Play(), Play(), "deterministic");
+    }
+
+    private static List<BrainAction> Run(UtilityBrain brain, Observation o)
+    {
+        var acts = new List<BrainAction>();
+        brain.Decide(o, acts);
+        return acts;
+    }
+
+    private static UnitView Hero(uint id, double x, double health) => new()
+    {
+        Id = id, Kind = UnitKind.Hero, Team = Team.Chaos, Position = new Position2(x, 0), Health = health, MaxHealth = 600,
+        HealthAtAttack = health, AttackRange = 550, AttackDamage = 50, Radius = 65, Level = 3, MoveSpeed = 330,
+    };
+
     private static List<BrainAction> Decide(MinimalBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();

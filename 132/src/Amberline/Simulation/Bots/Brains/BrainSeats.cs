@@ -5,6 +5,7 @@ using Amberline.Network.Sessions;
 using Amberline.Simulation.Combat;
 using Amberline.Simulation.Minions;
 using Amberline.Simulation.Spells;
+using Amberline.Simulation.Spells.Bb;
 
 namespace Amberline.Simulation.Bots.Brains;
 
@@ -112,6 +113,7 @@ public sealed class BrainSeats
 
         var self = o.Self;
         self.Unit = View(hero, hero, visible: true);
+        self.UsesMana = hero.MaxMana > 0.0 && !EnergyChampions.Contains(hero.ChampionName);
         for (var slot = 0; slot < 4; slot++)
         {
             var spell = self.Spells[slot];
@@ -119,11 +121,26 @@ public sealed class BrainSeats
             spell.Cooldown = slot < hero.SpellCooldowns.Count ? hero.SpellCooldowns[slot] : 0.0;
             spell.Ready = spell.Rank > 0 && spell.Cooldown <= 0.0;
             spell.Upgradeable = hero.SkillPoints > 0 && _spells.CanRankUp(hero, slot).Allowed;
+            FillSpellData(hero, spell);
+            // Ready also needs the mana (the spellbook's own gate does the rest and answers a refusal).
+            if (spell.Ready && self.UsesMana && hero.Mana < spell.ManaCost) spell.Ready = false;
         }
+        for (var slot = 0; slot < 2 && slot < hero.SummonerSpells.Count; slot++)
+        {
+            var summoner = self.Summoners[slot];
+            summoner.Name = SummonerLoadout.CanonicalFromDisplay(hero.SummonerSpells[slot]);
+            summoner.Cooldown = slot < hero.SummonerCooldowns.Count ? hero.SummonerCooldowns[slot] : 0.0;
+            summoner.Ready = summoner.Cooldown <= 0.0;
+            summoner.Range = summoner.Name switch { "SummonerExhaust" => 650.0, "SummonerDot" => 600.0, "SummonerFlash" => 400.0, _ => 0.0 };
+        }
+        foreach (var buff in hero.Buffs) self.Buffs.Add(buff.Name);
         self.SkillPoints = hero.SkillPoints;
         self.Gold = hero.Gold;
         for (var index = 0; index < self.Items.Length && index < hero.Inventory.Count; index++)
+        {
             self.Items[index] = hero.Inventory[index]?.ItemId ?? 0;
+            if (index < 6 && self.Items[index] == HealthPotion) self.Actives.Add(new ItemView { Slot = index + 4, Item = HealthPotion });
+        }
         self.CanShop = CanShop?.Invoke(hero) ?? false;
         self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
         self.AttackWindup = hero.AttackTarget is uint swing && _world.Get(swing) is { } swung && _combat.HasCommittedWindup(hero, swung);
@@ -137,7 +154,8 @@ public sealed class BrainSeats
             {
                 case EntityKind.Hero:
                     if (unit.Team == hero.Team) o.Allies.Add(View(hero, unit, visible: true));
-                    else if (unit.Alive && _sees(participant, unit)) o.Enemies.Add(View(hero, unit, visible: true));
+                    else if (!unit.Alive) o.EnemiesDead++;
+                    else if (_sees(participant, unit)) o.Enemies.Add(View(hero, unit, visible: true));
                     break;
                 case EntityKind.Minion when unit.Alive && unit.MinionLane is not null:
                     if (unit.Team == hero.Team) o.Minions.Add(View(hero, unit, visible: true));
@@ -175,6 +193,7 @@ public sealed class BrainSeats
             Lane = unit.MinionLane switch { "L" => 0, "C" => 1, "R" => 2, _ => -1 },
             Position = unit.Position,
             Radius = unit.CombatRadius,
+            RoleLane = unit.Kind == EntityKind.Hero ? BotController.RoleLaneIndex(unit.ChampionName) : LaneOfStructure(unit),
         };
         if (!visible) return view;
         view.Targetable = unit.Alive && _combat.IsTargetable(unit, observer);
@@ -187,6 +206,7 @@ public sealed class BrainSeats
         view.AttackRange = unit.AttackRange;
         view.AttackDamage = unit.AttackDamage;
         view.Armor = unit.Armor;
+        view.SpellBlock = unit.SpellBlock;
         view.MoveSpeed = unit.Speed;
         view.Melee = unit.AttackRange <= 300.0;
         view.AttackTarget = unit.AttackTarget ?? 0;
@@ -214,6 +234,50 @@ public sealed class BrainSeats
             if (attacker.AttackCooldown <= lands) health -= attacker.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, minion.Armor));
         }
         return health;
+    }
+
+    internal const int HealthPotion = 2003;
+
+    /// <summary>The 1.0.0.132 roster's energy champions: their pool is no mana.</summary>
+    private static readonly HashSet<string> EnergyChampions = new(StringComparer.OrdinalIgnoreCase) { "Akali", "Kennen", "LeeSin", "Shen", "Zed" };
+
+    /// <summary>The slot's spell data the brain aims by (BotCast reads the same keys for the scripted bots).</summary>
+    private void FillSpellData(Entity hero, SpellView view)
+    {
+        try
+        {
+            var spell = _spells.SpellDataOf(hero, view.Slot);
+            var rank = Math.Max(view.Rank, 1);
+            view.Name = spell.Name;
+            view.Targeting = hero.SpellTargetingOverrides.TryGetValue(view.Slot, out var overridden) ? overridden
+                : BbChampionModule.RawCount(spell, "SpellData*TargettingType");
+            view.Flags = unchecked((int)(long)BbSpellTargeting.Flags(spell));
+            view.Range = spell.CastRangeAt(rank);
+            view.DisplayRange = BbChampionModule.RawCount(spell, "SpellData*CastRangeDisplayOverride");
+            view.Radius = spell.CastRadius;
+            view.LineWidth = BbChampionModule.RawCount(spell, "SpellData*LineWidth");
+            view.MissileSpeed = spell.MissileSpeed;
+            view.CastType = BbChampionModule.CastType(spell);
+            view.CastTime = spell.CastTime;
+            view.ManaCost = spell.ManaCosts.Count == 0 ? 0.0 : spell.ManaCosts[Math.Min(rank, spell.ManaCosts.Count) - 1];
+            view.Rank1Cooldown = spell.Cooldowns.Count == 0 ? 0.0 : spell.Cooldowns[0];
+        }
+        catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or ArgumentException or IOException)
+        {
+            // A slot without readable data stays unaimed: the brain never casts it.
+            view.Targeting = -1;
+        }
+    }
+
+    /// <summary>A turret's or inhibitor's lane from its name (Turret_T1_L_03_A, Barracks_T1_R1), -1 for the base and others.</summary>
+    private static int LaneOfStructure(Entity unit)
+    {
+        if (unit.Kind is not (EntityKind.Turret or EntityKind.Inhibitor)) return -1;
+        var name = unit.Name ?? "";
+        if (name.Contains("_L_", StringComparison.Ordinal) || name.Contains("_L1", StringComparison.Ordinal)) return 0;
+        if (name.Contains("_C_", StringComparison.Ordinal) || name.Contains("_C1", StringComparison.Ordinal)) return 1;
+        if (name.Contains("_R_", StringComparison.Ordinal) || name.Contains("_R1", StringComparison.Ordinal)) return 2;
+        return -1;
     }
 
     private static string? LaneName(int lane) => lane switch { 0 => "L", 1 => "C", 2 => "R", _ => null };

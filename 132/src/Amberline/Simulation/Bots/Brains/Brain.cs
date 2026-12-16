@@ -42,6 +42,7 @@ public sealed class UnitView
     public double AttackRange;
     public double AttackDamage;
     public double Armor;
+    public double SpellBlock;
     public double MoveSpeed;
     /// <summary>Bounding radius.</summary>
     public double Radius;
@@ -55,6 +56,10 @@ public sealed class UnitView
     public double HealthAtAttack;
     /// <summary>A hero channelling Recall, as its ring shows to everyone who sees it.</summary>
     public bool Recalling;
+    /// <summary>Crowd control keeps it from moving (stun, root, suppression, ...).</summary>
+    public bool Immobile;
+    /// <summary>A hero's role lane by the role rule (0 L, 1 C, 2 R), -1 unknown; a structure's lane, -1 for the base.</summary>
+    public int RoleLane = -1;
     /// <summary>Its path from where it stands, empty while it stands.</summary>
     public List<Position2> Path = new();
 
@@ -71,12 +76,49 @@ public sealed class SpellView
     /// <summary>A skill point may go to this slot now.</summary>
     public bool Upgradeable;
     public double Cooldown;
+    public double ManaCost;
+    /// <summary>TargettingType (0 self, 1 unit, 2 area, 3 cone, 4 self area, 5 unit or location, 6 location, 7 direction, 8 drag).</summary>
+    public int Targeting;
+    /// <summary>SpellData*Flags (0x400 affects enemies, 0x800 friends, 0x8000 minions).</summary>
+    public int Flags;
+    public double Range;
+    public double DisplayRange;
+    public double Radius;
+    public double LineWidth;
+    public double MissileSpeed;
+    public int CastType;
+    public double CastTime;
+    public double Rank1Cooldown;
+}
+
+public sealed class SummonerView
+{
+    public int Slot;
+    /// <summary>SummonerFlash, SummonerHeal, SummonerDot, ...</summary>
+    public string Name = "";
+    public bool Ready;
+    public double Cooldown;
+    public double Range;
+}
+
+/// <summary>An inventory item with an active, cast through its spell slot (inventory index + 4).</summary>
+public sealed class ItemView
+{
+    public int Slot;
+    public int Item;
 }
 
 public sealed class SelfView
 {
     public UnitView Unit = new();
     public SpellView[] Spells = [new() { Slot = 0 }, new() { Slot = 1 }, new() { Slot = 2 }, new() { Slot = 3 }];
+    public SummonerView[] Summoners = [new() { Slot = 0 }, new() { Slot = 1 }];
+    /// <summary>Owned items whose active it may use (potions, ...).</summary>
+    public List<ItemView> Actives = new();
+    /// <summary>Its buffs' names.</summary>
+    public List<string> Buffs = new();
+    /// <summary>Its resource is mana (not energy, fury, heat or none).</summary>
+    public bool UsesMana = true;
     public int SkillPoints;
     public double Gold;
     public int[] Items = new int[7];
@@ -130,6 +172,8 @@ public sealed class Observation
     public List<Position2> Lane = new();
     /// <summary>The assigned lane (0 L, 1 C, 2 R).</summary>
     public int LaneId = 1;
+    /// <summary>The enemy heroes dead now, as the client's scoreboard shows their respawn timers.</summary>
+    public int EnemiesDead;
     /// <summary>The previous decision's acts.</summary>
     public List<BrainActionResult> Results = new();
 }

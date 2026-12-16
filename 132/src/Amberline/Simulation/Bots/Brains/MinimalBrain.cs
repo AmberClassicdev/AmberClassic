@@ -334,7 +334,9 @@ public sealed class MinimalBrain : IBrain
         return p;
     }
 
-    private static Position2 AvoidTurrets(Observation o, Position2 point)
+    private static Position2 AvoidTurrets(Observation o, Position2 point) => AvoidTurretsOf(o, point);
+
+    internal static Position2 AvoidTurretsOf(Observation o, Position2 point)
     {
         var me = o.Self.Unit;
         for (var pass = 0; pass < 3; pass++)

@@ -369,10 +369,9 @@ public static class HeadlessMatch
                     break;
                 }
                 case "--brain":
-                    brain = Value();
-                    if (!string.Equals(brain, "minimal", StringComparison.OrdinalIgnoreCase))
-                        throw new ArgumentException("--brain supports only 'minimal' (Sundial port, step 1)");
-                    brain = "minimal";
+                    brain = Value().ToLowerInvariant();
+                    if (brain is not ("minimal" or "utility"))
+                        throw new ArgumentException("--brain takes 'minimal' or 'utility' (Sundial port)");
                     break;
                 case "--brain-seats":
                     brainSeats = Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -764,7 +763,7 @@ public static class HeadlessMatch
             // A brain seat (Sundial port) is measured by its brain host: the same idle rule, and its retreat, recall and heal tasks as fleeing.
             if (driver.Brains?.StatsOf(seat.PlayerId) is { } brain)
             {
-                controller = "minimal";
+                controller = driver.BrainName;
                 idle = brain.IdleSeconds;
                 flee = brain.RetreatSeconds;
                 alive = brain.AliveSeconds;
@@ -879,6 +878,9 @@ public static class HeadlessMatch
         /// <summary>NOT RETAIL (Sundial port, step 1): the brain seats, null when every seat runs Bot.luaobj.</summary>
         public BrainSeats? Brains { get; }
 
+        /// <summary>The brain on the brain seats (the report's controller column).</summary>
+        public string BrainName => _options.Brain ?? "script";
+
         /// <summary>
         /// Puts the brain on the chosen seats before the first step. Each act goes through the seat's own wire boundary as the stock
         /// client sends it (the whole blocks of a channel-1 packet Blowfish-encrypted, the tail clear), as <see cref="PilotTutorial"/>
@@ -904,7 +906,10 @@ public static class HeadlessMatch
             };
             var participants = Runtime.Session.Participants;
             foreach (var index in options.BrainSeats ?? Enumerable.Range(0, participants.Count).ToList())
-                brains.Attach(participants[index], new MinimalBrain(), BotController.RoleLaneIndex(participants[index].ChampionName));
+            {
+                IBrain brain = options.Brain == "utility" ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index))) : new MinimalBrain();
+                brains.Attach(participants[index], brain, BotController.RoleLaneIndex(participants[index].ChampionName));
+            }
             return brains;
         }
 
