@@ -63,6 +63,40 @@ public sealed class BrainSeats
         _bots?.SetSeatScripted(participant.PlayerId, true);
     }
 
+    /// <summary>
+    /// The lane of each of a team's brain seats (Sundial's RiftPolicy route without its jungler): each by its role lane while that
+    /// lane has room, else the lane with the most room left. On a three-lane map mid takes one, bottom two and top the rest; on
+    /// another map every seat keeps its role lane.
+    /// </summary>
+    public static int[] AssignLanes(IReadOnlyList<string> champions) =>
+        AssignLanes(champions.Select(BotController.RoleLaneIndex).ToList(), MapDefinitions.Lanes.Count == 3);
+
+    /// <summary>The rule above on the seats' role lanes (0 L, 1 C, 2 R, -1 none): testable without the map's data.</summary>
+    internal static int[] AssignLanes(IReadOnlyList<int> wanted, bool threeLanes)
+    {
+        var lanes = wanted.ToArray();
+        if (!threeLanes) return lanes;
+        var room = new[] { Math.Max(1, wanted.Count - 3), 1, 2 };
+        var placed = new bool[wanted.Count];
+        // First every seat whose role lane still has room, in roster order; then the others where most room is left.
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (wanted[i] is < 0 or > 2 || room[wanted[i]] <= 0) continue;
+            room[wanted[i]]--;
+            placed[i] = true;
+        }
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (placed[i]) continue;
+            var best = 0;
+            for (var lane = 1; lane < 3; lane++)
+                if (room[lane] > room[best]) best = lane;
+            lanes[i] = best;
+            room[best]--;
+        }
+        return lanes;
+    }
+
     public bool Drives(ulong playerId) => _seats.ContainsKey(playerId);
 
     public BrainSeatStats? StatsOf(ulong playerId) => _seats.TryGetValue(playerId, out var seat) ? seat.Stats : null;

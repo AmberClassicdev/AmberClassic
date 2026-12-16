@@ -45,6 +45,22 @@ public static class BrainChecks
         TestAssert.Equal(1001u, request.ItemId, "the shop reads the item");
     }
 
+    [Check("brain.lanes-shared-out")]
+    public static void LanesAreSharedOutPerTeam()
+    {
+        // A jungler (no role lane), two marksmen and two supports (all bottom): two bottom, one mid, two top.
+        var lanes = BrainSeats.AssignLanes([-1, 2, 2, 2, 2], threeLanes: true);
+        TestAssert.Equal(2, lanes.Count(lane => lane == 2), $"two bottom ({string.Join(",", lanes)})");
+        TestAssert.Equal(1, lanes.Count(lane => lane == 1), "one mid");
+        TestAssert.Equal(2, lanes.Count(lane => lane == 0), "two top");
+        // A spread roster keeps its role lanes.
+        TestAssert.Equal("1,0,0,2,2", string.Join(",", BrainSeats.AssignLanes([1, 1, 0, 2, 2], threeLanes: true)), "two mids: the second goes top");
+        var spread = BrainSeats.AssignLanes([1, 0, 0, 2, 2], threeLanes: true);
+        TestAssert.Equal("1,0,0,2,2", string.Join(",", spread), "already spread: unchanged");
+        // Another map: role lanes as they are.
+        TestAssert.Equal("2,2", string.Join(",", BrainSeats.AssignLanes([2, 2], threeLanes: false)), "no balancing off the Rift");
+    }
+
     [Check("brain.minimal-learns")]
     public static void SpendsSkillPoints()
     {

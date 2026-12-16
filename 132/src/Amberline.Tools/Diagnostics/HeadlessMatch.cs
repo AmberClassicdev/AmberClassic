@@ -911,10 +911,18 @@ public static class HeadlessMatch
                 },
             };
             var participants = Runtime.Session.Participants;
-            foreach (var index in options.BrainSeats ?? Enumerable.Range(0, participants.Count).ToList())
+            var seats = options.BrainSeats ?? Enumerable.Range(0, participants.Count).ToList();
+            // Lanes are shared out per team, so a roster of two marksmen and two supports does not stack four in one lane.
+            foreach (var team in seats.GroupBy(index => participants[index].Team))
             {
-                IBrain brain = options.Brain == "utility" ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index))) : new MinimalBrain();
-                brains.Attach(participants[index], brain, BotController.RoleLaneIndex(participants[index].ChampionName));
+                var members = team.ToList();
+                var lanes = BrainSeats.AssignLanes(members.Select(index => participants[index].ChampionName).ToList());
+                for (var k = 0; k < members.Count; k++)
+                {
+                    var index = members[k];
+                    IBrain brain = options.Brain == "utility" ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index))) : new MinimalBrain();
+                    brains.Attach(participants[index], brain, lanes[k]);
+                }
             }
             return brains;
         }
