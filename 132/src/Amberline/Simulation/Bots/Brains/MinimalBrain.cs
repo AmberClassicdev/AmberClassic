@@ -5,8 +5,9 @@ using Amberline.Core;
 namespace Amberline.Simulation.Bots.Brains;
 
 /// <summary>
-/// NOT RETAIL. Step 1 of the Sundial port: the smallest brain that plays a lane. It farms its assigned lane (last hits, else holds
-/// behind its wave's front out of the enemy turrets' reach), backs off a turret that shoots it, and goes home when its health is low
+/// NOT RETAIL. Step 1 of the Sundial port: the smallest brain that plays a lane. It farms its assigned lane (last hits; else the
+/// weakest minion in reach while no enemy hero is near, which pushes the wave; else it holds behind its wave's front out of the enemy
+/// turrets' reach), backs off a turret that shoots it, and goes home when its health is low
 /// (Recall when nothing is near, else a walk back along the lane), returning once healed. It spends skill points (ultimate first,
 /// then one point in each basic spell, then the first basic spell). It buys nothing, casts no spell and fights no hero: those are
 /// the utility brain's (step 2).
@@ -134,8 +135,9 @@ public sealed class MinimalBrain : IBrain
             return;
         }
 
-        // Last hits (Sundial's farm option): a minion its next attack kills, else stand in reach of the one about to fall.
-        UnitView? kill = null, next = null;
+        // Last hits (Sundial's farm option): a minion its next attack kills, else stand in reach of the one about to fall, else push
+        // the wave on the weakest minion in reach while no enemy hero is near.
+        UnitView? kill = null, next = null, weakest = null;
         foreach (var m in o.Minions)
         {
             if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || UnderEnemyTurret(o, m.Position, 0.0)) continue;
@@ -146,6 +148,7 @@ public sealed class MinimalBrain : IBrain
                 next = m;
             if (d > me.AttackRange + me.Radius + m.Radius + 300.0) continue;
             if (LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
+            if (weakest is null || m.Health < weakest.Health) weakest = m;
         }
         if (kill is not null && !o.Self.AttackWindup)
         {
@@ -159,6 +162,12 @@ public sealed class MinimalBrain : IBrain
             var reach = me.AttackRange + me.Radius + next.Radius;
             if (Distance(next.Position, me.Position) > reach - 40.0)
                 Hold(o, KeepOutOfTurrets(o, Toward(next.Position, me.Position, reach - 60.0)), acts);
+            return;
+        }
+        if (weakest is not null && !o.Self.AttackWindup && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 800.0))
+        {
+            Task = "push";
+            Attack(o, weakest.Id, weakest.Position, acts);
             return;
         }
         Task = "farm";

@@ -90,6 +90,24 @@ public static class BrainChecks
         TestAssert.True(Decide(new MinimalBrain(), o2).Any(act => act is { Kind: BrainActionKind.Attack, Target: 22 }), "forecast last hit");
     }
 
+    [Check("brain.minimal-pushes")]
+    public static void PushesTheWaveWhenNoHeroIsNear()
+    {
+        // No last hit to take: it hits the weakest enemy minion in reach, as Sundial's farm option does, so its wave moves on.
+        var o = Lane(hp: 1.0, at: 4500);
+        o.Minions.Add(Minion(10, Team.Order, 4800));
+        o.Minions.Add(Minion(20, Team.Chaos, 4900, health: 400));
+        o.Minions.Add(Minion(21, Team.Chaos, 4950, health: 300));
+        var brain = new MinimalBrain();
+        TestAssert.True(Decide(brain, o).Any(act => act is { Kind: BrainActionKind.Attack, Target: 21 }), "attacks the weakest minion");
+        TestAssert.Equal("push", brain.Task, "task");
+
+        // An enemy hero near: it keeps its attack for last hits and holds.
+        o.Enemies.Add(new UnitView { Id = 77, Kind = UnitKind.Hero, Team = Team.Chaos, Position = new Position2(5200, 0), Health = 500, MaxHealth = 500 });
+        var held = new MinimalBrain();
+        TestAssert.False(Decide(held, o).Any(act => act.Kind == BrainActionKind.Attack), "no push with an enemy hero near");
+    }
+
     [Check("brain.minimal-holds-behind-wave")]
     public static void HoldsBehindItsWaveOutOfTurretReach()
     {
