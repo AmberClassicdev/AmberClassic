@@ -403,6 +403,39 @@ public static class BrainChecks
         TestAssert.Equal(0, m2.LaneId, "the mid laner holds the top lane");
     }
 
+    private sealed class FakeShop : IBrainShop
+    {
+        public readonly Dictionary<int, (double Cost, int[] Parts)> Items = new()
+        {
+            [1001] = (350, []), [3020] = (580, [1001]), [1058] = (1600, []), [1026] = (860, []), [3089] = (1645, [1058, 1026]),
+            [3157] = (3260, []), [3135] = (2295, []), [3116] = (3100, []), [3003] = (2700, []),
+        };
+        public double? Cost(int item) => Items.TryGetValue(item, out var data) ? data.Cost : null;
+        public IReadOnlyList<int> Components(int item) => Items.TryGetValue(item, out var data) ? data.Parts : [];
+    }
+
+    [Check("brain.builds")]
+    public static void BuildsBuyWholeElseTheCostliestComponent()
+    {
+        var shop = new FakeShop();
+        var build = BrainBuilds.Build(ChampionClass.Mage, shop);
+        TestAssert.Equal("3020,3089,3157,3135,3116,3003", string.Join(",", build), "the first six items the shop sells");
+        TestAssert.Equal(ChampionClass.Marksman, BrainBuilds.ClassOf("vayne"), "Sundial's class table");
+        TestAssert.Equal(3020, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 600, shop), "boots whole");
+        TestAssert.Equal(1001, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 400, shop), "short of them: Boots of Speed");
+        TestAssert.Equal(1026, BrainBuilds.Next(build, [3020, 0, 0, 0, 0, 0, 0], 1000, shop), "the costliest component it can pay");
+        TestAssert.Equal(0, BrainBuilds.Next(build, [3020, 0, 0, 0, 0, 0, 0], 300, shop), "nothing it can pay");
+
+        // The brain buys at its fountain.
+        var o = Lane(hp: 1.0, at: 0);
+        o.Self.Unit.Position = o.OwnFountain;
+        o.Self.CanShop = true;
+        o.Self.Gold = 600;
+        o.Self.Class = ChampionClass.Mage;
+        o.Shop = shop;
+        TestAssert.True(Run(new UtilityBrain(), o).Contains(BrainAction.Buy(3020)), "buys its boots");
+    }
+
     [Check("brain.utility-potion")]
     public static void UtilityDrinksAPotionWhenHurt()
     {

@@ -124,6 +124,8 @@ public sealed class SelfView
     public int[] Items = new int[7];
     /// <summary>The shop takes a purchase now.</summary>
     public bool CanShop;
+    /// <summary>Its champion's class (Sundial's table), for its build.</summary>
+    public ChampionClass Class = ChampionClass.Fighter;
     /// <summary>A cast is winding up or channelling.</summary>
     public bool Casting;
     /// <summary>A basic attack is winding up (a move now would cancel it).</summary>
@@ -176,6 +178,8 @@ public sealed class Observation
     public List<List<Position2>> Lanes = new();
     /// <summary>The enemy heroes dead now, as the client's scoreboard shows their respawn timers.</summary>
     public int EnemiesDead;
+    /// <summary>The shop's prices and recipes, as its client knows them; null: no build purchases.</summary>
+    public IBrainShop? Shop;
     /// <summary>The previous decision's acts.</summary>
     public List<BrainActionResult> Results = new();
 }

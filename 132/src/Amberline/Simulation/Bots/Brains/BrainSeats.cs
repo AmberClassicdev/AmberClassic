@@ -35,6 +35,9 @@ public sealed class BrainSeats
     /// </summary>
     public required Func<SessionParticipant, byte[], bool> Send { get; init; }
 
+    /// <summary>The shop's prices and recipes for a hero (its inventory counted); none: the brains buy only potions.</summary>
+    public Func<Entity, IBrainShop>? ShopFor { get; init; }
+
     /// <summary>Whether the shop takes a purchase from the hero now (<c>ShopService.CanShop</c>); none: never.</summary>
     public Func<Entity, bool>? CanShop { get; init; }
 
@@ -179,6 +182,8 @@ public sealed class BrainSeats
             if (index < 6 && self.Items[index] == HealthPotion) self.Actives.Add(new ItemView { Slot = index + 4, Item = HealthPotion });
         }
         self.CanShop = CanShop?.Invoke(hero) ?? false;
+        self.Class = BrainBuilds.ClassOf(hero.ChampionName);
+        o.Shop = ShopFor?.Invoke(hero);
         self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
         self.AttackWindup = hero.AttackTarget is uint swing && _world.Get(swing) is { } swung && _combat.HasCommittedWindup(hero, swung);
         self.AttackWait = Math.Max(0.0, hero.AttackCooldown);

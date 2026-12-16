@@ -223,15 +223,29 @@ public sealed class UtilityBrain : IBrain
         }
     }
 
-    // --- the shop: Health Potions only until the 1.0.0.132 builds (step 3) ---
+    // --- the shop: Health Potions early, then its class's build (Sundial's shop(); builds of BrainBuilds) ---
+
+    private IReadOnlyList<int>? _build;
 
     private void Shop(Observation o, List<BrainAction> acts)
     {
         if (!o.Self.CanShop) { _potions = 0; return; }
+        var owned = o.Self.Items;
+        var slotsFree = owned.Take(6).Count(item => item == 0);
+        // The build first; then the visit's potions while the game is young and a slot is free.
+        if (o.Shop is { } shop)
+        {
+            _build ??= BrainBuilds.Build(o.Self.Class, shop);
+            var next = BrainBuilds.Next(_build, owned, o.Self.Gold, shop);
+            if (next != 0 && !(_itemRefused.TryGetValue(next, out var when) && o.Time - when < 30.0))
+            {
+                acts.Add(BrainAction.Buy(next));
+                return;
+            }
+        }
         if (_potions >= PotionsAVisit || o.Time >= PotionsUntil || o.Self.Gold < 35.0) return;
         if (_itemRefused.TryGetValue(BrainSeats.HealthPotion, out var refused) && o.Time - refused < 30.0) return;
-        var room = o.Self.Items.Take(6).Any(i => i == BrainSeats.HealthPotion || i == 0);
-        if (!room) return;
+        if (!owned.Take(6).Any(i => i == BrainSeats.HealthPotion) && slotsFree <= 1) return;
         acts.Add(BrainAction.Buy(BrainSeats.HealthPotion));
         _potions++;
     }

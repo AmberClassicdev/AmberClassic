@@ -896,10 +896,14 @@ public static class HeadlessMatch
         {
             var gameplay = Runtime.Dependencies.Gameplay;
             var navigation = Runtime.Navigation;
+            var catalog = new ItemCatalog(GameData.Default.Paths);
             var brains = new BrainSeats(Runtime.World, Runtime.Combat, Runtime.Spells, Runtime.Waves, Runtime.Bots,
                 (seat, unit) => seat.View.Visible.Contains(unit.NetId))
             {
                 Height = point => navigation.HeightAt(point),
+                ShopFor = hero => new CatalogShop(catalog, hero),
+                CanShop = hero => MapDefinitions.TeamSpawn(hero.Team) is var spawn &&
+                    Math.Sqrt(Math.Pow(hero.Position.X - spawn.X, 2) + Math.Pow(hero.Position.Z - spawn.Z, 2)) < 1000.0 || !hero.Alive,
                 Send = (seat, payload) =>
                 {
                     if (seat.ConnectionId is not long connection || seat.Hero is not { } hero) return false;
@@ -1051,6 +1055,7 @@ public static class HeadlessMatch
             if (++_pilotStep % 30 != 0 || seat.Hero is not { Alive: true } hero || seat.ConnectionId is not long connection) return;
             var gameplay = Runtime.Dependencies.Gameplay;
             var navigation = Runtime.Navigation;
+            var catalog = new ItemCatalog(GameData.Default.Paths);
             // Batch 593: every packet goes through the session's own wire boundary (Receive) the way the stock client sends it: the whole
             // blocks of a channel-1 packet Blowfish-encrypted and the tail clear. The answer is the gameplay dispatch's acceptance.
             bool Wire(byte[] payload)
