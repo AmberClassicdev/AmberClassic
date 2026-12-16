@@ -320,15 +320,34 @@ public sealed class BrainSeats
         }
     }
 
-    /// <summary>A turret's or inhibitor's lane from its name (Turret_T1_L_03_A, Barracks_T1_R1), -1 for the base and others.</summary>
-    private static int LaneOfStructure(Entity unit)
+    private static int LaneOfStructure(Entity unit) => LaneOfStructure(unit.Kind, unit.Name ?? "");
+
+    /// <summary>
+    /// A structure's lane from its map name (0 L, 1 C, 2 R, -1 the base). Summoner's Rift's <c>_C_</c> turrets are not all mid:
+    /// C_01 and C_02 guard the nexus, C_06 and C_07 the top and bottom inhibitors (MapDefinitions' prerequisites put C_06 before
+    /// L_02 and C_07 before R_02); an inhibitor is Barracks_T1_L1 or Inhibitor_T1_Top.
+    /// </summary>
+    internal static int LaneOfStructure(EntityKind kind, string name)
     {
-        if (unit.Kind is not (EntityKind.Turret or EntityKind.Inhibitor)) return -1;
-        var name = unit.Name ?? "";
-        if (name.Contains("_L_", StringComparison.Ordinal) || name.Contains("_L1", StringComparison.Ordinal)) return 0;
-        if (name.Contains("_C_", StringComparison.Ordinal) || name.Contains("_C1", StringComparison.Ordinal)) return 1;
-        if (name.Contains("_R_", StringComparison.Ordinal) || name.Contains("_R1", StringComparison.Ordinal)) return 2;
-        return -1;
+        if (kind == EntityKind.Inhibitor)
+        {
+            if (name.Contains("_L1", StringComparison.Ordinal) || name.EndsWith("Top", StringComparison.Ordinal)) return 0;
+            if (name.Contains("_C1", StringComparison.Ordinal) || name.EndsWith("Mid", StringComparison.Ordinal)) return 1;
+            if (name.Contains("_R1", StringComparison.Ordinal) || name.EndsWith("Bot", StringComparison.Ordinal)) return 2;
+            return -1;
+        }
+        if (kind != EntityKind.Turret) return -1;
+        // Turret_T1_L_03_A: the lane letter, then the number.
+        var parts = name.Split('_');
+        if (parts.Length < 4 || !parts[0].Equals("Turret", StringComparison.Ordinal)) return -1;
+        var number = int.TryParse(parts[3], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
+        return parts[2] switch
+        {
+            "L" => 0,
+            "R" => 2,
+            "C" => number switch { 1 or 2 => -1, 6 => 0, 7 => 2, _ => 1 },
+            _ => -1,
+        };
     }
 
     private static string? LaneName(int lane) => lane switch { 0 => "L", 1 => "C", 2 => "R", _ => null };

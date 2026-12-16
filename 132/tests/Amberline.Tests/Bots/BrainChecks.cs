@@ -61,6 +61,19 @@ public static class BrainChecks
         TestAssert.Equal("2,2", string.Join(",", BrainSeats.AssignLanes([2, 2], threeLanes: false)), "no balancing off the Rift");
     }
 
+    [Check("brain.structure-lanes")]
+    public static void StructuresBelongToTheirLanes()
+    {
+        TestAssert.Equal(0, BrainSeats.LaneOfStructure(EntityKind.Turret, "Turret_T2_L_03_A"), "top outer");
+        TestAssert.Equal(0, BrainSeats.LaneOfStructure(EntityKind.Turret, "Turret_T2_C_06_A"), "top inhibitor turret");
+        TestAssert.Equal(2, BrainSeats.LaneOfStructure(EntityKind.Turret, "Turret_T1_C_07_A"), "bottom inhibitor turret");
+        TestAssert.Equal(1, BrainSeats.LaneOfStructure(EntityKind.Turret, "Turret_T1_C_05_A"), "mid outer");
+        TestAssert.Equal(-1, BrainSeats.LaneOfStructure(EntityKind.Turret, "Turret_T2_C_01_A"), "a nexus turret is the base's");
+        TestAssert.Equal(2, BrainSeats.LaneOfStructure(EntityKind.Inhibitor, "Barracks_T1_R1"), "bottom inhibitor");
+        TestAssert.Equal(0, BrainSeats.LaneOfStructure(EntityKind.Inhibitor, "Inhibitor_T2_Top"), "top inhibitor, other naming");
+        TestAssert.Equal(-1, BrainSeats.LaneOfStructure(EntityKind.Nexus, "Nexus_T1"), "the nexus");
+    }
+
     [Check("brain.minimal-learns")]
     public static void SpendsSkillPoints()
     {
