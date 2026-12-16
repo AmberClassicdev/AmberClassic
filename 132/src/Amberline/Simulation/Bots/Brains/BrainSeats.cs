@@ -66,6 +66,13 @@ public sealed class BrainSeats
         _bots?.SetSeatScripted(participant.PlayerId, true);
     }
 
+    /// <summary>Gives every seat back to the bot scripts and stops deciding (the server's fallback when a brain fails).</summary>
+    public void Release()
+    {
+        foreach (var playerId in _seats.Keys) _bots?.SetSeatScripted(playerId, false);
+        _seats.Clear();
+    }
+
     /// <summary>
     /// The lane of each of a team's brain seats (Sundial's RiftPolicy route without its jungler): each by its role lane while that
     /// lane has room, else the lane with the most room left. On a three-lane map mid takes one, bottom two and top the rest; on

@@ -932,7 +932,8 @@ internal static class ProductionMatchComposition
         // NOT RETAIL (Sundial port): AMBERLINE_BOT_BRAIN=utility (or minimal) puts the Sundial brain on Summoner's Rift's bot seats in
         // place of Bot.luaobj. Each seat's acts go through the session's own gate as a client's would (DispatchSeatGameplay, the
         // shop's), judged by its team's sight; lanes are shared out per team. Unset: the scripts play every bot seat, as before.
-        var brainKind = Environment.GetEnvironmentVariable("AMBERLINE_BOT_BRAIN")?.Trim().ToLowerInvariant();
+        // Amber Classic live build: the utility brain is on unless AMBERLINE_BOT_BRAIN says otherwise ("off" gives the seats to the scripts).
+        var brainKind = Environment.GetEnvironmentVariable("AMBERLINE_BOT_BRAIN")?.Trim().ToLowerInvariant() is { Length: > 0 } wanted ? wanted : "utility";
         if (mapId == GameMaps.Normal && brainKind is "utility" or "minimal")
         {
             var brainSeats = new Amberline.Simulation.Bots.Brains.BrainSeats(world, combat, spells, waves, bots,
@@ -959,7 +960,17 @@ internal static class ProductionMatchComposition
                     brainSeats.Attach(members[k], brain, lanes[k]);
                 }
             }
-            bots.BrainTick = brainSeats.Tick;
+            // A brain that throws never ends the game: its seats go back to the scripts for the rest of the match.
+            bots.BrainTick = () =>
+            {
+                try { brainSeats.Tick(); }
+                catch (Exception ex)
+                {
+                    bots.BrainTick = null;
+                    brainSeats.Release();
+                    sessionLog?.Write("GAMEPLAY", "ERROR", "bots.brain.fallback", new Dictionary<string, object?> { ["error"] = ex.ToString() });
+                }
+            };
             sessionLog?.Write("GAMEPLAY", "INFO", "bots.brain", new Dictionary<string, object?>
             {
                 ["brain"] = brainKind, ["seats"] = botSeats.Count,
