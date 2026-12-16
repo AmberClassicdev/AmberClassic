@@ -144,6 +144,9 @@ public sealed class BrainSeats
         var lanes = MapDefinitions.Lanes;
         if (_waves is not null && seat.LaneId >= 0 && seat.LaneId < 3 && LaneName(seat.LaneId) is { } lane && lanes.Contains(lane))
             o.Lane.AddRange(_waves.LaneRoute(hero.Team, lane));
+        if (_waves is not null && lanes.Count == 3)
+            for (var index = 0; index < 3; index++)
+                o.Lanes.Add(lanes.Contains(LaneName(index)!) ? _waves.LaneRoute(hero.Team, LaneName(index)!).ToList() : new List<Position2>());
 
         var self = o.Self;
         self.Unit = View(hero, hero, visible: true);

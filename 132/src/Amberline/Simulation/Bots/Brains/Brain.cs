@@ -172,6 +172,8 @@ public sealed class Observation
     public List<Position2> Lane = new();
     /// <summary>The assigned lane (0 L, 1 C, 2 R).</summary>
     public int LaneId = 1;
+    /// <summary>The three lanes' routes from its own side (empty on a map without them), for a brain that changes lanes.</summary>
+    public List<List<Position2>> Lanes = new();
     /// <summary>The enemy heroes dead now, as the client's scoreboard shows their respawn timers.</summary>
     public int EnemiesDead;
     /// <summary>The previous decision's acts.</summary>

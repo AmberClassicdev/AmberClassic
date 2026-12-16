@@ -12,8 +12,8 @@ namespace Amberline.Simulation.Bots.Brains;
 /// hurt hero that left its sight, uses its summoner spells and Health Potions, recalls to heal and shop (Sundial's RiftPolicy
 /// sustain rule) and spends skill points.
 /// <para>Not ported yet (see the port's handoff): Sundial's full cast rules (cast_spells with the spell-effects table, combos,
-/// overrides beyond dashes and passives), charge spells, the item builds (step 3, with the 1.0.0.132 items), lane rotations and
-/// splits, jungle and objectives, wards, the support's tether. Spells here follow a generic rule by targeting type.</para>
+/// overrides beyond dashes and passives), charge spells, the item builds (step 3, with the 1.0.0.132 items), jungle and
+/// objectives, wards, the support's tether. Lane rotations, splits and base defence follow RiftPolicy::route. Spells here follow a generic rule by targeting type.</para>
 /// </summary>
 public sealed class UtilityBrain : IBrain
 {
@@ -92,6 +92,11 @@ public sealed class UtilityBrain : IBrain
     private Rest _rest = Rest.Lane;
     private double _restSince = -100, _lastTrip = -100, _recallTried = -100, _health, _damaged = -100, _faced = -100;
 
+    // RiftPolicy.route: its lane now, since when, and its laning role (the lane it was given).
+    private int _lane = -1, _role = -1;
+    private double _laneSince = -100;
+    private const double LaningFrom = 720.0, LaningSpread = 360.0, SplitUntil = 6.0;
+
     // Per decision.
     private readonly double[] _scores = new double[6];
     private uint _tradeTarget, _allinTarget, _pushTarget;
@@ -120,6 +125,7 @@ public sealed class UtilityBrain : IBrain
         Learn(o, acts);
         Shop(o, acts);
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
+        Route(o);
         if (Sustain(o, acts)) return;
         if (me.Dead)
         {
@@ -322,6 +328,107 @@ public sealed class UtilityBrain : IBrain
             return true;
         }
         return true;
+    }
+
+    // --- the lane it plays (Sundial's RiftPolicy::route, without the jungler's ganks and the support's tether) ---
+
+    /// <summary>
+    /// Until its own moment between the 12th and the 18th minute a bot keeps its lane and answers an attack on that lane's
+    /// structures only. Then (from the 10th minute, or once an enemy structure fell) it goes where its team has broken the most
+    /// enemy structures (2 a turret, 8 an inhibitor; mid by a hair), the top and mid laners holding the other two lanes until
+    /// that push stands before the enemy base; and any structure of its own under attack (3 an enemy hero on it, 0.4 a minion,
+    /// less 2 an ally already there, doubled for an inhibitor or the base) calls it. It changes lanes at most every 12 seconds.
+    /// </summary>
+    private void Route(Observation o)
+    {
+        if (o.Lanes.Count != 3 || o.Lanes.Any(lane => lane.Count < 2)) return;
+        if (_lane < 0)
+        {
+            _lane = o.LaneId;
+            _role = o.LaneId;
+        }
+        var me = o.Self.Unit;
+        var push = new[] { 0.0, 0.1, 0.0 };
+        var defend = new double[3];
+        var breached = false;
+        foreach (var s in o.Structures)
+        {
+            if (s.Team != me.Team)
+            {
+                if (s.Dead && s.RoleLane is >= 0 and < 3)
+                {
+                    push[s.RoleLane] += s.Kind == UnitKind.Inhibitor ? 8.0 : 2.0;
+                    breached = true;
+                }
+                continue;
+            }
+            if (s.Dead) continue;
+            for (var candidate = 0; candidate < 3; candidate++)
+            {
+                if (s.RoleLane >= 0 && s.RoleLane != candidate) continue;
+                var danger = 0.0;
+                foreach (var e in o.Enemies)
+                    if (!e.Dead && (s.RoleLane >= 0 || NearestLane(o, e.Position) == candidate) && e.AttackTarget == s.Id &&
+                        Distance(e.Position, s.Position) < 1400.0)
+                        danger += 3.0;
+                foreach (var m in o.Minions)
+                    if (m.Team != me.Team && !m.Dead && (s.RoleLane >= 0 || m.Lane == candidate) && m.AttackTarget == s.Id &&
+                        Distance(m.Position, s.Position) < 1000.0)
+                        danger += 0.4;
+                foreach (var a in o.Allies)
+                    if (!a.Dead && Distance(a.Position, s.Position) < 1700.0) danger -= 2.0;
+                if (s.Kind == UnitKind.Inhibitor || s.RoleLane < 0) danger *= 2.0;
+                defend[candidate] = Math.Max(defend[candidate], danger);
+            }
+        }
+        var next = _lane;
+        var urgent = Array.IndexOf(defend, defend.Max());
+        var h = unchecked(me.Id * 2654435761u);
+        h ^= h >> 15;
+        h = unchecked(h * 2246822519u);
+        h ^= h >> 13;
+        var laning = o.Time < LaningFrom + LaningSpread * (h & 0xFF) / 255.0;
+        if (defend[urgent] >= 3.0 && !laning) next = urgent;
+        else if (!laning && (o.Time >= 600.0 || breached) && o.Time - _laneSince >= 35.0)
+        {
+            next = Array.IndexOf(push, push.Max());
+            if (push[next] < SplitUntil && _role is 0 or 1)
+            {
+                var low = next == 0 ? 1 : 0;
+                var high = next == 2 ? 1 : 2;
+                next = _role == 0 ? high : low;
+            }
+        }
+        if (next != _lane && o.Time - _laneSince >= 12.0)
+        {
+            _lane = next;
+            _laneSince = o.Time;
+        }
+        o.LaneId = _lane;
+        o.Lane.Clear();
+        o.Lane.AddRange(o.Lanes[_lane]);
+    }
+
+    private static int NearestLane(Observation o, Position2 p)
+    {
+        var nearest = 1;
+        var away = double.MaxValue;
+        for (var lane = 0; lane < 3; lane++)
+        {
+            var route = o.Lanes[lane];
+            for (var i = 1; i < route.Count; i++)
+            {
+                var a = route[i - 1];
+                var b = route[i];
+                var dx = b.X - a.X;
+                var dz = b.Z - a.Z;
+                var squared = dx * dx + dz * dz;
+                var t = squared > 0.0 ? Math.Clamp(((p.X - a.X) * dx + (p.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
+                var d = Distance(p, new Position2(a.X + t * dx, a.Z + t * dz));
+                if (d < away) { away = d; nearest = lane; }
+            }
+        }
+        return nearest;
     }
 
     // --- orders (Sundial's move(), move_on_lane(), attack(), hold(), orbwalk()) ---

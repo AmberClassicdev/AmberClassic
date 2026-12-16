@@ -350,6 +350,46 @@ public static class BrainChecks
         TestAssert.False(Run(new UtilityBrain(), Farm(0.3)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "keeps its mana");
     }
 
+    [Check("brain.utility-rotates")]
+    public static void UtilityKeepsItsLaneThenJoinsTheBrokenLane()
+    {
+        static Observation Rift(double time, int lane)
+        {
+            var o = Lane(hp: 1.0, at: 3000);
+            o.Time = time;
+            o.LaneId = lane;
+            for (var i = 0; i < 3; i++)
+                o.Lanes.Add([new Position2(0, i * 20000), new Position2(10000, i * 20000)]);
+            o.Lane.Clear();
+            o.Lane.AddRange(o.Lanes[lane]);
+            // A bottom turret of the enemy's has fallen.
+            var fallen = Turret(901, Team.Chaos, 7500);
+            fallen.Dead = true;
+            fallen.RoleLane = 2;
+            o.Structures.Add(fallen);
+            return o;
+        }
+        // In the laning phase (before the 12th minute) the bottom laner and the mid laner keep their lanes.
+        var early = Rift(300.0, 1);
+        Run(new UtilityBrain(), early);
+        TestAssert.Equal(1, early.LaneId, "keeps mid while laning");
+        // After the 18th minute: a bottom laner joins the broken bottom lane...
+        var carry = Rift(1100.0, 0);
+        var brain = new UtilityBrain();
+        carry.LaneId = 2; carry.Lane.Clear(); carry.Lane.AddRange(carry.Lanes[2]);
+        Run(brain, carry);
+        var late = Rift(1150.0, 2);
+        Run(brain, late);
+        TestAssert.Equal(2, late.LaneId, "the bottom laner pushes the broken lane");
+        // ...while the mid laner holds another lane until that push reaches the base (split).
+        var mid = new UtilityBrain();
+        var m1 = Rift(1100.0, 1);
+        Run(mid, m1);
+        var m2 = Rift(1150.0, 1);
+        Run(mid, m2);
+        TestAssert.Equal(0, m2.LaneId, "the mid laner holds the top lane");
+    }
+
     [Check("brain.utility-potion")]
     public static void UtilityDrinksAPotionWhenHurt()
     {
