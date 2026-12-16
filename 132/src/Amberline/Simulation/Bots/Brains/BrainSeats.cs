@@ -195,7 +195,21 @@ public sealed class BrainSeats
             Radius = unit.CombatRadius,
             RoleLane = unit.Kind == EntityKind.Hero ? BotController.RoleLaneIndex(unit.ChampionName) : LaneOfStructure(unit),
         };
-        if (!visible) return view;
+        // A structure's fixed values are the client's own map data, known without sight: its reach, size and health pool.
+        if (unit.Kind is EntityKind.Turret or EntityKind.Inhibitor or EntityKind.Nexus)
+        {
+            view.AttackRange = unit.AttackRange;
+            view.MaxHealth = unit.MaxHealth;
+            view.Health = unit.MaxHealth;
+            view.Armor = unit.Armor;
+        }
+        if (!visible)
+        {
+            // Unseen: not a target for a click the session would refuse.
+            view.Targetable = false;
+            view.HealthAtAttack = view.Health;
+            return view;
+        }
         view.Targetable = unit.Alive && _combat.IsTargetable(unit, observer);
         view.Health = unit.Health;
         view.MaxHealth = unit.MaxHealth;

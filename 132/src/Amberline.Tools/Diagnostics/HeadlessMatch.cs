@@ -749,7 +749,7 @@ public static class HeadlessMatch
     private static void WriteBotReport(string outDirectory, Driver driver)
     {
         var retreat = Array.IndexOf(BotMeasure.TaskNames, "Retreat");
-        var csv = new StringBuilder("champion,team,kills,deaths,minions,spells,idle_s,flee_s,alive_s,controller,decisions,acts,refused,level,gold\n");
+        var csv = new StringBuilder("champion,team,kills,deaths,minions,spells,idle_s,flee_s,alive_s,controller,decisions,acts,refused,level,gold,tasks,refused_kinds\n");
         Console.WriteLine("bot-report champion team K D minions spells idle_s flee_s controller");
         foreach (var seat in driver.Runtime.Session.Participants.Where(seat => seat.Hero is not null))
         {
@@ -760,6 +760,7 @@ public static class HeadlessMatch
             var alive = measure?.AliveSeconds ?? 0.0;
             var controller = "script";
             int decisions = 0, acts = 0, refused = 0;
+            string tasks = "", refusedKinds = "";
             // A brain seat (Sundial port) is measured by its brain host: the same idle rule, and its retreat, recall and heal tasks as fleeing.
             if (driver.Brains?.StatsOf(seat.PlayerId) is { } brain)
             {
@@ -770,12 +771,17 @@ public static class HeadlessMatch
                 decisions = brain.Decisions;
                 acts = brain.Acts.Sum();
                 refused = brain.Refused.Sum();
+                // Seconds per task, most first, and refused acts by kind: what a side's brain spent its game on.
+                tasks = string.Join(';', brain.TaskSeconds.OrderByDescending(pair => pair.Value)
+                    .Select(pair => string.Create(CultureInfo.InvariantCulture, $"{pair.Key}={pair.Value:0}")));
+                refusedKinds = string.Join(';', Enum.GetValues<BrainActionKind>().Where(kind => brain.Refused[(int)kind] > 0)
+                    .Select(kind => $"{kind}={brain.Refused[(int)kind]}"));
             }
             var spells = hero.MatchStatistics.SpellCasts.Sum();
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"  {seat.ChampionName,-14} {seat.Team,-5} {hero.ChampionKills,3} {hero.ChampionDeaths,3} {hero.LaneMinionsKilled,7} {spells,6} {idle,6:0.0} {flee,6:0.0} {controller}"));
             csv.Append(string.Create(CultureInfo.InvariantCulture,
-                $"{seat.ChampionName},{seat.Team},{hero.ChampionKills},{hero.ChampionDeaths},{hero.LaneMinionsKilled},{spells},{idle:0.0},{flee:0.0},{alive:0.0},{controller},{decisions},{acts},{refused},{hero.Level},{hero.Gold:0}\n"));
+                $"{seat.ChampionName},{seat.Team},{hero.ChampionKills},{hero.ChampionDeaths},{hero.LaneMinionsKilled},{spells},{idle:0.0},{flee:0.0},{alive:0.0},{controller},{decisions},{acts},{refused},{hero.Level},{hero.Gold:0},{tasks},{refusedKinds}\n"));
         }
         Directory.CreateDirectory(outDirectory);
         File.WriteAllText(Path.Combine(outDirectory, "bot-report.csv"), csv.ToString());
