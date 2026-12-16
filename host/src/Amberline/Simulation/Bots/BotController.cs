@@ -177,6 +177,9 @@ public sealed partial class BotController
         _states.TryGetValue(playerId, out var state) ? state.OrdersIssued : 0;
 
     /// <summary>Runs the Bot.luaobj cadence: init after 1 s, then a 250 ms task update.</summary>
+    /// <summary>NOT RETAIL: run once per bot tick before the scripts, for a bot AI that drives released seats itself.</summary>
+    public Action? BrainTick { get; set; }
+
     public void Tick(double dt)
     {
         if (!double.IsFinite(dt) || dt < 0.0)
@@ -184,6 +187,9 @@ public sealed partial class BotController
 
         // A finished match (win or surrender) stops every bot order.
         if (_combat.GameOver) return;
+
+        // NOT RETAIL: another bot AI on seats released from the scripts (the 132 line's Sundial brains), null by default.
+        BrainTick?.Invoke();
 
         var now = _combat.CurrentTime;
         if (Quests is not null) RefreshDominion();

@@ -412,6 +412,7 @@ public static class BrainChecks
         };
         public double? Cost(int item) => Items.TryGetValue(item, out var data) ? data.Cost : null;
         public IReadOnlyList<int> Components(int item) => Items.TryGetValue(item, out var data) ? data.Parts : [];
+        public IReadOnlyList<int> Recommended { get; set; } = [];
     }
 
     [Check("brain.builds")]
@@ -421,6 +422,8 @@ public static class BrainChecks
         var build = BrainBuilds.Build(ChampionClass.Mage, shop);
         TestAssert.Equal("3020,3089,3157,3135,3116,3003", string.Join(",", build), "the first six items the shop sells");
         TestAssert.Equal(ChampionClass.Marksman, BrainBuilds.ClassOf("vayne"), "Sundial's class table");
+        var recommended = new FakeShop { Recommended = [3020, 3157] };
+        TestAssert.Equal("3020,3157", string.Join(",", BrainBuilds.Build(ChampionClass.Mage, recommended)), "the client's recommended items first");
         TestAssert.Equal(3020, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 600, shop), "boots whole");
         TestAssert.Equal(1001, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 400, shop), "short of them: Boots of Speed");
         TestAssert.Equal(1026, BrainBuilds.Next(build, [3020, 0, 0, 0, 0, 0, 0], 1000, shop), "the costliest component it can pay");

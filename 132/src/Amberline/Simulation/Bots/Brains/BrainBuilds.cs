@@ -12,6 +12,9 @@ public interface IBrainShop
 
     /// <summary>The item's direct components (empty for a basic item).</summary>
     IReadOnlyList<int> Components(int item);
+
+    /// <summary>The client's own recommended items for its champion and mode, final items it sells, cheapest first; empty for none.</summary>
+    IReadOnlyList<int> Recommended { get; }
 }
 
 /// <summary>
@@ -84,9 +87,13 @@ public static class BrainBuilds
         _ => Fighter,
     };
 
-    /// <summary>The build: the first six candidates the shop sells.</summary>
+    /// <summary>
+    /// The build: the client's recommended items for the champion when it ships them (the 1.0.0.132 shop's own), else the first
+    /// six of its class's candidates the shop sells.
+    /// </summary>
     public static IReadOnlyList<int> Build(ChampionClass c, IBrainShop shop) =>
-        Candidates(c).Where(item => shop.Cost(item) is not null).Take(6).ToList();
+        shop.Recommended.Count > 0 ? shop.Recommended.Take(6).ToList()
+            : Candidates(c).Where(item => shop.Cost(item) is not null).Take(6).ToList();
 
     /// <summary>
     /// The next purchase (Sundial's next_purchase): the first build item it does not own; whole if the gold covers it, else its
@@ -119,8 +126,25 @@ public static class BrainBuilds
 }
 
 /// <summary>The shop as the hero's client knows it: the item catalog's prices and recipes, its own inventory counted.</summary>
-public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero) : IBrainShop
+public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data.GameDataPaths? paths = null, string mode = "CLASSIC") : IBrainShop
 {
+    private static readonly Dictionary<string, IReadOnlyList<int>> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<int> Recommended
+    {
+        get
+        {
+            if (paths is null) return [];
+            var key = $"{hero.ChampionName}/{mode}";
+            lock (Cache)
+            {
+                if (!Cache.TryGetValue(key, out var list))
+                    Cache[key] = list = RecommendedItems.Read(paths, catalog, hero.ChampionName, mode);
+                return list;
+            }
+        }
+    }
+
     public double? Cost(int item)
     {
         if (catalog.Get(item) is not { } data || !data.InStore || !data.HasShippedStoreFlag) return null;
@@ -136,4 +160,74 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero) : IB
     }
 
     public IReadOnlyList<int> Components(int item) => catalog.Get(item)?.RecipeItems ?? [];
+}
+
+/// <summary>
+/// Reads <c>Characters/&lt;X&gt;/defaults/RecItems&lt;mode&gt;.inibin</c>, the champion's recommended items the client ships for a mode
+/// (CLASSIC, ODIN, TUTORIAL). Reconstruction: the key names are not known here, so it tries the likely ones (RecItem1.., Item1..
+/// in a few sections) and, failing them, takes every value of the file that names an item. It keeps the final items the shop
+/// sells (in store, not consumed, not a component of another of them), cheapest first: boots and early items before the rest.
+/// </summary>
+public static class RecommendedItems
+{
+    private static readonly string[] Sections = ["Data", "RecItems", "ItemData", "Items", "RecommendedItems", "ItemSet"];
+    private static readonly string[] Keys = ["RecItem", "Item", "RecommendedItem", "ItemID"];
+
+    public static IReadOnlyList<int> Read(Data.GameDataPaths paths, Data.ItemCatalog catalog, string champion, string mode)
+    {
+        try
+        {
+            var path = paths.Data($"Characters/{champion}/defaults/RecItems{mode}.inibin");
+            if (!File.Exists(path)) return [];
+            var data = Data.InibinReader.Load(path);
+            var ids = new List<int>();
+            // The likely key names, the best-matching pattern first.
+            var best = new List<int>();
+            foreach (var section in Sections)
+                foreach (var key in Keys)
+                {
+                    var found = new List<int>();
+                    for (var n = 1; n <= 12; n++)
+                        if (data.TryGetValue(Data.InibinReader.KeyHash($"{section}*{key}{n}"), out var value) && AsInt(value) is int id)
+                            found.Add(id);
+                    if (found.Count > best.Count) best = found;
+                }
+            ids.AddRange(best.Count >= 3 ? best : data.Values.Select(AsInt).OfType<int>());
+            var sold = ids.Distinct().Where(id => catalog.Get(id) is { InStore: true, Consumed: false } item && item.HasShippedStoreFlag).ToList();
+            // Final items only: drop one that is a component of another recommended item.
+            var parts = new HashSet<int>(sold.SelectMany(id => Components(catalog, id)));
+            return sold.Where(id => !parts.Contains(id)).OrderBy(id => catalog.Get(id)!.Price).ToList();
+        }
+        catch (Exception exception) when (exception is IOException or Data.InibinException or InvalidDataException)
+        {
+            return [];
+        }
+    }
+
+    private static IEnumerable<int> Components(Data.ItemCatalog catalog, int item)
+    {
+        var stack = new Stack<int>(catalog.Get(item)?.RecipeItems ?? []);
+        while (stack.Count > 0)
+        {
+            var part = stack.Pop();
+            yield return part;
+            foreach (var sub in catalog.Get(part)?.RecipeItems ?? []) stack.Push(sub);
+        }
+    }
+
+    private static int? AsInt(Data.InibinValue value)
+    {
+        double? number = value.Kind switch
+        {
+            Data.InibinValueKind.UInt32 => value.UInt32,
+            Data.InibinValueKind.UInt16 => value.UInt16,
+            Data.InibinValueKind.Byte => value.Byte,
+            Data.InibinValueKind.Integer => (double)value.Integer,
+            Data.InibinValueKind.Float32 or Data.InibinValueKind.Double => value.Number,
+            Data.InibinValueKind.String when int.TryParse(value.Text, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed) => parsed,
+            _ => null,
+        };
+        return number is double d && d >= 1000 && d < 10000 && d == Math.Floor(d) ? (int)d : null;
+    }
 }

@@ -929,6 +929,43 @@ internal static class ProductionMatchComposition
             Quests = quests,
             MapScript = training is null ? null : training.Tick,
         };
+        // NOT RETAIL (Sundial port): AMBERLINE_BOT_BRAIN=utility (or minimal) puts the Sundial brain on Summoner's Rift's bot seats in
+        // place of Bot.luaobj. Each seat's acts go through the session's own gate as a client's would (DispatchSeatGameplay, the
+        // shop's), judged by its team's sight; lanes are shared out per team. Unset: the scripts play every bot seat, as before.
+        var brainKind = Environment.GetEnvironmentVariable("AMBERLINE_BOT_BRAIN")?.Trim().ToLowerInvariant();
+        if (mapId == GameMaps.Normal && brainKind is "utility" or "minimal")
+        {
+            var brainSeats = new Amberline.Simulation.Bots.Brains.BrainSeats(world, combat, spells, waves, bots,
+                (seat, unit) => unit.Team == seat.Team || TeamSight(seat.Team, unit))
+            {
+                Height = point => navigation.HeightAt(point),
+                CanShop = shopModel.CanShop,
+                ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
+                    GameMaps.ClientModeOf(mapId, GameMaps.ModeOf(mapId))),
+                Send = (seat, payload) => payload[0] == 0x88
+                    ? session.DispatchSeatShop(seat, payload)
+                    : session.DispatchSeatGameplay(seat, payload, gameplay.Dispatch, unit => unit.Team == seat.Team || TeamSight(seat.Team, unit)),
+            };
+            var botSeats = session.Participants.Where(seat => seat.IsBot).ToList();
+            foreach (var team in botSeats.GroupBy(seat => seat.Team))
+            {
+                var members = team.ToList();
+                var lanes = Amberline.Simulation.Bots.Brains.BrainSeats.AssignLanes(members.Select(seat => seat.ChampionName).ToList());
+                for (var k = 0; k < members.Count; k++)
+                {
+                    Amberline.Simulation.Bots.Brains.IBrain brain = brainKind == "utility"
+                        ? new Amberline.Simulation.Bots.Brains.UtilityBrain(unchecked((uint)members[k].PlayerId))
+                        : new Amberline.Simulation.Bots.Brains.MinimalBrain();
+                    brainSeats.Attach(members[k], brain, lanes[k]);
+                }
+            }
+            bots.BrainTick = brainSeats.Tick;
+            sessionLog?.Write("GAMEPLAY", "INFO", "bots.brain", new Dictionary<string, object?>
+            {
+                ["brain"] = brainKind, ["seats"] = botSeats.Count,
+            });
+        }
+
         var dependencies = new MatchRuntimeDependencies(
             hooks, hooks, hooks, dispatcher, hooks.BuffServices, rng,
             replication, environment, simulation,

@@ -78,6 +78,9 @@ public sealed record HeadlessMatchOptions(
 
     /// <summary>The seats the brain plays (<c>--brain-seats 0,1,2</c>); null for every seat.</summary>
     public IReadOnlyList<int>? BrainSeats { get; init; }
+
+    /// <summary>Brain acts through each seat's wire boundary (<c>--brain-wire</c>) rather than the production bot seats' entry.</summary>
+    public bool BrainWire { get; init; }
 }
 
 /// <summary>What one team's five bots did; the check that both sides act reads these.</summary>
@@ -309,6 +312,7 @@ public static class HeadlessMatch
         List<string>? roster = null;
         string? brain = null;
         List<int>? brainSeats = null;
+        var brainWire = false;
         var plans = new List<PlanBuilder>();
         PlanBuilder Plan(string flag) => plans.Count != 0 ? plans[^1]
             : throw new ArgumentException($"{flag} needs a --reconnect-seat before it");
@@ -373,6 +377,9 @@ public static class HeadlessMatch
                     if (brain is not ("minimal" or "utility"))
                         throw new ArgumentException("--brain takes 'minimal' or 'utility' (Sundial port)");
                     break;
+                case "--brain-wire":
+                    brainWire = true;
+                    break;
                 case "--brain-seats":
                     brainSeats = Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                         .Select(text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number is >= 0 and <= 9
@@ -405,6 +412,7 @@ public static class HeadlessMatch
             MapId = mapId,
             Brain = brain,
             BrainSeats = brainSeats,
+            BrainWire = brainWire,
             Reconnects = plans.Select(plan => new ReconnectPlan(plan.Seat, plan.At!.Value, plan.Drop, plan.Load, plan.When, plan.Prime, plan.Fault)).ToArray(),
             SpectatorStream = spectator is null ? null : Path.GetFullPath(spectator),
             SpectatorKey = spectator is null ? null : Environment.GetEnvironmentVariable(Amberline.Network.Spectator.SpectatorRecording.KeyVariable)
@@ -901,12 +909,19 @@ public static class HeadlessMatch
                 (seat, unit) => seat.View.Visible.Contains(unit.NetId))
             {
                 Height = point => navigation.HeightAt(point),
-                ShopFor = hero => new CatalogShop(catalog, hero),
+                ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, GameMaps.ModeOf(options.MapId))),
                 CanShop = hero => MapDefinitions.TeamSpawn(hero.Team) is var spawn &&
                     Math.Sqrt(Math.Pow(hero.Position.X - spawn.X, 2) + Math.Pow(hero.Position.Z - spawn.Z, 2)) < 1000.0 || !hero.Alive,
+                // The seat's entry the production server uses for its bot seats (DuelSession.DispatchSeatGameplay and its shop),
+                // judged by the seat's own view as a connected client's would be; --brain-wire sends through the wire boundary.
                 Send = (seat, payload) =>
                 {
-                    if (seat.ConnectionId is not long connection || seat.Hero is not { } hero) return false;
+                    if (seat.Hero is not { } hero) return false;
+                    if (!options.BrainWire)
+                        return payload[0] == 0x88
+                            ? Runtime.Session.DispatchSeatShop(seat, payload)
+                            : Runtime.Session.DispatchSeatGameplay(seat, payload, gameplay, unit => seat.View.Visible.Contains(unit.NetId));
+                    if (seat.ConnectionId is not long connection) return false;
                     var blocks = payload.Length - payload.Length % LegacyBlowfishCipher.BlockSize;
                     // A purchase goes to the shop dispatcher, which reports nothing back: it was taken if it cost gold.
                     var gold = hero.Gold;

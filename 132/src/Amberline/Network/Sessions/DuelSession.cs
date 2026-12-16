@@ -500,9 +500,10 @@ public sealed partial class DuelSession
     }
 
     /// <summary>Resolves the hero or one of that hero's commandable pets.</summary>
-    public Entity? ControlledActor(long connectionId, uint actorNetId)
+    public Entity? ControlledActor(long connectionId, uint actorNetId) => ControlledActorOf(Participant(connectionId), actorNetId);
+
+    private Entity? ControlledActorOf(SessionParticipant? participant, uint actorNetId)
     {
-        var participant = Participant(connectionId);
         if (participant is null || !Started || !participant.Spawned ||
             participant.Hero is not { } hero)
             return null;
@@ -528,6 +529,42 @@ public sealed partial class DuelSession
         if (channel != ClientGameplayChannel || payload.Length == 0)
             return false;
         var participant = Participant(connectionId);
+        return DispatchGameplayCore(participant, channel, payload, handler,
+            selected => participant is not null && participant.View.Visible.Contains(selected));
+    }
+
+    /// <summary>
+    /// NOT RETAIL (Sundial port): a bot seat's client act, through the same gate as a connected player's (spawn, ready, pause,
+    /// ownership, sight of an enemy target) without a connection. Sight is its team's (<paramref name="sees"/>), what its client
+    /// would show; a seat with an observer is judged by that observer's view like any player.
+    /// </summary>
+    public bool DispatchSeatGameplay(SessionParticipant participant, ReadOnlySpan<byte> payload,
+        Func<SessionGameplayContext, bool> handler, Func<Entity, bool> sees)
+    {
+        ArgumentNullException.ThrowIfNull(participant);
+        ArgumentNullException.ThrowIfNull(handler);
+        ArgumentNullException.ThrowIfNull(sees);
+        LastGameplayAccepted = false;
+        if (payload.Length == 0) return false;
+        return DispatchGameplayCore(participant, ClientGameplayChannel, payload, handler,
+            selected => World.Get(selected) is { } unit && sees(unit));
+    }
+
+    /// <summary>NOT RETAIL (Sundial port): a bot seat's purchase or sale, through the shop gate a connected player's goes through.</summary>
+    public bool DispatchSeatShop(SessionParticipant participant, ReadOnlyMemory<byte> payload)
+    {
+        ArgumentNullException.ThrowIfNull(participant);
+        if (payload.Length == 0) return false;
+        var accepted = Started && !Paused && !_combatGameOver() && !_combatShopClosed() &&
+            participant is { Spawned: true, Ready: true } && participant.Hero is { } hero &&
+            _shop is not null && _shop.Dispatch(participant, hero, payload);
+        if (accepted) MarkActivity(participant);
+        return accepted;
+    }
+
+    private bool DispatchGameplayCore(SessionParticipant? participant, byte channel, ReadOnlySpan<byte> payload,
+        Func<SessionGameplayContext, bool> handler, Func<uint, bool> visible)
+    {
         var isStatsRefresh = payload.Length == 5 && payload[0] == 0x5A;
         if (participant is null || !Started || _combatGameOver() ||
             !participant.Spawned || !participant.Ready || participant.Hero is not { } hero ||
@@ -538,7 +575,7 @@ public sealed partial class DuelSession
         var actorNetId = payload.Length >= 5
             ? BinaryPrimitives.ReadUInt32LittleEndian(payload[1..5])
             : 0u;
-        var actor = ControlledActor(connectionId, actorNetId);
+        var actor = ControlledActorOf(participant, actorNetId);
         if (actor is null || (payload[0] != 0x76 && actor.NetId != hero.NetId))
             return false;
         // The client mirrors ordinary hero orders onto its owned pet with
@@ -572,7 +609,7 @@ public sealed partial class DuelSession
                         payload[5] >> 1) == false);
             if (target is not null && WorldState.IsEnemy(hero, target) &&
                 !incidentalCastTarget &&
-                (!participant.View.Visible.Contains(selected) ||
+                (!visible(selected) ||
                  CurrentTargetVisible?.Invoke(hero, target) == false))
                 return false;
         }
