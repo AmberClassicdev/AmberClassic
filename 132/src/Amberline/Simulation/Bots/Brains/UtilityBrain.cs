@@ -421,6 +421,10 @@ public sealed class UtilityBrain : IBrain
 
     private IReadOnlyList<int>? _build;
 
+    /// <summary>Its build as the game stands (boots after the first core item, resistances by the enemy team and its deaths).</summary>
+    private IReadOnlyList<int> BuildNow(Observation o, IBrainShop shop) =>
+        _build is null ? [] : BrainBuilds.Adapt(_build, o.Self.Class, o.EnemyChampions, o.Self.Deaths, shop);
+
     private void Shop(Observation o, List<BrainAction> acts)
     {
         if (!o.Self.CanShop) { _potions = 0; return; }
@@ -437,7 +441,7 @@ public sealed class UtilityBrain : IBrain
         if (o.Shop is { } shop)
         {
             _build ??= JunglerBuild(o, BrainBuilds.Build(o.Self.Class, shop), shop);
-            var next = BrainBuilds.Next(_build, owned, o.Self.Gold, shop);
+            var next = BrainBuilds.Next(BuildNow(o, shop), owned, o.Self.Gold, shop);
             if (next != 0 && !(_itemRefused.TryGetValue(next, out var when) && o.Time - when < 30.0))
             {
                 acts.Add(BrainAction.Buy(next));
@@ -527,7 +531,7 @@ public sealed class UtilityBrain : IBrain
         if (o.Shop is { } shop && o.Self.Gold >= 1300.0 && !o.Self.Buffs.Contains("ExaltedWithBaronNashor"))
         {
             _build ??= BrainBuilds.Build(o.Self.Class, shop);
-            purchase = BrainBuilds.Next(_build, o.Self.Items, o.Self.Gold, shop) != 0;
+            purchase = BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;
         }
         var shopping = o.Time - _lastTrip >= 35.0 && _camp == 0 && ((mana < 0.12 && hp < 0.5) || purchase);
         if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping))

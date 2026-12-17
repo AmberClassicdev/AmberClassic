@@ -524,6 +524,16 @@ public static class BrainChecks
         var shop = new FakeShop();
         var build = BrainBuilds.Build(ChampionClass.Mage, shop);
         TestAssert.Equal("3020,3089,3157,3135,3116,3003", string.Join(",", build), "the first six items the shop sells");
+        // Owner, 17 December 2026: boots after the first core item; a mage that died four times against mages takes Banshee's Veil next.
+        TestAssert.Equal("3089,3020,3157,3135,3116,3003", string.Join(",", BrainBuilds.Adapt(build, ChampionClass.Mage, ["Annie", "Garen"], 0, shop)),
+            "boots after the first core item");
+        shop.Items[3102] = (2600, []);
+        TestAssert.Equal("3089,3020,3102,3157,3135,3116", string.Join(",", BrainBuilds.Adapt(build, ChampionClass.Mage, ["Annie", "Lux", "Ryze"], 4, shop)),
+            "a mage behind against mages: Banshee's Veil next");
+        shop.Items[3047] = (1000, [1001]);
+        shop.Items[3143] = (3000, []);
+        TestAssert.Equal("3089,3143,3047,3157,3135,3116", string.Join(",", BrainBuilds.Adapt([3020, 3089, 3157, 3135, 3116, 3003], ChampionClass.Tank,
+            ["Garen", "Ashe", "Darius"], 0, shop)), "a tank against physical damage: Randuin's Omen after its first item, Ninja Tabi");
         TestAssert.Equal(ChampionClass.Marksman, BrainBuilds.ClassOf("vayne"), "Sundial's class table");
         var recommended = new FakeShop { Recommended = [3020, 3157] };
         TestAssert.Equal("3020,3157,3089,3135,3116,3003", string.Join(",", BrainBuilds.Build(ChampionClass.Mage, recommended)),

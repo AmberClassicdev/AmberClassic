@@ -95,6 +95,67 @@ public static class BrainBuilds
         // A short recommendation (the Crystal Scar's lists name four or five finished items) is filled up from its class's candidates.
         shop.Recommended.Take(6).Concat(Candidates(c).Where(item => shop.Cost(item) is not null)).Distinct().Take(6).ToList();
 
+    private const int BootsOfSpeed = 1001, NinjaTabi = 3047, MercurysTreads = 3111, RanduinsOmen = 3143, Thornmail = 3075,
+        SunfireCape = 3068, BansheesVeil = 3102, SpiritVisage = 3065, ZhonyasHourglass = 3157, GuardianAngel = 3026;
+    private static readonly int[] Starters = [1054, 1055, 1056];
+
+    /// <summary>Boots of Speed or an upgrade of them.</summary>
+    public static bool IsBoots(int item, IBrainShop shop) => item == BootsOfSpeed || shop.Components(item).Contains(BootsOfSpeed);
+
+    /// <summary>
+    /// NOT SUNDIAL (Amber Classic, owner, 17 December 2026: "less about movement, boots first; more aggression, or tankier when the game
+    /// calls for it"). The build the bot follows now, from its base build:
+    /// - its boots come after its first core item (a Doran's item still comes first), not before it;
+    /// - a front liner (tank, fighter, support) against a team that deals mostly physical damage takes Ninja Tabi and a Randuin's Omen
+    ///   (a fighter: Thornmail if not sold), mostly magic damage Mercury's Treads and a Banshee's Veil (a fighter: Spirit Visage); a tank
+    ///   or support right after its first core item, a fighter after its boots, earlier for either once it has died three times;
+    /// - a mage or marksman that has died four times takes one defensive item next: Zhonya's Hourglass or Guardian Angel against
+    ///   physical damage, Banshee's Veil against magic.
+    /// Enemies are counted by class: mages and supports magic, the rest physical; "mostly" is two thirds.
+    /// </summary>
+    public static IReadOnlyList<int> Adapt(IReadOnlyList<int> build, ChampionClass c, IReadOnlyList<string> enemies, int deaths, IBrainShop shop)
+    {
+        var list = build.ToList();
+        bool Sold(int item) => shop.Cost(item) is not null;
+        // Boots after the first core item.
+        var bootsAt = list.FindIndex(item => IsBoots(item, shop));
+        var coreAt = list.FindIndex(item => !IsBoots(item, shop) && !Starters.Contains(item));
+        if (bootsAt >= 0 && coreAt > bootsAt)
+        {
+            var boots = list[bootsAt];
+            list.RemoveAt(bootsAt);
+            list.Insert(coreAt, boots);
+        }
+        var magic = enemies.Count(e => ClassOf(e) is ChampionClass.Mage or ChampionClass.Support);
+        var physical = enemies.Count - magic;
+        var mostlyPhysical = enemies.Count > 0 && physical * 3 >= enemies.Count * 2;
+        var mostlyMagic = enemies.Count > 0 && magic * 3 >= enemies.Count * 2;
+        void Put(int item, int index)
+        {
+            if (!Sold(item) || list.Contains(item)) return;
+            list.Insert(Math.Clamp(index, 0, list.Count), item);
+        }
+        int After(Func<int, bool> what) { var i = list.FindIndex(item => what(item)); return i < 0 ? list.Count : i + 1; }
+        if (c is ChampionClass.Tank or ChampionClass.Fighter or ChampionClass.Support && (mostlyPhysical || mostlyMagic))
+        {
+            var boots = list.FindIndex(item => IsBoots(item, shop));
+            var wanted = mostlyPhysical ? NinjaTabi : MercurysTreads;
+            if (boots >= 0 && Sold(wanted) && !list.Contains(wanted)) list[boots] = wanted;
+            var resist = mostlyPhysical
+                ? (c == ChampionClass.Fighter && !Sold(RanduinsOmen) ? Thornmail : Sold(RanduinsOmen) ? RanduinsOmen : SunfireCape)
+                : (c == ChampionClass.Fighter && Sold(SpiritVisage) ? SpiritVisage : BansheesVeil);
+            var at = c == ChampionClass.Fighter && deaths < 3 ? After(item => IsBoots(item, shop)) : After(item => !IsBoots(item, shop) && !Starters.Contains(item));
+            Put(resist, at);
+        }
+        else if (c is ChampionClass.Mage or ChampionClass.Marksman && deaths >= 4)
+        {
+            var defensive = mostlyMagic ? BansheesVeil : c == ChampionClass.Mage ? ZhonyasHourglass : GuardianAngel;
+            // Next: after what it already has started (the first two core items at most).
+            Put(defensive, After(item => !IsBoots(item, shop) && !Starters.Contains(item)) + 1);
+        }
+        return list.Distinct().Take(6).ToList();
+    }
+
     /// <summary>
     /// The next purchase (Sundial's next_purchase): the first build item it does not own; whole if the gold covers it, else its
     /// costliest component (searched down the recipe) it does not own and can pay; 0 for none.
@@ -119,7 +180,8 @@ public static class BrainBuilds
                 }
                 foreach (var sub in shop.Components(part)) stack.Push(sub);
             }
-            return best;
+            // Amber Classic: nothing of this item affordable yet, the gold goes to the next one (its boots, a cheaper item).
+            if (best != 0) return best;
         }
         return 0;
     }

@@ -134,6 +134,8 @@ public sealed class SelfView
     public ChampionClass Class = ChampionClass.Fighter;
     /// <summary>Its champion's name (Jax, Warwick, ...).</summary>
     public string Champion = "";
+    /// <summary>How many times it died this game.</summary>
+    public int Deaths;
     /// <summary>A cast is winding up or channelling.</summary>
     public bool Casting;
     /// <summary>A basic attack is winding up (a move now would cancel it).</summary>
@@ -174,6 +176,8 @@ public sealed class Observation
     public List<UnitView> Allies = new();
     /// <summary>The enemy heroes its team sees.</summary>
     public List<UnitView> Enemies = new();
+    /// <summary>The enemy team's champions, seen or not (the loading screen shows them).</summary>
+    public List<string> EnemyChampions = new();
     /// <summary>Its team's minions and the enemy minions its team sees.</summary>
     public List<UnitView> Minions = new();
     /// <summary>Turrets, inhibitors and nexuses of both teams, standing or not.</summary>

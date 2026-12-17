@@ -278,6 +278,9 @@ public sealed class BrainSeats
         self.CanShop = CanShop?.Invoke(hero) ?? false;
         self.Class = BrainBuilds.ClassOf(hero.ChampionName);
         self.Champion = hero.ChampionName;
+        self.Deaths = seat.Stats.Deaths.Count;
+        foreach (var person in People) if (person.Team != hero.Team) o.EnemyChampions.Add(person.ChampionName);
+        foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team) o.EnemyChampions.Add(other.Participant.ChampionName);
         o.Shop = ShopFor?.Invoke(hero);
         self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
         self.AttackWindup = hero.AttackTarget is uint swing && _world.Get(swing) is { } swung && _combat.HasCommittedWindup(hero, swung);
