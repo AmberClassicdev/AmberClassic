@@ -426,6 +426,18 @@ public static class BrainChecks
         }
         TestAssert.True(Run(new UtilityBrain(), Farm(0.8)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0, Target: 20 }), "farms with Q");
         TestAssert.False(Run(new UtilityBrain(), Farm(0.3)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "keeps its mana");
+
+        // Owner, 17 December 2026 (Galio farmed with no spell): a ground area Q farms where it catches three minions, not one.
+        static Observation Area(int minions)
+        {
+            var o = With(s => s.Rank = 0, 0.9);
+            var q = o.Self.Spells[0];
+            q.Rank = 1; q.Ready = true; q.Name = "TestAreaQ"; q.Targeting = 6; q.Flags = 0x400 | 0x8000; q.Range = 900; q.Radius = 250; q.ManaCost = 50;
+            for (var i = 0; i < minions; i++) o.Minions.Add(Minion((uint)(30 + i), Team.Chaos, 5100 + 60 * i, health: 400));
+            return o;
+        }
+        TestAssert.True(Run(new UtilityBrain(), Area(3)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "area Q on three minions");
+        TestAssert.False(Run(new UtilityBrain(), Area(1)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "not on one");
     }
 
     [Check("brain.utility-spell-effects")]

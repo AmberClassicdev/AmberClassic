@@ -1500,6 +1500,23 @@ public sealed class UtilityBrain : IBrain
                             target = m;
                         }
                 }
+                // Amber Classic (owner, 17 December 2026: "Galio uses NO spell to kill minions; maybe others too?"): only unit spells farmed.
+                // A ground area or cone spell that hits minions now farms too, on the spot of its lane where it catches three or more.
+                if (target is null && slot != Ultimate && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= 0.5 &&
+                    s.Targeting is Area or Location or Cone)
+                {
+                    var area = Math.Max(s.Targeting == Cone ? Math.Max(s.LineWidth, s.Radius) : s.Radius, 100.0);
+                    var foes = o.Minions.Where(m => !m.Dead && m.Team != me.Team && m.Targetable && m.Lane == o.LaneId && !LeavesWave(o, m) &&
+                        Hittable(o, m)).ToList();
+                    var caught = 0;
+                    foreach (var c in foes)
+                    {
+                        if (Distance(c.Position, me.Position) > EffectiveRange(s)) continue;
+                        var count = foes.Count(m => Distance(m.Position, c.Position) <= area + m.Radius);
+                        if (count > caught) { caught = count; target = c; }
+                    }
+                    if (caught < 3) target = null;
+                }
                 if (target is null) continue;
                 var hero = target.Kind == UnitKind.Hero;
                 if (!hero && slot == Ultimate) continue;
