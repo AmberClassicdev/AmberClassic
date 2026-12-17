@@ -593,6 +593,30 @@ public static class BrainChecks
         TestAssert.True(Run(brain, Siege(2)).Any(act => act is { Kind: BrainActionKind.Attack, Target: 900 }), $"two enemies dead: takes it ({brain.Task})");
     }
 
+    [Check("brain.utility-finishes-the-game")]
+    public static void UtilityTakesTheBaseLate()
+    {
+        // Game 569 at 41:42: four bots stacked at the enemy base's entrance, its inner structures out of sight and reach.
+        Observation Late(double time)
+        {
+            var o = Lane(hp: 1.0, at: 4000);
+            o.Time = time;
+            var nexusTurret = Turret(901, Team.Chaos, 7800);
+            nexusTurret.Targetable = false;
+            nexusTurret.RoleLane = -1;
+            o.Structures.Add(nexusTurret);
+            o.Allies.Add(Ally(50, 4050, 100));
+            o.Allies.Add(Ally(51, 4050, -100));
+            return o;
+        }
+        var early = new UtilityBrain();
+        Run(early, Late(1000));
+        TestAssert.True(early.Task != "push", $"before 25 minutes it waits for a wave ({early.Task})");
+        var late = new UtilityBrain();
+        var acts = Run(late, Late(1600));
+        TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move && a.Point.X > 5000), $"from 25 minutes three bots walk to the base's turret ({late.Task})");
+    }
+
     [Check("brain.utility-deterministic")]
     public static void UtilitySameObservationsSameActs()
     {

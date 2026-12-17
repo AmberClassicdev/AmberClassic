@@ -1000,10 +1000,14 @@ public sealed class UtilityBrain : IBrain
         _scores[(int)Option.Trade] = bestTrade;
 
         var bestPush = 0.0;
+        var pushDistance = double.MaxValue;
+        // Amber Classic (owner, 17 December 2026, game 569 at 41:42: four bots stacked at the enemy base's entrance, its outer structures
+        // down): from 25 minutes a team of three or more reaches for the base's structures from farther, unseen ones too (walking to them).
+        var lateReach = o.Time >= 1500.0 && hp >= 0.6 && 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) >= 3;
         foreach (var s in o.Structures)
         {
-            if (s.Team == me.Team || s.Dead || !s.Targetable || (s.RoleLane >= 0 && s.RoleLane != o.LaneId)) continue;
-            if (Distance(s.Position, me.Position) > 2000.0) continue;
+            if (s.Team == me.Team || s.Dead || (!s.Targetable && !lateReach) || (s.RoleLane >= 0 && s.RoleLane != o.LaneId && !lateReach)) continue;
+            if (Distance(s.Position, me.Position) > (lateReach ? 4500.0 : 2000.0)) continue;
             var under = o.Minions.Count(m => m.Team == me.Team && !m.Dead && Distance(m.Position, s.Position) < s.AttackRange + 150.0);
             var defenders = o.Enemies.Count(e => !e.Dead && Distance(e.Position, s.Position) < 1500.0);
             var attackers = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, s.Position) < 1500.0);
@@ -1013,10 +1017,23 @@ public sealed class UtilityBrain : IBrain
             // NOT SUNDIAL (this port's own rule): two enemy heroes dead and none at the structure, a healthy team takes it without
             // waiting for a wave, as players press a won fight; Sundial's turret push wants two of its minions under the turret.
             var opening = o.EnemiesDead >= 2 && defenders == 0 && hp >= 0.5 && attackers >= 2;
+            // Amber Classic (owner, 17 December 2026: "the bots don't finish the game", game 569 at 40 minutes, about 1000 s of each
+            // bot's game spent grouping outside turret range): from 25 minutes three healthy bots that outnumber the defenders take a
+            // turret without a wave, the turret's shots shared between them.
+            // The group it walks with counts (the structure may be far yet).
+            var group = Math.Max(attackers, lateReach ? 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) : 0);
+            var dive = o.Time >= 1500.0 && group >= 3 && group >= defenders + 1 && hp >= 0.6 && !aggro;
+            if (!s.Targetable && !dive) continue;
             var v = s.Kind == UnitKind.Turret
-                ? ((under >= 2 || opening) && s.AttackTarget != me.Id && held ? (siege || opening ? 0.86 : 0.65) : 0.0)
+                ? ((under >= 2 || opening || dive) && (s.AttackTarget != me.Id || dive) && (held || dive) ? (siege || opening || dive ? 0.86 : 0.65) : 0.0)
                 : (held && !UnderEnemyTurret(o, s.Position, -100.0) ? (late || opening ? 0.88 : 0.7) : 0.0);
-            if (v > bestPush) { bestPush = v; _pushTarget = s.Id; }
+            // The nearest of equal worth: the base is taken from its edge in.
+            if (v > bestPush + 1e-9 || (v > 0.0 && Math.Abs(v - bestPush) < 1e-9 && Distance(s.Position, me.Position) < pushDistance))
+            {
+                bestPush = v;
+                _pushTarget = s.Id;
+                pushDistance = Distance(s.Position, me.Position);
+            }
         }
         _scores[(int)Option.Push] = bestPush;
         _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
@@ -1590,7 +1607,12 @@ public sealed class UtilityBrain : IBrain
                 break;
             case Option.Push:
                 foreach (var s in o.Structures)
-                    if (s.Id == _pushTarget) Attack(o, s.Id, s.Position, acts);
+                    if (s.Id == _pushTarget)
+                    {
+                        // Out of sight (the base's inner structures): it walks there first.
+                        if (s.Targetable) Attack(o, s.Id, s.Position, acts);
+                        else Move(o, Toward(s.Position, me.Position, s.Radius + 300.0), acts);
+                    }
                 break;
             case Option.Farm:
                 Farm(o, stand, acts);
