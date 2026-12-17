@@ -551,7 +551,8 @@ public sealed class BrainSeats
         // The bot the platform gave Smite (PlatformGames.Launch) is the jungler.
         if (botSmite is not null)
             for (var i = 0; i < bots.Count && i < botSmite.Count; i++) if (botSmite[i]) return i;
-        bool Allowed(int i) => !NeverJunglers.Contains(bots[i]);
+        // Owner, 17 December 2026: a marksman or a support never jungles (nor NeverJunglers); without anyone else, no jungler.
+        bool Allowed(int i) => !NeverJunglers.Contains(bots[i]) && BrainBuilds.ClassOf(bots[i]) is not (ChampionClass.Marksman or ChampionClass.Support);
         for (var i = 0; i < bots.Count; i++) if (Allowed(i) && UsualJunglers.Contains(bots[i])) return i;
         for (var i = 0; i < bots.Count; i++)
             if (Allowed(i) && BrainBuilds.ClassOf(bots[i]) is ChampionClass.Fighter or ChampionClass.Tank) return i;
@@ -559,7 +560,7 @@ public sealed class BrainSeats
         for (var i = 0; i < bots.Count; i++)
             if (Allowed(i) && BrainBuilds.ClassOf(bots[i]) == ChampionClass.Mage) return i;
         for (var i = bots.Count - 1; i >= 0; i--) if (Allowed(i)) return i;
-        return bots.Count - 1;
+        return -1;
     }
 
     /// <summary>

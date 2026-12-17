@@ -1317,9 +1317,15 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             if (mine.Count == 0 || (twistedTreeline ? mine.Count + people.Count < 3 : mine.Count + people.Count != 5) || people.Any(Smite) ||
                 mine.Any(i => Smite(bots[i]))) continue;
             // A usual jungler, else a fighter or tank, else a mage; a marksman or a support only when nothing else is left.
-            int Rank(int i) => NeverJunglers.Contains(bots[i].Champion) ? 4 : UsualJunglers.Contains(bots[i].Champion) ? 0
-                : FightersAndTanks.Contains(bots[i].Champion) ? 1 : Mages.Contains(bots[i].Champion) ? 2 : 3;
-            var pick = mine.OrderBy(Rank).ThenBy(i => i).First();
+            // Owner, 17 December 2026: a marksman or a support never jungles (nor Twitch, NeverJunglers); without anyone else the team
+            // has no jungler.
+            bool Excluded(int i) => NeverJunglers.Contains(bots[i].Champion) || Marksmen.Contains(bots[i].Champion) ||
+                                    Supports.Contains(bots[i].Champion);
+            int Rank(int i) => UsualJunglers.Contains(bots[i].Champion) ? 0 : FightersAndTanks.Contains(bots[i].Champion) ? 1
+                : Mages.Contains(bots[i].Champion) ? 2 : 3;
+            var candidates = mine.Where(i => !Excluded(i)).ToList();
+            if (candidates.Count == 0) continue;
+            var pick = candidates.OrderBy(Rank).ThenBy(i => i).First();
             bots[pick] = bots[pick] with { SummonerSpell1 = "SummonerSmite", SummonerSpell2 = "SummonerFlash" };
         }
         return bots;
