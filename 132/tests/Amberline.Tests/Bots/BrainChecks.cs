@@ -902,9 +902,15 @@ public static class BrainChecks
             return o;
         }
         var waiting = new UtilityBrain();
-        var wait = Run(waiting, Pit(allies: 1));
+        var coming = Pit(allies: 1);
+        coming.Allies[1].Position = new Position2(8000, -3000);   // a third on the way, 3000 out
+        var wait = Run(waiting, coming);
         TestAssert.Equal("objective", waiting.Task, "goes for the Dragon");
         TestAssert.False(wait.Any(act => act.Kind == BrainActionKind.Attack), "does not start it with two");
+        // Game 576: Lee Sin and Sona stood at the pit with nobody coming; now nobody coming is no trip.
+        var alone = new UtilityBrain();
+        Run(alone, Pit(allies: 1));
+        TestAssert.True(alone.Task != "objective", $"two, nobody coming: no Dragon wait ({alone.Task})");
         var gathered = new UtilityBrain();
         var hit = Run(gathered, Pit(allies: 3));
         TestAssert.True(hit.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 600), $"four gathered start it ({gathered.Task})");

@@ -112,7 +112,7 @@ public sealed class UtilityBrain : IBrain
     private double _useTime = -100;
     // Sundial 2026-12-17 (1600a7dd): the capture stand (dominion-policy, separation), the lane share (sr-lane-share), the jungle.
     private const double CaptureStand = 380.0, CaptureReach = 450.0, CaptureSettle = 100.0, ShareWave = 2000.0;
-    private const double JungleUntil = 1200.0, GankStay = 6.0, GankFollow = 1500.0, GankChase = 0.25, GankHold = 3.0, GankPause = 20.0;
+    private const double JungleUntil = 1200.0, GankStay = 6.0, GankFollow = 1500.0, GankChase = 0.25, GankHold = 3.0, GankPause = 10.0, JungleIdleWait = 15.0;
     private const double BrushVanish = 250.0, BrushReach = 100.0, BrushShotMana = 0.1;
     private double _gankUntil = -100, _nextGank = -100, _escapeUntil = -100;
     private Position2 _gankPoint, _escapeFrom;
@@ -1998,7 +1998,18 @@ public sealed class UtilityBrain : IBrain
             var underway = FightingBoss(o, boss);
             if (!underway && gathered < 3)
             {
-                trip = new NeutralTrip(Toward(boss.Position, o.OwnFountain, 900.0), null, 0);
+                // Amber Classic (owner, 17 December 2026, game 576: Lee Sin stood "AFK in the Dragon pit" at 5:20, his team elsewhere):
+                // three must be on their way (within 4500) and gather within 15 s, else it leaves and retries in a minute.
+                var coming = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, boss.Position) < PitGather);
+                var post = Toward(boss.Position, o.OwnFountain, 900.0);
+                if (Distance(me.Position, post) < 400.0 && _pitWait < _campSince) _pitWait = o.Time;
+                if (coming < 3 || (_pitWait >= _campSince && o.Time - _pitWait > PitWait))
+                {
+                    _retryUntil[_camp] = o.Time + PitRetry;
+                    _camp = 0;
+                    return false;
+                }
+                trip = new NeutralTrip(post, null, 0);
                 return true;
             }
             double output = 0, pool = 0, armor = 0;
@@ -2298,13 +2309,18 @@ public sealed class UtilityBrain : IBrain
             var back = o.Camps.Where(c => c.Own && c.Index != dragon && c.Index != baron)
                 .OrderBy(c => Math.Max(Until(_checkedUntil, c.Index), Until(_retryUntil, c.Index))).FirstOrDefault();
             if (back is null) return false;
+            // Amber Classic (owner, 17 December 2026: "much more reactive, no dead time"): with its next camp more than 15 s away it
+            // does not stand and wait; it plays its lane (farms its wave, joins a fight) until a camp is due, then comes back.
+            if (Math.Max(Until(_checkedUntil, back.Index), Until(_retryUntil, back.Index)) - o.Time > JungleIdleWait) return false;
             trip = new NeutralTrip(Apart(o, back.Position), null, 0);
             Task = "jungle-wait";
             return true;
         }
         if (selected.Index != _camp) { _camp = selected.Index; _campSince = o.Time; }
         // Arrival with no visible monster after 8 s is a failed scout; a stalled trip (100 s) waits a minute.
-        if (Monster(_camp) is null && Distance(me.Position, selected.Position) < Scout(_camp) && o.Time - _campSince >= 8.0)
+        // Amber Classic: once every camp has spawned, two seconds at an empty site are enough (it was eight).
+        if (Monster(_camp) is null && Distance(me.Position, selected.Position) < Scout(_camp) &&
+            o.Time - _campSince >= (o.Time >= AllSpawned(o) + 5.0 ? 2.0 : 8.0))
         {
             _checkedUntil[_camp] = o.Time + 45.0;
             _camp = 0;
