@@ -216,7 +216,9 @@ public static class HeroStatCalculator
         var armor = Scaled(baseStats.Armor, "FlatArmorMod", "PercentArmorMod") + Active(payload => payload.Armor);
         var spellBlock = Scaled(baseStats.SpellBlock, "FlatSpellBlockMod", "PercentSpellBlockMod") +
                          Active(payload => payload.SpellBlock);
-        var attackDamage = Scaled(baseStats.AttackDamage, "FlatPhysicalDamageMod", "PercentPhysicalDamageMod") +
+        var buffDamagePercent = Active(payload => payload.AttackDamagePercent);
+        var attackDamage = (baseStats.AttackDamage + ItemTotal("FlatPhysicalDamageMod")) *
+                           (1.0 + ItemTotal("PercentPhysicalDamageMod") + buffDamagePercent) +
                            Active(payload => payload.AttackDamage);
         // Ardor and ZhonyasRing are live script buffs since batch 144 (Spells/Ardor.luaobj and Spells/ZhonyasRing.luaobj),
         // so the flat AP pool is just the sum: each buff's BuffOnUpdateActions recomputes its own delta from the stat this
@@ -409,7 +411,7 @@ public static class HeroStatCalculator
             // TT-01: script GetFlatPhysicalDamageMod excludes the percentage
             // contribution, but includes the flat script/item conversions above.
             FlatPhysicalDamageMod = attackDamage - baseStats.AttackDamage -
-                (baseStats.AttackDamage + ItemTotal("FlatPhysicalDamageMod")) * ItemTotal("PercentPhysicalDamageMod"),
+                (baseStats.AttackDamage + ItemTotal("FlatPhysicalDamageMod")) * (ItemTotal("PercentPhysicalDamageMod") + buffDamagePercent),
             ExperiencePercent = experiencePercent,
             TimeDeadPercent = timeDeadPercent,
             // Items, runes, masteries and permanent modifiers; no shipped record or script names it (batch 331 scan), so it is 0 in shipped play.

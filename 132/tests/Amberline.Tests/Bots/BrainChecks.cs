@@ -1106,6 +1106,16 @@ public static class BrainChecks
         Run(lonely, deep);
         TestAssert.True(lonely.Task != "late-farm", $"stays off an exposed wave ({lonely.Task})");
 
+        // Maokai turns his ultimate on in a fight beside a hero.
+        var mao = Rift(hp: 0.5, at: 3000);
+        mao.Time = 600.0;
+        mao.Self.Unit.MaxMana = mao.Self.Unit.Mana = 400;
+        var r = mao.Self.Spells[3];
+        r.Rank = 1; r.Ready = true; r.Name = "MaokaiDrain3"; r.Targeting = 2;
+        mao.Enemies.Add(Hero(77, 3300, health: 600));
+        var maokai = new UtilityBrain();
+        TestAssert.True(Run(maokai, mao).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), $"Maokai's ultimate on ({maokai.Task})");
+
         // A teammate giving up an objective: it drops it too.
         var leaver = new UtilityBrain();
         leaver.Hear(new UtilityBrain.TeamEvent("leave", 6, 0, default), 2, 300.0);
@@ -1197,6 +1207,19 @@ public static class BrainChecks
         var stays = new UtilityBrain();
         Run(stays, half);
         TestAssert.True(stays.Task == "objective" && !stays.Said.Any(line => line.StartsWith("Not enough")), $"finishes it ({stays.Task}: {string.Join(" | ", stays.Said)})");
+
+        // Hit by the Dragon under 35% of its health, it steps out of the Dragon's reach (game 576: four deaths at the Dragon).
+        var hurt = Pit(atPit: true);
+        hurt.Monsters[0].Health = 1400;
+        hurt.Monsters[0].AttackTarget = Me;
+        hurt.Self.Unit.Health = 660;
+        hurt.Self.Unit.AttackTarget = 600;
+        hurt.Time = 301.0;
+        var stepper = new UtilityBrain();
+        Run(stepper, Pit(atPit: true));
+        var outActs = Run(stepper, hurt);
+        TestAssert.True(stepper.Task is "pit-out" && !outActs.Any(act => act.Kind == BrainActionKind.Attack),
+            $"steps out of the Dragon's reach ({stepper.Task})");
 
         // In front of an enemy hero at the pit, no new trip.
         var faced = Pit(atPit: false);

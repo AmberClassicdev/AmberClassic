@@ -507,6 +507,9 @@ internal sealed class BbSpellHost : IBbHost
     /// pet scripts use are the ones mapped; a health pool raises the current health with it (a pet spawned full stays full), a percent
     /// regeneration modifier scales the unit's regeneration, and a movement bonus joins the baseline the lifecycle recomputes speed from.
     /// </summary>
+    private readonly Dictionary<uint, double> _petSpeedBase = new();
+    private readonly Dictionary<uint, double> _petSpeedPercent = new();
+
     private void PermanentOnPet(Entity pet, BbIncStat stat, string key, double delta)
     {
         switch (key)
@@ -546,6 +549,18 @@ internal sealed class BbSpellHost : IBbHost
                 Spells.Buffs.RefreshMovementSpeed(pet, push: false);
                 break;
             case "PercentHPRegenMod": pet.HealthRegen *= Math.Max(0.0, 1.0 + delta); break;
+            // Amber Classic (games 568 and 576: the Twisted Treeline's CrestOfFlowingWater, held by its camp monster, failed here on activate
+            // and deactivate): a permanent percent speed of a non-hero scales its own speed before any change, the amounts adding up, so the
+            // deactivation's negative amount gives the first speed back.
+            case "PercentMovementSpeedMod":
+            {
+                if (!_petSpeedBase.TryGetValue(pet.NetId, out var start)) _petSpeedBase[pet.NetId] = start = pet.MovementSpeedBaseline ?? pet.Speed;
+                var total = (_petSpeedPercent.TryGetValue(pet.NetId, out var sum) ? sum : 0.0) + delta;
+                _petSpeedPercent[pet.NetId] = total;
+                pet.MovementSpeedBaseline = start * Math.Max(0.0, 1.0 + total);
+                Spells.Buffs.RefreshMovementSpeed(pet, push: false);
+                break;
+            }
             // Batch 560: Twisted Treeline's RabidWolf keeps CrestOfNaturesFury on itself (CharScriptRabidWolf's UpdateSelfBuffActions), whose
             // OnBuffActivate/OnBuffDeactivate add and take back -0.1 IncPermanentPercentCooldownMod on the Owner. The client's accessor
             // (the accessor registered for the AI units) finds the unit in the base-AI manager, so any AI unit takes it

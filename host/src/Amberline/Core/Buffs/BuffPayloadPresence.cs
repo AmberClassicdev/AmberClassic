@@ -89,4 +89,9 @@ public enum BuffPayloadField : byte
     BubbleRadiusPercent,
     /// <summary><c>IncPercentRespawnTimeMod</c> from a script buff's stats hook (PositiveChampionDelta's 0.1 x T ramp).</summary>
     RespawnTimePercent,
+    /// <summary>
+    /// <c>IncPercentPhysicalDamageMod</c> from a script buff's stats hook (the Twisted Treeline's CrestofCrushingWrath): a fraction of the
+    /// base and flat attack damage, added to the item percent (the client's (base + flat) x (1 + percent)).
+    /// </summary>
+    AttackDamagePercent,
 }

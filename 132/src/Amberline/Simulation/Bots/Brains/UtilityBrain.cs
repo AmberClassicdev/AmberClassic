@@ -169,6 +169,15 @@ public sealed class UtilityBrain : IBrain
     {
         var me = o.Self.Unit;
         if (me.Dead || o.Self.Casting || o.Self.AttackWindup || _option == Option.Retreat || o.Time - _turretPlaced < 1.5) return false;
+        // His ultimate (UPGRADE!!!) goes off when an enemy hero comes within 900 of his turrets (it upgrades them and his next spell).
+        if (o.Self.Spells[Ultimate] is { Ready: true, Rank: > 0 } upgrade && upgrade.Name.StartsWith("UPGRADE", StringComparison.Ordinal) &&
+            TurretNest(o) is { } nest && o.Enemies.Any(e => !e.Dead && e.Targetable && Distance(e.Position, nest) < 900.0))
+        {
+            acts.Add(BrainAction.Cast(upgrade.Slot, me.Position, me.Id));
+            _slotTried[upgrade.Slot] = o.Time;
+            Task = "cast-3";
+            return true;
+        }
         var q = o.Self.Spells.FirstOrDefault(s => s.Name == TurretSpell);
         if (q is null || !q.Ready || q.Rank == 0) return false;
         var enemyNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0) ||
@@ -351,6 +360,9 @@ public sealed class UtilityBrain : IBrain
     {
         ["PoisonTrail"] = "PoisonTrail", ["AuraofDespair"] = "AuraofDespair", ["Defile"] = "Defile", ["BurningAgony"] = "BurningAgony",
         ["SwainMetamorphism"] = "SwainMetamorphism", ["FrostShot"] = "FrostShot", ["VorpalSpikes"] = "VorpalSpikes",
+        // Amber Classic (bots-report review: Maokai never cast his ultimate in 27 minutes): Vengeful Maelstrom is a toggle (the slot shows
+        // MaokaiDrain3Toggle while it is on). Reconstruction: the buff that marks it on is assumed to carry the spell's own name.
+        ["MaokaiDrain3"] = "MaokaiDrain3", ["MaokaiDrain3Toggle"] = "MaokaiDrain3",
     };
 
     /// <summary>Ground spells that only hold or slow (no damage): never thrown at a wave.</summary>
@@ -377,7 +389,7 @@ public sealed class UtilityBrain : IBrain
         foreach (var s in o.Self.Spells)
         {
             if (s.Rank == 0 || !ToggleSpells.TryGetValue(s.Name, out var buff)) continue;
-            var on = o.Self.Buffs.Contains(buff);
+            var on = o.Self.Buffs.Contains(buff) || s.Name.EndsWith("Toggle", StringComparison.Ordinal);
             var want = s.Name switch
             {
                 "PoisonTrail" => mana >= 0.15 && (Hero(650.0) || (mana >= 0.4 && Units(450.0) >= 2) ||
@@ -389,6 +401,7 @@ public sealed class UtilityBrain : IBrain
                 "FrostShot" => mana >= 0.3 && Enemy(o, _focus) is { Kind: UnitKind.Hero } f &&
                     Distance(f.Position, me.Position) <= me.AttackRange + me.Radius + f.Radius + 200.0,
                 "VorpalSpikes" => Hero(900.0) || Units(me.AttackRange + 200.0) >= 1,
+                "MaokaiDrain3" or "MaokaiDrain3Toggle" => mana >= 0.15 && Hero(475.0) && (_option is Option.Allin or Option.Trade || hp < 0.6),
                 _ => false,
             };
             if (want) _toggleWanted[s.Name] = o.Time;
@@ -658,6 +671,21 @@ public sealed class UtilityBrain : IBrain
                             acts.Add(new BrainAction(BrainActionKind.Summoner, smite.Slot, boss.Id, boss.Position, boss.Position));
                             return;
                         }
+                    // Amber Classic (bots-report review, 17 December 2026: game 576, Sona, Veigar, Urgot and Kayle died at the Twisted
+                    // Treeline's Dragon, from full health down to 27% and then on the way out): at a Dragon or Baron that is hitting it, a
+                    // bot under 35% steps out of its reach until the boss turns to someone else, and under 20% gives the trip up.
+                    if ((boss.Lane == o.DragonCamp || boss.Lane == o.BaronCamp) && boss.AttackTarget == me.Id && me.HealthFraction < 0.35)
+                    {
+                        if (me.HealthFraction < 0.2)
+                        {
+                            _retryUntil[_camp] = o.Time + PitRetry;
+                            _camp = 0;
+                            Task = "pit-leave";
+                        }
+                        else Task = "pit-out";
+                        Move(o, Toward(boss.Position, o.OwnFountain, boss.AttackRange + boss.Radius + me.Radius + 300.0), acts);
+                        return;
+                    }
                     if (CastSummoners(o, acts) || CastSpells(o, acts, boss)) return;
                     Attack(o, boss.Id, boss.Position, acts);
                 }

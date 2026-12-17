@@ -135,6 +135,8 @@ public static class BbBaseLibrary
     // ------------------------------------------------------------------------------------------------------------
 
     /// <summary>The <c>CO_*</c> functions; each is called as <c>CompareOp(value1, value2)</c>.</summary>
+    private static double TeamOf(IBbHost host, object? value) => value is double team ? team : host.GetTeamID(value);
+
     public static bool Compare(IBbHost host, BbComparison op, object? a, object? b)
     {
         switch (op)
@@ -145,8 +147,10 @@ public static class BbBaseLibrary
             case BbComparison.CO_GREATER_THAN: return BbRuntime.LessThan(b, a);
             case BbComparison.CO_LESS_THAN_OR_EQUAL: return BbRuntime.LessEqual(a, b);
             case BbComparison.CO_GREATER_THAN_OR_EQUAL: return BbRuntime.LessEqual(b, a);
-            case BbComparison.CO_SAME_TEAM: return host.GetTeamID(a) == host.GetTeamID(b);
-            case BbComparison.CO_DIFFERENT_TEAM: return host.GetTeamID(a) != host.GetTeamID(b);
+            // Amber Classic (games 569 and 580: Items/3152, Will of the Ancients, compares Owner with the number TEAM_ORDER through
+            // CO_SAME_TEAM in its OnBuffActivate and failed with "expected a unit, got number"): a team number stands for itself.
+            case BbComparison.CO_SAME_TEAM: return TeamOf(host, a) == TeamOf(host, b);
+            case BbComparison.CO_DIFFERENT_TEAM: return TeamOf(host, a) != TeamOf(host, b);
             case BbComparison.CO_DAMAGE_SOURCETYPE_IS:
                 // GetSourceType() == b or GetSourceType() == a; the second call only happens when the first fails.
                 return BbRuntime.RawEquals(host.GetSourceType(), b) || BbRuntime.RawEquals(host.GetSourceType(), a);

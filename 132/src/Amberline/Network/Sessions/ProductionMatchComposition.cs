@@ -260,6 +260,7 @@ internal static class ProductionMatchComposition
         // two entry points the match runs are the ceremony call and its phase clock.
         level.EndOfGameEngine = combat;
         combat.EndOfGameScript = level;
+        playtest.Over = () => combat.GameOver;
         // The map's protection ladder is ProtectionRules — our port of the script's own
         // HandleDestroyedObject/DeactivateCorrectStructure — recomputed from world state. Let it
         // reconcile anything the level script's structure natives moved.

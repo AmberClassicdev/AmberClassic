@@ -122,6 +122,9 @@ internal sealed class PlaytestDiagnostics
         state.HasClient = true;
     }
 
+    /// <summary>Amber Classic: the game is over (the end-of-game ceremony runs; no minion stillness is a fault then).</summary>
+    public Func<bool>? Over { get; set; }
+
     public void Tick()
     {
         if (!Enabled) return;
@@ -200,7 +203,9 @@ internal sealed class PlaytestDiagnostics
             // DIAGNOSTICS (batch 374): the clock also restarts on every step the minion is not idle, so a stand that is an attack
             // is not stillness: the clock counts from the attack's end. Before, the attack's end itself read as an 8-24 s stall,
             // and each of batch 373's 411 warns resumed its route within 0.37 s.
-            var idle = unit.MinionType is not null && unit.MinionState != MinionAiState.Halted && unit.AttackTarget is null;
+            // Amber Classic (17 December 2026: all 2745 minion-idle warns of 9 games came in the 30 s after match.ended): the end-of-game
+            // ceremony halts every AI without a Halted state, so nothing is idle once the game is over.
+            var idle = unit.MinionType is not null && unit.MinionState != MinionAiState.Halted && unit.AttackTarget is null && !(Over?.Invoke() ?? false);
             if (!idle || double.IsNaN(state.LastMovedAt) || Distance(unit.Position, state.LastPosition) > 1.0)
             {
                 state.LastPosition = unit.Position;

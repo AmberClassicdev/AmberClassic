@@ -154,7 +154,9 @@ internal sealed class ProductionSimulationDriver : IMatchSimulationDriver
         _movement.AdvanceSimulationTime(dt);
         // Batch 474f: the Dominion opening window (the quests run and the release is still ahead) holds the champions in the movement layer.
         _movement.OpeningHoldWindow = Quests is not null && !_combat.GameOver && _combat.CurrentTime < OpeningCeremonyTiming.ReleaseSeconds;
-        if (!_combat.GameOver && !_runtime.Session.Paused) _bots.Tick(dt);
+        // Amber Classic (17 December 2026: no bots-report.json was ever written with Final true): a finished match still gives the bot
+        // controller its tick, which then runs only the brain host's final report (BotController.Tick sends no order once the game is over).
+        if (!_runtime.Session.Paused) _bots.Tick(dt);
         if (!_combat.GameOver) _heroOrders.Tick(dt);
         _heroMovementAccumulator += dt;
         while (_heroMovementAccumulator + 1e-12 >= MovementSystem.HeroTickSeconds)

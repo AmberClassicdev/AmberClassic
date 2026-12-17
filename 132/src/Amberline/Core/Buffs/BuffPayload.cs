@@ -103,6 +103,7 @@ public sealed class BuffPayload
     private double _tooltipValue3;
     private double _attackRange;
     private double _dodge;
+    private double _attackDamagePercent;
     private double _flatPhysicalReduction;
     private double _flatMagicReduction;
     private double _percentPhysicalReduction;
@@ -231,6 +232,8 @@ public sealed class BuffPayload
     public double AttackRange { get => _attackRange; set => _attackRange = Mark(value, nameof(AttackRange), BuffPayloadField.AttackRange); }
     /// <summary>Flat dodge chance a script buff adds (<c>IncFlatDodgeMod</c>), as a fraction.</summary>
     public double Dodge { get => _dodge; set => _dodge = Mark(value, nameof(Dodge), BuffPayloadField.Dodge); }
+    /// <summary>Percent attack damage a script buff adds (<c>IncPercentPhysicalDamageMod</c>), as a fraction.</summary>
+    public double AttackDamagePercent { get => _attackDamagePercent; set => _attackDamagePercent = Mark(value, nameof(AttackDamagePercent), BuffPayloadField.AttackDamagePercent); }
     /// <summary>Flat physical damage a script buff takes off each hit its holder takes (<c>IncFlatPhysicalReduction</c>; negative adds damage).</summary>
     public double FlatPhysicalReduction { get => _flatPhysicalReduction; set => _flatPhysicalReduction = Mark(value, nameof(FlatPhysicalReduction), BuffPayloadField.FlatPhysicalReduction); }
     /// <summary>Flat magic damage a script buff takes off each hit its holder takes (<c>IncFlatMagicReduction</c>; negative adds damage).</summary>
