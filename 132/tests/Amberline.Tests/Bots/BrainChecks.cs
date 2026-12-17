@@ -693,6 +693,27 @@ public static class BrainChecks
         TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), $"casts Destiny to join ({brain.Task}: {string.Join(" ", acts)})");
     }
 
+    [Check("brain.utility-dominion-guardian")]
+    public static void UtilityTreatsAnEnemyPointAsATurret()
+    {
+        // An enemy-held point shoots: no all-in on a hero standing under it; the bot channels as soon as it is in reach.
+        var o = Lane(hp: 1.0, at: 4000);
+        o.Map = 8;
+        o.Structures.Add(new UnitView { Id = 950, Kind = UnitKind.Turret, Team = Team.Chaos, Position = new Position2(4700, 0), Guardian = true,
+            AttackRange = 850, Radius = 100, Health = 1000, MaxHealth = 1000, Targetable = false });
+        o.Enemies.Add(Hero(77, 4600, health: 100));
+        var brain = new UtilityBrain();
+        var acts = Run(brain, o);
+        TestAssert.False(acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 77 }), $"no dive under an enemy point ({brain.Task})");
+
+        var cap = Lane(hp: 1.0, at: 4000);
+        cap.Map = 8;
+        cap.Capture = 951;
+        cap.CaptureAt = new Position2(4430, 0);
+        var capturer = new UtilityBrain();
+        TestAssert.True(Run(capturer, cap).Any(a => a.Kind == BrainActionKind.Use), $"channels from 430 ({capturer.Task})");
+    }
+
     [Check("brain.utility-deterministic")]
     public static void UtilitySameObservationsSameActs()
     {
@@ -1162,7 +1183,7 @@ public static class BrainChecks
         {
             o.Time = 100.0 + i;
             var acts = new List<BrainAction>();
-            move.Invoke(brain, [o, i % 2 == 0 ? home : away, acts]);
+            move.Invoke(brain, [o, i % 2 == 0 ? home : away, acts, true]);
             sent.AddRange(acts.Where(a => a.Kind == BrainActionKind.Move).Select(a => a.Point));
         }
         TestAssert.True(sent.Skip(3).Take(4).All(p => Math.Abs(p.X - home.X) < 1.0 && Math.Abs(p.Z - home.Z) < 1.0),

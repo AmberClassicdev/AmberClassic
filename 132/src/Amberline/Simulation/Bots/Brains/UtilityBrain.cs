@@ -274,7 +274,9 @@ public sealed class UtilityBrain : IBrain
                     var off = Apart(o, me.Position);
                     stand = new Position2(stand.X + off.X - me.Position.X, stand.Z + off.Z - me.Position.Z);
                 }
-                if (Distance(me.Position, o.CaptureAt) <= CaptureReach && Distance(me.Position, stand) <= CaptureSettle)
+                // Amber Classic (owner, 17 December 2026: "the bots walk too close to the point's turret and take a shot before they even
+                // try"): it channels as soon as it is in reach of the point, not once settled on its spot (the spot moves with its allies).
+                if (Distance(me.Position, o.CaptureAt) <= CaptureReach - 10.0)
                 {
                     if (o.Time - _useTime >= 1.0)
                     {
@@ -282,7 +284,8 @@ public sealed class UtilityBrain : IBrain
                         _useTime = o.Time;
                     }
                 }
-                else Move(o, stand, acts);
+                // The point it takes is the turret it walks under.
+                else Move(o, stand, acts, avoidTurrets: false);
                 return;
             }
         }
@@ -810,9 +813,9 @@ public sealed class UtilityBrain : IBrain
         return point;
     }
 
-    private void Move(Observation o, Position2 point, List<BrainAction> acts)
+    private void Move(Observation o, Position2 point, List<BrainAction> acts, bool avoidTurrets = true)
     {
-        point = Unflip(o, AvoidTurrets(o, point));
+        point = Unflip(o, avoidTurrets ? AvoidTurrets(o, point) : point);
         var me = o.Self.Unit;
         var walking = me.Path.Count != 0;
         var reclick = walking && Distance(me.Position, point) > 600.0 && o.Time - _goalTime >= 0.7;
@@ -1045,7 +1048,7 @@ public sealed class UtilityBrain : IBrain
         var lateReach = o.Time >= 1200.0 && hp >= 0.6 && 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) >= 3;
         foreach (var s in o.Structures)
         {
-            if (s.Team == me.Team || s.Dead || (!s.Targetable && !lateReach) || (s.RoleLane >= 0 && s.RoleLane != o.LaneId && !lateReach)) continue;
+            if (s.Team == me.Team || s.Dead || s.Guardian || (!s.Targetable && !lateReach) || (s.RoleLane >= 0 && s.RoleLane != o.LaneId && !lateReach)) continue;
             if (Distance(s.Position, me.Position) > (lateReach ? 4500.0 : 2000.0)) continue;
             var under = o.Minions.Count(m => m.Team == me.Team && !m.Dead && Distance(m.Position, s.Position) < s.AttackRange + 150.0);
             var defenders = o.Enemies.Count(e => !e.Dead && Distance(e.Position, s.Position) < 1500.0);

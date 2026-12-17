@@ -357,6 +357,17 @@ public sealed class BrainSeats
             var open = _world.Entities.Values
                 .Where(unit => unit.Alive && unit.ChampionName == "OdinNeutralGuardian" && unit.Team != hero.Team)
                 .OrderBy(unit => MinimalBrain.Distance(unit.Position, o.OwnFountain)).ThenBy(unit => unit.NetId).ToList();
+            // Amber Classic (owner, 17 December 2026: "the bots walk too close to the Dominion turret"; Yorick stayed under one at 4:50):
+            // a point the other team holds shoots (its guardian runs the shipped tower tree), so the brain sees it as a turret it cannot hit.
+            foreach (var guard in _world.Entities.Values)
+                if (guard.Alive && guard.ChampionName == "OdinNeutralGuardian" && guard.Team != hero.Team && guard.Team != Team.Neutral)
+                    o.Structures.Add(new UnitView
+                    {
+                        Id = guard.NetId, Kind = UnitKind.Turret, Team = guard.Team, Position = guard.Position, Guardian = true,
+                        AttackRange = guard.AttackRange > 0.0 ? guard.AttackRange : 850.0, AttackDamage = guard.AttackDamage,
+                        Radius = guard.PathfindingRadius is > 0.0 and var r ? r : 100.0, Health = guard.Health,
+                        MaxHealth = guard.MaxHealth, HealthAtAttack = guard.Health, Targetable = false, RoleLane = -1,
+                    });
             o.Lane.Clear();
             o.Lane.Add(o.OwnFountain);
             if (open.Count > 0)
