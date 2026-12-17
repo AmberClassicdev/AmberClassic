@@ -185,8 +185,13 @@ public sealed partial class BotController
         if (!double.IsFinite(dt) || dt < 0.0)
             throw new ArgumentOutOfRangeException(nameof(dt));
 
-        // A finished match (win or surrender) stops every bot order.
-        if (_combat.GameOver) return;
+        // A finished match (win or surrender) stops every bot order. NOT RETAIL: the brain host still sees it once (its final report;
+        // it sends no act once the game is over).
+        if (_combat.GameOver)
+        {
+            BrainTick?.Invoke();
+            return;
+        }
 
         // NOT RETAIL: another bot AI on seats released from the scripts (the 132 line's Sundial brains), null by default.
         BrainTick?.Invoke();

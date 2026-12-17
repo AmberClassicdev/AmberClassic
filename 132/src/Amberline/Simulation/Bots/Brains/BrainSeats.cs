@@ -157,21 +157,52 @@ public sealed class BrainSeats
 
     public BrainSeatStats? StatsOf(ulong playerId) => _seats.TryGetValue(playerId, out var seat) ? seat.Stats : null;
 
+    /// <summary>NOT SUNDIAL (Amber Classic): called with the report every <see cref="ReportSeconds"/> of game time and once at the game's end.</summary>
+    public Action<BrainReport>? Reporting { get; set; }
+    public double ReportSeconds { get; init; } = 60.0;
+    /// <summary>Where the brains' profiles came from (BotTuning.Set.Source), for the report.</summary>
+    public string TuningSource { get; init; } = "built-in";
+    private double _nextReport;
+    private bool _finalReport;
+
+    /// <summary>NOT SUNDIAL (Amber Classic): every brain seat's diagnostics now, for the operator's game-by-game review.</summary>
+    public BrainReport Report(bool final) => new(Map, Math.Round(_combat.CurrentTime, 1), final, TuningSource,
+        _seats.Values.Select(seat => seat.Stats.Row(seat.Participant, seat.LaneId, seat.Jungler,
+            seat.Brain is UtilityBrain u ? u.Tuning.Name : seat.Brain.GetType().Name)).ToList());
+
+    private void MaybeReport()
+    {
+        if (Reporting is null || _seats.Count == 0) return;
+        if (_combat.GameOver)
+        {
+            if (_finalReport) return;
+            _finalReport = true;
+            Reporting(Report(final: true));
+            return;
+        }
+        if (_combat.CurrentTime < _nextReport) return;
+        _nextReport = _combat.CurrentTime + ReportSeconds;
+        Reporting(Report(final: false));
+    }
+
     /// <summary>One step after the simulation's: the brains due now decide on the same state, then their acts go out in seat order.</summary>
     public void Tick()
     {
+        MaybeReport();
         if (_combat.GameOver) return;
         var now = _combat.CurrentTime;
         foreach (var seat in _seats.Values)
         {
             if (now + 1e-9 < seat.NextDecision || seat.Participant.Hero is not { } hero) continue;
-            seat.NextDecision = Math.Max(seat.NextDecision + DecisionSeconds, now);
+            var period = seat.Brain is UtilityBrain tuned ? DecisionSeconds * Math.Clamp(tuned.Tuning.ThinkEvery, 0.5, 10.0) : DecisionSeconds;
+            seat.NextDecision = Math.Max(seat.NextDecision + period, now);
             seat.Stats.Sample(hero, now);
             var observation = Observe(seat, hero, now);
             _acts.Clear();
             seat.Brain.Decide(observation, _acts);
             seat.Stats.Decisions++;
-            seat.Stats.Count(seat.Brain.Task, DecisionSeconds);
+            seat.Stats.Count(seat.Brain.Task, period);
+            seat.Stats.Watch(observation, seat.Brain.Task, hero.Alive);
             seat.Results.Clear();
             foreach (var act in _acts)
             {
@@ -180,6 +211,8 @@ public sealed class BrainSeats
                 seat.Results.Add(new BrainActionResult(act, accepted));
                 seat.Stats.Acts[(int)act.Kind]++;
                 if (!accepted) seat.Stats.Refused[(int)act.Kind]++;
+                else if (act.Kind == BrainActionKind.Cast && act.Slot is >= 0 and < 4) seat.Stats.Casts[act.Slot]++;
+                else if (act.Kind == BrainActionKind.Summoner && act.Slot is 0 or 1) seat.Stats.Summoners[act.Slot]++;
             }
         }
     }
@@ -556,6 +589,56 @@ public sealed class BrainSeatStats
 
     private double _lastSample = double.NaN;
 
+    // NOT SUNDIAL (Amber Classic): fights and deaths for the report.
+    public int[] Casts { get; } = new int[4];
+    public int[] Summoners { get; } = new int[2];
+    public List<BrainDeath> Deaths { get; } = new();
+    public List<BrainFight> Fights { get; } = new();
+    private BrainDeath? _lastSeen;
+    private bool _wasAlive = true;
+    private string _lastTask = "";
+    private BrainFight? _open;
+    private int _openDead;
+    private const double FightWindow = 10.0;
+
+    /// <summary>After a decision: the seat's surroundings, its death if it just died, and the fights it starts and how they end.</summary>
+    internal void Watch(Observation o, string task, bool alive)
+    {
+        var me = o.Self.Unit;
+        if (_open is not null && (o.Time - _open.Time > FightWindow || !alive))
+        {
+            _open.Outcome = !alive ? "died" : o.EnemiesDead > _openDead ? "kill" : "none";
+            _open = null;
+        }
+        else if (_open is not null && o.EnemiesDead > _openDead)
+        {
+            _open.Outcome = "kill";
+            _open = null;
+        }
+        if (_wasAlive && !alive && _lastSeen is not null) Deaths.Add(_lastSeen with { Time = Math.Round(o.Time, 1) });
+        _wasAlive = alive;
+        if (!alive) { _lastTask = task; return; }
+        var enemies = o.Enemies.Count(e => !e.Dead && MinimalBrain.Distance(e.Position, me.Position) < 1200.0);
+        var allies = o.Allies.Count(a => !a.Dead && MinimalBrain.Distance(a.Position, me.Position) < 1200.0);
+        var turret = o.Structures.Any(s => s.Kind == UnitKind.Turret && s.Team != me.Team && !s.Dead &&
+            MinimalBrain.Distance(s.Position, me.Position) < s.AttackRange + s.Radius + me.Radius);
+        _lastSeen = new BrainDeath(0, task, Math.Round(me.HealthFraction, 2), enemies, allies, turret,
+            (int)me.Position.X, (int)me.Position.Z);
+        if (task == "allin" && _lastTask != "allin" && _open is null)
+        {
+            _open = new BrainFight(Math.Round(o.Time, 1), enemies, allies + 1, Math.Round(me.HealthFraction, 2));
+            _openDead = o.EnemiesDead;
+            Fights.Add(_open);
+        }
+        _lastTask = task;
+    }
+
+    internal BrainSeatRow Row(SessionParticipant seat, int lane, bool jungler, string profile) => new(
+        seat.ChampionName, seat.Team.ToString(), lane, jungler, profile, seat.SummonerSpell1, seat.SummonerSpell2,
+        Decisions, Math.Round(AliveSeconds), Math.Round(IdleSeconds),
+        TaskSeconds.ToDictionary(p => p.Key, p => Math.Round(p.Value, 1)),
+        Casts.ToArray(), Summoners.ToArray(), Acts.Sum(), Refused.Sum(), Deaths.ToList(), Fights.ToList());
+
     internal void Count(string task, double seconds) =>
         TaskSeconds[task] = TaskSeconds.GetValueOrDefault(task) + seconds;
 
@@ -572,4 +655,20 @@ public sealed class BrainSeatStats
             hero.Target is Position2 target && MinimalBrain.Distance(hero.Position, target) > 3.0;
         if (!moving && hero.AttackTarget is null && !atFountain) IdleSeconds += elapsed;
     }
+}
+
+/// <summary>NOT SUNDIAL (Amber Classic): the brains' report, written beside the session log as bots-report.json.</summary>
+public sealed record BrainReport(int Map, double Time, bool Final, string Tuning, IReadOnlyList<BrainSeatRow> Seats);
+
+public sealed record BrainSeatRow(string Champion, string Team, int Lane, bool Jungler, string Profile, string Spell1, string Spell2,
+    int Decisions, double AliveSeconds, double IdleSeconds, IReadOnlyDictionary<string, double> TaskSeconds, int[] Casts, int[] Summoners,
+    int Acts, int Refused, IReadOnlyList<BrainDeath> Deaths, IReadOnlyList<BrainFight> Fights);
+
+/// <summary>A death: when, what it was doing, its health and the heroes within 1200 a tenth of a second before, under an enemy turret.</summary>
+public sealed record BrainDeath(double Time, string Task, double Health, int Enemies, int Allies, bool UnderTurret, int X, int Z);
+
+/// <summary>An all-in it started: the sides within 1200 and its health then; how it ended within ten seconds (kill, died, none).</summary>
+public sealed record BrainFight(double Time, int Enemies, int Side, double Health)
+{
+    public string Outcome { get; set; } = "open";
 }

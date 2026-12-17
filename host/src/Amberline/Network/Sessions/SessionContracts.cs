@@ -41,7 +41,9 @@ public sealed record SessionParticipantDefinition(
     RunePage? Runes = null,
     MasteryPage? Masteries = null,
     bool IsBot = false,
-    bool CanCheat = true)
+    bool CanCheat = true,
+    // NOT RETAIL (Amber Classic): a bot seat's brain profile (easy, normal, hard or one of bots-tuning.json); null: normal.
+    string? BotProfile = null)
 {
     private static readonly Lazy<RuneCatalog> DefaultRunes = new(() =>
         new RuneCatalog(GameData.Default.Paths));
@@ -94,6 +96,7 @@ public sealed class SessionParticipant
         Team = definition.Team;
         IsBot = definition.IsBot;
         CanCheat = definition.CanCheat;
+        BotProfile = definition.BotProfile;
         var loadout = SummonerLoadout.ValidatePair(definition.SummonerSpell1, definition.SummonerSpell2);
         SummonerSpell1 = loadout.First;
         SummonerSpell2 = loadout.Second;
@@ -110,6 +113,8 @@ public sealed class SessionParticipant
     public Team Team { get; }
     /// <summary>Server-owned seat with no ENet peer or client authentication.</summary>
     public bool IsBot { get; }
+    /// <summary>NOT RETAIL (Amber Classic): the bot seat's brain profile (SessionParticipantDefinition.BotProfile).</summary>
+    public string? BotProfile { get; }
     public string SummonerSpell1 { get; }
     public string SummonerSpell2 { get; }
     public int SummonerLevel { get; }

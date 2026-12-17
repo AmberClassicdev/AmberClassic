@@ -293,6 +293,48 @@ public static class BrainChecks
         TestAssert.True(alone.Task != "allin", $"no fight outnumbered ({alone.Task})");
     }
 
+    [Check("brain.tuning-profiles")]
+    public static void TuningProfilesChangeTheFightAndReadAFile()
+    {
+        // Easy (Sundial's own policy) does not join an even fight that normal joins.
+        static Observation EvenFight()
+        {
+            var o = Lane(hp: 0.8, at: 4500);
+            o.Allies.Add(Ally(60, 4400, 0, 450, 600));
+            o.Enemies.Add(Hero(77, 5000, health: 500));
+            o.Enemies.Add(Hero(78, 5100, health: 350));
+            return o;
+        }
+        var easy = new UtilityBrain(0, BotTuning.Easy);
+        Run(easy, EvenFight());
+        TestAssert.True(easy.Task != "allin", $"easy holds back ({easy.Task})");
+        var hard = new UtilityBrain(0, BotTuning.Hard);
+        Run(hard, EvenFight());
+        TestAssert.Equal("allin", hard.Task, "hard fights");
+
+        var folder = Path.Combine(Path.GetTempPath(), "amber-tuning-" + Guid.NewGuid().ToString("N"));
+        var nested = Directory.CreateDirectory(Path.Combine(folder, "games", "x", "logs", "date")).FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "bots-tuning.json"),
+                """{ "profiles": { "hard": { "FightOdds": 2.0 }, "test": { "base": "easy", "TradePause": 0.5 } } }""");
+            var path = BotTuning.Find(nested);
+            TestAssert.Equal(Path.Combine(folder, "bots-tuning.json"), path, "file found from the match's log folder");
+            var set = BotTuning.Load(path);
+            TestAssert.True(set.Error is null, $"loads ({set.Error})");
+            TestAssert.Equal(2.0, set["hard"].FightOdds, "hard changed");
+            TestAssert.Equal(BotTuning.Hard.TradePause, set["hard"].TradePause, "hard's other values kept");
+            TestAssert.Equal(0.5, set["test"].TradePause, "a new profile");
+            TestAssert.Equal(BotTuning.Easy.ThinkEvery, set["test"].ThinkEvery, "on its base");
+            TestAssert.Equal("normal", set[null].Name, "no profile: normal");
+            TestAssert.Equal("normal", set["unknown"].Name, "unknown: normal");
+            File.WriteAllText(Path.Combine(folder, "bots-tuning.json"), """{ "profiles": { "hard": { "Nonsense": 1 } } }""");
+            var bad = BotTuning.Load(path);
+            TestAssert.True(bad.Error is not null && bad["hard"].FightOdds == BotTuning.Hard.FightOdds, "a bad file keeps the built-in profiles");
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     [Check("brain.utility-turret-retreat")]
     public static void UtilityLeavesATurretShootingIt()
     {

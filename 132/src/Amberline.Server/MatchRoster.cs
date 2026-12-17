@@ -24,7 +24,9 @@ public sealed record MatchPlayer(
     // DIAGNOSTICS: the playtest cheat commands and the cheat packet answer only seats that may cheat. AIR matches follow
     // PlatformGames.MayCheat (the operator's start: every human seat; home mode: none, or the host's own login while Settings allows
     // it); GameManager.Create (the checks; batch 825 retired the Host API) allows a seat only in a game created on the host PC; other rosters keep every seat (tools, developer matches).
-    bool CanCheat = true);
+    bool CanCheat = true,
+    // NOT RETAIL (Amber Classic): a bot seat's brain profile, from the lobby's [easy]/[hard] tag or the Co-op difficulty; null: normal.
+    string? BotProfile = null);
 
 public sealed record MatchPlayerLoadout(
     int SummonerLevel,
@@ -122,7 +124,7 @@ public static class MatchRoster
             return new SessionParticipantDefinition(
                 (ulong)(player.PlayerId ?? index + 1), (uint)index, player.Name, player.Champion, player.Team,
                 player.SummonerSpell1, player.SummonerSpell2, player.SkinId,
-                loadout.SummonerLevel, loadout.Runes, loadout.Masteries, player.IsBot, CanCheat: player.CanCheat);
+                loadout.SummonerLevel, loadout.Runes, loadout.Masteries, player.IsBot, CanCheat: player.CanCheat, BotProfile: player.BotProfile);
         }).ToArray();
 
     public static MatchPlayerLoadout ValidateLoadout(MatchPlayer player)

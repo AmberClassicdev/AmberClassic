@@ -24,7 +24,9 @@ public sealed record MatchPlayer(
     // DIAGNOSTICS: the playtest cheat commands and the cheat packet answer only seats that may cheat. AIR matches follow
     // PlatformGames.MayCheat (the operator's start: every human seat; home mode: none, or the host's own login while Settings allows
     // it); GameManager.Create (the checks; batch 825 retired the Host API) allows a seat only in a game created on the host PC; other rosters keep every seat (tools, developer matches).
-    bool CanCheat = true);
+    bool CanCheat = true,
+    // NOT RETAIL (Amber Classic): read by the 132 server only (its brain profile).
+    string? BotProfile = null);
 
 public sealed record MatchPlayerLoadout(
     int SummonerLevel,

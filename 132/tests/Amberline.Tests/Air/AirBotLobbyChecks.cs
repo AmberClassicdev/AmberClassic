@@ -269,11 +269,14 @@ public static class AirBotLobbyChecks
                 "the same champion on both teams keeps its in-game bot name and gets a numeric suffix");
             TestAssert.True(roster.Where(p => p.IsBot).All(p => p.Name.EndsWith(" Bot") || p.Name.Contains(" Bot ")),
                 "every bot seat is named in the retail \"<champion> Bot\" format, not the lobby's \"<skin> bot\"");
-            TestAssert.True(roster.Where(p => p.IsBot && p.Champion == "Annie").All(p =>
-                p.SummonerSpell1 == "SummonerDot" && p.SummonerSpell2 == "SummonerMana"), "Annie bots use AnnieBotSummonerSpells.inibin");
+            // NOT RETAIL (Amber Classic, 17 December 2026): a bot's pair is drawn among its class's usual pairs (PlatformGames.BotSpells),
+            // and a bot with no shipped page gets a level-30 one by class (PlatformGames.BotRunes) and the normal brain profile.
+            TestAssert.True(roster.Where(p => p.IsBot).All(p => p.SummonerSpell1 != p.SummonerSpell2 &&
+                AirGameDtos.SpellNamesFor(1).Values.Contains(p.SummonerSpell1) && AirGameDtos.SpellNamesFor(1).Values.Contains(p.SummonerSpell2)),
+                "every bot has two distinct spells the map offers");
             TestAssert.True(roster.Where(p => p.IsBot && p.Champion == "Orianna").All(p =>
-                p.SummonerSpell1 == "SummonerFlash" && p.SummonerSpell2 == "SummonerDot" &&
-                p.RedRunes is null && p.Masteries is null), "a champion without bot files gets default spells and empty pages");
+                p.RedRunes?.Length == 9 && p.BlackRunes?.Length == 3 && p.Masteries?.Values.Sum() == 30 && p.BotProfile == "normal"),
+                "a champion without bot files gets a full page and the normal profile");
             TestAssert.Equal(10, MatchRoster.ToParticipants(roster).Length);
             TestAssert.Equal(9, MatchRoster.ToParticipants(roster).Count(p => p.IsBot));
 

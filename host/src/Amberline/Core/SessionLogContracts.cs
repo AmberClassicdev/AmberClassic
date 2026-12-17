@@ -19,6 +19,9 @@ public interface ISessionLogSink
     /// </summary>
     bool Admit(string category, string level) => true;
 
+    /// <summary>NOT RETAIL (Amber Classic): the folder of this session's logs, where diagnostics beside them go; null: none.</summary>
+    string? Folder => null;
+
     void MatchCompleted(MatchResult result) => Write("GAMEPLAY", "INFO", "match.ended",
         new Dictionary<string, object?> { ["result"] = result });
 }

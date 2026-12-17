@@ -81,6 +81,12 @@ public sealed record HeadlessMatchOptions(
 
     /// <summary>Brain acts through each seat's wire boundary (<c>--brain-wire</c>) rather than the production bot seats' entry.</summary>
     public bool BrainWire { get; init; }
+
+    /// <summary>NOT SUNDIAL (Amber Classic, A/B runs): each team's brain profile (<c>--order-profile</c>, <c>--chaos-profile</c>) from
+    /// <c>--bot-tuning file.json</c> or the built-in ones.</summary>
+    public string? OrderProfile { get; init; }
+    public string? ChaosProfile { get; init; }
+    public string? TuningFile { get; init; }
 }
 
 /// <summary>What one team's five bots did; the check that both sides act reads these.</summary>
@@ -313,6 +319,7 @@ public static class HeadlessMatch
         string? brain = null;
         List<int>? brainSeats = null;
         var brainWire = false;
+        string? orderProfile = null, chaosProfile = null, tuningFile = null;
         var plans = new List<PlanBuilder>();
         PlanBuilder Plan(string flag) => plans.Count != 0 ? plans[^1]
             : throw new ArgumentException($"{flag} needs a --reconnect-seat before it");
@@ -380,6 +387,16 @@ public static class HeadlessMatch
                 case "--brain-wire":
                     brainWire = true;
                     break;
+                case "--order-profile":
+                    orderProfile = Value();
+                    break;
+                case "--chaos-profile":
+                    chaosProfile = Value();
+                    break;
+                case "--bot-tuning":
+                    tuningFile = Path.GetFullPath(Value());
+                    if (!File.Exists(tuningFile)) throw new ArgumentException($"--bot-tuning: no file '{tuningFile}'");
+                    break;
                 case "--brain-seats":
                     brainSeats = Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                         .Select(text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number is >= 0 and <= 9
@@ -413,6 +430,9 @@ public static class HeadlessMatch
             Brain = brain,
             BrainSeats = brainSeats,
             BrainWire = brainWire,
+            OrderProfile = orderProfile,
+            ChaosProfile = chaosProfile,
+            TuningFile = tuningFile,
             Reconnects = plans.Select(plan => new ReconnectPlan(plan.Seat, plan.At!.Value, plan.Drop, plan.Load, plan.When, plan.Prime, plan.Fault)).ToArray(),
             SpectatorStream = spectator is null ? null : Path.GetFullPath(spectator),
             SpectatorKey = spectator is null ? null : Environment.GetEnvironmentVariable(Amberline.Network.Spectator.SpectatorRecording.KeyVariable)
@@ -793,6 +813,9 @@ public static class HeadlessMatch
         }
         Directory.CreateDirectory(outDirectory);
         File.WriteAllText(Path.Combine(outDirectory, "bot-report.csv"), csv.ToString());
+        if (driver.Brains is { } seatsOfBrains)
+            File.WriteAllText(Path.Combine(outDirectory, "bots-report.json"), System.Text.Json.JsonSerializer.Serialize(seatsOfBrains.Report(final: true),
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 
     private static string ResolveGitCommit()
@@ -929,6 +952,8 @@ public static class HeadlessMatch
                     return payload[0] == 0x88 ? hero.Gold < gold : Runtime.Session.LastGameplayAccepted;
                 },
             };
+            var tuning = BotTuning.Load(options.TuningFile);
+            if (tuning.Error is { } error) throw new ArgumentException($"--bot-tuning: {error}");
             var participants = Runtime.Session.Participants;
             var seats = options.BrainSeats ?? Enumerable.Range(0, participants.Count).ToList();
             // Lanes are shared out per team, so a roster of two marksmen and two supports does not stack four in one lane.
@@ -939,7 +964,10 @@ public static class HeadlessMatch
                 for (var k = 0; k < members.Count; k++)
                 {
                     var index = members[k];
-                    IBrain brain = options.Brain == "utility" ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index))) : new MinimalBrain();
+                    IBrain brain = options.Brain == "utility"
+                        ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index)),
+                            tuning[participants[index].Team == Team.Order ? options.OrderProfile : options.ChaosProfile])
+                        : new MinimalBrain();
                     brains.Attach(participants[index], brain, lanes[k]);
                 }
             }

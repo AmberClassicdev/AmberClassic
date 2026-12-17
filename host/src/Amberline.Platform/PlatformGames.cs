@@ -1312,6 +1312,167 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         return bots;
     }
 
+    private static readonly HashSet<string> Marksmen = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Ashe", "Caitlyn", "Corki", "Draven", "Ezreal", "Graves", "Jinx", "KogMaw", "Lucian", "MissFortune", "Quinn", "Sivir", "Tristana",
+        "Twitch", "Urgot", "Varus", "Vayne",
+    };
+
+    private static readonly HashSet<string> Supports = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Blitzcrank", "Braum", "Janna", "Karma", "Lulu", "Nami", "Sona", "Soraka", "Taric", "Thresh", "Zilean",
+    };
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's request of 17 December 2026: not every bot on Flash and Ignite): each bot's pair by its class,
+    /// one of a few usual pairs drawn per game, kept to the spells the launch map offers (the brains use all of them). The jungler's
+    /// Smite comes after (<see cref="JunglerSmite"/>).
+    /// </summary>
+    internal static MatchPlayer[] BotSpells(Lobby game, MatchPlayer[] bots)
+    {
+        var (mapId, _) = LaunchMap(game);
+        if (game.GameMode == GameMaps.TutorialMode) return bots;
+        var offered = AirGameDtos.SpellNamesFor(mapId).Values.ToHashSet(StringComparer.Ordinal);
+        var aram = mapId == GameMaps.Tutorial;
+        string[][] PairsOf(string champion) =>
+            Supports.Contains(champion) ? [["SummonerFlash", "SummonerExhaust"], ["SummonerFlash", "SummonerHeal"], ["SummonerFlash", "SummonerDot"],
+                ["SummonerFlash", aram ? "SummonerMana" : "SummonerExhaust"]]
+            : Marksmen.Contains(champion) ? [["SummonerFlash", "SummonerHeal"], ["SummonerFlash", "SummonerHeal"], ["SummonerFlash", "SummonerBoost"],
+                ["SummonerFlash", "SummonerHaste"]]
+            : Mages.Contains(champion) ? [["SummonerFlash", "SummonerDot"], ["SummonerFlash", "SummonerHeal"], ["SummonerFlash", "SummonerExhaust"],
+                ["SummonerFlash", aram ? "SummonerMana" : "SummonerHaste"]]
+            : FightersAndTanks.Contains(champion) ? [["SummonerFlash", "SummonerDot"], ["SummonerFlash", "SummonerHaste"], ["SummonerHaste", "SummonerDot"],
+                ["SummonerFlash", "SummonerExhaust"]]
+            : [["SummonerFlash", "SummonerDot"], ["SummonerFlash", "SummonerHeal"], ["SummonerFlash", "SummonerHaste"]];
+        var result = bots.ToArray();
+        for (var i = 0; i < result.Length; i++)
+        {
+            var champion = result[i].Champion;
+            var pairs = PairsOf(champion).Where(p => offered.Contains(p[0]) && offered.Contains(p[1])).ToArray();
+            if (pairs.Length == 0) continue;
+            var draw = (uint)HashCode.Combine(game.Id, champion.ToLowerInvariant(), result[i].Team);
+            var pair = pairs[draw % (uint)pairs.Length];
+            result[i] = result[i] with { SummonerSpell1 = pair[0], SummonerSpell2 = pair[1] };
+        }
+        return result;
+    }
+
+    private static readonly Lazy<MasteryCatalog> BotMasteryCatalog = new(() => new MasteryCatalog(GameData.Default.Paths), LazyThreadSafetyMode.PublicationOnly);
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, 17 December 2026, game 553: a bot jungler without runes or masteries lost both buffs against players
+    /// with full pages): a bot seat with no shipped page gets a level-30 page by its class: runes (9 marks, 9 seals, 9 glyphs,
+    /// 3 quintessences of 1.0.0.132's Greater tier) and 30 mastery points filled in order of the class's list, as the tree allows.
+    /// A page the roster check refuses is dropped, so the seat plays as before.
+    /// </summary>
+    internal static MatchPlayer[] BotRunes(Lobby game, MatchPlayer[] bots)
+    {
+        if (game.GameMode == GameMaps.TutorialMode) return bots;
+        var result = bots.ToArray();
+        for (var i = 0; i < result.Length; i++)
+        {
+            var seat = result[i];
+            if (seat.RedRunes is not null || seat.YellowRunes is not null || seat.BlueRunes is not null || seat.BlackRunes is not null ||
+                seat.Masteries is not null)
+                continue;
+            var jungler = seat.SummonerSpell1 == "SummonerSmite" || seat.SummonerSpell2 == "SummonerSmite";
+            var champion = seat.Champion;
+            // Greater runes: 5245 AD, 5273 magic pen (marks); 5317 armor, 5331 mana regen (seals); 5289 MR, 5290 MR/level, 5298 AP/level
+            // (glyphs); 5335 AD, 5337 attack speed, 5345 health, 5357 AP (quintessences).
+            int[] red, yellow, blue, black;
+            int[] masteries;
+            int[] offenseAd = [211, 212, 214, 222, 231, 232, 241, 242, 252, 262];
+            int[] offenseAp = [211, 213, 223, 233, 243, 253, 234];
+            int[] defense = [311, 312, 313, 314, 322, 323, 331, 332, 334, 341, 342, 352, 362];
+            int[] utility = [411, 412, 413, 414, 422, 423, 432, 433, 434, 442, 443, 444, 452, 453, 463];
+            if (jungler)
+            {
+                (red, yellow, blue, black) = (Fill(5245, 9), Fill(5317, 9), Fill(5290, 9), Fill(5337, 3));
+                masteries = [.. offenseAd, .. defense];
+            }
+            else if (Mages.Contains(champion))
+            {
+                (red, yellow, blue, black) = (Fill(5273, 9), Fill(5317, 9), Fill(5298, 9), Fill(5357, 3));
+                masteries = [.. offenseAp, .. utility];
+            }
+            else if (Supports.Contains(champion))
+            {
+                (red, yellow, blue, black) = (Fill(5273, 9), Fill(5331, 9), Fill(5289, 9), Fill(5357, 3));
+                masteries = [.. utility, .. defense];
+            }
+            else if (Marksmen.Contains(champion))
+            {
+                (red, yellow, blue, black) = (Fill(5245, 9), Fill(5317, 9), Fill(5290, 9), Fill(5335, 3));
+                masteries = [.. offenseAd, .. defense];
+            }
+            else
+            {
+                (red, yellow, blue, black) = (Fill(5245, 9), Fill(5317, 9), Fill(5290, 9), Fill(5345, 3));
+                masteries = [.. defense, .. offenseAd];
+            }
+            try
+            {
+                var page = MasteryPoints(BotMasteryCatalog.Value, masteries.Where(id => jungler || id != 214).ToArray(), 30);
+                var kitted = seat with { RedRunes = red, YellowRunes = yellow, BlueRunes = blue, BlackRunes = black, Masteries = page };
+                _ = MatchRoster.ValidateLoadout(kitted);
+                result[i] = kitted;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidDataException or IOException or KeyNotFoundException or InvalidOperationException)
+            {
+                // The seat keeps no page: the check refused this one (or the data has no mastery tree).
+            }
+        }
+        return result;
+
+        static int[] Fill(int id, int count) => Enumerable.Repeat(id, count).ToArray();
+    }
+
+    /// <summary>Mastery ranks for <paramref name="points"/> points, each listed mastery taken as far as its tree allows, in order, passes
+    /// repeated while points remain: a row opens once its tree holds its points to activate, a mastery after its prerequisite's last rank.</summary>
+    internal static Dictionary<int, int> MasteryPoints(MasteryCatalog catalog, IReadOnlyList<int> order, int points)
+    {
+        var ranks = new Dictionary<int, int>();
+        var spent = new Dictionary<int, int>();
+        var used = 0;
+        for (var progress = true; progress && used < points;)
+        {
+            progress = false;
+            foreach (var id in order)
+            {
+                if (!catalog.TryGet(id, out var mastery)) continue;
+                while (used < points && ranks.GetValueOrDefault(id) < mastery.MaxRank &&
+                       spent.GetValueOrDefault(mastery.GroupId) >= mastery.PointsToActivate &&
+                       (mastery.PrerequisiteId is not int prerequisite ||
+                        (catalog.TryGet(prerequisite, out var before) && ranks.GetValueOrDefault(prerequisite) >= before.MaxRank)))
+                {
+                    ranks[id] = ranks.GetValueOrDefault(id) + 1;
+                    spent[mastery.GroupId] = spent.GetValueOrDefault(mastery.GroupId) + 1;
+                    used++;
+                    progress = true;
+                }
+            }
+        }
+        return ranks;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ProfileTag =
+        new(@"\[\s*(easy|normal|hard)\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic): the bots' brain profile (the game server's BotTuning): "[easy]", "[normal]" or "[hard]" in a custom game's
+    /// name; in Co-op vs. AI, Beginner plays easy and Intermediate normal; else normal.
+    /// </summary>
+    internal static MatchPlayer[] BotProfiles(Lobby game, MatchPlayer[] bots)
+    {
+        var tagged = ProfileTag.Match(game.Name ?? "");
+        var skills = game.Bots.Select(bot => bot.SkillLevel).ToList();
+        return bots.Select((bot, i) => bot with
+        {
+            BotProfile = tagged.Success ? tagged.Groups[1].Value.ToLowerInvariant()
+                : game.IsMatchmade && i < skills.Count && skills[i] == 0 ? "easy" : "normal",
+        }).ToArray();
+    }
+
     private static MatchPlayer OfferedBotSeat(MatchPlayer seat, int mapId)
     {
         var offered = AirGameDtos.SpellNamesFor(mapId).Values;
@@ -1941,7 +2102,10 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             for (var copy = 2; !taken.Add(name); copy++) name = $"{PlatformBots.MatchName(bot.Champion)} {copy}";
             return bot.Loadout with { Name = name, CanCheat = false };
         }).ToArray();
+        bots = BotSpells(game, bots);
         bots = JunglerSmite(game, humans, bots);
+        bots = BotRunes(game, bots);
+        bots = BotProfiles(game, bots);
         // NOT RETAIL (batch 751): while the host's skins switch is off (PlatformControls.PaidContentOff) every seat, a human's skin chosen
         // before the switch went off and a bot's alike, plays the default look; retail played the chosen skin. The saved loadout keeps its skin.
         var skinsOff = accounts.Controls.PaidContentOff;

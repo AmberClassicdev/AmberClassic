@@ -28,13 +28,10 @@ public sealed class UtilityBrain : IBrain
 
     // Sundial's constants (brain_utility.cpp, brain_sr.hpp), Summoner's Rift fight policy.
     private const double CommitSeconds = 0.75, KeepBonus = 0.12;
-    private const double RetreatOverride = 0.8, ThreatHealth = 0.45, AllinHealthFloor = 0.3;
-    // NOT SUNDIAL (this port's aggressive tuning, every map): shorter pauses between trades, longer trades, a wave that costs more
-    // before it holds a trade back, a burst that only needs to take most of a hero, and team fights joined when the numbers are even.
-    private const double BurstShare = 0.8, FightHealth = 0.4, FightReach = 700.0, FightOdds = 1.1, ManaReserve = 0.1, UltBelow = 0.6;
-    private const double TradeBurst = 3.0, TradeBurstSpread = 3.0, TradePause = 1.5, TradePauseSpread = 4.0, TradeApproach = 3.5;
-    private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08,
-        TradeWaveCost = 0.4;
+    private const double RetreatOverride = 0.8;
+    // NOT SUNDIAL (this port's tuning, BotTuning): the fight policy's numbers come from the seat's profile (easy, normal, hard).
+    private const double TradeApproach = 3.5;
+    private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08;
     private const double WaveNear = 900.0, WaveStandoff = 800.0, WaveHome = 0.2;
     private const double LastHitSoon = 2.0, LastHitWalk = 400.0;
     private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 800.0, IgniteAllin = 0.5, FlashChased = 0.35, FlashKill = 0.25;
@@ -141,7 +138,14 @@ public sealed class UtilityBrain : IBrain
     private readonly bool[] _upgradeRefused = new bool[4];
 
     /// <param name="seed">Its temper's seed (Sundial: one draw of the game's generator at the brain's making); any fixed value.</param>
-    public UtilityBrain(uint seed = 0) => _seed = seed;
+    public UtilityBrain(uint seed = 0, BotTuning? tuning = null)
+    {
+        _seed = seed;
+        Tuning = tuning ?? BotTuning.Normal;
+    }
+
+    /// <summary>The fight policy's numbers (BotTuning's profile for this seat).</summary>
+    public BotTuning Tuning { get; }
 
     public string Task { get; private set; } = "none";
 
@@ -299,7 +303,8 @@ public sealed class UtilityBrain : IBrain
                         if (smite.Name == "SummonerSmite" && smite.Ready && boss.MaxHealth > 500.0 &&
                             Distance(me.Position, boss.Position) <= smite.Range + boss.Radius &&
                             (boss.Health <= 420.0 + 25.0 * me.Level ||
-                             (boss.Lane != o.DragonCamp && boss.Lane != o.BaronCamp && me.HealthFraction < 0.35)))
+                             (boss.Lane != o.DragonCamp && boss.Lane != o.BaronCamp &&
+                              me.HealthFraction < (RiftBuff(boss.Lane) ? 0.5 : 0.35))))
                         {
                             acts.Add(new BrainAction(BrainActionKind.Summoner, smite.Slot, boss.Id, boss.Position, boss.Position));
                             return;
@@ -504,6 +509,11 @@ public sealed class UtilityBrain : IBrain
         if (o.Jungler && _camp != 0 && o.Monsters.Any(m => m.Lane == _camp && !m.Dead && m.Health < 0.4 * m.MaxHealth) &&
             !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0))
             healAt = 0.12;
+        // Amber Classic (17 December 2026, game 553: Trundle took blue at 433 health and left it at 147): between camps a jungler below
+        // 45% goes home rather than start a camp it cannot finish.
+        else if (o.Jungler && o.Time < JungleUntil &&
+                 !o.Monsters.Any(m => !m.Dead && m.Lane == _camp && Distance(m.Position, me.Position) < 700.0))
+            healAt = 0.45;
         // An objective trip waits for no mana trip; a lost turret defence commits to the ordinary trip home.
         // Sundial RiftPolicy::sustain: a shopping trip with 1300 gold and a purchase to make, 35 s after the last trip (not on an
         // objective trip, nor holding Baron's buff).
@@ -873,10 +883,10 @@ public sealed class UtilityBrain : IBrain
             (covering.AttackRange + covering.Radius + me.Radius + TurretMargin) / Math.Max(me.MoveSpeed, 1.0);
         var retreat = aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 ? 0.8 : 0.0;
         if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
-        else if (hp < 0.25 && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
-        if (enemyPower > 1.6 * allyPower && hp < 0.6) retreat = Math.Max(retreat, 0.75);
+        else if (hp < Tuning.RetreatLow && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
+        if (enemyPower > 1.6 * allyPower && hp < Tuning.OutnumberedHealth) retreat = Math.Max(retreat, 0.75);
         var danger = Threat(o, me.Position, 0);
-        if (danger >= 1.3 * me.Health && hp < ThreatHealth) retreat = Math.Max(retreat, 0.8);
+        if (danger >= 1.3 * me.Health && hp < Tuning.ThreatHealth) retreat = Math.Max(retreat, 0.8);
         var mobbed = MinionsOn(o, null) * TradeSeconds > MobCost * me.Health;
         if (mobbed && (enemiesNear > 0 || Progress(o, me.Position) >= WaveHome)) retreat = Math.Max(retreat, 0.66);
         var pressing = Presser(o);
@@ -897,9 +907,9 @@ public sealed class UtilityBrain : IBrain
                 (Distance(e.Position, o.EnemyFountain) < 1500.0 || UnderEnemyTurret(o, e.Position, TurretMargin))) continue;
             var standAt = d > strike ? Toward(e.Position, me.Position, strike) : me.Position;
             var wave = MinionsOn(o, standAt) * TradeSeconds;
-            var costly = wave > TradeWaveCost * me.Health;
-            var survives = hp >= AllinHealthFloor && Threat(o, e.Position, 0) + wave < me.Health;
-            if (d < 1300.0 && Burst(o, e) >= BurstShare * e.Health && survives && !guarded)
+            var costly = wave > Tuning.TradeWaveCost * me.Health;
+            var survives = hp >= Tuning.AllinHealthFloor && Threat(o, e.Position, 0) + wave < me.Health;
+            if (d < 1300.0 && Burst(o, e) >= Tuning.BurstShare * e.Health && survives && !guarded)
             {
                 var s = 0.85 + 0.1 * (1.0 - ehp) - (d > 900.0 ? 0.1 : 0.0);
                 if (s > bestAllin) { bestAllin = s; _allinTarget = e.Id; }
@@ -909,7 +919,7 @@ public sealed class UtilityBrain : IBrain
                 !o.Self.Spells.Any(s => s.Slot < Ultimate && s.Rank > 0 && s.Ready);
             var winning = ehp < PressBelow && hp - ehp >= PressLead;
             var heldBack = ((Resting(o) || spent) && pressing is null && !winning) || mobbed || costly;
-            var poke = hp >= 0.35 && enemyPower <= 1.2 * allyPower ? 900.0 : 350.0;
+            var poke = hp >= Tuning.PokeHealth && enemyPower <= 1.2 * allyPower ? 900.0 : 350.0;
             if (d < me.AttackRange + me.Radius + e.Radius + poke && hp >= 0.3 && !guarded && !heldBack &&
                 !UnderEnemyTurret(o, me.Position, 0.0) && danger < 1.5 * me.Health)
             {
@@ -925,14 +935,14 @@ public sealed class UtilityBrain : IBrain
         }
         // NOT SUNDIAL (aggressive tuning): with its side at least as many and as strong as theirs, it fights the weakest hero in reach.
         var alliesNear = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
-        if (enemiesNear > 0 && alliesNear >= enemiesNear && enemyPower <= FightOdds * allyPower && hp >= FightHealth &&
+        if (enemiesNear > 0 && alliesNear >= enemiesNear && enemyPower <= Tuning.FightOdds * allyPower && hp >= Tuning.FightHealth &&
             !aggro && !UnderEnemyTurret(o, me.Position, 0.0))
         {
             UnitView? weakest = null;
             foreach (var e in o.Enemies)
             {
                 if (e.Dead || !e.Targetable || UnderEnemyTurret(o, e.Position, 0.0)) continue;
-                if (Distance(e.Position, me.Position) > me.AttackRange + me.Radius + e.Radius + FightReach) continue;
+                if (Distance(e.Position, me.Position) > me.AttackRange + me.Radius + e.Radius + Tuning.FightReach) continue;
                 if (o.Lanes.Count == 3 && Distance(e.Position, o.EnemyFountain) < 1500.0) continue;
                 if (weakest is null || e.Health < weakest.Health) weakest = e;
             }
@@ -984,8 +994,8 @@ public sealed class UtilityBrain : IBrain
         t = unchecked(t * 2654435761u);
         t ^= t >> 13;
         var temper = TemperLow + (TemperHigh - TemperLow) * (t & 0xFF) / 255.0;
-        _tradeUntil = o.Time + (TradeBurst + TradeBurstSpread * (h & 0xFF) / 255.0) / temper;
-        _tradeRest = _tradeUntil + (TradePause + TradePauseSpread * ((h >> 8) & 0xFF) / 255.0) * temper;
+        _tradeUntil = o.Time + (Tuning.TradeBurst + Tuning.TradeBurstSpread * (h & 0xFF) / 255.0) / temper;
+        _tradeRest = _tradeUntil + (Tuning.TradePause + Tuning.TradePauseSpread * ((h >> 8) & 0xFF) / 255.0) * temper;
     }
 
     private UnitView? Presser(Observation o)
@@ -1184,7 +1194,7 @@ public sealed class UtilityBrain : IBrain
             else
             {
                 // Below a fifth of its mana, only the ultimate and an all-in.
-                if (mana < ManaReserve && s.ManaCost > 0.0 && slot != Ultimate && _option != Option.Allin) continue;
+                if (mana < Tuning.ManaReserve && s.ManaCost > 0.0 && slot != Ultimate && _option != Option.Allin) continue;
                 var enemies = (s.Flags & AffectEnemies) != 0;
                 var friendsOnly = (s.Flags & AffectFriends) != 0 && !enemies;
                 var target = focusTarget;
@@ -1205,7 +1215,7 @@ public sealed class UtilityBrain : IBrain
                 var hero = target.Kind == UnitKind.Hero;
                 if (!hero && slot == Ultimate) continue;
                 if (hero && holdFire && slot != Ultimate) continue;
-                if (hero && slot == Ultimate && _option != Option.Allin && target.HealthFraction >= UltBelow &&
+                if (hero && slot == Ultimate && _option != Option.Allin && target.HealthFraction >= Tuning.UltBelow &&
                     o.Enemies.Count(e => !e.Dead && Distance(e.Position, target.Position) < 500.0) < 2) continue;
                 if (dash && !(hero && _option == Option.Allin && target.HealthFraction < 0.5 && !UnderEnemyTurret(o, target.Position, 0.0))) continue;
                 act = Aim(o, s, target);
@@ -1399,7 +1409,7 @@ public sealed class UtilityBrain : IBrain
         // A hurt bot holds where it would not back off again.
         bool BacksOff(Position2 p) => Threat(o, p, 0) >= 1.3 * me.Health ||
             (hp < 0.35 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, p) < 1400.0));
-        if (hp < ThreatHealth)
+        if (hp < Tuning.ThreatHealth)
         {
             var step = 150.0 / LaneLength(o);
             var steps = 0;
@@ -1415,7 +1425,7 @@ public sealed class UtilityBrain : IBrain
         if (_option is Option.Group or Option.Farm && (o.Lanes.Count == 3 || o.Map is CrystalScar or Aram))
         {
             var spaced = Apart(o, stand);
-            if (!(hp < ThreatHealth && BacksOff(spaced))) stand = spaced;
+            if (!(hp < Tuning.ThreatHealth && BacksOff(spaced))) stand = spaced;
         }
         switch (_option)
         {
@@ -1916,6 +1926,11 @@ public sealed class UtilityBrain : IBrain
             if (c.Index == dragon || c.Index == baron || !c.Own) continue;
             if (o.Time < Until(_checkedUntil, c.Index) || o.Time < Until(_retryUntil, c.Index)) continue;
             if (active && c.Index != _camp) continue;
+            // Amber Classic (game 553): a buff only from level three with 70% of its health (or with Smite ready from 55%); a lone
+            // 1.0.0.132 jungler at level two lost both buffs. The camp it is already fighting is finished.
+            var smiteReady = o.Self.Summoners.Any(s => s.Name == "SummonerSmite" && s.Ready);
+            var hurtBuff = Monster(c.Index) is { } buffMonster && buffMonster.Health < 0.5 * buffMonster.MaxHealth;
+            if (RiftBuff(c.Index) && !(active && c.Index == _camp) && !hurtBuff && (me.Level < 3 || hp < (smiteReady ? 0.55 : 0.7))) continue;
             var cross = RiftBuff(c.Index) && o.Time >= 160.0 && o.Time < 255.0;
             var inner = o.Time < 160.0 && InnerCamps.Contains(c.Index);
             var d = Distance(me.Position, c.Position) - (c.Index == _camp ? 900.0 : 0.0) - (cross ? 7000.0 : inner ? 1000.0 : 0.0);

@@ -89,6 +89,8 @@ public sealed class ServerLogger : IServerLogger
     /// </summary>
     public string SessionDirectory => _sessionDirectory;
 
+    public string? Folder => _sessionDirectory;
+
     public static ServerLogger Open(string directory, TextWriter? console = null,
         string? clientLogDirectory = null, TextWriter? fallbackConsole = null,
         int? packetDetailBudgetBytes = null, TextWriter? fileWriter = null,

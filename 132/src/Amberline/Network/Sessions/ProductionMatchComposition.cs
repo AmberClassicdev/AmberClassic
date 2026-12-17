@@ -947,9 +947,16 @@ internal static class ProductionMatchComposition
         if ((mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter or GameMaps.TwistedTreeline or GameMaps.CrystalScar || aram) &&
             gameMode != GameMaps.TutorialMode && brainKind is "utility" or "minimal")
         {
+            // NOT SUNDIAL (Amber Classic): the brains' profiles (bots-tuning.json in the platform's data folder, else built in) and their
+            // report beside the session log (bots-report.json, every minute and at the end) for the operator's game-by-game review.
+            var logFolder = sessionLog?.Folder;
+            var tuning = Amberline.Simulation.Bots.Brains.BotTuning.Load(Amberline.Simulation.Bots.Brains.BotTuning.Find(logFolder));
+            if (tuning.Error is { } tuningError)
+                sessionLog?.Write("GAMEPLAY", "WARN", "bots.tuning.invalid", new Dictionary<string, object?> { ["error"] = tuningError });
             var brainSeats = new Amberline.Simulation.Bots.Brains.BrainSeats(world, combat, spells, waves, bots,
                 (seat, unit) => unit.Team == seat.Team || TeamSight(seat.Team, unit))
             {
+                TuningSource = tuning.Source,
                 Height = point => navigation.HeightAt(point),
                 Jungle = scheduler,
                 Map = mapId,
@@ -985,7 +992,7 @@ internal static class ProductionMatchComposition
                 for (var k = 0; k < members.Count; k++)
                 {
                     Amberline.Simulation.Bots.Brains.IBrain brain = brainKind == "utility"
-                        ? new Amberline.Simulation.Bots.Brains.UtilityBrain(unchecked((uint)members[k].PlayerId))
+                        ? new Amberline.Simulation.Bots.Brains.UtilityBrain(unchecked((uint)members[k].PlayerId), tuning[members[k].BotProfile])
                         : new Amberline.Simulation.Bots.Brains.MinimalBrain();
                     // The jungler keeps the mid lane's route for its walks home and for its lane play after twenty minutes.
                     if (k == jungler) brainSeats.Attach(members[k], brain, 1, jungler: true);
@@ -1003,9 +1010,27 @@ internal static class ProductionMatchComposition
                     sessionLog?.Write("GAMEPLAY", "ERROR", "bots.brain.fallback", new Dictionary<string, object?> { ["error"] = ex.ToString() });
                 }
             };
+            if (logFolder is not null)
+            {
+                var reportPath = Path.Combine(logFolder, "bots-report.json");
+                var reportJson = new System.Text.Json.JsonSerializerOptions { WriteIndented = true };
+                brainSeats.Reporting = report =>
+                {
+                    try
+                    {
+                        File.WriteAllText(reportPath + ".tmp", System.Text.Json.JsonSerializer.Serialize(report, reportJson));
+                        File.Move(reportPath + ".tmp", reportPath, overwrite: true);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        sessionLog?.Write("GAMEPLAY", "WARN", "bots.report.failed", new Dictionary<string, object?> { ["error"] = ex.Message });
+                    }
+                };
+            }
             sessionLog?.Write("GAMEPLAY", "INFO", "bots.brain", new Dictionary<string, object?>
             {
-                ["brain"] = brainKind, ["seats"] = botSeats.Count,
+                ["brain"] = brainKind, ["seats"] = botSeats.Count, ["tuning"] = tuning.Source,
+                ["profiles"] = string.Join(",", botSeats.Select(seat => tuning[seat.BotProfile].Name).Distinct()),
             });
         }
 
