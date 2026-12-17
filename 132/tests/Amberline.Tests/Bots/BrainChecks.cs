@@ -1078,6 +1078,33 @@ public static class BrainChecks
         }
         TestAssert.True(dodged >= 15, $"a hard bot dodges nearly every shot (90%: {dodged}/20)");
 
+        // Owner's choices 1-3 (17 December 2026). (1) The engine hits at LineWidth + radius: a shot 160 off a bot of radius 65 under a 120 wide
+        // line still hits, so it is stepped out of (the old half-width rule ignored it).
+        var sure = BotTuning.Hard with { DodgeChance = 1.0 };
+        var edge = new UtilityBrain(0, sure);
+        var edgeStep = Run(edge, Shot(160));
+        TestAssert.Equal("dodge", edge.Task, "steps out at the edge of the contact width");
+        TestAssert.True(edgeStep.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.Z - 160) > 120 + 65), "clear of LineWidth + radius");
+        // (2) The step is sent even right after another move to a point nearby (the repeat guard held all 60 at the bench) and counted.
+        var busy = new UtilityBrain(1, sure);
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var moving = Shot(20);
+        typeof(UtilityBrain).GetField("_goal", Hidden)!.SetValue(busy, (Position2?)new Position2(3000, 60));
+        typeof(UtilityBrain).GetField("_goalTime", Hidden)!.SetValue(busy, moving.Time - 0.1);
+        var sent = Run(busy, moving);
+        TestAssert.True(sent.Any(a => a.Kind == BrainActionKind.Move), "the side step is sent despite the move 0.1 s before");
+        TestAssert.True(busy.DodgesSent == 1 && busy.ShotsThreatening == 1, $"counted ({busy.ShotsThreatening} threatening, {busy.DodgesSent} sent)");
+        // (3) A shot that leaves the view while it could have reached a bot standing inside its width is counted as taken.
+        var still = new UtilityBrain(2, BotTuning.Hard with { DodgeChance = 0.0 });
+        Run(still, Shot(20));
+        var after = Shot(20); after.Shots.Clear(); after.Time += 1.0;
+        Run(still, after);
+        TestAssert.True(still.ShotsThreatening == 1 && still.DodgesSent == 0 && still.ShotsTaken == 1,
+            $"taken ({still.ShotsThreatening}/{still.DodgesSent}/{still.ShotsTaken})");
+        var clean = new UtilityBrain(3, BotTuning.Hard with { DodgeChance = 0.0 });
+        Run(clean, Shot(400));
+        TestAssert.Equal(0, clean.ShotsThreatening, "a shot that misses is not counted");
+
         // Lines by character.
         TestAssert.True(new UtilityBrain(seed: 0).Line("thanks", 0) is { Length: > 0 }, "a calm bot thanks");
         TestAssert.True(new UtilityBrain(seed: 1).Line("taunt", 0) is { Length: > 0 }, "a teasing bot taunts");

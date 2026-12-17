@@ -472,9 +472,57 @@ public sealed class UtilityBrain : IBrain
     /// half width (plus its body) of the bot, arriving after its reaction time and in time to step out, is side-stepped (perpendicular to
     /// the shot, on the side it already stands) with its profile's chance, once per shot.
     /// </summary>
+    // Amber Classic (owner's choice 3): per bot, the shots that would have hit it, the side steps sent, and the shots it took (an estimate:
+    // a shot that left the view while its head could have reached the bot inside the contact width, or passed it with the bot inside).
+    public int ShotsThreatening { get; private set; }
+    public int DodgesSent { get; private set; }
+    public int ShotsTaken { get; private set; }
+    private readonly Dictionary<uint, (double Side, double Along, double Contact, double Speed, double Time)> _threats = new();
+
+    private void TrackShots(Observation o)
+    {
+        var me = o.Self.Unit;
+        var seen = new HashSet<uint>();
+        foreach (var shot in o.Shots)
+        {
+            seen.Add(shot.Id);
+            var (dx, dz) = (shot.Direction.X, shot.Direction.Z);
+            var norm = Math.Sqrt(dx * dx + dz * dz);
+            if (norm < 1e-6 || me.Dead) continue;
+            (dx, dz) = (dx / norm, dz / norm);
+            var (rx, rz) = (me.Position.X - shot.Position.X, me.Position.Z - shot.Position.Z);
+            var along = rx * dx + rz * dz;
+            var side = rx * -dz + rz * dx;
+            var contact = shot.Width + me.Radius;
+            if (_threats.TryGetValue(shot.Id, out var was))
+            {
+                if (along <= 0.0)
+                {
+                    if (Math.Abs(side) < contact || Math.Abs(was.Side) < was.Contact && was.Along <= was.Speed * (o.Time - was.Time) + me.Radius)
+                        ShotsTaken++;
+                    _threats.Remove(shot.Id);
+                }
+                else _threats[shot.Id] = (side, along, contact, shot.Speed, o.Time);
+                continue;
+            }
+            if (along > 0.0 && along <= shot.RangeLeft + me.Radius && Math.Abs(side) < contact)
+            {
+                ShotsThreatening++;
+                _threats[shot.Id] = (side, along, contact, shot.Speed, o.Time);
+            }
+        }
+        foreach (var id in _threats.Keys.Where(id => !seen.Contains(id)).ToList())
+        {
+            var was = _threats[id];
+            if (!me.Dead && Math.Abs(was.Side) < was.Contact && was.Along <= was.Speed * (o.Time - was.Time) + me.Radius + 50.0) ShotsTaken++;
+            _threats.Remove(id);
+        }
+    }
+
     private bool Dodge(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
+        TrackShots(o);
         if (me.Dead || o.Self.Casting || me.MoveSpeed <= 0.0) return false;
         if (o.Time < _dodgeUntil)
         {
@@ -492,7 +540,8 @@ public sealed class UtilityBrain : IBrain
             var along = rx * dx + rz * dz;
             if (along <= 0.0 || along > shot.RangeLeft + me.Radius) continue;
             var side = rx * -dz + rz * dx;   // signed distance off the path
-            var clear = shot.Width * 0.5 + me.Radius + 25.0;
+            // Amber Classic (owner's choice 1): the engine's contact is LineWidth + the unit's radius (BbLineMissile), not half the width.
+            var clear = shot.Width + me.Radius + 25.0;
             if (Math.Abs(side) >= clear) continue;
             var arrives = shot.Delay + along / shot.Speed;
             var step = clear - Math.Abs(side) + 40.0;
@@ -510,7 +559,9 @@ public sealed class UtilityBrain : IBrain
             if (Math.Abs(side) < 1.0) sign = ((-dz) * (o.OwnFountain.X - me.Position.X) + dx * (o.OwnFountain.Z - me.Position.Z)) >= 0.0 ? 1.0 : -1.0;
             _dodgeTo = new Position2(me.Position.X - dz * sign * step, me.Position.Z + dx * sign * step);
             _dodgeUntil = o.Time + step / me.MoveSpeed + 0.05;
-            Move(o, _dodgeTo, acts, avoidTurrets: false);
+            var sent = acts.Count;
+            Go(o, _dodgeTo, acts, avoidTurrets: false, force: true);
+            if (acts.Count > sent) DodgesSent++;
             Task = "dodge";
             return true;
         }
@@ -1265,16 +1316,19 @@ public sealed class UtilityBrain : IBrain
         return point;
     }
 
-    private void Move(Observation o, Position2 point, List<BrainAction> acts, bool avoidTurrets = true)
+    private void Move(Observation o, Position2 point, List<BrainAction> acts, bool avoidTurrets = true) => Go(o, point, acts, avoidTurrets, force: false);
+
+    private void Go(Observation o, Position2 point, List<BrainAction> acts, bool avoidTurrets, bool force)
     {
-        point = Unflip(o, avoidTurrets ? AvoidTurrets(o, point) : point);
+        point = force ? point : Unflip(o, avoidTurrets ? AvoidTurrets(o, point) : point);
         var me = o.Self.Unit;
         var walking = me.Path.Count != 0;
         var reclick = walking && Distance(me.Position, point) > 600.0 && o.Time - _goalTime >= 0.7;
-        if (_goal is Position2 goal && Distance(goal, point) < 150.0 && (walking || Distance(me.Position, point) < 100.0) &&
+        // Amber Classic (owner's choice 2, 17 December 2026): a side step is always sent; the repeat guards below held 60 of 60 at the bench.
+        if (!force && _goal is Position2 goal && Distance(goal, point) < 150.0 && (walking || Distance(me.Position, point) < 100.0) &&
             _attacking == 0 && !reclick)
             return;
-        if (o.Time - _goalTime < 0.25 && _goal is Position2 recent && Distance(recent, point) < 400.0 && _attacking == 0) return;
+        if (!force && o.Time - _goalTime < 0.25 && _goal is Position2 recent && Distance(recent, point) < 400.0 && _attacking == 0) return;
         acts.Add(BrainAction.Move(point));
         _goal = point;
         _goalTime = o.Time;

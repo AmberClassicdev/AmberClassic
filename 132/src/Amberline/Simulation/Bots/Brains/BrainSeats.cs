@@ -311,6 +311,7 @@ public sealed class BrainSeats
             seat.Stats.Trace(now, seat.Brain.Task, hero);
             seat.Stats.Watch(observation, seat.Brain.Task, hero.Alive);
             seat.Stats.WatchFarm(observation, hero, seat.Brain.Task);
+            if (seat.Brain is UtilityBrain shooter) seat.Stats.Shots = new BrainShots(shooter.ShotsThreatening, shooter.DodgesSent, shooter.ShotsTaken);
             foreach (var spell in observation.Self.Spells)
                 if (spell.Rank > 0 && spell.Effect != default) seat.Stats.Effects.Add(spell.Name);
             if (seat.Brain is UtilityBrain teller)
@@ -918,7 +919,10 @@ public sealed class BrainSeatStats
         Decisions, Math.Round(AliveSeconds), Math.Round(IdleSeconds),
         TaskSeconds.ToDictionary(p => p.Key, p => Math.Round(p.Value, 1)),
         Casts.ToArray(), Summoners.ToArray(), Acts.Sum(), Refused.Sum(), Deaths.ToList(), Fights.ToList(), Effects.ToList(), Steps.ToList(),
-        LaneMinions, NeutralMinions, MissedNear, MissedByTask.ToDictionary(p => p.Key, p => p.Value));
+        LaneMinions, NeutralMinions, MissedNear, MissedByTask.ToDictionary(p => p.Key, p => p.Value), Shots);
+
+    /// <summary>Amber Classic: shots that would have hit it, side steps sent, shots taken (estimate); set from the brain at each decision.</summary>
+    public BrainShots? Shots { get; set; }
 
     // Amber Classic (owner, 17 December 2026: the bots "miss their last hits"): its creep score, and the enemy lane minions that died
     // within its attack range + 300 that it did not take (an estimate: a minion taken by an ally there counts as missed too).
@@ -987,7 +991,10 @@ public sealed record BrainSeatRow(string Champion, string Team, int Lane, bool J
     int Decisions, double AliveSeconds, double IdleSeconds, IReadOnlyDictionary<string, double> TaskSeconds, int[] Casts, int[] Summoners,
     int Acts, int Refused, IReadOnlyList<BrainDeath> Deaths, IReadOnlyList<BrainFight> Fights, IReadOnlyList<string> Effects,
     IReadOnlyList<BrainStep> Steps, int LaneMinions = 0, int NeutralMinions = 0, int MissedNear = 0,
-    IReadOnlyDictionary<string, int>? MissedByTask = null);
+    IReadOnlyDictionary<string, int>? MissedByTask = null, BrainShots? Shots = null);
+
+/// <summary>Skillshots against a bot: would have hit it, side steps sent, taken (estimate).</summary>
+public sealed record BrainShots(int Threatening, int Dodged, int Taken);
 
 /// <summary>A change of task: when, the new task, where it stood and its health fraction.</summary>
 public sealed record BrainStep(double Time, string Task, double X, double Z, double Health);
