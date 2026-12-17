@@ -914,12 +914,16 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         var wanted = tag.Groups[1].Success && int.TryParse(tag.Groups[1].Value, out var n) ? Math.Clamp(n, 1, limit) : limit;
         var pool = ChampionCatalog.All.Where(c => PlatformBots.IsBotEnabled(c.Id) && accounts.Controls.IsEnabled(c.Id)).Select(c => c.Id).ToArray();
         Random.Shared.Shuffle(pool);
+        // One draw for the whole game: a champion already in it (on either team) is taken again only once the pool runs out.
+        var drawn = pool.Where(c => !game.Bots.Any(b => b.Champion == c) && !game.Members.Any(m => m.Champion == c))
+            .Concat(pool).ToList();
         foreach (var team in new[] { Team.Order, Team.Chaos })
         {
-            foreach (var champion in pool)
+            foreach (var champion in drawn.ToList())
             {
                 if (TeamCount(game, team) >= wanted || game.Members.Count + game.Bots.Count >= game.Capacity) break;
-                if (game.Bots.Any(b => b.Team == team && b.Champion == champion) || game.Members.Any(m => m.Team == team && m.Champion == champion))
+                if (game.Bots.Any(b => b.Team == team && b.Champion == champion) || game.Members.Any(m => m.Team == team && m.Champion == champion) ||
+                    (game.Bots.Any(b => b.Champion == champion) && drawn.Any(c => !game.Bots.Any(b => b.Champion == c))))
                     continue;
                 game.Bots.Add(new(champion, team, 0, OfferedBotSeat(PlatformBots.Seat(champion, team, 0), game.MapId), null));
             }
