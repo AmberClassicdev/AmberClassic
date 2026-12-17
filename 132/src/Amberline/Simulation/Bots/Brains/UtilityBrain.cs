@@ -31,6 +31,9 @@ public sealed class UtilityBrain : IBrain
     private const double RetreatOverride = 0.8;
     // NOT SUNDIAL (this port's tuning, BotTuning): the fight policy's numbers come from the seat's profile (easy, normal, hard).
     private const double TradeApproach = 3.5;
+    // Sundial server.bot.utility.combo and heals-shields (brain_utility.cpp, c16508a8).
+    private const double OpenerHold = 0.5, OpenerSlow = 0.2, ComboWait = 0.15;
+    private const double OwnEffect = 0.05, HealRoom = 0.7, HealBelow = 0.65, UltHealFight = 0.5, UltHealAlone = 0.4, UltHealAlly = 0.4;
     private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08;
     private const double WaveNear = 900.0, WaveStandoff = 800.0, WaveHome = 0.2;
     private const double LastHitSoon = 2.0, LastHitWalk = 400.0;
@@ -69,6 +72,9 @@ public sealed class UtilityBrain : IBrain
     private double _attackTime = -100;
     private readonly double[] _slotTried = [-100, -100, -100, -100];
     private readonly double[] _slotRefused = [-100, -100, -100, -100];
+    // Sundial server.bot.utility.combo: the hero its opener is on its way to, and until when the aimed spells wait for it to land.
+    private uint _comboTarget;
+    private double _comboUntil = -100;
     private readonly double[] _summonerTried = [-100, -100];
     private double _holdTime = -100, _holdSide = 1, _kiteSide = 1;
     private bool _stepped;
@@ -1174,8 +1180,12 @@ public sealed class UtilityBrain : IBrain
         // Between trades its spells are kept from heroes (unless one presses it, or it has the better of a hurt one).
         var holdFire = monster is null && !fighting && !escaping && Resting(o) && Presser(o) is null &&
             !(focusTarget is not null && focusTarget.HealthFraction < PressBelow && hp - focusTarget.HealthFraction >= PressLead);
-        // The ultimate first, then the basic spells least recently tried (an inexpensive Q must not starve W and E).
-        var order = new[] { 0, 1, 2 }.OrderBy(slot => _slotTried[slot]).Prepend(Ultimate);
+        // The ultimate first, then the basic spells least recently tried (an inexpensive Q must not starve W and E); then
+        // (Sundial server.bot.utility.combo) the spell that holds an enemy hero goes first, one that slows it next, the rest in that order.
+        static int Opener(SpellView s) => s.Effect.Hold >= OpenerHold ? 0 : s.Effect.Slow >= OpenerSlow ? 1 : 2;
+        var order = new[] { 0, 1, 2 }.OrderBy(slot => _slotTried[slot]).Prepend(Ultimate)
+            .OrderBy(slot => Opener(o.Self.Spells[slot])).ToList();
+        var enemiesNear = o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 1000.0);
         foreach (var slot in order)
         {
             var s = o.Self.Spells[slot];
@@ -1184,6 +1194,14 @@ public sealed class UtilityBrain : IBrain
                 continue;
             var dash = Dashes.Contains(s.Name);
             BrainAction? act;
+            // Sundial server.bot.utility.heals-shields: a heal or a shield the table shows goes first where it is wanted.
+            if (monster is null && Protect(o, s, slot, enemiesNear) is BrainAction care)
+            {
+                acts.Add(care);
+                _slotTried[slot] = o.Time;
+                Task = $"cast-{slot}";
+                return true;
+            }
             if (escaping)
             {
                 // Retreating: only a dash, toward home, with a hero close and its health low.
@@ -1214,7 +1232,13 @@ public sealed class UtilityBrain : IBrain
                 if (target is null) continue;
                 var hero = target.Kind == UnitKind.Hero;
                 if (!hero && slot == Ultimate) continue;
-                if (hero && holdFire && slot != Ultimate) continue;
+                // Sundial server.bot.utility.combo: a hero that cannot move is cast at whatever the rest between trades says, and
+                // while its opener is on its way to a hero the spells that have to be aimed wait for it to land.
+                var pinned = hero && target.Immobile;
+                if (hero && holdFire && slot != Ultimate && !pinned) continue;
+                if (hero && !pinned && Opener(s) != 0 && target.Id == _comboTarget && o.Time < _comboUntil &&
+                    s.Targeting is Area or Cone or Location or Direction or UnitOrLocation or 8)
+                    continue;
                 if (hero && slot == Ultimate && _option != Option.Allin && target.HealthFraction >= Tuning.UltBelow &&
                     o.Enemies.Count(e => !e.Dead && Distance(e.Position, target.Position) < 500.0) < 2) continue;
                 if (dash && !(hero && _option == Option.Allin && target.HealthFraction < 0.5 && !UnderEnemyTurret(o, target.Position, 0.0))) continue;
@@ -1224,9 +1248,89 @@ public sealed class UtilityBrain : IBrain
             acts.Add(chosen);
             _slotTried[slot] = o.Time;
             Task = $"cast-{slot}";
+            // An opener at a hero: the other aimed spells wait for it to land (cast time, flight, and a margin).
+            if (Opener(s) == 0)
+            {
+                var opened = chosen.Target != 0 ? Enemy(o, chosen.Target) : null;
+                if (opened is null && focusTarget is { Kind: UnitKind.Hero } aimedAt && Distance(chosen.Point, aimedAt.Position) < 400.0) opened = aimedAt;
+                if (opened is not null)
+                {
+                    var flight = s.MissileSpeed is > 0.0 and < 10000.0 ? Distance(me.Position, opened.Position) / s.MissileSpeed : 0.0;
+                    _comboTarget = opened.Id;
+                    _comboUntil = o.Time + s.CastTime + flight + ComboWait;
+                }
+            }
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Sundial server.bot.utility.heals-shields, from the spell-effects table: a heal for itself or an allied hero in reach whose health
+    /// has room for most of it (below 65%; an ultimate below 50% in a fight, 40% alone, an ally's below 40% with an enemy near); a shield
+    /// on itself when an enemy hero or turret is attacking it; a unit spell that shields allies on the most hurt allied hero in range
+    /// an enemy is attacking, or that is attacking an enemy hero in a fight. Null: nothing to protect with this spell now.
+    /// </summary>
+    private BrainAction? Protect(Observation o, SpellView s, int slot, int enemiesNear)
+    {
+        var e = s.Effect;
+        if (e.Heal < OwnEffect && e.AllyHeal < OwnEffect && e.Shield < OwnEffect && e.AllyShield < OwnEffect) return null;
+        var me = o.Self.Unit;
+        var range = Math.Max(EffectiveRange(s), s.Radius);
+        bool Struck(UnitView u) => o.Enemies.Any(x => !x.Dead && x.AttackTarget == u.Id) ||
+            o.Structures.Any(t => t.Kind == UnitKind.Turret && t.Team != me.Team && !t.Dead && t.AttackTarget == u.Id);
+        bool Wants(UnitView u, double heal, bool self)
+        {
+            if (heal < OwnEffect || u.Dead || u.MaxHealth <= 0.0) return false;
+            var share = u.Health / u.MaxHealth;
+            if (share + HealRoom * heal > 1.0) return false;
+            if (slot != Ultimate) return share < HealBelow;
+            var pressed = o.Enemies.Any(x => !x.Dead && Distance(x.Position, u.Position) < 1000.0);
+            return share < (pressed ? (self ? UltHealFight : UltHealAlly) : (self ? UltHealAlone : 0.0));
+        }
+        var inFight = _option is Option.Trade or Option.Allin || enemiesNear > 0;
+        switch (s.Targeting)
+        {
+            case Self or SelfAoe:
+                if (Wants(me, e.Heal, true) ||
+                    o.Allies.Any(a => Distance(a.Position, me.Position) <= range && Wants(a, e.AllyHeal, false)) ||
+                    (e.Shield >= OwnEffect && Struck(me) && inFight))
+                    return BrainAction.Cast(slot, me.Position, me.Id);
+                return null;
+            case Unit:
+            {
+                UnitView? ward = null;
+                if (e.AllyShield >= OwnEffect || e.Shield >= OwnEffect)
+                {
+                    if (e.Shield >= OwnEffect && Struck(me)) ward = me;
+                    foreach (var a in o.Allies)
+                    {
+                        if (a.Dead || Distance(a.Position, me.Position) > range || e.AllyShield < OwnEffect) continue;
+                        if (slot == Ultimate && a.Health >= UltHealAlly * a.MaxHealth) continue;
+                        var diving = inFight && o.Enemies.Any(x => !x.Dead && a.AttackTarget == x.Id);
+                        if ((Struck(a) || diving) && (ward is null || a.HealthFraction < ward.HealthFraction)) ward = a;
+                    }
+                }
+                if (ward is null && (e.Heal >= OwnEffect || e.AllyHeal >= OwnEffect))
+                {
+                    if (Wants(me, e.Heal, true)) ward = me;
+                    foreach (var a in o.Allies)
+                        if (Distance(a.Position, me.Position) <= range && Wants(a, e.AllyHeal, false) &&
+                            (ward is null || a.HealthFraction < ward.HealthFraction))
+                            ward = a;
+                }
+                return ward is null ? null : BrainAction.Cast(slot, ward.Position, ward.Id);
+            }
+            default:
+                // An area heal or shield (Sundial's sr-protection): on itself when it is the one hurt or struck, else on the ally in need.
+                if (Wants(me, e.Heal, true) || (e.Shield >= OwnEffect && Struck(me) && inFight))
+                    return BrainAction.Cast(slot, me.Position);
+                foreach (var a in o.Allies)
+                    if (!a.Dead && Distance(a.Position, me.Position) <= range &&
+                        (Wants(a, e.AllyHeal, false) || (e.AllyShield >= OwnEffect && Struck(a))))
+                        return BrainAction.Cast(slot, a.Position);
+                return null;
+        }
     }
 
     private BrainAction? Aim(Observation o, SpellView s, UnitView target)

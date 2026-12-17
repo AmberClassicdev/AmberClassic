@@ -93,6 +93,8 @@ public sealed class SpellView
     public int CastType;
     public double CastTime;
     public double Rank1Cooldown;
+    /// <summary>Sundial server.bot.utility.spell-effects (<see cref="SpellEffects"/>): what the spell was seen to do; none where unlisted.</summary>
+    public SpellEffect Effect;
 }
 
 public sealed class SummonerView

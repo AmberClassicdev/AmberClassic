@@ -203,6 +203,8 @@ public sealed class BrainSeats
             seat.Stats.Decisions++;
             seat.Stats.Count(seat.Brain.Task, period);
             seat.Stats.Watch(observation, seat.Brain.Task, hero.Alive);
+            foreach (var spell in observation.Self.Spells)
+                if (spell.Rank > 0 && spell.Effect != default) seat.Stats.Effects.Add(spell.Name);
             seat.Results.Clear();
             foreach (var act in _acts)
             {
@@ -470,6 +472,7 @@ public sealed class BrainSeats
             view.CastTime = spell.CastTime;
             view.ManaCost = spell.ManaCosts.Count == 0 ? 0.0 : spell.ManaCosts[Math.Min(rank, spell.ManaCosts.Count) - 1];
             view.Rank1Cooldown = spell.Cooldowns.Count == 0 ? 0.0 : spell.Cooldowns[0];
+            view.Effect = SpellEffects.Of(spell.Name);
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or ArgumentException or IOException)
         {
@@ -591,6 +594,8 @@ public sealed class BrainSeatStats
 
     // NOT SUNDIAL (Amber Classic): fights and deaths for the report.
     public int[] Casts { get; } = new int[4];
+    /// <summary>Its learned spells the effects table knows (combos, heals, shields).</summary>
+    public SortedSet<string> Effects { get; } = new(StringComparer.Ordinal);
     public int[] Summoners { get; } = new int[2];
     public List<BrainDeath> Deaths { get; } = new();
     public List<BrainFight> Fights { get; } = new();
@@ -637,7 +642,7 @@ public sealed class BrainSeatStats
         seat.ChampionName, seat.Team.ToString(), lane, jungler, profile, seat.SummonerSpell1, seat.SummonerSpell2,
         Decisions, Math.Round(AliveSeconds), Math.Round(IdleSeconds),
         TaskSeconds.ToDictionary(p => p.Key, p => Math.Round(p.Value, 1)),
-        Casts.ToArray(), Summoners.ToArray(), Acts.Sum(), Refused.Sum(), Deaths.ToList(), Fights.ToList());
+        Casts.ToArray(), Summoners.ToArray(), Acts.Sum(), Refused.Sum(), Deaths.ToList(), Fights.ToList(), Effects.ToList());
 
     internal void Count(string task, double seconds) =>
         TaskSeconds[task] = TaskSeconds.GetValueOrDefault(task) + seconds;
@@ -662,7 +667,7 @@ public sealed record BrainReport(int Map, double Time, bool Final, string Tuning
 
 public sealed record BrainSeatRow(string Champion, string Team, int Lane, bool Jungler, string Profile, string Spell1, string Spell2,
     int Decisions, double AliveSeconds, double IdleSeconds, IReadOnlyDictionary<string, double> TaskSeconds, int[] Casts, int[] Summoners,
-    int Acts, int Refused, IReadOnlyList<BrainDeath> Deaths, IReadOnlyList<BrainFight> Fights);
+    int Acts, int Refused, IReadOnlyList<BrainDeath> Deaths, IReadOnlyList<BrainFight> Fights, IReadOnlyList<string> Effects);
 
 /// <summary>A death: when, what it was doing, its health and the heroes within 1200 a tenth of a second before, under an enemy turret.</summary>
 public sealed record BrainDeath(double Time, string Task, double Health, int Enemies, int Allies, bool UnderTurret, int X, int Z);

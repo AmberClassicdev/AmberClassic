@@ -427,6 +427,45 @@ public static class BrainChecks
         TestAssert.False(Run(new UtilityBrain(), Farm(0.3)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "keeps its mana");
     }
 
+    [Check("brain.utility-spell-effects")]
+    public static void UtilityCombosHealsAndShieldsFromTheEffectsTable()
+    {
+        static SpellView Spell(Observation o, int slot, string name, int targeting, int flags, SpellEffect effect)
+        {
+            var s = o.Self.Spells[slot];
+            s.Rank = 1; s.Ready = true; s.Name = name; s.Targeting = targeting; s.Flags = flags; s.Range = 650; s.Effect = effect;
+            return s;
+        }
+        // Combo: the stun opens before the slow, at a low hero it goes all in on.
+        var combo = Lane(hp: 0.9, at: 4500);
+        Spell(combo, 0, "TestSlow", 1, 0x400, new SpellEffect(0, 0.4, 0, 0, 0, 0, 0));
+        Spell(combo, 2, "TestStun", 1, 0x400, new SpellEffect(1.5, 0, 0, 0, 0, 0, 0));
+        combo.Enemies.Add(Hero(77, 4900, health: 90));
+        var first = Run(new UtilityBrain(), combo).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        TestAssert.True(first is { Slot: 2, Target: 77 }, $"the stun goes first ({first})");
+
+        // Heal: an ally hero at 30% in reach gets the heal, the bot itself being healthy.
+        var heal = Lane(hp: 0.95, at: 4500);
+        Spell(heal, 1, "TestHeal", 1, 0x800, new SpellEffect(0, 0, 0.1, 0, 0, 0.2, 0));
+        heal.Allies.Add(Ally(2, 4700, 100, 180, 600));
+        heal.Enemies.Add(Hero(77, 5300, health: 600));
+        var healed = Run(new UtilityBrain(), heal).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        TestAssert.True(healed is { Slot: 1, Target: 2 }, $"heals the hurt ally ({healed})");
+
+        // Shield: a self shield goes up when an enemy hero attacks it.
+        var shield = Lane(hp: 0.8, at: 4500);
+        Spell(shield, 1, "TestShield", 0, 0, new SpellEffect(0, 0, 0, 0, 0.15, 0, 0));
+        var attacker = Hero(77, 4900, health: 600);
+        attacker.AttackTarget = Me;
+        shield.Enemies.Add(attacker);
+        var shielded = Run(new UtilityBrain(), shield).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        TestAssert.True(shielded is { Slot: 1, Target: Me }, $"shields itself under attack ({shielded})");
+
+        // The table knows the 1.0.0.132 names it was made from (Alistar's Pulverize holds, Soraka's Astral Blessing heals an ally).
+        TestAssert.True(SpellEffects.Of("Pulverize").Hold > 2.0 && SpellEffects.Of("pulverize").Hold > 2.0, "Pulverize holds");
+        TestAssert.True(SpellEffects.Of("Unknown").Hold == 0.0, "an unlisted spell does nothing");
+    }
+
     [Check("brain.utility-rotates")]
     public static void UtilityKeepsItsLaneThenJoinsTheBrokenLane()
     {
