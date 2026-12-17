@@ -1031,6 +1031,17 @@ public static class BrainChecks
         var hit = Run(attacker, Pit(atPit: true));
         TestAssert.True(hit.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 600), $"attacks the Dragon ({attacker.Task})");
 
+        // A Dragon below 70% that its side is fighting is finished, even when two could not have started it (owner, Veigar, 17 December).
+        var half = Pit(atPit: true);
+        half.Allies.RemoveAt(1);
+        half.Allies[0].AttackDamage = 10;
+        half.Self.Unit.AttackDamage = 10;
+        half.Monsters[0].Health = 1400;
+        half.Self.Unit.AttackTarget = 600;
+        var stays = new UtilityBrain();
+        Run(stays, half);
+        TestAssert.True(stays.Task == "objective" && !stays.Said.Any(line => line.StartsWith("Not enough")), $"finishes it ({stays.Task}: {string.Join(" | ", stays.Said)})");
+
         // In front of an enemy hero at the pit, no new trip.
         var faced = Pit(atPit: false);
         faced.Enemies.Add(Hero(77, 5200, health: 500));

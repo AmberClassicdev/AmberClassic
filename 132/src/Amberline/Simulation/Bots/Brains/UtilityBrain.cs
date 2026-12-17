@@ -2266,6 +2266,8 @@ public sealed class UtilityBrain : IBrain
             var contested = m is not null && m.Health < m.MaxHealth * 0.99 && Distance(me.Position, m.Position) < 2500.0 &&
                 o.Enemies.Any(e => !e.Dead && Distance(e.Position, m.Position) < 1600.0);
             var committed = _camp == objective && o.Time - _campSince <= TripLimit;
+            // Called only when those who would come could finish it (the same estimate the pit uses, counting teammates within 4500).
+            if (!engaged && !committed && rift && m is not null && !CanFinish(o, m, baron, 4500.0)) continue;
             if (!engaged && NotNow(site) is not null)
             {
                 if (committed)
@@ -2397,7 +2399,11 @@ public sealed class UtilityBrain : IBrain
                 trip = new NeutralTrip(selected.Position, null, contest);
                 return true;
             }
-            if (!CanFinish(o, boss, baron))
+            // Amber Classic (owner, 17 December 2026: Veigar called the Dragon with a player, the Dragon near half health, then "Not enough
+            // of us" and left): a boss already below 70% that its side is fighting is finished unless an enemy hero contests it (above) or
+            // its own health drops under 30%.
+            var halfway = FightingBoss(o, boss) && boss.Health < 0.7 * boss.MaxHealth && hp >= 0.3;
+            if (!halfway && !CanFinish(o, boss, baron))
             {
                 // Finish the approach while teammates converge; never wait at attack reach.
                 if (!inPit && Distance(me.Position, boss.Position) > me.AttackRange + me.Radius + boss.Radius) return true;
