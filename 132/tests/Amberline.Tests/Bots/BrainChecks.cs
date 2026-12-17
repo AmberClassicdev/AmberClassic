@@ -617,6 +617,44 @@ public static class BrainChecks
         TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move && a.Point.X > 5000), $"from 20 minutes three bots walk to the base's turret ({late.Task})");
     }
 
+    [Check("brain.utility-game-569-fixes")]
+    public static void UtilityGame569Fixes()
+    {
+        // Sells a Doran's item from 25 minutes.
+        var sell = Lane(hp: 1.0, at: 0);
+        sell.Self.Unit.Position = sell.OwnFountain;
+        sell.Time = 1600;
+        sell.Self.CanShop = true;
+        sell.Shop = new FakeShop();
+        sell.Self.Items[0] = 1056;
+        TestAssert.True(Run(new UtilityBrain(), sell).Any(a => a is { Kind: BrainActionKind.Sell, Slot: 0 }), "sells its Doran's Ring late");
+
+        // Two more enemies than its side at 1200: back at once, healthy or not.
+        var mobbed = Lane(hp: 0.9, at: 4000);
+        mobbed.Time = 900;
+        foreach (var (id, x) in new[] { (77u, 4500.0), (78u, 4600.0), (79u, 4700.0) }) mobbed.Enemies.Add(Hero(id, x, health: 600));
+        var runner = new UtilityBrain();
+        Run(runner, mobbed);
+        TestAssert.Equal("retreat", runner.Task, "outnumbered by two: retreats");
+
+        // A ground spell with no side in its data that slows (Graves' W) is aimed at a hero.
+        var aim = typeof(UtilityBrain).GetMethod("Aim", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var o = Lane(hp: 1.0, at: 4000);
+        var grenade = new SpellView { Slot = 1, Name = "GravesSmokeGrenade", Rank = 1, Ready = true, Targeting = 6, Flags = 0, Range = 950,
+            Radius = 250, Effect = new SpellEffect(0, 0.35, 0, 0, 0, 0, 0) };
+        var target = Hero(77, 4600, health: 600);
+        TestAssert.True(aim.Invoke(new UtilityBrain(), [o, grenade, target]) is not null, "Graves' smoke is aimed at a hero");
+
+        // From 20 minutes, grouping with no enemy hero near, it takes a wave it sees.
+        var idle = Lane(hp: 1.0, at: 4000);
+        idle.Time = 1300;
+        idle.Minions.Add(Minion(300, Team.Chaos, 5500));
+        var farmer = new UtilityBrain();
+        var acts = Run(farmer, idle);
+        TestAssert.True(acts.Any(a => (a.Kind == BrainActionKind.Attack && a.Target == 300) || (a.Kind == BrainActionKind.Move && a.Point.X > 4200)),
+            $"late: goes for the wave ({farmer.Task})");
+    }
+
     [Check("brain.utility-deterministic")]
     public static void UtilitySameObservationsSameActs()
     {

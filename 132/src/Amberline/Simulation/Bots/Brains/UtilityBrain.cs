@@ -420,10 +420,14 @@ public sealed class UtilityBrain : IBrain
     // --- the shop: Health Potions early, then its class's build (Sundial's shop(); builds of BrainBuilds) ---
 
     private IReadOnlyList<int>? _build;
+    private readonly Dictionary<int, double> _soldTried = new();
+    private readonly HashSet<int> _sold = new();
+    private const int ManaPotion = 2004;
 
     /// <summary>Its build as the game stands (boots after the first core item, resistances by the enemy team and its deaths).</summary>
     private IReadOnlyList<int> BuildNow(Observation o, IBrainShop shop) =>
-        _build is null ? [] : BrainBuilds.Adapt(_build, o.Self.Class, o.EnemyChampions, o.Self.Deaths, shop);
+        _build is null ? [] : BrainBuilds.Adapt(_build.Where(item => !_sold.Contains(item) && !(o.Time >= 1500.0 && DoransItems.Contains(item))).ToList(),
+            o.Self.Class, o.EnemyChampions, o.Self.Deaths, shop);
 
     private void Shop(Observation o, List<BrainAction> acts)
     {
@@ -436,6 +440,23 @@ public sealed class UtilityBrain : IBrain
         {
             acts.Add(BrainAction.Buy(ClothArmor));
             return;
+        }
+        // Amber Classic (game 569: Doran's items in six bots' bags at level 18, a Health Potion in Malphite's at 40 minutes): with its
+        // six slots full and something to buy, or from 25 minutes, it sells a potion, then a Doran's item.
+        if (o.Shop is { } seller && (slotsFree == 0 || o.Time >= 1500.0))
+        {
+            var full = slotsFree == 0 && _build is not null && BrainBuilds.Next(BuildNow(o, seller), owned, o.Self.Gold + 400.0, seller) != 0;
+            for (var slot = 0; slot < 6; slot++)
+            {
+                var item = owned[slot];
+                var spare = item is BrainSeats.HealthPotion or ManaPotion ? (full || o.Time >= 1500.0)
+                    : DoransItems.Contains(item) && (full || o.Time >= 1500.0);
+                if (!spare || (_soldTried.TryGetValue(slot, out var tried) && o.Time - tried < 30.0)) continue;
+                _soldTried[slot] = o.Time;
+                _sold.Add(item);
+                acts.Add(BrainAction.Sell(slot));
+                return;
+            }
         }
         // The build first; then the visit's potions while the game is young and a slot is free.
         if (o.Shop is { } shop)
@@ -929,6 +950,13 @@ public sealed class UtilityBrain : IBrain
         if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
         else if (hp < Tuning.RetreatLow && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
         if (enemyPower > 1.6 * allyPower && hp < Tuning.OutnumberedHealth) retreat = Math.Max(retreat, 0.75);
+        // Amber Classic (game 569: all 46 bot deaths came during a retreat, most of them outnumbered): two more enemies than its side at
+        // 1200 send it back at once, unless the hero it is killing is nearly dead; outmatched by a third, it leaves 15% earlier.
+        var alliesClose = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
+        var enemiesClose = o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 1200.0);
+        var finishing = _option == Option.Allin && Enemy(o, _focus) is { } prey && prey.Health < 0.2 * prey.MaxHealth;
+        if (enemiesClose >= alliesClose + 2 && !finishing) retreat = Math.Max(retreat, 0.9);
+        else if (enemyPower > 1.3 * allyPower && hp < Tuning.OutnumberedHealth + 0.15 && !finishing) retreat = Math.Max(retreat, 0.75);
         var danger = Threat(o, me.Position, 0);
         if (danger >= 1.3 * me.Health && hp < Tuning.ThreatHealth) retreat = Math.Max(retreat, 0.8);
         var mobbed = MinionsOn(o, null) * TradeSeconds > MobCost * me.Health;
@@ -990,11 +1018,22 @@ public sealed class UtilityBrain : IBrain
                 if (o.Lanes.Count == 3 && Distance(e.Position, o.EnemyFountain) < 1500.0) continue;
                 if (weakest is null || e.Health < weakest.Health) weakest = e;
             }
+            // Amber Classic (game 569: about 30 all-ins a bot that ended with no kill and no death): a team fight is opened on a
+            // hero below 60% of its health, or with one more ally than enemies.
+            if (weakest is not null && weakest.Health >= 0.6 * weakest.MaxHealth && alliesNear < enemiesNear + 1) weakest = null;
             if (weakest is not null)
             {
                 var s = 0.78 + 0.1 * (1.0 - weakest.Health / Math.Max(1.0, weakest.MaxHealth)) + 0.04 * (alliesNear - enemiesNear);
                 if (s > bestAllin) { bestAllin = Math.Min(s, 0.95); _allinTarget = weakest.Id; }
             }
+        }
+        // An all-in under way is kept while its hero stays in reach and it is not outnumbered (one dropped halfway kills nobody).
+        if (_option == Option.Allin && Enemy(o, _focus) is { } focused && !focused.Dead && focused.Targetable && hp >= Tuning.AllinHealthFloor &&
+            Distance(focused.Position, me.Position) < me.AttackRange + me.Radius + focused.Radius + 500.0 &&
+            enemiesNear <= 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0) && bestAllin < 0.8)
+        {
+            bestAllin = 0.8;
+            _allinTarget = focused.Id;
         }
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
@@ -1416,7 +1455,9 @@ public sealed class UtilityBrain : IBrain
                 if (friends && !enemies && me.HealthFraction < 0.7) return BrainAction.Cast(s.Slot, me.Position, me.Id);
                 return null;
             case UnitOrLocation or Area or Location or Cone or Direction:
-                if (!enemies) return null;
+                // Amber Classic (game 569: Graves never threw his W in 42 minutes): a ground spell whose data names no side
+                // (GravesSmokeGrenade) is aimed at enemies when the effects table says it slows or holds.
+                if (!enemies && (friends || (s.Effect.Slow <= 0.0 && s.Effect.Hold <= 0.0))) return null;
                 var leads = s.CastType is 1 or 2 or 3 && s.MissileSpeed is > 0.0 and < 10000.0;
                 var aim = Intercept(me.Position, target, s.CastTime, leads ? s.MissileSpeed : 0.0);
                 var reach = Distance(me.Position, aim);
@@ -1618,9 +1659,32 @@ public sealed class UtilityBrain : IBrain
                 Farm(o, stand, acts);
                 break;
             case Option.Group:
+                // Amber Classic (game 569: 57 to 119 lane minions in 42 minutes, about 1000 s a bot spent waiting): from 20 minutes, with
+                // no enemy hero within 2500, it takes the nearest enemy wave it sees within 3500, out of the turrets' reach.
+                if (o.Time >= 1200.0 && LateWave(o) is { } wave)
+                {
+                    if (Distance(wave.Position, me.Position) <= me.AttackRange + me.Radius + wave.Radius) Attack(o, wave.Id, wave.Position, acts);
+                    else Move(o, wave.Position, acts);
+                    Task = "late-farm";
+                    break;
+                }
                 Hold(o, KeepOutOfTurrets(o, stand), acts);
                 break;
         }
+    }
+
+    private UnitView? LateWave(Observation o)
+    {
+        var me = o.Self.Unit;
+        if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 2500.0)) return null;
+        UnitView? best = null;
+        foreach (var m in o.Minions)
+        {
+            if (m.Team == me.Team || m.Dead || !m.Targetable || UnderEnemyTurret(o, m.Position, 0.0)) continue;
+            if (Distance(m.Position, me.Position) > 3500.0) continue;
+            if (best is null || Distance(m.Position, me.Position) < Distance(best.Position, me.Position)) best = m;
+        }
+        return best;
     }
 
     private void Farm(Observation o, Position2 stand, List<BrainAction> acts)

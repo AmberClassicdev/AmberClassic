@@ -965,7 +965,7 @@ internal static class ProductionMatchComposition
                 CanShop = shopModel.CanShop,
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
                     GameMaps.ClientModeOf(mapId, GameMaps.ModeOf(mapId))),
-                Send = (seat, payload) => payload[0] == 0x88
+                Send = (seat, payload) => payload[0] is 0x88 or 0x09
                     ? session.DispatchSeatShop(seat, payload)
                     : session.DispatchSeatGameplay(seat, payload, gameplay.Dispatch, unit => unit.Team == seat.Team || TeamSight(seat.Team, unit)),
             };

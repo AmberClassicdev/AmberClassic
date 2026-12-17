@@ -28,6 +28,8 @@ public static class BrainPackets
         BrainActionKind.Upgrade => [0x3E, .. BitConverter.GetBytes(hero), checked((byte)act.Slot)],
         BrainActionKind.Buy => [0x88, .. BitConverter.GetBytes(hero), .. BitConverter.GetBytes((uint)act.Item)],
         BrainActionKind.Use => [0x3F, .. BitConverter.GetBytes(hero), .. BitConverter.GetBytes(act.Target)],
+        // RemoveItemReq (0x09, 6 bytes): [0x09][hero u32][slot | 0x80 to sell] (ItemsPackets.ParseRemoveItem).
+        BrainActionKind.Sell => [0x09, .. BitConverter.GetBytes(hero), checked((byte)(act.Slot | 0x80))],
         _ => null,
     };
 

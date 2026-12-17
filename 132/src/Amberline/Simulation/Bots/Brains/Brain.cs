@@ -145,7 +145,7 @@ public sealed class SelfView
     public bool RecallReady;
 }
 
-public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy, Use }
+public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy, Use, Sell }
 
 /// <summary>
 /// One act, as its client sends it: IssueOrderReq 0x76 (move, attack, stop), CastSpellReq 0xA3 (cast, summoner), NPC_UpgradeSpellReq
@@ -160,6 +160,8 @@ public readonly record struct BrainAction(BrainActionKind Kind, int Slot = 0, ui
     public static BrainAction Cast(int slot, Position2 point, uint target = 0) => new(BrainActionKind.Cast, slot, target, point, point);
     public static BrainAction Upgrade(int slot) => new(BrainActionKind.Upgrade, slot);
     public static BrainAction Buy(int item) => new(BrainActionKind.Buy, Item: item);
+    /// <summary>Sells the item in inventory slot <paramref name="slot"/> (0-5).</summary>
+    public static BrainAction Sell(int slot) => new(BrainActionKind.Sell, Slot: slot);
     /// <summary>A right-click on a useable unit (a Crystal Scar capture point): the client's UseObject.</summary>
     public static BrainAction Use(uint target, Position2 at) => new(BrainActionKind.Use, Target: target, Point: at, End: at);
 }
