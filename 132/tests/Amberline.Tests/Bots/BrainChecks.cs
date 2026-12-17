@@ -866,6 +866,12 @@ public static class BrainChecks
         distant.RequestGank(1, 2, "mid", far.Time);
         Run(distant, far);
         TestAssert.True(distant.Said.Contains("Too far, I'm on the other side"), $"too far ({string.Join(" | ", distant.Said)})");
+        // Game 586: Volibear at the red buff refused the bot lane, ~14 s away. The owner's limit is 15 s.
+        var near = Gank(); near.Enemies.Clear(); near.Self.Unit.Position = new Position2(4600, -4600);
+        var willing = new UtilityBrain();
+        willing.RequestGank(1, 2, "mid", near.Time);
+        Run(willing, near);
+        TestAssert.True(willing.Said.Contains("omw mid") && willing.Task == "gank", $"14 s away still comes ({willing.Task}: {string.Join(" | ", willing.Said)})");
         var going = new UtilityBrain();
         Run(going, Gank());
         going.CancelGank(300.0);
