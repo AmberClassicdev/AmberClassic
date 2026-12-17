@@ -113,18 +113,23 @@ public static class BrainBuilds
     ///   physical damage, Banshee's Veil against magic.
     /// Enemies are counted by class: mages and supports magic, the rest physical; "mostly" is two thirds.
     /// </summary>
-    public static IReadOnlyList<int> Adapt(IReadOnlyList<int> build, ChampionClass c, IReadOnlyList<string> enemies, int deaths, IBrainShop shop)
+    public static IReadOnlyList<int> Adapt(IReadOnlyList<int> build, ChampionClass c, IReadOnlyList<string> enemies, int deaths, IBrainShop shop,
+        IReadOnlyList<int>? owned = null)
     {
         var list = build.ToList();
         bool Sold(int item) => shop.Cost(item) is not null;
-        // Boots after the first core item.
+        // Owner, 17 December 2026: a component of the first core item, then the boots, then the rest of that item. Its boots follow
+        // the first core item until a component of it is in the bag, and come before it from then on.
         var bootsAt = list.FindIndex(item => IsBoots(item, shop));
         var coreAt = list.FindIndex(item => !IsBoots(item, shop) && !Starters.Contains(item));
-        if (bootsAt >= 0 && coreAt > bootsAt)
+        if (bootsAt >= 0 && coreAt >= 0)
         {
+            var core = list[coreAt];
+            var started = owned is not null && !owned.Contains(core) && AllComponents(core, shop).Any(owned.Contains);
             var boots = list[bootsAt];
             list.RemoveAt(bootsAt);
-            list.Insert(coreAt, boots);
+            coreAt = list.IndexOf(core);
+            list.Insert(started ? coreAt : coreAt + 1, boots);
         }
         var magic = enemies.Count(e => ClassOf(e) is ChampionClass.Mage or ChampionClass.Support);
         var physical = enemies.Count - magic;
@@ -154,6 +159,17 @@ public static class BrainBuilds
             Put(defensive, After(item => !IsBoots(item, shop) && !Starters.Contains(item)) + 1);
         }
         return list.Distinct().Take(6).ToList();
+    }
+
+    private static IEnumerable<int> AllComponents(int item, IBrainShop shop)
+    {
+        var stack = new Stack<int>(shop.Components(item));
+        while (stack.Count > 0)
+        {
+            var part = stack.Pop();
+            yield return part;
+            foreach (var sub in shop.Components(part)) stack.Push(sub);
+        }
     }
 
     /// <summary>

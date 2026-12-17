@@ -527,6 +527,8 @@ public static class BrainChecks
         // Owner, 17 December 2026: boots after the first core item; a mage that died four times against mages takes Banshee's Veil next.
         TestAssert.Equal("3089,3020,3157,3135,3116,3003", string.Join(",", BrainBuilds.Adapt(build, ChampionClass.Mage, ["Annie", "Garen"], 0, shop)),
             "boots after the first core item");
+        TestAssert.Equal("3020,3089,3157,3135,3116,3003", string.Join(",", BrainBuilds.Adapt(build, ChampionClass.Mage, ["Annie", "Garen"], 0, shop, [1058, 0, 0])),
+            "a component of the first core item bought: boots next, then the rest of it");
         shop.Items[3102] = (2600, []);
         TestAssert.Equal("3089,3020,3102,3157,3135,3116", string.Join(",", BrainBuilds.Adapt(build, ChampionClass.Mage, ["Annie", "Lux", "Ryze"], 4, shop)),
             "a mage behind against mages: Banshee's Veil next");
