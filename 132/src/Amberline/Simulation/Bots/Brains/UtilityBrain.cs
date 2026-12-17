@@ -82,6 +82,8 @@ public sealed class UtilityBrain : IBrain
     private double _lastUpgrade = -100;
     private Position2 _progressAnchor;
     private double _progressTime = -100;
+    // Sundial 93af415c (sr-policy): the enemy turret whose reach it stands in, held until it is clear of that reach.
+    private uint _turretHeld;
     private double _tradeUntil = -100, _tradeRest = -100;
     private uint _trades;
     private uint _prey;
@@ -562,6 +564,7 @@ public sealed class UtilityBrain : IBrain
             }
         }
         var me = o.Self.Unit;
+        HoldTurret(o);
         Learn(o, acts);
         Shop(o, acts);
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
@@ -1442,7 +1445,9 @@ public sealed class UtilityBrain : IBrain
         var retreat = losing ? 0.85 : diving ? 0.0 : aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 ? 0.8 : 0.0;
         if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
         else if (hp < Tuning.RetreatLow && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
-        if (enemyPower > 1.6 * allyPower && hp < Tuning.OutnumberedHealth) retreat = Math.Max(retreat, 0.75);
+        // Sundial f252daa6 (server.bot.utility.options): an idle Rift hold can be overrun before the first hit; kept while it leaves.
+        var surrounded = o.Lanes.Count == 3 && o.Map != TwistedTreeline && enemiesNear >= 2 && (_option == Option.Retreat || IdleHold(o));
+        if (enemyPower > 1.6 * allyPower && (hp < Tuning.OutnumberedHealth || surrounded)) retreat = Math.Max(retreat, 0.75);
         // Amber Classic (game 569: all 46 bot deaths came during a retreat, most of them outnumbered): two more enemies than its side at
         // 1200 send it back at once, unless the hero it is killing is nearly dead; outmatched by a third, it leaves 15% earlier.
         var alliesClose = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
@@ -2266,6 +2271,29 @@ public sealed class UtilityBrain : IBrain
 
     // --- playing the chosen option (Sundial's play()) ---
 
+    /// <summary>Sundial 93af415c (sr-policy, decide()): on Summoner's Rift, the untanked enemy turret whose reach (plus the margin) it stands in.</summary>
+    private void HoldTurret(Observation o)
+    {
+        var me = o.Self.Unit;
+        if (o.Lanes.Count != 3 || o.Map == TwistedTreeline) { _turretHeld = 0; return; }
+        if (MinimalBrain.EnemyTurretCovering(o, me.Position, TurretMargin) is { } inside && !MinimalBrain.TurretTanked(o, inside))
+            _turretHeld = inside.Id;
+        else if (o.Structures.FirstOrDefault(t => t.Id == _turretHeld) is not { Dead: false } held ||
+                 Distance(me.Position, held.Position) >= held.AttackRange + held.Radius + me.Radius + 2 * TurretMargin + 100.0)
+            _turretHeld = 0;
+    }
+
+    /// <summary>
+    /// Sundial f252daa6 (idle_hold, server.bot.utility.minion-aggro and options): grouping or farming, standing still for over a second
+    /// with no attack, walk, cast or crowd control.
+    /// </summary>
+    private bool IdleHold(Observation o)
+    {
+        var me = o.Self.Unit;
+        return _option is Option.Group or Option.Farm && !o.Self.Casting && !o.Self.AttackWindup && !me.Immobile && me.AttackTarget == 0 &&
+            me.Path.Count == 0 && o.Time - _progressTime > 1.0;
+    }
+
     /// <summary>
     /// Sundial server.bot.utility.minion-aggro (RiotZed af26a1eb, Summoner's Rift only): a bot grouping or farming that has stood still
     /// for a second while an enemy minion shoots it answers that minion if in reach and out of an enemy turret, even off its lane, else
@@ -2274,9 +2302,7 @@ public sealed class UtilityBrain : IBrain
     private bool AnswerMinionFire(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
-        if (o.Lanes.Count != 3 || o.Map == TwistedTreeline || o.Self.Casting || o.Self.AttackWindup || me.Immobile || me.AttackTarget != 0 ||
-            me.Path.Count != 0 || o.Time - _progressTime <= 1.0 || _option is not (Option.Group or Option.Farm))
-            return false;
+        if (o.Lanes.Count != 3 || o.Map == TwistedTreeline || !IdleHold(o)) return false;
         UnitView? help = null;
         var exposed = false;
         foreach (var m in o.Minions)
@@ -3405,5 +3431,11 @@ public sealed class UtilityBrain : IBrain
         return null;
     }
 
-    private static Position2 AvoidTurrets(Observation o, Position2 point) => MinimalBrain.AvoidTurretsOf(o, point);
+    /// <summary>
+    /// Sundial's avoid_turrets: the held turret's edge is waited at (93af415c), and (f252daa6, server.bot.utility.options) a retreat that
+    /// the edge would send back to the same waiting spot, after a second without progress or once 20 beyond the edge, aims 600 beyond it.
+    /// </summary>
+    private Position2 AvoidTurrets(Observation o, Position2 point) =>
+        MinimalBrain.AvoidTurretsOf(o, point, _turretHeld, (s, edge) => o.Map != TwistedTreeline && _option == Option.Retreat &&
+            s.Id == _turretHeld && (o.Time - _progressTime > 1.0 || Distance(o.Self.Unit.Position, s.Position) > edge + 20.0));
 }

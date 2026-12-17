@@ -1910,6 +1910,49 @@ public static class BrainChecks
             $"keeps the goal nearer its fountain for three seconds ({string.Join(" ", sent.Select(p => $"{p.X:0},{p.Z:0}"))})");
     }
 
+    [Check("brain.utility-surrounded-retreat")]
+    public static void UtilityHealthyIdleBotBacksOffWhenSurrounded()
+    {
+        // Sundial f252daa6 (server.bot.utility.options): an idle Rift hold is overrun before the first hit, even at full health.
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        double Retreat(double still, bool rift = true)
+        {
+            var o = rift ? Rift(hp: 1.0, at: 3000) : Lane(hp: 1.0, at: 3000);
+            o.Self.Unit.Level = 3;
+            o.Enemies.Add(Hero(88, 3500, 600));
+            o.Enemies.Add(Hero(89, 3600, 600));
+            var brain = new UtilityBrain();
+            typeof(UtilityBrain).GetField("_progressTime", Private)!.SetValue(brain, o.Time - still);
+            typeof(UtilityBrain).GetMethod("Score", Private)!.Invoke(brain, [o]);
+            return ((double[])typeof(UtilityBrain).GetField("_scores", Private)!.GetValue(brain)!)[4];
+        }
+        TestAssert.True(Retreat(2.0) >= 0.75, $"idle and two to one: it backs off at full health ({Retreat(2.0):0.00})");
+        TestAssert.True(Retreat(0.5) < 0.75, $"not while it is still moving ({Retreat(0.5):0.00})");
+        TestAssert.True(Retreat(2.0, rift: false) < 0.75, $"Summoner's Rift only ({Retreat(2.0, rift: false):0.00})");
+    }
+
+    [Check("brain.utility-turret-edge-leave")]
+    public static void UtilityRetreatClearsAHeldTurretEdge()
+    {
+        // Sundial 93af415c and f252daa6: the held turret's edge is waited at; a stuck retreat aims 600 beyond it.
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        Position2 Goal(bool retreat, double still)
+        {
+            var o = Rift(hp: 0.5, at: 7100);
+            o.Structures.Add(Turret(700, Team.Chaos, 6000));
+            o.Structures[0].AttackRange = 775;
+            var brain = new UtilityBrain();
+            typeof(UtilityBrain).GetField("_turretHeld", Private)!.SetValue(brain, 700u);
+            typeof(UtilityBrain).GetField("_progressTime", Private)!.SetValue(brain, o.Time - still);
+            if (retreat) { var option = typeof(UtilityBrain).GetField("_option", Private)!; option.SetValue(brain, Enum.ToObject(option.FieldType, 4)); }
+            return (Position2)typeof(UtilityBrain).GetMethod("AvoidTurrets", Private)!.Invoke(brain, [o, new Position2(3000, 0)])!;
+        }
+        var edge = 775 + 88 + 65 + 120 + 100;
+        TestAssert.Near(6000 + edge, Goal(retreat: false, still: 2.0).X, 1.0, "waits at the held turret's edge");
+        TestAssert.Near(6000 + edge, Goal(retreat: true, still: 0.5).X, 1.0, "a retreat still moving keeps the edge");
+        TestAssert.Near(6000 + edge + 600, Goal(retreat: true, still: 2.0).X, 1.0, "a stuck retreat aims 600 beyond it");
+    }
+
     [Check("brain.utility-jungler-kit")]
     public static void UtilityJunglerStartsWithClothAndSmitesItsBuff()
     {

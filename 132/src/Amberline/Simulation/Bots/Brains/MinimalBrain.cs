@@ -296,7 +296,7 @@ public sealed class MinimalBrain : IBrain
 
     // --- turrets (Sundial's enemy_turret_covering(), turret_targets_me(), turret_tanked(), keep_out_of_turrets, avoid_turrets()) ---
 
-    private static UnitView? EnemyTurretCovering(Observation o, Position2 p, double margin)
+    internal static UnitView? EnemyTurretCovering(Observation o, Position2 p, double margin)
     {
         var me = o.Self.Unit;
         foreach (var s in o.Structures)
@@ -315,7 +315,7 @@ public sealed class MinimalBrain : IBrain
             Distance(s.Position, me.Position) <= s.AttackRange + s.Radius + me.Radius + TurretMargin);
     }
 
-    private static bool TurretTanked(Observation o, UnitView turret)
+    internal static bool TurretTanked(Observation o, UnitView turret)
     {
         if (turret.AttackTarget == o.Self.Unit.Id) return false;
         var tanks = 0;
@@ -336,7 +336,10 @@ public sealed class MinimalBrain : IBrain
 
     private static Position2 AvoidTurrets(Observation o, Position2 point) => AvoidTurretsOf(o, point);
 
-    internal static Position2 AvoidTurretsOf(Observation o, Position2 point)
+    /// <param name="held">Sundial (93af415c): the turret whose reach the bot stood in; until it is beyond the edge plus the margin again,
+    /// it waits at that edge instead of walking around it (0: none).</param>
+    /// <param name="leave">Sundial (f252daa6): whether a goal sent back to the held edge is pushed 600 further out along the same radius.</param>
+    internal static Position2 AvoidTurretsOf(Observation o, Position2 point, uint held = 0, Func<UnitView, double, bool>? leave = null)
     {
         var me = o.Self.Unit;
         for (var pass = 0; pass < 3; pass++)
@@ -347,13 +350,13 @@ public sealed class MinimalBrain : IBrain
                 if (s.Kind != UnitKind.Turret || s.Team == me.Team || s.Dead || TurretTanked(o, s)) continue;
                 var reach = s.AttackRange + s.Radius + me.Radius + TurretMargin;
                 var edge = reach + 100.0;
-                if (Distance(me.Position, s.Position) < reach)
+                if (Distance(me.Position, s.Position) < reach || (held != 0 && s.Id == held && Distance(me.Position, s.Position) < edge + TurretMargin))
                 {
                     var away = (point.X - me.Position.X) * (me.Position.X - s.Position.X) +
                                (point.Z - me.Position.Z) * (me.Position.Z - s.Position.Z);
                     if (Distance(point, s.Position) >= reach && away >= 0.0) continue;
                     var from = Distance(me.Position, s.Position) > 1.0 ? me.Position : o.OwnFountain;
-                    point = Toward(s.Position, from, edge);
+                    point = Toward(s.Position, from, leave is not null && leave(s, edge) ? edge + 600.0 : edge);
                     changed = true;
                     continue;
                 }
