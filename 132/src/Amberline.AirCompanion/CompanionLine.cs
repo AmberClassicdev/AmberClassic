@@ -142,8 +142,9 @@ internal static class CompanionLine
     /// </summary>
     internal static string PrepareGame(string gameRelease) => AramShopFiles.Apply(gameRelease);
 
-    /// <summary>NOT RETAIL (Amber Classic): readies the AIR client before each start: Proving Grounds' name on the autumn rift's tile (<see cref="AirMapNames"/>).</summary>
-    internal static string PrepareAir(string airRoot) => AirMapNames.Apply(airRoot);
+    /// <summary>NOT RETAIL (Amber Classic): readies the AIR client before each start: Proving Grounds' name on the autumn rift's tile
+    /// (<see cref="AirMapNames"/>) and the mastery presets in each summoner's preferences (<see cref="MasteryPresetFiles"/>).</summary>
+    internal static string PrepareAir(string airRoot) => AirMapNames.Apply(airRoot) + Environment.NewLine + MasteryPresetFiles.Apply(airRoot);
 
     internal const string NoShortNamesWarning = "game.folder: WARNING this volume has no 8.3 short names: the loose 1.0.0.132 client builds no spell index without them and stops at hero creation (\"Avatar spell not found!\"). Keep the game on a volume with short names (C: has them).";
 #endif
