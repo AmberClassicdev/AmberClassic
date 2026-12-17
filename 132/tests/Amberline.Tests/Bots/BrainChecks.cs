@@ -2035,14 +2035,21 @@ public static class BrainChecks
         lane.Self.Unit.Level = 2;
         Run(ganker, lane);
         TestAssert.True(ganker.Task != "gank", $"no gank at level two on a healthy hero ({ganker.Task})");
+        // Owner, 18 December 2026: camps first; it ganks in the time its camps take to come back.
         ganker = Before();
         lane.Self.Unit.Level = 3;
         Run(ganker, lane);
-        TestAssert.True(ganker.Task != "gank", $"no gank on a healthy hero of its own level: farm first ({ganker.Task})");
+        TestAssert.True(ganker.Task != "gank", $"no gank while a camp of its own is up ({ganker.Task})");
         ganker = Before();
-        lane.Self.Unit.Level = 4;
+        ganker.LearnSite(2, 305);
+        ganker.LearnSite(4, 305);
         Run(ganker, lane);
-        TestAssert.Equal("gank", ganker.Task, "ganks an isolated opponent beside its laner, a level up");
+        TestAssert.True(ganker.Task != "gank", $"no gank when its camps are back before it gets there ({ganker.Task})");
+        ganker = Before();
+        ganker.LearnSite(2, 360);
+        ganker.LearnSite(4, 360);
+        Run(ganker, lane);
+        TestAssert.Equal("gank", ganker.Task, "ganks an isolated opponent beside its laner while its camps respawn");
 
         // Its lane minions near a laner are left to that laner.
         var share = Jungle(300);

@@ -3117,6 +3117,24 @@ public sealed class UtilityBrain : IBrain
     // up (_retryUntil); the route ends there, or at 10 minutes.
     private int _clearStep;
 
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026): seconds until one of its own camps (not Dragon or Baron) can be taken again, 0 when one is up
+    /// now (not marked empty or cleared, not given up). Its camps' times come from <see cref="_checkedUntil"/> and <see cref="_retryUntil"/>.
+    /// </summary>
+    private double CampsFreeFor(Observation o)
+    {
+        double Until(Dictionary<int, double> times, int camp) => times.TryGetValue(camp, out var t) ? t : 0.0;
+        var dragon = o.DragonCamp >= 0 ? o.DragonCamp : o.Map == TwistedTreeline ? -1 : 6;
+        var baron = o.BaronCamp >= 0 ? o.BaronCamp : 12;
+        var next = double.MaxValue;
+        foreach (var c in o.Camps)
+        {
+            if (!c.Own || c.Index == dragon || c.Index == baron) continue;
+            next = Math.Min(next, Math.Max(0.0, Math.Max(Until(_checkedUntil, c.Index), Until(_retryUntil, c.Index)) - o.Time));
+        }
+        return next == double.MaxValue ? double.MaxValue : next;
+    }
+
     private bool FullClearOn(Observation o) => Tuning.FullClear && o.Jungler && o.Lanes.Count == 3 && o.Map != TwistedTreeline;
 
     private int? FullClearCamp(Observation o)
@@ -3395,11 +3413,10 @@ public sealed class UtilityBrain : IBrain
                 var alone = !o.Enemies.Any(other => !other.Dead && other.Id != e.Id && Distance(other.Position, e.Position) < 1200.0);
                 var ok = alone ? o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1600.0)
                     : e.HealthFraction <= 0.75 && o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1000.0);
-                // Owner, 17 December 2026: "the junglers gank too much and lose too much experience; experience and farm first": a
-                // healthy target is ganked only with no camp of its own up within 1500 of its way (farm first) and from a level up.
-                if (ok && e.HealthFraction > 0.5 && (me.Level <= e.Level ||
-                        o.Camps.Any(c => c.Own && o.Monsters.Any(m => m.Lane == c.Index && !m.Dead) && Distance(c.Position, me.Position) < 3000.0)))
-                    ok = false;
+                // Owner, 18 December 2026 (replaces the 17 December "farm first, a level up" rule): camps come first; a gank is the jungler's
+                // free time, while its camps respawn: none of its own camps is up, and the next one is back no sooner than the walk there
+                // plus the stay.
+                if (ok && CampsFreeFor(o) < d / Math.Max(1.0, me.MoveSpeed) + GankStay) ok = false;
                 if (ok) { target = e; cheapest = cost; }
             }
             if (target is not null)
