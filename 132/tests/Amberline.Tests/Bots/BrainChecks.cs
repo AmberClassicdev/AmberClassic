@@ -956,6 +956,90 @@ public static class BrainChecks
         TestAssert.True(new UtilityBrain(seed: 2, tuning: new BotTuning { Chat = "off" }).Line("gg", 0) is null, "silent when chat is off");
     }
 
+    [Check("brain.utility-team-play-and-channels")]
+    public static void UtilityTeamPlayAndChannels()
+    {
+        // A channel (Galio R, Nunu R, Katarina R) is not broken by a move or another order.
+        var ch = Rift(hp: 1.0, at: 3000);
+        ch.Self.Channeling = true;
+        ch.Enemies.Add(Hero(77, 3400, health: 600));
+        var channeler = new UtilityBrain();
+        var held = Run(channeler, ch);
+        TestAssert.Equal("channel", channeler.Task, "keeps channelling");
+        TestAssert.Equal(0, held.Count, "no order during the channel");
+
+        // An enemy that leaves sight near it in the laning phase is called missing, once.
+        Observation Seen(double time, bool visible)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = time;
+            if (visible) { var e = Hero(77, 4200, health: 600); e.Champion = "Vayne"; o.Enemies.Add(e); }
+            return o;
+        }
+        var watcher = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
+        Run(watcher, Seen(300.0, true));
+        Run(watcher, Seen(301.0, false));
+        TestAssert.False(watcher.Events.Any(e => e.Kind == "missing"), "not at once");
+        Run(watcher, Seen(304.0, false));
+        TestAssert.True(watcher.Events.Any(e => e.Kind == "missing" && e.Enemy == 77), "a missing event");
+        TestAssert.True(watcher.Said.Contains("Vayne missing"), $"calls it ({string.Join(" | ", watcher.Said)})");
+
+        // An ally fighting a hero within 2000 is joined.
+        var help = Rift(hp: 1.0, at: 3000);
+        help.Time = 400.0;
+        help.Self.Unit.Level = 6;
+        var mate = Ally(2, 4500, 0); mate.Champion = "Annie"; mate.AttackTarget = 77;
+        help.Allies.Add(mate);
+        help.Enemies.Add(Hero(77, 4900, health: 500));
+        var joiner = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
+        Run(joiner, help);
+        TestAssert.Equal("allin", joiner.Task, "joins the fight");
+        TestAssert.True(joiner.Said.Contains("Coming to help Annie"), $"says so ({string.Join(" | ", joiner.Said)})");
+
+        // A missing enemy close by: no all-in on a healthy hero for a while.
+        var careful = new UtilityBrain();
+        careful.Hear(new UtilityBrain.TeamEvent("missing", 0, 88, new Position2(3500, 500)), 2, 399.0);
+        Run(careful, help);
+        TestAssert.True(careful.Task != "allin", $"wary of the missing hero ({careful.Task})");
+
+        // A duo lane goes home together.
+        var duo = Rift(hp: 0.7, at: 3000);
+        duo.Time = 300.0;
+        duo.Self.Gold = 900;
+        var partner = Ally(2, 3300, 0); partner.RoleLane = 1;
+        duo.Allies.Add(partner);
+        var follower = new UtilityBrain();
+        follower.Hear(new UtilityBrain.TeamEvent("recall", 0, 0, partner.Position), 2, 299.0);
+        Run(follower, duo);
+        TestAssert.True(follower.Events.Any(e => e.Kind == "recall"), $"recalls with its partner ({follower.Task})");
+
+        // A hurt hero under its turret is dived three against one (game 582, 23 min: Katarina let go), not alone.
+        Observation Dived(int allies)
+        {
+            var o = Rift(hp: 1.0, at: 6900);
+            o.Time = 1300.0;
+            o.Self.Unit.Level = 12; o.Self.Unit.AttackDamage = 120;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 1800;
+            o.Structures.Add(Turret(900, Team.Chaos, 8000));
+            var kata = Hero(77, 7700, health: 500); kata.MaxHealth = 1200; kata.Level = 11; kata.Champion = "Katarina";
+            o.Enemies.Add(kata);
+            o.Self.Unit.AttackTarget = 77;
+            for (uint i = 0; i < allies; i++) { var a = Ally(2 + i, 6800, 200.0 * (i + 1), health: 1500, maxHealth: 1500); a.Level = 12; a.AttackDamage = 110; o.Allies.Add(a); }
+            return o;
+        }
+        var diver = new UtilityBrain();
+        Run(diver, Dived(2));
+        TestAssert.True(diver.Task is "allin" or "hunt", $"dives three against one ({diver.Task})");
+        var lone = new UtilityBrain();
+        Run(lone, Dived(0));
+        TestAssert.True(lone.Task is not ("allin" or "hunt"), $"not alone ({lone.Task})");
+
+        // A teammate giving up an objective: it drops it too.
+        var leaver = new UtilityBrain();
+        leaver.Hear(new UtilityBrain.TeamEvent("leave", 6, 0, default), 2, 300.0);
+        TestAssert.True(leaver.Task is not "objective", "drops the objective");
+    }
+
     [Check("brain.utility-defends-its-turret")]
     public static void UtilityHoldsBehindItsTurretOrGoesHome()
     {

@@ -70,6 +70,8 @@ public sealed class UnitView
     /// </summary>
     public double AbilityPower;
     public int Kills, Deaths;
+    /// <summary>A hero a person plays, of either team (Amber Classic: people combo harder than the brain's estimate of a bot).</summary>
+    public bool Human;
     public double Gold;
     /// <summary>A hero's champion name (its chat calls), none for other units.</summary>
     public string? Champion;
@@ -151,6 +153,11 @@ public sealed class SelfView
     public int Deaths;
     /// <summary>A cast is winding up or channelling.</summary>
     public bool Casting;
+    /// <summary>
+    /// Amber Classic (owner, 17 December 2026: Galio's, Nunu's and Katarina's ultimates cancelled right after the cast): a channel is running
+    /// (a script channel, or the cast's channel window still open); any order would end it.
+    /// </summary>
+    public bool Channeling;
     /// <summary>A basic attack is winding up (a move now would cancel it).</summary>
     public bool AttackWindup;
     /// <summary>Seconds until its next basic attack may start, 0 now.</summary>

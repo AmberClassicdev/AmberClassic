@@ -121,6 +121,93 @@ public sealed class UtilityBrain : IBrain
         _marks.Add((camp, until));
     }
 
+    // Amber Classic (owner, 17 December 2026: "make the bots think together, aware of each other's information, and act on it"): the
+    // team events of this decision (an objective called or given up, an enemy gone missing, a recall), shared by BrainSeats, and what it
+    // learnt from its teammates.
+    public readonly record struct TeamEvent(string Kind, int Camp, uint Enemy, Position2 At);
+    private readonly List<TeamEvent> _events = new();
+    public IReadOnlyList<TeamEvent> Events => _events;
+    private readonly Dictionary<int, double> _joinUntil = new();
+    private readonly Dictionary<uint, (Position2 At, double Until)> _danger = new();
+    private readonly Dictionary<uint, (Position2 At, double Time)> _lastSeen = new();
+    private double _partnerRecalledAt = -100;
+    private uint _recallPartner;
+
+    /// <summary>A teammate's event: join its objective call, give up the same objective, keep clear of a missing enemy, recall with it.</summary>
+    public void Hear(TeamEvent e, uint from, double now)
+    {
+        switch (e.Kind)
+        {
+            case "go": _joinUntil[e.Camp] = now + 40.0; break;
+            case "leave":
+                _joinUntil.Remove(e.Camp);
+                _retryUntil[e.Camp] = Math.Max(_retryUntil.TryGetValue(e.Camp, out var r) ? r : 0.0, now + NotNowRetry);
+                if (_camp == e.Camp) _camp = 0;
+                break;
+            case "missing": _danger[e.Enemy] = (e.At, now + 15.0); break;
+            case "seen": _danger.Remove(e.Enemy); break;
+            case "recall": _partnerRecalledAt = now; _recallPartner = from; break;
+        }
+    }
+
+    private readonly HashSet<uint> _announced = new();
+    private double _retreatEnded = -100;
+
+    /// <summary>
+    /// Amber Classic (owner, game 582 at 23 min: "the three bots could have killed Katarina, Tryndamere was under his ult; they let her go.
+    /// The bots fear turrets TOO much"): a hero under its turret is dived when its side there outnumbers its by two (or it cannot die,
+    /// Tryndamere's ult), the hero is at 60% or less and their damage together (its burst, and three hits and a level's worth for each
+    /// ally) is worth its health; the diver needs 45% health and enough to take two of the turret's shots.
+    /// </summary>
+    private bool Dive(Observation o, UnitView e)
+    {
+        var me = o.Self.Unit;
+        if (e.Dead || !e.Targetable || e.Kind != UnitKind.Hero || Distance(e.Position, o.EnemyFountain) < 1500.0) return false;
+        if (e.Health > 0.6 * e.MaxHealth) return false;
+        var immortal = o.Self.Buffs.Contains("UndyingRage");
+        var turret = TurretCovering(o, e.Position, TurretMargin);
+        if (!immortal && (me.HealthFraction < 0.45 || (turret is not null && me.Health < 2.0 * turret.AttackDamage))) return false;
+        var divers = o.Allies.Where(a => !a.Dead && a.Health >= 0.4 * a.MaxHealth && Distance(a.Position, e.Position) < 1500.0).ToList();
+        var defenders = o.Enemies.Count(x => !x.Dead && Distance(x.Position, e.Position) < 1200.0);
+        if (!immortal && 1 + divers.Count < defenders + 2) return false;
+        var damage = Burst(o, e) + divers.Sum(a => 3.0 * a.AttackDamage + 40.0 * a.Level);
+        return damage >= e.Health * (e.Human ? 1.25 : 1.0);
+    }
+    private readonly Dictionary<uint, string> _names = new();
+
+    /// <summary>
+    /// In the laning phase an enemy hero last seen within 2500 of it and out of sight for three seconds is called missing (team chat and a
+    /// team event: its teammates keep clear of where it was for 15 s); seen again, the call is lifted.
+    /// </summary>
+    private void WatchMissing(Observation o)
+    {
+        var me = o.Self.Unit;
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead) { _lastSeen.Remove(e.Id); _announced.Remove(e.Id); continue; }
+            if (_announced.Remove(e.Id)) _events.Add(new TeamEvent("seen", 0, e.Id, e.Position));
+            _lastSeen[e.Id] = (e.Position, o.Time);
+            if (e.Champion is { } name) _names[e.Id] = name;
+        }
+        if (me.Dead || o.Lanes.Count != 3 || !InLaningPhase(o)) return;
+        foreach (var (id, seen) in _lastSeen)
+        {
+            if (_announced.Contains(id) || o.Time - seen.Time < 3.0 || o.Time - seen.Time > 6.0 || Distance(seen.At, me.Position) > 2500.0) continue;
+            if (o.Enemies.Any(e => e.Id == id)) continue;
+            _announced.Add(id);
+            _events.Add(new TeamEvent("missing", 0, id, seen.At));
+            var name = _names.TryGetValue(id, out var n) ? Pretty(n) : "?";
+            Say(o, "mia-" + id, $"{name} a disparu", $"{name} missing", 45.0);
+        }
+    }
+
+    /// <summary>Its lane partner (an allied laner of its lane, not a jungler) in the laning phase, or null for a solo lane.</summary>
+    private UnitView? LanePartner(Observation o)
+    {
+        if (o.Lanes.Count != 3 || o.Jungler || !InLaningPhase(o)) return null;
+        return o.Allies.FirstOrDefault(a => !a.Jungler && (a.Player && _people.TryGetValue(a.Id, out var read) && read.Lane >= 0 ? read.Lane : a.RoleLane) == o.LaneId);
+    }
+
     /// <summary>A teammate's knowledge of a site: empty until <paramref name="until"/>, or (0) seen alive.</summary>
     public void LearnSite(int camp, double until) => _checkedUntil[camp] = until;
     private readonly Dictionary<uint, (int Lane, int Candidate, double Since)> _people = new();
@@ -357,6 +444,7 @@ public sealed class UtilityBrain : IBrain
     {
         _said.Clear();
         _marks.Clear();
+        _events.Clear();
         if (_cancelled)
         {
             _cancelled = false;
@@ -379,11 +467,18 @@ public sealed class UtilityBrain : IBrain
         Shop(o, acts);
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
         Route(o);
+        // A channel runs to its end: no order (each would stop it), unless it is about to die.
+        if (o.Self.Channeling && !me.Dead && me.HealthFraction >= 0.15)
+        {
+            Task = "channel";
+            return;
+        }
         if (Dodge(o, acts)) return;
         Toggle(o, acts);
+        WatchMissing(o);
         var rift = o.Lanes.Count == 3;
         // Sundial server.bot.utility.sr-chase: a chase of a hero out of reach into its fountain or turret cover is stopped.
-        if (rift && !me.Dead && !o.Self.Casting && Enemy(o, me.AttackTarget) is { } chased &&
+        if (rift && !me.Dead && !o.Self.Casting && Enemy(o, me.AttackTarget) is { } chased && !Dive(o, chased) &&
             Distance(me.Position, chased.Position) > me.AttackRange + me.Radius + chased.Radius &&
             (Distance(chased.Position, o.EnemyFountain) < 1500.0 || UnderEnemyTurret(o, chased.Position, TurretMargin) ||
              UnderEnemyTurret(o, me.Position, TurretMargin)))
@@ -553,6 +648,7 @@ public sealed class UtilityBrain : IBrain
         if (_scores[(int)Option.Retreat] >= RetreatOverride) best = (int)Option.Retreat;
         if ((Option)best != _option)
         {
+            if (_option == Option.Retreat) _retreatEnded = o.Time;
             _option = (Option)best;
             _optionSince = o.Time;
         }
@@ -763,8 +859,13 @@ public sealed class UtilityBrain : IBrain
             purchase = BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;
         }
         var shopping = o.Time - _lastTrip >= 35.0 && _camp == 0 && ((mana < 0.12 && hp < 0.5) || purchase);
+        // A duo lane goes back together: its partner's recall takes it home too when it is hurt or has 800 gold, with nobody near.
+        if (o.Time - _partnerRecalledAt < 5.0 && LanePartner(o) is { } partner && partner.Id == _recallPartner && (hp < 0.8 || o.Self.Gold >= 800.0) &&
+            !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0))
+            shopping = true;
         if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping))
         {
+            _events.Add(new TeamEvent("recall", 0, 0, me.Position));
             _rest = Rest.Returning;
             _restSince = o.Time;
             _camp = 0;
@@ -1186,7 +1287,9 @@ public sealed class UtilityBrain : IBrain
         // Sundial (1600a7dd): a tanked turret is safe only while its health outlasts the turret's hits for twice the turret's reach.
         var outlasts = covering is null || me.Health > covering.AttackDamage * 2.0 *
             (covering.AttackRange + covering.Radius + me.Radius + TurretMargin) / Math.Max(me.MoveSpeed, 1.0);
-        var retreat = aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 ? 0.8 : 0.0;
+        // A dive in progress stays under the turret until it is hurt (an immortal Tryndamere stays).
+        var diving = o.Lanes.Count == 3 && _option == Option.Allin && Enemy(o, _focus) is { } dived && Dive(o, dived);
+        var retreat = diving ? 0.0 : aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 ? 0.8 : 0.0;
         if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
         else if (hp < Tuning.RetreatLow && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
         if (enemyPower > 1.6 * allyPower && hp < Tuning.OutnumberedHealth) retreat = Math.Max(retreat, 0.75);
@@ -1208,6 +1311,11 @@ public sealed class UtilityBrain : IBrain
         var pressing = Presser(o);
         if (pressing is not null && hp < 0.55 && hp < pressing.Health / Math.Max(1.0, pressing.MaxHealth) - 0.15)
             retreat = Math.Max(retreat, 0.66);
+        // Amber Classic (owner, 17 December 2026: the bots retreat too late, at 19-38% health, and die on the way): with a person in reach
+        // and not the numbers, it leaves at its retreat threshold + 15%.
+        if (!finishing && hp < Tuning.RetreatLow + 0.15 && alliesClose <= enemiesClose &&
+            o.Enemies.Any(e => !e.Dead && e.Human && Distance(e.Position, me.Position) < 900.0))
+            retreat = Math.Max(retreat, 0.75);
         // Near a hero clearly ahead of it, without the numbers, it leaves before the fight rather than during it.
         if (!finishing && hp < 0.75 && alliesClose <= enemiesClose &&
             o.Enemies.FirstOrDefault(e => !e.Dead && Ahead(me, e) && Distance(e.Position, me.Position) < 1000.0) is { } bully)
@@ -1223,22 +1331,25 @@ public sealed class UtilityBrain : IBrain
         {
             if (e.Dead || !e.Targetable) continue;
             var d = Distance(e.Position, me.Position);
-            var guarded = UnderEnemyTurret(o, e.Position, 0.0);
+            var dive = o.Lanes.Count == 3 && Dive(o, e);
+            var guarded = UnderEnemyTurret(o, e.Position, 0.0) && !dive;
             var ehp = e.MaxHealth > 0.0 ? e.Health / e.MaxHealth : 1.0;
             var strike = me.AttackRange + me.Radius + e.Radius;
             if (d > strike && _chaseOff.TryGetValue(e.Id, out var off) && o.Time < off) continue;
             // A hero clearly ahead of it (two levels, 1500 gold, or fed) is fought only nearly dead, or with more allies than enemies.
             if (Ahead(me, e) && ehpOf(e) > 0.3 && 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0) <= enemiesNear) continue;
             // Sundial server.bot.utility.sr-chase: no new chase into its fountain or turret cover.
-            if (o.Lanes.Count == 3 && d > strike &&
+            if (o.Lanes.Count == 3 && d > strike && !dive &&
                 (Distance(e.Position, o.EnemyFountain) < 1500.0 || UnderEnemyTurret(o, e.Position, TurretMargin))) continue;
+            // A dive (see Dive) beats taking the turret: the hero first.
+            if (dive && d < 1500.0 && 0.9 > bestAllin) { bestAllin = 0.9; _allinTarget = e.Id; }
             var standAt = d > strike ? Toward(e.Position, me.Position, strike) : me.Position;
             var wave = MinionsOn(o, standAt) * TradeSeconds;
             var costly = wave > Tuning.TradeWaveCost * me.Health;
             var survives = hp >= Tuning.AllinHealthFloor && Threat(o, e.Position, 0) + wave < me.Health;
             // Amber Classic (game 582: Caitlyn went all in from up to 1300 on a hurt Vayne, five times in five minutes, walking into Sona and
             // dying three times): the burst all-in starts within 400 of its reach, not from across the lane.
-            if (d < Math.Min(1300.0, strike + 400.0) && Burst(o, e) >= Tuning.BurstShare * e.Health && survives && !guarded)
+            if (d < Math.Min(1300.0, strike + 400.0) && Burst(o, e) >= Tuning.BurstShare * e.Health * (e.Human ? 1.25 : 1.0) && survives && !guarded)
             {
                 var s = 0.85 + 0.1 * (1.0 - ehp) - (d > 900.0 ? 0.1 : 0.0);
                 if (s > bestAllin) { bestAllin = s; _allinTarget = e.Id; }
@@ -1285,11 +1396,28 @@ public sealed class UtilityBrain : IBrain
             }
         }
         // An all-in under way is kept while its hero stays in reach and it is not outnumbered (one dropped halfway kills nobody).
+        // Team play (owner, 17 December 2026): an ally fighting an enemy hero within 2000 is joined when its side would match theirs.
+        if (hp >= 0.5 && !aggro && !UnderEnemyTurret(o, me.Position, 0.0))
+            foreach (var ally in o.Allies)
+            {
+                if (ally.Dead || Distance(ally.Position, me.Position) > 2000.0) continue;
+                var foe = o.Enemies.FirstOrDefault(e => !e.Dead && e.Targetable && Distance(e.Position, ally.Position) < 700.0 &&
+                    (ally.AttackTarget == e.Id || e.AttackTarget == ally.Id) && !UnderEnemyTurret(o, e.Position, 0.0));
+                if (foe is null) continue;
+                var side = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, foe.Position) < 1200.0);
+                var theirs = o.Enemies.Count(e => !e.Dead && Distance(e.Position, foe.Position) < 1200.0);
+                if (side < theirs || bestAllin >= 0.82) continue;
+                bestAllin = 0.82;
+                _allinTarget = foe.Id;
+                if (Distance(foe.Position, me.Position) > 1200.0)
+                    Say(o, "help", $"J'arrive aider {Pretty(ally.Champion)}", $"Coming to help {Pretty(ally.Champion)}", 45.0);
+                break;
+            }
         // Not into the cover the chase rule stops at (game 578: the kept all-in and the chase stop took turns for 8 s).
         if (_option == Option.Allin && Enemy(o, _focus) is { } focused && !focused.Dead && focused.Targetable && hp >= Tuning.AllinHealthFloor &&
             Distance(focused.Position, me.Position) < me.AttackRange + me.Radius + focused.Radius + 500.0 &&
             !(o.Time < (_chaseOff.TryGetValue(focused.Id, out var stopped) ? stopped : 0.0)) &&
-            !(o.Lanes.Count == 3 && Distance(focused.Position, me.Position) > me.AttackRange + me.Radius + focused.Radius &&
+            !(o.Lanes.Count == 3 && !Dive(o, focused) && Distance(focused.Position, me.Position) > me.AttackRange + me.Radius + focused.Radius &&
               (UnderEnemyTurret(o, focused.Position, TurretMargin) || UnderEnemyTurret(o, me.Position, TurretMargin) ||
                Distance(focused.Position, o.EnemyFountain) < 1500.0)) &&
             enemiesNear <= 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0) && bestAllin < 0.8)
@@ -1312,6 +1440,16 @@ public sealed class UtilityBrain : IBrain
                 Say(o, "alone", "Seul contre deux, je joue safe", "Alone vs two, playing safe", 60.0);
             }
         }
+        // A missing enemy last seen within 3500: no trade, and an all-in only on a hero nearly dead, for 15 s.
+        if (_danger.Any(d => o.Time < d.Value.Until && Distance(d.Value.At, me.Position) < 3500.0))
+        {
+            bestTrade *= 0.6;
+            if (Enemy(o, _allinTarget) is not { } prey2 || prey2.Health > 0.3 * prey2.MaxHealth) bestAllin = 0.0;
+        }
+        // A duo lane engages together: no all-in on a healthy hero with its partner more than 1000 away and two enemies in the lane.
+        if (LanePartner(o) is { } mate && !mate.Dead && Distance(mate.Position, me.Position) > 1000.0 && enemiesNear >= 2 &&
+            Enemy(o, _allinTarget) is { } duoPrey && duoPrey.Health > 0.3 * duoPrey.MaxHealth)
+            bestAllin = 0.0;
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
 
@@ -1434,14 +1572,21 @@ public sealed class UtilityBrain : IBrain
     {
         var me = o.Self.Unit;
         double physical = 0, magic = 0;
+        var humans = 0;
+        var heroes = 0;
         foreach (var e in o.Enemies)
         {
             if (e.Dead || e.Id == except || Distance(e.Position, at) > 1100.0) continue;
             physical += 3.0 * e.AttackDamage;
             // Amber Classic (owner, 17 December 2026, game 580: a fed Vladimir): its ability power counts (a combo at about 1.2 of it).
             magic += 50.0 + 25.0 * e.Level + 1.2 * e.AbilityPower;
+            // Amber Classic (owner, 17 December 2026: Caitlyn, Singed and Vladimir died after all-ins against people): a person's combo
+            // counts 1.4 times (the estimate is a bot's rotation; people land their whole combo).
+            humans += e.Human ? 1 : 0;
+            heroes++;
         }
-        return physical * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, me.SpellBlock));
+        var scale = heroes == 0 ? 1.0 : 1.0 + 0.4 * humans / heroes;
+        return scale * (physical * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, me.SpellBlock)));
     }
 
     // --- summoner spells (Sundial's cast_summoners(), Summoner's Rift) ---
@@ -1977,8 +2122,12 @@ public sealed class UtilityBrain : IBrain
         {
             var allyPower = o.Allies.Count(a => !a.Dead && Distance(a.Position, nearest.Position) < 1600.0);
             var enemyPower = o.Enemies.Count(e => !e.Dead && Distance(e.Position, nearest.Position) < 1000.0);
+            // Amber Classic (owner, game 582 at 19 min: "Caitlyn and Singed are lost and don't know what to do"; both stood 30 s by the
+            // enemy's mid turret going retreat/group every half second): no stepping back up to a hero for 6 s after a retreat, nor up to
+            // a hero clearly ahead of it; it goes back to its lane's spot instead.
             if (hp >= 0.4 && Distance(nearest.Position, me.Position) < 2000.0 && enemyPower <= allyPower + 1 &&
-                !UnderEnemyTurret(o, nearest.Position, 0.0))
+                !UnderEnemyTurret(o, nearest.Position, 0.0) && o.Time - _retreatEnded >= 6.0 &&
+                !o.Enemies.Any(e => !e.Dead && Ahead(me, e) && Distance(e.Position, nearest.Position) < 1200.0))
             {
                 var keep = me.Melee ? Math.Max(nearest.AttackRange + nearest.Radius + me.Radius + 150.0, 400.0)
                     : me.AttackRange + me.Radius + nearest.Radius + 50.0;
@@ -2040,11 +2189,21 @@ public sealed class UtilityBrain : IBrain
             case Option.Group:
                 // Amber Classic (game 569: 57 to 119 lane minions in 42 minutes, about 1000 s a bot spent waiting): from 20 minutes, with
                 // no enemy hero within 2500, it takes the nearest enemy wave it sees within 3500, out of the turrets' reach.
-                if (o.Time >= 1200.0 && LateWave(o) is { } wave)
+                if ((o.Time >= 1200.0 || (o.Lanes.Count == 3 && !InLaningPhase(o))) && LateWave(o) is { } wave)
                 {
                     if (Distance(wave.Position, me.Position) <= me.AttackRange + me.Radius + wave.Radius) Attack(o, wave.Id, wave.Position, acts);
                     else Move(o, wave.Position, acts);
                     Task = "late-farm";
+                    break;
+                }
+                // Amber Classic (owner, 17 December 2026: "the farm is catastrophic"; game 582: the lane bots spent 36-59% of their time
+                // grouping, 22 to 55 minions died within their reach untaken): grouping by its lane's wave is farming it. Only a defender at
+                // its turret post holds.
+                if (o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
+                        Distance(m.Position, me.Position) < 1600.0))
+                {
+                    Farm(o, stand, acts);
+                    Task = "farm";
                     break;
                 }
                 Hold(o, KeepOutOfTurrets(o, stand), acts);
@@ -2265,7 +2424,8 @@ public sealed class UtilityBrain : IBrain
             var engaged = m is not null && FightingBoss(o, m);
             var contested = m is not null && m.Health < m.MaxHealth * 0.99 && Distance(me.Position, m.Position) < 2500.0 &&
                 o.Enemies.Any(e => !e.Dead && Distance(e.Position, m.Position) < 1600.0);
-            var committed = _camp == objective && o.Time - _campSince <= TripLimit;
+            var committed = (_camp == objective && o.Time - _campSince <= TripLimit) ||
+                (_joinUntil.TryGetValue(objective, out var call) && o.Time < call && hp >= 0.4);
             // Called only when those who would come could finish it (the same estimate the pit uses, counting teammates within 4500).
             if (!engaged && !committed && rift && m is not null && !CanFinish(o, m, baron, 4500.0)) continue;
             if (!engaged && NotNow(site) is not null)
@@ -2275,6 +2435,7 @@ public sealed class UtilityBrain : IBrain
                     _retryUntil[objective] = o.Time + NotNowRetry;
                     _camp = 0;
                     Say(o, "leave-" + objective, $"On laisse le {Name(objective)}, pas le moment", $"Skip {Name(objective)}, not now", 45.0);
+                    _events.Add(new TeamEvent("leave", objective, 0, default));
                 }
                 continue;
             }
@@ -2323,6 +2484,7 @@ public sealed class UtilityBrain : IBrain
             _camp = selected.Index;
             _campSince = o.Time;
             if (!inPit)
+                if (!(_joinUntil.TryGetValue(_camp, out var joined) && o.Time < joined)) _events.Add(new TeamEvent("go", _camp, 0, default));
                 Say(o, "go-" + _camp, _camp == baron ? "Baron, on se regroupe !" : "Je vais au Dragon, venez",
                     _camp == baron ? "Baron, group up!" : "Going Dragon, come", 90.0);
         }
@@ -2351,6 +2513,7 @@ public sealed class UtilityBrain : IBrain
                 if (coming < 3 || (_pitWait >= _campSince && o.Time - _pitWait > PitWait))
                 {
                     Say(o, "alone-" + _camp, "Personne ne vient, je laisse le Dragon", "Nobody's coming, leaving Dragon", 90.0);
+                    _events.Add(new TeamEvent("leave", _camp, 0, default));
                     _retryUntil[_camp] = o.Time + PitRetry;
                     _camp = 0;
                     return false;
@@ -2419,6 +2582,7 @@ public sealed class UtilityBrain : IBrain
                     }
                 }
                 Say(o, "alone-" + _camp, $"Pas assez de monde, je laisse le {Name(_camp)}", $"Not enough of us, leaving {Name(_camp)}", 90.0);
+                _events.Add(new TeamEvent("leave", _camp, 0, default));
                 _retryUntil[_camp] = o.Time + PitRetry;
                 _camp = 0;
                 return false;

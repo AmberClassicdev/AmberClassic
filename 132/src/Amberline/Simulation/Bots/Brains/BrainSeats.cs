@@ -306,9 +306,14 @@ public sealed class BrainSeats
             seat.Stats.Count(seat.Brain.Task, period);
             seat.Stats.Trace(now, seat.Brain.Task, hero);
             seat.Stats.Watch(observation, seat.Brain.Task, hero.Alive);
-            seat.Stats.WatchFarm(observation, hero);
+            seat.Stats.WatchFarm(observation, hero, seat.Brain.Task);
             foreach (var spell in observation.Self.Spells)
                 if (spell.Rank > 0 && spell.Effect != default) seat.Stats.Effects.Add(spell.Name);
+            if (seat.Brain is UtilityBrain teller)
+                foreach (var ev in teller.Events)
+                    foreach (var mate in _seats.Values)
+                        if (!ReferenceEquals(mate, seat) && mate.Participant.Team == seat.Participant.Team && mate.Brain is UtilityBrain listener)
+                            listener.Hear(ev, hero.NetId, now);
             if (seat.Brain is UtilityBrain scout)
                 foreach (var (camp, until) in scout.Marks)
                     foreach (var mate in _seats.Values)
@@ -410,6 +415,7 @@ public sealed class BrainSeats
         foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team) o.EnemyChampions.Add(other.Participant.ChampionName);
         o.Shop = ShopFor?.Invoke(hero);
         self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
+        self.Channeling = hero.ActiveScriptChannels > 0 || hero.CastChannelEndsIn is > 0.0;
         self.AttackWindup = hero.AttackTarget is uint swing && _world.Get(swing) is { } swung && _combat.HasCommittedWindup(hero, swung);
         self.AttackWait = Math.Max(0.0, hero.AttackCooldown);
         self.RecallReady = true;
@@ -577,6 +583,7 @@ public sealed class BrainSeats
             view.Kills = unit.ChampionKills;
             view.Deaths = unit.ChampionDeaths;
             view.Gold = unit.MatchStatistics.GoldEarned;
+            view.Human = People.Any(person => ReferenceEquals(person.Hero, unit));
         }
         view.Path.AddRange(unit.Waypoints);
         return view;
@@ -857,7 +864,7 @@ public sealed class BrainSeatStats
         Decisions, Math.Round(AliveSeconds), Math.Round(IdleSeconds),
         TaskSeconds.ToDictionary(p => p.Key, p => Math.Round(p.Value, 1)),
         Casts.ToArray(), Summoners.ToArray(), Acts.Sum(), Refused.Sum(), Deaths.ToList(), Fights.ToList(), Effects.ToList(), Steps.ToList(),
-        LaneMinions, NeutralMinions, MissedNear);
+        LaneMinions, NeutralMinions, MissedNear, MissedByTask.ToDictionary(p => p.Key, p => p.Value));
 
     // Amber Classic (owner, 17 December 2026: the bots "miss their last hits"): its creep score, and the enemy lane minions that died
     // within its attack range + 300 that it did not take (an estimate: a minion taken by an ally there counts as missed too).
@@ -867,7 +874,10 @@ public sealed class BrainSeatStats
     private readonly HashSet<uint> _near = new();
     private int _lastLane = -1;
 
-    internal void WatchFarm(Observation o, Core.Entity hero)
+    /// <summary>The missed minions by what it was doing when they died (and "hero-near" when an enemy hero stood within 1000).</summary>
+    public Dictionary<string, int> MissedByTask { get; } = new();
+
+    internal void WatchFarm(Observation o, Core.Entity hero, string task)
     {
         LaneMinions = hero.LaneMinionsKilled;
         NeutralMinions = hero.NeutralMinionsKilled;
@@ -883,7 +893,13 @@ public sealed class BrainSeatStats
             if (!me.Dead && MinimalBrain.Distance(m.Position, me.Position) <= me.AttackRange + me.Radius + m.Radius + 300.0) near.Add(m.Id);
         }
         var died = _near.Count(id => !alive.Contains(id));
-        MissedNear += Math.Max(0, died - taken);
+        var missed = Math.Max(0, died - taken);
+        MissedNear += missed;
+        if (missed > 0)
+        {
+            var why = o.Enemies.Any(e => !e.Dead && MinimalBrain.Distance(e.Position, me.Position) < 1000.0) ? task + "/hero-near" : task;
+            MissedByTask[why] = MissedByTask.GetValueOrDefault(why) + missed;
+        }
         _near.Clear();
         _near.UnionWith(near);
     }
@@ -916,7 +932,8 @@ public sealed record BrainPersonRow(string Name, string Champion, string Team, i
 public sealed record BrainSeatRow(string Champion, string Team, int Lane, bool Jungler, string Profile, string Spell1, string Spell2,
     int Decisions, double AliveSeconds, double IdleSeconds, IReadOnlyDictionary<string, double> TaskSeconds, int[] Casts, int[] Summoners,
     int Acts, int Refused, IReadOnlyList<BrainDeath> Deaths, IReadOnlyList<BrainFight> Fights, IReadOnlyList<string> Effects,
-    IReadOnlyList<BrainStep> Steps, int LaneMinions = 0, int NeutralMinions = 0, int MissedNear = 0);
+    IReadOnlyList<BrainStep> Steps, int LaneMinions = 0, int NeutralMinions = 0, int MissedNear = 0,
+    IReadOnlyDictionary<string, int>? MissedByTask = null);
 
 /// <summary>A change of task: when, the new task, where it stood and its health fraction.</summary>
 public sealed record BrainStep(double Time, string Task, double X, double Z, double Health);
