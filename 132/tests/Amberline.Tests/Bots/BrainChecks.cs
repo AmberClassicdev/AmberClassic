@@ -926,6 +926,26 @@ public static class BrainChecks
         var noneBrain = new UtilityBrain(0, BotTuning.Normal with { BuffFirst = "none" });
         TestAssert.True(Run(noneBrain, none).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z is > -4000 and < -2000), "BuffFirst none: the wolves");
 
+        // The Twisted Treeline: a team of three has a jungler; it opens at its own small camp, not the Lizard Elder between the jungles.
+        TestAssert.Equal(0, BrainSeats.ChooseJungler(["Warwick", "Ashe"], 1, false, twistedTreeline: true), "a TT team of three has a jungler");
+        TestAssert.Equal(-1, BrainSeats.ChooseJungler(["Warwick"], 1, false, twistedTreeline: true), "not a TT team of two");
+        var tt = Jungle(100);
+        tt.Map = 4;
+        tt.Camps.Clear();
+        tt.Camps.Add(new CampView { Index = 1, Position = new Position2(2000, -3000), Own = true });    // its wraiths
+        tt.Camps.Add(new CampView { Index = 8, Position = new Position2(1500, -1500), Own = false });   // the Lizard Elder
+        tt.Camps.Add(new CampView { Index = 2, Position = new Position2(8000, -3000), Own = false });   // the enemy's
+        var ttBrain = new UtilityBrain();
+        TestAssert.True(Run(ttBrain, tt).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z < -2000 && a.Point.X < 3000), $"TT: opens at its wraiths ({ttBrain.Task})");
+        var elder = Jungle(400);
+        elder.Map = 4;
+        elder.Camps.Clear();
+        elder.Self.Unit.Level = 4;
+        elder.Self.Unit.Position = new Position2(1600, -1600);
+        elder.Camps.Add(new CampView { Index = 8, Position = new Position2(1500, -1500), Own = false });
+        elder.Monsters.Add(Camp(520, 8, 1500, -1500, health: 1400));
+        TestAssert.True(Run(new UtilityBrain(), elder).Any(a => a.Kind == BrainActionKind.Attack && a.Target == 520), "TT: takes the Lizard Elder at level 4");
+
         // A buff it started is finished at 42% health even when its monster stepped back (game 564).
         var started = Jungle(290);
         started.Self.Unit.Level = 2;

@@ -978,10 +978,11 @@ internal static class ProductionMatchComposition
                 // Sundial server.bot.utility.sr-roles: on Summoner's Rift a team of five whose people bring no Smite has a bot jungler.
                 var peopleSmite = humans.Any(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
                                                      seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase));
-                var jungler = MapDefinitions.Lanes.Count == 3 && mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter
+                var twistedTreeline = MapDefinitions.Lanes.Count == 2 && mapId == GameMaps.TwistedTreeline;
+                var jungler = (MapDefinitions.Lanes.Count == 3 && mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter) || twistedTreeline
                     ? Amberline.Simulation.Bots.Brains.BrainSeats.ChooseJungler(members.Select(seat => seat.ChampionName).ToList(), humans.Count, peopleSmite,
                         members.Select(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
-                                               seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase)).ToList())
+                                               seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase)).ToList(), twistedTreeline)
                     : -1;
                 var laners = members.Where((_, k) => k != jungler).ToList();
                 // ARAM: one lane (Map3's C) for everybody.
@@ -995,7 +996,8 @@ internal static class ProductionMatchComposition
                         ? new Amberline.Simulation.Bots.Brains.UtilityBrain(unchecked((uint)members[k].PlayerId), tuning[members[k].BotProfile])
                         : new Amberline.Simulation.Bots.Brains.MinimalBrain();
                     // The jungler keeps the mid lane's route for its walks home and for its lane play after twenty minutes.
-                    if (k == jungler) brainSeats.Attach(members[k], brain, 1, jungler: true);
+                    // The Twisted Treeline has no mid lane: its jungler keeps the top lane's route (0).
+                    if (k == jungler) brainSeats.Attach(members[k], brain, twistedTreeline ? 0 : 1, jungler: true);
                     else brainSeats.Attach(members[k], brain, laneOf[laners.IndexOf(members[k])]);
                 }
             }

@@ -1294,15 +1294,19 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// </summary>
     private static MatchPlayer[] JunglerSmite(Lobby game, MatchPlayer[] humans, MatchPlayer[] bots)
     {
-        if (LaunchMap(game).MapId is not (GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter) || game.GameMode == GameMaps.TutorialMode ||
-            !AirGameDtos.SpellNamesFor(game.MapId).Values.Contains("SummonerSmite"))
+        // Amber Classic (owner, 17 December 2026): the Twisted Treeline too, for a team of three or more.
+        var launchMap = LaunchMap(game).MapId;
+        var twistedTreeline = launchMap == GameMaps.TwistedTreeline;
+        if (launchMap is not (GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter or GameMaps.TwistedTreeline) ||
+            game.GameMode == GameMaps.TutorialMode || !AirGameDtos.SpellNamesFor(launchMap).Values.Contains("SummonerSmite"))
             return bots;
         static bool Smite(MatchPlayer p) => p.SummonerSpell1 == "SummonerSmite" || p.SummonerSpell2 == "SummonerSmite";
         foreach (var team in new[] { Team.Order, Team.Chaos })
         {
             var mine = Enumerable.Range(0, bots.Length).Where(i => bots[i].Team == team).ToList();
             var people = humans.Where(p => p.Team == team).ToList();
-            if (mine.Count == 0 || mine.Count + people.Count != 5 || people.Any(Smite) || mine.Any(i => Smite(bots[i]))) continue;
+            if (mine.Count == 0 || (twistedTreeline ? mine.Count + people.Count < 3 : mine.Count + people.Count != 5) || people.Any(Smite) ||
+                mine.Any(i => Smite(bots[i]))) continue;
             // A usual jungler, else a fighter or tank, else a mage; a marksman or a support only when nothing else is left.
             int Rank(int i) => UsualJunglers.Contains(bots[i].Champion) ? 0 : FightersAndTanks.Contains(bots[i].Champion) ? 1
                 : Mages.Contains(bots[i].Champion) ? 2 : 3;

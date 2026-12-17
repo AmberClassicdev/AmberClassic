@@ -534,9 +534,11 @@ public sealed class BrainSeats
     /// The team's bot jungler (Sundial server.bot.utility.sr-roles, sr-jungler), as an index into <paramref name="bots"/>, or -1: only a
     /// team of five on Summoner's Rift whose people bring no Smite. A usual jungler first, then a fighter or tank, then the last bot.
     /// </summary>
-    public static int ChooseJungler(IReadOnlyList<string> bots, int people, bool peopleSmite, IReadOnlyList<bool>? botSmite = null)
+    public static int ChooseJungler(IReadOnlyList<string> bots, int people, bool peopleSmite, IReadOnlyList<bool>? botSmite = null,
+        bool twistedTreeline = false)
     {
-        if (bots.Count == 0 || bots.Count + people != 5 || peopleSmite) return -1;
+        // Amber Classic (owner, 17 December 2026): on the Twisted Treeline a team of three or more whose people bring no Smite has one too.
+        if (bots.Count == 0 || (twistedTreeline ? bots.Count + people < 3 : bots.Count + people != 5) || peopleSmite) return -1;
         // The bot the platform gave Smite (PlatformGames.Launch) is the jungler.
         if (botSmite is not null)
             for (var i = 0; i < bots.Count && i < botSmite.Count; i++) if (botSmite[i]) return i;

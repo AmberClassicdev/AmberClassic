@@ -310,7 +310,7 @@ public sealed class UtilityBrain : IBrain
                             Distance(me.Position, boss.Position) <= smite.Range + boss.Radius &&
                             (boss.Health <= 420.0 + 25.0 * me.Level ||
                              (boss.Lane != o.DragonCamp && boss.Lane != o.BaronCamp &&
-                              me.HealthFraction < (RiftBuff(boss.Lane) ? 0.5 : 0.35))))
+                              me.HealthFraction < (BuffCamp(o, boss.Lane) ? 0.5 : 0.35))))
                         {
                             acts.Add(new BrainAction(BrainActionKind.Summoner, smite.Slot, boss.Id, boss.Position, boss.Position));
                             return;
@@ -1764,7 +1764,7 @@ public sealed class UtilityBrain : IBrain
                 break;
             }
         }
-        if (selected is null && o.Jungler && rift) return Jungle(o, out trip);
+        if (selected is null && o.Jungler && (rift || o.Map == TwistedTreeline)) return Jungle(o, out trip);
         if (selected is null) { _camp = 0; return false; }
         // Danger and stalled approaches end the attempt; the next waits a minute.
         var friends = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1600.0);
@@ -1896,6 +1896,22 @@ public sealed class UtilityBrain : IBrain
 
     private static bool RiftBuff(int index) => index is 1 or 4 or 7 or 10;
 
+    /// <summary>
+    /// A buff camp of the match's map: the Rift's four, the Twisted Treeline's Lizard Elder (camp 8, between the two jungles; Amber Classic,
+    /// 17 December 2026: the owner's request for a Twisted Treeline bot jungler).
+    /// </summary>
+    private static bool BuffCamp(Observation o, int index) => o.Map == TwistedTreeline ? index == 8 : RiftBuff(index);
+
+    /// <summary>A small camp the jungler opens at or favours before 160 s: the Rift's wolves and wraiths, any other Twisted Treeline camp.</summary>
+    private static bool InnerCamp(Observation o, int index) => o.Map == TwistedTreeline ? !BuffCamp(o, index) : InnerCamps.Contains(index);
+
+    /// <summary>
+    /// The first camps' spawn and a second of sight: the Rift's at 115 s, the Twisted Treeline's from 121 s (its wolves 136, its Lizard
+    /// Elder 151, Map4's NeutralMinionSpawn as this server spawned them on 17 December 2026). A site found empty before then is not empty.
+    /// </summary>
+    private static double FirstSpawn(Observation o) => o.Map == TwistedTreeline ? 122.0 : 116.0;
+    private static double AllSpawned(Observation o) => o.Map == TwistedTreeline ? 152.0 : 116.0;
+
     /// <summary>A safe ordinary clear in progress: a living monster of the camp it fights, that fights it, or within 900.</summary>
     private bool Clearing(Observation o, int camp, int dragon, int baron) =>
         camp != 0 && camp != dragon && camp != baron && o.Monsters.Any(m => m.Lane == camp && !m.Dead && m.Targetable &&
@@ -1907,12 +1923,12 @@ public sealed class UtilityBrain : IBrain
     /// left it for the wolves): a buff it has started, hurt and within 1600, stays its camp.
     /// </summary>
     private static bool StartedBuff(Observation o, UnitView m) =>
-        RiftBuff(m.Lane) && !m.Dead && m.Health < 0.98 * m.MaxHealth && Distance(o.Self.Unit.Position, m.Position) < 1600.0;
+        BuffCamp(o, m.Lane) && !m.Dead && m.Health < 0.98 * m.MaxHealth && Distance(o.Self.Unit.Position, m.Position) < 1600.0;
 
     /// <summary>The buff camp a strong jungler opens at (blue 1 or 7 for a mana user, red 4 or 10 otherwise); 0: a small camp first.</summary>
     private int OpeningBuff(Observation o)
     {
-        if (!o.Jungler || !Tuning.OpensAtBuff(o.Self.Champion)) return 0;
+        if (!o.Jungler || o.Map == TwistedTreeline || !Tuning.OpensAtBuff(o.Self.Champion)) return 0;
         var order = o.Self.Unit.Team == Team.Order;
         var index = o.Self.UsesMana ? (order ? 1 : 7) : (order ? 4 : 10);
         return o.Camps.Any(c => c.Own && c.Index == index) ? index : 0;
@@ -1923,7 +1939,7 @@ public sealed class UtilityBrain : IBrain
         trip = default;
         var me = o.Self.Unit;
         var hp = me.HealthFraction;
-        var dragon = o.DragonCamp >= 0 ? o.DragonCamp : 6;
+        var dragon = o.DragonCamp >= 0 ? o.DragonCamp : o.Map == TwistedTreeline ? -1 : 6;
         var baron = o.BaronCamp >= 0 ? o.BaronCamp : 12;
         var active = Clearing(o, _camp, dragon, baron);
         double Until(Dictionary<int, double> times, int camp) => times.TryGetValue(camp, out var t) ? t : 0.0;
@@ -1934,13 +1950,13 @@ public sealed class UtilityBrain : IBrain
                 if (m.Lane == camp && !m.Dead && m.Targetable && (best is null || m.MaxHealth > best.MaxHealth)) best = m;
             return best;
         }
-        double Scout(int index) => RiftBuff(index) ? 250.0 : 650.0;
+        double Scout(int index) => BuffCamp(o, index) ? 250.0 : 650.0;
         // A site it stands at and finds empty is not scouted again for 45 s (after the first spawn and a second of sight).
         foreach (var c in o.Camps)
         {
             if (c.Index == dragon || c.Index == baron) continue;
             if (Monster(c.Index) is not null) _checkedUntil[c.Index] = 0.0;
-            else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= 116.0) _checkedUntil[c.Index] = o.Time + 45.0;
+            else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o)) _checkedUntil[c.Index] = o.Time + 45.0;
         }
         // Leave a contested camp before going on: a hero on it within 1200, or within 800 while it just lost health, is a 900 step away.
         foreach (var e in o.Enemies)
@@ -1972,10 +1988,10 @@ public sealed class UtilityBrain : IBrain
         // Owner, 17 December 2026: with runes, 30 mastery points and Smite since 3746de9, a strong jungler (BotTuning.BuffFirst) opens at
         // its blue (a mana user) or red buff, and takes it at level one.
         var openingBuff = OpeningBuff(o);
-        if (o.Time < 116.0 && !active)
+        if (o.Time < FirstSpawn(o) && !active)
         {
             var opening = openingBuff != 0 ? openingBuff
-                : o.Camps.Where(c => c.Own && InnerCamps.Contains(c.Index)).OrderBy(c => Distance(c.Position, o.OwnFountain))
+                : o.Camps.Where(c => c.Own && InnerCamp(o, c.Index)).OrderBy(c => Distance(c.Position, o.OwnFountain))
                     .Select(c => c.Index).DefaultIfEmpty(me.Team == Team.Order ? 4 : 7).First();
             if (o.Camps.FirstOrDefault(c => c.Index == opening) is { } start && o.Time >= Until(_retryUntil, opening))
             {
@@ -2050,7 +2066,8 @@ public sealed class UtilityBrain : IBrain
         var best = double.MaxValue;
         foreach (var c in o.Camps)
         {
-            if (c.Index == dragon || c.Index == baron || !c.Own) continue;
+            // The Twisted Treeline's Lizard Elder stands between the two jungles: either team's jungler takes it.
+            if (c.Index == dragon || c.Index == baron || (!c.Own && !(o.Map == TwistedTreeline && BuffCamp(o, c.Index)))) continue;
             if (o.Time < Until(_checkedUntil, c.Index) || o.Time < Until(_retryUntil, c.Index)) continue;
             if (active && c.Index != _camp) continue;
             // Amber Classic (game 553): a buff only from level three with 70% of its health (or with Smite ready from 55%); a lone
@@ -2062,9 +2079,9 @@ public sealed class UtilityBrain : IBrain
             var buffReady = me.Level >= 3 ? hp >= (smiteReady ? 0.55 : 0.7) : me.Level == 2 && smiteReady && hp >= 0.7;
             var opens = c.Index == openingBuff && o.Time < 160.0 && hp >= 0.8;
             var started = Monster(c.Index) is { } startedMonster && StartedBuff(o, startedMonster);
-            if (RiftBuff(c.Index) && !(active && c.Index == _camp) && !hurtBuff && !buffReady && !opens && !started) continue;
-            var cross = RiftBuff(c.Index) && o.Time >= 160.0 && o.Time < 255.0;
-            var inner = o.Time < 160.0 && (opens || (openingBuff == 0 && InnerCamps.Contains(c.Index)));
+            if (BuffCamp(o, c.Index) && !(active && c.Index == _camp) && !hurtBuff && !buffReady && !opens && !started) continue;
+            var cross = BuffCamp(o, c.Index) && o.Time >= 160.0 && o.Time < 255.0;
+            var inner = o.Time < 160.0 && (opens || (openingBuff == 0 && InnerCamp(o, c.Index)));
             var d = Distance(me.Position, c.Position) - (c.Index == _camp ? 900.0 : 0.0) - (cross ? 7000.0 : inner ? 1000.0 : 0.0);
             if (d < best) { best = d; selected = c; }
         }
