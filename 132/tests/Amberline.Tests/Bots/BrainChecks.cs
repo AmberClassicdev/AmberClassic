@@ -849,6 +849,66 @@ public static class BrainChecks
         TestAssert.False(wary.Task == "objective", $"no trip with an enemy hero at the pit ({wary.Task})");
     }
 
+    [Check("brain.utility-objective-moment-and-chat")]
+    public static void UtilityPicksItsMomentAndCalls()
+    {
+        Observation Trip()
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = 300.0;
+            o.Self.Unit.Level = 8;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 2000;
+            o.Self.Unit.MoveSpeed = 330;
+            o.DragonCamp = 6;
+            o.Camps.Add(new CampView { Index = 6, Position = new Position2(5000, -3000) });
+            o.Camps.Add(new CampView { Index = 12, Position = new Position2(5000, 3000) });
+            o.Allies.Add(Ally(2, 2700, 200, 2000, 2000));
+            o.Allies.Add(Ally(3, 3300, -200, 2000, 2000));
+            return o;
+        }
+        var caller = new UtilityBrain();
+        Run(caller, Trip());
+        TestAssert.Equal("objective", caller.Task, "the team goes to the pit");
+        TestAssert.True(caller.Said.Contains("Je vais au Dragon, venez"), $"calls it ({string.Join(" | ", caller.Said)})");
+
+        // Down in numbers (a teammate dead, no enemy dead): not the moment.
+        var fewer = Trip();
+        fewer.Allies.Add(Ally(4, 0, 0, 0, 2000));
+        fewer.Allies[^1].Dead = true;
+        var outnumbered = new UtilityBrain();
+        Run(outnumbered, fewer);
+        TestAssert.True(outnumbered.Task != "objective", $"no Dragon four against five ({outnumbered.Task})");
+
+        // A turret of its own under siege: not the moment; a trip under way is called off and said so.
+        Observation Sieged()
+        {
+            var o = Trip();
+            o.Time = 305.0;
+            o.Structures.Add(new UnitView
+            {
+                Id = 900, Kind = UnitKind.Turret, Team = o.Self.Unit.Team, Position = new Position2(-6000, 0),
+                Health = 2000, MaxHealth = 2000, Radius = 80, AttackRange = 775,
+            });
+            o.Enemies.Add(Hero(78, -5500, health: 1000));
+            o.Enemies.Add(Hero(79, -5400, health: 1000));
+            return o;
+        }
+        var fresh = new UtilityBrain();
+        Run(fresh, Sieged());
+        TestAssert.True(fresh.Task != "objective", $"no Dragon with a turret under siege ({fresh.Task})");
+        Run(caller, Sieged());
+        TestAssert.True(caller.Task != "objective", $"the trip is called off ({caller.Task})");
+        TestAssert.True(caller.Said.Contains("On laisse le Dragon, pas le moment"), $"says why ({string.Join(" | ", caller.Said)})");
+
+        // English, or silent.
+        var english = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
+        Run(english, Trip());
+        TestAssert.True(english.Said.Contains("Going Dragon, come"), $"English call ({string.Join(" | ", english.Said)})");
+        var quiet = new UtilityBrain(tuning: new BotTuning { Chat = "off" });
+        Run(quiet, Trip());
+        TestAssert.Equal(0, quiet.Said.Count, "no chat when off");
+    }
+
     [Check("brain.utility-covers-around-people")]
     public static void UtilityFillsTheLanesItsPeopleLeave()
     {

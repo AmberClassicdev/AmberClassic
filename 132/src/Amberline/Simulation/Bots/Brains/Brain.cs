@@ -64,6 +64,8 @@ public sealed class UnitView
     public bool Guardian;
     /// <summary>A hero's Sundial class (support, marksman, ...), for the roles Sundial reads (BotRole::support and carry).</summary>
     public ChampionClass? Class;
+    /// <summary>A hero's champion name (its chat calls), none for other units.</summary>
+    public string? Champion;
     /// <summary>An allied hero a person plays (Sundial's UnitView::player); for an allied brain seat, <see cref="RoleLane"/> is its assigned lane.</summary>
     public bool Player;
     /// <summary>An allied brain seat that jungles.</summary>

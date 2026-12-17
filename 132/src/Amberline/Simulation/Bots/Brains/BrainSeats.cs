@@ -35,6 +35,12 @@ public sealed class BrainSeats
     /// </summary>
     public required Func<SessionParticipant, byte[], bool> Send { get; init; }
 
+    /// <summary>
+    /// NOT RETAIL (Amber Classic): a brain's team chat line, sent as the seat's own (channel 5, team); none: the brains stay silent.
+    /// </summary>
+    public Action<SessionParticipant, string>? Say { get; init; }
+    private readonly Dictionary<(Team, string), double> _teamSaid = new();
+
     /// <summary>The shop's prices and recipes for a hero (its inventory counted); none: the brains buy only potions.</summary>
     public Func<Entity, IBrainShop>? ShopFor { get; init; }
 
@@ -206,6 +212,16 @@ public sealed class BrainSeats
             seat.Stats.Watch(observation, seat.Brain.Task, hero.Alive);
             foreach (var spell in observation.Self.Spells)
                 if (spell.Rank > 0 && spell.Effect != default) seat.Stats.Effects.Add(spell.Name);
+            if (seat.Brain is UtilityBrain talker)
+                foreach (var line in talker.Said)
+                {
+                    // One teammate's call is enough: the same line from the same team waits 20 s.
+                    var key = (seat.Participant.Team, line);
+                    if (_teamSaid.TryGetValue(key, out var said) && now - said < 20.0) continue;
+                    _teamSaid[key] = now;
+                    seat.Stats.Note(now, "say: " + line, hero);
+                    Say?.Invoke(seat.Participant, line);
+                }
             seat.Results.Clear();
             foreach (var act in _acts)
             {
@@ -411,6 +427,7 @@ public sealed class BrainSeats
             Position = unit.Position,
             Radius = unit.CombatRadius,
             Class = unit.Kind == EntityKind.Hero ? BrainBuilds.ClassOf(unit.ChampionName) : null,
+            Champion = unit.Kind == EntityKind.Hero ? unit.ChampionName : null,
             RoleLane = unit.Kind == EntityKind.Hero ? BotController.RoleLaneIndex(unit.ChampionName)
                 : RiftMap(Map) ? LaneOfStructure(unit) : LaneOfSideStructure(unit),
         };
@@ -644,6 +661,12 @@ public sealed class BrainSeatStats
         if (task == _tracedTask) return;
         _tracedTask = task;
         Steps.Add(new BrainStep(Math.Round(now, 1), task, Math.Round(hero.Position.X), Math.Round(hero.Position.Z),
+            Math.Round(hero.MaxHealth > 0 ? hero.Health / hero.MaxHealth : 0, 2)));
+        if (Steps.Count > 400) Steps.RemoveAt(0);
+    }
+    internal void Note(double now, string text, Core.Entity hero)
+    {
+        Steps.Add(new BrainStep(Math.Round(now, 1), text, Math.Round(hero.Position.X), Math.Round(hero.Position.Z),
             Math.Round(hero.MaxHealth > 0 ? hero.Health / hero.MaxHealth : 0, 2)));
         if (Steps.Count > 400) Steps.RemoveAt(0);
     }

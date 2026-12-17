@@ -550,6 +550,31 @@ public sealed partial class DuelSession
             selected => World.Get(selected) is { } unit && sees(unit));
     }
 
+    private readonly List<(SessionParticipant Sender, byte[] Text)> _seatChat = new();
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic): a bot seat's team chat line, sent on the next scheduler pass to its team's ready clients as a
+    /// person's team line is relayed (channel 5).
+    /// </summary>
+    public void QueueSeatTeamChat(SessionParticipant sender, byte[] text)
+    {
+        ArgumentNullException.ThrowIfNull(sender);
+        if (text.Length is < 1 or > ChatPackets.MaxTextBytes || text.Contains((byte)0)) return;
+        lock (_seatChat) _seatChat.Add((sender, text));
+    }
+
+    private void FlushSeatChat(List<SessionOutboundPacket> output)
+    {
+        lock (_seatChat)
+        {
+            foreach (var (sender, text) in _seatChat)
+                foreach (var recipient in _participants)
+                    if (recipient.ConnectionId is long connectionId && recipient.Team == sender.Team && recipient.Ready)
+                        output.Add(new SessionOutboundPacket(connectionId, ChatPackets.Envelope(sender.ClientId, true, text)));
+            _seatChat.Clear();
+        }
+    }
+
     /// <summary>NOT RETAIL (Sundial port): a bot seat's purchase or sale, through the shop gate a connected player's goes through.</summary>
     public bool DispatchSeatShop(SessionParticipant participant, ReadOnlyMemory<byte> payload)
     {
@@ -1145,6 +1170,7 @@ public sealed partial class DuelSession
         UpdatePause(output, now);
         UpdateConnectedAfk(output);
         ExpireLoadingTimeout(now);
+        FlushSeatChat(output);
 
         if (_terminalStatsPending && Result is not null)
         {

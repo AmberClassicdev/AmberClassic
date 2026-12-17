@@ -104,7 +104,8 @@ public sealed class UtilityBrain : IBrain
     private const double LaningFrom = 720.0, LaningSpread = 360.0, SplitUntil = 6.0;
     // Sundial 2026-12-16 (bd3b877d): separation, retreat release, Recall detour, the pit (brain_utility.cpp, brain_sr.hpp).
     private const double Separation = 300.0, RetreatClear = 1800.0, RecallChannel = 8.0, RecallDetour = 1.25;
-    private const double PitWait = 15.0, PitGather = 4500.0, PitRetry = 60.0, DragonLevel = 7.0, DragonContest = 2000.0, DragonClockApart = 90.0;
+    // Amber Classic (owner, 17 December 2026: "moins de wait-time sur les objectifs"): 8 s at the pit, a trip given up after 60 s, retried after 45.
+    private const double PitWait = 8.0, PitGather = 4500.0, PitRetry = 45.0, TripLimit = 60.0, NotNowRetry = 30.0, DragonLevel = 7.0, DragonContest = 2000.0, DragonClockApart = 90.0;
     private int _camp;
     private double _campSince = -100, _pitWait = -100;
     private readonly Dictionary<int, double> _checkedUntil = new(), _retryUntil = new();
@@ -155,6 +156,32 @@ public sealed class UtilityBrain : IBrain
 
     public string Task { get; private set; } = "none";
 
+    // NOT RETAIL (Amber Classic, owner 17 December 2026: "faire en sorte que les bots communiquent par écrit"): its team chat calls of
+    // this decision (BrainSeats sends them as the seat's), each key at most once a minute and one line every 5 s.
+    private readonly List<string> _said = new();
+    private readonly Dictionary<string, double> _saidAt = new();
+    private double _lastSaid = -100;
+    public IReadOnlyList<string> Said => _said;
+
+    private void Say(Observation o, string key, string fr, string en, double again = 60.0)
+    {
+        var language = Tuning.Chat.Trim().ToLowerInvariant();
+        if (language is not ("fr" or "en") || o.Time - _lastSaid < 5.0) return;
+        if (_saidAt.TryGetValue(key, out var at) && o.Time - at < again) return;
+        _saidAt[key] = o.Time;
+        _lastSaid = o.Time;
+        _said.Add(language == "en" ? en : fr);
+    }
+
+    private static string Pretty(string? champion) => champion switch
+    {
+        null or "" => "",
+        "LeeSin" => "Lee Sin", "MasterYi" => "Master Yi", "XinZhao" => "Xin Zhao", "TwistedFate" => "Twisted Fate", "MissFortune" => "Miss Fortune",
+        "DrMundo" => "Dr. Mundo", "JarvanIV" => "Jarvan IV", "MonkeyKing" => "Wukong", "Chogath" => "Cho'Gath", "Kogmaw" => "Kog'Maw",
+        "KogMaw" => "Kog'Maw", "FiddleSticks" => "Fiddlesticks", "Khazix" => "Kha'Zix",
+        _ => champion,
+    };
+
     private bool SetTask(string task)
     {
         Task = task;
@@ -163,6 +190,7 @@ public sealed class UtilityBrain : IBrain
 
     public void Decide(Observation o, List<BrainAction> acts)
     {
+        _said.Clear();
         Array.Clear(_upgradeRefused);
         foreach (var r in o.Results)
         {
@@ -958,7 +986,11 @@ public sealed class UtilityBrain : IBrain
         var alliesClose = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
         var enemiesClose = o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 1200.0);
         var finishing = _option == Option.Allin && Enemy(o, _focus) is { } prey && prey.Health < 0.2 * prey.MaxHealth;
-        if (enemiesClose >= alliesClose + 2 && !finishing) retreat = Math.Max(retreat, 0.9);
+        if (enemiesClose >= alliesClose + 2 && !finishing)
+        {
+            retreat = Math.Max(retreat, 0.9);
+            if (enemiesClose >= 3) Say(o, "outnumbered", $"Ils sont {enemiesClose}, on recule", $"{enemiesClose} of them, back off", 45.0);
+        }
         else if (enemyPower > 1.3 * allyPower && hp < Tuning.OutnumberedHealth + 0.15 && !finishing) retreat = Math.Max(retreat, 0.75);
         var danger = Threat(o, me.Position, 0);
         if (danger >= 1.3 * me.Health && hp < Tuning.ThreatHealth) retreat = Math.Max(retreat, 0.8);
@@ -1721,6 +1753,12 @@ public sealed class UtilityBrain : IBrain
                 foreach (var s in o.Structures)
                     if (s.Id == _pushTarget)
                     {
+                        if (o.Time >= 1200.0 && 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) >= 3)
+                        {
+                            if (s.Kind == UnitKind.Nexus) Say(o, "push-nexus", "On finit le nexus !", "Ending it, hit the nexus!", 60.0);
+                            else if (s.Kind == UnitKind.Inhibitor) Say(o, "push-inhib", "On prend l'inhib, on reste ensemble", "Taking the inhib, stay grouped", 90.0);
+                            else Say(o, "push-tower", "On prend la tour, on reste ensemble", "Taking the tower, stay grouped", 90.0);
+                        }
                         // Out of sight (the base's inner structures): it walks there first.
                         if (s.Targetable) Attack(o, s.Id, s.Position, acts);
                         else Move(o, Toward(s.Position, me.Position, s.Radius + 300.0), acts);
@@ -1922,6 +1960,23 @@ public sealed class UtilityBrain : IBrain
             else if (Distance(me.Position, c.Position) < 650.0) _checkedUntil[c.Index] = o.Time + 45.0;
         }
         bool Fight(UnitView m) => (m.Lane == baron || m.Lane == dragon) && Distance(me.Position, m.Position) < 1600.0 && FightingBoss(o, m);
+        string Name(int camp) => camp == baron ? "Baron" : "Dragon";
+        // Amber Classic (owner, 17 December 2026: "décider que c'est pas forcément le moment"): no objective while the team is down in
+        // numbers, a turret of its own is under siege, an ally is losing a fight, or the enemies at the pit match those who would come.
+        string? NotNow(CampView site)
+        {
+            if (enemiesAlive > alive) return "outnumbered";
+            foreach (var s in o.Structures)
+            {
+                if (s.Team != me.Team || s.Dead || s.Kind != UnitKind.Turret) continue;
+                var near = o.Enemies.Count(e => !e.Dead && Distance(e.Position, s.Position) < 1200.0);
+                if (near >= 2 || o.Enemies.Any(e => !e.Dead && e.AttackTarget == s.Id)) return "defend";
+            }
+            if (o.Allies.Any(a => !a.Dead && a.HealthFraction < 0.5 && o.Enemies.Any(e => !e.Dead && e.AttackTarget == a.Id))) return "ally-fight";
+            var ours = (Distance(me.Position, site.Position) < 3000.0 ? 1 : 0) + o.Allies.Count(a => !a.Dead && Distance(a.Position, site.Position) < 3000.0);
+            var theirs = o.Enemies.Count(e => !e.Dead && Distance(e.Position, site.Position) < 2500.0);
+            return theirs > 0 && theirs >= ours ? "contested" : null;
+        }
         var inPit = o.Monsters.Any(Fight);
         CampView? selected = null;
         foreach (var objective in new[] { baron, dragon })
@@ -1935,7 +1990,17 @@ public sealed class UtilityBrain : IBrain
             var engaged = m is not null && FightingBoss(o, m);
             var contested = m is not null && m.Health < m.MaxHealth * 0.99 && Distance(me.Position, m.Position) < 2500.0 &&
                 o.Enemies.Any(e => !e.Dead && Distance(e.Position, m.Position) < 1600.0);
-            var committed = _camp == objective && o.Time - _campSince <= 100.0;
+            var committed = _camp == objective && o.Time - _campSince <= TripLimit;
+            if (!engaged && NotNow(site) is not null)
+            {
+                if (committed)
+                {
+                    _retryUntil[objective] = o.Time + NotNowRetry;
+                    _camp = 0;
+                    Say(o, "leave-" + objective, $"On laisse le {Name(objective)}, pas le moment", $"Skip {Name(objective)}, not now", 45.0);
+                }
+                continue;
+            }
             if (!engaged && !committed && rift)
             {
                 bool Near(UnitView u) => !u.Dead && !u.Recalling && u.Health >= 0.5 * u.MaxHealth && Distance(u.Position, site.Position) < 4500.0;
@@ -1980,10 +2045,13 @@ public sealed class UtilityBrain : IBrain
         {
             _camp = selected.Index;
             _campSince = o.Time;
+            if (!inPit)
+                Say(o, "go-" + _camp, _camp == baron ? "Baron, on se regroupe !" : "Je vais au Dragon, venez",
+                    _camp == baron ? "Baron, group up!" : "Going Dragon, come", 90.0);
         }
-        if (unsafeTrip || (!inPit && o.Time - _campSince > 100.0))
+        if (unsafeTrip || (!inPit && o.Time - _campSince > TripLimit))
         {
-            _retryUntil[_camp] = o.Time + 60.0;
+            _retryUntil[_camp] = o.Time + PitRetry;
             _camp = 0;
             return false;
         }
@@ -2005,6 +2073,7 @@ public sealed class UtilityBrain : IBrain
                 if (Distance(me.Position, post) < 400.0 && _pitWait < _campSince) _pitWait = o.Time;
                 if (coming < 3 || (_pitWait >= _campSince && o.Time - _pitWait > PitWait))
                 {
+                    Say(o, "alone-" + _camp, "Personne ne vient, je laisse le Dragon", "Nobody's coming, leaving Dragon", 90.0);
                     _retryUntil[_camp] = o.Time + PitRetry;
                     _camp = 0;
                     return false;
@@ -2068,6 +2137,7 @@ public sealed class UtilityBrain : IBrain
                         return true;
                     }
                 }
+                Say(o, "alone-" + _camp, $"Pas assez de monde, je laisse le {Name(_camp)}", $"Not enough of us, leaving {Name(_camp)}", 90.0);
                 _retryUntil[_camp] = o.Time + PitRetry;
                 _camp = 0;
                 return false;
@@ -2275,6 +2345,9 @@ public sealed class UtilityBrain : IBrain
                 _camp = 0;
                 trip = new NeutralTrip(_gankPoint, null, 0);
                 Task = "gank";
+                var prey = Pretty(target.Champion);
+                Say(o, "gank", prey.Length > 0 ? $"J'arrive en gank sur {prey}" : "J'arrive en gank",
+                    prey.Length > 0 ? $"Coming to gank {prey}" : "Coming to gank", 40.0);
                 return true;
             }
         }
