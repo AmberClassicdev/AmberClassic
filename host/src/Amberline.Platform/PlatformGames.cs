@@ -931,7 +931,12 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     }
 
     private static readonly System.Text.RegularExpressions.Regex AramTag =
-        new(@"\[\s*aram\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        new(@"\[\s*(?:aram|mid)\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>NOT RETAIL (Amber Classic, owner's request of 17 December 2026): "[mid]" plays the same one-lane game as "[aram]" with the
+    /// champions picked in the lobby (no draw), for 1v1s.</summary>
+    private static readonly System.Text.RegularExpressions.Regex MidTag =
+        new(@"\[\s*mid\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// NOT RETAIL (Amber Classic, owner's request of 17 December 2026): a custom game named with "[aram]" (on any map; "[bots]" may fill it too)
@@ -1888,7 +1893,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         foreach (var member in game.Members) OfferedSeat(member, game.MapId);
         // NOT RETAIL (Amber Classic): a custom game named with "[aram]" is played on Map3 in CLASSIC, every seat on a random champion.
         var aram = IsAram(game);
-        if (aram) DrawAram(game);
+        if (aram && !MidTag.IsMatch(game.Name)) DrawAram(game);
         var offered = AirGameDtos.SpellNamesFor(game.MapId);
         var humans = game.Members.Select(m => accounts.Get(m.Account.Id).Loadout with
         {

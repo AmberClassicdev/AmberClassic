@@ -1287,6 +1287,23 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
         return value.Type == LuaType.String ? value.AsString : "";
     }
 
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, ARAM on Map3): sets one number of a global table of the script, as its own SETTABLE would. Map3's OnLevelInit
+    /// leaves the tutorial's wave (no melee, no caster minion: only the cannon its power groups add), so an ARAM game gives SpawnTable
+    /// Summoner's Rift's three and three. Returns whether the table was there.
+    /// </summary>
+    public bool SetTableNumber(string table, string key, double value)
+    {
+        if (!_state.TryGetGlobal(table, out var global) || global.Type != LuaType.Table) return false;
+        global.AsTable.Set(LuaValue.Of(key), LuaValue.Of(value));
+        return true;
+    }
+
+    /// <summary>NOT RETAIL (Amber Classic): one number of a global table of the script (<see cref="SetTableNumber"/>'s reading), or null.</summary>
+    public double? TableNumber(string table, string key) =>
+        _state.TryGetGlobal(table, out var global) && global.Type == LuaType.Table && global.AsTable.Get(LuaValue.Of(key)) is { Type: LuaType.Number } number
+            ? number.AsNumber : null;
+
     /// <summary>One named table global, or an empty table when the script has no such name.</summary>
     private LuaTable TableOf(string name) =>
         _state.TryGetGlobal(name, out var value) && value.Type == LuaType.Table

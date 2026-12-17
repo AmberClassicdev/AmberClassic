@@ -935,7 +935,7 @@ internal static class ProductionMatchComposition
             ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); },
             PlaytestDiagnostics = playtest,
             Quests = quests,
-            MapScript = training is not null ? training.Tick : aram ? AramTurrets(world, combat, unitScripts, data, sessionLog) : null,
+            MapScript = training is not null ? training.Tick : aram ? AramStart(world, combat, unitScripts, level, data, sessionLog) : null,
         };
         // NOT RETAIL (Sundial port): AMBERLINE_BOT_BRAIN=utility (or minimal) puts the Sundial brain on Summoner's Rift's bot seats in
         // place of Bot.luaobj. Each seat's acts go through the session's own gate as a client's would (DispatchSeatGameplay, the
@@ -1044,12 +1044,27 @@ internal static class ProductionMatchComposition
     /// minion of that character, as the Odin point turrets are (BbNativeHandlers.SpawnGeneric, Entity.ReplicatedAsMinion), and the server
     /// runs it as a turret. A failure is logged and the game goes on with the turrets it has.
     /// </summary>
-    private static Action<double> AramTurrets(WorldState world, CombatService combat, Amberline.Simulation.Spells.Bb.BbUnitCharacterModule unitScripts,
-        GameData data, ISessionLogSink? sessionLog)
+    private static Action<double> AramStart(WorldState world, CombatService combat, Amberline.Simulation.Spells.Bb.BbUnitCharacterModule unitScripts,
+        LevelScriptHost level, GameData data, ISessionLogSink? sessionLog)
     {
         var done = false;
+        var waves = false;
         return now =>
         {
+            // Map3's waves are the tutorial's: its OnLevelInit (which sets WaveSpawnRate 30000) leaves no melee and no caster minion, so only
+            // the cannon of a power group ever walks. Once it has run, the wave gets Summoner's Rift's three melee and three caster minions.
+            if (!waves && level.TableNumber("SpawnTable", "WaveSpawnRate") is > 0.0)
+            {
+                waves = true;
+                level.SetTableNumber("SpawnTable", "NumOfMeleeMinionsPerWave", 3.0);
+                level.SetTableNumber("SpawnTable", "NumOfArcherMinionsPerWave", 3.0);
+                sessionLog?.Write("GAMEPLAY", "INFO", "aram.waves", new Dictionary<string, object?>
+                {
+                    ["melee"] = level.TableNumber("SpawnTable", "NumOfMeleeMinionsPerWave"),
+                    ["caster"] = level.TableNumber("SpawnTable", "NumOfArcherMinionsPerWave"),
+                    ["every_ms"] = level.TableNumber("SpawnTable", "WaveSpawnRate"),
+                });
+            }
             if (done || now < 1.0) return;
             done = true;
             try

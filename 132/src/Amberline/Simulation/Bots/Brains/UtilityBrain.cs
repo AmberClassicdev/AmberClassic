@@ -289,12 +289,14 @@ public sealed class UtilityBrain : IBrain
                     _option = Option.Farm;
                     _focus = 0;
                     // Sundial server.bot.utility.sr-roles: Smite secures a large monster (420 + 25 a level, kit.summoners.smite-131); an
-                    // ordinary camp's is taken too below 60% of its health; both above 500 maximum health.
+                    // ordinary camp's is taken too when the jungler is in trouble (Amber Classic: below 35% of its health, not Sundial's 60%,
+                    // which spent it at the start of a 1.0.0.132 buff fight that the Smite was then missing to finish); both above 500
+                    // maximum health.
                     foreach (var smite in o.Self.Summoners)
                         if (smite.Name == "SummonerSmite" && smite.Ready && boss.MaxHealth > 500.0 &&
                             Distance(me.Position, boss.Position) <= smite.Range + boss.Radius &&
                             (boss.Health <= 420.0 + 25.0 * me.Level ||
-                             (boss.Lane != o.DragonCamp && boss.Lane != o.BaronCamp && me.HealthFraction < 0.6)))
+                             (boss.Lane != o.DragonCamp && boss.Lane != o.BaronCamp && me.HealthFraction < 0.35)))
                         {
                             acts.Add(new BrainAction(BrainActionKind.Summoner, smite.Slot, boss.Id, boss.Position, boss.Position));
                             return;
@@ -494,7 +496,11 @@ public sealed class UtilityBrain : IBrain
                 return true;
             }
         }
-        const double healAt = 0.3;
+        var healAt = 0.3;
+        // Amber Classic: a jungler whose camp is nearly down finishes it (a walk home loses the camp and the trip) unless a hero is near.
+        if (o.Jungler && _camp != 0 && o.Monsters.Any(m => m.Lane == _camp && !m.Dead && m.Health < 0.4 * m.MaxHealth) &&
+            !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0))
+            healAt = 0.12;
         // An objective trip waits for no mana trip; a lost turret defence commits to the ordinary trip home.
         // Sundial RiftPolicy::sustain: a shopping trip with 1300 gold and a purchase to make, 35 s after the last trip (not on an
         // objective trip, nor holding Baron's buff).
@@ -1806,10 +1812,13 @@ public sealed class UtilityBrain : IBrain
             return true;
         }
         if (o.Time >= JungleUntil) { _camp = 0; return false; }
-        // The opening: its side's bottom buff (red for Order, blue for Chaos) until the spawn and a second of sight.
+        // The opening: its side's inner camp nearest its fountain until the spawn and a second of sight. Amber Classic: Sundial (4.17)
+        // opens at its side's bottom buff, but a 1.0.0.132 buff at level one, with no laner's leash, outlasts a lone jungler (the owner's
+        // Maokai left red at a quarter of its health): the buffs come from 160 s, at level two or three, with Smite.
         if (o.Time < 116.0 && !active)
         {
-            var opening = me.Team == Team.Order ? 4 : 7;
+            var opening = o.Camps.Where(c => c.Own && InnerCamps.Contains(c.Index)).OrderBy(c => Distance(c.Position, o.OwnFountain))
+                .Select(c => c.Index).DefaultIfEmpty(me.Team == Team.Order ? 4 : 7).First();
             if (o.Camps.FirstOrDefault(c => c.Index == opening) is { } start && o.Time >= Until(_retryUntil, opening))
             {
                 _camp = opening;

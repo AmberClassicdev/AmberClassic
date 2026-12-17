@@ -803,7 +803,7 @@ public static class BrainChecks
         }
         var opener = new UtilityBrain();
         var open = Run(opener, Jungle(100));
-        TestAssert.True(open.Any(a => a.Kind == BrainActionKind.Move && a.Point.Z < -4000), $"opens at its red buff ({opener.Task})");
+        TestAssert.True(open.Any(a => a.Kind == BrainActionKind.Move && a.Point.Z is > -4000 and < -2000), $"opens at its inner camp, not its red ({opener.Task})");
 
         var clearer = new UtilityBrain();
         var at = Jungle(300);
