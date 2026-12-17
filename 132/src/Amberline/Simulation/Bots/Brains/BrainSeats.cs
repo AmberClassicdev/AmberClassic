@@ -505,6 +505,9 @@ public sealed class BrainSeats
         for (var i = 0; i < bots.Count; i++) if (UsualJunglers.Contains(bots[i])) return i;
         for (var i = 0; i < bots.Count; i++)
             if (BrainBuilds.ClassOf(bots[i]) is ChampionClass.Fighter or ChampionClass.Tank) return i;
+        // A mage before a marksman or a support (the platform ranks its Smite the same way: PlatformGames.JunglerSmite).
+        for (var i = 0; i < bots.Count; i++)
+            if (BrainBuilds.ClassOf(bots[i]) == ChampionClass.Mage) return i;
         return bots.Count - 1;
     }
 

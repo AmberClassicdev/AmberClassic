@@ -1204,6 +1204,23 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         "Volibear", "Warwick", "XinZhao", "Hecarim", "Sejuani", "Mordekaiser", "Pantheon",
     };
 
+    /// <summary>Sundial's champion classes (brain_builds.cpp, as BrainBuilds has them): its fighters and tanks, and its mages.</summary>
+    private static readonly HashSet<string> FightersAndTanks = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Aatrox", "Alistar", "Amumu", "Chogath", "Darius", "DrMundo", "Fiora", "Galio", "Gangplank", "Garen", "Gnar", "Hecarim", "Irelia",
+        "JarvanIV", "Jax", "Jayce", "Khazix", "LeeSin", "Leona", "Malphite", "Maokai", "MasterYi", "MonkeyKing", "Nasus", "Nautilus",
+        "Nocturne", "Nunu", "Olaf", "Poppy", "Rammus", "Renekton", "Rengar", "Riven", "Sejuani", "Shaco", "Shen", "Shyvana", "Singed",
+        "Sion", "Skarner", "Talon", "Trundle", "Udyr", "Vi", "Warwick", "XinZhao", "Yasuo", "Yorick", "Zac", "Zed",
+    };
+
+    private static readonly HashSet<string> Mages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Ahri", "Akali", "Anivia", "Annie", "Azir", "Brand", "Cassiopeia", "Diana", "Elise", "Evelynn", "FiddleSticks", "Fizz", "Gragas",
+        "Heimerdinger", "Karthus", "Kassadin", "Katarina", "Kayle", "Kennen", "Leblanc", "Lissandra", "Lux", "Malzahar", "Mordekaiser",
+        "Morgana", "Nidalee", "Orianna", "Rumble", "Ryze", "Swain", "Syndra", "Teemo", "TwistedFate", "Velkoz", "Viktor", "Vladimir",
+        "Xerath", "Ziggs", "Zyra",
+    };
+
     /// <summary>
     /// NOT RETAIL (Amber Classic, Sundial server.bot.utility.sr-roles): on Summoner's Rift a team of five whose seats hold no Smite gives
     /// Smite and Flash to one bot, a usual jungler first, else the last; the game server makes that bot its jungler.
@@ -1219,7 +1236,10 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             var mine = Enumerable.Range(0, bots.Length).Where(i => bots[i].Team == team).ToList();
             var people = humans.Where(p => p.Team == team).ToList();
             if (mine.Count == 0 || mine.Count + people.Count != 5 || people.Any(Smite) || mine.Any(i => Smite(bots[i]))) continue;
-            var pick = mine.FirstOrDefault(i => UsualJunglers.Contains(bots[i].Champion), mine[^1]);
+            // A usual jungler, else a fighter or tank, else a mage; a marksman or a support only when nothing else is left.
+            int Rank(int i) => UsualJunglers.Contains(bots[i].Champion) ? 0 : FightersAndTanks.Contains(bots[i].Champion) ? 1
+                : Mages.Contains(bots[i].Champion) ? 2 : 3;
+            var pick = mine.OrderBy(Rank).ThenBy(i => i).First();
             bots[pick] = bots[pick] with { SummonerSpell1 = "SummonerSmite", SummonerSpell2 = "SummonerFlash" };
         }
         return bots;
