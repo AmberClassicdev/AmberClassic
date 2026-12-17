@@ -984,6 +984,8 @@ public sealed partial class CombatService : IEndOfGameEngine
             if (regenerate)
             {
                 if (hero.Alive) Regenerate(hero, dt);
+                // NOT RETAIL (Amber Classic, ARAM): a dead hero may shop and heal at its fountain again once it respawns.
+                else AramRules.Note(hero, inFountain: true);
             }
         }
         // Batch 454: ai_AmbientXPDelay, ai_AmbientXPInterval and ai_AmbientXPAmount are the map's own (Map8: 8 XP every 1 s from 0 s; Map1

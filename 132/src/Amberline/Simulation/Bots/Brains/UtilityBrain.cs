@@ -117,6 +117,8 @@ public sealed class UtilityBrain : IBrain
     private int _seenDead;
     private Position2 _brushPoint;
     private const int TwistedTreeline = 4, CrystalScar = 8;
+    /// <summary>NOT RETAIL (Amber Classic): Map3 in CLASSIC, an ARAM game (GameMaps.IsAram): the brain plays it only then.</summary>
+    private const int Aram = 3;
     // The 1.0.0.132 shop's jungle items: Cloth Armor, Madred's Razors (Cloth Armor + Long Sword), Wriggle's Lantern (Madred's + Vampiric Scepter).
     private const int ClothArmor = 1029, MadredsRazors = 3106, WrigglesLantern = 3154, JunglerPotions = 5;
     private static readonly int[] DoransItems = [1054, 1055, 1056];
@@ -456,6 +458,9 @@ public sealed class UtilityBrain : IBrain
 
     private bool Sustain(Observation o, List<BrainAction> acts, bool withdraw = false)
     {
+        // ARAM: nobody goes home. The fountain heals only until a champion leaves it and the shop opens only at death, so a bot fights on
+        // its lane, falls back by the retreat option when the fight turns, and shops when it dies.
+        if (o.Map == Aram) return false;
         var me = o.Self.Unit;
         if (me.Health < _health) _damaged = o.Time;
         _health = me.Health;
@@ -1378,7 +1383,7 @@ public sealed class UtilityBrain : IBrain
         }
         // Sundial server.bot.utility.separation: the group and farm spot keeps 300 from every living ally (a hurt bot takes no
         // such spot it would back off from again).
-        if (_option is Option.Group or Option.Farm && (o.Lanes.Count == 3 || o.Map == CrystalScar))
+        if (_option is Option.Group or Option.Farm && (o.Lanes.Count == 3 || o.Map is CrystalScar or Aram))
         {
             var spaced = Apart(o, stand);
             if (!(hp < ThreatHealth && BacksOff(spaced))) stand = spaced;

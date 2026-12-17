@@ -136,6 +136,12 @@ internal static class CompanionLine
     /// </summary>
     internal static readonly bool ShortNameStartRepair = true;
 
+    /// <summary>
+    /// NOT RETAIL (Amber Classic): readies the game before each start (<see cref="PlayerMode.StartAsync"/>): the ARAM shop on Map3
+    /// (<see cref="AramShopFiles"/>). Returns what it did, for the start's log.
+    /// </summary>
+    internal static string PrepareGame(string gameRelease) => AramShopFiles.Apply(gameRelease);
+
     internal const string NoShortNamesWarning = "game.folder: WARNING this volume has no 8.3 short names: the loose 1.0.0.132 client builds no spell index without them and stops at hero creation (\"Avatar spell not found!\"). Keep the game on a volume with short names (C: has them).";
 #endif
 }

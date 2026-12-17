@@ -33,4 +33,7 @@ internal static class CompanionLine
     /// The 1.0.0.132 line runs its game loose and turns it on.
     /// </summary>
     internal static readonly bool ShortNameStartRepair = false;
+
+    /// <summary>NOT RETAIL (Amber Classic): nothing to ready before a start on this line (the 1.0.0.132 line gives Map3 the ARAM shop).</summary>
+    internal static string PrepareGame(string gameRelease) => "nothing to ready";
 }

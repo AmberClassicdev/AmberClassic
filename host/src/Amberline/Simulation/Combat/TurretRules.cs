@@ -76,7 +76,13 @@ public static class TurretRules
         ArgumentNullException.ThrowIfNull(gameData);
         // The character is CreateLevelProps' own: each (tier, team) pair the script creates carries
         // exactly one character name.
-        var character = MapDefinitions.TurretCharacter(tier, team);
+        return StatsOf(MapDefinitions.TurretCharacter(tier, team), tier, team, gameData);
+    }
+
+    /// <summary>The stats of one turret character (<see cref="StatsFor"/>'s reading), for a turret no CreateLevelProps row made (ARAM's added one).</summary>
+    public static TurretStaticStats StatsOf(string character, TurretTier tier, Team team, GameData gameData)
+    {
+        ArgumentNullException.ThrowIfNull(gameData);
         var champion = gameData.Champion(character);
         // Every field below is read from the shipped character data; the shrine's ranges are read the way the lane turrets read theirs.
         double Number(string field, double defaultValue) =>

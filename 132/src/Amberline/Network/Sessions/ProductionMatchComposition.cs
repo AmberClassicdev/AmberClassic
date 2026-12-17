@@ -89,6 +89,10 @@ internal static class ProductionMatchComposition
         string? gameMode = null)
     {
         ArgumentNullException.ThrowIfNull(navigation);
+        // NOT RETAIL (Amber Classic): the Basic Tutorial's map in CLASSIC is an ARAM game (GameMaps.IsAram); set before any map code runs.
+        var aram = GameMaps.IsAram(mapId, gameMode);
+        GameMaps.AramMatch = aram;
+        AramRules.Reset();
         var data = gameData ?? GameData.Default;
         var matchCipher = cipher ?? LegacyBlowfish.CreateDefault();
         var world = new WorldState();
@@ -273,7 +277,7 @@ internal static class ProductionMatchComposition
         // -90000000 (LEVELS/Map3/LevelScript.txt pc 0020) and its TutorialScript spawns every minion its lessons use with SpawnMinion
         // (SpawnStartingMinions, SpawnOrderMinions, SpawnChaosMinions, MinionSwarm); what the engine's barracks did with the negative
         // first wave time is not in the shipped files.
-        var laneWaves = mapId is not (GameMaps.CrystalScar or GameMaps.Tutorial);
+        var laneWaves = mapId != GameMaps.CrystalScar && (mapId != GameMaps.Tutorial || aram);
         if (!laneWaves)
             sessionLog?.Write("GAMEPLAY", "INFO", "map.lane-waves-skipped", new Dictionary<string, object?>
             {
@@ -288,7 +292,9 @@ internal static class ProductionMatchComposition
                 GameMaps.Harrowing => GameMaps.HarrowingMinionSkinId,
                 GameMaps.Winter => GameMaps.WinterMinionSkinId,
                 _ => 0,
-            }, laneWaves: laneWaves);
+            }, laneWaves: laneWaves,
+            // NOT RETAIL (Amber Classic, ARAM): Map3's LevelScript holds its waves back for the tutorial (INITIAL_TIME_TO_SPAWN -90000000).
+            firstSpawnSeconds: aram ? AramRules.FirstWaveSeconds : null);
         // Route stitching is map work, not a first-wave side effect. Warm all
         // six team/lane routes while the match graph is still being built so
         // the first live traffic tick cannot pay a pathfinding cost.
@@ -629,7 +635,9 @@ internal static class ProductionMatchComposition
         var sessionCombat = new CombatSessionAdapter(combat, world);
         var sessionEffects = new EffectSessionAdapter();
         var shopModel = new ShopService(world, catalog, stats,
-            new ProtocolShopTransport(delivery), MapItemRules.Load(data.Paths), items.ApplyPurchasedElixir,
+            new ProtocolShopTransport(delivery),
+            // NOT RETAIL (Amber Classic, ARAM): Summoner's Rift's shop, not the tutorial's (Map3 lists 21 items, all unpurchasable).
+            MapItemRules.Load(aram ? data.Paths.ForMap(GameMaps.Normal) : data.Paths), items.ApplyPurchasedElixir,
             // A shop mutation rebinds the item copies before the shop publishes (the copies' tooltip rows leave with
             // them); the item poll keeps doing the same for an inventory that changed outside the shop.
             hero => spells.ItemScripts?.SyncInventory(hero));
@@ -804,7 +812,7 @@ internal static class ProductionMatchComposition
         // Batch 563: the Basic Tutorial (map 3). Its TutorialScript's client packets and unit flags, the BuildingBlocks natives its
         // BBLuaConversionLibrary wrappers call (run by the unit-character module, the host of the map's own units), and the client's
         // two acknowledgements (popup closed, audio finished).
-        if (mapId == GameMaps.Tutorial)
+        if (mapId == GameMaps.Tutorial && !aram)
         {
             var tutorial = new TutorialMatchEngine(delivery, () => combat.CurrentTime, sessionLog,
                 hero => session.Participants.FirstOrDefault(seat => ReferenceEquals(seat.Hero, hero))?.ClientId ?? 0);
@@ -927,7 +935,7 @@ internal static class ProductionMatchComposition
             ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); },
             PlaytestDiagnostics = playtest,
             Quests = quests,
-            MapScript = training is null ? null : training.Tick,
+            MapScript = training is not null ? training.Tick : aram ? AramTurrets(world, combat, unitScripts, data, sessionLog) : null,
         };
         // NOT RETAIL (Sundial port): AMBERLINE_BOT_BRAIN=utility (or minimal) puts the Sundial brain on Summoner's Rift's bot seats in
         // place of Bot.luaobj. Each seat's acts go through the session's own gate as a client's would (DispatchSeatGameplay, the
@@ -936,7 +944,7 @@ internal static class ProductionMatchComposition
         var brainKind = Environment.GetEnvironmentVariable("AMBERLINE_BOT_BRAIN")?.Trim().ToLowerInvariant() is { Length: > 0 } wanted ? wanted : "utility";
         // Every Summoner's Rift (its Harrowing and winter variants too; custom games and Co-op vs. AI alike), not Battle Training,
         // whose scripted bots are part of the tutorial.
-        if (mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter or GameMaps.TwistedTreeline or GameMaps.CrystalScar &&
+        if ((mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter or GameMaps.TwistedTreeline or GameMaps.CrystalScar || aram) &&
             gameMode != GameMaps.TutorialMode && brainKind is "utility" or "minimal")
         {
             var brainSeats = new Amberline.Simulation.Bots.Brains.BrainSeats(world, combat, spells, waves, bots,
@@ -969,7 +977,9 @@ internal static class ProductionMatchComposition
                                                seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase)).ToList())
                     : -1;
                 var laners = members.Where((_, k) => k != jungler).ToList();
-                var laneOf = MapDefinitions.Lanes.Count == 2
+                // ARAM: one lane (Map3's C) for everybody.
+                var laneOf = MapDefinitions.Lanes.Count == 1 ? Enumerable.Repeat(1, laners.Count).ToArray()
+                    : MapDefinitions.Lanes.Count == 2
                     ? Amberline.Simulation.Bots.Brains.BrainSeats.AssignTwoLanes(people.Count, laners.Count)
                     : Amberline.Simulation.Bots.Brains.BrainSeats.AssignLanes(people, laners.Select(seat => seat.ChampionName).ToList());
                 for (var k = 0; k < members.Count; k++)
@@ -1025,5 +1035,50 @@ internal static class ProductionMatchComposition
             MovementTrace = collisionTrace, FidelityTrace = fidelityTrace,
         };
         return new MatchRuntime(graph);
+    }
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, ARAM on Map3, owner's request of 17 December 2026): Map3's CreateLevelProps gives Order a tower before its
+    /// inhibitor (Turret_T1_C_07) and Chaos none, so on the first tick of play the server adds Chaos's, mirrored through the middle of the two
+    /// nexuses, as a Summoner's Rift inhibitor tower of its own character. The client has no scene object for it, so it is announced as the
+    /// minion of that character, as the Odin point turrets are (BbNativeHandlers.SpawnGeneric, Entity.ReplicatedAsMinion), and the server
+    /// runs it as a turret. A failure is logged and the game goes on with the turrets it has.
+    /// </summary>
+    private static Action<double> AramTurrets(WorldState world, CombatService combat, Amberline.Simulation.Spells.Bb.BbUnitCharacterModule unitScripts,
+        GameData data, ISessionLogSink? sessionLog)
+    {
+        var done = false;
+        return now =>
+        {
+            if (done || now < 1.0) return;
+            done = true;
+            try
+            {
+                var at = AramChaosTowerPosition();
+                var character = MapDefinitions.SummonersRift.TurretCharacter(TurretTier.Inhibitor, Team.Chaos);
+                var turret = unitScripts.SpawnEncounterUnit(character, at, Team.Chaos, UnitType.Turret)
+                    ?? throw new InvalidOperationException("the unit scripts have no spawn host yet");
+                TurretRules.Initialize(turret, Math.Max(1, world.Heroes().Count(hero => hero.Team == Team.Order)),
+                    TurretRules.StatsOf(character, TurretTier.Inhibitor, Team.Chaos, data));
+                combat.RecomputeProtection();
+                sessionLog?.Write("GAMEPLAY", "INFO", "aram.turret", new Dictionary<string, object?>
+                {
+                    ["character"] = character, ["x"] = at.X, ["z"] = at.Z, ["net_id"] = turret.NetId, ["health"] = turret.MaxHealth,
+                });
+            }
+            catch (Exception ex)
+            {
+                sessionLog?.Write("GAMEPLAY", "ERROR", "aram.turret.failed", new Dictionary<string, object?> { ["error"] = ex.ToString() });
+            }
+        };
+    }
+
+    /// <summary>Order's tower before its inhibitor (Map3's Turret_T1_C_07) mirrored through the middle of the two nexuses.</summary>
+    internal static Position2 AramChaosTowerPosition()
+    {
+        var order = MapDefinitions.Turrets.First(turret => turret.Team == Team.Order && turret.Tier == TurretTier.Inhibitor).Position;
+        var (blue, red) = (MapDefinitions.Nexuses.First(nexus => nexus.Team == Team.Order).Position,
+            MapDefinitions.Nexuses.First(nexus => nexus.Team == Team.Chaos).Position);
+        return new Position2(blue.X + red.X - order.X, blue.Z + red.Z - order.Z);
     }
 }

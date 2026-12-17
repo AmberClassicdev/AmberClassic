@@ -12,6 +12,11 @@ public static class ProtectionRules
         // Batch 563: the Basic Tutorial's structures are the TutorialScript's (OnTutorialInit pairs SetInvulnerable with SetTargetable on
         // each, TutorialScript.txt proto 0.3 pc 0080-0123, and later events release them). This ladder is Map1's LevelScript port, so on
         // map 3 it only reports what the script left.
+        if (GameMaps.AramMatch)
+        {
+            RecomputeAram(world, changed);
+            return;
+        }
         if (MapDefinitions.OnTutorial)
         {
             foreach (var structure in world.Entities.Values.Where(entity =>
@@ -101,6 +106,28 @@ public static class ProtectionRules
     }
 
     public static void Engage(WorldState world, Action<Entity>? changed = null) => Recompute(world, true, changed);
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, ARAM on Map3, <see cref="GameMaps.IsAram"/>): one lane, so a team's turrets fall from the front back. A
+    /// turret is protected while one of its team's turrets farther from its own nexus stands; the inhibitor while any of its team's
+    /// turrets stands; the nexus while its team's inhibitor stands. The tutorial's script ladder does not run on this map in CLASSIC.
+    /// </summary>
+    internal static void RecomputeAram(WorldState world, Action<Entity>? changed)
+    {
+        foreach (var team in new[] { Team.Order, Team.Chaos })
+        {
+            var nexus = world.Entities.Values.FirstOrDefault(entity => entity.Kind == EntityKind.Nexus && entity.Team == team);
+            double Depth(Entity unit) => nexus is null ? 0.0 :
+                Math.Sqrt((unit.Position.X - nexus.Position.X) * (unit.Position.X - nexus.Position.X) +
+                          (unit.Position.Z - nexus.Position.Z) * (unit.Position.Z - nexus.Position.Z));
+            var turrets = world.Entities.Values.Where(entity => IsTurret(entity) && entity.Team == team).ToArray();
+            foreach (var turret in turrets)
+                Set(turret, turrets.Any(other => other.Alive && Depth(other) > Depth(turret) + 1.0), changed);
+            var inhibitors = world.Entities.Values.Where(entity => entity.Kind == EntityKind.Inhibitor && entity.Team == team).ToArray();
+            foreach (var inhibitor in inhibitors) Set(inhibitor, turrets.Any(turret => turret.Alive), changed);
+            if (nexus is not null) Set(nexus, inhibitors.Any(inhibitor => inhibitor.Alive), changed);
+        }
+    }
 
     private static bool IsTurret(Entity entity) => entity.Kind == EntityKind.Turret || entity.UnitType == UnitType.Turret;
 

@@ -443,7 +443,8 @@ public sealed class SessionSpawnService
             ChampionName = participant.ChampionName,
             SkinId = participant.SkinId,
             Name = participant.Name,
-            Gold = _gameData.LevelConstants.Values["ai_StartingGold"],
+            // NOT RETAIL (Amber Classic, ARAM): the game's own starting purse, not the tutorial map's 475 (AramRules.StartingGold).
+            Gold = GameMaps.AramMatch ? AramRules.StartingGold : _gameData.LevelConstants.Values["ai_StartingGold"],
             Armor = levelOne.Armor,
             SpellBlock = levelOne.SpellBlock,
             Speed = levelOne.MoveSpeed,

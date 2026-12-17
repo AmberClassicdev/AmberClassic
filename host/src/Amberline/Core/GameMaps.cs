@@ -66,7 +66,19 @@ public static partial class GameMaps
     /// TUTORIAL loading screen, <c>Data\LoadingScreen\TutorialModeSettings.ini</c>, is Battle Training's (advanced_tutorial_loadscreen.dds,
     /// game_advanced_tutorial_title; the client).
     /// </summary>
-    public static bool IsPlayedIn(int mapId, string mode) => mode == ModeOf(mapId) || (mapId == Normal && mode == TutorialMode);
+    public static bool IsPlayedIn(int mapId, string mode) => mode == ModeOf(mapId) || (mapId == Normal && mode == TutorialMode) || IsAram(mapId, mode);
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's request of 17 December 2026): the Basic Tutorial's map (LEVELS/Map3, the one-lane map players later
+    /// played All Random All Mid on) in CLASSIC is an ARAM game: lane waves, Summoner's Rift turret stats and shop, a Chaos turret the
+    /// server adds to mirror the Order one before its inhibitor, purchases only while dead or before leaving the fountain, and no fountain
+    /// heal once left (AramRules). Retail's 1.0.0.132 had no ARAM; its Map3 is the tutorial's, which keeps its own mode, TUTORIAL.
+    /// </summary>
+    public static bool IsAram(int mapId, string? mode) => mapId == Tutorial && mode == ClassicMode;
+
+    /// <summary>NOT RETAIL (Amber Classic): whether this process's match is an ARAM game (<see cref="IsAram"/>); a server plays one match, so the
+    /// match composition sets it once, before any map code runs.</summary>
+    public static bool AramMatch { get; set; }
 
     /// <summary>
     /// Batch 674: the mode string the game client is sent (SynchVersion; the hero-stats file the client reads, <c>DATA\Globals\&lt;mode&gt;_Stats</c>).

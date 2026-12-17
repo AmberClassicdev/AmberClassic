@@ -393,7 +393,8 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
         _now = now;
         Call("OnLevelInit");
         // Batch 563: the Basic Tutorial's own script joins the level's state (LevelScriptHost.Tutorial.cs).
-        if (_catalog.Paths.MapId == GameMaps.Tutorial) LoadTutorial();
+        // NOT RETAIL (Amber Classic): an ARAM game on this map (GameMaps.IsAram) plays no tutorial.
+        if (_catalog.Paths.MapId == GameMaps.Tutorial && !GameMaps.AramMatch) LoadTutorial();
     }
 
     /// <summary>

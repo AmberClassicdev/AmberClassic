@@ -203,6 +203,7 @@ internal static class PlayerMode
                     else
                     {
                         if (!quiet) ui.Status(Starting);
+                        PrepareGame(server);
                         return await ui.Play(server, connection, ui.Hide);
                     }
                 }
@@ -216,6 +217,23 @@ internal static class PlayerMode
             }
         }
         finally { ui.Hide(); }
+    }
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic): the line's own readying of the game (<see cref="CompanionLine.PrepareGame"/>), in the install's game folder.
+    /// It never stops a start: a failure is logged and the game plays as it is.
+    /// </summary>
+    private static void PrepareGame(string server)
+    {
+        try
+        {
+            if (Remembered(server, "stockExecutable") is { } executable && Path.GetDirectoryName(executable) is { } release)
+                Console.WriteLine($"start: game ready: {CompanionLine.PrepareGame(release)}");
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Console.WriteLine($"start: the game could not be readied ({exception.Message}); it plays as it is");
+        }
     }
 
     /// <summary>A start that failed, in the player's words. The server's address is never shown.</summary>

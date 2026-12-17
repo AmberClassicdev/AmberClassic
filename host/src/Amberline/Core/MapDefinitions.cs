@@ -205,7 +205,21 @@ public static class MapDefinitions
     /// The character the match map's <c>CreateLevelProps()</c> gives every turret of one tier on one team (Summoner's Rift's ten pairs
     /// are each named by exactly one character in the shipped script).
     /// </summary>
-    public static string TurretCharacter(TurretTier tier, Team team) => Layout.TurretCharacter(tier, team);
+    public static string TurretCharacter(TurretTier tier, Team team) =>
+        GameMaps.AramMatch ? AramTurretCharacter(tier, team) : Layout.TurretCharacter(tier, team);
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, ARAM on Map3, <see cref="GameMaps.IsAram"/>): the tutorial's three turrets fight as Summoner's Rift turrets.
+    /// Map3's CreateLevelProps gives Order an inner tower (Turret_T1_C_08, the first one on the lane) and a tower before its inhibitor
+    /// (Turret_T1_C_07), and Chaos only the latter's tier for its first lane tower (Turret_T2_L_01): the first towers take the Rift's outer
+    /// characters, the inhibitor's the Rift's inhibitor character. The Chaos inhibitor tower the server adds (AramTurrets) is named after
+    /// its character, so this never decides it.
+    /// </summary>
+    private static string AramTurretCharacter(TurretTier tier, Team team) => (tier, team) switch
+    {
+        (TurretTier.Inner, Team.Order) or (TurretTier.Inhibitor, Team.Chaos) => SummonersRift.TurretCharacter(TurretTier.Outer, team),
+        _ => SummonersRift.TurretCharacter(tier, team),
+    };
 
     public static IReadOnlyList<TurretDefinition> Turrets => Layout.Turrets;
 
@@ -314,7 +328,7 @@ public static class MapDefinitions
     /// Whether the match's map is the Basic Tutorial (map 3): its TutorialScript sets every structure's protection itself
     /// (<c>OnTutorialInit</c>, TutorialScript.txt proto 0.3 pc 0080-0123), so the Summoner's Rift ladder stays out of it.
     /// </summary>
-    public static bool OnTutorial => Data.GameData.Default.Paths.MapId == GameMaps.Tutorial;
+    public static bool OnTutorial => Data.GameData.Default.Paths.MapId == GameMaps.Tutorial && !GameMaps.AramMatch;
 
     private static IReadOnlyDictionary<TKey, TValue> ReadOnly<TKey, TValue>(Dictionary<TKey, TValue> values)
         where TKey : notnull => new ReadOnlyDictionary<TKey, TValue>(values);

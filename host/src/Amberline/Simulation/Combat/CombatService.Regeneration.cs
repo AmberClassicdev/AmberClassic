@@ -40,7 +40,11 @@ public sealed partial class CombatService
         if (manaGain > 0.0) hero.Mana = Math.Min(hero.MaxMana, hero.Mana + manaGain);
         var fountain = FountainOf(hero.Team);
         var fountainRadius = _fountainHealRadius;
-        if (DistanceSquared(hero.Position, fountain) <= fountainRadius * fountainRadius)
+        var inFountain = DistanceSquared(hero.Position, fountain) <= fountainRadius * fountainRadius;
+        // NOT RETAIL (Amber Classic, ARAM): the fountain heals a champion only until it first leaves its base (AramRules): the platform,
+        // the shopkeeper beside it included (Map3's shop stands about 840 from the spawn point, past the 825 heal radius).
+        AramRules.Note(hero, DistanceSquared(hero.Position, fountain) <= AramRules.BaseRadius * AramRules.BaseRadius);
+        if (inFountain && !AramRules.HasLeft(hero))
         {
             // Map1 Constants.var: sp_HealthRegenPercent 0.085 per sp_RegenTickInterval (1 s). The client reads the radius and the
             // tick (the spawn point's update), not the percentage: the heal amounts are server-side. The retail phase is

@@ -727,6 +727,55 @@ public static class BrainChecks
         TestAssert.False(poor.Task is "recall" or "retreat", $"800 gold: keeps playing ({poor.Task})");
     }
 
+    [Check("brain.utility-aram")]
+    public static void UtilityStaysOnTheAramLane()
+    {
+        // Amber Classic ARAM (Map3 in CLASSIC): hurt and alone, or rich, a bot never goes home: no Recall, no walk to the fountain.
+        var hurt = Lane(hp: 0.2, at: 3000);
+        hurt.Time = 300.0;
+        hurt.Map = 3;
+        var brain = new UtilityBrain();
+        var acts = Run(brain, hurt);
+        TestAssert.False(acts.Any(act => act is { Kind: BrainActionKind.Cast, Slot: BrainPackets.RecallSlot }), $"no Recall in ARAM ({brain.Task})");
+        TestAssert.False(brain.Task is "recall" or "heal", $"no trip home in ARAM ({brain.Task})");
+        var rich = Lane(hp: 0.9, at: 5000);
+        rich.Time = 400.0;
+        rich.Map = 3;
+        rich.Self.Gold = 1500;
+        rich.Self.Class = ChampionClass.Mage;
+        rich.Shop = new FakeShop();
+        var spender = new UtilityBrain();
+        Run(spender, rich);
+        TestAssert.False(spender.Task is "recall", $"no shopping trip in ARAM ({spender.Task})");
+        // The lanes of Map3: the platform's [aram] game gives every bot lane 1 (C), and the protection ladder falls from the front.
+        TestAssert.True(Amberline.Core.GameMaps.IsAram(3, "CLASSIC") && !Amberline.Core.GameMaps.IsAram(3, "TUTORIAL") &&
+                        Amberline.Core.GameMaps.IsPlayedIn(3, "CLASSIC") && !Amberline.Core.GameMaps.IsAram(1, "CLASSIC"), "ARAM is Map3 in CLASSIC");
+    }
+
+    [Check("brain.aram-protection")]
+    public static void AramStructuresFallFromTheFront()
+    {
+        var world = new WorldState();
+        Entity Add(EntityKind kind, UnitType type, Team team, double x) =>
+            world.Register(new Entity(world.Allocate(type), kind, type, team, new Position2(x, x)) { Name = kind + "" + x, Health = 100, MaxHealth = 100 });
+        var nexus = Add(EntityKind.Nexus, UnitType.Structure, Team.Order, 1900);
+        var inhibitor = Add(EntityKind.Inhibitor, UnitType.Structure, Team.Order, 2800);
+        var inner = Add(EntityKind.Turret, UnitType.Turret, Team.Order, 3200);
+        var outer = Add(EntityKind.Turret, UnitType.Turret, Team.Order, 5900);
+        Add(EntityKind.Nexus, UnitType.Structure, Team.Chaos, 12500);
+        Amberline.Simulation.Combat.ProtectionRules.RecomputeAram(world, null);
+        TestAssert.True(!outer.Protected && inner.Protected && inhibitor.Protected && nexus.Protected, "only the front tower is open");
+        outer.Alive = false;
+        Amberline.Simulation.Combat.ProtectionRules.RecomputeAram(world, null);
+        TestAssert.True(!inner.Protected && inhibitor.Protected && nexus.Protected, "then the tower before the inhibitor");
+        inner.Alive = false;
+        Amberline.Simulation.Combat.ProtectionRules.RecomputeAram(world, null);
+        TestAssert.True(!inhibitor.Protected && nexus.Protected, "then the inhibitor");
+        inhibitor.Alive = false;
+        Amberline.Simulation.Combat.ProtectionRules.RecomputeAram(world, null);
+        TestAssert.False(nexus.Protected, "then the nexus");
+    }
+
     private static UnitView Camp(uint id, int camp, double x, double z, double health = 1500) => new()
     {
         Id = id, Kind = UnitKind.Monster, Team = Team.Neutral, Lane = camp, Position = new Position2(x, z), Health = health, MaxHealth = health,

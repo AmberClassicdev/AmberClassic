@@ -117,7 +117,7 @@ public sealed class ShopService
 
     // The stock check returns true for a dead player before checking shop range.
     public bool CanShop(Entity hero) => hero.UnitType == UnitType.Hero &&
-        _world.Get(hero.NetId) is not null && (!hero.Alive || InShopRange(hero));
+        _world.Get(hero.NetId) is not null && (!hero.Alive || (InShopRange(hero) && !AramRules.HasLeft(hero)));
 
     public void UpdateAccess(Entity hero)
     {

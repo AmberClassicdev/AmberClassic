@@ -795,7 +795,7 @@ public sealed partial class PlatformAccounts : IDisposable
                 // tutorial (ViewMediatorImpl.as:151 and 429, !session.summoner.tutorialFlag -> showPlayTutorialGame). The client saves it itself
                 // only when the offer is declined or Battle Training follows (PlayTutorialGame.as:225, 363); after a basic tutorial it does not,
                 // so retail's server did. Reconstruction: that the server set it at the tutorial's win.
-                if (authoritative.MapId == GameMaps.Tutorial && player.Team.Equals(authoritative.Winner, StringComparison.Ordinal))
+                if (authoritative.MapId == GameMaps.Tutorial && authoritative.Mode == GameMaps.TutorialMode && player.Team.Equals(authoritative.Winner, StringComparison.Ordinal))
                     nextAccounts = nextAccounts.Select(a => a.Id == account.Id ? a with { TutorialFlag = true } : a).ToArray();
             }
             // A ranked game's rating change is applied once, here, and kept with the receipt (batch 586). A deleted player's rating still
