@@ -964,7 +964,9 @@ internal static class ProductionMatchComposition
                 var peopleSmite = humans.Any(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
                                                      seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase));
                 var jungler = MapDefinitions.Lanes.Count == 3 && mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter
-                    ? Amberline.Simulation.Bots.Brains.BrainSeats.ChooseJungler(members.Select(seat => seat.ChampionName).ToList(), humans.Count, peopleSmite)
+                    ? Amberline.Simulation.Bots.Brains.BrainSeats.ChooseJungler(members.Select(seat => seat.ChampionName).ToList(), humans.Count, peopleSmite,
+                        members.Select(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
+                                               seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase)).ToList())
                     : -1;
                 var laners = members.Where((_, k) => k != jungler).ToList();
                 var laneOf = MapDefinitions.Lanes.Count == 2

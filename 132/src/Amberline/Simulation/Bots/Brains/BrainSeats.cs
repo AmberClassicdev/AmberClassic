@@ -227,7 +227,10 @@ public sealed class BrainSeats
             summoner.Name = SummonerLoadout.CanonicalFromDisplay(hero.SummonerSpells[slot]);
             summoner.Cooldown = slot < hero.SummonerCooldowns.Count ? hero.SummonerCooldowns[slot] : 0.0;
             summoner.Ready = summoner.Cooldown <= 0.0;
-            summoner.Range = summoner.Name switch { "SummonerExhaust" => 650.0, "SummonerDot" => 600.0, "SummonerFlash" => 400.0, _ => 0.0 };
+            summoner.Range = summoner.Name switch
+            {
+                "SummonerExhaust" => 650.0, "SummonerDot" => 600.0, "SummonerFlash" => 400.0, "SummonerSmite" => 625.0, _ => 0.0,
+            };
         }
         foreach (var buff in hero.Buffs) self.Buffs.Add(buff.Name);
         self.SkillPoints = hero.SkillPoints;
@@ -492,9 +495,12 @@ public sealed class BrainSeats
     /// The team's bot jungler (Sundial server.bot.utility.sr-roles, sr-jungler), as an index into <paramref name="bots"/>, or -1: only a
     /// team of five on Summoner's Rift whose people bring no Smite. A usual jungler first, then a fighter or tank, then the last bot.
     /// </summary>
-    public static int ChooseJungler(IReadOnlyList<string> bots, int people, bool peopleSmite)
+    public static int ChooseJungler(IReadOnlyList<string> bots, int people, bool peopleSmite, IReadOnlyList<bool>? botSmite = null)
     {
         if (bots.Count == 0 || bots.Count + people != 5 || peopleSmite) return -1;
+        // The bot the platform gave Smite (PlatformGames.Launch) is the jungler.
+        if (botSmite is not null)
+            for (var i = 0; i < bots.Count && i < botSmite.Count; i++) if (botSmite[i]) return i;
         for (var i = 0; i < bots.Count; i++) if (UsualJunglers.Contains(bots[i])) return i;
         for (var i = 0; i < bots.Count; i++)
             if (BrainBuilds.ClassOf(bots[i]) is ChampionClass.Fighter or ChampionClass.Tank) return i;

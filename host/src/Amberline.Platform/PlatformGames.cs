@@ -1196,6 +1196,35 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// Batch 500 (NOT RETAIL: retail 1.0.0.126 has no Dominion bots, so the bot pair on map 8 is this server's): the same rule for a bot seat,
     /// whose spells are the shipped bot pair's names (<see cref="PlatformBots.Seat"/>).
     /// </summary>
+    /// <summary>Sundial's usual junglers (content/bots/summoner-spells.toml) in the 1.0.0.132 roster, as the game server's jungler rule lists them.</summary>
+    private static readonly HashSet<string> UsualJunglers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Amumu", "Chogath", "DrMundo", "Evelynn", "Fiddlesticks", "Jax", "JarvanIV", "Kayle", "LeeSin", "Malphite", "Maokai", "MasterYi",
+        "Nasus", "Nautilus", "Nocturne", "Nunu", "Olaf", "Rammus", "Rengar", "Shaco", "Shyvana", "Skarner", "Trundle", "Twitch", "Udyr",
+        "Volibear", "Warwick", "XinZhao", "Hecarim", "Sejuani", "Mordekaiser", "Pantheon",
+    };
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, Sundial server.bot.utility.sr-roles): on Summoner's Rift a team of five whose seats hold no Smite gives
+    /// Smite and Flash to one bot, a usual jungler first, else the last; the game server makes that bot its jungler.
+    /// </summary>
+    private static MatchPlayer[] JunglerSmite(Lobby game, MatchPlayer[] humans, MatchPlayer[] bots)
+    {
+        if (game.MapId is not (GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter) || game.GameMode == GameMaps.TutorialMode ||
+            !AirGameDtos.SpellNamesFor(game.MapId).Values.Contains("SummonerSmite"))
+            return bots;
+        static bool Smite(MatchPlayer p) => p.SummonerSpell1 == "SummonerSmite" || p.SummonerSpell2 == "SummonerSmite";
+        foreach (var team in new[] { Team.Order, Team.Chaos })
+        {
+            var mine = Enumerable.Range(0, bots.Length).Where(i => bots[i].Team == team).ToList();
+            var people = humans.Where(p => p.Team == team).ToList();
+            if (mine.Count == 0 || mine.Count + people.Count != 5 || people.Any(Smite) || mine.Any(i => Smite(bots[i]))) continue;
+            var pick = mine.FirstOrDefault(i => UsualJunglers.Contains(bots[i].Champion), mine[^1]);
+            bots[pick] = bots[pick] with { SummonerSpell1 = "SummonerSmite", SummonerSpell2 = "SummonerFlash" };
+        }
+        return bots;
+    }
+
     private static MatchPlayer OfferedBotSeat(MatchPlayer seat, int mapId)
     {
         var offered = AirGameDtos.SpellNamesFor(mapId).Values;
@@ -1822,6 +1851,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             for (var copy = 2; !taken.Add(name); copy++) name = $"{PlatformBots.MatchName(bot.Champion)} {copy}";
             return bot.Loadout with { Name = name, CanCheat = false };
         }).ToArray();
+        bots = JunglerSmite(game, humans, bots);
         // NOT RETAIL (batch 751): while the host's skins switch is off (PlatformControls.PaidContentOff) every seat, a human's skin chosen
         // before the switch went off and a bot's alike, plays the default look; retail played the chosen skin. The saved loadout keeps its skin.
         var skinsOff = accounts.Controls.PaidContentOff;

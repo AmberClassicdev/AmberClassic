@@ -117,6 +117,18 @@ public sealed class UtilityBrain : IBrain
     private int _seenDead;
     private Position2 _brushPoint;
     private const int TwistedTreeline = 4, CrystalScar = 8;
+    // The 1.0.0.132 shop's jungle items: Cloth Armor, Madred's Razors (Cloth Armor + Long Sword), Wriggle's Lantern (Madred's + Vampiric Scepter).
+    private const int ClothArmor = 1029, MadredsRazors = 3106, WrigglesLantern = 3154, JunglerPotions = 5;
+    private static readonly int[] DoransItems = [1054, 1055, 1056];
+
+    /// <summary>A jungler's build: Wriggle's Lantern (through Madred's Razors) first, then its build without the Doran's lane starter.</summary>
+    private static IReadOnlyList<int> JunglerBuild(Observation o, IReadOnlyList<int> build, IBrainShop shop)
+    {
+        if (!o.Jungler) return build;
+        var first = shop.Cost(WrigglesLantern) is not null ? WrigglesLantern : shop.Cost(MadredsRazors) is not null ? MadredsRazors : 0;
+        var rest = build.Where(item => item != first && !DoransItems.Contains(item));
+        return (first != 0 ? rest.Prepend(first) : rest).Take(6).ToList();
+    }
 
     // Per decision.
     private readonly double[] _scores = new double[6];
@@ -269,8 +281,21 @@ public sealed class UtilityBrain : IBrain
                 if (trip.Monster is { } boss)
                 {
                     if (o.Self.Casting || o.Self.AttackWindup) return;
+                    // Sundial server.bot.utility.potions: a camp trip drinks before its ordinary drink decision.
+                    if (o.Jungler && Drink(o, acts)) return;
                     _option = Option.Farm;
                     _focus = 0;
+                    // Sundial server.bot.utility.sr-roles: Smite secures a large monster (420 + 25 a level, kit.summoners.smite-131); an
+                    // ordinary camp's is taken too below 60% of its health; both above 500 maximum health.
+                    foreach (var smite in o.Self.Summoners)
+                        if (smite.Name == "SummonerSmite" && smite.Ready && boss.MaxHealth > 500.0 &&
+                            Distance(me.Position, boss.Position) <= smite.Range + boss.Radius &&
+                            (boss.Health <= 420.0 + 25.0 * me.Level ||
+                             (boss.Lane != o.DragonCamp && boss.Lane != o.BaronCamp && me.HealthFraction < 0.6)))
+                        {
+                            acts.Add(new BrainAction(BrainActionKind.Summoner, smite.Slot, boss.Id, boss.Position, boss.Position));
+                            return;
+                        }
                     if (CastSummoners(o, acts) || CastSpells(o, acts, boss)) return;
                     Attack(o, boss.Id, boss.Position, acts);
                 }
@@ -382,10 +407,17 @@ public sealed class UtilityBrain : IBrain
         if (!o.Self.CanShop) { _potions = 0; return; }
         var owned = o.Self.Items;
         var slotsFree = owned.Take(6).Count(item => item == 0);
+        // A jungler's start, as players of the time opened the jungle: Cloth Armor and five potions.
+        if (o.Jungler && o.Time < 90.0 && o.Shop is { } opening && !owned.Contains(ClothArmor) && opening.Cost(ClothArmor) is double cloth &&
+            o.Self.Gold >= cloth && !(_itemRefused.TryGetValue(ClothArmor, out var clothRefused) && o.Time - clothRefused < 30.0))
+        {
+            acts.Add(BrainAction.Buy(ClothArmor));
+            return;
+        }
         // The build first; then the visit's potions while the game is young and a slot is free.
         if (o.Shop is { } shop)
         {
-            _build ??= BrainBuilds.Build(o.Self.Class, shop);
+            _build ??= JunglerBuild(o, BrainBuilds.Build(o.Self.Class, shop), shop);
             var next = BrainBuilds.Next(_build, owned, o.Self.Gold, shop);
             if (next != 0 && !(_itemRefused.TryGetValue(next, out var when) && o.Time - when < 30.0))
             {
@@ -393,7 +425,7 @@ public sealed class UtilityBrain : IBrain
                 return;
             }
         }
-        if (_potions >= PotionsAVisit || o.Time >= PotionsUntil || o.Self.Gold < 35.0) return;
+        if (_potions >= (o.Jungler && o.Time < 90.0 ? JunglerPotions : PotionsAVisit) || o.Time >= PotionsUntil || o.Self.Gold < 35.0) return;
         if (_itemRefused.TryGetValue(BrainSeats.HealthPotion, out var refused) && o.Time - refused < 30.0) return;
         if (!owned.Take(6).Any(i => i == BrainSeats.HealthPotion) && slotsFree <= 1) return;
         acts.Add(BrainAction.Buy(BrainSeats.HealthPotion));

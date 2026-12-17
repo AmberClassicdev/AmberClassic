@@ -826,6 +826,36 @@ public static class BrainChecks
         TestAssert.True(Math.Abs(move.Point.X - (5000 - 380)) < 1.0, $"walks to its stand on the point's edge ({move.Point.X:0})");
     }
 
+    [Check("brain.utility-jungler-kit")]
+    public static void UtilityJunglerStartsWithClothAndSmitesItsBuff()
+    {
+        var o = Rift(hp: 1.0, at: 0);
+        o.Time = 5.0;
+        o.Jungler = true;
+        o.Self.Gold = 475;
+        o.Self.CanShop = true;
+        o.Shop = new FakeShop();
+        ((FakeShop)o.Shop).Items[1029] = (300, []);
+        var shopper = new UtilityBrain();
+        TestAssert.True(Run(shopper, o).Any(a => a is { Kind: BrainActionKind.Buy, Item: 1029 }), "opens with Cloth Armor");
+
+        var smiter = new UtilityBrain();
+        var buff = Rift(hp: 0.8, at: 3000);
+        buff.Time = 200.0;
+        buff.Jungler = true;
+        buff.Self.Unit.Level = 2;
+        buff.Self.Unit.Position = new Position2(3050, -4950);
+        buff.Self.Summoners[1].Name = "SummonerSmite";
+        buff.Self.Summoners[1].Slot = 1;
+        buff.Self.Summoners[1].Ready = true;
+        buff.Self.Summoners[1].Range = 625;
+        buff.Camps.Add(new CampView { Index = 4, Position = new Position2(3000, -5000), Own = true });
+        buff.Monsters.Add(Camp(500, 4, 3000, -5000, health: 1400));
+        buff.Monsters[0].Health = 400;
+        var acts = Run(smiter, buff);
+        TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 500 }), $"Smites the buff it can finish ({smiter.Task})");
+    }
+
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();
