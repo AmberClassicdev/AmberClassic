@@ -1096,7 +1096,14 @@ public sealed class UtilityBrain : IBrain
                         }
                     break;
                 case "SummonerExhaust":
-                    if (target is not null && target.Targetable && _option == Option.Allin && Distance(target.Position, me.Position) < 650.0)
+                    // Amber Classic (owner, 17 December 2026: "the bots throw Exhaust for nothing"): an all-in alone is no reason, now that
+                    // all-ins are frequent (f68126f). Exhaust goes on a hero of the all-in that gets away from it while half dead, or that
+                    // is beating it or an ally (hitting it below 60%, or an ally below 50%).
+                    if (target is not null && target.Targetable && target.Kind == UnitKind.Hero && _option == Option.Allin &&
+                        Distance(target.Position, me.Position) < 650.0 &&
+                        ((target.Health < 0.5 * target.MaxHealth && Distance(target.Position, me.Position) > me.AttackRange + me.Radius + target.Radius + 50.0) ||
+                         (target.AttackTarget == me.Id && hp < 0.6) ||
+                         o.Allies.Any(al => !al.Dead && al.Id == target.AttackTarget && al.Health < 0.5 * al.MaxHealth)))
                         act = self with { Target = target.Id, Point = target.Position, End = target.Position };
                     else if (_option == Option.Retreat && closest is not null && closest.Targetable && near < 450.0 && hp < 0.4)
                         act = self with { Target = closest.Id, Point = closest.Position, End = closest.Position };
