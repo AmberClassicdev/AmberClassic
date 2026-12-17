@@ -102,6 +102,7 @@ public sealed class UtilityBrain : IBrain
     private int _camp;
     private double _campSince = -100, _pitWait = -100;
     private readonly Dictionary<int, double> _checkedUntil = new(), _retryUntil = new();
+    private readonly Dictionary<uint, (int Lane, int Candidate, double Since)> _people = new();
 
     // Per decision.
     private readonly double[] _scores = new double[6];
@@ -494,6 +495,8 @@ public sealed class UtilityBrain : IBrain
         h = unchecked(h * 2246822519u);
         h ^= h >> 13;
         var laning = o.Time < LaningFrom + LaningSpread * (h & 0xFF) / 255.0;
+        // Sundial server.bot.utility.sr-coverage: in the laning phase the bots fill the lanes their people leave.
+        if (laning) next = Cover(o);
         if (defend[urgent] >= 3.0 && !laning) next = urgent;
         else if (!laning && (o.Time >= 600.0 || breached) && o.Time - _laneSince >= 35.0)
         {
@@ -513,6 +516,78 @@ public sealed class UtilityBrain : IBrain
         o.LaneId = _lane;
         o.Lane.Clear();
         o.Lane.AddRange(o.Lanes[_lane]);
+    }
+
+    /// <summary>
+    /// Sundial's RiftPolicy::cover: each person's lane is read outside both bases (the nearest within 900), settled after 10 s
+    /// beside it (25 s to change); the people's lanes, else their role lanes, are taken; then each bot (by role lane, then id)
+    /// keeps its own if no one is there, and the others go where fewest are, a tie to the bottom.
+    /// </summary>
+    private int Cover(Observation o)
+    {
+        var me = o.Self.Unit;
+        if (!o.Allies.Any(a => a.Player)) return _lane;
+        var occupied = new int[3];
+        var bots = new List<(int Role, uint Id)> { (_role, me.Id) };
+        foreach (var a in o.Allies)
+        {
+            if (!a.Player)
+            {
+                if (a.RoleLane is >= 0 and < 3) bots.Add((a.RoleLane, a.Id));
+                continue;
+            }
+            var read = _people.TryGetValue(a.Id, out var known) ? known : (Lane: -1, Candidate: -1, Since: o.Time);
+            var candidate = a.Dead ? -1 : LaneBeside(o, a.Position);
+            if (candidate != read.Candidate) read = (read.Lane, candidate, o.Time);
+            if (candidate >= 0 && o.Time - read.Since >= (read.Lane < 0 ? 10.0 : 25.0)) read = (candidate, read.Candidate, read.Since);
+            _people[a.Id] = read;
+            var lane = read.Lane >= 0 ? read.Lane : a.RoleLane;
+            if (lane is >= 0 and < 3) occupied[lane]++;
+        }
+        bots.Sort((x, y) => x.Role != y.Role ? x.Role.CompareTo(y.Role) : x.Id.CompareTo(y.Id));
+        var left = new List<(int Role, uint Id)>();
+        foreach (var bot in bots)
+        {
+            if (bot.Role is >= 0 and < 3 && occupied[bot.Role] == 0)
+            {
+                if (bot.Id == me.Id) return bot.Role;
+                occupied[bot.Role]++;
+            }
+            else left.Add(bot);
+        }
+        foreach (var bot in left)
+        {
+            var fewest = 2;
+            foreach (var lane in new[] { 1, 0 })
+                if (occupied[lane] < occupied[fewest]) fewest = lane;
+            if (bot.Id == me.Id) return fewest;
+            occupied[fewest]++;
+        }
+        return _lane;
+    }
+
+    /// <summary>A hero's lane read outside both bases: the nearest within 900, else -1.</summary>
+    private static int LaneBeside(Observation o, Position2 p)
+    {
+        if (Distance(p, o.OwnFountain) <= 3500.0 || Distance(p, o.EnemyFountain) <= 3500.0) return -1;
+        var nearest = -1;
+        var away = 900.0;
+        for (var lane = 0; lane < 3; lane++)
+        {
+            var points = o.Lanes[lane];
+            for (var i = 0; i + 1 < points.Count; i++)
+            {
+                var a = points[i];
+                var b = points[i + 1];
+                var dx = b.X - a.X;
+                var dz = b.Z - a.Z;
+                var squared = dx * dx + dz * dz;
+                var t = squared > 0.0 ? Math.Clamp(((p.X - a.X) * dx + (p.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
+                var d = Distance(p, new Position2(a.X + t * dx, a.Z + t * dz));
+                if (d < away) { away = d; nearest = lane; }
+            }
+        }
+        return nearest;
     }
 
     private static int NearestLane(Observation o, Position2 p)

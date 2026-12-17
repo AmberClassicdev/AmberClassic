@@ -611,6 +611,34 @@ public static class BrainChecks
         TestAssert.False(wary.Task == "objective", $"no trip with an enemy hero at the pit ({wary.Task})");
     }
 
+    [Check("brain.utility-covers-around-people")]
+    public static void UtilityFillsTheLanesItsPeopleLeave()
+    {
+        // At the start: a person playing a mid champion takes mid, the bots share the rest.
+        TestAssert.Equal("0,2,2,0", string.Join(',', BrainSeats.AssignLanes([1], [1, 2, 2, 0], threeLanes: true)), "start");
+
+        // In game: the person settles mid for 10 s; the mid bot leaves it for the bottom lane (a tie goes bottom).
+        Observation Mid(double time)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = time;
+            var person = Ally(2, 5000, 0);
+            person.Player = true;
+            person.RoleLane = 0;
+            o.Allies.Add(person);
+            var top = Ally(3, 3000, 20000); top.RoleLane = 0; o.Allies.Add(top);
+            var bottom = Ally(4, 3000, -20000); bottom.RoleLane = 2; o.Allies.Add(bottom);
+            return o;
+        }
+        var brain = new UtilityBrain();
+        var first = Mid(100.0);
+        Run(brain, first);
+        TestAssert.Equal(1, first.LaneId, "keeps mid while the person's lane is unsettled (its role lane is top)");
+        var later = Mid(111.0);
+        Run(brain, later);
+        TestAssert.Equal(2, later.LaneId, "goes bottom once the person settled mid");
+    }
+
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();

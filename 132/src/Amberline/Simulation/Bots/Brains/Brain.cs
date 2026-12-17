@@ -60,6 +60,8 @@ public sealed class UnitView
     public bool Immobile;
     /// <summary>A hero's role lane by the role rule (0 L, 1 C, 2 R), -1 unknown; a structure's lane, -1 for the base.</summary>
     public int RoleLane = -1;
+    /// <summary>An allied hero a person plays (Sundial's UnitView::player); for an allied brain seat, <see cref="RoleLane"/> is its assigned lane.</summary>
+    public bool Player;
     /// <summary>Its path from where it stands, empty while it stands.</summary>
     public List<Position2> Path = new();
 

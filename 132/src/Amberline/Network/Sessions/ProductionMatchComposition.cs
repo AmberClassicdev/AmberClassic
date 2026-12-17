@@ -941,6 +941,7 @@ internal static class ProductionMatchComposition
             {
                 Height = point => navigation.HeightAt(point),
                 Jungle = scheduler,
+                People = session.Participants.Where(seat => !seat.IsBot).ToList(),
                 CanShop = shopModel.CanShop,
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
                     GameMaps.ClientModeOf(mapId, GameMaps.ModeOf(mapId))),
@@ -952,7 +953,8 @@ internal static class ProductionMatchComposition
             foreach (var team in botSeats.GroupBy(seat => seat.Team))
             {
                 var members = team.ToList();
-                var lanes = Amberline.Simulation.Bots.Brains.BrainSeats.AssignLanes(members.Select(seat => seat.ChampionName).ToList());
+                var people = session.Participants.Where(seat => !seat.IsBot && seat.Team == team.Key).Select(seat => seat.ChampionName).ToList();
+                var lanes = Amberline.Simulation.Bots.Brains.BrainSeats.AssignLanes(people, members.Select(seat => seat.ChampionName).ToList());
                 for (var k = 0; k < members.Count; k++)
                 {
                     Amberline.Simulation.Bots.Brains.IBrain brain = brainKind == "utility"

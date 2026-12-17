@@ -41,6 +41,9 @@ public sealed class BrainSeats
     /// <summary>Whether the shop takes a purchase from the hero now (<c>ShopService.CanShop</c>); none: never.</summary>
     public Func<Entity, bool>? CanShop { get; init; }
 
+    /// <summary>The seats people play (their allies' <see cref="UnitView.Player"/>); none: every ally reads as a bot.</summary>
+    public IReadOnlyList<SessionParticipant> People { get; init; } = Array.Empty<SessionParticipant>();
+
     /// <summary>The match's jungle (camps and their monsters); none: no camps in the observation.</summary>
     public Amberline.Simulation.Neutral.JungleScheduler? Jungle { get; init; }
 
@@ -84,7 +87,17 @@ public sealed class BrainSeats
     public static int[] AssignLanes(IReadOnlyList<string> champions) =>
         AssignLanes(champions.Select(BotController.RoleLaneIndex).ToList(), MapDefinitions.Lanes.Count == 3);
 
+    /// <summary>
+    /// The bots' lanes on a team with people (Sundial server.bot.utility.sr-coverage, at the start): the people take their champions' role
+    /// lanes first, then the bots share out the room left by the rule below.
+    /// </summary>
+    public static int[] AssignLanes(IReadOnlyList<string> people, IReadOnlyList<string> bots) =>
+        AssignLanes(people.Concat(bots).Select(BotController.RoleLaneIndex).ToList(), MapDefinitions.Lanes.Count == 3)[people.Count..];
+
     /// <summary>The rule above on the seats' role lanes (0 L, 1 C, 2 R, -1 none): testable without the map's data.</summary>
+    internal static int[] AssignLanes(IReadOnlyList<int> people, IReadOnlyList<int> bots, bool threeLanes) =>
+        AssignLanes(people.Concat(bots).ToList(), threeLanes)[people.Count..];
+
     internal static int[] AssignLanes(IReadOnlyList<int> wanted, bool threeLanes)
     {
         var lanes = wanted.ToArray();
@@ -214,7 +227,15 @@ public sealed class BrainSeats
             switch (unit.Kind)
             {
                 case EntityKind.Hero:
-                    if (unit.Team == hero.Team) o.Allies.Add(View(hero, unit, visible: true));
+                    if (unit.Team == hero.Team)
+                    {
+                        var ally = View(hero, unit, visible: true);
+                        if (People.Any(person => ReferenceEquals(person.Hero, unit))) ally.Player = true;
+                        else
+                            foreach (var other in _seats.Values)
+                                if (ReferenceEquals(other.Participant.Hero, unit)) ally.RoleLane = other.LaneId;
+                        o.Allies.Add(ally);
+                    }
                     else if (!unit.Alive) o.EnemiesDead++;
                     else if (_sees(participant, unit)) o.Enemies.Add(View(hero, unit, visible: true));
                     break;
