@@ -11,7 +11,8 @@ namespace Amberline.AirCompanion;
 /// the three scene meshes (Turret_T2_C_07 from Map3's Turret_T1_C_07, the fountain turrets from Map1's, each moved to its place: the
 /// Chaos tower mirrors Order's through the middle of the nexuses, a fountain turret stands 420 behind its spawn) and lists them in the
 /// scene's room.dsc, and its Scripts/CreateLevelProps.luaobj (the client's own, which creates the client's turrets: CreateChildTurret
-/// Turret_T2_C_07 ChaosTurretTutorial, Turret_OrderTurretShrine OrderTurretShrine, Turret_ChaosTurretShrine ChaosTurretShrine, as Map1's).
+/// Turret_T2_C_07 ChaosTurretGiant (the Rift's Chaos inhibitor tower, owner's choice) with tower id 2, Turret_OrderTurretShrine OrderTurretShrine,
+/// Turret_ChaosTurretShrine ChaosTurretShrine, as Map1's).
 /// A mesh is written only where none is; room.dsc and the script only from their stock bytes, after the meshes. It never stops a start.
 /// The Basic Tutorial, also on Map3, then shows those three turrets too.
 /// </summary>
@@ -22,8 +23,8 @@ internal static class AramSceneFiles
     private static readonly byte[] RoomLines = Encoding.ASCII.GetBytes("Turret_T2_C_07.sco -100\r\nTurret_OrderTurretShrine.sco -100\r\nTurret_ChaosTurretShrine.sco -100\r\n");
 
     private const string StockProps = "22C3655528CBFB3787C535ABA11AE26311013C5E22BBB598CF4B7D68D32C02E3";
-    internal const string AramProps = "AC2FF57771ACE88A540FF60D82B39948079514A6A5521E81FA21D98410D5DA80";
-    internal static readonly byte[] AramPropsBytes = Convert.FromBase64String("G0x1YVEAAQQEBAgAAAAAAAAAAAAAAAAAAAACAgMAAAAkAAAABwAAAB4AgAABAAAABBEAAABDcmVhdGVMZXZlbFByb3BzAAEAAAAAAAAAAQAAAAUAAAAAAAAGKwAAAAUAAABBQAAAgYAAAMXAAAABAQEAQQEBABxAAAMFAAAAQUABAIGAAADFwAAAAYEBAEEBAQAcQAADBQAAAEHAAQCBAAIAxUACAAEBAQBBAQEAHEAAAwUAAABBgAIAgQACAMVAAgABAQEAQQEBABxAAAMFAAAAQcACAIEAAwDFwAAAAUEDAEEBAQAcQAADBQAAAEGAAwCBwAMAxUACAAFBAwBBAQEAHEAAAx4AgAAQAAAABBIAAABDcmVhdGVDaGlsZFR1cnJldAAEDwAAAFR1cnJldF9UMV9DXzA3AAQUAAAAT3JkZXJUdXJyZXRUdXRvcmlhbAAECwAAAFRFQU1fT1JERVIAAwAAAAAAAPA/BA8AAABUdXJyZXRfVDFfQ18wOAADAAAAAAAAAEAEDwAAAFR1cnJldF9UMl9MXzAxAAQUAAAAQ2hhb3NUdXJyZXRUdXRvcmlhbAAECwAAAFRFQU1fQ0hBT1MABA8AAABUdXJyZXRfVDJfQ18wNwAEGQAAAFR1cnJldF9PcmRlclR1cnJldFNocmluZQAEEgAAAE9yZGVyVHVycmV0U2hyaW5lAAMAAAAAAAAAAAQZAAAAVHVycmV0X0NoYW9zVHVycmV0U2hyaW5lAAQSAAAAQ2hhb3NUdXJyZXRTaHJpbmUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==");
+    internal const string AramProps = "C12EAAFCA87F9CFB62C0B010E2F10B0AD89207473917C6964F1779887683C646";
+    internal static readonly byte[] AramPropsBytes = Convert.FromBase64String("G0x1YVEAAQQEBAgAAAAAAAAAAAAAAAAAAAACAgMAAAAkAAAABwAAAB4AgAABAAAABBEAAABDcmVhdGVMZXZlbFByb3BzAAEAAAAAAAAAAQAAAAUAAAAAAAAGKwAAAAUAAABBQAAAgYAAAMXAAAABAQEAQQEBABxAAAMFAAAAQUABAIGAAADFwAAAAYEBAEEBAQAcQAADBQAAAEHAAQCBAAIAxUACAAEBAQBBAQEAHEAAAwUAAABBgAIAgcACAMVAAgABgQEAQQEBABxAAAMFAAAAQQADAIFAAwDFwAAAAYEDAEEBAQAcQAADBQAAAEHAAwCBAAQAxUACAAGBAwBBAQEAHEAAAx4AgAARAAAABBIAAABDcmVhdGVDaGlsZFR1cnJldAAEDwAAAFR1cnJldF9UMV9DXzA3AAQUAAAAT3JkZXJUdXJyZXRUdXRvcmlhbAAECwAAAFRFQU1fT1JERVIAAwAAAAAAAPA/BA8AAABUdXJyZXRfVDFfQ18wOAADAAAAAAAAAEAEDwAAAFR1cnJldF9UMl9MXzAxAAQUAAAAQ2hhb3NUdXJyZXRUdXRvcmlhbAAECwAAAFRFQU1fQ0hBT1MABA8AAABUdXJyZXRfVDJfQ18wNwAEEQAAAENoYW9zVHVycmV0R2lhbnQABBkAAABUdXJyZXRfT3JkZXJUdXJyZXRTaHJpbmUABBIAAABPcmRlclR1cnJldFNocmluZQADAAAAAAAAAAAEGQAAAFR1cnJldF9DaGFvc1R1cnJldFNocmluZQAEEgAAAENoYW9zVHVycmV0U2hyaW5lAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
 
     internal static readonly (string Name, string Sha, byte[] Bytes)[] Meshes =
     [

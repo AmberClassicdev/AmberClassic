@@ -259,17 +259,22 @@ public static class MapDefinitions
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MapLayout, IReadOnlyList<TurretDefinition>> AramTurrets = new();
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MapLayout, IReadOnlyDictionary<string, TurretTier>> AramTiers = new();
 
-    // A map copy the player tool already changed (its CreateLevelProps names the three) gives them through its own rows: none twice.
-    private static IReadOnlyList<TurretDefinition> OfAramTurrets(MapLayout layout) =>
-    [
-        .. layout.Turrets,
-        .. new[]
-        {
-            new TurretDefinition(AramOrderShrine, Team.Order, AramShrinePosition(layout, Team.Order), TurretTier.Fountain),
-            new TurretDefinition(AramChaosTower, Team.Chaos, AramChaosTowerPosition(layout), TurretTier.Inhibitor),
-            new TurretDefinition(AramChaosShrine, Team.Chaos, AramShrinePosition(layout, Team.Chaos), TurretTier.Fountain),
-        }.Where(added => layout.Turrets.All(turret => turret.Name != added.Name)),
-    ];
+    // A map copy the player tool already changed (its CreateLevelProps names the three; the Chaos tower with tower id 2, so that its row
+    // keeps one character per tier and team) gives them through its own rows: none is added twice, and each keeps the tier given here.
+    private static IReadOnlyList<TurretDefinition> OfAramTurrets(MapLayout layout)
+    {
+        TurretDefinition[] added =
+        [
+            new(AramOrderShrine, Team.Order, AramShrinePosition(layout, Team.Order), TurretTier.Fountain),
+            new(AramChaosTower, Team.Chaos, AramChaosTowerPosition(layout), TurretTier.Inhibitor),
+            new(AramChaosShrine, Team.Chaos, AramShrinePosition(layout, Team.Chaos), TurretTier.Fountain),
+        ];
+        return
+        [
+            .. layout.Turrets.Select(turret => added.FirstOrDefault(item => item.Name == turret.Name) is { } own ? turret with { Tier = own.Tier } : turret),
+            .. added.Where(item => layout.Turrets.All(turret => turret.Name != item.Name)),
+        ];
+    }
 
     private static IReadOnlyDictionary<string, TurretTier> OfAramTiers(MapLayout layout) =>
         new ReadOnlyDictionary<string, TurretTier>(OfAramTurrets(layout).ToDictionary(turret => turret.Name, turret => turret.Tier, StringComparer.Ordinal));
