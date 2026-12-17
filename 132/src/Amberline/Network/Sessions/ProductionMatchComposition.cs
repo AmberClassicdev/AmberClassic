@@ -869,8 +869,11 @@ internal static class ProductionMatchComposition
             session.TutorialAcknowledgement = payload => training.ClientEvent(payload);
         }
         // Batch 466: what a capture point guardian may attack (an enemy, targetable to it, not a ward).
+        // Amber Classic (owner, 18 December 2026, game 588: "they can capture without being hit, normally"): a point does not shoot a hero
+        // channeling a capture on it (from the channel's start), and drops it as a target when it starts.
         bool GuardianMayAttack(Entity guardian, Entity target) =>
-            WorldState.IsEnemy(guardian, target) && CombatService.IsAutoAcquirable(target) && combat.IsTargetable(target, guardian);
+            WorldState.IsEnemy(guardian, target) && CombatService.IsAutoAcquirable(target) && combat.IsTargetable(target, guardian) &&
+            !ReferenceEquals(spells.CaptureChannelTarget(target), guardian);
         // Map 8 starts its enabled quests (OdinScript.xml); every other map gets null here and runs no behaviour trees.
         // Batch 446: an encounter's units spawn through the unit-character module (BBSpawnMinion's path, with the character's CharOnActivate).
         var quests = BehaviorTreeQuestHost.ForMap(mapId, data.Paths, world,

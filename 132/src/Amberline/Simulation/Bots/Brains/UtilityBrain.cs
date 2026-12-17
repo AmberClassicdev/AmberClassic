@@ -309,7 +309,10 @@ public sealed class UtilityBrain : IBrain
     private readonly Dictionary<uint, (int Lane, int Candidate, double Since)> _people = new();
     private double _useTime = -100;
     // Sundial 2026-12-17 (1600a7dd): the capture stand (dominion-policy, separation), the lane share (sr-lane-share), the jungle.
-    private const double CaptureStand = 380.0, CaptureReach = 450.0, CaptureSettle = 100.0, ShareWave = 2000.0;
+    // Amber Classic (owner, 18 December 2026, game 588): the channel starts as soon as the point is in reach (the server's 600, centre to centre,
+    // ProductionGameplayDispatcher.CaptureRange), 20 inside it; a point holds its fire on a hero channeling it, so the bot is in its fire only
+    // while it walks the last bit before that.
+    private const double CaptureStand = 380.0, CaptureReach = 580.0, CaptureSettle = 100.0, ShareWave = 2000.0;
     private const double JungleUntil = 1200.0, GankStay = 6.0, GankFollow = 1500.0, GankChase = 0.25, GankHold = 3.0, GankPause = 30.0, JungleIdleWait = 15.0;
     private const double BrushVanish = 250.0, BrushReach = 100.0, BrushShotMana = 0.1;
     private double _gankUntil = -100, _nextGank = -100, _escapeUntil = -100;
@@ -372,6 +375,9 @@ public sealed class UtilityBrain : IBrain
     private readonly Dictionary<string, double> _saidAt = new();
     private double _lastSaid = -100;
     public IReadOnlyList<string> Said => _said;
+    // Amber Classic (owner, 18 December 2026: "log each summoner spell"): this decision's summoner casts, for the report's Steps.
+    private readonly List<string> _summonerNotes = new();
+    public IReadOnlyList<string> SummonerNotes => _summonerNotes;
 
     private void Say(Observation o, string key, string fr, string en, double again = 60.0)
     {
@@ -595,6 +601,7 @@ public sealed class UtilityBrain : IBrain
     public void Decide(Observation o, List<BrainAction> acts)
     {
         _said.Clear();
+        _summonerNotes.Clear();
         _marks.Clear();
         _events.Clear();
         if (_cancelled)
@@ -1810,6 +1817,25 @@ public sealed class UtilityBrain : IBrain
 
     // --- summoner spells (Sundial's cast_summoners(), Summoner's Rift) ---
 
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "the bots sometimes flash for nothing", the kill case): Flash onto an all-in's target under 25% only
+    /// when it is just out of reach (within reach + 400), walking would not do (it is not immobile and walks away at least as fast), the landing
+    /// is out of an enemy turret, no ally already stands in reach of it, and the bot's burst there takes it.
+    /// </summary>
+    private bool FlashKillWorth(Observation o, UnitView target)
+    {
+        var me = o.Self.Unit;
+        var d = Distance(target.Position, me.Position);
+        var reach = me.AttackRange + me.Radius + target.Radius;
+        if (d <= reach || d >= reach + 400.0 || target.Immobile) return false;
+        var away = target.Path.Count > 0 && Distance(target.Path[^1], me.Position) > d + 50.0;
+        if (!away || target.MoveSpeed < me.MoveSpeed - 10.0) return false;
+        var landing = Toward(me.Position, target.Position, 400.0);
+        if (UnderEnemyTurret(o, landing, TurretMargin)) return false;
+        if (o.Allies.Any(a => !a.Dead && Distance(a.Position, target.Position) <= a.AttackRange + a.Radius + target.Radius + 50.0)) return false;
+        return Burst(o, target) >= target.Health;
+    }
+
     private bool CastSummoners(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
@@ -1823,6 +1849,7 @@ public sealed class UtilityBrain : IBrain
         {
             if (!s.Ready || o.Time - _summonerTried[s.Slot] < 1.0) continue;
             BrainAction? act = null;
+            var why = "";
             var self = new BrainAction(BrainActionKind.Summoner, s.Slot, me.Id, me.Position, me.Position);
             switch (s.Name)
             {
@@ -1868,16 +1895,13 @@ public sealed class UtilityBrain : IBrain
                     {
                         var to = Toward(me.Position, o.OwnFountain, 400.0);
                         act = self with { Point = to, End = to };
+                        why = doomed ? "escape-doomed" : chased ? "escape-chased" : "escape-low";
                     }
-                    else if (_option == Option.Allin && target is not null && target.Health < FlashKill * target.MaxHealth)
+                    else if (_option == Option.Allin && target is not null && target.Health < FlashKill * target.MaxHealth && FlashKillWorth(o, target))
                     {
-                        var d = Distance(target.Position, me.Position);
-                        var reach = me.AttackRange + me.Radius + target.Radius;
-                        if (d > reach && d < reach + 400.0)
-                        {
-                            var to = Toward(me.Position, target.Position, 400.0);
-                            act = self with { Point = to, End = to };
-                        }
+                        var to = Toward(me.Position, target.Position, 400.0);
+                        act = self with { Point = to, End = to };
+                        why = "kill";
                     }
                     break;
                 case "SummonerMana":
@@ -1890,6 +1914,9 @@ public sealed class UtilityBrain : IBrain
             if (act is not BrainAction chosen) continue;
             acts.Add(chosen);
             _summonerTried[s.Slot] = o.Time;
+            var around = o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 1200.0);
+            _summonerNotes.Add($"{s.Name}{(why.Length > 0 ? " " + why : "")} hp {hp:0.00} enemies {around}" +
+                (target is not null ? $" target {target.Champion} {target.Health / Math.Max(1.0, target.MaxHealth):0.00}" : ""));
             Task = s.Name;
             return true;
         }

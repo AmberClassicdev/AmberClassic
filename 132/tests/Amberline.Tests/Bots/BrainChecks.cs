@@ -270,6 +270,30 @@ public static class BrainChecks
         var brain = new UtilityBrain();
         var acts = Run(brain, o);
         TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 77 }), $"Ignite on the low hero ({brain.Task})");
+        TestAssert.True(brain.SummonerNotes.Any(n => n.StartsWith("SummonerDot") && n.Contains("hp 0.90")), $"noted for the report ({string.Join(" | ", brain.SummonerNotes)})");
+    }
+
+    [Check("brain.utility-flash-kill-worth")]
+    public static void UtilityFlashesForAKillOnlyWhenWalkingWouldNotDo()
+    {
+        // Owner (18 December 2026): "the bots sometimes flash for nothing", the kill case.
+        bool Worth(Action<Observation, UnitView> set)
+        {
+            var o = Lane(hp: 0.8, at: 4500);
+            o.Self.Unit.AttackRange = 125; o.Self.Unit.Radius = 65; o.Self.Unit.MoveSpeed = 330;
+            var e = Hero(77, 4900, health: 80); e.Radius = 65; e.MoveSpeed = 330; e.Path.Add(new Position2(6500, 0));
+            o.Enemies.Add(e);
+            set(o, e);
+            var method = typeof(UtilityBrain).GetMethod("FlashKillWorth", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            return (bool)method.Invoke(new UtilityBrain(), [o, e])!;
+        }
+        TestAssert.True(Worth((_, _) => { }), "a low hero running away as fast as it, just out of reach: worth a Flash");
+        TestAssert.False(Worth((_, e) => e.Path.Clear()), "standing still: it walks there");
+        TestAssert.False(Worth((_, e) => { e.Path.Clear(); e.Path.Add(new Position2(4600, 0)); }), "coming toward it: no Flash");
+        TestAssert.False(Worth((_, e) => e.MoveSpeed = 280), "slower than it: it catches it walking");
+        TestAssert.False(Worth((_, e) => e.Immobile = true), "stunned: it walks there");
+        TestAssert.False(Worth((o, _) => o.Allies.Add(Ally(60, 4950, 0))), "an ally already in reach finishes it");
+        TestAssert.False(Worth((_, e) => e.Health = 2500), "its burst does not take it: no Flash");
     }
 
     [Check("brain.utility-team-fight")]
@@ -844,6 +868,14 @@ public static class BrainChecks
         cap.CaptureAt = new Position2(4430, 0);
         var capturer = new UtilityBrain();
         TestAssert.True(Run(capturer, cap).Any(a => a.Kind == BrainActionKind.Use), $"channels from 430 ({capturer.Task})");
+        // Owner (18 December 2026, game 588): a point holds its fire on a hero channeling it, so the channel starts at the edge of the
+        // server's 600 capture range, not 450 in.
+        var edge = Lane(hp: 1.0, at: 4000);
+        edge.Map = 8;
+        edge.Capture = 951;
+        edge.CaptureAt = new Position2(4560, 0);
+        var early = new UtilityBrain();
+        TestAssert.True(Run(early, edge).Any(a => a.Kind == BrainActionKind.Use), $"channels from 560 ({early.Task})");
     }
 
     [Check("brain.utility-deterministic")]

@@ -324,6 +324,8 @@ public sealed class BrainSeats
                     foreach (var mate in _seats.Values)
                         if (!ReferenceEquals(mate, seat) && mate.Participant.Team == seat.Participant.Team && mate.Brain is UtilityBrain other)
                             other.LearnSite(camp, until);
+            if (seat.Brain is UtilityBrain caster)
+                foreach (var note in caster.SummonerNotes) seat.Stats.Note(now, "summoner: " + note, hero);
             if (seat.Brain is UtilityBrain talker)
                 foreach (var line in talker.Said)
                 {
