@@ -891,9 +891,38 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             if (game.State != "TEAM_SELECT" || revision != game.Version) throw AirFault.Stale();
             // Owner-approved testing rule: one human may start without an opponent.
             // Stock AIR already confirms uneven teams before sending this request.
+            FillTaggedBots(game);
             BeginSelection(game);
             Changed(game);
             return AirGameDtos.Game(game);
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex BotsTag =
+        new(@"\[\s*bots?(?:\s+(\d+))?\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's request of 17 December 2026): a custom game named with "[bots]" fills each team's empty seats
+    /// with bots when champion selection starts, "[bots 3]" up to three a team. The 1.0.0.132 client offers its add-bot button on Summoner's
+    /// Rift only (computeCanAddBotsToGame), so on the Crystal Scar and Twisted Treeline this is the only way to bots. A champion is used
+    /// once a team, as the add-bot rule has it; humans and bots already seated count.
+    /// </summary>
+    private void FillTaggedBots(Lobby game)
+    {
+        if (game.IsMatchmade || BotsTag.Match(game.Name) is not { Success: true } tag) return;
+        var limit = TeamLimit(game);
+        var wanted = tag.Groups[1].Success && int.TryParse(tag.Groups[1].Value, out var n) ? Math.Clamp(n, 1, limit) : limit;
+        var pool = ChampionCatalog.All.Where(c => PlatformBots.IsBotEnabled(c.Id) && accounts.Controls.IsEnabled(c.Id)).Select(c => c.Id).ToArray();
+        Random.Shared.Shuffle(pool);
+        foreach (var team in new[] { Team.Order, Team.Chaos })
+        {
+            foreach (var champion in pool)
+            {
+                if (TeamCount(game, team) >= wanted || game.Members.Count + game.Bots.Count >= game.Capacity) break;
+                if (game.Bots.Any(b => b.Team == team && b.Champion == champion) || game.Members.Any(m => m.Team == team && m.Champion == champion))
+                    continue;
+                game.Bots.Add(new(champion, team, 0, OfferedBotSeat(PlatformBots.Seat(champion, team, 0), game.MapId), null));
+            }
         }
     }
 

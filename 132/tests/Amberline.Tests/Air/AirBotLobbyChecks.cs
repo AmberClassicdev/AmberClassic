@@ -103,6 +103,45 @@ public static class AirBotLobbyChecks
         finally { DeleteDirectory(root); }
     }
 
+    [Check("server.air-bot-lobby-bots-tag")]
+    public static void TaggedCustomGamesFillTheirSeatsWithBots() => BotsTagAsync().GetAwaiter().GetResult();
+
+    private static async Task BotsTagAsync()
+    {
+        var root = TemporaryDirectory("league-air-bot-tag");
+        try
+        {
+            using var accounts = new PlatformAccounts(Path.Combine(root, "accounts"));
+            await using var manager = NonLaunchingManager(root);
+            var games = new PlatformGames(accounts, manager, "127.0.0.1");
+            games.Push = (_, _) => { };
+            PlatformAccount NewAccount(string name) => accounts.RegisterPublic(name.Replace(' ', '_').ToLowerInvariant(), "testing-password", name);
+            (int Order, int Chaos) Teams(PlatformAccount owner, int lobby)
+            {
+                var game = (AsObject)games.Get(owner.Id, lobby);
+                return (((ArrayCollection)game["teamOne"]).Count, ((ArrayCollection)game["teamTwo"]).Count);
+            }
+            void Start(PlatformAccount owner, int lobby) =>
+                games.Start(owner.Id, lobby, (long)(double)((AsObject)games.Get(owner.Id, lobby))["optimisticLock"]);
+
+            var full = NewAccount("Tag Full");
+            var scar = Id(games.Create(full, "Scar [bots]", "", 8, 10, AirGameDtos.BlindPickConfigId, "ODIN", "NONE"));
+            Start(full, scar);
+            TestAssert.Equal((5, 5), Teams(full, scar), "[bots] fills every empty seat, on the Crystal Scar too");
+
+            var three = NewAccount("Tag Three");
+            var small = Id(games.Create(three, "Rift [Bots 3]", "", 1, 10, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
+            Start(three, small);
+            TestAssert.Equal((3, 3), Teams(three, small), "[bots 3]: three a team, the owner counted");
+
+            var plain = NewAccount("Tag None");
+            var none = Id(games.Create(plain, "Just me", "", 1, 10, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
+            Start(plain, none);
+            TestAssert.Equal((1, 0), Teams(plain, none), "no tag, no bots");
+        }
+        finally { DeleteDirectory(root); }
+    }
+
     [Check("server.air-bot-lobby-validation")]
     public static void BotSeatsFollowTeamCapacityChampionAndOwnerRules() => ValidationAsync().GetAwaiter().GetResult();
 
