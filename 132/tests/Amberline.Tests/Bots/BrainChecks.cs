@@ -892,6 +892,8 @@ public static class BrainChecks
         TestAssert.Equal(-1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie", "Janna"], 1, true), "a person with Smite jungles");
         TestAssert.Equal(-1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie"], 1, false), "only a team of five");
         TestAssert.Equal(2, BrainSeats.ChooseJungler(["KogMaw", "Janna", "Annie", "Ashe", "Sona"], 0, false), "a mage before a marksman or a support");
+        TestAssert.Equal(2, BrainSeats.ChooseJungler(["Twitch", "Janna", "Annie", "Ashe", "Sona"], 0, false), "Twitch never jungles while another bot can");
+        TestAssert.Equal(0, BrainSeats.ChooseJungler(["Twitch"], 4, false), "unless he is the only bot");
 
         Observation Jungle(double time)
         {

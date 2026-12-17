@@ -1266,9 +1266,19 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// <summary>Sundial's usual junglers (content/bots/summoner-spells.toml) in the 1.0.0.132 roster, as the game server's jungler rule lists them.</summary>
     private static readonly HashSet<string> UsualJunglers = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Amumu", "Chogath", "DrMundo", "Evelynn", "Fiddlesticks", "Jax", "JarvanIV", "Kayle", "LeeSin", "Malphite", "Maokai", "MasterYi",
-        "Nasus", "Nautilus", "Nocturne", "Nunu", "Olaf", "Rammus", "Rengar", "Shaco", "Shyvana", "Skarner", "Trundle", "Twitch", "Udyr",
+        "Amumu", "Chogath", "DrMundo", "Jax", "JarvanIV", "LeeSin", "Malphite", "Maokai", "MasterYi",
+        "Nasus", "Nautilus", "Nocturne", "Nunu", "Olaf", "Rammus", "Rengar", "Shaco", "Shyvana", "Skarner", "Trundle", "Udyr",
         "Volibear", "Warwick", "XinZhao", "Hecarim", "Sejuani", "Mordekaiser", "Pantheon",
+    };
+
+    /// <summary>
+    /// NOT SUNDIAL (Amber Classic, owner, 17 December 2026: "Twitch struggles too much"): champions a bot only jungles when its team has no
+    /// other bot. Their clear rests on what the brain does not use (stealth, drains) or on a squishy body: Twitch (Sundial lists him as a
+    /// usual jungler), Evelynn, Kayle and Fiddlesticks.
+    /// </summary>
+    private static readonly HashSet<string> NeverJunglers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Twitch", "Evelynn", "Kayle", "Fiddlesticks",
     };
 
     /// <summary>Sundial's champion classes (brain_builds.cpp, as BrainBuilds has them): its fighters and tanks, and its mages.</summary>
@@ -1308,8 +1318,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             if (mine.Count == 0 || (twistedTreeline ? mine.Count + people.Count < 3 : mine.Count + people.Count != 5) || people.Any(Smite) ||
                 mine.Any(i => Smite(bots[i]))) continue;
             // A usual jungler, else a fighter or tank, else a mage; a marksman or a support only when nothing else is left.
-            int Rank(int i) => UsualJunglers.Contains(bots[i].Champion) ? 0 : FightersAndTanks.Contains(bots[i].Champion) ? 1
-                : Mages.Contains(bots[i].Champion) ? 2 : 3;
+            int Rank(int i) => NeverJunglers.Contains(bots[i].Champion) ? 4 : UsualJunglers.Contains(bots[i].Champion) ? 0
+                : FightersAndTanks.Contains(bots[i].Champion) ? 1 : Mages.Contains(bots[i].Champion) ? 2 : 3;
             var pick = mine.OrderBy(Rank).ThenBy(i => i).First();
             bots[pick] = bots[pick] with { SummonerSpell1 = "SummonerSmite", SummonerSpell2 = "SummonerFlash" };
         }

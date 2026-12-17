@@ -525,9 +525,19 @@ public sealed class BrainSeats
     /// </summary>
     private static readonly HashSet<string> UsualJunglers = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Amumu", "Chogath", "DrMundo", "Evelynn", "Fiddlesticks", "Jax", "JarvanIV", "Kayle", "LeeSin", "Malphite", "Maokai", "MasterYi",
-        "Nasus", "Nautilus", "Nocturne", "Nunu", "Olaf", "Rammus", "Rengar", "Shaco", "Shyvana", "Skarner", "Trundle", "Twitch", "Udyr",
+        "Amumu", "Chogath", "DrMundo", "Jax", "JarvanIV", "LeeSin", "Malphite", "Maokai", "MasterYi",
+        "Nasus", "Nautilus", "Nocturne", "Nunu", "Olaf", "Rammus", "Rengar", "Shaco", "Shyvana", "Skarner", "Trundle", "Udyr",
         "Volibear", "Warwick", "XinZhao", "Hecarim", "Sejuani", "Mordekaiser", "Pantheon",
+    };
+
+    /// <summary>
+    /// NOT SUNDIAL (Amber Classic, owner, 17 December 2026: "Twitch struggles too much"): champions a bot only jungles when its team has no
+    /// other bot. Their clear rests on what the brain does not use (stealth, drains) or on a squishy body: Twitch (Sundial lists him as a
+    /// usual jungler), Evelynn, Kayle and Fiddlesticks.
+    /// </summary>
+    private static readonly HashSet<string> NeverJunglers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Twitch", "Evelynn", "Kayle", "Fiddlesticks",
     };
 
     /// <summary>
@@ -542,12 +552,14 @@ public sealed class BrainSeats
         // The bot the platform gave Smite (PlatformGames.Launch) is the jungler.
         if (botSmite is not null)
             for (var i = 0; i < bots.Count && i < botSmite.Count; i++) if (botSmite[i]) return i;
-        for (var i = 0; i < bots.Count; i++) if (UsualJunglers.Contains(bots[i])) return i;
+        bool Allowed(int i) => !NeverJunglers.Contains(bots[i]);
+        for (var i = 0; i < bots.Count; i++) if (Allowed(i) && UsualJunglers.Contains(bots[i])) return i;
         for (var i = 0; i < bots.Count; i++)
-            if (BrainBuilds.ClassOf(bots[i]) is ChampionClass.Fighter or ChampionClass.Tank) return i;
+            if (Allowed(i) && BrainBuilds.ClassOf(bots[i]) is ChampionClass.Fighter or ChampionClass.Tank) return i;
         // A mage before a marksman or a support (the platform ranks its Smite the same way: PlatformGames.JunglerSmite).
         for (var i = 0; i < bots.Count; i++)
-            if (BrainBuilds.ClassOf(bots[i]) == ChampionClass.Mage) return i;
+            if (Allowed(i) && BrainBuilds.ClassOf(bots[i]) == ChampionClass.Mage) return i;
+        for (var i = bots.Count - 1; i >= 0; i--) if (Allowed(i)) return i;
         return bots.Count - 1;
     }
 
