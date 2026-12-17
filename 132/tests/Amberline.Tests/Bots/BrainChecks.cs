@@ -850,12 +850,45 @@ public static class BrainChecks
         // A player's request in team chat: answered, and the jungler goes.
         var asked = Gank();
         asked.Enemies.Clear();
-        asked.Self.Unit.Level = 2;
         var helper = new UtilityBrain();
         helper.RequestGank(1, 2, "mid", asked.Time);
         Run(helper, asked);
         TestAssert.True(helper.Said.Contains("omw mid"), $"answers ({string.Join(" | ", helper.Said)})");
         TestAssert.Equal("gank", helper.Task, "goes");
+        // ... but not at level two, nor from the other end of the map; and a player can call it off.
+        var young = Gank(); young.Enemies.Clear(); young.Self.Unit.Level = 2;
+        var low = new UtilityBrain();
+        low.RequestGank(1, 2, "mid", young.Time);
+        Run(low, young);
+        TestAssert.True(low.Said.Contains("Too low level, after level 3") && low.Task != "gank", $"too low ({string.Join(" | ", low.Said)})");
+        var far = Gank(); far.Enemies.Clear(); far.Self.Unit.Position = new Position2(3000, -9000);
+        var distant = new UtilityBrain();
+        distant.RequestGank(1, 2, "mid", far.Time);
+        Run(distant, far);
+        TestAssert.True(distant.Said.Contains("Too far, I'm on the other side"), $"too far ({string.Join(" | ", distant.Said)})");
+        var going = new UtilityBrain();
+        Run(going, Gank());
+        going.CancelGank(300.0);
+        var called = Gank(); called.Time = 301.0;
+        Run(going, called);
+        TestAssert.True(going.Task != "gank" && going.Said.Contains("ok, back to jungle"), $"called off ({going.Task}: {string.Join(" | ", going.Said)})");
+
+        // Toggles: Singed turns his poison on next to an enemy hero, and off two seconds after.
+        Observation Singed(double enemyX, bool on, double time)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = time;
+            o.Self.Unit.MaxMana = o.Self.Unit.Mana = 300;
+            var q = o.Self.Spells[0];
+            q.Rank = 1; q.Ready = true; q.Name = "PoisonTrail"; q.Targeting = 0; q.Flags = 0x400;
+            if (on) o.Self.Buffs.Add("PoisonTrail");
+            o.Enemies.Add(Hero(77, enemyX, health: 600));
+            return o;
+        }
+        var singed = new UtilityBrain();
+        TestAssert.True(Run(singed, Singed(3400, on: false, 100.0)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "poison on");
+        TestAssert.False(Run(singed, Singed(6000, on: true, 101.0)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "kept a moment");
+        TestAssert.True(Run(singed, Singed(6000, on: true, 104.0)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "poison off");
 
         // A hero two levels up is not all-in'ed at full health, and it backs off from it.
         Observation Fed(int level)

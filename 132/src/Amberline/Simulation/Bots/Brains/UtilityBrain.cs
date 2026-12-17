@@ -193,7 +193,9 @@ public sealed class UtilityBrain : IBrain
     private void Say(Observation o, string key, string fr, string en, double again = 60.0)
     {
         var language = Tuning.Chat.Trim().ToLowerInvariant();
-        if (language is not ("fr" or "en") || o.Time - _lastSaid < 5.0) return;
+        // An answer to a player (a request, a call-off) is never held back by the gap between its own lines.
+        var answer = key.StartsWith("request", StringComparison.Ordinal) || key == "cancel";
+        if (language is not ("fr" or "en") || (!answer && o.Time - _lastSaid < 5.0)) return;
         if (_saidAt.TryGetValue(key, out var at) && o.Time - at < again) return;
         _saidAt[key] = o.Time;
         _lastSaid = o.Time;
@@ -214,6 +216,64 @@ public sealed class UtilityBrain : IBrain
                      ["got you!", "close one", "that was fun", "almost had me"],
                      ["dsl", "gg"], ["trop lent", "bien tente", "merci pour l'or", "pas aujourd'hui"], ["eu !", "c'etait serre", "pas mal"]],
     };
+
+    /// <summary>
+    /// Amber Classic (owner, 17 December 2026: "Singed never turns his poison on; check the toggles", then "he slowed the minions with his W"):
+    /// the 1.0.0.132 toggles, by spell, with the buff that shows them on: the brain switches them itself (CastSpells leaves them alone).
+    /// </summary>
+    private static readonly Dictionary<string, string> ToggleSpells = new(StringComparer.Ordinal)
+    {
+        ["PoisonTrail"] = "PoisonTrail", ["AuraofDespair"] = "AuraofDespair", ["Defile"] = "Defile", ["BurningAgony"] = "BurningAgony",
+        ["SwainMetamorphism"] = "SwainMetamorphism", ["FrostShot"] = "FrostShot", ["VorpalSpikes"] = "VorpalSpikes",
+    };
+
+    /// <summary>Ground spells that only hold or slow (no damage): never thrown at a wave.</summary>
+    private static readonly HashSet<string> NoFarm = new(StringComparer.Ordinal)
+    {
+        "MegaAdhesive", "Crystallize", "KarthusWallOfPain", "TrundleCircle", "VeigarEventHorizon", "CaitlynYordleTrap", "Bushwhack", "BantamTrap",
+    };
+
+    private readonly Dictionary<string, double> _toggleWanted = new(), _toggledAt = new();
+
+    /// <summary>
+    /// Switches a toggle on near what it is for (an enemy hero in reach, or a wave or camp it is farming), and off two seconds after there is
+    /// nothing for it or when its mana (Dr. Mundo's health) runs short; one switch a second at most.
+    /// </summary>
+    private void Toggle(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting) return;
+        var mana = me.MaxMana > 0.0 ? me.Mana / me.MaxMana : 1.0;
+        var hp = me.HealthFraction;
+        int Units(double radius) => o.Minions.Count(m => !m.Dead && m.Team != me.Team && Distance(m.Position, me.Position) < radius) +
+            o.Monsters.Count(m => !m.Dead && m.Targetable && Distance(m.Position, me.Position) < radius);
+        bool Hero(double radius) => o.Enemies.Any(e => !e.Dead && e.Targetable && Distance(e.Position, me.Position) < radius);
+        foreach (var s in o.Self.Spells)
+        {
+            if (s.Rank == 0 || !ToggleSpells.TryGetValue(s.Name, out var buff)) continue;
+            var on = o.Self.Buffs.Contains(buff);
+            var want = s.Name switch
+            {
+                "PoisonTrail" => mana >= 0.15 && (Hero(650.0) || (mana >= 0.4 && Units(450.0) >= 2) ||
+                    (_option == Option.Retreat && Hero(900.0))),
+                "AuraofDespair" => mana >= 0.2 && (Hero(450.0) || Units(350.0) >= 3),
+                "Defile" => mana >= 0.25 && (Hero(500.0) || Units(425.0) >= 3),
+                "BurningAgony" => hp >= 0.4 && (Hero(450.0) || Units(350.0) >= 3),
+                "SwainMetamorphism" => on ? mana >= 0.2 && Hero(950.0) : mana >= 0.4 && Hero(700.0),
+                "FrostShot" => mana >= 0.3 && Enemy(o, _focus) is { Kind: UnitKind.Hero } f &&
+                    Distance(f.Position, me.Position) <= me.AttackRange + me.Radius + f.Radius + 200.0,
+                "VorpalSpikes" => Hero(900.0) || Units(me.AttackRange + 200.0) >= 1,
+                _ => false,
+            };
+            if (want) _toggleWanted[s.Name] = o.Time;
+            var since = _toggleWanted.TryGetValue(s.Name, out var t) ? o.Time - t : double.MaxValue;
+            var flip = on ? !want && (since > 2.0 || mana < 0.1 || (s.Name == "BurningAgony" && hp < 0.4)) : want && s.Ready;
+            if (!flip || o.Time - (_toggledAt.TryGetValue(s.Name, out var last) ? last : -100.0) < 1.0) continue;
+            _toggledAt[s.Name] = o.Time;
+            acts.Add(BrainAction.Cast(s.Slot, me.Position, me.Id));
+            return;
+        }
+    }
 
     // Side steps: each shot judged once (dodge or not, by its profile's chance), the step under way.
     private readonly Dictionary<uint, bool> _shotJudged = new();
@@ -297,6 +357,11 @@ public sealed class UtilityBrain : IBrain
     {
         _said.Clear();
         _marks.Clear();
+        if (_cancelled)
+        {
+            _cancelled = false;
+            Say(o, "cancel", "Ok, je retourne jungle", "ok, back to jungle", 10.0);
+        }
         Array.Clear(_upgradeRefused);
         foreach (var r in o.Results)
         {
@@ -315,6 +380,7 @@ public sealed class UtilityBrain : IBrain
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
         Route(o);
         if (Dodge(o, acts)) return;
+        Toggle(o, acts);
         var rift = o.Lanes.Count == 3;
         // Sundial server.bot.utility.sr-chase: a chase of a hero out of reach into its fountain or turret cover is stopped.
         if (rift && !me.Dead && !o.Self.Casting && Enemy(o, me.AttackTarget) is { } chased &&
@@ -1061,7 +1127,24 @@ public sealed class UtilityBrain : IBrain
                 continue;
             if (LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
         }
-        if (kill is null) return false;
+        if (kill is null)
+        {
+            // A minion about to die a short walk away (out to 400 past its reach) is walked to, when no enemy hero covers the spot.
+            UnitView? soon = null;
+            foreach (var m in o.Minions)
+            {
+                if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) || LeavesWave(o, m)) continue;
+                var d = Distance(m.Position, me.Position);
+                if (d > me.AttackRange + me.Radius + m.Radius + LastHitWalk || m.HealthAtAttack > Hit(me, m)) continue;
+                var spot = Toward(m.Position, me.Position, me.AttackRange + me.Radius + m.Radius - 30.0);
+                if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, spot) < e.AttackRange + e.Radius + me.Radius + 100.0)) continue;
+                if (soon is null || m.Health < soon.Health) soon = m;
+            }
+            if (soon is null) return false;
+            Task = "last-hit";
+            Move(o, Toward(soon.Position, me.Position, me.AttackRange + me.Radius + soon.Radius - 30.0), acts);
+            return true;
+        }
         Task = "last-hit";
         Orbwalk(o, kill, acts);
         return true;
@@ -1153,7 +1236,9 @@ public sealed class UtilityBrain : IBrain
             var wave = MinionsOn(o, standAt) * TradeSeconds;
             var costly = wave > Tuning.TradeWaveCost * me.Health;
             var survives = hp >= Tuning.AllinHealthFloor && Threat(o, e.Position, 0) + wave < me.Health;
-            if (d < 1300.0 && Burst(o, e) >= Tuning.BurstShare * e.Health && survives && !guarded)
+            // Amber Classic (game 582: Caitlyn went all in from up to 1300 on a hurt Vayne, five times in five minutes, walking into Sona and
+            // dying three times): the burst all-in starts within 400 of its reach, not from across the lane.
+            if (d < Math.Min(1300.0, strike + 400.0) && Burst(o, e) >= Tuning.BurstShare * e.Health && survives && !guarded)
             {
                 var s = 0.85 + 0.1 * (1.0 - ehp) - (d > 900.0 ? 0.1 : 0.0);
                 if (s > bestAllin) { bestAllin = s; _allinTarget = e.Id; }
@@ -1268,7 +1353,7 @@ public sealed class UtilityBrain : IBrain
         }
         _scores[(int)Option.Push] = bestPush;
         _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
-            Distance(m.Position, me.Position) < 1200.0) ? 0.45 : 0.0;
+            Distance(m.Position, me.Position) < 1600.0) ? 0.45 : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
         _scores[(int)Option.Group] = 0.3;
     }
 
@@ -1493,7 +1578,7 @@ public sealed class UtilityBrain : IBrain
         foreach (var slot in order)
         {
             var s = o.Self.Spells[slot];
-            if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) ||
+            if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
             var dash = Dashes.Contains(s.Name);
@@ -1558,7 +1643,7 @@ public sealed class UtilityBrain : IBrain
                 // Amber Classic (owner, 17 December 2026: "Galio uses NO spell to kill minions; maybe others too?"): only unit spells farmed.
                 // A ground area or cone spell that hits minions now farms too, on the spot of its lane where it catches three or more.
                 if (target is null && slot != Ultimate && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= 0.5 &&
-                    s.Targeting is Area or Location or Cone)
+                    s.Targeting is Area or Location or Cone && !NoFarm.Contains(s.Name))
                 {
                     var area = Math.Max(s.Targeting == Cone ? Math.Max(s.LineWidth, s.Radius) : s.Radius, 100.0);
                     var foes = o.Minions.Where(m => !m.Dead && m.Team != me.Team && m.Targetable && m.Lane == o.LaneId && !LeavesWave(o, m) &&
@@ -2017,6 +2102,11 @@ public sealed class UtilityBrain : IBrain
             else if (_attacking == 0 || o.Minions.All(m => m.Id != _attacking)) Hold(o, me.Position, acts);
         }
         else if (weakest is not null && !heroesNear) Orbwalk(o, weakest, acts);
+        else if (!heroesNear && o.Minions.Where(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId && Hittable(o, m) &&
+                     !LeavesWave(o, m)).OrderBy(m => Distance(m.Position, me.Position)).FirstOrDefault() is { } wave &&
+                 Distance(wave.Position, me.Position) > me.AttackRange + me.Radius + wave.Radius + 300.0)
+            // A wave out of reach (Farm starts at 1600 now): it walks up to it rather than holding back.
+            Hold(o, KeepOutOfTurrets(o, Toward(wave.Position, me.Position, me.AttackRange + me.Radius + wave.Radius)), acts);
         else if (_attacking == 0 || o.Minions.All(m => m.Id != _attacking)) Hold(o, KeepOutOfTurrets(o, stand), acts);
     }
 
@@ -2481,6 +2571,16 @@ public sealed class UtilityBrain : IBrain
     /// </summary>
     public void RequestGank(int lane, uint from, string label, double now) => _request = (lane, from, label, now + RequestWait, false);
 
+    /// <summary>A player of its team called the gank off: the request and the gank under way end, and no gank of its own for 45 s.</summary>
+    public void CancelGank(double now)
+    {
+        _request = null;
+        _cancelled = true;
+        _gankUntil = Math.Min(_gankUntil, now);
+        _nextGank = Math.Max(_nextGank, now + 45.0);
+    }
+    private bool _cancelled;
+
     /// <summary>Where a request points: the asking player, or the ally (not a jungler) farthest forward on the lane it named.</summary>
     private Position2? RequestPoint(Observation o, (int Lane, uint From, string Label, double Until, bool Answered) asked)
     {
@@ -2619,6 +2719,17 @@ public sealed class UtilityBrain : IBrain
             else if (active)
             {
                 if (!asked.Answered) { Say(o, "request-later", "Apres ce camp", "After this camp", 20.0); _request = asked with { Answered = true }; }
+            }
+            else if (me.Level < 3)
+            {
+                // Owner, 17 December 2026: "the jungler thinks before accepting: too low a level, or the other end of the map, is not worth it".
+                Say(o, "request-level", "Trop bas niveau, apres le niveau 3", "Too low level, after level 3", 20.0);
+                _request = null;
+            }
+            else if (Distance(me.Position, askedAt!.Value) / Math.Max(1.0, me.MoveSpeed) > 18.0)
+            {
+                Say(o, "request-far", "Trop loin, je suis de l'autre cote", "Too far, I'm on the other side", 20.0);
+                _request = null;
             }
             else
             {

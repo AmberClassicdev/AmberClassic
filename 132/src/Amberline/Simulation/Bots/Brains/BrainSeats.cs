@@ -50,6 +50,10 @@ public sealed class BrainSeats
     private static readonly System.Text.RegularExpressions.Regex Praise = new(
         @"(^|[^a-z])(gj|gg|wp|ggwp|nice|good game|well played|bien jou[eé]|bj)([^a-z]|$)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    // Owner, 17 December 2026: "an option to cancel a gank, tell him to go back to the jungle".
+    private static readonly System.Text.RegularExpressions.Regex CancelAsk = new(
+        @"(no gank|stop gank|cancel|annule|back to (the )?jungle|go jungle|retourne (en |a la |à la )?jungle|va jungle|farm (ta |your )?jungle)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static readonly System.Text.RegularExpressions.Regex GankAsk = new(
         @"(^|[^a-z])gank([^a-z]|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
@@ -62,6 +66,12 @@ public sealed class BrainSeats
         if (from.IsBot || string.IsNullOrWhiteSpace(text)) return;
         var now = _combat.CurrentTime;
         var lower = text.ToLowerInvariant();
+        if (team && CancelAsk.IsMatch(lower))
+        {
+            foreach (var seat in _seats.Values)
+                if (seat.Jungler && seat.Participant.Team == from.Team && seat.Brain is UtilityBrain jungler) jungler.CancelGank(now);
+            return;
+        }
         if (team && GankAsk.IsMatch(lower))
         {
             var (lane, label) = lower.Contains("top") ? (0, "top") : lower.Contains("mid") ? (1, "mid")
