@@ -89,9 +89,9 @@ public sealed record BotTuning
 
         public IReadOnlyCollection<string> Names => _profiles.Keys;
 
-        /// <summary>The named profile; an unknown or empty name: normal.</summary>
+        /// <summary>The named profile; an unknown or empty name: hard (owner, 17 December 2026: hard by default).</summary>
         public BotTuning this[string? name] =>
-            name is { Length: > 0 } && _profiles.TryGetValue(name.Trim(), out var tuning) ? tuning : _profiles["normal"];
+            name is { Length: > 0 } && _profiles.TryGetValue(name.Trim(), out var tuning) ? tuning : _profiles["hard"];
     }
 
     public static Set BuiltIn() => new(new(StringComparer.OrdinalIgnoreCase) { ["easy"] = Easy, ["normal"] = Normal, ["hard"] = Hard }, "built-in", null);

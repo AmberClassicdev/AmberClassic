@@ -1479,7 +1479,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
 
     /// <summary>
     /// NOT RETAIL (Amber Classic): the bots' brain profile (the game server's BotTuning): "[easy]", "[normal]" or "[hard]" in a custom game's
-    /// name; in Co-op vs. AI, Beginner plays easy and Intermediate normal; else normal.
+    /// name; in Co-op vs. AI, Beginner plays easy and Intermediate hard; else hard (owner, 17 December 2026: hard by default).
     /// </summary>
     internal static MatchPlayer[] BotProfiles(Lobby game, MatchPlayer[] bots)
     {
@@ -1488,7 +1488,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         return bots.Select((bot, i) => bot with
         {
             BotProfile = tagged.Success ? tagged.Groups[1].Value.ToLowerInvariant()
-                : game.IsMatchmade && i < skills.Count && skills[i] == 0 ? "easy" : "normal",
+                : game.IsMatchmade && i < skills.Count && skills[i] == 0 ? "easy" : "hard",
         }).ToArray();
     }
 
