@@ -945,6 +945,7 @@ internal static class ProductionMatchComposition
                 Height = point => navigation.HeightAt(point),
                 Jungle = scheduler,
                 Map = mapId,
+                Brush = Amberline.Simulation.Bots.Brains.BrainSeats.BrushPatches(navigation),
                 People = session.Participants.Where(seat => !seat.IsBot).ToList(),
                 CanShop = shopModel.CanShop,
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
@@ -957,16 +958,26 @@ internal static class ProductionMatchComposition
             foreach (var team in botSeats.GroupBy(seat => seat.Team))
             {
                 var members = team.ToList();
-                var people = session.Participants.Where(seat => !seat.IsBot && seat.Team == team.Key).Select(seat => seat.ChampionName).ToList();
-                var lanes = MapDefinitions.Lanes.Count == 2
-                    ? Amberline.Simulation.Bots.Brains.BrainSeats.AssignTwoLanes(people.Count, members.Count)
-                    : Amberline.Simulation.Bots.Brains.BrainSeats.AssignLanes(people, members.Select(seat => seat.ChampionName).ToList());
+                var humans = session.Participants.Where(seat => !seat.IsBot && seat.Team == team.Key).ToList();
+                var people = humans.Select(seat => seat.ChampionName).ToList();
+                // Sundial server.bot.utility.sr-roles: on Summoner's Rift a team of five whose people bring no Smite has a bot jungler.
+                var peopleSmite = humans.Any(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
+                                                     seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase));
+                var jungler = MapDefinitions.Lanes.Count == 3 && mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter
+                    ? Amberline.Simulation.Bots.Brains.BrainSeats.ChooseJungler(members.Select(seat => seat.ChampionName).ToList(), humans.Count, peopleSmite)
+                    : -1;
+                var laners = members.Where((_, k) => k != jungler).ToList();
+                var laneOf = MapDefinitions.Lanes.Count == 2
+                    ? Amberline.Simulation.Bots.Brains.BrainSeats.AssignTwoLanes(people.Count, laners.Count)
+                    : Amberline.Simulation.Bots.Brains.BrainSeats.AssignLanes(people, laners.Select(seat => seat.ChampionName).ToList());
                 for (var k = 0; k < members.Count; k++)
                 {
                     Amberline.Simulation.Bots.Brains.IBrain brain = brainKind == "utility"
                         ? new Amberline.Simulation.Bots.Brains.UtilityBrain(unchecked((uint)members[k].PlayerId))
                         : new Amberline.Simulation.Bots.Brains.MinimalBrain();
-                    brainSeats.Attach(members[k], brain, lanes[k]);
+                    // The jungler keeps the mid lane's route for its walks home and for its lane play after twenty minutes.
+                    if (k == jungler) brainSeats.Attach(members[k], brain, 1, jungler: true);
+                    else brainSeats.Attach(members[k], brain, laneOf[laners.IndexOf(members[k])]);
                 }
             }
             // A brain that throws never ends the game: its seats go back to the scripts for the rest of the match.

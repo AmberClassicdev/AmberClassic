@@ -62,6 +62,8 @@ public sealed class UnitView
     public int RoleLane = -1;
     /// <summary>An allied hero a person plays (Sundial's UnitView::player); for an allied brain seat, <see cref="RoleLane"/> is its assigned lane.</summary>
     public bool Player;
+    /// <summary>An allied brain seat that jungles.</summary>
+    public bool Jungler;
     /// <summary>Its path from where it stands, empty while it stands.</summary>
     public List<Position2> Path = new();
 
@@ -197,6 +199,12 @@ public sealed class Observation
     /// <summary>The Crystal Scar: the capture point its team goes for (its guardian; 0 none) and where it stands.</summary>
     public uint Capture;
     public Position2 CaptureAt;
+    /// <summary>This seat jungles (Sundial's BotRole::jungle): its camps until 20 minutes, ganks between them.</summary>
+    public bool Jungler;
+    /// <summary>The map's brush patches, each by its inner grass cells (a hero's whole circle on grass); empty off Summoner's Rift.</summary>
+    public IReadOnlyList<IReadOnlyList<Position2>> Brush = [];
+    /// <summary>The Crystal Scar's health relics its team sees.</summary>
+    public List<UnitView> Relics = new();
 }
 
 /// <summary>One neutral camp's number and spot (Sundial's CampView, without the respawn timer the 2012 client does not show).</summary>
@@ -204,4 +212,6 @@ public sealed class CampView
 {
     public int Index;
     public Position2 Position;
+    /// <summary>On its team's half of the map (nearer its own fountain).</summary>
+    public bool Own;
 }

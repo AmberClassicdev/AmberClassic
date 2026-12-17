@@ -44,6 +44,30 @@ public sealed class BrainSeats
     /// <summary>The seats people play (their allies' <see cref="UnitView.Player"/>); none: every ally reads as a bot.</summary>
     public IReadOnlyList<SessionParticipant> People { get; init; } = Array.Empty<SessionParticipant>();
 
+    /// <summary>The map's brush patches by inner cell (<see cref="BrushPatches"/>), shared by every seat.</summary>
+    public IReadOnlyList<IReadOnlyList<Position2>> Brush { get; init; } = [];
+
+    /// <summary>
+    /// Sundial's brush view (server.bot.utility.brush-spots): each brush of the navigation grid as the centres of its inner cells, the
+    /// grass cells whose four neighbours are cells of the same brush, where a hero's whole circle stands on its grass.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<Position2>> BrushPatches(Data.NavigationGrid grid)
+    {
+        var labels = grid.BrushLabels;
+        var patches = new SortedDictionary<int, List<Position2>>();
+        for (var row = 1; row < grid.CountY - 1; row++)
+            for (var column = 1; column < grid.CountX - 1; column++)
+            {
+                var label = labels[row * grid.CountX + column];
+                if (label == 0 || labels[row * grid.CountX + column - 1] != label || labels[row * grid.CountX + column + 1] != label ||
+                    labels[(row - 1) * grid.CountX + column] != label || labels[(row + 1) * grid.CountX + column] != label)
+                    continue;
+                if (!patches.TryGetValue(label, out var cells)) patches[label] = cells = new List<Position2>();
+                cells.Add(grid.CellToWorld(new Data.NavCell(column, row)));
+            }
+        return patches.Values.Select(cells => (IReadOnlyList<Position2>)cells).ToList();
+    }
+
     /// <summary>The match's map id (<see cref="Observation.Map"/>).</summary>
     public int Map { get; init; } = GameMaps.Normal;
 
@@ -68,13 +92,13 @@ public sealed class BrainSeats
     }
 
     /// <summary>Puts a brain on a seat and releases the seat from the bot scripts.</summary>
-    public void Attach(SessionParticipant participant, IBrain brain, int laneId)
+    public void Attach(SessionParticipant participant, IBrain brain, int laneId, bool jungler = false)
     {
         ArgumentNullException.ThrowIfNull(participant);
         ArgumentNullException.ThrowIfNull(brain);
         var stagger = _seats.Count % 3 * (DecisionSeconds / 3.0);
         var teamIndex = _seats.Values.Count(other => other.Participant.Team == participant.Team);
-        _seats[participant.PlayerId] = new Seat(participant, brain, laneId) { NextDecision = stagger, TeamIndex = teamIndex };
+        _seats[participant.PlayerId] = new Seat(participant, brain, laneId) { NextDecision = stagger, TeamIndex = teamIndex, Jungler = jungler };
         _bots?.SetSeatScripted(participant.PlayerId, true);
     }
 
@@ -172,6 +196,8 @@ public sealed class BrainSeats
             EnemyFountain = MapDefinitions.TeamSpawn(hero.Team == Team.Order ? Team.Chaos : Team.Order),
             LaneId = seat.LaneId,
             Map = Map,
+            Jungler = seat.Jungler,
+            Brush = RiftMap(Map) ? Brush : [],
         };
         o.Results.AddRange(seat.Results);
         var lanes = MapDefinitions.Lanes;
@@ -224,7 +250,12 @@ public sealed class BrainSeats
             {
                 var definition = camp.Definition;
                 if (definition.SpawnPoints.Count == 0) continue;
-                o.Camps.Add(new CampView { Index = definition.Number, Position = new Position2(definition.GroupPosition.X, definition.GroupPosition.Z) });
+                var at = new Position2(definition.GroupPosition.X, definition.GroupPosition.Z);
+                o.Camps.Add(new CampView
+                {
+                    Index = definition.Number, Position = at,
+                    Own = MinimalBrain.Distance(at, o.OwnFountain) < MinimalBrain.Distance(at, o.EnemyFountain),
+                });
                 if (definition.Roster.Any(name => name.Contains("Dragon", StringComparison.OrdinalIgnoreCase))) o.DragonCamp = definition.Number;
                 if (definition.Roster.Any(name => name.Contains("Worm", StringComparison.OrdinalIgnoreCase))) o.BaronCamp = definition.Number;
             }
@@ -240,7 +271,11 @@ public sealed class BrainSeats
                         if (People.Any(person => ReferenceEquals(person.Hero, unit))) ally.Player = true;
                         else
                             foreach (var other in _seats.Values)
-                                if (ReferenceEquals(other.Participant.Hero, unit)) ally.RoleLane = other.LaneId;
+                                if (ReferenceEquals(other.Participant.Hero, unit))
+                                {
+                                    ally.RoleLane = other.Jungler ? -1 : other.LaneId;
+                                    ally.Jungler = other.Jungler;
+                                }
                         o.Allies.Add(ally);
                     }
                     else if (!unit.Alive) o.EnemiesDead++;
@@ -257,6 +292,10 @@ public sealed class BrainSeats
                         monster.Lane = member.CampId;
                         o.Monsters.Add(monster);
                     }
+                    break;
+                case EntityKind.Minion when unit.Alive && Map == GameMaps.CrystalScar &&
+                                            unit.Buffs.Any(buff => buff.Name == "OdinShieldRelicAura") && _sees(participant, unit):
+                    o.Relics.Add(View(hero, unit, visible: true));
                     break;
                 case EntityKind.Turret or EntityKind.Inhibitor or EntityKind.Nexus:
                     // Structures always appear, as the client draws them in fog; an enemy one's live values only while seen.
@@ -439,6 +478,30 @@ public sealed class BrainSeats
     }
 
     /// <summary>
+    /// Sundial's usual junglers (content/bots/summoner-spells.toml's <c>junglers</c>) that the 1.0.0.132 roster has: the first preference
+    /// when a team of five bots and people chooses its jungler (server.bot.utility.sr-jungler).
+    /// </summary>
+    private static readonly HashSet<string> UsualJunglers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Amumu", "Chogath", "DrMundo", "Evelynn", "Fiddlesticks", "Jax", "JarvanIV", "Kayle", "LeeSin", "Malphite", "Maokai", "MasterYi",
+        "Nasus", "Nautilus", "Nocturne", "Nunu", "Olaf", "Rammus", "Rengar", "Shaco", "Shyvana", "Skarner", "Trundle", "Twitch", "Udyr",
+        "Volibear", "Warwick", "XinZhao", "Hecarim", "Sejuani", "Mordekaiser", "Pantheon",
+    };
+
+    /// <summary>
+    /// The team's bot jungler (Sundial server.bot.utility.sr-roles, sr-jungler), as an index into <paramref name="bots"/>, or -1: only a
+    /// team of five on Summoner's Rift whose people bring no Smite. A usual jungler first, then a fighter or tank, then the last bot.
+    /// </summary>
+    public static int ChooseJungler(IReadOnlyList<string> bots, int people, bool peopleSmite)
+    {
+        if (bots.Count == 0 || bots.Count + people != 5 || peopleSmite) return -1;
+        for (var i = 0; i < bots.Count; i++) if (UsualJunglers.Contains(bots[i])) return i;
+        for (var i = 0; i < bots.Count; i++)
+            if (BrainBuilds.ClassOf(bots[i]) is ChampionClass.Fighter or ChampionClass.Tank) return i;
+        return bots.Count - 1;
+    }
+
+    /// <summary>
     /// The bots' lanes on a two-lane map (Sundial server.bot.utility.tt-policy): the team's seats, people first, take top, bottom,
     /// bottom, then alternate (0 L, 2 R).
     /// </summary>
@@ -458,6 +521,8 @@ public sealed class BrainSeats
         public double NextDecision { get; set; }
         /// <summary>Its place among its team's brain seats (the Crystal Scar's first or second point).</summary>
         public int TeamIndex { get; init; }
+        /// <summary>The seat jungles (Sundial's BotRole::jungle).</summary>
+        public bool Jungler { get; init; }
         public List<BrainActionResult> Results { get; } = new();
         public BrainSeatStats Stats { get; } = new();
     }

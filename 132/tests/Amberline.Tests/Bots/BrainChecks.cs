@@ -454,6 +454,9 @@ public static class BrainChecks
     public static void UtilityHitsATurretItsMinionsTank()
     {
         var o = Lane(hp: 1.0, at: 6900);
+        // A mid-game hero (2000 health, 340 speed) outlasts the turret's hits while it walks twice its reach.
+        o.Self.Unit.MaxHealth = o.Self.Unit.Health = 2000;
+        o.Self.Unit.MoveSpeed = 340;
         o.Structures.Add(Turret(900, Team.Chaos, 7500));
         for (var i = 0; i < 3; i++) o.Minions.Add(Minion((uint)(10 + i), Team.Order, 7100 + i * 20));
         var brain = new UtilityBrain();
@@ -691,7 +694,7 @@ public static class BrainChecks
         var walker = new UtilityBrain();
         var walk = Run(walker, Scar(1000, enemyNear: false));
         TestAssert.Equal("capture", walker.Task, "walks to its point");
-        TestAssert.True(walk.Any(act => act.Kind == BrainActionKind.Move && Math.Abs(act.Point.X - 4000) < 1.0), "to the point");
+        TestAssert.True(walk.Any(act => act.Kind == BrainActionKind.Move && Math.Abs(act.Point.X - (4000 - 380)) < 1.0), "to its stand on the point's edge");
         var taker = new UtilityBrain();
         var use = Run(taker, Scar(3700, enemyNear: false)).Single(act => act.Kind == BrainActionKind.Use);
         TestAssert.Equal(700u, use.Target, "channels the point");
@@ -722,6 +725,105 @@ public static class BrainChecks
         var poor = new UtilityBrain();
         Run(poor, Rich(800));
         TestAssert.False(poor.Task is "recall" or "retreat", $"800 gold: keeps playing ({poor.Task})");
+    }
+
+    private static UnitView Camp(uint id, int camp, double x, double z, double health = 1500) => new()
+    {
+        Id = id, Kind = UnitKind.Monster, Team = Team.Neutral, Lane = camp, Position = new Position2(x, z), Health = health, MaxHealth = health,
+        AttackDamage = 40, Armor = 10, Radius = 80, AttackRange = 150,
+    };
+
+    [Check("brain.utility-jungles")]
+    public static void UtilityJunglerClearsItsCampsAndGanks()
+    {
+        TestAssert.Equal(1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie", "Janna", "Garen"], 0, false), "a usual jungler");
+        TestAssert.Equal(-1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie", "Janna"], 1, true), "a person with Smite jungles");
+        TestAssert.Equal(-1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie"], 1, false), "only a team of five");
+
+        Observation Jungle(double time)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -3000), Own = true });   // wolves
+            o.Camps.Add(new CampView { Index = 4, Position = new Position2(3000, -5000), Own = true });   // its red
+            o.Camps.Add(new CampView { Index = 8, Position = new Position2(8000, 3000), Own = false });   // the enemy's
+            return o;
+        }
+        var opener = new UtilityBrain();
+        var open = Run(opener, Jungle(100));
+        TestAssert.True(open.Any(a => a.Kind == BrainActionKind.Move && a.Point.Z < -4000), $"opens at its red buff ({opener.Task})");
+
+        var clearer = new UtilityBrain();
+        var at = Jungle(300);
+        at.Self.Unit.Position = new Position2(2100, -2900);
+        at.Monsters.Add(Camp(500, 2, 2000, -3000));
+        var hit = Run(clearer, at);
+        TestAssert.True(hit.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 500), $"clears the wolves ({clearer.Task})");
+
+        var ganker = new UtilityBrain();
+        var lane = Jungle(300);
+        lane.Self.Unit.Position = new Position2(3000, -1500);
+        var prey = Hero(77, 5000, health: 600);
+        lane.Enemies.Add(prey);
+        lane.Allies.Add(Ally(2, 4600, 200));
+        Run(ganker, lane);
+        TestAssert.Equal("gank", ganker.Task, "ganks an isolated opponent beside its laner");
+
+        // Its lane minions near a laner are left to that laner.
+        var share = Jungle(300);
+        share.Camps.Clear();
+        share.Self.Unit.Position = new Position2(3000, 0);
+        share.Minions.Add(Minion(300, Team.Chaos, 3100, health: 10));
+        share.Allies.Add(Ally(2, 3500, 0));
+        var sharer = new UtilityBrain();
+        TestAssert.False(Run(sharer, share).Any(a => a.Kind == BrainActionKind.Attack && a.Target == 300), $"leaves the laner's last hit ({sharer.Task})");
+    }
+
+    [Check("brain.utility-checks-brush")]
+    public static void UtilitySearchesTheBrushAHeroVanishedInto()
+    {
+        var brush = new List<IReadOnlyList<Position2>> { new List<Position2> { new(4000, 600), new(4050, 600) } };
+        var brain = new UtilityBrain();
+        var seen = Rift(hp: 0.9, at: 3500);
+        seen.Time = 300.0;
+        seen.Self.Unit.Level = 3;
+        seen.Brush = brush;
+        seen.Enemies.Add(Hero(77, 3950, health: 300));
+        seen.Enemies[0].Position = new Position2(3950, 550);
+        seen.Allies.Add(Ally(2, 3400, 100));
+        Run(brain, seen);
+        var gone = Rift(hp: 0.9, at: 3500);
+        gone.Time = 300.1;
+        gone.Self.Unit.Level = 3;
+        gone.Brush = brush;
+        gone.Allies.Add(Ally(2, 3400, 100));
+        var acts = Run(brain, gone);
+        TestAssert.Equal("brush", brain.Task, "searches the brush");
+        TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.Z - 600) < 200), "walks to the brush");
+    }
+
+    [Check("brain.utility-crystal-scar-relic-and-stand")]
+    public static void UtilityTakesARelicAndCapturesFromItsSide()
+    {
+        var o = Lane(hp: 0.4, at: 3000);
+        o.Map = 8;
+        o.Capture = 700;
+        o.CaptureAt = new Position2(5000, 0);
+        o.Lane.Clear(); o.Lane.Add(o.OwnFountain); o.Lane.Add(o.CaptureAt);
+        o.Relics.Add(new UnitView { Id = 650, Kind = UnitKind.Minion, Team = Team.Neutral, Position = new Position2(3400, 600), Health = 1, MaxHealth = 1 });
+        var hurt = new UtilityBrain();
+        var take = Run(hurt, o);
+        TestAssert.Equal("relic", hurt.Task, "a hurt bot takes the health relic");
+        TestAssert.True(take.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - 3400) < 1.0), "walks onto it");
+
+        var healthy = Lane(hp: 1.0, at: 3000);
+        healthy.Map = 8; healthy.Capture = 700; healthy.CaptureAt = new Position2(5000, 0);
+        healthy.Lane.Clear(); healthy.Lane.Add(healthy.OwnFountain); healthy.Lane.Add(healthy.CaptureAt);
+        var walker = new UtilityBrain();
+        var move = Run(walker, healthy).Single(a => a.Kind == BrainActionKind.Move);
+        TestAssert.True(Math.Abs(move.Point.X - (5000 - 380)) < 1.0, $"walks to its stand on the point's edge ({move.Point.X:0})");
     }
 
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
