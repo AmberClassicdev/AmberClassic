@@ -1546,6 +1546,28 @@ public static class BrainChecks
         var later = Mid(111.0);
         Run(brain, later);
         TestAssert.Equal(2, later.LaneId, "goes bottom once the person settled mid");
+
+        // Game 587: Ryze mid, Teemo and Lux bottom, Lee Sin (a person with Smite; his role lane is top) in the jungle. The Vayne bot,
+        // role bottom, went mid because Lee Sin's role counted for top. A person marked jungler holds no lane.
+        Observation Four()
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = 100.0;
+            UnitView Person(uint id, double x, double z, int role, bool jungler = false)
+            {
+                var p = Ally(id, x, z); p.Player = true; p.RoleLane = role; p.Jungler = jungler; return p;
+            }
+            o.Allies.Add(Person(2, 9000, 9000, 1));
+            o.Allies.Add(Person(3, 9000, -9000, 2));
+            o.Allies.Add(Person(4, 9000, -9000, 2));
+            o.Allies.Add(Person(5, 0, 0, 0, jungler: true));
+            return o;
+        }
+        var vayne = new UtilityBrain();
+        var four = Four();
+        four.LaneId = 2;
+        Run(vayne, four);
+        TestAssert.Equal(0, four.LaneId, "takes the empty top lane, not mid beside Ryze");
     }
 
     [Check("brain.utility-twisted-treeline")]

@@ -219,6 +219,10 @@ public sealed class BrainSeats
     /// The bots' lanes on a team with people (Sundial server.bot.utility.sr-coverage, at the start): the people take their champions' role
     /// lanes first, then the bots share out the room left by the rule below.
     /// </summary>
+    /// <summary>Amber Classic: a person (or seat) with Smite in either summoner slot.</summary>
+    public static bool HasSmite(SessionParticipant seat) =>
+        seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) || seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase);
+
     public static int[] AssignLanes(IReadOnlyList<string> people, IReadOnlyList<string> bots) =>
         AssignLanes(people.Concat(bots).Select(BotController.RoleLaneIndex).ToList(), MapDefinitions.Lanes.Count == 3)[people.Count..];
 
@@ -481,7 +485,13 @@ public sealed class BrainSeats
                     if (unit.Team == hero.Team)
                     {
                         var ally = View(hero, unit, visible: true);
-                        if (People.Any(person => ReferenceEquals(person.Hero, unit))) ally.Player = true;
+                        if (People.FirstOrDefault(person => ReferenceEquals(person.Hero, unit)) is { } person)
+                        {
+                            ally.Player = true;
+                            // Amber Classic (owner, game 587): a person who brings Smite jungles, so no lane counts him (Lee Sin kept the
+                            // Vayne bot out of the empty top lane).
+                            if (HasSmite(person)) { ally.Jungler = true; ally.RoleLane = -1; }
+                        }
                         else
                             foreach (var other in _seats.Values)
                                 if (ReferenceEquals(other.Participant.Hero, unit))

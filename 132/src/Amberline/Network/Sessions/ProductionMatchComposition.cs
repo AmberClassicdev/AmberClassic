@@ -989,7 +989,9 @@ internal static class ProductionMatchComposition
             {
                 var members = team.ToList();
                 var humans = session.Participants.Where(seat => !seat.IsBot && seat.Team == team.Key).ToList();
-                var people = humans.Select(seat => seat.ChampionName).ToList();
+                // Amber Classic (owner, game 587): on three lanes a person with Smite jungles and takes no lane from the bots.
+                var people = humans.Where(seat => MapDefinitions.Lanes.Count != 3 || !Amberline.Simulation.Bots.Brains.BrainSeats.HasSmite(seat))
+                    .Select(seat => seat.ChampionName).ToList();
                 // Sundial server.bot.utility.sr-roles: on Summoner's Rift a team of five whose people bring no Smite has a bot jungler.
                 var peopleSmite = humans.Any(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
                                                      seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase));

@@ -1150,6 +1150,7 @@ public sealed class UtilityBrain : IBrain
                 if (a.RoleLane is >= 0 and < 3) bots.Add((a.RoleLane, a.Id));
                 continue;
             }
+            if (a.Jungler) continue;   // Amber Classic (owner, game 587): a person with Smite holds no lane.
             var read = _people.TryGetValue(a.Id, out var known) ? known : (Lane: -1, Candidate: -1, Since: o.Time);
             var candidate = a.Dead ? -1 : LaneBeside(o, a.Position);
             if (candidate != read.Candidate) read = (read.Lane, candidate, o.Time);
