@@ -28,10 +28,13 @@ public sealed class UtilityBrain : IBrain
 
     // Sundial's constants (brain_utility.cpp, brain_sr.hpp), Summoner's Rift fight policy.
     private const double CommitSeconds = 0.75, KeepBonus = 0.12;
-    private const double RetreatOverride = 0.8, ThreatHealth = 0.6, AllinHealthFloor = 0.35;
-    private const double TradeBurst = 1.5, TradeBurstSpread = 2.5, TradePause = 5.0, TradePauseSpread = 15.0, TradeApproach = 3.5;
+    private const double RetreatOverride = 0.8, ThreatHealth = 0.45, AllinHealthFloor = 0.3;
+    // NOT SUNDIAL (this port's aggressive tuning, every map): shorter pauses between trades, longer trades, a wave that costs more
+    // before it holds a trade back, a burst that only needs to take most of a hero, and team fights joined when the numbers are even.
+    private const double BurstShare = 0.8, FightHealth = 0.4, FightReach = 700.0, FightOdds = 1.1, ManaReserve = 0.1, UltBelow = 0.6;
+    private const double TradeBurst = 3.0, TradeBurstSpread = 3.0, TradePause = 1.5, TradePauseSpread = 4.0, TradeApproach = 3.5;
     private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08,
-        TradeWaveCost = 0.2;
+        TradeWaveCost = 0.4;
     private const double WaveNear = 900.0, WaveStandoff = 800.0, WaveHome = 0.2;
     private const double LastHitSoon = 2.0, LastHitWalk = 400.0;
     private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 800.0, IgniteAllin = 0.5, FlashChased = 0.35, FlashKill = 0.25;
@@ -870,8 +873,8 @@ public sealed class UtilityBrain : IBrain
             (covering.AttackRange + covering.Radius + me.Radius + TurretMargin) / Math.Max(me.MoveSpeed, 1.0);
         var retreat = aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 ? 0.8 : 0.0;
         if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
-        else if (hp < 0.35 && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
-        if (enemyPower > 1.6 * allyPower && hp < 0.75) retreat = Math.Max(retreat, 0.75);
+        else if (hp < 0.25 && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
+        if (enemyPower > 1.6 * allyPower && hp < 0.6) retreat = Math.Max(retreat, 0.75);
         var danger = Threat(o, me.Position, 0);
         if (danger >= 1.3 * me.Health && hp < ThreatHealth) retreat = Math.Max(retreat, 0.8);
         var mobbed = MinionsOn(o, null) * TradeSeconds > MobCost * me.Health;
@@ -896,7 +899,7 @@ public sealed class UtilityBrain : IBrain
             var wave = MinionsOn(o, standAt) * TradeSeconds;
             var costly = wave > TradeWaveCost * me.Health;
             var survives = hp >= AllinHealthFloor && Threat(o, e.Position, 0) + wave < me.Health;
-            if (d < 1300.0 && Burst(o, e) >= e.Health && survives && !guarded)
+            if (d < 1300.0 && Burst(o, e) >= BurstShare * e.Health && survives && !guarded)
             {
                 var s = 0.85 + 0.1 * (1.0 - ehp) - (d > 900.0 ? 0.1 : 0.0);
                 if (s > bestAllin) { bestAllin = s; _allinTarget = e.Id; }
@@ -906,7 +909,7 @@ public sealed class UtilityBrain : IBrain
                 !o.Self.Spells.Any(s => s.Slot < Ultimate && s.Rank > 0 && s.Ready);
             var winning = ehp < PressBelow && hp - ehp >= PressLead;
             var heldBack = ((Resting(o) || spent) && pressing is null && !winning) || mobbed || costly;
-            var poke = hp >= 0.45 && enemyPower <= 1.2 * allyPower ? 900.0 : 350.0;
+            var poke = hp >= 0.35 && enemyPower <= 1.2 * allyPower ? 900.0 : 350.0;
             if (d < me.AttackRange + me.Radius + e.Radius + poke && hp >= 0.3 && !guarded && !heldBack &&
                 !UnderEnemyTurret(o, me.Position, 0.0) && danger < 1.5 * me.Health)
             {
@@ -918,6 +921,25 @@ public sealed class UtilityBrain : IBrain
             {
                 bestTrade = 0.8;
                 _tradeTarget = e.Id;
+            }
+        }
+        // NOT SUNDIAL (aggressive tuning): with its side at least as many and as strong as theirs, it fights the weakest hero in reach.
+        var alliesNear = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
+        if (enemiesNear > 0 && alliesNear >= enemiesNear && enemyPower <= FightOdds * allyPower && hp >= FightHealth &&
+            !aggro && !UnderEnemyTurret(o, me.Position, 0.0))
+        {
+            UnitView? weakest = null;
+            foreach (var e in o.Enemies)
+            {
+                if (e.Dead || !e.Targetable || UnderEnemyTurret(o, e.Position, 0.0)) continue;
+                if (Distance(e.Position, me.Position) > me.AttackRange + me.Radius + e.Radius + FightReach) continue;
+                if (o.Lanes.Count == 3 && Distance(e.Position, o.EnemyFountain) < 1500.0) continue;
+                if (weakest is null || e.Health < weakest.Health) weakest = e;
+            }
+            if (weakest is not null)
+            {
+                var s = 0.78 + 0.1 * (1.0 - weakest.Health / Math.Max(1.0, weakest.MaxHealth)) + 0.04 * (alliesNear - enemiesNear);
+                if (s > bestAllin) { bestAllin = Math.Min(s, 0.95); _allinTarget = weakest.Id; }
             }
         }
         _scores[(int)Option.Allin] = bestAllin;
@@ -1162,7 +1184,7 @@ public sealed class UtilityBrain : IBrain
             else
             {
                 // Below a fifth of its mana, only the ultimate and an all-in.
-                if (mana < 0.2 && s.ManaCost > 0.0 && slot != Ultimate && _option != Option.Allin) continue;
+                if (mana < ManaReserve && s.ManaCost > 0.0 && slot != Ultimate && _option != Option.Allin) continue;
                 var enemies = (s.Flags & AffectEnemies) != 0;
                 var friendsOnly = (s.Flags & AffectFriends) != 0 && !enemies;
                 var target = focusTarget;
@@ -1183,8 +1205,9 @@ public sealed class UtilityBrain : IBrain
                 var hero = target.Kind == UnitKind.Hero;
                 if (!hero && slot == Ultimate) continue;
                 if (hero && holdFire && slot != Ultimate) continue;
-                if (hero && slot == Ultimate && _option != Option.Allin && target.HealthFraction >= 0.4) continue;
-                if (dash && !(hero && _option == Option.Allin && target.HealthFraction < 0.3)) continue;
+                if (hero && slot == Ultimate && _option != Option.Allin && target.HealthFraction >= UltBelow &&
+                    o.Enemies.Count(e => !e.Dead && Distance(e.Position, target.Position) < 500.0) < 2) continue;
+                if (dash && !(hero && _option == Option.Allin && target.HealthFraction < 0.5 && !UnderEnemyTurret(o, target.Position, 0.0))) continue;
                 act = Aim(o, s, target);
             }
             if (act is not BrainAction chosen) continue;

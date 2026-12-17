@@ -271,6 +271,28 @@ public static class BrainChecks
         TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 77 }), $"Ignite on the low hero ({brain.Task})");
     }
 
+    [Check("brain.utility-team-fight")]
+    public static void UtilityJoinsAnEvenTeamFight()
+    {
+        // Two against two, nobody low enough for a burst kill: it still fights, on the weaker of the two.
+        var o = Lane(hp: 0.8, at: 4500);
+        o.Allies.Add(Ally(60, 4400, 0, 450, 600));
+        o.Enemies.Add(Hero(77, 5000, health: 500));
+        o.Enemies.Add(Hero(78, 5100, health: 350));
+        var brain = new UtilityBrain();
+        Run(brain, o);
+        TestAssert.Equal("allin", brain.Task, "task");
+
+        // One against three: it does not.
+        var outnumbered = Lane(hp: 0.8, at: 4500);
+        outnumbered.Enemies.Add(Hero(77, 5000, health: 500));
+        outnumbered.Enemies.Add(Hero(78, 5100, health: 500));
+        outnumbered.Enemies.Add(Hero(79, 5100, health: 500));
+        var alone = new UtilityBrain();
+        Run(alone, outnumbered);
+        TestAssert.True(alone.Task != "allin", $"no fight outnumbered ({alone.Task})");
+    }
+
     [Check("brain.utility-turret-retreat")]
     public static void UtilityLeavesATurretShootingIt()
     {
