@@ -1901,6 +1901,8 @@ public sealed class UtilityBrain : IBrain
                 if (e.Dead || !e.Targetable || d > 3500.0 || UnderEnemyTurret(o, e.Position, 300.0 - TurretMargin) ||
                     (target is not null && d >= Distance(me.Position, target.Position)))
                     continue;
+                // Amber Classic (game 554: Warwick left his camps at level 2 for mid): no gank before level three on a healthy hero.
+                if (me.Level < 3 && e.HealthFraction > 0.5) continue;
                 var alone = !o.Enemies.Any(other => !other.Dead && other.Id != e.Id && Distance(other.Position, e.Position) < 1200.0);
                 var ok = alone ? o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1600.0)
                     : e.HealthFraction <= 0.75 && o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1000.0);
@@ -1930,7 +1932,10 @@ public sealed class UtilityBrain : IBrain
             // 1.0.0.132 jungler at level two lost both buffs. The camp it is already fighting is finished.
             var smiteReady = o.Self.Summoners.Any(s => s.Name == "SummonerSmite" && s.Ready);
             var hurtBuff = Monster(c.Index) is { } buffMonster && buffMonster.Health < 0.5 * buffMonster.MaxHealth;
-            if (RiftBuff(c.Index) && !(active && c.Index == _camp) && !hurtBuff && (me.Level < 3 || hp < (smiteReady ? 0.55 : 0.7))) continue;
+            // Owner, 17 December 2026 (game 554: Warwick, level 2 with full health after wolves, walked past his buff): with runes and
+            // masteries since 3746de9, level two takes a buff with Smite ready and 70% of its health; level three needs 55% with Smite.
+            var buffReady = me.Level >= 3 ? hp >= (smiteReady ? 0.55 : 0.7) : me.Level == 2 && smiteReady && hp >= 0.7;
+            if (RiftBuff(c.Index) && !(active && c.Index == _camp) && !hurtBuff && !buffReady) continue;
             var cross = RiftBuff(c.Index) && o.Time >= 160.0 && o.Time < 255.0;
             var inner = o.Time < 160.0 && InnerCamps.Contains(c.Index);
             var d = Distance(me.Position, c.Position) - (c.Index == _camp ? 900.0 : 0.0) - (cross ? 7000.0 : inner ? 1000.0 : 0.0);

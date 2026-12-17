@@ -882,6 +882,11 @@ public static class BrainChecks
         var prey = Hero(77, 5000, health: 600);
         lane.Enemies.Add(prey);
         lane.Allies.Add(Ally(2, 4600, 200));
+        lane.Self.Unit.Level = 2;
+        Run(ganker, lane);
+        TestAssert.True(ganker.Task != "gank", $"no gank at level two on a healthy hero ({ganker.Task})");
+        ganker = new UtilityBrain();
+        lane.Self.Unit.Level = 3;
         Run(ganker, lane);
         TestAssert.Equal("gank", ganker.Task, "ganks an isolated opponent beside its laner");
 
