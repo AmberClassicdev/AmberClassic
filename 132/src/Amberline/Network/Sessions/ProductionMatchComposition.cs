@@ -934,7 +934,10 @@ internal static class ProductionMatchComposition
         // shop's), judged by its team's sight; lanes are shared out per team. Unset: the scripts play every bot seat, as before.
         // Amber Classic live build: the utility brain is on unless AMBERLINE_BOT_BRAIN says otherwise ("off" gives the seats to the scripts).
         var brainKind = Environment.GetEnvironmentVariable("AMBERLINE_BOT_BRAIN")?.Trim().ToLowerInvariant() is { Length: > 0 } wanted ? wanted : "utility";
-        if (mapId == GameMaps.Normal && brainKind is "utility" or "minimal")
+        // Every Summoner's Rift (its Harrowing and winter variants too; custom games and Co-op vs. AI alike), not Battle Training,
+        // whose scripted bots are part of the tutorial.
+        if (mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter && gameMode != GameMaps.TutorialMode &&
+            brainKind is "utility" or "minimal")
         {
             var brainSeats = new Amberline.Simulation.Bots.Brains.BrainSeats(world, combat, spells, waves, bots,
                 (seat, unit) => unit.Team == seat.Team || TeamSight(seat.Team, unit))
