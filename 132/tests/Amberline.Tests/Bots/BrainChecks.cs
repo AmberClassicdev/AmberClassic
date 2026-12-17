@@ -963,7 +963,7 @@ public static class BrainChecks
         }
         var waiting = new UtilityBrain();
         var coming = Pit(allies: 1);
-        coming.Allies[1].Position = new Position2(8000, -3000);   // a third on the way, 3000 out
+        coming.Allies[1].Position = new Position2(6800, -3000);   // a third arriving, 1800 out
         var wait = Run(waiting, coming);
         TestAssert.Equal("objective", waiting.Task, "goes for the Dragon");
         TestAssert.False(wait.Any(act => act.Kind == BrainActionKind.Attack), "does not start it with two");
