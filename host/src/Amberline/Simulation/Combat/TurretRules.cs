@@ -70,11 +70,12 @@ public static class TurretRules
     /// (combat.turret-range-keys-shipped).
     /// </summary>
     /// <summary>
-    /// Owner decision (17 December 2026, game 584 ".mark" on the bottom lane): lane turrets reach 775, not the inibins' 750. Ezreal stood
+    /// Owner decision (17 December 2026, game 584 ".mark" on the bottom lane): lane turrets reach 800, not the inibins' 750. Ezreal stood
     /// 823 from the Chaos outer turret's centre, inside the circle the client draws and 5 units past the 818 the 750 gave, and the turret
-    /// held its fire. 775 is the published tower range; the shipped data's 750 is kept for every other reader. The fountain keeps its 2250.
+    /// held its fire. The owner first chose 775, then 800 the same evening (a blind spot remained at that turret). The shipped data's 750 is
+    /// kept for every other reader. The fountain keeps its 2250.
     /// </summary>
-    public const double LaneTurretRange = 775.0;
+    public const double LaneTurretRange = 800.0;
 
     private static double LaneRange(TurretTier tier, double shipped) =>
         tier != TurretTier.Fountain && shipped == 750.0 ? LaneTurretRange : shipped;
