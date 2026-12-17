@@ -277,6 +277,7 @@ public sealed class BrainSeats
         }
         self.CanShop = CanShop?.Invoke(hero) ?? false;
         self.Class = BrainBuilds.ClassOf(hero.ChampionName);
+        self.Champion = hero.ChampionName;
         o.Shop = ShopFor?.Invoke(hero);
         self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
         self.AttackWindup = hero.AttackTarget is uint swing && _world.Get(swing) is { } swung && _combat.HasCommittedWindup(hero, swung);

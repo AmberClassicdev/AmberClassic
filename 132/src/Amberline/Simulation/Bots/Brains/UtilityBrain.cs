@@ -518,7 +518,7 @@ public sealed class UtilityBrain : IBrain
         // Amber Classic (17 December 2026, game 553: Trundle took blue at 433 health and left it at 147): between camps a jungler below
         // 45% goes home rather than start a camp it cannot finish.
         else if (o.Jungler && o.Time < JungleUntil &&
-                 !o.Monsters.Any(m => !m.Dead && m.Lane == _camp && Distance(m.Position, me.Position) < 700.0))
+                 !o.Monsters.Any(m => !m.Dead && ((m.Lane == _camp && Distance(m.Position, me.Position) < 700.0) || StartedBuff(o, m))))
             healAt = 0.45;
         // An objective trip waits for no mana trip; a lost turret defence commits to the ordinary trip home.
         // Sundial RiftPolicy::sustain: a shopping trip with 1300 gold and a purchase to make, 35 s after the last trip (not on an
@@ -1682,7 +1682,7 @@ public sealed class UtilityBrain : IBrain
         var rift = o.Lanes.Count == 3;
         var dragon = o.DragonCamp >= 0 ? o.DragonCamp : rift && o.Camps.Any(c => c.Index == 6) ? 6 : -1;
         var baron = o.BaronCamp >= 0 ? o.BaronCamp : rift && o.Camps.Any(c => c.Index == 12) ? 12 : -1;
-        var objectiveTrip = _camp != 0;
+        var objectiveTrip = _camp != 0 || (o.Jungler && o.Monsters.Any(m => StartedBuff(o, m)));
         if (me.Dead || hp < (objectiveTrip ? 0.3 : 0.45) || _rest != Rest.Lane || o.Self.Buffs.Contains("ExaltedWithBaronNashor") ||
             (dragon < 0 && baron < 0 && !o.Jungler))
         {
@@ -1899,7 +1899,24 @@ public sealed class UtilityBrain : IBrain
     /// <summary>A safe ordinary clear in progress: a living monster of the camp it fights, that fights it, or within 900.</summary>
     private bool Clearing(Observation o, int camp, int dragon, int baron) =>
         camp != 0 && camp != dragon && camp != baron && o.Monsters.Any(m => m.Lane == camp && !m.Dead && m.Targetable &&
-            (o.Self.Unit.AttackTarget == m.Id || m.AttackTarget == o.Self.Unit.Id || Distance(o.Self.Unit.Position, m.Position) < 900.0));
+            (o.Self.Unit.AttackTarget == m.Id || m.AttackTarget == o.Self.Unit.Id || Distance(o.Self.Unit.Position, m.Position) < 900.0 ||
+             StartedBuff(o, m)));
+
+    /// <summary>
+    /// Amber Classic (17 December 2026, game 564: Jax hit red to 42% of his own health, its Lizard Elder stepped back past 900 and he
+    /// left it for the wolves): a buff it has started, hurt and within 1600, stays its camp.
+    /// </summary>
+    private static bool StartedBuff(Observation o, UnitView m) =>
+        RiftBuff(m.Lane) && !m.Dead && m.Health < 0.98 * m.MaxHealth && Distance(o.Self.Unit.Position, m.Position) < 1600.0;
+
+    /// <summary>The buff camp a strong jungler opens at (blue 1 or 7 for a mana user, red 4 or 10 otherwise); 0: a small camp first.</summary>
+    private int OpeningBuff(Observation o)
+    {
+        if (!o.Jungler || !Tuning.OpensAtBuff(o.Self.Champion)) return 0;
+        var order = o.Self.Unit.Team == Team.Order;
+        var index = o.Self.UsesMana ? (order ? 1 : 7) : (order ? 4 : 10);
+        return o.Camps.Any(c => c.Own && c.Index == index) ? index : 0;
+    }
 
     private bool Jungle(Observation o, out NeutralTrip trip)
     {
@@ -1952,10 +1969,14 @@ public sealed class UtilityBrain : IBrain
         // The opening: its side's inner camp nearest its fountain until the spawn and a second of sight. Amber Classic: Sundial (4.17)
         // opens at its side's bottom buff, but a 1.0.0.132 buff at level one, with no laner's leash, outlasts a lone jungler (the owner's
         // Maokai left red at a quarter of its health): the buffs come from 160 s, at level two or three, with Smite.
+        // Owner, 17 December 2026: with runes, 30 mastery points and Smite since 3746de9, a strong jungler (BotTuning.BuffFirst) opens at
+        // its blue (a mana user) or red buff, and takes it at level one.
+        var openingBuff = OpeningBuff(o);
         if (o.Time < 116.0 && !active)
         {
-            var opening = o.Camps.Where(c => c.Own && InnerCamps.Contains(c.Index)).OrderBy(c => Distance(c.Position, o.OwnFountain))
-                .Select(c => c.Index).DefaultIfEmpty(me.Team == Team.Order ? 4 : 7).First();
+            var opening = openingBuff != 0 ? openingBuff
+                : o.Camps.Where(c => c.Own && InnerCamps.Contains(c.Index)).OrderBy(c => Distance(c.Position, o.OwnFountain))
+                    .Select(c => c.Index).DefaultIfEmpty(me.Team == Team.Order ? 4 : 7).First();
             if (o.Camps.FirstOrDefault(c => c.Index == opening) is { } start && o.Time >= Until(_retryUntil, opening))
             {
                 _camp = opening;
@@ -2039,9 +2060,11 @@ public sealed class UtilityBrain : IBrain
             // Owner, 17 December 2026 (game 554: Warwick, level 2 with full health after wolves, walked past his buff): with runes and
             // masteries since 3746de9, level two takes a buff with Smite ready and 70% of its health; level three needs 55% with Smite.
             var buffReady = me.Level >= 3 ? hp >= (smiteReady ? 0.55 : 0.7) : me.Level == 2 && smiteReady && hp >= 0.7;
-            if (RiftBuff(c.Index) && !(active && c.Index == _camp) && !hurtBuff && !buffReady) continue;
+            var opens = c.Index == openingBuff && o.Time < 160.0 && hp >= 0.8;
+            var started = Monster(c.Index) is { } startedMonster && StartedBuff(o, startedMonster);
+            if (RiftBuff(c.Index) && !(active && c.Index == _camp) && !hurtBuff && !buffReady && !opens && !started) continue;
             var cross = RiftBuff(c.Index) && o.Time >= 160.0 && o.Time < 255.0;
-            var inner = o.Time < 160.0 && InnerCamps.Contains(c.Index);
+            var inner = o.Time < 160.0 && (opens || (openingBuff == 0 && InnerCamps.Contains(c.Index)));
             var d = Distance(me.Position, c.Position) - (c.Index == _camp ? 900.0 : 0.0) - (cross ? 7000.0 : inner ? 1000.0 : 0.0);
             if (d < best) { best = d; selected = c; }
         }

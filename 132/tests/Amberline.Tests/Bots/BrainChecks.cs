@@ -908,6 +908,37 @@ public static class BrainChecks
         var open = Run(opener, Jungle(100));
         TestAssert.True(open.Any(a => a.Kind == BrainActionKind.Move && a.Point.Z is > -4000 and < -2000), $"opens at its inner camp, not its red ({opener.Task})");
 
+        // A strong jungler opens at its buff (red for a champion without mana), and takes it at level one.
+        var strong = Jungle(100);
+        strong.Self.Champion = "Jax";
+        strong.Self.UsesMana = false;
+        var buffer = new UtilityBrain();
+        TestAssert.True(Run(buffer, strong).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z < -4000), $"Jax opens at his red ({buffer.Task})");
+        var spawned = Jungle(120);
+        spawned.Self.Champion = "Jax";
+        spawned.Self.UsesMana = false;
+        spawned.Self.Unit.Position = new Position2(2600, -4600);
+        spawned.Monsters.Add(Camp(510, 4, 3000, -5000, health: 1400));
+        spawned.Monsters.Add(Camp(500, 2, 2000, -3000));
+        TestAssert.True(Run(new UtilityBrain(), spawned).Any(a => a.Kind == BrainActionKind.Attack && a.Target == 510), "attacks the red at level one");
+        var none = Jungle(100);
+        none.Self.Champion = "Jax";
+        var noneBrain = new UtilityBrain(0, BotTuning.Normal with { BuffFirst = "none" });
+        TestAssert.True(Run(noneBrain, none).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z is > -4000 and < -2000), "BuffFirst none: the wolves");
+
+        // A buff it started is finished at 42% health even when its monster stepped back (game 564).
+        var started = Jungle(290);
+        started.Self.Unit.Level = 2;
+        started.Self.Unit.Health = 0.42 * started.Self.Unit.MaxHealth;
+        started.Self.Unit.Position = new Position2(3000, -3900);
+        started.Monsters.Add(Camp(510, 4, 3000, -5000, health: 1400));
+        started.Monsters[0].Health = 900;
+        started.Monsters.Add(Camp(500, 2, 2000, -3000));
+        var finisher = new UtilityBrain();
+        var finish = Run(finisher, started);
+        TestAssert.True(finish.Any(a => (a.Kind == BrainActionKind.Attack && a.Target == 510) || (a.Kind == BrainActionKind.Move && a.Point.Z < -4500)),
+            $"goes back to its started red ({finisher.Task})");
+
         var clearer = new UtilityBrain();
         var at = Jungle(300);
         at.Self.Unit.Position = new Position2(2100, -2900);

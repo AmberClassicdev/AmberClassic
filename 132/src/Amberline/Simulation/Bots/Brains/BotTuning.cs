@@ -40,6 +40,20 @@ public sealed record BotTuning
     public double PokeHealth { get; init; } = 0.35;
     /// <summary>Its decisions come this many times the base period apart (slower reactions above 1).</summary>
     public double ThinkEvery { get; init; } = 1.0;
+    /// <summary>
+    /// The jungler's first camp: "strong" (a buff for the champions of <see cref="StrongJunglers"/>, a small camp for the others), "all"
+    /// (a buff for every jungler) or "none" (a small camp, as before 17 December 2026). Blue for a mana user, red otherwise.
+    /// </summary>
+    public string BuffFirst { get; init; } = "strong";
+    public string[] StrongJunglers { get; init; } = ["Warwick", "Udyr", "Nunu", "LeeSin", "Shyvana", "Jax", "XinZhao", "Trundle"];
+
+    /// <summary>The jungler of <paramref name="champion"/> opens at a buff.</summary>
+    public bool OpensAtBuff(string champion) => BuffFirst.Trim().ToLowerInvariant() switch
+    {
+        "all" => true,
+        "none" => false,
+        _ => StrongJunglers.Any(name => name.Equals(champion, StringComparison.OrdinalIgnoreCase)),
+    };
 
     public static BotTuning Easy { get; } = new()
     {

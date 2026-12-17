@@ -132,6 +132,8 @@ public sealed class SelfView
     public bool CanShop;
     /// <summary>Its champion's class (Sundial's table), for its build.</summary>
     public ChampionClass Class = ChampionClass.Fighter;
+    /// <summary>Its champion's name (Jax, Warwick, ...).</summary>
+    public string Champion = "";
     /// <summary>A cast is winding up or channelling.</summary>
     public bool Casting;
     /// <summary>A basic attack is winding up (a move now would cancel it).</summary>
