@@ -1317,6 +1317,28 @@ public sealed class UtilityBrain : IBrain
                 var enemies = (s.Flags & AffectEnemies) != 0;
                 var friendsOnly = (s.Flags & AffectFriends) != 0 && !enemies;
                 var target = focusTarget;
+                // Sundial server.bot.utility.roster-hints (RiotZed af26a1eb, Summoner's Rift only): Twisted Fate's Destiny, then Gate,
+                // joins a distant fight 250 from an ally who has an enemy in sight within 900, landing at least 1500 away, out of an enemy
+                // turret and where the threat stays below its health. Destiny is saved for that, except to finish an all-in or flee hurt.
+                if (slot == Ultimate && o.Lanes.Count == 3 && o.Map != TwistedTreeline && s.Name is "Destiny" or "Gate" && s.Ready &&
+                    hp >= 0.55 && !escaping && focusTarget is null && !UnderEnemyTurret(o, me.Position, TurretMargin))
+                {
+                    var reach = s.Range > 0.0 ? s.Range : s.DisplayRange > 0.0 ? s.DisplayRange : 5500.0;
+                    foreach (var ally in o.Allies)
+                    {
+                        var landing = Toward(ally.Position, me.Position, 250.0);
+                        var gap = Distance(me.Position, landing);
+                        if (ally.Dead || ally.Recalling || gap < 1500.0 || gap > reach || UnderEnemyTurret(o, landing, TurretMargin) ||
+                            Threat(o, landing, 0) >= me.Health) continue;
+                        if (!o.Enemies.Any(e => !e.Dead && e.Targetable && Distance(e.Position, ally.Position) < 900.0)) continue;
+                        var reveal = s.Name == "Destiny";
+                        var point = reveal ? me.Position : landing;
+                        acts.Add(BrainAction.Cast(slot, point, reveal ? me.Id : 0u));
+                        _slotTried[slot] = o.Time;
+                        return true;
+                    }
+                }
+                if (s.Name == "Destiny" && o.Lanes.Count == 3 && o.Map != TwistedTreeline && _option != Option.Allin && !(escaping && hp < 0.4)) continue;
                 if (s.Targeting is Unit or UnitOrLocation && !friendsOnly && target is { Targetable: false }) target = null;
                 // Farming takes enemy minions only, and not on a lane short of mana (Sundial: half of it).
                 if (target is null && s.Targeting == Unit && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= 0.5)
@@ -1578,9 +1600,55 @@ public sealed class UtilityBrain : IBrain
 
     // --- playing the chosen option (Sundial's play()) ---
 
+    /// <summary>
+    /// Sundial server.bot.utility.minion-aggro (RiotZed af26a1eb, Summoner's Rift only): a bot grouping or farming that has stood still
+    /// for a second while an enemy minion shoots it answers that minion if in reach and out of an enemy turret, even off its lane, else
+    /// steps 600 back toward its fountain; an idle support hits the minion that attacks its marksman when the hit cannot be the last.
+    /// </summary>
+    private bool AnswerMinionFire(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (o.Lanes.Count != 3 || o.Map == TwistedTreeline || o.Self.Casting || o.Self.AttackWindup || me.Immobile || me.AttackTarget != 0 ||
+            me.Path.Count != 0 || o.Time - _progressTime <= 1.0 || _option is not (Option.Group or Option.Farm))
+            return false;
+        UnitView? help = null;
+        var exposed = false;
+        foreach (var m in o.Minions)
+        {
+            if (m.Dead || m.Team == me.Team || m.AttackTarget == 0) continue;
+            var onMe = m.AttackTarget == me.Id;
+            exposed |= onMe;
+            if (!m.Targetable || Distance(me.Position, m.Position) > me.AttackRange + me.Radius + m.Radius ||
+                UnderEnemyTurret(o, me.Position, 0.0)) continue;
+            if (onMe)
+            {
+                Attack(o, m.Id, m.Position, acts);
+                Task = "minion-fire";
+                return true;
+            }
+            if (o.Self.Class == ChampionClass.Support && m.HealthAtAttack > me.AttackDamage &&
+                o.Allies.Any(a => a.Id == m.AttackTarget && !a.Dead && a.Class == ChampionClass.Marksman))
+                help = m;
+        }
+        if (exposed)
+        {
+            Move(o, Toward(me.Position, o.OwnFountain, 600.0), acts);
+            Task = "minion-fire";
+            return true;
+        }
+        if (help is not null)
+        {
+            Attack(o, help.Id, help.Position, acts);
+            Task = "help-carry";
+            return true;
+        }
+        return false;
+    }
+
     private void Play(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
+        if (AnswerMinionFire(o, acts)) return;
         var front = 0.25;
         var minionFront = false;
         foreach (var m in o.Minions)

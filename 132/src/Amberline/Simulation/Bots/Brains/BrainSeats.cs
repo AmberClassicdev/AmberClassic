@@ -394,6 +394,7 @@ public sealed class BrainSeats
             Lane = unit.MinionLane switch { "L" => 0, "C" => 1, "R" => 2, _ => -1 },
             Position = unit.Position,
             Radius = unit.CombatRadius,
+            Class = unit.Kind == EntityKind.Hero ? BrainBuilds.ClassOf(unit.ChampionName) : null,
             RoleLane = unit.Kind == EntityKind.Hero ? BotController.RoleLaneIndex(unit.ChampionName)
                 : RiftMap(Map) ? LaneOfStructure(unit) : LaneOfSideStructure(unit),
         };

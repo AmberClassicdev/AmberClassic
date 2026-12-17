@@ -657,6 +657,42 @@ public static class BrainChecks
             $"late: goes for the wave ({farmer.Task})");
     }
 
+    [Check("brain.utility-minion-fire")]
+    public static void UtilityAnswersMinionFire()
+    {
+        // Sundial minion-aggro (RiotZed af26a1eb): standing still under a minion's fire, it hits that minion.
+        var brain = new UtilityBrain();
+        Observation Shot(double time)
+        {
+            var o = Rift(hp: 1.0, at: 4000);
+            o.Time = time;
+            var m = Minion(300, Team.Chaos, 4300);
+            m.AttackTarget = o.Self.Unit.Id;
+            m.Lane = 0;
+            o.Minions.Add(m);
+            return o;
+        }
+        Run(brain, Shot(100.0));
+        var acts = Run(brain, Shot(101.5));
+        TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 300 }), $"answers the minion that shoots it ({brain.Task})");
+    }
+
+    [Check("brain.utility-destiny-joins")]
+    public static void UtilityDestinyJoinsAFight()
+    {
+        // Sundial roster-hints (RiotZed af26a1eb): Twisted Fate's Destiny joins an ally fighting far away.
+        var o = Rift(hp: 1.0, at: 1000);
+        o.Time = 900;
+        o.Self.Spells[3] = new SpellView { Slot = 3, Name = "Destiny", Rank = 1, Ready = true, Range = 5500, Targeting = 0, ManaCost = 150 };
+        o.Self.Unit.Mana = 500; o.Self.Unit.MaxMana = 500;
+        o.Allies.Add(Ally(50, 4500, 0));
+        var e = Hero(77, 4900, health: 600);
+        o.Enemies.Add(e);
+        var brain = new UtilityBrain();
+        var acts = Run(brain, o);
+        TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), $"casts Destiny to join ({brain.Task}: {string.Join(" ", acts)})");
+    }
+
     [Check("brain.utility-deterministic")]
     public static void UtilitySameObservationsSameActs()
     {
