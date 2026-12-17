@@ -344,6 +344,14 @@ public sealed class BrainSeats
             Brush = RiftMap(Map) ? Brush : [],
         };
         o.Results.AddRange(seat.Results);
+        foreach (var projectile in _spells.SharedProjectiles)
+        {
+            var shot = projectile.Snapshot;
+            if (!shot.Launched || shot.Width <= 0.0 || shot.RangeLeft <= 0.0 || shot.Speed <= 0.0 || shot.Speed >= 10000.0) continue;
+            if (_world.Get(shot.CasterNetId) is not { } caster || caster.Team == hero.Team) continue;
+            if (MinimalBrain.Distance(shot.Position, hero.Position) > 2000.0) continue;
+            o.Shots.Add(new ShotView(shot.MissileNetId, shot.Position, shot.Direction, shot.Speed, shot.Width, shot.RangeLeft));
+        }
         var lanes = MapDefinitions.Lanes;
         if (_waves is not null && seat.LaneId >= 0 && seat.LaneId < 3 && LaneName(seat.LaneId) is { } lane && lanes.Contains(lane))
             o.Lane.AddRange(_waves.LaneRoute(hero.Team, lane));

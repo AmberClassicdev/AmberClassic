@@ -891,6 +891,32 @@ public static class BrainChecks
         Run(a1, seen);
         TestAssert.True(a1.Marks.Any(m => m.Camp == 6 && m.Until > seen.Time), "it marks the empty pit");
 
+        // Side steps: a hard bot steps out of a line missile coming at it, sideways; never out of one that misses it.
+        Observation Shot(double offset)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = 200.0;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Shots.Add(new ShotView(9001, new Position2(4100, offset), new Position2(-1, 0), 1200, 120, 1100));
+            return o;
+        }
+        var dodged = 0;
+        for (uint seed = 0; seed < 20; seed++)
+        {
+            var dodger = new UtilityBrain(seed, BotTuning.Hard);
+            var step = Run(dodger, Shot(20));
+            if (dodger.Task == "dodge")
+            {
+                dodged++;
+                TestAssert.True(step.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - 3000) < 5 && Math.Abs(a.Point.Z) > 80),
+                    "steps sideways");
+            }
+            var calm = new UtilityBrain(seed, BotTuning.Hard);
+            Run(calm, Shot(400));
+            TestAssert.True(calm.Task != "dodge", "no step for a shot that misses");
+        }
+        TestAssert.True(dodged is >= 10 and <= 19, $"a hard bot dodges most shots, not all ({dodged}/20)");
+
         // Lines by character.
         TestAssert.True(new UtilityBrain(seed: 0).Line("thanks", 0) is { Length: > 0 }, "a calm bot thanks");
         TestAssert.True(new UtilityBrain(seed: 1).Line("taunt", 0) is { Length: > 0 }, "a teasing bot taunts");

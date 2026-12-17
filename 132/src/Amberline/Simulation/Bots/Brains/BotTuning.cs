@@ -41,6 +41,12 @@ public sealed record BotTuning
     /// <summary>Its decisions come this many times the base period apart (slower reactions above 1).</summary>
     public double ThinkEvery { get; init; } = 1.0;
     /// <summary>
+    /// Amber Classic (owner, 17 December 2026: side-step skillshots, fallibly by profile): the chance it tries to dodge a line missile
+    /// coming at it, and the time it takes to see it (seconds).
+    /// </summary>
+    public double DodgeChance { get; init; } = 0.45;
+    public double DodgeReaction { get; init; } = 0.3;
+    /// <summary>
     /// The jungler's first camp: "strong" (a buff for the champions of <see cref="StrongJunglers"/>, a small camp for the others), "all"
     /// (a buff for every jungler) or "none" (a small camp, as before 17 December 2026). Blue for a mana user, red otherwise.
     /// </summary>
@@ -61,7 +67,7 @@ public sealed record BotTuning
     {
         Name = "easy", ThreatHealth = 0.6, AllinHealthFloor = 0.35, BurstShare = 1.0, FightOdds = 0.0, TradeBurst = 1.5, TradeBurstSpread = 2.5,
         TradePause = 5.0, TradePauseSpread = 15.0, TradeWaveCost = 0.2, ManaReserve = 0.2, UltBelow = 0.4, RetreatLow = 0.35,
-        OutnumberedHealth = 0.75, PokeHealth = 0.45, ThinkEvery = 2.5,
+        OutnumberedHealth = 0.75, PokeHealth = 0.45, ThinkEvery = 2.5, DodgeChance = 0.15, DodgeReaction = 0.45,
     };
 
     public static BotTuning Normal { get; } = new();
@@ -70,7 +76,7 @@ public sealed record BotTuning
     {
         Name = "hard", ThreatHealth = 0.4, AllinHealthFloor = 0.25, BurstShare = 0.7, FightHealth = 0.35, FightReach = 800.0, FightOdds = 1.25,
         TradeBurst = 3.5, TradeBurstSpread = 3.0, TradePause = 1.0, TradePauseSpread = 3.0, TradeWaveCost = 0.5, ManaReserve = 0.05,
-        UltBelow = 0.7, RetreatLow = 0.2, OutnumberedHealth = 0.5, PokeHealth = 0.3,
+        UltBelow = 0.7, RetreatLow = 0.2, OutnumberedHealth = 0.5, PokeHealth = 0.3, DodgeChance = 0.75, DodgeReaction = 0.2,
     };
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };

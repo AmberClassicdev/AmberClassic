@@ -215,6 +215,60 @@ public sealed class UtilityBrain : IBrain
                      ["dsl", "gg"], ["trop lent", "bien tente", "merci pour l'or", "pas aujourd'hui"], ["eu !", "c'etait serre", "pas mal"]],
     };
 
+    // Side steps: each shot judged once (dodge or not, by its profile's chance), the step under way.
+    private readonly Dictionary<uint, bool> _shotJudged = new();
+    private Position2 _dodgeTo;
+    private double _dodgeUntil = -100;
+
+    /// <summary>
+    /// Amber Classic (owner, 17 December 2026: "side-step skillshots instead of taking them"): a line missile whose path passes within its
+    /// half width (plus its body) of the bot, arriving after its reaction time and in time to step out, is side-stepped (perpendicular to
+    /// the shot, on the side it already stands) with its profile's chance, once per shot.
+    /// </summary>
+    private bool Dodge(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting || me.MoveSpeed <= 0.0) return false;
+        if (o.Time < _dodgeUntil)
+        {
+            Move(o, _dodgeTo, acts, avoidTurrets: false);
+            Task = "dodge";
+            return true;
+        }
+        foreach (var shot in o.Shots)
+        {
+            var (dx, dz) = (shot.Direction.X, shot.Direction.Z);
+            var norm = Math.Sqrt(dx * dx + dz * dz);
+            if (norm < 1e-6) continue;
+            (dx, dz) = (dx / norm, dz / norm);
+            var (rx, rz) = (me.Position.X - shot.Position.X, me.Position.Z - shot.Position.Z);
+            var along = rx * dx + rz * dz;
+            if (along <= 0.0 || along > shot.RangeLeft + me.Radius) continue;
+            var side = rx * -dz + rz * dx;   // signed distance off the path
+            var clear = shot.Width * 0.5 + me.Radius + 25.0;
+            if (Math.Abs(side) >= clear) continue;
+            var arrives = along / shot.Speed;
+            var step = clear - Math.Abs(side) + 40.0;
+            if (arrives < Tuning.DodgeReaction + step / me.MoveSpeed) continue;   // too late to get out
+            if (!_shotJudged.TryGetValue(shot.Id, out var tries))
+            {
+                var mixed = unchecked((shot.Id ^ (_seed * 0x9E3779B9u)) * 2654435761u);
+                var roll = ((mixed >> 16) ^ (mixed & 0xFFFF)) % 1000u / 1000.0;
+                _shotJudged[shot.Id] = tries = roll < Tuning.DodgeChance;
+                if (_shotJudged.Count > 256) _shotJudged.Clear();
+            }
+            if (!tries) continue;
+            var sign = side >= 0.0 ? 1.0 : -1.0;
+            if (Math.Abs(side) < 1.0) sign = ((-dz) * (o.OwnFountain.X - me.Position.X) + dx * (o.OwnFountain.Z - me.Position.Z)) >= 0.0 ? 1.0 : -1.0;
+            _dodgeTo = new Position2(me.Position.X - dz * sign * step, me.Position.Z + dx * sign * step);
+            _dodgeUntil = o.Time + step / me.MoveSpeed + 0.05;
+            Move(o, _dodgeTo, acts, avoidTurrets: false);
+            Task = "dodge";
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>A line of <paramref name="kind"/> (thanks, gg, taunt) in its character and chat language; null when its chat is off.</summary>
     public string? Line(string kind, int turn)
     {
@@ -260,6 +314,7 @@ public sealed class UtilityBrain : IBrain
         Shop(o, acts);
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
         Route(o);
+        if (Dodge(o, acts)) return;
         var rift = o.Lanes.Count == 3;
         // Sundial server.bot.utility.sr-chase: a chase of a hero out of reach into its fountain or turret cover is stopped.
         if (rift && !me.Dead && !o.Self.Casting && Enemy(o, me.AttackTarget) is { } chased &&

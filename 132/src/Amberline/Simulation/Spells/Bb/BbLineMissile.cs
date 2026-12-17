@@ -131,7 +131,8 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
     public bool Cancelled { get; private set; }
 
     public SharedProjectileSnapshot Snapshot => new(_spellName, Caster.NetId, 0, _missileNetId, _delay, _launched, _position, _speed,
-        Rank: _rank, Slot: _slot, CastWindupRemaining: _delay, Origin: _origin, Direction: _direction, CastInfo: _castInfo);
+        Rank: _rank, Slot: _slot, CastWindupRemaining: _delay, Origin: _origin, Direction: _direction, CastInfo: _castInfo,
+        Width: _width, RangeLeft: _returning ? 0.0 : Math.Max(0.0, _range - _traveled));
 
     /// <summary>
     /// The caster died in the line's windup: it never leaves. Batch 790: a line with no windup left that completes no client cast frame was

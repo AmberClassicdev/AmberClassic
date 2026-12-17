@@ -213,6 +213,8 @@ public sealed class Observation
     public List<BrainActionResult> Results = new();
     /// <summary>The jungle monsters its team sees, alive; <see cref="UnitView.Lane"/> holds the camp's number.</summary>
     public List<UnitView> Monsters = new();
+    /// <summary>Enemy line missiles in flight within 2000 (Amber Classic, owner 17 December 2026: the bots side-step skillshots).</summary>
+    public List<ShotView> Shots = new();
     /// <summary>The map's camps, from its spawn script (static, as the client's map knows them).</summary>
     public List<CampView> Camps = new();
     /// <summary>The Dragon's and Baron Nashor's camp numbers (-1: none on this map).</summary>
@@ -238,3 +240,6 @@ public sealed class CampView
     /// <summary>On its team's half of the map (nearer its own fountain).</summary>
     public bool Own;
 }
+
+/// <summary>An enemy line missile in flight: where it is, its unit direction, speed, width and the distance it still flies.</summary>
+public readonly record struct ShotView(uint Id, Position2 Position, Position2 Direction, double Speed, double Width, double RangeLeft);

@@ -41,7 +41,10 @@ public readonly record struct SharedProjectileSnapshot(
     double CastWindupRemaining = 0.0,
     Position2 Origin = default,
     Position2 Direction = default,
-    SpellCastInfo? CastInfo = null);
+    SpellCastInfo? CastInfo = null,
+    // NOT RETAIL (Amber Classic, the bot brains' side steps): a line missile's width and the distance it still has to fly (0: not a line).
+    double Width = 0.0,
+    double RangeLeft = 0.0);
 
 public sealed partial class SpellSystem
 {
