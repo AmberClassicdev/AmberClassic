@@ -604,7 +604,9 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         // NOT RETAIL: Dominion (The Crystal Scar, map 8) is created in its own mode, ODIN, and only there; the other maps are CLASSIC.
         if (!PlatformStoreCalendar.OpenMapIds.Contains(mapId)) throw AirFault.ModeNotSupported("this server",
             $"Map not offered for custom games; the offered maps are {string.Join(", ", PlatformStoreCalendar.OpenMapIds)}.");
-        if (mode != Amberline.Core.GameMaps.ModeOf(mapId)) throw AirFault.ModeNotSupported("this server", "Game mode does not match the map.");
+        // NOT RETAIL (Amber Classic): Proving Grounds (map 3) is created in CLASSIC, its ARAM game (GameMaps.IsAram); its own mode is the tutorial's.
+        if (mode != Amberline.Core.GameMaps.ModeOf(mapId) && !Amberline.Core.GameMaps.IsAram(mapId, mode))
+            throw AirFault.ModeNotSupported("this server", "Game mode does not match the map.");
         if (configId is not (AirGameDtos.BlindPickConfigId or AirGameDtos.DraftConfigId))
             throw AirFault.ModeNotSupported("this server", "Pick type not offered, blind pick or Draft Mode only.");
         // The slot maximum is the map's (six on Twisted Treeline, batch 557); bots take slots inside it, as in the lobby's own count.
@@ -628,7 +630,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             // Reconstruction: GameDTO.expiryTime is the milliseconds a lobby has left (PracticeGameManager counts it down and
             // the client has a 'Lobby Expired' dialog), but retail's lobby lifetime is not recoverable; 30 minutes is a guess.
             { Created = _clock.GetUtcNow(), Deadline = _clock.GetUtcNow().AddMinutes(30),
-              MapId = mapId, ConfigId = configId, SpectatorsAllowed = spectators == "ALL" && spectatorGrid is not null };
+              MapId = mapId, ConfigId = configId, SpectatorsAllowed = spectators == "ALL" && spectatorGrid is not null,
+              Mode = mode == Amberline.Core.GameMaps.ModeOf(mapId) ? null : mode };
             game.Members.Add(OfferedSeat(new(account, Team.Order) { Joined = _clock.GetUtcNow() }, mapId));
             _lobbies.Add(game.Id, game);
             return AirGameDtos.Game(game);
@@ -933,17 +936,18 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     private static readonly System.Text.RegularExpressions.Regex AramTag =
         new(@"\[\s*(?:aram|mid)\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    /// <summary>NOT RETAIL (Amber Classic, owner's request of 17 December 2026): "[mid]" plays the same one-lane game as "[aram]" with the
-    /// champions picked in the lobby (no draw), for 1v1s.</summary>
-    private static readonly System.Text.RegularExpressions.Regex MidTag =
-        new(@"\[\s*mid\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    /// <summary>NOT RETAIL (Amber Classic, owner's request of 17 December 2026): "[mid]", or a Proving Grounds lobby, plays the same one-lane game
+    /// as "[aram]" with the champions picked in the lobby; only "[aram]" draws them.</summary>
+    private static readonly System.Text.RegularExpressions.Regex RandomTag =
+        new(@"\[\s*aram\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// NOT RETAIL (Amber Classic, owner's request of 17 December 2026): a custom game named with "[aram]" (on any map; "[bots]" may fill it too)
     /// launches as All Random All Mid: the game server plays the Basic Tutorial's one-lane map in CLASSIC (GameMaps.IsAram), which the
     /// 1.0.0.132 client loads like any map. The lobby itself keeps its map, so AIR's own screens are unchanged.
     /// </summary>
-    internal static bool IsAram(Lobby game) => !game.IsMatchmade && game.GameMode != GameMaps.TutorialMode && AramTag.IsMatch(game.Name);
+    internal static bool IsAram(Lobby game) => !game.IsMatchmade && game.GameMode != GameMaps.TutorialMode &&
+        (AramTag.IsMatch(game.Name) || GameMaps.IsAram(game.MapId, game.GameMode));
 
     /// <summary>
     /// The launch's draw: every human and every bot gets a random champion, none twice in the game while the pool lasts, the default skin.
@@ -1893,7 +1897,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         foreach (var member in game.Members) OfferedSeat(member, game.MapId);
         // NOT RETAIL (Amber Classic): a custom game named with "[aram]" is played on Map3 in CLASSIC, every seat on a random champion.
         var aram = IsAram(game);
-        if (aram && !MidTag.IsMatch(game.Name)) DrawAram(game);
+        if (aram && RandomTag.IsMatch(game.Name)) DrawAram(game);
         var offered = AirGameDtos.SpellNamesFor(game.MapId);
         var humans = game.Members.Select(m => accounts.Get(m.Account.Id).Loadout with
         {

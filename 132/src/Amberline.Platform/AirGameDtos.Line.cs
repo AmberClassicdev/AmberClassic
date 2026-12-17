@@ -70,7 +70,8 @@ public static partial class AirGameDtos
     /// </summary>
     public static IReadOnlyDictionary<int, string> SpellNamesFor(int mapId)
     {
-        var mode = GameMaps.ModeOf(mapId);
+        // NOT RETAIL (Amber Classic): Proving Grounds (map 3) is played in CLASSIC (GameMaps.IsAram); its client lists the CLASSIC spells.
+        var mode = mapId == GameMaps.Tutorial ? GameMaps.ClassicMode : GameMaps.ModeOf(mapId);
         return Catalogue.Where(row => row.Active && row.Modes.Contains(mode)).ToDictionary(row => row.Id, row => row.Name);
     }
 

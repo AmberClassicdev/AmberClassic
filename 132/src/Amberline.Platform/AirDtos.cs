@@ -183,6 +183,8 @@ public static partial class AirDtos
     {
         1 => Map(1, "SummonersRift", "Summoner's Rift", "Summoner's Rift", PlatformStoreCalendar.MaxSlotsOf(1), 1),
         2 => Map(2, "SummonersRiftWinter", "Summoner's Rift (Autumn)", "Summoner's Rift (Autumn)", PlatformStoreCalendar.MaxSlotsOf(2), 1),
+        // NOT RETAIL (Amber Classic): the one-lane map, as players called it (PlatformStoreCalendar.OpenMapIds).
+        3 => Map(3, "ProvingGrounds", "Proving Grounds", "Proving Grounds", PlatformStoreCalendar.MaxSlotsOf(3), 1),
         4 => Map(4, "TwistedTreeline", "The Twisted Treeline", "The Twisted Treeline", PlatformStoreCalendar.MaxSlotsOf(4), 1),
         // Batch 822: the winter rift, 1.52's own row (MapGeneratedData.as:33).
         6 => Map(6, "SummonersRiftXmas", "Summoner's Rift (Winter)", "Summoner's Rift (Winter)", PlatformStoreCalendar.MaxSlotsOf(6), 1),
