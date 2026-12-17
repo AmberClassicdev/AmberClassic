@@ -43,6 +43,25 @@ public static class BehaviorTreeEncounterChecks
         TestAssert.True(!service.AddMutator(encounter.Value, "NoSuchMutator", "", 0), "an unknown mutator is refused");
         TestAssert.Equal(1, service.Encounter(encounter.Value)!.Mutators.Count, "one mutator is recorded");
 
+        // Owner (18 December 2026): the superminion's own mutator files follow the melee ones the tree adds (SmallWave: two casters "Melee",
+        // one superminion "SuperMinion"). MeleeWaveBase gives the casters +9 attack damage; SuperminionBase gives the superminion +9 too.
+        var made = new List<(string Skin, Entity Unit)>();
+        var waves = new EncounterService(catalog, (skin, at, team) =>
+        {
+            var unit = new Entity(world.Allocate(UnitType.Minion), EntityKind.Minion, UnitType.Minion, team, at);
+            world.Register(unit);
+            made.Add((skin, unit));
+            return unit;
+        });
+        var wave = waves.CreateEncounter("SmallWave", 1, "");
+        TestAssert.True(wave is not null && waves.AddMutator(wave.Value, "MeleeWaveBase", "Melee", 0), "the melee base mutator is added");
+        TestAssert.True(waves.Encounter(wave!.Value)!.Mutators.Any(m => m.Name == "SuperminionBase" && m.Tags == "SuperMinion"),
+            "the superminion's base mutator follows it");
+        waves.SpawnSquad(wave.Value, new Position2(0.0, 0.0), Team.Order, "");
+        TestAssert.True(made.Any(m => m.Skin == "OdinBlueSuperminion"), $"the wave spawns its superminion ({string.Join(",", made.Select(m => m.Skin))})");
+        TestAssert.Equal(9.0, made.First(m => m.Skin == "OdinBlueSuperminion").Unit.AttackDamage, "the superminion takes SuperminionBase's +9 attack damage");
+        TestAssert.Equal(9.0, made.First(m => m.Skin == "Odin_Blue_Minion_Caster").Unit.AttackDamage, "a caster still takes MeleeWaveBase's +9");
+
         // Deleting the encounter keeps its squad in the world.
         TestAssert.True(service.DeleteEncounter(encounter.Value), "the encounter deletes");
         TestAssert.True(!service.DeleteEncounter(encounter.Value), "a second delete finds nothing");

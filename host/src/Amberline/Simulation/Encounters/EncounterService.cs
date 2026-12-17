@@ -94,9 +94,23 @@ public sealed class EncounterService
     {
         if (!_encounters.TryGetValue(encounterId, out var encounter) || !Catalog.Mutators.ContainsKey(mutatorName)) return false;
         var mutators = encounter.Mutators.Append(new EncounterMutator(mutatorName, tags, mutationIndex)).ToList();
+        // Amber Classic (owner, 18 December 2026: "the superminions deal very little damage", Crystal Scar game 588): the shipped files carry
+        // SuperminionBase and SuperminionProgression, but OdinScriptBehaviorTrees.xml only ever adds the melee ones (:2057-2081), so the
+        // superminion kept its record's 22 attack damage. The superminion's own file follows each melee one, on the "SuperMinion" tag, at the
+        // same index (the owner's choice).
+        if (SuperminionCompanion(mutatorName) is { } companion && Catalog.Mutators.ContainsKey(companion) &&
+            mutators.All(mutator => mutator.Name != companion))
+            mutators.Add(new EncounterMutator(companion, "SuperMinion", mutationIndex));
         _encounters[encounterId] = encounter with { Mutators = mutators };
         return true;
     }
+
+    private static string? SuperminionCompanion(string mutatorName) => mutatorName switch
+    {
+        "MeleeWaveBase" => "SuperminionBase",
+        "MeleeWaveProgression" => "SuperminionProgression",
+        _ => null,
+    };
 
     /// <summary>
     /// Batch 499: UpdateMutator (SpawnMinionWave's "catchup" selector, OdinScriptBehaviorTrees.xml:3851-3878): the encounter's mutator of that file
@@ -105,9 +119,11 @@ public sealed class EncounterService
     public bool UpdateMutator(int encounterId, string mutatorName, int mutationIndex)
     {
         if (!_encounters.TryGetValue(encounterId, out var encounter) || encounter.Mutators.All(mutator => mutator.Name != mutatorName)) return false;
+        var companion = SuperminionCompanion(mutatorName);
         _encounters[encounterId] = encounter with
         {
-            Mutators = encounter.Mutators.Select(mutator => mutator.Name == mutatorName ? mutator with { MutationIndex = mutationIndex } : mutator).ToList(),
+            Mutators = encounter.Mutators.Select(mutator => mutator.Name == mutatorName || mutator.Name == companion
+                ? mutator with { MutationIndex = mutationIndex } : mutator).ToList(),
         };
         return true;
     }
