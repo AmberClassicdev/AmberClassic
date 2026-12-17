@@ -1266,19 +1266,18 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// <summary>Sundial's usual junglers (content/bots/summoner-spells.toml) in the 1.0.0.132 roster, as the game server's jungler rule lists them.</summary>
     private static readonly HashSet<string> UsualJunglers = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Amumu", "Chogath", "DrMundo", "Jax", "JarvanIV", "LeeSin", "Malphite", "Maokai", "MasterYi",
+        "Amumu", "Chogath", "DrMundo", "Evelynn", "Fiddlesticks", "Jax", "JarvanIV", "Kayle", "LeeSin", "Malphite", "Maokai", "MasterYi",
         "Nasus", "Nautilus", "Nocturne", "Nunu", "Olaf", "Rammus", "Rengar", "Shaco", "Shyvana", "Skarner", "Trundle", "Udyr",
         "Volibear", "Warwick", "XinZhao", "Hecarim", "Sejuani", "Mordekaiser", "Pantheon",
     };
 
     /// <summary>
     /// NOT SUNDIAL (Amber Classic, owner, 17 December 2026: "Twitch struggles too much"): champions a bot only jungles when its team has no
-    /// other bot. Their clear rests on what the brain does not use (stealth, drains) or on a squishy body: Twitch (Sundial lists him as a
-    /// usual jungler), Evelynn, Kayle and Fiddlesticks.
+    /// other bot. Twitch (Sundial lists him as a usual jungler) is the one seen struggling; others are added when a game shows it.
     /// </summary>
     private static readonly HashSet<string> NeverJunglers = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Twitch", "Evelynn", "Kayle", "Fiddlesticks",
+        "Twitch",
     };
 
     /// <summary>Sundial's champion classes (brain_builds.cpp, as BrainBuilds has them): its fighters and tanks, and its mages.</summary>
