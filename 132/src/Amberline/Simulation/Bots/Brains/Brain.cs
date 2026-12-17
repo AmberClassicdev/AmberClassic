@@ -62,6 +62,10 @@ public sealed class UnitView
     public int RoleLane = -1;
     /// <summary>A Crystal Scar capture point's guardian held by the other team: it shoots like a turret but cannot be attacked.</summary>
     public bool Guardian;
+    /// <summary>Amber Classic (Crystal Scar): a point under its own team's Garrison (SummonerOdinGarrison) or the other's (the debuff).</summary>
+    public bool Garrisoned, GarrisonDebuffed;
+    /// <summary>Amber Classic (Crystal Scar): the point (guardian id) this hero is channeling a capture on, 0 when none.</summary>
+    public uint Capturing;
     /// <summary>A hero's Sundial class (support, marksman, ...), for the roles Sundial reads (BotRole::support and carry).</summary>
     public ChampionClass? Class;
     /// <summary>
@@ -165,6 +169,8 @@ public sealed class SelfView
     /// <summary>Seconds until its next basic attack may start, 0 now.</summary>
     public double AttackWait;
     public bool RecallReady;
+    /// <summary>Amber Classic: seconds until it respawns while dead, 0 when alive.</summary>
+    public double RespawnIn;
 }
 
 public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy, Use, Sell }
@@ -195,6 +201,8 @@ public sealed class Observation
 {
     /// <summary>Game seconds since the start.</summary>
     public double Time;
+    /// <summary>Amber Classic (Crystal Scar): every capture point's guardian (any team), for Garrison.</summary>
+    public List<UnitView> Points = new();
     public SelfView Self = new();
     /// <summary>The other heroes of its team, dead ones included.</summary>
     public List<UnitView> Allies = new();

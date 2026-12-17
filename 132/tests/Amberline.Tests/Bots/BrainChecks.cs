@@ -296,6 +296,70 @@ public static class BrainChecks
         TestAssert.False(Worth((_, e) => e.Health = 2500), "its burst does not take it: no Flash");
     }
 
+    [Check("brain.utility-garrison-and-revive")]
+    public static void UtilityUsesGarrisonAndRevive()
+    {
+        // Owner (18 December 2026): Garrison on an enemy point to dive, on its own point against a capture or when dived; Revive on a long death.
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        Observation Scar(double hp)
+        {
+            var o = Lane(hp: hp, at: 4000);
+            o.Map = 8;
+            o.Self.Summoners[1].Name = "SummonerOdinGarrison";
+            o.Self.Summoners[1].Ready = true;
+            return o;
+        }
+        UnitView Point(uint id, Team team, double x) =>
+            new() { Id = id, Kind = UnitKind.Turret, Team = team, Position = new Position2(x, 0), Guardian = true, AttackRange = 435, Radius = 100,
+                    Health = 1000, MaxHealth = 1000, Targetable = false };
+        List<BrainAction> Summon(UtilityBrain brain, Observation o, int option, uint focus)
+        {
+            var field = typeof(UtilityBrain).GetField("_option", Hidden)!;
+            field.SetValue(brain, Enum.ToObject(field.FieldType, option));
+            typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, focus);
+            var acts = new List<BrainAction>();
+            typeof(UtilityBrain).GetMethod("CastSummoners", Hidden)!.Invoke(brain, [o, acts]);
+            return acts;
+        }
+        // Dive: the all-in's hero stands under a Chaos point 900 away.
+        var dive = Scar(0.8);
+        var enemyPoint = Point(900, Team.Chaos, 4900);
+        dive.Structures.Add(enemyPoint); dive.Points.Add(enemyPoint);
+        dive.Enemies.Add(Hero(77, 4800, health: 200));
+        TestAssert.True(Summon(new UtilityBrain(), dive, 3, 77).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 900 }), "Garrison on the enemy point to dive");
+        var helper = typeof(UtilityBrain).GetMethod("GarrisonDive", Hidden)!;
+        TestAssert.True(helper.Invoke(new UtilityBrain(), [dive, dive.Enemies[0]]) is not null, "a Garrison dive opens the all-in under the point");
+        enemyPoint.GarrisonDebuffed = true;
+        TestAssert.False(MinimalBrain.UnderEnemyTurret(dive, new Position2(4800, 0), 0.0), "a point under the enemy's Garrison covers nothing");
+        // Defend: an enemy hero channels on its own point.
+        var defend = Scar(0.9);
+        defend.Points.Add(Point(901, Team.Order, 4600));
+        var capper = Hero(78, 4700, health: 500); capper.Capturing = 901; defend.Enemies.Add(capper);
+        TestAssert.True(Summon(new UtilityBrain(), defend, 0, 0).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 901 }), "Garrison on its point being captured");
+        // Safety: dived beside its own point, below half health.
+        var safe = Scar(0.4);
+        safe.Points.Add(Point(902, Team.Order, 4300));
+        var diver = Hero(79, 4200, health: 500); diver.AttackTarget = safe.Self.Unit.Id; safe.Enemies.Add(diver);
+        TestAssert.True(Summon(new UtilityBrain(), safe, 4, 0).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 902 }), "Garrison on its point when dived");
+        // Nothing to do: no cast.
+        var calm = Scar(0.9);
+        calm.Points.Add(Point(903, Team.Order, 4300));
+        TestAssert.False(Summon(new UtilityBrain(), calm, 0, 0).Any(a => a.Kind == BrainActionKind.Summoner), "no Garrison for nothing");
+        // Revive: dead with 20 s to wait, not with 6.
+        Observation Dead(double wait)
+        {
+            var o = Scar(0.0);
+            o.Self.Unit.Dead = true;
+            o.Self.RespawnIn = wait;
+            o.Self.Summoners[0].Name = "SummonerRevive";
+            o.Self.Summoners[0].Ready = true;
+            return o;
+        }
+        var revived = new UtilityBrain();
+        TestAssert.True(Run(revived, Dead(20)).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 0 }), $"Revive on a 20 s wait ({revived.Task})");
+        TestAssert.False(Run(new UtilityBrain(), Dead(6)).Any(a => a.Kind == BrainActionKind.Summoner), "no Revive on a 6 s wait");
+    }
+
     [Check("brain.utility-team-fight")]
     public static void UtilityJoinsAnEvenTeamFight()
     {

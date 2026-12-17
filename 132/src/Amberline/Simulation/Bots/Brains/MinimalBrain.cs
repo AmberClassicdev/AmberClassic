@@ -300,7 +300,8 @@ public sealed class MinimalBrain : IBrain
     {
         var me = o.Self.Unit;
         foreach (var s in o.Structures)
-            if (s.Kind == UnitKind.Turret && s.Team != me.Team && !s.Dead &&
+            // Amber Classic (Crystal Scar): a point under the other team's Garrison deals a fifth of its damage, so it covers nothing.
+            if (s.Kind == UnitKind.Turret && s.Team != me.Team && !s.Dead && !(s.Guardian && s.GarrisonDebuffed) &&
                 Distance(s.Position, p) <= s.AttackRange + s.Radius + me.Radius + margin)
                 return s;
         return null;

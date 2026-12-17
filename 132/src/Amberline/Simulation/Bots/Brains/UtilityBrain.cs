@@ -671,6 +671,19 @@ public sealed class UtilityBrain : IBrain
                     (me.HealthFraction < 0.6 && Threat(o, spot, 0) >= 1.3 * me.Health);
                 break;
             }
+        if (me.Dead)
+        {
+            // Amber Classic (owner, 18 December 2026): Revive (SummonerRevive) when the wait is long enough to be worth its cooldown.
+            if (o.Self.RespawnIn > ReviveAfter && o.Self.Summoners.FirstOrDefault(s => s.Ready && s.Name == "SummonerRevive") is { } revive &&
+                o.Time - _summonerTried[revive.Slot] >= 1.0)
+            {
+                acts.Add(new BrainAction(BrainActionKind.Summoner, revive.Slot, me.Id, me.Position, me.Position));
+                _summonerTried[revive.Slot] = o.Time;
+                _summonerNotes.Add($"SummonerRevive respawn-in {o.Self.RespawnIn:0}");
+                Task = "SummonerRevive";
+                return;
+            }
+        }
         if (Sustain(o, acts, withdraw)) return;
         if (me.Dead)
         {
@@ -1546,7 +1559,7 @@ public sealed class UtilityBrain : IBrain
         {
             if (e.Dead || !e.Targetable) continue;
             var d = Distance(e.Position, me.Position);
-            var dive = o.Lanes.Count == 3 && Dive(o, e);
+            var dive = (o.Lanes.Count == 3 && Dive(o, e)) || GarrisonDive(o, e) is not null;
             var guarded = UnderEnemyTurret(o, e.Position, 0.0) && !dive;
             var ehp = e.MaxHealth > 0.0 ? e.Health / e.MaxHealth : 1.0;
             var strike = me.AttackRange + me.Radius + e.Radius;
@@ -1817,6 +1830,30 @@ public sealed class UtilityBrain : IBrain
 
     // --- summoner spells (Sundial's cast_summoners(), Summoner's Rift) ---
 
+    // Amber Classic (owner, 18 December 2026: "the bots may pick Garrison / Revive on the Crystal Scar and understand them"):
+    // SummonerOdinGarrison.inibin CastRange 1250, centre to centre.
+    private const double GarrisonRange = 1250.0;
+    // Revive only when the respawn is at least this far off (Crystal Scar deaths are short: a revive on a 6 s wait wastes it).
+    private const double ReviveAfter = 12.0;
+
+    private SummonerView? GarrisonReady(Observation o) =>
+        o.Map == CrystalScar ? o.Self.Summoners.FirstOrDefault(s => s.Ready && s.Name == "SummonerOdinGarrison") : null;
+
+    /// <summary>
+    /// A dive under an enemy point that Garrison makes possible: Garrison ready, the hero under a point of the other team (not already under
+    /// its Garrison) within Garrison's reach, the bot above half health and its side at least as many within 1200. The point it would hit.
+    /// </summary>
+    private UnitView? GarrisonDive(Observation o, UnitView e)
+    {
+        var me = o.Self.Unit;
+        if (GarrisonReady(o) is null || me.HealthFraction < 0.5) return null;
+        if (MinimalBrain.EnemyTurretCovering(o, e.Position, 0.0) is not { Guardian: true } point) return null;
+        if (Distance(point.Position, me.Position) > GarrisonRange) return null;
+        var mine = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
+        var theirs = o.Enemies.Count(x => !x.Dead && Distance(x.Position, me.Position) < 1200.0);
+        return mine >= theirs ? point : null;
+    }
+
     /// <summary>
     /// Amber Classic (owner, 18 December 2026: "the bots sometimes flash for nothing", the kill case): Flash onto an all-in's target under 25% only
     /// when it is just out of reach (within reach + 400), walking would not do (it is not immobile and walks away at least as fast), the landing
@@ -1904,6 +1941,25 @@ public sealed class UtilityBrain : IBrain
                         why = "kill";
                     }
                     break;
+                case "SummonerOdinGarrison" when o.Map == CrystalScar:
+                {
+                    UnitView? at = null;
+                    // On an enemy point: the all-in's hero (or the bot itself) is under it, so the dive goes in with the point at a fifth.
+                    if (_option == Option.Allin && target is not null && target.Kind == UnitKind.Hero &&
+                        (MinimalBrain.EnemyTurretCovering(o, target.Position, 0.0) ?? MinimalBrain.EnemyTurretCovering(o, me.Position, 0.0)) is
+                            { Guardian: true } enemyPoint && Distance(enemyPoint.Position, me.Position) <= GarrisonRange)
+                    { at = enemyPoint; why = "dive"; }
+                    // On its own point: an enemy hero is capturing it.
+                    else if (o.Points.FirstOrDefault(p => p.Team == me.Team && !p.Garrisoned && Distance(p.Position, me.Position) <= GarrisonRange &&
+                                 o.Enemies.Any(e => !e.Dead && e.Capturing == p.Id)) is { } held)
+                    { at = held; why = "defend"; }
+                    // On its own point: dived beside it, below half health, by a hero hitting it.
+                    else if (hp < 0.5 && o.Enemies.Any(e => !e.Dead && e.AttackTarget == me.Id && Distance(e.Position, me.Position) < 900.0) &&
+                             o.Points.FirstOrDefault(p => p.Team == me.Team && !p.Garrisoned && Distance(p.Position, me.Position) <= 600.0) is { } refuge)
+                    { at = refuge; why = "safety"; }
+                    if (at is not null) act = self with { Target = at.Id, Point = at.Position, End = at.Position };
+                    break;
+                }
                 case "SummonerMana":
                     if (o.Self.UsesMana && me.MaxMana > 0.0 && me.Mana < 0.3 * me.MaxMana) act = self;
                     break;

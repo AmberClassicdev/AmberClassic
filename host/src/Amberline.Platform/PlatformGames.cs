@@ -1367,7 +1367,12 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         for (var i = 0; i < result.Length; i++)
         {
             var champion = result[i].Champion;
-            var pairs = PairsOf(champion).Where(p => offered.Contains(p[0]) && offered.Contains(p[1])).ToArray();
+            // Amber Classic (owner, 18 December 2026): on the Crystal Scar a bot may also take Garrison and Revive, which its brain uses
+            // (Garrison on an enemy point to dive, on its own point against a capture or a dive; Revive on a long death).
+            string[][] scar = mapId == GameMaps.CrystalScar
+                ? [["SummonerFlash", "SummonerOdinGarrison"], ["SummonerFlash", "SummonerRevive"], ["SummonerOdinGarrison", "SummonerRevive"]]
+                : [];
+            var pairs = scar.Concat(PairsOf(champion)).Where(p => offered.Contains(p[0]) && offered.Contains(p[1])).ToArray();
             if (pairs.Length == 0) continue;
             var draw = (uint)HashCode.Combine(game.Id, champion.ToLowerInvariant(), result[i].Team);
             var pair = pairs[draw % (uint)pairs.Length];

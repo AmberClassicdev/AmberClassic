@@ -454,6 +454,7 @@ public sealed class BrainSeats
         self.Class = BrainBuilds.ClassOf(hero.ChampionName);
         self.Champion = hero.ChampionName;
         self.Deaths = seat.Stats.Deaths.Count;
+        self.RespawnIn = hero.Alive ? 0.0 : Math.Max(0.0, hero.RespawnAt - _combat.CurrentTime);
         foreach (var person in People) if (person.Team != hero.Team) o.EnemyChampions.Add(person.ChampionName);
         foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team) o.EnemyChampions.Add(other.Participant.ChampionName);
         o.Shop = ShopFor?.Invoke(hero);
@@ -543,14 +544,24 @@ public sealed class BrainSeats
             // Amber Classic (owner, 17 December 2026: "the bots walk too close to the Dominion turret"; Yorick stayed under one at 4:50):
             // a point the other team holds shoots (its guardian runs the shipped tower tree), so the brain sees it as a turret it cannot hit.
             foreach (var guard in _world.Entities.Values)
-                if (guard.Alive && guard.ChampionName == "OdinNeutralGuardian" && guard.Team != hero.Team && guard.Team != Team.Neutral)
-                    o.Structures.Add(new UnitView
-                    {
-                        Id = guard.NetId, Kind = UnitKind.Turret, Team = guard.Team, Position = guard.Position, Guardian = true,
-                        AttackRange = guard.AttackRange > 0.0 ? guard.AttackRange : 850.0, AttackDamage = guard.AttackDamage,
-                        Radius = guard.PathfindingRadius is > 0.0 and var r ? r : 100.0, Health = guard.Health,
-                        MaxHealth = guard.MaxHealth, HealthAtAttack = guard.Health, Targetable = false, RoleLane = -1,
-                    });
+            {
+                if (!guard.Alive || guard.ChampionName != "OdinNeutralGuardian") continue;
+                // Amber Classic (18 December 2026): its reach is the guardian AI's 600, centre to centre (GuardianTurretAi.Reach), less the
+                // radii the brain adds; the record's 0 had made it 850.
+                var point = new UnitView
+                {
+                    Id = guard.NetId, Kind = UnitKind.Turret, Team = guard.Team, Position = guard.Position, Guardian = true,
+                    AttackRange = Math.Max(0.0, Amberline.Simulation.BehaviorTrees.GuardianTurretAi.Reach - 100.0 - hero.Radius),
+                    AttackDamage = guard.AttackDamage, Radius = 100.0, Health = guard.Health,
+                    MaxHealth = guard.MaxHealth, HealthAtAttack = guard.Health, Targetable = false, RoleLane = -1,
+                    Garrisoned = guard.Buffs.Any(b => b.Name == "SummonerOdinGarrison"),
+                    GarrisonDebuffed = guard.Buffs.Any(b => b.Name == "SummonerOdinGarrisonDebuff"),
+                };
+                o.Points.Add(point);
+                if (guard.Team != hero.Team && guard.Team != Team.Neutral) o.Structures.Add(point);
+            }
+            foreach (var e in o.Enemies)
+                if (_world.Get(e.Id) is { } enemy && _spells.CaptureChannelTarget(enemy) is { } channeled) e.Capturing = channeled.NetId;
             o.Lane.Clear();
             o.Lane.Add(o.OwnFountain);
             if (open.Count > 0)
