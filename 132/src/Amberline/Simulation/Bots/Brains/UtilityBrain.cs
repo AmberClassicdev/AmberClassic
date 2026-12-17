@@ -153,6 +153,45 @@ public sealed class UtilityBrain : IBrain
     private readonly HashSet<uint> _announced = new();
     private double _retreatEnded = -100;
 
+    // Amber Classic (owner, 17 December 2026, Proving Grounds: "Heimerdinger should set up his turrets ... he does anything"; he had cast his
+    // 14 turrets in the middle of his all-ins and died three times in three minutes): his H-28G turret is placed ahead of time where he holds
+    // (beside himself, toward the enemy, never under an enemy turret, not in his base without an enemy near), and he fights by them.
+    private const string TurretSpell = "H28GEvolutionTurret";
+    private double _turretPlaced = -100;
+
+    private bool Heimer(Observation o) => o.Self.Spells.Any(s => s.Name == TurretSpell);
+
+    /// <summary>The middle of its turrets, or null without one.</summary>
+    private static Position2? TurretNest(Observation o) =>
+        o.Self.Pets.Count == 0 ? null : new Position2(o.Self.Pets.Average(p => p.X), o.Self.Pets.Average(p => p.Z));
+
+    private bool Turrets(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting || o.Self.AttackWindup || _option == Option.Retreat || o.Time - _turretPlaced < 1.5) return false;
+        var q = o.Self.Spells.FirstOrDefault(s => s.Name == TurretSpell);
+        if (q is null || !q.Ready || q.Rank == 0) return false;
+        var enemyNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0) ||
+            o.Minions.Any(m => m.Team != me.Team && !m.Dead && Distance(m.Position, me.Position) < 1400.0);
+        if (!enemyNear && Distance(me.Position, o.OwnFountain) < 3000.0) return false;
+        // Toward the nearest enemy (hero, else minion), 200 from it, at most its cast range; never in an enemy turret's reach.
+        Position2? toward = null;
+        var best = double.MaxValue;
+        foreach (var e in o.Enemies.Concat(o.Minions.Where(m => m.Team != me.Team)))
+        {
+            var d = Distance(e.Position, me.Position);
+            if (!e.Dead && d < best) { best = d; toward = e.Position; }
+        }
+        var reach = Math.Min(Math.Max(q.Range, 150.0), 250.0) - 20.0;
+        var spot = toward is { } t ? Toward(me.Position, t, Math.Min(200.0, reach)) : me.Position;
+        if (UnderEnemyTurret(o, spot, 100.0)) return false;
+        acts.Add(BrainAction.Cast(q.Slot, spot));
+        _slotTried[q.Slot] = o.Time;
+        _turretPlaced = o.Time;
+        Task = "turret";
+        return true;
+    }
+
     /// <summary>
     /// Amber Classic (owner, game 582 at 23 min: "the three bots could have killed Katarina, Tryndamere was under his ult; they let her go.
     /// The bots fear turrets TOO much"): a hero under its turret is dived when its side there outnumbers its by two (or it cannot die,
@@ -476,6 +515,7 @@ public sealed class UtilityBrain : IBrain
         if (Dodge(o, acts)) return;
         Toggle(o, acts);
         WatchMissing(o);
+        if (Turrets(o, acts)) return;
         var rift = o.Lanes.Count == 3;
         // Sundial server.bot.utility.sr-chase: a chase of a hero out of reach into its fountain or turret cover is stopped.
         if (rift && !me.Dead && !o.Self.Casting && Enemy(o, me.AttackTarget) is { } chased && !Dive(o, chased) &&
@@ -1397,7 +1437,7 @@ public sealed class UtilityBrain : IBrain
         }
         // An all-in under way is kept while its hero stays in reach and it is not outnumbered (one dropped halfway kills nobody).
         // Team play (owner, 17 December 2026): an ally fighting an enemy hero within 2000 is joined when its side would match theirs.
-        if (hp >= 0.5 && !aggro && !UnderEnemyTurret(o, me.Position, 0.0))
+        if (hp >= 0.5 && !aggro && !Heimer(o) && !UnderEnemyTurret(o, me.Position, 0.0))
             foreach (var ally in o.Allies)
             {
                 if (ally.Dead || Distance(ally.Position, me.Position) > 2000.0) continue;
@@ -1440,6 +1480,10 @@ public sealed class UtilityBrain : IBrain
                 Say(o, "alone", "Seul contre deux, je joue safe", "Alone vs two, playing safe", 60.0);
             }
         }
+        // Heimerdinger fights by his turrets: an all-in on a hero more than 900 from them only when it is nearly dead.
+        if (Heimer(o) && Enemy(o, _allinTarget) is { } heimerPrey && heimerPrey.Health > 0.3 * heimerPrey.MaxHealth &&
+            (TurretNest(o) is not { } nest || Distance(heimerPrey.Position, nest) > 900.0))
+            bestAllin = 0.0;
         // A missing enemy last seen within 3500: no trade, and an all-in only on a hero nearly dead, for 15 s.
         if (_danger.Any(d => o.Time < d.Value.Until && Distance(d.Value.At, me.Position) < 3500.0))
         {
@@ -1723,7 +1767,7 @@ public sealed class UtilityBrain : IBrain
         foreach (var slot in order)
         {
             var s = o.Self.Spells[slot];
-            if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) ||
+            if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
             var dash = Dashes.Contains(s.Name);
@@ -1929,7 +1973,9 @@ public sealed class UtilityBrain : IBrain
             case UnitOrLocation or Area or Location or Cone or Direction:
                 // Amber Classic (game 569: Graves never threw his W in 42 minutes): a ground spell whose data names no side
                 // (GravesSmokeGrenade) is aimed at enemies when the effects table says it slows or holds.
-                if (!enemies && (friends || (s.Effect.Slow <= 0.0 && s.Effect.Hold <= 0.0))) return null;
+                // Amber Classic (bots-report review, 17 December 2026: Caitlyn's trap, Maokai's sapling and Urgot's grenade were never cast in
+                // 20-27 minute games): a ground spell whose data names no side is aimed at enemies unless it is for friends.
+                if (!enemies && friends) return null;
                 var leads = s.CastType is 1 or 2 or 3 && s.MissileSpeed is > 0.0 and < 10000.0;
                 var aim = Intercept(me.Position, target, s.CastTime, leads ? s.MissileSpeed : 0.0);
                 var reach = Distance(me.Position, aim);
@@ -2156,6 +2202,9 @@ public sealed class UtilityBrain : IBrain
             var spaced = Apart(o, stand);
             if (!(hp < Tuning.ThreatHealth && BacksOff(spaced))) stand = spaced;
         }
+        // Heimerdinger holds by his turrets, 250 behind their middle on his fountain's side, when they stand within 1500 of his spot.
+        if (_option is Option.Group or Option.Farm && Heimer(o) && TurretNest(o) is { } nest && Distance(nest, stand) < 1500.0)
+            stand = Toward(nest, o.OwnFountain, 250.0);
         switch (_option)
         {
             case Option.Retreat:
@@ -2211,10 +2260,17 @@ public sealed class UtilityBrain : IBrain
         }
     }
 
+    private uint _lateWave;
+
     private UnitView? LateWave(Observation o)
     {
         var me = o.Self.Unit;
-        if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 2500.0)) return null;
+        // Amber Classic (game 582: Caitlyn stood still 5 s going late-farm/group every half second as a hero came in and out of 2500): a
+        // wave it is already taking is kept until a hero comes within 2000.
+        var keep = _lateWave != 0 ? o.Minions.FirstOrDefault(m => m.Id == _lateWave && !m.Dead && m.Targetable) : null;
+        if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < (keep is null ? 2500.0 : 2000.0))) { _lateWave = 0; return null; }
+        if (keep is not null && Distance(keep.Position, me.Position) <= 3500.0 && !UnderEnemyTurret(o, keep.Position, 0.0)) return keep;
+        _lateWave = 0;
         UnitView? best = null;
         foreach (var m in o.Minions)
         {
@@ -2222,6 +2278,7 @@ public sealed class UtilityBrain : IBrain
             if (Distance(m.Position, me.Position) > 3500.0) continue;
             if (best is null || Distance(m.Position, me.Position) < Distance(best.Position, me.Position)) best = m;
         }
+        _lateWave = best?.Id ?? 0;
         return best;
     }
 

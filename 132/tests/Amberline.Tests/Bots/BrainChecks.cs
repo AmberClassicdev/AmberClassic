@@ -1034,6 +1034,41 @@ public static class BrainChecks
         Run(lone, Dived(0));
         TestAssert.True(lone.Task is not ("allin" or "hunt"), $"not alone ({lone.Task})");
 
+        // Heimerdinger places a turret beside him toward the wave, and does not all-in a healthy hero away from his turrets.
+        Observation Heim()
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = 200.0;
+            var q = o.Self.Spells[0];
+            q.Rank = 1; q.Ready = true; q.Name = "H28GEvolutionTurret"; q.Targeting = 2; q.Range = 250;
+            o.Minions.Add(Minion(500, Team.Chaos, 4000));
+            return o;
+        }
+        var heimer = new UtilityBrain();
+        var placed = Run(heimer, Heim());
+        TestAssert.Equal("turret", heimer.Task, "sets a turret");
+        TestAssert.True(placed.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 } && a.Point.X > 3000 && a.Point.X <= 3250), "beside him, toward the wave");
+        var far = Heim();
+        far.Self.Spells[0].Ready = false;
+        far.Self.Pets.Add(new Position2(1500, 0));
+        far.Self.Unit.Level = 6;
+        far.Enemies.Add(Hero(77, 3500, health: 500));
+        var stayer = new UtilityBrain();
+        Run(stayer, far);
+        TestAssert.True(stayer.Task != "allin", $"no all-in away from his turrets ({stayer.Task})");
+
+        // A ground spell whose data names no side and has no crowd control (Maokai's sapling) is still thrown at an enemy hero in a fight.
+        var sap = Rift(hp: 1.0, at: 3000);
+        sap.Time = 300.0;
+        sap.Self.Unit.Level = 6;
+        sap.Self.Unit.MaxMana = sap.Self.Unit.Mana = 400;
+        var e2 = sap.Self.Spells[2];
+        e2.Rank = 1; e2.Ready = true; e2.Name = "MaokaiSapling2"; e2.Targeting = 2; e2.Range = 1100; e2.Radius = 200; e2.Flags = 0;
+        sap.Enemies.Add(Hero(77, 3500, health: 150));
+        var thrower = new UtilityBrain();
+        var thrown = Run(thrower, sap);
+        TestAssert.True(thrown.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), $"throws the sapling ({thrower.Task})");
+
         // A teammate giving up an objective: it drops it too.
         var leaver = new UtilityBrain();
         leaver.Hear(new UtilityBrain.TeamEvent("leave", 6, 0, default), 2, 300.0);

@@ -158,6 +158,8 @@ public sealed class SelfView
     /// (a script channel, or the cast's channel window still open); any order would end it.
     /// </summary>
     public bool Channeling;
+    /// <summary>Where its own living summoned units stand (Heimerdinger's turrets, Malzahar's voidlings, ...).</summary>
+    public List<Position2> Pets = new();
     /// <summary>A basic attack is winding up (a move now would cancel it).</summary>
     public bool AttackWindup;
     /// <summary>Seconds until its next basic attack may start, 0 now.</summary>

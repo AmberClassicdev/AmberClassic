@@ -437,6 +437,8 @@ public sealed class BrainSeats
         foreach (var unit in _world.Entities.Values)
         {
             if (ReferenceEquals(unit, hero)) continue;
+            if (unit.Alive && unit.OwnerNetId == hero.NetId && unit.Kind != EntityKind.Hero)
+                o.Self.Pets.Add(new Position2(unit.Position.X, unit.Position.Z));
             switch (unit.Kind)
             {
                 case EntityKind.Hero:
@@ -636,7 +638,13 @@ public sealed class BrainSeats
     internal const int HealthPotion = 2003;
 
     /// <summary>The 1.0.0.132 roster's energy champions: their pool is no mana.</summary>
-    private static readonly HashSet<string> EnergyChampions = new(StringComparer.OrdinalIgnoreCase) { "Akali", "Kennen", "LeeSin", "Shen", "Zed" };
+    // Amber Classic (bots-report review, 17 December 2026: Tryndamere spent 14-19% of his games waiting in the fountain, his fury never reaching
+    // the 80% "mana" the heal waits for): energy, fury, heat, rage and health-cost champions are not mana users.
+    private static readonly HashSet<string> EnergyChampions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Akali", "Kennen", "LeeSin", "Shen", "Zed", "Tryndamere", "Renekton", "Rumble", "Mordekaiser", "Vladimir", "Katarina", "Garen",
+        "DrMundo", "Shyvana", "Riven", "Rengar", "Zac", "Aatrox",
+    };
 
     /// <summary>The slot's spell data the brain aims by (BotCast reads the same keys for the scripted bots).</summary>
     private void FillSpellData(Entity hero, SpellView view)
