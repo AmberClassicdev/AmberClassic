@@ -756,9 +756,42 @@ public sealed class UtilityBrain : IBrain
 
     // --- orders (Sundial's move(), move_on_lane(), attack(), hold(), orbwalk()) ---
 
+    // Amber Classic (17 December 2026, game 569: Anivia, alone in the enemy jungle at 17:50, sent her moves to (4197, 5665) and (3947, 5015)
+    // in turn, about once a second for eleven seconds, and stayed where she was until she died): two goals that take turns while it does
+    // not get anywhere are a flip-flop. It then keeps the one nearer its fountain for three seconds.
+    private readonly Queue<(double Time, Position2 Goal, Position2 At)> _moves = new();
+    private Position2? _lockGoal;
+    private double _lockUntil;
+    private const double FlipWindow = 5.0, FlipApart = 300.0, FlipLock = 3.0;
+
+    private Position2 Unflip(Observation o, Position2 point)
+    {
+        var me = o.Self.Unit;
+        if (_lockGoal is Position2 locked && o.Time < _lockUntil && Distance(me.Position, locked) > 150.0)
+            return Distance(locked, point) < FlipApart ? point : locked;
+        _lockGoal = null;
+        while (_moves.Count > 0 && o.Time - _moves.Peek().Time > FlipWindow) _moves.Dequeue();
+        var recent = _moves.ToArray();
+        // Four goals in a row that alternate between two places 300 apart, while it moved less than 300.
+        if (recent.Length >= 3)
+        {
+            var a = recent[^3].Goal; var b = recent[^2].Goal; var c = recent[^1].Goal;
+            if (Distance(a, b) > FlipApart && Distance(b, c) > FlipApart && Distance(a, c) < FlipApart && Distance(point, b) < FlipApart &&
+                Distance(recent[^3].At, me.Position) < FlipApart)
+            {
+                var home = Distance(c, o.OwnFountain) < Distance(point, o.OwnFountain) ? c : point;
+                _lockGoal = home;
+                _lockUntil = o.Time + FlipLock;
+                _moves.Clear();
+                return home;
+            }
+        }
+        return point;
+    }
+
     private void Move(Observation o, Position2 point, List<BrainAction> acts)
     {
-        point = AvoidTurrets(o, point);
+        point = Unflip(o, AvoidTurrets(o, point));
         var me = o.Self.Unit;
         var walking = me.Path.Count != 0;
         var reclick = walking && Distance(me.Position, point) > 600.0 && o.Time - _goalTime >= 0.7;
@@ -770,6 +803,7 @@ public sealed class UtilityBrain : IBrain
         _goal = point;
         _goalTime = o.Time;
         _attacking = 0;
+        _moves.Enqueue((o.Time, point, me.Position));
     }
 
     private void MoveOnLane(Observation o, Position2 point, List<BrainAction> acts)

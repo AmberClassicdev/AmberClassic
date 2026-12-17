@@ -202,6 +202,7 @@ public sealed class BrainSeats
             seat.Brain.Decide(observation, _acts);
             seat.Stats.Decisions++;
             seat.Stats.Count(seat.Brain.Task, period);
+            seat.Stats.Trace(now, seat.Brain.Task, hero);
             seat.Stats.Watch(observation, seat.Brain.Task, hero.Alive);
             foreach (var spell in observation.Self.Spells)
                 if (spell.Rank > 0 && spell.Effect != default) seat.Stats.Effects.Add(spell.Name);
@@ -614,6 +615,21 @@ public sealed class BrainSeatStats
     public int[] Casts { get; } = new int[4];
     /// <summary>Its learned spells the effects table knows (combos, heals, shields).</summary>
     public SortedSet<string> Effects { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Amber Classic (17 December 2026: Anivia stood in the enemy jungle at 17 minutes "not knowing what to do", and nothing told what she
+    /// was deciding): its task changes, the last 400, with where it stood and its health.
+    /// </summary>
+    public List<BrainStep> Steps { get; } = new();
+    private string? _tracedTask;
+
+    internal void Trace(double now, string task, Core.Entity hero)
+    {
+        if (task == _tracedTask) return;
+        _tracedTask = task;
+        Steps.Add(new BrainStep(Math.Round(now, 1), task, Math.Round(hero.Position.X), Math.Round(hero.Position.Z),
+            Math.Round(hero.MaxHealth > 0 ? hero.Health / hero.MaxHealth : 0, 2)));
+        if (Steps.Count > 400) Steps.RemoveAt(0);
+    }
     public int[] Summoners { get; } = new int[2];
     public List<BrainDeath> Deaths { get; } = new();
     public List<BrainFight> Fights { get; } = new();
@@ -660,7 +676,7 @@ public sealed class BrainSeatStats
         seat.ChampionName, seat.Team.ToString(), lane, jungler, profile, seat.SummonerSpell1, seat.SummonerSpell2,
         Decisions, Math.Round(AliveSeconds), Math.Round(IdleSeconds),
         TaskSeconds.ToDictionary(p => p.Key, p => Math.Round(p.Value, 1)),
-        Casts.ToArray(), Summoners.ToArray(), Acts.Sum(), Refused.Sum(), Deaths.ToList(), Fights.ToList(), Effects.ToList());
+        Casts.ToArray(), Summoners.ToArray(), Acts.Sum(), Refused.Sum(), Deaths.ToList(), Fights.ToList(), Effects.ToList(), Steps.ToList());
 
     internal void Count(string task, double seconds) =>
         TaskSeconds[task] = TaskSeconds.GetValueOrDefault(task) + seconds;
@@ -685,7 +701,11 @@ public sealed record BrainReport(int Map, double Time, bool Final, string Tuning
 
 public sealed record BrainSeatRow(string Champion, string Team, int Lane, bool Jungler, string Profile, string Spell1, string Spell2,
     int Decisions, double AliveSeconds, double IdleSeconds, IReadOnlyDictionary<string, double> TaskSeconds, int[] Casts, int[] Summoners,
-    int Acts, int Refused, IReadOnlyList<BrainDeath> Deaths, IReadOnlyList<BrainFight> Fights, IReadOnlyList<string> Effects);
+    int Acts, int Refused, IReadOnlyList<BrainDeath> Deaths, IReadOnlyList<BrainFight> Fights, IReadOnlyList<string> Effects,
+    IReadOnlyList<BrainStep> Steps);
+
+/// <summary>A change of task: when, the new task, where it stood and its health fraction.</summary>
+public sealed record BrainStep(double Time, string Task, double X, double Z, double Health);
 
 /// <summary>A death: when, what it was doing, its health and the heroes within 1200 a tenth of a second before, under an enemy turret.</summary>
 public sealed record BrainDeath(double Time, string Task, double Health, int Enemies, int Allies, bool UnderTurret, int X, int Z);

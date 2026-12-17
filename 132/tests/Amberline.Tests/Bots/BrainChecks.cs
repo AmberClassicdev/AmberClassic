@@ -1048,6 +1048,27 @@ public static class BrainChecks
         TestAssert.True(Math.Abs(move.Point.X - (5000 - 380)) < 1.0, $"walks to its stand on the point's edge ({move.Point.X:0})");
     }
 
+    [Check("brain.utility-no-flip-flop")]
+    public static void UtilityStopsAlternatingBetweenTwoGoals()
+    {
+        // Game 569: Anivia sent her moves to two places in turn for eleven seconds without getting anywhere.
+        var brain = new UtilityBrain();
+        var move = typeof(UtilityBrain).GetMethod("Move", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var o = Lane(hp: 0.6, at: 4000);
+        var home = new Position2(3000, 0);
+        var away = new Position2(4000, 900);
+        var sent = new List<Position2>();
+        for (var i = 0; i < 8; i++)
+        {
+            o.Time = 100.0 + i;
+            var acts = new List<BrainAction>();
+            move.Invoke(brain, [o, i % 2 == 0 ? home : away, acts]);
+            sent.AddRange(acts.Where(a => a.Kind == BrainActionKind.Move).Select(a => a.Point));
+        }
+        TestAssert.True(sent.Skip(3).Take(4).All(p => Math.Abs(p.X - home.X) < 1.0 && Math.Abs(p.Z - home.Z) < 1.0),
+            $"keeps the goal nearer its fountain for three seconds ({string.Join(" ", sent.Select(p => $"{p.X:0},{p.Z:0}"))})");
+    }
+
     [Check("brain.utility-jungler-kit")]
     public static void UtilityJunglerStartsWithClothAndSmitesItsBuff()
     {
