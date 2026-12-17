@@ -1002,8 +1002,8 @@ public sealed class UtilityBrain : IBrain
         var bestPush = 0.0;
         var pushDistance = double.MaxValue;
         // Amber Classic (owner, 17 December 2026, game 569 at 41:42: four bots stacked at the enemy base's entrance, its outer structures
-        // down): from 25 minutes a team of three or more reaches for the base's structures from farther, unseen ones too (walking to them).
-        var lateReach = o.Time >= 1500.0 && hp >= 0.6 && 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) >= 3;
+        // down): from 20 minutes (owner) a team of three or more reaches for the base's structures from farther, unseen ones too (walking to them).
+        var lateReach = o.Time >= 1200.0 && hp >= 0.6 && 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) >= 3;
         foreach (var s in o.Structures)
         {
             if (s.Team == me.Team || s.Dead || (!s.Targetable && !lateReach) || (s.RoleLane >= 0 && s.RoleLane != o.LaneId && !lateReach)) continue;
@@ -1018,11 +1018,11 @@ public sealed class UtilityBrain : IBrain
             // waiting for a wave, as players press a won fight; Sundial's turret push wants two of its minions under the turret.
             var opening = o.EnemiesDead >= 2 && defenders == 0 && hp >= 0.5 && attackers >= 2;
             // Amber Classic (owner, 17 December 2026: "the bots don't finish the game", game 569 at 40 minutes, about 1000 s of each
-            // bot's game spent grouping outside turret range): from 25 minutes three healthy bots that outnumber the defenders take a
+            // bot's game spent grouping outside turret range): from 20 minutes three healthy bots that outnumber the defenders take a
             // turret without a wave, the turret's shots shared between them.
             // The group it walks with counts (the structure may be far yet).
             var group = Math.Max(attackers, lateReach ? 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) : 0);
-            var dive = o.Time >= 1500.0 && group >= 3 && group >= defenders + 1 && hp >= 0.6 && !aggro;
+            var dive = o.Time >= 1200.0 && group >= 3 && group >= defenders + 1 && hp >= 0.6 && !aggro;
             if (!s.Targetable && !dive) continue;
             var v = s.Kind == UnitKind.Turret
                 ? ((under >= 2 || opening || dive) && (s.AttackTarget != me.Id || dive) && (held || dive) ? (siege || opening || dive ? 0.86 : 0.65) : 0.0)

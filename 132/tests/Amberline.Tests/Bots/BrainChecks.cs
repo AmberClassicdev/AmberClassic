@@ -610,11 +610,11 @@ public static class BrainChecks
             return o;
         }
         var early = new UtilityBrain();
-        Run(early, Late(1000));
-        TestAssert.True(early.Task != "push", $"before 25 minutes it waits for a wave ({early.Task})");
+        Run(early, Late(900));
+        TestAssert.True(early.Task != "push", $"before 20 minutes it waits for a wave ({early.Task})");
         var late = new UtilityBrain();
-        var acts = Run(late, Late(1600));
-        TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move && a.Point.X > 5000), $"from 25 minutes three bots walk to the base's turret ({late.Task})");
+        var acts = Run(late, Late(1300));
+        TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move && a.Point.X > 5000), $"from 20 minutes three bots walk to the base's turret ({late.Task})");
     }
 
     [Check("brain.utility-deterministic")]
