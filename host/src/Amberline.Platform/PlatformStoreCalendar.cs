@@ -184,9 +184,9 @@ public sealed class PlatformStoreCalendar
     /// order, the order the client sorts them in.
     /// </summary>
     public static IReadOnlyList<int> OpenMapIds { get; } =
-        [.. new[] { NormalRiftMapId, HarrowingRiftMapId, Amberline.Core.GameMaps.Tutorial, TwistedTreelineMapId, CrystalScarMapId }.Concat(Amberline.Core.GameMaps.LineMaps).Order()];
-    // NOT RETAIL (Amber Classic, owner's request of 17 December 2026): the Basic Tutorial's one-lane map (LEVELS/Map3) is offered as Proving
-    // Grounds; a custom game there is created in CLASSIC and plays by the ARAM rules (Amberline.Core.GameMaps.IsAram), the lobby's picks kept.
+        [.. new[] { NormalRiftMapId, HarrowingRiftMapId, TwistedTreelineMapId, CrystalScarMapId }.Concat(Amberline.Core.GameMaps.LineMaps).Order()];
+    // NOT RETAIL (Amber Classic, 17 December 2026): the stock client hides map 3 from custom games even when offered, so Proving Grounds is
+    // played from the autumn rift's tile (PlatformGames.LaunchMap).
 
     /// <summary>Summoner's Rift (LEVELS/Map1), the only map before the Harrowing rift.</summary>
     public const int NormalRiftMapId = Amberline.Core.GameMaps.Normal;

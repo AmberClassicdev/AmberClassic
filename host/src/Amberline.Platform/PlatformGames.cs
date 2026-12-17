@@ -946,8 +946,27 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// launches as All Random All Mid: the game server plays the Basic Tutorial's one-lane map in CLASSIC (GameMaps.IsAram), which the
     /// 1.0.0.132 client loads like any map. The lobby itself keeps its map, so AIR's own screens are unchanged.
     /// </summary>
-    internal static bool IsAram(Lobby game) => !game.IsMatchmade && game.GameMode != GameMaps.TutorialMode &&
-        (AramTag.IsMatch(game.Name) || GameMaps.IsAram(game.MapId, game.GameMode));
+    internal static bool IsAram(Lobby game) => LaunchMap(game).MapId == GameMaps.Tutorial && game.GameMode != GameMaps.TutorialMode;
+
+    private static readonly System.Text.RegularExpressions.Regex AutumnTag =
+        new(@"\[\s*autumn\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex WinterTag =
+        new(@"\[\s*winter\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's request of 17 December 2026): the map and mode a custom game is played on. The stock client hides
+    /// the Basic Tutorial's map from its custom games, so the autumn rift's tile (map 2, the client's "**SummonersRiftWinter") is Proving Grounds:
+    /// a lobby on it, or one named with "[aram]" or "[mid]", plays the one-lane ARAM game (Map3 in CLASSIC). "[autumn]" and "[winter]" in the
+    /// name play the autumn (map 2) and winter (map 6) rifts from any tile. Queues and tutorials play their own map.
+    /// </summary>
+    internal static (int MapId, string? Mode) LaunchMap(Lobby game)
+    {
+        if (game.IsMatchmade || game.GameMode == GameMaps.TutorialMode) return (game.MapId, game.Mode);
+        if (AutumnTag.IsMatch(game.Name)) return (GameMaps.Harrowing, null);
+        if (WinterTag.IsMatch(game.Name)) return (GameMaps.Winter, null);
+        if (AramTag.IsMatch(game.Name) || game.MapId is GameMaps.Harrowing or GameMaps.Tutorial) return (GameMaps.Tutorial, GameMaps.ClassicMode);
+        return (game.MapId, game.Mode);
+    }
 
     /// <summary>
     /// The launch's draw: every human and every bot gets a random champion, none twice in the game while the pool lasts, the default skin.
@@ -1270,7 +1289,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// </summary>
     private static MatchPlayer[] JunglerSmite(Lobby game, MatchPlayer[] humans, MatchPlayer[] bots)
     {
-        if (game.MapId is not (GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter) || game.GameMode == GameMaps.TutorialMode || IsAram(game) ||
+        if (LaunchMap(game).MapId is not (GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter) || game.GameMode == GameMaps.TutorialMode ||
             !AirGameDtos.SpellNamesFor(game.MapId).Values.Contains("SummonerSmite"))
             return bots;
         static bool Smite(MatchPlayer p) => p.SummonerSpell1 == "SummonerSmite" || p.SummonerSpell2 == "SummonerSmite";
@@ -1929,8 +1948,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         // spectators records from the launch, so a friend can spectate it later.
         var chunkKey = game.SpectatorsAllowed && (game.Observers.Count != 0 || AirLine.SpectatorDropIn) && spectatorGrid?.Listen() == true
             ? SpectatorChunk.NewChunkKey() : null;
-        var host = manager.CreateReserved(Guest(accounts.Get(game.Owner)), new(game.RequestId, players,
-            aram ? GameMaps.Tutorial : game.MapId, aram ? GameMaps.ClassicMode : game.Mode),
+        var (launchMap, launchMode) = LaunchMap(game);
+        var host = manager.CreateReserved(Guest(accounts.Get(game.Owner)), new(game.RequestId, players, launchMap, launchMode),
             game.Members.Select(m => Guest(m.Account)).ToArray(),
             id => accounts.PrepareMatch(new(game.Id, id, game.QueueId, game.Members.Select(m => m.Account.Id).ToArray(), players,
                 game.RankedTeams?.ToDictionary(side => side.Key.ToString(), side => side.Value))), chunkKey);
