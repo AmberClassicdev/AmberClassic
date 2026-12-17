@@ -399,6 +399,52 @@ public static class BrainChecks
         TestAssert.False(Swing(500, fleeing: true).Any(a => a.Kind == BrainActionKind.Move), "no step on a hero walking away");
     }
 
+    [Check("brain.utility-turns-on-a-nearer-hero")]
+    public static void UtilityTurnsOnANearerHeroWhenItsTargetGetsAway()
+    {
+        // Owner (18 December 2026, game 590 at 8:00): Ashe flashed out of a gank; they kept chasing her instead of Sona.
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var o = Lane(hp: 0.9, at: 4500);
+        o.Self.Unit.AttackRange = 125; o.Self.Unit.Melee = true; o.Self.Unit.MoveSpeed = 340;
+        var ashe = Hero(77, 5100, health: 200); ashe.MoveSpeed = 340; ashe.Path.Add(new Position2(7000, 0));
+        var sona = Hero(78, 4750, health: 500);
+        o.Enemies.Add(ashe); o.Enemies.Add(sona);
+        o.Allies.Add(Ally(2, 4400, 0));
+        var brain = new UtilityBrain();
+        var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+        option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+        typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+        typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+        var acts = Run(brain, o);
+        TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 78 }), $"turns on Sona ({brain.Task})");
+    }
+
+    [Check("brain.utility-skillshot-chance")]
+    public static void UtilityThrowsLineMissilesWhenTheyCanHit()
+    {
+        // Owner (18 December 2026, game 590: Nidalee's spears): half lead, and no long throw at a hero that can step out.
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var aim = typeof(UtilityBrain).GetMethod("Aim", Hidden)!;
+        BrainAction? Throw(double x, bool moving, bool held = false)
+        {
+            var spear = new SpellView { Slot = 0, Name = "JavelinToss", Rank = 1, Ready = true, Targeting = 7, CastType = 1, MissileSpeed = 1300,
+                                        LineWidth = 40, Range = 1500, CastTime = 0.25, Flags = 0x400 };
+            var o = Lane(hp: 0.9, at: 4000);
+            o.Self.Spells[0] = spear;
+            var e = Hero(77, x, health: 500); e.MoveSpeed = 340; e.Immobile = held;
+            if (moving) e.Path.Add(new Position2(x, 2000));
+            o.Enemies.Add(e);
+            return (BrainAction?)aim.Invoke(new UtilityBrain(), [o, spear, e]);
+        }
+        TestAssert.True(Throw(5200, moving: false) is not null, "a standing hero at 1200: thrown");
+        TestAssert.True(Throw(5200, moving: true) is null, "a hero walking across at 1200: held");
+        TestAssert.True(Throw(5200, moving: true, held: true) is not null, "a held hero at 1200: thrown");
+        var close = Throw(4500, moving: true);
+        TestAssert.True(close is not null, "a hero walking across at 500: thrown");
+        // Half lead: at 500 the full lead is about 0.63 s of walking (about 215 up); half of it is about 107.
+        TestAssert.True(close!.Value.Point.Z is > 60 and < 160, $"aimed halfway along its path ({close.Value.Point.Z:0})");
+    }
+
     [Check("brain.utility-team-fight")]
     public static void UtilityJoinsAnEvenTeamFight()
     {
@@ -504,15 +550,16 @@ public static class BrainChecks
             var q = o.Self.Spells[0];
             q.Rank = 1; q.Ready = true; q.Name = "TestLine"; q.Targeting = 7; q.Flags = 0x400; q.Range = 1000; q.LineWidth = 80;
             q.MissileSpeed = 1200; q.CastType = 1; q.CastTime = 0.25;
-            var target = Hero(77, 5300, health: 80);
+            // At 500: within the range where a line missile flies at a walking hero (owner, 18 December 2026: no long throw it can step out of).
+            var target = Hero(77, 5000, health: 80);
             target.MoveSpeed = 330;
-            target.Path.Add(new Position2(5300, 600));
+            target.Path.Add(new Position2(5000, 600));
             o.Enemies.Add(target);
-            // On the led line (the hero walks toward z 600, so the shot leaves toward about z 300).
+            // On the led line (the hero walks toward z 600; with the half lead the shot leaves toward about z 150).
             if (minionInLine)
             {
-                var blocker = Minion(20, Team.Chaos, 4900);
-                blocker.Position = new Position2(4900, 150);
+                var blocker = Minion(20, Team.Chaos, 4750);
+                blocker.Position = new Position2(4750, 75);
                 o.Minions.Add(blocker);
             }
             return o;

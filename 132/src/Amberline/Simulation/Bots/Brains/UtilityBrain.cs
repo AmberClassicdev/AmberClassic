@@ -1658,6 +1658,21 @@ public sealed class UtilityBrain : IBrain
             bestAllin = 0.8;
             _allinTarget = focused.Id;
         }
+        // Amber Classic (owner, 18 December 2026, game 590 at 8:00: Malphite's gank on the bot lane, Ashe flashed out and they kept chasing her,
+        // kited, instead of turning on Sona): a hero of the all-in that gets away (out of reach, walking off at least as fast, not held) gives
+        // way to another hero within reach + 300.
+        if (_option == Option.Allin && Enemy(o, _focus) is { } fleeing && !fleeing.Dead && !fleeing.Immobile &&
+            Distance(fleeing.Position, me.Position) > me.AttackRange + me.Radius + fleeing.Radius &&
+            fleeing.MoveSpeed >= me.MoveSpeed - 10.0 && fleeing.Path.Count > 0 &&
+            Distance(fleeing.Path[^1], me.Position) > Distance(fleeing.Position, me.Position) + 50.0 &&
+            o.Enemies.Where(e => e.Id != fleeing.Id && !e.Dead && e.Targetable && e.Kind == UnitKind.Hero &&
+                    Distance(e.Position, me.Position) <= me.AttackRange + me.Radius + e.Radius + 300.0 &&
+                    (!UnderEnemyTurret(o, e.Position, 0.0) || (o.Lanes.Count == 3 && Dive(o, e))))
+                .OrderBy(e => Distance(e.Position, me.Position)).FirstOrDefault() is { } nearer && bestAllin <= 0.85)
+        {
+            bestAllin = 0.85;
+            _allinTarget = nearer.Id;
+        }
         // Amber Classic (owner, 17 December 2026, game 578: "duo lane never regroup on death; we can kill them one by one"): in the laning
         // phase, a bot whose lane partner is dead, recalling or gone fights no two of them; it keeps out of their reach (finishing a hero
         // under a quarter of its health in reach aside) until its partner is back.
@@ -1838,6 +1853,8 @@ public sealed class UtilityBrain : IBrain
     // Amber Classic (owner, 18 December 2026: "the bots may pick Garrison / Revive on the Crystal Scar and understand them"):
     // SummonerOdinGarrison.inibin CastRange 1250, centre to centre.
     private const double GarrisonRange = 1250.0;
+    // A line missile at a moving hero beyond this is thrown only when the hero cannot step out in time (owner, 18 December 2026).
+    private const double SkillshotSure = 600.0;
     // Revive only when the respawn is at least this far off (Crystal Scar deaths are short: a revive on a 6 s wait wastes it).
     private const double ReviveAfter = 12.0;
 
@@ -2295,6 +2312,17 @@ public sealed class UtilityBrain : IBrain
                 if (!enemies && friends && helps) return null;
                 var leads = s.CastType is 1 or 2 or 3 && s.MissileSpeed is > 0.0 and < 10000.0;
                 var aim = Intercept(me.Position, target, s.CastTime, leads ? s.MissileSpeed : 0.0);
+                // Amber Classic (owner, 18 December 2026, game 590: Nidalee's spears missed a lot; "both"): against a hero, a line missile
+                // aims halfway between where the hero stands at the release and where its path takes it (a turn costs less), and from beyond
+                // 600 it flies only at a hero that cannot step out in time: held, standing (no path), or too close to the line for its speed
+                // after a quarter second to react.
+                if (leads && s.LineWidth > 0.0 && target.Kind == UnitKind.Hero && !target.Immobile && target.Path.Count > 0)
+                {
+                    var release = Predict(target, s.CastTime);
+                    aim = new Position2((release.X + aim.X) / 2.0, (release.Z + aim.Z) / 2.0);
+                    var flight = s.CastTime + Distance(me.Position, aim) / s.MissileSpeed;
+                    if (Distance(me.Position, aim) > SkillshotSure && (flight - 0.25) * target.MoveSpeed > s.LineWidth + target.Radius) return null;
+                }
                 var reach = Distance(me.Position, aim);
                 if (reach > range + (s.Targeting is Area or Location ? s.Radius : target.Radius)) return null;
                 if (s.Targeting is Cone or Direction or UnitOrLocation && s.LineWidth > 0.0 && leads && !Pierces.Contains(s.Name) &&
