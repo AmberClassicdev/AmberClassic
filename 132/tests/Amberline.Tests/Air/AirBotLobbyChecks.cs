@@ -275,7 +275,7 @@ public static class AirBotLobbyChecks
                 AirGameDtos.SpellNamesFor(1).Values.Contains(p.SummonerSpell1) && AirGameDtos.SpellNamesFor(1).Values.Contains(p.SummonerSpell2)),
                 "every bot has two distinct spells the map offers");
             TestAssert.True(roster.Where(p => p.IsBot && p.Champion == "Orianna").All(p =>
-                p.RedRunes?.Length == 9 && p.BlackRunes?.Length == 3 && p.Masteries?.Values.Sum() == 30 && p.BotProfile == "hard"),
+                p.RedRunes?.Length == 9 && p.BlackRunes?.Length == 3 && p.Masteries?.Values.Sum() == 30 && p.BotProfile == "normal"),
                 "a champion without bot files gets a full page and the normal profile");
             TestAssert.Equal(10, MatchRoster.ToParticipants(roster).Length);
             TestAssert.Equal(9, MatchRoster.ToParticipants(roster).Count(p => p.IsBot));

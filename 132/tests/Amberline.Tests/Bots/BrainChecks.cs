@@ -326,8 +326,8 @@ public static class BrainChecks
             TestAssert.Equal(BotTuning.Hard.TradePause, set["hard"].TradePause, "hard's other values kept");
             TestAssert.Equal(0.5, set["test"].TradePause, "a new profile");
             TestAssert.Equal(BotTuning.Easy.ThinkEvery, set["test"].ThinkEvery, "on its base");
-            TestAssert.Equal("hard", set[null].Name, "no profile: hard (the default)");
-            TestAssert.Equal("hard", set["unknown"].Name, "unknown: hard");
+            TestAssert.Equal("normal", set[null].Name, "no profile: normal");
+            TestAssert.Equal("normal", set["unknown"].Name, "unknown: normal");
             File.WriteAllText(Path.Combine(folder, "bots-tuning.json"), """{ "profiles": { "hard": { "Nonsense": 1 } } }""");
             var bad = BotTuning.Load(path);
             TestAssert.True(bad.Error is not null && bad["hard"].FightOdds == BotTuning.Hard.FightOdds, "a bad file keeps the built-in profiles");
