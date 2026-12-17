@@ -1069,6 +1069,43 @@ public static class BrainChecks
         var thrown = Run(thrower, sap);
         TestAssert.True(thrown.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), $"throws the sapling ({thrower.Task})");
 
+        // A losing all-in is left at once (under half health, the target at least 10 points healthier).
+        var losingFight = help;
+        var loser = new UtilityBrain();
+        Run(loser, losingFight);
+        TestAssert.Equal("allin", loser.Task, "starts the all-in");
+        var later = Rift(hp: 0.49, at: 4300);
+        later.Time = 401.0;
+        later.Self.Unit.Level = 6;
+        var mate2 = Ally(2, 4500, 0); mate2.Champion = "Annie"; mate2.AttackTarget = 77;
+        later.Allies.Add(mate2);
+        later.Enemies.Add(Hero(77, 4900, health: 360));
+        Run(loser, later);
+        TestAssert.Equal("retreat", loser.Task, "leaves the losing all-in");
+
+        // No new all-in on a hero out of reach that it cannot catch.
+        var runaway = Rift(hp: 1.0, at: 3000);
+        runaway.Time = 400.0;
+        runaway.Self.Unit.Level = 6;
+        runaway.Self.Unit.MoveSpeed = 330;
+        runaway.Self.Unit.AttackDamage = 300;
+        runaway.Enemies.Add(Hero(77, 3900, health: 200));
+        var chaser = new UtilityBrain();
+        Run(chaser, runaway);
+        TestAssert.True(chaser.Task != "allin", $"no all-in it cannot finish ({chaser.Task})");
+
+        // No late wave alone on the enemy's half while heroes are unseen.
+        var deep = Rift(hp: 1.0, at: 7000);
+        deep.Time = 1300.0;
+        deep.EnemyChampions.AddRange(["A", "B", "C", "D", "E"]);
+        deep.Minions.Add(Minion(600, Team.Chaos, 8000));
+        deep.Minions[0].Lane = 0;
+        deep.Minions[0].Position = new Position2(8000, 3000);
+        deep.Minions[0].Targetable = true;
+        var lonely = new UtilityBrain();
+        Run(lonely, deep);
+        TestAssert.True(lonely.Task != "late-farm", $"stays off an exposed wave ({lonely.Task})");
+
         // A teammate giving up an objective: it drops it too.
         var leaver = new UtilityBrain();
         leaver.Hear(new UtilityBrain.TeamEvent("leave", 6, 0, default), 2, 300.0);

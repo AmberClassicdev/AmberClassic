@@ -657,12 +657,31 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
         ArgumentNullException.ThrowIfNull(inhibitor);
         _handledStructures[inhibitor.NetId] = inhibitor;
         Call("HandleDestroyedObject", StructureOf(inhibitor));
+        if (AramSuperMinions) SetSuperMinions(inhibitor, 1.0);
+    }
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, ARAM / Proving Grounds on Map3; owner, 17 December 2026: "no super minion after killing the inhibitor in
+    /// PG"): Map3's LevelScript is the tutorial's. Its HandleDestroyedObject only handles the nexus, and its ApplyBarracksDestructionBonuses
+    /// (never called) would mark Order's barrack 0 alone. Here the fallen inhibitor's lane of the other team gets the script's own
+    /// <c>WillSpawnSuperMinion</c> (its GetMinionSpawnInfo then sends one super minion in place of the cannon), and loses it when the
+    /// inhibitor is back.
+    /// </summary>
+    public bool AramSuperMinions { get; set; }
+
+    private void SetSuperMinions(Entity inhibitor, double value)
+    {
+        var pusher = MinionDefinitions.Opposing(inhibitor.Team);
+        var bonuses = TableOf(pusher == Team.Order ? "OrderBarracksBonuses" : "ChaosBarracksBonuses");
+        var row = ArrayOf(bonuses, (int)ScriptLaneId(LaneOfInhibitor(inhibitor.Name)) + 1);
+        row.Set(LuaValue.Of("WillSpawnSuperMinion"), LuaValue.Of(value));
     }
 
     /// <summary>An inhibitor came back: <c>ApplyBarracksRespawnReductions(beneficiary, lane)</c>.</summary>
     public void OnBarracksRestored(Entity inhibitor)
     {
         ArgumentNullException.ThrowIfNull(inhibitor);
+        if (AramSuperMinions) { SetSuperMinions(inhibitor, 0.0); return; }
         Call("ApplyBarracksRespawnReductions", LuaValue.Of(ScriptTeamId(MinionDefinitions.Opposing(inhibitor.Team))),
             LuaValue.Of(ScriptLaneId(LaneOfInhibitor(inhibitor.Name))));
     }

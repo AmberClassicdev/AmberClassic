@@ -254,6 +254,7 @@ internal static class ProductionMatchComposition
             else level.OnBarracksRestored(barracks);
         };
         level.DisableMinionSpawn = combat.ArmInhibitorReturn;
+        level.AramSuperMinions = aram;
         // EndOfGame.luaobj lives in the level host's own environment (Map1's OnLevelInit chains
         // it in), so the ceremony's natives are that host's and its engine half is combat: the
         // two entry points the match runs are the ceremony call and its phase clock.

@@ -1327,9 +1327,16 @@ public sealed class UtilityBrain : IBrain
         // Sundial (1600a7dd): a tanked turret is safe only while its health outlasts the turret's hits for twice the turret's reach.
         var outlasts = covering is null || me.Health > covering.AttackDamage * 2.0 *
             (covering.AttackRange + covering.Radius + me.Radius + TurretMargin) / Math.Max(me.MoveSpeed, 1.0);
+        var losing = false;
+        // Amber Classic (bots-report review, 17 December 2026: 42 of 98 deaths came after an all-in held down to 25-30% health): an all-in it
+        // is losing (under half health and the target at least 10 points healthier, not nearly dead) is left at once.
+        if (_option == Option.Allin && Enemy(o, _focus) is { } fought && !fought.Dead && hp < 0.5 &&
+            fought.Health / Math.Max(1.0, fought.MaxHealth) > hp + 0.1 && fought.Health > 0.25 * fought.MaxHealth &&
+            !o.Self.Buffs.Contains("UndyingRage"))
+            losing = true;
         // A dive in progress stays under the turret until it is hurt (an immortal Tryndamere stays).
         var diving = o.Lanes.Count == 3 && _option == Option.Allin && Enemy(o, _focus) is { } dived && Dive(o, dived);
-        var retreat = diving ? 0.0 : aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 ? 0.8 : 0.0;
+        var retreat = losing ? 0.85 : diving ? 0.0 : aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 ? 0.8 : 0.0;
         if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
         else if (hp < Tuning.RetreatLow && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
         if (enemyPower > 1.6 * allyPower && hp < Tuning.OutnumberedHealth) retreat = Math.Max(retreat, 0.75);
@@ -1494,6 +1501,12 @@ public sealed class UtilityBrain : IBrain
         if (LanePartner(o) is { } mate && !mate.Dead && Distance(mate.Position, me.Position) > 1000.0 && enemiesNear >= 2 &&
             Enemy(o, _allinTarget) is { } duoPrey && duoPrey.Health > 0.3 * duoPrey.MaxHealth)
             bestAllin = 0.0;
+        // Amber Classic (bots-report review: 72% of 1373 all-ins ended with no kill and no death, the hero walking away): a new all-in on a hero
+        // beyond its reach + 200 needs to be faster than it, or the hero held, or nearly dead.
+        if (_option != Option.Allin && Enemy(o, _allinTarget) is { } runner && !runner.Immobile && runner.Health > 0.3 * runner.MaxHealth &&
+            Distance(runner.Position, me.Position) > me.AttackRange + me.Radius + runner.Radius + 200.0 && me.MoveSpeed <= runner.MoveSpeed + 15.0 &&
+            !Heimer(o) && !o.Allies.Any(a => !a.Dead && (a.AttackTarget == runner.Id || runner.AttackTarget == a.Id)))
+            bestAllin = Math.Min(bestAllin, 0.0);
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
 
@@ -1681,7 +1694,9 @@ public sealed class UtilityBrain : IBrain
                     break;
                 case "SummonerHaste":
                     if ((_option == Option.Allin && target is not null && Distance(target.Position, me.Position) > me.AttackRange + 200.0) ||
-                        (_option == Option.Retreat && near < 700.0 && hp < 0.4))
+                        (_option == Option.Retreat && near < 700.0 && hp < 0.4) ||
+                        // Amber Classic (bots-report review: 27 of 98 deaths began as a retreat at 75%+ health, caught by two to four heroes).
+                        (_option == Option.Retreat && o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 900.0) >= 2 && hp < 0.8))
                         act = self;
                     break;
                 case "SummonerFlash":
@@ -2202,6 +2217,11 @@ public sealed class UtilityBrain : IBrain
             var spaced = Apart(o, stand);
             if (!(hp < Tuning.ThreatHealth && BacksOff(spaced))) stand = spaced;
         }
+        // Amber Classic (bots-report review: group/retreat switches in every game, 392 in game 579): for 3 s after a retreat the group or farm
+        // spot is no further forward than where it stands.
+        if (_option is Option.Group or Option.Farm && o.Time - _retreatEnded < 3.0 &&
+            Distance(stand, o.EnemyFountain) < Distance(me.Position, o.EnemyFountain))
+            stand = me.Position;
         // Heimerdinger holds by his turrets, 250 behind their middle on his fountain's side, when they stand within 1500 of his spot.
         if (_option is Option.Group or Option.Farm && Heimer(o) && TurretNest(o) is { } nest && Distance(nest, stand) < 1500.0)
             stand = Toward(nest, o.OwnFountain, 250.0);
@@ -2262,6 +2282,18 @@ public sealed class UtilityBrain : IBrain
 
     private uint _lateWave;
 
+    /// <summary>
+    /// Amber Classic (bots-report review: 27 of 98 deaths began as a retreat at 75%+ health, alone against two to four): a spot on the enemy's
+    /// half with no ally within 2500 while two or more living enemy heroes are out of sight.
+    /// </summary>
+    private static bool Exposed(Observation o, Position2 at)
+    {
+        if (Distance(at, o.EnemyFountain) >= Distance(at, o.OwnFountain)) return false;
+        if (o.Allies.Any(a => !a.Dead && Distance(a.Position, at) < 2500.0)) return false;
+        var unseen = o.EnemyChampions.Count - o.EnemiesDead - o.Enemies.Count(e => !e.Dead);
+        return unseen >= 2;
+    }
+
     private UnitView? LateWave(Observation o)
     {
         var me = o.Self.Unit;
@@ -2269,12 +2301,12 @@ public sealed class UtilityBrain : IBrain
         // wave it is already taking is kept until a hero comes within 2000.
         var keep = _lateWave != 0 ? o.Minions.FirstOrDefault(m => m.Id == _lateWave && !m.Dead && m.Targetable) : null;
         if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < (keep is null ? 2500.0 : 2000.0))) { _lateWave = 0; return null; }
-        if (keep is not null && Distance(keep.Position, me.Position) <= 3500.0 && !UnderEnemyTurret(o, keep.Position, 0.0)) return keep;
+        if (keep is not null && Distance(keep.Position, me.Position) <= 3500.0 && !UnderEnemyTurret(o, keep.Position, 0.0) && !Exposed(o, keep.Position)) return keep;
         _lateWave = 0;
         UnitView? best = null;
         foreach (var m in o.Minions)
         {
-            if (m.Team == me.Team || m.Dead || !m.Targetable || UnderEnemyTurret(o, m.Position, 0.0)) continue;
+            if (m.Team == me.Team || m.Dead || !m.Targetable || UnderEnemyTurret(o, m.Position, 0.0) || Exposed(o, m.Position)) continue;
             if (Distance(m.Position, me.Position) > 3500.0) continue;
             if (best is null || Distance(m.Position, me.Position) < Distance(best.Position, me.Position)) best = m;
         }

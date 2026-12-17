@@ -844,12 +844,21 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     // BBSpellBuffAdd
     // ------------------------------------------------------------------------------------------------------------
 
+    /// <summary>Ally auras whose script adds to others with no death test: no add while their owner is dead (see SpellBuffAdd).</summary>
+    private static readonly HashSet<string> DeadAuras = new(StringComparer.OrdinalIgnoreCase) { "TechmaturgicalIcon" };
+
     private void SpellBuffAdd(BbCall call)
     {
         var target = Unit(call, "TargetVar");
         if (target is null) return;
         // Batch 892: a corpse's move cleanup adds buffs to the corpse only (BbScriptMoves.EndForDeath).
         if (_host.DeathCleanup && !ReferenceEquals(target, _host.Frame.Owner)) return;
+        // Amber Classic (owner, 17 December 2026: "his passive works even while he is dead, bug?"; owner decision 20 Oct 2026: a dead
+        // hero's ally-affecting passives and auras stop): TechmaturgicalIcon is PersistsThroughDeath (it also carries the turret stockpile) and
+        // its BuffOnUpdateActions adds TechmaturgicalRepairBots around Heimerdinger with no test of his death, so a corpse kept healing allies.
+        if (_host.HasFrame && _host.Frame.Buff is not null && DeadAuras.Contains(_host.Frame.ScriptName) && _host.Frame.Owner is { Alive: false } corpse &&
+            !ReferenceEquals(target, corpse))
+            return;
         // A placemarker that applies a buff to another unit (Propel's control, whose AttackerVar is the placemarker that casts it) applies as the unit
         // that owns it (see PlacemarkerApplier); every other add keeps its attacker, and the target when it names none. A placemarker that applies a
         // buff to its own owner keeps its attacker: Gragas's barrel adds GragasBarrelRollBoom to him with the barrel as AttackerVar, and the shipped
