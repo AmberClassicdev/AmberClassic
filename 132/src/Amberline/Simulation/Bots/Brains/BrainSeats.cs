@@ -288,7 +288,8 @@ public sealed class BrainSeats
                     if (unit.Team == hero.Team) o.Minions.Add(View(hero, unit, visible: true));
                     else if (_sees(participant, unit)) o.Minions.Add(View(hero, unit, visible: true));
                     break;
-                case EntityKind.Monster when unit.Alive && Jungle is not null && Jungle.TryGetMember(unit.NetId, out var member):
+                // The jungle's camps spawn their monsters as EntityKind.Neutral (JungleScheduler); a script's monster is EntityKind.Monster.
+                case EntityKind.Monster or EntityKind.Neutral when unit.Alive && Jungle is not null && Jungle.TryGetMember(unit.NetId, out var member):
                     if (_sees(participant, unit))
                     {
                         var monster = View(hero, unit, visible: true);
@@ -343,7 +344,7 @@ public sealed class BrainSeats
                 EntityKind.Turret => UnitKind.Turret,
                 EntityKind.Inhibitor => UnitKind.Inhibitor,
                 EntityKind.Nexus => UnitKind.Nexus,
-                EntityKind.Monster => UnitKind.Monster,
+                EntityKind.Monster or EntityKind.Neutral => UnitKind.Monster,
                 _ => UnitKind.Minion,
             },
             Team = unit.Team,

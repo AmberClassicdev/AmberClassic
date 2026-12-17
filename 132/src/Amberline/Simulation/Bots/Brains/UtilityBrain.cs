@@ -213,7 +213,8 @@ public sealed class UtilityBrain : IBrain
             _progressAnchor = me.Position;
             _progressTime = o.Time;
         }
-        else if (o.Time > 60.0 && o.Time - _progressTime > 8.0)
+        // Waiting at a camp or a pit (a jungle trip, an objective) is no stall.
+        else if (o.Time > 60.0 && o.Time - _progressTime > 8.0 && _camp == 0 && !(o.Jungler && o.Time < JungleUntil))
         {
             Task = "unstick";
             _goal = null;
