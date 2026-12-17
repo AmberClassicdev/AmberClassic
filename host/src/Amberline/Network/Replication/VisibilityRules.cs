@@ -368,7 +368,11 @@ public static class VisibilityRules
             Amberline.Data.GameData.Default.OptionalChampion(turret.Name) is { } own)
             return (own.SelectionRadius, own.CombatRadius);
         var tier = MapDefinitions.TurretTiers.TryGetValue(turret.Name, out var value) ? value : TurretTier.Outer;
-        return TurretBodies.GetValue(MapDefinitions.Layout, BodiesOf)[(tier, turret.Team == Team.Chaos ? Team.Chaos : Team.Order)];
+        var team = turret.Team == Team.Chaos ? Team.Chaos : Team.Order;
+        if (TurretBodies.GetValue(MapDefinitions.Layout, BodiesOf).TryGetValue((tier, team), out var bodies)) return bodies;
+        // A turret the match adds to its map's own (ARAM's Chaos tower and fountain turrets, MapDefinitions.Turrets): its character's bodies.
+        var data = Amberline.Data.GameData.Default.Champion(MapDefinitions.TurretCharacterOf(turret.Name, tier, team));
+        return (data.SelectionRadius, data.CombatRadius);
     }
 
     // Per map layout (batch 545: the roster follows the match's map, so its bodies do too).
