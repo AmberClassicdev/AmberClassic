@@ -104,9 +104,9 @@ public sealed class UtilityBrain : IBrain
     private const double LaningFrom = 720.0, LaningSpread = 360.0, SplitUntil = 6.0;
     // Sundial 2026-12-16 (bd3b877d): separation, retreat release, Recall detour, the pit (brain_utility.cpp, brain_sr.hpp).
     private const double Separation = 300.0, RetreatClear = 1800.0, RecallChannel = 8.0, RecallDetour = 1.25;
-    // Amber Classic (owner, 17 December 2026: "moins de wait-time sur les objectifs", then "même 8 sec c'est énorme"): 3 s at the pit, and only for
+    // Amber Classic (owner, 17 December 2026: "moins de wait-time sur les objectifs", then "même 8 sec c'est énorme"), later "ils oublient trop vite l'objectif, passe à 8 sec"): 8 s at the pit, and only for
     // teammates who arrive within them (2700 of the monster: its 1600 reach plus about 3 s of walking); a trip given up after 60 s, retried after 45.
-    private const double PitWait = 3.0, PitGather = 2700.0, PitRetry = 45.0, TripLimit = 60.0, NotNowRetry = 30.0, DragonLevel = 7.0, DragonContest = 2000.0, DragonClockApart = 90.0;
+    private const double PitWait = 8.0, PitGather = 2700.0, PitRetry = 45.0, TripLimit = 60.0, NotNowRetry = 30.0, DragonLevel = 7.0, DragonContest = 2000.0, DragonClockApart = 90.0;
     private int _camp;
     private double _campSince = -100, _pitWait = -100;
     private readonly Dictionary<int, double> _checkedUntil = new(), _retryUntil = new();
