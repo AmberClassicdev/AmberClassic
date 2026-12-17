@@ -51,6 +51,11 @@ public sealed record BotTuning
     /// (a buff for every jungler) or "none" (a small camp, as before 17 December 2026). Blue for a mana user, red otherwise.
     /// </summary>
     public string BuffFirst { get; init; } = "strong";
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026): on Summoner's Rift every jungler opens at its blue and clears its side in order (blue,
+    /// wolves, wraiths, red, golems) before choosing its own way. Overrides <see cref="BuffFirst"/> there.
+    /// </summary>
+    public bool FullClear { get; init; } = true;
     /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "en" (default, owner 17 December 2026), "fr" or "off".</summary>
     public string Chat { get; init; } = "en";
     public string[] StrongJunglers { get; init; } = ["Warwick", "Udyr", "Nunu", "LeeSin", "Shyvana", "Jax", "XinZhao", "Trundle"];

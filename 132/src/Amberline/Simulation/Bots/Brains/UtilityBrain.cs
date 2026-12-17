@@ -1394,7 +1394,12 @@ public sealed class UtilityBrain : IBrain
         var me = o.Self.Unit;
         var reach = me.AttackRange + me.Radius + target.Radius;
         var d = Distance(me.Position, target.Position);
-        if (!me.Melee && !_stepped && _attacking == target.Id && me.AttackTarget == target.Id && !o.Self.AttackWindup &&
+        // Amber Classic (owner, 18 December 2026, game 590: Teemo flashed onto a Garen at 13%, then stepped about and the Garen got away): no
+        // side step on a hero it is finishing (under 35%) or that walks away from it; the step's move order also let the champion's own
+        // auto-attack pick a minion.
+        var finishing = target.Kind == UnitKind.Hero && (target.HealthFraction < 0.35 ||
+            (target.Path.Count > 0 && Distance(target.Path[^1], me.Position) > d + 50.0));
+        if (!me.Melee && !finishing && !_stepped && _attacking == target.Id && me.AttackTarget == target.Id && !o.Self.AttackWindup &&
             o.Self.AttackWait > 0.3 && d < reach)
         {
             Position2 step;
@@ -3099,10 +3104,38 @@ public sealed class UtilityBrain : IBrain
     /// <summary>The buff camp a strong jungler opens at (blue 1 or 7 for a mana user, red 4 or 10 otherwise); 0: a small camp first.</summary>
     private int OpeningBuff(Observation o)
     {
-        if (!o.Jungler || o.Map == TwistedTreeline || !Tuning.OpensAtBuff(o.Self.Champion)) return 0;
+        if (!o.Jungler || o.Map == TwistedTreeline) return 0;
         var order = o.Self.Unit.Team == Team.Order;
+        if (FullClearOn(o)) return o.Camps.Any(c => c.Own && c.Index == (order ? 1 : 7)) ? (order ? 1 : 7) : 0;
+        if (!Tuning.OpensAtBuff(o.Self.Champion)) return 0;
         var index = o.Self.UsesMana ? (order ? 1 : 7) : (order ? 4 : 10);
         return o.Camps.Any(c => c.Own && c.Index == index) ? index : 0;
+    }
+
+    // Amber Classic (owner, 18 December 2026): the first full clear, blue > wolves > wraiths > red > golems (camps 1-5 for Order, 7-11 for
+    // Chaos), then its own choice. A camp of the route is done once it is marked empty or cleared (_checkedUntil) after the spawn, or given
+    // up (_retryUntil); the route ends there, or at 10 minutes.
+    private int _clearStep;
+
+    private bool FullClearOn(Observation o) => Tuning.FullClear && o.Jungler && o.Lanes.Count == 3 && o.Map != TwistedTreeline;
+
+    private int? FullClearCamp(Observation o)
+    {
+        if (!FullClearOn(o) || o.Time > 600.0) return null;
+        int[] route = o.Self.Unit.Team == Team.Order ? [1, 2, 3, 4, 5] : [7, 8, 9, 10, 11];
+        double Until(Dictionary<int, double> times, int camp) => times.TryGetValue(camp, out var t) ? t : 0.0;
+        while (_clearStep < route.Length)
+        {
+            var camp = route[_clearStep];
+            var spawned = o.Time >= AllSpawned(o) + 5.0;
+            if (!o.Camps.Any(c => c.Own && c.Index == camp) || (spawned && o.Time < Until(_checkedUntil, camp)) || o.Time < Until(_retryUntil, camp))
+            {
+                _clearStep++;
+                continue;
+            }
+            return camp;
+        }
+        return null;
     }
 
     /// <summary>A gank toward <paramref name="at"/>: its time (the walk by the brush beside the lane, then a stay), its lane, its way in.</summary>
@@ -3315,6 +3348,11 @@ public sealed class UtilityBrain : IBrain
             {
                 if (!asked.Answered) { Say(o, "request-later", "Apres ce camp", "After this camp", 20.0); _request = asked with { Answered = true }; }
             }
+            else if (FullClearCamp(o) is not null)
+            {
+                // Owner, 18 December 2026: the first full clear comes first.
+                if (!asked.Answered) { Say(o, "request-clear", "Apres mon full clear", "After my full clear", 20.0); _request = asked with { Answered = true }; }
+            }
             else if (me.Level < 3)
             {
                 // Owner, 17 December 2026: "the jungler thinks before accepting: too low a level, or the other end of the map, is not worth it".
@@ -3340,7 +3378,8 @@ public sealed class UtilityBrain : IBrain
                 return true;
             }
         }
-        if (!active && hp >= 0.55 && o.Time >= _nextGank && o.Time >= _gankUntil)
+        var clearing = FullClearCamp(o);
+        if (!active && hp >= 0.55 && o.Time >= _nextGank && o.Time >= _gankUntil && clearing is null)
         {
             UnitView? target = null;
             var cheapest = double.MaxValue;
@@ -3375,9 +3414,9 @@ public sealed class UtilityBrain : IBrain
             }
         }
         // The nearest own camp it may take: wolves or wraiths favoured before 160 s, then its buffs until 255 s; the one it is at kept.
-        CampView? selected = null;
+        CampView? selected = clearing is { } routeCamp ? o.Camps.FirstOrDefault(c => c.Index == routeCamp) : null;
         var best = double.MaxValue;
-        foreach (var c in o.Camps)
+        foreach (var c in selected is null ? o.Camps : [])
         {
             // The Twisted Treeline's Lizard Elder stands between the two jungles: either team's jungler takes it.
             if (c.Index == dragon || c.Index == baron || (!c.Own && !(o.Map == TwistedTreeline && BuffCamp(o, c.Index)))) continue;

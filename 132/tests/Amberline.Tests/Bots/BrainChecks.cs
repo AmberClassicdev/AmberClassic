@@ -373,6 +373,32 @@ public static class BrainChecks
         TestAssert.True(BrainSeats.PassingPoint(new Position2(12000, 3000), target, open, [], []) is null, "not one more than 1000 away");
     }
 
+    [Check("brain.utility-no-kite-on-a-kill")]
+    public static void UtilityDoesNotKiteAHeroItIsFinishing()
+    {
+        // Owner (18 December 2026, game 590): Teemo flashed onto a Garen at 13%, stepped about between attacks and lost him.
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        List<BrainAction> Swing(double health, bool fleeing)
+        {
+            var o = Lane(hp: 0.8, at: 4500);
+            o.Self.Unit.AttackRange = 500; o.Self.Unit.Melee = false;
+            o.Self.Unit.AttackTarget = 77;
+            o.Self.AttackWait = 0.6;
+            var e = Hero(77, 4900, health: health);
+            e.Melee = true;
+            if (fleeing) e.Path.Add(new Position2(6500, 0));
+            o.Enemies.Add(e);
+            var brain = new UtilityBrain();
+            typeof(UtilityBrain).GetField("_attacking", Hidden)!.SetValue(brain, 77u);
+            var acts = new List<BrainAction>();
+            typeof(UtilityBrain).GetMethod("Orbwalk", Hidden)!.Invoke(brain, [o, e, acts]);
+            return acts;
+        }
+        TestAssert.True(Swing(500, fleeing: false).Any(a => a.Kind == BrainActionKind.Move), "kites a healthy hero standing in front of it");
+        TestAssert.False(Swing(70, fleeing: false).Any(a => a.Kind == BrainActionKind.Move), "no step on a hero at 12%");
+        TestAssert.False(Swing(500, fleeing: true).Any(a => a.Kind == BrainActionKind.Move), "no step on a hero walking away");
+    }
+
     [Check("brain.utility-team-fight")]
     public static void UtilityJoinsAnEvenTeamFight()
     {
@@ -1851,9 +1877,57 @@ public static class BrainChecks
         AttackDamage = 40, Armor = 10, Radius = 80, AttackRange = 150,
     };
 
+    [Check("brain.utility-full-clear")]
+    public static void UtilityJunglerFullClearsBlueFirst()
+    {
+        // Owner (18 December 2026): every Rift jungler opens at its blue, then wolves, wraiths, red, golems, then chooses its own way.
+        Observation Jungle(double time)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Champion = "Jax";
+            o.Self.UsesMana = false;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Camps.Add(new CampView { Index = 1, Position = new Position2(-2000, -6000), Own = true });  // blue, farthest
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -3000), Own = true });   // wolves
+            o.Camps.Add(new CampView { Index = 3, Position = new Position2(4000, -2000), Own = true });   // wraiths
+            o.Camps.Add(new CampView { Index = 4, Position = new Position2(1200, -1200), Own = true });   // red, nearest
+            o.Camps.Add(new CampView { Index = 5, Position = new Position2(6000, -4000), Own = true });   // golems
+            return o;
+        }
+        bool GoesTo(List<BrainAction> acts, double x, double z) =>
+            acts.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - x) < 400 && Math.Abs(a.Point.Z - z) < 400);
+        var brain = new UtilityBrain();
+        var open = Run(brain, Jungle(100));
+        TestAssert.True(GoesTo(open, -2000, -6000), $"opens at its blue, not the nearer red ({brain.Task})");
+        brain.LearnSite(1, 400);
+        var second = Run(brain, Jungle(200));
+        TestAssert.True(GoesTo(second, 2000, -3000), $"blue done: the wolves next ({brain.Task})");
+        brain.LearnSite(2, 400);
+        brain.LearnSite(3, 400);
+        var red = Jungle(260);
+        red.Self.Unit.Level = 2;
+        var fourth = Run(brain, red);
+        TestAssert.True(GoesTo(fourth, 1200, -1200), $"then its red, whatever its level ({brain.Task})");
+        brain.LearnSite(4, 400);
+        TestAssert.True(GoesTo(Run(brain, Jungle(300)), 6000, -4000), "then its golems");
+        // No gank before the clear is done.
+        var lane = Jungle(200);
+        lane.Self.Unit.Level = 4;
+        lane.Enemies.Add(Hero(77, 5000, health: 200));
+        lane.Allies.Add(Ally(2, 4600, 200));
+        var waiting = new UtilityBrain();
+        waiting.LearnSite(1, 400);
+        Run(waiting, lane);
+        TestAssert.False(waiting.Task == "gank", $"no gank during its full clear ({waiting.Task})");
+    }
+
     [Check("brain.utility-jungles")]
     public static void UtilityJunglerClearsItsCampsAndGanks()
     {
+        // The rules before the owner's first full clear (18 December 2026), which takes the first ten minutes: see brain.utility-full-clear.
+        static UtilityBrain Before() => new(0, BotTuning.Normal with { FullClear = false });
         TestAssert.Equal(1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie", "Janna", "Garen"], 0, false), "a usual jungler");
         TestAssert.Equal(-1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie", "Janna"], 1, true), "a person with Smite jungles");
         TestAssert.Equal(-1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie"], 1, false), "only a team of five");
@@ -1873,7 +1947,7 @@ public static class BrainChecks
             o.Camps.Add(new CampView { Index = 8, Position = new Position2(8000, 3000), Own = false });   // the enemy's
             return o;
         }
-        var opener = new UtilityBrain();
+        var opener = Before();
         var open = Run(opener, Jungle(100));
         TestAssert.True(open.Any(a => a.Kind == BrainActionKind.Move && a.Point.Z is > -4000 and < -2000), $"opens at its inner camp, not its red ({opener.Task})");
 
@@ -1881,7 +1955,7 @@ public static class BrainChecks
         var strong = Jungle(100);
         strong.Self.Champion = "Jax";
         strong.Self.UsesMana = false;
-        var buffer = new UtilityBrain();
+        var buffer = Before();
         TestAssert.True(Run(buffer, strong).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z < -4000), $"Jax opens at his red ({buffer.Task})");
         var spawned = Jungle(120);
         spawned.Self.Champion = "Jax";
@@ -1889,10 +1963,10 @@ public static class BrainChecks
         spawned.Self.Unit.Position = new Position2(2600, -4600);
         spawned.Monsters.Add(Camp(510, 4, 3000, -5000, health: 1400));
         spawned.Monsters.Add(Camp(500, 2, 2000, -3000));
-        TestAssert.True(Run(new UtilityBrain(), spawned).Any(a => a.Kind == BrainActionKind.Attack && a.Target == 510), "attacks the red at level one");
+        TestAssert.True(Run(Before(), spawned).Any(a => a.Kind == BrainActionKind.Attack && a.Target == 510), "attacks the red at level one");
         var none = Jungle(100);
         none.Self.Champion = "Jax";
-        var noneBrain = new UtilityBrain(0, BotTuning.Normal with { BuffFirst = "none" });
+        var noneBrain = new UtilityBrain(0, BotTuning.Normal with { BuffFirst = "none", FullClear = false });
         TestAssert.True(Run(noneBrain, none).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z is > -4000 and < -2000), "BuffFirst none: the wolves");
 
         // The Twisted Treeline: a team of three has a jungler; it opens at its own small camp, not the Lizard Elder between the jungles.
@@ -1904,7 +1978,7 @@ public static class BrainChecks
         tt.Camps.Add(new CampView { Index = 1, Position = new Position2(2000, -3000), Own = true });    // its wraiths
         tt.Camps.Add(new CampView { Index = 8, Position = new Position2(1500, -1500), Own = false });   // the Lizard Elder
         tt.Camps.Add(new CampView { Index = 2, Position = new Position2(8000, -3000), Own = false });   // the enemy's
-        var ttBrain = new UtilityBrain();
+        var ttBrain = Before();
         TestAssert.True(Run(ttBrain, tt).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z < -2000 && a.Point.X < 3000), $"TT: opens at its wraiths ({ttBrain.Task})");
         var elder = Jungle(400);
         elder.Map = 4;
@@ -1913,7 +1987,7 @@ public static class BrainChecks
         elder.Self.Unit.Position = new Position2(1600, -1600);
         elder.Camps.Add(new CampView { Index = 8, Position = new Position2(1500, -1500), Own = false });
         elder.Monsters.Add(Camp(520, 8, 1500, -1500, health: 1400));
-        TestAssert.True(Run(new UtilityBrain(), elder).Any(a => a.Kind == BrainActionKind.Attack && a.Target == 520), "TT: takes the Lizard Elder at level 4");
+        TestAssert.True(Run(Before(), elder).Any(a => a.Kind == BrainActionKind.Attack && a.Target == 520), "TT: takes the Lizard Elder at level 4");
 
         // Game 576: a camp it has just cleared is left at once, even before every Twisted Treeline camp has spawned.
         Observation Cleared(double time, bool alive)
@@ -1927,7 +2001,7 @@ public static class BrainChecks
             if (alive) c.Monsters.Add(Camp(530, 1, 2000, -3000, health: 100));
             return c;
         }
-        var clearer2 = new UtilityBrain();
+        var clearer2 = Before();
         Run(clearer2, Cleared(130, alive: true));
         var next = Run(clearer2, Cleared(131, alive: false));
         TestAssert.True(next.Any(a => a.Kind == BrainActionKind.Move && a.Point.Z > 0), $"goes on to its next camp ({clearer2.Task})");
@@ -1940,19 +2014,19 @@ public static class BrainChecks
         started.Monsters.Add(Camp(510, 4, 3000, -5000, health: 1400));
         started.Monsters[0].Health = 900;
         started.Monsters.Add(Camp(500, 2, 2000, -3000));
-        var finisher = new UtilityBrain();
+        var finisher = Before();
         var finish = Run(finisher, started);
         TestAssert.True(finish.Any(a => (a.Kind == BrainActionKind.Attack && a.Target == 510) || (a.Kind == BrainActionKind.Move && a.Point.Z < -4500)),
             $"goes back to its started red ({finisher.Task})");
 
-        var clearer = new UtilityBrain();
+        var clearer = Before();
         var at = Jungle(300);
         at.Self.Unit.Position = new Position2(2100, -2900);
         at.Monsters.Add(Camp(500, 2, 2000, -3000));
         var hit = Run(clearer, at);
         TestAssert.True(hit.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 500), $"clears the wolves ({clearer.Task})");
 
-        var ganker = new UtilityBrain();
+        var ganker = Before();
         var lane = Jungle(300);
         lane.Self.Unit.Position = new Position2(3000, -1500);
         var prey = Hero(77, 5000, health: 600);
@@ -1961,11 +2035,11 @@ public static class BrainChecks
         lane.Self.Unit.Level = 2;
         Run(ganker, lane);
         TestAssert.True(ganker.Task != "gank", $"no gank at level two on a healthy hero ({ganker.Task})");
-        ganker = new UtilityBrain();
+        ganker = Before();
         lane.Self.Unit.Level = 3;
         Run(ganker, lane);
         TestAssert.True(ganker.Task != "gank", $"no gank on a healthy hero of its own level: farm first ({ganker.Task})");
-        ganker = new UtilityBrain();
+        ganker = Before();
         lane.Self.Unit.Level = 4;
         Run(ganker, lane);
         TestAssert.Equal("gank", ganker.Task, "ganks an isolated opponent beside its laner, a level up");
@@ -1976,7 +2050,7 @@ public static class BrainChecks
         share.Self.Unit.Position = new Position2(3000, 0);
         share.Minions.Add(Minion(300, Team.Chaos, 3100, health: 10));
         share.Allies.Add(Ally(2, 3500, 0));
-        var sharer = new UtilityBrain();
+        var sharer = Before();
         TestAssert.False(Run(sharer, share).Any(a => a.Kind == BrainActionKind.Attack && a.Target == 300), $"leaves the laner's last hit ({sharer.Task})");
     }
 
