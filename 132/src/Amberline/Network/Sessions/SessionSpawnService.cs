@@ -134,7 +134,7 @@ public sealed class SessionSpawnService
         {
             var definition = MapDefinitions.Turrets[index];
             // Batch 599: the body radius is the turret character's GameplayCollisionRadius (every shipped turret character has 88.4).
-            var radius = _gameData.Champion(MapDefinitions.TurretCharacter(definition.Tier, definition.Team)).CombatRadius;
+            var radius = _gameData.Champion(MapDefinitions.TurretCharacterOf(definition.Name, definition.Tier, definition.Team)).CombatRadius;
             var entity = new Entity(_world.Allocate(UnitType.Turret), EntityKind.Turret,
                 UnitType.Turret, definition.Team, definition.Position)
             {
@@ -156,7 +156,7 @@ public sealed class SessionSpawnService
             // TurretBonusHealth one-shot supplies the health bonus and the perception bubble the DEV-06 stand-in below
             // adds by hand (BubbleSize 800 on the lane characters, 1000 on the nexus, 1600 on ChaosTurretShrine).
             if (BindUnitCharacter is not null)
-                BindUnitCharacter(entity, MapDefinitions.TurretCharacter(definition.Tier, definition.Team));
+                BindUnitCharacter(entity, MapDefinitions.TurretCharacterOf(definition.Name, definition.Tier, definition.Team));
             // DEV-06: ChaosTurretShrine supplies BubbleSize=1600 to
             // TurretBonusHealth. Its one-shot buff removes itself; the attached
             // true-sight bubble independently lasts 25000 seconds. Only the

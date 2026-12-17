@@ -228,7 +228,7 @@ public static class TurretRules
         ArgumentNullException.ThrowIfNull(turret);
         ArgumentNullException.ThrowIfNull(gameData);
         var tier = MapDefinitions.TurretTiers.TryGetValue(turret.Name, out var value) ? value : TurretTier.Outer;
-        Initialize(turret, enemyHeroCount, StatsFor(tier, turret.Team, gameData), scriptOwned);
+        Initialize(turret, enemyHeroCount, StatsOf(MapDefinitions.TurretCharacterOf(turret.Name, tier, turret.Team), tier, turret.Team, gameData), scriptOwned);
     }
 
     public static bool Tick(Entity turret, double now, double dt, bool applyRegen = true)

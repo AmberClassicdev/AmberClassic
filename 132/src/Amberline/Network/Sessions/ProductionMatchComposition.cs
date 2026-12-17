@@ -1137,24 +1137,8 @@ internal static class ProductionMatchComposition
             {
                 ["level"] = world.Heroes().Select(hero => hero.Level).DefaultIfEmpty(0).Min(), ["relics"] = relics.Length,
             });
-            try
-            {
-                var at = AramChaosTowerPosition();
-                var character = MapDefinitions.SummonersRift.TurretCharacter(TurretTier.Inhibitor, Team.Chaos);
-                var turret = unitScripts.SpawnEncounterUnit(character, at, Team.Chaos, UnitType.Turret)
-                    ?? throw new InvalidOperationException("the unit scripts have no spawn host yet");
-                TurretRules.Initialize(turret, Math.Max(1, world.Heroes().Count(hero => hero.Team == Team.Order)),
-                    TurretRules.StatsOf(character, TurretTier.Inhibitor, Team.Chaos, data));
-                combat.RecomputeProtection();
-                sessionLog?.Write("GAMEPLAY", "INFO", "aram.turret", new Dictionary<string, object?>
-                {
-                    ["character"] = character, ["x"] = at.X, ["z"] = at.Z, ["net_id"] = turret.NetId, ["health"] = turret.MaxHealth,
-                });
-            }
-            catch (Exception ex)
-            {
-                sessionLog?.Write("GAMEPLAY", "ERROR", "aram.turret.failed", new Dictionary<string, object?> { ["error"] = ex.ToString() });
-            }
+            // The Chaos inhibitor tower and the two fountain turrets are scene turrets of the map now (MapDefinitions.Turrets in an ARAM
+            // match, created with the others by SessionSpawnService), no longer a minion-announced unit added here.
         };
     }
 
@@ -1202,11 +1186,5 @@ internal static class ProductionMatchComposition
     }
 
     /// <summary>Order's tower before its inhibitor (Map3's Turret_T1_C_07) mirrored through the middle of the two nexuses.</summary>
-    internal static Position2 AramChaosTowerPosition()
-    {
-        var order = MapDefinitions.Turrets.First(turret => turret.Team == Team.Order && turret.Tier == TurretTier.Inhibitor).Position;
-        var (blue, red) = (MapDefinitions.Nexuses.First(nexus => nexus.Team == Team.Order).Position,
-            MapDefinitions.Nexuses.First(nexus => nexus.Team == Team.Chaos).Position);
-        return new Position2(blue.X + red.X - order.X, blue.Z + red.Z - order.Z);
-    }
+    internal static Position2 AramChaosTowerPosition() => MapDefinitions.AramChaosTowerPosition(MapDefinitions.Layout);
 }

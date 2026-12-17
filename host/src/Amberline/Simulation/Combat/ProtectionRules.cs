@@ -120,7 +120,10 @@ public static class ProtectionRules
             double Depth(Entity unit) => nexus is null ? 0.0 :
                 Math.Sqrt((unit.Position.X - nexus.Position.X) * (unit.Position.X - nexus.Position.X) +
                           (unit.Position.Z - nexus.Position.Z) * (unit.Position.Z - nexus.Position.Z));
-            var turrets = world.Entities.Values.Where(entity => IsTurret(entity) && entity.Team == team).ToArray();
+            // The fountain turret (Amber Classic's, MapDefinitions.AramOrderShrine) is always protected and guards nothing.
+            foreach (var shrine in world.Entities.Values.Where(entity => IsTurret(entity) && entity.Team == team && TurretRules.IsShrineTurret(entity)))
+                Set(shrine, true, changed);
+            var turrets = world.Entities.Values.Where(entity => IsTurret(entity) && entity.Team == team && !TurretRules.IsShrineTurret(entity)).ToArray();
             foreach (var turret in turrets)
                 Set(turret, turrets.Any(other => other.Alive && Depth(other) > Depth(turret) + 1.0), changed);
             var inhibitors = world.Entities.Values.Where(entity => entity.Kind == EntityKind.Inhibitor && entity.Team == team).ToArray();

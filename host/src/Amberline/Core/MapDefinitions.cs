@@ -199,7 +199,7 @@ public static class MapDefinitions
     };
 
     /// <summary>The tier of each turret the match map's <c>CreateLevelProps()</c> created, by its script name.</summary>
-    public static IReadOnlyDictionary<string, TurretTier> TurretTiers => Layout.TurretTiers;
+    public static IReadOnlyDictionary<string, TurretTier> TurretTiers => GameMaps.AramMatch ? AramTiers.GetValue(Layout, OfAramTiers) : Layout.TurretTiers;
 
     /// <summary>
     /// The character the match map's <c>CreateLevelProps()</c> gives every turret of one tier on one team (Summoner's Rift's ten pairs
@@ -221,7 +221,58 @@ public static class MapDefinitions
         _ => SummonersRift.TurretCharacter(tier, team),
     };
 
-    public static IReadOnlyList<TurretDefinition> Turrets => Layout.Turrets;
+    public static IReadOnlyList<TurretDefinition> Turrets => GameMaps.AramMatch ? AramTurrets.GetValue(Layout, OfAramTurrets) : Layout.Turrets;
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, ARAM on Map3, owner's reports of 17 December 2026: no fountain laser; the second Chaos tower, until then
+    /// announced as a minion, was missing from the minimap, turned with its target, fired twice and could not be targeted): the turrets the
+    /// match adds to Map3's three. They are scene turrets (CreateTurret) like the others: the player tool puts their scene meshes in the
+    /// client's LEVELS/Map3/Scene and lists them in its room.dsc (AramSceneFiles).
+    /// </summary>
+    public const string AramChaosTower = "Turret_T2_C_07", AramOrderShrine = "Turret_OrderTurretShrine", AramChaosShrine = "Turret_ChaosTurretShrine";
+
+    /// <summary>How far behind its team's spawn (away from the nexus) an ARAM fountain turret stands: Summoner's Rift's are 363 and 411 behind.</summary>
+    public const double AramShrineBehindSpawn = 420.0;
+
+    /// <summary>The character of a turret by its name: the tier's (<see cref="TurretCharacter"/>), but ARAM's added Chaos tower is the Rift's Chaos inhibitor tower.</summary>
+    public static string TurretCharacterOf(string name, TurretTier tier, Team team) =>
+        GameMaps.AramMatch && name == AramChaosTower ? SummonersRift.TurretCharacter(TurretTier.Inhibitor, Team.Chaos) : TurretCharacter(tier, team);
+
+    /// <summary>Order's tower before its inhibitor (Map3's Turret_T1_C_07) mirrored through the middle of the two nexuses.</summary>
+    public static Position2 AramChaosTowerPosition(MapLayout layout)
+    {
+        var order = layout.Turrets.First(turret => turret.Team == Team.Order && turret.Tier == TurretTier.Inhibitor).Position;
+        var (blue, red) = (layout.Nexuses.First(nexus => nexus.Team == Team.Order).Position, layout.Nexuses.First(nexus => nexus.Team == Team.Chaos).Position);
+        return new Position2(blue.X + red.X - order.X, blue.Z + red.Z - order.Z);
+    }
+
+    /// <summary>A team's ARAM fountain turret: <see cref="AramShrineBehindSpawn"/> behind its spawn, on the line from its nexus through the spawn.</summary>
+    public static Position2 AramShrinePosition(MapLayout layout, Team team)
+    {
+        var spawn = layout.TeamSpawn(team);
+        var nexus = layout.Nexuses.First(item => item.Team == team).Position;
+        var (dx, dz) = (spawn.X - nexus.X, spawn.Z - nexus.Z);
+        var length = Math.Max(1.0, Math.Sqrt(dx * dx + dz * dz));
+        return new Position2(spawn.X + dx / length * AramShrineBehindSpawn, spawn.Z + dz / length * AramShrineBehindSpawn);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MapLayout, IReadOnlyList<TurretDefinition>> AramTurrets = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MapLayout, IReadOnlyDictionary<string, TurretTier>> AramTiers = new();
+
+    // A map copy the player tool already changed (its CreateLevelProps names the three) gives them through its own rows: none twice.
+    private static IReadOnlyList<TurretDefinition> OfAramTurrets(MapLayout layout) =>
+    [
+        .. layout.Turrets,
+        .. new[]
+        {
+            new TurretDefinition(AramOrderShrine, Team.Order, AramShrinePosition(layout, Team.Order), TurretTier.Fountain),
+            new TurretDefinition(AramChaosTower, Team.Chaos, AramChaosTowerPosition(layout), TurretTier.Inhibitor),
+            new TurretDefinition(AramChaosShrine, Team.Chaos, AramShrinePosition(layout, Team.Chaos), TurretTier.Fountain),
+        }.Where(added => layout.Turrets.All(turret => turret.Name != added.Name)),
+    ];
+
+    private static IReadOnlyDictionary<string, TurretTier> OfAramTiers(MapLayout layout) =>
+        new ReadOnlyDictionary<string, TurretTier>(OfAramTurrets(layout).ToDictionary(turret => turret.Name, turret => turret.Tier, StringComparer.Ordinal));
 
     /// <summary>
     /// Summoner's Rift's structure points under their vision names: the HQ and barracks positions (<see cref="SummonersRift"/>) and the Order
