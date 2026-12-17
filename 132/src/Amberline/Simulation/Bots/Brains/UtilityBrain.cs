@@ -3061,7 +3061,7 @@ public sealed class UtilityBrain : IBrain
                 Say(o, "request-level", "Trop bas niveau, apres le niveau 3", "Too low level, after level 3", 20.0);
                 _request = null;
             }
-            else if (Distance(me.Position, askedAt!.Value) / Math.Max(1.0, me.MoveSpeed) > 15.0)   // owner: 18 s was a lot, then 10; 15 since game 586 (red buff to his own bot lane was refused)
+            else if (Distance(me.Position, askedAt!.Value) / Math.Max(1.0, me.MoveSpeed) > 17.0)   // owner: 18 s was a lot, then 10; 17 since game 586 (red buff to his own bot lane was refused)
             {
                 Say(o, "request-far", "Trop loin, je suis de l'autre cote", "Too far, I'm on the other side", 20.0);
                 _request = null;
