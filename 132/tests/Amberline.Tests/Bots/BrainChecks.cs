@@ -639,6 +639,69 @@ public static class BrainChecks
         TestAssert.Equal(2, later.LaneId, "goes bottom once the person settled mid");
     }
 
+    [Check("brain.utility-twisted-treeline")]
+    public static void UtilityPlaysTwistedTreeline()
+    {
+        TestAssert.Equal("0,2,2", string.Join(',', BrainSeats.AssignTwoLanes(0, 3)), "three bots: top, bottom, bottom");
+        TestAssert.Equal("2,2", string.Join(',', BrainSeats.AssignTwoLanes(1, 2)), "a person takes top");
+
+        // The Dragon (no Baron on the classic map): the team waits 900 from it on its side until three gather.
+        Observation Pit(int allies)
+        {
+            var o = Lane(hp: 1.0, at: 3000);
+            o.Map = 4;
+            o.Time = 300.0;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 2000;
+            o.Self.Unit.Position = new Position2(5100, -2800);
+            o.DragonCamp = 7;
+            o.Camps.Add(new CampView { Index = 7, Position = new Position2(5000, -3000) });
+            for (var i = 0; i < 3; i++) o.Allies.Add(Ally((uint)(2 + i), i < allies ? 5000 + 100 * i : 0, i < allies ? -2500 : 0, 2000, 2000));
+            o.Monsters.Add(new UnitView
+            {
+                Id = 600, Kind = UnitKind.Monster, Team = Team.Neutral, Lane = 7, Position = new Position2(5000, -3000),
+                Health = 2500, MaxHealth = 2500, AttackDamage = 100, Armor = 20, Radius = 100, AttackRange = 150,
+            });
+            return o;
+        }
+        var waiting = new UtilityBrain();
+        var wait = Run(waiting, Pit(allies: 1));
+        TestAssert.Equal("objective", waiting.Task, "goes for the Dragon");
+        TestAssert.False(wait.Any(act => act.Kind == BrainActionKind.Attack), "does not start it with two");
+        var gathered = new UtilityBrain();
+        var hit = Run(gathered, Pit(allies: 3));
+        TestAssert.True(hit.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 600), $"four gathered start it ({gathered.Task})");
+    }
+
+    [Check("brain.utility-crystal-scar")]
+    public static void UtilityCapturesOnTheCrystalScar()
+    {
+        Observation Scar(double at, bool enemyNear)
+        {
+            var o = Lane(hp: 1.0, at: at);
+            o.Map = 8;
+            o.Capture = 700;
+            o.CaptureAt = new Position2(4000, 0);
+            o.Lane.Clear();
+            o.Lane.Add(o.OwnFountain);
+            o.Lane.Add(o.CaptureAt);
+            if (enemyNear) o.Enemies.Add(Hero(77, at + 500, health: 500));
+            return o;
+        }
+        var walker = new UtilityBrain();
+        var walk = Run(walker, Scar(1000, enemyNear: false));
+        TestAssert.Equal("capture", walker.Task, "walks to its point");
+        TestAssert.True(walk.Any(act => act.Kind == BrainActionKind.Move && Math.Abs(act.Point.X - 4000) < 1.0), "to the point");
+        var taker = new UtilityBrain();
+        var use = Run(taker, Scar(3700, enemyNear: false)).Single(act => act.Kind == BrainActionKind.Use);
+        TestAssert.Equal(700u, use.Target, "channels the point");
+        var packet = BrainPackets.Encode(Me, use, _ => 0.0)!;
+        TestAssert.Equal(9, packet.Length, "UseObject is 9 bytes");
+        TestAssert.Equal((byte)0x3F, packet[0], "UseObject opcode");
+        var fighter = new UtilityBrain();
+        Run(fighter, Scar(3700, enemyNear: true));
+        TestAssert.False(fighter.Task == "capture", $"fights an enemy hero near instead ({fighter.Task})");
+    }
+
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();

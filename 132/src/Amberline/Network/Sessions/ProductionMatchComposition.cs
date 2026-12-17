@@ -936,14 +936,15 @@ internal static class ProductionMatchComposition
         var brainKind = Environment.GetEnvironmentVariable("AMBERLINE_BOT_BRAIN")?.Trim().ToLowerInvariant() is { Length: > 0 } wanted ? wanted : "utility";
         // Every Summoner's Rift (its Harrowing and winter variants too; custom games and Co-op vs. AI alike), not Battle Training,
         // whose scripted bots are part of the tutorial.
-        if (mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter && gameMode != GameMaps.TutorialMode &&
-            brainKind is "utility" or "minimal")
+        if (mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter or GameMaps.TwistedTreeline or GameMaps.CrystalScar &&
+            gameMode != GameMaps.TutorialMode && brainKind is "utility" or "minimal")
         {
             var brainSeats = new Amberline.Simulation.Bots.Brains.BrainSeats(world, combat, spells, waves, bots,
                 (seat, unit) => unit.Team == seat.Team || TeamSight(seat.Team, unit))
             {
                 Height = point => navigation.HeightAt(point),
                 Jungle = scheduler,
+                Map = mapId,
                 People = session.Participants.Where(seat => !seat.IsBot).ToList(),
                 CanShop = shopModel.CanShop,
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
@@ -957,7 +958,9 @@ internal static class ProductionMatchComposition
             {
                 var members = team.ToList();
                 var people = session.Participants.Where(seat => !seat.IsBot && seat.Team == team.Key).Select(seat => seat.ChampionName).ToList();
-                var lanes = Amberline.Simulation.Bots.Brains.BrainSeats.AssignLanes(people, members.Select(seat => seat.ChampionName).ToList());
+                var lanes = MapDefinitions.Lanes.Count == 2
+                    ? Amberline.Simulation.Bots.Brains.BrainSeats.AssignTwoLanes(people.Count, members.Count)
+                    : Amberline.Simulation.Bots.Brains.BrainSeats.AssignLanes(people, members.Select(seat => seat.ChampionName).ToList());
                 for (var k = 0; k < members.Count; k++)
                 {
                     Amberline.Simulation.Bots.Brains.IBrain brain = brainKind == "utility"

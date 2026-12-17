@@ -27,6 +27,7 @@ public static class BrainPackets
             act.Point, height(act.Point), act.End, height(act.End), act.Target),
         BrainActionKind.Upgrade => [0x3E, .. BitConverter.GetBytes(hero), checked((byte)act.Slot)],
         BrainActionKind.Buy => [0x88, .. BitConverter.GetBytes(hero), .. BitConverter.GetBytes((uint)act.Item)],
+        BrainActionKind.Use => [0x3F, .. BitConverter.GetBytes(hero), .. BitConverter.GetBytes(act.Target)],
         _ => null,
     };
 

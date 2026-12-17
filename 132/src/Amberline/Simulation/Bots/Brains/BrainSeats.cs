@@ -44,6 +44,11 @@ public sealed class BrainSeats
     /// <summary>The seats people play (their allies' <see cref="UnitView.Player"/>); none: every ally reads as a bot.</summary>
     public IReadOnlyList<SessionParticipant> People { get; init; } = Array.Empty<SessionParticipant>();
 
+    /// <summary>The match's map id (<see cref="Observation.Map"/>).</summary>
+    public int Map { get; init; } = GameMaps.Normal;
+
+    private static bool RiftMap(int map) => map is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter;
+
     /// <summary>The match's jungle (camps and their monsters); none: no camps in the observation.</summary>
     public Amberline.Simulation.Neutral.JungleScheduler? Jungle { get; init; }
 
@@ -68,7 +73,8 @@ public sealed class BrainSeats
         ArgumentNullException.ThrowIfNull(participant);
         ArgumentNullException.ThrowIfNull(brain);
         var stagger = _seats.Count % 3 * (DecisionSeconds / 3.0);
-        _seats[participant.PlayerId] = new Seat(participant, brain, laneId) { NextDecision = stagger };
+        var teamIndex = _seats.Values.Count(other => other.Participant.Team == participant.Team);
+        _seats[participant.PlayerId] = new Seat(participant, brain, laneId) { NextDecision = stagger, TeamIndex = teamIndex };
         _bots?.SetSeatScripted(participant.PlayerId, true);
     }
 
@@ -165,12 +171,13 @@ public sealed class BrainSeats
             OwnFountain = MapDefinitions.TeamSpawn(hero.Team),
             EnemyFountain = MapDefinitions.TeamSpawn(hero.Team == Team.Order ? Team.Chaos : Team.Order),
             LaneId = seat.LaneId,
+            Map = Map,
         };
         o.Results.AddRange(seat.Results);
         var lanes = MapDefinitions.Lanes;
         if (_waves is not null && seat.LaneId >= 0 && seat.LaneId < 3 && LaneName(seat.LaneId) is { } lane && lanes.Contains(lane))
             o.Lane.AddRange(_waves.LaneRoute(hero.Team, lane));
-        if (_waves is not null && lanes.Count == 3)
+        if (_waves is not null && lanes.Count == 3 && RiftMap(Map))
             for (var index = 0; index < 3; index++)
                 o.Lanes.Add(lanes.Contains(LaneName(index)!) ? _waves.LaneRoute(hero.Team, LaneName(index)!).ToList() : new List<Position2>());
 
@@ -258,6 +265,25 @@ public sealed class BrainSeats
                     break;
             }
         }
+        // Sundial's Crystal Scar stand-in (server.bot.utility.dominion-policy): a point its team does not hold, the nearest to its
+        // fountain or, for every other seat of the team, the second nearest (measured from the fountain, so the choice holds while it
+        // walks); its lane runs from its fountain to that point, or to the enemy fountain when its team holds them all.
+        if (Map == GameMaps.CrystalScar)
+        {
+            var open = _world.Entities.Values
+                .Where(unit => unit.Alive && unit.ChampionName == "OdinNeutralGuardian" && unit.Team != hero.Team)
+                .OrderBy(unit => MinimalBrain.Distance(unit.Position, o.OwnFountain)).ThenBy(unit => unit.NetId).ToList();
+            o.Lane.Clear();
+            o.Lane.Add(o.OwnFountain);
+            if (open.Count > 0)
+            {
+                var point = open[Math.Min(seat.TeamIndex % 2, open.Count - 1)];
+                o.Capture = point.NetId;
+                o.CaptureAt = point.Position;
+                o.Lane.Add(point.Position);
+            }
+            else o.Lane.Add(o.EnemyFountain);
+        }
         // The last-hit forecast needs the attackers, so it runs once every unit is in.
         foreach (var minion in o.Minions)
             if (minion.Team != hero.Team) minion.HealthAtAttack = HealthAtAttack(hero, minion);
@@ -284,7 +310,8 @@ public sealed class BrainSeats
             Lane = unit.MinionLane switch { "L" => 0, "C" => 1, "R" => 2, _ => -1 },
             Position = unit.Position,
             Radius = unit.CombatRadius,
-            RoleLane = unit.Kind == EntityKind.Hero ? BotController.RoleLaneIndex(unit.ChampionName) : LaneOfStructure(unit),
+            RoleLane = unit.Kind == EntityKind.Hero ? BotController.RoleLaneIndex(unit.ChampionName)
+                : RiftMap(Map) ? LaneOfStructure(unit) : LaneOfSideStructure(unit),
         };
         // A structure's fixed values are the client's own map data, known without sight: its reach, size and health pool.
         if (unit.Kind is EntityKind.Turret or EntityKind.Inhibitor or EntityKind.Nexus)
@@ -404,6 +431,23 @@ public sealed class BrainSeats
         };
     }
 
+    /// <summary>Off Summoner's Rift only an <c>_L_</c> or <c>_R_</c> turret (and an L or R inhibitor) belongs to a lane; the rest is the base's.</summary>
+    private static int LaneOfSideStructure(Entity unit)
+    {
+        var name = unit.Name ?? "";
+        return name.Contains("_C", StringComparison.Ordinal) ? -1 : LaneOfStructure(unit);
+    }
+
+    /// <summary>
+    /// The bots' lanes on a two-lane map (Sundial server.bot.utility.tt-policy): the team's seats, people first, take top, bottom,
+    /// bottom, then alternate (0 L, 2 R).
+    /// </summary>
+    public static int[] AssignTwoLanes(int people, int bots)
+    {
+        int[] pattern = [0, 2, 2, 0, 2, 0];
+        return Enumerable.Range(people, bots).Select(index => pattern[index % pattern.Length]).ToArray();
+    }
+
     private static string? LaneName(int lane) => lane switch { 0 => "L", 1 => "C", 2 => "R", _ => null };
 
     internal sealed class Seat(SessionParticipant participant, IBrain brain, int laneId)
@@ -412,6 +456,8 @@ public sealed class BrainSeats
         public IBrain Brain { get; } = brain;
         public int LaneId { get; } = laneId;
         public double NextDecision { get; set; }
+        /// <summary>Its place among its team's brain seats (the Crystal Scar's first or second point).</summary>
+        public int TeamIndex { get; init; }
         public List<BrainActionResult> Results { get; } = new();
         public BrainSeatStats Stats { get; } = new();
     }

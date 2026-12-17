@@ -137,7 +137,7 @@ public sealed class SelfView
     public bool RecallReady;
 }
 
-public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy }
+public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy, Use }
 
 /// <summary>
 /// One act, as its client sends it: IssueOrderReq 0x76 (move, attack, stop), CastSpellReq 0xA3 (cast, summoner), NPC_UpgradeSpellReq
@@ -152,6 +152,8 @@ public readonly record struct BrainAction(BrainActionKind Kind, int Slot = 0, ui
     public static BrainAction Cast(int slot, Position2 point, uint target = 0) => new(BrainActionKind.Cast, slot, target, point, point);
     public static BrainAction Upgrade(int slot) => new(BrainActionKind.Upgrade, slot);
     public static BrainAction Buy(int item) => new(BrainActionKind.Buy, Item: item);
+    /// <summary>A right-click on a useable unit (a Crystal Scar capture point): the client's UseObject.</summary>
+    public static BrainAction Use(uint target, Position2 at) => new(BrainActionKind.Use, Target: target, Point: at, End: at);
 }
 
 /// <summary>What became of an act of the previous decision: whether the server's handler took it.</summary>
@@ -190,6 +192,11 @@ public sealed class Observation
     public List<CampView> Camps = new();
     /// <summary>The Dragon's and Baron Nashor's camp numbers (-1: none on this map).</summary>
     public int DragonCamp = -1, BaronCamp = -1;
+    /// <summary>The match's map id (1 Summoner's Rift, 2 and 6 its variants, 4 Twisted Treeline, 8 the Crystal Scar).</summary>
+    public int Map = 1;
+    /// <summary>The Crystal Scar: the capture point its team goes for (its guardian; 0 none) and where it stands.</summary>
+    public uint Capture;
+    public Position2 CaptureAt;
 }
 
 /// <summary>One neutral camp's number and spot (Sundial's CampView, without the respawn timer the 2012 client does not show).</summary>
