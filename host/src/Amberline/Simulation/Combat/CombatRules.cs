@@ -39,7 +39,7 @@ public static partial class CombatRules
     /// <see cref="CampMonsterToHeroRatio"/> instead where the line sets one (1.0.0.132: 1.0, batch 932).
     /// </summary>
     public static double AttackRatio(Entity attacker, Entity target, DamageRatios? ratios = null) =>
-        attacker.Kind == EntityKind.Neutral && target.UnitType == UnitType.Hero && CampMonsterToHeroRatio is { } campRatio
+        attacker.Kind == EntityKind.Neutral && target.UnitType == UnitType.Hero && CampMonsterToHeroRatio(attacker) is { } campRatio
             ? campRatio
             : (ratios ?? GameData.Default.LevelConstants.DamageRatios).Ratio(ClassOf(attacker), ClassOf(target));
 

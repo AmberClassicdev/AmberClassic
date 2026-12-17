@@ -1,3 +1,5 @@
+using Amberline.Core;
+
 namespace Amberline.Simulation.Combat;
 
 /// <summary>The release line's part of <see cref="CombatRules"/> (batch 932; the 1.0.0.126 line keeps its own copy of this file).</summary>
@@ -15,5 +17,14 @@ public static partial class CombatRules
     /// take that cut. Lane minions, pets and clones keep <c>dr_UnitToHero</c>. The footage shows Summoner's Rift only: the Dragon's swings
     /// and the Twisted Treeline's camps (whose records and x1.43 scripts are 126's) take the same rule unverified.
     /// </summary>
-    private static readonly double? CampMonsterToHeroRatio = 1.0;
+    /// <remarks>
+    /// Amber Classic (17 December 2026): the Twisted Treeline's camps take 0.7, not 1.0. A retail Twisted Treeline jungle video
+    /// (youtube.com/watch?v=jG0i-vVVrMU, Warwick with 54 armour) shows the wolf camp hitting 12 and 18 (critical 36 and 55): AD 26
+    /// (TwistedGiantWolf) and 40 (RabidWolf) x 0.70 x 100/154. This server gave 17.31 and 26.64 (critical 51.94 and 79.91) on 50.2
+    /// armour (Blisy's practice game of 17 December, 14:34): x 1.0, 1.43 times the video. Those camps kept their 126 records and
+    /// their x1.43 CharScripts in 1.0.0.132 (batch 781), so they keep the 126 result too: AD x 0.7, then armour (1.0.0.125 footage,
+    /// batch 758). The Dragon, shared by both maps, keeps 1.0.
+    /// </remarks>
+    private static double? CampMonsterToHeroRatio(Entity attacker) =>
+        attacker.Name.StartsWith("Twisted", StringComparison.Ordinal) || attacker.Name is "RabidWolf" or "Lizard" ? 0.7 : 1.0;
 }
