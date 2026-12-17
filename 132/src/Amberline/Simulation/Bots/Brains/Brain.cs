@@ -19,7 +19,7 @@ public interface IBrain
     string Task { get; }
 }
 
-public enum UnitKind : byte { Hero, Minion, Turret, Inhibitor, Nexus, Relic }
+public enum UnitKind : byte { Hero, Minion, Turret, Inhibitor, Nexus, Relic, Monster }
 
 /// <summary>A unit as the bot's team sees it. Enemy units appear only while the team sees them; structures always appear.</summary>
 public sealed class UnitView
@@ -182,4 +182,17 @@ public sealed class Observation
     public IBrainShop? Shop;
     /// <summary>The previous decision's acts.</summary>
     public List<BrainActionResult> Results = new();
+    /// <summary>The jungle monsters its team sees, alive; <see cref="UnitView.Lane"/> holds the camp's number.</summary>
+    public List<UnitView> Monsters = new();
+    /// <summary>The map's camps, from its spawn script (static, as the client's map knows them).</summary>
+    public List<CampView> Camps = new();
+    /// <summary>The Dragon's and Baron Nashor's camp numbers (-1: none on this map).</summary>
+    public int DragonCamp = -1, BaronCamp = -1;
+}
+
+/// <summary>One neutral camp's number and spot (Sundial's CampView, without the respawn timer the 2012 client does not show).</summary>
+public sealed class CampView
+{
+    public int Index;
+    public Position2 Position;
 }

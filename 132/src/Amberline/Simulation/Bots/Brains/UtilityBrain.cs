@@ -96,6 +96,12 @@ public sealed class UtilityBrain : IBrain
     private int _lane = -1, _role = -1;
     private double _laneSince = -100;
     private const double LaningFrom = 720.0, LaningSpread = 360.0, SplitUntil = 6.0;
+    // Sundial 2026-12-16 (bd3b877d): separation, retreat release, Recall detour, the pit (brain_utility.cpp, brain_sr.hpp).
+    private const double Separation = 300.0, RetreatClear = 1800.0, RecallChannel = 8.0, RecallDetour = 1.25;
+    private const double PitWait = 15.0, PitGather = 4500.0, PitRetry = 60.0, DragonLevel = 7.0, DragonContest = 2000.0, DragonClockApart = 90.0;
+    private int _camp;
+    private double _campSince = -100, _pitWait = -100;
+    private readonly Dictionary<int, double> _checkedUntil = new(), _retryUntil = new();
 
     // Per decision.
     private readonly double[] _scores = new double[6];
@@ -126,7 +132,36 @@ public sealed class UtilityBrain : IBrain
         Shop(o, acts);
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
         Route(o);
-        if (Sustain(o, acts)) return;
+        var rift = o.Lanes.Count == 3;
+        // Sundial server.bot.utility.sr-chase: a chase of a hero out of reach into its fountain or turret cover is stopped.
+        if (rift && !me.Dead && !o.Self.Casting && Enemy(o, me.AttackTarget) is { } chased &&
+            Distance(me.Position, chased.Position) > me.AttackRange + me.Radius + chased.Radius &&
+            (Distance(chased.Position, o.EnemyFountain) < 1500.0 || UnderEnemyTurret(o, chased.Position, TurretMargin) ||
+             UnderEnemyTurret(o, me.Position, TurretMargin)))
+        {
+            acts.Add(BrainAction.Stop(me.Position));
+            _attacking = 0;
+            _goal = null;
+            Task = "chase-stop";
+            return;
+        }
+        // Sundial server.bot.utility.sr-defense: its lane turret under a hero's attack is held from behind, or given up for home.
+        Position2? post = null;
+        var withdraw = false;
+        if (rift && !me.Dead)
+            foreach (var t in o.Structures)
+            {
+                if (t.Kind != UnitKind.Turret || t.Team != me.Team || t.Dead || t.RoleLane != o.LaneId || Distance(t.Position, me.Position) > 1600.0)
+                    continue;
+                bool Nearby(UnitView u) => !u.Dead && Distance(u.Position, t.Position) < 1400.0;
+                if (!o.Enemies.Any(e => Nearby(e) && e.AttackTarget == t.Id)) continue;
+                var spot = Toward(t.Position, o.OwnFountain, t.Radius + me.Radius + 40.0);
+                post = spot;
+                withdraw = me.HealthFraction < 0.4 || o.Enemies.Count(Nearby) > 2 + o.Allies.Count(Nearby) ||
+                    (me.HealthFraction < 0.6 && Threat(o, spot, 0) >= 1.3 * me.Health);
+                break;
+            }
+        if (Sustain(o, acts, withdraw)) return;
         if (me.Dead)
         {
             Task = "dead";
@@ -155,6 +190,28 @@ public sealed class UtilityBrain : IBrain
             return;
         }
 
+        // Sundial server.bot.utility.sr-pit / sr-contest: Dragon and Baron trips (not off an all-in on a hero still in reach).
+        uint contest = 0;
+        var chasing = _option == Option.Allin && Enemy(o, _focus) is { } prey && Distance(me.Position, prey.Position) < 1200.0;
+        if (post is null && rift && !chasing && Neutral(o, out var trip))
+        {
+            if (trip.Contest != 0) contest = trip.Contest;
+            else
+            {
+                Task = "objective";
+                if (trip.Monster is { } boss)
+                {
+                    if (o.Self.Casting || o.Self.AttackWindup) return;
+                    _option = Option.Farm;
+                    _focus = 0;
+                    if (CastSummoners(o, acts) || CastSpells(o, acts, boss)) return;
+                    Attack(o, boss.Id, boss.Position, acts);
+                }
+                else if (!o.Self.Casting && !o.Self.AttackWindup) Move(o, Apart(o, trip.Point), acts);
+                return;
+            }
+        }
+
         Score(o);
         var best = (int)_option;
         var bestScore = _scores[best] + KeepBonus;
@@ -166,6 +223,13 @@ public sealed class UtilityBrain : IBrain
                 best = i;
                 bestScore = _scores[i];
             }
+        }
+        // The turret covers one extra opponent: a defender groups at its post (an emergency retreat still wins below).
+        if (post is not null) best = (int)Option.Group;
+        if (contest != 0)
+        {
+            _tradeTarget = contest;
+            best = (int)Option.Trade;
         }
         if (_scores[(int)Option.Retreat] >= RetreatOverride) best = (int)Option.Retreat;
         if ((Option)best != _option)
@@ -193,9 +257,28 @@ public sealed class UtilityBrain : IBrain
         if (Drink(o, acts)) return;
         if (Hunt(o, acts)) { Task = "hunt"; return; }
         if (o.Self.AttackWindup && _option != Option.Retreat) return;
-        if (TryLastHit(o, acts)) return;
+        // A defender coming back to its post from behind takes a ready last hit on the way.
+        var covered = post is Position2 at && _option == Option.Group && me.HealthFraction >= 0.6 &&
+            Distance(me.Position, o.OwnFountain) <= Distance(at, o.OwnFountain) && Threat(o, me.Position, 0) == 0.0;
+        if ((post is null || covered) && contest == 0 && TryLastHit(o, acts)) return;
         if (CastSpells(o, acts)) return;
         if (o.Self.Casting) return;
+        // At the post: spells and attacks from cover, never an approach through the wave.
+        if (post is Position2 hold && _option == Option.Group)
+        {
+            Task = "defend";
+            if (Distance(me.Position, hold) < 350.0)
+                foreach (var units in new[] { o.Enemies, o.Minions })
+                    foreach (var u in units)
+                    {
+                        if (u.Team == me.Team || u.Dead || !u.Targetable || Distance(me.Position, u.Position) > me.AttackRange + me.Radius + u.Radius)
+                            continue;
+                        Attack(o, u.Id, u.Position, acts);
+                        return;
+                    }
+            Move(o, hold, acts);
+            return;
+        }
         Play(o, acts);
     }
 
@@ -271,7 +354,7 @@ public sealed class UtilityBrain : IBrain
 
     // --- recall, heal and shop (Sundial's RiftPolicy::sustain) ---
 
-    private bool Sustain(Observation o, List<BrainAction> acts)
+    private bool Sustain(Observation o, List<BrainAction> acts, bool withdraw = false)
     {
         var me = o.Self.Unit;
         if (me.Health < _health) _damaged = o.Time;
@@ -307,11 +390,12 @@ public sealed class UtilityBrain : IBrain
             }
         }
         const double healAt = 0.3;
-        if (_rest == Rest.Lane && !home && (hp < healAt || o.Time - _lastTrip >= 35.0) &&
-            (hp < healAt || (mana < 0.12 && hp < 0.5)))
+        // An objective trip waits for no mana trip; a lost turret defence commits to the ordinary trip home.
+        if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || (o.Time - _lastTrip >= 35.0 && _camp == 0 && mana < 0.12 && hp < 0.5)))
         {
             _rest = Rest.Returning;
             _restSince = o.Time;
+            _camp = 0;
         }
         if (_rest != Rest.Returning) return false;
         Task = "recall";
@@ -325,17 +409,25 @@ public sealed class UtilityBrain : IBrain
             if (s.Team != me.Team && !s.Dead && s.Kind == UnitKind.Turret &&
                 Distance(s.Position, me.Position) < s.AttackRange + s.Radius + me.Radius + 250.0)
                 safe = false;
-        if (safe && o.Self.RecallReady && o.Time - _recallTried >= 4.0)
+        // Sundial server.bot.utility.recall: near home the walk is shorter than the channel.
+        var walk = Math.Max(0.0, Distance(me.Position, o.OwnFountain) - 900.0) * RecallDetour;
+        var onFoot = walk < me.MoveSpeed * RecallChannel;
+        foreach (var m in o.Monsters)
+            if (m.AttackTarget == me.Id && Distance(m.Position, me.Position) < 1100.0) safe = false;
+        if (safe && !onFoot && o.Self.RecallReady && o.Time - _recallTried >= 4.0)
         {
             acts.Add(BrainAction.Cast(BrainPackets.RecallSlot, me.Position));
             _recallTried = o.Time;
         }
-        else if (!safe || !o.Self.RecallReady)
+        else if (!safe || onFoot || !o.Self.RecallReady)
         {
             // Walk back along the lane; this also recovers from a refused or broken Recall.
             Task = "retreat";
             var t = Progress(o, me.Position) - 0.08;
-            if (t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain))
+            // Sundial server.bot.utility.retreat-home: far off its lane with a hero just seen, the fountain stays the goal.
+            var offLane = o.Lanes.Count == 3 && Distance(LanePoint(o, Progress(o, me.Position)), me.Position) > 1200.0 &&
+                o.Time - _faced < RecallSettle;
+            if (onFoot || offLane || t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain))
                 Move(o, o.OwnFountain, acts);
             else
                 MoveOnLane(o, KeepOutOfTurrets(o, LanePoint(o, t)), acts);
@@ -560,9 +652,11 @@ public sealed class UtilityBrain : IBrain
         var enemiesNear = 0;
         foreach (var a in o.Allies)
             if (!a.Dead && Distance(a.Position, me.Position) < 1200.0) allyPower += (a.Health / Math.Max(1.0, a.MaxHealth) + 0.2) * (a.Level + 3.0);
+        // Sundial server.bot.utility.sr-defense: a retreat keeps counting opponents out to 1800, so one step does not release it.
+        var reach = _option == Option.Retreat && o.Lanes.Count == 3 ? RetreatClear : 1400.0;
         foreach (var e in o.Enemies)
         {
-            if (e.Dead || Distance(e.Position, me.Position) >= 1400.0) continue;
+            if (e.Dead || Distance(e.Position, me.Position) >= reach) continue;
             enemyPower += (e.Health / Math.Max(1.0, e.MaxHealth) + 0.2) * (e.Level + 3.0);
             enemiesNear++;
         }
@@ -598,6 +692,9 @@ public sealed class UtilityBrain : IBrain
             var guarded = UnderEnemyTurret(o, e.Position, 0.0);
             var ehp = e.MaxHealth > 0.0 ? e.Health / e.MaxHealth : 1.0;
             var strike = me.AttackRange + me.Radius + e.Radius;
+            // Sundial server.bot.utility.sr-chase: no new chase into its fountain or turret cover.
+            if (o.Lanes.Count == 3 && d > strike &&
+                (Distance(e.Position, o.EnemyFountain) < 1500.0 || UnderEnemyTurret(o, e.Position, TurretMargin))) continue;
             var standAt = d > strike ? Toward(e.Position, me.Position, strike) : me.Position;
             var wave = MinionsOn(o, standAt) * TradeSeconds;
             var costly = wave > TradeWaveCost * me.Health;
@@ -819,7 +916,7 @@ public sealed class UtilityBrain : IBrain
     /// home. It aims by the slot's targeting type, leads a missile at the target's path, and does not fire a line a minion blocks
     /// unless the spell passes through minions.
     /// </summary>
-    private bool CastSpells(Observation o, List<BrainAction> acts)
+    private bool CastSpells(Observation o, List<BrainAction> acts, UnitView? monster = null)
     {
         var me = o.Self.Unit;
         if (me.Dead || o.Self.Casting || o.Self.AttackWindup) return false;
@@ -828,7 +925,7 @@ public sealed class UtilityBrain : IBrain
         var fighting = _option is Option.Trade or Option.Allin;
         var escaping = _option == Option.Retreat;
         // The hero to cast at: the fight's, else the nearest one the team sees within 1300 (Sundial's focus_target).
-        var focusTarget = Enemy(o, _focus);
+        var focusTarget = monster ?? Enemy(o, _focus);
         if (focusTarget is null)
         {
             var best = 1300.0;
@@ -846,7 +943,7 @@ public sealed class UtilityBrain : IBrain
                     (chaser is null || Distance(e.Position, me.Position) < Distance(chaser.Position, me.Position)))
                     chaser = e;
         // Between trades its spells are kept from heroes (unless one presses it, or it has the better of a hurt one).
-        var holdFire = !fighting && !escaping && Resting(o) && Presser(o) is null &&
+        var holdFire = monster is null && !fighting && !escaping && Resting(o) && Presser(o) is null &&
             !(focusTarget is not null && focusTarget.HealthFraction < PressBelow && hp - focusTarget.HealthFraction >= PressLead);
         // The ultimate first, then the basic spells least recently tried (an inexpensive Q must not starve W and E).
         var order = new[] { 0, 1, 2 }.OrderBy(slot => _slotTried[slot]).Prepend(Ultimate);
@@ -1077,11 +1174,11 @@ public sealed class UtilityBrain : IBrain
             }
         }
         // A hurt bot holds where it would not back off again.
+        bool BacksOff(Position2 p) => Threat(o, p, 0) >= 1.3 * me.Health ||
+            (hp < 0.35 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, p) < 1400.0));
         if (hp < ThreatHealth)
         {
             var step = 150.0 / LaneLength(o);
-            bool BacksOff(Position2 p) => Threat(o, p, 0) >= 1.3 * me.Health ||
-                (hp < 0.35 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, p) < 1400.0));
             var steps = 0;
             while (steps < 12 && BacksOff(stand))
             {
@@ -1089,6 +1186,13 @@ public sealed class UtilityBrain : IBrain
                 steps++;
             }
             if (steps > 0) stand = LanePoint(o, Progress(o, stand) - step);
+        }
+        // Sundial server.bot.utility.separation: the group and farm spot keeps 300 from every living ally (a hurt bot takes no
+        // such spot it would back off from again).
+        if (_option is Option.Group or Option.Farm && o.Lanes.Count == 3)
+        {
+            var spaced = Apart(o, stand);
+            if (!(hp < ThreatHealth && BacksOff(spaced))) stand = spaced;
         }
         switch (_option)
         {
@@ -1169,6 +1273,225 @@ public sealed class UtilityBrain : IBrain
         if (o.Structures.Any(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, me.Position) < s.AttackRange))
             return false;
         return dps * TradeSeconds > WaveCost * me.Health;
+    }
+
+    // --- spacing (Sundial's apart(), server.bot.utility.separation) ---
+
+    /// <summary>The spot moved to at least 300 from every living ally, twice over; a spot on an ally moves across the lane by id.</summary>
+    private static Position2 Apart(Observation o, Position2 p)
+    {
+        var me = o.Self.Unit;
+        for (var pass = 0; pass < 2; pass++)
+            foreach (var a in o.Allies)
+            {
+                if (a.Dead) continue;
+                var dx = p.X - a.Position.X;
+                var dz = p.Z - a.Position.Z;
+                var d = Math.Sqrt(dx * dx + dz * dz);
+                if (d >= Separation) continue;
+                if (d < 1.0)
+                {
+                    var side = me.Id < a.Id ? 1.0 : -1.0;
+                    dx = -(o.EnemyFountain.Z - o.OwnFountain.Z) * side;
+                    dz = (o.EnemyFountain.X - o.OwnFountain.X) * side;
+                    d = Math.Sqrt(dx * dx + dz * dz);
+                    if (d < 1.0) continue;
+                }
+                p = new Position2(a.Position.X + dx * Separation / d, a.Position.Z + dz * Separation / d);
+            }
+        return p;
+    }
+
+    // --- Dragon and Baron (Sundial's RiftPolicy::neutral for a laner: server.bot.utility.sr-pit, sr-contest, sr-dragon) ---
+
+    private readonly record struct NeutralTrip(Position2 Point, UnitView? Monster, uint Contest);
+
+    private static bool FightingBoss(Observation o, UnitView m) =>
+        !m.Dead && m.Targetable && m.Health < m.MaxHealth * 0.99 &&
+        (o.Self.Unit.AttackTarget == m.Id || o.Allies.Any(a => !a.Dead && a.AttackTarget == m.Id));
+
+    /// <summary>
+    /// Basic-attack rounds after armor against the heroes' health above a 30% reserve, at the pit (or within
+    /// <paramref name="reach"/>, counting teammates on their way): Baron retaliates through timers, one hit in four rounds.
+    /// </summary>
+    private static bool CanFinish(Observation o, UnitView boss, int baronCamp, double reach = 1600.0)
+    {
+        double damage = 0, health = 0;
+        var count = 0;
+        void Gather(UnitView u)
+        {
+            if (u.Dead || u.Recalling || Distance(u.Position, boss.Position) >= reach || u.Health <= 0.3 * u.MaxHealth) return;
+            count++;
+            damage += u.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, boss.Armor));
+            health += (u.Health - 0.3 * u.MaxHealth) * (1.0 + Math.Max(0.0, u.Armor) / 100.0);
+        }
+        Gather(o.Self.Unit);
+        foreach (var a in o.Allies) Gather(a);
+        var foes = o.Enemies.Count(e => !e.Dead && Distance(e.Position, boss.Position) < 1800.0);
+        if (count <= foes || damage <= 0.0) return false;
+        var underway = FightingBoss(o, boss);
+        if (!underway && count < (o.EnemiesDead >= 2 ? 2 : 3)) return false;
+        var cost = boss.AttackDamage * (boss.Lane == baronCamp ? 0.25 : 1.0);
+        return damage * health >= boss.Health * cost * (underway ? 0.75 : 1.0);
+    }
+
+    private bool Neutral(Observation o, out NeutralTrip trip)
+    {
+        trip = default;
+        var me = o.Self.Unit;
+        var hp = me.HealthFraction;
+        // The camps by their Rift numbers when the roster names did not say.
+        var dragon = o.DragonCamp >= 0 ? o.DragonCamp : o.Camps.Any(c => c.Index == 6) ? 6 : -1;
+        var baron = o.BaronCamp >= 0 ? o.BaronCamp : o.Camps.Any(c => c.Index == 12) ? 12 : -1;
+        var objectiveTrip = _camp != 0;
+        if (me.Dead || hp < (objectiveTrip ? 0.3 : 0.45) || _rest != Rest.Lane || o.Self.Buffs.Contains("ExaltedWithBaronNashor") ||
+            (dragon < 0 && baron < 0))
+        {
+            _camp = 0;
+            return false;
+        }
+        int alive = 1, lost = 0, destroyed = 0;
+        foreach (var a in o.Allies) if (!a.Dead) alive++;
+        foreach (var s in o.Structures)
+        {
+            if (s.Dead && s.Kind == UnitKind.Turret) { if (s.Team == me.Team) lost++; else destroyed++; }
+            // Defending a threatened base comes before any trip.
+            if (s.Team == me.Team && !s.Dead && s.Kind is UnitKind.Nexus or UnitKind.Inhibitor &&
+                o.Enemies.Any(e => !e.Dead && Distance(e.Position, s.Position) < 1800.0))
+            {
+                _camp = 0;
+                return false;
+            }
+        }
+        var enemiesAlive = o.Allies.Count + 1 - Math.Min(o.EnemiesDead, o.Allies.Count + 1);
+        var ahead = destroyed > lost || alive > enemiesAlive;
+        UnitView? Monster(int camp)
+        {
+            UnitView? best = null;
+            foreach (var m in o.Monsters)
+                if (m.Lane == camp && !m.Dead && m.Targetable && (best is null || m.MaxHealth > best.MaxHealth)) best = m;
+            return best;
+        }
+        double Until(Dictionary<int, double> times, int camp) => times.TryGetValue(camp, out var t) ? t : 0.0;
+        // A site it stands at and finds empty is not scouted again for 45 s; a monster in sight clears that.
+        foreach (var c in o.Camps)
+        {
+            if (c.Index != dragon && c.Index != baron) continue;
+            if (Monster(c.Index) is not null) _checkedUntil[c.Index] = 0.0;
+            else if (Distance(me.Position, c.Position) < 650.0) _checkedUntil[c.Index] = o.Time + 45.0;
+        }
+        bool Fight(UnitView m) => (m.Lane == baron || m.Lane == dragon) && Distance(me.Position, m.Position) < 1600.0 && FightingBoss(o, m);
+        var inPit = o.Monsters.Any(Fight);
+        CampView? selected = null;
+        foreach (var objective in new[] { baron, dragon })
+        {
+            if (objective < 0) continue;
+            var isBaron = objective == baron;
+            var site = o.Camps.FirstOrDefault(c => c.Index == objective);
+            if (site is null) continue;
+            var m = Monster(objective);
+            if (inPit && (m is null || !Fight(m))) continue;
+            var engaged = m is not null && FightingBoss(o, m);
+            var contested = m is not null && m.Health < m.MaxHealth * 0.99 && Distance(me.Position, m.Position) < 2500.0 &&
+                o.Enemies.Any(e => !e.Dead && Distance(e.Position, m.Position) < 1600.0);
+            var committed = _camp == objective && o.Time - _campSince <= 100.0;
+            if (!engaged && !committed)
+            {
+                bool Near(UnitView u) => !u.Dead && !u.Recalling && u.Health >= 0.5 * u.MaxHealth && Distance(u.Position, site.Position) < 4500.0;
+                if (o.Allies.Count(Near) + (Near(me) ? 1 : 0) < (o.EnemiesDead >= 2 ? 2 : 3)) continue;
+                if (hp < 0.5) continue;
+            }
+            var healthy = (hp >= 0.5 ? 1 : 0) + o.Allies.Count(a => !a.Dead && a.Health >= a.MaxHealth * 0.5);
+            if (!engaged && !committed && (healthy < (isBaron ? 4 : 3) || (isBaron && !ahead))) continue;
+            if (alive < 2) continue;
+            // Dragon from a team level that outlasts it, while the top laner keeps its lane, and not in front of an enemy hero.
+            if (!isBaron && !engaged)
+            {
+                var levels = me.Level + o.Allies.Sum(a => a.Level);
+                var young = levels < DragonLevel * (o.Allies.Count + 1);
+                var stays = _role == 0 && o.Time < 1200.0;
+                var faced = o.Enemies.Any(e => !e.Dead && Distance(e.Position, site.Position) < DragonContest);
+                if (young || stays || faced) continue;
+            }
+            // The two teams' clocks run apart, so a window does not send both to the pit at once.
+            var apart = !isBaron && me.Team == Team.Chaos ? DragonClockApart : 0.0;
+            var opens = (isBaron ? 930.0 : 270.0) + apart;
+            var period = isBaron ? 240.0 : 180.0;
+            var window = o.Time >= opens && (o.Time - opens) % period < (isBaron ? 100.0 : 80.0);
+            if (!window && !committed && !contested && !(engaged && Distance(me.Position, m!.Position) < 2500.0)) continue;
+            if (o.Time >= Until(_checkedUntil, objective) && o.Time >= Until(_retryUntil, objective))
+            {
+                selected = site;
+                break;
+            }
+        }
+        if (selected is null) { _camp = 0; return false; }
+        // Danger and stalled approaches end the attempt; the next waits a minute.
+        var friends = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1600.0);
+        var enemies = o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0);
+        var unsafeTrip = enemies > friends;
+        if (Distance(me.Position, selected.Position) > 2500.0 &&
+            o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1100.0 && (e.AttackTarget == me.Id || o.Time - _damaged < 2.0)))
+            unsafeTrip = true;
+        if (TurretTargetsMe(o)) unsafeTrip = true;
+        if (selected.Index != _camp)
+        {
+            _camp = selected.Index;
+            _campSince = o.Time;
+        }
+        if (unsafeTrip || (!inPit && o.Time - _campSince > 100.0))
+        {
+            _retryUntil[_camp] = o.Time + 60.0;
+            _camp = 0;
+            return false;
+        }
+        trip = new NeutralTrip(selected.Position, null, 0);
+        if (Monster(_camp) is not { } boss) return true;
+        if (Distance(me.Position, boss.Position) < 1600.0)
+        {
+            // Sundial server.bot.utility.sr-contest: an opponent at the pit first (one attacking it, a teammate or the boss by 400).
+            var best = double.MaxValue;
+            uint contest = 0;
+            foreach (var e in o.Enemies)
+            {
+                var d = Distance(me.Position, e.Position);
+                if (e.Dead || !e.Targetable || d > 1100.0 || Distance(e.Position, boss.Position) > 1600.0) continue;
+                var attacking = e.AttackTarget == me.Id || e.AttackTarget == boss.Id || o.Allies.Any(a => !a.Dead && e.AttackTarget == a.Id);
+                var priority = d - (attacking ? 400.0 : 0.0);
+                if (priority >= best) continue;
+                best = priority;
+                contest = e.Id;
+            }
+            if (contest != 0)
+            {
+                trip = new NeutralTrip(selected.Position, null, contest);
+                return true;
+            }
+            if (!CanFinish(o, boss, baron))
+            {
+                // Finish the approach while teammates converge; never wait at attack reach.
+                if (!inPit && Distance(me.Position, boss.Position) > me.AttackRange + me.Radius + boss.Radius) return true;
+                // Wait there up to 15 s for teammates on their way when they would make the finish viable.
+                if (!FightingBoss(o, boss) && CanFinish(o, boss, baron, PitGather))
+                {
+                    if (_pitWait < _campSince) _pitWait = o.Time;
+                    if (o.Time - _pitWait <= PitWait)
+                    {
+                        trip = new NeutralTrip(Distance(me.Position, boss.Position) <= me.AttackRange + me.Radius + boss.Radius + 200.0
+                            ? Toward(boss.Position, me.Position, me.AttackRange + me.Radius + boss.Radius + 250.0) : me.Position, null, 0);
+                        return true;
+                    }
+                }
+                _retryUntil[_camp] = o.Time + PitRetry;
+                _camp = 0;
+                return false;
+            }
+        }
+        // Approach first; Dragon only from close to its marker, so it is not drawn beyond its leash.
+        if (Distance(me.Position, boss.Position) >= 1600.0) return true;
+        if (_camp == dragon && Distance(me.Position, selected.Position) > 350.0) return true;
+        trip = new NeutralTrip(boss.Position, boss, 0);
+        return true;
     }
 
     // --- what it reads of the world ---

@@ -940,6 +940,7 @@ internal static class ProductionMatchComposition
                 (seat, unit) => unit.Team == seat.Team || TeamSight(seat.Team, unit))
             {
                 Height = point => navigation.HeightAt(point),
+                Jungle = scheduler,
                 CanShop = shopModel.CanShop,
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
                     GameMaps.ClientModeOf(mapId, GameMaps.ModeOf(mapId))),

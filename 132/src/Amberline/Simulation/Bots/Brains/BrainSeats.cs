@@ -41,6 +41,9 @@ public sealed class BrainSeats
     /// <summary>Whether the shop takes a purchase from the hero now (<c>ShopService.CanShop</c>); none: never.</summary>
     public Func<Entity, bool>? CanShop { get; init; }
 
+    /// <summary>The match's jungle (camps and their monsters); none: no camps in the observation.</summary>
+    public Amberline.Simulation.Neutral.JungleScheduler? Jungle { get; init; }
+
     /// <summary>The ground height at a point, for a cast request's positions.</summary>
     public Func<Position2, double> Height { get; init; } = _ => 0.0;
 
@@ -196,6 +199,15 @@ public sealed class BrainSeats
         self.AttackWait = Math.Max(0.0, hero.AttackCooldown);
         self.RecallReady = true;
 
+        if (Jungle is not null)
+            foreach (var camp in Jungle.Camps.Values)
+            {
+                var definition = camp.Definition;
+                if (definition.SpawnPoints.Count == 0) continue;
+                o.Camps.Add(new CampView { Index = definition.Number, Position = new Position2(definition.GroupPosition.X, definition.GroupPosition.Z) });
+                if (definition.Roster.Any(name => name.Contains("Dragon", StringComparison.OrdinalIgnoreCase))) o.DragonCamp = definition.Number;
+                if (definition.Roster.Any(name => name.Contains("Worm", StringComparison.OrdinalIgnoreCase))) o.BaronCamp = definition.Number;
+            }
         foreach (var unit in _world.Entities.Values)
         {
             if (ReferenceEquals(unit, hero)) continue;
@@ -209,6 +221,14 @@ public sealed class BrainSeats
                 case EntityKind.Minion when unit.Alive && unit.MinionLane is not null:
                     if (unit.Team == hero.Team) o.Minions.Add(View(hero, unit, visible: true));
                     else if (_sees(participant, unit)) o.Minions.Add(View(hero, unit, visible: true));
+                    break;
+                case EntityKind.Monster when unit.Alive && Jungle is not null && Jungle.TryGetMember(unit.NetId, out var member):
+                    if (_sees(participant, unit))
+                    {
+                        var monster = View(hero, unit, visible: true);
+                        monster.Lane = member.CampId;
+                        o.Monsters.Add(monster);
+                    }
                     break;
                 case EntityKind.Turret or EntityKind.Inhibitor or EntityKind.Nexus:
                     // Structures always appear, as the client draws them in fog; an enemy one's live values only while seen.
@@ -234,6 +254,7 @@ public sealed class BrainSeats
                 EntityKind.Turret => UnitKind.Turret,
                 EntityKind.Inhibitor => UnitKind.Inhibitor,
                 EntityKind.Nexus => UnitKind.Nexus,
+                EntityKind.Monster => UnitKind.Monster,
                 _ => UnitKind.Minion,
             },
             Team = unit.Team,

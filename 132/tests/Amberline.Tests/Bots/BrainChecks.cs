@@ -497,6 +497,120 @@ public static class BrainChecks
         TestAssert.Equal(Play(), Play(), "deterministic");
     }
 
+    /// <summary>A three-lane observation on the middle lane (z 0), as on Summoner's Rift.</summary>
+    private static Observation Rift(double hp, double at)
+    {
+        var o = Lane(hp, at);
+        o.Lanes.Add([new Position2(0, 20000), new Position2(10000, 20000)]);
+        o.Lanes.Add([new Position2(0, 0), new Position2(5000, 0), new Position2(10000, 0)]);
+        o.Lanes.Add([new Position2(0, -20000), new Position2(10000, -20000)]);
+        return o;
+    }
+
+    private static UnitView Ally(uint id, double x, double z, double health = 600, double maxHealth = 600) => new()
+    {
+        Id = id, Kind = UnitKind.Hero, Team = Team.Order, Position = new Position2(x, z), Health = health, MaxHealth = maxHealth,
+        HealthAtAttack = health, AttackRange = 550, AttackDamage = 50, Radius = 65, Level = 8, MoveSpeed = 330,
+    };
+
+    [Check("brain.utility-chase-stops-at-turret")]
+    public static void UtilityStopsAChaseIntoATurret()
+    {
+        var o = Rift(hp: 0.9, at: 6000);
+        o.Enemies.Add(Hero(77, 7600, health: 300));
+        o.Self.Unit.AttackTarget = 77;
+        o.Structures.Add(Turret(900, Team.Chaos, 8000));
+        var brain = new UtilityBrain();
+        var acts = Run(brain, o);
+        TestAssert.Equal("chase-stop", brain.Task, "task");
+        TestAssert.True(acts.Any(act => act.Kind == BrainActionKind.Stop), "stop order");
+        TestAssert.False(acts.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 77), "no new attack on the hero");
+    }
+
+    [Check("brain.utility-defends-its-turret")]
+    public static void UtilityHoldsBehindItsTurretOrGoesHome()
+    {
+        Observation Siege(double hp)
+        {
+            var o = Rift(hp, at: 3000);
+            o.Time = 300.0;
+            var turret = Turret(800, Team.Order, 4000);
+            turret.RoleLane = 1;
+            o.Structures.Add(turret);
+            var attacker = Hero(77, 4500, health: 500);
+            attacker.AttackTarget = 800;
+            o.Enemies.Add(attacker);
+            return o;
+        }
+        var holder = new UtilityBrain();
+        var acts = Run(holder, Siege(0.9));
+        TestAssert.Equal("defend", holder.Task, "a healthy bot defends");
+        var move = acts.Single(act => act.Kind == BrainActionKind.Move);
+        TestAssert.True(Math.Abs(move.Point.X - (4000 - 88 - 65 - 40)) < 1.0, $"at the post behind the turret (x {move.Point.X:0})");
+
+        var hurt = new UtilityBrain();
+        Run(hurt, Siege(0.32));
+        TestAssert.True(hurt.Task is "recall" or "retreat", $"a hurt bot gives it up for home ({hurt.Task})");
+    }
+
+    [Check("brain.utility-keeps-apart")]
+    public static void UtilitySpotKeepsItsDistanceFromAllies()
+    {
+        var o = Rift(hp: 1.0, at: 3000);
+        o.Allies.Add(Ally(2, 3100, 0));
+        var apart = typeof(UtilityBrain).GetMethod("Apart", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var spot = (Position2)apart.Invoke(null, [o, new Position2(3150, 0)])!;
+        var d = Math.Sqrt((spot.X - 3100) * (spot.X - 3100) + spot.Z * spot.Z);
+        TestAssert.True(d >= 299.0, $"300 from the ally ({d:0})");
+        var same = (Position2)apart.Invoke(null, [o, new Position2(3100, 0)])!;
+        TestAssert.True(Math.Abs(same.Z) >= 299.0 && Math.Abs(same.X - 3100) < 1.0, $"a spot on the ally moves across the lane ({same.X:0},{same.Z:0})");
+    }
+
+    [Check("brain.utility-takes-dragon")]
+    public static void UtilityGathersForDragonAndStartsIt()
+    {
+        Observation Pit(bool atPit)
+        {
+            var o = Rift(hp: 1.0, at: atPit ? 5100 : 3000);
+            o.Time = 300.0;
+            o.Self.Unit.Level = 8;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 2000;
+            o.Self.Unit.MoveSpeed = 330;
+            o.DragonCamp = 6;
+            o.Camps.Add(new CampView { Index = 6, Position = new Position2(5000, -3000) });
+            o.Camps.Add(new CampView { Index = 12, Position = new Position2(5000, 3000) });
+            var near = atPit ? new Position2(5000, -3000) : new Position2(3000, 0);
+            o.Allies.Add(Ally(2, near.X - 300, near.Z + 200, 2000, 2000));
+            o.Allies.Add(Ally(3, near.X + 300, near.Z - 200, 2000, 2000));
+            if (atPit)
+            {
+                o.Self.Unit.Position = new Position2(5100, -2900);
+                o.Monsters.Add(new UnitView
+                {
+                    Id = 600, Kind = UnitKind.Monster, Team = Team.Neutral, Lane = 6, Position = new Position2(5000, -3000),
+                    Health = 3000, MaxHealth = 3000, AttackDamage = 100, Armor = 20, Radius = 100, AttackRange = 150,
+                });
+            }
+            return o;
+        }
+        var walker = new UtilityBrain();
+        var walk = Run(walker, Pit(atPit: false));
+        TestAssert.Equal("objective", walker.Task, "the team goes to the pit in the window");
+        TestAssert.True(walk.Any(act => act.Kind == BrainActionKind.Move && act.Point.Z < -2000), "walks to the Dragon");
+
+        var attacker = new UtilityBrain();
+        var hit = Run(attacker, Pit(atPit: true));
+        TestAssert.True(hit.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 600), $"attacks the Dragon ({attacker.Task})");
+
+        // In front of an enemy hero at the pit, no new trip.
+        var faced = Pit(atPit: false);
+        faced.Enemies.Add(Hero(77, 5200, health: 500));
+        faced.Enemies[0].Position = new Position2(5200, -2600);
+        var wary = new UtilityBrain();
+        Run(wary, faced);
+        TestAssert.False(wary.Task == "objective", $"no trip with an enemy hero at the pit ({wary.Task})");
+    }
+
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();
