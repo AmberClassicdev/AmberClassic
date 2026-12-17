@@ -69,6 +69,16 @@ public static class TurretRules
     /// Map1 turret character carries both keys, so the default is never read with the shipped inibins
     /// (combat.turret-range-keys-shipped).
     /// </summary>
+    /// <summary>
+    /// Owner decision (17 December 2026, game 584 ".mark" on the bottom lane): lane turrets reach 775, not the inibins' 750. Ezreal stood
+    /// 823 from the Chaos outer turret's centre, inside the circle the client draws and 5 units past the 818 the 750 gave, and the turret
+    /// held its fire. 775 is the published tower range; the shipped data's 750 is kept for every other reader. The fountain keeps its 2250.
+    /// </summary>
+    public const double LaneTurretRange = 775.0;
+
+    private static double LaneRange(TurretTier tier, double shipped) =>
+        tier != TurretTier.Fountain && shipped == 750.0 ? LaneTurretRange : shipped;
+
     private static double AbsentRangeDefault(TurretTier tier) => tier == TurretTier.Fountain ? 2250.0 : 750.0;
 
     public static TurretStaticStats StatsFor(TurretTier tier, Team team, GameData gameData)
@@ -106,7 +116,7 @@ public static class TurretRules
             HealthRegen: champion.HpRegen,
             // The shipped attack range (Data*AttackRange) and acquisition range (Data*AcquisitionRange, which drives
             // FindTargetInAcR), for every tier including the fountain (batch 204).
-            AttackRange: Number("AttackRange", AbsentRangeDefault(tier)),
+            AttackRange: LaneRange(tier, Number("AttackRange", AbsentRangeDefault(tier))),
             // The client flies a missile only for CastType 1, 2 and 3 (BbChampionModule.CastType; case 0 runs the effect at the cast frame), the
             // rule a hero's attack reads (HeroAttackTiming). Batch 527: both shrine spells are CastType 0, so their stored MissileSpeed 500 is
             // unused data; read as a flight it landed the map 8 shrine's hit about 2 s after its shot, 430 units from where the laser held the
@@ -115,7 +125,7 @@ public static class TurretRules
             Windup: basePeriod * castFraction, AttackPeriod: basePeriod)
         {
             GlobalExperience = champion.GlobalExpGivenOnDeath,
-            AcquisitionRange = Number("AcquisitionRange", AbsentRangeDefault(tier)),
+            AcquisitionRange = LaneRange(tier, Number("AcquisitionRange", AbsentRangeDefault(tier))),
             CastFraction = castFraction,
         };
     }
