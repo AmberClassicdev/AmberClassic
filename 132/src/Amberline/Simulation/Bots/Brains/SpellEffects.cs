@@ -139,6 +139,8 @@ public static class SpellEffects
         ["OrianaRedactCommand"] = new(0, 0, 0, 0, 0.13, 0, 0.11), // Orianna
         ["PantheonRJump"] = new(0, 0.35, 0, 0, 0, 0, 0), // Pantheon
         ["PantheonW"] = new(1.1, 0, 0, 0, 0, 0, 0), // Pantheon
+        // Amber Classic: the 1.0.0.132 names of Pantheon's spells (the table is RiotZed's 4.17 one). Aegis of Zeonia's leap stuns 1 s.
+        ["Pantheon_LeapBash"] = new(1.0, 0, 0, 0, 0, 0, 0), // Pantheon (1.0.0.132)
         ["Parley"] = new(0, 0.21, 0, 0, 0, 0, 0), // Gangplank
         ["PoppyHeroicCharge"] = new(0.6, 0, 0, 0, 0, 0, 0), // Poppy
         ["PowerBall"] = new(1.1, 0.38, 0, 0, 0, 0, 0), // Rammus

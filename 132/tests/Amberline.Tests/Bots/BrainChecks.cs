@@ -905,9 +905,12 @@ public static class BrainChecks
         var even = new UtilityBrain();
         Run(even, Fed(5));
         var wary = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
-        Run(wary, Fed(7));
-        TestAssert.True(wary.Task is not ("allin" or "trade"), $"no fight with a hero two levels up ({wary.Task}; even levels: {even.Task})");
-        TestAssert.True(wary.Said.Contains("Vladimir is fed, careful"), $"warns ({string.Join(" | ", wary.Said)})");
+        Run(wary, Fed(8));
+        TestAssert.True(wary.Task is not ("allin" or "trade"), $"no fight with a hero three levels up ({wary.Task}; even levels: {even.Task})");
+        TestAssert.False(wary.Said.Any(line => line.Contains("is fed")), $"no fed line any more ({string.Join(" | ", wary.Said)})");
+        // Two levels up is not "fed" any more (the power comparison still weighs the levels).
+        TestAssert.False(UtilityBrain.Ahead(Fed(7).Self.Unit, Fed(7).Enemies[0]), "two levels up is not ahead");
+        TestAssert.True(UtilityBrain.Ahead(Fed(8).Self.Unit, Fed(8).Enemies[0]), "three levels up is");
 
         // One pair of boots.
         var shop = new FakeShop();
@@ -948,7 +951,7 @@ public static class BrainChecks
             Run(calm, Shot(400));
             TestAssert.True(calm.Task != "dodge", "no step for a shot that misses");
         }
-        TestAssert.True(dodged is >= 10 and <= 19, $"a hard bot dodges most shots, not all ({dodged}/20)");
+        TestAssert.True(dodged >= 15, $"a hard bot dodges nearly every shot (90%: {dodged}/20)");
 
         // Lines by character.
         TestAssert.True(new UtilityBrain(seed: 0).Line("thanks", 0) is { Length: > 0 }, "a calm bot thanks");
@@ -983,6 +986,14 @@ public static class BrainChecks
         Run(watcher, Seen(304.0, false));
         TestAssert.True(watcher.Events.Any(e => e.Kind == "missing" && e.Enemy == 77), "a missing event");
         TestAssert.True(watcher.Said.Contains("Vayne missing"), $"calls it ({string.Join(" | ", watcher.Said)})");
+        // A hero that died is not missing.
+        var mourner = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
+        Run(mourner, Seen(300.0, true));
+        var dead1 = Seen(301.0, false); dead1.DeadEnemies.Add(77);
+        Run(mourner, dead1);
+        var dead2 = Seen(304.0, false); dead2.DeadEnemies.Add(77);
+        Run(mourner, dead2);
+        TestAssert.False(mourner.Events.Any(e => e.Kind == "missing") || mourner.Said.Any(l => l.Contains("missing")), "no missing call for a dead hero");
 
         // An ally fighting a hero within 2000 is joined.
         var help = Rift(hp: 1.0, at: 3000);
@@ -1115,6 +1126,27 @@ public static class BrainChecks
         mao.Enemies.Add(Hero(77, 3300, health: 600));
         var maokai = new UtilityBrain();
         TestAssert.True(Run(maokai, mao).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), $"Maokai's ultimate on ({maokai.Task})");
+
+        // Karma's shield waits for a fight: not on a healthy ally next to a hero who hits nobody, yes on an ally that hero is hitting at 60%.
+        Observation Shield(bool hit)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = 300.0;
+            o.Self.Unit.MaxMana = o.Self.Unit.Mana = 400;
+            var e3 = o.Self.Spells[2];
+            e3.Rank = 1; e3.Ready = true; e3.Name = "KarmaSolKimShield"; e3.Targeting = 1; e3.Range = 800; e3.Flags = 0x800;
+            e3.Effect = SpellEffects.Of("KarmaSolKimShield");
+            var mate = Ally(2, 3300, 0, health: hit ? 360 : 600, maxHealth: 600);
+            o.Allies.Add(mate);
+            var foe = Hero(77, 3700, health: 600);
+            if (hit) { foe.AttackTarget = 2; mate.AttackTarget = 77; }
+            o.Enemies.Add(foe);
+            return o;
+        }
+        var calm = new UtilityBrain();
+        TestAssert.False(Run(calm, Shield(hit: false)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "no shield out of a fight");
+        var guard = new UtilityBrain();
+        TestAssert.True(Run(guard, Shield(hit: true)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2, Target: 2 }), $"shields the ally being hit ({guard.Task})");
 
         // A teammate giving up an objective: it drops it too.
         var leaver = new UtilityBrain();

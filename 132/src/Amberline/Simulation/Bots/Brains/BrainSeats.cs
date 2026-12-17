@@ -362,10 +362,46 @@ public sealed class BrainSeats
         foreach (var projectile in _spells.SharedProjectiles)
         {
             var shot = projectile.Snapshot;
-            if (!shot.Launched || shot.Width <= 0.0 || shot.RangeLeft <= 0.0 || shot.Speed <= 0.0 || shot.Speed >= 10000.0) continue;
             if (_world.Get(shot.CasterNetId) is not { } caster || caster.Team == hero.Team) continue;
-            if (MinimalBrain.Distance(shot.Position, hero.Position) > 2000.0) continue;
-            o.Shots.Add(new ShotView(shot.MissileNetId, shot.Position, shot.Direction, shot.Speed, shot.Width, shot.RangeLeft));
+            if (shot.Width > 0.0)
+            {
+                // A line missile (BbLineMissile): its own width and distance left once it flies.
+                if (!shot.Launched || shot.RangeLeft <= 0.0 || shot.Speed <= 0.0 || shot.Speed >= 10000.0) continue;
+                if (MinimalBrain.Distance(shot.Position, hero.Position) > 2000.0) continue;
+                o.Shots.Add(new ShotView(shot.MissileNetId, shot.Position, shot.Direction, shot.Speed, shot.Width, shot.RangeLeft));
+                continue;
+            }
+            // Amber Classic (owner, 17 December 2026: "the bots don't really side-step skillshots, they take them"; no dodge in two games): a
+            // champion's other aimed flights (BbSpellProjectile) are seen too, from their cast's windup, when the slot's spell has a line width.
+            if (caster.UnitType != UnitType.Hero || shot.Slot is < 0 or > 3 || shot.TargetNetId != 0) continue;
+            var dx = shot.Direction.X;
+            var dz = shot.Direction.Z;
+            var origin = shot.Origin.X == 0.0 && shot.Origin.Z == 0.0 ? new Position2(caster.Position.X, caster.Position.Z) : shot.Origin;
+            // A ground cast's flight carries no heading of its own: the cast's target point gives it.
+            if (dx * dx + dz * dz < 1e-6 && shot.CastInfo is { } info)
+            {
+                dx = info.TargetPosition.X - origin.X;
+                dz = info.TargetPosition.Z - origin.Z;
+            }
+            var norm = Math.Sqrt(dx * dx + dz * dz);
+            if (norm < 1e-6) continue;
+            var heading = new Position2(dx / norm, dz / norm);
+            try
+            {
+                var data = _spells.SpellDataOf(caster, shot.Slot);
+                var width = BbChampionModule.RawCount(data, "SpellData*LineWidth");
+                var speed = data.MissileSpeed;
+                if (width <= 0.0 || speed <= 0.0 || speed >= 10000.0) continue;
+                var range = data.CastRangeAt(Math.Max(1, shot.Rank));
+                var from = shot.Launched ? shot.Position : origin;
+                var left = shot.Launched ? range - MinimalBrain.Distance(origin, shot.Position) : range;
+                if (left <= 0.0 || MinimalBrain.Distance(from, hero.Position) > 2000.0) continue;
+                // One id per cast (a windup has no missile yet): the cast record's identity, so a recast is judged anew.
+                var id = shot.MissileNetId != 0 ? shot.MissileNetId
+                    : unchecked((uint)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode((object?)shot.CastInfo ?? projectile) | 0x80000000u);
+                o.Shots.Add(new ShotView(id, from, heading, speed, width, left, shot.Launched ? 0.0 : Math.Max(0.0, shot.CastWindupRemaining)));
+            }
+            catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or ArgumentException) { }
         }
         var lanes = MapDefinitions.Lanes;
         if (_waves is not null && seat.LaneId >= 0 && seat.LaneId < 3 && LaneName(seat.LaneId) is { } lane && lanes.Contains(lane))
@@ -455,7 +491,7 @@ public sealed class BrainSeats
                                 }
                         o.Allies.Add(ally);
                     }
-                    else if (!unit.Alive) o.EnemiesDead++;
+                    else if (!unit.Alive) { o.EnemiesDead++; o.DeadEnemies.Add(unit.NetId); }
                     else if (_sees(participant, unit)) o.Enemies.Add(View(hero, unit, visible: true));
                     break;
                 case EntityKind.Minion when unit.Alive && unit.MinionLane is not null:

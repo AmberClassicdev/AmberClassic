@@ -202,6 +202,8 @@ public sealed class Observation
     public List<UnitView> Enemies = new();
     /// <summary>The enemy team's champions, seen or not (the loading screen shows them).</summary>
     public List<string> EnemyChampions = new();
+    /// <summary>The enemy heroes that are dead now (never "missing").</summary>
+    public HashSet<uint> DeadEnemies = new();
     /// <summary>Its team's minions and the enemy minions its team sees.</summary>
     public List<UnitView> Minions = new();
     /// <summary>Turrets, inhibitors and nexuses of both teams, standing or not.</summary>
@@ -251,4 +253,5 @@ public sealed class CampView
 }
 
 /// <summary>An enemy line missile in flight: where it is, its unit direction, speed, width and the distance it still flies.</summary>
-public readonly record struct ShotView(uint Id, Position2 Position, Position2 Direction, double Speed, double Width, double RangeLeft);
+/// <summary>An enemy line shot: where it is (or will start), its heading, speed, width, distance left, and the seconds before it flies.</summary>
+public readonly record struct ShotView(uint Id, Position2 Position, Position2 Direction, double Speed, double Width, double RangeLeft, double Delay = 0.0);

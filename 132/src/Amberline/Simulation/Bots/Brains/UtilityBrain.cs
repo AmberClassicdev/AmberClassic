@@ -48,7 +48,7 @@ public sealed class UtilityBrain : IBrain
     private static readonly HashSet<string> Dashes = new(StringComparer.OrdinalIgnoreCase)
     {
         "RocketJump", "FizzJump", "RiftWalk", "LeblancSlide", "EzrealArcaneShift", "GravesMove", "VayneTumble", "Deceive",
-        "RivenFeint", "RenektonSliceAndDice", "AhriTumble", "CarpetBomb", "ShenShadowDash", "ShyvanaTransformCast", "Gate",
+        "RivenFeint", "RenektonSliceAndDice", "AhriTumble", "CarpetBomb", "ShenShadowDash", "ShyvanaTransformCast", "Gate", "Pantheon_LeapBash",
     };
     private static readonly HashSet<string> Pierces = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -151,6 +151,7 @@ public sealed class UtilityBrain : IBrain
     }
 
     private readonly HashSet<uint> _announced = new();
+    private readonly Dictionary<uint, double> _recalled = new();
     private double _retreatEnded = -100;
 
     // Amber Classic (owner, 17 December 2026, Proving Grounds: "Heimerdinger should set up his turrets ... he does anything"; he had cast his
@@ -158,6 +159,38 @@ public sealed class UtilityBrain : IBrain
     // (beside himself, toward the enemy, never under an enemy turret, not in his base without an enemy near), and he fights by them.
     private const string TurretSpell = "H28GEvolutionTurret";
     private double _turretPlaced = -100;
+
+    /// <summary>
+    /// Amber Classic (owner, 17 December 2026, game 584: "Pantheon never ulted to gank"; 0 casts of his R and W in 13 minutes): Grand Skyfall
+    /// lands on an enemy hero 2500 to its range away (5500 if the data has none) that is under 70% and fighting an ally, or that its gank
+    /// heads for, when its side there is at least as many and the spot is out of an enemy turret's reach; it needs 60% health.
+    /// </summary>
+    private bool Skyfall(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        var r = o.Self.Spells[Ultimate];
+        if (me.Dead || o.Self.Casting || !r.Ready || r.Rank == 0 || !r.Name.StartsWith("Pantheon_GrandSkyfall", StringComparison.Ordinal) ||
+            me.HealthFraction < 0.6 || _option == Option.Retreat) return false;
+        var reach = r.Range > 1000.0 ? r.Range : 5500.0;
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead || !e.Targetable) continue;
+            var d = Distance(e.Position, me.Position);
+            if (d < 2500.0 || d > reach || UnderEnemyTurret(o, e.Position, 0.0)) continue;
+            var fought = o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 900.0 && (a.AttackTarget == e.Id || e.AttackTarget == a.Id));
+            var ganked = o.Time < _gankUntil && Distance(_gankPoint, e.Position) < 1500.0;
+            if (!(fought && e.Health < 0.7 * e.MaxHealth) && !ganked) continue;
+            var side = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, e.Position) < 1200.0);
+            var theirs = o.Enemies.Count(x => !x.Dead && Distance(x.Position, e.Position) < 1200.0);
+            if (side < theirs) continue;
+            acts.Add(BrainAction.Cast(Ultimate, e.Position));
+            _slotTried[Ultimate] = o.Time;
+            Say(o, "skyfall", $"J'arrive du ciel sur {Pretty(e.Champion)}", $"Ulting on {Pretty(e.Champion)}", 60.0);
+            Task = "skyfall";
+            return true;
+        }
+        return false;
+    }
 
     private bool Heimer(Observation o) => o.Self.Spells.Any(s => s.Name == TurretSpell);
 
@@ -233,6 +266,7 @@ public sealed class UtilityBrain : IBrain
         foreach (var e in o.Enemies)
         {
             if (e.Dead) { _lastSeen.Remove(e.Id); _announced.Remove(e.Id); continue; }
+            if (e.Recalling) _recalled[e.Id] = o.Time;
             if (_announced.Remove(e.Id)) _events.Add(new TeamEvent("seen", 0, e.Id, e.Position));
             _lastSeen[e.Id] = (e.Position, o.Time);
             if (e.Champion is { } name) _names[e.Id] = name;
@@ -242,6 +276,8 @@ public sealed class UtilityBrain : IBrain
         {
             if (_announced.Contains(id) || o.Time - seen.Time < 3.0 || o.Time - seen.Time > 6.0 || Distance(seen.At, me.Position) > 2500.0) continue;
             if (o.Enemies.Any(e => e.Id == id)) continue;
+            // Owner, 17 December 2026: "bots calling missing on dead enemies": a dead hero, or one last seen recalling, is not missing.
+            if (o.DeadEnemies.Contains(id) || (_recalled.TryGetValue(id, out var recall) && seen.Time - recall < 1.0)) continue;
             _announced.Add(id);
             _events.Add(new TeamEvent("missing", 0, id, seen.At));
             var name = _names.TryGetValue(id, out var n) ? Pretty(n) : "?";
@@ -446,9 +482,10 @@ public sealed class UtilityBrain : IBrain
             var side = rx * -dz + rz * dx;   // signed distance off the path
             var clear = shot.Width * 0.5 + me.Radius + 25.0;
             if (Math.Abs(side) >= clear) continue;
-            var arrives = along / shot.Speed;
+            var arrives = shot.Delay + along / shot.Speed;
             var step = clear - Math.Abs(side) + 40.0;
-            if (arrives < Tuning.DodgeReaction + step / me.MoveSpeed) continue;   // too late to get out
+            // Amber Classic (owner: "dodge for real"): it tries whenever it can react before the hit, even when it cannot clear the whole width.
+            if (arrives < Tuning.DodgeReaction + 0.05) continue;
             if (!_shotJudged.TryGetValue(shot.Id, out var tries))
             {
                 var mixed = unchecked((shot.Id ^ (_seed * 0x9E3779B9u)) * 2654435761u);
@@ -529,6 +566,7 @@ public sealed class UtilityBrain : IBrain
         Toggle(o, acts);
         WatchMissing(o);
         if (Turrets(o, acts)) return;
+        if (Skyfall(o, acts)) return;
         var rift = o.Lanes.Count == 3;
         // Sundial server.bot.utility.sr-chase: a chase of a hero out of reach into its fountain or turret cover is stopped.
         if (rift && !me.Dead && !o.Self.Casting && Enemy(o, me.AttackTarget) is { } chased && !Dive(o, chased) &&
@@ -1395,9 +1433,8 @@ public sealed class UtilityBrain : IBrain
         if (!finishing && hp < 0.75 && alliesClose <= enemiesClose &&
             o.Enemies.FirstOrDefault(e => !e.Dead && Ahead(me, e) && Distance(e.Position, me.Position) < 1000.0) is { } bully)
         {
+            // Owner, 17 December 2026: the "X is fed, careful" line is gone.
             retreat = Math.Max(retreat, 0.72);
-            if (bully.Champion is { } name)
-                Say(o, "fed-" + bully.Id, $"{Pretty(name)} est fed, attention", $"{Pretty(name)} is fed, careful", 180.0);
         }
         _scores[(int)Option.Retreat] = retreat;
 
@@ -1648,10 +1685,11 @@ public sealed class UtilityBrain : IBrain
 
     private static double ehpOf(UnitView u) => u.MaxHealth > 0.0 ? u.Health / u.MaxHealth : 1.0;
 
-    /// <summary>A hero clearly ahead of <paramref name="me"/>: two levels up, 1500 more gold earned, or three kills more than its deaths and
-    /// two more than its own score.</summary>
+    /// <summary>A hero clearly ahead of <paramref name="me"/>: three levels up, or five kills more than its deaths and two more than its own
+    /// score. Amber Classic (owner, 17 December 2026: "the bots call someone fed quite fast"): was two levels, 1500 gold or +3; gold dropped
+    /// (players farm more than bots).</summary>
     internal static bool Ahead(UnitView me, UnitView e) =>
-        e.Level - me.Level >= 2 || e.Gold - me.Gold >= 1500.0 || (e.Kills - e.Deaths >= 3 && e.Kills - e.Deaths >= me.Kills - me.Deaths + 2);
+        e.Level - me.Level >= 3 || (e.Kills - e.Deaths >= 5 && e.Kills - e.Deaths >= me.Kills - me.Deaths + 2);
 
     private static double Threat(Observation o, Position2 at, uint except)
     {
@@ -1901,7 +1939,8 @@ public sealed class UtilityBrain : IBrain
                     continue;
                 if (hero && slot == Ultimate && _option != Option.Allin && target.HealthFraction >= Tuning.UltBelow &&
                     o.Enemies.Count(e => !e.Dead && Distance(e.Position, target.Position) < 500.0) < 2) continue;
-                if (dash && !(hero && _option == Option.Allin && target.HealthFraction < 0.5 && !UnderEnemyTurret(o, target.Position, 0.0))) continue;
+                if (dash && !(hero && _option == Option.Allin && (target.HealthFraction < 0.5 || s.Effect.Hold >= OpenerHold) &&
+                        !UnderEnemyTurret(o, target.Position, 0.0))) continue;
                 act = Aim(o, s, target);
             }
             if (act is not BrainAction chosen) continue;
@@ -1937,14 +1976,20 @@ public sealed class UtilityBrain : IBrain
         if (e.Heal < OwnEffect && e.AllyHeal < OwnEffect && e.Shield < OwnEffect && e.AllyShield < OwnEffect) return null;
         var me = o.Self.Unit;
         var range = Math.Max(EffectiveRange(s), s.Radius);
-        bool Struck(UnitView u) => o.Enemies.Any(x => !x.Dead && x.AttackTarget == u.Id) ||
-            o.Structures.Any(t => t.Kind == UnitKind.Turret && t.Team != me.Team && !t.Dead && t.AttackTarget == u.Id);
+        // Amber Classic (owner, 17 December 2026: "Karma uses her shield whenever it is up; supports should heal and shield in fights"): a
+        // hero fight around a unit is an enemy hero within 800 hitting it or being hit by it; a shield then needs the fight to matter (its
+        // side trading or all-in, the unit under 70%, two heroes on it, or a turret on it); a heal outside a fight waits for 35%.
+        bool Fight(UnitView u) => o.Enemies.Any(x => !x.Dead && Distance(x.Position, u.Position) < 800.0 &&
+            (x.AttackTarget == u.Id || u.AttackTarget == x.Id));
+        bool TurretOn(UnitView u) => o.Structures.Any(t => t.Kind == UnitKind.Turret && t.Team != me.Team && !t.Dead && t.AttackTarget == u.Id);
+        bool Struck(UnitView u) => TurretOn(u) || (Fight(u) && o.Enemies.Any(x => !x.Dead && x.AttackTarget == u.Id) &&
+            (_option is Option.Trade or Option.Allin || u.HealthFraction < 0.7 || o.Enemies.Count(x => !x.Dead && x.AttackTarget == u.Id) >= 2));
         bool Wants(UnitView u, double heal, bool self)
         {
             if (heal < OwnEffect || u.Dead || u.MaxHealth <= 0.0) return false;
             var share = u.Health / u.MaxHealth;
             if (share + HealRoom * heal > 1.0) return false;
-            if (slot != Ultimate) return share < HealBelow;
+            if (slot != Ultimate) return share < (Fight(u) ? HealBelow : 0.35);
             var pressed = o.Enemies.Any(x => !x.Dead && Distance(x.Position, u.Position) < 1000.0);
             return share < (pressed ? (self ? UltHealFight : UltHealAlly) : (self ? UltHealAlone : 0.0));
         }
@@ -1967,7 +2012,8 @@ public sealed class UtilityBrain : IBrain
                     {
                         if (a.Dead || Distance(a.Position, me.Position) > range || e.AllyShield < OwnEffect) continue;
                         if (slot == Ultimate && a.Health >= UltHealAlly * a.MaxHealth) continue;
-                        var diving = inFight && o.Enemies.Any(x => !x.Dead && a.AttackTarget == x.Id);
+                        var diving = _option is Option.Trade or Option.Allin && o.Enemies.Any(x => !x.Dead && a.AttackTarget == x.Id &&
+                            Distance(x.Position, a.Position) < 800.0);
                         if ((Struck(a) || diving) && (ward is null || a.HealthFraction < ward.HealthFraction)) ward = a;
                     }
                 }
@@ -2010,7 +2056,9 @@ public sealed class UtilityBrain : IBrain
                 return !enemies ? (d <= me.AttackRange + 300.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null)
                     : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
             case Unit:
-                if (enemies && target.Targetable && d <= range + target.Radius) return BrainAction.Cast(s.Slot, target.Position, target.Id);
+                // Amber Classic (game 584: Pantheon's Aegis leap never cast): a unit spell whose data names no side is for enemies.
+                var helps = s.Effect.Heal >= OwnEffect || s.Effect.AllyHeal >= OwnEffect || s.Effect.Shield >= OwnEffect || s.Effect.AllyShield >= OwnEffect;
+                if ((enemies || (!friends && !helps)) && target.Targetable && d <= range + target.Radius) return BrainAction.Cast(s.Slot, target.Position, target.Id);
                 if (friends && !enemies && me.HealthFraction < 0.7) return BrainAction.Cast(s.Slot, me.Position, me.Id);
                 return null;
             case UnitOrLocation or Area or Location or Cone or Direction:
