@@ -866,7 +866,7 @@ public static class BrainChecks
             o.Allies.Add(Ally(3, 3300, -200, 2000, 2000));
             return o;
         }
-        var caller = new UtilityBrain();
+        var caller = new UtilityBrain(tuning: new BotTuning { Chat = "fr" });
         Run(caller, Trip());
         TestAssert.Equal("objective", caller.Task, "the team goes to the pit");
         TestAssert.True(caller.Said.Contains("Je vais au Dragon, venez"), $"calls it ({string.Join(" | ", caller.Said)})");
@@ -900,8 +900,8 @@ public static class BrainChecks
         TestAssert.True(caller.Task != "objective", $"the trip is called off ({caller.Task})");
         TestAssert.True(caller.Said.Contains("On laisse le Dragon, pas le moment"), $"says why ({string.Join(" | ", caller.Said)})");
 
-        // English, or silent.
-        var english = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
+        // English by default, or silent.
+        var english = new UtilityBrain();
         Run(english, Trip());
         TestAssert.True(english.Said.Contains("Going Dragon, come"), $"English call ({string.Join(" | ", english.Said)})");
         var quiet = new UtilityBrain(tuning: new BotTuning { Chat = "off" });

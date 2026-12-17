@@ -45,8 +45,8 @@ public sealed record BotTuning
     /// (a buff for every jungler) or "none" (a small camp, as before 17 December 2026). Blue for a mana user, red otherwise.
     /// </summary>
     public string BuffFirst { get; init; } = "strong";
-    /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "fr", "en" or "off".</summary>
-    public string Chat { get; init; } = "fr";
+    /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "en" (default, owner 17 December 2026), "fr" or "off".</summary>
+    public string Chat { get; init; } = "en";
     public string[] StrongJunglers { get; init; } = ["Warwick", "Udyr", "Nunu", "LeeSin", "Shyvana", "Jax", "XinZhao", "Trundle"];
 
     /// <summary>The jungler of <paramref name="champion"/> opens at a buff.</summary>
