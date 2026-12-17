@@ -576,6 +576,20 @@ public static class BrainChecks
         o.Self.Actives.Add(new ItemView { Slot = 6, Item = 2003 });
         var acts = Run(new UtilityBrain(), o);
         TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Cast, Slot: 6 }), "drinks from its item slot");
+
+        // Amber Classic (bilan des bots du 17 décembre 2026: 25 deaths after a potion drunk in place): two enemy heroes on it alone, it
+        // drinks and walks home in the same decision.
+        var pressed = Lane(hp: 0.5, at: 3000);
+        pressed.Self.Items[2] = 2003;
+        pressed.Self.Actives.Add(new ItemView { Slot = 6, Item = 2003 });
+        pressed.Enemies.Add(Hero(77, 3500, health: 600));
+        pressed.Enemies.Add(Hero(78, 3600, health: 600));
+        var runner = new UtilityBrain();
+        var fled = Run(runner, pressed);
+        TestAssert.True(fled.Any(act => act is { Kind: BrainActionKind.Cast, Slot: 6 }), $"drinks ({runner.Task})");
+        TestAssert.True(fled.Any(act => act.Kind == BrainActionKind.Move && act.Point.X < 3000.0),
+            $"and walks toward its fountain in the same decision ({runner.Task}: {string.Join(", ", fled)})");
+        TestAssert.Equal("retreat", runner.Task, "task");
     }
 
     [Check("brain.utility-pushes-turret")]
@@ -652,11 +666,12 @@ public static class BrainChecks
         Run(runner, mobbed);
         TestAssert.Equal("retreat", runner.Task, "outnumbered by two: retreats");
 
-        // A ground spell with no side in its data that slows (Graves' W) is aimed at a hero.
+        // A ground spell that slows (Graves' W) is aimed at a hero. Its 1.0.0.132 data (read on the server's copy): TargettingType 2,
+        // Flags 0x10800 (the friends scan bit and heroes, no enemies bit), range 950, radius 250.
         var aim = typeof(UtilityBrain).GetMethod("Aim", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         var o = Lane(hp: 1.0, at: 4000);
-        var grenade = new SpellView { Slot = 1, Name = "GravesSmokeGrenade", Rank = 1, Ready = true, Targeting = 6, Flags = 0, Range = 950,
-            Radius = 250, Effect = new SpellEffect(0, 0.35, 0, 0, 0, 0, 0) };
+        var grenade = new SpellView { Slot = 1, Name = "GravesSmokeGrenade", Rank = 1, Ready = true, Targeting = 2, Flags = 0x10800, Range = 950,
+            Radius = 250, Effect = SpellEffects.Of("GravesSmokeGrenade") };
         var target = Hero(77, 4600, health: 600);
         TestAssert.True(aim.Invoke(new UtilityBrain(), [o, grenade, target]) is not null, "Graves' smoke is aimed at a hero");
 
@@ -668,6 +683,110 @@ public static class BrainChecks
         var acts = Run(farmer, idle);
         TestAssert.True(acts.Any(a => (a.Kind == BrainActionKind.Attack && a.Target == 300) || (a.Kind == BrainActionKind.Move && a.Point.X > 4200)),
             $"late: goes for the wave ({farmer.Task})");
+    }
+
+    [Check("brain.utility-132-spells")]
+    public static void UtilityCastsThe132SpellsTheBilanFoundUnused()
+    {
+        // Amber Classic (bilan des bots du 17 décembre 2026). Spell values below are the server's 1.0.0.132 data (DATA/Spells/*.inibin).
+        Observation Duel(double enemyHp, double gap)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = 400.0;
+            o.Self.Unit.Level = 9;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 1200;
+            o.Self.Unit.MaxMana = o.Self.Unit.Mana = 600;
+            o.Enemies.Add(Hero(77, 3000 + gap, health: 600 * enemyHp));
+            return o;
+        }
+        static SpellView Spell(int slot, string name, int targeting, int flags, double range, double radius) => new()
+        {
+            Slot = slot, Name = name, Rank = 1, Ready = true, Targeting = targeting, Flags = flags, Range = range, Radius = radius,
+            CastTime = 0.25, Effect = SpellEffects.Of(name),
+        };
+        bool Casts(UtilityBrain brain, Observation o, int slot) => Run(brain, o).Any(a => a.Kind == BrainActionKind.Cast && a.Slot == slot);
+
+        // Ground spells that carry only the friends scan bit (0x10800) though they hit enemies: Caitlyn's trap, Urgot's grenade, Twisted
+        // Fate's cards (0x50800, TargettingType 6).
+        foreach (var (slot, name, targeting, flags, range, radius) in new[]
+        {
+            (1, "CaitlynYordleTrap", 2, 0x10800, 800.0, 100.0), (2, "UrgotPlasmaGrenade", 2, 0x10800, 950.0, 250.0),
+            (0, "WildCards", 6, 0x50800, 1450.0, 210.0),
+        })
+        {
+            var o = Duel(1.0, 450);
+            o.Self.Spells[slot] = Spell(slot, name, targeting, flags, range, radius);
+            if (name == "WildCards") o.Self.Spells[slot].DisplayRange = 1450;
+            var brain = new UtilityBrain();
+            TestAssert.True(Casts(brain, o, slot), $"{name} is thrown at the hero ({brain.Task})");
+        }
+        // A ground spell with the same bits that the effects table shows shield allies stays for Protect, never thrown at an enemy.
+        var helper = Duel(1.0, 450);
+        helper.Self.Spells[1] = Spell(1, "TestGroundShield", 2, 0x10800, 900, 250);
+        helper.Self.Spells[1].Effect = new SpellEffect(0, 0, 0, 0, 0.1, 0, 0.1);
+        TestAssert.False(Run(new UtilityBrain(), helper).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 } && a.Point.X > 3200),
+            "a ground shield is not thrown at the enemy");
+
+        // Galio's Bulwark (Unit, 0x10804, range 800): on the ally a hero is hitting in a fight.
+        var bulwark = Duel(0.6, 600);
+        bulwark.Enemies[0].AttackTarget = 2;
+        var mate = Ally(2, 3300, 150, health: 300, maxHealth: 600);
+        mate.AttackTarget = 77;
+        bulwark.Allies.Add(mate);
+        bulwark.Self.Spells[1] = Spell(1, "GalioBulwark", 1, 0x10804, 800, 100);
+        TestAssert.True(Run(new UtilityBrain(), bulwark).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: 2 }), "Galio shields the ally being hit");
+
+        // Shen's Shadow Dash (TargettingType 6, 0x1C404, drawn range 575) taunts: an all-in opener even on a healthy hero.
+        Observation Dash()
+        {
+            var o = Duel(0.7, 450);
+            o.Allies.Add(Ally(2, 3100, 100, health: 600, maxHealth: 600));
+            o.Self.Spells[2] = Spell(2, "ShenShadowDash", 6, 0x1C404, 25000, 20);
+            o.Self.Spells[2].DisplayRange = 575;
+            o.Self.Spells[2].LineWidth = 50;
+            return o;
+        }
+        var shen = new UtilityBrain();
+        var dashed = false;
+        for (var step = 0; step < 10 && !dashed; step++)
+        {
+            var o = Dash();
+            o.Time += step * 0.1;
+            dashed = Casts(shen, o, 2);
+        }
+        TestAssert.True(dashed, $"Shen opens with his taunt dash ({shen.Task})");
+
+        // Nidalee's forms (AspectOfTheCougar in R of both; the cougar's Q is Takedown).
+        SpellView Cougar() => Spell(3, "AspectOfTheCougar", 0, 0x50804, 20, 100);
+        var nidalee = new UtilityBrain();
+        var turned = false;
+        for (var step = 0; step < 10 && !turned; step++)
+        {
+            var o = Duel(1.0, 400);
+            o.Time += step * 0.1;
+            o.Self.Spells[0] = Spell(0, "JavelinToss", 7, 0x1C400, 1500, 60);
+            o.Self.Spells[0].Ready = false;
+            o.Self.Spells[3] = Cougar();
+            turned = Casts(nidalee, o, 3);
+        }
+        TestAssert.True(turned, $"turns cougar to fight a hero at 400 ({nidalee.Task})");
+        var alone = Rift(hp: 1.0, at: 3000);
+        alone.Time = 400.0;
+        alone.Self.Spells[0] = Spell(0, "Takedown", 0, 0x50804, 500, 20);
+        alone.Self.Spells[3] = Cougar();
+        TestAssert.True(Casts(new UtilityBrain(), alone, 3), "back to human with no enemy hero within 1000");
+        var chased = Rift(hp: 0.2, at: 3000);
+        chased.Time = 400.0;
+        chased.Self.Spells[0] = Spell(0, "Takedown", 0, 0x50804, 500, 20);
+        chased.Self.Spells[3] = Cougar();
+        var hunter = Hero(77, 3400, health: 600);
+        hunter.AttackTarget = Me;
+        chased.Enemies.Add(hunter);
+        chased.Enemies.Add(Hero(78, 3500, health: 600));
+        var runner = new UtilityBrain();
+        TestAssert.False(Casts(runner, chased, 3), $"stays cougar (faster) while running from a hero ({runner.Task})");
+        var plain = Duel(0.3, 400);
+        TestAssert.False(Run(new UtilityBrain(), plain).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "no form swap for a champion without it");
     }
 
     [Check("brain.utility-minion-fire")]
@@ -1080,7 +1199,7 @@ public static class BrainChecks
         sap.Self.Unit.Level = 6;
         sap.Self.Unit.MaxMana = sap.Self.Unit.Mana = 400;
         var e2 = sap.Self.Spells[2];
-        e2.Rank = 1; e2.Ready = true; e2.Name = "MaokaiSapling2"; e2.Targeting = 2; e2.Range = 1100; e2.Radius = 200; e2.Flags = 0;
+        e2.Rank = 1; e2.Ready = true; e2.Name = "MaokaiSapling2"; e2.Targeting = 2; e2.Range = 1100; e2.Radius = 225; e2.Flags = 0x10800; // 1.0.0.132 data
         sap.Enemies.Add(Hero(77, 3500, health: 150));
         var thrower = new UtilityBrain();
         var thrown = Run(thrower, sap);
@@ -1140,8 +1259,9 @@ public static class BrainChecks
             o.Time = 300.0;
             o.Self.Unit.MaxMana = o.Self.Unit.Mana = 400;
             var e3 = o.Self.Spells[2];
-            e3.Rank = 1; e3.Ready = true; e3.Name = "KarmaSolKimShield"; e3.Targeting = 1; e3.Range = 800; e3.Flags = 0x800;
-            e3.Effect = SpellEffects.Of("KarmaSolKimShield");
+            // 1.0.0.132 data: KarmaSoulShield, TargettingType 1, Flags 0x18804, range 650.
+            e3.Rank = 1; e3.Ready = true; e3.Name = "KarmaSoulShield"; e3.Targeting = 1; e3.Range = 650; e3.Flags = 0x18804;
+            e3.Effect = SpellEffects.Of("KarmaSoulShield");
             var mate = Ally(2, 3300, 0, health: hit ? 360 : 600, maxHealth: 600);
             o.Allies.Add(mate);
             var foe = Hero(77, 3700, health: 600);
@@ -1298,11 +1418,12 @@ public static class BrainChecks
         Run(outnumbered, fewer);
         TestAssert.True(outnumbered.Task != "objective", $"no Dragon four against five ({outnumbered.Task})");
 
-        // A turret of its own under siege: not the moment; a trip under way is called off and said so.
-        Observation Sieged()
+        // A turret of its own under siege: no new call. Amber Classic (owner, 17 December 2026, choice B after game 584): a call already
+        // made holds for the team; only the bot whose lane turret it is stays back, without a word.
+        Observation Sieged(double time = 305.0)
         {
             var o = Trip();
-            o.Time = 305.0;
+            o.Time = time;
             o.Structures.Add(new UnitView
             {
                 Id = 900, Kind = UnitKind.Turret, Team = o.Self.Unit.Team, Position = new Position2(-6000, 0),
@@ -1315,8 +1436,79 @@ public static class BrainChecks
         var fresh = new UtilityBrain();
         Run(fresh, Sieged());
         TestAssert.True(fresh.Task != "objective", $"no Dragon with a turret under siege ({fresh.Task})");
+        var before = caller.Events.Count;
         Run(caller, Sieged());
-        TestAssert.True(caller.Task != "objective", $"the trip is called off ({caller.Task})");
+        TestAssert.Equal("objective", caller.Task, "the call holds: the turret is not the caller's to defend");
+        TestAssert.False(caller.Said.Contains("On laisse le Dragon, pas le moment"), $"no call-off line ({string.Join(" | ", caller.Said)})");
+        TestAssert.False(caller.Events.Skip(before).Any(e => e.Kind == "leave"), "no leave for the team");
+
+        // The bot whose lane turret is threatened (two heroes at it, within 1600 of the bot) stays back alone: no leave, no line.
+        Observation OwnTurret()
+        {
+            var o = Trip();
+            o.Time = 305.0;
+            o.Structures.Add(new UnitView
+            {
+                Id = 901, Kind = UnitKind.Turret, Team = o.Self.Unit.Team, Position = new Position2(1800, 0), RoleLane = 1,
+                Health = 2000, MaxHealth = 2000, Radius = 80, AttackRange = 775,
+            });
+            o.Enemies.Add(Hero(78, 2600, health: 1000));
+            o.Enemies.Add(Hero(79, 2700, health: 1000));
+            return o;
+        }
+        var defender = new UtilityBrain();
+        defender.Hear(new UtilityBrain.TeamEvent("go", 6, 0, default), 2, 300.0);
+        Run(defender, OwnTurret());
+        TestAssert.True(defender.Task != "objective", $"the defender stays back ({defender.Task})");
+        TestAssert.False(defender.Events.Any(e => e.Kind == "leave"), "the defender sends no leave");
+        TestAssert.False(defender.Said.Any(l => l.StartsWith("Skip")), $"the defender says nothing about it ({string.Join(" | ", defender.Said)})");
+
+        // A teammate losing a fight: only a bot within 2000 of it stays out; one farther keeps the call.
+        Observation Struggle(double allyZ)
+        {
+            var o = Trip();
+            o.Time = 305.0;
+            var mate = Ally(5, 3000, allyZ, health: 200, maxHealth: 600);
+            o.Allies.Add(mate);
+            var foe = Hero(80, 3000, health: 1000);
+            foe.Position = new Position2(3000, allyZ + 300);
+            foe.AttackTarget = 5;
+            o.Enemies.Add(foe);
+            return o;
+        }
+        var far = new UtilityBrain();
+        far.Hear(new UtilityBrain.TeamEvent("go", 6, 0, default), 2, 300.0);
+        Run(far, Struggle(8000));
+        TestAssert.Equal("objective", far.Task, "a teammate's fight 8000 away does not stop the held call");
+        TestAssert.False(far.Events.Any(e => e.Kind == "leave"), "no leave from the far bot");
+        var near = new UtilityBrain();
+        near.Hear(new UtilityBrain.TeamEvent("go", 6, 0, default), 2, 300.0);
+        Run(near, Struggle(1500));
+        TestAssert.True(near.Task != "objective", $"the bot next to the losing teammate stays out ({near.Task})");
+        TestAssert.False(near.Events.Any(e => e.Kind == "leave"), "no leave from the near bot");
+
+        // Danger still calls it off for all: a teammate's leave (pit contested, team outnumbered) drops the held call.
+        var follower = new UtilityBrain();
+        follower.Hear(new UtilityBrain.TeamEvent("go", 6, 0, default), 2, 300.0);
+        follower.Hear(new UtilityBrain.TeamEvent("leave", 6, 0, default), 3, 304.0);
+        var calm = Trip();
+        calm.Time = 305.0;
+        Run(follower, calm);
+        TestAssert.True(follower.Task != "objective", $"a leave for danger drops the held call ({follower.Task})");
+        // Down in numbers during the hold: the holder calls it off for the team and says why.
+        var holder = new UtilityBrain();
+        holder.Hear(new UtilityBrain.TeamEvent("go", 6, 0, default), 2, 300.0);
+        var down = Trip();
+        down.Time = 305.0;
+        down.Allies.Add(Ally(4, 0, 0, 0, 2000));
+        down.Allies[^1].Dead = true;
+        Run(holder, down);
+        TestAssert.True(holder.Task != "objective", $"outnumbered ends the held call ({holder.Task})");
+        TestAssert.True(holder.Events.Any(e => e.Kind == "leave"), "and tells the team");
+
+        // After the hold (20 s), a siege anywhere calls the trip off for the team again, and says so.
+        Run(caller, Sieged(321.0));
+        TestAssert.True(caller.Task != "objective", $"after the hold the trip is called off ({caller.Task})");
         TestAssert.True(caller.Said.Contains("On laisse le Dragon, pas le moment"), $"says why ({string.Join(" | ", caller.Said)})");
 
         // English by default, or silent.

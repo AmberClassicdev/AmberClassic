@@ -128,6 +128,12 @@ public sealed class UtilityBrain : IBrain
     private readonly List<TeamEvent> _events = new();
     public IReadOnlyList<TeamEvent> Events => _events;
     private readonly Dictionary<int, double> _joinUntil = new();
+    // Amber Classic (bilan des bots du 17 décembre 2026, game 584: Veigar called the Dragon and Karma answered "Skip Dragon, not now" four
+    // seconds later, which sent the whole team, Veigar included, elsewhere; Pantheon, alone at the pit, then left it): a team call is held
+    // for CallHold seconds. While it holds, only danger (fewer of them alive, or the pit contested by as many enemies as would come) calls
+    // it off for the team; a bot busy elsewhere (its turret, a teammate's fight) stays out by itself, without a word.
+    private const double CallHold = 20.0;
+    private readonly Dictionary<int, double> _callHeld = new();
     private readonly Dictionary<uint, (Position2 At, double Until)> _danger = new();
     private readonly Dictionary<uint, (Position2 At, double Time)> _lastSeen = new();
     private double _partnerRecalledAt = -100;
@@ -138,9 +144,13 @@ public sealed class UtilityBrain : IBrain
     {
         switch (e.Kind)
         {
-            case "go": _joinUntil[e.Camp] = now + 40.0; break;
+            case "go":
+                _joinUntil[e.Camp] = now + 40.0;
+                _callHeld[e.Camp] = now + CallHold;
+                break;
             case "leave":
                 _joinUntil.Remove(e.Camp);
+                _callHeld.Remove(e.Camp);
                 _retryUntil[e.Camp] = Math.Max(_retryUntil.TryGetValue(e.Camp, out var r) ? r : 0.0, now + NotNowRetry);
                 if (_camp == e.Camp) _camp = 0;
                 break;
@@ -775,7 +785,20 @@ public sealed class UtilityBrain : IBrain
         Task = _option.ToString().ToLowerInvariant();
         if (o.Time < _teleportUntil) return;
         if (CastSummoners(o, acts)) return;
-        if (Drink(o, acts)) return;
+        // Amber Classic (bilan des bots du 17 décembre 2026: 25 deaths followed a potion drunk in place, 14 of the 36 deaths outnumbered):
+        // outnumbered (more enemy heroes than its side within 1200) or under a threat that outweighs its health, it drinks on its way home:
+        // the potion goes out with the retreat's move in the same decision (unless the hero it is killing is nearly dead).
+        if (Pressed(o) && Drink(o, acts, walking: true))
+        {
+            if (_option != Option.Retreat && !(_option == Option.Allin && Enemy(o, _focus) is { } nearlyDead && nearlyDead.HealthFraction < 0.2))
+            {
+                _option = Option.Retreat;
+                _optionSince = o.Time;
+                _focus = 0;
+            }
+            Task = _option.ToString().ToLowerInvariant();
+        }
+        else if (Drink(o, acts)) return;
         if (Hunt(o, acts)) { if (Task != "brush") Task = "hunt"; return; }
         if (o.Self.AttackWindup && _option != Option.Retreat) return;
         // A defender coming back to its post from behind takes a ready last hit on the way.
@@ -886,8 +909,21 @@ public sealed class UtilityBrain : IBrain
         _potions++;
     }
 
-    /// <summary>Hurt and away from its fountain, it drinks one, and no second while that one works.</summary>
-    private bool Drink(Observation o, List<BrainAction> acts)
+    /// <summary>More enemy heroes than its side within 1200, or a threat on its spot that outweighs its health.</summary>
+    private static bool Pressed(Observation o)
+    {
+        var me = o.Self.Unit;
+        var enemies = o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 1200.0);
+        if (enemies == 0) return false;
+        var side = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
+        return enemies > side || Threat(o, me.Position, 0) >= me.Health;
+    }
+
+    /// <summary>
+    /// Hurt and away from its fountain, it drinks one, and no second while that one works. Walking: the potion is queued and the decision
+    /// goes on (its move follows in the same decision), so the task is left to the caller.
+    /// </summary>
+    private bool Drink(Observation o, List<BrainAction> acts, bool walking = false)
     {
         var me = o.Self.Unit;
         if (me.Dead || o.Self.Casting || me.Health >= PotionBelow * me.MaxHealth || o.Time - _potionTried < 1.0 ||
@@ -899,7 +935,7 @@ public sealed class UtilityBrain : IBrain
             if (item.Item != BrainSeats.HealthPotion) continue;
             acts.Add(BrainAction.Cast(item.Slot, me.Position, me.Id));
             _potionTried = o.Time;
-            Task = "potion";
+            if (!walking) Task = "potion";
             return true;
         }
         return false;
@@ -1845,10 +1881,16 @@ public sealed class UtilityBrain : IBrain
         var order = new[] { 0, 1, 2 }.OrderBy(slot => _slotTried[slot]).Prepend(Ultimate)
             .OrderBy(slot => Opener(o.Self.Spells[slot])).ToList();
         var enemiesNear = o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 1000.0);
+        if (monster is null && CougarForm(o, acts, focusTarget, chaser, escaping))
+        {
+            Task = $"cast-{Ultimate}";
+            return true;
+        }
         foreach (var slot in order)
         {
             var s = o.Self.Spells[slot];
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
+                s.Name == CougarSpell ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
             var dash = Dashes.Contains(s.Name);
@@ -1965,6 +2007,38 @@ public sealed class UtilityBrain : IBrain
     }
 
     /// <summary>
+    /// Amber Classic (owner, 17 December 2026, "logique de formes"): Nidalee's Aspect of the Cougar is a free form swap, not a finisher
+    /// (1.0.0.132: AspectOfTheCougar in slot R of both forms; the cougar's Takedown, Pounce and Swipe take Q, W and E, melee range 100). She
+    /// turns cougar to fight up close (her trade or all-in hero within 450) or to run from a hero within 700 (the form is faster), and back
+    /// to human when no enemy hero is within 1000, or when her hero stands beyond 700 and she is not all in. 1.5 s at least between swaps.
+    /// </summary>
+    private const string CougarSpell = "AspectOfTheCougar";
+    private double _formSwapped = -100;
+
+    private bool CougarForm(Observation o, List<BrainAction> acts, UnitView? target, UnitView? chaser, bool escaping)
+    {
+        var r = o.Self.Spells[Ultimate];
+        if (r.Name != CougarSpell || !r.Ready || r.Rank == 0 || o.Time - _formSwapped < 1.5 || o.Time - _slotRefused[Ultimate] < 2.0) return false;
+        var me = o.Self.Unit;
+        var cougar = o.Self.Spells[0].Name == "Takedown";
+        var hero = target is { Kind: UnitKind.Hero, Dead: false } ? target : null;
+        var gap = hero is null ? double.MaxValue : Distance(hero.Position, me.Position);
+        var running = escaping && chaser is not null;
+        bool swap;
+        if (!cougar) swap = running || (!escaping && hero is not null && gap <= 450.0 && _option is Option.Trade or Option.Allin);
+        else
+        {
+            var anyNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1000.0);
+            swap = !running && (!anyNear || (hero is not null && gap > 700.0 && _option != Option.Allin));
+        }
+        if (!swap) return false;
+        acts.Add(BrainAction.Cast(Ultimate, me.Position, me.Id));
+        _formSwapped = o.Time;
+        _slotTried[Ultimate] = o.Time;
+        return true;
+    }
+
+    /// <summary>
     /// Sundial server.bot.utility.heals-shields, from the spell-effects table: a heal for itself or an allied hero in reach whose health
     /// has room for most of it (below 65%; an ultimate below 50% in a fight, 40% alone, an ally's below 40% with an enemy near); a shield
     /// on itself when an enemy hero or turret is attacking it; a unit spell that shields allies on the most hurt allied hero in range
@@ -2046,6 +2120,7 @@ public sealed class UtilityBrain : IBrain
         var friends = (s.Flags & AffectFriends) != 0;
         var range = EffectiveRange(s);
         var d = Distance(me.Position, target.Position);
+        var helps = s.Effect.Heal >= OwnEffect || s.Effect.AllyHeal >= OwnEffect || s.Effect.Shield >= OwnEffect || s.Effect.AllyShield >= OwnEffect;
         switch (s.Targeting)
         {
             case Self:
@@ -2057,7 +2132,6 @@ public sealed class UtilityBrain : IBrain
                     : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
             case Unit:
                 // Amber Classic (game 584: Pantheon's Aegis leap never cast): a unit spell whose data names no side is for enemies.
-                var helps = s.Effect.Heal >= OwnEffect || s.Effect.AllyHeal >= OwnEffect || s.Effect.Shield >= OwnEffect || s.Effect.AllyShield >= OwnEffect;
                 if ((enemies || (!friends && !helps)) && target.Targetable && d <= range + target.Radius) return BrainAction.Cast(s.Slot, target.Position, target.Id);
                 if (friends && !enemies && me.HealthFraction < 0.7) return BrainAction.Cast(s.Slot, me.Position, me.Id);
                 return null;
@@ -2066,7 +2140,11 @@ public sealed class UtilityBrain : IBrain
                 // (GravesSmokeGrenade) is aimed at enemies when the effects table says it slows or holds.
                 // Amber Classic (bots-report review, 17 December 2026: Caitlyn's trap, Maokai's sapling and Urgot's grenade were never cast in
                 // 20-27 minute games): a ground spell whose data names no side is aimed at enemies unless it is for friends.
-                if (!enemies && friends) return null;
+                // Amber Classic (bilan des bots du 17 décembre 2026, read on the server's 1.0.0.132 data: CaitlynYordleTrap, MaokaiSapling2,
+                // UrgotPlasmaGrenade, GravesSmokeGrenade, LuxLightStrikeKugel and Bushwhack all carry the friends scan bit 0x800 and not the
+                // enemies one, so the rule above never let them out): a ground spell is for friends only when the effects table shows it heal
+                // or shield (Protect casts those).
+                if (!enemies && friends && helps) return null;
                 var leads = s.CastType is 1 or 2 or 3 && s.MissileSpeed is > 0.0 and < 10000.0;
                 var aim = Intercept(me.Position, target, s.CastTime, leads ? s.MissileSpeed : 0.0);
                 var reach = Distance(me.Position, aim);
@@ -2562,16 +2640,20 @@ public sealed class UtilityBrain : IBrain
         string Name(int camp) => camp == baron ? "Baron" : "Dragon";
         // Amber Classic (owner, 17 December 2026: "décider que c'est pas forcément le moment"): no objective while the team is down in
         // numbers, a turret of its own is under siege, an ally is losing a fight, or the enemies at the pit match those who would come.
-        string? NotNow(CampView site)
+        // While a team call holds, a turret under siege or a teammate losing a fight concerns only the bot that would answer it: the one
+        // whose lane turret it is, within 1600 (the sr-defense post), or the one within 2000 of that teammate (the join rule's reach).
+        string? NotNow(CampView site, bool held)
         {
             if (enemiesAlive > alive) return "outnumbered";
             foreach (var s in o.Structures)
             {
                 if (s.Team != me.Team || s.Dead || s.Kind != UnitKind.Turret) continue;
+                if (held && (s.RoleLane != o.LaneId || Distance(s.Position, me.Position) > 1600.0)) continue;
                 var near = o.Enemies.Count(e => !e.Dead && Distance(e.Position, s.Position) < 1200.0);
                 if (near >= 2 || o.Enemies.Any(e => !e.Dead && e.AttackTarget == s.Id)) return "defend";
             }
-            if (o.Allies.Any(a => !a.Dead && a.HealthFraction < 0.5 && o.Enemies.Any(e => !e.Dead && e.AttackTarget == a.Id))) return "ally-fight";
+            if (o.Allies.Any(a => !a.Dead && a.HealthFraction < 0.5 && (!held || Distance(a.Position, me.Position) <= 2000.0) &&
+                o.Enemies.Any(e => !e.Dead && e.AttackTarget == a.Id))) return "ally-fight";
             var ours = (Distance(me.Position, site.Position) < 3000.0 ? 1 : 0) + o.Allies.Count(a => !a.Dead && Distance(a.Position, site.Position) < 3000.0);
             var theirs = o.Enemies.Count(e => !e.Dead && Distance(e.Position, site.Position) < 2500.0);
             return theirs > 0 && theirs >= ours ? "contested" : null;
@@ -2589,15 +2671,24 @@ public sealed class UtilityBrain : IBrain
             var engaged = m is not null && FightingBoss(o, m);
             var contested = m is not null && m.Health < m.MaxHealth * 0.99 && Distance(me.Position, m.Position) < 2500.0 &&
                 o.Enemies.Any(e => !e.Dead && Distance(e.Position, m.Position) < 1600.0);
+            var held = _callHeld.TryGetValue(objective, out var holdUntil) && o.Time < holdUntil;
             var committed = (_camp == objective && o.Time - _campSince <= TripLimit) ||
-                (_joinUntil.TryGetValue(objective, out var call) && o.Time < call && hp >= 0.4);
+                (_joinUntil.TryGetValue(objective, out var call) && o.Time < call && hp >= 0.4) || (held && hp >= 0.4);
             // Called only when those who would come could finish it (the same estimate the pit uses, counting teammates within 4500).
             if (!engaged && !committed && rift && m is not null && !CanFinish(o, m, baron, 4500.0)) continue;
-            if (!engaged && NotNow(site) is not null)
+            if (!engaged && NotNow(site, held) is { } why)
             {
+                // A held team call: a reason of its own (defending its turret, helping a teammate next to it) keeps this bot out, the call
+                // stands for the others.
+                if (held && why is "defend" or "ally-fight")
+                {
+                    if (_camp == objective) _camp = 0;
+                    continue;
+                }
                 if (committed)
                 {
                     _retryUntil[objective] = o.Time + NotNowRetry;
+                    _callHeld.Remove(objective);
                     _camp = 0;
                     Say(o, "leave-" + objective, $"On laisse le {Name(objective)}, pas le moment", $"Skip {Name(objective)}, not now", 45.0);
                     _events.Add(new TeamEvent("leave", objective, 0, default));
@@ -2649,7 +2740,12 @@ public sealed class UtilityBrain : IBrain
             _camp = selected.Index;
             _campSince = o.Time;
             if (!inPit)
-                if (!(_joinUntil.TryGetValue(_camp, out var joined) && o.Time < joined)) _events.Add(new TeamEvent("go", _camp, 0, default));
+                if (!(_joinUntil.TryGetValue(_camp, out var joined) && o.Time < joined) &&
+                    !(_callHeld.TryGetValue(_camp, out var holding) && o.Time < holding))
+                {
+                    _events.Add(new TeamEvent("go", _camp, 0, default));
+                    _callHeld[_camp] = o.Time + CallHold;
+                }
                 Say(o, "go-" + _camp, _camp == baron ? "Baron, on se regroupe !" : "Je vais au Dragon, venez",
                     _camp == baron ? "Baron, group up!" : "Going Dragon, come", 90.0);
         }

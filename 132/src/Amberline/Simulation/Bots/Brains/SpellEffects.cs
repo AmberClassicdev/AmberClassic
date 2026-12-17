@@ -141,6 +141,14 @@ public static class SpellEffects
         ["PantheonW"] = new(1.1, 0, 0, 0, 0, 0, 0), // Pantheon
         // Amber Classic: the 1.0.0.132 names of Pantheon's spells (the table is RiotZed's 4.17 one). Aegis of Zeonia's leap stuns 1 s.
         ["Pantheon_LeapBash"] = new(1.0, 0, 0, 0, 0, 0, 0), // Pantheon (1.0.0.132)
+        // Amber Classic (bilan des bots du 17 décembre 2026, from the server's 1.0.0.132 spell data and its English tooltips):
+        // Karma's Soul Shield absorbs Effect1 (80/120/160/200/240) for 5 s, the same numbers as Janna's Eye of the Storm: its row.
+        ["KarmaSoulShield"] = new(0, 0, 0, 0, 0.14, 0, 0.11), // Karma (1.0.0.132)
+        // Shen's Shadow Dash taunts the enemies it meets for Effect1 seconds (1 to 2; rank 5 as the table counts).
+        ["ShenShadowDash"] = new(2.0, 0, 0, 0, 0, 0, 0), // Shen (1.0.0.132)
+        // Galio's Bulwark "shields an ally champion" (armour and magic resist +30 to +90 for 4 s, Galio healed per hit it takes); not an
+        // absorb, so the numbers are not observed: they only mark it a shield for itself or an ally (owner's choice, 17 December 2026).
+        ["GalioBulwark"] = new(0, 0, 0, 0, 0.1, 0, 0.1), // Galio (1.0.0.132)
         ["Parley"] = new(0, 0.21, 0, 0, 0, 0, 0), // Gangplank
         ["PoppyHeroicCharge"] = new(0.6, 0, 0, 0, 0, 0, 0), // Poppy
         ["PowerBall"] = new(1.1, 0.38, 0, 0, 0, 0, 0), // Rammus
