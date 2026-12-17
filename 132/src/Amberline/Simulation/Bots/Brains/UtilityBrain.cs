@@ -127,7 +127,7 @@ public sealed class UtilityBrain : IBrain
     private double _useTime = -100;
     // Sundial 2026-12-17 (1600a7dd): the capture stand (dominion-policy, separation), the lane share (sr-lane-share), the jungle.
     private const double CaptureStand = 380.0, CaptureReach = 450.0, CaptureSettle = 100.0, ShareWave = 2000.0;
-    private const double JungleUntil = 1200.0, GankStay = 6.0, GankFollow = 1500.0, GankChase = 0.25, GankHold = 3.0, GankPause = 10.0, JungleIdleWait = 15.0;
+    private const double JungleUntil = 1200.0, GankStay = 6.0, GankFollow = 1500.0, GankChase = 0.25, GankHold = 3.0, GankPause = 30.0, JungleIdleWait = 15.0;
     private const double BrushVanish = 250.0, BrushReach = 100.0, BrushShotMana = 0.1;
     private double _gankUntil = -100, _nextGank = -100, _escapeUntil = -100;
     private Position2 _gankPoint, _escapeFrom;
@@ -2726,7 +2726,7 @@ public sealed class UtilityBrain : IBrain
                 Say(o, "request-level", "Trop bas niveau, apres le niveau 3", "Too low level, after level 3", 20.0);
                 _request = null;
             }
-            else if (Distance(me.Position, askedAt!.Value) / Math.Max(1.0, me.MoveSpeed) > 18.0)
+            else if (Distance(me.Position, askedAt!.Value) / Math.Max(1.0, me.MoveSpeed) > 10.0)   // owner: 18 s was a lot, 10
             {
                 Say(o, "request-far", "Trop loin, je suis de l'autre cote", "Too far, I'm on the other side", 20.0);
                 _request = null;
@@ -2761,6 +2761,11 @@ public sealed class UtilityBrain : IBrain
                 var alone = !o.Enemies.Any(other => !other.Dead && other.Id != e.Id && Distance(other.Position, e.Position) < 1200.0);
                 var ok = alone ? o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1600.0)
                     : e.HealthFraction <= 0.75 && o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1000.0);
+                // Owner, 17 December 2026: "the junglers gank too much and lose too much experience; experience and farm first": a
+                // healthy target is ganked only with no camp of its own up within 1500 of its way (farm first) and from a level up.
+                if (ok && e.HealthFraction > 0.5 && (me.Level <= e.Level ||
+                        o.Camps.Any(c => c.Own && o.Monsters.Any(m => m.Lane == c.Index && !m.Dead) && Distance(c.Position, me.Position) < 3000.0)))
+                    ok = false;
                 if (ok) { target = e; cheapest = cost; }
             }
             if (target is not null)

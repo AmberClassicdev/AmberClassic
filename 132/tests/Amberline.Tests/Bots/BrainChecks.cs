@@ -834,7 +834,7 @@ public static class BrainChecks
             o.Time = 300.0;
             o.Jungler = true;
             o.Self.Unit.MoveSpeed = 340;
-            o.Self.Unit.Level = 3;
+            o.Self.Unit.Level = 4;
             o.Self.Unit.Position = new Position2(3000, -1500);
             o.Enemies.Add(Hero(77, 5000, health: 600));
             o.Allies.Add(Ally(2, 4600, 200));
@@ -1386,7 +1386,11 @@ public static class BrainChecks
         ganker = new UtilityBrain();
         lane.Self.Unit.Level = 3;
         Run(ganker, lane);
-        TestAssert.Equal("gank", ganker.Task, "ganks an isolated opponent beside its laner");
+        TestAssert.True(ganker.Task != "gank", $"no gank on a healthy hero of its own level: farm first ({ganker.Task})");
+        ganker = new UtilityBrain();
+        lane.Self.Unit.Level = 4;
+        Run(ganker, lane);
+        TestAssert.Equal("gank", ganker.Task, "ganks an isolated opponent beside its laner, a level up");
 
         // Its lane minions near a laner are left to that laner.
         var share = Jungle(300);
