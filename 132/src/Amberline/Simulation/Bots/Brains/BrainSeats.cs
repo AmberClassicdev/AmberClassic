@@ -350,8 +350,8 @@ public sealed class BrainSeats
             }
         }
         // Sundial's Crystal Scar stand-in (server.bot.utility.dominion-policy): a point its team does not hold, the nearest to its
-        // fountain or, for every other seat of the team, the second nearest (measured from the fountain, so the choice holds while it
-        // walks); its lane runs from its fountain to that point, or to the enemy fountain when its team holds them all.
+        // fountain or, for the team's second seat of three, the second nearest (measured from the fountain, so the choice holds while it
+        // walks), for the third the contested middle one; its lane runs from its fountain to that point, or to the enemy fountain when its team holds them all.
         if (Map == GameMaps.CrystalScar)
         {
             var open = _world.Entities.Values
@@ -361,7 +361,12 @@ public sealed class BrainSeats
             o.Lane.Add(o.OwnFountain);
             if (open.Count > 0)
             {
-                var point = open[Math.Min(seat.TeamIndex % 2, open.Count - 1)];
+                // Amber Classic (owner, 17 December 2026: "the bots don't care about the top point"): every third seat of the team takes
+                // the open point the two fountains are nearest to sharing (the windmill at the top, else the drill at the bottom).
+                var contested = open.OrderBy(unit => Math.Abs(MinimalBrain.Distance(unit.Position, o.OwnFountain) -
+                        MinimalBrain.Distance(unit.Position, o.EnemyFountain)))
+                    .ThenByDescending(unit => unit.Position.Z).First();
+                var point = seat.TeamIndex % 3 == 2 ? contested : open[Math.Min(seat.TeamIndex % 3, open.Count - 1)];
                 o.Capture = point.NetId;
                 o.CaptureAt = point.Position;
                 o.Lane.Add(point.Position);
