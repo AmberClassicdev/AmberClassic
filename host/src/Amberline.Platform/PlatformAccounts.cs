@@ -112,6 +112,8 @@ public sealed partial class PlatformAccounts : IDisposable
             foreach (var account in _state.Accounts)
                 if (account.Economy is not null) ValidateEconomyData(account.Economy);
             ValidateRewardCodes(_state.RewardCodes);
+            _presetsPath = Path.Combine(directory, "rune-presets.json");
+            _presetsSeeded = ReadPresetsSeeded(_presetsPath);
             _lastSeen = ReadLastSeen();
             MoveLastSeen();
         }
@@ -1057,9 +1059,10 @@ public sealed partial class PlatformAccounts : IDisposable
     /// the store keeps them. Its own pages stay as they are, and an account above a lowered cap keeps its pages. An economy account
     /// is unchanged.
     /// </summary>
-    private PlatformAccount? Completed(PlatformAccount? account)
+    private PlatformAccount? Completed(PlatformAccount? account) => WithRunePresets(CompletedPages(WithSeatableSpells(account)));
+
+    private PlatformAccount? CompletedPages(PlatformAccount? account)
     {
-        account = WithSeatableSpells(account);
         if (account is null || (account.Economy is not null && !account.Economy.AllUnlocked)) return account;
         var existing = RunePagesFor(account);
         var missing = EconomyRules.MaximumRunePages - existing.Length;
