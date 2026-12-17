@@ -935,7 +935,7 @@ internal static class ProductionMatchComposition
             ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); },
             PlaytestDiagnostics = playtest,
             Quests = quests,
-            MapScript = training is not null ? training.Tick : aram ? AramStart(world, combat, unitScripts, level, data, sessionLog) : null,
+            MapScript = training is not null ? training.Tick : aram ? AramStart(world, combat, unitScripts, level, data, navigation, sessionLog) : null,
         };
         // NOT RETAIL (Sundial port): AMBERLINE_BOT_BRAIN=utility (or minimal) puts the Sundial brain on Summoner's Rift's bot seats in
         // place of Bot.luaobj. Each seat's acts go through the session's own gate as a client's would (DispatchSeatGameplay, the
@@ -1045,12 +1045,37 @@ internal static class ProductionMatchComposition
     /// runs it as a turret. A failure is logged and the game goes on with the turrets it has.
     /// </summary>
     private static Action<double> AramStart(WorldState world, CombatService combat, Amberline.Simulation.Spells.Bb.BbUnitCharacterModule unitScripts,
-        LevelScriptHost level, GameData data, ISessionLogSink? sessionLog)
+        LevelScriptHost level, GameData data, NavigationGrid navigation, ISessionLogSink? sessionLog)
     {
         var done = false;
         var waves = false;
+        var relics = AramRelicSpots(navigation).Select(at => new AramRelic(at)).ToArray();
         return now =>
         {
+            // Health relics (ARAM's health packs): the Crystal Scar's OdinShieldRelic, whose OdinShieldRelicAura heals the champion that
+            // walks onto it and ends the relic; one stands again 40 s after it was taken (the first ones 90 s after the start).
+            if (done)
+                foreach (var relic in relics)
+                {
+                    if (relic.Unit is { Alive: true }) continue;
+                    if (relic.Unit is not null) { relic.Unit = null; relic.Due = now + AramRules.RelicRespawnSeconds; }
+                    if (relic.Due is not { } due || now < due) continue;
+                    relic.Due = null;
+                    try
+                    {
+                        if (unitScripts.SpawnEncounterUnit(AramRules.RelicCharacter, relic.At, Team.Neutral) is { } unit)
+                        {
+                            unit.NotTargetableToAlly = true;
+                            unit.NotTargetableToEnemy = true;
+                            relic.Unit = unit;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        relic.Due = now + 60.0;
+                        sessionLog?.Write("GAMEPLAY", "ERROR", "aram.relic.failed", new Dictionary<string, object?> { ["error"] = ex.Message });
+                    }
+                }
             // Map3's waves are the tutorial's: its OnLevelInit (which sets WaveSpawnRate 30000) leaves no melee and no caster minion, so only
             // the cannon of a power group ever walks. Once it has run, the wave gets Summoner's Rift's three melee and three caster minions.
             if (!waves && level.TableNumber("SpawnTable", "WaveSpawnRate") is > 0.0)
@@ -1067,6 +1092,16 @@ internal static class ProductionMatchComposition
             }
             if (done || now < 1.0) return;
             done = true;
+            foreach (var relic in relics) relic.Due = now + AramRules.FirstRelicSeconds;
+            // ARAM starts at level three (Amber Classic, as the 4.17 Howling Abyss did): the experience of level three on the Rift's curve.
+            foreach (var hero in world.Heroes().ToList())
+                for (var guard = 0; hero.Level < AramRules.StartingLevel && guard < 5; guard++)
+                    combat.AwardHeroProgress(hero, experience: Math.Max(1.0, combat.ExperienceThreshold(hero.Level + 1) - hero.Experience),
+                        allowExperienceWhileDead: true);
+            sessionLog?.Write("GAMEPLAY", "INFO", "aram.start", new Dictionary<string, object?>
+            {
+                ["level"] = world.Heroes().Select(hero => hero.Level).DefaultIfEmpty(0).Min(), ["relics"] = relics.Length,
+            });
             try
             {
                 var at = AramChaosTowerPosition();
@@ -1086,6 +1121,49 @@ internal static class ProductionMatchComposition
                 sessionLog?.Write("GAMEPLAY", "ERROR", "aram.turret.failed", new Dictionary<string, object?> { ["error"] = ex.ToString() });
             }
         };
+    }
+
+    private sealed class AramRelic(Position2 at)
+    {
+        public Position2 At { get; } = at;
+        public Entity? Unit { get; set; }
+        public double? Due { get; set; }
+    }
+
+    /// <summary>
+    /// ARAM's four health relics, after the Howling Abyss of 4.17: two a side, either edge of the lane, a third and two thirds of the way
+    /// down Map3's lane (behind each side's first tower), each moved in toward the lane until it stands on walkable ground.
+    /// </summary>
+    internal static IReadOnlyList<Position2> AramRelicSpots(NavigationGrid navigation)
+    {
+        var lane = MapDefinitions.LanePaths.Values.FirstOrDefault();
+        if (lane is null || lane.Count < 2) return [];
+        var lengths = new List<double> { 0.0 };
+        for (var i = 1; i < lane.Count; i++)
+            lengths.Add(lengths[^1] + Math.Sqrt((lane[i].X - lane[i - 1].X) * (lane[i].X - lane[i - 1].X) + (lane[i].Z - lane[i - 1].Z) * (lane[i].Z - lane[i - 1].Z)));
+        var spots = new List<Position2>();
+        foreach (var fraction in new[] { 0.32, 0.68 })
+        {
+            var target = fraction * lengths[^1];
+            var i = Math.Max(1, lengths.FindIndex(length => length >= target));
+            var t = (target - lengths[i - 1]) / Math.Max(1.0, lengths[i] - lengths[i - 1]);
+            var (a, b) = (lane[i - 1], lane[i]);
+            var at = new Position2(a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t);
+            var (dx, dz) = (b.X - a.X, b.Z - a.Z);
+            var norm = Math.Max(1.0, Math.Sqrt(dx * dx + dz * dz));
+            var across = new Position2(-dz / norm, dx / norm);
+            foreach (var side in new[] { 1.0, -1.0 })
+            {
+                var placed = at;
+                for (var offset = 450.0; offset >= 0.0; offset -= 50.0)
+                {
+                    var spot = new Position2(at.X + across.X * offset * side, at.Z + across.Z * offset * side);
+                    if (navigation.IsWalkable(spot)) { placed = spot; break; }
+                }
+                spots.Add(placed);
+            }
+        }
+        return spots;
     }
 
     /// <summary>Order's tower before its inhibitor (Map3's Turret_T1_C_07) mirrored through the middle of the two nexuses.</summary>

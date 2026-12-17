@@ -36,4 +36,7 @@ internal static class CompanionLine
 
     /// <summary>NOT RETAIL (Amber Classic): nothing to ready before a start on this line (the 1.0.0.132 line gives Map3 the ARAM shop).</summary>
     internal static string PrepareGame(string gameRelease) => "nothing to ready";
+
+    /// <summary>NOT RETAIL (Amber Classic): nothing to ready in this line's AIR client.</summary>
+    internal static string PrepareAir(string airRoot) => "nothing to ready";
 }

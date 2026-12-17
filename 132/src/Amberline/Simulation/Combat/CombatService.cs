@@ -155,7 +155,8 @@ public sealed partial class CombatService : IEndOfGameEngine
         _random = random ?? throw new ArgumentNullException(nameof(random));
         _gameData = gameData ?? Amberline.Data.GameData.Default;
         // Batch 454: the death timers, the XP curve and the shared-unit shares are this match's map's own files.
-        _progression = MapProgressionRules.Load(_gameData.Paths);
+        // NOT RETAIL (Amber Classic, ARAM): Summoner's Rift's death timers, XP curve and shares, not the Basic Tutorial's.
+        _progression = MapProgressionRules.Load(GameMaps.AramMatch ? _gameData.Paths.ForMap(GameMaps.Normal) : _gameData.Paths);
         var constants = _gameData.LevelConstants.Values;
         _passiveGoldDelay = constants["ai_AmbientGoldDelay"];
         _passiveGoldPerSecond = AmbientRate(constants, "ai_AmbientGoldAmount", "ai_AmbientGoldInterval");

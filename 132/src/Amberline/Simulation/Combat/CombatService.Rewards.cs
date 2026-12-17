@@ -19,6 +19,9 @@ public sealed partial class CombatService
         return awarded;
     }
 
+    /// <summary>The total experience a hero needs for <paramref name="level"/> on this match's curve.</summary>
+    public double ExperienceThreshold(int level) => _progression.ExperienceThreshold(level);
+
     public bool AwardHeroProgress(Entity hero, double gold = 0.0, double experience = 0.0,
         bool allowExperienceWhileDead = false)
     {

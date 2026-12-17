@@ -17,6 +17,14 @@ public static class AramRules
     /// <summary>The match-clock seconds of the first wave (Map3's LevelScript holds its own back for the tutorial).</summary>
     public const double FirstWaveSeconds = 60.0;
 
+    /// <summary>The level every champion starts at (the Howling Abyss of 4.17).</summary>
+    public const int StartingLevel = 3;
+
+    /// <summary>The health relics: the Crystal Scar's character (its OdinShieldRelicAura heals the champion that takes it), the first ones this
+    /// long after the start, and each one again this long after it was taken.</summary>
+    public const string RelicCharacter = "OdinShieldRelic";
+    public const double FirstRelicSeconds = 90.0, RelicRespawnSeconds = 40.0;
+
     private static readonly HashSet<uint> Left = [];
     private static readonly object Gate = new();
 

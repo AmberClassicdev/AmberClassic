@@ -230,7 +230,7 @@ public sealed class UtilityBrain : IBrain
         // (a use every second at most, from 450); otherwise it fights as on a lane.
         var threatened = o.Enemies.Any(e => !e.Dead && Distance(me.Position, e.Position) < 900.0);
         // NOT SUNDIAL (this port's rule): on the Crystal Scar a hurt bot with no enemy hero near takes a health relic within 1500.
-        if (o.Map == CrystalScar && !threatened && me.HealthFraction < 0.6 && !o.Self.Casting &&
+        if (o.Map is CrystalScar or Aram && !threatened && me.HealthFraction < 0.6 && !o.Self.Casting &&
             o.Relics.Where(r => Distance(r.Position, me.Position) < 1500.0).OrderBy(r => Distance(r.Position, me.Position)).FirstOrDefault() is { } relic)
         {
             Task = "relic";

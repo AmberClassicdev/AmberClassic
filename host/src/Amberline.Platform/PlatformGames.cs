@@ -950,6 +950,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
 
     private static readonly System.Text.RegularExpressions.Regex AutumnTag =
         new(@"\[\s*autumn\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex TreelineTag =
+        new(@"\[\s*(?:tt|treeline)\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static readonly System.Text.RegularExpressions.Regex WinterTag =
         new(@"\[\s*winter\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
@@ -957,13 +959,16 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// NOT RETAIL (Amber Classic, owner's request of 17 December 2026): the map and mode a custom game is played on. The stock client hides
     /// the Basic Tutorial's map from its custom games, so the autumn rift's tile (map 2, the client's "**SummonersRiftWinter") is Proving Grounds:
     /// a lobby on it, or one named with "[aram]" or "[mid]", plays the one-lane ARAM game (Map3 in CLASSIC). "[autumn]" and "[winter]" in the
-    /// name play the autumn (map 2) and winter (map 6) rifts from any tile. Queues and tutorials play their own map.
+    /// name play the autumn (map 2) and winter (map 6) rifts from any tile, "[tt]" Twisted Treeline (up to five a side). Queues and tutorials
+    /// play their own map.
     /// </summary>
     internal static (int MapId, string? Mode) LaunchMap(Lobby game)
     {
         if (game.IsMatchmade || game.GameMode == GameMaps.TutorialMode) return (game.MapId, game.Mode);
         if (AutumnTag.IsMatch(game.Name)) return (GameMaps.Harrowing, null);
         if (WinterTag.IsMatch(game.Name)) return (GameMaps.Winter, null);
+        // "[tt]": Twisted Treeline with the lobby's teams, five a side from a Summoner's Rift lobby (its own tile seats three).
+        if (TreelineTag.IsMatch(game.Name)) return (GameMaps.TwistedTreeline, null);
         if (AramTag.IsMatch(game.Name) || game.MapId is GameMaps.Harrowing or GameMaps.Tutorial) return (GameMaps.Tutorial, GameMaps.ClassicMode);
         return (game.MapId, game.Mode);
     }

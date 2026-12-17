@@ -297,7 +297,8 @@ public sealed class BrainSeats
                         o.Monsters.Add(monster);
                     }
                     break;
-                case EntityKind.Minion when unit.Alive && Map == GameMaps.CrystalScar &&
+                // A health relic: the Crystal Scar's, and ARAM's on Map3 (Amber Classic, the same OdinShieldRelic character).
+                case EntityKind.Minion or EntityKind.Monster when unit.Alive && Map is GameMaps.CrystalScar or GameMaps.Tutorial &&
                                             unit.Buffs.Any(buff => buff.Name == "OdinShieldRelicAura") && _sees(participant, unit):
                     o.Relics.Add(View(hero, unit, visible: true));
                     break;

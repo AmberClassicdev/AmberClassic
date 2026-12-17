@@ -234,6 +234,14 @@ internal static class PlayerMode
         {
             Console.WriteLine($"start: the game could not be readied ({exception.Message}); it plays as it is");
         }
+        try
+        {
+            if (Remembered(server, "airRoot") is { } air) Console.WriteLine($"start: AIR ready: {CompanionLine.PrepareAir(air)}");
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Console.WriteLine($"start: the AIR client could not be readied ({exception.Message}); it plays as it is");
+        }
     }
 
     /// <summary>A start that failed, in the player's words. The server's address is never shown.</summary>
