@@ -414,7 +414,16 @@ public sealed class UtilityBrain : IBrain
         }
         const double healAt = 0.3;
         // An objective trip waits for no mana trip; a lost turret defence commits to the ordinary trip home.
-        if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || (o.Time - _lastTrip >= 35.0 && _camp == 0 && mana < 0.12 && hp < 0.5)))
+        // Sundial RiftPolicy::sustain: a shopping trip with 1300 gold and a purchase to make, 35 s after the last trip (not on an
+        // objective trip, nor holding Baron's buff).
+        var purchase = false;
+        if (o.Shop is { } shop && o.Self.Gold >= 1300.0 && !o.Self.Buffs.Contains("ExaltedWithBaronNashor"))
+        {
+            _build ??= BrainBuilds.Build(o.Self.Class, shop);
+            purchase = BrainBuilds.Next(_build, o.Self.Items, o.Self.Gold, shop) != 0;
+        }
+        var shopping = o.Time - _lastTrip >= 35.0 && _camp == 0 && ((mana < 0.12 && hp < 0.5) || purchase);
+        if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping))
         {
             _rest = Rest.Returning;
             _restSince = o.Time;

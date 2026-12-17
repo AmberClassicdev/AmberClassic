@@ -92,8 +92,8 @@ public static class BrainBuilds
     /// six of its class's candidates the shop sells.
     /// </summary>
     public static IReadOnlyList<int> Build(ChampionClass c, IBrainShop shop) =>
-        shop.Recommended.Count > 0 ? shop.Recommended.Take(6).ToList()
-            : Candidates(c).Where(item => shop.Cost(item) is not null).Take(6).ToList();
+        // A short recommendation (the Crystal Scar's lists name four or five finished items) is filled up from its class's candidates.
+        shop.Recommended.Take(6).Concat(Candidates(c).Where(item => shop.Cost(item) is not null)).Distinct().Take(6).ToList();
 
     /// <summary>
     /// The next purchase (Sundial's next_purchase): the first build item it does not own; whole if the gold covers it, else its
@@ -170,7 +170,9 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
 /// </summary>
 public static class RecommendedItems
 {
-    private static readonly string[] Sections = ["Data", "RecItems", "ItemData", "Items", "RecommendedItems", "ItemSet"];
+    // The 1.0.0.132 client's RecItems files: ItemSet1*RecItem1..6 is the champion's build in buying order (ItemSet2 a second, mostly
+    // the generic Doran's Ring and boots); the other names stay as fallbacks.
+    private static readonly string[] Sections = ["ItemSet1", "ItemSet2", "Data", "RecItems", "ItemData", "Items", "RecommendedItems", "ItemSet"];
     private static readonly string[] Keys = ["RecItem", "Item", "RecommendedItem", "ItemID"];
 
     public static IReadOnlyList<int> Read(Data.GameDataPaths paths, Data.ItemCatalog catalog, string champion, string mode)
@@ -196,7 +198,8 @@ public static class RecommendedItems
             var sold = ids.Distinct().Where(id => catalog.Get(id) is { InStore: true, Consumed: false } item && item.HasShippedStoreFlag).ToList();
             // Final items only: drop one that is a component of another recommended item.
             var parts = new HashSet<int>(sold.SelectMany(id => Components(catalog, id)));
-            return sold.Where(id => !parts.Contains(id)).OrderBy(id => catalog.Get(id)!.Price).ToList();
+            // In the file's order, the order the client recommends buying them in.
+            return sold.Where(id => !parts.Contains(id)).ToList();
         }
         catch (Exception exception) when (exception is IOException or Data.InibinException or InvalidDataException)
         {

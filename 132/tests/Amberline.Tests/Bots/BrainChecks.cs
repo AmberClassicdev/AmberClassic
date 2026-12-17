@@ -423,7 +423,8 @@ public static class BrainChecks
         TestAssert.Equal("3020,3089,3157,3135,3116,3003", string.Join(",", build), "the first six items the shop sells");
         TestAssert.Equal(ChampionClass.Marksman, BrainBuilds.ClassOf("vayne"), "Sundial's class table");
         var recommended = new FakeShop { Recommended = [3020, 3157] };
-        TestAssert.Equal("3020,3157", string.Join(",", BrainBuilds.Build(ChampionClass.Mage, recommended)), "the client's recommended items first");
+        TestAssert.Equal("3020,3157,3089,3135,3116,3003", string.Join(",", BrainBuilds.Build(ChampionClass.Mage, recommended)),
+            "the client's recommended items first, a short list filled from the class");
         TestAssert.Equal(3020, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 600, shop), "boots whole");
         TestAssert.Equal(1001, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 400, shop), "short of them: Boots of Speed");
         TestAssert.Equal(1026, BrainBuilds.Next(build, [3020, 0, 0, 0, 0, 0, 0], 1000, shop), "the costliest component it can pay");
@@ -700,6 +701,27 @@ public static class BrainChecks
         var fighter = new UtilityBrain();
         Run(fighter, Scar(3700, enemyNear: true));
         TestAssert.False(fighter.Task == "capture", $"fights an enemy hero near instead ({fighter.Task})");
+    }
+
+    [Check("brain.utility-shopping-trip")]
+    public static void UtilityGoesHomeToSpendItsGold()
+    {
+        Observation Rich(double gold)
+        {
+            var o = Lane(hp: 0.9, at: 5000);
+            o.Time = 400.0;
+            o.Self.Gold = gold;
+            o.Self.Class = ChampionClass.Mage;
+            o.Self.Unit.MoveSpeed = 330;
+            o.Shop = new FakeShop();
+            return o;
+        }
+        var rich = new UtilityBrain();
+        Run(rich, Rich(1500));
+        TestAssert.True(rich.Task is "recall" or "retreat", $"1500 gold and a purchase: goes home ({rich.Task})");
+        var poor = new UtilityBrain();
+        Run(poor, Rich(800));
+        TestAssert.False(poor.Task is "recall" or "retreat", $"800 gold: keeps playing ({poor.Task})");
     }
 
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
