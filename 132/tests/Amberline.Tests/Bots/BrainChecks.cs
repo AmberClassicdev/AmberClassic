@@ -360,6 +360,19 @@ public static class BrainChecks
         TestAssert.False(Run(new UtilityBrain(), Dead(6)).Any(a => a.Kind == BrainActionKind.Summoner), "no Revive on a 6 s wait");
     }
 
+    [Check("brain.dominion-takes-a-point-on-the-way")]
+    public static void DominionTakesAnOpenPointItPasses()
+    {
+        // Owner (18 December 2026, game 589): Skarner walked past an open point (about 9800, 2900) toward another.
+        var me = new Position2(10300, 3000);
+        var target = new Position2(6900, 1900);
+        var open = new List<(uint, Position2)> { (1, new Position2(9800, 2900)), (2, target) };
+        TestAssert.Equal(1u, BrainSeats.PassingPoint(me, target, open, [], []), "takes the open point it passes");
+        TestAssert.True(BrainSeats.PassingPoint(me, target, open, [new Position2(9700, 2800)], []) is null, "not one a teammate stands at");
+        TestAssert.True(BrainSeats.PassingPoint(me, target, open, [], [new Position2(9500, 3300)]) is null, "not one an enemy hero is near");
+        TestAssert.True(BrainSeats.PassingPoint(new Position2(12000, 3000), target, open, [], []) is null, "not one more than 1000 away");
+    }
+
     [Check("brain.utility-team-fight")]
     public static void UtilityJoinsAnEvenTeamFight()
     {

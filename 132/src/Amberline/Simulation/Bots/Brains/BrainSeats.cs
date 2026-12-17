@@ -572,6 +572,13 @@ public sealed class BrainSeats
                         MinimalBrain.Distance(unit.Position, o.EnemyFountain)))
                     .ThenByDescending(unit => unit.Position.Z).First();
                 var point = seat.TeamIndex % 3 == 2 ? contested : open[Math.Min(seat.TeamIndex % 3, open.Count - 1)];
+                // Amber Classic (owner, 18 December 2026, game 589: Skarner walked past an open point to his own, then came back to it): an
+                // open point it passes is taken first.
+                var mates = _world.Entities.Values.Where(u => u.Kind == EntityKind.Hero && u.Alive && u.Team == hero.Team && !ReferenceEquals(u, hero))
+                    .Select(u => u.Position).ToList();
+                var foes = o.Enemies.Where(e => !e.Dead).Select(e => e.Position).ToList();
+                var passing = PassingPoint(hero.Position, point.Position, open.Select(u => (u.NetId, u.Position)).ToList(), mates, foes);
+                if (passing is { } by) point = open.First(u => u.NetId == by);
                 o.Capture = point.NetId;
                 o.CaptureAt = point.Position;
                 o.Lane.Add(point.Position);
@@ -582,6 +589,24 @@ public sealed class BrainSeats
         foreach (var minion in o.Minions)
             if (minion.Team != hero.Team) minion.HealthAtAttack = HealthAtAttack(hero, minion);
         return o;
+    }
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026): an open point within 1000 of the bot, nearer than the one it goes to, with no teammate within
+    /// 800 of it and no enemy hero in sight within 1200: the bot takes it on the way. Null when none.
+    /// </summary>
+    internal static uint? PassingPoint(Position2 me, Position2 target, IReadOnlyList<(uint Id, Position2 At)> open,
+        IReadOnlyList<Position2> mates, IReadOnlyList<Position2> foes)
+    {
+        var toTarget = MinimalBrain.Distance(me, target);
+        foreach (var (id, at) in open.OrderBy(p => MinimalBrain.Distance(p.At, me)))
+        {
+            var d = MinimalBrain.Distance(at, me);
+            if (d > 1000.0 || d >= toTarget - 1.0) continue;
+            if (mates.Any(m => MinimalBrain.Distance(m, at) < 800.0) || foes.Any(f => MinimalBrain.Distance(f, at) < 1200.0)) continue;
+            return id;
+        }
+        return null;
     }
 
     private UnitView View(Entity observer, Entity unit, bool visible)
