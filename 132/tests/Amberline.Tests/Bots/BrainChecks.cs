@@ -252,6 +252,7 @@ public static class BrainChecks
     public static void UtilityTradesWithAHeroInReach()
     {
         var o = Lane(hp: 1.0, at: 4500);
+        o.Self.Unit.Level = 3;   // its level: a hero two levels up is no trade (Amber Classic, 17 December 2026)
         o.Minions.Add(Minion(10, Team.Order, 4700));
         o.Enemies.Add(Hero(77, 5100, health: 500));
         var brain = new UtilityBrain();
@@ -809,6 +810,79 @@ public static class BrainChecks
         var pair = new UtilityBrain();
         Run(pair, Duo(partnerDead: false));
         TestAssert.False(pair.Said.Contains("Alone vs two, playing safe"), "with its partner, no such call");
+    }
+
+    [Check("brain.utility-owner-requests-17-dec-evening")]
+    public static void UtilityOwnerRequestsOfTheEvening()
+    {
+        // Ganks go in through the brush beside the lane, not down the lane.
+        Observation Gank()
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = 300.0;
+            o.Jungler = true;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Self.Unit.Level = 3;
+            o.Self.Unit.Position = new Position2(3000, -1500);
+            o.Enemies.Add(Hero(77, 5000, health: 600));
+            o.Allies.Add(Ally(2, 4600, 200));
+            o.Brush = [[new Position2(4750, -950), new Position2(4800, -900), new Position2(4850, -850)]];
+            return o;
+        }
+        var ganker = new UtilityBrain();
+        var walk = Run(ganker, Gank());
+        TestAssert.Equal("gank", ganker.Task, "ganks");
+        TestAssert.True(walk.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - 4800) < 60 && Math.Abs(a.Point.Z + 900) < 60),
+            $"walks to the brush first ({string.Join(" ", walk.Select(a => $"{a.Kind}:{a.Point.X:0},{a.Point.Z:0}"))})");
+
+        // A player's request in team chat: answered, and the jungler goes.
+        var asked = Gank();
+        asked.Enemies.Clear();
+        asked.Self.Unit.Level = 2;
+        var helper = new UtilityBrain();
+        helper.RequestGank(1, 2, "mid", asked.Time);
+        Run(helper, asked);
+        TestAssert.True(helper.Said.Contains("omw mid"), $"answers ({string.Join(" | ", helper.Said)})");
+        TestAssert.Equal("gank", helper.Task, "goes");
+
+        // A hero two levels up is not all-in'ed at full health, and it backs off from it.
+        Observation Fed(int level)
+        {
+            var o = Rift(hp: 0.7, at: 6000);
+            o.Time = 400.0;
+            o.Self.Unit.MaxHealth = 1000; o.Self.Unit.Health = 700;
+            o.Self.Unit.Level = 5;
+            var e = Hero(77, 6500, health: 900);
+            e.MaxHealth = 1000; e.Level = level; e.Champion = "Vladimir";
+            o.Enemies.Add(e);
+            return o;
+        }
+        var even = new UtilityBrain();
+        Run(even, Fed(5));
+        var wary = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
+        Run(wary, Fed(7));
+        TestAssert.True(wary.Task is not ("allin" or "trade"), $"no fight with a hero two levels up ({wary.Task}; even levels: {even.Task})");
+        TestAssert.True(wary.Said.Contains("Vladimir is fed, careful"), $"warns ({string.Join(" | ", wary.Said)})");
+
+        // One pair of boots.
+        var shop = new FakeShop();
+        shop.Items[3111] = (1200, [1001]);
+        var adapted = BrainBuilds.Adapt([3020, 3089, 3111, 3157], ChampionClass.Tank, ["Annie"], 0, shop, [3020, 0, 0]);
+        TestAssert.Equal(1, adapted.Count(item => BrainBuilds.IsBoots(item, shop)), $"one pair in the build ({string.Join(",", adapted)})");
+        TestAssert.Equal(1026, BrainBuilds.Next([3111, 3089], [3020, 0, 0, 0, 0, 0], 1000, shop), "no second pair, nor Boots of Speed");
+
+        // What one bot learns of a site, a teammate knows.
+        var a1 = new UtilityBrain();
+        var seen = Rift(hp: 1.0, at: 3000);
+        seen.DragonCamp = 6;
+        seen.Camps.Add(new CampView { Index = 6, Position = new Position2(3100, 0) });
+        Run(a1, seen);
+        TestAssert.True(a1.Marks.Any(m => m.Camp == 6 && m.Until > seen.Time), "it marks the empty pit");
+
+        // Lines by character.
+        TestAssert.True(new UtilityBrain(seed: 0).Line("thanks", 0) is { Length: > 0 }, "a calm bot thanks");
+        TestAssert.True(new UtilityBrain(seed: 1).Line("taunt", 0) is { Length: > 0 }, "a teasing bot taunts");
+        TestAssert.True(new UtilityBrain(seed: 2, tuning: new BotTuning { Chat = "off" }).Line("gg", 0) is null, "silent when chat is off");
     }
 
     [Check("brain.utility-defends-its-turret")]

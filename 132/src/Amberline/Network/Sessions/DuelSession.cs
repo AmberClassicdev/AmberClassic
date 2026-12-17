@@ -550,27 +550,27 @@ public sealed partial class DuelSession
             selected => World.Get(selected) is { } unit && sees(unit));
     }
 
-    private readonly List<(SessionParticipant Sender, byte[] Text)> _seatChat = new();
+    private readonly List<(SessionParticipant Sender, byte[] Text, bool Team)> _seatChat = new();
 
     /// <summary>
-    /// NOT RETAIL (Amber Classic): a bot seat's team chat line, sent on the next scheduler pass to its team's ready clients as a
-    /// person's team line is relayed (channel 5).
+    /// NOT RETAIL (Amber Classic): a bot seat's chat line, sent on the next scheduler pass to the ready clients as a person's line is
+    /// relayed (channel 5): its team's for a team line, everyone's for an /all line.
     /// </summary>
-    public void QueueSeatTeamChat(SessionParticipant sender, byte[] text)
+    public void QueueSeatChat(SessionParticipant sender, byte[] text, bool team)
     {
         ArgumentNullException.ThrowIfNull(sender);
         if (text.Length is < 1 or > ChatPackets.MaxTextBytes || text.Contains((byte)0)) return;
-        lock (_seatChat) _seatChat.Add((sender, text));
+        lock (_seatChat) _seatChat.Add((sender, text, team));
     }
 
     private void FlushSeatChat(List<SessionOutboundPacket> output)
     {
         lock (_seatChat)
         {
-            foreach (var (sender, text) in _seatChat)
+            foreach (var (sender, text, team) in _seatChat)
                 foreach (var recipient in _participants)
-                    if (recipient.ConnectionId is long connectionId && recipient.Team == sender.Team && recipient.Ready)
-                        output.Add(new SessionOutboundPacket(connectionId, ChatPackets.Envelope(sender.ClientId, true, text)));
+                    if (recipient.ConnectionId is long connectionId && (!team || recipient.Team == sender.Team) && recipient.Ready)
+                        output.Add(new SessionOutboundPacket(connectionId, ChatPackets.Envelope(sender.ClientId, team, text)));
             _seatChat.Clear();
         }
     }

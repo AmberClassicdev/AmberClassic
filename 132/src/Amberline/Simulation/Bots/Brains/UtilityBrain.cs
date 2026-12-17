@@ -110,6 +110,19 @@ public sealed class UtilityBrain : IBrain
     private int _camp;
     private double _campSince = -100, _pitWait = -100;
     private readonly Dictionary<int, double> _checkedUntil = new(), _retryUntil = new();
+    // Amber Classic (owner, 17 December 2026: "if one bot checks an empty jungle spot, why do all three need to check it?"): what it learnt
+    // this decision about a site (empty until a time, or 0: seen alive), for BrainSeats to share with its team.
+    private readonly List<(int Camp, double Until)> _marks = new();
+    public IReadOnlyList<(int Camp, double Until)> Marks => _marks;
+
+    private void Mark(int camp, double until)
+    {
+        _checkedUntil[camp] = until;
+        _marks.Add((camp, until));
+    }
+
+    /// <summary>A teammate's knowledge of a site: empty until <paramref name="until"/>, or (0) seen alive.</summary>
+    public void LearnSite(int camp, double until) => _checkedUntil[camp] = until;
     private readonly Dictionary<uint, (int Lane, int Candidate, double Since)> _people = new();
     private double _useTime = -100;
     // Sundial 2026-12-17 (1600a7dd): the capture stand (dominion-policy, separation), the lane share (sr-lane-share), the jungle.
@@ -118,6 +131,15 @@ public sealed class UtilityBrain : IBrain
     private const double BrushVanish = 250.0, BrushReach = 100.0, BrushShotMana = 0.1;
     private double _gankUntil = -100, _nextGank = -100, _escapeUntil = -100;
     private Position2 _gankPoint, _escapeFrom;
+    // Amber Classic (owner, 17 December 2026: "ganks through the river, in the fog of war, not down the middle of the lane"; "ganks top and
+    // bot too"; "an option to ask them for a gank"): the brush beside the lane it walks to first, its last ganked lane, a player's request.
+    private Position2? _gankEntry;
+    private bool _entryDone;
+    private int _lastGankLane = -1;
+    private (int Lane, uint From, string Label, double Until, bool Answered)? _request;
+    private const double GankReach = 5500.0, RequestReach = 2500.0, RequestWait = 40.0, EntryNear = 450.0, EntryFar = 1600.0, EntryOffLane = 400.0;
+    private IReadOnlyList<IReadOnlyList<Position2>>? _brushFor;
+    private Position2[] _brushCenters = [];
     // Sundial server.bot.utility.sr-brush: last decision's nearby heroes and the search for one gone into brush.
     private readonly List<(uint Id, Position2 At, double Health, int Level)> _nearby = new();
     private (uint Id, Position2 At, double Health, int Level)? _missing;
@@ -178,6 +200,30 @@ public sealed class UtilityBrain : IBrain
         _said.Add(language == "en" ? en : fr);
     }
 
+    /// <summary>Its character, fixed for the game by its seed: 0 calm, 1 teasing, 2 chatty (owner, 17 December 2026: "varied by bot").</summary>
+    public int Character => (int)(_seed % 3);
+
+    private static readonly Dictionary<string, string[][]> Lines = new()
+    {
+        // Per kind: calm, teasing, chatty (English); the French set after them.
+        ["thanks"] = [["ty", "thx"], ["ty ;)", "I know", "thx"], ["thanks!", "ty :)", "thank you!"],
+                      ["merci", "mci"], ["merci ;)", "je sais"], ["merci !", "merci :)"]],
+        ["gg"] = [["gg"], ["gg", "gg, next time"], ["gg wp!", "ggwp", "gg, fun game"],
+                  ["gg"], ["gg", "gg ;)"], ["gg wp !", "gg, bien joue"]],
+        ["taunt"] = [["gg", "sorry"], ["too slow", "nice try", "thanks for the gold", "not today", "see you in a bit"],
+                     ["got you!", "close one", "that was fun", "almost had me"],
+                     ["dsl", "gg"], ["trop lent", "bien tente", "merci pour l'or", "pas aujourd'hui"], ["eu !", "c'etait serre", "pas mal"]],
+    };
+
+    /// <summary>A line of <paramref name="kind"/> (thanks, gg, taunt) in its character and chat language; null when its chat is off.</summary>
+    public string? Line(string kind, int turn)
+    {
+        var language = Tuning.Chat.Trim().ToLowerInvariant();
+        if (language is not ("fr" or "en") || !Lines.TryGetValue(kind, out var sets)) return null;
+        var set = sets[Character + (language == "fr" ? 3 : 0)];
+        return set[(int)((turn + _seed) % (uint)set.Length)];
+    }
+
     private static string Pretty(string? champion) => champion switch
     {
         null or "" => "",
@@ -196,6 +242,7 @@ public sealed class UtilityBrain : IBrain
     public void Decide(Observation o, List<BrainAction> acts)
     {
         _said.Clear();
+        _marks.Clear();
         Array.Clear(_upgradeRefused);
         foreach (var r in o.Results)
         {
@@ -931,6 +978,20 @@ public sealed class UtilityBrain : IBrain
         Attack(o, target.Id, target.Position, acts);
     }
 
+    /// <summary>
+    /// A minion it may hit: out of enemy turret cover, or (Amber Classic, owner 17 December 2026: last hits missed) under it for a ranged
+    /// bot that can hit it from outside the turret's reach, healthy, untargeted by the turret and with no enemy hero within 900.
+    /// </summary>
+    private static bool Hittable(Observation o, UnitView m)
+    {
+        if (!UnderEnemyTurret(o, m.Position, 0.0)) return true;
+        var me = o.Self.Unit;
+        if (me.AttackRange <= 300.0 || me.HealthFraction < 0.5 || TurretTargetsMe(o) ||
+            o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 900.0)) return false;
+        var spot = Toward(m.Position, me.Position, me.AttackRange + me.Radius + m.Radius - 30.0);
+        return !UnderEnemyTurret(o, spot, 60.0);
+    }
+
     private bool TryLastHit(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
@@ -940,7 +1001,7 @@ public sealed class UtilityBrain : IBrain
         UnitView? kill = null;
         foreach (var m in o.Minions)
         {
-            if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || UnderEnemyTurret(o, m.Position, 0.0) ||
+            if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) ||
                 Distance(m.Position, me.Position) > me.AttackRange + me.Radius + m.Radius || LeavesWave(o, m))
                 continue;
             if (LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
@@ -959,17 +1020,18 @@ public sealed class UtilityBrain : IBrain
         _tradeTarget = _allinTarget = _pushTarget = 0;
         var me = o.Self.Unit;
         var hp = me.HealthFraction;
-        var allyPower = (hp + 0.2) * (me.Level + 3.0);
+        // Amber Classic (owner, 17 December 2026: "the bots don't understand level gaps or a fed player"): a hero's gold earned weighs in.
+        var allyPower = (hp + 0.2) * (me.Level + 3.0) * Edge(me);
         var enemyPower = 0.0;
         var enemiesNear = 0;
         foreach (var a in o.Allies)
-            if (!a.Dead && Distance(a.Position, me.Position) < 1200.0) allyPower += (a.Health / Math.Max(1.0, a.MaxHealth) + 0.2) * (a.Level + 3.0);
+            if (!a.Dead && Distance(a.Position, me.Position) < 1200.0) allyPower += (a.Health / Math.Max(1.0, a.MaxHealth) + 0.2) * (a.Level + 3.0) * Edge(a);
         // Sundial server.bot.utility.sr-defense: a retreat keeps counting opponents out to 1800, so one step does not release it.
         var reach = _option == Option.Retreat && o.Lanes.Count == 3 ? RetreatClear : 1400.0;
         foreach (var e in o.Enemies)
         {
             if (e.Dead || Distance(e.Position, me.Position) >= reach) continue;
-            enemyPower += (e.Health / Math.Max(1.0, e.MaxHealth) + 0.2) * (e.Level + 3.0);
+            enemyPower += (e.Health / Math.Max(1.0, e.MaxHealth) + 0.2) * (e.Level + 3.0) * Edge(e);
             enemiesNear++;
         }
         var aggro = TurretTargetsMe(o);
@@ -1008,6 +1070,14 @@ public sealed class UtilityBrain : IBrain
         var pressing = Presser(o);
         if (pressing is not null && hp < 0.55 && hp < pressing.Health / Math.Max(1.0, pressing.MaxHealth) - 0.15)
             retreat = Math.Max(retreat, 0.66);
+        // Near a hero clearly ahead of it, without the numbers, it leaves before the fight rather than during it.
+        if (!finishing && hp < 0.75 && alliesClose <= enemiesClose &&
+            o.Enemies.FirstOrDefault(e => !e.Dead && Ahead(me, e) && Distance(e.Position, me.Position) < 1000.0) is { } bully)
+        {
+            retreat = Math.Max(retreat, 0.72);
+            if (bully.Champion is { } name)
+                Say(o, "fed-" + bully.Id, $"{Pretty(name)} est fed, attention", $"{Pretty(name)} is fed, careful", 180.0);
+        }
         _scores[(int)Option.Retreat] = retreat;
 
         double bestAllin = 0, bestTrade = 0;
@@ -1019,6 +1089,8 @@ public sealed class UtilityBrain : IBrain
             var ehp = e.MaxHealth > 0.0 ? e.Health / e.MaxHealth : 1.0;
             var strike = me.AttackRange + me.Radius + e.Radius;
             if (d > strike && _chaseOff.TryGetValue(e.Id, out var off) && o.Time < off) continue;
+            // A hero clearly ahead of it (two levels, 1500 gold, or fed) is fought only nearly dead, or with more allies than enemies.
+            if (Ahead(me, e) && ehpOf(e) > 0.3 && 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0) <= enemiesNear) continue;
             // Sundial server.bot.utility.sr-chase: no new chase into its fountain or turret cover.
             if (o.Lanes.Count == 3 && d > strike &&
                 (Distance(e.Position, o.EnemyFountain) < 1500.0 || UnderEnemyTurret(o, e.Position, TurretMargin))) continue;
@@ -1197,7 +1269,7 @@ public sealed class UtilityBrain : IBrain
         var physical = 3.0 * me.AttackDamage;
         var magic = 0.0;
         foreach (var s in o.Self.Spells)
-            if (s.Ready && (s.Flags & AffectEnemies) != 0) magic += (s.Slot == Ultimate ? 100.0 : 40.0) * s.Rank + 8.0 * me.Level;
+            if (s.Ready && (s.Flags & AffectEnemies) != 0) magic += (s.Slot == Ultimate ? 100.0 : 40.0) * s.Rank + 8.0 * me.Level + 0.5 * me.AbilityPower;
         foreach (var a in o.Allies)
         {
             if (a.Dead || Distance(a.Position, target.Position) >= 900.0) continue;
@@ -1208,6 +1280,16 @@ public sealed class UtilityBrain : IBrain
     }
 
     /// <summary>What the visible enemy heroes within 1100 of a point can take off it in a few seconds (Sundial's threat).</summary>
+    /// <summary>A hero's edge from its gold earned (items): 1 at none, about 1.7 at 3000, 2.2 at 6000.</summary>
+    private static double Edge(UnitView u) => Math.Sqrt(1.0 + Math.Max(0.0, u.Gold) / 1500.0);
+
+    private static double ehpOf(UnitView u) => u.MaxHealth > 0.0 ? u.Health / u.MaxHealth : 1.0;
+
+    /// <summary>A hero clearly ahead of <paramref name="me"/>: two levels up, 1500 more gold earned, or three kills more than its deaths and
+    /// two more than its own score.</summary>
+    internal static bool Ahead(UnitView me, UnitView e) =>
+        e.Level - me.Level >= 2 || e.Gold - me.Gold >= 1500.0 || (e.Kills - e.Deaths >= 3 && e.Kills - e.Deaths >= me.Kills - me.Deaths + 2);
+
     private static double Threat(Observation o, Position2 at, uint except)
     {
         var me = o.Self.Unit;
@@ -1216,7 +1298,8 @@ public sealed class UtilityBrain : IBrain
         {
             if (e.Dead || e.Id == except || Distance(e.Position, at) > 1100.0) continue;
             physical += 3.0 * e.AttackDamage;
-            magic += 50.0 + 25.0 * e.Level;
+            // Amber Classic (owner, 17 December 2026, game 580: a fed Vladimir): its ability power counts (a combo at about 1.2 of it).
+            magic += 50.0 + 25.0 * e.Level + 1.2 * e.AbilityPower;
         }
         return physical * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, me.SpellBlock));
     }
@@ -1841,7 +1924,7 @@ public sealed class UtilityBrain : IBrain
         UnitView? kill = null, weakest = null, next = null;
         foreach (var m in o.Minions)
         {
-            if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || UnderEnemyTurret(o, m.Position, 0.0) ||
+            if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) ||
                 LeavesWave(o, m)) continue;
             var d = Distance(m.Position, me.Position);
             var hit = Hit(me, m);
@@ -1986,8 +2069,8 @@ public sealed class UtilityBrain : IBrain
         foreach (var c in o.Camps)
         {
             if (c.Index != dragon && c.Index != baron) continue;
-            if (Monster(c.Index) is not null) _checkedUntil[c.Index] = 0.0;
-            else if (Distance(me.Position, c.Position) < 650.0) _checkedUntil[c.Index] = o.Time + 45.0;
+            if (Monster(c.Index) is not null) Mark(c.Index, 0.0);
+            else if (Distance(me.Position, c.Position) < 650.0) Mark(c.Index, o.Time + 45.0);
         }
         bool Fight(UnitView m) => (m.Lane == baron || m.Lane == dragon) && Distance(me.Position, m.Position) < 1600.0 && FightingBoss(o, m);
         string Name(int camp) => camp == baron ? "Baron" : "Dragon";
@@ -2265,6 +2348,79 @@ public sealed class UtilityBrain : IBrain
         return o.Camps.Any(c => c.Own && c.Index == index) ? index : 0;
     }
 
+    /// <summary>A gank toward <paramref name="at"/>: its time (the walk by the brush beside the lane, then a stay), its lane, its way in.</summary>
+    private void StartGank(Observation o, Position2 at)
+    {
+        var me = o.Self.Unit;
+        _gankPoint = at;
+        _gankEntry = GankEntry(o, at);
+        _entryDone = _gankEntry is null;
+        var walk = _gankEntry is { } entry ? Distance(me.Position, entry) + Distance(entry, at) : Distance(me.Position, at);
+        _gankUntil = o.Time + RecallDetour * walk / Math.Max(1.0, me.MoveSpeed) + GankStay;
+        _nextGank = _gankUntil + GankPause;
+        _camp = 0;
+        if (o.Lanes.Count == 3) _lastGankLane = NearestLane(o, at);
+    }
+
+    /// <summary>
+    /// The way into a gank: the brush (its cells are walkable and out of the lane's sight) 450 to 1600 from the target, at least 400 off
+    /// every lane, out of enemy turret cover, that makes the shortest walk; none on a map without brush data (the Rift's only).
+    /// </summary>
+    private Position2? GankEntry(Observation o, Position2 at)
+    {
+        if (o.Brush.Count == 0 || o.Lanes.Count == 0) return null;
+        if (!ReferenceEquals(_brushFor, o.Brush))
+        {
+            _brushFor = o.Brush;
+            _brushCenters = o.Brush.Where(patch => patch.Count > 0)
+                .Select(patch => patch.OrderBy(cell => Distance(cell, new Position2(patch.Average(c => c.X), patch.Average(c => c.Z)))).First())
+                .ToArray();
+        }
+        double OffLane(Position2 p)
+        {
+            var away = double.MaxValue;
+            foreach (var route in o.Lanes)
+                for (var i = 1; i < route.Count; i++)
+                {
+                    var (a, b) = (route[i - 1], route[i]);
+                    var (dx, dz) = (b.X - a.X, b.Z - a.Z);
+                    var squared = dx * dx + dz * dz;
+                    var t = squared > 0.0 ? Math.Clamp(((p.X - a.X) * dx + (p.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
+                    away = Math.Min(away, Distance(p, new Position2(a.X + t * dx, a.Z + t * dz)));
+                }
+            return away;
+        }
+        var me = o.Self.Unit.Position;
+        Position2? best = null;
+        var shortest = double.MaxValue;
+        foreach (var c in _brushCenters)
+        {
+            var d = Distance(c, at);
+            if (d < EntryNear || d > EntryFar || OffLane(c) < EntryOffLane || UnderEnemyTurret(o, c, 200.0)) continue;
+            var walk = Distance(me, c) + d;
+            if (walk < shortest) { shortest = walk; best = c; }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// A player of its team asked for a gank in team chat: <paramref name="lane"/> 0 top, 1 mid, 2 bot (the ally laning there), -1 the
+    /// player <paramref name="from"/> itself; <paramref name="label"/> is the word its answer repeats.
+    /// </summary>
+    public void RequestGank(int lane, uint from, string label, double now) => _request = (lane, from, label, now + RequestWait, false);
+
+    /// <summary>Where a request points: the asking player, or the ally (not a jungler) farthest forward on the lane it named.</summary>
+    private Position2? RequestPoint(Observation o, (int Lane, uint From, string Label, double Until, bool Answered) asked)
+    {
+        if (asked.Lane < 0 || o.Lanes.Count != 3)
+            return o.Allies.FirstOrDefault(a => a.Id == asked.From && !a.Dead)?.Position;
+        var laner = o.Allies.Where(a => !a.Dead && !a.Jungler && NearestLane(o, a.Position) == asked.Lane)
+            .OrderByDescending(a => Progress(o, a.Position)).FirstOrDefault();
+        if (laner is not null) return laner.Position;
+        var route = o.Lanes[asked.Lane];
+        return route.Count > 0 ? route[route.Count / 2] : null;
+    }
+
     private bool Jungle(Observation o, out NeutralTrip trip)
     {
         trip = default;
@@ -2286,11 +2442,11 @@ public sealed class UtilityBrain : IBrain
         foreach (var c in o.Camps)
         {
             if (c.Index == dragon || c.Index == baron) continue;
-            if (Monster(c.Index) is not null) { _checkedUntil[c.Index] = 0.0; _campAlive.Add(c.Index); }
+            if (Monster(c.Index) is not null) { Mark(c.Index, 0.0); _campAlive.Add(c.Index); }
             // Amber Classic (owner, 17 December 2026, game 576: Lee Sin stood 16 s at the wraiths he had just cleared): a camp it saw
             // alive and sees empty from 1500 is cleared at once, whatever the clock (the spawn-time guard is for camps never seen).
-            else if (_campAlive.Remove(c.Index) && Distance(me.Position, c.Position) < 1500.0) _checkedUntil[c.Index] = o.Time + 45.0;
-            else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o)) _checkedUntil[c.Index] = o.Time + 45.0;
+            else if (_campAlive.Remove(c.Index) && Distance(me.Position, c.Position) < 1500.0) Mark(c.Index, o.Time + 45.0);
+            else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o)) Mark(c.Index, o.Time + 45.0);
         }
         // Leave a contested camp before going on: a hero on it within 1200, or within 800 while it just lost health, is a 900 step away.
         foreach (var e in o.Enemies)
@@ -2315,7 +2471,12 @@ public sealed class UtilityBrain : IBrain
             Task = "escape";
             return true;
         }
-        if (o.Time >= JungleUntil) { _camp = 0; return false; }
+        if (o.Time >= JungleUntil)
+        {
+            if (_request is not null) { Say(o, "request-late", "Je suis avec l'equipe maintenant", "I'm with the team now", 20.0); _request = null; }
+            _camp = 0;
+            return false;
+        }
         // The opening: its side's inner camp nearest its fountain until the spawn and a second of sight. Amber Classic: Sundial (4.17)
         // opens at its side's bottom buff, but a 1.0.0.132 buff at level one, with no laner's leash, outlasts a lone jungler (the owner's
         // Maokai left red at a quarter of its health): the buffs come from 160 s, at level two or three, with Smite.
@@ -2363,34 +2524,66 @@ public sealed class UtilityBrain : IBrain
             }
             _nextGank = _gankUntil + GankPause;
             if (foe is not null) return false;  // in combat range the ordinary policy fights or leaves
-            trip = new NeutralTrip(_gankPoint, null, 0);
+            var goal = _gankPoint;
+            if (_gankEntry is { } entry && !_entryDone)
+            {
+                if (Distance(me.Position, entry) < 250.0 || Distance(me.Position, _gankPoint) <= Distance(entry, _gankPoint)) _entryDone = true;
+                else goal = entry;
+            }
+            trip = new NeutralTrip(goal, null, 0);
             Task = "gank";
             return true;
+        }
+        // A player's request (team chat "gank top / mid / bot / me"): answered once; the gank goes to the place asked for.
+        if (_request is { } asked)
+        {
+            var askedAt = RequestPoint(o, asked);
+            if (o.Time > asked.Until || askedAt is null) _request = null;
+            else if (hp < 0.55 || o.Self.Unit.Dead)
+            {
+                Say(o, "request-no", "Pas maintenant, je suis low", "Can't now, I'm low", 20.0);
+                _request = null;
+            }
+            else if (active)
+            {
+                if (!asked.Answered) { Say(o, "request-later", "Apres ce camp", "After this camp", 20.0); _request = asked with { Answered = true }; }
+            }
+            else
+            {
+                var at = askedAt!.Value;
+                Say(o, "request-yes", $"J'arrive {asked.Label}", $"omw {asked.Label}", 20.0);
+                var prey = o.Enemies.Where(e => !e.Dead && e.Targetable && Distance(e.Position, at) < RequestReach &&
+                        !UnderEnemyTurret(o, e.Position, 300.0 - TurretMargin))
+                    .OrderBy(e => Distance(e.Position, at)).FirstOrDefault();
+                StartGank(o, prey?.Position ?? at);
+                _request = null;
+                trip = new NeutralTrip(_gankEntry ?? _gankPoint, null, 0);
+                Task = "gank";
+                return true;
+            }
         }
         if (!active && hp >= 0.55 && o.Time >= _nextGank && o.Time >= _gankUntil)
         {
             UnitView? target = null;
+            var cheapest = double.MaxValue;
             foreach (var e in o.Enemies)
             {
                 var d = Distance(me.Position, e.Position);
-                if (e.Dead || !e.Targetable || d > 3500.0 || UnderEnemyTurret(o, e.Position, 300.0 - TurretMargin) ||
-                    (target is not null && d >= Distance(me.Position, target.Position)))
+                // Top and bottom too (out to 5500, was 3500), the lane ganked last coming second.
+                var cost = d + (o.Lanes.Count == 3 && NearestLane(o, e.Position) == _lastGankLane ? 1500.0 : 0.0);
+                if (e.Dead || !e.Targetable || d > GankReach || UnderEnemyTurret(o, e.Position, 300.0 - TurretMargin) || cost >= cheapest)
                     continue;
                 // Amber Classic (game 554: Warwick left his camps at level 2 for mid): no gank before level three on a healthy hero.
                 if (me.Level < 3 && e.HealthFraction > 0.5) continue;
                 var alone = !o.Enemies.Any(other => !other.Dead && other.Id != e.Id && Distance(other.Position, e.Position) < 1200.0);
                 var ok = alone ? o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1600.0)
                     : e.HealthFraction <= 0.75 && o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1000.0);
-                if (ok) target = e;
+                if (ok) { target = e; cheapest = cost; }
             }
             if (target is not null)
             {
-                var d = Distance(me.Position, target.Position);
-                _gankPoint = target.Position;
-                _gankUntil = o.Time + RecallDetour * d / Math.Max(1.0, me.MoveSpeed) + GankStay;
-                _nextGank = _gankUntil + GankPause;
-                _camp = 0;
-                trip = new NeutralTrip(_gankPoint, null, 0);
+                StartGank(o, target.Position);
+                trip = new NeutralTrip(_gankEntry ?? _gankPoint, null, 0);
                 Task = "gank";
                 var prey = Pretty(target.Champion);
                 Say(o, "gank", prey.Length > 0 ? $"J'arrive en gank sur {prey}" : "J'arrive en gank",
@@ -2442,7 +2635,7 @@ public sealed class UtilityBrain : IBrain
         if (Monster(_camp) is null && Distance(me.Position, selected.Position) < Scout(_camp) &&
             o.Time - _campSince >= (o.Time >= AllSpawned(o) + 5.0 ? 2.0 : 8.0))
         {
-            _checkedUntil[_camp] = o.Time + 45.0;
+            Mark(_camp, o.Time + 45.0);
             _camp = 0;
             return false;
         }

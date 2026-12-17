@@ -966,17 +966,22 @@ internal static class ProductionMatchComposition
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
                     GameMaps.ClientModeOf(mapId, GameMaps.ModeOf(mapId))),
                 // NOT RETAIL (Amber Classic): a bot's team chat call goes to its team's clients as the seat's own line (channel 5, team).
-                Say = (seat, line) =>
+                Say = (seat, line, all) =>
                 {
                     var text = System.Text.Encoding.UTF8.GetBytes(line);
                     if (text.Length is < 1 or > Amberline.Network.Protocol.ChatPackets.MaxTextBytes) return;
-                    session.QueueSeatTeamChat(seat, text);
-                    sessionLog?.Write("GAMEPLAY", "INFO", "bots.chat", new Dictionary<string, object?> { ["seat"] = seat.ChampionName, ["text"] = line });
+                    session.QueueSeatChat(seat, text, team: !all);
+                    sessionLog?.Write("GAMEPLAY", "INFO", "bots.chat", new Dictionary<string, object?>
+                    {
+                        ["seat"] = seat.ChampionName, ["text"] = line, ["all"] = all,
+                    });
                 },
                 Send = (seat, payload) => payload[0] is 0x88 or 0x09
                     ? session.DispatchSeatShop(seat, payload)
                     : session.DispatchSeatGameplay(seat, payload, gameplay.Dispatch, unit => unit.Team == seat.Team || TeamSight(seat.Team, unit)),
             };
+            // Amber Classic: the persons' chat lines reach the brains (gank requests, "gj" / "gg").
+            chat.Heard = brainSeats.Hear;
             var botSeats = session.Participants.Where(seat => seat.IsBot).ToList();
             foreach (var team in botSeats.GroupBy(seat => seat.Team))
             {

@@ -64,6 +64,13 @@ public sealed class UnitView
     public bool Guardian;
     /// <summary>A hero's Sundial class (support, marksman, ...), for the roles Sundial reads (BotRole::support and carry).</summary>
     public ChampionClass? Class;
+    /// <summary>
+    /// A hero's ability power, kills, deaths and gold earned: what a player reads off the scoreboard (Amber Classic, owner 17 December 2026:
+    /// "the bots don't understand level gaps or a fed player, so they walk to their death").
+    /// </summary>
+    public double AbilityPower;
+    public int Kills, Deaths;
+    public double Gold;
     /// <summary>A hero's champion name (its chat calls), none for other units.</summary>
     public string? Champion;
     /// <summary>An allied hero a person plays (Sundial's UnitView::player); for an allied brain seat, <see cref="RoleLane"/> is its assigned lane.</summary>

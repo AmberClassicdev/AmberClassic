@@ -158,6 +158,11 @@ public static class BrainBuilds
             // Next: after what it already has started (the first two core items at most).
             Put(defensive, After(item => !IsBoots(item, shop) && !Starters.Contains(item)) + 1);
         }
+        // One pair of boots (owner, 17 December 2026: "Galio 2 boots?"): the pair it owns, else the first in the list.
+        var ownedBoots = owned?.FirstOrDefault(item => item != BootsOfSpeed && IsBoots(item, shop)) ?? 0;
+        var kept = false;
+        list = list.Select(item => ownedBoots != 0 && IsBoots(item, shop) ? ownedBoots : item)
+            .Where(item => !IsBoots(item, shop) || !kept && (kept = true)).ToList();
         return list.Distinct().Take(6).ToList();
     }
 
@@ -178,9 +183,11 @@ public static class BrainBuilds
     /// </summary>
     public static int Next(IReadOnlyList<int> build, IReadOnlyList<int> owned, double gold, IBrainShop shop)
     {
+        // A second pair of boots never: with finished boots in the bag no other boots, nor a Boots of Speed, is bought.
+        var hasBoots = owned.Any(item => item != BootsOfSpeed && IsBoots(item, shop));
         foreach (var item in build)
         {
-            if (owned.Contains(item)) continue;
+            if (owned.Contains(item) || (hasBoots && IsBoots(item, shop))) continue;
             if (shop.Cost(item) is double cost && cost <= gold) return item;
             var best = 0;
             var bestCost = 0.0;
@@ -188,7 +195,7 @@ public static class BrainBuilds
             while (stack.Count > 0)
             {
                 var part = stack.Pop();
-                if (owned.Contains(part)) continue;
+                if (owned.Contains(part) || (hasBoots && part == BootsOfSpeed)) continue;
                 if (shop.Cost(part) is double partCost && partCost <= gold && partCost > bestCost)
                 {
                     best = part;

@@ -98,6 +98,9 @@ internal sealed class ProductionChatService : ISessionChatService
     private readonly GameData _data;
     private readonly PlaytestDiagnostics _playtest;
 
+    /// <summary>NOT RETAIL (Amber Classic): a person's relayed chat line (sender, team line, text), for the bot brains.</summary>
+    public Action<SessionParticipant, bool, string>? Heard { get; set; }
+
     public ProductionChatService(CombatService combat, ProtocolSpellEffectSink effects,
         ProductionSimulationSpeed speed, WorldState world, HeroStatsService stats,
         NavigationGrid navigation, GameData data, PlaytestDiagnostics playtest)
@@ -151,6 +154,11 @@ internal sealed class ProductionChatService : ISessionChatService
                 : Array.Empty<SessionOutboundPacket>();
         }
 
+        if (!participant.IsBot && Heard is { } heard)
+        {
+            try { heard(participant, teamChat, System.Text.Encoding.UTF8.GetString(text)); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        }
         var outputs = new List<SessionOutboundPacket>();
         foreach (var recipient in participants)
         {

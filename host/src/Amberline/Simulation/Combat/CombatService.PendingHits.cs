@@ -7,6 +7,12 @@ namespace Amberline.Simulation.Combat;
 
 public sealed partial class CombatService
 {
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, the bot brains' last hits): the queued hits on one target, the swings and shots a player sees on their way.
+    /// A copy, so the caller may read it while the queue changes.
+    /// </summary>
+    public PendingHit[] PendingHitsOn(uint targetNetId) => _pendingHits.Where(hit => hit.TargetNetId == targetNetId).ToArray();
+
     /// <summary>Queues a typed delayed hit for server scripted effects.</summary>
     public void QueueScriptedHit(Entity source, Entity target, double damage,
         DamageType damageType, DamageSourceKind sourceKind, double windup,
