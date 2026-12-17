@@ -143,6 +143,10 @@ public sealed class UtilityBrain : IBrain
     // Per decision.
     private readonly double[] _scores = new double[6];
     private uint _tradeTarget, _allinTarget, _pushTarget;
+    // Amber Classic (owner, 17 December 2026, game 578 at 2:05: Karma and Sivir chased Caitlyn to her turret, stopping and starting again
+    // every 0.1 s for 8 s, and Karma died on the way back): a hero whose chase was stopped is not chased again for a few seconds.
+    private readonly Dictionary<uint, double> _chaseOff = new();
+    private const double ChaseOff = 4.0;
     private readonly bool[] _upgradeRefused = new bool[4];
 
     /// <param name="seed">Its temper's seed (Sundial: one draw of the game's generator at the brain's making); any fixed value.</param>
@@ -219,6 +223,10 @@ public sealed class UtilityBrain : IBrain
             acts.Add(BrainAction.Stop(me.Position));
             _attacking = 0;
             _goal = null;
+            _chaseOff[chased.Id] = o.Time + ChaseOff;
+            if (_allinTarget == chased.Id) _allinTarget = 0;
+            if (_tradeTarget == chased.Id) _tradeTarget = 0;
+            if (_option is Option.Allin or Option.Trade) _option = Option.Group;
             Task = "chase-stop";
             return;
         }
@@ -1010,6 +1018,7 @@ public sealed class UtilityBrain : IBrain
             var guarded = UnderEnemyTurret(o, e.Position, 0.0);
             var ehp = e.MaxHealth > 0.0 ? e.Health / e.MaxHealth : 1.0;
             var strike = me.AttackRange + me.Radius + e.Radius;
+            if (d > strike && _chaseOff.TryGetValue(e.Id, out var off) && o.Time < off) continue;
             // Sundial server.bot.utility.sr-chase: no new chase into its fountain or turret cover.
             if (o.Lanes.Count == 3 && d > strike &&
                 (Distance(e.Position, o.EnemyFountain) < 1500.0 || UnderEnemyTurret(o, e.Position, TurretMargin))) continue;
@@ -1064,12 +1073,32 @@ public sealed class UtilityBrain : IBrain
             }
         }
         // An all-in under way is kept while its hero stays in reach and it is not outnumbered (one dropped halfway kills nobody).
+        // Not into the cover the chase rule stops at (game 578: the kept all-in and the chase stop took turns for 8 s).
         if (_option == Option.Allin && Enemy(o, _focus) is { } focused && !focused.Dead && focused.Targetable && hp >= Tuning.AllinHealthFloor &&
             Distance(focused.Position, me.Position) < me.AttackRange + me.Radius + focused.Radius + 500.0 &&
+            !(o.Time < (_chaseOff.TryGetValue(focused.Id, out var stopped) ? stopped : 0.0)) &&
+            !(o.Lanes.Count == 3 && Distance(focused.Position, me.Position) > me.AttackRange + me.Radius + focused.Radius &&
+              (UnderEnemyTurret(o, focused.Position, TurretMargin) || UnderEnemyTurret(o, me.Position, TurretMargin) ||
+               Distance(focused.Position, o.EnemyFountain) < 1500.0)) &&
             enemiesNear <= 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0) && bestAllin < 0.8)
         {
             bestAllin = 0.8;
             _allinTarget = focused.Id;
+        }
+        // Amber Classic (owner, 17 December 2026, game 578: "duo lane never regroup on death; we can kill them one by one"): in the laning
+        // phase, a bot whose lane partner is dead, recalling or gone fights no two of them; it keeps out of their reach (finishing a hero
+        // under a quarter of its health in reach aside) until its partner is back.
+        if (PartnerGone(o) && o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 1500.0) >= 2)
+        {
+            var kill = Enemy(o, _allinTarget) is { } low && low.Health < 0.25 * low.MaxHealth &&
+                Distance(low.Position, me.Position) <= me.AttackRange + me.Radius + low.Radius + 100.0;
+            if (!kill) bestAllin = 0.0;
+            bestTrade = 0.0;
+            if (!kill && o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1100.0))
+            {
+                _scores[(int)Option.Retreat] = Math.Max(_scores[(int)Option.Retreat], 0.7);
+                Say(o, "alone", "Seul contre deux, je joue safe", "Alone vs two, playing safe", 60.0);
+            }
         }
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
@@ -2152,6 +2181,23 @@ public sealed class UtilityBrain : IBrain
     }
 
     // --- the lane share (Sundial's RiftPolicy::leaves_wave, server.bot.utility.sr-lane-share) ---
+
+    /// <summary>Its lane has a partner (an allied laner of the same lane) and every one is dead, recalling or 2500 away.</summary>
+    private bool PartnerGone(Observation o)
+    {
+        if (o.Lanes.Count != 3 || o.Jungler || !InLaningPhase(o)) return false;
+        var me = o.Self.Unit;
+        var any = false;
+        foreach (var a in o.Allies)
+        {
+            if (a.Jungler) continue;
+            var lane = a.Player && _people.TryGetValue(a.Id, out var read) && read.Lane >= 0 ? read.Lane : a.RoleLane;
+            if (lane != o.LaneId) continue;
+            any = true;
+            if (!a.Dead && !a.Recalling && Distance(a.Position, me.Position) <= 2500.0) return false;
+        }
+        return any;
+    }
 
     private bool InLaningPhase(Observation o)
     {

@@ -765,6 +765,52 @@ public static class BrainChecks
         TestAssert.False(acts.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 77), "no new attack on the hero");
     }
 
+    [Check("brain.utility-game-578-fixes")]
+    public static void UtilityGame578Fixes()
+    {
+        // Karma and Sivir took turns between keeping their all-in and stopping the chase at Caitlyn's turret, every 0.1 s for 8 s.
+        Observation Chase(double enemyX, bool attacking, double time)
+        {
+            var o = Rift(hp: 1.0, at: 6000);
+            o.Time = time;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 1000;
+            o.Enemies.Add(Hero(77, enemyX, health: 150));
+            if (attacking) o.Self.Unit.AttackTarget = 77;
+            o.Structures.Add(Turret(900, Team.Chaos, 8200));
+            return o;
+        }
+        var chaser = new UtilityBrain();
+        Run(chaser, Chase(6500, attacking: true, time: 100.0));
+        TestAssert.Equal("allin", chaser.Task, "goes all in on a weak hero in reach");
+        Run(chaser, Chase(7700, attacking: true, time: 100.1));
+        TestAssert.Equal("chase-stop", chaser.Task, "the chase into the turret stops");
+        var after = Run(chaser, Chase(7700, attacking: false, time: 100.2));
+        TestAssert.True(chaser.Task != "allin", $"and is not taken up again ({chaser.Task})");
+        TestAssert.False(after.Any(act => act.Kind == BrainActionKind.Move && act.Point.X > 6100), "no step toward the turret");
+
+        // A duo laner whose partner is dead stays out of the two enemies' reach, and says so.
+        Observation Duo(bool partnerDead)
+        {
+            var o = Rift(hp: 1.0, at: 6000);
+            o.Time = 200.0;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 1000;
+            var partner = Ally(2, 5900, 150, 1000, 1000);
+            partner.RoleLane = o.LaneId;
+            partner.Dead = partnerDead;
+            o.Allies.Add(partner);
+            o.Enemies.Add(Hero(77, 6700, health: 500));
+            o.Enemies.Add(Hero(78, 6800, health: 500));
+            return o;
+        }
+        var alone = new UtilityBrain();
+        Run(alone, Duo(partnerDead: true));
+        TestAssert.True(alone.Task is not ("allin" or "trade"), $"no fight alone against two ({alone.Task})");
+        TestAssert.True(alone.Said.Contains("Alone vs two, playing safe"), $"calls it ({string.Join(" | ", alone.Said)})");
+        var pair = new UtilityBrain();
+        Run(pair, Duo(partnerDead: false));
+        TestAssert.False(pair.Said.Contains("Alone vs two, playing safe"), "with its partner, no such call");
+    }
+
     [Check("brain.utility-defends-its-turret")]
     public static void UtilityHoldsBehindItsTurretOrGoesHome()
     {
