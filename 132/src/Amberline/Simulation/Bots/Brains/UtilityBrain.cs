@@ -2095,6 +2095,7 @@ public sealed class UtilityBrain : IBrain
     // --- the jungle (Sundial's RiftPolicy::neutral for its jungler: server.bot.utility.sr-clear, sr-gank, sr-roles) ---
 
     private static readonly int[] InnerCamps = [2, 3, 8, 9];
+    private readonly HashSet<int> _campAlive = new();
 
     private static bool RiftBuff(int index) => index is 1 or 4 or 7 or 10;
 
@@ -2157,7 +2158,10 @@ public sealed class UtilityBrain : IBrain
         foreach (var c in o.Camps)
         {
             if (c.Index == dragon || c.Index == baron) continue;
-            if (Monster(c.Index) is not null) _checkedUntil[c.Index] = 0.0;
+            if (Monster(c.Index) is not null) { _checkedUntil[c.Index] = 0.0; _campAlive.Add(c.Index); }
+            // Amber Classic (owner, 17 December 2026, game 576: Lee Sin stood 16 s at the wraiths he had just cleared): a camp it saw
+            // alive and sees empty from 1500 is cleared at once, whatever the clock (the spawn-time guard is for camps never seen).
+            else if (_campAlive.Remove(c.Index) && Distance(me.Position, c.Position) < 1500.0) _checkedUntil[c.Index] = o.Time + 45.0;
             else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o)) _checkedUntil[c.Index] = o.Time + 45.0;
         }
         // Leave a contested camp before going on: a hero on it within 1200, or within 800 while it just lost health, is a 900 step away.

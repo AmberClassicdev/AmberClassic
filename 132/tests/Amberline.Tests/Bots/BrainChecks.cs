@@ -1080,6 +1080,23 @@ public static class BrainChecks
         elder.Monsters.Add(Camp(520, 8, 1500, -1500, health: 1400));
         TestAssert.True(Run(new UtilityBrain(), elder).Any(a => a.Kind == BrainActionKind.Attack && a.Target == 520), "TT: takes the Lizard Elder at level 4");
 
+        // Game 576: a camp it has just cleared is left at once, even before every Twisted Treeline camp has spawned.
+        Observation Cleared(double time, bool alive)
+        {
+            var c = Jungle(time);
+            c.Map = 4;
+            c.Camps.Clear();
+            c.Camps.Add(new CampView { Index = 1, Position = new Position2(2000, -3000), Own = true });
+            c.Camps.Add(new CampView { Index = 3, Position = new Position2(2000, 3000), Own = true });
+            c.Self.Unit.Position = new Position2(2050, -2950);
+            if (alive) c.Monsters.Add(Camp(530, 1, 2000, -3000, health: 100));
+            return c;
+        }
+        var clearer2 = new UtilityBrain();
+        Run(clearer2, Cleared(130, alive: true));
+        var next = Run(clearer2, Cleared(131, alive: false));
+        TestAssert.True(next.Any(a => a.Kind == BrainActionKind.Move && a.Point.Z > 0), $"goes on to its next camp ({clearer2.Task})");
+
         // A buff it started is finished at 42% health even when its monster stepped back (game 564).
         var started = Jungle(290);
         started.Self.Unit.Level = 2;
