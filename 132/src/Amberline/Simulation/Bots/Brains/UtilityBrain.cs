@@ -30,6 +30,7 @@ public sealed class UtilityBrain : IBrain
     // Sundial's constants (brain_utility.cpp, brain_sr.hpp), Summoner's Rift fight policy.
     private const double CommitSeconds = 0.75, KeepBonus = 0.12;
     private const double RetreatOverride = 0.8;
+    private double _retreatHeat, _heatAt = -100;
     // NOT SUNDIAL (this port's tuning, BotTuning): the fight policy's numbers come from the seat's profile (easy, normal, hard).
     private const double TradeApproach = 3.5;
     // Sundial server.bot.utility.combo and heals-shields (brain_utility.cpp, c16508a8).
@@ -615,9 +616,10 @@ public sealed class UtilityBrain : IBrain
     // ProductionGameplayDispatcher.CaptureRange), 20 inside it; a point holds its fire on a hero channeling it, so the bot is in its fire only
     // while it walks the last bit before that.
     private const double CaptureStand = 380.0, CaptureReach = 580.0, CaptureSettle = 100.0, ShareWave = 2000.0;
+    private const double GankTravelLimit = 40.0;
     private const double JungleUntil = 1200.0, GankStay = 6.0, GankFollow = 1500.0, GankChase = 0.25, GankHold = 3.0, GankPause = 30.0, JungleIdleWait = 15.0;
     private const double BrushVanish = 250.0, BrushReach = 100.0, BrushShotMana = 0.1;
-    private double _gankUntil = -100, _nextGank = -100, _escapeUntil = -100;
+    private double _gankUntil = -100, _nextGank = -100, _escapeUntil = -100, _gankStarted = -100;
     private Position2 _gankPoint, _escapeFrom;
     // Amber Classic (owner, 17 December 2026: "ganks through the river, in the fog of war, not down the middle of the lane"; "ganks top and
     // bot too"; "an option to ask them for a gank"): the brush beside the lane it walks to first, its last ganked lane, a player's request.
@@ -1196,6 +1198,10 @@ public sealed class UtilityBrain : IBrain
             best = (int)Option.Trade;
         }
         if (_scores[(int)Option.Retreat] >= RetreatOverride) best = (int)Option.Retreat;
+        // Seconds spent in retreat lately (a 20 s memory), for the stalemate recall (Sustain).
+        if (_heatAt > -50.0 && o.Time > _heatAt)
+            _retreatHeat = _retreatHeat * Math.Exp(-(o.Time - _heatAt) / 20.0) + (_option == Option.Retreat ? o.Time - _heatAt : 0.0);
+        _heatAt = o.Time;
         if ((Option)best != _option)
         {
             if (_option == Option.Retreat) _retreatEnded = o.Time;
@@ -1436,6 +1442,11 @@ public sealed class UtilityBrain : IBrain
         else if (o.Jungler && o.Time < JungleUntil &&
                  !o.Monsters.Any(m => !m.Dead && ((m.Lane == _camp && Distance(m.Position, me.Position) < 700.0) || StartedBuff(o, m))))
             healAt = 0.45;
+        // Amber Classic (owner, 18 December 2026, game 608: Sivir and Fizz lost a 2 v 2 at 2:07, flashed out at a third of their health and
+        // then stayed two minutes in lane between 35% and 60%, a step in to farm, a step back, 3 minions between them by 7 minutes): a
+        // laner that spends most of its recent time backing off (8 s of the last 20) below 55% goes home to heal and shop.
+        else if (!o.Jungler && o.Lanes.Count == 3 && InLaningPhase(o) && _retreatHeat >= 8.0)
+            healAt = 0.55;
         // An objective trip waits for no mana trip; a lost turret defence commits to the ordinary trip home.
         // Sundial RiftPolicy::sustain: a shopping trip with 1300 gold and a purchase to make, 35 s after the last trip (not on an
         // objective trip, nor holding Baron's buff).
@@ -2038,11 +2049,15 @@ public sealed class UtilityBrain : IBrain
         // Amber Classic (owner, 18 December 2026, review of 175 deaths: the retreat began at 37% health in median and death came 3.3 s later,
         // 47 of them after an all-in): the race. The enemies' burst on it against its health, its own (with the allies near) on the hero it
         // fights: when they take it down sooner by a sixth, and their burst nearly covers its health, it leaves now rather than at a threshold.
+        // Amber Classic (owner, 18 December 2026, game 608: Ahri switched retreat / farm every 0.1 s for seconds at a time at the edge of
+        // Cassiopeia's reach, one step back, one step in, and missed her last hits): the rules below that start a retreat at a distance
+        // keep it 300 further, so one step does not end it (as Sundial's 1400 / 1800).
+        var soft = _option == Option.Retreat ? 300.0 : 0.0;
         if (!finishing && enemiesNear > 0 && hp < 0.75 && !o.Self.Buffs.Contains("UndyingRage"))
         {
             var foe = Enemy(o, _focus) ?? o.Enemies.Where(e => !e.Dead && e.Kind == UnitKind.Hero)
                 .OrderBy(e => Distance(e.Position, me.Position)).FirstOrDefault();
-            if (foe is not null && Distance(foe.Position, me.Position) < 1100.0)
+            if (foe is not null && Distance(foe.Position, me.Position) < 1100.0 + soft)
             {
                 var theirs = danger / Math.Max(1.0, me.Health);
                 var mine = Burst(o, foe) / Math.Max(1.0, foe.Health);
@@ -2057,11 +2072,11 @@ public sealed class UtilityBrain : IBrain
         // Amber Classic (owner, 17 December 2026: the bots retreat too late, at 19-38% health, and die on the way): with a person in reach
         // and not the numbers, it leaves at its retreat threshold + 15%.
         if (!finishing && hp < Tuning.RetreatLow + 0.15 && alliesClose <= enemiesClose &&
-            o.Enemies.Any(e => !e.Dead && e.Human && Distance(e.Position, me.Position) < 900.0))
+            o.Enemies.Any(e => !e.Dead && e.Human && Distance(e.Position, me.Position) < 900.0 + soft))
             retreat = Math.Max(retreat, 0.75);
         // Near a hero clearly ahead of it, without the numbers, it leaves before the fight rather than during it.
         if (!finishing && hp < 0.75 && alliesClose <= enemiesClose &&
-            o.Enemies.FirstOrDefault(e => !e.Dead && Ahead(me, e) && Distance(e.Position, me.Position) < 1000.0) is { } bully)
+            o.Enemies.FirstOrDefault(e => !e.Dead && Ahead(me, e) && Distance(e.Position, me.Position) < 1000.0 + soft) is { } bully)
         {
             // Owner, 17 December 2026: the "X is fed, careful" line is gone.
             retreat = Math.Max(retreat, 0.72);
@@ -2315,6 +2330,30 @@ public sealed class UtilityBrain : IBrain
     }
 
     /// <summary>What it and the allies near the target take off it in a few seconds (Sundial's kill estimate).</summary>
+    /// <summary>A basic spell's damage at its rank: its 1.0.0.132 reading at rank 5 (ultimate 3) scaled down, plus its AP ratio; 0 unknown.</summary>
+    private static double SpellHit(Observation o, SpellView s)
+    {
+        if (s.Facts.Damage <= 0.0) return 0.0;
+        var top = s.Slot == Ultimate ? 3.0 : 5.0;
+        return s.Facts.Damage * (0.3 + 0.7 * Math.Clamp(s.Rank, 1, (int)top) / top) + s.Facts.ApRatio * o.Self.Unit.AbilityPower;
+    }
+
+    /// <summary>
+    /// A laning wave spell worth its mana: it kills two minions or more around <paramref name="center"/>, and the mana left after it still
+    /// pays for the other ready basic spells. A spell whose damage is unknown keeps the older rule.
+    /// </summary>
+    private static bool FarmKills(Observation o, SpellView s, UnitView center, double area, List<UnitView> foes)
+    {
+        var hit = SpellHit(o, s);
+        if (hit <= 0.0) return true;
+        var me = o.Self.Unit;
+        var kept = o.Self.Spells.Where(x => x.Slot != s.Slot && x.Slot != Ultimate && x.Rank > 0 && x.Ready).Sum(x => Math.Max(0.0, x.ManaCost));
+        if (o.Self.UsesMana && me.Mana - s.ManaCost < kept) return false;
+        var kills = foes.Count(m => Distance(m.Position, center.Position) <= area + m.Radius &&
+            m.Health <= (s.Facts.Physical ? hit * 100.0 / (100.0 + Math.Max(0.0, m.Armor)) : hit * 100.0 / (100.0 + Math.Max(0.0, m.SpellBlock))));
+        return kills >= 2;
+    }
+
     private static double Burst(Observation o, UnitView target)
     {
         var me = o.Self.Unit;
@@ -2655,7 +2694,8 @@ public sealed class UtilityBrain : IBrain
                 if (s.Name == "Destiny" && o.Lanes.Count == 3 && o.Map != TwistedTreeline && _option != Option.Allin && !(escaping && hp < 0.4)) continue;
                 if (s.Targeting is Unit or UnitOrLocation && !friendsOnly && target is { Targetable: false }) target = null;
                 // Farming takes enemy minions only, and not on a lane short of mana (Sundial: half of it).
-                if (target is null && s.Targeting == Unit && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= 0.5)
+                if (target is null && s.Targeting == Unit && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= 0.5 &&
+                    !(o.Lanes.Count == 3 && InLaningPhase(o) && SpellHit(o, s) > 0.0))
                 {
                     var nearest = EffectiveRange(s) + 150.0;
                     foreach (var m in o.Minions)
@@ -2682,6 +2722,10 @@ public sealed class UtilityBrain : IBrain
                         if (count > caught) { caught = count; target = c; }
                     }
                     if (caught < 3) target = null;
+                    // Amber Classic (owner, 18 December 2026, game 608: "Ahri burns her mana on spells at random / on minions"): in the laning
+                    // phase a wave spell is a last hit: it goes out only where it kills two minions or more, and only above what keeps
+                    // its other ready spells castable.
+                    else if (o.Lanes.Count == 3 && InLaningPhase(o) && !FarmKills(o, s, target!, area, foes)) target = null;
                 }
                 // Amber Classic (owner, 18 December 2026: "Soraka can farm with her Q if needed"): a self-centred area spell that hits
                 // minions (Starcall) clears a wave around the caster: three or more with half its mana, or two or more under its own
@@ -4381,6 +4425,7 @@ public sealed class UtilityBrain : IBrain
         _entryDone = _gankEntry is null;
         var walk = _gankEntry is { } entry ? Distance(me.Position, entry) + Distance(entry, at) : Distance(me.Position, at);
         _gankUntil = o.Time + RecallDetour * walk / Math.Max(1.0, me.MoveSpeed) + GankStay;
+        _gankStarted = o.Time;
         _nextGank = _gankUntil + GankPause;
         _camp = 0;
         if (o.Lanes.Count == 3) _lastGankLane = NearestLane(o, at);
@@ -4547,6 +4592,11 @@ public sealed class UtilityBrain : IBrain
             }
             if (prey is not null) _gankPoint = prey.Position;
             var foe = o.Enemies.FirstOrDefault(e => !e.Dead && Distance(me.Position, e.Position) < 1100.0);
+            // Amber Classic (owner, 18 December 2026, game 608: Yorick answered "omw top", walked 15 s toward top, then went back to his
+            // camps): the walk estimate is a straight line, and the jungle's walls make it longer. Until it gets within 1500 of the gank,
+            // the window stays open, at most 40 s from the start.
+            if (foe is null && Distance(me.Position, _gankPoint) > 1500.0 && o.Time - _gankStarted < GankTravelLimit)
+                _gankUntil = Math.Max(_gankUntil, o.Time + 3.0);
             if (foe is null && prey is null && Distance(me.Position, _gankPoint) < 400.0)
             {
                 _gankUntil = o.Time;

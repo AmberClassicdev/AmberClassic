@@ -1194,6 +1194,74 @@ public static class BrainChecks
         TestAssert.False(Run(new UtilityBrain(), Area(1)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "not on one");
     }
 
+    [Check("brain.utility-laning-game-608")]
+    public static void UtilityLaningLessonsOfGame608()
+    {
+        static Observation Mid(double hp, double time = 300.0)
+        {
+            var o = Lane(hp, at: 4500);
+            o.Time = time;
+            o.Lanes.Add([new Position2(0, 20000), new Position2(10000, 20000)]);
+            o.Lanes.Add([new Position2(0, 0), new Position2(5000, 0), new Position2(10000, 0)]);
+            o.Lanes.Add([new Position2(0, -20000), new Position2(10000, -20000)]);
+            o.Self.Unit.Level = 3;
+            o.Self.Unit.MaxMana = 400;
+            o.Self.UsesMana = true;
+            return o;
+        }
+        // Ahri (game 608: "she burns her mana on spells at random / on minions"): in the laning phase her Q goes at a wave only where it
+        // kills two minions or more.
+        static Observation Wave(double minionHealth)
+        {
+            var o = Mid(0.9);
+            o.Self.Unit.Mana = 300;
+            var q = o.Self.Spells[0];
+            q.Rank = 5; q.Ready = true; q.Name = "AhriOrbofDeception"; q.Targeting = 6; q.Flags = 0x400 | 0x8000; q.Range = 880; q.Radius = 100;
+            q.ManaCost = 70; q.Facts = SpellKnowledge.Of("AhriOrbofDeception");
+            for (var i = 0; i < 3; i++) o.Minions.Add(Minion((uint)(30 + i), Team.Chaos, 5100 + 50 * i, health: minionHealth));
+            return o;
+        }
+        TestAssert.False(Run(new UtilityBrain(), Wave(400)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "no Q on a full wave in lane");
+        TestAssert.True(Run(new UtilityBrain(), Wave(120)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "Q where it kills them");
+
+        // Ahri at the edge of Cassiopeia's reach (game 608: retreat, farm, retreat every 0.1 s): one step out does not end the retreat.
+        static Observation Edge(double gap, double time)
+        {
+            var o = Mid(0.35, time);
+            var cass = Hero(77, 4500 + gap, health: 200);
+            cass.Human = true;
+            cass.Level = 1;
+            o.Enemies.Add(cass);
+            o.Minions.Add(Minion(40, Team.Chaos, 4900, health: 300));
+            return o;
+        }
+        var ahri = new UtilityBrain();
+        Run(ahri, Edge(850, 300.0));
+        TestAssert.Equal("retreat", ahri.Task, "a person within 900 at 35%: it backs off");
+        Run(ahri, Edge(1150, 300.1));
+        TestAssert.Equal("retreat", ahri.Task, "one step further: still backing off");
+
+        // Sivir and Fizz (game 608): most of their time backing off at half health in lane, and no trip home. 8 s of the last 20 below
+        // 55%: home.
+        var sivir = new UtilityBrain();
+        for (var at = 300.0; at < 314.0; at += 0.5)
+        {
+            var o = Mid(0.5, at);
+            var bully = Hero(77, 4500 + 850, health: 600);
+            bully.Human = true;
+            bully.Level = 6;
+            o.Enemies.Add(bully);
+            o.Enemies.Add(Hero(78, 4500 + 900, health: 600));
+            Run(sivir, o);
+        }
+        // Nobody near now: the trip home goes on (its walk home is labelled "retreat" while the last hero seen is within 3 s).
+        Run(sivir, Mid(0.5, 315.0));
+        TestAssert.True(sivir.Task is "recall" or "retreat", $"then home, though nobody is near now ({sivir.Task})");
+        var fresh = new UtilityBrain();
+        Run(fresh, Mid(0.5, 315.0));
+        TestAssert.False(fresh.Task is "recall" or "retreat", $"half health alone is no trip home ({fresh.Task})");
+    }
+
     [Check("brain.utility-spell-effects")]
     public static void UtilityCombosHealsAndShieldsFromTheEffectsTable()
     {
@@ -1754,6 +1822,24 @@ public static class BrainChecks
         willing.RequestGank(1, 2, "mid", near.Time);
         Run(willing, near);
         TestAssert.True(willing.Said.Contains("omw mid") && willing.Task == "gank", $"16 s away still comes ({willing.Task}: {string.Join(" | ", willing.Said)})");
+        // Game 608 (18 December 2026): Yorick answered "omw top" and went back to his camps 15 s later, still on his way. The window stays
+        // open while it is more than 1500 from the gank, up to 40 s.
+        Observation OnTheWay(double time)
+        {
+            var o = Gank();
+            o.Enemies.Clear();
+            o.Time = time;
+            o.Self.Unit.Position = new Position2(4600, 200 - 16 * 340);
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(4000, -5000), Own = true });
+            return o;
+        }
+        var walker = new UtilityBrain();
+        walker.RequestGank(1, 2, "mid", 300.0);
+        var trace = "";
+        for (var at = 300.0; at <= 330.0; at += 2.0) { Run(walker, OnTheWay(at)); trace += $" {at}:{walker.Task}"; }
+        TestAssert.Equal("gank", walker.Task, $"30 s on and still far: still on its way{trace}");
+        for (var at = 332.0; at <= 345.0; at += 2.0) Run(walker, OnTheWay(at));
+        TestAssert.False(walker.Task == "gank", $"40 s at most ({walker.Task})");
         var going = new UtilityBrain();
         Run(going, Gank());
         going.CancelGank(300.0);
