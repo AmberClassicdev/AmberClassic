@@ -297,7 +297,7 @@ public sealed partial class UtilityBrain : IBrain
         var divers = o.Allies.Where(a => !a.Dead && a.Health >= 0.4 * a.MaxHealth && Distance(a.Position, e.Position) < 1500.0).ToList();
         var defenders = o.Enemies.Count(x => !x.Dead && Distance(x.Position, e.Position) < 1200.0);
         if (!immortal && 1 + divers.Count < defenders + 2) return false;
-        var damage = Burst(o, e) + divers.Sum(a => 3.0 * a.AttackDamage + 40.0 * a.Level);
+        var damage = PlanOn(o, e).Dealt + divers.Sum(a => 3.0 * a.AttackDamage + 40.0 * a.Level);
         return damage >= e.Health * (e.Human ? 1.25 : 1.0);
     }
     private readonly Dictionary<uint, string> _names = new();
@@ -506,12 +506,12 @@ public sealed partial class UtilityBrain : IBrain
         _focusOutSince = !outOfReach ? -100 : _focusOutSince < 0 || _focusOutId != pick.Id ? o.Time : _focusOutSince;
         _focusOutId = pick.Id;
         var stale = outOfReach && o.Time - _focusOutSince >= FocusChase;
-        var killNow = Burst(o, pick) >= pick.Health;
+        var killNow = PlanOn(o, pick).Dealt >= pick.Health;
         UnitView? better = null;
         foreach (var e in o.Enemies)
         {
             if (e.Id == pick.Id || !InReach(e, 50.0) || Distance(e.Position, me.Position) > Strike(e) + 50.0) continue;
-            var kills = Burst(o, e) >= e.Health;
+            var kills = PlanOn(o, e).Dealt >= e.Health;
             var worth = (kills && !(killNow && !outOfReach)) || (outOfReach && Cost(e) <= 1.2 * Cost(pick)) || stale;
             if (worth && (better is null || Cost(e) < Cost(better))) better = e;
         }
@@ -2206,6 +2206,7 @@ public sealed partial class UtilityBrain : IBrain
             if (foe is not null && Distance(foe.Position, me.Position) < 1100.0 + soft)
             {
                 var theirs = danger / Math.Max(1.0, me.Health);
+                // Like for like with the threat (a few seconds, three attacks): Burst, its combo and critical strikes counted.
                 var mine = Burst(o, foe) / Math.Max(1.0, foe.Health);
                 if (theirs >= 0.8 && theirs > 1.15 * mine) Up(0.82, "race");
             }
@@ -2631,7 +2632,7 @@ public sealed partial class UtilityBrain : IBrain
         return best;
     }
 
-    internal static EngagePlan PlanOn(Observation o, UnitView e)
+    internal static EngagePlan PlanOn(Observation o, UnitView e, bool reached = false)
     {
         var me = o.Self.Unit;
         var d = Distance(e.Position, me.Position);
@@ -2645,7 +2646,7 @@ public sealed partial class UtilityBrain : IBrain
             if ((s.Facts.Move & (SpellMove.Dash | SpellMove.Blink)) != 0 || Dashes.Contains(s.Name)) mover = true;
         }
         var window = 2.0 + Math.Min(hold, 2.5);
-        var sticks = d <= strike + 50.0 || mover || e.Immobile || me.AttackRange >= 400.0;
+        var sticks = reached || d <= strike + 50.0 || mover || e.Immobile || me.AttackRange >= 400.0;
         // Its attacks in the window at its own attack speed (the server's attack period), 0.7 a second where unknown.
         var rate = me.AttackPeriod > 0.05 ? 1.0 / me.AttackPeriod : 0.7;
         var dealt = Burst(o, e, sticks ? 1.0 + rate * window : 1.0);
@@ -2674,11 +2675,15 @@ public sealed partial class UtilityBrain : IBrain
     private static double Burst(Observation o, UnitView target, double autos = 3.0)
     {
         var me = o.Self.Unit;
-        var physical = autos * me.AttackDamage;
+        // Amber Classic (owner, 18 December 2026: "like a human player would"): its attacks with its critical strikes on average.
+        var physical = autos * me.AttackDamage * (1.0 + Math.Clamp(me.CritChance, 0.0, 1.0) * Math.Max(0.0, me.CritMultiplier - 1.0));
         var magic = 0.0;
-        foreach (var s in o.Self.Spells)
+        // The combo it can pay: its ready spells, the hardest-hitting first, while its mana lasts (each spell checked its own cost alone).
+        var pool = o.Self.UsesMana ? me.Mana : double.MaxValue;
+        foreach (var s in o.Self.Spells.Where(s => s.Ready).OrderByDescending(s => s.RankDamage >= 0.0 ? s.RankDamage : s.Facts.Damage))
         {
-            if (!s.Ready) continue;
+            if (s.ManaCost > pool) continue;
+            pool -= s.ManaCost;
             // Amber Classic (1.0.0.132 spell knowledge): the spell's own damage, scaled from its rank 5 (ultimate 3) reading to its rank,
             // plus its ability power ratio; Sundial's rough guess where the script gave none.
             if (s.Facts.Damage > 0.0)
@@ -2777,7 +2782,8 @@ public sealed partial class UtilityBrain : IBrain
         var landing = Toward(me.Position, target.Position, 400.0);
         if (UnderEnemyTurret(o, landing, TurretMargin)) return false;
         if (o.Allies.Any(a => !a.Dead && Distance(a.Position, target.Position) <= a.AttackRange + a.Radius + target.Radius + 50.0)) return false;
-        return Burst(o, target) >= target.Health;
+        // Flash puts it in reach: the plan as if it stuck to the hero.
+        return PlanOn(o, target, reached: true).Dealt >= target.Health;
     }
 
     private bool CastSummoners(Observation o, List<BrainAction> acts)

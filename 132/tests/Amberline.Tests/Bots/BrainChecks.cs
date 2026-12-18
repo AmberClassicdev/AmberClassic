@@ -1502,6 +1502,27 @@ public static class BrainChecks
         TestAssert.Equal(118.0, BrainSeats.RankDamage(298, 1, 5, Amount), "Dragon Strike at rank 1: 298 - 250 + 70");
         TestAssert.Equal(298.0, BrainSeats.RankDamage(298, 5, 5, Amount), "and at rank 5 as read");
         TestAssert.Equal(-1.0, BrainSeats.RankDamage(298, 1, 5, (_, _) => 0.0), "no amounts: unknown");
+        // "Like a human player would": the combo it can pay (mana for one of its two spells: the harder one) and its critical strikes.
+        {
+            var o = Rift(hp: 1.0, at: 4000);
+            o.Self.UsesMana = true; o.Self.Unit.MaxMana = 300; o.Self.Unit.Mana = 80;
+            o.Self.Unit.AttackDamage = 100; o.Self.Unit.AttackPeriod = 1.0;
+            for (var slot = 0; slot < 2; slot++)
+            {
+                var spell = o.Self.Spells[slot];
+                spell.Rank = 1; spell.Ready = true; spell.Name = "Test" + slot; spell.ManaCost = 60; spell.Flags = 0x400;
+                spell.Facts = SpellKnowledge.Of("BrandBlaze"); spell.RankDamage = slot == 0 ? 100 : 200;
+            }
+            var foe = Hero(77, 4300, health: 600); foe.Armor = 0; foe.SpellBlock = 0;
+            o.Enemies.Add(foe);
+            var paid = UtilityBrain.PlanOn(o, foe).Dealt;
+            o.Self.Unit.Mana = 200;
+            var both = UtilityBrain.PlanOn(o, foe).Dealt;
+            TestAssert.True(Math.Abs(both - paid - 100.0) < 1.0, $"one spell more with the mana for both ({paid:0} then {both:0})");
+            o.Self.Unit.CritChance = 1.0;
+            var crits = UtilityBrain.PlanOn(o, foe).Dealt;
+            TestAssert.True(crits - both > 250.0, $"its attacks crit ({both:0} then {crits:0})");
+        }
         TestAssert.False(Dashes(Lane2(600, wave: true, walksOff: false), 30), "no Dragon Strike onto a healthy hero in its wave");
         TestAssert.False(Dashes(Lane2(600, wave: false, walksOff: false), 30), "no Dragon Strike to open a trade on a healthy hero");
         // Under half its health but in its wave, not a kill once its minions are counted: no all-in Dragon Strike into them.

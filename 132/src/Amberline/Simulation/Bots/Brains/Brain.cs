@@ -43,6 +43,8 @@ public sealed class UnitView
     public double AttackDamage;
     /// <summary>Amber Classic: seconds between two of its attacks (the server's own attack period, its attack speed included); 0 unknown.</summary>
     public double AttackPeriod;
+    /// <summary>Amber Classic: its critical strike chance (0-1) and multiplier, the server's own stats.</summary>
+    public double CritChance, CritMultiplier = 2.0;
     public double Armor;
     public double SpellBlock;
     public double MoveSpeed;

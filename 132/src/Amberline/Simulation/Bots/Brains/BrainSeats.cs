@@ -719,6 +719,8 @@ public sealed class BrainSeats
         view.AttackRange = unit.AttackRange;
         view.AttackDamage = unit.AttackDamage;
         view.AttackPeriod = unit.AttackPeriod;
+        view.CritChance = unit.CritChance;
+        view.CritMultiplier = unit.CritMultiplier;
         view.Armor = unit.Armor;
         view.SpellBlock = unit.SpellBlock;
         view.MoveSpeed = unit.Speed;
