@@ -254,8 +254,11 @@ public sealed partial class UtilityBrain
             if (e.Dead || Distance(e.Position, me.Position) > 1200.0 || UnderEnemyTurret(o, e.Position, 0.0)) continue;
             var why = e.FlashDown > 0.0 ? "no Flash" : e.HealthFraction < 0.5 ? "low" : null;
             if (why is null) continue;
-            var lane = LaneLabel(o, o.LaneId);
-            Say(o, "gank-call-" + o.LaneId, $"Gank {lane} possible: {Pretty(e.Champion)} {(why == "low" ? "low" : "sans Flash")}",
+            // Game 626 (owner: "Malzahar tells me 'gank bot' while we are top"): the lane named is the one the enemy stands in, not the
+            // bot's assigned lane (Malzahar, assigned bottom, had gone top to help Mordekaiser).
+            var at = LaneAt(o, e.Position);
+            var lane = LaneLabel(o, at);
+            Say(o, "gank-call-" + at, $"Gank {lane} possible: {Pretty(e.Champion)} {(why == "low" ? "low" : "sans Flash")}",
                 $"Gank {lane}: {Pretty(e.Champion)} {why}", 90.0);
             return;
         }

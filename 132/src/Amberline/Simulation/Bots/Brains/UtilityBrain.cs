@@ -1059,6 +1059,7 @@ public sealed partial class UtilityBrain : IBrain
         Shop(o, acts);
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
         Route(o);
+        CoverTwoLanes(o);
         UpdatePlan(o);
         if (o.Self.Zombie && !me.Dead) { Zombie(o, acts); return; }
         // A channel runs to its end: no order (each would stop it), unless it is about to die.
@@ -1671,7 +1672,7 @@ public sealed partial class UtilityBrain : IBrain
                 Say(o, "recall", "Je base, je reviens au groupe", "b, back to the group soon", 120.0);
             else if ((o.Lanes.Count == 3 || o.Map == TwistedTreeline) && !o.Jungler && InLaningPhase(o) &&
                      !o.Allies.Any(a => !a.Dead && !a.Recalling && Distance(a.Position, me.Position) < 2500.0))
-                Say(o, "recall", $"Je base, {LaneLabel(o, o.LaneId)} est vide", $"b, {LaneLabel(o, o.LaneId)} is empty", 120.0);
+                Say(o, "recall", $"Je base, {LaneLabel(o, LaneAt(o, me.Position))} est vide", $"b, {LaneLabel(o, LaneAt(o, me.Position))} is empty", 120.0);
             _rest = Rest.Returning;
             _restSince = o.Time;
             // Amber Classic (18 December 2026, game 606: Shaco opened at his blue for the full clear, went home low with the golem alive,
@@ -1848,6 +1849,91 @@ public sealed partial class UtilityBrain : IBrain
             occupied[fewest]++;
         }
         return _lane;
+    }
+
+    /// <summary>The lane a point stands on (the Twisted Treeline's two, the Rift's three, 900 from the route), else the bot's own lane.</summary>
+    private static int LaneAt(Observation o, Position2 p)
+    {
+        if (o.SideLanes.Count > 0 && SideLaneBeside(o, p) is var side and >= 0) return side;
+        if (o.Lanes.Count == 3 && LaneBeside(o, p) is var lane and >= 0) return lane;
+        return o.LaneId;
+    }
+
+    private int _ttLane = -1;
+    private double _ttSince = -100;
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "on the Twisted Treeline the bots must understand it is 1 top, 1 bottom, 1 jungler"): in
+    /// the laning phase a laner whose lane already has a teammate laner (a person read on that lane for 10 s, else by role lane; or a bot
+    /// of a lower id) while the other lane has none goes to the other lane; a person keeps his lane, so the bot moves. Kept 10 s before
+    /// another change. The jungler is not a laner.
+    /// </summary>
+    private void CoverTwoLanes(Observation o)
+    {
+        if (o.Map != TwistedTreeline || o.Jungler || !o.SideLanes.ContainsKey(0) || !o.SideLanes.ContainsKey(2) || !InLaningPhase(o))
+        {
+            _ttLane = -1;
+            return;
+        }
+        var me = o.Self.Unit;
+        var mine = _ttLane >= 0 ? _ttLane : o.LaneId;
+        if (mine is not (0 or 2)) return;
+        var other = 2 - mine;
+        var here = 0;
+        var there = 0;
+        var yield = false;
+        foreach (var a in o.Allies)
+        {
+            if (a.Jungler) continue;
+            int lane;
+            if (a.Player)
+            {
+                var read = _people.TryGetValue(a.Id, out var known) ? known : (Lane: -1, Candidate: -1, Since: o.Time);
+                var candidate = a.Dead ? -1 : SideLaneBeside(o, a.Position);
+                if (candidate != read.Candidate) read = (read.Lane, candidate, o.Time);
+                if (candidate >= 0 && o.Time - read.Since >= 10.0) read = (candidate, read.Candidate, read.Since);
+                _people[a.Id] = read;
+                lane = read.Lane >= 0 ? read.Lane : a.RoleLane;
+            }
+            else lane = a.RoleLane;
+            if (lane == mine)
+            {
+                here++;
+                if (a.Player || a.Id < me.Id) yield = true;
+            }
+            else if (lane == other) there++;
+        }
+        if (here > 0 && there == 0 && yield && o.Time - _ttSince >= 10.0)
+        {
+            mine = other;
+            _ttSince = o.Time;
+        }
+        _ttLane = mine;
+        if (o.LaneId == mine) return;
+        o.LaneId = mine;
+        o.Lane.Clear();
+        o.Lane.AddRange(o.SideLanes[mine]);
+    }
+
+    /// <summary>A hero's Twisted Treeline lane (0 top, 2 bottom) read outside both bases: the nearest route within 900, else -1.</summary>
+    private static int SideLaneBeside(Observation o, Position2 p)
+    {
+        if (Distance(p, o.OwnFountain) <= 3000.0 || Distance(p, o.EnemyFountain) <= 3000.0) return -1;
+        var nearest = -1;
+        var away = 900.0;
+        foreach (var (lane, points) in o.SideLanes)
+            for (var i = 0; i + 1 < points.Count; i++)
+            {
+                var a = points[i];
+                var b = points[i + 1];
+                var dx = b.X - a.X;
+                var dz = b.Z - a.Z;
+                var squared = dx * dx + dz * dz;
+                var t = squared > 0.0 ? Math.Clamp(((p.X - a.X) * dx + (p.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
+                var d = Distance(p, new Position2(a.X + t * dx, a.Z + t * dz));
+                if (d < away) { away = d; nearest = lane; }
+            }
+        return nearest;
     }
 
     /// <summary>A hero's lane read outside both bases: the nearest within 900, else -1.</summary>
@@ -4923,6 +5009,11 @@ public sealed partial class UtilityBrain : IBrain
             var held = _callHeld.TryGetValue(objective, out var holdUntil) && o.Time < holdUntil;
             var committed = (_camp == objective && o.Time - _campSince <= TripLimit) ||
                 (_joinUntil.TryGetValue(objective, out var call) && o.Time < call && hp >= 0.4) || (held && hp >= 0.4);
+            // Owner (18 December 2026, game 626: "he says 'going Dragon' while in the laning phase, bottom, on the Twisted Treeline"): on the
+            // Twisted Treeline a laner in the laning phase starts no Dragon trip of its own; it comes on a teammate's call (the jungler's,
+            // a person's order or ping) or to a fight at the pit within 2500.
+            if (!isBaron && o.Map == TwistedTreeline && !o.Jungler && InLaningPhase(o) && !engaged && !contested &&
+                !(_joinUntil.TryGetValue(objective, out var asked) && o.Time < asked) && !(held && _camp != objective)) continue;
             // Called only when those who would come could finish it (the same estimate the pit uses, counting teammates within 4500).
             if (!engaged && !committed && rift && m is not null && !CanFinish(o, m, baron, 4500.0)) continue;
             // Amber Classic (owner, 18 December 2026: "laners move only once their wave is handled"): a laner not yet on its way finishes the

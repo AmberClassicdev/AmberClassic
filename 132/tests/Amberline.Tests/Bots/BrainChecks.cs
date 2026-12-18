@@ -3070,7 +3070,8 @@ public static class BrainChecks
         {
             var o = Lane(hp: 1.0, at: 3000);
             o.Map = 4;
-            o.Time = 300.0;
+            // Owner (18 December 2026): a laner goes to the Dragon on its own only after the laning phase (before 20 minutes here).
+            o.Time = 1170.0;
             o.Self.Unit.MaxHealth = o.Self.Unit.Health = 2000;
             o.Self.Unit.Position = new Position2(5100, -2800);
             o.DragonCamp = 7;
@@ -4113,6 +4114,75 @@ public static class BrainChecks
         Run(sharer, gank);
         var left = Run(sharer, Shove(laner: true));
         TestAssert.False(left.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 300), $"leaves its laner's wave ({sharer.Task}: {Acts(left)})");
+    }
+
+    [Check("brain.tt-one-top-one-bottom")]
+    public static void TwistedTreelineLanersSplit()
+    {
+        // Owner, 18 December 2026: "on the Twisted Treeline the bots must understand it is 1 top, 1 bottom, 1 jungler".
+        Observation Tt(double time, UnitView mate)
+        {
+            var o = Lane(hp: 1.0, at: 8000);
+            o.Time = time;
+            o.Map = 4;
+            o.OwnFountain = new Position2(-6000, 0);
+            o.EnemyFountain = new Position2(26000, 0);
+            o.SideLanes[0] = [new Position2(0, 3000), new Position2(20000, 3000)];
+            o.SideLanes[2] = [new Position2(0, -3000), new Position2(20000, -3000)];
+            o.LaneId = 2;
+            o.Lane.Clear();
+            o.Lane.AddRange(o.SideLanes[2]);
+            o.Self.Unit.Position = new Position2(8000, -3000);
+            o.Self.Unit.Id = 5;
+            o.Minions.Clear();
+            o.Allies.Add(mate);
+            return o;
+        }
+        int LaneAfter(UnitView mate)
+        {
+            var b = new UtilityBrain(0, NoHand);
+            var lane = -1;
+            foreach (var t in new[] { 300.0, 306.0, 312.0 })
+            {
+                var o = Tt(t, mate);
+                Run(b, o);
+                lane = o.LaneId;
+            }
+            return lane;
+        }
+        var person = Ally(50, 8200, -3000); person.Player = true; person.RoleLane = 2;
+        TestAssert.Equal(0, LaneAfter(person), "a person on its bottom lane: it goes top");
+        var lowBot = Ally(0, 8200, -3000); lowBot.RoleLane = 2;
+        TestAssert.Equal(0, LaneAfter(lowBot), "a bot of a lower id on its lane: it goes top");
+        var highBot = Ally(9, 8200, -3000); highBot.RoleLane = 2;
+        TestAssert.Equal(2, LaneAfter(highBot), "a bot of a higher id on its lane: it stays, the other moves");
+        var top = Ally(50, 8200, 3000); top.Player = true; top.RoleLane = 0;
+        TestAssert.Equal(2, LaneAfter(top), "the person top: it stays bottom");
+        var jungler = Ally(0, 8200, -3000); jungler.RoleLane = 2; jungler.Jungler = true;
+        TestAssert.Equal(2, LaneAfter(jungler), "the jungler is no laner");
+        // Game 626: Malzahar (assigned bottom) called "Gank bot" from the top lane, where the enemy stood.
+        var smiter = Ally(60, 2000, 0); smiter.Player = true; smiter.Jungler = true;
+        var call = Tt(200, smiter);
+        call.Self.Unit.Position = new Position2(8000, 3000);
+        var prey = Hero(77, 8400, health: 200); prey.Position = new Position2(8400, 3000);
+        call.Enemies.Add(prey);
+        var caller = new UtilityBrain(0, NoHand);
+        Run(caller, call);
+        TestAssert.True(caller.Said.Any(l => l.Contains("Gank top")), $"names the lane the enemy is in ({string.Join(" | ", caller.Said)})");
+        // Game 626: Malzahar, bottom laner at 4:31, called the Dragon and left his lane.
+        string Dragon(double time)
+        {
+            var o = Tt(time, Ally(2, 8300, -3000));
+            o.Self.Unit.Level = 6; o.Allies[0].Level = 6;
+            o.DragonCamp = 9;
+            o.Camps.Add(new CampView { Index = 9, Position = new Position2(9000, 0) });
+            o.Monsters.Add(Camp(540, 9, 9000, 0, health: 1500));
+            var b = new UtilityBrain(0, NoHand);
+            Run(b, o);
+            return b.Task + " | " + string.Join(" | ", b.Said);
+        }
+        TestAssert.False(Dragon(300).Contains("Dragon"), $"laning phase: no Dragon call of its own ({Dragon(300)})");
+        TestAssert.True(Dragon(1170).Contains("Dragon") || Dragon(1170).Contains("objective"), $"after the laning phase it may go ({Dragon(1170)})");
     }
 
     [Check("brain.team-play")]
