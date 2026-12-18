@@ -330,6 +330,14 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         if (type == BbDamageType.MAGIC_DAMAGE && (spellSource || sourceNumber is (int)BbDamageSource.DAMAGESOURCE_PROC
                 or (int)BbDamageSource.DAMAGESOURCE_ATTACK))
             amount += Sum(call, "SpellDamageRatio") * attacker.AbilityPower;
+        else if (type == BbDamageType.TRUE_DAMAGE && spellSource)
+            // Amber Classic (player report, 18 December 2026: "the true damage portion of Ahri Q doesn't scale with AP"): a spell's true
+            // damage takes its AP coefficient too. AhriOrbDamageSilence (the orb's return) deals 40-140 + 0.325 AP as TRUE_DAMAGE from
+            // DAMAGESOURCE_SPELLAOE. Read on 1.0.0.132: the other true-damage calls checked (SummonerDot, SummonerSmite, Feast, Consume,
+            // MonkeyKingConsume, OlafRecklessStrike, IreliaHitenStyleCharged, VayneSilveredBolts, Burning, DragonBurning, EntropyBurning)
+            // pass SpellDamageRatio 0, and InfernalGuardianBurning's 1 is a DAMAGESOURCE_INTERNALRAW self-kill, not a spell source. Their
+            // PhysicalDamageRatio 1 is the leftover and stays ignored.
+            amount += Sum(call, "SpellDamageRatio") * attacker.AbilityPower;
         else if ((spellSource || sourceNumber == (int)BbDamageSource.DAMAGESOURCE_ATTACK) && type == BbDamageType.PHYSICAL_DAMAGE)
             // Reconstruction: the physical coefficient scales bonus attack damage (Vayne Condemn 0.5); the shipped
             // call sites that scale AD explicitly set the field to 0. Batch 953 (community report, 28 November 2026: Renekton's W "doesn't

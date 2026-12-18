@@ -57,6 +57,37 @@ public static class BbP132AhriChecks
             "the return deals true damage 40/65/90/115/140 (shipped AhriOrbDamageSilence)");
     }
 
+    // Amber Classic (player report, 18 December 2026: "the true damage portion of Ahri Q doesn't scale with AP"). AhriOrbDamageSilence's
+    // ApplyDamage is TRUE_DAMAGE, DAMAGESOURCE_SPELLAOE, SpellDamageRatio 0.325; the damage native added the AP term to magic damage only.
+    // The foe (Orianna) has magic resistance, so the return's hit is the one whose dealt amount equals its raw amount.
+    [Check("scripting.p132-ahri-orb-return-true-damage-scales-with-ability-power", TimeoutSeconds = 120)]
+    public static void OrbReturnTrueDamageScalesWithAbilityPower()
+    {
+        var silence = Script("AhriOrbDamageSilence");
+        TestAssert.True(Calls(silence, "BBApplyDamage").All(block => Named(block, "DamageType") == "TRUE_DAMAGE" && Is(Number(block, "SpellDamageRatio"), 0.325)),
+            "the shipped return hit is true damage with SpellDamageRatio 0.325");
+        using var match = new Match("Ahri", foeChampion: "Orianna");
+        match.Hero.Facing = new Position2(1.0, 0.0);
+        match.Learn(1);
+        double ReturnHit(string what)
+        {
+            match.Refill();
+            var before = HitsOn(match, "Foe").Count;
+            TestAssert.True(match.Cast(0, match.Foe), what + ": Q is cast at the foe");
+            match.Advance(4.0);
+            var hits = HitsOn(match, "Foe").Skip(before).ToList();
+            TestAssert.True(match.Foe.SpellBlock > 0.0, "the foe has magic resistance");
+            var returning = hits.Where(hit => Math.Abs(hit.Dealt - hit.Raw) < 1e-6 && hit.Raw > 0.0).ToList();
+            TestAssert.Equal(1, returning.Count, $"{what}: one unmitigated (true) hit from the return; hits: " +
+                string.Join(", ", hits.Select(hit => $"{hit.Kind} {hit.Raw:0.##}/{hit.Dealt:0.##}")));
+            return returning[0].Raw;
+        }
+        TestAssert.Near(40.0 + 0.325 * match.Hero.AbilityPower, ReturnHit("no item"), 0.5, "rank one: 40 + 0.325 AP true damage");
+        match.GiveAbilityPower();
+        var ap = match.Hero.AbilityPower;
+        TestAssert.Near(40.0 + 0.325 * ap, ReturnHit("with Needlessly Large Rod"), 0.5, $"rank one: 40 + 0.325 x {ap:0} AP true damage");
+    }
+
     // 131.03: Essence Theft gains a charge per spell hit; the ninth charge makes the next spell cast Essence Theft's buff (AhriSoulCrusher).
     [Check("scripting.p132-ahri-essence-theft-counts-to-nine-charges-then-the-next-spell-buff")]
     public static void EssenceTheftNineCharges()
