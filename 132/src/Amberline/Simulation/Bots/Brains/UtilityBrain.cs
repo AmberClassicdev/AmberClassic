@@ -58,7 +58,8 @@ public sealed class UtilityBrain : IBrain
     };
     private static readonly HashSet<string> Passives = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ToxicShot", "SilverBolts", "CardmasterStack", "ViW", "VarusW",
+        // VayneSilveredBolts: Silver Bolts' 1.0.0.132 name (the champions bench of 18 December 2026: 84 refused casts in 20 minutes).
+        "ToxicShot", "SilverBolts", "VayneSilveredBolts", "CardmasterStack", "ViW", "VarusW",
     };
 
     private readonly uint _seed;
@@ -170,7 +171,7 @@ public sealed class UtilityBrain : IBrain
     // Amber Classic (owner, 17 December 2026, Proving Grounds: "Heimerdinger should set up his turrets ... he does anything"; he had cast his
     // 14 turrets in the middle of his all-ins and died three times in three minutes): his H-28G turret is placed ahead of time where he holds
     // (beside himself, toward the enemy, never under an enemy turret, not in his base without an enemy near), and he fights by them.
-    private const string TurretSpell = "H28GEvolutionTurret";
+    private const string TurretSpell = "H28GEvolutionTurret", TurretStock = "HeimerdingerTurretReady";
     private double _turretPlaced = -100;
 
     /// <summary>
@@ -225,7 +226,9 @@ public sealed class UtilityBrain : IBrain
             return true;
         }
         var q = o.Self.Spells.FirstOrDefault(s => s.Name == TurretSpell);
-        if (q is null || !q.Ready || q.Rank == 0) return false;
+        // The H-28G casts only with a stocked turret (its CanCast: HeimerdingerTurretReady); without one the server refuses it (the champions
+        // bench of 18 December 2026: 362 refused casts in 20 minutes).
+        if (q is null || !q.Ready || q.Rank == 0 || !o.Self.Buffs.Contains(TurretStock)) return false;
         var enemyNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0) ||
             o.Minions.Any(m => m.Team != me.Team && !m.Dead && Distance(m.Position, me.Position) < 1400.0);
         if (!enemyNear && Distance(me.Position, o.OwnFountain) < 3000.0) return false;

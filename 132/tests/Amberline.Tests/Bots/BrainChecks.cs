@@ -1828,12 +1828,25 @@ public static class BrainChecks
             var q = o.Self.Spells[0];
             q.Rank = 1; q.Ready = true; q.Name = "H28GEvolutionTurret"; q.Targeting = 2; q.Range = 250;
             o.Minions.Add(Minion(500, Team.Chaos, 4000));
+            o.Self.Buffs.Add("HeimerdingerTurretReady");
             return o;
         }
         var heimer = new UtilityBrain();
         var placed = Run(heimer, Heim());
         TestAssert.Equal("turret", heimer.Task, "sets a turret");
         TestAssert.True(placed.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 } && a.Point.X > 3000 && a.Point.X <= 3250), "beside him, toward the wave");
+        // No stocked turret (HeimerdingerTurretReady), no cast: the server refuses it (champions bench, 18 December 2026).
+        var empty = Heim();
+        empty.Self.Buffs.Remove("HeimerdingerTurretReady");
+        TestAssert.False(Run(new UtilityBrain(), empty).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "no turret without stock");
+        // Vayne's Silver Bolts (1.0.0.132 name VayneSilveredBolts, a passive the server refuses) is never cast.
+        var vayne = Rift(hp: 1.0, at: 3000);
+        vayne.Time = 300.0;
+        vayne.Self.Unit.Level = 6;
+        var bolts = vayne.Self.Spells[1];
+        bolts.Rank = 1; bolts.Ready = true; bolts.Name = "VayneSilveredBolts"; bolts.Targeting = 6; bolts.Range = 10000; bolts.Radius = 210; bolts.Flags = 0x54C04;
+        vayne.Enemies.Add(Hero(77, 3400, health: 300));
+        TestAssert.False(Run(new UtilityBrain(), vayne).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 }), "Silver Bolts never cast");
         var far = Heim();
         far.Self.Spells[0].Ready = false;
         far.Self.Pets.Add(new Position2(1500, 0));
