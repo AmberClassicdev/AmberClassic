@@ -137,16 +137,26 @@ public static class BrainBuilds
     /// <item>Gragas: the client lists a tank (Aegis, Randuin's, Banshee's, Sunfire). 2012 guides build him AP: Abyssal Scepter, Rabadon's,
     /// Rod of Ages (MOBAFire "Biggie Gragas AP tank", March 2012); Deathfire Grasp and Lich Bane discussed (MOBAFire "Competitive
     /// Gragas", comments January 2012).</item>
-    /// <item>Galio: the client lists Chalice, Mercury's, Aegis, Banshee's, Guardian Angel, no ability power. 2012 guides: Chalice, boots,
-    /// Abyssal Scepter, Zhonya's (MOBAFire "Galio the AP tank and Junglio", March 2012); Mercury's, Banshee's, Rabadon's, Abyssal (MOBAFire
-    /// "Galionson", 2012).</item>
+    /// <item>Galio: the client lists Chalice, Mercury's, Aegis, Banshee's, Guardian Angel, no ability power. 2012 guides keep him tanky with
+    /// ability power: Chalice, Mercury's, Spirit Visage, Aegis, Guardian Angel, then Banshee's, Abyssal Scepter (the Chalice sold for it)
+    /// and Zhonya's (MOBAFire "Galio the AP tank and Junglio", March 2012); Mercury's, Banshee's, Rabadon's, Abyssal (MOBAFire "Galionson").
+    /// Here: Chalice, Mercury's, Aegis, Abyssal, Banshee's, Zhonya's.</item>
+    /// <item>Blitzcrank (a support then): the client lists Manamune, Trinity Force, Banshee's, Frozen Heart. 2012 support guides: Philosopher's
+    /// Stone and Heart of Gold, then Aegis, Mercury's or Ionian boots, Shurelya's (MOBAFire "Definitely Not (that same ***) Blitzcrank",
+    /// March 2012; "Blitzcrank Build for Advanced Users", January 2012: the stone first, Frozen Heart situational).</item>
+    /// <item>Nasus: the client lists Chalice, Ninja Tabi, Aegis, Trinity, Guardian Angel. 2012 guides: Sheen then Trinity Force, Frozen Heart
+    /// (MOBAFire "This Tank has Some Bite", March 2012, and its comments: Sheen before Frozen Heart; "Nasus solo lane": Shurelya's,
+    /// Mercury's, Trinity, Frozen Heart, Force of Nature, Guardian Angel).</item>
     /// </list>
-    /// Not replaced, the 2012 guides disagreeing among themselves: Teemo (on-hit AD as Riot lists, or AP), Mordekaiser, Ryze.
+    /// Not replaced, the 2012 guides disagreeing among themselves: Teemo (on-hit AD as Riot lists, or AP), Mordekaiser, Ryze, Sion (AD or AP).
+    /// The CLG guides of February 2012 (web.archive.org) could not be read from here.
     /// </summary>
     public static readonly Dictionary<string, int[]> Season2 = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Gragas"] = [1056, 3020, 3027, 3128, 3089, 3001],
-        ["Galio"] = [3028, 3111, 3001, 3157, 3089, 3102],
+        ["Galio"] = [3028, 3111, 3105, 3001, 3102, 3157],
+        ["Blitzcrank"] = [3132, 3096, 3111, 3105, 3069, 3110],
+        ["Nasus"] = [1054, 3078, 3111, 3110, 3069, 3109, 3026],
     };
 
     private const int VoidStaff = 3135, LastWhisper = 3035, ExecutionersCalling = 3123, QuicksilverSash = 3140;
