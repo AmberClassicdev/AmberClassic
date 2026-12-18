@@ -297,6 +297,82 @@ public sealed class UtilityBrain : IBrain
         }
     }
 
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "Tryndamere does not use his ult when he is about to die; his ult goes to survival first";
+    /// "Kayle and Zilean too"): the ultimates that keep a hero alive are kept for that and nothing else. Undying Rage on itself, Kayle's
+    /// Intervention and Zilean's Chronoshift on itself or the ally in reach most in need, when that hero is struck and dying: the damage
+    /// around it (the threat estimate of its spot, a turret's shots) reaches its health under 30%, or anything strikes it under 12%.
+    /// </summary>
+    private static readonly HashSet<string> LastStands = new(StringComparer.OrdinalIgnoreCase) { "UndyingRage", "JudicatorIntervention", "ChronoShift" };
+    private const double LastStandBelow = 0.3, LastStandStruck = 0.12;
+
+    private bool LastStand(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        var s = o.Self.Spells[Ultimate];
+        if (me.Dead || o.Self.Casting || !s.Ready || s.Rank == 0 || !LastStands.Contains(s.Name) || o.Time - _slotRefused[Ultimate] < 1.0 ||
+            o.Time - _slotTried[Ultimate] < 0.5)
+            return false;
+        bool Struck(UnitView u) => o.Enemies.Any(e => !e.Dead && e.AttackTarget == u.Id) || o.Minions.Any(m => !m.Dead && m.Team != u.Team && m.AttackTarget == u.Id) ||
+            o.Structures.Any(t => !t.Dead && t.Team != u.Team && t.AttackTarget == u.Id);
+        double Danger(UnitView u)
+        {
+            double physical = 0, magic = 0;
+            foreach (var e in o.Enemies)
+            {
+                if (e.Dead || Distance(e.Position, u.Position) > 1100.0) continue;
+                physical += 3.0 * e.AttackDamage;
+                magic += 50.0 + 25.0 * e.Level + 1.2 * e.AbilityPower;
+            }
+            foreach (var t in o.Structures)
+                if (!t.Dead && t.Team != u.Team && t.AttackTarget == u.Id) physical += 2.0 * t.AttackDamage;
+            return physical * 100.0 / (100.0 + Math.Max(0.0, u.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, u.SpellBlock));
+        }
+        bool Dying(UnitView u) => !u.Dead && Struck(u) &&
+            (u.HealthFraction < LastStandStruck || (u.HealthFraction < LastStandBelow && Danger(u) >= u.Health));
+        UnitView? saved = null;
+        if (!o.Self.Buffs.Contains("UndyingRage") && Dying(me)) saved = me;
+        if (!s.Name.Equals("UndyingRage", StringComparison.OrdinalIgnoreCase))
+        {
+            var reach = EffectiveRange(s);
+            foreach (var a in o.Allies)
+                if (a.Kind == UnitKind.Hero && Distance(a.Position, me.Position) <= reach + a.Radius && Dying(a) &&
+                    (saved is null || a.HealthFraction < saved.HealthFraction))
+                    saved = a;
+        }
+        if (saved is null) return false;
+        acts.Add(BrainAction.Cast(Ultimate, saved.Position, saved.Id));
+        _slotTried[Ultimate] = o.Time;
+        Task = "last-stand";
+        _summonerNotes.Add($"last-stand {s.Name} on {(saved.Id == me.Id ? "self" : saved.Champion ?? saved.Id.ToString())} hp {saved.HealthFraction:0.00}");
+        return true;
+    }
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "supports should not take minions and build gold items first"): it plays the support when
+    /// its class is Support, or a tank (Alistar, Leona) whose lane partner is a marksman.
+    /// </summary>
+    private bool PlaysSupport(Observation o) =>
+        o.Self.Class == ChampionClass.Support ||
+        (o.Self.Class == ChampionClass.Tank && LanePartner(o) is { Class: ChampionClass.Marksman });
+
+    /// <summary>One gold item by champion (owner's choice): engage supports Heart of Gold, AP ones Kage's Lucky Pick, healers Philosopher's Stone.</summary>
+    public const int PhilosophersStone = 3096, HeartOfGold = 3132, KagesLuckyPick = 3098;
+    public static int GoldItemFor(string? champion) => champion switch
+    {
+        "Blitzcrank" or "Taric" or "Alistar" or "Leona" => HeartOfGold,
+        "Janna" or "Karma" or "Lulu" or "Zilean" => KagesLuckyPick,
+        _ => PhilosophersStone,
+    };
+
+    private IReadOnlyList<int> SupportBuild(Observation o, IReadOnlyList<int> build, IBrainShop shop)
+    {
+        if (o.Jungler || !PlaysSupport(o)) return build;
+        var gold = o.Self.Class == ChampionClass.Tank ? HeartOfGold : GoldItemFor(o.Self.Champion);
+        if (shop.Cost(gold) is null) return build;
+        return build.Where(item => !DoransItems.Contains(item)).Prepend(gold).Distinct().Take(6).ToList();
+    }
+
     /// <summary>Its lane partner (an allied laner of its lane, not a jungler) in the laning phase, or null for a solo lane.</summary>
     private UnitView? LanePartner(Observation o)
     {
@@ -633,6 +709,7 @@ public sealed class UtilityBrain : IBrain
             Task = "channel";
             return;
         }
+        if (LastStand(o, acts)) return;
         if (Dodge(o, acts)) return;
         Toggle(o, acts);
         WatchMissing(o);
@@ -968,7 +1045,7 @@ public sealed class UtilityBrain : IBrain
         // The build first; then the visit's potions while the game is young and a slot is free.
         if (o.Shop is { } shop)
         {
-            _build ??= JunglerBuild(o, BrainBuilds.Build(o.Self.Class, shop), shop);
+            _build ??= SupportBuild(o, JunglerBuild(o, BrainBuilds.Build(o.Self.Class, shop), shop), shop);
             var next = BrainBuilds.Next(BuildNow(o, shop), owned, o.Self.Gold, shop);
             if (next != 0 && !(_itemRefused.TryGetValue(next, out var when) && o.Time - when < 30.0))
             {
@@ -2055,7 +2132,7 @@ public sealed class UtilityBrain : IBrain
         {
             var s = o.Self.Spells[slot];
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
-                s.Name == CougarSpell ||
+                s.Name == CougarSpell || LastStands.Contains(s.Name) ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
             var dash = Dashes.Contains(s.Name);
@@ -3088,6 +3165,10 @@ public sealed class UtilityBrain : IBrain
     private bool LeavesWave(Observation o, UnitView m)
     {
         if (o.Lanes.Count != 3 || m.Kind != UnitKind.Minion || m.Team == o.Self.Unit.Team) return false;
+        // Amber Classic (owner, 18 December 2026): a support leaves the wave to its lane partner while the partner is near (1200), alive
+        // and not recalling; alone it farms.
+        if (PlaysSupport(o) && LanePartner(o) is { Dead: false, Recalling: false } mate && Distance(mate.Position, o.Self.Unit.Position) < 1200.0)
+            return true;
         var jungler = o.Jungler && o.Time < JungleUntil;
         if (!jungler && !InLaningPhase(o)) return false;
         return o.Allies.Any(a => !a.Dead && !a.Jungler && (jungler || a.Player) && Distance(a.Position, m.Position) < ShareWave);

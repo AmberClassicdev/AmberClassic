@@ -445,6 +445,82 @@ public static class BrainChecks
         TestAssert.True(close!.Value.Point.Z is > 60 and < 160, $"aimed halfway along its path ({close.Value.Point.Z:0})");
     }
 
+    [Check("brain.utility-last-stand")]
+    public static void UtilityKeepsItsSurvivalUltimateForSurvival()
+    {
+        // Owner, 18 December 2026: "Tryndamere does not use his ult when he is about to die"; Kayle and Zilean too, on an ally.
+        Observation Fight(string ult, double hp, bool struck, double allyHp = 1.0)
+        {
+            var o = Lane(hp: hp, at: 3000);
+            o.Self.Spells[3] = new SpellView { Slot = 3, Name = ult, Rank = 1, Ready = true, Targeting = ult == "UndyingRage" ? 0 : 1,
+                                               Flags = 0x800, Range = 900, CastTime = 0 };
+            var e = Hero(77, 3300, health: 600); e.AttackDamage = 90; e.Level = 9; e.AttackTarget = struck ? Me : 0u;
+            o.Enemies.Add(e);
+            var ally = Ally(2, 3200, 0, 600 * allyHp, 600);
+            if (allyHp < 1.0) { var f = Hero(78, 3400, health: 600); f.AttackTarget = 2; f.AttackDamage = 90; o.Enemies.Add(f); }
+            o.Allies.Add(ally);
+            return o;
+        }
+        static bool Ult(List<BrainAction> acts, uint on) => acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 } && a.Target == on);
+        TestAssert.True(Ult(Run(new UtilityBrain(), Fight("UndyingRage", 0.2, struck: true)), Me), "Undying Rage when the blows reach its health");
+        TestAssert.True(Ult(Run(new UtilityBrain(), Fight("UndyingRage", 0.08, struck: true)), Me), "Undying Rage at 8% when struck");
+        TestAssert.False(Run(new UtilityBrain(), Fight("UndyingRage", 0.9, struck: true)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }),
+            "not at 90%, not even in the fight");
+        TestAssert.False(Run(new UtilityBrain(), Fight("UndyingRage", 0.2, struck: false)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }),
+            "not when nothing strikes it");
+        TestAssert.True(Ult(Run(new UtilityBrain(), Fight("JudicatorIntervention", 1.0, struck: false, allyHp: 0.08)), 2), "Kayle saves the dying ally");
+        TestAssert.True(Ult(Run(new UtilityBrain(), Fight("ChronoShift", 0.08, struck: true)), Me), "Zilean on itself");
+    }
+
+    [Check("brain.utility-support-gold")]
+    public static void UtilitySupportsLeaveTheWaveAndBuyAGoldItem()
+    {
+        // Owner, 18 December 2026: "supports should avoid CS and build gold items early"; one gold item by champion; Alistar and Leona
+        // with a marksman are supports; with its partner near (1200) it leaves the wave, alone it farms.
+        Observation Bot(double partnerAt, ChampionClass mine = ChampionClass.Support, ChampionClass partner = ChampionClass.Marksman)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = 200.0;
+            o.Self.Class = mine;
+            var mate = Ally(2, partnerAt, 0); mate.RoleLane = o.LaneId; mate.Class = partner;
+            o.Allies.Add(mate);
+            o.Minions.Add(Minion(10, Team.Order, 3300));
+            o.Minions.Add(Minion(20, Team.Chaos, 3500, health: 30));
+            return o;
+        }
+        static bool LastHit(List<BrainAction> acts) => acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 20 });
+        TestAssert.False(LastHit(Run(new UtilityBrain(), Bot(3100))), "a support leaves the last hit to its carry beside it");
+        TestAssert.True(LastHit(Run(new UtilityBrain(), Bot(6000))), "alone, it takes it");
+        TestAssert.False(LastHit(Run(new UtilityBrain(), Bot(3100, ChampionClass.Tank))), "Alistar beside a marksman is a support");
+        TestAssert.True(LastHit(Run(new UtilityBrain(), Bot(3100, ChampionClass.Tank, ChampionClass.Mage))), "a tank beside a mage is not");
+        TestAssert.True(LastHit(Run(new UtilityBrain(), Bot(3100, ChampionClass.Marksman, ChampionClass.Support))), "the carry takes it");
+
+        TestAssert.Equal(3132, UtilityBrain.GoldItemFor("Taric"), "Taric: Heart of Gold");
+        TestAssert.Equal(3098, UtilityBrain.GoldItemFor("Janna"), "Janna: Kage's Lucky Pick");
+        TestAssert.Equal(3096, UtilityBrain.GoldItemFor("Soraka"), "Soraka: Philosopher's Stone");
+        Observation Shop(string champion, ChampionClass c)
+        {
+            var o = Bot(3100, c);
+            o.Self.Unit.Position = o.OwnFountain;
+            o.Minions.Clear();
+            o.Self.Champion = champion;
+            o.Self.CanShop = true;
+            o.Self.Gold = 475;
+            var shop = new FakeShop();
+            shop.Items[3096] = (700, [1004, 1006]); shop.Items[1004] = (180, []); shop.Items[1006] = (180, []);
+            shop.Items[3132] = (825, [1028]); shop.Items[1028] = (475, []);
+            shop.Items[3098] = (765, [1052]); shop.Items[1052] = (435, []);
+            o.Shop = shop;
+            return o;
+        }
+        TestAssert.True(Run(new UtilityBrain(), Shop("Soraka", ChampionClass.Support)).Contains(BrainAction.Buy(1004)) ||
+            Run(new UtilityBrain(), Shop("Soraka", ChampionClass.Support)).Contains(BrainAction.Buy(1006)), "Soraka starts on the Philosopher's Stone");
+        TestAssert.True(Run(new UtilityBrain(), Shop("Janna", ChampionClass.Support)).Contains(BrainAction.Buy(1052)), "Janna on the Kage's Lucky Pick");
+        TestAssert.True(Run(new UtilityBrain(), Shop("Alistar", ChampionClass.Tank)).Contains(BrainAction.Buy(1028)), "Alistar on the Heart of Gold");
+        TestAssert.False(Run(new UtilityBrain(), Shop("Annie", ChampionClass.Mage)).Any(a => a.Kind == BrainActionKind.Buy && a.Item is 1004 or 1006 or 1028 or 1052),
+            "a mage buys no gold item");
+    }
+
     [Check("brain.utility-team-fight")]
     public static void UtilityJoinsAnEvenTeamFight()
     {
