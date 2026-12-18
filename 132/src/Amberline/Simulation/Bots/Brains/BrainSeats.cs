@@ -40,6 +40,8 @@ public sealed class BrainSeats
     /// </summary>
     public Action<SessionParticipant, string, bool>? Say { get; init; }
     private readonly Dictionary<(Team, string), double> _teamSaid = new();
+    private readonly Dictionary<Team, double> _teamLine = new();
+    private const double TeamLineGap = 10.0;
     // Amber Classic (owner, 17 December 2026: the bots taunt a little in /all when they kill a person, and thank a "gj" / "gg"): lines due
     // later (a second or three, as a player types), the persons alive last step, each seat's kills last step.
     private readonly List<(Seat Seat, string Text, bool All, double Due)> _replies = new();
@@ -329,11 +331,17 @@ public sealed class BrainSeats
             if (seat.Brain is UtilityBrain caster)
                 foreach (var note in caster.SummonerNotes) seat.Stats.Note(now, "summoner: " + note, hero);
             if (seat.Brain is UtilityBrain talker)
-                foreach (var line in talker.Said)
+                for (var index = 0; index < talker.Said.Count; index++)
                 {
+                    var line = talker.Said[index];
                     // One teammate's call is enough: the same line from the same team waits 20 s.
                     var key = (seat.Participant.Team, line);
                     if (_teamSaid.TryGetValue(key, out var said) && now - said < 20.0) continue;
+                    // Amber Classic (owner, 18 December 2026: "only the essentials"; the refusal bench had about two lines a minute a team):
+                    // a team says one line every 10 s at most; answers to a player, focus calls and a defence call are not held back.
+                    var urgent = index < talker.SaidUrgent.Count && talker.SaidUrgent[index];
+                    if (!urgent && _teamLine.TryGetValue(seat.Participant.Team, out var last) && now - last < TeamLineGap) continue;
+                    _teamLine[seat.Participant.Team] = now;
                     _teamSaid[key] = now;
                     seat.Stats.Note(now, "say: " + line, hero);
                     Say?.Invoke(seat.Participant, line, false);
@@ -452,7 +460,8 @@ public sealed class BrainSeats
             spell.Upgradeable = hero.SkillPoints > 0 && _spells.CanRankUp(hero, slot).Allowed;
             FillSpellData(hero, spell);
             // Ready also needs the mana (the spellbook's own gate does the rest and answers a refusal).
-            if (spell.Ready && self.UsesMana && hero.Mana < spell.ManaCost) spell.Ready = false;
+            // Energy is paid like mana (refusal bench, 18 December 2026: Shen's Q, W and E refused 124 times for "not enough mana").
+            if (spell.Ready && (self.UsesMana || EnergyPools.Contains(hero.ChampionName)) && hero.Mana < spell.ManaCost) spell.Ready = false;
             // Amber Classic (refusal bench, 18 December 2026: Kassadin's Force Pulse, Evelynn's W, Xin Zhao's Q and Riven's R refused as
             // sealed; Sejuani's E, Tryndamere's W, Karma's R, Evelynn's Q and Soraka's Q refused by their script's CanCast): a sealed slot
             // and one whose script gate is closed (what greys the client's button) are not ready.
@@ -762,6 +771,9 @@ public sealed class BrainSeats
     /// <summary>The 1.0.0.132 roster's energy champions: their pool is no mana.</summary>
     // Amber Classic (bots-report review, 17 December 2026: Tryndamere spent 14-19% of his games waiting in the fountain, his fury never reaching
     // the 80% "mana" the heal waits for): energy, fury, heat, rage and health-cost champions are not mana users.
+    /// <summary>Champions whose spells cost energy, drawn from the mana bar.</summary>
+    private static readonly HashSet<string> EnergyPools = new(StringComparer.OrdinalIgnoreCase) { "Akali", "Kennen", "LeeSin", "Shen", "Zed" };
+
     private static readonly HashSet<string> EnergyChampions = new(StringComparer.OrdinalIgnoreCase)
     {
         "Akali", "Kennen", "LeeSin", "Shen", "Zed", "Tryndamere", "Renekton", "Rumble", "Mordekaiser", "Vladimir", "Katarina", "Garen",

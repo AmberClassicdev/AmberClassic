@@ -650,6 +650,9 @@ public sealed class UtilityBrain : IBrain
     private readonly Dictionary<string, double> _saidAt = new();
     private double _lastSaid = -100;
     public IReadOnlyList<string> Said => _said;
+    private readonly List<bool> _saidUrgent = new();
+    /// <summary>Per line of <see cref="Said"/>: an answer to a player, a focus or a defence call (never held back by the team's pace).</summary>
+    public IReadOnlyList<bool> SaidUrgent => _saidUrgent;
     // Amber Classic (owner, 18 December 2026: "log each summoner spell"): this decision's summoner casts, for the report's Steps.
     private readonly List<string> _summonerNotes = new();
     public IReadOnlyList<string> SummonerNotes => _summonerNotes;
@@ -664,6 +667,7 @@ public sealed class UtilityBrain : IBrain
         _saidAt[key] = o.Time;
         _lastSaid = o.Time;
         _said.Add(language == "en" ? en : fr);
+        _saidUrgent.Add(answer || key.StartsWith("focus", StringComparison.Ordinal) || key.StartsWith("plan-defend", StringComparison.Ordinal));
     }
 
     /// <summary>Its character, fixed for the game by its seed: 0 calm, 1 teasing, 2 chatty (owner, 17 December 2026: "varied by bot").</summary>
@@ -901,6 +905,7 @@ public sealed class UtilityBrain : IBrain
     public void Decide(Observation o, List<BrainAction> acts)
     {
         _said.Clear();
+        _saidUrgent.Clear();
         _summonerNotes.Clear();
         _marks.Clear();
         _events.Clear();

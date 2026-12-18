@@ -976,6 +976,10 @@ public static class BrainChecks
         var watcher = new UtilityBrain();
         Run(watcher, flash);
         TestAssert.True(watcher.Said.Any(l => l.Contains("no flash")), $"calls the Flash ({string.Join(" | ", watcher.Said)})");
+        // Only focus and defence calls (and answers to players) skip the team's 10 s pace; a Flash call waits its turn.
+        TestAssert.True(watcher.SaidUrgent.Count == watcher.Said.Count && watcher.SaidUrgent.All(u => !u), "a Flash call is not urgent");
+        TestAssert.True(caller.SaidUrgent.Where((u, i) => caller.Said[i].StartsWith("Focus")).All(u => u), "a focus call is urgent");
+        TestAssert.True(defender.SaidUrgent.Where((u, i) => defender.Said[i].Contains("everyone defend")).All(u => u), "a defence call is urgent");
     }
 
     [Check("brain.utility-wards")]
