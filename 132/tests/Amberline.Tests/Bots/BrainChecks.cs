@@ -4144,6 +4144,61 @@ public static class BrainChecks
         TestAssert.False(Hits(fullActs), $"a full turret alone, no wave: not tanked ({full.Task})");
     }
 
+    [Check("brain.playbook")]
+    public static void UtilityPlaybook()
+    {
+        // Owner, 18 December 2026: listen to the people, freeze a won lane.
+        TestAssert.Equal(("group", 1), BrainSeats.Order("group mid") ?? ("", -9), "group mid");
+        TestAssert.Equal(("def", 0), BrainSeats.Order("def top pls") ?? ("", -9), "def top");
+        TestAssert.Equal("drag", BrainSeats.Order("drag now")?.Kind ?? "", "drag");
+        TestAssert.True(BrainSeats.Order("gg wp") is null, "no order in gg wp");
+        var team = NoHand with { Teamwork = 1.0 };
+        // A person's "push bot": the plan's lane is bottom.
+        var asked = Rift(hp: 0.9, at: 3000);
+        asked.Time = 1000.0;
+        var follower = new UtilityBrain(0, team);
+        follower.HearOrder("group", 2, 1000.0);
+        Run(follower, asked);
+        TestAssert.Equal(2, asked.LaneId, "the asked lane");
+        // A ping 2500 away: the bot walks there.
+        var pinged = Rift(hp: 0.9, at: 1000);
+        pinged.Time = 1000.0;
+        pinged.Minions.Clear();
+        var listener = new UtilityBrain(0, team);
+        listener.HearPing(new Position2(1000, 2500), 1000.0);
+        var walk = Run(listener, pinged);
+        TestAssert.Equal("ping", listener.Task, "answers the ping");
+        // A freeze: ahead of its opponent, the wave on its half: no spell on the wave; level with him: the spell goes.
+        Observation Lane(int foeLevel, double foeAt, double time)
+        {
+            var o = Rift(hp: 1.0, at: 2000);
+            o.Time = time;
+            o.Self.Unit.Level = 5;
+            var s = o.Self.Spells[0];
+            s.Name = "TestWave"; s.Rank = 1; s.Ready = true; s.Targeting = 2; s.Range = 700; s.Radius = 250; s.ManaCost = 10;
+            s.Flags = 0x400 | 0x8000; s.RankDamage = 200;
+            o.Self.UsesMana = true; o.Self.Unit.MaxMana = 300; o.Self.Unit.Mana = 300;
+            o.Minions.Clear();
+            for (var i = 0; i < 3; i++)
+                o.Minions.Add(new UnitView { Id = 600u + (uint)i, Kind = UnitKind.Minion, Team = Team.Chaos, Lane = 1, Position = new Position2(2450 + 30 * i, 0),
+                    Health = 60, MaxHealth = 450, HealthAtAttack = 60, Radius = 48, AttackDamage = 12, AttackRange = 110 });
+            var foe = Hero(77, foeAt, health: 600);
+            foe.Level = foeLevel;
+            o.Enemies.Add(foe);
+            return o;
+        }
+        bool Casts(List<BrainAction> acts) => acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 });
+        bool Wave(int foeLevel)
+        {
+            var b = new UtilityBrain(0, team);
+            Run(b, Lane(foeLevel, 3300, 300.0));
+            return Casts(Run(b, Lane(foeLevel, 4200, 300.5)));
+        }
+        var even = Wave(5);
+        var ahead = Wave(3);
+        TestAssert.True(even && !ahead, $"freeze when ahead (even {even}, ahead {ahead})");
+    }
+
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();

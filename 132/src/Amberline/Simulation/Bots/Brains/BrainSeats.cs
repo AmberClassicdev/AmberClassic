@@ -54,6 +54,17 @@ public sealed class BrainSeats
         @"(^|[^a-z])(gj|gg|wp|ggwp|nice|good game|well played|bien jou[eé]|bj)([^a-z]|$)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     // Owner, 17 December 2026: "an option to cancel a gank, tell him to go back to the jungle".
+    /// <summary>Amber Classic (owner, 18 December 2026: "listen to the people"): orders in team chat.</summary>
+    private static readonly System.Text.RegularExpressions.Regex DragonAsk = new(@"(^|[^a-z])(drag|dragon|drake)([^a-z]|$)",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex BaronAsk = new(@"(^|[^a-z])(baron|nash|nashor)([^a-z]|$)",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex GroupAsk = new(@"(^|[^a-z])(group|grp|regroup|regroupe|push|rassemble|go)([^a-z]|$)",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex DefendAsk = new(@"(^|[^a-z])(def|defend|defense|défense|défend)([^a-z]|$)",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private readonly Dictionary<ulong, Position2?> _pings = new();
+
     private static readonly System.Text.RegularExpressions.Regex CancelAsk = new(
         @"(no gank|stop gank|cancel|annule|back to (the )?jungle|go jungle|retourne (en |a la |à la )?jungle|va jungle|farm (ta |your )?jungle)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -84,6 +95,12 @@ public sealed class BrainSeats
                     jungler.RequestGank(lane, hero.NetId, lane < 0 ? (label.Length > 0 ? label : from.Name) : label, now);
             return;
         }
+        if (team && Order(lower) is { } order)
+        {
+            foreach (var seat in _seats.Values)
+                if (seat.Participant.Team == from.Team && seat.Brain is UtilityBrain brain) brain.HearOrder(order.Kind, order.Lane, now);
+            return;
+        }
         if (!Praise.IsMatch(lower)) return;
         var gg = lower.Contains("gg");
         var teams = team ? new[] { from.Team } : new[] { Team.Order, Team.Chaos };
@@ -94,6 +111,32 @@ public sealed class BrainSeats
             var seat = candidates[(_turn++ & 0x7fffffff) % candidates.Count];
             if (((UtilityBrain)seat.Brain).Line(gg ? "gg" : "thanks", _turn) is { } line)
                 _replies.Add((seat, line, !team, now + 1.2 + (_turn % 4) * 0.6));
+        }
+    }
+
+    /// <summary>A team line read as an order: Dragon, Baron, or group / push / defend with a lane (top, mid, bot).</summary>
+    internal static (string Kind, int Lane)? Order(string lower)
+    {
+        var lane = lower.Contains("top") || lower.Contains("haut") ? 0 : lower.Contains("mid") ? 1
+            : lower.Contains("bot") || lower.Contains("bas") ? 2 : -1;
+        if (DragonAsk.IsMatch(lower)) return ("drag", -1);
+        if (BaronAsk.IsMatch(lower)) return ("baron", -1);
+        if (lane >= 0 && DefendAsk.IsMatch(lower)) return ("def", lane);
+        if (lane >= 0 && GroupAsk.IsMatch(lower)) return ("group", lane);
+        return null;
+    }
+
+    /// <summary>Amber Classic (owner, 18 December 2026: "when a player pings, the bots follow"): a person's new map ping reaches its team's brains.</summary>
+    private void WatchPings(double now)
+    {
+        foreach (var person in People)
+        {
+            var ping = person.LastPing;
+            var known = _pings.TryGetValue(person.PlayerId, out var was);
+            _pings[person.PlayerId] = ping;
+            if (!known || ping is not { } at || was is { } before && before.X == at.X && before.Z == at.Z) continue;
+            foreach (var seat in _seats.Values)
+                if (seat.Participant.Team == person.Team && seat.Brain is UtilityBrain brain) brain.HearPing(at, now);
         }
     }
 
@@ -470,6 +513,7 @@ public sealed class BrainSeats
         if (_combat.GameOver) { FlushReplies(_combat.CurrentTime, all: true); return; }
         var now = _combat.CurrentTime;
         WatchKills(now);
+        WatchPings(now);
         FlushReplies(now, all: false);
         foreach (var seat in _seats.Values)
         {

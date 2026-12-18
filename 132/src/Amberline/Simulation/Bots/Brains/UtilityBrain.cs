@@ -184,6 +184,8 @@ public sealed partial class UtilityBrain : IBrain
             case "cc": HearCc(e); break;
             case "setup": _setup = (e.Enemy, e.At, e.Start, e.Until); break;
             case "open": _leashCamp = e.Camp; _leashAt = e.At; break;
+            case "jungler": HearJungler(e, now); break;
+            case "trade": _swapLane = e.Camp; _swapUntil = now + 30.0; break;
             case "gank": _gankHelp = (e.Enemy, e.At, e.Until); break;
         }
     }
@@ -413,6 +415,18 @@ public sealed partial class UtilityBrain : IBrain
             else if (o.Time >= (tt ? 1200.0 : 1500.0)) why = "time";
             if (why.Length > 0) next = Plan.Group;
         }
+        // Amber Classic (owner, 18 December 2026): a person's order, or the objective trade, sets the plan.
+        if (next != Plan.Defend && OrderedPlan(o, out var ordered, out var orderedLane, out var orderedWhy))
+        {
+            next = ordered;
+            lane = orderedLane;
+            why = orderedWhy;
+            if (next != _plan || lane != _planLane || why != _planWhy)
+                Say(o, "plan-" + why + lane, $"On se regroupe {LaneLabel(o, lane)}", $"Grouping {LaneLabel(o, lane)}", 45.0);
+            _plan = next; _planLane = lane; _planWhy = why; _planUntil = o.Time + PlanHold;
+            ApplyPlan(o);
+            return;
+        }
         // A plan holds PlanHold seconds (a defence is never held back by a group plan).
         if (next == Plan.None && _plan != Plan.None && o.Time < _planUntil) { ApplyPlan(o); return; }
         if (next == Plan.None) { _plan = Plan.None; _planLane = -1; return; }
@@ -451,10 +465,13 @@ public sealed partial class UtilityBrain : IBrain
     private void ApplyPlan(Observation o)
     {
         if (_plan == Plan.None || _planLane < 0) return;
-        var route = _planLane < o.Lanes.Count ? o.Lanes[_planLane] : o.SideLanes.TryGetValue(_planLane, out var side) ? side : null;
+        // Amber Classic (owner, 18 December 2026: "split push"): the split pusher takes its side lane.
+        var planLane = SplitLane(o) is int split ? split : _planLane;
+        if (planLane != _planLane) Say(o, "split", $"Je split {LaneLabel(o, planLane)}", $"Split pushing {LaneLabel(o, planLane)}", 120.0);
+        var route = planLane < o.Lanes.Count ? o.Lanes[planLane] : o.SideLanes.TryGetValue(planLane, out var side) ? side : null;
         if (route is null || route.Count < 2) return;
-        if (o.Lanes.Count == 3) { _lane = _planLane; _laneSince = o.Time; }
-        o.LaneId = _planLane;
+        if (o.Lanes.Count == 3) { _lane = planLane; _laneSince = o.Time; }
+        o.LaneId = planLane;
         o.Lane.Clear();
         o.Lane.AddRange(route);
     }
@@ -1010,6 +1027,7 @@ public sealed partial class UtilityBrain : IBrain
         _summonerNotes.Clear();
         _marks.Clear();
         _events.Clear();
+        Playbook(o);
         if (_cancelled)
         {
             _cancelled = false;
@@ -1247,6 +1265,7 @@ public sealed partial class UtilityBrain : IBrain
                     if (CastSummoners(o, acts) || CastSpells(o, acts, boss)) return;
                     Attack(o, boss.Id, boss.Position, acts);
                 }
+                else if (WardPit(o, _camp, acts)) { }
                 else if (!o.Self.Casting && !o.Self.AttackWindup) Move(o, Sneak(o, Apart(o, trip.Point)), acts);
                 return;
             }
@@ -1594,6 +1613,9 @@ public sealed partial class UtilityBrain : IBrain
         // Amber Classic (owner, 18 December 2026: "crash the wave with their spells when nobody is around, then back"): the wave it
         // crashed is gone (no enemy minion of its lane within 1200): home now.
         if (Crashed(o)) shopping = true;
+        // Amber Classic (owner, 18 December 2026: "smart reset"): a fight won in the last 15 s with nobody within 1600, a bot under 40% goes
+        // home now (the healthy ones press, the push rules).
+        if (o.Time - _wonAt < 15.0 && hp < 0.4 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0)) shopping = true;
         // A duo lane goes back together: its partner's recall takes it home too when it is hurt or has 800 gold, with nobody near.
         if (o.Time - _partnerRecalledAt < 5.0 && LanePartner(o) is { } partner && partner.Id == _recallPartner && (hp < 0.8 || o.Self.Gold >= 800.0) &&
             !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0))
@@ -2299,6 +2321,13 @@ public sealed partial class UtilityBrain : IBrain
                 var s = 0.62 + 0.2 * (hp - ehp);
                 if (s > bestTrade) { bestTrade = s; _tradeTarget = e.Id; }
             }
+            // Amber Classic (owner, 18 December 2026: "last-hit punish"): the hero stepping up to take a minion, when the trade pays.
+            if (!guarded && !mobbed && danger < 1.2 * me.Health && bestTrade < 0.72 && PunishLastHit(o, e) && plan.Pays(me, e, learnedTrade) &&
+                Cooperates("punish", e.Id, o.Time))
+            {
+                bestTrade = 0.72;
+                _tradeTarget = e.Id;
+            }
             if (e.Recalling && d < RecallChase && hp >= 0.3 && !guarded && !UnderEnemyTurret(o, me.Position, 0.0) &&
                 danger < 1.5 * me.Health && enemyPower <= 1.2 * allyPower && bestTrade < 0.8)
             {
@@ -2384,6 +2413,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         // Amber Classic (owner, 18 December 2026: teamwork): a hero a teammate holds, the jungler's gank on its lane.
         TeamPlay(o, ref bestAllin);
+        LatePeel(o, ref bestAllin);
         // Amber Classic (owner, 17 December 2026, game 578: "duo lane never regroup on death; we can kill them one by one"): in the laning
         // phase, a bot whose lane partner is dead, recalling or gone fights no two of them; it keeps out of their reach (finishing a hero
         // under a quarter of its health in reach aside) until its partner is back.
@@ -2491,6 +2521,7 @@ public sealed partial class UtilityBrain : IBrain
             }
         }
         _scores[(int)Option.Push] = bestPush;
+        Sacrifice(o);
         _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
             Distance(m.Position, me.Position) < 1600.0 && (_crushWave || !BehindTheirTurret(o, m))) ? (_crushWave ? 0.7 : 0.45) : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
         _scores[(int)Option.Group] = 0.3;
@@ -2927,8 +2958,9 @@ public sealed partial class UtilityBrain : IBrain
         var landing = Toward(me.Position, target.Position, 400.0);
         if (UnderEnemyTurret(o, landing, TurretMargin)) return false;
         if (o.Allies.Any(a => !a.Dead && Distance(a.Position, target.Position) <= a.AttackRange + a.Radius + target.Radius + 50.0)) return false;
-        // Flash puts it in reach: the plan as if it stuck to the hero.
-        return PlanOn(o, target, reached: true).Dealt >= target.Health;
+        // Flash puts it in reach: the plan as if it stuck to the hero. Amber Classic (owner, 18 December 2026: "no Flash for an unsure kill
+        // when the enemy still has his"): sure means 1.2 times its health, unless he was seen without Flash.
+        return PlanOn(o, target, reached: true).Dealt >= target.Health && FlashSure(o, target);
     }
 
     private bool CastSummoners(Observation o, List<BrainAction> acts)
@@ -3184,7 +3216,8 @@ public sealed partial class UtilityBrain : IBrain
                     Distance(target.Position, me.Position) > me.AttackRange + me.Radius + target.Radius + 50.0 && !DashEngage(o, target))
                     continue;
                 // Farming takes enemy minions only, and not on a lane short of mana (Sundial: half of it).
-                if (target is null && s.Targeting == Unit && !friendsOnly && (s.Flags & 0x8000) != 0 &&
+                var frozen = Freezing(o);
+                if (target is null && s.Targeting == Unit && !friendsOnly && !frozen && (s.Flags & 0x8000) != 0 &&
                     ((mana >= 0.5 && !(o.Lanes.Count == 3 && InLaningPhase(o) && SpellHit(o, s) > 0.0)) || (_crash && mana >= 0.1 && Clears(o, s))))
                 {
                     var nearest = EffectiveRange(s) + 150.0;
@@ -3204,7 +3237,7 @@ public sealed partial class UtilityBrain : IBrain
                 var siegeWave = o.Lanes.Count == 3 && !InLaningPhase(o) && o.Minions.Any(m => !m.Dead && m.Team != me.Team &&
                     o.Structures.Any(st => st.Team != me.Team && !st.Dead && !st.Guardian && Distance(st.Position, m.Position) < 2500.0));
                 var crash = _crash && Clears(o, s);
-                if (target is null && slot != Ultimate && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= (crash ? 0.1 : siegeWave ? 0.3 : 0.5) &&
+                if (target is null && slot != Ultimate && !friendsOnly && !frozen && (s.Flags & 0x8000) != 0 && mana >= (crash ? 0.1 : siegeWave ? 0.3 : 0.5) &&
                     s.Targeting is Area or Location or Cone && !NoFarm.Contains(s.Name))
                 {
                     var area = Math.Max(s.Targeting == Cone ? Math.Max(s.LineWidth, s.Radius) : s.Radius, 100.0);
@@ -4231,6 +4264,8 @@ public sealed partial class UtilityBrain : IBrain
         var me = o.Self.Unit;
         if (AnswerMinionFire(o, acts)) return;
         if (Leash(o, acts)) return;
+        if (Heed(o, acts)) return;
+        if (Bluff(o, acts)) return;
         CallGank(o);
         var front = 0.25;
         var minionFront = false;
@@ -4304,6 +4339,7 @@ public sealed partial class UtilityBrain : IBrain
                 // Amber Classic (owner, 18 December 2026, game 597: "the bots let themselves be zoned and miss experience after one bad trade;
                 // J4 level 2 when I hit 5"): in the laning phase, a retreat that is not about its life stops at the edge of the wave's
                 // experience (1250, here 1100) out of the enemy heroes' reach, rather than walking on toward its fountain.
+                if (Bait(o, acts)) break;
                 if (XpHold(o) is { } edge)
                 {
                     if (Distance(edge, me.Position) > 80.0) MoveOnLane(o, edge, acts);
@@ -4759,8 +4795,14 @@ public sealed partial class UtilityBrain : IBrain
                 (_joinUntil.TryGetValue(objective, out var call) && o.Time < call && hp >= 0.4) || (held && hp >= 0.4);
             // Called only when those who would come could finish it (the same estimate the pit uses, counting teammates within 4500).
             if (!engaged && !committed && rift && m is not null && !CanFinish(o, m, baron, 4500.0)) continue;
+            // Amber Classic (owner, 18 December 2026: "laners move only once their wave is handled"): a laner not yet on its way finishes the
+            // wave in front of it first.
+            if (!engaged && !committed && WaveFirst(o) && _camp != objective) continue;
             if (!engaged && NotNow(site, held) is { } why)
             {
+                // Amber Classic (owner, 18 December 2026: "objective trade"): the enemy at a pit the team cannot contest: a turret on the other side.
+                if (why == "contested" && o.Lanes.Count == 3 && o.Time >= 840.0)
+                    _events.Add(new TeamEvent("trade", isBaron ? 2 : 0, 0, site.Position));
                 // A held team call: a reason of its own (defending its turret, helping a teammate next to it) keeps this bot out, the call
                 // stands for the others.
                 if (held && why is "defend" or "ally-fight")
@@ -5082,7 +5124,9 @@ public sealed partial class UtilityBrain : IBrain
         // only while in sight, which a jungler rarely is); and its own camps need to stay free for the walk and 10 s (20 before).
         bool JunglerAway(Position2 camp) =>
             _enemyJungler != 0 && (o.DeadEnemies.Contains(_enemyJungler) || o.Enemies.Any(e => e.Id == _enemyJungler && e.Dead) ||
-                (o.Time - _junglerSeen.Time <= 25.0 && Distance(_junglerSeen.At, camp) >= 4000.0));
+                (o.Time - _junglerSeen.Time <= 25.0 && Distance(_junglerSeen.At, camp) >= 4000.0) ||
+                // Amber Classic (owner, 18 December 2026: "a team ahead invades"): well ahead (5 kills or more), from level 6.
+                (_lead >= 0.5 && me.Level >= 6 && !(o.Time - _junglerSeen.Time <= 25.0 && Distance(_junglerSeen.At, camp) < 2500.0)));
         var free = CampsFreeFor(o);
         CampView? best = null;
         var bestCost = double.MaxValue;

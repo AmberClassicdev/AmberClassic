@@ -504,7 +504,10 @@ public sealed partial class UtilityBrain
         var mana = o.Self.UsesMana && me.MaxMana > 0.0 ? me.Mana / me.MaxMana : 1.0;
         var buy = o.Shop is { } shop && o.Self.Gold >= 900.0 &&
             BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;
-        if (!buy && me.HealthFraction >= 0.6 && mana >= 0.35) return false;
+        // Amber Classic (owner, 18 December 2026): its lane opponent dead (shove, then shop while he is away), or its lane partner going home.
+        var reason = buy || me.HealthFraction < 0.6 || mana < 0.35 || o.Time - _partnerRecalledAt < 8.0 ||
+            (OpponentDead(o) && (o.Self.Gold >= 500.0 || me.HealthFraction < 0.85 || mana < 0.6));
+        if (!reason) return false;
         if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0)) return false;
         if (_danger.Any(d => o.Time < d.Value.Until && Distance(d.Value.At, me.Position) < 2500.0)) return false;
         var wave = o.Minions.Any(m => !m.Dead && m.Team != me.Team && m.Lane == o.LaneId && Distance(m.Position, me.Position) < 1200.0);
