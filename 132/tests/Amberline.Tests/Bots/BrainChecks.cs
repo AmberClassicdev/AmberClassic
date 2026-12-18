@@ -1723,6 +1723,18 @@ public static class BrainChecks
         var shop = new FakeShop();
         var build = BrainBuilds.Build(ChampionClass.Mage, shop);
         TestAssert.Equal("3020,3089,3157,3135,3116,3003", string.Join(",", build), "the first six items the shop sells");
+        // Owner, 18 December 2026 (choices: penetration, anti-heal, QSS): after the first core item and the boots.
+        {
+            var adaptShop = new FakeShop();
+            adaptShop.Items[3035] = (2300, []); adaptShop.Items[3123] = (1350, []); adaptShop.Items[3140] = (1500, []); adaptShop.Items[3031] = (3800, []);
+            adaptShop.Items[3006] = (1000, [1001]); adaptShop.Items[3072] = (3500, []); adaptShop.Items[3046] = (2800, []);
+            List<int> marksman = [3031, 3006, 3072, 3046];
+            var versus = BrainBuilds.Adapt(marksman, ChampionClass.Marksman, ["Malphite", "Rammus", "Soraka", "Malzahar", "Annie"], 0, adaptShop).ToList();
+            TestAssert.True(versus.Contains(3035) && versus.Contains(3123) && versus.Contains(3140), $"Last Whisper, Executioner's, QSS ({string.Join(",", versus)})");
+            TestAssert.True(versus.IndexOf(3035) > versus.IndexOf(3031) && versus.IndexOf(3035) > versus.IndexOf(3006), $"after the first core item and the boots ({string.Join(",", versus)})");
+            var plain = BrainBuilds.Adapt(marksman, ChampionClass.Marksman, ["Annie", "Lux", "Ashe", "Garen", "Ezreal"], 0, adaptShop);
+            TestAssert.False(plain.Contains(3035) || plain.Contains(3123) || plain.Contains(3140), $"nothing to answer, nothing added ({string.Join(",", plain)})");
+        }
         // Owner, 17 December 2026: boots after the first core item; a mage that died four times against mages takes Banshee's Veil next.
         TestAssert.Equal("3089,3020,3157,3135,3116,3003", string.Join(",", BrainBuilds.Adapt(build, ChampionClass.Mage, ["Annie", "Garen"], 0, shop)),
             "boots after the first core item");

@@ -126,6 +126,12 @@ public static class BrainBuilds
     private const int BootsOfSpeed = 1001, NinjaTabi = 3047, MercurysTreads = 3111, RanduinsOmen = 3143, Thornmail = 3075,
         SunfireCape = 3068, BansheesVeil = 3102, SpiritVisage = 3065, ZhonyasHourglass = 3157, GuardianAngel = 3026;
     private static readonly int[] Starters = [1054, 1055, 1056];
+    private const int VoidStaff = 3135, LastWhisper = 3035, ExecutionersCalling = 3123, QuicksilverSash = 3140;
+    private static readonly HashSet<string> HeavyHealers = new(StringComparer.OrdinalIgnoreCase)
+        { "Soraka", "DrMundo", "Vladimir", "Swain", "Warwick" };
+    private static readonly HashSet<string> LightHealers = new(StringComparer.OrdinalIgnoreCase)
+        { "Irelia", "Olaf", "Yorick", "Alistar", "Taric", "Sona", "Nidalee", "FiddleSticks", "Fiddlesticks", "Nunu", "Sion", "Kayle", "Janna" };
+    private static readonly HashSet<string> Suppressors = new(StringComparer.OrdinalIgnoreCase) { "Malzahar", "Warwick", "Skarner", "Urgot" };
 
     /// <summary>Boots of Speed or an upgrade of them.</summary>
     public static bool IsBoots(int item, IBrainShop shop) => item == BootsOfSpeed || shop.Components(item).Contains(BootsOfSpeed);
@@ -186,6 +192,16 @@ public static class BrainBuilds
             // Next: after what it already has started (the first two core items at most).
             Put(defensive, After(item => !IsBoots(item, shop) && !Starters.Contains(item)) + 1);
         }
+        // Amber Classic (owner, 18 December 2026: "the bot adapts and equips itself efficiently"; choices: penetration, anti-heal, QSS),
+        // after its first core item and its boots: two tanks or more against it, Void Staff for a mage, Last Whisper for a marksman or a fighter; a heavy
+        // healer (or two light ones), Executioner's Calling for a marksman or a fighter (the only Grievous Wounds item of 1.0.0.132); a
+        // suppression (Malzahar, Warwick, Skarner, Urgot), a Quicksilver Sash for a marksman or a mage, two items later.
+        var first = Math.Max(After(item => !IsBoots(item, shop) && !IsStarter(item, shop)), After(item => IsBoots(item, shop)));
+        var attack = c is ChampionClass.Marksman or ChampionClass.Fighter;
+        if (enemies.Count(e => ClassOf(e) == ChampionClass.Tank) >= 2)
+            Put(c == ChampionClass.Mage ? VoidStaff : attack ? LastWhisper : 0, first);
+        if (attack && (enemies.Any(HeavyHealers.Contains) || enemies.Count(LightHealers.Contains) >= 2)) Put(ExecutionersCalling, first);
+        if (c is ChampionClass.Marksman or ChampionClass.Mage && enemies.Any(Suppressors.Contains)) Put(QuicksilverSash, first + 2);
         // One pair of boots (owner, 17 December 2026: "Galio 2 boots?"): the pair it owns, else the first in the list.
         var ownedBoots = owned?.FirstOrDefault(item => item != BootsOfSpeed && IsBoots(item, shop)) ?? 0;
         var kept = false;
