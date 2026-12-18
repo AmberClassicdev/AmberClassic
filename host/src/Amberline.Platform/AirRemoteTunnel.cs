@@ -205,7 +205,12 @@ public static class AirRemoteTunnel
         app.Map(SpectatePath, branch => branch.Run(async context =>
         {
             if (!context.Request.IsHttps || !HttpMethods.IsGet(context.Request.Method)) { context.Response.StatusCode = StatusCodes.Status404NotFound; return; }
-            if (AuthorizeTunnel(context, access) is not long account) return;
+            if (AuthorizeTunnel(context, access) is not long account)
+            {
+                // DIAGNOSTICS (owner, 19 December 2026): a friend's spectator request refused before the grid (401 no live sign-in, 429 throttled).
+                Console.Out.WriteLine($"spectator.request account=none status={context.Response.StatusCode} target={context.Request.Path.Value}");
+                return;
+            }
             var (status, type, body) = grid.Answer(context.Request.Path.Value ?? "", account);
             context.Response.StatusCode = status;
             context.Response.ContentType = type;

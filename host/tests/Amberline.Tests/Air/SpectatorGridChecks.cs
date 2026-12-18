@@ -118,6 +118,40 @@ public static class SpectatorGridChecks
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Check("server.spectate-grid-logs-requests")]
+    public static void LogsRequests()
+    {
+        // Owner, 19 December 2026 (a spectator stayed on "will begin soon"): the log shows each spectator's first request of a game and
+        // every refused one, nothing for the repeats of a served request.
+        var root = Directory.CreateTempSubdirectory("league-spectate-log-").FullName;
+        try
+        {
+            var log = new StringWriter();
+            var grid = new SpectatorGrid(new IPEndPoint(IPAddress.Loopback, 0), new Clock(Start), log);
+            var folder = Path.Combine(root, SpectatorRecording.FolderName);
+            new SpectatorRecording(folder, SpectatorChunk.NewChunkKey(), new Clock(Start)).AppendStartup([Packet()]);
+            TestAssert.True(grid.Add(42, folder), "the game binds");
+            TestAssert.Equal(403, grid.Answer(Meta(42), 7).Status, "no rule yet: refused");
+            grid.MayWatch = (_, account) => account == 7;
+            TestAssert.Equal(200, grid.Answer(Meta(42), 7).Status, "the spectator's first request");
+            TestAssert.Equal(200, grid.Answer(ChunkInfo(42), 7).Status, "a repeat");
+            TestAssert.Equal(403, grid.Answer(Meta(42), 8).Status, "another account");
+            TestAssert.Equal(404, grid.Answer(Meta(43), 7).Status, "an unknown game");
+            var lines = log.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(line => line.StartsWith("spectator.request", StringComparison.Ordinal)).ToArray();
+            TestAssert.Equal(4, lines.Length, "lines: " + string.Join(" | ", lines));
+            TestAssert.Equal($"spectator.request account=7 status=403 target={Meta(42)}", lines[0], "refused before the rule");
+            TestAssert.Equal($"spectator.request account=7 status=200 target={Meta(42)} first=true", lines[1], "first served request");
+            TestAssert.Equal($"spectator.request account=8 status=403 target={Meta(42)}", lines[2], "another account refused");
+            TestAssert.Equal($"spectator.request account=7 status=404 target={Meta(43)}", lines[3], "unknown game");
+            grid.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
     [Check("server.spectate-grid-deletes-leftovers")]
     public static void DeletesLeftovers()
     {

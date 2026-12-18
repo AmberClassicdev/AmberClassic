@@ -54,6 +54,7 @@ public sealed class SpectatorGrid : IAsyncDisposable
     private readonly TextWriter _log;
     private readonly object _gate = new();
     private readonly Dictionary<long, string> _games = [];
+    private readonly HashSet<(long Game, long? Account)> _heard = [];
     private readonly CancellationTokenSource _stop = new();
     private TcpListener? _listener;
     private Task _accepting = Task.CompletedTask;
@@ -170,7 +171,11 @@ public sealed class SpectatorGrid : IAsyncDisposable
                 var index = SpectatorRecording.Read(folder);
                 if (index.EndChunkId == 0 || now < PublishedAt(index.Chunks[index.EndChunkId - 1]) + Retention) continue;
                 if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-                lock (_gate) _games.Remove(gameId);
+                lock (_gate)
+                {
+                    _games.Remove(gameId);
+                    _heard.RemoveWhere(heard => heard.Game == gameId);
+                }
             }
             // A request still reading a chunk, or a damaged index: the next sweep tries again.
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { }
@@ -260,6 +265,27 @@ public sealed class SpectatorGrid : IAsyncDisposable
     /// <see cref="MayWatch"/> says no.
     /// </summary>
     public (int Status, string Type, byte[] Body) Answer(string target, long? account)
+    {
+        var answer = AnswerCore(target, account);
+        // DIAGNOSTICS (owner, 19 December 2026: a spectator stayed on "will begin soon"): one line for each spectator's first request of a
+        // game, and one for every refused one, so the log shows whether the client reached the grid and what it got.
+        var first = false;
+        if (answer.Status == 200)
+            lock (_gate) first = _heard.Add((GameOf(target), account));
+        if (first || answer.Status != 200)
+            _log.WriteLine($"spectator.request account={(account is { } id ? id.ToString(CultureInfo.InvariantCulture) : "local")} " +
+                           $"status={answer.Status} target={target}{(first ? " first=true" : "")}");
+        return answer;
+    }
+
+    private static long GameOf(string target)
+    {
+        if (!target.StartsWith(BasePath, StringComparison.Ordinal)) return 0;
+        var parts = target[BasePath.Length..].Split('/');
+        return parts.Length > 2 && long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var gameId) ? gameId : 0;
+    }
+
+    private (int Status, string Type, byte[] Body) AnswerCore(string target, long? account)
     {
         if (target.Length == 0) return (400, "text/plain", []);
         if (!target.StartsWith(BasePath, StringComparison.Ordinal)) return NotFound;
