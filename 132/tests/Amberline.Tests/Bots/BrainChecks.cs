@@ -1449,6 +1449,31 @@ public static class BrainChecks
         TestAssert.Equal("back-off", galio.Task, "alone and stuck on their half, it walks back");
     }
 
+    [Check("brain.utility-out-of-mana-goes-home")]
+    public static void UtilityGoesHomeOutOfMana()
+    {
+        // Owner (18 December 2026): "a bot out of mana should go back sometimes; without mana some champions are useless".
+        Observation Dry(double time, double mana)
+        {
+            var o = Rift(hp: 0.9, at: 3000);
+            o.Time = time;
+            o.Self.UsesMana = true;
+            o.Self.Unit.MaxMana = 400;
+            o.Self.Unit.Mana = mana;
+            var q = o.Self.Spells[0];
+            q.Name = "TestQ"; q.Rank = 2; q.Ready = true; q.ManaCost = 70; q.Targeting = 1; q.Flags = 0x400;
+            return o;
+        }
+        var dry = new UtilityBrain();
+        Run(dry, Dry(300.0, 40));
+        Run(dry, Dry(316.0, 40));
+        TestAssert.True(dry.Task is "recall" or "retreat", $"15 s unable to cast, nobody near: home ({dry.Task})");
+        var full = new UtilityBrain();
+        Run(full, Dry(300.0, 300));
+        Run(full, Dry(316.0, 300));
+        TestAssert.False(full.Task is "recall" or "retreat", $"with its mana it stays ({full.Task})");
+    }
+
     [Check("brain.utility-spell-effects")]
     public static void UtilityCombosHealsAndShieldsFromTheEffectsTable()
     {

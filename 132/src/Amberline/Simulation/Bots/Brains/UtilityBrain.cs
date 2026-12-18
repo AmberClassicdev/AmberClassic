@@ -30,7 +30,7 @@ public sealed class UtilityBrain : IBrain
     // Sundial's constants (brain_utility.cpp, brain_sr.hpp), Summoner's Rift fight policy.
     private const double CommitSeconds = 0.75, KeepBonus = 0.12;
     private const double RetreatOverride = 0.8;
-    private double _retreatHeat, _heatAt = -100;
+    private double _retreatHeat, _heatAt = -100, _drySince = -100;
     // NOT SUNDIAL (this port's tuning, BotTuning): the fight policy's numbers come from the seat's profile (easy, normal, hard).
     private const double TradeApproach = 3.5;
     // Sundial server.bot.utility.combo and heals-shields (brain_utility.cpp, c16508a8).
@@ -1517,7 +1517,16 @@ public sealed class UtilityBrain : IBrain
             _build ??= BrainBuilds.Build(o.Self.Class, shop);
             purchase = BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;
         }
-        var shopping = o.Time - _lastTrip >= 35.0 && _camp == 0 && ((mana < 0.12 && hp < 0.5) || purchase);
+        // Amber Classic (owner, 18 December 2026: "a bot out of mana should go back sometimes; without mana some champions are useless"):
+        // a mana user that cannot pay for any of its learnt basic spells (or is under 12% of its mana) for 15 s goes home, whatever its
+        // health, with no enemy hero within 1400 (before: only under half its health).
+        var dry = o.Self.UsesMana && me.MaxMana > 0.0 && (mana < 0.12 ||
+            (o.Self.Spells.Any(s => s.Slot != Ultimate && s.Rank > 0 && s.ManaCost > 0.0) &&
+             o.Self.Spells.Where(s => s.Slot != Ultimate && s.Rank > 0 && s.ManaCost > 0.0).All(s => me.Mana < s.ManaCost)));
+        if (!dry) _drySince = -100;
+        else if (_drySince < 0) _drySince = o.Time;
+        var outOfMana = dry && ((hp < 0.5) || (o.Time - _drySince >= 15.0 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0)));
+        var shopping = o.Time - _lastTrip >= 35.0 && _camp == 0 && (outOfMana || purchase);
         // A duo lane goes back together: its partner's recall takes it home too when it is hurt or has 800 gold, with nobody near.
         if (o.Time - _partnerRecalledAt < 5.0 && LanePartner(o) is { } partner && partner.Id == _recallPartner && (hp < 0.8 || o.Self.Gold >= 800.0) &&
             !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0))
