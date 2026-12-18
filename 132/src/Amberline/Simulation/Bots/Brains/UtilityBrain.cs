@@ -36,7 +36,7 @@ public sealed partial class UtilityBrain : IBrain
     // Sundial server.bot.utility.combo and heals-shields (brain_utility.cpp, c16508a8).
     private const double OpenerHold = 0.5, OpenerSlow = 0.2, ComboWait = 0.15;
     private const double OwnEffect = 0.05, HealRoom = 0.7, HealBelow = 0.65, UltHealFight = 0.5, UltHealAlone = 0.4, UltHealAlly = 0.4;
-    private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08;
+    private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08, MobCostFor = 0.15;
     private const double WaveNear = 900.0, WaveStandoff = 800.0, WaveHome = 0.2;
     private const double LastHitSoon = 2.0, LastHitWalk = 400.0;
     private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 800.0, IgniteAllin = 0.5, FlashChased = 0.35, FlashKill = 0.25;
@@ -2228,12 +2228,16 @@ public sealed partial class UtilityBrain : IBrain
         else if (hp < Tuning.RetreatLow && enemiesNear > 0) Up(0.7, "retreat-low");
         // Sundial f252daa6 (server.bot.utility.options): an idle Rift hold can be overrun before the first hit; kept while it leaves.
         var surrounded = o.Lanes.Count == 3 && o.Map != TwistedTreeline && enemiesNear >= 2 && (_option == Option.Retreat || IdleHold(o));
-        if (enemyPower > 1.6 * allyPower && (hp < Tuning.OutnumberedHealth || surrounded)) Up(0.75, "outpowered");
+        if (enemyPower > 1.6 * allyPower && (hp < Tuning.OutnumberedHealth || surrounded) && !Finishing(o)) Up(0.75, "outpowered");
         // Amber Classic (game 569: all 46 bot deaths came during a retreat, most of them outnumbered): two more enemies than its side at
         // 1200 send it back at once, unless the hero it is killing is nearly dead; outmatched by a third, it leaves 15% earlier.
         var alliesClose = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
         var enemiesClose = o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 1200.0);
         var finishing = _option == Option.Allin && Enemy(o, _focus) is { } prey && prey.Health < 0.2 * prey.MaxHealth;
+        // Amber Classic (owner, 18 December 2026, game 625: "they could have turned on me, I had 15%"): a hero in reach (+200) that its
+        // burst kills now, while the danger around does not reach 1.3 times its health, is a kill to finish, not a fight to leave.
+        // (The danger leaves out the dying hero itself: it is dead in the first second.)
+        if (!finishing) finishing = Finishing(o);
         if (enemiesClose >= alliesClose + 2 && !finishing)
         {
             Up(0.9, "outnumbered");
@@ -2251,17 +2255,27 @@ public sealed partial class UtilityBrain : IBrain
         // fights: when they take it down sooner by a sixth, and their burst nearly covers its health, it leaves now rather than at a threshold.
         if (!finishing && enemiesNear > 0 && hp < 0.75 && !o.Self.Buffs.Contains("UndyingRage"))
         {
-            var foe = Enemy(o, _focus) ?? o.Enemies.Where(e => !e.Dead && e.Kind == UnitKind.Hero)
+            // Amber Classic (owner, 18 December 2026, game 625: "Urgot and Anivia could have turned on me but ran, I had 15%"): the race
+            // is run against the hero it kills soonest in reach (+400), not the nearest or the old focus (a full tank beside a dying
+            // carry made it run from the kill); and when its burst kills that hero and theirs does not nearly kill it first (under 1.3
+            // times its health), it turns instead.
+            var foe = o.Enemies.Where(e => !e.Dead && e.Targetable && e.Kind == UnitKind.Hero &&
+                    Distance(e.Position, me.Position) < me.AttackRange + me.Radius + e.Radius + 400.0)
+                .OrderByDescending(e => Burst(o, e) / Math.Max(1.0, e.Health)).FirstOrDefault()
+                ?? Enemy(o, _focus) ?? o.Enemies.Where(e => !e.Dead && e.Kind == UnitKind.Hero)
                 .OrderBy(e => Distance(e.Position, me.Position)).FirstOrDefault();
             if (foe is not null && Distance(foe.Position, me.Position) < 1100.0 + soft)
             {
                 var theirs = danger / Math.Max(1.0, me.Health);
                 // Like for like with the threat (a few seconds, three attacks): Burst, its combo and critical strikes counted.
                 var mine = Burst(o, foe) / Math.Max(1.0, foe.Health);
-                if (theirs >= 0.8 && theirs > 1.15 * mine) Up(0.82, "race");
+                var turns = mine >= 1.0 && Threat(o, me.Position, foe.Id, 1100.0 + soft) < 1.3 * me.Health;
+                if (theirs >= 0.8 && theirs > 1.15 * mine && !turns) Up(0.82, "race");
             }
         }
-        var mobbed = MinionsOn(o, null) * TradeSeconds > MobCost * me.Health;
+        // Amber Classic (owner, 18 December 2026: "the bots run away oddly (Kennen)": game 625, 10 of Kennen's 15 retreats were "mobbed"):
+        // minion fire alone is a reason to leave when it would take 15% of its health in the trade (8% before), not a couple of minions.
+        var mobbed = MinionsOn(o, null) * TradeSeconds > MobCostFor * me.Health;
         if (mobbed && (enemiesNear > 0 || Progress(o, me.Position) >= WaveHome)) Up(0.66, "mobbed");
         var pressing = Presser(o);
         if (pressing is not null && hp < 0.55 && hp < pressing.Health / Math.Max(1.0, pressing.MaxHealth) - 0.15)
@@ -2695,6 +2709,14 @@ public sealed partial class UtilityBrain : IBrain
     /// in the laning phase, at 40% health or more, for a retreat that is not about its life (LifeRetreats); null otherwise.
     /// </summary>
     private double _lifeRetreatAt = -100;
+    /// <summary>A hero in reach (+200) its burst kills now, the danger of the others around under 1.3 times its health (see the retreat score).</summary>
+    private bool Finishing(Observation o)
+    {
+        var me = o.Self.Unit;
+        return o.Enemies.Any(e => !e.Dead && e.Targetable && e.Kind == UnitKind.Hero &&
+            Distance(e.Position, me.Position) <= me.AttackRange + me.Radius + e.Radius + 200.0 &&
+            Burst(o, e) >= e.Health * (e.Human ? o.PersonBurst : 1.0) && Threat(o, me.Position, e.Id, 1100.0) < 1.3 * me.Health);
+    }
     private Position2? XpHold(Observation o)
     {
         var me = o.Self.Unit;

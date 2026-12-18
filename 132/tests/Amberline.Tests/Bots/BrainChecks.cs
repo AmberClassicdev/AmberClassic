@@ -4304,6 +4304,26 @@ public static class BrainChecks
         TestAssert.True(brain.Task == "allin" || acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 77 }), $"goes for the egg ({brain.Task})");
     }
 
+    [Check("brain.turns-on-a-dying-hero")]
+    public static void UtilityTurnsOnADyingHero()
+    {
+        // Owner, 18 December 2026 (game 625): "Urgot and Anivia could have turned on me but ran, I had 15%".
+        var o = Rift(hp: 0.6, at: 3000);
+        o.Time = 600.0;
+        o.Self.Unit.AttackDamage = 90;
+        var tank = Hero(77, 3120, health: 1800);
+        tank.MaxHealth = 1800;
+        tank.AttackDamage = 45;
+        var carry = Hero(78, 3250, health: 80);
+        carry.MaxHealth = 530;
+        o.Enemies.Add(tank);
+        o.Enemies.Add(carry);
+        var brain = new UtilityBrain(0, NoHand);
+        var acts = Run(brain, o);
+        TestAssert.True(brain.Task != "retreat" && (brain.Task == "allin" || acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 78 })),
+            $"turns on the dying carry ({brain.Task} {brain.RetreatWhy})");
+    }
+
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();
