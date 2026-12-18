@@ -1,0 +1,33 @@
+using Amberline.Core;
+
+namespace Amberline.Simulation.Combat;
+
+/// <summary>The release line's part of <see cref="CombatRules"/> (batch 932; the 1.0.0.126 line keeps its own copy of this file).</summary>
+public static partial class CombatRules
+{
+    /// <summary>
+    /// Reconstruction (batch 932, players 21 November 2026: "the jungle feels way too weak"): a camp monster's basic attack on a champion takes
+    /// no class ratio (1.0, not <c>dr_UnitToHero</c>). The server routine that applies the ratio is not shipped, so the rule is the footage's
+    /// result. Retail footage of 25 December 2011 (patch 1.0.0.131, whose jungle is 1.0.0.132's: V1.0.0.131 and V1.0.0.132 change no monster
+    /// stat; docs/maintenance/2026-11-21-batch-932-jungle-strength.md) shows a level 1-3 Nocturne of armour 57/64 hit by every Summoner's Rift
+    /// camp at its target panel's AD (65, 67, 54, 30, 24, 14, 25, 17: the 132 records and scripts) x 1.0 x 100/(100 + armour), less about 2
+    /// (Tough Skin): Ancient Golem 39-40 (ratio 0.6 gives 25), Golem 31 (20), Lizard Elder 38-39 (25), Giant Wolf 13-16 and 43 critical.
+    /// The shipped 1.0.0.132 <c>LEVELS/Map1/Constants.var</c> lowered <c>dr_UnitToHero</c> to 0.6 (V1.0.0.130: "Damage from lane minions to
+    /// champions reduced by about 15%") as the Summoner's Rift character scripts dropped their CharOnHitUnit x1.43; the monsters did not
+    /// take that cut. Lane minions, pets and clones keep <c>dr_UnitToHero</c>. The footage shows Summoner's Rift only: the Dragon's swings
+    /// and the Twisted Treeline's camps (whose records and x1.43 scripts are 126's) take the same rule unverified.
+    /// </summary>
+    /// <remarks>
+    /// Amber Classic (17 December 2026): the Twisted Treeline's camps take 0.7, not 1.0. A retail Twisted Treeline jungle video
+    /// (youtube.com/watch?v=jG0i-vVVrMU, Warwick with 54 armour) shows the wolf camp hitting 12 and 18 (critical 36 and 55): AD 26
+    /// (TwistedGiantWolf) and 40 (RabidWolf) x 0.70 x 100/154. This server gave 17.31 and 26.64 (critical 51.94 and 79.91) on 50.2
+    /// armour (Blisy's practice game of 17 December, 14:34): x 1.0, 1.43 times the video. Those camps kept their 126 records and
+    /// their x1.43 CharScripts in 1.0.0.132 (batch 781), so they keep the 126 result too: AD x 0.7, then armour (1.0.0.125 footage,
+    /// batch 758). The Dragon, shared by both maps, keeps 1.0.
+    /// Amber Classic (18 December 2026, owner: "the wraiths on TT feel abusive"): the Ghast, the Twisted Treeline's big wraith (90 AD,
+    /// range 650, its own x1.43 CharScript like the other Twisted Treeline camps), was left out of the list and hit at x 1.0: 57.8 on
+    /// a Vladimir of about 56 armour in game 610 (4:27), 40.5 with the Twisted Treeline's 0.7.
+    /// </remarks>
+    private static double? CampMonsterToHeroRatio(Entity attacker) =>
+        attacker.Name.StartsWith("Twisted", StringComparison.Ordinal) || attacker.Name is "RabidWolf" or "Lizard" or "Ghast" ? 0.7 : 1.0;
+}

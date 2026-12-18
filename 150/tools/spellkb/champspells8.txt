@@ -1,0 +1,91 @@
+Maokai MaokaiTrunkLine MaokaiUnstableGrowth MaokaiSapling2 MaokaiDrain3 | MaokaiTrunkLineMissile MaokaiSapMagicMelee MaokaiSapling2Boom MaokaiDrain3Toggle    
+Heimerdinger H28GEvolutionTurret HextechMicroRockets CH1ConcussionGrenade UPGRADE!!! | CH1ConcussionGrenadeSpell HextechMicroRocketsMissile H28GreenBasicAttack CH1ConcussionGrenadeUpgrade    
+Shaco Deceive JackInTheBox TwoShivPoison HallucinateFull | Hallucinate       
+Chogath Rupture FeralScream VorpalSpikes Feast | VorpalSpikesMissle       
+Singed PoisonTrail MegaAdhesive Fling InsanityPotion | MegaAdhesiveMissile       
+Anivia FlashFrost Crystallize Frostbite GlacialStorm | FlashFrostSpell GlacialStormSpell      
+Karma KarmaHeavenlyWave KarmaSpiritBond KarmaSoulShield KarmaChakra |        
+Talon TalonNoxianDiplomacy TalonRake TalonCutthroat TalonShadowAssault | TalonNoxianDiplomacyAttack TalonRakeMissileOne TalonRakeMissileTwo TalonShadowAssaultMisOne TalonShadowAssaultMisTwo BladeRogue_ShackleShotMis BladeRogue_ConeKnives BladeRogue_KnifeReturn
+Morgana DarkBindingMissile TormentedSoil BlackShield SoulShackles | DarkBinding       
+Lux LuxLightBinding LuxPrismaticWave LuxLightStrikeKugel LuxMaliceCannon | LuxLightstrikeToggle LuxLightBindingMis LuxMaliceCannonMis LuxPrismaticWaveMissile LuxLightBindingDummy LuxMaliceCannonDamage  
+Shen ShenVorpalStar ShenFeint ShenShadowDash ShenStandUnited | ShenKiAttack       
+Xerath XerathArcanopulse XerathLocusOfPower XerathMageChains XerathArcaneBarrageWrapper | XerathArcanopulseDamage XerathArcanopulseDamageExtended XerathArcaneBarrage     
+Karthus LayWaste WallOfPain Defile FallenOne | LayWasteExtra WallOfPainExtra FallenOneExtra     
+Amumu BandageToss AuraofDespair Tantrum CurseoftheSadMummy | SadMummyBandageToss       
+Orianna OrianaIzunaCommand OrianaDissonanceCommand OrianaRedactCommand OrianaDetonateCommand | OrianaIzuna OrianaDetonate OrianaRedact OrianaShockPulse OrianaReturn OrianaDissonanceWave  
+Garen GarenSlash3 GarenCommand GarenBladestorm GarenJustice | GarenSlash2 GarenJusticePreCast      
+Cassiopeia CassiopeiaNoxiousBlast CassiopeiaMiasma CassiopeiaTwinFang CassiopeiaPetrifyingGaze | CassiopeiaPetrifyingGazeSpell       
+Mordekaiser MordekaiserMaceOfSpades MordekaiserCreepingDeathCast MordekaiserSyphonOfDestruction MordekaiserChildrenOfTheGrave | MordekaiserCOTGRevive MordekaiserCreepingDeath MordekaiserNukeOfTheBeast     
+Nidalee JavelinToss Bushwhack PrimalSurge AspectOfTheCougar | Nidalee_CougarTakedownAttack       
+Skarner SkarnerVirulentSlash SkarnerExoskeleton SkarnerFracture SkarnerImpale | SkarnerFractureMissile       
+Shyvana ShyvanaDoubleAttack ShyvanaImmolationAura ShyvanaFireball ShyvanaTransformCast | ShyvanaDoubleAttackHit ShyvanaFireballMissile ShyvanaTransformLeap ShyvanaDoubleAttackHitDragon ShyvanaFireballDragonFxMissile   
+Sivir SpiralBlade Ricochet SpellShield OnTheHunt | RicochetAttack SpiralBladeMissile      
+Blitzcrank RocketGrab Overdrive PowerFist StaticField | RocketGrabMissile PowerFistAttack      
+Annie Disintegrate Incinerate MoltenShield InfernalGuardian |        
+Evelynn HateSpike ShadowWalk Ravage MaliceandSpite | HateSpikeMissile HateSpikeMissileTwo      
+MonkeyKing MonkeyKingDoubleAttack MonkeyKingDecoy MonkeyKingNimbus MonkeyKingSpinToWin | MonkeyKingDoubleAttackHit MonkeyKingDecoySwipe MonkeyKingQAttack     
+DrMundo InfectedCleaverMissileCast BurningAgony Masochism Sadism | InfectedCleaverMissile DrMundoMasochismAttack      
+Katarina BouncingBlades KillerInstinct ShadowStep DeathLotus | DeathLotusMissile       
+Leona LeonaShieldOfDaybreak LeonaSolarBarrier LeonaZenithBlade LeonaSolarFlare | LeonaShieldOfDaybreakAttack LeonaZenithBladeMissile      
+FiddleSticks Terrify Drain FiddlesticksDarkWind Crowstorm | DrainChannel FiddleSticksDarkWindMissile      
+Trundle TrundleTrollSmash trundledesecrate TrundleCircle TrundlePain | TrundleQ       
+Vladimir VladimirTransfusion VladimirSanguinePool VladimirTidesofBlood VladimirHemoplague | VladimirHemoplagueSpell VladimirTransfusionHeal VladimirHemoplagueMissile VladimirTidesofBloodHeal VladimirTidesofBloodNuke   
+Tryndamere Bloodlust MockingShout slashCast UndyingRage | Slash       
+Ahri AhriOrbofDeception AhriFoxFire AhriSeduce AhriTumble | AhriOrbMissile AhriOrbReturn AhriFoxFireMissile AhriFoxFireMissileTwo AhriSeduceMissile AhriTumbleMissile  
+Udyr UdyrTigerStance UdyrTurtleStance UdyrBearStance UdyrPhoenixStance | UdyrPhoenixBreath UdyrTigerAttack UdyrTurtleAttack UdyrBearAttack UdyrPhoenixAttack   
+XinZhao XenZhaoComboTarget XenZhaoBattleCry XenZhaoSweep XenZhaoParry | XenZhaoThrust XenZhaoThrust2 XenZhaoThrust3 XenZhaoParryCast    
+Swain SwainBeam SwainShadowGrasp SwainTorment SwainMetamorphism | SwainMetaNuke SwainMetaHeal SwainMetaHealTorment     
+Irelia IreliaGatotsu IreliaHitenStyle IreliaEquilibriumStrike IreliaTranscendentBlades | IreliaTranscendentBladesSpell       
+Ashe FrostShot Volley AsheSpiritOfTheHawk EnchantedCrystalArrow | VolleyAttack FrostArrow AsheSpiritOfTheHawkCast     
+KogMaw KogMawCausticSpittle KogMawBioArcaneBarrage KogMawVoidOoze KogMawLivingArtillery | KogMawBioArcaneBarrageAttack KogMawVoidOozeMissile      
+Leblanc LeblancChaosOrb LeblancSlide LeblancSoulShackle LeblancMimic | LeblancChaosOrbM LeblancSlideM LeblancSoulShackleM LeblancPhantasmMissile LeblancPhantasmMissileM LeblancMI  
+JarvanIV JarvanIVDragonStrike JarvanIVGoldenAegis JarvanIVDemacianStandard JarvanIVCataclysm | JarvanIVMartialCadenceAttack JarvanIVCataclysmAttack      
+Kennen KennenShurikenHurlMissile1 KennenBringTheLight KennenLightningRush KennenShurikenStorm | KennenShurikenHurl1 KennenMegaProc      
+Urgot UrgotHeatseekingMissile UrgotTerrorCapacitorActive2 UrgotPlasmaGrenade UrgotSwap2 | UrgotHeatseekingLineMissile UrgotHeatseekingHomeMissile UrgotPlasmaGrenadeBoom UrgotSwapDef UrgotSwapExecute UrgotSwapMissile  
+Malphite SeismicShard Obduracy Landslide UFSlash | ObduracyAttack       
+Riven RivenTriCleave RivenMartyr RivenFeint RivenFengShuiEngine | RivenLightsaberMissile RivenIzunaBlade RivenIzunaBlade RivenLightsaberMissileSide RivenTriCleave RivenLightsaberMissile  
+Akali AkaliMota AkaliSmokeBomb AkaliShadowSwipe AkaliShadowDance | AkaliShadowDanceBlink       
+Ryze Overload RunePrison SpellFlux DesperatePower | RyzeDesperatePowerAttack       
+Sion CrypticGaze DeathsCaressFull Enrage Cannibalism | DeathsCaress       
+Gangplank Parley RemoveScurvy RaiseMorale CannonBarrage | CannonBarrageBall ScurvyStrike      
+Corki PhosphorusBomb CarpetBomb GGun MissileBarrage | GGSpray MissileBarrageMissile MissileBarrageMissile2     
+Volibear VolibearQ VolibearW VolibearE VolibearR | VolibearQAttack       
+Nunu Consume BloodBoil IceBlast AbsoluteZero | AbsoluteZero2       
+Sona SonaHymnofValor SonaAriaofPerseverance SonaSongofDiscord SonaCrescendo | SonaHymnofValorMissile SonaAriaofPerseveranceMissile SonaPowerChordMissile SonaAriaofPerseveranceAttack SonaHymnofValorAttack SonaSongofDiscordAttack SonaSongofDiscordMissile 
+Fizz FizzPiercingStrike FizzSeastonePassive FizzJump FizzMarinerDoom | FizzJump FizzTrickSlam FizzTrickSlam FizzJumpTwo FizzMarinerDoomMissile   
+Brand BrandBlaze BrandFissure BrandConflagration BrandWildfire | BrandBlazeMissile BrandWildfireMissile BrandConflagrationMissile BrandScorchAttack BrandWildfireMissile2 BrandWildfireMissile3 BrandWildfireMissile4 BrandWildfireMissile5
+Gragas GragasBarrelRoll GragasDrunkenRage GragasBodySlam GragasExplosiveCask | GragasBarrelRollMissile GragasExplosiveCaskBoom      
+Poppy PoppyDevastatingBlow PoppyParagonOfDemacia PoppyHeroicCharge PoppyDiplomaticImmunity |        
+Malzahar AlZaharCalloftheVoid AlZaharNullZone AlZaharMaleficVisions AlZaharNetherGrasp | AlZaharCalloftheVoidMissile       
+Sejuani SejuaniArcticAssault SejuaniNorthernWinds SejuaniWintersClaw SejuaniGlacialPrisonStart | SejuaniGlacialPrisonDetonate SejuaniFrostApply SejuaniGlacialPrisonProc SejuaniGlacialPrison    
+Jax JaxLeapStrike JaxEmpowerTwo JaxCounterStrike JaxRelentlessAssault | JaxLeapStrikeAttack JaxEmpowerAttack JaxRelentlessAttack JaxCounterStrikeAttack JaxRelentlessAttack2   
+Veigar VeigarBalefulStrike VeigarDarkMatter VeigarEventHorizon VeigarPrimordialBurst |        
+MasterYi AlphaStrike Meditate WujuStyle Highlander | MasterYiDoubleStrike AlphaStrikeTeleport      
+Galio GalioResoluteSmite GalioBulwark GalioRighteousGust GalioIdolOfDurand |        
+Zilean TimeBomb Rewind TimeWarp ChronoShift |        
+TwistedFate WildCards PickACard CardmasterStack Destiny | BlueCardAttack GoldCardPreAttack RedCardAttack GoldCardAttack CardMasterStackAttack BlueCardPreAttack RedCardPreAttack SealFateMissile
+Taric Imbue Shatter Dazzle TaricHammerSmash |        
+Alistar Pulverize Headbutt TriumphantRoar FerociousHowl |        
+Janna HowlingGale SowTheWind EyeOfTheStorm ReapTheWhirlwind |        
+MissFortune MissFortuneRicochetShot MissFortuneViciousStrikes MissFortuneScattershot MissFortuneBulletTime | MissFortuneRShotExtra MissFortuneBulletsClone MissFortuneBullets MissFortuneBulletEMPTY    
+Rumble RumbleFlameThrower RumbleShield RumbleGrenade RumbleCarpetBomb | RumbleFlameThrowerSpray RumbleCarpetBombMissile RumbleCarpetBombDummy RumbleGrenadeMissile RumbleFlameThrowerSpraySuper RumbleOverheatAttack  
+Yorick YorickSpectral YorickDecayed YorickRavenous YorickReviveAlly | YorickSummonDecayed YorickSummonRavenous YorickSummonSpectral YorickRARevive    
+Olaf OlafAxeThrow OlafFrenziedStrikes OlafRecklessStrike OlafRagnarok |        
+Kayle JudicatorReckoning JudicatorDivineBlessing JudicatorRighteousFury JudicatorIntervention | JudicatorRighteousFuryAttack       
+Tristana RapidFire RocketJump DetonatingShot BusterShot |        
+Vayne VayneTumble VayneSilveredBolts VayneCondemn VayneInquisition | VayneTumbleBonus VayneCondemnMissile VayneTumbleAttack VayneTumbleEffect VayneUltAttack VayneTumbleUltAttack  
+Caitlyn CaitlynPiltoverPeacemaker CaitlynYordleTrap CaitlynEntrapment CaitlynAceintheHole | CaitlynAceintheHoleMissile CaitlynEntrapmentMissile CaitlynHeadshotMissile     
+Kassadin NullLance NetherBlade ForcePulse RiftWalk |        
+Pantheon Pantheon_Throw Pantheon_LeapBash Pantheon_Heartseeker Pantheon_GrandSkyfall_Jump | Pantheon_HeartseekerChannel Pantheon_GrandSkyfall_Fall      
+LeeSin BlindMonkQOne BlindMonkWOne BlindMonkEOne BlindMonkRKick | BlindMonkETwoMissile BlindMonkRKick      
+Nasus SiphoningStrikeNew Wither SpiritFire GodofDeath | AmmonSiphonAttack       
+Twitch HideInShadows DebilitatingPoison Expunge FullAutomatic | SprayAndPrayAttack       
+Nocturne NocturneDuskbringer NocturneShroudofDarkness NocturneUnspeakableHorror NocturneParanoia | NocturneUmbraBladesAttack NocturneParanoia2 NocturneDuskbringerMissile     
+Rammus PowerBall DefensiveBallCurl PuncturingTaunt Tremors2 |        
+Viktor ViktorPowerTransfer ViktorGravitonField ViktorDeathRay ViktorChaosStorm |  ViktorChaosStormGuide ViktorPowerTransferReturn     
+Warwick HungeringStrike HuntersCall BloodScent InfiniteDuress | InfiniteDuressChannel       
+Graves GravesClusterShot GravesSmokeGrenade GravesMove GravesChargeShot | GravesChargeShotShot GravesPassiveShotAttack GravesChargeShotXplode GravesSmokeGrenadeBoom GravesClusterShotAttack GravesChargeShotFxMissile GravesChargeShotFxMissile2 GravesClusterShotSoundMissile
+Renekton RenektonCleave RenektonPreExecute RenektonSliceAndDice RenektonReignOfTheTyrant | RenektonExecute RenektonSuperExecute RenektonExecuteAttack     
+Soraka Starcall AstralBlessing Infuse Wish |        
+Ezreal EzrealMysticShot EzrealEssenceFlux EzrealArcaneShift EzrealTrueshotBarrage | EzrealMysticShotMissile EzrealArcaneShiftMissile EzrealEssenceFluxMissile EzrealMysticShotPulseMissile    
+Teemo BlindingDart MoveQuick ToxicShot BantamTrap | ToxicShotAttack       
