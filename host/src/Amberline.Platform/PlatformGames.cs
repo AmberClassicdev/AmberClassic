@@ -1497,6 +1497,26 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         }).ToArray();
     }
 
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner, 18 December 2026: "let the bots use skins, they should have fun too"): each bot plays one of its
+    /// champion's skins, drawn like its spells (from the game, the champion and the team). The list is the one a player is offered (<see cref="AirGameDtos.SkinIds"/>: the catalog's skins whose files the game data
+    /// holds, which the game server's ValidateSkin accepts); a champion without one keeps its default look. Not in the tutorials. The host's
+    /// skins switch still turns every skin off at launch.
+    /// </summary>
+    internal static MatchPlayer[] BotSkins(Lobby game, MatchPlayer[] bots)
+    {
+        if (game.GameMode == GameMaps.TutorialMode) return bots;
+        var ids = AirGameDtos.ChampionNames.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.OrdinalIgnoreCase);
+        return bots.Select(bot =>
+        {
+            if (!ids.TryGetValue(bot.Champion, out var championId)) return bot;
+            var skins = AirGameDtos.SkinIds(championId, skinsOff: false).Select(skin => skin % 1000).ToArray();
+            if (skins.Length == 0) return bot;
+            var draw = (uint)HashCode.Combine(game.Id, bot.Champion.ToLowerInvariant(), bot.Team, "skin");
+            return bot with { SkinId = skins[draw % (uint)skins.Length] };
+        }).ToArray();
+    }
+
     private static MatchPlayer OfferedBotSeat(MatchPlayer seat, int mapId)
     {
         var offered = AirGameDtos.SpellNamesFor(mapId).Values;
@@ -2130,6 +2150,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         bots = JunglerSmite(game, humans, bots);
         bots = BotRunes(game, bots);
         bots = BotProfiles(game, bots);
+        bots = BotSkins(game, bots);
         // NOT RETAIL (batch 751): while the host's skins switch is off (PlatformControls.PaidContentOff) every seat, a human's skin chosen
         // before the switch went off and a bot's alike, plays the default look; retail played the chosen skin. The saved loadout keeps its skin.
         var skinsOff = accounts.Controls.PaidContentOff;

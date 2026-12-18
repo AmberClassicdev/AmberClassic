@@ -259,7 +259,15 @@ public static class AirBotLobbyChecks
             TestAssert.Equal(owner.Summoner, roster[0].Name);
             TestAssert.Equal("Ezreal", roster[0].Champion);
             TestAssert.Equal(owner.SummonerId, (long)roster[0].PlayerId!.Value);
-            TestAssert.True(roster.Skip(1).All(p => p.IsBot && p.PlayerId is null && p.SkinId == 0), "bot seats: skin 0, numbered by the server");
+            TestAssert.True(roster.Skip(1).All(p => p.IsBot && p.PlayerId is null), "bot seats, numbered by the server");
+            // NOT RETAIL (Amber Classic, owner, 18 December 2026): a bot plays one of its champion's skins (PlatformGames.BotSkins), from the list
+            // a player is offered; a champion with none keeps its default look.
+            var ids = AirGameDtos.ChampionNames.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.OrdinalIgnoreCase);
+            TestAssert.True(roster.Skip(1).All(p =>
+                {
+                    var offered = AirGameDtos.SkinIds(ids[p.Champion], skinsOff: false).Select(skin => skin % 1000).ToArray();
+                    return offered.Length == 0 ? p.SkinId == 0 : offered.Contains(p.SkinId);
+                }), "every bot plays one of its champion's offered skins: " + string.Join(", ", roster.Skip(1).Select(p => $"{p.Champion} {p.SkinId}")));
             // Owner, 26 October 2026: cheats for everyone. This human seat has no direct session on this PC (as a friend's tunnel seat),
             // and it still gets the cheat commands; bot seats never do.
             TestAssert.True(roster[0].CanCheat, "every human seat may cheat");
