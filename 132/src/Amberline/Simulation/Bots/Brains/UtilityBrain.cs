@@ -3019,7 +3019,10 @@ public sealed partial class UtilityBrain : IBrain
                         act = self with { Target = closest.Id, Point = closest.Position, End = closest.Position };
                     break;
                 case "SummonerHaste":
-                    if ((_option == Option.Allin && target is not null && Distance(target.Position, me.Position) > me.AttackRange + 200.0) ||
+                    // Amber Classic (owner, 18 December 2026, game 625: "Urgot ghosts into nothing", at 2:16 on a Sona at full health): in an
+                    // all in, Ghost only to catch a kill: the hero out of reach, under half health, and its damage once in contact kills.
+                    if ((_option == Option.Allin && target is not null && Distance(target.Position, me.Position) > me.AttackRange + 200.0 &&
+                         target.HealthFraction < 0.5 && PlanOn(o, target, reached: true).Dealt >= target.Health) ||
                         (_option == Option.Retreat && near < 700.0 && hp < 0.4) ||
                         // Amber Classic (bots-report review: 27 of 98 deaths began as a retreat at 75%+ health, caught by two to four heroes).
                         (_option == Option.Retreat && o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 900.0) >= 2 && hp < 0.8))
@@ -3295,6 +3298,10 @@ public sealed partial class UtilityBrain : IBrain
                 // while its opener is on its way to a hero the spells that have to be aimed wait for it to land.
                 var pinned = hero && target.Immobile;
                 if (hero && holdFire && slot != Ultimate && !pinned && !forced) continue;
+                // Amber Classic (owner, 18 December 2026, game 625: "Urgot burns his mana": 10 Acid Hunters in 3 minutes, one every two
+                // seconds at Sona while farming): a poke (a spell at a hero outside a trade, an all in, an escape) in the laning phase keeps
+                // half its mana and the cost of its other ready spells, and comes once every 6 s at most.
+                if (hero && !pinned && !forced && !fighting && !escaping && slot != Ultimate && !PokeAffordable(o, s)) continue;
                 // Amber Classic (teamwork): no hold on a hero a teammate's hold covers until that one ends; its holds kept for the jungler's
                 // arrival on a gank; a grab that waits a moment for a teammate's trap.
                 if (hero && Holds(s) && !forced && ChainWait(o, s, target)) continue;
@@ -3345,6 +3352,7 @@ public sealed partial class UtilityBrain : IBrain
                 if (dx != 0.0 || dz != 0.0) chosen = chosen with { Point = off, End = new Position2(chosen.End.X + dx, chosen.End.Z + dz) };
             }
             acts.Add(chosen);
+            if (focusTarget is { Kind: UnitKind.Hero } && !fighting && !escaping) _lastPoke = o.Time;
             if (Holds(s) && chosen.Target != 0 && Enemy(o, chosen.Target) is { Kind: UnitKind.Hero } heldHero) TellCc(o, s, heldHero);
             else if (Holds(s) && focusTarget is { Kind: UnitKind.Hero } aimedHero && Distance(chosen.Point, aimedHero.Position) < 400.0) TellCc(o, s, aimedHero);
             _slotTried[slot] = o.Time;

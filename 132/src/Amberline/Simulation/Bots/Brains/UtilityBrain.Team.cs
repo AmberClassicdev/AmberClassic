@@ -678,4 +678,20 @@ public sealed partial class UtilityBrain
         var taken = seconds / 0.83 * structure.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) / divers;
         return me.Health - taken >= 0.25 * me.MaxHealth;
     }
+
+    private double _lastPoke = -100;
+
+    /// <summary>
+    /// A poke it can afford: outside the laning phase, or for a champion without mana, always; in it, half its mana or more, the cost of its
+    /// other ready spells left after this one, and 6 s since its last poke.
+    /// </summary>
+    private bool PokeAffordable(Observation o, SpellView s)
+    {
+        var me = o.Self.Unit;
+        if (!o.Self.UsesMana || me.MaxMana <= 0.0 || !Laned(o) || !InLaningPhase(o)) return true;
+        if (o.Time - _lastPoke < 6.0) return false;
+        if (me.Mana < 0.5 * me.MaxMana) return false;
+        var others = o.Self.Spells.Where(k => k.Slot != s.Slot && k.Ready && k.Rank > 0).Sum(k => k.ManaCost);
+        return me.Mana - s.ManaCost >= others;
+    }
 }
