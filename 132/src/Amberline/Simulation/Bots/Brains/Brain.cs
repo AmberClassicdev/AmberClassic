@@ -97,6 +97,9 @@ public sealed class UnitView
     public List<Position2> Path = new();
 
     public double HealthFraction => MaxHealth > 0.0 ? Health / MaxHealth : 0.0;
+
+    /// <summary>A shallow copy (the human brain's snapshot of what it saw).</summary>
+    public UnitView Copy() => (UnitView)MemberwiseClone();
 }
 
 /// <summary>One of the bot's own champion spell slots.</summary>

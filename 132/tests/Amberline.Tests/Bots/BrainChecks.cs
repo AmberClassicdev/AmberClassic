@@ -13,6 +13,8 @@ namespace Amberline.Tests.Bots;
 public static class BrainChecks
 {
     private const uint Me = 0x40000001;
+    /// <summary>The utility brain alone: its decisions as acts, without the human brain's hand (checked on its own below).</summary>
+    private static readonly BotTuning NoHand = BotTuning.Normal with { Human = false };
 
     [Check("brain.packets-parse")]
     public static void ActsAreTheClientPackets()
@@ -255,7 +257,7 @@ public static class BrainChecks
         o.Self.Unit.Level = 3;   // its level: a hero two levels up is no trade (Amber Classic, 17 December 2026)
         o.Minions.Add(Minion(10, Team.Order, 4700));
         o.Enemies.Add(Hero(77, 5100, health: 500));
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, o);
         TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Attack, Target: 77 }), $"attacks the hero ({brain.Task})");
     }
@@ -267,7 +269,7 @@ public static class BrainChecks
         o.Self.Summoners[1].Name = "SummonerDot";
         o.Self.Summoners[1].Ready = true;
         o.Enemies.Add(Hero(77, 4900, health: 60));
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, o);
         TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 77 }), $"Ignite on the low hero ({brain.Task})");
         TestAssert.True(brain.SummonerNotes.Any(n => n.StartsWith("SummonerDot") && n.Contains("hp 0.90")), $"noted for the report ({string.Join(" | ", brain.SummonerNotes)})");
@@ -285,7 +287,7 @@ public static class BrainChecks
             o.Enemies.Add(e);
             set(o, e);
             var method = typeof(UtilityBrain).GetMethod("FlashKillWorth", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-            return (bool)method.Invoke(new UtilityBrain(), [o, e])!;
+            return (bool)method.Invoke(new UtilityBrain(0, NoHand), [o, e])!;
         }
         TestAssert.True(Worth((_, _) => { }), "a low hero running away as fast as it, just out of reach: worth a Flash");
         TestAssert.False(Worth((_, e) => e.Path.Clear()), "standing still: it walks there");
@@ -326,25 +328,25 @@ public static class BrainChecks
         var enemyPoint = Point(900, Team.Chaos, 4900);
         dive.Structures.Add(enemyPoint); dive.Points.Add(enemyPoint);
         dive.Enemies.Add(Hero(77, 4800, health: 200));
-        TestAssert.True(Summon(new UtilityBrain(), dive, 3, 77).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 900 }), "Garrison on the enemy point to dive");
+        TestAssert.True(Summon(new UtilityBrain(0, NoHand), dive, 3, 77).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 900 }), "Garrison on the enemy point to dive");
         var helper = typeof(UtilityBrain).GetMethod("GarrisonDive", Hidden)!;
-        TestAssert.True(helper.Invoke(new UtilityBrain(), [dive, dive.Enemies[0]]) is not null, "a Garrison dive opens the all-in under the point");
+        TestAssert.True(helper.Invoke(new UtilityBrain(0, NoHand), [dive, dive.Enemies[0]]) is not null, "a Garrison dive opens the all-in under the point");
         enemyPoint.GarrisonDebuffed = true;
         TestAssert.False(MinimalBrain.UnderEnemyTurret(dive, new Position2(4800, 0), 0.0), "a point under the enemy's Garrison covers nothing");
         // Defend: an enemy hero channels on its own point.
         var defend = Scar(0.9);
         defend.Points.Add(Point(901, Team.Order, 4600));
         var capper = Hero(78, 4700, health: 500); capper.Capturing = 901; defend.Enemies.Add(capper);
-        TestAssert.True(Summon(new UtilityBrain(), defend, 0, 0).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 901 }), "Garrison on its point being captured");
+        TestAssert.True(Summon(new UtilityBrain(0, NoHand), defend, 0, 0).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 901 }), "Garrison on its point being captured");
         // Safety: dived beside its own point, below half health.
         var safe = Scar(0.4);
         safe.Points.Add(Point(902, Team.Order, 4300));
         var diver = Hero(79, 4200, health: 500); diver.AttackTarget = safe.Self.Unit.Id; safe.Enemies.Add(diver);
-        TestAssert.True(Summon(new UtilityBrain(), safe, 4, 0).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 902 }), "Garrison on its point when dived");
+        TestAssert.True(Summon(new UtilityBrain(0, NoHand), safe, 4, 0).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 902 }), "Garrison on its point when dived");
         // Nothing to do: no cast.
         var calm = Scar(0.9);
         calm.Points.Add(Point(903, Team.Order, 4300));
-        TestAssert.False(Summon(new UtilityBrain(), calm, 0, 0).Any(a => a.Kind == BrainActionKind.Summoner), "no Garrison for nothing");
+        TestAssert.False(Summon(new UtilityBrain(0, NoHand), calm, 0, 0).Any(a => a.Kind == BrainActionKind.Summoner), "no Garrison for nothing");
         // Revive: dead with 20 s to wait, not with 6.
         Observation Dead(double wait)
         {
@@ -355,9 +357,9 @@ public static class BrainChecks
             o.Self.Summoners[0].Ready = true;
             return o;
         }
-        var revived = new UtilityBrain();
+        var revived = new UtilityBrain(0, NoHand);
         TestAssert.True(Run(revived, Dead(20)).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 0 }), $"Revive on a 20 s wait ({revived.Task})");
-        TestAssert.False(Run(new UtilityBrain(), Dead(6)).Any(a => a.Kind == BrainActionKind.Summoner), "no Revive on a 6 s wait");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), Dead(6)).Any(a => a.Kind == BrainActionKind.Summoner), "no Revive on a 6 s wait");
     }
 
     [Check("brain.dominion-takes-a-point-on-the-way")]
@@ -388,7 +390,7 @@ public static class BrainChecks
             e.Melee = true;
             if (fleeing) e.Path.Add(new Position2(6500, 0));
             o.Enemies.Add(e);
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             typeof(UtilityBrain).GetField("_attacking", Hidden)!.SetValue(brain, 77u);
             var acts = new List<BrainAction>();
             typeof(UtilityBrain).GetMethod("Orbwalk", Hidden)!.Invoke(brain, [o, e, acts]);
@@ -410,7 +412,7 @@ public static class BrainChecks
         var sona = Hero(78, 4750, health: 500);
         o.Enemies.Add(ashe); o.Enemies.Add(sona);
         o.Allies.Add(Ally(2, 4400, 0));
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
         option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
         typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
@@ -434,7 +436,7 @@ public static class BrainChecks
             var e = Hero(77, x, health: 500); e.MoveSpeed = 340; e.Immobile = held;
             if (moving) e.Path.Add(new Position2(x, 2000));
             o.Enemies.Add(e);
-            return (BrainAction?)aim.Invoke(new UtilityBrain(), [o, spear, e]);
+            return (BrainAction?)aim.Invoke(new UtilityBrain(0, NoHand), [o, spear, e]);
         }
         TestAssert.True(Throw(5200, moving: false) is not null, "a standing hero at 1200: thrown");
         TestAssert.True(Throw(5200, moving: true) is null, "a hero walking across at 1200: held");
@@ -462,14 +464,14 @@ public static class BrainChecks
             return o;
         }
         static bool Ult(List<BrainAction> acts, uint on) => acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 } && a.Target == on);
-        TestAssert.True(Ult(Run(new UtilityBrain(), Fight("UndyingRage", 0.2, struck: true)), Me), "Undying Rage when the blows reach its health");
-        TestAssert.True(Ult(Run(new UtilityBrain(), Fight("UndyingRage", 0.08, struck: true)), Me), "Undying Rage at 8% when struck");
-        TestAssert.False(Run(new UtilityBrain(), Fight("UndyingRage", 0.9, struck: true)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }),
+        TestAssert.True(Ult(Run(new UtilityBrain(0, NoHand), Fight("UndyingRage", 0.2, struck: true)), Me), "Undying Rage when the blows reach its health");
+        TestAssert.True(Ult(Run(new UtilityBrain(0, NoHand), Fight("UndyingRage", 0.08, struck: true)), Me), "Undying Rage at 8% when struck");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), Fight("UndyingRage", 0.9, struck: true)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }),
             "not at 90%, not even in the fight");
-        TestAssert.False(Run(new UtilityBrain(), Fight("UndyingRage", 0.2, struck: false)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }),
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), Fight("UndyingRage", 0.2, struck: false)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }),
             "not when nothing strikes it");
-        TestAssert.True(Ult(Run(new UtilityBrain(), Fight("JudicatorIntervention", 1.0, struck: false, allyHp: 0.08)), 2), "Kayle saves the dying ally");
-        TestAssert.True(Ult(Run(new UtilityBrain(), Fight("ChronoShift", 0.08, struck: true)), Me), "Zilean on itself");
+        TestAssert.True(Ult(Run(new UtilityBrain(0, NoHand), Fight("JudicatorIntervention", 1.0, struck: false, allyHp: 0.08)), 2), "Kayle saves the dying ally");
+        TestAssert.True(Ult(Run(new UtilityBrain(0, NoHand), Fight("ChronoShift", 0.08, struck: true)), Me), "Zilean on itself");
     }
 
     [Check("brain.utility-support-gold")]
@@ -489,11 +491,11 @@ public static class BrainChecks
             return o;
         }
         static bool LastHit(List<BrainAction> acts) => acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 20 });
-        TestAssert.False(LastHit(Run(new UtilityBrain(), Bot(3100))), "a support leaves the last hit to its carry beside it");
-        TestAssert.True(LastHit(Run(new UtilityBrain(), Bot(6000))), "alone, it takes it");
-        TestAssert.False(LastHit(Run(new UtilityBrain(), Bot(3100, ChampionClass.Tank))), "Alistar beside a marksman is a support");
-        TestAssert.True(LastHit(Run(new UtilityBrain(), Bot(3100, ChampionClass.Tank, ChampionClass.Mage))), "a tank beside a mage is not");
-        TestAssert.True(LastHit(Run(new UtilityBrain(), Bot(3100, ChampionClass.Marksman, ChampionClass.Support))), "the carry takes it");
+        TestAssert.False(LastHit(Run(new UtilityBrain(0, NoHand), Bot(3100))), "a support leaves the last hit to its carry beside it");
+        TestAssert.True(LastHit(Run(new UtilityBrain(0, NoHand), Bot(6000))), "alone, it takes it");
+        TestAssert.False(LastHit(Run(new UtilityBrain(0, NoHand), Bot(3100, ChampionClass.Tank))), "Alistar beside a marksman is a support");
+        TestAssert.True(LastHit(Run(new UtilityBrain(0, NoHand), Bot(3100, ChampionClass.Tank, ChampionClass.Mage))), "a tank beside a mage is not");
+        TestAssert.True(LastHit(Run(new UtilityBrain(0, NoHand), Bot(3100, ChampionClass.Marksman, ChampionClass.Support))), "the carry takes it");
 
         TestAssert.Equal(3132, UtilityBrain.GoldItemFor("Taric"), "Taric: Heart of Gold");
         TestAssert.Equal(3098, UtilityBrain.GoldItemFor("Janna"), "Janna: Kage's Lucky Pick");
@@ -513,11 +515,11 @@ public static class BrainChecks
             o.Shop = shop;
             return o;
         }
-        TestAssert.True(Run(new UtilityBrain(), Shop("Soraka", ChampionClass.Support)).Contains(BrainAction.Buy(1004)) ||
-            Run(new UtilityBrain(), Shop("Soraka", ChampionClass.Support)).Contains(BrainAction.Buy(1006)), "Soraka starts on the Philosopher's Stone");
-        TestAssert.True(Run(new UtilityBrain(), Shop("Janna", ChampionClass.Support)).Contains(BrainAction.Buy(1052)), "Janna on the Kage's Lucky Pick");
-        TestAssert.True(Run(new UtilityBrain(), Shop("Alistar", ChampionClass.Tank)).Contains(BrainAction.Buy(1028)), "Alistar on the Heart of Gold");
-        TestAssert.False(Run(new UtilityBrain(), Shop("Annie", ChampionClass.Mage)).Any(a => a.Kind == BrainActionKind.Buy && a.Item is 1004 or 1006 or 1028 or 1052),
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), Shop("Soraka", ChampionClass.Support)).Contains(BrainAction.Buy(1004)) ||
+            Run(new UtilityBrain(0, NoHand), Shop("Soraka", ChampionClass.Support)).Contains(BrainAction.Buy(1006)), "Soraka starts on the Philosopher's Stone");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), Shop("Janna", ChampionClass.Support)).Contains(BrainAction.Buy(1052)), "Janna on the Kage's Lucky Pick");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), Shop("Alistar", ChampionClass.Tank)).Contains(BrainAction.Buy(1028)), "Alistar on the Heart of Gold");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), Shop("Annie", ChampionClass.Mage)).Any(a => a.Kind == BrainActionKind.Buy && a.Item is 1004 or 1006 or 1028 or 1052),
             "a mage buys no gold item");
     }
 
@@ -532,7 +534,7 @@ public static class BrainChecks
             var e = Hero(77, at, health: 600 * hp); e.Venom = venom;
             if (leaving) e.Path.Add(new Position2(6000, 0));
             o.Enemies.Add(e);
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
             option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
@@ -563,7 +565,7 @@ public static class BrainChecks
             var e = Hero(77, 3300, health: 500);
             o.Enemies.Add(e);
             more?.Invoke(o);
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             if (allin)
             {
                 var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
@@ -615,7 +617,7 @@ public static class BrainChecks
         var j4 = Chased();
         j4.Self.Spells[0] = new SpellView { Slot = 0, Name = "JarvanIVDragonStrike", Rank = 1, Ready = true, Targeting = 6, Range = 770, Flags = 0x400 };
         j4.Self.Spells[2] = new SpellView { Slot = 2, Name = "JarvanIVDemacianStandard", Rank = 1, Ready = true, Targeting = 6, Range = 830, Flags = 0x400 };
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var first = Run(brain, j4);
         TestAssert.True(first.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 } && a.Point.X < 3000), "J4 plants his standard toward home");
         j4.Time += 0.3;
@@ -625,12 +627,12 @@ public static class BrainChecks
         var kata = Chased();
         kata.Self.Spells[2] = new SpellView { Slot = 2, Name = "ShadowStep", Rank = 1, Ready = true, Targeting = 1, Range = 700, Flags = 0x400 | 0x800 };
         kata.Minions.Add(Minion(30, Team.Order, 2500));
-        TestAssert.True(Run(new UtilityBrain(), kata).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2, Target: 30 }), "Katarina steps onto her minion toward home");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), kata).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2, Target: 30 }), "Katarina steps onto her minion toward home");
         var healthy = Chased();
         healthy.Self.Unit.Health = 540;
         healthy.Self.Spells[2] = kata.Self.Spells[2];
         healthy.Minions.Add(Minion(30, Team.Order, 2500));
-        TestAssert.False(Run(new UtilityBrain(), healthy).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2, Target: 30 }), "not when healthy");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), healthy).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2, Target: 30 }), "not when healthy");
     }
 
     [Check("brain.utility-farm-stack-spells")]
@@ -644,14 +646,14 @@ public static class BrainChecks
                                                 Amount = 80, Coefficient = 0.6 };
         veigar.Minions.Add(Minion(10, Team.Order, 3300));
         veigar.Minions.Add(Minion(20, Team.Chaos, 3500, health: 70));
-        TestAssert.True(Run(new UtilityBrain(), veigar).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0, Target: 20 }), "Veigar takes the minion with Baleful Strike");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), veigar).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0, Target: 20 }), "Veigar takes the minion with Baleful Strike");
 
         // A minion the hits on their way kill first is not swung at.
         var doomed = Lane(hp: 1.0, at: 3000);
         doomed.Minions.Add(Minion(10, Team.Order, 3300));
         var m = Minion(20, Team.Chaos, 3500, health: 30); m.HealthAtAttack = -5;
         doomed.Minions.Add(m);
-        TestAssert.False(Run(new UtilityBrain(), doomed).Any(a => a is { Kind: BrainActionKind.Attack, Target: 20 }), "no swing at a minion already dying");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), doomed).Any(a => a is { Kind: BrainActionKind.Attack, Target: 20 }), "no swing at a minion already dying");
     }
 
     [Check("brain.utility-running-spells")]
@@ -662,11 +664,11 @@ public static class BrainChecks
         anivia.Self.Spells[3] = new SpellView { Slot = 3, Name = "GlacialStorm", Rank = 1, Ready = true, Targeting = 0, Flags = 0x400 | 0x10000, Range = 625 };
         anivia.Self.Buffs.Add("GlacialStorm");
         anivia.Enemies.Add(Hero(77, 3300, health: 200));
-        TestAssert.False(Run(new UtilityBrain(), anivia).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "the storm stays on with a champion near");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), anivia).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "the storm stays on with a champion near");
         var empty = Lane(hp: 0.9, at: 3000);
         empty.Self.Spells[3] = anivia.Self.Spells[3];
         empty.Self.Buffs.Add("GlacialStorm");
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         Run(brain, empty);
         empty.Time += 2.5;
         TestAssert.True(Run(brain, empty).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "and goes off 2 s after the last champion left");
@@ -675,7 +677,7 @@ public static class BrainChecks
         sion.Self.Spells[2] = new SpellView { Slot = 2, Name = "Enrage", Rank = 1, Ready = true, Targeting = 0, Flags = 0x800 };
         sion.Self.Buffs.Add("Enrage");
         sion.Enemies.Add(Hero(77, 3300, health: 500));
-        var sb = new UtilityBrain();
+        var sb = new UtilityBrain(0, NoHand);
         var casts = 0;
         for (var i = 0; i < 20; i++) { casts += Run(sb, sion).Count(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }); sion.Time += 0.25; }
         TestAssert.Equal(0, casts, "Enrage on beside a champion: not switched");
@@ -694,7 +696,7 @@ public static class BrainChecks
             e.MaxHealth = 1000;
             o.Enemies.Add(e);
             more?.Invoke(o);
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
             option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
             typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
@@ -715,12 +717,12 @@ public static class BrainChecks
         karthus.Self.Spells[3] = new SpellView { Slot = 3, Name = "FallenOne", Rank = 1, Ready = true, Targeting = 0, Range = 10000, Flags = 0x400 | 0x10000,
                                                  Amount = 250, Coefficient = 0.6 };
         var far = Hero(77, 9000, health: 150); karthus.Enemies.Add(far);
-        TestAssert.True(R(Run(new UtilityBrain(), karthus)), "Requiem on a champion it kills across the map");
+        TestAssert.True(R(Run(new UtilityBrain(0, NoHand), karthus)), "Requiem on a champion it kills across the map");
         var soraka = Lane(hp: 0.9, at: 3000);
         soraka.Self.Spells[3] = new SpellView { Slot = 3, Name = "Wish", Rank = 1, Ready = true, Targeting = 4, Range = 25000, Flags = 0x800 | 0x10000 };
         var hurt = Ally(2, 8000, 0, 100, 600); soraka.Allies.Add(hurt);
         soraka.Enemies.Add(Hero(77, 8300, health: 500));
-        TestAssert.True(R(Run(new UtilityBrain(), soraka)), "Wish for an ally under 25% in a fight far away");
+        TestAssert.True(R(Run(new UtilityBrain(0, NoHand), soraka)), "Wish for an ally under 25% in a fight far away");
     }
 
     [Check("brain.utility-spell-conditions-2")]
@@ -731,7 +733,7 @@ public static class BrainChecks
         const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
         List<BrainAction> Allin(Observation o)
         {
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
             option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
             typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
@@ -763,12 +765,12 @@ public static class BrainChecks
         var sivir = Lane(hp: 0.9, at: 3000);
         sivir.Self.Spells[2] = new SpellView { Slot = 2, Name = "SpellShield", Rank = 1, Ready = true, Targeting = 0, Flags = 0x800 };
         sivir.Shots.Add(new ShotView(5, new Position2(3200, 0), new Position2(-1, 0), 1600, 60, 900));
-        TestAssert.True(Run(new UtilityBrain(), sivir).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "Spell Shield against the bolt about to land");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), sivir).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "Spell Shield against the bolt about to land");
 
         var teemo = Lane(hp: 0.3, at: 3000);
         teemo.Self.Spells[3] = new SpellView { Slot = 3, Name = "BantamTrap", Rank = 1, Ready = true, Targeting = 6, Range = 230, Flags = 0x400 };
         teemo.Enemies.Add(Hero(77, 3300, health: 600));
-        TestAssert.True(Run(new UtilityBrain(), teemo).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "a mushroom where it stands as it flees");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), teemo).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "a mushroom where it stands as it flees");
 
         var annie = Lane(hp: 1.0, at: 3000);
         annie.Self.Unit.MaxMana = 400; annie.Self.Unit.Mana = 180; annie.Self.UsesMana = true;
@@ -777,9 +779,9 @@ public static class BrainChecks
                                                Amount = 85, Coefficient = 0.7 };
         annie.Minions.Add(Minion(10, Team.Order, 3300));
         annie.Minions.Add(Minion(20, Team.Chaos, 3500, health: 70));
-        TestAssert.True(Run(new UtilityBrain(), annie).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0, Target: 20 }), "Annie takes the last hit with Q while her attack cools");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), annie).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0, Target: 20 }), "Annie takes the last hit with Q while her attack cools");
         annie.Self.Buffs.Add("Pyromania_particle");
-        TestAssert.False(Run(new UtilityBrain(), annie).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "not with her stun ready");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), annie).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "not with her stun ready");
     }
 
     [Check("brain.utility-spells-audit")]
@@ -790,7 +792,7 @@ public static class BrainChecks
         const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
         List<BrainAction> Fight(Observation o, int option = 3)
         {
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             var field = typeof(UtilityBrain).GetField("_option", Hidden)!;
             field.SetValue(brain, Enum.ToObject(field.FieldType, option));
             typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
@@ -860,13 +862,13 @@ public static class BrainChecks
             return o;
         }
         // Early: no plan.
-        var early = new UtilityBrain();
+        var early = new UtilityBrain(0, NoHand);
         Run(early, Mid(600.0));
         TestAssert.Equal("None", Plan(early), "no plan at 10 minutes");
         // Two enemies dead after the laning phase: group and push, said once.
         var numbers = Mid(1000.0);
         numbers.EnemiesDead = 2; numbers.DeadEnemies.Add(80); numbers.DeadEnemies.Add(81);
-        var grouped = new UtilityBrain();
+        var grouped = new UtilityBrain(0, NoHand);
         Run(grouped, numbers);
         TestAssert.Equal("Group", Plan(grouped), "two enemies dead: group");
         TestAssert.True(grouped.Said.Any(l => l.Contains("dead, push")), $"says it ({string.Join(" | ", grouped.Said)})");
@@ -874,18 +876,18 @@ public static class BrainChecks
         var bottom = Mid(1000.0);
         bottom.EnemiesDead = 2;
         var lost = Turret(901, Team.Chaos, 9000); lost.Dead = true; lost.RoleLane = 2; bottom.Structures.Add(lost);
-        var chooser = new UtilityBrain();
+        var chooser = new UtilityBrain(0, NoHand);
         Run(chooser, bottom);
         TestAssert.Equal(2, PlanLane(chooser), "groups on the lane the enemy lost a turret");
         // Baron, a lead and the late game each group the team.
         var baron = Mid(1000.0); baron.Allies[0].Buffs.Add("ExaltedWithBaronNashor");
-        var b1 = new UtilityBrain(); Run(b1, baron);
+        var b1 = new UtilityBrain(0, NoHand); Run(b1, baron);
         TestAssert.Equal("Group", Plan(b1), "Baron: group");
         var lead = Mid(1000.0); lead.Self.Unit.Kills = 5; lead.Allies[0].Kills = 4;
-        var b2 = new UtilityBrain(); Run(b2, lead);
+        var b2 = new UtilityBrain(0, NoHand); Run(b2, lead);
         TestAssert.Equal("Group", Plan(b2), "nine kills ahead: group");
         var late = Mid(1560.0);
-        var b3 = new UtilityBrain(); Run(b3, late);
+        var b3 = new UtilityBrain(0, NoHand); Run(b3, late);
         TestAssert.Equal("Group", Plan(b3), "26 minutes: group");
         // Three enemy heroes at one of its turrets: everyone defends that lane.
         var siege = Mid(800.0);
@@ -893,20 +895,20 @@ public static class BrainChecks
         siege.Enemies.Add(Hero(77, 2400, health: 500)); siege.Enemies[^1].Position = new Position2(2400, 20000);
         siege.Enemies.Add(Hero(78, 2500, health: 500)); siege.Enemies[^1].Position = new Position2(2500, 20100);
         siege.Enemies.Add(Hero(79, 2600, health: 500)); siege.Enemies[^1].Position = new Position2(2600, 19900);
-        var defender = new UtilityBrain();
+        var defender = new UtilityBrain(0, NoHand);
         Run(defender, siege);
         TestAssert.True(Plan(defender) == "Defend" && PlanLane(defender) == 0, $"defends top ({Plan(defender)} {PlanLane(defender)})");
         TestAssert.True(defender.Said.Any(l => l.Contains("everyone defend")), "calls the defence");
         // The Crystal Scar has no plan; the Twisted Treeline groups at two.
         var scar = Mid(1600.0); scar.Map = 8;
-        var b4 = new UtilityBrain(); Run(b4, scar);
+        var b4 = new UtilityBrain(0, NoHand); Run(b4, scar);
         TestAssert.Equal("None", Plan(b4), "no plan on the Crystal Scar");
         var tt = Lane(hp: 1.0, at: 3000);
         tt.Map = 4; tt.Time = 1250.0; tt.Self.Unit.Level = 12; tt.LaneId = 0;
         tt.SideLanes[0] = [new Position2(0, 0), new Position2(10000, 0)];
         tt.SideLanes[2] = [new Position2(0, -9000), new Position2(10000, -9000)];
         tt.Allies.Add(Ally(2, 2800, 0));
-        var b5 = new UtilityBrain(); Run(b5, tt);
+        var b5 = new UtilityBrain(0, NoHand); Run(b5, tt);
         TestAssert.Equal("Group", Plan(b5), "Twisted Treeline, 21 minutes, two of three alive: group");
         TestAssert.Equal(0, tt.LaneId, "on the top lane (tie)");
 
@@ -917,7 +919,7 @@ public static class BrainChecks
         var tank = Hero(77, 3400, health: 350); tank.Class = ChampionClass.Tank; tank.Armor = 80;
         var adc = Hero(78, 3500, health: 380); adc.Class = ChampionClass.Marksman; adc.Armor = 20;
         fight.Enemies.Add(tank); fight.Enemies.Add(adc);
-        var caller = new UtilityBrain();
+        var caller = new UtilityBrain(0, NoHand);
         var hits = Run(caller, fight);
         TestAssert.True(caller.Said.Any(l => l.Contains("Focus")), $"calls a focus ({string.Join(" | ", caller.Said)})");
         TestAssert.True(caller.Events.Any(e => e.Kind == "focus" && e.Enemy == 78), "on the marksman");
@@ -932,16 +934,16 @@ public static class BrainChecks
             return f;
         }
         bool Hits(List<BrainAction> acts, uint id) => acts.Any(a => a is { Kind: BrainActionKind.Attack } && a.Target == id || a is { Kind: BrainActionKind.Cast } && a.Target == id);
-        var follower = new UtilityBrain();
+        var follower = new UtilityBrain(0, NoHand);
         follower.Hear(new UtilityBrain.TeamEvent("focus", 0, 77, new Position2(3400, 0)), 2, 499.9);
         TestAssert.True(Hits(Run(follower, Called(900, 3400)), 77), $"follows the call on the tank ({follower.Task})");
         // A better chance close by: the called hero out of its reach, a hero in reach its burst kills now. It turns, and calls it.
-        var adapter = new UtilityBrain();
+        var adapter = new UtilityBrain(0, NoHand);
         adapter.Hear(new UtilityBrain.TeamEvent("focus", 0, 77, new Position2(4000, 0)), 2, 499.9);
         var adapted = Run(adapter, Called(60, 4000));
         TestAssert.True(Hits(adapted, 78) && adapter.Events.Any(e => e.Kind == "focus" && e.Enemy == 78), $"turns on the kill in reach ({adapter.Task})");
         // No endless chase: a call out of its reach for 3 s gives way to the hero in reach.
-        var chaser = new UtilityBrain();
+        var chaser = new UtilityBrain(0, NoHand);
         chaser.Hear(new UtilityBrain.TeamEvent("focus", 0, 77, new Position2(4000, 0)), 2, 499.9);
         var first = Called(900, 4000);
         Run(chaser, first);
@@ -958,7 +960,7 @@ public static class BrainChecks
             var r = o.Self.Spells[3];
             r.Rank = 1; r.Ready = true; r.Name = name; r.Targeting = 1; r.Range = 25000; r.Radius = 400; r.Flags = 0x12800;
             o.Enemies.Add(Hero(77, 3300, health: 200));
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
             option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
             typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
@@ -973,7 +975,7 @@ public static class BrainChecks
         flash.Time = 400.0;
         var flasher = Hero(77, 4800, health: 500); flasher.FlashDown = 280.0;
         flash.Enemies.Add(flasher);
-        var watcher = new UtilityBrain();
+        var watcher = new UtilityBrain(0, NoHand);
         Run(watcher, flash);
         TestAssert.True(watcher.Said.Any(l => l.Contains("no flash")), $"calls the Flash ({string.Join(" | ", watcher.Said)})");
         // Only focus and defence calls (and answers to players) skip the team's 10 s pace; a Flash call waits its turn.
@@ -993,7 +995,7 @@ public static class BrainChecks
         o.Self.Gold = 80;
         o.Shop = shop;
         o.Brush = [[new Position2(5000, 500), new Position2(5050, 550)]];
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         TestAssert.True(Run(brain, o).Contains(BrainAction.Buy(2044)), "a Sight Ward on the visit");
         var lane = Rift(hp: 1.0, at: 4900);
         lane.Time = 300.0;
@@ -1001,8 +1003,8 @@ public static class BrainChecks
         lane.Self.Items[1] = 2044;
         lane.Self.Actives.Add(new ItemView { Slot = 5, Item = 2044 });
         lane.Minions.Add(Minion(10, Team.Order, 4800));
-        var acts = Run(new UtilityBrain(), lane);
-        var wb = new UtilityBrain();
+        var acts = Run(new UtilityBrain(0, NoHand), lane);
+        var wb = new UtilityBrain(0, NoHand);
         acts = Run(wb, lane);
         TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 5 } && Math.Abs(a.Point.X - 5025) < 1), $"placed in the river brush by its lane ({wb.Task}: {string.Join(",", acts.Select(x => x.Kind + ":" + x.Slot))})");
     }
@@ -1015,12 +1017,12 @@ public static class BrainChecks
         var e = Hero(77, 3300, health: 300); e.AttackDamage = 120; e.Level = 3; e.AbilityPower = 80;
         o.Self.Unit.Level = 3;
         o.Enemies.Add(e);
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         Run(brain, o);
         TestAssert.Equal("retreat", brain.Task, "it leaves the losing race");
         var fair = Lane(hp: 0.62, at: 3000);
         fair.Enemies.Add(Hero(77, 3300, health: 150));
-        var b2 = new UtilityBrain();
+        var b2 = new UtilityBrain(0, NoHand);
         Run(b2, fair);
         TestAssert.True(b2.Task != "retreat", $"but not one it wins ({b2.Task})");
     }
@@ -1033,7 +1035,7 @@ public static class BrainChecks
         o.Allies.Add(Ally(60, 4400, 0, 450, 600));
         o.Enemies.Add(Hero(77, 5000, health: 500));
         o.Enemies.Add(Hero(78, 5100, health: 350));
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         Run(brain, o);
         TestAssert.Equal("allin", brain.Task, "task");
 
@@ -1042,7 +1044,7 @@ public static class BrainChecks
         outnumbered.Enemies.Add(Hero(77, 5000, health: 500));
         outnumbered.Enemies.Add(Hero(78, 5100, health: 500));
         outnumbered.Enemies.Add(Hero(79, 5100, health: 500));
-        var alone = new UtilityBrain();
+        var alone = new UtilityBrain(0, NoHand);
         Run(alone, outnumbered);
         TestAssert.True(alone.Task != "allin", $"no fight outnumbered ({alone.Task})");
     }
@@ -1059,10 +1061,10 @@ public static class BrainChecks
             o.Enemies.Add(Hero(78, 5100, health: 350));
             return o;
         }
-        var easy = new UtilityBrain(0, BotTuning.Easy);
+        var easy = new UtilityBrain(0, BotTuning.Easy with { Human = false });
         Run(easy, EvenFight());
         TestAssert.True(easy.Task != "allin", $"easy holds back ({easy.Task})");
-        var hard = new UtilityBrain(0, BotTuning.Hard);
+        var hard = new UtilityBrain(0, BotTuning.Hard with { Human = false });
         Run(hard, EvenFight());
         TestAssert.Equal("allin", hard.Task, "hard fights");
 
@@ -1096,7 +1098,7 @@ public static class BrainChecks
         var turret = Turret(900, Team.Chaos, 7500);
         turret.AttackTarget = Me;
         o.Structures.Add(turret);
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var move = Run(brain, o).Single(act => act.Kind == BrainActionKind.Move);
         TestAssert.Equal("retreat", brain.Task, "task");
         TestAssert.True(move.Point.X < 7000, $"backs off (x {move.Point.X:0})");
@@ -1123,15 +1125,15 @@ public static class BrainChecks
             if (second) o.Enemies.Add(Hero(78, 2200, health: 600));
             return o;
         }
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, Chased(ownTurret: true, second: false));
         TestAssert.True(brain.Task is "allin" || brain.Task.StartsWith("cast-", StringComparison.Ordinal), $"turns on the chaser under its turret ({brain.Task})");
         TestAssert.True(acts.Any(a => (a.Kind == BrainActionKind.Attack && a.Target == 77) || (a.Kind == BrainActionKind.Cast && a.Target == 77)),
             "attacks or casts at it: " + string.Join(", ", acts.Select(a => a.Kind)));
-        var away = new UtilityBrain();
+        var away = new UtilityBrain(0, NoHand);
         Run(away, Chased(ownTurret: false, second: false));
         TestAssert.True(away.Task is "retreat" or "recall", $"without its turret it does not turn ({away.Task})");
-        var two = new UtilityBrain();
+        var two = new UtilityBrain(0, NoHand);
         Run(two, Chased(ownTurret: true, second: true));
         TestAssert.True(two.Task is "retreat" or "recall", $"with a second enemy hero near it does not turn ({two.Task})");
     }
@@ -1141,7 +1143,7 @@ public static class BrainChecks
     {
         var o = Lane(hp: 0.2, at: 3000);
         o.Time = 300.0;
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, o);
         TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Cast, Slot: BrainPackets.RecallSlot }), $"Recall ({brain.Task})");
 
@@ -1149,7 +1151,7 @@ public static class BrainChecks
         var seen = Lane(hp: 0.2, at: 3000);
         seen.Time = 300.0;
         seen.Enemies.Add(Hero(77, 4500, health: 500));
-        var walker = new UtilityBrain();
+        var walker = new UtilityBrain(0, NoHand);
         var walk = Run(walker, seen);
         TestAssert.False(walk.Any(act => act.Kind == BrainActionKind.Cast), "no Recall in sight of a hero");
         TestAssert.True(walk.Any(act => act.Kind == BrainActionKind.Move && act.Point.X < 3000), "walks home");
@@ -1178,11 +1180,11 @@ public static class BrainChecks
             }
             return o;
         }
-        var clear = Run(new UtilityBrain(), Fight(false));
+        var clear = Run(new UtilityBrain(0, NoHand), Fight(false));
         var cast = clear.SingleOrDefault(act => act is { Kind: BrainActionKind.Cast, Slot: 0 });
         TestAssert.True(cast.Kind == BrainActionKind.Cast, "casts the line at the hero");
         TestAssert.True(cast.Point.Z > 50.0, $"leads the walking hero (z {cast.Point.Z:0})");
-        TestAssert.False(Run(new UtilityBrain(), Fight(true)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "not through a minion");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), Fight(true)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "not through a minion");
     }
 
     [Check("brain.utility-spell-rules")]
@@ -1201,7 +1203,7 @@ public static class BrainChecks
         // An ultimate is never spent on a minion.
         var o1 = With(_ => { });
         o1.Minions.Add(Minion(20, Team.Chaos, 4800));
-        TestAssert.False(Run(new UtilityBrain(), o1).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 3 }), "no ultimate on a minion");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), o1).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 3 }), "no ultimate on a minion");
 
         // A unit Q that hits minions farms above half its mana, not below.
         static Observation Farm(double mana)
@@ -1212,8 +1214,8 @@ public static class BrainChecks
             o.Minions.Add(Minion(20, Team.Chaos, 4800, health: 400));
             return o;
         }
-        TestAssert.True(Run(new UtilityBrain(), Farm(0.8)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0, Target: 20 }), "farms with Q");
-        TestAssert.False(Run(new UtilityBrain(), Farm(0.3)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "keeps its mana");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), Farm(0.8)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0, Target: 20 }), "farms with Q");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), Farm(0.3)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "keeps its mana");
 
         // Owner, 17 December 2026 (Galio farmed with no spell): a ground area Q farms where it catches three minions, not one.
         static Observation Area(int minions)
@@ -1224,8 +1226,8 @@ public static class BrainChecks
             for (var i = 0; i < minions; i++) o.Minions.Add(Minion((uint)(30 + i), Team.Chaos, 5100 + 60 * i, health: 400));
             return o;
         }
-        TestAssert.True(Run(new UtilityBrain(), Area(3)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "area Q on three minions");
-        TestAssert.False(Run(new UtilityBrain(), Area(1)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "not on one");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), Area(3)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "area Q on three minions");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), Area(1)).Any(act => act is { Kind: BrainActionKind.Cast, Slot: 0 }), "not on one");
     }
 
     [Check("brain.utility-laning-game-608")]
@@ -1255,8 +1257,8 @@ public static class BrainChecks
             for (var i = 0; i < 3; i++) o.Minions.Add(Minion((uint)(30 + i), Team.Chaos, 5100 + 50 * i, health: minionHealth));
             return o;
         }
-        TestAssert.False(Run(new UtilityBrain(), Wave(400)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "no Q on a full wave in lane");
-        TestAssert.True(Run(new UtilityBrain(), Wave(120)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "Q where it kills them");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), Wave(400)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "no Q on a full wave in lane");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), Wave(120)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "Q where it kills them");
         // Owner: "crushing a wave to take a tower is welcome" (Talon cleared the lane to finish the nexus): after the laning phase, by an
         // enemy turret, a full wave is cleared from 30% mana.
         var siege = Wave(400);
@@ -1265,7 +1267,7 @@ public static class BrainChecks
         var tower = Turret(901, Team.Chaos, 6500);
         tower.RoleLane = 1;
         siege.Structures.Add(tower);
-        var crusher = new UtilityBrain();
+        var crusher = new UtilityBrain(0, NoHand);
         var crushed = Run(crusher, siege);
         TestAssert.True(crushed.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }),
             $"the wave by their turret is crushed ({crusher.Task}: lane {siege.LaneId} {string.Join(" ", crushed.Select(a => a.Kind))})");
@@ -1281,7 +1283,7 @@ public static class BrainChecks
             o.Minions.Add(Minion(40, Team.Chaos, 4900, health: 300));
             return o;
         }
-        var ahri = new UtilityBrain();
+        var ahri = new UtilityBrain(0, NoHand);
         Run(ahri, Edge(850, 300.0));
         TestAssert.Equal("retreat", ahri.Task, "a person within 900 at 35%: it backs off");
         Run(ahri, Edge(1150, 300.1));
@@ -1289,7 +1291,7 @@ public static class BrainChecks
 
         // Sivir and Fizz (game 608): most of their time backing off at half health in lane, and no trip home. 8 s of the last 20 below
         // 55%: home.
-        var sivir = new UtilityBrain();
+        var sivir = new UtilityBrain(0, NoHand);
         for (var at = 300.0; at < 314.0; at += 0.5)
         {
             var o = Mid(0.5, at);
@@ -1303,7 +1305,7 @@ public static class BrainChecks
         // Nobody near now: the trip home goes on (its walk home is labelled "retreat" while the last hero seen is within 3 s).
         Run(sivir, Mid(0.5, 315.0));
         TestAssert.True(sivir.Task is "recall" or "retreat", $"then home, though nobody is near now ({sivir.Task})");
-        var fresh = new UtilityBrain();
+        var fresh = new UtilityBrain(0, NoHand);
         Run(fresh, Mid(0.5, 315.0));
         TestAssert.False(fresh.Task is "recall" or "retreat", $"half health alone is no trip home ({fresh.Task})");
     }
@@ -1327,11 +1329,11 @@ public static class BrainChecks
             o.Minions.Add(Minion(40, Team.Chaos, 6800, health: 300));
             return o;
         }
-        var open = new UtilityBrain();
+        var open = new UtilityBrain(0, NoHand);
         var go = Run(open, Late(turret: false));
         TestAssert.True(go.Any(a => (a.Kind == BrainActionKind.Attack && a.Target == 40) || (a.Kind == BrainActionKind.Move && a.Point.X > 6000)),
             $"a wave in the open is farmed ({open.Task})");
-        var held = new UtilityBrain();
+        var held = new UtilityBrain(0, NoHand);
         var stay = Run(held, Late(turret: true));
         TestAssert.False(stay.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 40) || held.Task is "late-farm" or "farm",
             $"not behind their standing turret ({held.Task})");
@@ -1357,7 +1359,7 @@ public static class BrainChecks
             o.Enemies.Add(guard);
             return o;
         }
-        var raider = new UtilityBrain();
+        var raider = new UtilityBrain(0, NoHand);
         Run(raider, Siege());
         TestAssert.False(raider.Task == "retreat", $"the turret's cover does not send the group back ({raider.Task})");
 
@@ -1382,7 +1384,7 @@ public static class BrainChecks
             o.Allies.Add(Ally(4, 800, 0, 2000, 2000));
             return o;
         }
-        var guardian = new UtilityBrain();
+        var guardian = new UtilityBrain(0, NoHand);
         Run(guardian, Defend());
         TestAssert.False(guardian.Task is "recall" or "channel" or "retreat", $"no trip home at full health with the team coming ({guardian.Task})");
     }
@@ -1405,12 +1407,12 @@ public static class BrainChecks
             o.Enemies.Add(singed);
             return o;
         }
-        var hunter = new UtilityBrain();
+        var hunter = new UtilityBrain(0, NoHand);
         Run(hunter, Proxy(900.0, 2000));
         var go = Run(hunter, Proxy(905.0, 2000));
         TestAssert.Equal("intruder", hunter.Task, "a lone hero farming behind its turret is answered");
         TestAssert.True(go.Any(a => a.Kind == BrainActionKind.Move && a.Point.X < 3500), "it walks to him");
-        var calm = new UtilityBrain();
+        var calm = new UtilityBrain(0, NoHand);
         Run(calm, Proxy(900.0, 4200));
         Run(calm, Proxy(905.0, 4200));
         TestAssert.False(calm.Task == "intruder", $"in front of its turret, ordinary lane play ({calm.Task})");
@@ -1425,7 +1427,7 @@ public static class BrainChecks
             o.Enemies.Add(Hero(77, heroX, health: 600));
             return o;
         }
-        var farmer = new UtilityBrain();
+        var farmer = new UtilityBrain(0, NoHand);
         Run(farmer, Late(1300.0, 6800));
         TestAssert.Equal("late-farm", farmer.Task, "takes the wave, the hero far");
         Run(farmer, Late(1300.5, 5800));
@@ -1443,7 +1445,7 @@ public static class BrainChecks
             o.Self.Unit.Position = new Position2(9000, 0);
             return o;
         }
-        var galio = new UtilityBrain();
+        var galio = new UtilityBrain(0, NoHand);
         Run(galio, Deep(1640.0));
         Run(galio, Deep(1649.5));
         TestAssert.Equal("back-off", galio.Task, "alone and stuck on their half, it walks back");
@@ -1463,7 +1465,7 @@ public static class BrainChecks
         Spell(combo, 0, "TestSlow", 1, 0x400, new SpellEffect(0, 0.4, 0, 0, 0, 0, 0));
         Spell(combo, 2, "TestStun", 1, 0x400, new SpellEffect(1.5, 0, 0, 0, 0, 0, 0));
         combo.Enemies.Add(Hero(77, 4900, health: 90));
-        var first = Run(new UtilityBrain(), combo).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        var first = Run(new UtilityBrain(0, NoHand), combo).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
         TestAssert.True(first is { Slot: 2, Target: 77 }, $"the stun goes first ({first})");
 
         // Heal: an ally hero at 30% in reach gets the heal, the bot itself being healthy.
@@ -1471,7 +1473,7 @@ public static class BrainChecks
         Spell(heal, 1, "TestHeal", 1, 0x800, new SpellEffect(0, 0, 0.1, 0, 0, 0.2, 0));
         heal.Allies.Add(Ally(2, 4700, 100, 180, 600));
         heal.Enemies.Add(Hero(77, 5300, health: 600));
-        var healed = Run(new UtilityBrain(), heal).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        var healed = Run(new UtilityBrain(0, NoHand), heal).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
         TestAssert.True(healed is { Slot: 1, Target: 2 }, $"heals the hurt ally ({healed})");
 
         // Shield: a self shield goes up when an enemy hero attacks it.
@@ -1480,7 +1482,7 @@ public static class BrainChecks
         var attacker = Hero(77, 4900, health: 600);
         attacker.AttackTarget = Me;
         shield.Enemies.Add(attacker);
-        var shielded = Run(new UtilityBrain(), shield).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        var shielded = Run(new UtilityBrain(0, NoHand), shield).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
         TestAssert.True(shielded is { Slot: 1, Target: Me }, $"shields itself under attack ({shielded})");
 
         // The table knows the 1.0.0.132 names it was made from (Alistar's Pulverize holds, Soraka's Astral Blessing heals an ally).
@@ -1510,18 +1512,18 @@ public static class BrainChecks
         }
         // In the laning phase (before the 12th minute) the bottom laner and the mid laner keep their lanes.
         var early = Rift(300.0, 1);
-        Run(new UtilityBrain(), early);
+        Run(new UtilityBrain(0, NoHand), early);
         TestAssert.Equal(1, early.LaneId, "keeps mid while laning");
         // After the 18th minute: a bottom laner joins the broken bottom lane...
         var carry = Rift(1100.0, 0);
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         carry.LaneId = 2; carry.Lane.Clear(); carry.Lane.AddRange(carry.Lanes[2]);
         Run(brain, carry);
         var late = Rift(1150.0, 2);
         Run(brain, late);
         TestAssert.Equal(2, late.LaneId, "the bottom laner pushes the broken lane");
         // ...while the mid laner holds another lane until that push reaches the base (split).
-        var mid = new UtilityBrain();
+        var mid = new UtilityBrain(0, NoHand);
         var m1 = Rift(1100.0, 1);
         Run(mid, m1);
         var m2 = Rift(1150.0, 1);
@@ -1575,7 +1577,7 @@ public static class BrainChecks
         o.Self.Gold = 600;
         o.Self.Class = ChampionClass.Mage;
         o.Shop = shop;
-        TestAssert.True(Run(new UtilityBrain(), o).Contains(BrainAction.Buy(3020)), "buys its boots");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), o).Contains(BrainAction.Buy(3020)), "buys its boots");
     }
 
     [Check("brain.utility-potion")]
@@ -1584,7 +1586,7 @@ public static class BrainChecks
         var o = Lane(hp: 0.5, at: 3000);
         o.Self.Items[2] = 2003;
         o.Self.Actives.Add(new ItemView { Slot = 6, Item = 2003 });
-        var acts = Run(new UtilityBrain(), o);
+        var acts = Run(new UtilityBrain(0, NoHand), o);
         TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Cast, Slot: 6 }), "drinks from its item slot");
 
         // Amber Classic (bilan des bots du 17 décembre 2026: 25 deaths after a potion drunk in place): two enemy heroes on it alone, it
@@ -1594,7 +1596,7 @@ public static class BrainChecks
         pressed.Self.Actives.Add(new ItemView { Slot = 6, Item = 2003 });
         pressed.Enemies.Add(Hero(77, 3500, health: 600));
         pressed.Enemies.Add(Hero(78, 3600, health: 600));
-        var runner = new UtilityBrain();
+        var runner = new UtilityBrain(0, NoHand);
         var fled = Run(runner, pressed);
         TestAssert.True(fled.Any(act => act is { Kind: BrainActionKind.Cast, Slot: 6 }), $"drinks ({runner.Task})");
         TestAssert.True(fled.Any(act => act.Kind == BrainActionKind.Move && act.Point.X < 3000.0),
@@ -1611,7 +1613,7 @@ public static class BrainChecks
         o.Self.Unit.MoveSpeed = 340;
         o.Structures.Add(Turret(900, Team.Chaos, 7500));
         for (var i = 0; i < 3; i++) o.Minions.Add(Minion((uint)(10 + i), Team.Order, 7100 + i * 20));
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, o);
         TestAssert.True(acts.Any(act => act is { Kind: BrainActionKind.Attack, Target: 900 }), $"attacks the turret ({brain.Task})");
     }
@@ -1627,8 +1629,8 @@ public static class BrainChecks
             o.EnemiesDead = dead;
             return o;
         }
-        TestAssert.False(Run(new UtilityBrain(), Siege(0)).Any(act => act is { Kind: BrainActionKind.Attack, Target: 900 }), "no wave, enemies alive: waits");
-        var brain = new UtilityBrain();
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), Siege(0)).Any(act => act is { Kind: BrainActionKind.Attack, Target: 900 }), "no wave, enemies alive: waits");
+        var brain = new UtilityBrain(0, NoHand);
         TestAssert.True(Run(brain, Siege(2)).Any(act => act is { Kind: BrainActionKind.Attack, Target: 900 }), $"two enemies dead: takes it ({brain.Task})");
     }
 
@@ -1648,10 +1650,10 @@ public static class BrainChecks
             o.Allies.Add(Ally(51, 4050, -100));
             return o;
         }
-        var early = new UtilityBrain();
+        var early = new UtilityBrain(0, NoHand);
         Run(early, Late(900));
         TestAssert.True(early.Task != "push", $"before 20 minutes it waits for a wave ({early.Task})");
-        var late = new UtilityBrain();
+        var late = new UtilityBrain(0, NoHand);
         var acts = Run(late, Late(1300));
         TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move && a.Point.X > 5000), $"from 20 minutes three bots walk to the base's turret ({late.Task})");
     }
@@ -1666,13 +1668,13 @@ public static class BrainChecks
         sell.Self.CanShop = true;
         sell.Shop = new FakeShop();
         sell.Self.Items[0] = 1056;
-        TestAssert.True(Run(new UtilityBrain(), sell).Any(a => a is { Kind: BrainActionKind.Sell, Slot: 0 }), "sells its Doran's Ring late");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), sell).Any(a => a is { Kind: BrainActionKind.Sell, Slot: 0 }), "sells its Doran's Ring late");
 
         // Two more enemies than its side at 1200: back at once, healthy or not.
         var mobbed = Lane(hp: 0.9, at: 4000);
         mobbed.Time = 900;
         foreach (var (id, x) in new[] { (77u, 4500.0), (78u, 4600.0), (79u, 4700.0) }) mobbed.Enemies.Add(Hero(id, x, health: 600));
-        var runner = new UtilityBrain();
+        var runner = new UtilityBrain(0, NoHand);
         Run(runner, mobbed);
         TestAssert.Equal("retreat", runner.Task, "outnumbered by two: retreats");
 
@@ -1683,13 +1685,13 @@ public static class BrainChecks
         var grenade = new SpellView { Slot = 1, Name = "GravesSmokeGrenade", Rank = 1, Ready = true, Targeting = 2, Flags = 0x10800, Range = 950,
             Radius = 250, Effect = SpellEffects.Of("GravesSmokeGrenade") };
         var target = Hero(77, 4600, health: 600);
-        TestAssert.True(aim.Invoke(new UtilityBrain(), [o, grenade, target]) is not null, "Graves' smoke is aimed at a hero");
+        TestAssert.True(aim.Invoke(new UtilityBrain(0, NoHand), [o, grenade, target]) is not null, "Graves' smoke is aimed at a hero");
 
         // From 20 minutes, grouping with no enemy hero near, it takes a wave it sees.
         var idle = Lane(hp: 1.0, at: 4000);
         idle.Time = 1300;
         idle.Minions.Add(Minion(300, Team.Chaos, 5500));
-        var farmer = new UtilityBrain();
+        var farmer = new UtilityBrain(0, NoHand);
         var acts = Run(farmer, idle);
         TestAssert.True(acts.Any(a => (a.Kind == BrainActionKind.Attack && a.Target == 300) || (a.Kind == BrainActionKind.Move && a.Point.X > 4200)),
             $"late: goes for the wave ({farmer.Task})");
@@ -1727,14 +1729,14 @@ public static class BrainChecks
             var o = Duel(1.0, 450);
             o.Self.Spells[slot] = Spell(slot, name, targeting, flags, range, radius);
             if (name == "WildCards") o.Self.Spells[slot].DisplayRange = 1450;
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             TestAssert.True(Casts(brain, o, slot), $"{name} is thrown at the hero ({brain.Task})");
         }
         // A ground spell with the same bits that the effects table shows shield allies stays for Protect, never thrown at an enemy.
         var helper = Duel(1.0, 450);
         helper.Self.Spells[1] = Spell(1, "TestGroundShield", 2, 0x10800, 900, 250);
         helper.Self.Spells[1].Effect = new SpellEffect(0, 0, 0, 0, 0.1, 0, 0.1);
-        TestAssert.False(Run(new UtilityBrain(), helper).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 } && a.Point.X > 3200),
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), helper).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 } && a.Point.X > 3200),
             "a ground shield is not thrown at the enemy");
 
         // Galio's Bulwark (Unit, 0x10804, range 800): on the ally a hero is hitting in a fight.
@@ -1744,7 +1746,7 @@ public static class BrainChecks
         mate.AttackTarget = 77;
         bulwark.Allies.Add(mate);
         bulwark.Self.Spells[1] = Spell(1, "GalioBulwark", 1, 0x10804, 800, 100);
-        TestAssert.True(Run(new UtilityBrain(), bulwark).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: 2 }), "Galio shields the ally being hit");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), bulwark).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: 2 }), "Galio shields the ally being hit");
 
         // Shen's Shadow Dash (TargettingType 6, 0x1C404, drawn range 575) taunts: an all-in opener even on a healthy hero.
         Observation Dash()
@@ -1756,7 +1758,7 @@ public static class BrainChecks
             o.Self.Spells[2].LineWidth = 50;
             return o;
         }
-        var shen = new UtilityBrain();
+        var shen = new UtilityBrain(0, NoHand);
         var dashed = false;
         for (var step = 0; step < 10 && !dashed; step++)
         {
@@ -1768,7 +1770,7 @@ public static class BrainChecks
 
         // Nidalee's forms (AspectOfTheCougar in R of both; the cougar's Q is Takedown).
         SpellView Cougar() => Spell(3, "AspectOfTheCougar", 0, 0x50804, 20, 100);
-        var nidalee = new UtilityBrain();
+        var nidalee = new UtilityBrain(0, NoHand);
         var turned = false;
         for (var step = 0; step < 10 && !turned; step++)
         {
@@ -1784,7 +1786,7 @@ public static class BrainChecks
         alone.Time = 400.0;
         alone.Self.Spells[0] = Spell(0, "Takedown", 0, 0x50804, 500, 20);
         alone.Self.Spells[3] = Cougar();
-        TestAssert.True(Casts(new UtilityBrain(), alone, 3), "back to human with no enemy hero within 1000");
+        TestAssert.True(Casts(new UtilityBrain(0, NoHand), alone, 3), "back to human with no enemy hero within 1000");
         var chased = Rift(hp: 0.2, at: 3000);
         chased.Time = 400.0;
         chased.Self.Spells[0] = Spell(0, "Takedown", 0, 0x50804, 500, 20);
@@ -1793,17 +1795,17 @@ public static class BrainChecks
         hunter.AttackTarget = Me;
         chased.Enemies.Add(hunter);
         chased.Enemies.Add(Hero(78, 3500, health: 600));
-        var runner = new UtilityBrain();
+        var runner = new UtilityBrain(0, NoHand);
         TestAssert.False(Casts(runner, chased, 3), $"stays cougar (faster) while running from a hero ({runner.Task})");
         var plain = Duel(0.3, 400);
-        TestAssert.False(Run(new UtilityBrain(), plain).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "no form swap for a champion without it");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), plain).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "no form swap for a champion without it");
     }
 
     [Check("brain.utility-minion-fire")]
     public static void UtilityAnswersMinionFire()
     {
         // Sundial minion-aggro (RiotZed af26a1eb): standing still under a minion's fire, it hits that minion.
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         Observation Shot(double time)
         {
             var o = Rift(hp: 1.0, at: 4000);
@@ -1830,7 +1832,7 @@ public static class BrainChecks
         o.Allies.Add(Ally(50, 4500, 0));
         var e = Hero(77, 4900, health: 600);
         o.Enemies.Add(e);
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, o);
         TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), $"casts Destiny to join ({brain.Task}: {string.Join(" ", acts)})");
     }
@@ -1844,7 +1846,7 @@ public static class BrainChecks
         o.Structures.Add(new UnitView { Id = 950, Kind = UnitKind.Turret, Team = Team.Chaos, Position = new Position2(4700, 0), Guardian = true,
             AttackRange = 850, Radius = 100, Health = 1000, MaxHealth = 1000, Targetable = false });
         o.Enemies.Add(Hero(77, 4600, health: 100));
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, o);
         TestAssert.False(acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 77 }), $"no dive under an enemy point ({brain.Task})");
 
@@ -1852,7 +1854,7 @@ public static class BrainChecks
         cap.Map = 8;
         cap.Capture = 951;
         cap.CaptureAt = new Position2(4430, 0);
-        var capturer = new UtilityBrain();
+        var capturer = new UtilityBrain(0, NoHand);
         TestAssert.True(Run(capturer, cap).Any(a => a.Kind == BrainActionKind.Use), $"channels from 430 ({capturer.Task})");
         // Owner (18 December 2026, game 588): a point holds its fire on a hero channeling it, so the channel starts at the edge of the
         // server's 600 capture range, not 450 in.
@@ -1860,7 +1862,7 @@ public static class BrainChecks
         edge.Map = 8;
         edge.Capture = 951;
         edge.CaptureAt = new Position2(4560, 0);
-        var early = new UtilityBrain();
+        var early = new UtilityBrain(0, NoHand);
         TestAssert.True(Run(early, edge).Any(a => a.Kind == BrainActionKind.Use), $"channels from 560 ({early.Task})");
     }
 
@@ -1869,7 +1871,7 @@ public static class BrainChecks
     {
         string Play()
         {
-            var brain = new UtilityBrain(42);
+            var brain = new UtilityBrain(42, NoHand);
             var log = new List<string>();
             for (var step = 0; step < 80; step++)
             {
@@ -1908,7 +1910,7 @@ public static class BrainChecks
         o.Enemies.Add(Hero(77, 7600, health: 300));
         o.Self.Unit.AttackTarget = 77;
         o.Structures.Add(Turret(900, Team.Chaos, 8000));
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, o);
         TestAssert.Equal("chase-stop", brain.Task, "task");
         TestAssert.True(acts.Any(act => act.Kind == BrainActionKind.Stop), "stop order");
@@ -1929,7 +1931,7 @@ public static class BrainChecks
             o.Structures.Add(Turret(900, Team.Chaos, 8200));
             return o;
         }
-        var chaser = new UtilityBrain();
+        var chaser = new UtilityBrain(0, NoHand);
         Run(chaser, Chase(6500, attacking: true, time: 100.0));
         TestAssert.Equal("allin", chaser.Task, "goes all in on a weak hero in reach");
         Run(chaser, Chase(7700, attacking: true, time: 100.1));
@@ -1952,11 +1954,11 @@ public static class BrainChecks
             o.Enemies.Add(Hero(78, 6800, health: 500));
             return o;
         }
-        var alone = new UtilityBrain();
+        var alone = new UtilityBrain(0, NoHand);
         Run(alone, Duo(partnerDead: true));
         TestAssert.True(alone.Task is not ("allin" or "trade"), $"no fight alone against two ({alone.Task})");
         TestAssert.True(alone.Said.Contains("Alone vs two, playing safe"), $"calls it ({string.Join(" | ", alone.Said)})");
-        var pair = new UtilityBrain();
+        var pair = new UtilityBrain(0, NoHand);
         Run(pair, Duo(partnerDead: false));
         TestAssert.False(pair.Said.Contains("Alone vs two, playing safe"), "with its partner, no such call");
     }
@@ -1978,7 +1980,7 @@ public static class BrainChecks
             o.Brush = [[new Position2(4750, -950), new Position2(4800, -900), new Position2(4850, -850)]];
             return o;
         }
-        var ganker = new UtilityBrain();
+        var ganker = new UtilityBrain(0, NoHand);
         var walk = Run(ganker, Gank());
         TestAssert.Equal("gank", ganker.Task, "ganks");
         TestAssert.True(walk.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - 4800) < 60 && Math.Abs(a.Point.Z + 900) < 60),
@@ -1987,25 +1989,25 @@ public static class BrainChecks
         // A player's request in team chat: answered, and the jungler goes.
         var asked = Gank();
         asked.Enemies.Clear();
-        var helper = new UtilityBrain();
+        var helper = new UtilityBrain(0, NoHand);
         helper.RequestGank(1, 2, "mid", asked.Time);
         Run(helper, asked);
         TestAssert.True(helper.Said.Contains("omw mid"), $"answers ({string.Join(" | ", helper.Said)})");
         TestAssert.Equal("gank", helper.Task, "goes");
         // ... but not at level two, nor from the other end of the map; and a player can call it off.
         var young = Gank(); young.Enemies.Clear(); young.Self.Unit.Level = 2;
-        var low = new UtilityBrain();
+        var low = new UtilityBrain(0, NoHand);
         low.RequestGank(1, 2, "mid", young.Time);
         Run(low, young);
         TestAssert.True(low.Said.Contains("Too low level, after level 3") && low.Task != "gank", $"too low ({string.Join(" | ", low.Said)})");
         var far = Gank(); far.Enemies.Clear(); far.Self.Unit.Position = new Position2(3000, -9000);
-        var distant = new UtilityBrain();
+        var distant = new UtilityBrain(0, NoHand);
         distant.RequestGank(1, 2, "mid", far.Time);
         Run(distant, far);
         TestAssert.True(distant.Said.Contains("Too far, I'm on the other side"), $"too far ({string.Join(" | ", distant.Said)})");
         // Game 586: Volibear at the red buff refused the bot lane, ~14 s away. The owner's limit is 17 s (16 s here).
         var near = Gank(); near.Enemies.Clear(); near.Self.Unit.Position = new Position2(4600, 200 - 16 * 340);
-        var willing = new UtilityBrain();
+        var willing = new UtilityBrain(0, NoHand);
         willing.RequestGank(1, 2, "mid", near.Time);
         Run(willing, near);
         TestAssert.True(willing.Said.Contains("omw mid") && willing.Task == "gank", $"16 s away still comes ({willing.Task}: {string.Join(" | ", willing.Said)})");
@@ -2020,14 +2022,14 @@ public static class BrainChecks
             o.Camps.Add(new CampView { Index = 2, Position = new Position2(4000, -5000), Own = true });
             return o;
         }
-        var walker = new UtilityBrain();
+        var walker = new UtilityBrain(0, NoHand);
         walker.RequestGank(1, 2, "mid", 300.0);
         var trace = "";
         for (var at = 300.0; at <= 330.0; at += 2.0) { Run(walker, OnTheWay(at)); trace += $" {at}:{walker.Task}"; }
         TestAssert.Equal("gank", walker.Task, $"30 s on and still far: still on its way{trace}");
         for (var at = 332.0; at <= 345.0; at += 2.0) Run(walker, OnTheWay(at));
         TestAssert.False(walker.Task == "gank", $"40 s at most ({walker.Task})");
-        var going = new UtilityBrain();
+        var going = new UtilityBrain(0, NoHand);
         Run(going, Gank());
         going.CancelGank(300.0);
         var called = Gank(); called.Time = 301.0;
@@ -2046,7 +2048,7 @@ public static class BrainChecks
             o.Enemies.Add(Hero(77, enemyX, health: 600));
             return o;
         }
-        var singed = new UtilityBrain();
+        var singed = new UtilityBrain(0, NoHand);
         TestAssert.True(Run(singed, Singed(3400, on: false, 100.0)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "poison on");
         TestAssert.False(Run(singed, Singed(6000, on: true, 101.0)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "kept a moment");
         TestAssert.True(Run(singed, Singed(6000, on: true, 104.0)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "poison off");
@@ -2063,9 +2065,9 @@ public static class BrainChecks
             o.Enemies.Add(e);
             return o;
         }
-        var even = new UtilityBrain();
+        var even = new UtilityBrain(0, NoHand);
         Run(even, Fed(5));
-        var wary = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
+        var wary = new UtilityBrain(tuning: new BotTuning { Chat = "en", Human = false });
         Run(wary, Fed(8));
         TestAssert.True(wary.Task is not ("allin" or "trade"), $"no fight with a hero three levels up ({wary.Task}; even levels: {even.Task})");
         TestAssert.False(wary.Said.Any(line => line.Contains("is fed")), $"no fed line any more ({string.Join(" | ", wary.Said)})");
@@ -2081,7 +2083,7 @@ public static class BrainChecks
         TestAssert.Equal(1026, BrainBuilds.Next([3111, 3089], [3020, 0, 0, 0, 0, 0], 1000, shop), "no second pair, nor Boots of Speed");
 
         // What one bot learns of a site, a teammate knows.
-        var a1 = new UtilityBrain();
+        var a1 = new UtilityBrain(0, NoHand);
         var seen = Rift(hp: 1.0, at: 3000);
         seen.DragonCamp = 6;
         seen.Camps.Add(new CampView { Index = 6, Position = new Position2(3100, 0) });
@@ -2100,7 +2102,7 @@ public static class BrainChecks
         var dodged = 0;
         for (uint seed = 0; seed < 20; seed++)
         {
-            var dodger = new UtilityBrain(seed, BotTuning.Hard);
+            var dodger = new UtilityBrain(seed, BotTuning.Hard with { Human = false });
             var step = Run(dodger, Shot(20));
             if (dodger.Task == "dodge")
             {
@@ -2108,7 +2110,7 @@ public static class BrainChecks
                 TestAssert.True(step.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - 3000) < 5 && Math.Abs(a.Point.Z) > 80),
                     "steps sideways");
             }
-            var calm = new UtilityBrain(seed, BotTuning.Hard);
+            var calm = new UtilityBrain(seed, BotTuning.Hard with { Human = false });
             Run(calm, Shot(400));
             TestAssert.True(calm.Task != "dodge", "no step for a shot that misses");
         }
@@ -2116,7 +2118,7 @@ public static class BrainChecks
 
         // Owner's choices 1-3 (17 December 2026). (1) The engine hits at LineWidth + radius: a shot 160 off a bot of radius 65 under a 120 wide
         // line still hits, so it is stepped out of (the old half-width rule ignored it).
-        var sure = BotTuning.Hard with { DodgeChance = 1.0 };
+        var sure = BotTuning.Hard with { DodgeChance = 1.0, Human = false };
         var edge = new UtilityBrain(0, sure);
         var edgeStep = Run(edge, Shot(160));
         TestAssert.Equal("dodge", edge.Task, "steps out at the edge of the contact width");
@@ -2131,20 +2133,20 @@ public static class BrainChecks
         TestAssert.True(sent.Any(a => a.Kind == BrainActionKind.Move), "the side step is sent despite the move 0.1 s before");
         TestAssert.True(busy.DodgesSent == 1 && busy.ShotsThreatening == 1, $"counted ({busy.ShotsThreatening} threatening, {busy.DodgesSent} sent)");
         // (3) A shot that leaves the view while it could have reached a bot standing inside its width is counted as taken.
-        var still = new UtilityBrain(2, BotTuning.Hard with { DodgeChance = 0.0 });
+        var still = new UtilityBrain(2, BotTuning.Hard with { DodgeChance = 0.0, Human = false });
         Run(still, Shot(20));
         var after = Shot(20); after.Shots.Clear(); after.Time += 1.0;
         Run(still, after);
         TestAssert.True(still.ShotsThreatening == 1 && still.DodgesSent == 0 && still.ShotsTaken == 1,
             $"taken ({still.ShotsThreatening}/{still.DodgesSent}/{still.ShotsTaken})");
-        var clean = new UtilityBrain(3, BotTuning.Hard with { DodgeChance = 0.0 });
+        var clean = new UtilityBrain(3, BotTuning.Hard with { DodgeChance = 0.0, Human = false });
         Run(clean, Shot(400));
         TestAssert.Equal(0, clean.ShotsThreatening, "a shot that misses is not counted");
 
         // Lines by character.
-        TestAssert.True(new UtilityBrain(seed: 0).Line("thanks", 0) is { Length: > 0 }, "a calm bot thanks");
-        TestAssert.True(new UtilityBrain(seed: 1).Line("taunt", 0) is { Length: > 0 }, "a teasing bot taunts");
-        TestAssert.True(new UtilityBrain(seed: 2, tuning: new BotTuning { Chat = "off" }).Line("gg", 0) is null, "silent when chat is off");
+        TestAssert.True(new UtilityBrain(seed: 0, tuning: NoHand).Line("thanks", 0) is { Length: > 0 }, "a calm bot thanks");
+        TestAssert.True(new UtilityBrain(seed: 1, tuning: NoHand).Line("taunt", 0) is { Length: > 0 }, "a teasing bot taunts");
+        TestAssert.True(new UtilityBrain(seed: 2, tuning: new BotTuning { Chat = "off", Human = false }).Line("gg", 0) is null, "silent when chat is off");
     }
 
     [Check("brain.utility-team-play-and-channels")]
@@ -2154,7 +2156,7 @@ public static class BrainChecks
         var ch = Rift(hp: 1.0, at: 3000);
         ch.Self.Channeling = true;
         ch.Enemies.Add(Hero(77, 3400, health: 600));
-        var channeler = new UtilityBrain();
+        var channeler = new UtilityBrain(0, NoHand);
         var held = Run(channeler, ch);
         TestAssert.Equal("channel", channeler.Task, "keeps channelling");
         TestAssert.Equal(0, held.Count, "no order during the channel");
@@ -2167,7 +2169,7 @@ public static class BrainChecks
             if (visible) { var e = Hero(77, 4200, health: 600); e.Champion = "Vayne"; o.Enemies.Add(e); }
             return o;
         }
-        var watcher = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
+        var watcher = new UtilityBrain(tuning: new BotTuning { Chat = "en", Human = false });
         Run(watcher, Seen(300.0, true));
         Run(watcher, Seen(301.0, false));
         TestAssert.False(watcher.Events.Any(e => e.Kind == "missing"), "not at once");
@@ -2175,7 +2177,7 @@ public static class BrainChecks
         TestAssert.True(watcher.Events.Any(e => e.Kind == "missing" && e.Enemy == 77), "a missing event");
         TestAssert.True(watcher.Said.Contains("Vayne missing"), $"calls it ({string.Join(" | ", watcher.Said)})");
         // A hero that died is not missing.
-        var mourner = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
+        var mourner = new UtilityBrain(tuning: new BotTuning { Chat = "en", Human = false });
         Run(mourner, Seen(300.0, true));
         var dead1 = Seen(301.0, false); dead1.DeadEnemies.Add(77);
         Run(mourner, dead1);
@@ -2190,13 +2192,13 @@ public static class BrainChecks
         var mate = Ally(2, 4500, 0); mate.Champion = "Annie"; mate.AttackTarget = 77;
         help.Allies.Add(mate);
         help.Enemies.Add(Hero(77, 4900, health: 500));
-        var joiner = new UtilityBrain(tuning: new BotTuning { Chat = "en" });
+        var joiner = new UtilityBrain(tuning: new BotTuning { Chat = "en", Human = false });
         Run(joiner, help);
         TestAssert.Equal("allin", joiner.Task, "joins the fight");
         TestAssert.True(joiner.Said.Contains("Coming to help Annie"), $"says so ({string.Join(" | ", joiner.Said)})");
 
         // A missing enemy close by: no all-in on a healthy hero for a while.
-        var careful = new UtilityBrain();
+        var careful = new UtilityBrain(0, NoHand);
         careful.Hear(new UtilityBrain.TeamEvent("missing", 0, 88, new Position2(3500, 500)), 2, 399.0);
         Run(careful, help);
         TestAssert.True(careful.Task != "allin", $"wary of the missing hero ({careful.Task})");
@@ -2207,7 +2209,7 @@ public static class BrainChecks
         duo.Self.Gold = 900;
         var partner = Ally(2, 3300, 0); partner.RoleLane = 1;
         duo.Allies.Add(partner);
-        var follower = new UtilityBrain();
+        var follower = new UtilityBrain(0, NoHand);
         follower.Hear(new UtilityBrain.TeamEvent("recall", 0, 0, partner.Position), 2, 299.0);
         Run(follower, duo);
         TestAssert.True(follower.Events.Any(e => e.Kind == "recall"), $"recalls with its partner ({follower.Task})");
@@ -2226,10 +2228,10 @@ public static class BrainChecks
             for (uint i = 0; i < allies; i++) { var a = Ally(2 + i, 6800, 200.0 * (i + 1), health: 1500, maxHealth: 1500); a.Level = 12; a.AttackDamage = 110; o.Allies.Add(a); }
             return o;
         }
-        var diver = new UtilityBrain();
+        var diver = new UtilityBrain(0, NoHand);
         Run(diver, Dived(2));
         TestAssert.True(diver.Task is "allin" or "hunt", $"dives three against one ({diver.Task})");
-        var lone = new UtilityBrain();
+        var lone = new UtilityBrain(0, NoHand);
         Run(lone, Dived(0));
         TestAssert.True(lone.Task is not ("allin" or "hunt"), $"not alone ({lone.Task})");
 
@@ -2244,14 +2246,14 @@ public static class BrainChecks
             o.Self.Buffs.Add("HeimerdingerTurretReady");
             return o;
         }
-        var heimer = new UtilityBrain();
+        var heimer = new UtilityBrain(0, NoHand);
         var placed = Run(heimer, Heim());
         TestAssert.Equal("turret", heimer.Task, "sets a turret");
         TestAssert.True(placed.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 } && a.Point.X > 3000 && a.Point.X <= 3250), "beside him, toward the wave");
         // No stocked turret (HeimerdingerTurretReady), no cast: the server refuses it (champions bench, 18 December 2026).
         var empty = Heim();
         empty.Self.Buffs.Remove("HeimerdingerTurretReady");
-        TestAssert.False(Run(new UtilityBrain(), empty).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "no turret without stock");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), empty).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "no turret without stock");
         // Vayne's Silver Bolts (1.0.0.132 name VayneSilveredBolts, a passive the server refuses) is never cast.
         var vayne = Rift(hp: 1.0, at: 3000);
         vayne.Time = 300.0;
@@ -2259,13 +2261,13 @@ public static class BrainChecks
         var bolts = vayne.Self.Spells[1];
         bolts.Rank = 1; bolts.Ready = true; bolts.Name = "VayneSilveredBolts"; bolts.Targeting = 6; bolts.Range = 10000; bolts.Radius = 210; bolts.Flags = 0x54C04;
         vayne.Enemies.Add(Hero(77, 3400, health: 300));
-        TestAssert.False(Run(new UtilityBrain(), vayne).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 }), "Silver Bolts never cast");
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), vayne).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 }), "Silver Bolts never cast");
         var far = Heim();
         far.Self.Spells[0].Ready = false;
         far.Self.Pets.Add(new Position2(1500, 0));
         far.Self.Unit.Level = 6;
         far.Enemies.Add(Hero(77, 3500, health: 500));
-        var stayer = new UtilityBrain();
+        var stayer = new UtilityBrain(0, NoHand);
         Run(stayer, far);
         TestAssert.True(stayer.Task != "allin", $"no all-in away from his turrets ({stayer.Task})");
 
@@ -2277,13 +2279,13 @@ public static class BrainChecks
         var e2 = sap.Self.Spells[2];
         e2.Rank = 1; e2.Ready = true; e2.Name = "MaokaiSapling2"; e2.Targeting = 2; e2.Range = 1100; e2.Radius = 225; e2.Flags = 0x10800; // 1.0.0.132 data
         sap.Enemies.Add(Hero(77, 3500, health: 150));
-        var thrower = new UtilityBrain();
+        var thrower = new UtilityBrain(0, NoHand);
         var thrown = Run(thrower, sap);
         TestAssert.True(thrown.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), $"throws the sapling ({thrower.Task})");
 
         // A losing all-in is left at once (under half health, the target at least 10 points healthier).
         var losingFight = help;
-        var loser = new UtilityBrain();
+        var loser = new UtilityBrain(0, NoHand);
         Run(loser, losingFight);
         TestAssert.Equal("allin", loser.Task, "starts the all-in");
         var later = Rift(hp: 0.49, at: 4300);
@@ -2302,7 +2304,7 @@ public static class BrainChecks
         runaway.Self.Unit.MoveSpeed = 330;
         runaway.Self.Unit.AttackDamage = 300;
         runaway.Enemies.Add(Hero(77, 3900, health: 200));
-        var chaser = new UtilityBrain();
+        var chaser = new UtilityBrain(0, NoHand);
         Run(chaser, runaway);
         TestAssert.True(chaser.Task != "allin", $"no all-in it cannot finish ({chaser.Task})");
 
@@ -2314,7 +2316,7 @@ public static class BrainChecks
         deep.Minions[0].Lane = 0;
         deep.Minions[0].Position = new Position2(8000, 3000);
         deep.Minions[0].Targetable = true;
-        var lonely = new UtilityBrain();
+        var lonely = new UtilityBrain(0, NoHand);
         Run(lonely, deep);
         TestAssert.True(lonely.Task != "late-farm", $"stays off an exposed wave ({lonely.Task})");
 
@@ -2325,7 +2327,7 @@ public static class BrainChecks
         var r = mao.Self.Spells[3];
         r.Rank = 1; r.Ready = true; r.Name = "MaokaiDrain3"; r.Targeting = 2;
         mao.Enemies.Add(Hero(77, 3300, health: 600));
-        var maokai = new UtilityBrain();
+        var maokai = new UtilityBrain(0, NoHand);
         TestAssert.True(Run(maokai, mao).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), $"Maokai's ultimate on ({maokai.Task})");
 
         // Karma's shield waits for a fight: not on a healthy ally next to a hero who hits nobody, yes on an ally that hero is hitting at 60%.
@@ -2345,13 +2347,13 @@ public static class BrainChecks
             o.Enemies.Add(foe);
             return o;
         }
-        var calm = new UtilityBrain();
+        var calm = new UtilityBrain(0, NoHand);
         TestAssert.False(Run(calm, Shield(hit: false)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "no shield out of a fight");
-        var guard = new UtilityBrain();
+        var guard = new UtilityBrain(0, NoHand);
         TestAssert.True(Run(guard, Shield(hit: true)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2, Target: 2 }), $"shields the ally being hit ({guard.Task})");
 
         // A teammate giving up an objective: it drops it too.
-        var leaver = new UtilityBrain();
+        var leaver = new UtilityBrain(0, NoHand);
         leaver.Hear(new UtilityBrain.TeamEvent("leave", 6, 0, default), 2, 300.0);
         TestAssert.True(leaver.Task is not "objective", "drops the objective");
     }
@@ -2371,13 +2373,13 @@ public static class BrainChecks
             o.Enemies.Add(attacker);
             return o;
         }
-        var holder = new UtilityBrain();
+        var holder = new UtilityBrain(0, NoHand);
         var acts = Run(holder, Siege(0.9));
         TestAssert.Equal("defend", holder.Task, "a healthy bot defends");
         var move = acts.Single(act => act.Kind == BrainActionKind.Move);
         TestAssert.True(Math.Abs(move.Point.X - (4000 - 88 - 65 - 40)) < 1.0, $"at the post behind the turret (x {move.Point.X:0})");
 
-        var hurt = new UtilityBrain();
+        var hurt = new UtilityBrain(0, NoHand);
         Run(hurt, Siege(0.32));
         TestAssert.True(hurt.Task is "recall" or "retreat", $"a hurt bot gives it up for home ({hurt.Task})");
     }
@@ -2422,12 +2424,12 @@ public static class BrainChecks
             }
             return o;
         }
-        var walker = new UtilityBrain();
+        var walker = new UtilityBrain(0, NoHand);
         var walk = Run(walker, Pit(atPit: false));
         TestAssert.Equal("objective", walker.Task, "the team goes to the pit in the window");
         TestAssert.True(walk.Any(act => act.Kind == BrainActionKind.Move && act.Point.Z < -2000), "walks to the Dragon");
 
-        var attacker = new UtilityBrain();
+        var attacker = new UtilityBrain(0, NoHand);
         var hit = Run(attacker, Pit(atPit: true));
         TestAssert.True(hit.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 600), $"attacks the Dragon ({attacker.Task})");
 
@@ -2441,7 +2443,7 @@ public static class BrainChecks
             o.Allies[1].Position = new Position2(1600, -2600);
             return o;
         }
-        var galio = new UtilityBrain();
+        var galio = new UtilityBrain(0, NoHand);
         Run(galio, Pit(atPit: false));
         Run(galio, Early(301.0));
         Run(galio, Early(305.0));
@@ -2457,7 +2459,7 @@ public static class BrainChecks
         half.Self.Unit.AttackDamage = 10;
         half.Monsters[0].Health = 1400;
         half.Self.Unit.AttackTarget = 600;
-        var stays = new UtilityBrain();
+        var stays = new UtilityBrain(0, NoHand);
         Run(stays, half);
         TestAssert.True(stays.Task == "objective" && !stays.Said.Any(line => line.StartsWith("Not enough")), $"finishes it ({stays.Task}: {string.Join(" | ", stays.Said)})");
 
@@ -2468,7 +2470,7 @@ public static class BrainChecks
         hurt.Self.Unit.Health = 660;
         hurt.Self.Unit.AttackTarget = 600;
         hurt.Time = 301.0;
-        var stepper = new UtilityBrain();
+        var stepper = new UtilityBrain(0, NoHand);
         Run(stepper, Pit(atPit: true));
         var outActs = Run(stepper, hurt);
         TestAssert.True(stepper.Task is "pit-out" && !outActs.Any(act => act.Kind == BrainActionKind.Attack),
@@ -2478,7 +2480,7 @@ public static class BrainChecks
         var faced = Pit(atPit: false);
         faced.Enemies.Add(Hero(77, 5200, health: 500));
         faced.Enemies[0].Position = new Position2(5200, -2600);
-        var wary = new UtilityBrain();
+        var wary = new UtilityBrain(0, NoHand);
         Run(wary, faced);
         TestAssert.False(wary.Task == "objective", $"no trip with an enemy hero at the pit ({wary.Task})");
     }
@@ -2500,7 +2502,7 @@ public static class BrainChecks
             o.Allies.Add(Ally(3, 3300, -200, 2000, 2000));
             return o;
         }
-        var caller = new UtilityBrain(tuning: new BotTuning { Chat = "fr" });
+        var caller = new UtilityBrain(tuning: new BotTuning { Chat = "fr", Human = false });
         Run(caller, Trip());
         TestAssert.Equal("objective", caller.Task, "the team goes to the pit");
         TestAssert.True(caller.Said.Contains("Je vais au Dragon, venez"), $"calls it ({string.Join(" | ", caller.Said)})");
@@ -2509,7 +2511,7 @@ public static class BrainChecks
         var fewer = Trip();
         fewer.Allies.Add(Ally(4, 0, 0, 0, 2000));
         fewer.Allies[^1].Dead = true;
-        var outnumbered = new UtilityBrain();
+        var outnumbered = new UtilityBrain(0, NoHand);
         Run(outnumbered, fewer);
         TestAssert.True(outnumbered.Task != "objective", $"no Dragon four against five ({outnumbered.Task})");
 
@@ -2528,7 +2530,7 @@ public static class BrainChecks
             o.Enemies.Add(Hero(79, -5400, health: 1000));
             return o;
         }
-        var fresh = new UtilityBrain();
+        var fresh = new UtilityBrain(0, NoHand);
         Run(fresh, Sieged());
         TestAssert.True(fresh.Task != "objective", $"no Dragon with a turret under siege ({fresh.Task})");
         var before = caller.Events.Count;
@@ -2551,7 +2553,7 @@ public static class BrainChecks
             o.Enemies.Add(Hero(79, 2700, health: 1000));
             return o;
         }
-        var defender = new UtilityBrain();
+        var defender = new UtilityBrain(0, NoHand);
         defender.Hear(new UtilityBrain.TeamEvent("go", 6, 0, default), 2, 300.0);
         Run(defender, OwnTurret());
         TestAssert.True(defender.Task != "objective", $"the defender stays back ({defender.Task})");
@@ -2571,19 +2573,19 @@ public static class BrainChecks
             o.Enemies.Add(foe);
             return o;
         }
-        var far = new UtilityBrain();
+        var far = new UtilityBrain(0, NoHand);
         far.Hear(new UtilityBrain.TeamEvent("go", 6, 0, default), 2, 300.0);
         Run(far, Struggle(8000));
         TestAssert.Equal("objective", far.Task, "a teammate's fight 8000 away does not stop the held call");
         TestAssert.False(far.Events.Any(e => e.Kind == "leave"), "no leave from the far bot");
-        var near = new UtilityBrain();
+        var near = new UtilityBrain(0, NoHand);
         near.Hear(new UtilityBrain.TeamEvent("go", 6, 0, default), 2, 300.0);
         Run(near, Struggle(1500));
         TestAssert.True(near.Task != "objective", $"the bot next to the losing teammate stays out ({near.Task})");
         TestAssert.False(near.Events.Any(e => e.Kind == "leave"), "no leave from the near bot");
 
         // Danger still calls it off for all: a teammate's leave (pit contested, team outnumbered) drops the held call.
-        var follower = new UtilityBrain();
+        var follower = new UtilityBrain(0, NoHand);
         follower.Hear(new UtilityBrain.TeamEvent("go", 6, 0, default), 2, 300.0);
         follower.Hear(new UtilityBrain.TeamEvent("leave", 6, 0, default), 3, 304.0);
         var calm = Trip();
@@ -2591,7 +2593,7 @@ public static class BrainChecks
         Run(follower, calm);
         TestAssert.True(follower.Task != "objective", $"a leave for danger drops the held call ({follower.Task})");
         // Down in numbers during the hold: the holder calls it off for the team and says why.
-        var holder = new UtilityBrain();
+        var holder = new UtilityBrain(0, NoHand);
         holder.Hear(new UtilityBrain.TeamEvent("go", 6, 0, default), 2, 300.0);
         var down = Trip();
         down.Time = 305.0;
@@ -2607,10 +2609,10 @@ public static class BrainChecks
         TestAssert.True(caller.Said.Contains("On laisse le Dragon, pas le moment"), $"says why ({string.Join(" | ", caller.Said)})");
 
         // English by default, or silent.
-        var english = new UtilityBrain();
+        var english = new UtilityBrain(0, NoHand);
         Run(english, Trip());
         TestAssert.True(english.Said.Contains("Going Dragon, come"), $"English call ({string.Join(" | ", english.Said)})");
-        var quiet = new UtilityBrain(tuning: new BotTuning { Chat = "off" });
+        var quiet = new UtilityBrain(tuning: new BotTuning { Chat = "off", Human = false });
         Run(quiet, Trip());
         TestAssert.Equal(0, quiet.Said.Count, "no chat when off");
     }
@@ -2634,7 +2636,7 @@ public static class BrainChecks
             var bottom = Ally(4, 3000, -20000); bottom.RoleLane = 2; o.Allies.Add(bottom);
             return o;
         }
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var first = Mid(100.0);
         Run(brain, first);
         TestAssert.Equal(1, first.LaneId, "keeps mid while the person's lane is unsettled (its role lane is top)");
@@ -2658,7 +2660,7 @@ public static class BrainChecks
             o.Allies.Add(Person(5, 0, 0, 0, jungler: true));
             return o;
         }
-        var vayne = new UtilityBrain();
+        var vayne = new UtilityBrain(0, NoHand);
         var four = Four();
         four.LaneId = 2;
         Run(vayne, four);
@@ -2689,17 +2691,17 @@ public static class BrainChecks
             });
             return o;
         }
-        var waiting = new UtilityBrain();
+        var waiting = new UtilityBrain(0, NoHand);
         var coming = Pit(allies: 1);
         coming.Allies[1].Position = new Position2(6800, -3000);   // a third arriving, 1800 out
         var wait = Run(waiting, coming);
         TestAssert.Equal("objective", waiting.Task, "goes for the Dragon");
         TestAssert.False(wait.Any(act => act.Kind == BrainActionKind.Attack), "does not start it with two");
         // Game 576: Lee Sin and Sona stood at the pit with nobody coming; now nobody coming is no trip.
-        var alone = new UtilityBrain();
+        var alone = new UtilityBrain(0, NoHand);
         Run(alone, Pit(allies: 1));
         TestAssert.True(alone.Task != "objective", $"two, nobody coming: no Dragon wait ({alone.Task})");
-        var gathered = new UtilityBrain();
+        var gathered = new UtilityBrain(0, NoHand);
         var hit = Run(gathered, Pit(allies: 3));
         TestAssert.True(hit.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 600), $"four gathered start it ({gathered.Task})");
     }
@@ -2719,17 +2721,17 @@ public static class BrainChecks
             if (enemyNear) o.Enemies.Add(Hero(77, at + 500, health: 500));
             return o;
         }
-        var walker = new UtilityBrain();
+        var walker = new UtilityBrain(0, NoHand);
         var walk = Run(walker, Scar(1000, enemyNear: false));
         TestAssert.Equal("capture", walker.Task, "walks to its point");
         TestAssert.True(walk.Any(act => act.Kind == BrainActionKind.Move && Math.Abs(act.Point.X - (4000 - 380)) < 1.0), "to its stand on the point's edge");
-        var taker = new UtilityBrain();
+        var taker = new UtilityBrain(0, NoHand);
         var use = Run(taker, Scar(3700, enemyNear: false)).Single(act => act.Kind == BrainActionKind.Use);
         TestAssert.Equal(700u, use.Target, "channels the point");
         var packet = BrainPackets.Encode(Me, use, _ => 0.0)!;
         TestAssert.Equal(9, packet.Length, "UseObject is 9 bytes");
         TestAssert.Equal((byte)0x3F, packet[0], "UseObject opcode");
-        var fighter = new UtilityBrain();
+        var fighter = new UtilityBrain(0, NoHand);
         Run(fighter, Scar(3700, enemyNear: true));
         TestAssert.False(fighter.Task == "capture", $"fights an enemy hero near instead ({fighter.Task})");
     }
@@ -2747,10 +2749,10 @@ public static class BrainChecks
             o.Shop = new FakeShop();
             return o;
         }
-        var rich = new UtilityBrain();
+        var rich = new UtilityBrain(0, NoHand);
         Run(rich, Rich(1500));
         TestAssert.True(rich.Task is "recall" or "retreat", $"1500 gold and a purchase: goes home ({rich.Task})");
-        var poor = new UtilityBrain();
+        var poor = new UtilityBrain(0, NoHand);
         Run(poor, Rich(800));
         TestAssert.False(poor.Task is "recall" or "retreat", $"800 gold: keeps playing ({poor.Task})");
     }
@@ -2762,7 +2764,7 @@ public static class BrainChecks
         var hurt = Lane(hp: 0.2, at: 3000);
         hurt.Time = 300.0;
         hurt.Map = 3;
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, hurt);
         TestAssert.False(acts.Any(act => act is { Kind: BrainActionKind.Cast, Slot: BrainPackets.RecallSlot }), $"no Recall in ARAM ({brain.Task})");
         TestAssert.False(brain.Task is "recall" or "heal", $"no trip home in ARAM ({brain.Task})");
@@ -2772,7 +2774,7 @@ public static class BrainChecks
         rich.Self.Gold = 1500;
         rich.Self.Class = ChampionClass.Mage;
         rich.Shop = new FakeShop();
-        var spender = new UtilityBrain();
+        var spender = new UtilityBrain(0, NoHand);
         Run(spender, rich);
         TestAssert.False(spender.Task is "recall", $"no shopping trip in ARAM ({spender.Task})");
         // The lanes of Map3: the platform's [aram] game gives every bot lane 1 (C), and the protection ladder falls from the front.
@@ -2831,7 +2833,7 @@ public static class BrainChecks
         }
         bool GoesTo(List<BrainAction> acts, double x, double z) =>
             acts.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - x) < 400 && Math.Abs(a.Point.Z - z) < 400);
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var open = Run(brain, Jungle(100));
         TestAssert.True(GoesTo(open, -2000, -6000), $"opens at its blue, not the nearer red ({brain.Task})");
         brain.LearnSite(1, 400);
@@ -2850,7 +2852,7 @@ public static class BrainChecks
         lane.Self.Unit.Level = 4;
         lane.Enemies.Add(Hero(77, 5000, health: 200));
         lane.Allies.Add(Ally(2, 4600, 200));
-        var waiting = new UtilityBrain();
+        var waiting = new UtilityBrain(0, NoHand);
         waiting.LearnSite(1, 400);
         Run(waiting, lane);
         TestAssert.False(waiting.Task == "gank", $"no gank during its full clear ({waiting.Task})");
@@ -2877,7 +2879,7 @@ public static class BrainChecks
         }
         bool GoesTo(List<BrainAction> acts, double x, double z) =>
             acts.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - x) < 400 && Math.Abs(a.Point.Z - z) < 400);
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var blue = new Position2(-2000, -6000);
         UnitView Golem(Observation o, double share)
         {
@@ -2922,11 +2924,11 @@ public static class BrainChecks
             o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -3000), Own = true });
             return o;
         }
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         Run(brain, Shaco(40, new Position2(0, 0)));
         var set = Run(brain, Shaco(80, new Position2(-1800, -5700)));
         TestAssert.True(set.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 }), $"a box at his first camp before the spawn ({brain.Task})");
-        var early = new UtilityBrain();
+        var early = new UtilityBrain(0, NoHand);
         Run(early, Shaco(40, new Position2(0, 0)));
         TestAssert.False(Run(early, Shaco(50, new Position2(-1800, -5700))).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 }),
             "not so early that it is gone by the fight");
@@ -2934,7 +2936,7 @@ public static class BrainChecks
         var learn = Shaco(5, new Position2(0, 0));
         learn.Self.SkillPoints = 1;
         foreach (var sp in learn.Self.Spells) { sp.Rank = 0; sp.Upgradeable = sp.Slot != 3; sp.Flags |= 0x400; }
-        var first = Run(new UtilityBrain(), learn).FirstOrDefault(a => a.Kind == BrainActionKind.Upgrade);
+        var first = Run(new UtilityBrain(0, NoHand), learn).FirstOrDefault(a => a.Kind == BrainActionKind.Upgrade);
         TestAssert.Equal(1, first.Slot, "W first");
     }
 
@@ -2942,7 +2944,7 @@ public static class BrainChecks
     public static void UtilityJunglerClearsItsCampsAndGanks()
     {
         // The rules before the owner's first full clear (18 December 2026), which takes the first ten minutes: see brain.utility-full-clear.
-        static UtilityBrain Before() => new(0, BotTuning.Normal with { FullClear = false });
+        static UtilityBrain Before() => new(0, BotTuning.Normal with { FullClear = false, Human = false });
         TestAssert.Equal(1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie", "Janna", "Garen"], 0, false), "a usual jungler");
         TestAssert.Equal(-1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie", "Janna"], 1, true), "a person with Smite jungles");
         TestAssert.Equal(-1, BrainSeats.ChooseJungler(["Ashe", "Udyr", "Annie"], 1, false), "only a team of five");
@@ -2981,7 +2983,7 @@ public static class BrainChecks
         TestAssert.True(Run(Before(), spawned).Any(a => a.Kind == BrainActionKind.Attack && a.Target == 510), "attacks the red at level one");
         var none = Jungle(100);
         none.Self.Champion = "Jax";
-        var noneBrain = new UtilityBrain(0, BotTuning.Normal with { BuffFirst = "none", FullClear = false });
+        var noneBrain = new UtilityBrain(0, BotTuning.Normal with { BuffFirst = "none", FullClear = false, Human = false });
         TestAssert.True(Run(noneBrain, none).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z is > -4000 and < -2000), "BuffFirst none: the wolves");
 
         // The Twisted Treeline: a team of three has a jungler; it opens at its own small camp, not the Lizard Elder between the jungles.
@@ -3080,7 +3082,7 @@ public static class BrainChecks
     public static void UtilitySearchesTheBrushAHeroVanishedInto()
     {
         var brush = new List<IReadOnlyList<Position2>> { new List<Position2> { new(4000, 600), new(4050, 600) } };
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var seen = Rift(hp: 0.9, at: 3500);
         seen.Time = 300.0;
         seen.Self.Unit.Level = 3;
@@ -3108,7 +3110,7 @@ public static class BrainChecks
         o.CaptureAt = new Position2(5000, 0);
         o.Lane.Clear(); o.Lane.Add(o.OwnFountain); o.Lane.Add(o.CaptureAt);
         o.Relics.Add(new UnitView { Id = 650, Kind = UnitKind.Minion, Team = Team.Neutral, Position = new Position2(3400, 600), Health = 1, MaxHealth = 1 });
-        var hurt = new UtilityBrain();
+        var hurt = new UtilityBrain(0, NoHand);
         var take = Run(hurt, o);
         TestAssert.Equal("relic", hurt.Task, "a hurt bot takes the health relic");
         TestAssert.True(take.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - 3400) < 1.0), "walks onto it");
@@ -3116,7 +3118,7 @@ public static class BrainChecks
         var healthy = Lane(hp: 1.0, at: 3000);
         healthy.Map = 8; healthy.Capture = 700; healthy.CaptureAt = new Position2(5000, 0);
         healthy.Lane.Clear(); healthy.Lane.Add(healthy.OwnFountain); healthy.Lane.Add(healthy.CaptureAt);
-        var walker = new UtilityBrain();
+        var walker = new UtilityBrain(0, NoHand);
         var move = Run(walker, healthy).Single(a => a.Kind == BrainActionKind.Move);
         TestAssert.True(Math.Abs(move.Point.X - (5000 - 380)) < 1.0, $"walks to its stand on the point's edge ({move.Point.X:0})");
     }
@@ -3125,7 +3127,7 @@ public static class BrainChecks
     public static void UtilityStopsAlternatingBetweenTwoGoals()
     {
         // Game 569: Anivia sent her moves to two places in turn for eleven seconds without getting anywhere.
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var move = typeof(UtilityBrain).GetMethod("Move", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         var o = Lane(hp: 0.6, at: 4000);
         var home = new Position2(3000, 0);
@@ -3153,7 +3155,7 @@ public static class BrainChecks
             o.Self.Unit.Level = 3;
             o.Enemies.Add(Hero(88, 3500, 600));
             o.Enemies.Add(Hero(89, 3600, 600));
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             typeof(UtilityBrain).GetField("_progressTime", Private)!.SetValue(brain, o.Time - still);
             typeof(UtilityBrain).GetMethod("Score", Private)!.Invoke(brain, [o]);
             return ((double[])typeof(UtilityBrain).GetField("_scores", Private)!.GetValue(brain)!)[4];
@@ -3173,7 +3175,7 @@ public static class BrainChecks
             var o = Rift(hp: 0.5, at: 7100);
             o.Structures.Add(Turret(700, Team.Chaos, 6000));
             o.Structures[0].AttackRange = 775;
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             typeof(UtilityBrain).GetField("_turretHeld", Private)!.SetValue(brain, 700u);
             typeof(UtilityBrain).GetField("_progressTime", Private)!.SetValue(brain, o.Time - still);
             if (retreat) { var option = typeof(UtilityBrain).GetField("_option", Private)!; option.SetValue(brain, Enum.ToObject(option.FieldType, 4)); }
@@ -3189,7 +3191,7 @@ public static class BrainChecks
     public static void JunglerGanksOrInvadesWhileItsCampsRespawn()
     {
         // Game 602 (18 December 2026): Skarner cleared every camp, then wandered between empty ones.
-        static UtilityBrain Brain() => new(0, BotTuning.Normal with { FullClear = false });
+        static UtilityBrain Brain() => new(0, BotTuning.Normal with { FullClear = false, Human = false });
         Observation Wood(double time, bool alive)
         {
             var o = Rift(hp: 1.0, at: 1000);
@@ -3257,7 +3259,7 @@ public static class BrainChecks
         }
         bool Engages(int allies)
         {
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, NoHand);
             var acts = Run(brain, Fight(allies));
             return brain.Task == "allin" || acts.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 77);
         }
@@ -3278,11 +3280,153 @@ public static class BrainChecks
         var foe = Hero(77, 5100, health: 400);
         foe.Visible = true; foe.Targetable = true;
         o.Enemies.Add(foe);
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, o);
         TestAssert.Equal("zombie", brain.Task, "the zombie life has its own task");
         TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Cast && a.Slot == 0), $"Lay Waste at the champion ({string.Join(";", acts)})");
         TestAssert.True(acts.All(a => a.Kind != BrainActionKind.Move), "no move order");
+    }
+
+    // --- Sundial's four rules ported on 18 December 2026 (owner: "bring the 4 points") ---
+
+    private const System.Reflection.BindingFlags Inside = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    private static object? Call(UtilityBrain brain, string method, params object?[] args) => typeof(UtilityBrain).GetMethod(method, Inside)!.Invoke(brain, args);
+    private static void SetField(UtilityBrain brain, string field, object? value) => typeof(UtilityBrain).GetField(field, Inside)!.SetValue(brain, value);
+    private static T GetField<T>(UtilityBrain brain, string field) => (T)typeof(UtilityBrain).GetField(field, Inside)!.GetValue(brain)!;
+
+    [Check("brain.utility-twisted-fate-cards")]
+    public static void UtilityTwistedFateLocksTheCardItWants()
+    {
+        // Sundial (roster-hints, Use::card): Gold Card in a fight, Blue Card under 40% mana, Red Card otherwise, or whichever shows 2 s after the draw.
+        List<BrainAction> Shown(string card, double sinceDraw, double mana = 1.0, bool foe = false)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Self.Unit.MaxMana = 400;
+            o.Self.Unit.Mana = 400 * mana;
+            var w = o.Self.Spells[1];
+            w.Name = card; w.Rank = 1; w.Ready = true; w.Targeting = 0;
+            if (foe) o.Enemies.Add(Hero(88, 3700, 600));
+            var brain = new UtilityBrain(0, NoHand);
+            GetField<double[]>(brain, "_slotTried")[1] = o.Time - sinceDraw;
+            var acts = new List<BrainAction>();
+            Call(brain, "CastSpells", o, acts, null);
+            return acts;
+        }
+        bool Locks(List<BrainAction> acts) => acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: Me });
+        TestAssert.True(Locks(Shown("RedCardLock", 0.5)), "no fight, mana: Red Card at once");
+        TestAssert.True(!Locks(Shown("BlueCardLock", 0.5)), "not Blue Card then");
+        TestAssert.True(Locks(Shown("BlueCardLock", 2.5)), "whichever shows two seconds after the draw");
+        TestAssert.True(Locks(Shown("BlueCardLock", 0.5, mana: 0.3)), "Blue Card under 40% mana");
+        TestAssert.True(Locks(Shown("GoldCardLock", 0.5, foe: true)), "Gold Card with a hero within 900");
+        TestAssert.True(!Locks(Shown("RedCardLock", 0.5, foe: true)), "not Red Card in a fight");
+    }
+
+    [Check("brain.utility-flash-frost-detonates")]
+    public static void UtilityFlashFrostDetonatesOnAHero()
+    {
+        // Sundial (roster-hints, Use::detonate): the second press once an enemy hero stands within CastRadius of where the missile has got to.
+        Observation Flying(Position2 foe)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            var q = o.Self.Spells[0];
+            q.Name = "FlashFrost"; q.Rank = 1; q.Ready = false; q.Targeting = 7; q.Range = 1100; q.Radius = 210; q.MissileSpeed = 850; q.CastTime = 0.25;
+            o.Self.Buffs.Add("FlashFrost");
+            var e = Hero(88, foe.X, 600);
+            e.Position = foe;
+            o.Enemies.Add(e);
+            return o;
+        }
+        List<BrainAction> Press(Position2 foe)
+        {
+            var o = Flying(foe);
+            var brain = new UtilityBrain(0, NoHand);
+            // Cast a second ago toward (1500, 0): the missile flies to its full 1100 (2100, 0) and stands 637 out, at (1637, 0).
+            Call(brain, "Remember", new Observation { Time = o.Time - 1.0, Self = { Unit = { Position = new Position2(1000, 0) }, Spells = o.Self.Spells } },
+                new List<BrainAction> { BrainAction.Cast(0, new Position2(1500, 0)) });
+            var acts = new List<BrainAction>();
+            Call(brain, "CastSpells", o, acts, null);
+            return acts;
+        }
+        TestAssert.True(Press(new Position2(1700, 150)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0, Target: Me }), "detonates on a hero by the missile");
+        TestAssert.True(!Press(new Position2(2100, 700)).Any(a => a.Kind == BrainActionKind.Cast && a.Slot == 0), "not with the hero away from it");
+    }
+
+    [Check("brain.utility-support-tether")]
+    public static void UtilitySupportStaysWithItsCarry()
+    {
+        // Sundial (sr-roles, RiftPolicy::follow): beyond 550 the support walks back to its carry's fountain side; within, its moves stop 450 from it.
+        Observation Pair(double carryAt, double time = 1500, bool person = false)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = time;
+            o.Self.Class = ChampionClass.Support;
+            var carry = Ally(2, carryAt, 0);
+            carry.Class = ChampionClass.Marksman;
+            o.Allies.Add(carry);
+            if (person) o.Allies.Add(new UnitView { Id = 3, Kind = UnitKind.Hero, Team = Team.Order, Position = new Position2(0, 5000), Player = true });
+            return o;
+        }
+        var walker = new UtilityBrain(0, NoHand);
+        var back = Call(walker, "Follow", Pair(6000)) as Position2?;
+        TestAssert.True(back is Position2 p && Math.Abs(p.X - 5750) < 1 && Math.Abs(p.Z) < 1, $"walks to 250 on the fountain side of its far carry ({back})");
+        var near = new UtilityBrain(0, NoHand);
+        var o = Pair(3300);
+        TestAssert.True(Call(near, "Follow", o) is null && GetField<Position2?>(near, "_tether") is Position2 { X: 3300 }, "within 550 the carry is its tether");
+        var acts = new List<BrainAction>();
+        Call(near, "Move", o, new Position2(6000, 0), acts, true);
+        TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move && a.Point.X <= 3300 + 450 + 1), $"its moves stop 450 from the carry ({string.Join(" ", acts.Select(a => a.Point.X.ToString("0")))})");
+        TestAssert.True(Call(new UtilityBrain(0, NoHand), "Follow", Pair(6000, person: true)) is null, "not with a person in its team");
+        var mage = Pair(6000);
+        mage.Self.Class = ChampionClass.Mage;
+        TestAssert.True(Call(new UtilityBrain(0, NoHand), "Follow", mage) is null, "only a support");
+        var laning = new UtilityBrain(0, NoHand);
+        TestAssert.True(Call(laning, "Follow", Pair(6000, time: 300)) is null, "in the laning phase the wave leads a support away from its carry");
+    }
+
+    [Check("brain.utility-human-hand")]
+    public static void UtilityHumanHandSeesLateAndClicksShort()
+    {
+        // Sundial's human brain: the enemy heroes as they were a reaction time ago, and clicks short of a far goal on the line to it.
+        var brain = new UtilityBrain(7, BotTuning.Normal);
+        TestAssert.True(BotTuning.Normal.Human, "on by default");
+        Call(brain, "Persona");
+        SetField(brain, "_reaction", 0.2);
+        var history = GetField<List<(double Time, List<UnitView> Enemies)>>(brain, "_history");
+        var then = Hero(88, 5000, 600);
+        history.Add((100.0, []));
+        history.Add((100.1, [then]));
+        var moved = Hero(88, 5300, 300);
+        var o = Rift(hp: 1.0, at: 3000);
+        o.Enemies.Add(moved);
+        o.Time = 100.25;
+        var early = (List<UnitView>)Call(brain, "Perceived", o)!;
+        TestAssert.True(early.Count == 0, "a hero seen 0.15 s ago is not noticed yet (reaction 0.2 s)");
+        o.Time = 100.35;
+        var late = (List<UnitView>)Call(brain, "Perceived", o)!;
+        TestAssert.True(late.Count == 1 && Math.Abs(late[0].Position.X - 5000) < 1 && Math.Abs(late[0].Health - 600) < 1,
+            "0.25 s later: where it stood and its health then, not now");
+
+        var hand = new UtilityBrain(11, BotTuning.Normal);
+        Call(hand, "Persona");
+        var far = Rift(hp: 1.0, at: 0);
+        var points = new List<Position2>();
+        for (var i = 0; i < 40; i++)
+        {
+            SetField(hand, "_intent", (BrainAction?)BrainAction.Move(new Position2(10000, 0)));
+            SetField(hand, "_clicked", false);
+            SetField(hand, "_direct", false);
+            far.Time = 200 + i;
+            var acts = new List<BrainAction>();
+            Call(hand, "Click", far, acts);
+            points.AddRange(acts.Where(a => a.Kind == BrainActionKind.Move).Select(a => a.Point));
+        }
+        TestAssert.Equal(40, points.Count, "an idle hand clicks a new goal");
+        TestAssert.True(points.All(p => Math.Abs(p.Z) <= 46 && p.X <= 10046), "every click lies on the way to the goal, within its scatter");
+        TestAssert.True(points.Count(p => p.X < 9000) >= 20, $"most clicks fall short of a goal 10000 away ({string.Join(" ", points.Select(p => p.X.ToString("0")))})");
+        TestAssert.True(!(bool)typeof(UtilityBrain).GetMethod("TurnsBack", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .Invoke(null, [new Position2(0, 0), new Position2(1000, 0), new Position2(1000, 300)])! &&
+            (bool)typeof(UtilityBrain).GetMethod("TurnsBack", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .Invoke(null, [new Position2(0, 0), new Position2(1000, 0), new Position2(-800, 100)])!, "a turn back is a goal more than 120 degrees away");
     }
 
     [Check("brain.utility-jungler-kit")]
@@ -3295,10 +3439,10 @@ public static class BrainChecks
         o.Self.CanShop = true;
         o.Shop = new FakeShop();
         ((FakeShop)o.Shop).Items[1029] = (300, []);
-        var shopper = new UtilityBrain();
+        var shopper = new UtilityBrain(0, NoHand);
         TestAssert.True(Run(shopper, o).Any(a => a is { Kind: BrainActionKind.Buy, Item: 1029 }), "opens with Cloth Armor");
 
-        var smiter = new UtilityBrain();
+        var smiter = new UtilityBrain(0, NoHand);
         var buff = Rift(hp: 0.8, at: 3000);
         buff.Time = 200.0;
         buff.Jungler = true;
@@ -3342,7 +3486,7 @@ public static class BrainChecks
         lotus.Visible = true; lotus.Targetable = true; lotus.Channeling = true;
         channel.Enemies.Add(near);
         channel.Enemies.Add(lotus);
-        var stop = Run(new UtilityBrain(), channel).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        var stop = Run(new UtilityBrain(0, NoHand), channel).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
         TestAssert.True(stop is { Slot: 2, Target: 78 }, $"stops the channel ({stop})");
 
         // Sivir's Spell Shield: up against a spell cast at her that lands within 0.4 s, not otherwise.
@@ -3354,7 +3498,7 @@ public static class BrainChecks
             foe.Visible = true; foe.Targetable = true; foe.AttackTarget = Me;
             o.Enemies.Add(foe);
             if (incoming) o.Incoming.Add(new IncomingSpell(77, 0.2));
-            return Run(new UtilityBrain(), o).Any(a => a.Kind == BrainActionKind.Cast && a.Slot == 2);
+            return Run(new UtilityBrain(0, NoHand), o).Any(a => a.Kind == BrainActionKind.Cast && a.Slot == 2);
         }
         TestAssert.True(Shielded(true), "Spell Shield against an incoming spell");
         TestAssert.True(!Shielded(false), "no Spell Shield without one");
@@ -3371,7 +3515,7 @@ public static class BrainChecks
             var ally = Ally(2, 4700, 100, 500, 600);
             ally.Champion = "Annie"; ally.Kind = UnitKind.Hero; ally.Targetable = true; ally.Mana = allyMana; ally.MaxMana = 500;
             o.Allies.Add(ally);
-            return Run(new UtilityBrain(), o).Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 2).Select(a => (BrainAction?)a).FirstOrDefault();
+            return Run(new UtilityBrain(0, NoHand), o).Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 2).Select(a => (BrainAction?)a).FirstOrDefault();
         }
         TestAssert.True(Infused(60) is { Target: 2 }, $"Infuse on the ally short of mana ({Infused(60)})");
         TestAssert.True(Infused(250) is null, $"no Infuse on an ally with mana ({Infused(250)})");
@@ -3386,7 +3530,7 @@ public static class BrainChecks
             var q = SetSpell(o, 0, "Starcall", 4, 0x1C400 | 0x8000, 660, default);
             q.Radius = 660; q.Facts = SpellKnowledge.Of("Starcall");
             for (var i = 0; i < minions; i++) o.Minions.Add(Minion((uint)(300 + i), Team.Chaos, 4800 + 40 * i));
-            return Run(new UtilityBrain(), o).Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 0).Select(a => (BrainAction?)a).FirstOrDefault();
+            return Run(new UtilityBrain(0, NoHand), o).Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 0).Select(a => (BrainAction?)a).FirstOrDefault();
         }
         TestAssert.True(Starcall(3) is not null, "Starcall clears three minions");
         TestAssert.True(Starcall(1) is null, "no Starcall for one minion");
@@ -3410,15 +3554,15 @@ public static class BrainChecks
             o.Enemies.Add(foe);
             return o;
         }
-        var up = Run(new UtilityBrain(), Karma(false)).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        var up = Run(new UtilityBrain(0, NoHand), Karma(false)).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
         TestAssert.True(up is { Slot: 3 }, $"Mantra for Soul Shield ({up})");
-        var empowered = Run(new UtilityBrain(), Karma(true)).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        var empowered = Run(new UtilityBrain(0, NoHand), Karma(true)).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
         TestAssert.True(empowered is { Slot: 2, Target: 2 }, $"the empowered Soul Shield on the ally ({empowered})");
         // Without a use for an empowered spell, no Mantra.
         var idle = Karma(false);
         idle.Enemies[0].AttackTarget = 0;
         idle.Enemies[0].Position = new Position2(5600, 0);
-        TestAssert.True(Run(new UtilityBrain(), idle).All(a => a.Kind != BrainActionKind.Cast || a.Slot != 3), "no Mantra without its use");
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), idle).All(a => a.Kind != BrainActionKind.Cast || a.Slot != 3), "no Mantra without its use");
 
         static SpellView SetSpell(Observation o, int slot, string name, int targeting, int flags, double range, SpellEffect effect)
         {
