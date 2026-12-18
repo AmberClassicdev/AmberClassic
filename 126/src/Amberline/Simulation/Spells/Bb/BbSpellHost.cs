@@ -119,6 +119,13 @@ internal sealed class BbSpellHost : IBbHost
     /// </summary>
     internal Dictionary<(Entity Unit, int Slot), string>? ItemSlotRestores { get; set; }
 
+    /// <summary>
+    /// The champion whose module owns this host, or null for an item host. A champion's script that renames another champion's extra slot
+    /// (Urgot's UrgotSwapMissile writes UrgotSwapMissile2 into the swapped enemy's extra slot 7, that champion's ExtraSpell8) gets the same
+    /// put-back as an item (<see cref="ItemSlotRestores"/>); its renames of its own champion's slots stay (Sona's songs, Janna's gale).
+    /// </summary>
+    internal string? OwnerChampion { get; set; }
+
     /// <summary>Puts back every extra slot an item script renamed (<see cref="ItemSlotRestores"/>), with the slot's packet.</summary>
     internal void RestoreItemSlots()
     {

@@ -169,6 +169,9 @@ public sealed class BbChampionModule : IChampionSpellModule
         if (_host is not null) throw new InvalidOperationException("the module is already bound to a match");
         var host = new BbSpellHost(system, (hero, slot) => SpellName(hero, slot));
         host.ChildCaster = CastChild;
+        // Another champion's extra slot this champion's script renames is put back once the child has left (BbSpellHost.OwnerChampion).
+        host.OwnerChampion = ChampionName;
+        host.ItemSlotRestores = new();
         var router = new BbHookRouter(host, _scripts);
         host.Router = router;
         router.FailureSink = failureSink;
@@ -892,6 +895,12 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// location (Yorick's ghoul summons act in <c>SelfExecute</c>).
     /// </summary>
     private void CastChild(BbChildCast child)
+    {
+        try { CastChampionChild(child); }
+        finally { _host?.RestoreItemSlots(); }
+    }
+
+    private void CastChampionChild(BbChildCast child)
     {
         var host = Host;
         var system = host.Spells;

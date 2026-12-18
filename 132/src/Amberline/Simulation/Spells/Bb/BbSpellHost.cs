@@ -119,6 +119,13 @@ internal sealed class BbSpellHost : IBbHost
     /// </summary>
     internal Dictionary<(Entity Unit, int Slot), string>? ItemSlotRestores { get; set; }
 
+    /// <summary>
+    /// The champion whose module owns this host, or null for an item host. A champion's script that renames another champion's extra slot
+    /// (Urgot's UrgotSwapMissile writes UrgotSwapMissile2 into the swapped enemy's extra slot 7, that champion's ExtraSpell8) gets the same
+    /// put-back as an item (<see cref="ItemSlotRestores"/>); its renames of its own champion's slots stay (Sona's songs, Janna's gale).
+    /// </summary>
+    internal string? OwnerChampion { get; set; }
+
     /// <summary>Puts back every extra slot an item script renamed (<see cref="ItemSlotRestores"/>), with the slot's packet.</summary>
     internal void RestoreItemSlots()
     {
@@ -567,6 +574,9 @@ internal sealed class BbSpellHost : IBbHost
                     string.Equals(Frame.ScriptName, "PersonalTurretAssistBonus", StringComparison.OrdinalIgnoreCase));
                 break;
             case "FlatMagicDamageMod": pet.AbilityPower += delta; break;
+            // Amber Classic (game of 16 December 23:32: SummonerPromoteSR's OnBuffActivate threw here on the promoted siege minion, so the
+            // magic resist, armour and size rows after it never ran): the unit's own attack range, as the flat damage above.
+            case "FlatAttackRangeMod": pet.AttackRange += delta; break;
             case "FlatMovementSpeedMod":
                 // The speed is recomputed from the baseline and the buffs' factors (a Q ghoul's 25 percent applies to the bonus too).
                 pet.MovementSpeedBaseline = (pet.MovementSpeedBaseline ?? pet.Speed) + delta;

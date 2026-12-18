@@ -227,7 +227,7 @@ public static class HeroStatCalculator
         // 1.04 for Ardor's PercentMod), which is what the calculator used to hard-code here.
         var abilityPower = (ItemTotal("FlatMagicDamageMod") +
                             Active(payload => payload.AbilityPower)) *
-                           (1.0 + ItemTotal("PercentMagicDamageMod"));
+                           (1.0 + ItemTotal("PercentMagicDamageMod") + Active(payload => payload.AbilityPowerPercent));
         var attackRange = Scaled(baseStats.AttackRange, "FlatAttackRangeMod", "PercentAttackRangeMod",
             payload => payload.AttackRange);
 

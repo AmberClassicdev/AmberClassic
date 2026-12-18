@@ -94,4 +94,9 @@ public enum BuffPayloadField : byte
     /// base and flat attack damage, added to the item percent (the client's (base + flat) x (1 + percent)).
     /// </summary>
     AttackDamagePercent,
+    /// <summary>
+    /// <c>IncPercentMagicDamageMod</c> from a script buff's stats hook (CrestofCrushingWrath's second row): a fraction of the flat ability power,
+    /// added to the item percent (flat x (1 + percent)).
+    /// </summary>
+    AbilityPowerPercent,
 }
