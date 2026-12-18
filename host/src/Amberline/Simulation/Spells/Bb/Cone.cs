@@ -98,6 +98,29 @@ internal static class Cone
         }
     }
 
+    /// <summary>
+    /// The units a cone cast hits when its windup ends: those <see cref="Units"/> found at the start of the cast, wherever they have gone since,
+    /// that are still in the world and that the spell's flags still admit (alive, targetable, right team and kind; the caster with AlwaysSelf).
+    /// <para>
+    /// Owner report, 18 December 2026 (Karma's Heavenly Wave "feels off"): the server searched the cone again at the end of the windup, so a
+    /// unit that walked out during the 0.25 s was missed and one that walked in was hit. The engine's cone targeting of that era found its
+    /// targets at the start of the cast and applied the spell to them at the end of the cast time, wherever they had moved (Caenen_, quoted by
+    /// Riot's GalaxySmash, 2024: an old targeting type "never fixed to even work with cast times"). The shipped cast list (the 0xBD target list)
+    /// is that same start-of-cast search. The spells that rely on it, with a TargetExecute and no unit loop of their own (1.0.0.132 scripts):
+    /// FeralScream, KarmaHeavenlyWave, KarmaHeavenlyWaveC, ForcePulse, Incinerate, MordekaiserSyphonOfDestruction.
+    /// </para>
+    /// <para>
+    /// Reconstruction: what retail did with a listed unit that died, turned invisible or untargetable during the windup is not documented; such a
+    /// unit is skipped, by the same admission the search itself applies.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<Entity> StillHit(SpellSystem system, SpellData spell, IReadOnlyList<Entity> found, Entity caster)
+    {
+        var flags = BbSpellTargeting.Names(BbSpellTargeting.Flags(spell));
+        return found.Where(unit => system.World.Get(unit.NetId) is not null &&
+            (ReferenceEquals(unit, caster) && flags.Contains("AlwaysSelf") || BbSpellTargeting.Admits(caster, unit, flags))).ToArray();
+    }
+
     /// <summary>Half the unit's bounding-box width: the shown character's skin (<see cref="GameData.SkinHalfWidth"/>) times its model scale. A
     /// unit whose character the engine does not name (an unbound turret is named by its map object) takes the client's no-mesh 25.</summary>
     private static double HalfWidth(GameData data, Entity unit)

@@ -1244,8 +1244,9 @@ public sealed class BbChampionModule : IChampionSpellModule
             system.Effects.SendCast(hero, castInfo);
         }
         // SelfExecute runs at the cast frame, when the windup ends, before the units of the cone are taken (RunSelfExecute).
+        // The units hit are the ones found here, at the start of the cast, wherever they are when the windup ends (Cone.StillHit).
         var flight = new BbSpellProjectile(Forget, host, script, hero, slot, rank, cast, castInfo, 0, 0,
-            origin, direction, aim, atWindupEnd: () =>
+            origin, direction, aim, windupTargets: s => Cone.StillHit(s, cast.Data, victims, hero), atWindupEnd: () =>
             {
                 if (turn) Geometry.FaceTowards(hero, new Position2(aim.X, aim.Z));
                 host.Router.RunSelfExecute(script, hero, slot, rank, cast.ManaCost, aim, aim);
