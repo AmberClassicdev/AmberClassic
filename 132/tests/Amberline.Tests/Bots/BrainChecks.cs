@@ -4197,6 +4197,15 @@ public static class BrainChecks
         var even = Wave(5);
         var ahead = Wave(3);
         TestAssert.True(even && !ahead, $"freeze when ahead (even {even}, ahead {ahead})");
+        // The Twisted Treeline (owner: bots on the Rift, the Treeline and the Crystal Scar): the jungler's way leaves its lanes there too.
+        var treeline = BrainChecks.Lane(hp: 1.0, at: 1000);
+        treeline.Map = 4;
+        treeline.Jungler = true;
+        treeline.Walkable = _ => true;
+        treeline.SideLanes[0] = [new Position2(0, 0), new Position2(10000, 0)];
+        treeline.SideLanes[2] = [new Position2(0, -6000), new Position2(10000, -6000)];
+        var treePath = new UtilityBrain(0, team).SneakPathFor(treeline, new Position2(1000, 300), new Position2(9000, 300));
+        TestAssert.True(treePath is not null && treePath.Max(p => Math.Abs(p.Z)) >= 500.0, "the Treeline jungler's path leaves the lane");
     }
 
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)

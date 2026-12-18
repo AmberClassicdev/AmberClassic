@@ -57,7 +57,7 @@ public sealed partial class UtilityBrain
         // On its way to a pit it has no ward at: a little more careful there.
         if (_camp != 0 && (_camp == o.DragonCamp || _camp == o.BaronCamp)) o.DangerRead *= PitSight(o, _camp);
         // Its lane pushed past the middle with no ward of its own in the river lately: a little more careful (no block).
-        if (o.Lanes.Count == 3 && Progress(o, me.Position) > 0.55 && !_wardedPatch.Values.Any(t => o.Time - t < 180.0)) o.DangerRead *= 1.08;
+        if (Laned(o) && Progress(o, me.Position) > 0.55 && !_wardedPatch.Values.Any(t => o.Time - t < 180.0)) o.DangerRead *= 1.08;
         o.DangerRead = Math.Clamp(misread * Math.Clamp(o.DangerRead, 0.8, 1.3), 0.6, 1.5);
         // A fight just won: an enemy hero died since the last decision.
         if (o.EnemiesDead > _deadBefore) _wonAt = o.Time;
@@ -118,7 +118,7 @@ public sealed partial class UtilityBrain
     private void Sacrifice(Observation o)
     {
         var me = o.Self.Unit;
-        if (!o.Structures.Any(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, me.Position) < 1200.0)) return;
+        if (!o.Structures.Any(s => s.Team == me.Team && !s.Dead && !s.Guardian && s.Kind == UnitKind.Turret && Distance(s.Position, me.Position) < 1200.0)) return;
         var enemies = o.Enemies.Where(e => !e.Dead && Distance(e.Position, me.Position) < 1200.0).ToList();
         var allies = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
         if (enemies.Count < allies + 2) return;
@@ -162,7 +162,7 @@ public sealed partial class UtilityBrain
     /// not under their turret.
     /// </summary>
     private bool PunishLastHit(Observation o, UnitView e) =>
-        o.Lanes.Count == 3 && InLaningPhase(o) && e.AttackTarget != 0 && o.Minions.Any(m => m.Id == e.AttackTarget && !m.Dead) &&
+        Laned(o) && InLaningPhase(o) && e.AttackTarget != 0 && o.Minions.Any(m => m.Id == e.AttackTarget && !m.Dead) &&
         o.Self.Unit.HealthFraction >= 0.4 && !UnderEnemyTurret(o, o.Self.Unit.Position, 0.0) &&
         Distance(e.Position, o.Self.Unit.Position) <= o.Self.Unit.AttackRange + o.Self.Unit.Radius + e.Radius + 100.0;
 
@@ -175,7 +175,7 @@ public sealed partial class UtilityBrain
     private bool Freezing(Observation o)
     {
         var me = o.Self.Unit;
-        if (o.Lanes.Count != 3 || !InLaningPhase(o) || _crash || Enemy(o, _opponent) is not { Dead: false } foe) return false;
+        if (!Laned(o) || !InLaningPhase(o) || _crash || Enemy(o, _opponent) is not { Dead: false } foe) return false;
         var ahead = me.Level > foe.Level || (foe.HealthFraction < 0.5 && me.HealthFraction > 0.7);
         if (!ahead) return false;
         var wave = o.Minions.Where(m => !m.Dead && m.Team != me.Team && m.Lane == o.LaneId).ToList();
@@ -299,14 +299,15 @@ public sealed partial class UtilityBrain
     private bool OrderedPlan(Observation o, out Plan plan, out int lane, out string why)
     {
         plan = Plan.None; lane = -1; why = "";
-        if (o.Time < _orderUntil && _orderLane >= 0 && _orderKind is "group" or "def")
+        if (o.Time < _orderUntil && _orderLane >= 0 && _orderKind is "group" or "def" &&
+            (o.Map != TwistedTreeline || _orderLane != 1))
         {
             plan = _orderKind == "def" ? Plan.Defend : Plan.Group;
             lane = _orderLane;
             why = "asked";
             return true;
         }
-        if (o.Time < _swapUntil && _swapLane >= 0 && o.Lanes.Count == 3)
+        if (o.Time < _swapUntil && _swapLane >= 0 && Laned(o))
         {
             plan = Plan.Group;
             lane = _swapLane;

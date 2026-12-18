@@ -1170,6 +1170,8 @@ public sealed partial class UtilityBrain : IBrain
         // Sundial server.bot.utility.dominion-policy: with no enemy hero within 900 it walks to its capture point and channels it
         // (a use every second at most, from 450); otherwise it fights as on a lane.
         var threatened = o.Enemies.Any(e => !e.Dead && Distance(me.Position, e.Position) < 900.0);
+        // Amber Classic (owner, 18 December 2026: pings, on the Crystal Scar too): a person's ping takes the two nearest bots there.
+        if (o.Map == CrystalScar && !o.Self.Casting && Heed(o, acts)) return;
         // NOT SUNDIAL (this port's rule): on the Crystal Scar a hurt bot with no enemy hero near takes a health relic within 1500.
         if (o.Map is CrystalScar or Aram && !threatened && me.HealthFraction < 0.6 && !o.Self.Casting &&
             o.Relics.Where(r => Distance(r.Position, me.Position) < 1500.0).OrderBy(r => Distance(r.Position, me.Position)).FirstOrDefault() is { } relic)
@@ -1488,7 +1490,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         // Amber Classic (owner, 18 December 2026: "wards"): a Sight Ward (2044, 75 gold) a visit on Summoner's Rift once its build item of the
         // visit is bought or out of reach (two for a support), while a slot is free.
-        if (o.Lanes.Count == 3 && o.Brush.Count > 0 && o.Time > 60.0 && o.Shop is { } wardShop && wardShop.Cost(BrainSeats.SightWard) is double wardCost &&
+        if (Laned(o) && o.Brush.Count > 0 && o.Time > 60.0 && o.Shop is { } wardShop && wardShop.Cost(BrainSeats.SightWard) is double wardCost &&
             o.Self.Gold >= wardCost && owned.Take(6).Count(i => i == BrainSeats.SightWard) < (PlaysSupport(o) ? 2 : 1) &&
             (slotsFree >= 1 || owned.Take(6).Contains(BrainSeats.SightWard)) && _wardsBought < (PlaysSupport(o) ? 2 : 1) &&
             !(_itemRefused.TryGetValue(BrainSeats.SightWard, out var wardRefused) && o.Time - wardRefused < 30.0))
@@ -2015,7 +2017,7 @@ public sealed partial class UtilityBrain : IBrain
     private bool PlaceWard(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
-        if (me.Dead || o.Self.Casting || o.Brush.Count == 0 || o.Lanes.Count != 3 || o.Jungler && o.Time < JungleUntil ||
+        if (me.Dead || o.Self.Casting || o.Brush.Count == 0 || !Laned(o) || o.Jungler && o.Time < JungleUntil ||
             _option is not (Option.Farm or Option.Group or Option.Push) ||
             o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 900.0)) return false;
         var ward = o.Self.Actives.FirstOrDefault(i => i.Item == BrainSeats.SightWard);
@@ -4800,8 +4802,11 @@ public sealed partial class UtilityBrain : IBrain
             if (!engaged && NotNow(site, held) is { } why)
             {
                 // Amber Classic (owner, 18 December 2026: "objective trade"): the enemy at a pit the team cannot contest: a turret on the other side.
-                if (why == "contested" && o.Lanes.Count == 3 && o.Time >= 840.0)
-                    _events.Add(new TeamEvent("trade", isBaron ? 2 : 0, 0, site.Position));
+                if (why == "contested" && Laned(o) && o.Time >= (o.Map == TwistedTreeline ? 600.0 : 840.0))
+                {
+                    var far = (o.Lanes.Count == 3 ? new[] { 0, 1, 2 } : new[] { 0, 2 }).OrderByDescending(l => LaneGap(o, l, site.Position)).First();
+                    _events.Add(new TeamEvent("trade", far, 0, site.Position));
+                }
                 // A held team call: a reason of its own (defending its turret, helping a teammate next to it) keeps this bot out, the call
                 // stands for the others.
                 if (held && why is "defend" or "ally-fight")

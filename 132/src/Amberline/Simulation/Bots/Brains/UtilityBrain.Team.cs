@@ -244,7 +244,7 @@ public sealed partial class UtilityBrain
     /// </summary>
     private void CallGank(Observation o)
     {
-        if (o.Jungler || o.Lanes.Count != 3 || !InLaningPhase(o) || !o.Allies.Any(a => a.Player && a.Jungler && !a.Dead)) return;
+        if (o.Jungler || !Laned(o) || !InLaningPhase(o) || !o.Allies.Any(a => a.Player && a.Jungler && !a.Dead)) return;
         var me = o.Self.Unit;
         if (me.HealthFraction < 0.5) return;
         var holds = o.Self.Spells.Where(s => s.Rank > 0 && Holds(s)).ToList();
@@ -322,7 +322,7 @@ public sealed partial class UtilityBrain
     private Position2 Sneak(Observation o, Position2 goal)
     {
         var me = o.Self.Unit.Position;
-        if (!o.Jungler || o.Lanes.Count != 3 || o.Walkable is null || Distance(me, goal) < SneakFrom) return goal;
+        if (!o.Jungler || !Laned(o) || o.Walkable is null || Distance(me, goal) < SneakFrom) return goal;
         if (_sneakPath is null || Distance(_sneakGoal, goal) > 300.0 || o.Time - _sneakAt > 2.0)
         {
             _sneakPath = SneakPath(o, me, goal);
@@ -340,9 +340,10 @@ public sealed partial class UtilityBrain
 
     private void SneakGrid(Observation o)
     {
-        if (ReferenceEquals(_gridFor, o.Lanes) && _laneCost is not null) return;
-        _gridFor = o.Lanes;
-        var points = o.Lanes.SelectMany(r => r).ToList();
+        if (_gridFor is int map && map == o.Map && _laneCost is not null) return;
+        _gridFor = o.Map;
+        var routes = Routes(o);
+        var points = routes.SelectMany(r => r).ToList();
         var x0 = points.Min(p => p.X) - 1500.0;
         var z0 = points.Min(p => p.Z) - 1500.0;
         var w = (int)((points.Max(p => p.X) + 1500.0 - x0) / SneakCell) + 1;
@@ -355,7 +356,7 @@ public sealed partial class UtilityBrain
             {
                 var p = new Position2(x0 + (i + 0.5) * SneakCell, z0 + (j + 0.5) * SneakCell);
                 var off = double.MaxValue;
-                foreach (var route in o.Lanes)
+                foreach (var route in routes)
                     for (var k = 1; k < route.Count; k++) off = Math.Min(off, SegmentGap(p, route[k - 1], route[k]));
                 _laneCost[j * w + i] = off < 500.0 ? 3.5 : 1.0;
             }
@@ -367,6 +368,10 @@ public sealed partial class UtilityBrain
                 if (i >= 0 && j >= 0 && i < w && j < h) _brushCell[j * w + i] = true;
             }
     }
+
+    /// <summary>Summoner's Rift (three lanes) or the Twisted Treeline (two): the maps with lanes the new habits read; not the Crystal Scar.</summary>
+    private static bool Laned(Observation o) => o.Lanes.Count == 3 || (o.Map == TwistedTreeline && o.SideLanes.Count > 0);
+    private static List<List<Position2>> Routes(Observation o) => o.Lanes.Count == 3 ? o.Lanes : o.SideLanes.Values.ToList();
 
     private static double SegmentGap(Position2 p, Position2 a, Position2 b)
     {
