@@ -1002,6 +1002,7 @@ public sealed partial class UtilityBrain : IBrain
     private void Think(Observation o, List<BrainAction> acts)
     {
         Mistakes(o);
+        _crash = CrashWanted(o);
         CloseEngagement(o);
         _tether = null;
         _said.Clear();
@@ -1590,6 +1591,9 @@ public sealed partial class UtilityBrain : IBrain
         else if (_drySince < 0) _drySince = o.Time;
         var outOfMana = dry && ((hp < 0.5) || (o.Time - _drySince >= 15.0 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0)));
         var shopping = o.Time - _lastTrip >= 35.0 && _camp == 0 && (outOfMana || purchase);
+        // Amber Classic (owner, 18 December 2026: "crash the wave with their spells when nobody is around, then back"): the wave it
+        // crashed is gone (no enemy minion of its lane within 1200): home now.
+        if (Crashed(o)) shopping = true;
         // A duo lane goes back together: its partner's recall takes it home too when it is hurt or has 800 gold, with nobody near.
         if (o.Time - _partnerRecalledAt < 5.0 && LanePartner(o) is { } partner && partner.Id == _recallPartner && (hp < 0.8 || o.Self.Gold >= 800.0) &&
             !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0))
@@ -2454,6 +2458,17 @@ public sealed partial class UtilityBrain : IBrain
             // The group it walks with counts (the structure may be far yet).
             var group = Math.Max(attackers, lateReach ? 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) : 0);
             var dive = (o.Time >= 1200.0 || _plan == Plan.Group) && group >= GroupSize(o) && group >= defenders + 1 && hp >= 0.6 && !aggro;
+            // Amber Classic (owner, 18 December 2026: "they wait in front of the towers, regroup, and don't know what to do; they dare not
+            // dive or hit the tower"; "pressure after a kill: chain straight into another objective"): a turret its side kills before the
+            // turret's shots (shared between the attackers) take 60% of its health is taken; one of the enemy dead and nobody defending,
+            // a turret with a minion under it or under half its health is taken; a group stalled 15 s by an enemy structure dives with
+            // as many as the defenders.
+            if (s.Kind == UnitKind.Turret && !dive && s.Targetable && hp >= 0.45 && defenders <= attackers - 1 && TurretFalls(o, s, attackers))
+                dive = true;
+            if (s.Kind == UnitKind.Turret && !dive && s.Targetable && o.EnemiesDead >= 1 && defenders == 0 && hp >= 0.5 &&
+                (under >= 1 || TurretFalls(o, s, attackers)))
+                dive = true;
+            if (!dive && Stalled(o) && group >= GroupSize(o) && group >= defenders && hp >= 0.5) dive = true;
             // Amber Classic (owner, 18 December 2026, Twisted Treeline: "Ryze and Skarner go forward and back, they don't crush the wave that
             // would take them to the turret / nexus"): an enemy wave in front of the structure (within its reach + 700, and 1600 of the bot)
             // is cleared before a dive without minions, so its own wave comes up to tank.
@@ -3169,8 +3184,8 @@ public sealed partial class UtilityBrain : IBrain
                     Distance(target.Position, me.Position) > me.AttackRange + me.Radius + target.Radius + 50.0 && !DashEngage(o, target))
                     continue;
                 // Farming takes enemy minions only, and not on a lane short of mana (Sundial: half of it).
-                if (target is null && s.Targeting == Unit && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= 0.5 &&
-                    !(o.Lanes.Count == 3 && InLaningPhase(o) && SpellHit(o, s) > 0.0))
+                if (target is null && s.Targeting == Unit && !friendsOnly && (s.Flags & 0x8000) != 0 &&
+                    ((mana >= 0.5 && !(o.Lanes.Count == 3 && InLaningPhase(o) && SpellHit(o, s) > 0.0)) || (_crash && mana >= 0.1 && Clears(o, s))))
                 {
                     var nearest = EffectiveRange(s) + 150.0;
                     foreach (var m in o.Minions)
@@ -3188,7 +3203,8 @@ public sealed partial class UtilityBrain : IBrain
                 // structure is cleared from 30% of its mana (50% elsewhere), and the laning-phase rule below (kill two) does not apply.
                 var siegeWave = o.Lanes.Count == 3 && !InLaningPhase(o) && o.Minions.Any(m => !m.Dead && m.Team != me.Team &&
                     o.Structures.Any(st => st.Team != me.Team && !st.Dead && !st.Guardian && Distance(st.Position, m.Position) < 2500.0));
-                if (target is null && slot != Ultimate && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= (siegeWave ? 0.3 : 0.5) &&
+                var crash = _crash && Clears(o, s);
+                if (target is null && slot != Ultimate && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= (crash ? 0.1 : siegeWave ? 0.3 : 0.5) &&
                     s.Targeting is Area or Location or Cone && !NoFarm.Contains(s.Name))
                 {
                     var area = Math.Max(s.Targeting == Cone ? Math.Max(s.LineWidth, s.Radius) : s.Radius, 100.0);
@@ -3201,11 +3217,11 @@ public sealed partial class UtilityBrain : IBrain
                         var count = foes.Count(m => Distance(m.Position, c.Position) <= area + m.Radius);
                         if (count > caught) { caught = count; target = c; }
                     }
-                    if (caught < 3) target = null;
+                    if (caught < (crash ? 2 : 3)) target = null;
                     // Amber Classic (owner, 18 December 2026, game 608: "Ahri burns her mana on spells at random / on minions"): in the laning
                     // phase a wave spell is a last hit: it goes out only where it kills two minions or more, and only above what keeps
                     // its other ready spells castable.
-                    else if (o.Lanes.Count == 3 && InLaningPhase(o) && !FarmKills(o, s, target!, area, foes)) target = null;
+                    else if (!crash && o.Lanes.Count == 3 && InLaningPhase(o) && !FarmKills(o, s, target!, area, foes)) target = null;
                 }
                 // Amber Classic (owner, 18 December 2026: "Soraka can farm with her Q if needed"): a self-centred area spell that hits
                 // minions (Starcall) clears a wave around the caster: three or more with half its mana, or two or more under its own

@@ -486,4 +486,81 @@ public sealed partial class UtilityBrain
         var moved = new Position2(point.X + _slop.X, point.Z + _slop.Z);
         return o.Walkable is { } walkable && !walkable(moved) ? point : moved;
     }
+
+    // --- Farm: crash the wave and go back (owner, 18 December 2026: "no downtime; farm comes first; manage their resources; crash a
+    // wave with their spells if nobody is around, take it and back, to make the most of gold and spells"; "they must be able to do it") ---
+
+    private bool _crash;
+    private double _crashSince = -100;
+
+    /// <summary>
+    /// A laner with a reason to go home (a purchase it can make with 900 gold or more, under 60% health, or under 35% mana) and its lane's
+    /// enemy wave within 1200, with no enemy hero in sight within 1600 nor one gone missing within 2500, 35 s after its last trip.
+    /// </summary>
+    private bool CrashWanted(Observation o)
+    {
+        var me = o.Self.Unit;
+        if (o.Jungler || me.Dead || _rest != Rest.Lane || o.Time - _lastTrip < 35.0 || (o.Lanes.Count != 3 && o.Map != TwistedTreeline)) return false;
+        var mana = o.Self.UsesMana && me.MaxMana > 0.0 ? me.Mana / me.MaxMana : 1.0;
+        var buy = o.Shop is { } shop && o.Self.Gold >= 900.0 &&
+            BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;
+        if (!buy && me.HealthFraction >= 0.6 && mana >= 0.35) return false;
+        if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0)) return false;
+        if (_danger.Any(d => o.Time < d.Value.Until && Distance(d.Value.At, me.Position) < 2500.0)) return false;
+        var wave = o.Minions.Any(m => !m.Dead && m.Team != me.Team && m.Lane == o.LaneId && Distance(m.Position, me.Position) < 1200.0);
+        if (wave) _crashSince = o.Time;
+        return wave;
+    }
+
+    /// <summary>It was crashing a wave in the last 10 s and that wave is gone: the trip home.</summary>
+    private bool Crashed(Observation o)
+    {
+        var me = o.Self.Unit;
+        if (o.Time - _crashSince > 10.0 || _crash) return false;
+        if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0)) return false;
+        return !o.Minions.Any(m => !m.Dead && m.Team != me.Team && m.Lane == o.LaneId && Distance(m.Position, me.Position) < 1200.0);
+    }
+
+    /// <summary>A spell able to help clear a wave: its damage (at its rank, with its ability power ratio) at least 35% of the average health
+    /// of the enemy minions within 1200.</summary>
+    private static bool Clears(Observation o, SpellView s)
+    {
+        var me = o.Self.Unit;
+        var foes = o.Minions.Where(m => !m.Dead && m.Team != me.Team && Distance(m.Position, me.Position) < 1200.0).ToList();
+        if (foes.Count == 0) return false;
+        var damage = (s.RankDamage >= 0.0 ? s.RankDamage : 0.6 * s.Facts.Damage) + s.Facts.ApRatio * me.AbilityPower;
+        return damage >= 0.35 * foes.Average(m => m.Health);
+    }
+
+    // --- Sieges ---
+
+    private double _stallSince = -100;
+
+    /// <summary>
+    /// Whether its side kills the turret before the turret's shots, shared between the attackers, take 60% of its health: the attackers'
+    /// attacks (their attack damage at 0.7 a second where the period is unknown) against the turret's health, a shot every 0.83 s.
+    /// </summary>
+    private static bool TurretFalls(Observation o, UnitView turret, int attackers)
+    {
+        var me = o.Self.Unit;
+        double Rate(UnitView u) => u.AttackDamage * (u.AttackPeriod > 0.05 ? 1.0 / u.AttackPeriod : 0.7);
+        var dps = Rate(me) + o.Allies.Where(a => !a.Dead && Distance(a.Position, turret.Position) < 1500.0).Sum(Rate);
+        if (dps <= 0.0 || turret.Health <= 0.0) return false;
+        var seconds = turret.Health * (100.0 + Math.Max(0.0, turret.Armor)) / 100.0 / dps;
+        var taken = seconds / 0.83 * turret.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) / Math.Max(1, attackers);
+        return taken <= 0.6 * me.Health;
+    }
+
+    /// <summary>A group of two or more standing 15 s within 2500 of a standing enemy structure, after 20 minutes or on the team's group plan,
+    /// without pushing or fighting.</summary>
+    private bool Stalled(Observation o)
+    {
+        var me = o.Self.Unit;
+        var near = o.Structures.Any(s => !s.Dead && s.Team != me.Team && !s.Guardian && Distance(s.Position, me.Position) < 2500.0);
+        var grouped = o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) >= 1;
+        var idle = _option is Option.Group or Option.Farm;
+        if (!(near && grouped && idle && (o.Time >= 1200.0 || _plan == Plan.Group))) { _stallSince = -100; return false; }
+        if (_stallSince < 0) _stallSince = o.Time;
+        return o.Time - _stallSince >= 15.0;
+    }
 }

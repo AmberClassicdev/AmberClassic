@@ -4098,6 +4098,52 @@ public static class BrainChecks
             BotTuning.Easy.AimError > BotTuning.Hard.AimError && BotTuning.Easy.LastHitSlip > BotTuning.Hard.LastHitSlip, "mistakes by difficulty");
     }
 
+    [Check("brain.crash-and-siege")]
+    public static void UtilityCrashesAndSieges()
+    {
+        // Owner, 18 December 2026: "crash a wave with their spells if nobody is around, then back"; "they dare not hit the tower".
+        Observation Wave(double hp)
+        {
+            var o = Rift(hp: hp, at: 4000);
+            o.Time = 300.0;
+            o.Self.UsesMana = true; o.Self.Unit.MaxMana = 300; o.Self.Unit.Mana = 120;
+            var s = o.Self.Spells[0];
+            s.Name = "TestWave"; s.Rank = 1; s.Ready = true; s.Targeting = 2; s.Range = 700; s.Radius = 250; s.ManaCost = 50;
+            s.Flags = 0x400 | 0x8000; s.RankDamage = 120;
+            o.Minions.Clear();
+            for (var i = 0; i < 3; i++)
+                o.Minions.Add(new UnitView { Id = 500u + (uint)i, Kind = UnitKind.Minion, Team = Team.Chaos, Lane = 1, Position = new Position2(4500 + 40 * i, 0),
+                    Health = 250, MaxHealth = 450, HealthAtAttack = 250, Radius = 48, AttackDamage = 12, AttackRange = 110 });
+            return o;
+        }
+        bool Casts(List<BrainAction> acts) => acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 });
+        var healthy = new UtilityBrain(0, NoHand);
+        TestAssert.False(Casts(Run(healthy, Wave(1.0))), "healthy, 40% mana: no wave spell (it keeps its mana)");
+        var hurt = new UtilityBrain(0, NoHand);
+        TestAssert.True(Casts(Run(hurt, Wave(0.5))), "hurt with nobody around: it crashes the wave with its spell, to go home");
+        // A turret its side kills before the shots hurt: taken without a wave.
+        Observation Tower(double health)
+        {
+            var o = Rift(hp: 0.9, at: 5500);
+            o.Time = 900.0;
+            o.Self.Unit.AttackDamage = 150; o.Self.Unit.AttackPeriod = 0.8; o.Self.Unit.MaxHealth = o.Self.Unit.Health = 1500;
+            o.Minions.Clear();
+            var t = Turret(900, Team.Chaos, 6500);
+            t.Health = health; t.MaxHealth = 1300; t.RoleLane = 1;
+            o.Structures.Add(t);
+            return o;
+        }
+        bool Hits(List<BrainAction> acts) => acts.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 900u) ;
+        var low = new UtilityBrain(0, NoHand);
+        var lowActs = new List<BrainAction>();
+        for (var i = 0; i < 5; i++) { var o = Tower(200); o.Time += i; lowActs.AddRange(Run(low, o)); }
+        TestAssert.True(Hits(lowActs) || low.Task == "push", $"a turret at 200 health: taken ({low.Task})");
+        var full = new UtilityBrain(0, NoHand);
+        var fullActs = new List<BrainAction>();
+        for (var i = 0; i < 5; i++) { var o = Tower(1300); o.Time += i; fullActs.AddRange(Run(full, o)); }
+        TestAssert.False(Hits(fullActs), $"a full turret alone, no wave: not tanked ({full.Task})");
+    }
+
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();
