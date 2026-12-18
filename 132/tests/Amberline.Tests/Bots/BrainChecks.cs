@@ -1579,6 +1579,34 @@ public static class BrainChecks
         TestAssert.True(trader.Task is "trade" or "allin", $"no kill coming in a second: it fights now ({trader.Task})");
     }
 
+    [Check("brain.bot-memory-across-games")]
+    public static void BotMemoryKeepsWhatAttacksDealAcrossGames()
+    {
+        // Owner, 18 December 2026: "why does the learning start from zero? a solution?": bots-memory.json in the data folder.
+        var data = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "botmem-" + Guid.NewGuid().ToString("N"), "data"));
+        try
+        {
+            var logs = Directory.CreateDirectory(Path.Combine(data.FullName, "games", "g1", "logs", "2026-12-18"));
+            var path = BotMemory.Find(logs.FullName);
+            TestAssert.Equal(Path.Combine(data.FullName, "bots-memory.json"), path, "the data folder above the game's logs");
+            var key = BotMemory.Key("Jax", [3057, 2003, 1001, 0]);
+            TestAssert.Equal("Jax|1001,3057", key, "champion and items, potions aside");
+            var first = new BotMemory(path);
+            first.Learn(key, 1.5, 10);
+            first.Save();
+            first.Learn(key, 1.5, 10);
+            first.Save();
+            var second = new BotMemory(path);
+            TestAssert.True(second.Get(key) is { Factor: 1.5, Samples: 10 }, $"the next game starts from it, saved once ({second.Get(key)})");
+            second.Learn(key, 2.0, 10);
+            second.Save();
+            var third = new BotMemory(path);
+            TestAssert.True(third.Get(key) is { Samples: 20 } entry && Math.Abs(entry.Factor - 1.75) < 0.001, $"games merged ({third.Get(key)})");
+            TestAssert.True(third.Get(BotMemory.Key("Jax", [3057, 3078])) is null, "other items: nothing learned yet");
+        }
+        finally { Directory.Delete(data.Parent!.FullName, recursive: true); }
+    }
+
     [Check("brain.utility-proxy-farmer-and-lone-in-their-base")]
     public static void UtilityAnswersAProxyFarmerAndLeavesTheirBaseAlone()
     {

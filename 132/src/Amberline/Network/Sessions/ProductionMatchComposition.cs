@@ -962,6 +962,8 @@ internal static class ProductionMatchComposition
                 (seat, unit) => unit.Team == seat.Team || TeamSight(seat.Team, unit))
             {
                 TuningSource = tuning.Source,
+                // NOT SUNDIAL (Amber Classic, owner, 18 December 2026): what past games taught the bots about their attacks.
+                Memory = new Amberline.Simulation.Bots.Brains.BotMemory(Amberline.Simulation.Bots.Brains.BotMemory.Find(logFolder)),
                 Height = point => navigation.HeightAt(point),
                 Jungle = scheduler,
                 Map = mapId,

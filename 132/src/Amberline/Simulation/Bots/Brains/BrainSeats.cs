@@ -197,12 +197,25 @@ public sealed class BrainSeats
 
     private readonly Dictionary<uint, HitLearner> _hits = new();
 
+    /// <summary>What past games learned about the bots' attacks (bots-memory.json); none to keep nothing.</summary>
+    public BotMemory? Memory { get; init; }
+
+    /// <summary>This game's learning into the memory, merged into its file (every report: each minute and at the end).</summary>
+    private void SaveMemory()
+    {
+        if (Memory is null) return;
+        foreach (var learner in _hits.Values)
+            if (learner.Samples >= 3) Memory.Learn(learner.Key, learner.Factor, learner.Samples);
+        Memory.Save();
+    }
+
     /// <summary>A bot hero's attack (and the procs at the same instant) on an enemy hero, against what its stats predict.</summary>
     private void OnDamageDealt(Entity source, Entity target, double amount, DamageSourceKind kind, double time)
     {
         if (source.Kind != EntityKind.Hero || target.Kind != EntityKind.Hero || source.Team == target.Team) return;
         if (kind is not (DamageSourceKind.Basic or DamageSourceKind.Proc)) return;
-        if (!_hits.TryGetValue(source.NetId, out var learner)) _hits[source.NetId] = learner = new HitLearner();
+        var key = BotMemory.Key(source.ChampionName, source.Inventory.Select(item => item?.ItemId ?? 0));
+        if (!_hits.TryGetValue(source.NetId, out var learner) || learner.Key != key) _hits[source.NetId] = learner = new HitLearner { Key = key };
         var expected = kind == DamageSourceKind.Basic
             ? source.AttackDamage * (1.0 + Math.Clamp(source.CritChance, 0.0, 1.0) * Math.Max(0.0, source.CritMultiplier - 1.0)) *
               100.0 / (100.0 + Math.Max(0.0, target.Armor))
@@ -216,6 +229,8 @@ public sealed class BrainSeats
     /// </summary>
     internal sealed class HitLearner
     {
+        /// <summary>The champion and items it learns for (BotMemory.Key): a new item starts a new learner.</summary>
+        public string Key { get; init; } = "";
         private double _time = -1.0, _sum, _expected;
         private uint _target;
         public double Factor { get; private set; } = 1.0;
@@ -336,17 +351,19 @@ public sealed class BrainSeats
 
     private void MaybeReport()
     {
-        if (Reporting is null || _seats.Count == 0) return;
+        if (_seats.Count == 0) return;
         if (_combat.GameOver)
         {
             if (_finalReport) return;
             _finalReport = true;
-            Reporting(Report(final: true));
+            SaveMemory();
+            Reporting?.Invoke(Report(final: true));
             return;
         }
         if (_combat.CurrentTime < _nextReport) return;
         _nextReport = _combat.CurrentTime + ReportSeconds;
-        Reporting(Report(final: false));
+        SaveMemory();
+        Reporting?.Invoke(Report(final: false));
     }
 
     /// <summary>One step after the simulation's: the brains due now decide on the same state, then their acts go out in seat order.</summary>
@@ -520,7 +537,11 @@ public sealed class BrainSeats
 
         var self = o.Self;
         self.Unit = View(hero, hero, visible: true);
-        self.AttackFactor = _hits.TryGetValue(hero.NetId, out var learned) ? learned.FactorAt(now) : 1.0;
+        // This game's attacks with these items, else what past games learned for the champion with these items (bots-memory.json).
+        var itemsKey = BotMemory.Key(hero.ChampionName, hero.Inventory.Select(item => item?.ItemId ?? 0));
+        self.AttackFactor = _hits.TryGetValue(hero.NetId, out var learned) && learned.Key == itemsKey && learned.Samples >= 3
+            ? learned.FactorAt(now)
+            : Memory?.Get(itemsKey)?.Factor ?? 1.0;
         self.UsesMana = hero.MaxMana > 0.0 && !EnergyChampions.Contains(hero.ChampionName);
         for (var slot = 0; slot < 4; slot++)
         {
