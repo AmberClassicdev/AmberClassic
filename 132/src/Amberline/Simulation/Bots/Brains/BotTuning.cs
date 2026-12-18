@@ -75,6 +75,13 @@ public sealed record BotTuning
     public double AimError { get; init; } = 60.0;
     public double MoveSlop { get; init; } = 70.0;
     public double LastHitSlip { get; init; } = 0.12;
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "the bots are rather passive, even in hard"): a person's combo counted this many times a bot's
+    /// in the danger it reads (1.4 since 17 December, unmeasured), and the kill margin it wants on a person (1.25). Hard 1.15 / 1.1, easy
+    /// 1.5 / 1.35. The learned threat (BotMemory) corrects it further once it has 20 fights.
+    /// </summary>
+    public double PersonThreat { get; init; } = 1.4;
+    public double PersonBurst { get; init; } = 1.25;
     public string[] StrongJunglers { get; init; } = ["Warwick", "Udyr", "Nunu", "LeeSin", "Shyvana", "Jax", "XinZhao", "Trundle"];
 
     /// <summary>The jungler of <paramref name="champion"/> opens at a buff.</summary>
@@ -91,6 +98,7 @@ public sealed record BotTuning
         TradePause = 5.0, TradePauseSpread = 15.0, TradeWaveCost = 0.2, ManaReserve = 0.2, UltBelow = 0.4, RetreatLow = 0.35,
         OutnumberedHealth = 0.75, PokeHealth = 0.45, ThinkEvery = 2.5, DodgeChance = 0.3, DodgeReaction = 0.4,
         Teamwork = 0.3, CalcError = 0.35, Misjudge = 0.25, AimError = 140.0, MoveSlop = 160.0, LastHitSlip = 0.3,
+        PersonThreat = 1.5, PersonBurst = 1.35,
     };
 
     public static BotTuning Normal { get; } = new();
@@ -101,6 +109,7 @@ public sealed record BotTuning
         TradeBurst = 3.5, TradeBurstSpread = 3.0, TradePause = 1.0, TradePauseSpread = 3.0, TradeWaveCost = 0.5, ManaReserve = 0.05,
         UltBelow = 0.7, RetreatLow = 0.2, OutnumberedHealth = 0.5, PokeHealth = 0.3, DodgeChance = 0.9, DodgeReaction = 0.15,
         Teamwork = 1.0, CalcError = 0.05, Misjudge = 0.03, AimError = 20.0, MoveSlop = 25.0, LastHitSlip = 0.04,
+        PersonThreat = 1.15, PersonBurst = 1.1,
     };
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };

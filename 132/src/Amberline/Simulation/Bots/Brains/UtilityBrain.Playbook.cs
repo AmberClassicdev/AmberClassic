@@ -56,8 +56,8 @@ public sealed partial class UtilityBrain
         else if (_enemyJungler != 0 && o.DeadEnemies.Contains(_enemyJungler)) o.DangerRead *= 0.9;
         // On its way to a pit it has no ward at: a little more careful there.
         if (_camp != 0 && (_camp == o.DragonCamp || _camp == o.BaronCamp)) o.DangerRead *= PitSight(o, _camp);
-        // Its lane pushed past the middle with no ward of its own in the river lately: a little more careful (no block).
-        if (Laned(o) && Progress(o, me.Position) > 0.55 && !_wardedPatch.Values.Any(t => o.Time - t < 180.0)) o.DangerRead *= 1.08;
+        // (The 8% more care on a pushed lane without its own ward was taken out: the bots ward little, so it held nearly always, owner:
+        // "passive, even in hard".)
         o.DangerRead = Math.Clamp(misread * Math.Clamp(o.DangerRead, 0.8, 1.3), 0.6, 1.5);
         // A fight just won: an enemy hero died since the last decision.
         if (o.EnemiesDead > _deadBefore) _wonAt = o.Time;

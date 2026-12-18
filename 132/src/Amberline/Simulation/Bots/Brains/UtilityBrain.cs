@@ -306,7 +306,7 @@ public sealed partial class UtilityBrain : IBrain
         var defenders = o.Enemies.Count(x => !x.Dead && Distance(x.Position, e.Position) < 1200.0);
         if (!immortal && 1 + divers.Count < defenders + 2) return false;
         var damage = PlanOn(o, e).Dealt + divers.Sum(a => 3.0 * a.AttackDamage + 40.0 * a.Level);
-        return damage >= e.Health * (e.Human ? 1.25 : 1.0);
+        return damage >= e.Health * (e.Human ? o.PersonBurst : 1.0);
     }
     private readonly Dictionary<uint, string> _names = new();
 
@@ -1023,6 +1023,8 @@ public sealed partial class UtilityBrain : IBrain
     /// <summary>The utility brain's own decision (Sundial's UtilityBrain::decide); <see cref="Decide"/> plays it through the hand.</summary>
     private void Think(Observation o, List<BrainAction> acts)
     {
+        o.PersonThreat = Tuning.PersonThreat;
+        o.PersonBurst = Tuning.PersonBurst;
         Mistakes(o);
         _crash = CrashWanted(o);
         CloseEngagement(o);
@@ -1630,7 +1632,12 @@ public sealed partial class UtilityBrain : IBrain
         if (o.Time - _partnerRecalledAt < 5.0 && LanePartner(o) is { } partner && partner.Id == _recallPartner && (hp < 0.8 || o.Self.Gold >= 800.0) &&
             !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0))
             shopping = true;
-        if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping))
+        // Amber Classic (owner, 18 December 2026, game 625 at 5:06: Urgot went home at 61% while Anivia, his lane partner, fought two
+        // heroes; she died alone at 5:10): no trip home that is not urgent (35% health or more) while its lane partner within 2000 is
+        // under 70% with an enemy hero within 1000 of it.
+        var partnerFighting = LanePartner(o) is { Dead: false } mate && Distance(mate.Position, me.Position) < 2000.0 && mate.HealthFraction < 0.7 &&
+            o.Enemies.Any(e => !e.Dead && Distance(e.Position, mate.Position) < 1000.0);
+        if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping) && !(partnerFighting && hp >= 0.35))
         {
             _events.Add(new TeamEvent("recall", 0, 0, me.Position));
             // Amber Classic (owner, 18 December 2026: recall calls, essentials only): a laner leaving its lane empty in the laning phase, or a
@@ -2301,7 +2308,7 @@ public sealed partial class UtilityBrain : IBrain
             // Amber Classic (owner, 18 December 2026: a memory of good and bad decisions, bounded): what past all-ins like this one gave.
             var learnedAllin = Learned(o, e, "allin");
             var learnedTrade = Learned(o, e, "trade");
-            if (d < Math.Min(1300.0, strike + 400.0) && plan.Kills(e, Tuning.BurstShare * (e.Human ? 1.25 : 1.0) / learnedAllin) && survives &&
+            if (d < Math.Min(1300.0, strike + 400.0) && plan.Kills(e, Tuning.BurstShare * (e.Human ? o.PersonBurst : 1.0) / learnedAllin) && survives &&
                 plan.Taken < 0.85 * me.Health && !(plan.Bait && !plan.Kills(e, 1.25)) && !guarded)
             {
                 var s = 0.85 + 0.1 * (1.0 - ehp) - (d > 900.0 ? 0.1 : 0.0);
@@ -2320,7 +2327,7 @@ public sealed partial class UtilityBrain : IBrain
                 !(_option == Option.Trade && _focus == e.Id);
             // Amber Classic (owner, 18 December 2026: "a plan over several seconds, as a human would"): with the kill there once its spells
             // are back (1.5 s), it opens no trade that would spend them now; the all-in comes when they are ready.
-            if (plan.KillsSoon(e, Tuning.BurstShare * (e.Human ? 1.25 : 1.0)) && d < strike + 400.0 && !guarded && _option != Option.Trade)
+            if (plan.KillsSoon(e, Tuning.BurstShare * (e.Human ? o.PersonBurst : 1.0)) && d < strike + 400.0 && !guarded && _option != Option.Trade)
             {
                 unpaid = true;
                 if (o.Time - _waitSaid > 10.0) { _summonerNotes.Add($"why wait: spells for {e.Champion}"); _waitSaid = o.Time; }
@@ -2362,7 +2369,7 @@ public sealed partial class UtilityBrain : IBrain
             // hero below 60% of its health, or with one more ally than enemies.
             if (weakest is not null && weakest.Health >= 0.6 * weakest.MaxHealth && alliesNear < enemiesNear + 1) weakest = null;
             // Its spells back within 1.5 s make the kill: it waits for them (a new all-in only; one under way goes on).
-            if (weakest is not null && _option != Option.Allin && PlanOn(o, weakest).KillsSoon(weakest, Tuning.BurstShare * (weakest.Human ? 1.25 : 1.0)))
+            if (weakest is not null && _option != Option.Allin && PlanOn(o, weakest).KillsSoon(weakest, Tuning.BurstShare * (weakest.Human ? o.PersonBurst : 1.0)))
                 weakest = null;
             if (weakest is not null)
             {
@@ -2672,7 +2679,7 @@ public sealed partial class UtilityBrain : IBrain
         if (target.Health < 0.4 * target.MaxHealth && fleeing && plan.Taken < me.Health) return true;
         if (_option != Option.Allin || plan.Taken >= 0.85 * me.Health) return false;
         if (o.Allies.Any(a => !a.Dead && Distance(a.Position, target.Position) < 700.0 && a.AttackTarget == target.Id)) return true;
-        return plan.Kills(target, Tuning.BurstShare * (target.Human ? 1.25 : 1.0) / Learned(o, target, "allin")) &&
+        return plan.Kills(target, Tuning.BurstShare * (target.Human ? o.PersonBurst : 1.0) / Learned(o, target, "allin")) &&
             !(plan.Bait && !plan.Kills(target, 1.25));
     }
 
@@ -2686,11 +2693,15 @@ public sealed partial class UtilityBrain : IBrain
     /// of its lane, out of every enemy hero's reach + 300 (700 at least) and out of enemy turrets; the one farthest from the heroes. Only
     /// in the laning phase, at 40% health or more, for a retreat that is not about its life (LifeRetreats); null otherwise.
     /// </summary>
+    private double _lifeRetreatAt = -100;
     private Position2? XpHold(Observation o)
     {
         var me = o.Self.Unit;
-        if (o.Lanes.Count != 3 || o.Jungler || !InLaningPhase(o) || me.HealthFraction < 0.4 || LifeRetreats.Contains(RetreatWhy) ||
-            o.Lane.Count < 2) return null;
+        // Amber Classic (owner, 18 December 2026, game 625 at 5:01: Anivia's retreat began as "losing" at 46%, the next decision's reason
+        // was not a life one and she held at the XP edge, then died at 5:10): no hold for 5 s after a life retreat, nor under half health.
+        if (LifeRetreats.Contains(RetreatWhy)) _lifeRetreatAt = o.Time;
+        if (o.Lanes.Count != 3 || o.Jungler || !InLaningPhase(o) || me.HealthFraction < 0.5 || LifeRetreats.Contains(RetreatWhy) ||
+            o.Time - _lifeRetreatAt < 5.0 || o.Lane.Count < 2) return null;
         var wave = o.Minions.Where(m => m.Team != me.Team && !m.Dead && m.Lane == o.LaneId && Distance(m.Position, me.Position) < 2500.0).ToList();
         if (wave.Count == 0) return null;
         var here = Progress(o, me.Position);
@@ -2920,7 +2931,7 @@ public sealed partial class UtilityBrain : IBrain
             humans += e.Human ? 1 : 0;
             heroes++;
         }
-        var scale = heroes == 0 ? 1.0 : 1.0 + 0.4 * humans / heroes;
+        var scale = heroes == 0 ? 1.0 : 1.0 + (o.PersonThreat - 1.0) * humans / heroes;
         return scale * (physical * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, me.SpellBlock)));
     }
 

@@ -309,6 +309,9 @@ public sealed class Observation
     /// <summary>Amber Classic (owner, 18 December 2026: mistakes by difficulty): how the bot reads its own damage and the danger around it
     /// for now (1: as estimated).</summary>
     public double DamageRead = 1.0, DangerRead = 1.0;
+    /// <summary>Amber Classic (owner, 18 December 2026: "passive, even in hard"): how much more a person's combo is feared than a bot's,
+    /// and the kill margin wanted on a person (BotTuning.PersonThreat, PersonBurst).</summary>
+    public double PersonThreat = 1.4, PersonBurst = 1.25;
 }
 
 /// <summary>One neutral camp's number and spot (Sundial's CampView, without the respawn timer the 2012 client does not show).</summary>

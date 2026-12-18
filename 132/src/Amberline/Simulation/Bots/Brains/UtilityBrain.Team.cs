@@ -670,7 +670,7 @@ public sealed partial class UtilityBrain
         var mover = o.Self.Spells.Any(s => s.Ready && s.Rank > 0 && (s.Facts.Move & (SpellMove.Dash | SpellMove.Blink)) != 0);
         var gap = Distance(e.Position, me.Position) - strike;
         if (gap > (mover ? 700.0 : 400.0)) return false;
-        if (PlanOn(o, e, reached: true).Dealt < e.Health * (e.Human ? 1.25 : 1.0)) return false;
+        if (PlanOn(o, e, reached: true).Dealt < e.Health * (e.Human ? o.PersonBurst : 1.0)) return false;
         var divers = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, e.Position) < 1500.0);
         var guards = o.Enemies.Count(x => !x.Dead && x.Id != e.Id && Distance(x.Position, e.Position) < 1200.0);
         if (guards > divers - 1) return false;
