@@ -204,6 +204,10 @@ public sealed class SelfView
     public bool Zombie;
     /// <summary>Where its own living summoned units stand (Heimerdinger's turrets, Malzahar's voidlings, ...).</summary>
     public List<Position2> Pets = new();
+    /// <summary>Amber Classic (owner, 18 December 2026: "LeBlanc's clone should move, Shaco's too"): its controllable clone (Shaco's
+    /// hallucination, LeBlanc's image, Mordekaiser's ghost), 0 when none.</summary>
+    public uint Clone;
+    public Position2 CloneAt;
     /// <summary>A basic attack is winding up (a move now would cancel it).</summary>
     public bool AttackWindup;
     /// <summary>Seconds until its next basic attack may start, 0 now.</summary>
@@ -213,7 +217,7 @@ public sealed class SelfView
     public double RespawnIn;
 }
 
-public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy, Use, Sell }
+public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy, Use, Sell, Pet }
 
 /// <summary>
 /// One act, as its client sends it: IssueOrderReq 0x76 (move, attack, stop), CastSpellReq 0xA3 (cast, summoner), NPC_UpgradeSpellReq
@@ -232,6 +236,10 @@ public readonly record struct BrainAction(BrainActionKind Kind, int Slot = 0, ui
     public static BrainAction Sell(int slot) => new(BrainActionKind.Sell, Slot: slot);
     /// <summary>A right-click on a useable unit (a Crystal Scar capture point): the client's UseObject.</summary>
     public static BrainAction Use(uint target, Position2 at) => new(BrainActionKind.Use, Target: target, Point: at, End: at);
+    /// <summary>An order to its clone, as the client's alt-click sends it: IssueOrderReq with the clone as actor, order 6 (hard move) or 5
+    /// (hard attack on <paramref name="target"/>).</summary>
+    public static BrainAction PetMove(uint pet, Position2 point) => new(BrainActionKind.Pet, 6, 0, point, point, (int)pet);
+    public static BrainAction PetAttack(uint pet, uint target, Position2 at) => new(BrainActionKind.Pet, 5, target, at, at, (int)pet);
 }
 
 /// <summary>What became of an act of the previous decision: whether the server's handler took it.</summary>

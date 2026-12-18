@@ -30,6 +30,8 @@ public static class BrainPackets
         BrainActionKind.Use => [0x3F, .. BitConverter.GetBytes(hero), .. BitConverter.GetBytes(act.Target)],
         // RemoveItemReq (0x09, 6 bytes): [0x09][hero u32][slot | 0x80 to sell] (ItemsPackets.ParseRemoveItem).
         BrainActionKind.Sell => [0x09, .. BitConverter.GetBytes(hero), checked((byte)(act.Slot | 0x80))],
+        // Amber Classic: a pet order (IssueOrderReq with the pet as actor; DuelSession takes 5/6 from the pet's owner).
+        BrainActionKind.Pet => ClientGameplayPackets.MoveOrder(unchecked((uint)act.Item), checked((byte)act.Slot), act.Point, act.Target).Plaintext.ToArray(),
         _ => null,
     };
 

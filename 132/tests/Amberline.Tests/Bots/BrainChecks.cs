@@ -4208,6 +4208,28 @@ public static class BrainChecks
         TestAssert.True(treePath is not null && treePath.Max(p => Math.Abs(p.Z)) >= 500.0, "the Treeline jungler's path leaves the lane");
     }
 
+    [Check("brain.clone-orders")]
+    public static void UtilityDrivesItsClone()
+    {
+        // Owner, 18 December 2026: "LeBlanc's bot should move her clone (Shaco too)".
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var o = Rift(hp: 0.3, at: 3000);
+        o.Self.Clone = 4242;
+        o.Self.CloneAt = new Position2(3000, 0);
+        o.Enemies.Add(Hero(77, 3500, health: 600));
+        var brain = new UtilityBrain(0, NoHand);
+        var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+        option.SetValue(brain, Enum.ToObject(option.FieldType, 4));
+        var acts = Run(brain, o);
+        var decoy = acts.FirstOrDefault(a => a.Kind == BrainActionKind.Pet);
+        TestAssert.True(decoy.Kind == BrainActionKind.Pet && decoy.Item == 4242 && decoy.Slot == 6, "the clone is sent off as a decoy");
+        TestAssert.True(Math.Abs(decoy.Point.Z) > 300.0, $"off its way home ({decoy.Point.X:0}, {decoy.Point.Z:0})");
+        var packet = BrainPackets.Encode(1u, decoy, _ => 0.0)!;
+        TestAssert.Equal((byte)0x76, packet[0], "an IssueOrderReq");
+        TestAssert.Equal(4242u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(1, 4)), "with the clone as actor");
+        TestAssert.Equal((byte)6, packet[5], "a hard move");
+    }
+
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();

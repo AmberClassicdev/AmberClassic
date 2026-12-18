@@ -1028,6 +1028,7 @@ public sealed partial class UtilityBrain : IBrain
         _marks.Clear();
         _events.Clear();
         Playbook(o);
+        DriveClone(o, acts);
         if (_cancelled)
         {
             _cancelled = false;

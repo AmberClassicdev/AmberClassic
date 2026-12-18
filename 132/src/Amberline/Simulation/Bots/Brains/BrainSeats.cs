@@ -757,6 +757,12 @@ public sealed class BrainSeats
             if (ReferenceEquals(unit, hero)) continue;
             if (unit.Alive && unit.OwnerNetId == hero.NetId && unit.Kind != EntityKind.Hero)
                 o.Self.Pets.Add(new Position2(unit.Position.X, unit.Position.Z));
+            if (unit.Alive && unit.OwnerNetId == hero.NetId && unit.PetState?.Kind is Amberline.Simulation.Pets.CloneKind.ShacoClone or
+                    Amberline.Simulation.Pets.CloneKind.LeblancImage or Amberline.Simulation.Pets.CloneKind.MordekaiserGhost)
+            {
+                o.Self.Clone = unit.NetId;
+                o.Self.CloneAt = new Position2(unit.Position.X, unit.Position.Z);
+            }
             if (unit.Alive && unit.OwnerNetId == hero.NetId && unit.ChampionName == "OriannaBall")
                 o.Self.Ball = new Position2(unit.Position.X, unit.Position.Z);
             switch (unit.Kind)
@@ -859,6 +865,18 @@ public sealed class BrainSeats
                 var mates = _world.Entities.Values.Where(u => u.Kind == EntityKind.Hero && u.Alive && u.Team == hero.Team && !ReferenceEquals(u, hero))
                     .Select(u => u.Position).ToList();
                 var foes = o.Enemies.Where(e => !e.Dead).Select(e => e.Position).ToList();
+                // Amber Classic (owner, 18 December 2026, game 622: "the bots hesitated to capture"; Kog'Maw, Mundo and Nidalee went capture /
+                // retreat every second or two for 20 to 30 s in front of a point more enemies stood at): a point with more enemy heroes in
+                // sight within 1200 than its side can bring (its teammates within 1500, and itself) is left for an open point that is not,
+                // the nearest to it, kept 8 s.
+                bool Guarded(Entity p) => foes.Count(f => MinimalBrain.Distance(f, p.Position) < 1200.0) >
+                    mates.Count(m => MinimalBrain.Distance(m, p.Position) < 1500.0) + 1;
+                if (seat.PointHold is { } hold && now < hold.Until && open.FirstOrDefault(u => u.NetId == hold.Id) is { } held) point = held;
+                else if (Guarded(point) && open.Where(u => !Guarded(u)).OrderBy(u => MinimalBrain.Distance(u.Position, hero.Position)).FirstOrDefault() is { } other)
+                {
+                    point = other;
+                    seat.PointHold = (other.NetId, now + 8.0);
+                }
                 var passing = PassingPoint(hero.Position, point.Position, open.Select(u => (u.NetId, u.Position)).ToList(), mates, foes);
                 if (passing is { } by) point = open.First(u => u.NetId == by);
                 o.Capture = point.NetId;
@@ -1257,6 +1275,8 @@ public sealed class BrainSeats
         public BrainSeatStats Stats { get; } = new();
         /// <summary>Its spells as of its last decision, shown to its teammates (UnitView.Kit).</summary>
         public SpellView[]? Kit { get; set; }
+        /// <summary>The Crystal Scar point it switched to from a guarded one, kept 8 s.</summary>
+        public (uint Id, double Until)? PointHold { get; set; }
         // Amber Classic (bots-memory.json): alive at its last decision, its last place, and whether a death there would have been avoidable.
         public bool WasAlive { get; set; } = true;
         public Position2 LastPlace { get; set; }

@@ -571,4 +571,41 @@ public sealed partial class UtilityBrain
         if (_stallSince < 0) _stallSince = o.Time;
         return o.Time - _stallSince >= 15.0;
     }
+
+    // --- Clones (owner, 18 December 2026: "LeBlanc should move her clone, Shaco too") ---
+
+    private double _cloneOrdered = -100;
+
+    /// <summary>
+    /// Its clone (Shaco's hallucination, LeBlanc's image, Mordekaiser's ghost) gets an order once a second: on the run (retreat, or under
+    /// 40% health) it walks 800 off its way home, to the side farther from the enemy heroes, as a decoy; in a fight it attacks the
+    /// fight's hero; otherwise it goes for the nearest enemy hero within 1000 of it. Its own AI keeps it otherwise.
+    /// </summary>
+    private void DriveClone(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (o.Self.Clone == 0 || me.Dead || o.Time - _cloneOrdered < 1.0) return;
+        if (_option == Option.Retreat || me.HealthFraction < 0.4)
+        {
+            var (dx, dz) = (o.OwnFountain.X - me.Position.X, o.OwnFountain.Z - me.Position.Z);
+            var length = Math.Sqrt(dx * dx + dz * dz);
+            if (length < 1.0) return;
+            (dx, dz) = (dx / length, dz / length);
+            Position2 Side(double sign) => new(me.Position.X + 800.0 * (0.5 * dx - sign * 0.866 * dz), me.Position.Z + 800.0 * (0.5 * dz + sign * 0.866 * dx));
+            double Gap(Position2 p) => o.Enemies.Where(e => !e.Dead).Select(e => Distance(e.Position, p)).DefaultIfEmpty(1e9).Min();
+            var left = Side(1.0);
+            var right = Side(-1.0);
+            var decoy = Gap(left) >= Gap(right) ? left : right;
+            if (o.Walkable is { } walkable && !walkable(decoy)) decoy = decoy == left ? right : left;
+            acts.Add(BrainAction.PetMove(o.Self.Clone, decoy));
+            _cloneOrdered = o.Time;
+            return;
+        }
+        UnitView? prey = _option is Option.Allin or Option.Trade ? Enemy(o, _focus) : null;
+        prey ??= o.Enemies.Where(e => !e.Dead && e.Targetable && Distance(e.Position, o.Self.CloneAt) < 1000.0)
+            .OrderBy(e => Distance(e.Position, o.Self.CloneAt)).FirstOrDefault();
+        if (prey is not { Dead: false, Targetable: true }) return;
+        acts.Add(BrainAction.PetAttack(o.Self.Clone, prey.Id, prey.Position));
+        _cloneOrdered = o.Time;
+    }
 }
