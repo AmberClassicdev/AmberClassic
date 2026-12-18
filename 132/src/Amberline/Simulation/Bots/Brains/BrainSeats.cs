@@ -346,6 +346,22 @@ public sealed class BrainSeats
                 seat.Results.Add(new BrainActionResult(act, accepted));
                 seat.Stats.Acts[(int)act.Kind]++;
                 if (!accepted) seat.Stats.Refused[(int)act.Kind]++;
+                // Amber Classic (champions bench, 18 December 2026: Shen, Sejuani and Karma had refused casts with no reason in the report):
+                // a refused champion spell is checked again against the server's cast gate (CanCast) right away, and its reason counted.
+                if (!accepted && act.Kind == BrainActionKind.Cast && act.Slot is >= 0 and < 4)
+                {
+                    string why;
+                    try
+                    {
+                        var at = new Position3(act.Point.X, Height(act.Point), act.Point.Z);
+                        var end = new Position3(act.End.X, Height(act.End), act.End.Z);
+                        var check = _spells.CanCast(hero, act.Slot, act.Target, at, now, end);
+                        why = check.Allowed ? "allowed by CanCast (refused at the seat's entry)" : $"{check.Failure}: {check.Reason}";
+                    }
+                    catch (Exception ex) { why = "check failed: " + ex.GetType().Name; }
+                    var key = $"{"QWER"[act.Slot]} {(why.Length > 80 ? why[..80] : why)}";
+                    seat.Stats.RefusedWhy[key] = seat.Stats.RefusedWhy.GetValueOrDefault(key) + 1;
+                }
                 else if (act.Kind == BrainActionKind.Cast && act.Slot is >= 0 and < 4) seat.Stats.Casts[act.Slot]++;
                 else if (act.Kind == BrainActionKind.Summoner && act.Slot is 0 or 1) seat.Stats.Summoners[act.Slot]++;
             }
@@ -419,6 +435,10 @@ public sealed class BrainSeats
         if (_waves is not null && lanes.Count == 3 && RiftMap(Map))
             for (var index = 0; index < 3; index++)
                 o.Lanes.Add(lanes.Contains(LaneName(index)!) ? _waves.LaneRoute(hero.Team, LaneName(index)!).ToList() : new List<Position2>());
+        // Amber Classic (owner, 18 December 2026: the bots group to end the game, on the Twisted Treeline too): its two lanes, to move to.
+        if (_waves is not null && lanes.Count == 2)
+            foreach (var index in new[] { 0, 2 })
+                if (LaneName(index) is { } side && lanes.Contains(side)) o.SideLanes[index] = _waves.LaneRoute(hero.Team, side).ToList();
 
         var self = o.Self;
         self.Unit = View(hero, hero, visible: true);
@@ -511,7 +531,12 @@ public sealed class BrainSeats
                         o.Allies.Add(ally);
                     }
                     else if (!unit.Alive) { o.EnemiesDead++; o.DeadEnemies.Add(unit.NetId); }
-                    else if (_sees(participant, unit)) o.Enemies.Add(View(hero, unit, visible: true));
+                    else if (_sees(participant, unit))
+                    {
+                        var sighted = View(hero, unit, visible: true);
+                        sighted.FlashDown = FlashSeen(hero.Team, unit, o.Time);
+                        o.Enemies.Add(sighted);
+                    }
                     break;
                 case EntityKind.Minion when unit.Alive && unit.MinionLane is not null:
                     if (unit.Team == hero.Team) o.Minions.Add(View(hero, unit, visible: true));
@@ -862,6 +887,27 @@ public sealed class BrainSeats
         return Enumerable.Range(people, bots).Select(index => pattern[index % pattern.Length]).ToArray();
     }
 
+    // Amber Classic (owner, 18 December 2026: "Flash down" calls): an enemy's Flash going on cooldown while its team sees it is known to
+    // that team for the cooldown; one it used out of sight is not.
+    private readonly Dictionary<(Team Viewer, uint Enemy), (double Cooldown, double Until, double Seen)> _flashes = new();
+
+    private double FlashSeen(Team viewer, Entity enemy, double now)
+    {
+        var slot = -1;
+        for (var k = 0; k < enemy.SummonerSpells.Count && k < enemy.SummonerCooldowns.Count; k++)
+            if (SummonerLoadout.CanonicalFromDisplay(enemy.SummonerSpells[k]) == "SummonerFlash") slot = k;
+        if (slot < 0) return 0.0;
+        var key = (viewer, enemy.NetId);
+        var cooldown = enemy.SummonerCooldowns[slot];
+        // Seen a moment ago with its Flash (nearly) ready, on a long cooldown now: it flashed in sight. A first sighting, or one after a
+        // gap, only records the cooldown.
+        if (_flashes.TryGetValue(key, out var known) && now - known.Seen <= 1.0 && cooldown > known.Cooldown + 30.0) known.Until = now + cooldown;
+        known.Cooldown = cooldown;
+        known.Seen = now;
+        _flashes[key] = known;
+        return Math.Max(0.0, known.Until - now);
+    }
+
     private static string? LaneName(int lane) => lane switch { 0 => "L", 1 => "C", 2 => "R", _ => null };
 
     internal sealed class Seat(SessionParticipant participant, IBrain brain, int laneId)
@@ -885,6 +931,8 @@ public sealed class BrainSeatStats
     public int Decisions { get; internal set; }
     public int[] Acts { get; } = new int[Enum.GetValues<BrainActionKind>().Length];
     public int[] Refused { get; } = new int[Enum.GetValues<BrainActionKind>().Length];
+    /// <summary>Refused champion spells by slot and the server's reason (CanCast checked again at once).</summary>
+    public SortedDictionary<string, int> RefusedWhy { get; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, double> TaskSeconds { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Seconds alive, and alive standing with no attack away from its fountain (BotController's idle rule).</summary>
@@ -968,7 +1016,8 @@ public sealed class BrainSeatStats
         Decisions, Math.Round(AliveSeconds), Math.Round(IdleSeconds),
         TaskSeconds.ToDictionary(p => p.Key, p => Math.Round(p.Value, 1)),
         Casts.ToArray(), Summoners.ToArray(), Acts.Sum(), Refused.Sum(), Deaths.ToList(), Fights.ToList(), Effects.ToList(), Steps.ToList(),
-        LaneMinions, NeutralMinions, MissedNear, MissedByTask.ToDictionary(p => p.Key, p => p.Value), Shots);
+        LaneMinions, NeutralMinions, MissedNear, MissedByTask.ToDictionary(p => p.Key, p => p.Value), Shots,
+        RefusedWhy.ToDictionary(p => p.Key, p => p.Value));
 
     /// <summary>Amber Classic: shots that would have hit it, side steps sent, shots taken (estimate); set from the brain at each decision.</summary>
     public BrainShots? Shots { get; set; }
@@ -1040,7 +1089,7 @@ public sealed record BrainSeatRow(string Champion, string Team, int Lane, bool J
     int Decisions, double AliveSeconds, double IdleSeconds, IReadOnlyDictionary<string, double> TaskSeconds, int[] Casts, int[] Summoners,
     int Acts, int Refused, IReadOnlyList<BrainDeath> Deaths, IReadOnlyList<BrainFight> Fights, IReadOnlyList<string> Effects,
     IReadOnlyList<BrainStep> Steps, int LaneMinions = 0, int NeutralMinions = 0, int MissedNear = 0,
-    IReadOnlyDictionary<string, int>? MissedByTask = null, BrainShots? Shots = null);
+    IReadOnlyDictionary<string, int>? MissedByTask = null, BrainShots? Shots = null, IReadOnlyDictionary<string, int>? RefusedWhy = null);
 
 /// <summary>Skillshots against a bot: would have hit it, side steps sent, taken (estimate).</summary>
 public sealed record BrainShots(int Threatening, int Dodged, int Taken);

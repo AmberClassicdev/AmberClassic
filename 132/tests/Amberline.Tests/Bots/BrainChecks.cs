@@ -843,6 +843,100 @@ public static class BrainChecks
         TestAssert.False(Cast(Fight(away), 1), "not with the ball elsewhere");
     }
 
+    [Check("brain.utility-team-plan")]
+    public static void UtilityTeamPlansAndCalls()
+    {
+        // Owner (18 December 2026): useful team talk (focus, Flash, recalls, essentials only), grouping to end the game (after an advantage,
+        // by lead, by time) and defending together; by map (no plan on the Crystal Scar, groups of two on the Twisted Treeline).
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        static string Plan(UtilityBrain b) => typeof(UtilityBrain).GetField("_plan", Hidden)!.GetValue(b)!.ToString()!;
+        static int PlanLane(UtilityBrain b) => (int)typeof(UtilityBrain).GetField("_planLane", Hidden)!.GetValue(b)!;
+        Observation Mid(double time)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = time;
+            o.Self.Unit.Level = 12;
+            o.Allies.Add(Ally(2, 2800, 0)); o.Allies.Add(Ally(3, 2700, 0)); o.Allies.Add(Ally(4, 2600, 300)); o.Allies.Add(Ally(5, 2500, -300));
+            return o;
+        }
+        // Early: no plan.
+        var early = new UtilityBrain();
+        Run(early, Mid(600.0));
+        TestAssert.Equal("None", Plan(early), "no plan at 10 minutes");
+        // Two enemies dead after the laning phase: group and push, said once.
+        var numbers = Mid(1000.0);
+        numbers.EnemiesDead = 2; numbers.DeadEnemies.Add(80); numbers.DeadEnemies.Add(81);
+        var grouped = new UtilityBrain();
+        Run(grouped, numbers);
+        TestAssert.Equal("Group", Plan(grouped), "two enemies dead: group");
+        TestAssert.True(grouped.Said.Any(l => l.Contains("dead, push")), $"says it ({string.Join(" | ", grouped.Said)})");
+        // The lane where the enemy lost the most.
+        var bottom = Mid(1000.0);
+        bottom.EnemiesDead = 2;
+        var lost = Turret(901, Team.Chaos, 9000); lost.Dead = true; lost.RoleLane = 2; bottom.Structures.Add(lost);
+        var chooser = new UtilityBrain();
+        Run(chooser, bottom);
+        TestAssert.Equal(2, PlanLane(chooser), "groups on the lane the enemy lost a turret");
+        // Baron, a lead and the late game each group the team.
+        var baron = Mid(1000.0); baron.Allies[0].Buffs.Add("ExaltedWithBaronNashor");
+        var b1 = new UtilityBrain(); Run(b1, baron);
+        TestAssert.Equal("Group", Plan(b1), "Baron: group");
+        var lead = Mid(1000.0); lead.Self.Unit.Kills = 5; lead.Allies[0].Kills = 4;
+        var b2 = new UtilityBrain(); Run(b2, lead);
+        TestAssert.Equal("Group", Plan(b2), "nine kills ahead: group");
+        var late = Mid(1560.0);
+        var b3 = new UtilityBrain(); Run(b3, late);
+        TestAssert.Equal("Group", Plan(b3), "26 minutes: group");
+        // Three enemy heroes at one of its turrets: everyone defends that lane.
+        var siege = Mid(800.0);
+        var mine = Turret(950, Team.Order, 2000); mine.RoleLane = 0; mine.Position = new Position2(2000, 20000); siege.Structures.Add(mine);
+        siege.Enemies.Add(Hero(77, 2400, health: 500)); siege.Enemies[^1].Position = new Position2(2400, 20000);
+        siege.Enemies.Add(Hero(78, 2500, health: 500)); siege.Enemies[^1].Position = new Position2(2500, 20100);
+        siege.Enemies.Add(Hero(79, 2600, health: 500)); siege.Enemies[^1].Position = new Position2(2600, 19900);
+        var defender = new UtilityBrain();
+        Run(defender, siege);
+        TestAssert.True(Plan(defender) == "Defend" && PlanLane(defender) == 0, $"defends top ({Plan(defender)} {PlanLane(defender)})");
+        TestAssert.True(defender.Said.Any(l => l.Contains("everyone defend")), "calls the defence");
+        // The Crystal Scar has no plan; the Twisted Treeline groups at two.
+        var scar = Mid(1600.0); scar.Map = 8;
+        var b4 = new UtilityBrain(); Run(b4, scar);
+        TestAssert.Equal("None", Plan(b4), "no plan on the Crystal Scar");
+        var tt = Lane(hp: 1.0, at: 3000);
+        tt.Map = 4; tt.Time = 1250.0; tt.Self.Unit.Level = 12; tt.LaneId = 0;
+        tt.SideLanes[0] = [new Position2(0, 0), new Position2(10000, 0)];
+        tt.SideLanes[2] = [new Position2(0, -9000), new Position2(10000, -9000)];
+        tt.Allies.Add(Ally(2, 2800, 0));
+        var b5 = new UtilityBrain(); Run(b5, tt);
+        TestAssert.Equal("Group", Plan(b5), "Twisted Treeline, 21 minutes, two of three alive: group");
+        TestAssert.Equal(0, tt.LaneId, "on the top lane (tie)");
+
+        // Focus: in a two-on-two it calls the softest carry, and a teammate's call is followed.
+        var fight = Rift(hp: 1.0, at: 3000);
+        fight.Time = 500.0; fight.Self.Unit.Level = 8;
+        fight.Allies.Add(Ally(2, 3050, 0));
+        var tank = Hero(77, 3400, health: 350); tank.Class = ChampionClass.Tank; tank.Armor = 80;
+        var adc = Hero(78, 3500, health: 380); adc.Class = ChampionClass.Marksman; adc.Armor = 20;
+        fight.Enemies.Add(tank); fight.Enemies.Add(adc);
+        var caller = new UtilityBrain();
+        var hits = Run(caller, fight);
+        TestAssert.True(caller.Said.Any(l => l.Contains("Focus")), $"calls a focus ({string.Join(" | ", caller.Said)})");
+        TestAssert.True(caller.Events.Any(e => e.Kind == "focus" && e.Enemy == 78), "on the marksman");
+        var follower = new UtilityBrain();
+        follower.Hear(new UtilityBrain.TeamEvent("focus", 0, 77, tank.Position), 2, 499.9);
+        var followed = Run(follower, fight);
+        TestAssert.True(followed.Any(a => a is { Kind: BrainActionKind.Attack, Target: 77 } || a is { Kind: BrainActionKind.Cast, Target: 77 }),
+            $"follows the call on the tank ({follower.Task})");
+
+        // Flash: an enemy seen flashing is called once.
+        var flash = Rift(hp: 1.0, at: 3000);
+        flash.Time = 400.0;
+        var flasher = Hero(77, 4800, health: 500); flasher.FlashDown = 280.0;
+        flash.Enemies.Add(flasher);
+        var watcher = new UtilityBrain();
+        Run(watcher, flash);
+        TestAssert.True(watcher.Said.Any(l => l.Contains("no flash")), $"calls the Flash ({string.Join(" | ", watcher.Said)})");
+    }
+
     [Check("brain.utility-wards")]
     public static void UtilityBuysAndPlacesSightWards()
     {

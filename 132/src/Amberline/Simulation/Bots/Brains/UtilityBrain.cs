@@ -161,6 +161,7 @@ public sealed class UtilityBrain : IBrain
             case "missing": _danger[e.Enemy] = (e.At, now + 15.0); break;
             case "seen": _danger.Remove(e.Enemy); break;
             case "recall": _partnerRecalledAt = now; _recallPartner = from; break;
+            case "focus": _teamFocus = e.Enemy; _teamFocusUntil = now + FocusHold; break;
         }
     }
 
@@ -279,6 +280,13 @@ public sealed class UtilityBrain : IBrain
     private void WatchMissing(Observation o)
     {
         var me = o.Self.Unit;
+        // Amber Classic (owner, 18 December 2026: summoner calls): an enemy seen flashing is called once, and its team knows it for the cooldown.
+        foreach (var e in o.Enemies)
+            if (!e.Dead && e.FlashDown > 0.0 && (!_noFlash.TryGetValue(e.Id, out var until) || o.Time >= until))
+            {
+                _noFlash[e.Id] = o.Time + e.FlashDown;
+                Say(o, "flash-" + e.Id, $"{Pretty(e.Champion)} sans Flash", $"{Pretty(e.Champion)} no flash", 60.0);
+            }
         foreach (var e in o.Enemies)
         {
             if (e.Dead) { _lastSeen.Remove(e.Id); _announced.Remove(e.Id); continue; }
@@ -299,6 +307,167 @@ public sealed class UtilityBrain : IBrain
             var name = _names.TryGetValue(id, out var n) ? Pretty(n) : "?";
             Say(o, "mia-" + id, $"{name} a disparu", $"{name} missing", 45.0);
         }
+    }
+
+    // ---- Team plan, focus and Flash calls (Amber Classic, owner, 18 December 2026: "the bots should talk to each other usefully, decide to
+    // group up to end the game, and think less robotically, using what their allies know: map, positions, objectives"; "only the
+    // essentials in chat"; "group by time, by lead, after an advantage, and defend together"; "different by map: Crystal Scar has nothing
+    // to push, the Twisted Treeline has three a team"). Every bot of a team sees the same thing (the team's sight, its allies, the
+    // structures), so each draws the same plan; one line says it (BrainSeats keeps one copy of a line per team every 20 s).
+    private enum Plan { None, Group, Defend }
+    private Plan _plan = Plan.None;
+    private int _planLane = -1;
+    private double _planUntil = -100, _planLaneAt = -100;
+    private string _planWhy = "";
+    private uint _teamFocus;
+    private double _teamFocusUntil = -100;
+    private readonly Dictionary<uint, double> _noFlash = new();
+    private const double PlanHold = 30.0, FocusHold = 6.0, PlanLaneHold = 60.0;
+    private const string BaronBuff = "ExaltedWithBaronNashor";
+
+    /// <summary>Whether the map has lanes to group on and structures to take: the Rift and the Twisted Treeline (not the Crystal Scar, not ARAM).</summary>
+    private static bool Plans(Observation o) => (o.Lanes.Count == 3 && o.Map is not (CrystalScar or Aram)) || o.Map == TwistedTreeline;
+
+    /// <summary>How many make a group: three on the Rift, two of the Twisted Treeline's three.</summary>
+    private static int GroupSize(Observation o) => o.Map == TwistedTreeline ? 2 : 3;
+
+    private static string LaneLabel(Observation o, int lane) => lane switch { 0 => "top", 1 => "mid", 2 => "bot", _ => "?" };
+
+    /// <summary>
+    /// The team's plan: defend together when three enemy heroes (two on the Twisted Treeline) are at one of its structures; group on one lane
+    /// after the laning phase when its side holds Baron, has two enemies dead, has taken an inhibitor, leads clearly (kills or structures), or
+    /// the game is late. A plan holds 30 s at least; its lane is the one where the enemy has lost the most, the middle on a tie.
+    /// </summary>
+    private void UpdatePlan(Observation o)
+    {
+        var me = o.Self.Unit;
+        if (!Plans(o)) { _plan = Plan.None; return; }
+        var tt = o.Map == TwistedTreeline;
+        var lanes = tt ? new[] { 0, 2 } : new[] { 0, 1, 2 };
+        var alive = (me.Dead ? 0 : 1) + o.Allies.Count(a => !a.Dead);
+        var next = Plan.None;
+        var lane = -1;
+        var why = "";
+        var count = 0;
+        // Defence: enemy heroes gathered at one of its structures.
+        if (o.Time >= (tt ? 480.0 : 600.0))
+            foreach (var s in o.Structures)
+            {
+                if (s.Team != me.Team || s.Dead || s.Guardian) continue;
+                var at = o.Enemies.Count(e => !e.Dead && Distance(e.Position, s.Position) < 2000.0);
+                if (at < GroupSize(o) || at <= count) continue;
+                count = at;
+                next = Plan.Defend;
+                lane = s.RoleLane >= 0 && lanes.Contains(s.RoleLane) ? s.RoleLane : lanes.OrderBy(l => LaneGap(o, l, s.Position)).First();
+                why = "defend";
+            }
+        if (next == Plan.None && o.Time >= (tt ? 600.0 : 840.0) && alive >= GroupSize(o))
+        {
+            var ourKills = me.Kills + o.Allies.Sum(a => a.Kills);
+            var theirKills = me.Deaths + o.Allies.Sum(a => a.Deaths);
+            var taken = o.Structures.Count(s => s.Team != me.Team && s.Dead && !s.Guardian && s.Kind is UnitKind.Turret or UnitKind.Inhibitor);
+            var lost = o.Structures.Count(s => s.Team == me.Team && s.Dead && !s.Guardian && s.Kind is UnitKind.Turret or UnitKind.Inhibitor);
+            if (o.Self.Buffs.Contains(BaronBuff) || o.Allies.Any(a => !a.Dead && a.Buffs.Contains(BaronBuff))) why = "baron";
+            else if (o.EnemiesDead >= 2) why = "numbers";
+            else if (o.Structures.Any(s => s.Team != me.Team && s.Dead && s.Kind == UnitKind.Inhibitor)) why = "inhib";
+            else if (ourKills - theirKills >= (tt ? 5 : 8) || taken - lost >= (tt ? 2 : 3)) why = "lead";
+            else if (o.Time >= (tt ? 1200.0 : 1500.0)) why = "time";
+            if (why.Length > 0) next = Plan.Group;
+        }
+        // A plan holds PlanHold seconds (a defence is never held back by a group plan).
+        if (next == Plan.None && _plan != Plan.None && o.Time < _planUntil) { ApplyPlan(o); return; }
+        if (next == Plan.None) { _plan = Plan.None; _planLane = -1; return; }
+        if (next == Plan.Group)
+        {
+            // The lane where the enemy lost the most (an inhibitor counts four turrets), the middle (or the top on the Twisted Treeline) on a
+            // tie; kept for a minute.
+            if (_plan == Plan.Group && _planLane >= 0 && o.Time - _planLaneAt < PlanLaneHold) lane = _planLane;
+            else
+            {
+                var best = -1.0;
+                foreach (var l in lanes)
+                {
+                    var worth = o.Structures.Where(s => s.Team != me.Team && s.Dead && s.RoleLane == l)
+                        .Sum(s => s.Kind == UnitKind.Inhibitor ? 4.0 : 1.0) + (l == (tt ? 0 : 1) ? 0.5 : 0.0);
+                    if (worth > best) { best = worth; lane = l; }
+                }
+                _planLaneAt = o.Time;
+            }
+        }
+        if (next != _plan || lane != _planLane || why != _planWhy) Announce(o, next, lane, why, count);
+        _plan = next;
+        _planLane = lane;
+        _planWhy = why;
+        _planUntil = o.Time + PlanHold;
+        ApplyPlan(o);
+    }
+
+    private static double LaneGap(Observation o, int lane, Position2 at)
+    {
+        var route = lane < o.Lanes.Count ? o.Lanes[lane] : o.SideLanes.TryGetValue(lane, out var side) ? side : null;
+        return route is null || route.Count == 0 ? double.MaxValue : route.Min(p => Distance(p, at));
+    }
+
+    /// <summary>The plan's lane becomes its lane (the route BrainSeats gave it on the Twisted Treeline is replaced by the plan's).</summary>
+    private void ApplyPlan(Observation o)
+    {
+        if (_plan == Plan.None || _planLane < 0) return;
+        var route = _planLane < o.Lanes.Count ? o.Lanes[_planLane] : o.SideLanes.TryGetValue(_planLane, out var side) ? side : null;
+        if (route is null || route.Count < 2) return;
+        if (o.Lanes.Count == 3) { _lane = _planLane; _laneSince = o.Time; }
+        o.LaneId = _planLane;
+        o.Lane.Clear();
+        o.Lane.AddRange(route);
+    }
+
+    private void Announce(Observation o, Plan plan, int lane, string why, int count)
+    {
+        var at = LaneLabel(o, lane);
+        switch (why)
+        {
+            case "defend": Say(o, "plan-defend-" + lane, $"Ils sont {count} {at}, on defend tous", $"{count} of them {at}, everyone defend", 45.0); break;
+            case "baron": Say(o, "plan-baron", $"On a le Baron, on se regroupe {at} et on pousse", $"We have Baron, group {at} and push", 90.0); break;
+            case "numbers": Say(o, "plan-numbers-" + lane, $"Ils sont {o.EnemiesDead} morts, on pousse {at}", $"{o.EnemiesDead} dead, push {at}", 45.0); break;
+            case "inhib": Say(o, "plan-inhib-" + lane, $"Inhib tombe, on reste groupes {at}", $"Inhib down, stay grouped {at}", 120.0); break;
+            case "lead": Say(o, "plan-lead-" + lane, $"On mene, on se regroupe {at}", $"We're ahead, group {at}", 180.0); break;
+            case "time": Say(o, "plan-time-" + lane, $"On joue groupes {at} maintenant", $"Let's play grouped {at} now", 300.0); break;
+        }
+    }
+
+    /// <summary>
+    /// The hero its team focuses: the one called by a teammate (6 s), still in reach + 500 and out of a turret's cover (unless dived), or, in
+    /// a fight of two or more on each side that it joins, the one it calls itself: the lowest health weighted by armour and magic resistance
+    /// among those within its reach + 400, a marksman or a mage counting for less, one without Flash for less again.
+    /// </summary>
+    private UnitView? TeamFocus(Observation o, int alliesNear, int enemiesNear, double bestAllin)
+    {
+        var me = o.Self.Unit;
+        if (me.HealthFraction < Tuning.AllinHealthFloor) return null;
+        // Not a hero getting away (out of its reach, walking off at least as fast, not held): the all-in turns from those.
+        bool Away(UnitView e) => !e.Immobile && Distance(e.Position, me.Position) > me.AttackRange + me.Radius + e.Radius &&
+            e.MoveSpeed >= me.MoveSpeed - 10.0 && e.Path.Count > 0 && Distance(e.Path[^1], me.Position) > Distance(e.Position, me.Position) + 50.0;
+        bool InReach(UnitView e, double extra) => !e.Dead && e.Targetable && e.Kind == UnitKind.Hero && !Away(e) &&
+            Distance(e.Position, me.Position) <= me.AttackRange + me.Radius + e.Radius + extra &&
+            (!UnderEnemyTurret(o, e.Position, 0.0) || (o.Lanes.Count == 3 && Dive(o, e)));
+        if (o.Time < _teamFocusUntil && Enemy(o, _teamFocus) is { } called && InReach(called, 500.0) && (bestAllin > 0.0 || alliesNear >= 2))
+            return called;
+        if (alliesNear < 2 || enemiesNear < 2 || bestAllin < 0.78) return null;
+        UnitView? pick = null;
+        var cost = double.MaxValue;
+        foreach (var e in o.Enemies)
+        {
+            if (!InReach(e, 400.0)) continue;
+            var c = e.Health * (1.0 + Math.Max(e.Armor, e.SpellBlock) / 100.0);
+            if (e.Class is ChampionClass.Marksman or ChampionClass.Mage) c /= 1.4;
+            if (_noFlash.TryGetValue(e.Id, out var down) && o.Time < down) c /= 1.15;
+            if (c < cost) { cost = c; pick = e; }
+        }
+        if (pick is null) return null;
+        _teamFocus = pick.Id;
+        _teamFocusUntil = o.Time + FocusHold;
+        _events.Add(new TeamEvent("focus", 0, pick.Id, pick.Position));
+        Say(o, "focus-" + pick.Id, $"Focus {Pretty(pick.Champion)}", $"Focus {Pretty(pick.Champion)}", 30.0);
+        return pick;
     }
 
     /// <summary>
@@ -732,6 +901,7 @@ public sealed class UtilityBrain : IBrain
         Shop(o, acts);
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
         Route(o);
+        UpdatePlan(o);
         // A channel runs to its end: no order (each would stop it), unless it is about to die.
         if (o.Self.Channeling && !me.Dead && me.HealthFraction >= 0.15)
         {
@@ -1203,6 +1373,13 @@ public sealed class UtilityBrain : IBrain
         if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping))
         {
             _events.Add(new TeamEvent("recall", 0, 0, me.Position));
+            // Amber Classic (owner, 18 December 2026: recall calls, essentials only): a laner leaving its lane empty in the laning phase, or a
+            // bot leaving the team's group, says so.
+            if (_plan != Plan.None)
+                Say(o, "recall", "Je base, je reviens au groupe", "b, back to the group soon", 120.0);
+            else if ((o.Lanes.Count == 3 || o.Map == TwistedTreeline) && !o.Jungler && InLaningPhase(o) &&
+                     !o.Allies.Any(a => !a.Dead && !a.Recalling && Distance(a.Position, me.Position) < 2500.0))
+                Say(o, "recall", $"Je base, {LaneLabel(o, o.LaneId)} est vide", $"b, {LaneLabel(o, o.LaneId)} is empty", 120.0);
             _rest = Rest.Returning;
             _restSince = o.Time;
             _camp = 0;
@@ -1918,6 +2095,12 @@ public sealed class UtilityBrain : IBrain
             bestAllin = 0.85;
             _allinTarget = nearer.Id;
         }
+        // Amber Classic (owner, 18 December 2026: "focus" calls): in a fight of two or more on each side, the team's focus is the hero it all-ins.
+        if (TeamFocus(o, alliesNear, enemiesNear, bestAllin) is { } called)
+        {
+            _allinTarget = called.Id;
+            bestAllin = Math.Max(bestAllin, 0.86);
+        }
         // Amber Classic (owner, 17 December 2026, game 578: "duo lane never regroup on death; we can kill them one by one"): in the laning
         // phase, a bot whose lane partner is dead, recalling or gone fights no two of them; it keeps out of their reach (finishing a hero
         // under a quarter of its health in reach aside) until its partner is back.
@@ -1960,7 +2143,8 @@ public sealed class UtilityBrain : IBrain
         var pushDistance = double.MaxValue;
         // Amber Classic (owner, 17 December 2026, game 569 at 41:42: four bots stacked at the enemy base's entrance, its outer structures
         // down): from 20 minutes (owner) a team of three or more reaches for the base's structures from farther, unseen ones too (walking to them).
-        var lateReach = o.Time >= 1200.0 && hp >= 0.6 && 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) >= 3;
+        var lateReach = (o.Time >= 1200.0 || _plan == Plan.Group) && hp >= 0.6 &&
+            1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) >= GroupSize(o);
         foreach (var s in o.Structures)
         {
             if (s.Team == me.Team || s.Dead || s.Guardian || (!s.Targetable && !lateReach) || (s.RoleLane >= 0 && s.RoleLane != o.LaneId && !lateReach)) continue;
@@ -1979,7 +2163,7 @@ public sealed class UtilityBrain : IBrain
             // turret without a wave, the turret's shots shared between them.
             // The group it walks with counts (the structure may be far yet).
             var group = Math.Max(attackers, lateReach ? 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) : 0);
-            var dive = o.Time >= 1200.0 && group >= 3 && group >= defenders + 1 && hp >= 0.6 && !aggro;
+            var dive = (o.Time >= 1200.0 || _plan == Plan.Group) && group >= GroupSize(o) && group >= defenders + 1 && hp >= 0.6 && !aggro;
             if (!s.Targetable && !dive) continue;
             var v = s.Kind == UnitKind.Turret
                 ? ((under >= 2 || opening || dive) && (s.AttackTarget != me.Id || dive) && (held || dive) ? (siege || opening || dive ? 0.86 : 0.65) : 0.0)
@@ -3254,6 +3438,8 @@ public sealed class UtilityBrain : IBrain
         {
             if (m.Team == me.Team || m.Dead || !m.Targetable || UnderEnemyTurret(o, m.Position, 0.0) || Exposed(o, m.Position)) continue;
             if (Distance(m.Position, me.Position) > 3500.0) continue;
+            // The team's plan keeps it on the group's lane.
+            if (_plan != Plan.None && m.Lane >= 0 && m.Lane != o.LaneId) continue;
             if (best is null || Distance(m.Position, me.Position) < Distance(best.Position, me.Position)) best = m;
         }
         _lateWave = best?.Id ?? 0;
@@ -3519,7 +3705,7 @@ public sealed class UtilityBrain : IBrain
                 break;
             }
         }
-        if (selected is null && o.Jungler && (rift || o.Map == TwistedTreeline)) return Jungle(o, out trip);
+        if (selected is null && o.Jungler && (rift || o.Map == TwistedTreeline) && _plan == Plan.None) return Jungle(o, out trip);
         if (selected is null) { _camp = 0; return false; }
         // Danger and stalled approaches end the attempt; the next waits a minute.
         var friends = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1600.0);

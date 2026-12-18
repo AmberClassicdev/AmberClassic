@@ -78,6 +78,8 @@ public sealed class UnitView
     /// </summary>
     public double AbilityPower;
     public int Kills, Deaths;
+    /// <summary>Amber Classic: seconds its Flash stays down, known only when its team saw it flash (0 otherwise).</summary>
+    public double FlashDown;
     /// <summary>A hero a person plays, of either team (Amber Classic: people combo harder than the brain's estimate of a bot).</summary>
     public bool Human;
     public double Gold;
@@ -232,6 +234,8 @@ public sealed class Observation
     public int LaneId = 1;
     /// <summary>The three lanes' routes from its own side (empty on a map without them), for a brain that changes lanes.</summary>
     public List<List<Position2>> Lanes = new();
+    /// <summary>Amber Classic: the Twisted Treeline's two lane routes by lane id (0 top, 2 bottom); empty elsewhere.</summary>
+    public Dictionary<int, List<Position2>> SideLanes = new();
     /// <summary>The enemy heroes dead now, as the client's scoreboard shows their respawn timers.</summary>
     public int EnemiesDead;
     /// <summary>The shop's prices and recipes, as its client knows them; null: no build purchases.</summary>
