@@ -3320,6 +3320,16 @@ public static class BrainChecks
         }
         TestAssert.True(Went(true) is not null, "invades the enemy camp with their jungler far away");
         TestAssert.True(Went(false) is null, "no invade with their jungler unseen");
+        // Owner (18 December 2026: "I don't remember a bot ever trying to invade"): their jungler seen far 20 s ago is still away.
+        var recent = Brain();
+        recent.LearnSite(2, 700);
+        var earlier = Raid(true);
+        earlier.Time = 580;
+        earlier.Camps[0].RespawnDelay = 60;
+        Run(recent, earlier);
+        var now = Raid(false);
+        now.Enemies.Clear();
+        TestAssert.True(Run(recent, now).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z > 2000), $"their jungler seen far 20 s ago: invades ({recent.Task})");
     }
 
     [Check("brain.utility-scar-point-dive")]

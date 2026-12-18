@@ -4649,6 +4649,8 @@ public sealed class UtilityBrain : IBrain
     }
 
     private bool _invading;
+    private uint _enemyJungler;
+    private (Position2 At, double Time) _junglerSeen = (default, -100);
 
     /// <summary>
     /// Amber Classic (owner, 18 December 2026, game 602: "Skarner cleared all his camps and then did not know what to do; he should gank
@@ -4664,7 +4666,17 @@ public sealed class UtilityBrain : IBrain
             return null;
         if (FullClearCamp(o) is not null) return null;
         double Until(int camp) => Math.Max(_checkedUntil.TryGetValue(camp, out var a) ? a : 0.0, _retryUntil.TryGetValue(camp, out var b) ? b : 0.0);
-        var jungler = o.Enemies.FirstOrDefault(e => e.Kind == UnitKind.Hero && e.Smite);
+        // Amber Classic (owner, 18 December 2026: "I don't remember a bot ever trying to invade"; no invade in games 606, 608, 610): the
+        // enemy jungler (the hero seen with Smite) counts as away when dead, or last seen within 25 s at least 4000 from the camp (before:
+        // only while in sight, which a jungler rarely is); and its own camps need to stay free for the walk and 10 s (20 before).
+        if (o.Enemies.FirstOrDefault(e => e.Kind == UnitKind.Hero && e.Smite && !e.Dead && e.Visible) is { } seenJungler)
+        {
+            _enemyJungler = seenJungler.Id;
+            _junglerSeen = (seenJungler.Position, o.Time);
+        }
+        bool JunglerAway(Position2 camp) =>
+            _enemyJungler != 0 && (o.DeadEnemies.Contains(_enemyJungler) || o.Enemies.Any(e => e.Id == _enemyJungler && e.Dead) ||
+                (o.Time - _junglerSeen.Time <= 25.0 && Distance(_junglerSeen.At, camp) >= 4000.0));
         var free = CampsFreeFor(o);
         CampView? best = null;
         var bestCost = double.MaxValue;
@@ -4672,11 +4684,10 @@ public sealed class UtilityBrain : IBrain
         {
             if (c.Own || c.Index == dragon || c.Index == baron || o.Time < Until(c.Index)) continue;
             var walk = Distance(me.Position, c.Position);
-            if (walk > 6000.0 || free < walk / Math.Max(1.0, me.MoveSpeed) + 20.0) continue;
+            if (walk > 6000.0 || free < walk / Math.Max(1.0, me.MoveSpeed) + 10.0) continue;
             if (UnderEnemyTurret(o, c.Position, 300.0)) continue;
             if (o.Enemies.Any(e => !e.Dead && e.Visible && Distance(e.Position, c.Position) < 1600.0)) continue;
-            var junglerAway = jungler is null ? false : jungler.Dead || (jungler.Visible && Distance(jungler.Position, c.Position) >= 4000.0);
-            if (!junglerAway) continue;
+            if (!JunglerAway(c.Position)) continue;
             if (BuffCamp(o, c.Index) && me.Level < 6) continue;
             var cost = walk + (BuffCamp(o, c.Index) ? 800.0 : 0.0);
             if (cost < bestCost) { bestCost = cost; best = c; }
