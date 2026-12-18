@@ -192,6 +192,61 @@ public sealed class BrainSeats
         _waves = waves;
         _bots = bots;
         _sees = sees ?? throw new ArgumentNullException(nameof(sees));
+        _combat.DamageDealt += OnDamageDealt;
+    }
+
+    private readonly Dictionary<uint, HitLearner> _hits = new();
+
+    /// <summary>A bot hero's attack (and the procs at the same instant) on an enemy hero, against what its stats predict.</summary>
+    private void OnDamageDealt(Entity source, Entity target, double amount, DamageSourceKind kind, double time)
+    {
+        if (source.Kind != EntityKind.Hero || target.Kind != EntityKind.Hero || source.Team == target.Team) return;
+        if (kind is not (DamageSourceKind.Basic or DamageSourceKind.Proc)) return;
+        if (!_hits.TryGetValue(source.NetId, out var learner)) _hits[source.NetId] = learner = new HitLearner();
+        var expected = kind == DamageSourceKind.Basic
+            ? source.AttackDamage * (1.0 + Math.Clamp(source.CritChance, 0.0, 1.0) * Math.Max(0.0, source.CritMultiplier - 1.0)) *
+              100.0 / (100.0 + Math.Max(0.0, target.Armor))
+            : 0.0;
+        learner.Add(target.NetId, amount, expected, time);
+    }
+
+    /// <summary>
+    /// What a hero's attacks really deal: hits grouped by instant and target (the attack and its procs: Sheen, Lich Bane, Wit's End,
+    /// Malady, Madred's...), each instant's total against the attack's prediction, averaged (0.3 of each new instant, kept 0.3-4).
+    /// </summary>
+    internal sealed class HitLearner
+    {
+        private double _time = -1.0, _sum, _expected;
+        private uint _target;
+        public double Factor { get; private set; } = 1.0;
+        public int Samples { get; private set; }
+
+        public void Add(uint target, double amount, double expected, double time)
+        {
+            if (target != _target || Math.Abs(time - _time) > 0.05) Close();
+            if (_time < 0.0) { _time = time; _target = target; }
+            _sum += amount;
+            _expected += expected;
+        }
+
+        public double FactorAt(double now)
+        {
+            if (_time >= 0.0 && now - _time > 0.1) Close();
+            return Samples >= 3 ? Factor : 1.0;
+        }
+
+        private void Close()
+        {
+            if (_time >= 0.0 && _expected > 1.0)
+            {
+                var ratio = Math.Clamp(_sum / _expected, 0.3, 4.0);
+                Factor = Samples == 0 ? ratio : 0.7 * Factor + 0.3 * ratio;
+                Samples++;
+            }
+            _time = -1.0;
+            _sum = _expected = 0.0;
+            _target = 0;
+        }
     }
 
     /// <summary>Puts a brain on a seat and releases the seat from the bot scripts.</summary>
@@ -465,6 +520,7 @@ public sealed class BrainSeats
 
         var self = o.Self;
         self.Unit = View(hero, hero, visible: true);
+        self.AttackFactor = _hits.TryGetValue(hero.NetId, out var learned) ? learned.FactorAt(now) : 1.0;
         self.UsesMana = hero.MaxMana > 0.0 && !EnergyChampions.Contains(hero.ChampionName);
         for (var slot = 0; slot < 4; slot++)
         {

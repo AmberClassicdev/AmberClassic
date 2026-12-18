@@ -2270,6 +2270,13 @@ public sealed partial class UtilityBrain : IBrain
             // Amber Classic (owner, 18 December 2026): no trade into the hero's wave, or after a hero walking back to its wave or turret,
             // unless it pays (the minions that turn on it counted); the trade under way is kept.
             var unpaid = (plan.InWave || plan.Bait) && !plan.Pays(me, e) && !(_option == Option.Trade && _focus == e.Id);
+            // Amber Classic (owner, 18 December 2026: "a plan over several seconds, as a human would"): with the kill there once its spells
+            // are back (1.5 s), it opens no trade that would spend them now; the all-in comes when they are ready.
+            if (plan.KillsSoon(e, Tuning.BurstShare * (e.Human ? 1.25 : 1.0)) && d < strike + 400.0 && !guarded && _option != Option.Trade)
+            {
+                unpaid = true;
+                if (o.Time - _waitSaid > 10.0) { _summonerNotes.Add($"why wait: spells for {e.Champion}"); _waitSaid = o.Time; }
+            }
             if (d < me.AttackRange + me.Radius + e.Radius + poke && hp >= 0.3 && !guarded && !heldBack && !unpaid &&
                 !UnderEnemyTurret(o, me.Position, 0.0) && danger < 1.5 * me.Health)
             {
@@ -2299,6 +2306,9 @@ public sealed partial class UtilityBrain : IBrain
             // Amber Classic (game 569: about 30 all-ins a bot that ended with no kill and no death): a team fight is opened on a
             // hero below 60% of its health, or with one more ally than enemies.
             if (weakest is not null && weakest.Health >= 0.6 * weakest.MaxHealth && alliesNear < enemiesNear + 1) weakest = null;
+            // Its spells back within 1.5 s make the kill: it waits for them (a new all-in only; one under way goes on).
+            if (weakest is not null && _option != Option.Allin && PlanOn(o, weakest).KillsSoon(weakest, Tuning.BurstShare * (weakest.Human ? 1.25 : 1.0)))
+                weakest = null;
             if (weakest is not null)
             {
                 var s = 0.78 + 0.1 * (1.0 - weakest.Health / Math.Max(1.0, weakest.MaxHealth)) + 0.04 * (alliesNear - enemiesNear);
@@ -2569,8 +2579,10 @@ public sealed partial class UtilityBrain : IBrain
     /// (three minions within 500 of where it goes) while out of reach.</item>
     /// </list>
     /// </summary>
-    internal readonly record struct EngagePlan(double Dealt, double Taken, bool InWave, bool Bait)
+    internal readonly record struct EngagePlan(double Dealt, double Taken, bool InWave, bool Bait, double DealtSoon = 0.0)
     {
+        /// <summary>With its spells back within SoonSeconds, it would take the hero; not now.</summary>
+        public bool KillsSoon(UnitView target, double share) => !Kills(target, share) && DealtSoon >= share * target.Health;
         public bool Kills(UnitView target, double share) => Dealt >= share * target.Health;
         /// <summary>A trade that pays: its share of the target's health beats the share of its own it loses.</summary>
         public bool Pays(UnitView me, UnitView target) =>
@@ -2632,6 +2644,10 @@ public sealed partial class UtilityBrain : IBrain
         return best;
     }
 
+    /// <summary>A plan over the next seconds: spells back within this long count for the kill it waits for.</summary>
+    internal const double SoonSeconds = 1.5;
+    private double _waitSaid = -100.0;
+
     internal static EngagePlan PlanOn(Observation o, UnitView e, bool reached = false)
     {
         var me = o.Self.Unit;
@@ -2669,18 +2685,21 @@ public sealed partial class UtilityBrain : IBrain
             bait = UnderEnemyTurret(o, to, 300.0) ||
                 o.Minions.Count(m => m.Team != me.Team && !m.Dead && Distance(m.Position, to) < 500.0) >= 3;
         }
-        return new EngagePlan(dealt, taken, wave >= 2, bait);
+        return new EngagePlan(dealt, taken, wave >= 2, bait, Burst(o, e, sticks ? 1.0 + rate * window : 1.0, SoonSeconds));
     }
 
-    private static double Burst(Observation o, UnitView target, double autos = 3.0)
+    private static double Burst(Observation o, UnitView target, double autos = 3.0, double soon = 0.0)
     {
         var me = o.Self.Unit;
-        // Amber Classic (owner, 18 December 2026: "like a human player would"): its attacks with its critical strikes on average.
-        var physical = autos * me.AttackDamage * (1.0 + Math.Clamp(me.CritChance, 0.0, 1.0) * Math.Max(0.0, me.CritMultiplier - 1.0));
+        // Amber Classic (owner, 18 December 2026: "like a human player would"): its attacks with its critical strikes on average, and what
+        // its attacks were seen to deal on heroes beyond that (items and procs: SelfView.AttackFactor).
+        var physical = autos * me.AttackDamage * (1.0 + Math.Clamp(me.CritChance, 0.0, 1.0) * Math.Max(0.0, me.CritMultiplier - 1.0)) *
+            o.Self.AttackFactor;
         var magic = 0.0;
-        // The combo it can pay: its ready spells, the hardest-hitting first, while its mana lasts (each spell checked its own cost alone).
+        // The combo it can pay: its ready spells (and those back within `soon` seconds), the hardest-hitting first, while its mana lasts.
         var pool = o.Self.UsesMana ? me.Mana : double.MaxValue;
-        foreach (var s in o.Self.Spells.Where(s => s.Ready).OrderByDescending(s => s.RankDamage >= 0.0 ? s.RankDamage : s.Facts.Damage))
+        foreach (var s in o.Self.Spells.Where(s => s.Ready || (soon > 0.0 && s.Rank > 0 && s.Cooldown <= soon))
+                     .OrderByDescending(s => s.RankDamage >= 0.0 ? s.RankDamage : s.Facts.Damage))
         {
             if (s.ManaCost > pool) continue;
             pool -= s.ManaCost;

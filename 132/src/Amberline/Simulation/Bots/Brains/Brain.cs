@@ -163,6 +163,12 @@ public sealed class ItemView
 public sealed class SelfView
 {
     public UnitView Unit = new();
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: item effects, "like a human player would"): what its attacks on enemy heroes really dealt
+    /// against what its attack damage, critical strikes and the hero's armour predict (on-hit items, spellblade procs, penetration),
+    /// learned hit by hit (BrainSeats.HitLearner); 1 until three hits are seen.
+    /// </summary>
+    public double AttackFactor = 1.0;
     public SpellView[] Spells = [new() { Slot = 0 }, new() { Slot = 1 }, new() { Slot = 2 }, new() { Slot = 3 }];
     public SummonerView[] Summoners = [new() { Slot = 0 }, new() { Slot = 1 }];
     /// <summary>Owned items whose active it may use (potions, ...).</summary>

@@ -203,6 +203,11 @@ public sealed partial class CombatService : IEndOfGameEngine
     /// context.
     /// </summary>
     public Action<uint>? TargetLost { get; set; }
+    /// <summary>
+    /// Amber Classic (bots, owner 18 December 2026): every hit's final amount (after mitigation and shields), its source, target, kind
+    /// and time; the bot brains learn what their attacks really deal (items, procs, penetration) from it.
+    /// </summary>
+    public Action<Entity, Entity, double, DamageSourceKind, double>? DamageDealt { get; set; }
     /// <summary>Batch 674: every death, with its credited killer (a pet's kill is its owner's), for a map's own script (BattleTrainingScript).</summary>
     public Action<Entity, Entity?>? UnitDied { get; set; }
     /// <summary>
@@ -534,6 +539,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // immutable last-death snapshot without changing stat or overkill
         // accounting below.
         RecordDeathRecapDamage(source, target, amount, damageType, sourceKind, recapOrigin, spellOwner);
+        if (amount > 0.0 && source is not null && !isReflect && sourceKind is { } dealtKind) DamageDealt?.Invoke(source, target, amount, dealtKind, _time);
         if (amount > 0.0 && source is not null && !isReflect)
             CallForHelp(target, source, sourceKind);
 

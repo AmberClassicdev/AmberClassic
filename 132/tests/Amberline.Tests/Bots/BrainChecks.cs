@@ -1547,6 +1547,38 @@ public static class BrainChecks
         TestAssert.True(double.IsNaN(toX) || (toX >= 4500 - 1100 && toX <= 4700 - 700), $"within 1100 of the wave, 700 from them ({toX:0})");
     }
 
+    [Check("brain.utility-plan-learns-and-waits")]
+    public static void UtilityPlanLearnsItsHitsAndWaitsForItsSpells()
+    {
+        // Owner, 18 December 2026 ("item effects, and a plan over several seconds, like a human player"). Its attacks on heroes are
+        // learned: an attack predicted at 100 that lands with a 50 proc at the same instant (Sheen, Wit's End...) counts 1.5.
+        var learner = new BrainSeats.HitLearner();
+        for (var i = 0; i < 2; i++) { learner.Add(77, 100, 100, 10.0 + i); learner.Add(77, 50, 0, 10.0 + i + 0.01); }
+        TestAssert.Equal(1.0, learner.FactorAt(12.0), "not before three attacks");
+        learner.Add(77, 100, 100, 12.5); learner.Add(77, 50, 0, 12.51);
+        TestAssert.True(Math.Abs(learner.FactorAt(13.0) - 1.5) < 0.01, $"attack and proc: 1.5 ({learner.FactorAt(13.0):0.00})");
+
+        // Its big spell back in a second makes the kill: it opens no trade that spends its others now; back in 6 s, it trades.
+        Observation Poke(double cooldown)
+        {
+            var o = Rift(hp: 1.0, at: 4000);
+            o.Time = 400.0;
+            o.Self.Unit.Level = 3;
+            var big = o.Self.Spells[0];
+            big.Rank = 1; big.Ready = false; big.Cooldown = cooldown; big.Name = "BigOne"; big.Flags = 0x400; big.RankDamage = 300;
+            big.Facts = SpellKnowledge.Of("BrandBlaze");
+            var foe = Hero(77, 4450, health: 330); foe.Armor = 0; foe.SpellBlock = 0;
+            o.Enemies.Add(foe);
+            return o;
+        }
+        var waiter = new UtilityBrain(0, NoHand);
+        Run(waiter, Poke(1.0));
+        var trader = new UtilityBrain(0, NoHand);
+        for (var t = 0; t < 20 && trader.Task != "trade"; t++) { var p = Poke(6.0); p.Time += 0.1 * t; Run(trader, p); }
+        TestAssert.True(waiter.Task is not ("trade" or "allin"), $"waits for its spell ({waiter.Task})");
+        TestAssert.True(trader.Task is "trade" or "allin", $"no kill coming in a second: it fights now ({trader.Task})");
+    }
+
     [Check("brain.utility-proxy-farmer-and-lone-in-their-base")]
     public static void UtilityAnswersAProxyFarmerAndLeavesTheirBaseAlone()
     {
