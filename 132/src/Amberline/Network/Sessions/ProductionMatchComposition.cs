@@ -854,11 +854,9 @@ internal static class ProductionMatchComposition
         practice = new PracticeTool(world, data, combat, stats, effects, navigation, buffs, shopModel, waves, scheduler, heroOrders, spells,
             SwapChampion);
         practice.Participants = session.Participants;
-        practice.Whisper = (seat, text) =>
-        {
-            if (seat.PlayerId != 0)
-                delivery.EnqueueForObserver(seat.PlayerId, ChatPackets.Envelope(seat.ClientId, false, System.Text.Encoding.ASCII.GetBytes(text)));
-        };
+        // The greeting goes the way the slash commands' answers and the bots' lines go (the session's outbound path, DuelSession.QueuePrivateChat):
+        // a channel-5 chat envelope queued for one observer of the replication path never showed in the client (game 614, 18 December).
+        practice.Whisper = (seat, text) => session.QueuePrivateChat(seat, System.Text.Encoding.ASCII.GetBytes(text));
         chat.Practice = practice;
         // A practice step that throws never ends the game: the tool stops for the rest of the match.
         bots.PracticeTick = () =>

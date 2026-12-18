@@ -80,7 +80,7 @@ internal sealed class PracticeTool
 
     public static readonly string[] Help =
     [
-        "Practice: /waves on|off  /wave  /clear [minions|monsters|dummies|all]  /camps  /turrets on|off  /vision on|off",
+        "[Practice] /waves on|off  /wave  /clear [minions|monsters|dummies|all]  /camps  /turrets on|off  /vision on|off",
         "/dummy [enemy|ally] [champion]  /dummy attack|move|revive on|off  /dummy level|hp|armor|mr <n>  /dummy clear",
         "/item <id>  /heal  /hp <percent>  /skills reset  /champ <name>  /tp (last ping)  /tp base  /damage [seconds|reset]",
         "Also: /gold [n]  /level [n]  /cooldowns on|off  /mana on|off  /god on|off  /revive  /speed [n]  /win",
@@ -273,7 +273,8 @@ internal sealed class PracticeTool
     }
 
     /// <summary>
-    /// The line every seat that may cheat gets once its champion is in the game. The chat panel the player tool adds to the client's HudChat.gfx
+    /// The line every seat that may cheat gets once its champion is in the game (the first line of /help holds the same mark, so typing /help
+    /// also shows the panel's button). The chat panel the player tool adds to the client's HudChat.gfx
     /// (HudPracticePanel) shows its Practice button when a line holds "[Practice]".
     /// </summary>
     public const string Greeting = "[Practice] Practice tool ready: the Practice button above the chat, or /help.";

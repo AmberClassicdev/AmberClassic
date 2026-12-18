@@ -563,10 +563,27 @@ public sealed partial class DuelSession
         lock (_seatChat) _seatChat.Add((sender, text, team));
     }
 
+    private readonly List<(SessionParticipant Recipient, byte[] Text)> _privateChat = new();
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic practice tool): a line for one seat alone, from itself (its own chat id), sent on the next scheduler pass the way a
+    /// seat's chat line is (the session's own outbound path, as the slash commands' answers go).
+    /// </summary>
+    public void QueuePrivateChat(SessionParticipant recipient, byte[] text)
+    {
+        ArgumentNullException.ThrowIfNull(recipient);
+        if (text.Length is < 1 or > ChatPackets.MaxTextBytes || text.Contains((byte)0)) return;
+        lock (_seatChat) _privateChat.Add((recipient, text));
+    }
+
     private void FlushSeatChat(List<SessionOutboundPacket> output)
     {
         lock (_seatChat)
         {
+            foreach (var (recipient, text) in _privateChat)
+                if (recipient.ConnectionId is long privateConnection && recipient.Ready)
+                    output.Add(new SessionOutboundPacket(privateConnection, ChatPackets.Envelope(recipient.ClientId, false, text)));
+            _privateChat.Clear();
             foreach (var (sender, text, team) in _seatChat)
                 foreach (var recipient in _participants)
                     if (recipient.ConnectionId is long connectionId && (!team || recipient.Team == sender.Team) && recipient.Ready)
