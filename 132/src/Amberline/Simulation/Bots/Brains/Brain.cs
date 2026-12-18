@@ -66,6 +66,8 @@ public sealed class UnitView
     public bool Garrisoned, GarrisonDebuffed;
     /// <summary>Amber Classic: Twitch's Deadly Venom stacks on this unit (BBGetBuffCountFromAll DeadlyVenom), shown over the unit to all.</summary>
     public int Venom;
+    /// <summary>Amber Classic: a champion's buffs by name (its marks and debuffs: poison, Ablaze, Sonic Wave...), shown to all; empty for other units.</summary>
+    public HashSet<string> Buffs = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Amber Classic (Crystal Scar): the point (guardian id) this hero is channeling a capture on, 0 when none.</summary>
     public uint Capturing;
     /// <summary>A hero's Sundial class (support, marksman, ...), for the roles Sundial reads (BotRole::support and carry).</summary>
@@ -115,7 +117,7 @@ public sealed class SpellView
     public double CastTime;
     public double Rank1Cooldown;
     /// <summary>Amber Classic: the spell data's Effect1 amount at its rank and its ability-power coefficient (Veigar's Baleful Strike 80-260, 0.6).</summary>
-    public double Amount, Coefficient;
+    public double Amount, Coefficient, Amount2;
     /// <summary>Sundial server.bot.utility.spell-effects (<see cref="SpellEffects"/>): what the spell was seen to do; none where unlisted.</summary>
     public SpellEffect Effect;
 }

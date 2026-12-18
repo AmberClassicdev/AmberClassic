@@ -736,8 +736,11 @@ public sealed class UtilityBrain : IBrain
         }
         if (LastStand(o, acts)) return;
         if (EscapeCast(o, acts)) return;
+        if (SpellShieldUp(o, acts)) return;
+        if (GlobalUltimate(o, acts)) return;
         if (Dodge(o, acts)) return;
         Toggle(o, acts);
+        if (PlaceWard(o, acts)) return;
         WatchMissing(o);
         if (Turrets(o, acts)) return;
         if (Skyfall(o, acts)) return;
@@ -1041,7 +1044,7 @@ public sealed class UtilityBrain : IBrain
 
     private void Shop(Observation o, List<BrainAction> acts)
     {
-        if (!o.Self.CanShop) { _potions = 0; return; }
+        if (!o.Self.CanShop) { _potions = 0; _wardsBought = 0; return; }
         var owned = o.Self.Items;
         var slotsFree = owned.Take(6).Count(item => item == 0);
         // A jungler's start, as players of the time opened the jungle: Cloth Armor and five potions.
@@ -1078,6 +1081,17 @@ public sealed class UtilityBrain : IBrain
                 acts.Add(BrainAction.Buy(next));
                 return;
             }
+        }
+        // Amber Classic (owner, 18 December 2026: "wards"): a Sight Ward (2044, 75 gold) a visit on Summoner's Rift once its build item of the
+        // visit is bought or out of reach (two for a support), while a slot is free.
+        if (o.Lanes.Count == 3 && o.Brush.Count > 0 && o.Time > 60.0 && o.Shop is { } wardShop && wardShop.Cost(BrainSeats.SightWard) is double wardCost &&
+            o.Self.Gold >= wardCost && owned.Take(6).Count(i => i == BrainSeats.SightWard) < (PlaysSupport(o) ? 2 : 1) &&
+            (slotsFree >= 1 || owned.Take(6).Contains(BrainSeats.SightWard)) && _wardsBought < (PlaysSupport(o) ? 2 : 1) &&
+            !(_itemRefused.TryGetValue(BrainSeats.SightWard, out var wardRefused) && o.Time - wardRefused < 30.0))
+        {
+            acts.Add(BrainAction.Buy(BrainSeats.SightWard));
+            _wardsBought++;
+            return;
         }
         if (_potions >= (o.Jungler && o.Time < 90.0 ? JunglerPotions : PotionsAVisit) || o.Time >= PotionsUntil || o.Self.Gold < 35.0) return;
         if (_itemRefused.TryGetValue(BrainSeats.HealthPotion, out var refused) && o.Time - refused < 30.0) return;
@@ -1550,6 +1564,43 @@ public sealed class UtilityBrain : IBrain
     /// in its range to spend it on; Nasus's Siphoning Strike (its next attack +30-110) on a minion in reach that the empowered attack kills
     /// and a plain one does not.
     /// </summary>
+    private int _wardsBought;
+    private readonly Dictionary<int, double> _wardedPatch = new();
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "wards"; 2044 SightWard, placed at 600 by ItemService, lasting 180 s in 1.0.0.132): a Sight
+    /// Ward in the bag goes into a brush patch of the river by its lane (the patch's centre within 2500 of the middle of its lane and within
+    /// 600 of it), one not warded by it in the last 170 s, while it farms or waits with no enemy champion within 900.
+    /// </summary>
+    private bool PlaceWard(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting || o.Brush.Count == 0 || o.Lanes.Count != 3 || o.Jungler && o.Time < JungleUntil ||
+            _option is not (Option.Farm or Option.Group or Option.Push) ||
+            o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 900.0)) return false;
+        var ward = o.Self.Actives.FirstOrDefault(i => i.Item == BrainSeats.SightWard);
+        if (ward is null) return false;
+        var middle = LanePoint(o, 0.5);
+        for (var index = 0; index < o.Brush.Count; index++)
+        {
+            var cells = o.Brush[index];
+            if (cells.Count == 0) continue;
+            var center = new Position2(cells.Average(c => c.X), cells.Average(c => c.Z));
+            if (Distance(center, middle) > 2500.0 || Distance(center, me.Position) > 600.0) continue;
+            if (_wardedPatch.TryGetValue(index, out var at) && o.Time - at < 170.0) continue;
+            _wardedPatch[index] = o.Time;
+            acts.Add(BrainAction.Cast(ward.Slot, center));
+            Task = "ward";
+            return true;
+        }
+        return false;
+    }
+
+    private static readonly HashSet<string> LastHitNukes = new(StringComparer.Ordinal)
+    {
+        "Disintegrate", "NullLance", "Overload", "CassiopeiaTwinFang", "JudicatorReckoning", "SeismicShard",
+    };
+
     private bool StackLastHit(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
@@ -1558,6 +1609,29 @@ public sealed class UtilityBrain : IBrain
         foreach (var s in o.Self.Spells)
         {
             if (!s.Ready || s.Rank == 0 || s.Amount <= 0.0 || o.Time - _slotTried[s.Slot] < 0.5 || o.Time - _slotRefused[s.Slot] < 2.0) continue;
+            // Amber Classic (owner, 18 December 2026: "farm with spells"): a unit nuke takes a minion the basic attack cannot (still cooling
+            // down past its death, or out of reach): Annie's Q (mana back on a kill), Kassadin's Q, Ryze's Q, Cassiopeia's E, Kayle's Q,
+            // Malphite's Q; damage from the data (Effect1 + its AP coefficient), 40% mana kept, no champion in its range.
+            if (LastHitNukes.Contains(s.Name))
+            {
+                var range = EffectiveRange(s);
+                var annie = s.Name == "Disintegrate";
+                if ((mana < 0.4 && !annie) || o.Self.Buffs.Contains("Pyromania_particle") ||
+                    o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && e.Targetable && Distance(e.Position, me.Position) <= range + e.Radius))
+                    continue;
+                var damage = s.Amount + s.Coefficient * me.AbilityPower;
+                var reach = me.AttackRange + me.Radius;
+                var m = o.Minions.Where(x => x.Team != me.Team && !x.Dead && x.Targetable && x.Lane == o.LaneId && Hittable(o, x) && !LeavesWave(o, x) &&
+                        Distance(x.Position, me.Position) <= range + x.Radius && x.HealthAtAttack > 0.0 &&
+                        x.HealthAtAttack <= 0.95 * damage * 100.0 / (100.0 + Math.Max(0.0, x.SpellBlock)) &&
+                        (o.Self.AttackWait > 0.3 || Distance(x.Position, me.Position) > reach + x.Radius + 50.0 || x.HealthAtAttack > Hit(me, x)))
+                    .OrderByDescending(x => x.MaxHealth).FirstOrDefault();
+                if (m is null || m.HealthAtAttack <= Hit(me, m) && o.Self.AttackWait <= 0.3 && Distance(m.Position, me.Position) <= reach + m.Radius + 50.0) continue;
+                acts.Add(BrainAction.Cast(s.Slot, m.Position, m.Id));
+                _slotTried[s.Slot] = o.Time;
+                Task = "last-hit-spell";
+                return true;
+            }
             if (s.Name.Equals("VeigarBalefulStrike", StringComparison.OrdinalIgnoreCase))
             {
                 var range = EffectiveRange(s);
@@ -1693,6 +1767,20 @@ public sealed class UtilityBrain : IBrain
         else if (enemyPower > 1.3 * allyPower && hp < Tuning.OutnumberedHealth + 0.15 && !finishing) retreat = Math.Max(retreat, 0.75);
         var danger = Threat(o, me.Position, 0);
         if (danger >= 1.3 * me.Health && hp < Tuning.ThreatHealth) retreat = Math.Max(retreat, 0.8);
+        // Amber Classic (owner, 18 December 2026, review of 175 deaths: the retreat began at 37% health in median and death came 3.3 s later,
+        // 47 of them after an all-in): the race. The enemies' burst on it against its health, its own (with the allies near) on the hero it
+        // fights: when they take it down sooner by a sixth, and their burst nearly covers its health, it leaves now rather than at a threshold.
+        if (!finishing && enemiesNear > 0 && hp < 0.75 && !o.Self.Buffs.Contains("UndyingRage"))
+        {
+            var foe = Enemy(o, _focus) ?? o.Enemies.Where(e => !e.Dead && e.Kind == UnitKind.Hero)
+                .OrderBy(e => Distance(e.Position, me.Position)).FirstOrDefault();
+            if (foe is not null && Distance(foe.Position, me.Position) < 1100.0)
+            {
+                var theirs = danger / Math.Max(1.0, me.Health);
+                var mine = Burst(o, foe) / Math.Max(1.0, foe.Health);
+                if (theirs >= 0.8 && theirs > 1.15 * mine) retreat = Math.Max(retreat, 0.82);
+            }
+        }
         var mobbed = MinionsOn(o, null) * TradeSeconds > MobCost * me.Health;
         if (mobbed && (enemiesNear > 0 || Progress(o, me.Position) >= WaveHome)) retreat = Math.Max(retreat, 0.66);
         var pressing = Presser(o);
@@ -2324,8 +2412,26 @@ public sealed class UtilityBrain : IBrain
                 // reach champions (Nunu's Consume: enemies, neutral and minions only) is never cast at one: it is refused or does nothing.
                 if (hero && (s.Flags & AffectHeroes) == 0 && (s.Flags & (AffectMinions | AffectNeutral)) != 0) continue;
                 if (s.Name.Equals("VayneCondemn", StringComparison.OrdinalIgnoreCase) && hero && !CondemnNow(o, s, target)) continue;
+                if (hero && UltimateKind(s.Name) is { } kind)
+                {
+                    var ok = kind switch
+                    {
+                        UltKind.Execute => ExecuteKills(o, s, target),
+                        UltKind.Channel => target.Immobile || o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero &&
+                            Distance(e.Position, target.Position) <= Math.Max(Math.Max(s.Radius, 300.0), 0.6 * EffectiveRange(s))) >= 2,
+                        _ => true,
+                    };
+                    if (!ok) continue;
+                    if (kind == UltKind.Execute) { act = Aim(o, s, target); goto aimed; }
+                }
+                // Amber Classic (spells review): Cassiopeia's Twin Fang on a poisoned champion (its short cooldown) or one nearly dead.
+                if (hero && s.Name.Equals("CassiopeiaTwinFang", StringComparison.OrdinalIgnoreCase) &&
+                    !target.Buffs.Any(b => b.Contains("Poison", StringComparison.OrdinalIgnoreCase)) && target.HealthFraction >= 0.2) continue;
+                // Annie: with her stun ready (Pyromania), her spells go to champions only.
+                if (!hero && o.Self.Buffs.Contains("Pyromania_particle")) continue;
                 act = Aim(o, s, target);
             }
+            aimed:
             if (act is not BrainAction chosen) continue;
             acts.Add(chosen);
             _slotTried[slot] = o.Time;
@@ -2367,6 +2473,12 @@ public sealed class UtilityBrain : IBrain
         {
             "defensiveballcurlcancel" => false,
             "leblancslidereturn" => escaping || me.HealthFraction < 0.35,
+            // Lee Sin's Resonating Strike flies to the champion his Sonic Wave marked: only onto one alone (no more of its side within 800
+            // than his) that he can finish or fight (over 50% health), out of a turret.
+            "blindmonkqtwo" => o.Enemies.FirstOrDefault(e => !e.Dead && e.Kind == UnitKind.Hero && e.Buffs.Contains("BlindMonkSonicWave")) is { } marked &&
+                me.HealthFraction >= 0.5 && !UnderEnemyTurret(o, marked.Position, 0.0) &&
+                o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, marked.Position) < 800.0) <=
+                1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, marked.Position) < 1000.0),
             "xerathlocusofpowertoggle" => !o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1600.0),
             _ => true,
         };
@@ -2424,6 +2536,7 @@ public sealed class UtilityBrain : IBrain
             }
             else if (UnitDashes.TryGetValue(s.Name, out var onto) && EscapeUnit(o, s, onto, chaser) is { } hop)
                 act = BrainAction.Cast(s.Slot, hop.Position, hop.Id);
+            else if (Traps.Contains(s.Name)) act = BrainAction.Cast(s.Slot, me.Position);
             if (act is not BrainAction chosen) continue;
             acts.Add(chosen);
             _slotTried[s.Slot] = o.Time;
@@ -2432,6 +2545,93 @@ public sealed class UtilityBrain : IBrain
         }
         return false;
     }
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "ultimates by kind"): executions go only when the data's damage kills (Cho'Gath's Feast:
+    /// Effect2 300-650 + 0.7 AP, true; Garen's Judgment: Effect1 175-525 + 1 per Effect2 (3.5-2.5) missing health, magic; Veigar's
+    /// Primordial Burst: Effect1 250-500 + 1.2 AP, magic); channels (Miss Fortune, Nunu, Galio, Katarina) only on two champions in their
+    /// area or a held one; Karthus's Requiem and Soraka's Wish reach the whole map (GlobalUltimate).
+    /// </summary>
+    private enum UltKind { Execute, Channel }
+
+    private static UltKind? UltimateKind(string name) => name switch
+    {
+        "Feast" or "GarenJustice" or "VeigarPrimordialBurst" => UltKind.Execute,
+        "MissFortuneBulletTime" or "AbsoluteZero" or "GalioIdolOfDurand" or "DeathLotus" => UltKind.Channel,
+        _ => null,
+    };
+
+    private static bool ExecuteKills(Observation o, SpellView s, UnitView target)
+    {
+        var me = o.Self.Unit;
+        var magic = 100.0 / (100.0 + Math.Max(0.0, target.SpellBlock));
+        var damage = s.Name switch
+        {
+            "Feast" => s.Amount2 + s.Coefficient * me.AbilityPower,
+            "GarenJustice" => (s.Amount + (s.Amount2 > 0.0 ? (target.MaxHealth - target.Health) / s.Amount2 : 0.0)) * magic,
+            _ => (s.Amount + s.Coefficient * me.AbilityPower) * magic,
+        };
+        return damage > 0.0 && target.Health <= 0.95 * damage;
+    }
+
+    /// <summary>Karthus's Requiem on a visible champion anywhere it kills (Effect1 250-550 + 0.6 AP, magic); Soraka's Wish (heals every ally)
+    /// for an ally under 25% with an enemy near, or two allies under 45%.</summary>
+    private bool GlobalUltimate(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        var r = o.Self.Spells[Ultimate];
+        if (me.Dead || o.Self.Casting || !r.Ready || r.Rank == 0 || o.Time - _slotTried[Ultimate] < 1.0 || o.Time - _slotRefused[Ultimate] < 2.0) return false;
+        var fire = false;
+        if (r.Name == "FallenOne")
+            fire = o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && e.Visible &&
+                e.Health <= 0.9 * (r.Amount + r.Coefficient * me.AbilityPower) * 100.0 / (100.0 + Math.Max(0.0, e.SpellBlock))) &&
+                !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 900.0);
+        else if (r.Name == "Wish")
+        {
+            var pressed = o.Allies.Count(a => !a.Dead && a.Kind == UnitKind.Hero && a.HealthFraction < 0.25 &&
+                o.Enemies.Any(e => !e.Dead && Distance(e.Position, a.Position) < 900.0));
+            var hurt = o.Allies.Count(a => !a.Dead && a.Kind == UnitKind.Hero && a.HealthFraction < 0.45) + (me.HealthFraction < 0.45 ? 1 : 0);
+            fire = pressed >= 1 || hurt >= 2;
+        }
+        if (!fire) return false;
+        acts.Add(BrainAction.Cast(Ultimate, me.Position, me.Id));
+        _slotTried[Ultimate] = o.Time;
+        Task = $"cast-{Ultimate}";
+        return true;
+    }
+
+    /// <summary>Amber Classic (spells review): Sivir's Spell Shield and Morgana's Black Shield on itself when a line missile it does not side-step
+    /// is about to reach it (within 0.4 s).</summary>
+    private bool SpellShieldUp(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting || o.Time < _dodgeUntil) return false;
+        foreach (var s in o.Self.Spells)
+        {
+            if (!s.Ready || s.Rank == 0 || s.Name is not ("SpellShield" or "BlackShield") || o.Time - _slotTried[s.Slot] < 0.5) continue;
+            foreach (var shot in o.Shots)
+            {
+                var (dx, dz) = (shot.Direction.X, shot.Direction.Z);
+                var norm = Math.Sqrt(dx * dx + dz * dz);
+                if (norm < 1e-6 || shot.Speed <= 0.0) continue;
+                (dx, dz) = (dx / norm, dz / norm);
+                var (rx, rz) = (me.Position.X - shot.Position.X, me.Position.Z - shot.Position.Z);
+                var along = rx * dx + rz * dz;
+                var side = Math.Abs(rx * -dz + rz * dx);
+                if (along <= 0.0 || along > shot.RangeLeft + me.Radius || side >= shot.Width + me.Radius) continue;
+                if (shot.Delay + along / shot.Speed > 0.4) continue;
+                acts.Add(BrainAction.Cast(s.Slot, me.Position, me.Id));
+                _slotTried[s.Slot] = o.Time;
+                Task = $"cast-{s.Slot}";
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Amber Classic (spells review): traps dropped where it stands as it flees (Teemo's mushroom, Caitlyn's trap, Nidalee's
+    /// Bushwhack, Shaco's box), for the champion on its heels.</summary>
+    private static readonly HashSet<string> Traps = new(StringComparer.OrdinalIgnoreCase) { "BantamTrap", "CaitlynYordleTrap", "Bushwhack", "JackInTheBox" };
 
     /// <summary>
     /// Amber Classic (owner, 18 December 2026, escape combos): dashes onto a unit, and which units they take: Katarina's Shadow Step and

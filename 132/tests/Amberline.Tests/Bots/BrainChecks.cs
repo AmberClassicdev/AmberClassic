@@ -681,6 +681,150 @@ public static class BrainChecks
         TestAssert.Equal(0, casts, "Enrage on beside a champion: not switched");
     }
 
+    [Check("brain.utility-ultimates-by-kind")]
+    public static void UtilityCastsUltimatesByTheirKind()
+    {
+        // Owner, 18 December 2026: executions when they kill, channels on two or a held one, Karthus and Soraka across the map.
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        List<BrainAction> Fight(SpellView r, double targetHealth, Action<Observation>? more = null)
+        {
+            var o = Lane(hp: 0.9, at: 3000);
+            o.Self.Spells[3] = r;
+            var e = Hero(77, 3300, health: targetHealth);
+            e.MaxHealth = 1000;
+            o.Enemies.Add(e);
+            more?.Invoke(o);
+            var brain = new UtilityBrain();
+            var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+            option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+            typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+            typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+            return Run(brain, o);
+        }
+        static bool R(List<BrainAction> acts) => acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 });
+        var garen = new SpellView { Slot = 3, Name = "GarenJustice", Rank = 1, Ready = true, Targeting = 1, Range = 400, Flags = 0x400 | 0x10000,
+                                    Amount = 175, Amount2 = 3.5 };
+        TestAssert.True(R(Fight(garen, 300)), "Judgment on a champion it kills (175 + 700/3.5 = 375 > 300)");
+        TestAssert.False(R(Fight(garen, 600)), "not on one it does not");
+        var mf = new SpellView { Slot = 3, Name = "MissFortuneBulletTime", Rank = 1, Ready = true, Targeting = 3, Range = 1400, Radius = 400, Flags = 0x400 | 0x10000 };
+        TestAssert.False(R(Fight(mf, 300)), "Bullet Time not on one lone champion");
+        TestAssert.True(R(Fight(mf, 300, o => o.Enemies.Add(Hero(78, 3400, health: 500)))), "Bullet Time on two");
+
+        var karthus = Lane(hp: 0.9, at: 0);
+        karthus.Self.Unit.Position = new Position2(-200, 0);
+        karthus.Self.Spells[3] = new SpellView { Slot = 3, Name = "FallenOne", Rank = 1, Ready = true, Targeting = 0, Range = 10000, Flags = 0x400 | 0x10000,
+                                                 Amount = 250, Coefficient = 0.6 };
+        var far = Hero(77, 9000, health: 150); karthus.Enemies.Add(far);
+        TestAssert.True(R(Run(new UtilityBrain(), karthus)), "Requiem on a champion it kills across the map");
+        var soraka = Lane(hp: 0.9, at: 3000);
+        soraka.Self.Spells[3] = new SpellView { Slot = 3, Name = "Wish", Rank = 1, Ready = true, Targeting = 4, Range = 25000, Flags = 0x800 | 0x10000 };
+        var hurt = Ally(2, 8000, 0, 100, 600); soraka.Allies.Add(hurt);
+        soraka.Enemies.Add(Hero(77, 8300, health: 500));
+        TestAssert.True(R(Run(new UtilityBrain(), soraka)), "Wish for an ally under 25% in a fight far away");
+    }
+
+    [Check("brain.utility-spell-conditions-2")]
+    public static void UtilityCastsConditionalSpellsWhereTheyWork()
+    {
+        // Owner, 18 December 2026: Cassiopeia's E on poison, Annie's stun kept, Lee Sin's second Q onto a lone champion, spell shields,
+        // traps dropped in flight, nukes for last hits, Sight Wards.
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        List<BrainAction> Allin(Observation o)
+        {
+            var brain = new UtilityBrain();
+            var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+            option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+            typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+            typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+            return Run(brain, o);
+        }
+        Observation Cass(bool poisoned)
+        {
+            var o = Lane(hp: 0.9, at: 3000);
+            o.Self.Spells[2] = new SpellView { Slot = 2, Name = "CassiopeiaTwinFang", Rank = 1, Ready = true, Targeting = 1, Range = 700, Flags = 0x400 | 0x10000 };
+            var e = Hero(77, 3400, health: 500); if (poisoned) e.Buffs.Add("CassiopeiaNoxiousBlastPoison");
+            o.Enemies.Add(e);
+            return o;
+        }
+        TestAssert.False(Allin(Cass(false)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "no Twin Fang on a clean champion");
+        TestAssert.True(Allin(Cass(true)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "Twin Fang on a poisoned one");
+
+        Observation Lee(int around)
+        {
+            var o = Lane(hp: 0.9, at: 3000);
+            o.Self.Spells[0] = new SpellView { Slot = 0, Name = "blindmonkqtwo", Rank = 1, Ready = true, Targeting = 4, Range = 1300, Flags = 0x400 | 0x10000 };
+            var e = Hero(77, 3800, health: 400); e.Buffs.Add("BlindMonkSonicWave"); o.Enemies.Add(e);
+            for (var i = 0; i < around; i++) o.Enemies.Add(Hero((uint)(80 + i), 3900 + 50 * i, health: 600));
+            return o;
+        }
+        TestAssert.True(Allin(Lee(0)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "Resonating Strike onto a lone champion");
+        TestAssert.False(Allin(Lee(1)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "not into two");
+
+        var sivir = Lane(hp: 0.9, at: 3000);
+        sivir.Self.Spells[2] = new SpellView { Slot = 2, Name = "SpellShield", Rank = 1, Ready = true, Targeting = 0, Flags = 0x800 };
+        sivir.Shots.Add(new ShotView(5, new Position2(3200, 0), new Position2(-1, 0), 1600, 60, 900));
+        TestAssert.True(Run(new UtilityBrain(), sivir).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "Spell Shield against the bolt about to land");
+
+        var teemo = Lane(hp: 0.3, at: 3000);
+        teemo.Self.Spells[3] = new SpellView { Slot = 3, Name = "BantamTrap", Rank = 1, Ready = true, Targeting = 6, Range = 230, Flags = 0x400 };
+        teemo.Enemies.Add(Hero(77, 3300, health: 600));
+        TestAssert.True(Run(new UtilityBrain(), teemo).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "a mushroom where it stands as it flees");
+
+        var annie = Lane(hp: 1.0, at: 3000);
+        annie.Self.Unit.MaxMana = 400; annie.Self.Unit.Mana = 180; annie.Self.UsesMana = true;
+        annie.Self.AttackWait = 0.8;
+        annie.Self.Spells[0] = new SpellView { Slot = 0, Name = "Disintegrate", Rank = 1, Ready = true, Targeting = 1, Range = 625, Flags = 0x400 | 0x8000 | 0x10000,
+                                               Amount = 85, Coefficient = 0.7 };
+        annie.Minions.Add(Minion(10, Team.Order, 3300));
+        annie.Minions.Add(Minion(20, Team.Chaos, 3500, health: 70));
+        TestAssert.True(Run(new UtilityBrain(), annie).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0, Target: 20 }), "Annie takes the last hit with Q while her attack cools");
+        annie.Self.Buffs.Add("Pyromania_particle");
+        TestAssert.False(Run(new UtilityBrain(), annie).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "not with her stun ready");
+    }
+
+    [Check("brain.utility-wards")]
+    public static void UtilityBuysAndPlacesSightWards()
+    {
+        var shop = new FakeShop(); shop.Items[2044] = (75, []);
+        var o = Rift(hp: 1.0, at: 0);
+        o.Time = 200.0;
+        o.Self.Unit.Position = o.OwnFountain;
+        o.Self.CanShop = true;
+        o.Self.Gold = 80;
+        o.Shop = shop;
+        o.Brush = [[new Position2(5000, 500), new Position2(5050, 550)]];
+        var brain = new UtilityBrain();
+        TestAssert.True(Run(brain, o).Contains(BrainAction.Buy(2044)), "a Sight Ward on the visit");
+        var lane = Rift(hp: 1.0, at: 4900);
+        lane.Time = 300.0;
+        lane.Brush = [[new Position2(5000, 500), new Position2(5050, 550)]];
+        lane.Self.Items[1] = 2044;
+        lane.Self.Actives.Add(new ItemView { Slot = 5, Item = 2044 });
+        lane.Minions.Add(Minion(10, Team.Order, 4800));
+        var acts = Run(new UtilityBrain(), lane);
+        var wb = new UtilityBrain();
+        acts = Run(wb, lane);
+        TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 5 } && Math.Abs(a.Point.X - 5025) < 1), $"placed in the river brush by its lane ({wb.Task}: {string.Join(",", acts.Select(x => x.Kind + ":" + x.Slot))})");
+    }
+
+    [Check("brain.utility-race-retreat")]
+    public static void UtilityLeavesAFightItLosesTheRace()
+    {
+        // Owner, 18 December 2026 (175 deaths: retreat from 37% health, dead 3.3 s later): it leaves when the enemies' burst takes it down first.
+        var o = Lane(hp: 0.62, at: 3000);
+        var e = Hero(77, 3300, health: 300); e.AttackDamage = 120; e.Level = 3; e.AbilityPower = 80;
+        o.Self.Unit.Level = 3;
+        o.Enemies.Add(e);
+        var brain = new UtilityBrain();
+        Run(brain, o);
+        TestAssert.Equal("retreat", brain.Task, "it leaves the losing race");
+        var fair = Lane(hp: 0.62, at: 3000);
+        fair.Enemies.Add(Hero(77, 3300, health: 150));
+        var b2 = new UtilityBrain();
+        Run(b2, fair);
+        TestAssert.True(b2.Task != "retreat", $"but not one it wins ({b2.Task})");
+    }
+
     [Check("brain.utility-team-fight")]
     public static void UtilityJoinsAnEvenTeamFight()
     {

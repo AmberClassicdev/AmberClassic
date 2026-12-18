@@ -451,7 +451,7 @@ public sealed class BrainSeats
         for (var index = 0; index < self.Items.Length && index < hero.Inventory.Count; index++)
         {
             self.Items[index] = hero.Inventory[index]?.ItemId ?? 0;
-            if (index < 6 && self.Items[index] == HealthPotion) self.Actives.Add(new ItemView { Slot = index + 4, Item = HealthPotion });
+            if (index < 6 && self.Items[index] is HealthPotion or SightWard) self.Actives.Add(new ItemView { Slot = index + 4, Item = self.Items[index] });
         }
         self.CanShop = CanShop?.Invoke(hero) ?? false;
         self.Class = BrainBuilds.ClassOf(hero.ChampionName);
@@ -667,6 +667,7 @@ public sealed class BrainSeats
         view.Melee = unit.AttackRange <= 300.0;
         view.AttackTarget = unit.AttackTarget ?? 0;
         view.Recalling = unit.Kind == EntityKind.Hero && unit.Buffs.Any(buff => buff.Name.StartsWith("Recall", StringComparison.Ordinal));
+        if (unit.Kind == EntityKind.Hero) foreach (var buff in unit.Buffs) view.Buffs.Add(buff.Name);
         view.Venom = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "DeadlyVenom", StringComparison.OrdinalIgnoreCase))
             .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
         if (unit.Kind == EntityKind.Hero)
@@ -725,7 +726,7 @@ public sealed class BrainSeats
         return health;
     }
 
-    internal const int HealthPotion = 2003;
+    internal const int HealthPotion = 2003, SightWard = 2044;
 
     /// <summary>The 1.0.0.132 roster's energy champions: their pool is no mana.</summary>
     // Amber Classic (bots-report review, 17 December 2026: Tryndamere spent 14-19% of his games waiting in the fountain, his fury never reaching
@@ -758,6 +759,7 @@ public sealed class BrainSeats
             view.Rank1Cooldown = spell.Cooldowns.Count == 0 ? 0.0 : spell.Cooldowns[0];
             view.Amount = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect1Level{rank}Amount");
             view.Coefficient = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, "SpellData*Coefficient");
+            view.Amount2 = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect2Level{rank}Amount");
             view.Effect = SpellEffects.Of(spell.Name);
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or ArgumentException or IOException)
