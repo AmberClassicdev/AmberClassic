@@ -234,7 +234,7 @@ public sealed class AirRemoteProxyHandle : IAsyncDisposable
             // The friend's login in AIR is the sign-in: the login-queue answer is held until the bearer is stored, so the RTMP and
             // chat connections AIR opens after it carry the bearer.
             if (path == "/login-queue/rest/queue/authenticate" && response.IsSuccessStatusCode && HttpMethods.IsPost(request.Method))
-                await SignInFromLoginAsync(body, cancellationToken).ConfigureAwait(false);
+                await SignInFromLoginAsync(body, responseBody, cancellationToken).ConfigureAwait(false);
             context.Response.StatusCode = (int)response.StatusCode;
             if (path is "/" || path.StartsWith("/store/", StringComparison.Ordinal))
             {
@@ -281,18 +281,34 @@ public sealed class AirRemoteProxyHandle : IAsyncDisposable
     /// bearer's account and refused Y's spectating (403). A bearer whose login is unknown (an invitation's, an older cache's) is replaced once.
     /// The same login keeps its bearer: the platform issues one token per account and replaces the earlier one (AirRemoteAccess.Issue).
     /// </summary>
-    private async Task SignInFromLoginAsync(byte[] form, CancellationToken cancellationToken)
+    /// <remarks>NOT RETAIL (Amber Classic, 18 December 2026): a password login also gets a "stay signed in" token kept for the next start
+    /// (<see cref="StaySignedInFile.IssueAsync"/>; whether it stays is decided when AIR closes), and the partner login of such a start
+    /// (payload <c>amber-stay &lt;token&gt;</c>, no password) signs in with that token for the user name the queue answered
+    /// (<see cref="RemoteSignIn.SignInWithStayAsync"/>).</remarks>
+    private async Task SignInFromLoginAsync(byte[] form, byte[] reply, CancellationToken cancellationToken)
     {
         var credentials = RemoteSignIn.ReadLoginQueueForm(form);
-        if (credentials is null) return;
-        var login = RemoteSignIn.LoginKey(credentials.Username);
+        var stayToken = credentials is null ? StaySignedInFile.ReadLoginQueueForm(form) : null;
+        var stayUser = stayToken is null ? null : QueueUser(reply);
+        if (credentials is null && stayUser is null) return;
+        if (credentials is not null && connectionsDirectory is not null)
+        {
+            try { await StaySignedInFile.IssueAsync(client, invitation, connectionsDirectory, credentials, cancellationToken).ConfigureAwait(false); }
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+            {
+                Console.Error.WriteLine($"air.stay-signed-in-failed types={AirRemoteProxy.ExceptionTypeChain(error)}");
+            }
+        }
+        var login = RemoteSignIn.LoginKey(credentials?.Username ?? stayUser!);
         if (bearer.Length != 0 && bearerLogin == login) return;
         await signInGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (bearer.Length != 0 && bearerLogin == login) return;
-            var token = await RemoteSignIn.SignInAsync(client, invitation, connectionsDirectory, credentials, cancellationToken)
-                .ConfigureAwait(false);
+            var token = credentials is not null
+                ? await RemoteSignIn.SignInAsync(client, invitation, connectionsDirectory, credentials, cancellationToken).ConfigureAwait(false)
+                : await RemoteSignIn.SignInWithStayAsync(client, invitation, connectionsDirectory, stayToken!, stayUser!, cancellationToken)
+                    .ConfigureAwait(false);
             bearerLogin = login;
             bearer = token;
             Console.WriteLine("Remote AIR sign-in accepted; the RTMP and chat tunnels carry the account's bearer.");
@@ -314,6 +330,19 @@ public sealed class AirRemoteProxyHandle : IAsyncDisposable
         {
             signInGate.Release();
         }
+    }
+
+    /// <summary>The user name of a login-queue LOGIN answer (<c>{"status":"LOGIN","token":…,"user":…}</c>), or null.</summary>
+    private static string? QueueUser(byte[] reply)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(reply);
+            return json.RootElement.TryGetProperty("status", out var status) && status.ValueKind == System.Text.Json.JsonValueKind.String &&
+                   status.GetString() == "LOGIN" && json.RootElement.TryGetProperty("user", out var user) &&
+                   user.ValueKind == System.Text.Json.JsonValueKind.String && user.GetString() is { Length: > 0 and <= 64 } name ? name : null;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
     }
 
     private Uri BuildTargetUri(HttpRequest request, string path) => new(remoteBase, path + request.QueryString.Value);

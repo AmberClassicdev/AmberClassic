@@ -58,18 +58,31 @@ public static class RemoteSignIn
     /// <paramref name="connectionsDirectory"/> is given. A refusal throws <see cref="HttpRequestException"/> with its status code:
     /// 403 for a wrong login, 429 while the address is throttled.
     /// </summary>
-    internal static async Task<string> SignInAsync(HttpClient client, AirRemoteInvitation invitation, string? connectionsDirectory,
-        Credentials credentials, CancellationToken cancellationToken)
+    internal static Task<string> SignInAsync(HttpClient client, AirRemoteInvitation invitation, string? connectionsDirectory,
+        Credentials credentials, CancellationToken cancellationToken) =>
+        SignInAsync(client, invitation, connectionsDirectory, new { username = credentials.Username, password = credentials.Password },
+            LoginKey(credentials.Username), cancellationToken);
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, 18 December 2026): the same sign-in with a "stay signed in" token (<see cref="StaySignedInFile"/>) instead
+    /// of the login: the partner login's AIR never posts a password. <paramref name="user"/> is the login-queue answer's user name, so the
+    /// cache knows whose bearer it is, as for a password login.
+    /// </summary>
+    internal static Task<string> SignInWithStayAsync(HttpClient client, AirRemoteInvitation invitation, string? connectionsDirectory,
+        string stayToken, string user, CancellationToken cancellationToken) =>
+        SignInAsync(client, invitation, connectionsDirectory, new { stayToken }, LoginKey(user), cancellationToken);
+
+    private static async Task<string> SignInAsync(HttpClient client, AirRemoteInvitation invitation, string? connectionsDirectory,
+        object body, string login, CancellationToken cancellationToken)
     {
-        using var response = await client.PostAsJsonAsync(SignInUri(invitation),
-            new { username = credentials.Username, password = credentials.Password }, cancellationToken).ConfigureAwait(false);
+        using var response = await client.PostAsJsonAsync(SignInUri(invitation), body, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var reply = await response.Content.ReadFromJsonAsync<SignInReply>(cancellationToken).ConfigureAwait(false)
             ?? throw new IOException("The remote sign-in reply was empty.");
         if (!IsHex64(reply.Token)) throw new IOException("The remote sign-in reply carried an invalid token.");
         if (connectionsDirectory is not null)
             WriteCache(CachePath(connectionsDirectory), new CachedToken(reply.Token, reply.Expires, invitation.Host, invitation.Port,
-                invitation.CertificateSha25664hex, LoginKey(credentials.Username)));
+                invitation.CertificateSha25664hex, login));
         return reply.Token;
     }
 

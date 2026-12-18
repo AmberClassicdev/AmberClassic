@@ -93,6 +93,16 @@ public static class AirOverlay
             new Dictionary<string, string>(StringComparer.Ordinal) { ["locale"] = locale });
 
     /// <summary>
+    /// NOT RETAIL (Amber Classic, 18 December 2026): <c>savePassword=true</c> in lol.properties (RiotApplication.savePassword, default false):
+    /// the client then keeps the password in its own encrypted store (EncryptedLocalStore, this Windows account) and fills it in on its login
+    /// form (LoginView.canvas1_creationCompleteHandler). For the classic start, which the player tool cannot give arguments; the usual start
+    /// turns it off again with <c>--savePassword=false</c>. Only that line changes.
+    /// </summary>
+    public static void SetSavePassword(string airRoot) =>
+        ApplyProperties(Path.Combine(Path.GetFullPath(airRoot), "lol.properties"),
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["savePassword"] = "true" });
+
+    /// <summary>
     /// Migrates only the old generated story endpoint in an owned disposable
     /// copy. Stock source files, lobby routing, and unrelated operator values
     /// are left untouched.

@@ -163,11 +163,15 @@ public static class Program
             }
             else platform = await EnsurePlatformAsync(stage, stop.Token);
             if (await ClassicAsync(stage, remoteProxy?.HttpPort ?? stage.HttpPort, remoteProxy, clientShown, askClassic, notice, stop.Token) is { } classicExit)
+            {
+                await AfterSessionAsync(stage);
                 return classicExit;
+            }
             ResetLanguageToEnglish(stage);
             maestro = CreateMaestro(stage.MaestroPort, stage.StockExecutable, stage.RemoteInvitation?.Host ?? stage.GameHost, remoteProxy);
             await maestro.StartAsync(stop.Token);
-            var exitCode = await RunAirAsync(maestro, CreateAirStartInfo(stage.AirRoot), stop.Token, clientShown);
+            var exitCode = await RunAirAsync(maestro, CreateAirStartInfo(stage.AirRoot, await UsualStartArgumentsAsync(stage, stop.Token)), stop.Token, clientShown);
+            await AfterSessionAsync(stage);
 
             if (maestro.HasOwnedGame)
             {
@@ -759,7 +763,10 @@ public static class Program
         }
     }
 
-    public static ProcessStartInfo CreateAirStartInfo(string directory)
+    /// <param name="applicationArguments">NOT RETAIL (Amber Classic, 18 December 2026): the client's own arguments (InvokeEvent.arguments,
+    /// read by BaseShell.bootstrap): <c>--key=value</c> overrides a lol.properties value, two or more plain ones are partner credentials
+    /// (<see cref="StaySignedInFile"/>). ADL takes them after <c>--</c>; a packaged client as they are.</param>
+    public static ProcessStartInfo CreateAirStartInfo(string directory, IReadOnlyList<string>? applicationArguments = null)
     {
         var root = Path.GetFullPath(directory);
         var executable = Path.Combine(root, "LolClient.exe");
@@ -791,8 +798,42 @@ public static class Program
             if (Environment.GetEnvironmentVariable("AMBERLINE_AIR_DEBUG_WINDOWS") != "1") start.ArgumentList.Add("-nodebug");
             start.ArgumentList.Add(descriptor);
             start.ArgumentList.Add(root);
+            if (applicationArguments is { Count: > 0 }) start.ArgumentList.Add("--");
         }
+        foreach (var argument in applicationArguments ?? []) start.ArgumentList.Add(argument);
         return start;
+    }
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, 18 December 2026): the usual start's client arguments. The player tool writes savePassword=true into
+    /// lol.properties for the classic start (<see cref="CompanionLine.PrepareAir"/>: the 2011 launcher starts AIR with no arguments of ours, so
+    /// there the client fills in the password it saved itself); here the client keeps none (<c>--savePassword=false</c>) and logs in on its own
+    /// with the kept "stay signed in" token while its "remember" box is ticked. A token with the box unticked is forgotten.
+    /// </summary>
+    internal static async Task<string[]> UsualStartArgumentsAsync(DesktopStage stage, CancellationToken stop)
+    {
+        string[] arguments = ["--savePassword=false"];
+        if (stage.RemoteInvitation is not { } invitation) return arguments;
+        var connections = Path.Combine(stage.Root, "connections");
+        if (!StaySignedInFile.Exists(connections)) return arguments;
+        if (StaySignedInFile.RememberLogin(stage.AirRoot) != true)
+        {
+            Console.WriteLine(await StaySignedInFile.ForgetAsync(connections, invitation, stop) + " (the remember box is not ticked)");
+            return arguments;
+        }
+        if (StaySignedInFile.Read(connections, invitation) is not { } token) return arguments;
+        Console.WriteLine("stay-signed-in: AIR logs in with the kept token");
+        return [.. arguments, .. StaySignedInFile.LaunchArguments(token)];
+    }
+
+    /// <summary>NOT RETAIL (Amber Classic): after AIR has closed, a token whose login left the "remember" box unticked is forgotten.</summary>
+    internal static async Task AfterSessionAsync(DesktopStage stage)
+    {
+        if (stage.RemoteInvitation is not { } invitation) return;
+        var connections = Path.Combine(stage.Root, "connections");
+        if (!StaySignedInFile.Exists(connections) || StaySignedInFile.RememberLogin(stage.AirRoot) == true) return;
+        try { Console.WriteLine(await StaySignedInFile.ForgetAsync(connections, invitation) + " (the remember box is not ticked)"); }
+        catch (Exception exception) when (exception is not OutOfMemoryException) { Console.WriteLine($"stay-signed-in: not forgotten ({exception.GetType().Name})"); }
     }
 
     private static int ParsePort(string? value, string option = "--maestro-port", int fallback = 8393) =>

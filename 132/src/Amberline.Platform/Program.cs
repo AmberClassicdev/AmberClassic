@@ -187,6 +187,7 @@ public static class Program
         // counts only while its login exists and is not disabled, so a revoke that was never saved cannot bring a deleted or disabled login's
         // tunnel back (the tunnels, their sign-in check and the ladder all ask AccountFor).
         var remoteAccess = new AirRemoteAccess(remoteDirectory) { Allowed = id => accounts.Find(id) is { AccessRemovedAt: null } };
+        var stay = new StaySignedIn(remoteDirectory);
         var pin = tls.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256);
         // NOT RETAIL: people register themselves on the friends' port while Settings' switch is on (HostSelfRegistration); home mode only.
         using var signUp = host is null ? null : new HostSelfRegistration(host, accounts, settings.RemotePort, pin, settings.SelfRegistration);
@@ -294,7 +295,7 @@ public static class Program
         });
         AirRemoteTunnel.Map(app, remoteAccess, settings.RtmpPort, settings.XmppPort, tunnelPeers);
         AirRemoteTunnel.MapSpectate(app, remoteAccess, spectators);
-        AirRemoteTunnel.MapSignIn(app, accounts, remoteAccess);
+        AirRemoteTunnel.MapSignIn(app, accounts, remoteAccess, stay);
         app.MapGet("/health", () => Results.Json(Health(home: host is not null)));
         // NOT RETAIL: the home host's pages answer only the host's signed-in browser (HostGate); /open signs it in.
         if (host is not null) HostGate.Use(app, settings.HttpPort, host.Sessions, HostSteps.Start, context => signUp!.Serves(context) || accountPage!.Serves(context));
@@ -339,7 +340,7 @@ public static class Program
         MapRegistration(app, accounts, signUp);
         // NOT RETAIL (batch 761): the 2011 launcher's news and server status (LauncherNews); retail served its news from the publisher's site.
         LauncherNews.Map(app, () => accounts.Controls.LauncherNews, () => steps?.ServerName ?? settings.ServerName, LauncherNews.LocalDay);
-        app.MapPost(LoginQueuePath, (Delegate)((HttpContext context) => AuthenticateAsync(context, accounts, sessions, remoteAccess)));
+        app.MapPost(LoginQueuePath, (Delegate)((HttpContext context) => AuthenticateAsync(context, accounts, sessions, remoteAccess, stay)));
         app.MapGet("/ip", () => Results.Json(new { ip_address = "127.0.0.1" }));
         app.MapGet("/status/{**path}", () => Results.Json(PlatformHome.StatusPayload()));
         app.MapGet("/rss/{feed}.xml", (string feed) => Results.Content(PlatformHome.RenderRss(feed), "application/rss+xml"));
@@ -404,8 +405,10 @@ public static class Program
         ? RateLimitPartition.GetConcurrencyLimiter("files", _ => new ConcurrencyLimiterOptions { PermitLimit = HostFileShare.InAll, QueueLimit = 0 })
         : RateLimitPartition.GetNoLimiter("all");
 
+    /// <param name="stay">NOT RETAIL (Amber Classic, 18 December 2026): the partner login's payload <c>amber-stay &lt;token&gt;</c>
+    /// (<see cref="StaySignedIn"/>) is a login too: the account of a live token gets the same ticket and user as a password login.</param>
     public static async Task<IResult> AuthenticateAsync(HttpContext context, PlatformAccounts accounts, PlatformSessions sessions,
-        AirRemoteAccess? remoteAccess = null)
+        AirRemoteAccess? remoteAccess = null, StaySignedIn? stay = null)
     {
         // Reconstruction (limits): retail's queue refused too many failed logins (the client's attempt_rate_too_fast text);
         // its counts are not recovered. On the pinned remote listener a failed login counts toward the address's tunnel
@@ -418,7 +421,8 @@ public static class Program
             ? (await context.Request.ReadFormAsync(context.RequestAborted))["payload"].ToString() : "";
         var split = payload.IndexOf(",password=", StringComparison.Ordinal);
         var account = payload.StartsWith("user=", StringComparison.Ordinal) && split >= 5
-            ? accounts.Authenticate(payload[5..split], payload[(split + 10)..]) : null;
+            ? accounts.Authenticate(payload[5..split], payload[(split + 10)..])
+            : stay is not null && StaySignedIn.TokenOf(payload) is { } kept ? stay.AccountFor(kept, accounts.Stored) : null;
         if (account is null) remote?.Failed(address);
         // LoginView handles credential failures through HTTP 403. A successful
         // HTTP response with FAILED never opens the alert that re-enables input.

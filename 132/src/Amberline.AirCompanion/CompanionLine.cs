@@ -136,6 +136,10 @@ internal static class CompanionLine
     /// </summary>
     internal static readonly bool ShortNameStartRepair = true;
 
+    /// <summary>NOT RETAIL (Amber Classic, 18 December 2026): "stay signed in" (<see cref="StaySignedInFile"/>): the "switch account" shortcut and
+    /// its forgetting; on this line.</summary>
+    internal static readonly bool StaySignedIn = true;
+
     /// <summary>
     /// NOT RETAIL (Amber Classic): readies the game before each start (<see cref="PlayerMode.StartAsync"/>): the ARAM shop on Map3
     /// (<see cref="AramShopFiles"/>). Returns what it did, for the start's log.
@@ -143,8 +147,17 @@ internal static class CompanionLine
     internal static string PrepareGame(string gameRelease) => AramShopFiles.Apply(gameRelease) + "; scene: " + AramSceneFiles.Apply(gameRelease);
 
     /// <summary>NOT RETAIL (Amber Classic): readies the AIR client before each start: Proving Grounds' name on the autumn rift's tile
-    /// (<see cref="AirMapNames"/>) and the mastery presets in each summoner's preferences (<see cref="MasteryPresetFiles"/>).</summary>
-    internal static string PrepareAir(string airRoot) => AirMapNames.Apply(airRoot) + Environment.NewLine + MasteryPresetFiles.Apply(airRoot);
+    /// (<see cref="AirMapNames"/>), the mastery presets in each summoner's preferences (<see cref="MasteryPresetFiles"/>), and (18 December 2026)
+    /// "stay signed in": the login box's label (<see cref="AirLoginLabel"/>) and the saved password for the classic start
+    /// (<see cref="AirOverlay.SetSavePassword"/>).</summary>
+    internal static string PrepareAir(string airRoot)
+    {
+        string savePassword;
+        try { AirOverlay.SetSavePassword(airRoot); savePassword = "savePassword: on for the classic start"; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { savePassword = "savePassword: skipped (" + exception.Message + ")"; }
+        return AirMapNames.Apply(airRoot) + Environment.NewLine + AirLoginLabel.Apply(airRoot) + Environment.NewLine +
+               MasteryPresetFiles.Apply(airRoot) + Environment.NewLine + savePassword;
+    }
 
     internal const string NoShortNamesWarning = "game.folder: WARNING this volume has no 8.3 short names: the loose 1.0.0.132 client builds no spell index without them and stops at hero creation (\"Avatar spell not found!\"). Keep the game on a volume with short names (C: has them).";
 #endif

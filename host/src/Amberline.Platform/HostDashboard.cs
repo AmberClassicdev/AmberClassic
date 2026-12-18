@@ -81,7 +81,7 @@ public sealed class HostFriendLight
 
     /// <summary>The friends' tools: the player app's manifest and archive, the companion's sign-in and its two tunnels.</summary>
     public static bool FriendPath(string? path) => path is not null && (path.StartsWith("/bootstrap/", StringComparison.Ordinal) ||
-        path is AirRemoteTunnel.SignInPath or AirRemoteTunnel.Path or AirRemoteTunnel.ChatPath);
+        path is AirRemoteTunnel.SignInPath or AirRemoteTunnel.StayPath or AirRemoteTunnel.StayForgetPath or AirRemoteTunnel.Path or AirRemoteTunnel.ChatPath);
 
     /// <summary>
     /// One request that reached the public port over HTTPS on an allowed path. A request from this PC itself (loopback) comes from the

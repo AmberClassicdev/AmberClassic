@@ -444,6 +444,15 @@ public sealed partial class PlatformAccounts : IDisposable
         return CryptographicOperations.FixedTimeEquals(actual, expected) && account is { AccessRemovedAt: null } ? account : null;
     }
 
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, 18 December 2026): the account as stored, as <see cref="Authenticate"/> returns it (no rune pages or spells
+    /// completed, nothing written), for a login by "stay signed in" token (<see cref="StaySignedIn"/>); null when there is none.
+    /// </summary>
+    public PlatformAccount? Stored(long id)
+    {
+        lock (_gate) return _state.Accounts.FirstOrDefault(a => a.Id == id);
+    }
+
     public PlatformAccount Get(long id)
     {
         lock (_gate) return Completed(_state.Accounts.FirstOrDefault(a => a.Id == id)) ?? throw new ArgumentException("Account does not exist.");

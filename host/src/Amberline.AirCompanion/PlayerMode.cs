@@ -89,6 +89,17 @@ internal static class PlayerMode
         }
         // Another start of this shortcut holds the log: this one runs without a log and meets the running client below.
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { Console.SetOut(TextWriter.Null); }
+        // NOT RETAIL (Amber Classic, 18 December 2026): "stay signed in". The "switch account" shortcut forgets the kept token first, so AIR
+        // opens on its login form; every start makes that shortcut once for an install that predates it.
+        if (CompanionLine.StaySignedIn)
+        {
+            if (args.Contains(PlayerInstall.SwitchAccountArgument, StringComparer.OrdinalIgnoreCase))
+            {
+                try { Console.WriteLine(await StaySignedInFile.ForgetAsync(Path.Combine(server, "connections"), Program.ReadRemoteInvitation(Path.Combine(server, "server.json")))); }
+                catch (Exception exception) when (exception is not OutOfMemoryException) { Console.WriteLine($"stay-signed-in: not forgotten ({exception.Message})"); }
+            }
+            if (PlayerInstall.EnsureSwitchShortcut(PlayerProfile.Current(), install, id!) is { } made) Console.WriteLine($"stay-signed-in: made {made}");
+        }
         var finishing = Program.Option(args, "--finish-update") is { } previous && int.TryParse(previous, out var processId) ? processId : (int?)null;
         if (finishing is { } old) await FinishUpdateAsync(old, tool, install);
         using var status = new PlayerInstallWindow.StatusWindow(title);

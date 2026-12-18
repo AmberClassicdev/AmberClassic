@@ -34,6 +34,10 @@ internal static class CompanionLine
     /// </summary>
     internal static readonly bool ShortNameStartRepair = false;
 
+    /// <summary>NOT RETAIL (Amber Classic, 18 December 2026): "stay signed in" (<see cref="StaySignedInFile"/>): the "switch account" shortcut and
+    /// its forgetting; off on this line.</summary>
+    internal static readonly bool StaySignedIn = false;
+
     /// <summary>NOT RETAIL (Amber Classic): nothing to ready before a start on this line (the 1.0.0.132 line gives Map3 the ARAM shop).</summary>
     internal static string PrepareGame(string gameRelease) => "nothing to ready";
 

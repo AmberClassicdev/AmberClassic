@@ -47,6 +47,10 @@ public static class AirRemoteTunnel
     public const string Path = "/air/rtmp";
     public const string ChatPath = "/air/xmpp";
     public const string SignInPath = "/air/remote-token";
+
+    /// <summary>NOT RETAIL (Amber Classic, 18 December 2026): a "stay signed in" token for the login (<see cref="StaySignedIn"/>), and its end.</summary>
+    public const string StayPath = "/air/stay-signed-in";
+    public const string StayForgetPath = "/air/stay-signed-in/forget";
     /// <summary>NOT RETAIL (batch 853): the friends' spectator requests, <c>/air/spectate/observer-mode/rest/consumer/...</c> (<see cref="MapSpectate"/>).</summary>
     public const string SpectatePath = "/air/spectate";
     private const int MaxConnections = 32;
@@ -78,7 +82,7 @@ public static class AirRemoteTunnel
     // Playtest B3 #11: /register is never served on the pinned remote port; the host creates accounts locally. Batch 656: the home
     // host's own sign-up is the one exception, outside this list, while Settings' switch is on (HostSelfRegistration.Serves).
     public static bool IsPublicPath(string path) => path is "/" or "/health" or "/ip" or "/landing" or "/story" or "/ladder" or
-        "/login-queue/rest/queue/authenticate" or Path or ChatPath or SignInPath or
+        "/login-queue/rest/queue/authenticate" or Path or ChatPath or SignInPath or StayPath or StayForgetPath or
         "/bootstrap/client.json" or "/bootstrap/companion.zip" or
         // NOT RETAIL (batch 761): the 2011 launcher's news (LauncherNews.Route) is read by the friends' launchers through the tunnel too.
         "/launcher/news" ||
@@ -123,7 +127,10 @@ public static class AirRemoteTunnel
     /// created for the account's bearer token. GET checks a stored token, so the companion drops a revoked or expired one
     /// before it opens a tunnel.
     /// </summary>
-    public static void MapSignIn(WebApplication app, PlatformAccounts accounts, AirRemoteAccess access)
+    /// <param name="stay">NOT RETAIL (Amber Classic): when given, POST also takes a "stay signed in" token instead of the login
+    /// (<c>{"stayToken": …}</c>, the partner login's start, whose AIR never posts a password), and <see cref="StayPath"/> /
+    /// <see cref="StayForgetPath"/> issue and end such tokens. Their failures count toward the same per-address throttle.</param>
+    public static void MapSignIn(WebApplication app, PlatformAccounts accounts, AirRemoteAccess access, StaySignedIn? stay = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(accounts);
@@ -141,7 +148,8 @@ public static class AirRemoteTunnel
             try { request = await context.Request.ReadFromJsonAsync<SignInRequest>(context.RequestAborted); }
             catch (JsonException) { return Results.BadRequest(); }
             var account = request is { Username: { Length: > 0 and <= 64 } user, Password: { Length: > 0 and <= 256 } secret }
-                ? accounts.Authenticate(user, secret) : null;
+                ? accounts.Authenticate(user, secret)
+                : stay is not null && request?.StayToken is { } kept ? stay.AccountFor(kept, accounts.Stored) : null;
             if (account is null)
             {
                 access.Failed(address);
@@ -150,9 +158,36 @@ public static class AirRemoteTunnel
             var (token, expires) = access.Issue(account.Id);
             return Results.Json(new { token, expires });
         });
+        if (stay is null) return;
+        app.MapPost(StayPath, async (HttpContext context) =>
+        {
+            if (!context.Request.IsHttps) return Results.NotFound();
+            var address = context.Connection.RemoteIpAddress;
+            if (access.Throttled(address)) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            SignInRequest? request;
+            try { request = await context.Request.ReadFromJsonAsync<SignInRequest>(context.RequestAborted); }
+            catch (JsonException) { return Results.BadRequest(); }
+            var account = request is { Username: { Length: > 0 and <= 64 } user, Password: { Length: > 0 and <= 256 } secret }
+                ? accounts.Authenticate(user, secret) : null;
+            if (account is null)
+            {
+                access.Failed(address);
+                return Results.Json(new { error = "invalid_credentials" }, statusCode: StatusCodes.Status403Forbidden);
+            }
+            return Results.Json(new { token = stay.Issue(account), user = account.Username });
+        });
+        app.MapPost(StayForgetPath, async (HttpContext context) =>
+        {
+            if (!context.Request.IsHttps) return Results.NotFound();
+            SignInRequest? request;
+            try { request = await context.Request.ReadFromJsonAsync<SignInRequest>(context.RequestAborted); }
+            catch (JsonException) { return Results.BadRequest(); }
+            if (request?.StayToken is { } token) stay.Forget(token);
+            return Results.NoContent();
+        });
     }
 
-    private sealed record SignInRequest(string? Username, string? Password);
+    private sealed record SignInRequest(string? Username, string? Password, string? StayToken = null);
 
     /// <summary>
     /// NOT RETAIL (batch 853, spectating S4b): retail's spectator client downloaded from the publisher's public spectator service. Here the
