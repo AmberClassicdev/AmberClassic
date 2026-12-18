@@ -4289,6 +4289,21 @@ public static class BrainChecks
         TestAssert.True(Ults(new UtilityBrain(0, NoHand), Poppy(2)), "two enemies in the fight: Diplomatic Immunity");
     }
 
+    [Check("brain.breaks-the-egg")]
+    public static void UtilityBreaksAniviasEgg()
+    {
+        // Owner, 18 December 2026 (game 625): "Sona does not help me kill Anivia's egg".
+        var o = Rift(hp: 0.8, at: 3000);
+        o.Time = 600.0;
+        var egg = Hero(77, 3500, health: 1000);
+        egg.Champion = "Anivia";
+        egg.Buffs.Add("Rebirth");
+        o.Enemies.Add(egg);
+        var brain = new UtilityBrain(0, NoHand);
+        var acts = Run(brain, o);
+        TestAssert.True(brain.Task == "allin" || acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 77 }), $"goes for the egg ({brain.Task})");
+    }
+
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();

@@ -2203,7 +2203,7 @@ public sealed partial class UtilityBrain : IBrain
         // is losing (under half health and the target at least 10 points healthier, not nearly dead) is left at once.
         if (_option == Option.Allin && Enemy(o, _focus) is { } fought && !fought.Dead && hp < 0.5 &&
             fought.Health / Math.Max(1.0, fought.MaxHealth) > hp + 0.1 && fought.Health > 0.25 * fought.MaxHealth &&
-            !o.Self.Buffs.Contains("UndyingRage"))
+            !o.Self.Buffs.Contains("UndyingRage") && !fought.Buffs.Contains("Rebirth"))
             losing = true;
         // A dive in progress stays under the turret until it is hurt (an immortal Tryndamere stays).
         var diving = (o.Lanes.Count == 3 && _option == Option.Allin && Enemy(o, _focus) is { } dived && Dive(o, dived)) ||
@@ -2431,6 +2431,7 @@ public sealed partial class UtilityBrain : IBrain
         // Amber Classic (owner, 18 December 2026: teamwork): a hero a teammate holds, the jungler's gank on its lane.
         TeamPlay(o, ref bestAllin);
         LatePeel(o, ref bestAllin);
+        BreakEgg(o, ref bestAllin);
         // Amber Classic (owner, 17 December 2026, game 578: "duo lane never regroup on death; we can kill them one by one"): in the laning
         // phase, a bot whose lane partner is dead, recalling or gone fights no two of them; it keeps out of their reach (finishing a hero
         // under a quarter of its health in reach aside) until its partner is back.

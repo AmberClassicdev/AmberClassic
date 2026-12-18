@@ -335,4 +335,27 @@ public sealed partial class UtilityBrain
 
     /// <summary>Without its ward at a pit it walks to, a little more careful there (no block).</summary>
     private double PitSight(Observation o, int camp) => _wardedPit.TryGetValue(camp, out var at) && o.Time - at < 180.0 ? 1.0 : 1.1;
+
+    /// <summary>
+    /// Owner, 18 December 2026 (game 625: "Sona does not help me kill Anivia's egg"): Anivia's egg (the hero under her Rebirth buff, six
+    /// seconds, healed to full, it neither moves nor strikes) is the team's target: every bot in reach (+600) at 30% health or more goes in,
+    /// out of an enemy turret's cover and with no more enemy heroes by it than its side brings plus one. Its full health does not make the
+    /// fight "lost".
+    /// </summary>
+    private void BreakEgg(Observation o, ref double bestAllin)
+    {
+        var me = o.Self.Unit;
+        if (me.HealthFraction < 0.3) return;
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead || !e.Targetable || !e.Buffs.Contains("Rebirth")) continue;
+            if (Distance(e.Position, me.Position) > me.AttackRange + me.Radius + e.Radius + 600.0 || UnderEnemyTurret(o, e.Position, 0.0)) continue;
+            var guards = o.Enemies.Count(x => !x.Dead && x.Id != e.Id && Distance(x.Position, e.Position) < 1000.0);
+            var side = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, e.Position) < 1000.0);
+            if (guards > side) continue;
+            if (bestAllin < 0.92) { bestAllin = 0.92; _allinTarget = e.Id; }
+            Say(o, "egg", "L'oeuf d'Anivia !", "Kill the egg!", 30.0);
+            return;
+        }
+    }
 }
