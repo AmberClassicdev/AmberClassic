@@ -2239,7 +2239,9 @@ public sealed class UtilityBrain : IBrain
             var survives = hp >= Tuning.AllinHealthFloor && Threat(o, e.Position, 0) + wave < me.Health;
             // Amber Classic (game 582: Caitlyn went all in from up to 1300 on a hurt Vayne, five times in five minutes, walking into Sona and
             // dying three times): the burst all-in starts within 400 of its reach, not from across the lane.
-            if (d < Math.Min(1300.0, strike + 400.0) && Burst(o, e) >= Tuning.BurstShare * e.Health * (e.Human ? 1.25 : 1.0) && survives && !guarded)
+            var plan = PlanOn(o, e);
+            if (d < Math.Min(1300.0, strike + 400.0) && plan.Kills(e, Tuning.BurstShare * (e.Human ? 1.25 : 1.0)) && survives &&
+                plan.Taken < 0.85 * me.Health && !(plan.Bait && !plan.Kills(e, 1.25)) && !guarded)
             {
                 var s = 0.85 + 0.1 * (1.0 - ehp) - (d > 900.0 ? 0.1 : 0.0);
                 if (s > bestAllin) { bestAllin = s; _allinTarget = e.Id; }
@@ -2250,7 +2252,10 @@ public sealed class UtilityBrain : IBrain
             var winning = ehp < PressBelow && hp - ehp >= PressLead;
             var heldBack = ((Resting(o) || spent) && pressing is null && !winning) || mobbed || costly;
             var poke = hp >= Tuning.PokeHealth && enemyPower <= 1.2 * allyPower ? 900.0 : 350.0;
-            if (d < me.AttackRange + me.Radius + e.Radius + poke && hp >= 0.3 && !guarded && !heldBack &&
+            // Amber Classic (owner, 18 December 2026): no trade into the hero's wave, or after a hero walking back to its wave or turret,
+            // unless it pays (the minions that turn on it counted); the trade under way is kept.
+            var unpaid = (plan.InWave || plan.Bait) && !plan.Pays(me, e) && !(_option == Option.Trade && _focus == e.Id);
+            if (d < me.AttackRange + me.Radius + e.Radius + poke && hp >= 0.3 && !guarded && !heldBack && !unpaid &&
                 !UnderEnemyTurret(o, me.Position, 0.0) && danger < 1.5 * me.Health)
             {
                 var s = 0.62 + 0.2 * (hp - ehp);
@@ -2533,6 +2538,121 @@ public sealed class UtilityBrain : IBrain
             if (Burst(o, e, autos: 1.0) + shot >= e.Health) return e;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026, a player on game 597: "the J4 bot was scary at level 1, then at level 2 a joke: E Q on sight,
+    /// you kill him in your minions, or bait and dodge"; "the bots don't use their spells without thinking but build a plan to a kill"),
+    /// for every champion: what an engage on this hero would deal and cost.
+    /// <list type="bullet">
+    /// <item>Dealt: its ready spells and the attacks of the window (2 s and the longest hold of its ready spells, 2.5 s at most), the
+    /// allies near the target; a short-range champion that cannot reach a hero beyond its reach (no ready mover, the hero not held) gets one
+    /// attack.</item>
+    /// <item>Taken: the enemy heroes' threat where it would stand, the enemy minions within 700 of the target turning on it for the window
+    /// (they answer an attack on their champion), the turret's shots if it stands under one.</item>
+    /// <item>InWave: two or more enemy minions within 600 of the target. Bait: the hero walks off toward its turret or its wave
+    /// (three minions within 500 of where it goes) while out of reach.</item>
+    /// </list>
+    /// </summary>
+    internal readonly record struct EngagePlan(double Dealt, double Taken, bool InWave, bool Bait)
+    {
+        public bool Kills(UnitView target, double share) => Dealt >= share * target.Health;
+        /// <summary>A trade that pays: its share of the target's health beats the share of its own it loses.</summary>
+        public bool Pays(UnitView me, UnitView target) =>
+            Dealt / Math.Max(1.0, target.Health) >= 1.2 * Taken / Math.Max(1.0, me.Health);
+    }
+
+    /// <summary>
+    /// A mover onto a hero out of reach (Jarvan's Dragon Strike, Xin Zhao's charge, Irelia's Bladesurge, Pantheon's leap...) goes in an all-in
+    /// whose plan takes the hero (or with an ally already on it, or a dive), or after a hero under 40% walking off; never into a bait.
+    /// </summary>
+    private bool DashEngage(Observation o, UnitView target)
+    {
+        var me = o.Self.Unit;
+        if (o.Lanes.Count == 3 && Dive(o, target)) return true;
+        var plan = PlanOn(o, target);
+        var fleeing = target.Path.Count > 0 && Distance(target.Path[^1], me.Position) > Distance(target.Position, me.Position);
+        if (target.Health < 0.4 * target.MaxHealth && fleeing && plan.Taken < me.Health) return true;
+        if (_option != Option.Allin || plan.Taken >= 0.85 * me.Health) return false;
+        if (o.Allies.Any(a => !a.Dead && Distance(a.Position, target.Position) < 700.0 && a.AttackTarget == target.Id)) return true;
+        return plan.Kills(target, Tuning.BurstShare * (target.Human ? 1.25 : 1.0)) && !(plan.Bait && !plan.Kills(target, 1.25));
+    }
+
+    /// <summary>Lane minions' experience reaches 1250 (Map1 EXP_GIVEN_RADIUS); the bot keeps 150 inside it.</summary>
+    private const double XpReach = 1100.0;
+    private static readonly HashSet<string> LifeRetreats = new(StringComparer.Ordinal)
+        { "low-hp", "retreat-low", "turret-aggro", "losing", "mobbed" };
+
+    /// <summary>
+    /// Where a laner backing off stays in its wave's experience: on its lane, behind its own position, within XpReach of an enemy minion
+    /// of its lane, out of every enemy hero's reach + 300 (700 at least) and out of enemy turrets; the one farthest from the heroes. Only
+    /// in the laning phase, at 40% health or more, for a retreat that is not about its life (LifeRetreats); null otherwise.
+    /// </summary>
+    private Position2? XpHold(Observation o)
+    {
+        var me = o.Self.Unit;
+        if (o.Lanes.Count != 3 || o.Jungler || !InLaningPhase(o) || me.HealthFraction < 0.4 || LifeRetreats.Contains(RetreatWhy) ||
+            o.Lane.Count < 2) return null;
+        var wave = o.Minions.Where(m => m.Team != me.Team && !m.Dead && m.Lane == o.LaneId && Distance(m.Position, me.Position) < 2500.0).ToList();
+        if (wave.Count == 0) return null;
+        var here = Progress(o, me.Position);
+        Position2? best = null;
+        var bestGap = 0.0;
+        for (var t = here; t >= here - 0.25; t -= 0.01)
+        {
+            if (t <= 0.0) break;
+            var p = LanePoint(o, t);
+            if (wave.Min(m => Distance(m.Position, p)) > XpReach || UnderEnemyTurret(o, p, TurretMargin)) continue;
+            var gap = double.MaxValue;
+            var safe = true;
+            foreach (var e in o.Enemies)
+            {
+                if (e.Dead) continue;
+                var dist = Distance(e.Position, p);
+                if (dist < Math.Max(700.0, e.AttackRange + e.Radius + me.Radius + 300.0)) { safe = false; break; }
+                gap = Math.Min(gap, dist);
+            }
+            if (safe && (best is null || gap > bestGap)) { best = p; bestGap = gap; }
+        }
+        return best;
+    }
+
+    internal static EngagePlan PlanOn(Observation o, UnitView e)
+    {
+        var me = o.Self.Unit;
+        var d = Distance(e.Position, me.Position);
+        var strike = me.AttackRange + me.Radius + e.Radius;
+        var hold = 0.0;
+        var mover = false;
+        foreach (var s in o.Self.Spells)
+        {
+            if (!s.Ready || s.Rank == 0 || (s.Flags & AffectEnemies) == 0) continue;
+            hold = Math.Max(hold, s.Effect.Hold);
+            if ((s.Facts.Move & (SpellMove.Dash | SpellMove.Blink)) != 0 || Dashes.Contains(s.Name)) mover = true;
+        }
+        var window = 2.0 + Math.Min(hold, 2.5);
+        var sticks = d <= strike + 50.0 || mover || e.Immobile || me.AttackRange >= 400.0;
+        var dealt = Burst(o, e, sticks ? 1.0 + 0.7 * window : 1.0);
+        var standAt = d > strike ? Toward(e.Position, me.Position, strike) : me.Position;
+        var taken = Threat(o, standAt, 0);
+        var armour = 100.0 / (100.0 + Math.Max(0.0, me.Armor));
+        var wave = 0;
+        foreach (var m in o.Minions)
+        {
+            if (m.Team == me.Team || m.Dead) continue;
+            if (Distance(m.Position, e.Position) < 600.0) wave++;
+            if (Distance(m.Position, e.Position) < 700.0) taken += MinionHitsASecond * m.AttackDamage * armour * window;
+        }
+        if (TurretCovering(o, standAt, 0.0) is { Team: var team } turret && team != me.Team && !turret.Guardian)
+            taken += turret.AttackDamage * armour * window / 0.83;
+        var bait = false;
+        if (d > strike && e.Path.Count > 0 && Distance(e.Path[^1], me.Position) > d + 150.0)
+        {
+            var to = e.Path[^1];
+            bait = UnderEnemyTurret(o, to, 300.0) ||
+                o.Minions.Count(m => m.Team != me.Team && !m.Dead && Distance(m.Position, to) < 500.0) >= 3;
+        }
+        return new EngagePlan(dealt, taken, wave >= 2, bait);
     }
 
     private static double Burst(Observation o, UnitView target, double autos = 3.0)
@@ -2874,6 +2994,11 @@ public sealed class UtilityBrain : IBrain
                 }
                 if (s.Name == "Destiny" && o.Lanes.Count == 3 && o.Map != TwistedTreeline && _option != Option.Allin && !(escaping && hp < 0.4)) continue;
                 if (s.Targeting is Unit or UnitOrLocation && !friendsOnly && target is { Targetable: false }) target = null;
+                // Amber Classic (owner, 18 December 2026, game 597: "J4 E Q on sight at level 2, you kill him in your minions"): a spell that
+                // carries it onto a hero out of its reach is kept to finish or chase (DashEngage), not spent opening a trade.
+                if (monster is null && target is { Kind: UnitKind.Hero } && enemies && (s.Facts.Move & (SpellMove.Dash | SpellMove.Blink)) != 0 &&
+                    Distance(target.Position, me.Position) > me.AttackRange + me.Radius + target.Radius + 50.0 && !DashEngage(o, target))
+                    continue;
                 // Farming takes enemy minions only, and not on a lane short of mana (Sundial: half of it).
                 if (target is null && s.Targeting == Unit && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= 0.5 &&
                     !(o.Lanes.Count == 3 && InLaningPhase(o) && SpellHit(o, s) > 0.0))
@@ -3954,6 +4079,16 @@ public sealed class UtilityBrain : IBrain
         {
             case Option.Retreat:
             {
+                // Amber Classic (owner, 18 December 2026, game 597: "the bots let themselves be zoned and miss experience after one bad trade;
+                // J4 level 2 when I hit 5"): in the laning phase, a retreat that is not about its life stops at the edge of the wave's
+                // experience (1250, here 1100) out of the enemy heroes' reach, rather than walking on toward its fountain.
+                if (XpHold(o) is { } edge)
+                {
+                    if (Distance(edge, me.Position) > 80.0) MoveOnLane(o, edge, acts);
+                    else Hold(o, edge, acts);
+                    Task = "xp-hold";
+                    break;
+                }
                 var t = Math.Min(Progress(o, me.Position) - 0.08, front - 0.06);
                 if (t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain)) Move(o, o.OwnFountain, acts);
                 else MoveOnLane(o, KeepOutOfTurrets(o, LanePoint(o, t)), acts);

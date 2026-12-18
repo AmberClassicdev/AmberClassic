@@ -1302,9 +1302,10 @@ public static class BrainChecks
         }
         var swain = new UtilityBrain();
         Run(swain, Race(1050, 400.0));
-        TestAssert.Equal("retreat", swain.Task, $"their burst covers its health: it backs off ({swain.RetreatWhy})");
+        // Owner, 18 December 2026: a backing-off laner may hold at the edge of its wave's experience ("xp-hold"), still the retreat.
+        TestAssert.True(swain.Task is "retreat" or "xp-hold", $"their burst covers its health: it backs off ({swain.Task}, {swain.RetreatWhy})");
         Run(swain, Race(1180, 400.1));
-        TestAssert.Equal("retreat", swain.Task, $"one step out of 1100: still backing off ({swain.RetreatWhy})");
+        TestAssert.True(swain.Task is "retreat" or "xp-hold", $"one step out of 1100: still backing off ({swain.Task}, {swain.RetreatWhy})");
         TestAssert.Equal("race", swain.RetreatWhy, "held by the race rule");
 
         // Sivir and Fizz (game 608): most of their time backing off at half health in lane, and no trip home. 8 s of the last 20 below
@@ -1447,6 +1448,73 @@ public static class BrainChecks
         Console.WriteLine("tt crush: " + string.Join(",", tasks.Distinct()));
         TestAssert.False(tasks.Contains("push") || tasks.Contains("retreat"),
             $"the wave in front of the turret is cleared first, no walk in under the turret ({string.Join(",", tasks.Distinct())})");
+    }
+
+    [Check("brain.utility-engage-plan")]
+    public static void UtilityEngagesOnAPlanAndHoldsInExperience()
+    {
+        // Game 597 (sebsauve34, Renekton against the Jarvan IV bot, 18 December 2026): "scary at level 1, at level 2 a joke: E Q on sight,
+        // you kill him in your minions, or bait and dodge"; "zoned, misses experience after one bad trade, level 2 when I hit 5".
+        Observation Lane2(double enemyHealth, bool wave, bool walksOff)
+        {
+            var o = Rift(hp: 1.0, at: 4000);
+            o.Time = 200.0;
+            var me = o.Self.Unit;
+            me.Level = 2; me.AttackRange = 125; me.AttackDamage = 60; me.MaxHealth = me.Health = 640; me.Armor = 20;
+            o.Self.Champion = "JarvanIV";
+            var q = o.Self.Spells[0];
+            q.Rank = 1; q.Ready = true; q.Name = "JarvanIVDragonStrike"; q.Targeting = 7; q.Flags = 0x400 | 0x8000 | 0x10000; q.Range = 770;
+            q.Facts = SpellKnowledge.Of("JarvanIVDragonStrike"); q.Effect = SpellEffects.Of("JarvanIVDragonStrike");
+            var e = Hero(77, 4650, health: enemyHealth);
+            e.Level = 2; e.AttackDamage = 58; e.Armor = 20;
+            if (walksOff) e.Path.Add(new Position2(6500, 0));
+            o.Enemies.Add(e);
+            if (wave)
+                for (uint i = 0; i < 4; i++) o.Minions.Add(Minion(300 + i, Team.Chaos, 4700 + 60 * i));
+            return o;
+        }
+        bool Dashes(Observation o, int ticks, bool allin = false)
+        {
+            var brain = new UtilityBrain();
+            if (allin)
+            {
+                // An all-in already decided (the team-fight rule, a call): the plan still decides the Dragon Strike.
+                const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+                option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+                typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+                typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+            }
+            for (var tick = 0; tick < ticks; tick++)
+            {
+                o.Time += 0.1;
+                var acts = Run(brain, o);
+                if (acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 })) return true;
+            }
+            return false;
+        }
+        TestAssert.False(Dashes(Lane2(600, wave: true, walksOff: false), 30), "no Dragon Strike onto a healthy hero in its wave");
+        TestAssert.False(Dashes(Lane2(600, wave: false, walksOff: false), 30), "no Dragon Strike to open a trade on a healthy hero");
+        // Under half its health but in its wave, not a kill once its minions are counted: no all-in Dragon Strike into them.
+        var armoured = Lane2(290, wave: true, walksOff: false);
+        armoured.Enemies[0].Armor = 40;
+        TestAssert.False(Dashes(armoured, 1, allin: true), "no Dragon Strike into its wave on a hero it does not kill");
+        TestAssert.True(Dashes(Lane2(150, wave: false, walksOff: true), 30), "Dragon Strike after a hero at a quarter walking off");
+
+        // Hurt (60%) by a hero three levels up in lane: it backs off to the edge of its wave's experience, not to its fountain.
+        var zoned = Rift(hp: 0.6, at: 4300);
+        zoned.Time = 200.0;
+        zoned.Self.Unit.Level = 4;
+        for (uint i = 0; i < 3; i++) zoned.Minions.Add(Minion(400 + i, Team.Chaos, 4500 + 50 * i));
+        var a = Hero(78, 4700, health: 600); a.Level = 7;
+        zoned.Enemies.Add(a);
+        var holder = new UtilityBrain();
+        var acts = Run(holder, zoned);
+        var moves = acts.Where(x => x.Kind is BrainActionKind.Move).ToList();
+        var toX = moves.Count > 0 ? moves[0].Point.X : double.NaN;
+        Console.WriteLine($"zoned: {holder.Task} why {holder.RetreatWhy} to {toX:0}");
+        TestAssert.Equal("xp-hold", holder.Task, $"it holds in experience ({holder.Task}, {holder.RetreatWhy})");
+        TestAssert.True(double.IsNaN(toX) || (toX >= 4500 - 1100 && toX <= 4700 - 700), $"within 1100 of the wave, 700 from them ({toX:0})");
     }
 
     [Check("brain.utility-proxy-farmer-and-lone-in-their-base")]
