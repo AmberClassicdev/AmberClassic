@@ -718,6 +718,7 @@ public sealed class BrainSeats
         view.Level = unit.Level;
         view.AttackRange = unit.AttackRange;
         view.AttackDamage = unit.AttackDamage;
+        view.AttackPeriod = unit.AttackPeriod;
         view.Armor = unit.Armor;
         view.SpellBlock = unit.SpellBlock;
         view.MoveSpeed = unit.Speed;
@@ -833,6 +834,8 @@ public sealed class BrainSeats
             view.Amount2 = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect2Level{rank}Amount");
             view.Effect = SpellEffects.Of(spell.Name);
             view.Facts = SpellKnowledge.Of(spell.Name);
+            view.RankDamage = RankDamage(view.Facts.Damage, rank, view.Slot == 3 ? 3 : 5,
+                (n, r) => Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect{n}Level{r}Amount"));
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or ArgumentException or IOException)
         {
@@ -872,6 +875,33 @@ public sealed class BrainSeats
     }
 
     /// <summary>Off Summoner's Rift only an <c>_L_</c> or <c>_R_</c> turret (and an L or R inhibitor) belongs to a lane; the rest is the base's.</summary>
+    /// <summary>
+    /// A spell's damage at its rank from the scripts' reading at the top rank (5, ultimate 3; SpellKnowledge) and the spell data's
+    /// EffectN amounts. The amount whose top value explains half to all of the read damage is the spell's base: the damage at this rank
+    /// is the read damage less that top value plus this rank's (the rest, an attack-damage or mana share, kept). Jarvan IV's Dragon
+    /// Strike reads 298 at rank 5 and its Effect1 is 70/115/160/205/250: 118 at rank 1, where the old guess (30% + 70% x rank/5) gave
+    /// 131. With no such amount, the largest amount that grows with the rank scales it (amount here / amount at the top); else -1.
+    /// Checked on the 210 damaging spells of 1.0.0.132 read here: 183 have a base amount.
+    /// </summary>
+    internal static double RankDamage(double damageAtTop, int rank, int top, Func<int, int, double> amount)
+    {
+        if (damageAtTop <= 0.0 || rank <= 0) return -1.0;
+        rank = Math.Min(rank, top);
+        int best = 0, grows = 0;
+        double bestGap = double.MaxValue, growsTop = 0.0;
+        for (var n = 1; n <= 6; n++)
+        {
+            var atTop = amount(n, top);
+            if (atTop <= 0.0) continue;
+            var ratio = atTop / damageAtTop;
+            if (ratio is >= 0.5 and <= 1.05 && Math.Abs(1.0 - ratio) < bestGap) { best = n; bestGap = Math.Abs(1.0 - ratio); }
+            if (amount(n, 1) < atTop && atTop > growsTop) { grows = n; growsTop = atTop; }
+        }
+        if (best != 0) return Math.Max(0.0, damageAtTop - amount(best, top) + amount(best, rank));
+        if (grows != 0) return damageAtTop * Math.Max(0.0, amount(grows, rank)) / growsTop;
+        return -1.0;
+    }
+
     private int LaneOfSideStructure(Entity unit)
     {
         var name = unit.Name ?? "";

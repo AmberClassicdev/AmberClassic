@@ -2632,7 +2632,9 @@ public sealed class UtilityBrain : IBrain
         }
         var window = 2.0 + Math.Min(hold, 2.5);
         var sticks = d <= strike + 50.0 || mover || e.Immobile || me.AttackRange >= 400.0;
-        var dealt = Burst(o, e, sticks ? 1.0 + 0.7 * window : 1.0);
+        // Its attacks in the window at its own attack speed (the server's attack period), 0.7 a second where unknown.
+        var rate = me.AttackPeriod > 0.05 ? 1.0 / me.AttackPeriod : 0.7;
+        var dealt = Burst(o, e, sticks ? 1.0 + rate * window : 1.0);
         var standAt = d > strike ? Toward(e.Position, me.Position, strike) : me.Position;
         var taken = Threat(o, standAt, 0);
         var armour = 100.0 / (100.0 + Math.Max(0.0, me.Armor));
@@ -2668,8 +2670,9 @@ public sealed class UtilityBrain : IBrain
             if (s.Facts.Damage > 0.0)
             {
                 var top = s.Slot == Ultimate ? 3.0 : 5.0;
-                var share = 0.3 + 0.7 * Math.Clamp(s.Rank, 1, (int)top) / top;
-                var hit = s.Facts.Damage * share + s.Facts.ApRatio * me.AbilityPower;
+                // Its damage at its rank from the spell data (RankDamage), else the old guess from the rank-5 reading.
+                var atRank = s.RankDamage >= 0.0 ? s.RankDamage : s.Facts.Damage * (0.3 + 0.7 * Math.Clamp(s.Rank, 1, (int)top) / top);
+                var hit = atRank + s.Facts.ApRatio * me.AbilityPower;
                 if (s.Facts.Physical) physical += hit; else magic += hit;
             }
             else if ((s.Flags & AffectEnemies) != 0) magic += (s.Slot == Ultimate ? 100.0 : 40.0) * s.Rank + 8.0 * me.Level + 0.5 * me.AbilityPower;

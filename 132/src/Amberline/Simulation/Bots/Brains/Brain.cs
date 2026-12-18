@@ -41,6 +41,8 @@ public sealed class UnitView
     public int Level;
     public double AttackRange;
     public double AttackDamage;
+    /// <summary>Amber Classic: seconds between two of its attacks (the server's own attack period, its attack speed included); 0 unknown.</summary>
+    public double AttackPeriod;
     public double Armor;
     public double SpellBlock;
     public double MoveSpeed;
@@ -124,6 +126,12 @@ public sealed class SpellView
     public double Rank1Cooldown;
     /// <summary>Amber Classic: the spell data's Effect1 amount at its rank and its ability-power coefficient (Veigar's Baleful Strike 80-260, 0.6).</summary>
     public double Amount, Coefficient, Amount2;
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "find a fix" for damage estimated from the rank-5 reading): the spell's damage at its
+    /// current rank, ability power aside: the scripts' rank-5 (ultimate 3) damage moved by the spell data's own EffectN amounts between
+    /// that rank and this one (see BrainSeats.RankDamage); -1 where the data does not say.
+    /// </summary>
+    public double RankDamage = -1.0;
     /// <summary>Sundial server.bot.utility.spell-effects (<see cref="SpellEffects"/>): what the spell was seen to do; none where unlisted.</summary>
     public SpellEffect Effect;
     /// <summary>Amber Classic: what the 1.0.0.132 scripts say the spell does (<see cref="SpellKnowledge"/>); empty where nothing was read.</summary>

@@ -1493,6 +1493,13 @@ public static class BrainChecks
             }
             return false;
         }
+        // Owner, 18 December 2026 ("the damage is estimated: find a fix"): a spell's damage at its rank from the spell data's own
+        // amounts. Dragon Strike reads 298 at rank 5, Effect1 70/115/160/205/250, Effect2 (armour shred) 10-26.
+        double[][] dragonStrike = [[70, 115, 160, 205, 250], [10, 14, 18, 22, 26]];
+        double Amount(int n, int r) => n <= dragonStrike.Length ? dragonStrike[n - 1][r - 1] : 0.0;
+        TestAssert.Equal(118.0, BrainSeats.RankDamage(298, 1, 5, Amount), "Dragon Strike at rank 1: 298 - 250 + 70");
+        TestAssert.Equal(298.0, BrainSeats.RankDamage(298, 5, 5, Amount), "and at rank 5 as read");
+        TestAssert.Equal(-1.0, BrainSeats.RankDamage(298, 1, 5, (_, _) => 0.0), "no amounts: unknown");
         TestAssert.False(Dashes(Lane2(600, wave: true, walksOff: false), 30), "no Dragon Strike onto a healthy hero in its wave");
         TestAssert.False(Dashes(Lane2(600, wave: false, walksOff: false), 30), "no Dragon Strike to open a trade on a healthy hero");
         // Under half its health but in its wave, not a kill once its minions are counted: no all-in Dragon Strike into them.
