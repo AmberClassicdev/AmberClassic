@@ -39,7 +39,10 @@ public sealed partial class UtilityBrain
         var ours = me.Kills + o.Allies.Sum(a => a.Kills);
         var theirs = me.Deaths + o.Allies.Sum(a => a.Deaths);
         _lead = Math.Clamp((ours - theirs) / 10.0, -1.0, 1.0);
-        o.DangerRead *= 1.0 - 0.15 * _lead;
+        // The habits' factors together stay within 0.8-1.3, and with the difficulty's misjudgement within 0.6-1.5: neither fearful nor
+        // suicidal from several of them stacking.
+        var misread = o.DangerRead;
+        o.DangerRead = 1.0 - 0.15 * _lead;
         // The enemy jungler seen lately: within 3500 a little more careful, across the map (7000 and more) a little bolder; it fades in 60 s.
         var age = o.Time - _junglerSeen.Time;
         if (_enemyJungler != 0 && age < SightingFade && !o.DeadEnemies.Contains(_enemyJungler))
@@ -54,6 +57,7 @@ public sealed partial class UtilityBrain
         if (_camp != 0 && (_camp == o.DragonCamp || _camp == o.BaronCamp)) o.DangerRead *= PitSight(o, _camp);
         // Its lane pushed past the middle with no ward of its own in the river lately: a little more careful (no block).
         if (o.Lanes.Count == 3 && Progress(o, me.Position) > 0.55 && !_wardedPatch.Values.Any(t => o.Time - t < 180.0)) o.DangerRead *= 1.08;
+        o.DangerRead = Math.Clamp(misread * Math.Clamp(o.DangerRead, 0.8, 1.3), 0.6, 1.5);
         // A fight just won: an enemy hero died since the last decision.
         if (o.EnemiesDead > _deadBefore) _wonAt = o.Time;
         _deadBefore = o.EnemiesDead;
@@ -209,7 +213,7 @@ public sealed partial class UtilityBrain
     private int? SplitLane(Observation o)
     {
         var me = o.Self.Unit;
-        if (o.Lanes.Count != 3 || _plan != Plan.Group || _planWhy is "defend" or "baron" or "asked" || o.EnemyChampions.Count < 5) return null;
+        if (o.Lanes.Count != 3 || _plan != Plan.Group || _planWhy is "defend" or "baron" or "asked" or "trade" || o.EnemyChampions.Count < 5) return null;
         if (o.Time < _splitOffUntil) return null;
         var bots = o.Allies.Where(a => !a.Dead && a.Kit is not null && a.Class == ChampionClass.Fighter && a.HealthFraction >= 0.7).ToList();
         if (o.Self.Class == ChampionClass.Fighter && me.HealthFraction >= 0.7) bots.Add(me);
@@ -319,7 +323,7 @@ public sealed partial class UtilityBrain
     private bool Bluff(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
-        if (o.Lanes.Count != 3 || _plan != Plan.Group || _planLane == 1 || !(o.Self.Class is ChampionClass.Support or ChampionClass.Tank) ||
+        if (o.Lanes.Count != 3 || _plan != Plan.Group || _planLane == 1 || _planWhy == "trade" || !(o.Self.Class is ChampionClass.Support or ChampionClass.Tank) ||
             me.HealthFraction < 0.7 || me.Id == _splitter) { _bluffUntil = Math.Min(_bluffUntil, o.Time); return false; }
         if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1800.0)) { _bluffUntil = o.Time; return false; }
         if (o.Time >= _bluffUntil)
