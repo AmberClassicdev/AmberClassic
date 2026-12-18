@@ -753,16 +753,34 @@ public static class BrainChecks
         TestAssert.False(Allin(Cass(false)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "no Twin Fang on a clean champion");
         TestAssert.True(Allin(Cass(true)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "Twin Fang on a poisoned one");
 
-        Observation Lee(int around)
+        // Owner, 19 December 2026 ("Lee Sin bot does not use his Q2"): the mark is the script's BlindMonkQOne (BlindMonkQOneChaos on the
+        // Chaos side); the check looked for BlindMonkSonicWave, which no script gives.
+        Observation Lee(int around, string mark = "BlindMonkQOne")
         {
             var o = Lane(hp: 0.9, at: 3000);
-            o.Self.Spells[0] = new SpellView { Slot = 0, Name = "blindmonkqtwo", Rank = 1, Ready = true, Targeting = 4, Range = 1300, Flags = 0x400 | 0x10000 };
-            var e = Hero(77, 3800, health: 400); e.Buffs.Add("BlindMonkSonicWave"); o.Enemies.Add(e);
+            o.Self.Spells[0] = new SpellView { Slot = 0, Name = "BlindMonkQTwo", Rank = 1, Ready = true, Targeting = 4, Range = 1300, Flags = 0x400 | 0x10000 };
+            var e = Hero(77, 3800, health: 400); e.Buffs.Add(mark); o.Enemies.Add(e);
             for (var i = 0; i < around; i++) o.Enemies.Add(Hero((uint)(80 + i), 3900 + 50 * i, health: 600));
             return o;
         }
         TestAssert.True(Allin(Lee(0)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "Resonating Strike onto a lone champion");
+        TestAssert.True(Allin(Lee(0, "BlindMonkQOneChaos")).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "the Chaos side's mark too");
+        TestAssert.False(Allin(Lee(0, "BlindMonkSonicWave")).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "not on a buff no script gives");
         TestAssert.False(Allin(Lee(1)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "not into two");
+        {
+            // On a camp: the monster views carry no buffs, so with no champion marked the mark is on the camp.
+            var o = Lane(hp: 0.9, at: 3000);
+            o.Self.Spells[0] = new SpellView { Slot = 0, Name = "BlindMonkQTwo", Rank = 1, Ready = true, Targeting = 4, Range = 1300, Flags = 0x400 | 0x10000 };
+            var wolf = Camp(600, 6, 3400, 0);
+            o.Monsters.Add(wolf);
+            var acts = new List<BrainAction>();
+            Call(new UtilityBrain(0, NoHand), "CastSpells", o, acts, wolf);
+            TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "Resonating Strike onto the camp it marked");
+            var lane = Lane(hp: 0.9, at: 3000);
+            lane.Self.Spells[0] = new SpellView { Slot = 0, Name = "BlindMonkQTwo", Rank = 1, Ready = true, Targeting = 4, Range = 1300, Flags = 0x400 | 0x10000 };
+            lane.Enemies.Add(Hero(77, 3800, health: 400));
+            TestAssert.False(Allin(lane).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "not on lane onto a champion it did not mark");
+        }
 
         var sivir = Lane(hp: 0.9, at: 3000);
         sivir.Self.Spells[2] = new SpellView { Slot = 2, Name = "SpellShield", Rank = 1, Ready = true, Targeting = 0, Flags = 0x800 };

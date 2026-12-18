@@ -3331,7 +3331,7 @@ public sealed partial class UtilityBrain : IBrain
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
                 s.Name == CougarSpell || LastStands.Contains(s.Name) || s.Name == "KarmaChakra" ||
                 // Amber Classic (owner, 18 December 2026): Sivir's Spell Shield only against a spell about to hit her (SpellShieldUp).
-                s.Name == "SpellShield" || !RecastNow(o, s, escaping) ||
+                s.Name == "SpellShield" || !RecastNow(o, s, escaping, monster is not null) ||
                 (RunningSpells.Contains(s.Name) && o.Self.Buffs.Contains(s.Name)) ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
@@ -3576,23 +3576,37 @@ public sealed partial class UtilityBrain : IBrain
     /// Defensive Ball Curl: never, it runs out. LeBlanc's leblancslidereturn takes her back to where Distortion began: only on her way
     /// out (retreating, or under 35% health). Xerath's XerathLocusOfPowerToggle leaves Locus of Power: only with no enemy hero within 1600.
     /// </summary>
-    private bool RecastNow(Observation o, SpellView s, bool escaping)
+    private bool RecastNow(Observation o, SpellView s, bool escaping, bool atCamp)
     {
         var me = o.Self.Unit;
         return s.Name.ToLowerInvariant() switch
         {
             "defensiveballcurlcancel" => false,
             "leblancslidereturn" => escaping || me.HealthFraction < 0.35,
-            // Lee Sin's Resonating Strike flies to the champion his Sonic Wave marked: only onto one alone (no more of its side within 800
-            // than his) that he can finish or fight (over 50% health), out of a turret.
-            "blindmonkqtwo" => o.Enemies.FirstOrDefault(e => !e.Dead && e.Kind == UnitKind.Hero && e.Buffs.Contains("BlindMonkSonicWave")) is { } marked &&
-                me.HealthFraction >= 0.5 && !UnderEnemyTurret(o, marked.Position, 0.0) &&
-                o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, marked.Position) < 800.0) <=
-                1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, marked.Position) < 1000.0),
+            "blindmonkqtwo" => ResonatingStrikeNow(o, atCamp),
             "xerathlocusofpowertoggle" => !o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1600.0),
             _ => true,
         };
     }
+
+    /// <summary>
+    /// Lee Sin's Resonating Strike flies to the unit his Sonic Wave marked. The mark is the script's buff BlindMonkQOne (BlindMonkQOneChaos
+    /// on the Chaos side). Amber Classic (owner, 19 December 2026: "Lee Sin bot does not use his Q2"): the check looked for a buff named
+    /// BlindMonkSonicWave, which no script gives, so the second cast never went out. On a champion: only onto one alone (no more of its
+    /// side within 800 than his) that he can finish or fight (over 50% health), out of a turret. On a camp: the monster views carry no
+    /// buffs, so with no champion marked and a camp being cleared, the mark is on the camp and the recast goes out.
+    /// </summary>
+    private bool ResonatingStrikeNow(Observation o, bool atCamp)
+    {
+        var me = o.Self.Unit;
+        var marked = o.Enemies.FirstOrDefault(e => !e.Dead && e.Kind == UnitKind.Hero && SonicWaveMarks.Any(e.Buffs.Contains));
+        if (marked is null) return atCamp;
+        return me.HealthFraction >= 0.5 && !UnderEnemyTurret(o, marked.Position, 0.0) &&
+            o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, marked.Position) < 800.0) <=
+            1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, marked.Position) < 1000.0);
+    }
+
+    private static readonly string[] SonicWaveMarks = ["BlindMonkQOne", "BlindMonkQOneChaos"];
 
     /// <summary>
     /// Amber Classic (the spells-of-that-kind check): the walk home under 30% health (Sustain) used no spell at all. Below 40% with an enemy
