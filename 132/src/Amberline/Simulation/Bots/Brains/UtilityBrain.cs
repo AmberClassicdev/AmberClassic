@@ -2975,7 +2975,7 @@ public sealed class UtilityBrain : IBrain
                 UnitView? ward = null;
                 if (e.AllyShield >= OwnEffect || e.Shield >= OwnEffect)
                 {
-                    if (e.Shield >= OwnEffect && Struck(me)) ward = me;
+                    if (e.Shield >= OwnEffect && Struck(me) && !NoSelf.Contains(s.Name)) ward = me;
                     foreach (var a in o.Allies)
                     {
                         if (a.Dead || Distance(a.Position, me.Position) > range || e.AllyShield < OwnEffect) continue;
@@ -2987,7 +2987,7 @@ public sealed class UtilityBrain : IBrain
                 }
                 if (ward is null && (e.Heal >= OwnEffect || e.AllyHeal >= OwnEffect))
                 {
-                    if (Wants(me, e.Heal, true)) ward = me;
+                    if (Wants(me, e.Heal, true) && !NoSelf.Contains(s.Name)) ward = me;
                     foreach (var a in o.Allies)
                         if (Distance(a.Position, me.Position) <= range && Wants(a, e.AllyHeal, false) &&
                             (ward is null || a.HealthFraction < ward.HealthFraction))
@@ -3027,7 +3027,7 @@ public sealed class UtilityBrain : IBrain
             case Unit:
                 // Amber Classic (game 584: Pantheon's Aegis leap never cast): a unit spell whose data names no side is for enemies.
                 if ((enemies || (!friends && !helps)) && target.Targetable && d <= range + target.Radius) return BrainAction.Cast(s.Slot, target.Position, target.Id);
-                if (friends && !enemies && me.HealthFraction < 0.7) return BrainAction.Cast(s.Slot, me.Position, me.Id);
+                if (friends && !enemies && me.HealthFraction < 0.7 && !NoSelf.Contains(s.Name)) return BrainAction.Cast(s.Slot, me.Position, me.Id);
                 // Amber Classic (spells audit, 18 December 2026: Nunu's Blood Boil and Mordekaiser's Creeping Death were never cast): a
                 // friends-only spell that neither heals nor shields is a fight buff: in a trade or an all-in, on the allied champion within its
                 // range that is hitting an enemy champion (the one with the most attack damage), else on itself with its target within reach.
@@ -3040,7 +3040,7 @@ public sealed class UtilityBrain : IBrain
                             (buffed is null || a.AttackDamage > buffed.AttackDamage))
                             buffed = a;
                     if (buffed is not null) return BrainAction.Cast(s.Slot, buffed.Position, buffed.Id);
-                    if (d <= me.AttackRange + me.Radius + target.Radius + 300.0) return BrainAction.Cast(s.Slot, me.Position, me.Id);
+                    if (d <= me.AttackRange + me.Radius + target.Radius + 300.0 && !NoSelf.Contains(s.Name)) return BrainAction.Cast(s.Slot, me.Position, me.Id);
                 }
                 return null;
             case UnitOrLocation or Area or Location or Cone or Direction:
@@ -3103,6 +3103,12 @@ public sealed class UtilityBrain : IBrain
     }
 
     private const double DragReach = 600.0, DissonanceRadius = 225.0, ShockwaveRadius = 375.0, ReviveBelow = 0.25;
+
+    /// <summary>
+    /// Ally spells the caster cannot take itself (refusal bench, 18 December 2026: Shen's Stand United, "cannot target itself", 31 refusals in
+    /// two games).
+    /// </summary>
+    private static readonly HashSet<string> NoSelf = new(StringComparer.OrdinalIgnoreCase) { "ShenStandUnited" };
 
     /// <summary>Omen of Death is cast by Protect only.</summary>
     private static readonly HashSet<string> ProtectOnly = new(StringComparer.OrdinalIgnoreCase) { "YorickReviveAlly" };

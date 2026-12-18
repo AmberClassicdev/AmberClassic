@@ -927,6 +927,24 @@ public static class BrainChecks
         TestAssert.True(followed.Any(a => a is { Kind: BrainActionKind.Attack, Target: 77 } || a is { Kind: BrainActionKind.Cast, Target: 77 }),
             $"follows the call on the tank ({follower.Task})");
 
+        // Shen's Stand United never goes on himself (the server refuses it: "cannot target itself"); another ally spell may.
+        List<BrainAction> Ult(string name)
+        {
+            var o = Rift(hp: 0.5, at: 3000);
+            o.Time = 700.0; o.Self.Unit.Level = 8;
+            var r = o.Self.Spells[3];
+            r.Rank = 1; r.Ready = true; r.Name = name; r.Targeting = 1; r.Range = 25000; r.Radius = 400; r.Flags = 0x12800;
+            o.Enemies.Add(Hero(77, 3300, health: 200));
+            var brain = new UtilityBrain();
+            var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+            option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+            typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+            typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+            return Run(brain, o);
+        }
+        TestAssert.False(Ult("ShenStandUnited").Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3, Target: Me }), "Stand United not on himself");
+        TestAssert.True(Ult("SomeAllyUltimate").Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3, Target: Me }), "another ally ultimate may be");
+
         // Flash: an enemy seen flashing is called once.
         var flash = Rift(hp: 1.0, at: 3000);
         flash.Time = 400.0;

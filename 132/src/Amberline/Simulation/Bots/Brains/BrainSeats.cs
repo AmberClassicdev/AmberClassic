@@ -453,6 +453,10 @@ public sealed class BrainSeats
             FillSpellData(hero, spell);
             // Ready also needs the mana (the spellbook's own gate does the rest and answers a refusal).
             if (spell.Ready && self.UsesMana && hero.Mana < spell.ManaCost) spell.Ready = false;
+            // Amber Classic (refusal bench, 18 December 2026: Kassadin's Force Pulse, Evelynn's W, Xin Zhao's Q and Riven's R refused as
+            // sealed; Sejuani's E, Tryndamere's W, Karma's R, Evelynn's Q and Soraka's Q refused by their script's CanCast): a sealed slot
+            // and one whose script gate is closed (what greys the client's button) are not ready.
+            if (spell.Ready && (hero.SpellSeals.IsSealed(false, slot) || !_spells.ScriptCastGateOpen(hero, slot))) spell.Ready = false;
         }
         for (var slot = 0; slot < 2 && slot < hero.SummonerSpells.Count; slot++)
         {
