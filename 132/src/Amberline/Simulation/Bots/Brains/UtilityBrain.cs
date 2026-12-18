@@ -443,32 +443,58 @@ public sealed class UtilityBrain : IBrain
     {
         var me = o.Self.Unit;
         if (me.HealthFraction < Tuning.AllinHealthFloor) return null;
+        double Strike(UnitView e) => me.AttackRange + me.Radius + e.Radius;
         // Not a hero getting away (out of its reach, walking off at least as fast, not held): the all-in turns from those.
-        bool Away(UnitView e) => !e.Immobile && Distance(e.Position, me.Position) > me.AttackRange + me.Radius + e.Radius &&
+        bool Away(UnitView e) => !e.Immobile && Distance(e.Position, me.Position) > Strike(e) &&
             e.MoveSpeed >= me.MoveSpeed - 10.0 && e.Path.Count > 0 && Distance(e.Path[^1], me.Position) > Distance(e.Position, me.Position) + 50.0;
         bool InReach(UnitView e, double extra) => !e.Dead && e.Targetable && e.Kind == UnitKind.Hero && !Away(e) &&
-            Distance(e.Position, me.Position) <= me.AttackRange + me.Radius + e.Radius + extra &&
+            Distance(e.Position, me.Position) <= Strike(e) + extra &&
             (!UnderEnemyTurret(o, e.Position, 0.0) || (o.Lanes.Count == 3 && Dive(o, e)));
-        if (o.Time < _teamFocusUntil && Enemy(o, _teamFocus) is { } called && InReach(called, 500.0) && (bestAllin > 0.0 || alliesNear >= 2))
-            return called;
-        if (alliesNear < 2 || enemiesNear < 2 || bestAllin < 0.78) return null;
-        UnitView? pick = null;
-        var cost = double.MaxValue;
-        foreach (var e in o.Enemies)
+        double Cost(UnitView e)
         {
-            if (!InReach(e, 400.0)) continue;
             var c = e.Health * (1.0 + Math.Max(e.Armor, e.SpellBlock) / 100.0);
             if (e.Class is ChampionClass.Marksman or ChampionClass.Mage) c /= 1.4;
             if (_noFlash.TryGetValue(e.Id, out var down) && o.Time < down) c /= 1.15;
-            if (c < cost) { cost = c; pick = e; }
+            return c;
         }
-        if (pick is null) return null;
+        UnitView? pick = null;
+        if (o.Time < _teamFocusUntil && Enemy(o, _teamFocus) is { } called && InReach(called, 500.0) && (bestAllin > 0.0 || alliesNear >= 2))
+            pick = called;
+        else if (alliesNear >= 2 && enemiesNear >= 2 && bestAllin >= 0.78)
+            foreach (var e in o.Enemies)
+                if (InReach(e, 400.0) && (pick is null || Cost(e) < Cost(pick))) pick = e;
+        if (pick is null) { _focusOutSince = -100; return null; }
+        // Amber Classic (owner, 18 December 2026: "focusing is good, but no endless chase: with a better chance on a closer enemy, they
+        // adapt"): a focus out of its reach gives way to a hero in reach that its burst kills now, or that costs no more than a fifth over
+        // it; one out of reach for 3 s is dropped for the best hero in reach. The change is called to the team.
+        var outOfReach = Distance(pick.Position, me.Position) > Strike(pick) + 50.0;
+        _focusOutSince = !outOfReach ? -100 : _focusOutSince < 0 || _focusOutId != pick.Id ? o.Time : _focusOutSince;
+        _focusOutId = pick.Id;
+        var stale = outOfReach && o.Time - _focusOutSince >= FocusChase;
+        var killNow = Burst(o, pick) >= pick.Health;
+        UnitView? better = null;
+        foreach (var e in o.Enemies)
+        {
+            if (e.Id == pick.Id || !InReach(e, 50.0) || Distance(e.Position, me.Position) > Strike(e) + 50.0) continue;
+            var kills = Burst(o, e) >= e.Health;
+            var worth = (kills && !(killNow && !outOfReach)) || (outOfReach && Cost(e) <= 1.2 * Cost(pick)) || stale;
+            if (worth && (better is null || Cost(e) < Cost(better))) better = e;
+        }
+        if (better is not null) { pick = better; _focusOutSince = -100; }
+        else if (stale) return null;
+        if (_teamFocus != pick.Id || o.Time >= _teamFocusUntil)
+        {
+            _events.Add(new TeamEvent("focus", 0, pick.Id, pick.Position));
+            Say(o, "focus-" + pick.Id, $"Focus {Pretty(pick.Champion)}", $"Focus {Pretty(pick.Champion)}", 30.0);
+        }
         _teamFocus = pick.Id;
-        _teamFocusUntil = o.Time + FocusHold;
-        _events.Add(new TeamEvent("focus", 0, pick.Id, pick.Position));
-        Say(o, "focus-" + pick.Id, $"Focus {Pretty(pick.Champion)}", $"Focus {Pretty(pick.Champion)}", 30.0);
+        _teamFocusUntil = Math.Max(_teamFocusUntil, o.Time + FocusHold);
         return pick;
     }
+
+    private double _focusOutSince = -100;
+    private uint _focusOutId;
+    private const double FocusChase = 3.0;
 
     /// <summary>
     /// Amber Classic (owner, 18 December 2026: "Tryndamere does not use his ult when he is about to die; his ult goes to survival first";

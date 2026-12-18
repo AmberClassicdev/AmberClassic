@@ -921,11 +921,34 @@ public static class BrainChecks
         var hits = Run(caller, fight);
         TestAssert.True(caller.Said.Any(l => l.Contains("Focus")), $"calls a focus ({string.Join(" | ", caller.Said)})");
         TestAssert.True(caller.Events.Any(e => e.Kind == "focus" && e.Enemy == 78), "on the marksman");
+        Observation Called(double adcHealth, double tankAt)
+        {
+            var f = Rift(hp: 1.0, at: 3000);
+            f.Time = 500.0; f.Self.Unit.Level = 8;
+            f.Allies.Add(Ally(2, 3050, 0));
+            var t = Hero(77, tankAt, health: 350); t.Class = ChampionClass.Tank; t.Armor = 80;
+            var m = Hero(78, 3500, health: adcHealth); m.MaxHealth = 1000; m.Class = ChampionClass.Marksman; m.Armor = 20;
+            f.Enemies.Add(t); f.Enemies.Add(m);
+            return f;
+        }
+        bool Hits(List<BrainAction> acts, uint id) => acts.Any(a => a is { Kind: BrainActionKind.Attack } && a.Target == id || a is { Kind: BrainActionKind.Cast } && a.Target == id);
         var follower = new UtilityBrain();
-        follower.Hear(new UtilityBrain.TeamEvent("focus", 0, 77, tank.Position), 2, 499.9);
-        var followed = Run(follower, fight);
-        TestAssert.True(followed.Any(a => a is { Kind: BrainActionKind.Attack, Target: 77 } || a is { Kind: BrainActionKind.Cast, Target: 77 }),
-            $"follows the call on the tank ({follower.Task})");
+        follower.Hear(new UtilityBrain.TeamEvent("focus", 0, 77, new Position2(3400, 0)), 2, 499.9);
+        TestAssert.True(Hits(Run(follower, Called(900, 3400)), 77), $"follows the call on the tank ({follower.Task})");
+        // A better chance close by: the called hero out of its reach, a hero in reach its burst kills now. It turns, and calls it.
+        var adapter = new UtilityBrain();
+        adapter.Hear(new UtilityBrain.TeamEvent("focus", 0, 77, new Position2(4000, 0)), 2, 499.9);
+        var adapted = Run(adapter, Called(60, 4000));
+        TestAssert.True(Hits(adapted, 78) && adapter.Events.Any(e => e.Kind == "focus" && e.Enemy == 78), $"turns on the kill in reach ({adapter.Task})");
+        // No endless chase: a call out of its reach for 3 s gives way to the hero in reach.
+        var chaser = new UtilityBrain();
+        chaser.Hear(new UtilityBrain.TeamEvent("focus", 0, 77, new Position2(4000, 0)), 2, 499.9);
+        var first = Called(900, 4000);
+        Run(chaser, first);
+        var later = Called(900, 4000); later.Time = 503.5;
+        chaser.Hear(new UtilityBrain.TeamEvent("focus", 0, 77, new Position2(4000, 0)), 2, 503.4);
+        Run(chaser, later);
+        TestAssert.True(chaser.Events.Any(e => e.Kind == "focus" && e.Enemy == 78), "after 3 s out of reach, the focus changes");
 
         // Shen's Stand United never goes on himself (the server refuses it: "cannot target itself"); another ally spell may.
         List<BrainAction> Ult(string name)
