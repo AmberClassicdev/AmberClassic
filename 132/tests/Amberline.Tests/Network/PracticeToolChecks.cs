@@ -61,8 +61,8 @@ public static partial class ChampionLiveRegressionChecks
 
         Chat("/hp 30");
         TestAssert.Near(hero.MaxHealth * 0.3, hero.Health, 1.0, "/hp sets the health in percent");
-        Chat("/heal");
-        TestAssert.Equal(hero.MaxHealth, hero.Health, "/heal fills it");
+        Chat("/all /heal");
+        TestAssert.Equal(hero.MaxHealth, hero.Health, "/heal fills it, also behind the /all the panel's All button may add");
 
         hero.SpellRanks[0] = 1;
         hero.SkillPoints = 0;

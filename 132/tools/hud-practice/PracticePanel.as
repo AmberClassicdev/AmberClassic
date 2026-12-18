@@ -1,5 +1,5 @@
    // NOT RETAIL (Amber Classic practice tool): a clickable panel over the chat. It appears once the server greets the seat with a line
-   // holding "[Practice]"; each button sends one chat command as the chat's Enter key does (ChatSend), opening the entry first when it is closed.
+   // holding "[Practice]"; each button sends one chat command through the chat's "All" button (Press_SendAll).
    static var practiceRoot;
    static var practiceShown = false;
    static var practiceOpen = false;
@@ -7,8 +7,6 @@
    static var practiceMode = "me";
    static var practiceSpellSlot = 0;
    static var practiceSpells = ["Flash","Ignite","Heal","Ghost","Exhaust","Smite","Cleanse","Clairvoyance","Clarity","Teleport","Revive","Surge","Promote"];
-   static var practicePending = null;
-   static var practicePendingAt = 0;
    static var practiceChampions = ["Ahri","Akali","Alistar","Amumu","Anivia","Annie","Ashe","Blitzcrank","Brand","Caitlyn","Cassiopeia","Chogath","Corki","DrMundo","Evelynn","Ezreal","FiddleSticks","Fizz","Galio","Gangplank","Garen","Gragas","Graves","Heimerdinger","Irelia","Janna","JarvanIV","Jax","Karma","Karthus","Kassadin","Katarina","Kayle","Kennen","KogMaw","Leblanc","LeeSin","Leona","Lux","Malphite","Malzahar","Maokai","MasterYi","MissFortune","MonkeyKing","Mordekaiser","Morgana","Nasus","Nidalee","Nocturne","Nunu","Olaf","Orianna","Pantheon","Poppy","Rammus","Renekton","Riven","Rumble","Ryze","Sejuani","Shaco","Shen","Shyvana","Singed","Sion","Sivir","Skarner","Sona","Soraka","Swain","Talon","Taric","Teemo","Tristana","Trundle","Tryndamere","TwistedFate","Twitch","Udyr","Urgot","Vayne","Veigar","Viktor","Vladimir","Volibear","Warwick","Xerath","XinZhao","Yorick","Zilean"];
    static function practiceInit()
    {
@@ -28,28 +26,11 @@
          Riot.Hud.Main.practiceBuild();
       }
    }
-   static function practiceEntryOpen()
-   {
-      var box = Riot.Hud.Main.hud.chatBox;
-      return box != null && box.txInputChat != null && box.txInputChat.visible == true;
-   }
    static function practiceSend(cmd)
    {
-      // ChatSend is the chat's Enter key: with the entry closed it only opens it, with the entry open it sends the text it is given and
-      // closes the entry. So a closed entry is opened first and the command sent once the game has opened it (practiceFrame).
-      if(Riot.Hud.Main.practiceEntryOpen())
-      {
-         Riot.Hud.Main.practiceSendNow(cmd);
-         return undefined;
-      }
-      Riot.Hud.Main.practicePending = cmd;
-      Riot.Hud.Main.practicePendingAt = getTimer();
-      fscommand("ChatSend","");
-   }
-   static function practiceSendNow(cmd)
-   {
-      Riot.Hud.Main.hud.chatBox.txInputChat._textField.text = cmd;
-      fscommand("ChatSend",cmd);
+      // Press_SendAll is the chat's "All" button: the game sends the text it is given whatever the state of the chat entry. ChatSend (the
+      // Enter key) sends only while the game holds the entry open; a click on the panel did not reach it in that state (18 December 2026).
+      fscommand("Press_SendAll",cmd);
    }
    static function practiceFrame()
    {
@@ -57,19 +38,6 @@
       if(root == null || !Riot.Hud.Main.practiceShown)
       {
          return undefined;
-      }
-      if(Riot.Hud.Main.practicePending != null)
-      {
-         if(Riot.Hud.Main.practiceEntryOpen())
-         {
-            var pending = Riot.Hud.Main.practicePending;
-            Riot.Hud.Main.practicePending = null;
-            Riot.Hud.Main.practiceSendNow(pending);
-         }
-         else if(getTimer() - Riot.Hud.Main.practicePendingAt > 1500)
-         {
-            Riot.Hud.Main.practicePending = null;
-         }
       }
       var anchor = Riot.Hud.Main.hud.chatBox.chatBkgMessage.graphics;
       if(anchor != null)

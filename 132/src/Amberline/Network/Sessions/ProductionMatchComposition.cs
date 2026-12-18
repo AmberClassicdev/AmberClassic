@@ -858,6 +858,8 @@ internal static class ProductionMatchComposition
         // a channel-5 chat envelope queued for one observer of the replication path never showed in the client (game 614, 18 December).
         practice.Whisper = (seat, text) => session.QueuePrivateChat(seat, System.Text.Encoding.ASCII.GetBytes(text));
         chat.Practice = practice;
+        chat.CommandHeard = (seat, line) => sessionLog?.Write("GAMEPLAY", "INFO", "practice.command",
+            new Dictionary<string, object?> { ["player"] = seat.PlayerId, ["text"] = line.Length > 128 ? line[..128] : line });
         // A practice step that throws never ends the game: the tool stops for the rest of the match.
         bots.PracticeTick = () =>
         {
