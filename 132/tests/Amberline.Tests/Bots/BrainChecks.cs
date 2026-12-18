@@ -2864,6 +2864,53 @@ public static class BrainChecks
         TestAssert.True(Went(false) is null, "no invade with their jungler unseen");
     }
 
+    [Check("brain.utility-scar-point-dive")]
+    public static void ScarBotsDiveAPointThreeAgainstOne()
+    {
+        // Owner, 18 December 2026 (Crystal Scar at 10:10): three bots against one player under his point did not dive.
+        Observation Fight(int allies)
+        {
+            var o = Lane(hp: 0.9, at: 4300);
+            o.Map = 8;
+            var point = new UnitView { Id = 900, Kind = UnitKind.Turret, Team = Team.Chaos, Position = new Position2(4900, 0), Guardian = true,
+                AttackRange = 435, Radius = 100, AttackDamage = 120, Health = 1000, MaxHealth = 1000, Targetable = false };
+            o.Structures.Add(point); o.Points.Add(point);
+            var player = Hero(77, 4850, health: 600);
+            player.Visible = true; player.Targetable = true; player.Human = true;
+            o.Enemies.Add(player);
+            for (var i = 0; i < allies; i++) o.Allies.Add(Ally((uint)(2 + i), 4250, 150 * (i + 1)));
+            return o;
+        }
+        bool Engages(int allies)
+        {
+            var brain = new UtilityBrain();
+            var acts = Run(brain, Fight(allies));
+            return brain.Task == "allin" || acts.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 77);
+        }
+        TestAssert.True(Engages(2), "three against one under the point: the bots dive");
+        TestAssert.True(!Engages(0), "alone: no dive under the point");
+    }
+
+    [Check("brain.utility-karthus-zombie")]
+    public static void KarthusCastsInHisZombieLife()
+    {
+        // Owner, 18 December 2026: "Karthus should use his spells when dead" (Death Defied): one health point, no move, spells free.
+        var o = Lane(hp: 1.0 / 600.0, at: 4500);
+        o.Self.Champion = "Karthus";
+        o.Self.Zombie = true;
+        var q = o.Self.Spells[0];
+        q.Rank = 3; q.Ready = true; q.Name = "LayWaste"; q.Targeting = 2; q.Flags = 0x1C400; q.Range = 875; q.Radius = 175;
+        q.Facts = SpellKnowledge.Of("LayWaste");
+        var foe = Hero(77, 5100, health: 400);
+        foe.Visible = true; foe.Targetable = true;
+        o.Enemies.Add(foe);
+        var brain = new UtilityBrain();
+        var acts = Run(brain, o);
+        TestAssert.Equal("zombie", brain.Task, "the zombie life has its own task");
+        TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Cast && a.Slot == 0), $"Lay Waste at the champion ({string.Join(";", acts)})");
+        TestAssert.True(acts.All(a => a.Kind != BrainActionKind.Move), "no move order");
+    }
+
     [Check("brain.utility-jungler-kit")]
     public static void UtilityJunglerStartsWithClothAndSmitesItsBuff()
     {

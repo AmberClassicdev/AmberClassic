@@ -511,6 +511,7 @@ public sealed class BrainSeats
         o.Shop = ShopFor?.Invoke(hero);
         self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
         self.Channeling = hero.ActiveScriptChannels > 0 || hero.CastChannelEndsIn is > 0.0;
+        self.Zombie = hero.YorickRevival is not null;
         self.AttackWindup = hero.AttackTarget is uint swing && _world.Get(swing) is { } swung && _combat.HasCommittedWindup(hero, swung);
         self.AttackWait = Math.Max(0.0, hero.AttackCooldown);
         self.RecallReady = true;

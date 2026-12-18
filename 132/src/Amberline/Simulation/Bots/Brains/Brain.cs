@@ -178,6 +178,8 @@ public sealed class SelfView
     /// (a script channel, or the cast's channel window still open); any order would end it.
     /// </summary>
     public bool Channeling;
+    /// <summary>Amber Classic: in a zombie life after death (Karthus's Death Defied): it cannot move or attack, its spells are free.</summary>
+    public bool Zombie;
     /// <summary>Where its own living summoned units stand (Heimerdinger's turrets, Malzahar's voidlings, ...).</summary>
     public List<Position2> Pets = new();
     /// <summary>A basic attack is winding up (a move now would cancel it).</summary>

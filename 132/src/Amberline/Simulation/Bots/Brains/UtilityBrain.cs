@@ -278,6 +278,16 @@ public sealed class UtilityBrain : IBrain
     {
         var me = o.Self.Unit;
         if (e.Dead || !e.Targetable || e.Kind != UnitKind.Hero || Distance(e.Position, o.EnemyFountain) < 1500.0) return false;
+        // Amber Classic (owner, 18 December 2026, Crystal Scar game at 10:10: "3 against 1, the bots don't dive me to take the point when they
+        // could"): under a capture point (its guardian shoots far less than a lane turret, and the point is the objective), a side two up
+        // dives a hero at any health; the diver still needs 45% health and two of the point's shots.
+        if (o.Map == CrystalScar && TurretCovering(o, e.Position, TurretMargin) is { Guardian: true } guard)
+        {
+            if (me.HealthFraction < 0.45 || me.Health < 2.0 * guard.AttackDamage) return false;
+            var raiders = 1 + o.Allies.Count(a => !a.Dead && a.Health >= 0.4 * a.MaxHealth && Distance(a.Position, e.Position) < 1500.0);
+            var guards = o.Enemies.Count(x => !x.Dead && Distance(x.Position, e.Position) < 1200.0);
+            return raiders >= guards + 2;
+        }
         if (e.Health > 0.6 * e.MaxHealth) return false;
         var immortal = o.Self.Buffs.Contains("UndyingRage");
         var turret = TurretCovering(o, e.Position, TurretMargin);
@@ -968,6 +978,7 @@ public sealed class UtilityBrain : IBrain
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
         Route(o);
         UpdatePlan(o);
+        if (o.Self.Zombie && !me.Dead) { Zombie(o, acts); return; }
         // A channel runs to its end: no order (each would stop it), unless it is about to die.
         if (o.Self.Channeling && !me.Dead && me.HealthFraction >= 0.15)
         {
@@ -1997,7 +2008,9 @@ public sealed class UtilityBrain : IBrain
             !o.Self.Buffs.Contains("UndyingRage"))
             losing = true;
         // A dive in progress stays under the turret until it is hurt (an immortal Tryndamere stays).
-        var diving = o.Lanes.Count == 3 && _option == Option.Allin && Enemy(o, _focus) is { } dived && Dive(o, dived);
+        var diving = (o.Lanes.Count == 3 && _option == Option.Allin && Enemy(o, _focus) is { } dived && Dive(o, dived)) ||
+            // Amber Classic (Crystal Scar, owner 18 December 2026): a point dive two up holds under the point from its start.
+            (o.Map == CrystalScar && o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1500.0 && Dive(o, e)));
         var retreat = losing ? 0.85 : diving ? 0.0 : aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 ? 0.8 : 0.0;
         if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
         else if (hp < Tuning.RetreatLow && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
@@ -2055,7 +2068,7 @@ public sealed class UtilityBrain : IBrain
         {
             if (e.Dead || !e.Targetable) continue;
             var d = Distance(e.Position, me.Position);
-            var dive = (o.Lanes.Count == 3 && Dive(o, e)) || GarrisonDive(o, e) is not null;
+            var dive = ((o.Lanes.Count == 3 || o.Map == CrystalScar) && Dive(o, e)) || GarrisonDive(o, e) is not null;
             var guarded = UnderEnemyTurret(o, e.Position, 0.0) && !dive;
             var ehp = e.MaxHealth > 0.0 ? e.Health / e.MaxHealth : 1.0;
             var strike = me.AttackRange + me.Radius + e.Radius;
@@ -3060,6 +3073,66 @@ public sealed class UtilityBrain : IBrain
         var lb = Math.Sqrt(bx * bx + bz * bz);
         if (la < 1.0 || lb < 1.0) return 0.0;
         return Math.Acos(Math.Clamp((ax * bx + az * bz) / (la * lb), -1.0, 1.0)) * 180.0 / Math.PI;
+    }
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "Karthus should use his spells when dead"). 1.0.0.132 DeathDefiedBuff.luaobj: after his death
+    /// Karthus stays up for a few seconds, unable to move or attack, his Q, E and R costs cancelled (BBSetPARCostInc), his R sealed once
+    /// 3.25 s have passed. In that life the bot does nothing but cast: Requiem first while it can (a champion it kills, or two champions
+    /// under 40%), Defile on with an enemy champion near, then Lay Waste and Wall of Pain at the weakest champion in reach (minions when no
+    /// champion is), and no move or attack order (each would be refused).
+    /// </summary>
+    private void Zombie(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        Task = "zombie";
+        if (o.Self.Casting || o.Self.Channeling) return;
+        var heroes = o.Enemies.Where(e => !e.Dead && e.Kind == UnitKind.Hero && e.Visible && e.Targetable).ToList();
+        bool Usable(SpellView s) => s.Ready && s.Rank > 0 && s.Targeting >= 0 && o.Time - _slotTried[s.Slot] >= 0.3 && o.Time - _slotRefused[s.Slot] >= 1.0;
+        var r = o.Self.Spells[Ultimate];
+        if (Usable(r) && r.Name == "FallenOne")
+        {
+            var dmg = r.Facts.Damage > 0.0 ? r.Facts.Damage * (0.3 + 0.7 * Math.Clamp(r.Rank, 1, 3) / 3.0) + r.Facts.ApRatio * me.AbilityPower
+                : r.Amount + r.Coefficient * me.AbilityPower;
+            var kills = heroes.Any(e => e.Health <= 0.9 * dmg * 100.0 / (100.0 + Math.Max(0.0, e.SpellBlock)));
+            if (kills || heroes.Count(e => e.HealthFraction < 0.4) >= 2)
+            {
+                acts.Add(BrainAction.Cast(Ultimate, me.Position, me.Id));
+                _slotTried[Ultimate] = o.Time;
+                return;
+            }
+        }
+        foreach (var s in o.Self.Spells)
+        {
+            if (s.Slot == Ultimate || !Usable(s)) continue;
+            if (ToggleSpells.ContainsKey(s.Name))
+            {
+                // Defile: on with a champion near (it is free now), never switched off in this life.
+                if (!o.Self.Buffs.Contains(ToggleSpells[s.Name]) && heroes.Any(e => Distance(e.Position, me.Position) < Math.Max(s.Radius, 425.0) + 75.0))
+                {
+                    acts.Add(BrainAction.Cast(s.Slot, me.Position, me.Id));
+                    _slotTried[s.Slot] = o.Time;
+                    return;
+                }
+                continue;
+            }
+            foreach (var e in heroes.OrderBy(e => e.Health))
+                if (Aim(o, s, e) is BrainAction hit)
+                {
+                    acts.Add(hit);
+                    _slotTried[s.Slot] = o.Time;
+                    return;
+                }
+            // No champion in reach: the minions it can hit, for the gold.
+            if ((s.Flags & AffectMinions) == 0) continue;
+            foreach (var m in o.Minions.Where(m => !m.Dead && m.Team != me.Team && m.Targetable).OrderBy(m => Distance(m.Position, me.Position)))
+                if (Aim(o, s, m) is BrainAction farm)
+                {
+                    acts.Add(farm);
+                    _slotTried[s.Slot] = o.Time;
+                    return;
+                }
+        }
     }
 
     /// <summary>Amber Classic (spells review): Sivir's Spell Shield and Morgana's Black Shield on itself when a line missile it does not side-step
