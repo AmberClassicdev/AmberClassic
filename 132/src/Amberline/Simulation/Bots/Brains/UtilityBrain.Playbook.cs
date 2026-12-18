@@ -7,8 +7,9 @@ namespace Amberline.Simulation.Bots.Brains;
 /// <summary>
 /// Owner, 18 December 2026 ("launch everything", "avoid blocking them; the aim is not to make the bots too fearful, nor suicidal and
 /// stupid"): split push, defensive wards, bait, late peel, Flash discipline, smart reset, last-hit punish, enemy jungler reading (sightings
-/// and its camps), score adaptation, giving up a lost turret, pressure after a kill, listening to people (chat and pings), bluffs, recalls
+/// and its camps), score adaptation, giving up a lost turret, pressure after a kill, listening to people (chat and pings), recalls
 /// with the wave pushed, objective trades, shove on a dead opponent, freezes, objective timing for laners, vision before an objective.
+/// The bluff was taken out (owner: time lost against people; the bot cannot tell whether it is seen, and the siege lacks a player).
 /// Each habit moves a weight or a goal for a short time; none forbids a won fight or forces a lost one.
 /// </summary>
 public sealed partial class UtilityBrain
@@ -199,7 +200,6 @@ public sealed partial class UtilityBrain
     private string _orderKind = "";
     private Position2 _pingAt;
     private double _pingUntil = -100;
-    private double _bluffUntil = -100, _bluffNext;
 
     /// <summary>Enemy heroes alive and out of sight (the enemy roster less the dead and those in sight).</summary>
     private static int Missing(Observation o) =>
@@ -314,31 +314,6 @@ public sealed partial class UtilityBrain
             return true;
         }
         return false;
-    }
-
-    /// <summary>
-    /// Bluff: on a group plan at a side lane with three or more of its side there, a support or tank bot at 70% health shows itself 1500
-    /// short of the other side's objective for 20 s (once every 3 minutes), leaving at once when an enemy hero comes within 1800.
-    /// </summary>
-    private bool Bluff(Observation o, List<BrainAction> acts)
-    {
-        var me = o.Self.Unit;
-        if (o.Lanes.Count != 3 || _plan != Plan.Group || _planLane == 1 || _planWhy == "trade" || !(o.Self.Class is ChampionClass.Support or ChampionClass.Tank) ||
-            me.HealthFraction < 0.7 || me.Id == _splitter) { _bluffUntil = Math.Min(_bluffUntil, o.Time); return false; }
-        if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1800.0)) { _bluffUntil = o.Time; return false; }
-        if (o.Time >= _bluffUntil)
-        {
-            if (o.Time < _bluffNext || !Cooperates("bluff", 0, o.Time)) return false;
-            var group = o.Allies.Count(a => !a.Dead && LaneGap(o, _planLane, a.Position) < 1500.0);
-            if (group < 2) return false;
-            _bluffUntil = o.Time + 20.0;
-            _bluffNext = o.Time + 180.0;
-        }
-        var objective = _planLane == 0 ? o.DragonCamp : o.BaronCamp;
-        if (o.Camps.FirstOrDefault(c => c.Index == objective) is not { } site) return false;
-        Move(o, Toward(site.Position, me.Position, 1500.0), acts);
-        Task = "bluff";
-        return true;
     }
 
     /// <summary>Vision before an objective: on its way to Dragon or Baron with a Sight Ward, within 1200 of the pit, a ward 600 toward it

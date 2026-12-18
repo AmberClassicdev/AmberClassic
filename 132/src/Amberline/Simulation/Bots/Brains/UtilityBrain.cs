@@ -4265,7 +4265,6 @@ public sealed partial class UtilityBrain : IBrain
         if (AnswerMinionFire(o, acts)) return;
         if (Leash(o, acts)) return;
         if (Heed(o, acts)) return;
-        if (Bluff(o, acts)) return;
         CallGank(o);
         var front = 0.25;
         var minionFront = false;
