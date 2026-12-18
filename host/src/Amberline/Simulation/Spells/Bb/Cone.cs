@@ -110,8 +110,9 @@ internal static class Cone
     /// FeralScream, KarmaHeavenlyWave, KarmaHeavenlyWaveC, ForcePulse, Incinerate, MordekaiserSyphonOfDestruction.
     /// </para>
     /// <para>
-    /// Reconstruction: what retail did with a listed unit that died, turned invisible or untargetable during the windup is not documented; such a
-    /// unit is skipped, by the same admission the search itself applies.
+    /// Reconstruction: what retail did with a listed unit that died or became untargetable during the windup is not documented; such a unit is
+    /// skipped, by the same admission the search itself applies. That admission does not test stealth, so a unit that turns invisible during
+    /// the windup is still hit (an area spell hits stealthed units).
     /// </para>
     /// </summary>
     public static IReadOnlyList<Entity> StillHit(SpellSystem system, SpellData spell, IReadOnlyList<Entity> found, Entity caster)
