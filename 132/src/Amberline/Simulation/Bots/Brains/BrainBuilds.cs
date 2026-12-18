@@ -93,7 +93,35 @@ public static class BrainBuilds
     /// </summary>
     public static IReadOnlyList<int> Build(ChampionClass c, IBrainShop shop) =>
         // A short recommendation (the Crystal Scar's lists name four or five finished items) is filled up from its class's candidates.
-        shop.Recommended.Take(6).Concat(Candidates(c).Where(item => shop.Cost(item) is not null)).Distinct().Take(6).ToList();
+        // One pair of boots: a class candidate's boots only when the list names none (Akali's Mercury's Treads and the mage list's
+        // Sorcerer's Shoes took two of the six places, one of them dropped later, a bag of five).
+        Cap(shop.Recommended.Concat(Candidates(c).Where(item => shop.Cost(item) is not null &&
+            !(IsBoots(item, shop) && shop.Recommended.Any(named => IsBoots(named, shop))))).Distinct(), shop);
+
+    /// <summary>
+    /// A starting item: a Doran's item, or a basic item (no recipe, not boots) of 500 gold or less, such as the Regrowth Pendant, the
+    /// Sapphire Crystal or the Meki Pendant the client's lists open with. It is sold once the bag is full (UtilityBrain.Shop).
+    /// </summary>
+    public static bool IsStarter(int item, IBrainShop shop) =>
+        Starters.Contains(item) || (item != BootsOfSpeed && shop.Components(item).Count == 0 && shop.Cost(item) is double cost && cost <= 500.0);
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "the bots equip themselves efficiently"): six finished items, its starting items aside
+    /// (a list of six with a Doran's item in it left a bag of five finished items once the Doran's item was sold).
+    /// </summary>
+    public static List<int> Cap(IEnumerable<int> items, IBrainShop shop)
+    {
+        var list = new List<int>();
+        var finished = 0;
+        foreach (var item in items.Distinct())
+        {
+            var starter = IsStarter(item, shop);
+            if (!starter && finished >= 6) continue;
+            if (!starter) finished++;
+            list.Add(item);
+        }
+        return list;
+    }
 
     private const int BootsOfSpeed = 1001, NinjaTabi = 3047, MercurysTreads = 3111, RanduinsOmen = 3143, Thornmail = 3075,
         SunfireCape = 3068, BansheesVeil = 3102, SpiritVisage = 3065, ZhonyasHourglass = 3157, GuardianAngel = 3026;
@@ -163,7 +191,7 @@ public static class BrainBuilds
         var kept = false;
         list = list.Select(item => ownedBoots != 0 && IsBoots(item, shop) ? ownedBoots : item)
             .Where(item => !IsBoots(item, shop) || !kept && (kept = true)).ToList();
-        return list.Distinct().Take(6).ToList();
+        return Cap(list, shop);
     }
 
     private static IEnumerable<int> AllComponents(int item, IBrainShop shop)

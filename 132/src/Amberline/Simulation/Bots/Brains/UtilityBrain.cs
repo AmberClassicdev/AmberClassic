@@ -604,7 +604,7 @@ public sealed class UtilityBrain : IBrain
         if (o.Jungler || !PlaysSupport(o)) return build;
         var gold = o.Self.Class == ChampionClass.Tank ? HeartOfGold : GoldItemFor(o.Self.Champion);
         if (shop.Cost(gold) is null) return build;
-        return build.Where(item => !DoransItems.Contains(item)).Prepend(gold).Distinct().Take(6).ToList();
+        return BrainBuilds.Cap(build.Where(item => !DoransItems.Contains(item)).Prepend(gold), shop);
     }
 
     /// <summary>Its lane partner (an allied laner of its lane, not a jungler) in the laning phase, or null for a solo lane.</summary>
@@ -674,9 +674,23 @@ public sealed class UtilityBrain : IBrain
         int[] first = ApJungle(o)
             ? new[] { JungleGold(o) }.Where(item => shop.Cost(item) is not null).ToArray()
             : shop.Cost(WrigglesLantern) is not null ? [WrigglesLantern] : shop.Cost(MadredsRazors) is not null ? [MadredsRazors] : [];
-        var rest = build.Where(item => !first.Contains(item) && !DoransItems.Contains(item) && item != WrigglesLantern &&
+        // Its own start is bought apart (Cloth Armor or Regrowth Pendant): no starting item of the list, nor a component of its jungle item
+        // (Vladimir's list opens with the Regrowth Pendant his Philosopher's Stone is built from).
+        var parts = first.SelectMany(item => AllParts(item, shop)).ToHashSet();
+        var rest = build.Where(item => !first.Contains(item) && !BrainBuilds.IsStarter(item, shop) && !parts.Contains(item) && item != WrigglesLantern &&
             (!ApJungle(o) || item is not (PhilosophersStone or HeartOfGold)));
-        return first.Concat(rest).Take(6).ToList();
+        return BrainBuilds.Cap(first.Concat(rest), shop);
+    }
+
+    private static IEnumerable<int> AllParts(int item, IBrainShop shop)
+    {
+        var stack = new Stack<int>(shop.Components(item));
+        while (stack.Count > 0)
+        {
+            var part = stack.Pop();
+            yield return part;
+            foreach (var sub in shop.Components(part)) stack.Push(sub);
+        }
     }
 
     // Per decision.
@@ -1390,7 +1404,7 @@ public sealed class UtilityBrain : IBrain
 
     /// <summary>Its build as the game stands (boots after the first core item, resistances by the enemy team and its deaths).</summary>
     private IReadOnlyList<int> BuildNow(Observation o, IBrainShop shop) =>
-        _build is null ? [] : BrainBuilds.Adapt(_build.Where(item => !_sold.Contains(item) && !(o.Time >= 1500.0 && DoransItems.Contains(item))).ToList(),
+        _build is null ? [] : BrainBuilds.Adapt(_build.Where(item => !_sold.Contains(item) && !(o.Time >= 1500.0 && BrainBuilds.IsStarter(item, shop))).ToList(),
             o.Self.Class, o.EnemyChampions, o.Self.Deaths, shop, o.Self.Items);
 
     private void Shop(Observation o, List<BrainAction> acts)
@@ -1416,7 +1430,7 @@ public sealed class UtilityBrain : IBrain
             {
                 var item = owned[slot];
                 var spare = item is BrainSeats.HealthPotion or ManaPotion ? (full || o.Time >= 1500.0)
-                    : DoransItems.Contains(item) && (full || o.Time >= 1500.0);
+                    : (DoransItems.Contains(item) || (_build?.Contains(item) == true && BrainBuilds.IsStarter(item, seller))) && (full || o.Time >= 1500.0);
                 if (!spare || (_soldTried.TryGetValue(slot, out var tried) && o.Time - tried < 30.0)) continue;
                 _soldTried[slot] = o.Time;
                 _sold.Add(item);

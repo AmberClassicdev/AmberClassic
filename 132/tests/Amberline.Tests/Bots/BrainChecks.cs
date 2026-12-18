@@ -3474,6 +3474,15 @@ public static class BrainChecks
         var mageBuild = Build(vlad);
         TestAssert.True(tankBuild[0] == 3132 && !tankBuild.Contains(3096) && !tankBuild.Contains(3154), $"tank: Heart of Gold only ({string.Join(",", tankBuild)})");
         TestAssert.True(mageBuild[0] == 3096 && !mageBuild.Contains(3132) && !mageBuild.Contains(3154), $"mage: Philosopher's Stone only ({string.Join(",", mageBuild)})");
+        // Owner (18 December 2026: "equip themselves efficiently"): no Regrowth Pendant again after the Philosopher's Stone (Vladimir's
+        // list opens with it), and six finished items besides a Doran's item.
+        var pendantShop = new FakeShop();
+        pendantShop.Items[3096] = (700, [1004, 1007]); pendantShop.Items[1004] = (180, []); pendantShop.Items[1007] = (435, []);
+        pendantShop.Items[3020] = (650, [1001]); pendantShop.Items[1001] = (350, []); pendantShop.Items[1056] = (475, []);
+        var vladBuild = (IReadOnlyList<int>)junglerBuild.Invoke(null, [vlad, new List<int> { 1007, 3020, 3136, 3116, 3157, 3089 }, pendantShop])!;
+        TestAssert.False(vladBuild.Contains(1007), $"no Regrowth Pendant after the Philosopher's Stone ({string.Join(",", vladBuild)})");
+        var six = BrainBuilds.Cap([1056, 3020, 3027, 3165, 3116, 3089, 3157, 3135], pendantShop);
+        TestAssert.Equal(7, six.Count, $"a Doran's item and six finished items ({string.Join(",", six)})");
 
         var smiter = new UtilityBrain();
         var buff = Rift(hp: 0.8, at: 3000);
