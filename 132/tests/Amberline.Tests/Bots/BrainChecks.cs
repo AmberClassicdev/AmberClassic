@@ -4158,6 +4158,18 @@ public static class BrainChecks
         var fullActs = new List<BrainAction>();
         for (var i = 0; i < 5; i++) { var o = Tower(1300); o.Time += i; fullActs.AddRange(Run(full, o)); }
         TestAssert.False(Hits(fullActs), $"a full turret alone, no wave: not tanked ({full.Task})");
+        // Owner (18 December 2026, game 625: "almost no turret fell"): already in the turret's cover, a turret that falls first is taken,
+        // not left (the cover retreat beat the dive).
+        var inside = new UtilityBrain(0, NoHand);
+        var insideActs = new List<BrainAction>();
+        for (var i = 0; i < 5; i++)
+        {
+            var o = Tower(200);
+            o.Self.Unit.Position = new Position2(5900, 0);
+            o.Time += i;
+            insideActs.AddRange(Run(inside, o));
+        }
+        TestAssert.True(Hits(insideActs) && inside.Task != "retreat", $"in its cover, a falling turret is taken ({inside.Task} {inside.RetreatWhy})");
     }
 
     [Check("brain.playbook")]

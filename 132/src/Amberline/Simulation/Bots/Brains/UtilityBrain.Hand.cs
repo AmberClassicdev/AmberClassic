@@ -208,6 +208,14 @@ public sealed partial class UtilityBrain
                 case BrainActionKind.Cast or BrainActionKind.Summoner or BrainActionKind.Use:
                     if (o.Time < _nextCast) break;
                     acts.Add(a);
+                    // Amber Classic (owner, 18 December 2026, game 625: Ryze cast Recall every 4 s while walking home, 1035-1048 s, and the
+                    // Crystal Scar game's Jarvan did the same): a channel (Recall, a capture) ends the walk it was on, or the hand's next
+                    // click on that walk, before the channel shows as casting, broke it.
+                    if (a.Kind == BrainActionKind.Use || (a.Kind == BrainActionKind.Cast && a.Slot == BrainPackets.RecallSlot))
+                    {
+                        _intent = null;
+                        _turn = null;
+                    }
                     cast = true;
                     _nextCast = o.Time + Math.Clamp(Quantile(Share, GapSeconds, Uniform()), 0.13, 0.65) * _tempo;
                     break;

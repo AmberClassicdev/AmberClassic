@@ -2553,6 +2553,15 @@ public sealed partial class UtilityBrain : IBrain
             }
         }
         _scores[(int)Option.Push] = bestPush;
+        // Amber Classic (owner, 18 December 2026, game 625: "almost no turret fell, it is a disaster": in 20 minutes the Order bots left an
+        // enemy turret's cover 24 to 39 times each and spent a third of the game grouping): the cover retreat (0.8, under two of its minions
+        // there) beat a dive the push rules had judged good (the turret falls first, a kill's pressure, a stalled group), so they walked
+        // in and out. A dive on the turret that covers it now holds.
+        if (bestPush >= 0.86 && RetreatWhy == "turret-cover" && TurretCovering(o, me.Position, 0.0) is { } cover && cover.Id == _pushTarget)
+        {
+            _scores[(int)Option.Retreat] = 0.0;
+            RetreatWhy = "";
+        }
         Sacrifice(o);
         _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
             Distance(m.Position, me.Position) < 1600.0 && (_crushWave || !BehindTheirTurret(o, m))) ? (_crushWave ? 0.7 : 0.45) : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
