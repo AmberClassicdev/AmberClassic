@@ -748,6 +748,9 @@ public sealed class BrainSeats
                     Index = definition.Number, Position = at,
                     Own = MinimalBrain.Distance(at, o.OwnFountain) < MinimalBrain.Distance(at, o.EnemyFountain),
                     RespawnDelay = definition.RespawnDelay,
+                    DownUntil = !camp.Active && camp.NextSpawnAt is { } next &&
+                        definition.Roster.Any(name => name.Contains("Dragon", StringComparison.OrdinalIgnoreCase) ||
+                            name.Contains("Worm", StringComparison.OrdinalIgnoreCase)) ? next : 0.0,
                 });
                 if (definition.Roster.Any(name => name.Contains("Dragon", StringComparison.OrdinalIgnoreCase))) o.DragonCamp = definition.Number;
                 if (definition.Roster.Any(name => name.Contains("Worm", StringComparison.OrdinalIgnoreCase))) o.BaronCamp = definition.Number;

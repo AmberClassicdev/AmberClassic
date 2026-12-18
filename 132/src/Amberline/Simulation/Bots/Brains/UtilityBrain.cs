@@ -4851,6 +4851,9 @@ public sealed partial class UtilityBrain : IBrain
             var isBaron = objective == baron;
             var site = o.Camps.FirstOrDefault(c => c.Index == objective);
             if (site is null) continue;
+            // Amber Classic (owner, 18 December 2026: "Renekton calls Dragon, the Dragon was dead"): a Dragon or Baron known to be down
+            // (its kill is announced to both teams) is no trip until 30 s before it comes back.
+            if (site.DownUntil > o.Time + 30.0) continue;
             var m = Monster(objective);
             if (inPit && (m is null || !Fight(m))) continue;
             var engaged = m is not null && FightingBoss(o, m);

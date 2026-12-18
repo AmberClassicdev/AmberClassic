@@ -192,6 +192,8 @@ public sealed partial class UtilityBrain
     // --- The map ---
 
     private uint _splitter;
+    private int _splitLane;
+    private double _splitUntil = -100;
     private double _splitOffUntil = -100;
     private int _swapLane = -1;
     private double _swapUntil = -100;
@@ -215,20 +217,38 @@ public sealed partial class UtilityBrain
         var me = o.Self.Unit;
         if (o.Lanes.Count != 3 || _plan != Plan.Group || _planWhy is "defend" or "baron" or "asked" or "trade" || o.EnemyChampions.Count < 5) return null;
         if (o.Time < _splitOffUntil) return null;
+        // Owner, 18 December 2026 ("Renekton calls split push top, cancels and goes mid, why?"): the pick was redone every decision and
+        // needed 70% health, so the first turret shots handed the split to nobody and sent him back without a word. Now the split pusher
+        // keeps it 60 s; it gives it up only dead, under 35% health or with three enemies out of sight, and says why.
+        if (_splitUntil > o.Time && _splitter == me.Id)
+        {
+            var why = me.HealthFraction < 0.35 ? ("low", "Trop bas, je reviens", "Low, coming back")
+                : Missing(o) >= 3 ? ("missing", "3 disparus, je reviens", "3 missing, coming back") : default;
+            if (why != default)
+            {
+                _splitUntil = o.Time;
+                _splitOffUntil = o.Time + 20.0;
+                Say(o, "split-off", why.Item2, why.Item3, 45.0);
+                return null;
+            }
+            return _splitLane;
+        }
         var bots = o.Allies.Where(a => !a.Dead && a.Kit is not null && a.Class == ChampionClass.Fighter && a.HealthFraction >= 0.7).ToList();
         if (o.Self.Class == ChampionClass.Fighter && me.HealthFraction >= 0.7) bots.Add(me);
         var pick = bots.OrderByDescending(b => b.Level).ThenBy(b => b.Id).FirstOrDefault();
+        if (_splitter != 0 && o.Allies.Any(a => a.Id == _splitter && !a.Dead)) return null;
         _splitter = pick?.Id ?? 0;
         if (pick is null || pick.Id != me.Id) return null;
         if (Missing(o) >= 3)
         {
             _splitOffUntil = o.Time + 20.0;
-            Say(o, "split-off", "3 disparus, je reviens", "3 missing, coming back", 45.0);
             return null;
         }
         var me2 = me.Team;
         double Lost(int lane) => o.Structures.Where(s => s.Team != me2 && s.Dead && s.RoleLane == lane).Sum(s => s.Kind == UnitKind.Inhibitor ? 4.0 : 1.0);
         var side = new[] { 0, 2 }.Where(l => l != _planLane).OrderByDescending(Lost).First();
+        _splitLane = side;
+        _splitUntil = o.Time + 60.0;
         return side;
     }
 

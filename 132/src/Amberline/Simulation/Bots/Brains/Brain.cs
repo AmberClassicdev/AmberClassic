@@ -326,6 +326,9 @@ public sealed class CampView
     public bool Own;
     /// <summary>Amber Classic: seconds the camp takes to come back once cleared (the map's camp table, known to every player).</summary>
     public double RespawnDelay;
+    /// <summary>Amber Classic (owner, 18 December 2026: "Renekton calls Dragon, the Dragon was dead"): for Dragon and Baron, whose kills are
+    /// announced to both teams, the time they come back while they are down (the camp's next spawn); 0 when up or unknown.</summary>
+    public double DownUntil;
 }
 
 /// <summary>An enemy line missile in flight: where it is, its unit direction, speed, width and the distance it still flies.</summary>
