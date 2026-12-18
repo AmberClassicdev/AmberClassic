@@ -2244,6 +2244,25 @@ public static class BrainChecks
         var hit = Run(attacker, Pit(atPit: true));
         TestAssert.True(hit.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 600), $"attacks the Dragon ({attacker.Task})");
 
+        // Game 608 (18 December 2026): Galio reached the Dragon he called and left at once, his teammates 1500 to 3500 from it. Those
+        // counted for the call (within 4500) are waited for, up to 20 s.
+        Observation Early(double time)
+        {
+            var o = Pit(atPit: true);
+            o.Time = time;
+            o.Allies[0].Position = new Position2(1500, -3000);
+            o.Allies[1].Position = new Position2(1600, -2600);
+            return o;
+        }
+        var galio = new UtilityBrain();
+        Run(galio, Pit(atPit: false));
+        Run(galio, Early(301.0));
+        Run(galio, Early(305.0));
+        TestAssert.True(galio.Task == "objective" && !galio.Said.Any(line => line.StartsWith("Not enough")),
+            $"waits for the teammates on their way ({galio.Task}: {string.Join(" | ", galio.Said)})");
+        Run(galio, Early(330.0));
+        TestAssert.True(galio.Said.Any(line => line.StartsWith("Not enough")), $"not forever ({galio.Task}: {string.Join(" | ", galio.Said)})");
+
         // A Dragon below 70% that its side is fighting is finished, even when two could not have started it (owner, Veigar, 17 December).
         var half = Pit(atPit: true);
         half.Allies.RemoveAt(1);
@@ -2693,6 +2712,43 @@ public static class BrainChecks
         var next = Run(brain, back);
         TestAssert.False(GoesTo(next, blue.X, blue.Z), $"not back to the blue it lost ({brain.Task})");
         TestAssert.True(GoesTo(next, 2000, -3000), $"on to its wolves ({brain.Task})");
+    }
+
+    [Check("brain.utility-shaco-box-setup")]
+    public static void UtilityShacoSetsUpBoxesAtHisFirstCamp()
+    {
+        // Owner (18 December 2026): "at level one Shaco can set boxes up to help him at blue".
+        Observation Shaco(double time, Position2 at)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Champion = "Shaco";
+            o.Self.UsesMana = true;
+            o.Self.Unit.MaxMana = 300;
+            o.Self.Unit.Mana = 300;
+            o.Self.Unit.MoveSpeed = 350;
+            o.Self.Unit.Position = at;
+            var box = o.Self.Spells[1];
+            box.Name = "JackInTheBox"; box.Rank = 1; box.Ready = true; box.Targeting = 6; box.Range = 425; box.ManaCost = 50; box.Flags = 0x400;
+            o.Camps.Add(new CampView { Index = 1, Position = new Position2(-2000, -6000), Own = true });
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -3000), Own = true });
+            return o;
+        }
+        var brain = new UtilityBrain();
+        Run(brain, Shaco(40, new Position2(0, 0)));
+        var set = Run(brain, Shaco(80, new Position2(-1800, -5700)));
+        TestAssert.True(set.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 }), $"a box at his first camp before the spawn ({brain.Task})");
+        var early = new UtilityBrain();
+        Run(early, Shaco(40, new Position2(0, 0)));
+        TestAssert.False(Run(early, Shaco(50, new Position2(-1800, -5700))).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 }),
+            "not so early that it is gone by the fight");
+        // Level one: Jack in the Box first.
+        var learn = Shaco(5, new Position2(0, 0));
+        learn.Self.SkillPoints = 1;
+        foreach (var sp in learn.Self.Spells) { sp.Rank = 0; sp.Upgradeable = sp.Slot != 3; sp.Flags |= 0x400; }
+        var first = Run(new UtilityBrain(), learn).FirstOrDefault(a => a.Kind == BrainActionKind.Upgrade);
+        TestAssert.Equal(1, first.Slot, "W first");
     }
 
     [Check("brain.utility-jungles")]

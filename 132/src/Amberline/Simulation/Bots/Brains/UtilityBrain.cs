@@ -130,7 +130,8 @@ public sealed class UtilityBrain : IBrain
     // teammates who arrive within them (2700 of the monster: its 1600 reach plus about 3 s of walking); a trip given up after 60 s, retried after 45.
     private const double PitWait = 8.0, PitGather = 2700.0, PitRetry = 45.0, TripLimit = 60.0, NotNowRetry = 30.0, DragonLevel = 7.0, DragonContest = 2000.0, DragonClockApart = 90.0;
     private int _camp;
-    private double _campSince = -100, _pitWait = -100;
+    private double _campSince = -100, _pitWait = -100, _pitGathered = -100;
+    private const double PitConverge = 20.0;
     private readonly Dictionary<int, double> _checkedUntil = new(), _retryUntil = new();
     // Amber Classic (owner, 17 December 2026: "if one bot checks an empty jungle spot, why do all three need to check it?"): what it learnt
     // this decision about a site (empty until a time, or 0: seen alive), for BrainSeats to share with its team.
@@ -1129,6 +1130,7 @@ public sealed class UtilityBrain : IBrain
         // Sundial server.bot.utility.sr-pit / sr-contest / tt-policy: Dragon and Baron trips (not off an all-in on a hero still in reach).
         uint contest = 0;
         var chasing = _option == Option.Allin && Enemy(o, _focus) is { } prey && Distance(me.Position, prey.Position) < 1200.0;
+        if (SetupBoxes(o, acts)) return;
         if (post is null && (rift || o.Map == TwistedTreeline) && !chasing && SetTask("objective") && Neutral(o, out var trip))
         {
             if (trip.Contest != 0) contest = trip.Contest;
@@ -1266,6 +1268,41 @@ public sealed class UtilityBrain : IBrain
         Play(o, acts);
     }
 
+    // --- Shaco's box setup ---
+
+    private const string BoxSpell = "JackInTheBox";
+    private int _boxesSet;
+
+    /// <summary>
+    /// Owner, 18 December 2026 (after game 606, where Shaco lost his level-one blue nine times): "at level one Shaco can set boxes up to help
+    /// him at blue". A jungle Shaco at his opening camp before the spawn sets up to three Jack in the Box around the camp, from 45 s before
+    /// it: a box lives 60 s (JackInTheBoxInternal, 1.0.0.132), so they are still there for the fight.
+    /// </summary>
+    private bool SetupBoxes(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (!o.Jungler || me.Dead || o.Self.Casting || _boxesSet >= 3 || o.Time >= FirstSpawn(o) || o.Time < FirstSpawn(o) - 45.0) return false;
+        var box = o.Self.Spells.FirstOrDefault(s => s.Name == BoxSpell);
+        if (box is null || !box.Ready || box.Rank == 0 || o.Time - _slotTried[box.Slot] < 0.5 ||
+            (o.Self.UsesMana && me.Mana < box.ManaCost)) return false;
+        if (o.Camps.FirstOrDefault(c => c.Own && c.Index == _camp) is not { } camp) return false;
+        if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0)) return false;
+        var reach = box.Range > 0.0 ? box.Range : 425.0;
+        // Around the camp's spot, on its side toward Shaco: one at the middle, then one either side.
+        var dx = me.Position.X - camp.Position.X;
+        var dz = me.Position.Z - camp.Position.Z;
+        var len = Math.Max(1.0, Math.Sqrt(dx * dx + dz * dz));
+        var (ux, uz) = (dx / len, dz / len);
+        var side = _boxesSet == 0 ? 0.0 : _boxesSet == 1 ? 1.0 : -1.0;
+        var spot = new Position2(camp.Position.X + 200.0 * ux - 180.0 * side * uz, camp.Position.Z + 200.0 * uz + 180.0 * side * ux);
+        if (Distance(me.Position, spot) > reach) return false;
+        acts.Add(BrainAction.Cast(box.Slot, spot));
+        _slotTried[box.Slot] = o.Time;
+        _boxesSet++;
+        Task = "setup";
+        return true;
+    }
+
     // --- skill points (Sundial's learn()) ---
 
     private void Learn(Observation o, List<BrainAction> acts)
@@ -1278,6 +1315,8 @@ public sealed class UtilityBrain : IBrain
         {
             // Spells that reach enemies before others, shorter first-rank cooldown first.
             var order = new[] { 0, 1, 2 }.OrderBy(s => (sp[s].Flags & AffectEnemies) != 0 ? 0 : 1).ThenBy(s => sp[s].Rank1Cooldown).ToArray();
+            // Owner, 18 December 2026: a jungle Shaco takes Jack in the Box first, for the boxes he sets up at his first camp.
+            if (o.Jungler && sp[1].Name == BoxSpell && sp[1].Rank == 0) order = [1, .. order.Where(s => s != 1)];
             foreach (var s in order)
                 if (slot is null && sp[s].Rank == 0 && sp[s].Upgradeable && !_upgradeRefused[s]) slot = s;
             foreach (var s in order)
@@ -4221,10 +4260,16 @@ public sealed class UtilityBrain : IBrain
                 // Finish the approach while teammates converge; never wait at attack reach.
                 if (!inPit && Distance(me.Position, boss.Position) > me.AttackRange + me.Radius + boss.Radius) return true;
                 // Wait there up to 15 s for teammates on their way when they would make the finish viable.
-                if (!FightingBoss(o, boss) && CanFinish(o, boss, baron, PitGather))
+                // Amber Classic (owner, 18 December 2026, game 608: Galio called the Dragon, reached it in 10 s and left at once, Yorick
+                // 1500 from it and Talon on his way): the teammates counted for the call (within 4500) are waited for too, up to 20 s from
+                // its arrival; once they would finish it from within 2700, the 8 s wait applies.
+                var gathered = CanFinish(o, boss, baron, PitGather);
+                if (!FightingBoss(o, boss) && (gathered || CanFinish(o, boss, baron, 4500.0)))
                 {
                     if (_pitWait < _campSince) _pitWait = o.Time;
-                    if (o.Time - _pitWait <= PitWait)
+                    if (!gathered) _pitGathered = -100;
+                    else if (_pitGathered < _pitWait) _pitGathered = o.Time;
+                    if (gathered ? o.Time - _pitGathered <= PitWait && o.Time - _pitWait <= PitWait + PitConverge : o.Time - _pitWait <= PitConverge)
                     {
                         trip = new NeutralTrip(Distance(me.Position, boss.Position) <= me.AttackRange + me.Radius + boss.Radius + 200.0
                             ? Toward(boss.Position, me.Position, me.AttackRange + me.Radius + boss.Radius + 250.0) : me.Position, null, 0);
