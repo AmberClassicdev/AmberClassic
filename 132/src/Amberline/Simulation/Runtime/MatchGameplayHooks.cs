@@ -605,9 +605,15 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
         return LoadoutHooks?.OnPreDamage(target, source, amount, damageType, sourceKind) ?? amount;
     }
 
+    /// <summary>
+    /// <c>BuffOnPreDealDamage</c> of the script buffs on the unit that deals the damage. Like <c>BuffOnDealDamage</c> above it runs for any
+    /// source, not only a hero or a unit a character module bound: it reads the buffs the unit carries, not its character script.
+    /// Amber Classic (owner, 18 December 2026: "Garrison on an enemy turret does not nerf it"): a Crystal Scar point's guardian is an
+    /// encounter unit no module binds, so the ScriptsHandle gate this call had skipped SummonerOdinGarrisonDebuff's x0.2 on its hits.
+    /// </summary>
     public double ModifyDamageDealtAfterMitigation(Entity? source, Entity target, double amount,
         DamageType damageType, DamageSourceKind? sourceKind) =>
-        Sinks is not null && source is not null && ScriptsHandle(source)
+        Sinks is not null && source is not null
             ? Sinks.OnBuffPreDealDamage(source, target, amount, damageType, sourceKind) : amount;
 
     public double ModifyOutgoingDamage(Entity? source, Entity target, double damage,
