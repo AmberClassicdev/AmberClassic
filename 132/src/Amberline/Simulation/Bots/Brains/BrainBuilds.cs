@@ -126,6 +126,25 @@ public static class BrainBuilds
     private const int BootsOfSpeed = 1001, NinjaTabi = 3047, MercurysTreads = 3111, RanduinsOmen = 3143, Thornmail = 3075,
         SunfireCape = 3068, BansheesVeil = 3102, SpiritVisage = 3065, ZhonyasHourglass = 3157, GuardianAngel = 3026;
     private static readonly int[] Starters = [1054, 1055, 1056];
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "replace Riot's lists where the 2012 guides say otherwise, with sources"): Summoner's Rift
+    /// builds that replace the client's RecItemsCLASSIC list, only where the 2012 guides agree with each other and not with it.
+    /// <list type="bullet">
+    /// <item>Gragas: the client lists a tank (Aegis, Randuin's, Banshee's, Sunfire). 2012 guides build him AP: Abyssal Scepter, Rabadon's,
+    /// Rod of Ages (MOBAFire "Biggie Gragas AP tank", March 2012); Deathfire Grasp and Lich Bane discussed (MOBAFire "Competitive
+    /// Gragas", comments January 2012).</item>
+    /// <item>Galio: the client lists Chalice, Mercury's, Aegis, Banshee's, Guardian Angel, no ability power. 2012 guides: Chalice, boots,
+    /// Abyssal Scepter, Zhonya's (MOBAFire "Galio the AP tank and Junglio", March 2012); Mercury's, Banshee's, Rabadon's, Abyssal (MOBAFire
+    /// "Galionson", 2012).</item>
+    /// </list>
+    /// Not replaced, the 2012 guides disagreeing among themselves: Teemo (on-hit AD as Riot lists, or AP), Mordekaiser, Ryze.
+    /// </summary>
+    public static readonly Dictionary<string, int[]> Season2 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Gragas"] = [1056, 3020, 3027, 3128, 3089, 3001],
+        ["Galio"] = [3028, 3111, 3001, 3157, 3089, 3102],
+    };
+
     private const int VoidStaff = 3135, LastWhisper = 3035, ExecutionersCalling = 3123, QuicksilverSash = 3140;
     private static readonly HashSet<string> HeavyHealers = new(StringComparer.OrdinalIgnoreCase)
         { "Soraka", "DrMundo", "Vladimir", "Swain", "Warwick" };
@@ -268,7 +287,9 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
             lock (Cache)
             {
                 if (!Cache.TryGetValue(key, out var list))
-                    Cache[key] = list = RecommendedItems.Read(paths, catalog, hero.ChampionName, mode);
+                    Cache[key] = list = mode == "CLASSIC" && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2)
+                        ? season2.Where(item => catalog.Get(item) is { InStore: true } data && data.HasShippedStoreFlag).ToList()
+                        : RecommendedItems.Read(paths, catalog, hero.ChampionName, mode);
                 return list;
             }
         }
