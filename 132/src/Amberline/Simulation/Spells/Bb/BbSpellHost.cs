@@ -579,8 +579,9 @@ internal sealed class BbSpellHost : IBbHost
             // Amber Classic (game of 16 December 23:32: SummonerPromoteSR's OnBuffActivate threw here on the promoted siege minion, so the
             // magic resist, armour and size rows after it never ran): the unit's own attack range, as the flat damage above.
             case "FlatAttackRangeMod": pet.AttackRange += delta; break;
-            // Amber Classic (static scan of the shipped scripts, 18 December): the Twisted Treeline's CrestofUnyieldingStone gives every allied
-            // turret +20 to 40 % attack damage this way, before its armour and magic resist rows, so the throw here lost all three. A percent of
+            // Amber Classic (static scan of the shipped scripts, 18 December): CrestofUnyieldingStone's OnBuffActivate gives every allied
+            // turret +20 to 40 % attack damage this way, before its armour and magic resist rows, so the throw here lost all three. Who adds
+            // that buff is not known: no Twisted Treeline monster or map script read so far does, and game 576 never shows it. A percent of
             // the unit's attack damage when the first percent arrived, the amounts adding up (the deactivation's negative amount takes it back).
             case "PercentPhysicalDamageMod":
             {

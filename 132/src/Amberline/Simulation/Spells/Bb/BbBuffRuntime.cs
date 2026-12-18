@@ -1917,10 +1917,11 @@ internal sealed class BbBuffRuntime
             case BbIncStat.IncFlatSpellBlockMod: payload.SpellBlock += value; break;
             case BbIncStat.IncFlatMagicDamageMod: payload.AbilityPower += value; break;
             case BbIncStat.IncFlatPhysicalDamageMod: payload.AttackDamage += value; break;
-            // Amber Classic (game 576: CrestofCrushingWrath, the Twisted Treeline's Lizard Elder buff, failed 1048 times here and gave nothing).
+            // Amber Classic (game 576: CrestofCrushingWrath, which the Twisted Treeline's Dragon (blueDragon's
+            // dragonApplicator, BuffOnDeath) gives every living champion of the killer's team, failed 1048 times here and gave nothing).
             case BbIncStat.IncPercentPhysicalDamageMod: payload.AttackDamagePercent += value; break;
             // Amber Classic (game of 18 December 13:41: the same buff's magic row still threw after the physical one was bound, so the
-            // whole stats hook failed and the Lizard Elder buff gave nothing).
+            // whole stats hook failed and the Dragon's buff gave nothing).
             case BbIncStat.IncPercentMagicDamageMod: payload.AbilityPowerPercent += value; break;
             case BbIncStat.IncFlatHPPoolMod: payload.MaxHp += value; break;
             // The experience bonus (Zilean's Heightened Learning) joins the loadout's in HeroStats; the acquisition range (Sona's Power Chord) is
