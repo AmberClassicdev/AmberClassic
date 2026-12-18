@@ -4170,6 +4170,31 @@ public static class BrainChecks
             insideActs.AddRange(Run(inside, o));
         }
         TestAssert.True(Hits(insideActs) && inside.Task != "retreat", $"in its cover, a falling turret is taken ({inside.Task} {inside.RetreatWhy})");
+        // Game 625 at 24:30: three bots went home at full health from an undefended turret with their big wave at it.
+        Observation Siege(bool wave)
+        {
+            var o = Tower(1300);
+            o.Time = 1470.0;
+            o.Self.CanShop = true;
+            o.Self.Gold = 3000;
+            var shop = new FakeShop();
+            shop.Recommended = [3089];
+            o.Shop = shop;
+            if (wave)
+                for (var i = 0; i < 5; i++)
+                    o.Minions.Add(new UnitView { Id = 600u + (uint)i, Kind = UnitKind.Minion, Team = Team.Order, Lane = 1, Position = new Position2(6000 + 40 * i, 0),
+                        Health = 450, MaxHealth = 450, HealthAtAttack = 450, Radius = 48, AttackDamage = 12, AttackRange = 110 });
+            return o;
+        }
+        string Goes(bool wave)
+        {
+            var b = new UtilityBrain(0, NoHand);
+            var tasks = new List<string>();
+            for (var i = 0; i < 4; i++) { var o = Siege(wave); o.Time += i; Run(b, o); tasks.Add(b.Events.Any(e => e.Kind == "recall") ? "recall" : b.Task); }
+            return string.Join(",", tasks);
+        }
+        TestAssert.True(Goes(false).Contains("recall"), $"3000 gold, no siege: the trip home ({Goes(false)})");
+        TestAssert.False(Goes(true).Contains("recall"), $"3000 gold, its wave at the enemy turret: no trip home ({Goes(true)})");
     }
 
     [Check("brain.playbook")]

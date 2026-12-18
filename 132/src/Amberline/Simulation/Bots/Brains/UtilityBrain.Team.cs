@@ -480,7 +480,10 @@ public sealed partial class UtilityBrain
     /// <summary>Where it walks, off by up to <see cref="BotTuning.MoveSlop"/> (a new error every 1.5 s), for a goal 250 or more away.</summary>
     private Position2 MoveSlop(Observation o, Position2 point)
     {
-        if (!Tuning.Human || Tuning.MoveSlop <= 0.0 || Distance(o.Self.Unit.Position, point) < 250.0) return point;
+        // Review (owner, 18 December 2026: "many changes had the opposite effect"): the error was on every walk, retreats and fights included,
+        // which made escapes zigzag. Only calm walks (grouping, farming) now.
+        if (!Tuning.Human || Tuning.MoveSlop <= 0.0 || Distance(o.Self.Unit.Position, point) < 250.0 || _option is not (Option.Group or Option.Farm))
+            return point;
         if (o.Time >= _slopUntil)
         {
             _slopUntil = o.Time + 1.5;
@@ -510,14 +513,29 @@ public sealed partial class UtilityBrain
         var buy = o.Shop is { } shop && o.Self.Gold >= 900.0 &&
             BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;
         // Amber Classic (owner, 18 December 2026): its lane opponent dead (shove, then shop while he is away), or its lane partner going home.
-        var reason = buy || me.HealthFraction < 0.6 || mana < 0.35 || o.Time - _partnerRecalledAt < 8.0 ||
+        // Game 625 at 24:30: any teammate's recall counted here, so Wukong's trip sent Urgot and Anivia home at full health from a siege with
+        // a big wave; only its lane partner's now (LanePartner: laning phase only).
+        var partnerHome = o.Time - _partnerRecalledAt < 8.0 && LanePartner(o) is { } partner && partner.Id == _recallPartner;
+        var reason = buy || me.HealthFraction < 0.6 || mana < 0.35 || partnerHome ||
             (OpponentDead(o) && (o.Self.Gold >= 500.0 || me.HealthFraction < 0.85 || mana < 0.6));
-        if (!reason) return false;
+        if (!reason || Sieging(o)) return false;
         if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0)) return false;
         if (_danger.Any(d => o.Time < d.Value.Until && Distance(d.Value.At, me.Position) < 2500.0)) return false;
         var wave = o.Minions.Any(m => !m.Dead && m.Team != me.Team && m.Lane == o.LaneId && Distance(m.Position, me.Position) < 1200.0);
         if (wave) _crashSince = o.Time;
         return wave;
+    }
+
+    /// <summary>
+    /// A siege under way: an enemy turret within 1500 with at least 3 of its side's minions within 900 of it, the bot over half its health.
+    /// No trip home that is not urgent then (game 625 at 24:30: three bots went home from an undefended bottom turret with a big wave).
+    /// </summary>
+    private static bool Sieging(Observation o)
+    {
+        var me = o.Self.Unit;
+        if (me.HealthFraction < 0.5) return false;
+        return o.Structures.Any(s => !s.Dead && s.Team != me.Team && s.Kind == UnitKind.Turret && Distance(s.Position, me.Position) < 1500.0 &&
+            o.Minions.Count(m => !m.Dead && m.Team == me.Team && Distance(m.Position, s.Position) < 900.0) >= 3);
     }
 
     /// <summary>It was crashing a wave in the last 10 s and that wave is gone: the trip home.</summary>
@@ -689,8 +707,9 @@ public sealed partial class UtilityBrain
     {
         var me = o.Self.Unit;
         if (!o.Self.UsesMana || me.MaxMana <= 0.0 || !Laned(o) || !InLaningPhase(o)) return true;
-        if (o.Time - _lastPoke < 6.0) return false;
-        if (me.Mana < 0.5 * me.MaxMana) return false;
+        // Review (owner: "passive, even in hard"): the spacing only below 70% mana, and 40% of it kept (not half).
+        if (me.Mana < 0.7 * me.MaxMana && o.Time - _lastPoke < 5.0) return false;
+        if (me.Mana < 0.4 * me.MaxMana) return false;
         var others = o.Self.Spells.Where(k => k.Slot != s.Slot && k.Ready && k.Rank > 0).Sum(k => k.ManaCost);
         return me.Mana - s.ManaCost >= others;
     }

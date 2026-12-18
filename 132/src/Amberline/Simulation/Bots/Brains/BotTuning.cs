@@ -71,10 +71,10 @@ public sealed record BotTuning
     /// </summary>
     public double Teamwork { get; init; } = 0.75;
     public double CalcError { get; init; } = 0.15;
-    public double Misjudge { get; init; } = 0.1;
-    public double AimError { get; init; } = 60.0;
-    public double MoveSlop { get; init; } = 70.0;
-    public double LastHitSlip { get; init; } = 0.12;
+    public double Misjudge { get; init; } = 0.06;
+    public double AimError { get; init; } = 40.0;
+    public double MoveSlop { get; init; } = 40.0;
+    public double LastHitSlip { get; init; } = 0.08;
     /// <summary>
     /// Amber Classic (owner, 18 December 2026: "the bots are rather passive, even in hard"): a person's combo counted this many times a bot's
     /// in the danger it reads (1.4 since 17 December, unmeasured), and the kill margin it wants on a person (1.25). Hard 1.15 / 1.1, easy

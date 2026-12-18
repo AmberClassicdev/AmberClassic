@@ -1637,6 +1637,8 @@ public sealed partial class UtilityBrain : IBrain
         // under 70% with an enemy hero within 1000 of it.
         var partnerFighting = LanePartner(o) is { Dead: false } mate && Distance(mate.Position, me.Position) < 2000.0 && mate.HealthFraction < 0.7 &&
             o.Enemies.Any(e => !e.Dead && Distance(e.Position, mate.Position) < 1000.0);
+        // Game 625 at 24:30: no shopping trip in a siege (Sieging: an enemy turret with its side's wave at it, over half health).
+        if (shopping && !outOfMana && Sieging(o)) shopping = false;
         if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping) && !(partnerFighting && hp >= 0.35))
         {
             _events.Add(new TeamEvent("recall", 0, 0, me.Position));
