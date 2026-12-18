@@ -1102,6 +1102,40 @@ public static class BrainChecks
         TestAssert.True(move.Point.X < 7000, $"backs off (x {move.Point.X:0})");
     }
 
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026, game 610 at 5:40: Ryze fled from a hurt person who chased him under Ryze's own turret; the
+    /// turret took the kill, no gold): a hero under its own turret that it kills now is turned on, at any health of its own.
+    /// </summary>
+    [Check("brain.utility-turns-on-a-chaser-under-its-turret")]
+    public static void UtilityTurnsOnAChaserUnderItsTurret()
+    {
+        Observation Chased(bool ownTurret, bool second)
+        {
+            var o = Lane(hp: 0.12, at: 3000);
+            var q = o.Self.Spells[0];
+            q.Rank = 2; q.Ready = true; q.Name = "TestBolt"; q.Targeting = 1; q.Flags = 0x400; q.Range = 650;
+            // A melee chaser at 70 health, 400 away (out of its own reach), under the bot's turret 300 behind it.
+            var chaser = Hero(77, 2600, health: 70);
+            chaser.AttackRange = 125;
+            chaser.AttackDamage = 80;
+            o.Enemies.Add(chaser);
+            if (ownTurret) o.Structures.Add(Turret(900, Team.Order, 2300));
+            if (second) o.Enemies.Add(Hero(78, 2200, health: 600));
+            return o;
+        }
+        var brain = new UtilityBrain();
+        var acts = Run(brain, Chased(ownTurret: true, second: false));
+        TestAssert.True(brain.Task is "allin" || brain.Task.StartsWith("cast-", StringComparison.Ordinal), $"turns on the chaser under its turret ({brain.Task})");
+        TestAssert.True(acts.Any(a => (a.Kind == BrainActionKind.Attack && a.Target == 77) || (a.Kind == BrainActionKind.Cast && a.Target == 77)),
+            "attacks or casts at it: " + string.Join(", ", acts.Select(a => a.Kind)));
+        var away = new UtilityBrain();
+        Run(away, Chased(ownTurret: false, second: false));
+        TestAssert.True(away.Task is "retreat" or "recall", $"without its turret it does not turn ({away.Task})");
+        var two = new UtilityBrain();
+        Run(two, Chased(ownTurret: true, second: true));
+        TestAssert.True(two.Task is "retreat" or "recall", $"with a second enemy hero near it does not turn ({two.Task})");
+    }
+
     [Check("brain.utility-recalls")]
     public static void UtilityRecallsWhenHurtAndAlone()
     {

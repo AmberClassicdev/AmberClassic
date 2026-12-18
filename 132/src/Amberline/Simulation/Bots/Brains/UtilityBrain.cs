@@ -656,6 +656,8 @@ public sealed class UtilityBrain : IBrain
     // Per decision.
     private readonly double[] _scores = new double[6];
     private uint _tradeTarget, _allinTarget, _pushTarget;
+    // Amber Classic (game 610): the hero under its own turret it turns on this decision (TurnOn), or 0.
+    private uint _turnOn;
     // Amber Classic (owner, 17 December 2026, game 578 at 2:05: Karma and Sivir chased Caitlyn to her turret, stopping and starting again
     // every 0.1 s for 8 s, and Karma died on the way back): a hero whose chase was stopped is not chased again for a few seconds.
     private readonly Dictionary<uint, double> _chaseOff = new();
@@ -1051,7 +1053,8 @@ public sealed class UtilityBrain : IBrain
                 return;
             }
         }
-        if (Sustain(o, acts, withdraw)) return;
+        // Amber Classic (game 610): the walk home of a hurt bot (Sustain) gives way to a hero it kills now under its own turret (TurnOn).
+        if ((me.Dead || TurnOn(o) is null) && Sustain(o, acts, withdraw)) return;
         if (me.Dead)
         {
             Task = "dead";
@@ -1217,6 +1220,8 @@ public sealed class UtilityBrain : IBrain
             best = (int)Option.Trade;
         }
         if (_scores[(int)Option.Retreat] >= RetreatOverride) best = (int)Option.Retreat;
+        // A hero it can kill under its own turret is turned on at once (no commitment wait: a second of fleeing loses the kill).
+        if (_turnOn != 0) best = (int)Option.Allin;
         // Seconds spent in retreat lately (a 20 s memory), for the stalemate recall (Sustain).
         if (_heatAt > -50.0 && o.Time > _heatAt)
             _retreatHeat = _retreatHeat * Math.Exp(-(o.Time - _heatAt) / 20.0) + (_option == Option.Retreat ? o.Time - _heatAt : 0.0);
@@ -2301,6 +2306,16 @@ public sealed class UtilityBrain : IBrain
             Distance(runner.Position, me.Position) > me.AttackRange + me.Radius + runner.Radius + 200.0 && me.MoveSpeed <= runner.MoveSpeed + 15.0 &&
             !Heimer(o) && !o.Allies.Any(a => !a.Dead && (a.AttackTarget == runner.Id || runner.AttackTarget == a.Id)))
             bestAllin = Math.Min(bestAllin, 0.0);
+        // Amber Classic (owner, 18 December 2026, game 610 at 5:40: Ryze fled at 4% from a hurt person who chased him under Ryze's own
+        // turret, and the turret took the kill, so no gold): a hero standing under its own turret that it can kill now is turned on, at
+        // any health of its own; its retreat gives way (see TurnOn).
+        _turnOn = TurnOn(o) is { } chaser ? chaser.Id : 0;
+        if (_turnOn != 0)
+        {
+            bestAllin = Math.Max(bestAllin, 0.97);
+            _allinTarget = _turnOn;
+            _scores[(int)Option.Retreat] = Math.Min(_scores[(int)Option.Retreat], 0.5);
+        }
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
 
@@ -2417,10 +2432,38 @@ public sealed class UtilityBrain : IBrain
         return kills >= 2;
     }
 
-    private static double Burst(Observation o, UnitView target)
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026, game 610): the enemy hero under its own turret that it kills now, or null. The hero stands in
+    /// one of its team's turrets' reach and within the reach of its basic attack or of a ready damaging spell; one basic attack, its ready
+    /// spells, its allies near the hero and one shot of that turret take the hero's health; no other enemy hero is within 1100 of it; and
+    /// one basic attack of the hero, when it is in the hero's reach, does not kill it first. Its own health does not matter: the turret covers it, and the kill is its gold.
+    /// </summary>
+    private static UnitView? TurnOn(Observation o)
     {
         var me = o.Self.Unit;
-        var physical = 3.0 * me.AttackDamage;
+        if (me.Dead || o.Self.Channeling) return null;
+        foreach (var e in o.Enemies.Where(x => !x.Dead && x.Targetable && x.Kind == UnitKind.Hero).OrderBy(x => x.Health))
+        {
+            var turret = o.Structures.FirstOrDefault(s => s.Kind == UnitKind.Turret && s.Team == me.Team && !s.Dead &&
+                Distance(s.Position, e.Position) <= s.AttackRange + s.Radius + e.Radius);
+            if (turret is null) continue;
+            var reach = me.AttackRange + me.Radius + e.Radius;
+            foreach (var s in o.Self.Spells)
+                if (s.Ready && s.Rank > 0 && (s.Facts.Damage > 0.0 || (s.Flags & AffectEnemies) != 0)) reach = Math.Max(reach, s.Range);
+            if (Distance(e.Position, me.Position) > reach) continue;
+            if (o.Enemies.Any(x => !x.Dead && x.Id != e.Id && Distance(x.Position, me.Position) < 1100.0)) continue;
+            if (Distance(e.Position, me.Position) <= e.AttackRange + e.Radius + me.Radius + 100.0 &&
+                e.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) >= me.Health) continue;
+            var shot = turret.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, e.Armor));
+            if (Burst(o, e, autos: 1.0) + shot >= e.Health) return e;
+        }
+        return null;
+    }
+
+    private static double Burst(Observation o, UnitView target, double autos = 3.0)
+    {
+        var me = o.Self.Unit;
+        var physical = autos * me.AttackDamage;
         var magic = 0.0;
         foreach (var s in o.Self.Spells)
         {
