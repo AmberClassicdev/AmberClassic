@@ -31,6 +31,23 @@ public static class DamageRatioChecks
         TestAssert.Equal(1.0, odin.BuildingToUnit);
     }
 
+    /// <summary>
+    /// Amber Classic (17-18 December 2026): every Twisted Treeline camp monster's swing on a champion takes 0.7 (its footage), the Ghast too
+    /// (game 610: it was left out and hit at x 1.0); Summoner's Rift camps and the Dragon, shared by both maps, keep 1.0.
+    /// </summary>
+    [Check("combat.twisted-treeline-camps-hit-champions-at-0.7")]
+    public static void TwistedTreelineCampsHitChampionsAt07()
+    {
+        var hero = new Entity(1, EntityKind.Hero, UnitType.Hero, Team.Order, new Position2(0, 0));
+        foreach (var name in new[] { "Ghast", "TwistedBlueWraith", "TwistedTinyWraith", "TwistedGolem", "TwistedSmallWolf", "TwistedGiantWolf",
+                     "RabidWolf", "TwistedLizardElder", "TwistedYoungLizard", "Lizard" })
+            TestAssert.Equal(0.7, CombatRules.AttackRatio(new Entity(2, EntityKind.Neutral, UnitType.Monster, Team.Neutral, new Position2(0, 0)) { Name = name }, hero),
+                name + " on a champion");
+        foreach (var name in new[] { "Wraith", "LesserWraith", "Golem", "GiantWolf", "AncientGolem", "LizardElder", "Dragon" })
+            TestAssert.Equal(1.0, CombatRules.AttackRatio(new Entity(2, EntityKind.Neutral, UnitType.Monster, Team.Neutral, new Position2(0, 0)) { Name = name }, hero),
+                name + " on a champion");
+    }
+
     [Check("combat.attack-speed-floor-is-the-shipped-constant")]
     public static void AttackSpeedFloorIsGcdPercentAttackSpeedModMinimum()
     {

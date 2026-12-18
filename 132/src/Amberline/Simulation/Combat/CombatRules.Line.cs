@@ -24,7 +24,10 @@ public static partial class CombatRules
     /// armour (Blisy's practice game of 17 December, 14:34): x 1.0, 1.43 times the video. Those camps kept their 126 records and
     /// their x1.43 CharScripts in 1.0.0.132 (batch 781), so they keep the 126 result too: AD x 0.7, then armour (1.0.0.125 footage,
     /// batch 758). The Dragon, shared by both maps, keeps 1.0.
+    /// Amber Classic (18 December 2026, owner: "the wraiths on TT feel abusive"): the Ghast, the Twisted Treeline's big wraith (90 AD,
+    /// range 650, its own x1.43 CharScript like the other Twisted Treeline camps), was left out of the list and hit at x 1.0: 57.8 on
+    /// a Vladimir of about 56 armour in game 610 (4:27), 40.5 with the Twisted Treeline's 0.7.
     /// </remarks>
     private static double? CampMonsterToHeroRatio(Entity attacker) =>
-        attacker.Name.StartsWith("Twisted", StringComparison.Ordinal) || attacker.Name is "RabidWolf" or "Lizard" ? 0.7 : 1.0;
+        attacker.Name.StartsWith("Twisted", StringComparison.Ordinal) || attacker.Name is "RabidWolf" or "Lizard" or "Ghast" ? 0.7 : 1.0;
 }
