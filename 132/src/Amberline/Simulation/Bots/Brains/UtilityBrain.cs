@@ -493,7 +493,17 @@ public sealed class UtilityBrain : IBrain
         // Amber Classic (bots-report review: Maokai never cast his ultimate in 27 minutes): Vengeful Maelstrom is a toggle (the slot shows
         // MaokaiDrain3Toggle while it is on). Reconstruction: the buff that marks it on is assumed to carry the spell's own name.
         ["MaokaiDrain3"] = "MaokaiDrain3", ["MaokaiDrain3Toggle"] = "MaokaiDrain3",
+        // Amber Classic (bots-report review, 18 December 2026: Sion cast his E 654 times in 22 minutes, game 590): Enrage is a toggle
+        // (SpellToggleSlot, its buff named after the script) that costs health on each attack.
+        ["Enrage"] = "Enrage",
     };
+
+    /// <summary>
+    /// Amber Classic (bots-report review, 18 December 2026: Anivia's R about once a minute, on and off): spells whose second cast ends what
+    /// the first started while their buff (named after the script) runs: Glacial Storm (recast ends the storm), Cataclysm (collapses
+    /// the arena), Powerball (stops the roll). No recast while it runs; Glacial Storm is ended by Toggle when no champion is near.
+    /// </summary>
+    private static readonly HashSet<string> RunningSpells = new(StringComparer.Ordinal) { "GlacialStorm", "JarvanIVCataclysm", "PowerBall" };
 
     /// <summary>Ground spells that only hold or slow (no damage): never thrown at a wave.</summary>
     private static readonly HashSet<string> NoFarm = new(StringComparer.Ordinal)
@@ -511,6 +521,20 @@ public sealed class UtilityBrain : IBrain
     {
         var me = o.Self.Unit;
         if (me.Dead || o.Self.Casting) return;
+        // Glacial Storm is turned on by CastSpells (a ground cast) and off here: no enemy champion within 1100 for 2 s, or under 10% mana.
+        foreach (var storm in o.Self.Spells)
+        {
+            if (storm.Name != "GlacialStorm" || !o.Self.Buffs.Contains("GlacialStorm")) continue;
+            if (o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1100.0)) _toggleWanted["GlacialStorm"] = o.Time;
+            var idle = o.Time - (_toggleWanted.TryGetValue("GlacialStorm", out var seen) ? seen : -100.0);
+            var stormMana = me.MaxMana > 0.0 ? me.Mana / me.MaxMana : 1.0;
+            if ((idle > 2.0 || stormMana < 0.1) && o.Time - (_toggledAt.TryGetValue("GlacialStorm", out var off) ? off : -100.0) >= 1.0)
+            {
+                _toggledAt["GlacialStorm"] = o.Time;
+                acts.Add(BrainAction.Cast(storm.Slot, me.Position, me.Id));
+                return;
+            }
+        }
         var mana = me.MaxMana > 0.0 ? me.Mana / me.MaxMana : 1.0;
         var hp = me.HealthFraction;
         int Units(double radius) => o.Minions.Count(m => !m.Dead && m.Team != me.Team && Distance(m.Position, me.Position) < radius) +
@@ -532,6 +556,7 @@ public sealed class UtilityBrain : IBrain
                     Distance(f.Position, me.Position) <= me.AttackRange + me.Radius + f.Radius + 200.0,
                 "VorpalSpikes" => Hero(900.0) || Units(me.AttackRange + 200.0) >= 1,
                 "MaokaiDrain3" or "MaokaiDrain3Toggle" => mana >= 0.15 && Hero(475.0) && (_option is Option.Allin or Option.Trade || hp < 0.6),
+                "Enrage" => hp >= 0.35 && (Hero(me.AttackRange + 300.0) || Units(me.AttackRange + 150.0) >= 1),
                 _ => false,
             };
             if (want) _toggleWanted[s.Name] = o.Time;
@@ -2184,6 +2209,7 @@ public sealed class UtilityBrain : IBrain
             var s = o.Self.Spells[slot];
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
                 s.Name == CougarSpell || LastStands.Contains(s.Name) || !RecastNow(o, s, escaping) ||
+                (RunningSpells.Contains(s.Name) && o.Self.Buffs.Contains(s.Name)) ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
             var dash = Dashes.Contains(s.Name);

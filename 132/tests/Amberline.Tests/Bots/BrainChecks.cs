@@ -654,6 +654,33 @@ public static class BrainChecks
         TestAssert.False(Run(new UtilityBrain(), doomed).Any(a => a is { Kind: BrainActionKind.Attack, Target: 20 }), "no swing at a minion already dying");
     }
 
+    [Check("brain.utility-running-spells")]
+    public static void UtilityKeepsItsRunningSpellsAndTogglesEnrage()
+    {
+        // Bots-report review, 18 December 2026: Sion's E 654 casts in 22 minutes; Anivia's R on and off about once a minute.
+        var anivia = Lane(hp: 0.9, at: 3000);
+        anivia.Self.Spells[3] = new SpellView { Slot = 3, Name = "GlacialStorm", Rank = 1, Ready = true, Targeting = 0, Flags = 0x400 | 0x10000, Range = 625 };
+        anivia.Self.Buffs.Add("GlacialStorm");
+        anivia.Enemies.Add(Hero(77, 3300, health: 200));
+        TestAssert.False(Run(new UtilityBrain(), anivia).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "the storm stays on with a champion near");
+        var empty = Lane(hp: 0.9, at: 3000);
+        empty.Self.Spells[3] = anivia.Self.Spells[3];
+        empty.Self.Buffs.Add("GlacialStorm");
+        var brain = new UtilityBrain();
+        Run(brain, empty);
+        empty.Time += 2.5;
+        TestAssert.True(Run(brain, empty).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "and goes off 2 s after the last champion left");
+
+        var sion = Lane(hp: 0.9, at: 3000);
+        sion.Self.Spells[2] = new SpellView { Slot = 2, Name = "Enrage", Rank = 1, Ready = true, Targeting = 0, Flags = 0x800 };
+        sion.Self.Buffs.Add("Enrage");
+        sion.Enemies.Add(Hero(77, 3300, health: 500));
+        var sb = new UtilityBrain();
+        var casts = 0;
+        for (var i = 0; i < 20; i++) { casts += Run(sb, sion).Count(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }); sion.Time += 0.25; }
+        TestAssert.Equal(0, casts, "Enrage on beside a champion: not switched");
+    }
+
     [Check("brain.utility-team-fight")]
     public static void UtilityJoinsAnEvenTeamFight()
     {
