@@ -4195,6 +4195,34 @@ public static class BrainChecks
         }
         TestAssert.True(Goes(false).Contains("recall"), $"3000 gold, no siege: the trip home ({Goes(false)})");
         TestAssert.False(Goes(true).Contains("recall"), $"3000 gold, its wave at the enemy turret: no trip home ({Goes(true)})");
+        // Game 625 at 26:50: Anivia, shot by the inner mid turret, stood at the outer one's edge between the two.
+        var between = Rift(hp: 0.9, at: 7300);
+        between.Time = 1600.0;
+        between.Minions.Clear();
+        var inner = Turret(910, Team.Chaos, 8000);
+        inner.AttackTarget = between.Self.Unit.Id;
+        between.Structures.Add(inner);
+        between.Structures.Add(Turret(911, Team.Chaos, 4500));
+        var stuck = new UtilityBrain(0, NoHand);
+        var stuckActs = new List<BrainAction>();
+        for (var i = 0; i < 3; i++) { between.Time += 0.5; stuckActs.AddRange(Run(stuck, between)); }
+        var outMoves = stuckActs.Where(a => a.Kind == BrainActionKind.Move).ToList();
+        TestAssert.True(outMoves.Count > 0 && outMoves[^1].Point.X < 4500.0,
+            $"between two turrets, it walks on home past the outer one ({stuck.Task} {stuck.RetreatWhy} {(outMoves.Count > 0 ? outMoves[^1].Point : default)})");
+        // Game 625 at 28:20: push / turret-cover every two seconds: the push counted minions the cover rule did not.
+        string Edge(double x)
+        {
+            var o = Tower(1300);
+            o.Self.Unit.AttackDamage = 50; o.Self.Unit.MaxHealth = 600; o.Self.Unit.Health = 300;
+            o.Self.Unit.Position = new Position2(x, 0);
+            for (var i = 0; i < 3; i++)
+                o.Minions.Add(new UnitView { Id = 700u + (uint)i, Kind = UnitKind.Minion, Team = Team.Order, Lane = 1, Position = new Position2(5640, 30 * i),
+                    Health = 450, MaxHealth = 450, HealthAtAttack = 450, Radius = 48, AttackDamage = 12, AttackRange = 110 });
+            var b = new UtilityBrain(0, NoHand);
+            Run(b, o);
+            return b.Task;
+        }
+        TestAssert.False(Edge(5300) == "push", $"minions at the edge of the turret's reach: no push the cover undoes ({Edge(5300)})");
     }
 
     [Check("brain.playbook")]

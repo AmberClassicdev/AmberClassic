@@ -2543,6 +2543,13 @@ public sealed partial class UtilityBrain : IBrain
                 _crushWave = true;
             }
             if (!s.Targetable && !dive) continue;
+            // Game 625 at 28:20: Urgot and Ryze went push / turret-cover every two seconds for 20 s at the mid turret: a wave push (0.65)
+            // counted minions within the turret's reach + 150 and wanted none of the health the cover rule wants, so the cover sent back
+            // whom the push sent in. A wave push now asks what the cover asks: two minions within its reach + 50, and the health to
+            // walk out of its reach twice under its shots.
+            var tanked = o.Minions.Count(m => m.Team == me.Team && !m.Dead && Distance(m.Position, s.Position) < s.AttackRange + 50.0) >= 2 &&
+                me.Health > s.AttackDamage * 2.0 * (s.AttackRange + s.Radius + me.Radius + TurretMargin) / Math.Max(me.MoveSpeed, 1.0);
+            if (s.Kind == UnitKind.Turret && !(siege || opening || dive) && !tanked) continue;
             var v = s.Kind == UnitKind.Turret
                 ? ((under >= 2 || opening || dive) && (s.AttackTarget != me.Id || dive) && (held || dive) ? (siege || opening || dive ? 0.86 : 0.65) : 0.0)
                 : (held && !UnderEnemyTurret(o, s.Position, -100.0) ? (late || opening ? 0.88 : 0.7) : 0.0);
@@ -5805,7 +5812,27 @@ public sealed partial class UtilityBrain : IBrain
     /// Sundial's avoid_turrets: the held turret's edge is waited at (93af415c), and (f252daa6, server.bot.utility.options) a retreat that
     /// the edge would send back to the same waiting spot, after a second without progress or once 20 beyond the edge, aims 600 beyond it.
     /// </summary>
-    private Position2 AvoidTurrets(Observation o, Position2 point) =>
-        MinimalBrain.AvoidTurretsOf(o, point, _turretHeld, (s, edge) => o.Map != TwistedTreeline && _option == Option.Retreat &&
+    private Position2 AvoidTurrets(Observation o, Position2 point)
+    {
+        // Owner (18 December 2026, game 625 at 26:50: Anivia dove past the mid outer turret, backed off under the inner one's fire and stood
+        // at the outer one's edge, between the two, until she was nearly dead): a retreat from inside an enemy turret's reach with its way
+        // home through another enemy turret's reach walks on through it (a few shots on the way out) rather than waiting at its edge.
+        var me = o.Self.Unit;
+        if (_option == Option.Retreat && TurretCovering(o, me.Position, 0.0) is { } inside &&
+            o.Structures.Any(s => s.Kind == UnitKind.Turret && s.Team != me.Team && !s.Dead && s.Id != inside.Id &&
+                Crosses(s, me.Position, point, s.AttackRange + s.Radius + me.Radius + TurretMargin)))
+            return point;
+        return MinimalBrain.AvoidTurretsOf(o, point, _turretHeld, (s, edge) => o.Map != TwistedTreeline && _option == Option.Retreat &&
             s.Id == _turretHeld && (o.Time - _progressTime > 1.0 || Distance(o.Self.Unit.Position, s.Position) > edge + 20.0));
+    }
+
+    /// <summary>The walk from <paramref name="a"/> to <paramref name="b"/> passes within <paramref name="reach"/> of the unit.</summary>
+    private static bool Crosses(UnitView s, Position2 a, Position2 b, double reach)
+    {
+        var dx = b.X - a.X;
+        var dz = b.Z - a.Z;
+        var squared = dx * dx + dz * dz;
+        var t = squared > 0.0 ? Math.Clamp(((s.Position.X - a.X) * dx + (s.Position.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
+        return Distance(s.Position, new Position2(a.X + t * dx, a.Z + t * dz)) < reach;
+    }
 }
