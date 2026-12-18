@@ -1,0 +1,19 @@
+# Portage 1.0.0.150 : outils d'analyse du protocole
+
+Exes comparés : `League of Legends.exe` 132 (celui d'Amberline 132, 8 937 984 octets) et 150 (release live 0.0.0.133, 9 725 800 octets).
+
+- `switches.py exe [min]` : grandes tables de saut (switch sur un octet).
+- `xref.py exe "chaîne"` : adresse d'une chaîne et du code qui la pousse.
+- `dumpswitch.py exe jmpVA` : instructions avant le saut (base soustraite, borne).
+- `cases.py` : opcode -> adresse du gestionnaire, pour un switch.
+- `align.py` : alignement ordonné 132 -> 150 par signature des gestionnaires (chaînes, constantes, appelés sur 2 niveaux).
+
+Switch des paquets reçus par le client (« world switch ») :
+- 132 : `0x7fafba`, opcode = mot à [ebp+8], 2..0xF5, index `0x7fe988`, table `0x7fe7e8`, défaut `0x7fafe7`.
+- 150 : `0x82344e`, 2..0xEC, index `0x827288`, table `0x8270e0`, défaut `0x823556`.
+
+Résultat brut : `world-switch-132-to-150.txt` (89 appariés, 16 seulement en 132, 19 seulement en 150).
+Ancres vérifiées par les chaînes : StartSpawn 0x66 -> 0x5F, arrêt « Received command to shut down. » 0xF5 -> 0xE2.
+Les autres lignes ne sont PAS vérifiées (scores de ressemblance faibles, 0,2 à 0,6).
+
+`../archive/` : lecture de l'archive RADS de PixelButts par requêtes partielles (`rads.py`, `rlsm.py`, `bulk.py`).
