@@ -782,6 +782,67 @@ public static class BrainChecks
         TestAssert.False(Run(new UtilityBrain(), annie).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "not with her stun ready");
     }
 
+    [Check("brain.utility-spells-audit")]
+    public static void UtilityCastsTheSpellsTheAuditFoundUnused()
+    {
+        // Spells audit, 18 December 2026 (every champion's four spells on the 1.0.0.132 data, in lane, trade, all-in, flight and ally scenes):
+        // the empowered attacks, the friends-only fight buffs, Soraka's heal, Yorick's Omen, the drag casts and Orianna's ball commands.
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        List<BrainAction> Fight(Observation o, int option = 3)
+        {
+            var brain = new UtilityBrain();
+            var field = typeof(UtilityBrain).GetField("_option", Hidden)!;
+            field.SetValue(brain, Enum.ToObject(field.FieldType, option));
+            typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+            typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+            return Run(brain, o);
+        }
+        static bool Cast(List<BrainAction> acts, int slot) => acts.Any(a => a.Kind == BrainActionKind.Cast && a.Slot == slot);
+        Observation With(SpellView s, double enemyAt = 3300, double enemyHealth = 500)
+        {
+            var o = Lane(hp: 0.9, at: 3000);
+            o.Self.Spells[s.Slot] = s;
+            o.Enemies.Add(Hero(77, enemyAt, health: enemyHealth));
+            return o;
+        }
+        // Garen's Decisive Strike: cast on himself, its data scanning minions and neutrals (0x6D404), not heroes.
+        var garen = new SpellView { Slot = 0, Name = "GarenSlash3", Rank = 1, Ready = true, Targeting = 0, Range = 300, Radius = 210, Flags = 0x6D404 };
+        TestAssert.True(Cast(Fight(With(garen)), 0), "Decisive Strike in an all-in");
+        // Nunu's Blood Boil: on the ally hitting the champion, else on himself.
+        var nunu = new SpellView { Slot = 1, Name = "BloodBoil", Rank = 1, Ready = true, Targeting = 1, Range = 700, Flags = 0x18804 };
+        var buddy = With(nunu, 3500, 700);
+        var carry = Ally(2, 3200, 0, 900, 1000); carry.AttackDamage = 120; carry.AttackTarget = 77; buddy.Allies.Add(carry);
+        TestAssert.True(Fight(buddy).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: 2 }), "Blood Boil on the ally hitting the champion");
+        TestAssert.True(Fight(With(nunu)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: Me }), "Blood Boil on himself alone");
+        TestAssert.False(Cast(Fight(With(nunu), option: 0), 1), "not out of a fight");
+        // Soraka's Astral Blessing heals the hurt ally.
+        var soraka = new SpellView { Slot = 1, Name = "AstralBlessing", Rank = 1, Ready = true, Targeting = 1, Range = 750, Flags = 0x18800,
+                                     Effect = SpellEffects.Of("AstralBlessing") };
+        var hurt = With(soraka, 3500, 900);
+        var friend = Ally(2, 3200, 0, 250, 1000); hurt.Allies.Add(friend); hurt.Enemies[0].AttackTarget = 2;
+        TestAssert.True(Fight(hurt, 2).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: 2 }), "Astral Blessing on the hurt ally");
+        // Yorick's Omen of Death: on a dying ally in a fight, never on a healthy one.
+        var yorick = new SpellView { Slot = 3, Name = "YorickReviveAlly", Rank = 1, Ready = true, Targeting = 1, Range = 850, Flags = 0x10800 };
+        var dying = With(yorick, 3500, 900);
+        dying.Allies.Add(Ally(2, 3200, 0, 150, 1000));
+        TestAssert.True(Fight(dying, 2).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3, Target: 2 }), "Omen of Death on the dying ally");
+        var fine = With(yorick, 3500, 900);
+        fine.Allies.Add(Ally(2, 3200, 0, 900, 1000));
+        TestAssert.False(Cast(Fight(fine), 3), "not on a healthy one");
+        // Viktor's Death Ray: a drag from short of the champion to past it.
+        var viktor = new SpellView { Slot = 2, Name = "ViktorDeathRay", Rank = 1, Ready = true, Targeting = 8, Range = 550, Radius = 300, Flags = 0x54C0C };
+        var ray = Fight(With(viktor, 3400)).FirstOrDefault(a => a is { Kind: BrainActionKind.Cast, Slot: 2 });
+        TestAssert.True(ray.Kind == BrainActionKind.Cast && ray.End.X > 3400 && ray.Point.X < 3400 && ray.Point.X - 3000 <= 550,
+            $"Death Ray dragged through the champion ({ray.Point.X:F0} -> {ray.End.X:F0})");
+        TestAssert.False(Cast(Fight(With(viktor, 4400)), 2), "not at one beyond the start's reach and the ray's length");
+        // Orianna's Dissonance around the ball.
+        var orianna = new SpellView { Slot = 1, Name = "OrianaDissonanceCommand", Rank = 1, Ready = true, Targeting = 9, Range = 10000, Radius = 20, Flags = 0x54C04 };
+        var near = With(orianna, 3600); near.Self.Ball = new Position2(3550, 0);
+        TestAssert.True(Cast(Fight(near), 1), "Dissonance with the champion by the ball");
+        var away = With(orianna, 3600); away.Self.Ball = new Position2(2500, 0);
+        TestAssert.False(Cast(Fight(away), 1), "not with the ball elsewhere");
+    }
+
     [Check("brain.utility-wards")]
     public static void UtilityBuysAndPlacesSightWards()
     {

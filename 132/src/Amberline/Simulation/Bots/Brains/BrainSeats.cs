@@ -486,6 +486,8 @@ public sealed class BrainSeats
             if (ReferenceEquals(unit, hero)) continue;
             if (unit.Alive && unit.OwnerNetId == hero.NetId && unit.Kind != EntityKind.Hero)
                 o.Self.Pets.Add(new Position2(unit.Position.X, unit.Position.Z));
+            if (unit.Alive && unit.OwnerNetId == hero.NetId && unit.ChampionName == "OriannaBall")
+                o.Self.Ball = new Position2(unit.Position.X, unit.Position.Z);
             switch (unit.Kind)
             {
                 case EntityKind.Hero:

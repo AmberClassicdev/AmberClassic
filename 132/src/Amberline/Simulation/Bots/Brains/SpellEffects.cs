@@ -144,6 +144,8 @@ public static class SpellEffects
         // Amber Classic (bilan des bots du 17 décembre 2026, from the server's 1.0.0.132 spell data and its English tooltips):
         // Karma's Soul Shield absorbs Effect1 (80/120/160/200/240) for 5 s, the same numbers as Janna's Eye of the Storm: its row.
         ["KarmaSoulShield"] = new(0, 0, 0, 0, 0.14, 0, 0.11), // Karma (1.0.0.132)
+        // Soraka's Astral Blessing heals its target (HealthToRestore by level, plus AP) and adds armour; the table had no row, so it was never cast.
+        ["AstralBlessing"] = new(0, 0, 0.12, 0, 0, 0.12, 0), // Soraka (1.0.0.132)
         // Shen's Shadow Dash taunts the enemies it meets for Effect1 seconds (1 to 2; rank 5 as the table counts).
         ["ShenShadowDash"] = new(2.0, 0, 0, 0, 0, 0, 0), // Shen (1.0.0.132)
         // Galio's Bulwark "shields an ally champion" (armour and magic resist +30 to +90 for 4 s, Galio healed per hit it takes); not an

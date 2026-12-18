@@ -22,7 +22,8 @@ public sealed class UtilityBrain : IBrain
     private enum Rest { Lane, Returning, Healing }
 
     // Spell::Enums::TargetingType and SpellFlags.
-    private const int Self = 0, Unit = 1, Area = 2, Cone = 3, SelfAoe = 4, UnitOrLocation = 5, Location = 6, Direction = 7;
+    private const int Self = 0, Unit = 1, Area = 2, Cone = 3, SelfAoe = 4, UnitOrLocation = 5, Location = 6, Direction = 7, DragLine = 8,
+        OffsetAoe = 9;
     private const int AffectEnemies = 0x400, AffectFriends = 0x800, AffectNeutral = 0x4000, AffectMinions = 0x8000, AffectHeroes = 0x10000;
     private const int Ultimate = 3;
 
@@ -2310,6 +2311,7 @@ public sealed class UtilityBrain : IBrain
                 Task = $"cast-{slot}";
                 return true;
             }
+            if (ProtectOnly.Contains(s.Name)) continue;
             if (escaping)
             {
                 // Amber Classic: LeBlanc's way back (leblancslidereturn) is her escape once Distortion has been cast.
@@ -2401,7 +2403,7 @@ public sealed class UtilityBrain : IBrain
                 var pinned = hero && target.Immobile;
                 if (hero && holdFire && slot != Ultimate && !pinned) continue;
                 if (hero && !pinned && Opener(s) != 0 && target.Id == _comboTarget && o.Time < _comboUntil &&
-                    s.Targeting is Area or Cone or Location or Direction or UnitOrLocation or 8)
+                    s.Targeting is Area or Cone or Location or Direction or UnitOrLocation or DragLine or OffsetAoe)
                     continue;
                 if (hero && slot == Ultimate && _option != Option.Allin && target.HealthFraction >= Tuning.UltBelow &&
                     o.Enemies.Count(e => !e.Dead && Distance(e.Position, target.Position) < 500.0) < 2) continue;
@@ -2410,7 +2412,10 @@ public sealed class UtilityBrain : IBrain
                 if (s.Name.Equals("Expunge", StringComparison.OrdinalIgnoreCase) && !ExpungeNow(o, s)) continue;
                 // Amber Classic (owner, 18 December 2026: "check every spell of that kind, every champion"): a spell whose data does not
                 // reach champions (Nunu's Consume: enemies, neutral and minions only) is never cast at one: it is refused or does nothing.
-                if (hero && (s.Flags & AffectHeroes) == 0 && (s.Flags & (AffectMinions | AffectNeutral)) != 0) continue;
+                // Amber Classic (spells audit, 18 December 2026): only for a spell cast at a unit. The empowered attacks (Garen's Decisive Strike,
+                // Leona's Shield of Dawn, Renekton's Ruthless Predator, Volibear's Rolling Thunder and Majestic Roar, Trundle's Chomp) are cast on
+                // the caster, and their data scans minions and neutrals but not heroes: the check kept them from every fight.
+                if (hero && s.Targeting == Unit && (s.Flags & AffectHeroes) == 0 && (s.Flags & (AffectMinions | AffectNeutral)) != 0) continue;
                 if (s.Name.Equals("VayneCondemn", StringComparison.OrdinalIgnoreCase) && hero && !CondemnNow(o, s, target)) continue;
                 if (hero && UltimateKind(s.Name) is { } kind)
                 {
@@ -2738,6 +2743,16 @@ public sealed class UtilityBrain : IBrain
     /// </summary>
     private BrainAction? Protect(Observation o, SpellView s, int slot, int enemiesNear)
     {
+        // Yorick's Omen of Death: on an allied champion (himself included) under a quarter of its health with an enemy champion within 800.
+        if (s.Name.Equals("YorickReviveAlly", StringComparison.OrdinalIgnoreCase))
+        {
+            var self = o.Self.Unit;
+            foreach (var a in o.Allies.Prepend(self))
+                if (!a.Dead && a.Kind == UnitKind.Hero && a.HealthFraction < ReviveBelow && Distance(a.Position, self.Position) <= EffectiveRange(s) &&
+                    o.Enemies.Any(x => !x.Dead && x.Kind == UnitKind.Hero && Distance(x.Position, a.Position) < 800.0))
+                    return BrainAction.Cast(slot, a.Position, a.Id);
+            return null;
+        }
         var e = s.Effect;
         if (e.Heal < OwnEffect && e.AllyHeal < OwnEffect && e.Shield < OwnEffect && e.AllyShield < OwnEffect) return null;
         var me = o.Self.Unit;
@@ -2826,6 +2841,20 @@ public sealed class UtilityBrain : IBrain
                 // Amber Classic (game 584: Pantheon's Aegis leap never cast): a unit spell whose data names no side is for enemies.
                 if ((enemies || (!friends && !helps)) && target.Targetable && d <= range + target.Radius) return BrainAction.Cast(s.Slot, target.Position, target.Id);
                 if (friends && !enemies && me.HealthFraction < 0.7) return BrainAction.Cast(s.Slot, me.Position, me.Id);
+                // Amber Classic (spells audit, 18 December 2026: Nunu's Blood Boil and Mordekaiser's Creeping Death were never cast): a
+                // friends-only spell that neither heals nor shields is a fight buff: in a trade or an all-in, on the allied champion within its
+                // range that is hitting an enemy champion (the one with the most attack damage), else on itself with its target within reach.
+                if (friends && !enemies && !helps && target.Kind == UnitKind.Hero && _option is Option.Trade or Option.Allin)
+                {
+                    UnitView? buffed = null;
+                    foreach (var a in o.Allies)
+                        if (!a.Dead && a.Kind == UnitKind.Hero && Distance(a.Position, me.Position) <= range + a.Radius &&
+                            o.Enemies.Any(x => !x.Dead && x.Kind == UnitKind.Hero && x.Id == a.AttackTarget) &&
+                            (buffed is null || a.AttackDamage > buffed.AttackDamage))
+                            buffed = a;
+                    if (buffed is not null) return BrainAction.Cast(s.Slot, buffed.Position, buffed.Id);
+                    if (d <= me.AttackRange + me.Radius + target.Radius + 300.0) return BrainAction.Cast(s.Slot, me.Position, me.Id);
+                }
                 return null;
             case UnitOrLocation or Area or Location or Cone or Direction:
                 // Amber Classic (game 569: Graves never threw his W in 42 minutes): a ground spell whose data names no side
@@ -2859,9 +2888,45 @@ public sealed class UtilityBrain : IBrain
                 return s.Targeting == UnitOrLocation && target.Targetable && !leads
                     ? BrainAction.Cast(s.Slot, target.Position, target.Id)
                     : BrainAction.Cast(s.Slot, aim);
+            case DragLine:
+            {
+                // Amber Classic (spells audit, 18 December 2026: Viktor's Death Ray and Rumble's Equalizer were never cast; a drag cast carries
+                // its start and its end): the line starts 250 short of the hero on the way to it, within the spell's range, and runs 300 past it.
+                var at = Intercept(me.Position, target, s.CastTime, 0.0);
+                var start = Toward(me.Position, at, Math.Min(range, Math.Max(AimFloor, Distance(me.Position, at) - 250.0)));
+                if (Distance(start, at) > DragReach) return null;
+                var end = Toward(start, at, Distance(start, at) + 300.0);
+                return new BrainAction(BrainActionKind.Cast, s.Slot, 0u, start, end);
+            }
+            case OffsetAoe:
+            {
+                // Amber Classic (spells audit, 18 December 2026: Orianna's Command: Dissonance and Shockwave were never cast): they go off
+                // around her ball, wherever it is (on the ground, on an ally, or on her): Dissonance with the hero in its area, Shockwave with two
+                // heroes in it, or one under half its health.
+                var ball = BallAt(o);
+                var radius = s.Name.Equals("OrianaDetonateCommand", StringComparison.OrdinalIgnoreCase) ? ShockwaveRadius : DissonanceRadius;
+                if (Distance(ball, Predict(target, s.CastTime)) > radius) return null;
+                if (radius == ShockwaveRadius && target.HealthFraction >= 0.5 &&
+                    o.Enemies.Count(x => !x.Dead && x.Kind == UnitKind.Hero && Distance(x.Position, ball) <= radius) < 2) return null;
+                return BrainAction.Cast(s.Slot, me.Position);
+            }
             default:
                 return null;
         }
+    }
+
+    private const double DragReach = 600.0, DissonanceRadius = 225.0, ShockwaveRadius = 375.0, ReviveBelow = 0.25;
+
+    /// <summary>Omen of Death is cast by Protect only.</summary>
+    private static readonly HashSet<string> ProtectOnly = new(StringComparer.OrdinalIgnoreCase) { "YorickReviveAlly" };
+
+    /// <summary>Where Orianna's ball is: its unit, else on the allied champion carrying it (OrianaGhost), else on her.</summary>
+    private static Position2 BallAt(Observation o)
+    {
+        if (o.Self.Ball is Position2 ball) return ball;
+        foreach (var a in o.Allies)
+            if (!a.Dead && a.Buffs.Contains("OrianaGhost")) return a.Position;
+        return o.Self.Unit.Position;
     }
 
     /// <summary>The range it casts within: the drawn one, else the cast range; a location spell with a range of thousands aims within 1100.</summary>
