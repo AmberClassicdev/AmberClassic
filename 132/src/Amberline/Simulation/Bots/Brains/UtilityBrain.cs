@@ -1030,7 +1030,11 @@ public sealed class UtilityBrain : IBrain
                 if (!o.Enemies.Any(e => Nearby(e) && e.AttackTarget == t.Id)) continue;
                 var spot = Toward(t.Position, o.OwnFountain, t.Radius + me.Radius + 40.0);
                 post = spot;
-                withdraw = me.HealthFraction < 0.4 || o.Enemies.Count(Nearby) > 2 + o.Allies.Count(Nearby) ||
+                // Amber Classic (owner, 18 December 2026, game 608 at 22 min: Galio, Talon and Yorick walked to their mid T3 under four
+                // enemies, recalled at full health, came back and recalled again for a minute): the allies on their way (within 3500,
+                // not recalling) count too.
+                bool Coming(UnitView u) => !u.Dead && !u.Recalling && Distance(u.Position, t.Position) < 3500.0;
+                withdraw = me.HealthFraction < 0.4 || o.Enemies.Count(Nearby) > 2 + o.Allies.Count(Coming) ||
                     (me.HealthFraction < 0.6 && Threat(o, spot, 0) >= 1.3 * me.Health);
                 break;
             }
@@ -2066,7 +2070,14 @@ public sealed class UtilityBrain : IBrain
         var diving = (o.Lanes.Count == 3 && _option == Option.Allin && Enemy(o, _focus) is { } dived && Dive(o, dived)) ||
             // Amber Classic (Crystal Scar, owner 18 December 2026): a point dive two up holds under the point from its start.
             (o.Map == CrystalScar && o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1500.0 && Dive(o, e)));
-        var retreat = losing ? 0.85 : diving ? 0.0 : aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 ? 0.8 : 0.0;
+        // Amber Classic (owner, 18 December 2026, game 608 at 22 min: four bots in front of Order's mid turret went push / retreat every
+        // second and never took it): the group that the push score lets take a turret without a wave (from 20 minutes or on the team's
+        // group plan, as many as the group size, one more than its defenders, 60% health) is not sent back by the turret's cover; the one
+        // the turret shoots still leaves (aggro).
+        var sieging = covering is not null && (o.Time >= 1200.0 || _plan == Plan.Group) && hp >= 0.6 &&
+            1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) is var siegers && siegers >= GroupSize(o) &&
+            siegers >= 1 + o.Enemies.Count(e => !e.Dead && Distance(e.Position, covering.Position) < 1500.0);
+        var retreat = losing ? 0.85 : diving ? 0.0 : aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 && !sieging ? 0.8 : 0.0;
         if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
         else if (hp < Tuning.RetreatLow && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
         // Sundial f252daa6 (server.bot.utility.options): an idle Rift hold can be overrun before the first hit; kept while it leaves.

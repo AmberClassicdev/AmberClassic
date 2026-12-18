@@ -1291,6 +1291,56 @@ public static class BrainChecks
             $"not behind their standing turret ({held.Task})");
     }
 
+    [Check("brain.utility-game-608-turret-at-22")]
+    public static void UtilityTakesTheTurretAndDefendsTogether()
+    {
+        // Four bots in front of Order's mid turret at 22 min went push / retreat every second: three of them, one defender, take it.
+        Observation Siege()
+        {
+            var o = Rift(hp: 1.0, at: 4300);
+            o.Time = 1320.0;
+            o.Self.Unit.Level = 14;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 2000;
+            var t = Turret(901, Team.Chaos, 5000);
+            t.RoleLane = 1;
+            t.Targetable = true;
+            o.Structures.Add(t);
+            o.Allies.Add(Ally(2, 4250, 150, 2000, 2000));
+            o.Allies.Add(Ally(3, 4250, -150, 2000, 2000));
+            var guard = Hero(77, 5600, health: 600);
+            o.Enemies.Add(guard);
+            return o;
+        }
+        var raider = new UtilityBrain();
+        Run(raider, Siege());
+        TestAssert.False(raider.Task == "retreat", $"the turret's cover does not send the group back ({raider.Task})");
+
+        // Galio, Talon and Yorick recalled at full health under their mid T3, four enemies there, again and again.
+        Observation Defend()
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = 1320.0;
+            o.Self.Unit.Level = 14;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 2000;
+            var t = Turret(801, Team.Order, 3500);
+            t.RoleLane = 1;
+            o.Structures.Add(t);
+            for (uint i = 0; i < 4; i++)
+            {
+                var e = Hero(70 + i, 4200 + 60 * i, health: 1500);
+                e.AttackTarget = 801;
+                o.Enemies.Add(e);
+            }
+            o.Allies.Add(Ally(2, 1500, 200, 2000, 2000));
+            o.Allies.Add(Ally(3, 1200, -200, 2000, 2000));
+            o.Allies.Add(Ally(4, 800, 0, 2000, 2000));
+            return o;
+        }
+        var guardian = new UtilityBrain();
+        Run(guardian, Defend());
+        TestAssert.False(guardian.Task is "recall" or "channel" or "retreat", $"no trip home at full health with the team coming ({guardian.Task})");
+    }
+
     [Check("brain.utility-spell-effects")]
     public static void UtilityCombosHealsAndShieldsFromTheEffectsTable()
     {
