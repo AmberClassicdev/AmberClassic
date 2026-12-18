@@ -9,11 +9,13 @@ namespace Amberline.Simulation.Bots.Brains;
 /// <list type="bullet">
 /// <item><b>Attacks</b>: per champion and items ("Jax|1001,3057"), what its attacks dealt on heroes against its prediction (factor,
 /// attacks; 300 at most).</item>
-/// <item><b>Engage</b>: per champion, kind and situation, and per lane duel ("Jax|vs|Renekton"), engagements judged good, bad or neither
-/// on their outcome; 400 at most (older ones weigh less as newer come).</item>
-/// <item><b>Cells</b>: per map, team and 1000-unit square, seconds the bots stood there and their deaths there (36000 s at most).</item>
-/// <item><b>Farm</b>: per champion and lane spacing (0.7, 1, 1.3 times its usual distance behind its wave), laning seconds, minions and
-/// deaths.</item>
+/// <item><b>Engage</b>: per class or champion, kind and situation, and per lane duel ("Jax|vs|Renekton"), engagements judged good, bad
+/// or neither on their outcome; 400 at most (older ones weigh less as newer come).</item>
+/// <item><b>Cells</b>: per map, team and 1000-unit square, seconds the bots stood there and their avoidable deaths there (alone or
+/// outnumbered; 36000 s at most).</item>
+/// <item><b>Threat</b>: per kind of enemy hero (class, level band, person or bot), what it dealt in 3 s windows of fighting a bot
+/// against the bots' threat estimate (300 windows at most).</item>
+/// <item><b>Throws</b>: per aimed spell, distance and target moving or standing, the throws at heroes and the ones that hit.</item>
 /// </list>
 /// Owner's bounds ("bounded"): what is learned moves a setting by 30% at most, and only from 20 cases of the situation.
 /// </summary>
@@ -32,7 +34,8 @@ public sealed class BotMemory
         public Dictionary<string, Entry> Attacks { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, Tally> Engage { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, Cell> Cells { get; set; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Cell> Farm { get; set; } = new(StringComparer.Ordinal);
+        public Dictionary<string, Entry> Threat { get; set; } = new(StringComparer.Ordinal);
+        public Dictionary<string, Tally> Throws { get; set; } = new(StringComparer.Ordinal);
     }
 
     private readonly Store _known;
@@ -163,40 +166,60 @@ public sealed class BotMemory
         }
     }
 
-    // --- spacing behind the wave ---
+    // --- the enemies' damage on it ---
 
-    public static readonly double[] Spacings = [0.7, 1.0, 1.3];
+    /// <summary>The kind of enemy hero a threat is learned for: its class, level band (1-5, 6-10, 11-18) and person or bot.</summary>
+    public static string ThreatKey(string? @class, int level, bool human) =>
+        $"{@class ?? "Fighter"}|{(level <= 5 ? "1-5" : level <= 10 ? "6-10" : "11-18")}|{(human ? "person" : "bot")}";
 
-    public static string FarmKey(string champion, double spacing) => $"{champion}|{spacing:0.0}";
-
-    public void Farmed(string key, double seconds, int minions, int deaths)
+    /// <summary>A window of 3 s in which an enemy hero hit a bot: what it dealt against what the bots' threat estimate gave for it.</summary>
+    public void Threatened(string key, double ratio)
     {
         lock (_gate)
         {
-            var add = new Cell(seconds, deaths, minions);
-            _known.Farm[key] = Add(_known.Farm.GetValueOrDefault(key), add);
-            _pending.Farm[key] = Add(_pending.Farm.GetValueOrDefault(key), add, capped: false);
+            ratio = Math.Clamp(ratio, 0.2, 5.0);
+            _known.Threat[key] = Merge(_known.Threat.GetValueOrDefault(key), ratio, 1);
+            var pending = _pending.Threat.GetValueOrDefault(key);
+            _pending.Threat[key] = pending is null ? new Entry(ratio, 1) : Merge(pending, ratio, 1, cap: int.MaxValue);
         }
     }
 
     /// <summary>
-    /// The spacing a champion farms at this game: one tried less than 20 minutes in lane first (the least tried), else the best: minions a
-    /// minute, a death counted as 12 minions (the two waves it misses).
+    /// How far the threat estimate is from what heroes of this kind really dealt when they fought a bot: the average ratio from 20
+    /// windows, kept to 0.5-2 (a measurement, not a behaviour: wider than the 30% of the learned settings); 1 before.
     /// </summary>
-    public double Spacing(string champion)
+    public double ThreatFactor(string key)
+    {
+        lock (_gate)
+            return _known.Threat.TryGetValue(key, out var e) && e.Samples >= MinCases ? Math.Clamp(e.Factor, 0.5, 2.0) : 1.0;
+    }
+
+    // --- its aimed spells ---
+
+    /// <summary>An aimed spell's key: the spell, the distance (under 600, 600-900, beyond) and the target moving or standing.</summary>
+    public static string ThrowKey(string spell, double distance, bool moving) =>
+        $"{spell}|{(distance < 600.0 ? "near" : distance < 900.0 ? "mid" : "far")}|{(moving ? "moving" : "still")}";
+
+    public void Thrown(string key, bool hit)
     {
         lock (_gate)
         {
-            var tried = Spacings.Select(s => (s, _known.Farm.GetValueOrDefault(FarmKey(champion, s)))).ToList();
-            var young = tried.Where(t => (t.Item2?.Seconds ?? 0.0) < 1200.0).OrderBy(t => t.Item2?.Seconds ?? 0.0).ToList();
-            if (young.Count > 0) return young[0].s;
-            return tried.OrderByDescending(t => (t.Item2!.Minions - 2.0 * t.Item2.Deaths * 6.0) / (t.Item2.Seconds / 60.0)).First().s;
+            var add = new Tally(1, hit ? 1 : 0, hit ? 0 : 1);
+            _known.Throws[key] = Add(_known.Throws.GetValueOrDefault(key), add);
+            _pending.Throws[key] = Add(_pending.Throws.GetValueOrDefault(key), add, capped: false);
         }
     }
 
-    public Cell? Farming(string key)
+    /// <summary>The share of these throws that hit a hero, from 20 throws; null before.</summary>
+    public double? HitRate(string key)
     {
-        lock (_gate) return _known.Farm.GetValueOrDefault(key);
+        lock (_gate)
+            return _known.Throws.TryGetValue(key, out var t) && t.N >= MinCases ? t.Good / t.N : null;
+    }
+
+    public Tally? Throws(string key)
+    {
+        lock (_gate) return _known.Throws.GetValueOrDefault(key);
     }
 
     // --- the file ---
@@ -207,21 +230,23 @@ public sealed class BotMemory
         lock (_gate)
         {
             if (Path is null) return;
-            if (_pending.Attacks.Count + _pending.Engage.Count + _pending.Cells.Count + _pending.Farm.Count == 0) return;
+            if (_pending.Attacks.Count + _pending.Engage.Count + _pending.Cells.Count + _pending.Threat.Count + _pending.Throws.Count == 0) return;
             try
             {
                 var file = Read(Path);
                 foreach (var (key, entry) in _pending.Attacks) file.Attacks[key] = Merge(file.Attacks.GetValueOrDefault(key), entry.Factor, entry.Samples);
                 foreach (var (key, tally) in _pending.Engage) file.Engage[key] = Add(file.Engage.GetValueOrDefault(key), tally);
                 foreach (var (key, cell) in _pending.Cells) file.Cells[key] = Add(file.Cells.GetValueOrDefault(key), cell);
-                foreach (var (key, cell) in _pending.Farm) file.Farm[key] = Add(file.Farm.GetValueOrDefault(key), cell);
+                foreach (var (key, entry) in _pending.Threat) file.Threat[key] = Merge(file.Threat.GetValueOrDefault(key), entry.Factor, entry.Samples);
+                foreach (var (key, tally) in _pending.Throws) file.Throws[key] = Add(file.Throws.GetValueOrDefault(key), tally);
                 var temp = Path + "." + Environment.ProcessId + ".tmp";
                 File.WriteAllText(temp, JsonSerializer.Serialize(file, new JsonSerializerOptions { WriteIndented = true }));
                 File.Move(temp, Path, overwrite: true);
                 _pending.Attacks.Clear();
                 _pending.Engage.Clear();
                 _pending.Cells.Clear();
-                _pending.Farm.Clear();
+                _pending.Threat.Clear();
+                _pending.Throws.Clear();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -230,11 +255,11 @@ public sealed class BotMemory
         }
     }
 
-    private static Entry Merge(Entry? old, double factor, int samples)
+    private static Entry Merge(Entry? old, double factor, int samples, int cap = MaxSamples)
     {
-        if (old is null) return new Entry(factor, Math.Min(samples, MaxSamples));
+        if (old is null) return new Entry(factor, Math.Min(samples, cap));
         var total = old.Samples + samples;
-        return new Entry(Math.Round((old.Factor * old.Samples + factor * samples) / total, 4), Math.Min(total, MaxSamples));
+        return new Entry(Math.Round((old.Factor * old.Samples + factor * samples) / total, 4), Math.Min(total, cap));
     }
 
     private static Tally Add(Tally? old, Tally add, bool capped = true)
@@ -264,8 +289,10 @@ public sealed class BotMemory
             store.Engage = new Dictionary<string, Tally>(store.Engage.Where(pair => pair.Value is { N: > 0 } t && t.Good >= 0 && t.Bad >= 0 &&
                 t.Good + t.Bad <= t.N + 1e-6), StringComparer.Ordinal);
             store.Cells = new Dictionary<string, Cell>(store.Cells.Where(pair => pair.Value is { Seconds: >= 0, Deaths: >= 0 }), StringComparer.Ordinal);
-            store.Farm = new Dictionary<string, Cell>(store.Farm.Where(pair => pair.Value is { Seconds: >= 0, Deaths: >= 0, Minions: >= 0 }),
-                StringComparer.Ordinal);
+            store.Threat = new Dictionary<string, Entry>(store.Threat.Where(pair => pair.Value is { Samples: > 0 } entry &&
+                double.IsFinite(entry.Factor) && entry.Factor is >= 0.2 and <= 5.0), StringComparer.Ordinal);
+            store.Throws = new Dictionary<string, Tally>(store.Throws.Where(pair => pair.Value is { N: > 0 } t && t.Good >= 0 && t.Bad >= 0 &&
+                t.Good + t.Bad <= t.N + 1e-6), StringComparer.Ordinal);
             return store;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)

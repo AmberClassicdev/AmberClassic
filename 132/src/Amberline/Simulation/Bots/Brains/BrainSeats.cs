@@ -206,42 +206,83 @@ public sealed class BrainSeats
         if (Memory is null) return;
         foreach (var learner in _hits.Values)
             if (learner.Samples >= 3) Memory.Learn(learner.Key, learner.Factor, learner.Samples);
-        foreach (var seat in _seats.Values)
-            if (seat.FarmSpacing is { } spacing && seat.FarmSeconds > 0.0)
-            {
-                Memory.Farmed(BotMemory.FarmKey(seat.Participant.ChampionName, spacing), seat.FarmSeconds, seat.FarmMinions, seat.FarmDeaths);
-                seat.FarmSeconds = 0.0;
-                seat.FarmMinions = seat.FarmDeaths = 0;
-            }
         Memory.Save();
     }
 
-    /// <summary>Laning ends here for the farm memory (14 minutes, the earliest a bot leaves its lane is 12).</summary>
-    private const double FarmUntil = 840.0;
-
     /// <summary>
-    /// After a decision: the square it stands in (seconds, and its death there), and in the laning phase of a laner its seconds, minions
-    /// and deaths at this game's farm spacing (BotMemory).
+    /// After a decision: the square it stands in (seconds), and its death there when it was avoidable (no ally within 1200, or fewer allies
+    /// than enemies: a death in an even fight says nothing about the place); the aimed throws it just cast (BrainSeats watches them hit).
     /// </summary>
-    private void Learn(Seat seat, Entity hero, double period, double now)
+    private void Learn(Seat seat, Entity hero, Observation o, double period, double now)
     {
         if (Memory is null) return;
         var team = hero.Team.ToString();
         if (hero.Alive)
         {
             seat.LastPlace = hero.Position;
+            var allies = o.Allies.Count(a => !a.Dead && MinimalBrain.Distance(a.Position, hero.Position) < 1200.0);
+            var enemies = o.Enemies.Count(e => !e.Dead && MinimalBrain.Distance(e.Position, hero.Position) < 1200.0);
+            seat.Avoidable = allies == 0 || allies + 1 < enemies;
             Memory.Stood(BotMemory.CellKey(Map, team, hero.Position.X, hero.Position.Z), period, 0);
         }
-        else if (seat.WasAlive)
-        {
+        else if (seat.WasAlive && seat.Avoidable)
             Memory.Stood(BotMemory.CellKey(Map, team, seat.LastPlace.X, seat.LastPlace.Z), 0.0, 1);
-            if (seat.FarmSpacing is not null && now < FarmUntil) seat.FarmDeaths++;
-        }
         seat.WasAlive = hero.Alive;
-        if (seat.FarmSpacing is null || now >= FarmUntil) return;
-        if (hero.Alive) seat.FarmSeconds += period;
-        if (seat.MinionsSeen >= 0) seat.FarmMinions += Math.Max(0, hero.LaneMinionsKilled - seat.MinionsSeen);
-        seat.MinionsSeen = hero.LaneMinionsKilled;
+        if (seat.Brain is UtilityBrain thrower)
+            foreach (var act in _acts)
+                if (act.Kind == BrainActionKind.Cast && thrower.TakeAim(act.Slot) is { } aimed)
+                    _throws.Add(new Throw(hero.NetId, aimed.Target, aimed.Key, aimed.Deadline));
+        for (var i = _throws.Count - 1; i >= 0; i--)
+            if (now > _throws[i].Deadline)
+            {
+                Memory.Thrown(_throws[i].Key, hit: false);
+                _throws.RemoveAt(i);
+            }
+    }
+
+    private sealed record Throw(uint Hero, uint Target, string Key, double Deadline);
+    private readonly List<Throw> _throws = new();
+
+    /// <summary>An enemy hero's 3 s of hits on a bot hero, against the threat estimate for it at the first hit.</summary>
+    private sealed class Window(double start, double predicted, string key)
+    {
+        public double Start { get; } = start;
+        public double Predicted { get; } = predicted;
+        public string Key { get; } = key;
+        public double Dealt { get; set; }
+    }
+    private readonly Dictionary<(uint Source, uint Target), Window> _windows = new();
+
+    private void WatchHit(Entity source, Entity target, double amount, DamageSourceKind kind, double time)
+    {
+        if (Memory is null) return;
+        // Its aimed throw landed: a spell's damage on the hero it aimed at, before the throw's deadline.
+        if (kind is DamageSourceKind.Spell or DamageSourceKind.SpellAoe)
+            for (var i = 0; i < _throws.Count; i++)
+                if (_throws[i].Hero == source.NetId && _throws[i].Target == target.NetId && time <= _throws[i].Deadline)
+                {
+                    Memory.Thrown(_throws[i].Key, hit: true);
+                    _throws.RemoveAt(i);
+                    break;
+                }
+        // An enemy hero hitting one of the brain's heroes: its 3 s window against the estimate.
+        if (source.Kind != EntityKind.Hero || target.Kind != EntityKind.Hero || source.Team == target.Team) return;
+        if (!_seats.Values.Any(seat => seat.Participant.Hero == target)) return;
+        foreach (var ((src, dst), open) in _windows.ToList())
+            if (time - open.Start > 3.0)
+            {
+                Memory.Threatened(open.Key, open.Dealt / Math.Max(1.0, open.Predicted));
+                _windows.Remove((src, dst));
+            }
+        if (!_windows.TryGetValue((source.NetId, target.NetId), out var window))
+        {
+            var @class = BrainBuilds.ClassOf(source.ChampionName).ToString();
+            var human = People.Any(person => ReferenceEquals(person.Hero, source));
+            window = new Window(time, UtilityBrain.HeroThreat(source.AttackDamage, source.Level, source.AbilityPower, human, target.Armor,
+                target.SpellBlock), BotMemory.ThreatKey(@class, source.Level, human));
+            _windows[(source.NetId, target.NetId)] = window;
+        }
+        window.Dealt += amount;
     }
 
     private IReadOnlyDictionary<string, string>? LearnedOf(Seat seat)
@@ -256,10 +297,6 @@ public sealed class BrainSeats
                     ? $"{kept.Factor:0.00} (memory, {kept.Samples} attacks)" : "1.00 (nothing learned)";
             learned["DeathMapHere"] = $"{Memory.Danger(Map, hero.Team.ToString(), hero.Position.X, hero.Position.Z):0.00}";
         }
-        if (seat.FarmSpacing is { } spacing)
-            learned["FarmSpacing"] = Memory.Farming(BotMemory.FarmKey(seat.Participant.ChampionName, spacing)) is { } farm
-                ? $"{spacing:0.0} ({farm.Seconds / 60.0:0} min known, {farm.Minions / Math.Max(1.0, farm.Seconds / 60.0):0.0} minions/min, {farm.Deaths:0} deaths)"
-                : $"{spacing:0.0} (first try)";
         if (seat.Brain is UtilityBrain brain)
         {
             learned["Engagements"] = $"{brain.JudgedGood} good, {brain.JudgedBad} bad this game";
@@ -271,6 +308,7 @@ public sealed class BrainSeats
     /// <summary>A bot hero's attack (and the procs at the same instant) on an enemy hero, against what its stats predict.</summary>
     private void OnDamageDealt(Entity source, Entity target, double amount, DamageSourceKind kind, double time)
     {
+        WatchHit(source, target, amount, kind, time);
         if (source.Kind != EntityKind.Hero || target.Kind != EntityKind.Hero || source.Team == target.Team) return;
         if (kind is not (DamageSourceKind.Basic or DamageSourceKind.Proc)) return;
         var key = BotMemory.Key(source.ChampionName, source.Inventory.Select(item => item?.ItemId ?? 0));
@@ -447,7 +485,7 @@ public sealed class BrainSeats
             seat.Stats.Trace(now, seat.Brain.Task, hero);
             seat.Stats.Watch(observation, seat.Brain.Task, hero.Alive);
             seat.Stats.WatchFarm(observation, hero, seat.Brain.Task);
-            Learn(seat, hero, period, now);
+            Learn(seat, hero, observation, period, now);
             if (seat.Brain is UtilityBrain shooter) seat.Stats.Shots = new BrainShots(shooter.ShotsThreatening, shooter.DodgesSent, shooter.ShotsTaken);
             foreach (var spell in observation.Self.Spells)
                 if (spell.Rank > 0 && spell.Effect != default) seat.Stats.Effects.Add(spell.Name);
@@ -598,9 +636,6 @@ public sealed class BrainSeats
         var self = o.Self;
         self.Unit = View(hero, hero, visible: true);
         o.Memory = Memory;
-        if (Memory is not null && seat.FarmSpacing is null && !seat.Jungler && seat.LaneId >= 0 && Map != 8)
-            seat.FarmSpacing = Memory.Spacing(hero.ChampionName);
-        o.FarmSpacing = seat.FarmSpacing ?? 1.0;
         // This game's attacks with these items, else what past games learned for the champion with these items (bots-memory.json).
         var itemsKey = BotMemory.Key(hero.ChampionName, hero.Inventory.Select(item => item?.ItemId ?? 0));
         self.AttackFactor = _hits.TryGetValue(hero.NetId, out var learned) && learned.Key == itemsKey && learned.Samples >= 3
@@ -1174,14 +1209,10 @@ public sealed class BrainSeats
         public bool Jungler { get; init; }
         public List<BrainActionResult> Results { get; } = new();
         public BrainSeatStats Stats { get; } = new();
-        // Amber Classic (bots-memory.json): its farm spacing this game, its laning time, minions and deaths not saved yet, its last place.
-        public double? FarmSpacing { get; set; }
-        public double FarmSeconds { get; set; }
-        public int FarmMinions { get; set; }
-        public int FarmDeaths { get; set; }
-        public int MinionsSeen { get; set; } = -1;
+        // Amber Classic (bots-memory.json): alive at its last decision, its last place, and whether a death there would have been avoidable.
         public bool WasAlive { get; set; } = true;
         public Position2 LastPlace { get; set; }
+        public bool Avoidable { get; set; }
     }
 }
 

@@ -2654,7 +2654,7 @@ public sealed partial class UtilityBrain : IBrain
 
     // --- what past games taught it (BotMemory): engagements and lane duels ---
 
-    private sealed record Engagement(string Key, string? Duel, uint Target, double Start, double SelfHealth, double TargetHealth, double Self0, double Target0);
+    private sealed record Engagement(string Key, string ClassKey, string? Duel, uint Target, double Start, double SelfHealth, double TargetHealth, double Self0, double Target0);
     private Engagement? _engagement;
     /// <summary>This game's engagements judged good and bad (bots-report "Learned").</summary>
     public int JudgedGood { get; private set; }
@@ -2665,7 +2665,12 @@ public sealed partial class UtilityBrain : IBrain
     /// The situation of an engagement on a hero, as the memory files it: champion, kind (allin, trade), its health (under 50%, under
     /// 75%, more), the level gap (behind, even, ahead), the numbers within 1200 (fewer, even, more), the hero in its wave, a turret.
     /// </summary>
-    private string Situation(Observation o, UnitView e, string kind)
+    private string Situation(Observation o, UnitView e, string kind) => Situation(o, e, kind, o.Self.Champion);
+
+    /// <summary>The same situation for its class (the first floor of the memory, which fills faster than a champion's).</summary>
+    private string ClassSituation(Observation o, UnitView e, string kind) => Situation(o, e, kind, "class:" + o.Self.Class);
+
+    private string Situation(Observation o, UnitView e, string kind, string who)
     {
         var me = o.Self.Unit;
         var hp = me.HealthFraction < 0.5 ? "low" : me.HealthFraction < 0.75 ? "mid" : "high";
@@ -2676,7 +2681,7 @@ public sealed partial class UtilityBrain : IBrain
         var numbers = mine < theirs ? "fewer" : mine > theirs ? "more" : "even";
         var wave = o.Minions.Count(m => m.Team != me.Team && !m.Dead && Distance(m.Position, e.Position) < 600.0) >= 2 ? "wave" : "open";
         var turret = UnderEnemyTurret(o, e.Position, 0.0) ? "turret" : "field";
-        return $"{o.Self.Champion}|{kind}|{hp}|{levels}|{numbers}|{wave}|{turret}";
+        return $"{who}|{kind}|{hp}|{levels}|{numbers}|{wave}|{turret}";
     }
 
     private string? Duel(Observation o, UnitView e) =>
@@ -2689,7 +2694,9 @@ public sealed partial class UtilityBrain : IBrain
     private double Learned(Observation o, UnitView e, string kind)
     {
         if (o.Memory is not { } memory) return 1.0;
-        var factor = memory.EngageFactor(Situation(o, e, kind));
+        // The champion's own cases once it has 20, else its class's (owner, 18 December 2026: "do what you think relevant").
+        var own = Situation(o, e, kind);
+        var factor = memory.Engagements(own) is { N: >= BotMemory.MinCases } ? memory.EngageFactor(own) : memory.EngageFactor(ClassSituation(o, e, kind));
         if (Duel(o, e) is { } duel) factor *= memory.EngageFactor(duel);
         return Math.Clamp(factor, 1.0 - BotMemory.Bound, 1.0 + BotMemory.Bound);
     }
@@ -2703,7 +2710,7 @@ public sealed partial class UtilityBrain : IBrain
         var kind = _option == Option.Allin ? "allin" : "trade";
         LastEngageFactor = Learned(o, e, kind);
         var me = o.Self.Unit;
-        _engagement = new Engagement(Situation(o, e, kind), Duel(o, e), e.Id, o.Time, me.HealthFraction, e.Health / Math.Max(1.0, e.MaxHealth),
+        _engagement = new Engagement(Situation(o, e, kind), ClassSituation(o, e, kind), Duel(o, e), e.Id, o.Time, me.HealthFraction, e.Health / Math.Max(1.0, e.MaxHealth),
             me.Health, e.Health);
     }
 
@@ -2723,6 +2730,7 @@ public sealed partial class UtilityBrain : IBrain
         var good = killed || (!me.Dead && dealt - lost >= 1.0 / 6.0);
         var bad = me.Dead || (!killed && lost - dealt >= 1.0 / 6.0);
         memory.Judge(open.Key, good, bad);
+        memory.Judge(open.ClassKey, good, bad);
         if (open.Duel is { } duel) memory.Judge(duel, good, bad);
         if (good) JudgedGood++;
         if (bad) JudgedBad++;
@@ -2824,6 +2832,11 @@ public sealed partial class UtilityBrain : IBrain
     private static double Threat(Observation o, Position2 at, uint except, double reach = 1100.0) =>
         RawThreat(o, at, except, reach) * (o.Memory?.Danger(o.Map, o.Self.Unit.Team.ToString(), at.X, at.Z) ?? 1.0);
 
+    /// <summary>One enemy hero's share of RawThreat on a target (its estimate before learning), for BrainSeats to learn against.</summary>
+    internal static double HeroThreat(double attackDamage, int level, double abilityPower, bool human, double armor, double spellBlock) =>
+        (human ? 1.4 : 1.0) * (3.0 * attackDamage * 100.0 / (100.0 + Math.Max(0.0, armor)) +
+            (50.0 + 25.0 * level + 1.2 * abilityPower) * 100.0 / (100.0 + Math.Max(0.0, spellBlock)));
+
     private static double RawThreat(Observation o, Position2 at, uint except, double reach)
     {
         var me = o.Self.Unit;
@@ -2833,9 +2846,12 @@ public sealed partial class UtilityBrain : IBrain
         foreach (var e in o.Enemies)
         {
             if (e.Dead || e.Id == except || Distance(e.Position, at) > reach) continue;
-            physical += 3.0 * e.AttackDamage;
+            // Amber Classic (owner, 18 December 2026: "learn what is relevant"): what heroes of its kind really dealt when they fought a
+            // bot, against this estimate (BotMemory.ThreatFactor: class, level band, person or bot; 0.5-2, from 20 windows).
+            var learned = o.Memory?.ThreatFactor(BotMemory.ThreatKey(e.Class?.ToString(), e.Level, e.Human)) ?? 1.0;
+            physical += 3.0 * e.AttackDamage * learned;
             // Amber Classic (owner, 17 December 2026, game 580: a fed Vladimir): its ability power counts (a combo at about 1.2 of it).
-            magic += 50.0 + 25.0 * e.Level + 1.2 * e.AbilityPower;
+            magic += (50.0 + 25.0 * e.Level + 1.2 * e.AbilityPower) * learned;
             // Amber Classic (owner, 17 December 2026: Caitlyn, Singed and Vladimir died after all-ins against people): a person's combo
             // counts 1.4 times (the estimate is a bot's rotation; people land their whole combo).
             humans += e.Human ? 1 : 0;
@@ -3863,6 +3879,17 @@ public sealed partial class UtilityBrain : IBrain
         }
     }
 
+    private readonly (string Key, uint Target, double Deadline)?[] _aimed = new (string, uint, double)?[4];
+
+    /// <summary>The aimed throw at a hero behind the cast of this slot (BrainSeats watches whether it hits); taken once.</summary>
+    internal (string Key, uint Target, double Deadline)? TakeAim(int slot)
+    {
+        if (slot is < 0 or > 3) return null;
+        var aimed = _aimed[slot];
+        _aimed[slot] = null;
+        return aimed;
+    }
+
     private BrainAction? Aim(Observation o, SpellView s, UnitView target)
     {
         var me = o.Self.Unit;
@@ -3915,13 +3942,22 @@ public sealed partial class UtilityBrain : IBrain
                 // aims halfway between where the hero stands at the release and where its path takes it (a turn costs less), and from beyond
                 // 600 it flies only at a hero that cannot step out in time: held, standing (no path), or too close to the line for its speed
                 // after a quarter second to react.
+                // Amber Classic (owner, 18 December 2026: "learn what is relevant"; a player: "bait and dodge"): how often this spell hit a
+                // hero at this distance, moving or standing (BotMemory.HitRate, from 20 throws): under a quarter it is not thrown (unless the
+                // hero is held); from half, the 600 rule below is lifted.
+                var throwKey = target.Kind == UnitKind.Hero && leads ? BotMemory.ThrowKey(s.Name, Distance(me.Position, target.Position), target.Path.Count > 0) : null;
+                var rate = throwKey is null ? null : o.Memory?.HitRate(throwKey);
+                if (rate < 0.25 && !target.Immobile) return null;
                 if (leads && s.LineWidth > 0.0 && target.Kind == UnitKind.Hero && !target.Immobile && target.Path.Count > 0)
                 {
                     var release = Predict(target, s.CastTime);
                     aim = new Position2((release.X + aim.X) / 2.0, (release.Z + aim.Z) / 2.0);
                     var flight = s.CastTime + Distance(me.Position, aim) / s.MissileSpeed;
-                    if (Distance(me.Position, aim) > SkillshotSure && (flight - 0.25) * target.MoveSpeed > s.LineWidth + target.Radius) return null;
+                    if (Distance(me.Position, aim) > SkillshotSure && (flight - 0.25) * target.MoveSpeed > s.LineWidth + target.Radius &&
+                        !(rate >= 0.5)) return null;
                 }
+                if (throwKey is not null)
+                    _aimed[s.Slot] = (throwKey, target.Id, o.Time + s.CastTime + Distance(me.Position, aim) / Math.Max(1.0, s.MissileSpeed) + 0.5);
                 var reach = Distance(me.Position, aim);
                 if (reach > range + (s.Targeting is Area or Location ? s.Radius : target.Radius)) return null;
                 if (s.Targeting is Cone or Direction or UnitOrLocation && s.LineWidth > 0.0 && leads && !Pierces.Contains(s.Name) &&
@@ -4164,9 +4200,7 @@ public sealed partial class UtilityBrain : IBrain
             foreach (var a in o.Allies)
                 if (!a.Dead && NearLane(o, a.Position)) front = Math.Max(front, Progress(o, a.Position) - 0.02);
         var hp = me.HealthFraction;
-        // Amber Classic (owner, 18 December 2026: a memory of farm placement): its distance behind its wave times the spacing it tries or
-        // learned best (BotMemory.Spacing: 0.7, 1 or 1.3).
-        var back = ((me.Melee ? 120.0 : 0.5 * Math.Min(me.AttackRange, 550.0)) * o.FarmSpacing + (hp < 0.4 ? 700.0 : 0.0)) / LaneLength(o);
+        var back = ((me.Melee ? 120.0 : 0.5 * Math.Min(me.AttackRange, 550.0)) + (hp < 0.4 ? 700.0 : 0.0)) / LaneLength(o);
         var stand = LanePoint(o, front - back);
         // Spacing: at the edge of its reach from the nearest enemy hero in sight, its side not outweighed.
         UnitView? nearest = null;

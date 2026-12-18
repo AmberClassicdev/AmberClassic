@@ -251,8 +251,6 @@ public sealed class Observation
     public HashSet<uint> DeadEnemies = new();
     /// <summary>Amber Classic: what past games taught its team's bots (BotMemory); null to learn and use nothing.</summary>
     public BotMemory? Memory;
-    /// <summary>Amber Classic: its distance behind its wave this game, times its usual one (BotMemory.Spacing; 1 by default).</summary>
-    public double FarmSpacing = 1.0;
     /// <summary>Its team's minions and the enemy minions its team sees.</summary>
     public List<UnitView> Minions = new();
     /// <summary>Turrets, inhibitors and nexuses of both teams, standing or not.</summary>

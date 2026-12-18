@@ -1638,20 +1638,53 @@ public static class BrainChecks
             var next = new BotMemory(path);
             TestAssert.True(next.Engagements(Key) is { N: 20, Good: 15, Bad: 5 }, $"kept for the next game, saved once ({next.Engagements(Key)})");
 
-            // The map: 30 deaths over 60 minutes for Order on map 1; one square 10 minutes with 10 deaths (6 times the map's rate): 1.3.
+            // The map (avoidable deaths): 30 over 60 minutes for Order on map 1; one square 10 minutes with 10 (6 times the map's rate): 1.3.
             next.Stood(BotMemory.CellKey(1, "Order", 500, 500), 3000.0, 20);
             next.Stood(BotMemory.CellKey(1, "Order", 5500, 5500), 600.0, 10);
             TestAssert.True(Math.Abs(next.Danger(1, "Order", 5600, 5900) - 1.3) < 1e-9, $"a deadly square ({next.Danger(1, "Order", 5600, 5900)})");
             TestAssert.True(next.Danger(1, "Order", 500, 500) < 1.0, "a quiet one counts less");
             TestAssert.Equal(1.0, next.Danger(1, "Chaos", 5600, 5900), "the other team's side learned nothing");
 
-            // Farm spacing: each tried 20 minutes first, the least tried first; then the best (minions a minute, a death 12 minions).
-            TestAssert.Equal(0.7, next.Spacing("Ashe"), "first the least tried");
-            next.Farmed(BotMemory.FarmKey("Ashe", 0.7), 1200.0, 100, 4);
-            next.Farmed(BotMemory.FarmKey("Ashe", 1.0), 1200.0, 110, 1);
-            TestAssert.Equal(1.3, next.Spacing("Ashe"), "then the one not tried");
-            next.Farmed(BotMemory.FarmKey("Ashe", 1.3), 1200.0, 90, 0);
-            TestAssert.Equal(1.0, next.Spacing("Ashe"), "then the best: 1.0 (110 - 12 over 20 min beats 90 and 100 - 48)");
+            // The enemies' damage: 20 windows where a level-3 bot fighter dealt 1.5 times the estimate: counted 1.5; kept to 0.5-2.
+            var kind = BotMemory.ThreatKey("Fighter", 3, human: false);
+            for (var i = 0; i < 19; i++) next.Threatened(kind, 1.5);
+            TestAssert.Equal(1.0, next.ThreatFactor(kind), "under 20 windows: the estimate as is");
+            next.Threatened(kind, 1.5);
+            TestAssert.True(Math.Abs(next.ThreatFactor(kind) - 1.5) < 1e-9, $"learned 1.5 ({next.ThreatFactor(kind)})");
+            for (var i = 0; i < 300; i++) next.Threatened(BotMemory.ThreatKey("Mage", 12, human: true), 4.0);
+            TestAssert.Equal(2.0, next.ThreatFactor(BotMemory.ThreatKey("Mage", 12, human: true)), "kept to 2 at most");
+
+            // Aimed spells: a hit rate from 20 throws.
+            var far = BotMemory.ThrowKey("EzrealMysticShot", 1000, moving: true);
+            TestAssert.Equal("EzrealMysticShot|far|moving", far, "spell, distance, moving");
+            for (var i = 0; i < 20; i++) next.Thrown(far, hit: i < 3);
+            TestAssert.True(Math.Abs(next.HitRate(far)!.Value - 0.15) < 1e-9, $"3 of 20 ({next.HitRate(far)})");
+            next.Save();
+            var third = new BotMemory(path);
+            TestAssert.True(third.Throws(far) is { N: 20, Good: 3 } && Math.Abs(third.ThreatFactor(kind) - 1.5) < 1e-9, "kept for the next game");
+
+            // In the brain: a line spell that missed 20 times out of 20 at this distance on a standing hero is not thrown.
+            List<BrainAction> Throw(BotMemory? memory)
+            {
+                var o = Rift(hp: 1.0, at: 4000);
+                o.Time = 400.0; o.Self.Unit.Level = 6;
+                o.Memory = memory;
+                var line = o.Self.Spells[0];
+                line.Rank = 1; line.Ready = true; line.Name = "TestLine"; line.Targeting = 7; line.Flags = 0x400 | 0x10000; line.Range = 1000;
+                line.LineWidth = 60; line.MissileSpeed = 1200; line.CastType = 1; line.RankDamage = 100; line.Facts = SpellKnowledge.Of("BrandBlaze");
+                o.Enemies.Add(Hero(77, 4500, health: 500));
+                var brain = new UtilityBrain(0, NoHand);
+                const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+                option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+                typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+                typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+                return Run(brain, o);
+            }
+            TestAssert.True(Throw(null).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "thrown with nothing learned");
+            var missed = new BotMemory(null);
+            for (var i = 0; i < 20; i++) missed.Thrown(BotMemory.ThrowKey("TestLine", 500, moving: false), hit: false);
+            TestAssert.False(Throw(missed).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "kept after 20 misses out of 20");
         }
         finally { Directory.Delete(data.Parent!.FullName, recursive: true); }
     }
