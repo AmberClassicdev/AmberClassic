@@ -1529,6 +1529,15 @@ public static class BrainChecks
         var armoured = Lane2(290, wave: true, walksOff: false);
         armoured.Enemies[0].Armor = 40;
         TestAssert.False(Dashes(armoured, 1, allin: true), "no Dragon Strike into its wave on a hero it does not kill");
+        // Owner, 18 December 2026 (memory of good and bad decisions): with all-ins like this one gone well 20 times out of 20 (learned
+        // 1.3), the same hero is close enough to a kill.
+        var bold = Lane2(290, wave: true, walksOff: false);
+        bold.Enemies[0].Armor = 40;
+        bold.Enemies[0].Champion = "Renekton";
+        bold.Memory = new BotMemory(null);
+        foreach (var key in new[] { "JarvanIV|allin|high|even|even|wave|field" })
+            for (var i = 0; i < 20; i++) bold.Memory.Judge(key, good: true, bad: false);
+        TestAssert.True(Dashes(bold, 1, allin: true), "learned: all-ins like this one went well, it goes");
         TestAssert.True(Dashes(Lane2(150, wave: false, walksOff: true), 30), "Dragon Strike after a hero at a quarter walking off");
 
         // Hurt (60%) by a hero three levels up in lane: it backs off to the edge of its wave's experience, not to its fountain.
@@ -1603,6 +1612,46 @@ public static class BrainChecks
             var third = new BotMemory(path);
             TestAssert.True(third.Get(key) is { Samples: 20 } entry && Math.Abs(entry.Factor - 1.75) < 0.001, $"games merged ({third.Get(key)})");
             TestAssert.True(third.Get(BotMemory.Key("Jax", [3057, 3078])) is null, "other items: nothing learned yet");
+        }
+        finally { Directory.Delete(data.Parent!.FullName, recursive: true); }
+    }
+
+    [Check("brain.bot-memory-decisions")]
+    public static void BotMemoryLearnsDecisionsPlacesAndSpacing()
+    {
+        // Owner, 18 December 2026: memories of engagements, lane duels, the map's deaths and farm placement; bounded (30% at most, from
+        // 20 cases); summary in the report.
+        var data = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "botmem-" + Guid.NewGuid().ToString("N"), "data"));
+        try
+        {
+            var path = Path.Combine(data.FullName, "bots-memory.json");
+            var memory = new BotMemory(path);
+            const string Key = "Jax|allin|high|even|even|open|field";
+            for (var i = 0; i < 19; i++) memory.Judge(Key, good: i < 15, bad: i >= 15);
+            TestAssert.Equal(1.0, memory.EngageFactor(Key), "under 20 cases: nothing changes");
+            memory.Judge(Key, good: false, bad: true);
+            TestAssert.True(Math.Abs(memory.EngageFactor(Key) - 1.15) < 1e-9, $"15 good, 5 bad of 20: 1 + 0.3 x 0.5 ({memory.EngageFactor(Key)})");
+            for (var i = 0; i < 200; i++) memory.Judge("Jax|vs|Renekton", good: false, bad: true);
+            TestAssert.True(Math.Abs(memory.EngageFactor("Jax|vs|Renekton") - 0.7) < 1e-9, "always bad: 0.7, no lower");
+            memory.Save();
+            memory.Save();
+            var next = new BotMemory(path);
+            TestAssert.True(next.Engagements(Key) is { N: 20, Good: 15, Bad: 5 }, $"kept for the next game, saved once ({next.Engagements(Key)})");
+
+            // The map: 30 deaths over 60 minutes for Order on map 1; one square 10 minutes with 10 deaths (6 times the map's rate): 1.3.
+            next.Stood(BotMemory.CellKey(1, "Order", 500, 500), 3000.0, 20);
+            next.Stood(BotMemory.CellKey(1, "Order", 5500, 5500), 600.0, 10);
+            TestAssert.True(Math.Abs(next.Danger(1, "Order", 5600, 5900) - 1.3) < 1e-9, $"a deadly square ({next.Danger(1, "Order", 5600, 5900)})");
+            TestAssert.True(next.Danger(1, "Order", 500, 500) < 1.0, "a quiet one counts less");
+            TestAssert.Equal(1.0, next.Danger(1, "Chaos", 5600, 5900), "the other team's side learned nothing");
+
+            // Farm spacing: each tried 20 minutes first, the least tried first; then the best (minions a minute, a death 12 minions).
+            TestAssert.Equal(0.7, next.Spacing("Ashe"), "first the least tried");
+            next.Farmed(BotMemory.FarmKey("Ashe", 0.7), 1200.0, 100, 4);
+            next.Farmed(BotMemory.FarmKey("Ashe", 1.0), 1200.0, 110, 1);
+            TestAssert.Equal(1.3, next.Spacing("Ashe"), "then the one not tried");
+            next.Farmed(BotMemory.FarmKey("Ashe", 1.3), 1200.0, 90, 0);
+            TestAssert.Equal(1.0, next.Spacing("Ashe"), "then the best: 1.0 (110 - 12 over 20 min beats 90 and 100 - 48)");
         }
         finally { Directory.Delete(data.Parent!.FullName, recursive: true); }
     }

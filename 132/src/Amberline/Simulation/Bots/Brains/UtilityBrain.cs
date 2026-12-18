@@ -997,6 +997,7 @@ public sealed partial class UtilityBrain : IBrain
     /// <summary>The utility brain's own decision (Sundial's UtilityBrain::decide); <see cref="Decide"/> plays it through the hand.</summary>
     private void Think(Observation o, List<BrainAction> acts)
     {
+        CloseEngagement(o);
         _tether = null;
         _said.Clear();
         _saidUrgent.Clear();
@@ -1280,6 +1281,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         _focus = _option == Option.Allin ? _allinTarget : _option == Option.Trade ? _tradeTarget : 0;
         if (_option is Option.Allin or Option.Trade && _focus == 0) _option = Option.Group;
+        OpenEngagement(o);
         // A trade's clock starts when it reaches its hero; one that does not get there is given up.
         if (_option == Option.Trade && o.Time >= _tradeRest)
         {
@@ -2255,7 +2257,10 @@ public sealed partial class UtilityBrain : IBrain
             // Amber Classic (game 582: Caitlyn went all in from up to 1300 on a hurt Vayne, five times in five minutes, walking into Sona and
             // dying three times): the burst all-in starts within 400 of its reach, not from across the lane.
             var plan = PlanOn(o, e);
-            if (d < Math.Min(1300.0, strike + 400.0) && plan.Kills(e, Tuning.BurstShare * (e.Human ? 1.25 : 1.0)) && survives &&
+            // Amber Classic (owner, 18 December 2026: a memory of good and bad decisions, bounded): what past all-ins like this one gave.
+            var learnedAllin = Learned(o, e, "allin");
+            var learnedTrade = Learned(o, e, "trade");
+            if (d < Math.Min(1300.0, strike + 400.0) && plan.Kills(e, Tuning.BurstShare * (e.Human ? 1.25 : 1.0) / learnedAllin) && survives &&
                 plan.Taken < 0.85 * me.Health && !(plan.Bait && !plan.Kills(e, 1.25)) && !guarded)
             {
                 var s = 0.85 + 0.1 * (1.0 - ehp) - (d > 900.0 ? 0.1 : 0.0);
@@ -2269,7 +2274,9 @@ public sealed partial class UtilityBrain : IBrain
             var poke = hp >= Tuning.PokeHealth && enemyPower <= 1.2 * allyPower ? 900.0 : 350.0;
             // Amber Classic (owner, 18 December 2026): no trade into the hero's wave, or after a hero walking back to its wave or turret,
             // unless it pays (the minions that turn on it counted); the trade under way is kept.
-            var unpaid = (plan.InWave || plan.Bait) && !plan.Pays(me, e) && !(_option == Option.Trade && _focus == e.Id);
+            // Trades that went badly in this situation (learned under 0.85) are opened only when they pay.
+            var unpaid = (plan.InWave || plan.Bait || learnedTrade < 0.85) && !plan.Pays(me, e, learnedTrade) &&
+                !(_option == Option.Trade && _focus == e.Id);
             // Amber Classic (owner, 18 December 2026: "a plan over several seconds, as a human would"): with the kill there once its spells
             // are back (1.5 s), it opens no trade that would spend them now; the all-in comes when they are ready.
             if (plan.KillsSoon(e, Tuning.BurstShare * (e.Human ? 1.25 : 1.0)) && d < strike + 400.0 && !guarded && _option != Option.Trade)
@@ -2585,8 +2592,8 @@ public sealed partial class UtilityBrain : IBrain
         public bool KillsSoon(UnitView target, double share) => !Kills(target, share) && DealtSoon >= share * target.Health;
         public bool Kills(UnitView target, double share) => Dealt >= share * target.Health;
         /// <summary>A trade that pays: its share of the target's health beats the share of its own it loses.</summary>
-        public bool Pays(UnitView me, UnitView target) =>
-            Dealt / Math.Max(1.0, target.Health) >= 1.2 * Taken / Math.Max(1.0, me.Health);
+        public bool Pays(UnitView me, UnitView target, double learned = 1.0) =>
+            Dealt / Math.Max(1.0, target.Health) >= 1.2 / learned * Taken / Math.Max(1.0, me.Health);
     }
 
     /// <summary>
@@ -2602,7 +2609,8 @@ public sealed partial class UtilityBrain : IBrain
         if (target.Health < 0.4 * target.MaxHealth && fleeing && plan.Taken < me.Health) return true;
         if (_option != Option.Allin || plan.Taken >= 0.85 * me.Health) return false;
         if (o.Allies.Any(a => !a.Dead && Distance(a.Position, target.Position) < 700.0 && a.AttackTarget == target.Id)) return true;
-        return plan.Kills(target, Tuning.BurstShare * (target.Human ? 1.25 : 1.0)) && !(plan.Bait && !plan.Kills(target, 1.25));
+        return plan.Kills(target, Tuning.BurstShare * (target.Human ? 1.25 : 1.0) / Learned(o, target, "allin")) &&
+            !(plan.Bait && !plan.Kills(target, 1.25));
     }
 
     /// <summary>Lane minions' experience reaches 1250 (Map1 EXP_GIVEN_RADIUS); the bot keeps 150 inside it.</summary>
@@ -2642,6 +2650,83 @@ public sealed partial class UtilityBrain : IBrain
             if (safe && (best is null || gap > bestGap)) { best = p; bestGap = gap; }
         }
         return best;
+    }
+
+    // --- what past games taught it (BotMemory): engagements and lane duels ---
+
+    private sealed record Engagement(string Key, string? Duel, uint Target, double Start, double SelfHealth, double TargetHealth, double Self0, double Target0);
+    private Engagement? _engagement;
+    /// <summary>This game's engagements judged good and bad (bots-report "Learned").</summary>
+    public int JudgedGood { get; private set; }
+    public int JudgedBad { get; private set; }
+    public double LastEngageFactor { get; private set; } = 1.0;
+
+    /// <summary>
+    /// The situation of an engagement on a hero, as the memory files it: champion, kind (allin, trade), its health (under 50%, under
+    /// 75%, more), the level gap (behind, even, ahead), the numbers within 1200 (fewer, even, more), the hero in its wave, a turret.
+    /// </summary>
+    private string Situation(Observation o, UnitView e, string kind)
+    {
+        var me = o.Self.Unit;
+        var hp = me.HealthFraction < 0.5 ? "low" : me.HealthFraction < 0.75 ? "mid" : "high";
+        var gap = e.Level - me.Level;
+        var levels = gap >= 2 ? "behind" : gap <= -2 ? "ahead" : "even";
+        var mine = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
+        var theirs = o.Enemies.Count(x => !x.Dead && Distance(x.Position, me.Position) < 1200.0);
+        var numbers = mine < theirs ? "fewer" : mine > theirs ? "more" : "even";
+        var wave = o.Minions.Count(m => m.Team != me.Team && !m.Dead && Distance(m.Position, e.Position) < 600.0) >= 2 ? "wave" : "open";
+        var turret = UnderEnemyTurret(o, e.Position, 0.0) ? "turret" : "field";
+        return $"{o.Self.Champion}|{kind}|{hp}|{levels}|{numbers}|{wave}|{turret}";
+    }
+
+    private string? Duel(Observation o, UnitView e) =>
+        o.Lanes.Count >= 2 && !o.Jungler && InLaningPhase(o) && e.Champion is { Length: > 0 } enemy ? $"{o.Self.Champion}|vs|{enemy}" : null;
+
+    /// <summary>
+    /// What past engagements like this one on this hero gave (BotMemory.EngageFactor of the situation, times the lane duel's in the laning
+    /// phase), bounded to 0.7-1.3: above 1 it goes in more readily, below more carefully.
+    /// </summary>
+    private double Learned(Observation o, UnitView e, string kind)
+    {
+        if (o.Memory is not { } memory) return 1.0;
+        var factor = memory.EngageFactor(Situation(o, e, kind));
+        if (Duel(o, e) is { } duel) factor *= memory.EngageFactor(duel);
+        return Math.Clamp(factor, 1.0 - BotMemory.Bound, 1.0 + BotMemory.Bound);
+    }
+
+    /// <summary>A new all-in or trade on a hero is filed with its situation and both healths, to be judged 8 s later (CloseEngagement).</summary>
+    private void OpenEngagement(Observation o)
+    {
+        if (o.Memory is null || _option is not (Option.Allin or Option.Trade) || Enemy(o, _focus) is not { } e) return;
+        if (_engagement is { } open && open.Target == e.Id) return;
+        if (_engagement is not null) CloseEngagement(o, force: true);
+        var kind = _option == Option.Allin ? "allin" : "trade";
+        LastEngageFactor = Learned(o, e, kind);
+        var me = o.Self.Unit;
+        _engagement = new Engagement(Situation(o, e, kind), Duel(o, e), e.Id, o.Time, me.HealthFraction, e.Health / Math.Max(1.0, e.MaxHealth),
+            me.Health, e.Health);
+    }
+
+    /// <summary>
+    /// The engagement's outcome, 8 s on (or when it dies, or the hero does): good when the hero died or lost a sixth more of its health
+    /// than it did; bad when it died or lost a sixth more than the hero; filed under its situation and its lane duel.
+    /// </summary>
+    private void CloseEngagement(Observation o, bool force = false)
+    {
+        if (_engagement is not { } open || o.Memory is not { } memory) return;
+        var me = o.Self.Unit;
+        var target = o.Enemies.FirstOrDefault(e => e.Id == open.Target);
+        var killed = o.DeadEnemies.Contains(open.Target) || target is { Dead: true };
+        if (!force && !killed && !me.Dead && o.Time - open.Start < 8.0) return;
+        var lost = open.SelfHealth - (me.Dead ? 0.0 : me.HealthFraction);
+        var dealt = target is { Visible: true } seen && !killed ? open.TargetHealth - seen.Health / Math.Max(1.0, seen.MaxHealth) : killed ? 1.0 : 0.0;
+        var good = killed || (!me.Dead && dealt - lost >= 1.0 / 6.0);
+        var bad = me.Dead || (!killed && lost - dealt >= 1.0 / 6.0);
+        memory.Judge(open.Key, good, bad);
+        if (open.Duel is { } duel) memory.Judge(duel, good, bad);
+        if (good) JudgedGood++;
+        if (bad) JudgedBad++;
+        _engagement = null;
     }
 
     /// <summary>A plan over the next seconds: spells back within this long count for the kill it waits for.</summary>
@@ -2736,7 +2821,10 @@ public sealed partial class UtilityBrain : IBrain
     internal static bool Ahead(UnitView me, UnitView e) =>
         e.Level - me.Level >= 3 || (e.Kills - e.Deaths >= 5 && e.Kills - e.Deaths >= me.Kills - me.Deaths + 2);
 
-    private static double Threat(Observation o, Position2 at, uint except, double reach = 1100.0)
+    private static double Threat(Observation o, Position2 at, uint except, double reach = 1100.0) =>
+        RawThreat(o, at, except, reach) * (o.Memory?.Danger(o.Map, o.Self.Unit.Team.ToString(), at.X, at.Z) ?? 1.0);
+
+    private static double RawThreat(Observation o, Position2 at, uint except, double reach)
     {
         var me = o.Self.Unit;
         double physical = 0, magic = 0;
@@ -4076,7 +4164,9 @@ public sealed partial class UtilityBrain : IBrain
             foreach (var a in o.Allies)
                 if (!a.Dead && NearLane(o, a.Position)) front = Math.Max(front, Progress(o, a.Position) - 0.02);
         var hp = me.HealthFraction;
-        var back = ((me.Melee ? 120.0 : 0.5 * Math.Min(me.AttackRange, 550.0)) + (hp < 0.4 ? 700.0 : 0.0)) / LaneLength(o);
+        // Amber Classic (owner, 18 December 2026: a memory of farm placement): its distance behind its wave times the spacing it tries or
+        // learned best (BotMemory.Spacing: 0.7, 1 or 1.3).
+        var back = ((me.Melee ? 120.0 : 0.5 * Math.Min(me.AttackRange, 550.0)) * o.FarmSpacing + (hp < 0.4 ? 700.0 : 0.0)) / LaneLength(o);
         var stand = LanePoint(o, front - back);
         // Spacing: at the edge of its reach from the nearest enemy hero in sight, its side not outweighed.
         UnitView? nearest = null;
