@@ -1063,6 +1063,7 @@ public sealed class UtilityBrain : IBrain
             return;
         }
         if (o.Self.CanShop && acts.Any(a => a.Kind == BrainActionKind.Buy)) { Task = "shop"; return; }
+        if (AnswerIntruder(o, acts)) return;
         // A stationary, idle bot recovers with a short step back along its lane (casts, wind-ups and crowd control excepted).
         if (_progressTime < 0 || Distance(me.Position, _progressAnchor) > 20.0 || o.Self.Casting || o.Self.AttackWindup ||
             me.Immobile || o.Self.CanShop)
@@ -1076,7 +1077,19 @@ public sealed class UtilityBrain : IBrain
             Task = "unstick";
             _goal = null;
             _attacking = 0;
-            MoveOnLane(o, LanePoint(o, Math.Max(0.0, Progress(o, me.Position) - 0.03)), acts);
+            // Amber Classic (owner, 18 December 2026, game 608 at 26-28 min: Galio stood a minute in the middle of the enemy base, alone,
+            // waiting; the step back along the lane did not move him): stuck on the enemy's half with no teammate within 2000 and none of its
+            // minions within 1500, it walks back toward its fountain (2500, by the path) and the group spot stays there for 10 s.
+            if (o.Lanes.Count == 3 && Distance(me.Position, o.EnemyFountain) < Distance(me.Position, o.OwnFountain) &&
+                !o.Allies.Any(a => !a.Dead && Distance(a.Position, me.Position) < 2000.0) &&
+                !o.Minions.Any(m => m.Team == me.Team && !m.Dead && Distance(m.Position, me.Position) < 1500.0))
+            {
+                _backOffPoint = Toward(me.Position, o.OwnFountain, 2500.0);
+                _backOffUntil = o.Time + 10.0;
+                Move(o, _backOffPoint, acts, avoidTurrets: false);
+                Task = "back-off";
+            }
+            else MoveOnLane(o, LanePoint(o, Math.Max(0.0, Progress(o, me.Position) - 0.03)), acts);
             _progressTime = o.Time;
             return;
         }
@@ -2758,11 +2771,16 @@ public sealed class UtilityBrain : IBrain
                 }
                 // Amber Classic (owner, 17 December 2026: "Galio uses NO spell to kill minions; maybe others too?"): only unit spells farmed.
                 // A ground area or cone spell that hits minions now farms too, on the spot of its lane where it catches three or more.
-                if (target is null && slot != Ultimate && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= 0.5 &&
+                // Amber Classic (owner, 18 December 2026: "Talon clears the whole lane with his blades to finish the nexus, that is GOOD;
+                // crushing a wave to take a tower or a building is welcome"): after the laning phase, a wave within 2500 of a standing enemy
+                // structure is cleared from 30% of its mana (50% elsewhere), and the laning-phase rule below (kill two) does not apply.
+                var siegeWave = o.Lanes.Count == 3 && !InLaningPhase(o) && o.Minions.Any(m => !m.Dead && m.Team != me.Team &&
+                    o.Structures.Any(st => st.Team != me.Team && !st.Dead && !st.Guardian && Distance(st.Position, m.Position) < 2500.0));
+                if (target is null && slot != Ultimate && !friendsOnly && (s.Flags & 0x8000) != 0 && mana >= (siegeWave ? 0.3 : 0.5) &&
                     s.Targeting is Area or Location or Cone && !NoFarm.Contains(s.Name))
                 {
                     var area = Math.Max(s.Targeting == Cone ? Math.Max(s.LineWidth, s.Radius) : s.Radius, 100.0);
-                    var foes = o.Minions.Where(m => !m.Dead && m.Team != me.Team && m.Targetable && m.Lane == o.LaneId && !LeavesWave(o, m) &&
+                    var foes = o.Minions.Where(m => !m.Dead && m.Team != me.Team && m.Targetable && (m.Lane == o.LaneId || siegeWave) && !LeavesWave(o, m) &&
                         Hittable(o, m)).ToList();
                     var caught = 0;
                     foreach (var c in foes)
@@ -3864,12 +3882,19 @@ public sealed class UtilityBrain : IBrain
                     Task = "farm";
                     break;
                 }
+                if (o.Time < _backOffUntil && Distance(me.Position, _backOffPoint) > 200.0)
+                {
+                    Move(o, _backOffPoint, acts, avoidTurrets: false);
+                    Task = "back-off";
+                    break;
+                }
                 Hold(o, KeepOutOfTurrets(o, stand), acts);
                 break;
         }
     }
 
     private uint _lateWave;
+    private double _lateBlockedUntil = -100;
 
     /// <summary>
     /// Amber Classic (bots-report review: 27 of 98 deaths began as a retreat at 75%+ health, alone against two to four): a spot on the enemy's
@@ -3892,29 +3917,105 @@ public sealed class UtilityBrain : IBrain
     {
         if (o.Lanes.Count != 3 || m.Lane is < 0 or > 2 || o.Lanes[m.Lane].Count < 2) return false;
         var route = o.Lanes[m.Lane];
-        double Along(Position2 p)
-        {
-            double along = 0.0, bestAlong = 0.0, best = double.MaxValue;
-            for (var i = 1; i < route.Count; i++)
-            {
-                var a = route[i - 1];
-                var b = route[i];
-                var dx = b.X - a.X;
-                var dz = b.Z - a.Z;
-                var squared = dx * dx + dz * dz;
-                var length = Math.Sqrt(squared);
-                var t = squared > 0.0 ? Math.Clamp(((p.X - a.X) * dx + (p.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
-                var x = p.X - (a.X + t * dx);
-                var z = p.Z - (a.Z + t * dz);
-                if (x * x + z * z < best) { best = x * x + z * z; bestAlong = along + t * length; }
-                along += length;
-            }
-            return bestAlong;
-        }
+        double Along(Position2 p) => AlongRoute(route, p).Along;
         var me = o.Self.Unit;
         var at = Along(m.Position);
         return o.Structures.Any(t => t.Kind == UnitKind.Turret && t.Team != me.Team && !t.Dead && !t.Guardian && t.RoleLane == m.Lane &&
             Along(t.Position) < at - 100.0);
+    }
+
+    /// <summary>A point's distance along a route (from its start) and its distance off the route.</summary>
+    private static (double Along, double Off) AlongRoute(List<Position2> route, Position2 p)
+    {
+        double along = 0.0, bestAlong = 0.0, best = double.MaxValue;
+        for (var i = 1; i < route.Count; i++)
+        {
+            var a = route[i - 1];
+            var b = route[i];
+            var dx = b.X - a.X;
+            var dz = b.Z - a.Z;
+            var squared = dx * dx + dz * dz;
+            var length = Math.Sqrt(squared);
+            var t = squared > 0.0 ? Math.Clamp(((p.X - a.X) * dx + (p.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
+            var x = p.X - (a.X + t * dx);
+            var z = p.Z - (a.Z + t * dz);
+            if (x * x + z * z < best) { best = x * x + z * z; bestAlong = along + t * length; }
+            along += length;
+        }
+        return (bestAlong, Math.Sqrt(best));
+    }
+
+    /// <summary>
+    /// An enemy hero past this team's outermost living turret of the lane it stands in (within 1500 of the lane), so behind the turret seen
+    /// from the enemy's side: farming its waves there ("proxy"). A lane without a living turret of its own is the defence's business.
+    /// </summary>
+    private static bool PastOurTurret(Observation o, Position2 p)
+    {
+        if (o.Lanes.Count != 3) return false;
+        var me = o.Self.Unit;
+        for (var l = 0; l < 3; l++)
+        {
+            var route = o.Lanes[l];
+            if (route.Count < 2) continue;
+            var (at, off) = AlongRoute(route, p);
+            if (off > 1500.0) continue;
+            var outer = -1.0;
+            foreach (var t in o.Structures)
+                if (t.Kind == UnitKind.Turret && t.Team == me.Team && !t.Dead && !t.Guardian && t.RoleLane == l)
+                    outer = Math.Max(outer, AlongRoute(route, t.Position).Along);
+            if (outer > 0.0 && at < outer - 300.0) return true;
+        }
+        return false;
+    }
+
+    private uint _intruder;
+    private Position2 _backOffPoint;
+    private double _backOffUntil = -100;
+    private double _intruderSince = -100;
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026, game 608: "if a Singed proxy farms, the bots don't know what to do at all"; Singed farmed
+    /// Chaos's top waves between their T1 and T2, then between T2 and T3, alone, for minutes): a lone enemy hero past one of its turrets
+    /// (no other enemy hero within 2500 of it), seen for 4 s, is answered on the Rift by the nearest healthy bots of the team (60% health,
+    /// not recalling), as many as make 1.2 times its strength, two at most, from 7000 at most. They walk to it; within 1100 the ordinary
+    /// fight takes over. Not a jungler on its first full clear.
+    /// </summary>
+    private bool AnswerIntruder(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (o.Lanes.Count != 3 || o.Map == TwistedTreeline || me.Dead || _rest != Rest.Lane || (o.Jungler && FullClearCamp(o) is not null))
+            return false;
+        UnitView? intruder = null;
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead || !e.Visible || !e.Targetable || e.Kind != UnitKind.Hero) continue;
+            if (o.Enemies.Any(x => x.Id != e.Id && !x.Dead && Distance(x.Position, e.Position) < 2500.0)) continue;
+            if (!PastOurTurret(o, e.Position)) continue;
+            if (intruder is null || Distance(e.Position, me.Position) < Distance(intruder.Position, me.Position)) intruder = e;
+        }
+        if (intruder is null) { _intruder = 0; return false; }
+        if (_intruder != intruder.Id) { _intruder = intruder.Id; _intruderSince = o.Time; }
+        if (o.Time - _intruderSince < 4.0) return false;
+        if (me.HealthFraction < 0.6 || o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1100.0)) return false;
+        static double Power(UnitView u) => (u.Health / Math.Max(1.0, u.MaxHealth) + 0.2) * (u.Level + 3.0) * Edge(u);
+        var bots = o.Allies.Where(a => !a.Dead && !a.Human && !a.Recalling && a.HealthFraction >= 0.6 &&
+                (!a.Jungler || o.Time >= 600.0)).Append(me)
+            .OrderBy(a => Distance(a.Position, intruder.Position)).ThenBy(a => a.Id).ToList();
+        var need = 1.2 * Power(intruder);
+        var sum = 0.0;
+        var mine = false;
+        foreach (var b in bots.Take(2))
+        {
+            sum += Power(b);
+            if (b.Id == me.Id) mine = true;
+            if (sum >= need) break;
+        }
+        if (!mine || sum < need || Distance(me.Position, intruder.Position) > 7000.0) return false;
+        var who = Pretty(intruder.Champion);
+        Say(o, "intruder-" + intruder.Id, $"{who} farme chez nous, j'y vais", $"{who} is farming our side, on it", 60.0);
+        Move(o, intruder.Position, acts);
+        Task = "intruder";
+        return true;
     }
 
     private UnitView? LateWave(Observation o)
@@ -3923,7 +4024,15 @@ public sealed class UtilityBrain : IBrain
         // Amber Classic (game 582: Caitlyn stood still 5 s going late-farm/group every half second as a hero came in and out of 2500): a
         // wave it is already taking is kept until a hero comes within 2000.
         var keep = _lateWave != 0 ? o.Minions.FirstOrDefault(m => m.Id == _lateWave && !m.Dead && m.Targetable) : null;
-        if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < (keep is null ? 2500.0 : 2000.0))) { _lateWave = 0; return null; }
+        // Amber Classic (bots review, 18 December 2026: group / late-farm switches every second, 37 to 53 times a game for Twitch, Twisted
+        // Fate, Master Yi, Shen in games 606 and 608): a late wave dropped for a hero is not taken again for 4 s.
+        if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < (keep is null ? 2500.0 : 2000.0)))
+        {
+            if (_lateWave != 0) _lateBlockedUntil = o.Time + 4.0;
+            _lateWave = 0;
+            return null;
+        }
+        if (o.Time < _lateBlockedUntil) return null;
         if (keep is not null && Distance(keep.Position, me.Position) <= 3500.0 && !UnderEnemyTurret(o, keep.Position, 0.0) && !Exposed(o, keep.Position)) return keep;
         _lateWave = 0;
         UnitView? best = null;

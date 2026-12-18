@@ -1223,6 +1223,18 @@ public static class BrainChecks
         }
         TestAssert.False(Run(new UtilityBrain(), Wave(400)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "no Q on a full wave in lane");
         TestAssert.True(Run(new UtilityBrain(), Wave(120)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "Q where it kills them");
+        // Owner: "crushing a wave to take a tower is welcome" (Talon cleared the lane to finish the nexus): after the laning phase, by an
+        // enemy turret, a full wave is cleared from 30% mana.
+        var siege = Wave(400);
+        siege.Time = 1500.0;
+        siege.Self.Unit.Mana = 160;
+        var tower = Turret(901, Team.Chaos, 6500);
+        tower.RoleLane = 1;
+        siege.Structures.Add(tower);
+        var crusher = new UtilityBrain();
+        var crushed = Run(crusher, siege);
+        TestAssert.True(crushed.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }),
+            $"the wave by their turret is crushed ({crusher.Task}: lane {siege.LaneId} {string.Join(" ", crushed.Select(a => a.Kind))})");
 
         // Ahri at the edge of Cassiopeia's reach (game 608: retreat, farm, retreat every 0.1 s): one step out does not end the retreat.
         static Observation Edge(double gap, double time)
@@ -1339,6 +1351,68 @@ public static class BrainChecks
         var guardian = new UtilityBrain();
         Run(guardian, Defend());
         TestAssert.False(guardian.Task is "recall" or "channel" or "retreat", $"no trip home at full health with the team coming ({guardian.Task})");
+    }
+
+    [Check("brain.utility-proxy-farmer-and-lone-in-their-base")]
+    public static void UtilityAnswersAProxyFarmerAndLeavesTheirBaseAlone()
+    {
+        // Game 608: Singed farmed Chaos's top waves behind their T1, alone, for minutes, unanswered.
+        Observation Proxy(double time, double singedX)
+        {
+            var o = Rift(hp: 1.0, at: 5500);
+            o.Time = time;
+            o.Self.Unit.Level = 9;
+            o.Self.Unit.Position = new Position2(5500, 2500);
+            var t = Turret(801, Team.Order, 3000);
+            t.RoleLane = 1;
+            o.Structures.Add(t);
+            var singed = Hero(77, singedX, health: 600);
+            singed.Human = true;
+            o.Enemies.Add(singed);
+            return o;
+        }
+        var hunter = new UtilityBrain();
+        Run(hunter, Proxy(900.0, 2000));
+        var go = Run(hunter, Proxy(905.0, 2000));
+        TestAssert.Equal("intruder", hunter.Task, "a lone hero farming behind its turret is answered");
+        TestAssert.True(go.Any(a => a.Kind == BrainActionKind.Move && a.Point.X < 3500), "it walks to him");
+        var calm = new UtilityBrain();
+        Run(calm, Proxy(900.0, 4200));
+        Run(calm, Proxy(905.0, 4200));
+        TestAssert.False(calm.Task == "intruder", $"in front of its turret, ordinary lane play ({calm.Task})");
+
+        // Group / late-farm every second (games 606, 608): a late wave dropped for a hero is not taken again for 4 s.
+        Observation Late(double time, double heroX)
+        {
+            var o = Rift(hp: 1.0, at: 4000);
+            o.Time = time;
+            o.Self.Unit.Level = 12;
+            o.Minions.Add(Minion(40, Team.Chaos, 4900, health: 300));
+            o.Enemies.Add(Hero(77, heroX, health: 600));
+            return o;
+        }
+        var farmer = new UtilityBrain();
+        Run(farmer, Late(1300.0, 6800));
+        TestAssert.Equal("late-farm", farmer.Task, "takes the wave, the hero far");
+        Run(farmer, Late(1300.5, 5800));
+        Run(farmer, Late(1301.0, 6700));
+        TestAssert.False(farmer.Task == "late-farm", $"not straight back to it ({farmer.Task})");
+        Run(farmer, Late(1306.0, 6700));
+        TestAssert.Equal("late-farm", farmer.Task, "4 s later, again");
+
+        // Game 608 at 26-28 min: Galio stood a minute alone in the enemy base.
+        Observation Deep(double time)
+        {
+            var o = Rift(hp: 1.0, at: 9000);
+            o.Time = time;
+            o.Self.Unit.Level = 16;
+            o.Self.Unit.Position = new Position2(9000, 0);
+            return o;
+        }
+        var galio = new UtilityBrain();
+        Run(galio, Deep(1640.0));
+        Run(galio, Deep(1649.5));
+        TestAssert.Equal("back-off", galio.Task, "alone and stuck on their half, it walks back");
     }
 
     [Check("brain.utility-spell-effects")]
