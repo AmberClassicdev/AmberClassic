@@ -114,6 +114,8 @@ public sealed class SpellView
     public int CastType;
     public double CastTime;
     public double Rank1Cooldown;
+    /// <summary>Amber Classic: the spell data's Effect1 amount at its rank and its ability-power coefficient (Veigar's Baleful Strike 80-260, 0.6).</summary>
+    public double Amount, Coefficient;
     /// <summary>Sundial server.bot.utility.spell-effects (<see cref="SpellEffects"/>): what the spell was seen to do; none where unlisted.</summary>
     public SpellEffect Effect;
 }
@@ -249,6 +251,8 @@ public sealed class Observation
     public bool Jungler;
     /// <summary>The map's brush patches, each by its inner grass cells (a hero's whole circle on grass); empty off Summoner's Rift.</summary>
     public IReadOnlyList<IReadOnlyList<Position2>> Brush = [];
+    /// <summary>Amber Classic: whether a point is walkable ground (a wall behind a hero for Condemn); null when the map's grid is not known.</summary>
+    public Func<Position2, bool>? Walkable;
     /// <summary>The Crystal Scar's health relics its team sees.</summary>
     public List<UnitView> Relics = new();
 }

@@ -23,7 +23,7 @@ public sealed class UtilityBrain : IBrain
 
     // Spell::Enums::TargetingType and SpellFlags.
     private const int Self = 0, Unit = 1, Area = 2, Cone = 3, SelfAoe = 4, UnitOrLocation = 5, Location = 6, Direction = 7;
-    private const int AffectEnemies = 0x400, AffectFriends = 0x800;
+    private const int AffectEnemies = 0x400, AffectFriends = 0x800, AffectNeutral = 0x4000, AffectMinions = 0x8000, AffectHeroes = 0x10000;
     private const int Ultimate = 3;
 
     // Sundial's constants (brain_utility.cpp, brain_sr.hpp), Summoner's Rift fight policy.
@@ -710,6 +710,7 @@ public sealed class UtilityBrain : IBrain
             return;
         }
         if (LastStand(o, acts)) return;
+        if (EscapeCast(o, acts)) return;
         if (Dodge(o, acts)) return;
         Toggle(o, acts);
         WatchMissing(o);
@@ -1476,7 +1477,9 @@ public sealed class UtilityBrain : IBrain
         // auto-attack pick a minion.
         var finishing = target.Kind == UnitKind.Hero && (target.HealthFraction < 0.35 ||
             (target.Path.Count > 0 && Distance(target.Path[^1], me.Position) > d + 50.0));
-        if (!me.Melee && !finishing && !_stepped && _attacking == target.Id && me.AttackTarget == target.Id && !o.Self.AttackWindup &&
+        // Amber Classic (owner, 18 December 2026: "really improve the farming"): no side step between hits on a minion either; the step and the
+        // walk back left it out of place when the next minion came down to its last hit.
+        if (!me.Melee && !finishing && target.Kind == UnitKind.Hero && !_stepped && _attacking == target.Id && me.AttackTarget == target.Id && !o.Self.AttackWindup &&
             o.Self.AttackWait > 0.3 && d < reach)
         {
             Position2 step;
@@ -1516,9 +1519,57 @@ public sealed class UtilityBrain : IBrain
         return !UnderEnemyTurret(o, spot, 60.0);
     }
 
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "really improve the farming"): the two last-hit spells that grow a champion when they kill
+    /// (1.0.0.132 data): Veigar's Baleful Strike (Effect1 80-260 + 0.6 AP, magic) on a minion it kills, with 30% mana kept, no enemy champion
+    /// in its range to spend it on; Nasus's Siphoning Strike (its next attack +30-110) on a minion in reach that the empowered attack kills
+    /// and a plain one does not.
+    /// </summary>
+    private bool StackLastHit(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (o.Self.Casting || o.Self.AttackWindup || UnderEnemyTurret(o, me.Position, 0.0)) return false;
+        var mana = o.Self.UsesMana && me.MaxMana > 0.0 ? me.Mana / me.MaxMana : 1.0;
+        foreach (var s in o.Self.Spells)
+        {
+            if (!s.Ready || s.Rank == 0 || s.Amount <= 0.0 || o.Time - _slotTried[s.Slot] < 0.5 || o.Time - _slotRefused[s.Slot] < 2.0) continue;
+            if (s.Name.Equals("VeigarBalefulStrike", StringComparison.OrdinalIgnoreCase))
+            {
+                var range = EffectiveRange(s);
+                if (mana < 0.3 || o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && e.Targetable && Distance(e.Position, me.Position) <= range + e.Radius))
+                    continue;
+                var damage = s.Amount + s.Coefficient * me.AbilityPower;
+                var m = o.Minions.Where(x => x.Team != me.Team && !x.Dead && x.Targetable && x.Lane == o.LaneId && Hittable(o, x) && !LeavesWave(o, x) &&
+                        Distance(x.Position, me.Position) <= range + x.Radius && x.HealthAtAttack > 0.0 &&
+                        x.HealthAtAttack <= 0.95 * damage * 100.0 / (100.0 + Math.Max(0.0, x.SpellBlock)))
+                    .OrderByDescending(x => x.MaxHealth).FirstOrDefault();
+                if (m is null) continue;
+                acts.Add(BrainAction.Cast(s.Slot, m.Position, m.Id));
+                _slotTried[s.Slot] = o.Time;
+                Task = "last-hit-spell";
+                return true;
+            }
+            if (s.Name.Equals("SiphoningStrikeNew", StringComparison.OrdinalIgnoreCase) && o.Self.AttackWait <= 0.15)
+            {
+                var m = o.Minions.Where(x => x.Team != me.Team && !x.Dead && x.Targetable && x.Lane == o.LaneId && Hittable(o, x) && !LeavesWave(o, x) &&
+                        Distance(x.Position, me.Position) <= me.AttackRange + me.Radius + x.Radius && x.HealthAtAttack > Hit(me, x) &&
+                        x.HealthAtAttack <= (me.AttackDamage + s.Amount) * 100.0 / (100.0 + Math.Max(0.0, x.Armor)))
+                    .OrderBy(x => x.HealthAtAttack).FirstOrDefault();
+                if (m is null) continue;
+                acts.Add(s.Targeting == Unit ? BrainAction.Cast(s.Slot, m.Position, m.Id) : BrainAction.Cast(s.Slot, me.Position, me.Id));
+                _slotTried[s.Slot] = o.Time;
+                Attack(o, m.Id, m.Position, acts);
+                Task = "last-hit-spell";
+                return true;
+            }
+        }
+        return false;
+    }
+
     private bool TryLastHit(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
+        if (_option is Option.Farm or Option.Group or Option.Trade && StackLastHit(o, acts)) return true;
         if (_option is not (Option.Farm or Option.Group or Option.Trade) || o.Self.Casting || o.Self.AttackWindup ||
             o.Self.AttackWait > 0.15 || UnderEnemyTurret(o, me.Position, 0.0))
             return false;
@@ -2132,7 +2183,7 @@ public sealed class UtilityBrain : IBrain
         {
             var s = o.Self.Spells[slot];
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
-                s.Name == CougarSpell || LastStands.Contains(s.Name) ||
+                s.Name == CougarSpell || LastStands.Contains(s.Name) || !RecastNow(o, s, escaping) ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
             var dash = Dashes.Contains(s.Name);
@@ -2147,6 +2198,23 @@ public sealed class UtilityBrain : IBrain
             }
             if (escaping)
             {
+                // Amber Classic: LeBlanc's way back (leblancslidereturn) is her escape once Distortion has been cast.
+                if (chaser is not null && s.Name.Equals("leblancslidereturn", StringComparison.OrdinalIgnoreCase))
+                {
+                    acts.Add(BrainAction.Cast(slot, me.Position, me.Id));
+                    _slotTried[slot] = o.Time;
+                    Task = $"cast-{slot}";
+                    return true;
+                }
+                // Amber Classic: Vayne's Condemn peels the hero on her as she goes (or pins it on a wall).
+                if (chaser is not null && s.Name.Equals("VayneCondemn", StringComparison.OrdinalIgnoreCase) && chaser.Targetable &&
+                    Distance(chaser.Position, me.Position) <= EffectiveRange(s) + chaser.Radius && CondemnNow(o, s, chaser))
+                {
+                    acts.Add(BrainAction.Cast(slot, chaser.Position, chaser.Id));
+                    _slotTried[slot] = o.Time;
+                    Task = $"cast-{slot}";
+                    return true;
+                }
                 // Retreating: only a dash, toward home, with a hero close and its health low.
                 if (chaser is null || !dash || hp >= 0.4) continue;
                 var to = Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0)));
@@ -2226,6 +2294,10 @@ public sealed class UtilityBrain : IBrain
                 if (dash && !(hero && _option == Option.Allin && (target.HealthFraction < 0.5 || s.Effect.Hold >= OpenerHold) &&
                         !UnderEnemyTurret(o, target.Position, 0.0))) continue;
                 if (s.Name.Equals("Expunge", StringComparison.OrdinalIgnoreCase) && !ExpungeNow(o, s)) continue;
+                // Amber Classic (owner, 18 December 2026: "check every spell of that kind, every champion"): a spell whose data does not
+                // reach champions (Nunu's Consume: enemies, neutral and minions only) is never cast at one: it is refused or does nothing.
+                if (hero && (s.Flags & AffectHeroes) == 0 && (s.Flags & (AffectMinions | AffectNeutral)) != 0) continue;
+                if (s.Name.Equals("VayneCondemn", StringComparison.OrdinalIgnoreCase) && hero && !CondemnNow(o, s, target)) continue;
                 act = Aim(o, s, target);
             }
             if (act is not BrainAction chosen) continue;
@@ -2255,6 +2327,135 @@ public sealed class UtilityBrain : IBrain
     /// unless that hero is under 25% health or about to leave the area (beyond 80% of it, walking away).
     /// </summary>
     private const int ExpungeStacks = 3;
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026, the spells-of-that-kind check): a slot a first cast turns into its second cast (the scripts'
+    /// BBSetSpell) holds an undo, not a new spell; cast at once it throws the first away. Rammus's DefensiveBallCurlCancel ends his
+    /// Defensive Ball Curl: never, it runs out. LeBlanc's leblancslidereturn takes her back to where Distortion began: only on her way
+    /// out (retreating, or under 35% health). Xerath's XerathLocusOfPowerToggle leaves Locus of Power: only with no enemy hero within 1600.
+    /// </summary>
+    private bool RecastNow(Observation o, SpellView s, bool escaping)
+    {
+        var me = o.Self.Unit;
+        return s.Name.ToLowerInvariant() switch
+        {
+            "defensiveballcurlcancel" => false,
+            "leblancslidereturn" => escaping || me.HealthFraction < 0.35,
+            "xerathlocusofpowertoggle" => !o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1600.0),
+            _ => true,
+        };
+    }
+
+    /// <summary>
+    /// Amber Classic (the spells-of-that-kind check): the walk home under 30% health (Sustain) used no spell at all. Below 40% with an enemy
+    /// champion within 700, before that walk: LeBlanc takes her Distortion back (leblancslidereturn), Vayne condemns the champion on her
+    /// (CondemnNow), and a dash of the list goes toward the fountain.
+    /// </summary>
+    private Position2? _flagAt;
+    private double _flagTime = -100;
+
+    private bool EscapeCast(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        // Amber Classic (owner, 18 December 2026: "escape combos, like J4 E + Q"): the Demacian Standard planted toward home is followed by
+        // the Dragon Strike onto it, within 1.5 s.
+        if (_flagAt is Position2 flag && o.Time - _flagTime < 1.5 && !me.Dead && !o.Self.Casting)
+            foreach (var q in o.Self.Spells)
+                if (q.Ready && q.Rank > 0 && q.Name.Equals("JarvanIVDragonStrike", StringComparison.OrdinalIgnoreCase))
+                {
+                    acts.Add(BrainAction.Cast(q.Slot, flag));
+                    _slotTried[q.Slot] = o.Time;
+                    _flagAt = null;
+                    Task = $"escape-{q.Slot}";
+                    return true;
+                }
+        if (me.Dead || o.Self.Casting || me.HealthFraction >= 0.4) return false;
+        UnitView? chaser = null;
+        foreach (var e in o.Enemies)
+            if (!e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 700.0 &&
+                (chaser is null || Distance(e.Position, me.Position) < Distance(chaser.Position, me.Position)))
+                chaser = e;
+        if (chaser is null) return false;
+        foreach (var s in o.Self.Spells)
+        {
+            if (!s.Ready || s.Rank == 0 || o.Time - _slotTried[s.Slot] < 0.5 || o.Time - _slotRefused[s.Slot] < 2.0) continue;
+            BrainAction? act = null;
+            if (s.Name.Equals("leblancslidereturn", StringComparison.OrdinalIgnoreCase)) act = BrainAction.Cast(s.Slot, me.Position, me.Id);
+            else if (s.Name.Equals("VayneCondemn", StringComparison.OrdinalIgnoreCase) && chaser.Targetable &&
+                     Distance(chaser.Position, me.Position) <= EffectiveRange(s) + chaser.Radius && CondemnNow(o, s, chaser))
+                act = BrainAction.Cast(s.Slot, chaser.Position, chaser.Id);
+            else if (Dashes.Contains(s.Name) && s.Name != "Gate")
+                act = BrainAction.Cast(s.Slot, Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0))));
+            else if (s.Name.Equals("JarvanIVDemacianStandard", StringComparison.OrdinalIgnoreCase) &&
+                     o.Self.Spells.Any(q => q.Ready && q.Rank > 0 && q.Name.Equals("JarvanIVDragonStrike", StringComparison.OrdinalIgnoreCase) &&
+                         (!o.Self.UsesMana || me.Mana >= s.ManaCost + q.ManaCost)))
+            {
+                var standard = Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s) - 50.0, 800.0)));
+                if (o.Walkable is { } walkable && !walkable(standard)) continue;
+                _flagAt = standard;
+                _flagTime = o.Time;
+                act = BrainAction.Cast(s.Slot, standard);
+            }
+            else if (UnitDashes.TryGetValue(s.Name, out var onto) && EscapeUnit(o, s, onto, chaser) is { } hop)
+                act = BrainAction.Cast(s.Slot, hop.Position, hop.Id);
+            if (act is not BrainAction chosen) continue;
+            acts.Add(chosen);
+            _slotTried[s.Slot] = o.Time;
+            Task = $"escape-{s.Slot}";
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026, escape combos): dashes onto a unit, and which units they take: Katarina's Shadow Step and
+    /// Jax's Leap Strike any unit, Lee Sin's Safeguard an ally, Irelia's Bladesurge an enemy (a minion will do).
+    /// </summary>
+    private enum Onto { Any, Ally, Enemy }
+
+    private static readonly Dictionary<string, Onto> UnitDashes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ShadowStep"] = Onto.Any, ["JaxLeapStrike"] = Onto.Any, ["BlindMonkWOne"] = Onto.Ally, ["IreliaGatotsu"] = Onto.Enemy,
+    };
+
+    /// <summary>The unit in the dash's range that takes it furthest toward its fountain (300 at least), away from the chaser (400).</summary>
+    private static UnitView? EscapeUnit(Observation o, SpellView s, Onto onto, UnitView chaser)
+    {
+        var me = o.Self.Unit;
+        var range = EffectiveRange(s);
+        var mine = Distance(me.Position, o.OwnFountain);
+        IEnumerable<UnitView> units = onto switch
+        {
+            Onto.Ally => o.Allies.Concat(o.Minions.Where(m => m.Team == me.Team)),
+            Onto.Enemy => o.Minions.Where(m => m.Team != me.Team).Concat(o.Enemies.Where(e => e.Id != chaser.Id)),
+            _ => o.Allies.Concat(o.Minions).Concat(o.Enemies.Where(e => e.Id != chaser.Id)),
+        };
+        return units.Where(u => !u.Dead && u.Targetable && u.Id != me.Id && Distance(u.Position, me.Position) <= range + u.Radius &&
+                Distance(u.Position, o.OwnFountain) <= mine - 300.0 && Distance(u.Position, chaser.Position) > 400.0 &&
+                !UnderEnemyTurret(o, u.Position, 0.0))
+            .OrderBy(u => Distance(u.Position, o.OwnFountain)).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Amber Classic (the spells-of-that-kind check; 1.0.0.132 VayneCondemn: a bolt that knocks its target back and stuns it only when it
+    /// meets terrain): Condemn at a champion goes when ground behind it, along the line from Vayne and within the push (450), is a wall;
+    /// else only to peel a champion that is on her (within 350, attacking her) while she is under half health.
+    /// </summary>
+    private const double CondemnPush = 450.0;
+
+    private static bool CondemnNow(Observation o, SpellView s, UnitView target)
+    {
+        var me = o.Self.Unit;
+        var d = Distance(me.Position, target.Position);
+        if (d <= 1.0) return false;
+        if (o.Walkable is { } walkable)
+            for (var step = 50.0; step <= CondemnPush; step += 50.0)
+            {
+                var behind = Toward(target.Position, me.Position, -step);
+                if (!walkable(behind)) return true;
+            }
+        return d < 350.0 && target.AttackTarget == me.Id && me.HealthFraction < 0.5;
+    }
 
     private static bool ExpungeNow(Observation o, SpellView s)
     {
@@ -2788,7 +2989,9 @@ public sealed class UtilityBrain : IBrain
                 (next is null || m.Health < next.Health))
                 next = m;
             if (d > me.AttackRange + me.Radius + m.Radius + 300.0) continue;
-            if (LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
+            // Amber Classic (owner, 18 December 2026: farming): a last hit is swung only from within reach (+50); one further away is walked
+            // to as the next (the forecast counts the wind-up and the flight, not a walk, so it died on the way).
+            if (d <= me.AttackRange + me.Radius + m.Radius + 50.0 && LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
             if (weakest is null || m.Health < weakest.Health) weakest = m;
         }
         var heroesNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 800.0);

@@ -387,7 +387,9 @@ public sealed class MinimalBrain : IBrain
     internal static bool LastHitNow(UnitView me, UnitView m)
     {
         var hit = Hit(me, m);
-        return m.Health <= hit || (m.HealthAtAttack > 0.0 && m.HealthAtAttack <= hit);
+        // Amber Classic (owner, 18 December 2026: "really improve the farming"): a minion the hits already on their way kill before this
+        // one lands (forecast at or under 0) is not swung at: the swing would be lost and the attack's cooldown with it.
+        return m.HealthAtAttack > 0.0 && m.HealthAtAttack <= hit;
     }
 
     // --- vectors ---

@@ -966,6 +966,7 @@ internal static class ProductionMatchComposition
                 Jungle = scheduler,
                 Map = mapId,
                 Brush = Amberline.Simulation.Bots.Brains.BrainSeats.BrushPatches(navigation),
+                Walkable = point => navigation.IsMovementWalkable(point),
                 People = session.Participants.Where(seat => !seat.IsBot).ToList(),
                 CanShop = shopModel.CanShop,
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,

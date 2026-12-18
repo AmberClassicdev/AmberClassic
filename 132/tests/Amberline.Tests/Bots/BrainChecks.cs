@@ -548,6 +548,112 @@ public static class BrainChecks
         TestAssert.True(E(Fight(2, leaving: true, at: 4100)), "two stacks on a hero leaving the area");
     }
 
+    private static string _lastTask = "";
+
+    [Check("brain.utility-spell-conditions")]
+    public static void UtilityCastsSpellsOnlyWhereTheyWork()
+    {
+        // Owner, 18 December 2026: "check every spell of that kind and every scenario like it, for every champion".
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        List<BrainAction> Fight(SpellView spell, double hp = 0.9, Func<Position2, bool>? walkable = null, Action<Observation>? more = null, bool allin = true)
+        {
+            var o = Lane(hp: hp, at: 3000);
+            o.Self.Spells[spell.Slot] = spell;
+            o.Walkable = walkable;
+            var e = Hero(77, 3300, health: 500);
+            o.Enemies.Add(e);
+            more?.Invoke(o);
+            var brain = new UtilityBrain();
+            if (allin)
+            {
+                var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+                option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+                typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+                typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+            }
+            var r = Run(brain, o);
+            _lastTask = brain.Task;
+            return r;
+        }
+        static bool Cast(List<BrainAction> acts, int slot) => acts.Any(a => a is { Kind: BrainActionKind.Cast } && a.Slot == slot);
+
+        // Nunu's Consume reaches enemies, neutral units and minions, not champions.
+        var consume = new SpellView { Slot = 0, Name = "Consume", Rank = 1, Ready = true, Targeting = 1, Flags = 0x400 | 0x4000 | 0x8000, Range = 600 };
+        TestAssert.False(Cast(Fight(consume), 0), "Consume is not cast at a champion");
+        var smite = new SpellView { Slot = 0, Name = "TestNuke", Rank = 1, Ready = true, Targeting = 1, Flags = 0x400 | 0x4000 | 0x8000 | 0x10000, Range = 600 };
+        TestAssert.True(Cast(Fight(smite), 0), "a unit nuke that reaches champions is");
+
+        // Second casts that undo the first.
+        var curl = new SpellView { Slot = 1, Name = "DefensiveBallCurlCancel", Rank = 1, Ready = true, Targeting = 0, Flags = 0x800 | 0x10000 };
+        TestAssert.False(Cast(Fight(curl), 1), "Rammus does not end his Defensive Ball Curl");
+        var locus = new SpellView { Slot = 1, Name = "XerathLocusOfPowerToggle", Rank = 1, Ready = true, Targeting = 0, Flags = 0x400 | 0x10000 };
+        TestAssert.False(Cast(Fight(locus), 1), "Xerath stays in Locus of Power with a champion near");
+        var back = new SpellView { Slot = 1, Name = "leblancslidereturn", Rank = 1, Ready = true, Targeting = 0, Flags = 0x400 | 0x10000 };
+        TestAssert.False(Cast(Fight(back), 1), "LeBlanc stays in the fight healthy");
+        var fleeing = Fight(back, hp: 0.25, allin: false, more: o => o.Enemies.Add(Hero(78, 3250, health: 500)));
+        TestAssert.True(Cast(fleeing, 1), "LeBlanc goes back on her way out: " + _lastTask + " " + string.Join(",", fleeing.Select(a => a.Kind + ":" + a.Slot)));
+
+        // Vayne's Condemn stuns only against a wall.
+        var condemn = new SpellView { Slot = 2, Name = "VayneCondemn", Rank = 1, Ready = true, Targeting = 1, Flags = 0x400 | 0x10000, Range = 450,
+                                      Effect = new SpellEffect(0.6, 0, 0, 0, 0, 0, 0) };
+        TestAssert.False(Cast(Fight(condemn, walkable: _ => true), 2), "no Condemn in open ground");
+        TestAssert.True(Cast(Fight(condemn, walkable: p => p.X < 3500), 2), "Condemn with a wall 200 behind the champion");
+        TestAssert.True(Cast(Fight(condemn, hp: 0.35, walkable: _ => true, more: o => o.Enemies[0].AttackTarget = Me), 2),
+            "Condemn to peel a champion on her at low health: " + _lastTask);
+    }
+
+    [Check("brain.utility-escape-combos")]
+    public static void UtilityEscapesWithItsCombos()
+    {
+        // Owner, 18 December 2026: "Champions could use some combos to escape. Like J4 E + Q."
+        Observation Chased()
+        {
+            var o = Lane(hp: 0.25, at: 3000);
+            o.Enemies.Add(Hero(77, 3300, health: 600));
+            return o;
+        }
+        var j4 = Chased();
+        j4.Self.Spells[0] = new SpellView { Slot = 0, Name = "JarvanIVDragonStrike", Rank = 1, Ready = true, Targeting = 6, Range = 770, Flags = 0x400 };
+        j4.Self.Spells[2] = new SpellView { Slot = 2, Name = "JarvanIVDemacianStandard", Rank = 1, Ready = true, Targeting = 6, Range = 830, Flags = 0x400 };
+        var brain = new UtilityBrain();
+        var first = Run(brain, j4);
+        TestAssert.True(first.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 } && a.Point.X < 3000), "J4 plants his standard toward home");
+        j4.Time += 0.3;
+        var second = Run(brain, j4);
+        TestAssert.True(second.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 } && a.Point.X < 3000), "then Dragon Strikes onto it");
+
+        var kata = Chased();
+        kata.Self.Spells[2] = new SpellView { Slot = 2, Name = "ShadowStep", Rank = 1, Ready = true, Targeting = 1, Range = 700, Flags = 0x400 | 0x800 };
+        kata.Minions.Add(Minion(30, Team.Order, 2500));
+        TestAssert.True(Run(new UtilityBrain(), kata).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2, Target: 30 }), "Katarina steps onto her minion toward home");
+        var healthy = Chased();
+        healthy.Self.Unit.Health = 540;
+        healthy.Self.Spells[2] = kata.Self.Spells[2];
+        healthy.Minions.Add(Minion(30, Team.Order, 2500));
+        TestAssert.False(Run(new UtilityBrain(), healthy).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2, Target: 30 }), "not when healthy");
+    }
+
+    [Check("brain.utility-farm-stack-spells")]
+    public static void UtilityFarmsWithItsStackingSpellsAndSparesDoomedMinions()
+    {
+        // Owner, 18 December 2026: "really improve the farming".
+        var veigar = Lane(hp: 1.0, at: 3000);
+        veigar.Self.Unit.MaxMana = 400; veigar.Self.Unit.Mana = 160; // 40%: under the 50% the ordinary spell farm keeps
+        veigar.Self.UsesMana = true;
+        veigar.Self.Spells[0] = new SpellView { Slot = 0, Name = "VeigarBalefulStrike", Rank = 1, Ready = true, Targeting = 1, Range = 650, Flags = 0x400 | 0x8000 | 0x10000,
+                                                Amount = 80, Coefficient = 0.6 };
+        veigar.Minions.Add(Minion(10, Team.Order, 3300));
+        veigar.Minions.Add(Minion(20, Team.Chaos, 3500, health: 70));
+        TestAssert.True(Run(new UtilityBrain(), veigar).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0, Target: 20 }), "Veigar takes the minion with Baleful Strike");
+
+        // A minion the hits on their way kill first is not swung at.
+        var doomed = Lane(hp: 1.0, at: 3000);
+        doomed.Minions.Add(Minion(10, Team.Order, 3300));
+        var m = Minion(20, Team.Chaos, 3500, health: 30); m.HealthAtAttack = -5;
+        doomed.Minions.Add(m);
+        TestAssert.False(Run(new UtilityBrain(), doomed).Any(a => a is { Kind: BrainActionKind.Attack, Target: 20 }), "no swing at a minion already dying");
+    }
+
     [Check("brain.utility-team-fight")]
     public static void UtilityJoinsAnEvenTeamFight()
     {

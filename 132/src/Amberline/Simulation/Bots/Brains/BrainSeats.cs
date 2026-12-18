@@ -144,6 +144,8 @@ public sealed class BrainSeats
 
     /// <summary>The map's brush patches by inner cell (<see cref="BrushPatches"/>), shared by every seat.</summary>
     public IReadOnlyList<IReadOnlyList<Position2>> Brush { get; init; } = [];
+    /// <summary>Amber Classic: whether a point of the map is walkable ground (the navigation grid's movement cells); null = unknown.</summary>
+    public Func<Position2, bool>? Walkable { get; init; }
 
     /// <summary>
     /// Sundial's brush view (server.bot.utility.brush-spots): each brush of the navigation grid as the centres of its inner cells, the
@@ -364,6 +366,7 @@ public sealed class BrainSeats
             Map = Map,
             Jungler = seat.Jungler,
             Brush = RiftMap(Map) ? Brush : [],
+            Walkable = Walkable,
         };
         o.Results.AddRange(seat.Results);
         foreach (var projectile in _spells.SharedProjectiles)
@@ -753,6 +756,8 @@ public sealed class BrainSeats
             view.CastTime = spell.CastTime;
             view.ManaCost = spell.ManaCosts.Count == 0 ? 0.0 : spell.ManaCosts[Math.Min(rank, spell.ManaCosts.Count) - 1];
             view.Rank1Cooldown = spell.Cooldowns.Count == 0 ? 0.0 : spell.Cooldowns[0];
+            view.Amount = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect1Level{rank}Amount");
+            view.Coefficient = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, "SpellData*Coefficient");
             view.Effect = SpellEffects.Of(spell.Name);
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or ArgumentException or IOException)
