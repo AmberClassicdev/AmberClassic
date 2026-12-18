@@ -2205,11 +2205,19 @@ public static class BrainChecks
         var o = Lane(hp: 1.0, at: 4000);
         o.Map = 8;
         o.Structures.Add(new UnitView { Id = 950, Kind = UnitKind.Turret, Team = Team.Chaos, Position = new Position2(4700, 0), Guardian = true,
-            AttackRange = 850, Radius = 100, Health = 1000, MaxHealth = 1000, Targetable = false });
-        o.Enemies.Add(Hero(77, 4600, health: 100));
+            AttackRange = 850, AttackDamage = 100, Radius = 100, Health = 1000, MaxHealth = 1000, Targetable = false });
+        o.Enemies.Add(Hero(77, 4600, health: 600));
         var brain = new UtilityBrain(0, NoHand);
         var acts = Run(brain, o);
-        TestAssert.False(acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 77 }), $"no dive under an enemy point ({brain.Task})");
+        TestAssert.False(acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 77 }), $"no dive under an enemy point on a healthy hero ({brain.Task})");
+        // Owner (18 December 2026, game 622 at 11:40: "Leona could dive me but does not"): a sure kill is dived.
+        var low = Lane(hp: 1.0, at: 4000);
+        low.Map = 8;
+        low.Structures.Add(new UnitView { Id = 950, Kind = UnitKind.Turret, Team = Team.Chaos, Position = new Position2(4700, 0), Guardian = true,
+            AttackRange = 850, AttackDamage = 100, Radius = 100, Health = 1000, MaxHealth = 1000, Targetable = false });
+        low.Enemies.Add(Hero(77, 4500, health: 40));
+        var diver = new UtilityBrain(0, NoHand);
+        TestAssert.True(Run(diver, low).Any(a => a is { Kind: BrainActionKind.Attack, Target: 77 }) || diver.Task == "allin", $"dives a sure kill under the point ({diver.Task})");
 
         var cap = Lane(hp: 1.0, at: 4000);
         cap.Map = 8;

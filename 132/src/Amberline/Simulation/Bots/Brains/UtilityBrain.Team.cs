@@ -656,4 +656,26 @@ public sealed partial class UtilityBrain
         if (_option is not (Option.Allin or Option.Trade)) return null;
         return inReach.OrderBy(e => e.Class is ChampionClass.Marksman or ChampionClass.Mage ? 0 : 1).ThenBy(e => e.Health).First();
     }
+
+    /// <summary>
+    /// A dive for a sure kill, under a lane turret or a capture point: its damage once in contact kills the hero (1.25 times its health for a
+    /// person), the hero is in reach (+400, or +700 with a dash or blink ready), no more enemy heroes stand by it than its side brings, and
+    /// it keeps a quarter of its health after the structure's shots for the walk and 1.5 s more (a shot each 0.83 s, shared between the divers).
+    /// </summary>
+    private bool SureDive(Observation o, UnitView e, UnitView? structure)
+    {
+        var me = o.Self.Unit;
+        if (structure is null || e.Dead || !e.Targetable || e.Kind != UnitKind.Hero) return false;
+        var strike = me.AttackRange + me.Radius + e.Radius;
+        var mover = o.Self.Spells.Any(s => s.Ready && s.Rank > 0 && (s.Facts.Move & (SpellMove.Dash | SpellMove.Blink)) != 0);
+        var gap = Distance(e.Position, me.Position) - strike;
+        if (gap > (mover ? 700.0 : 400.0)) return false;
+        if (PlanOn(o, e, reached: true).Dealt < e.Health * (e.Human ? 1.25 : 1.0)) return false;
+        var divers = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, e.Position) < 1500.0);
+        var guards = o.Enemies.Count(x => !x.Dead && x.Id != e.Id && Distance(x.Position, e.Position) < 1200.0);
+        if (guards > divers - 1) return false;
+        var seconds = Math.Max(0.0, gap) / Math.Max(100.0, me.MoveSpeed) + 1.5;
+        var taken = seconds / 0.83 * structure.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) / divers;
+        return me.Health - taken >= 0.25 * me.MaxHealth;
+    }
 }

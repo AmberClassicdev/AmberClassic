@@ -289,6 +289,8 @@ public sealed partial class UtilityBrain : IBrain
         // Amber Classic (owner, 18 December 2026, Crystal Scar game at 10:10: "3 against 1, the bots don't dive me to take the point when they
         // could"): under a capture point (its guardian shoots far less than a lane turret, and the point is the objective), a side two up
         // dives a hero at any health; the diver still needs 45% health and two of the point's shots.
+        // Amber Classic (owner, 18 December 2026, game 622 at 11:40: "Leona could dive me but does not"): a sure kill is worth a dive.
+        if (SureDive(o, e, TurretCovering(o, e.Position, TurretMargin))) return true;
         if (o.Map == CrystalScar && TurretCovering(o, e.Position, TurretMargin) is { Guardian: true } guard)
         {
             if (me.HealthFraction < 0.45 || me.Health < 2.0 * guard.AttackDamage) return false;
