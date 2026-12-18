@@ -4572,7 +4572,7 @@ public sealed class UtilityBrain : IBrain
     {
         if (!o.Jungler || o.Map == TwistedTreeline) return 0;
         var order = o.Self.Unit.Team == Team.Order;
-        if (FullClearOn(o)) return o.Camps.Any(c => c.Own && c.Index == (order ? 1 : 7)) ? (order ? 1 : 7) : 0;
+        if (FullClearOn(o)) return FullClearCamp(o) ?? 0;
         if (!Tuning.OpensAtBuff(o.Self.Champion)) return 0;
         var index = o.Self.UsesMana ? (order ? 1 : 7) : (order ? 4 : 10);
         return o.Camps.Any(c => c.Own && c.Index == index) ? index : 0;
@@ -4581,7 +4581,6 @@ public sealed class UtilityBrain : IBrain
     // Amber Classic (owner, 18 December 2026): the first full clear, blue > wolves > wraiths > red > golems (camps 1-5 for Order, 7-11 for
     // Chaos), then its own choice. A camp of the route is done once it is marked empty or cleared (_checkedUntil) after the spawn, or given
     // up (_retryUntil); the route ends there, or at 10 minutes.
-    private int _clearStep;
 
     /// <summary>
     /// Amber Classic (owner, 18 December 2026): seconds until one of its own camps (not Dragon or Baron) can be taken again, 0 when one is up
@@ -4639,23 +4638,81 @@ public sealed class UtilityBrain : IBrain
 
     private bool FullClearOn(Observation o) => Tuning.FullClear && o.Jungler && o.Lanes.Count == 3 && o.Map != TwistedTreeline;
 
+    private readonly HashSet<int> _clearDone = new();
+
     private int? FullClearCamp(Observation o)
     {
         if (!FullClearOn(o) || o.Time > 600.0) return null;
         int[] route = o.Self.Unit.Team == Team.Order ? [1, 2, 3, 4, 5] : [7, 8, 9, 10, 11];
         double Until(Dictionary<int, double> times, int camp) => times.TryGetValue(camp, out var t) ? t : 0.0;
-        while (_clearStep < route.Length)
+        var spawned = o.Time >= AllSpawned(o) + 5.0;
+        var left = new List<int>();
+        foreach (var camp in route)
         {
-            var camp = route[_clearStep];
-            var spawned = o.Time >= AllSpawned(o) + 5.0;
+            if (_clearDone.Contains(camp)) continue;
             if (!o.Camps.Any(c => c.Own && c.Index == camp) || (spawned && o.Time < Until(_checkedUntil, camp)) || o.Time < Until(_retryUntil, camp))
             {
-                _clearStep++;
+                _clearDone.Add(camp);
                 continue;
             }
-            return camp;
+            left.Add(camp);
         }
-        return null;
+        if (left.Count == 0) return null;
+        // Amber Classic (owner, 18 December 2026: "check that the jungle route is the best one for the damage values"): the route's order
+        // stands, but a camp the jungler cannot clear with its health now (CampDamage, from the 1.0.0.132 monster stats) waits for a later
+        // pass; with none clearable, the one that costs least. The camp it fights stays its camp.
+        if (_camp != 0 && left.Contains(_camp)) return _camp;
+        foreach (var camp in left)
+            if (CampClearable(o, camp)) return camp;
+        return left.OrderBy(c => CampDamage(o, c)).First();
+    }
+
+    /// <summary>
+    /// The Rift's camps by index, from the 1.0.0.132 inibins (BaseHP, BaseDamage, Armor, attack speed 0.625 / (1 + AttackDelayOffsetPercent),
+    /// critical chance x bonus): blue and red, Ancient Golem or Lizard Elder with two Young Lizards; wolves, Giant Wolf and two Wolves;
+    /// wraiths, Wraith and three Lesser Wraiths; golems, Golem and Small Golem. The biggest first, the order the jungler attacks them.
+    /// </summary>
+    private static (double Hp, double Ad, double Armor, double Hits)[] CampMonsters(int camp) => (camp >= 7 ? camp - 6 : camp) switch
+    {
+        1 or 4 => [(1250, 65, 20, 0.613), (250, 10, 8, 0.679), (250, 10, 8, 0.679)],
+        2 => [(550, 22 * 1.5, 9, 0.679), (360, 14 * 1.25, 6, 0.658), (360, 14 * 1.25, 6, 0.658)],
+        3 => [(400, 24, 15, 0.638), (275, 17, 5, 0.638), (275, 17, 5, 0.638), (275, 17, 5, 0.638)],
+        5 => [(800, 51, 12, 0.613), (600, 33, 12, 0.613)],
+        _ => [],
+    };
+
+    /// <summary>
+    /// The damage the jungler takes clearing a camp as it stands: its basic attacks (0.68 attacks a second, a little more each level) after
+    /// the monsters' armour, one cast of its ready damaging basic spells and Smite (ready: 420 + 25 a level) on the biggest, the monsters
+    /// attacking it after its armour until each dies. Spells over time and its runes' and items' attack speed are not counted.
+    /// </summary>
+    private static double CampDamage(Observation o, int camp)
+    {
+        var me = o.Self.Unit;
+        var monsters = CampMonsters(camp).Select(m => m).ToList();
+        if (monsters.Count == 0) return 0.0;
+        var hp = monsters.Select(m => m.Hp).ToArray();
+        var opening = o.Self.Spells.Where(s => s.Slot != Ultimate && s.Rank > 0 && s.Ready && (s.Flags & AffectEnemies) != 0).Sum(s => SpellHit(o, s));
+        if (o.Self.Summoners.Any(s => s.Name == "SummonerSmite" && s.Ready)) opening += 420.0 + 25.0 * me.Level;
+        hp[0] = Math.Max(0.0, hp[0] - opening);
+        var speed = 0.68 * (1.0 + 0.03 * Math.Max(0, me.Level - 1));
+        var taken = 0.0;
+        var mitigation = 100.0 / (100.0 + Math.Max(0.0, me.Armor));
+        for (var i = 0; i < monsters.Count; i++)
+        {
+            var dps = Math.Max(1.0, me.AttackDamage) * speed * 100.0 / (100.0 + monsters[i].Armor);
+            var seconds = hp[i] / dps;
+            for (var j = i; j < monsters.Count; j++) taken += seconds * monsters[j].Ad * monsters[j].Hits * mitigation;
+        }
+        return taken;
+    }
+
+    /// <summary>A camp it clears keeping a sixth of its health, counting one health potion (150) when it carries one.</summary>
+    private static bool CampClearable(Observation o, int camp)
+    {
+        var me = o.Self.Unit;
+        var potion = o.Self.Actives.Any(a => a.Item == BrainSeats.HealthPotion) ? 150.0 : 0.0;
+        return CampDamage(o, camp) <= me.Health + potion - me.MaxHealth / 6.0;
     }
 
     /// <summary>A gank toward <paramref name="at"/>: its time (the walk by the brush beside the lane, then a stay), its lane, its way in.</summary>
