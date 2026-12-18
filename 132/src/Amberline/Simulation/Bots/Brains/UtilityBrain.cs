@@ -51,6 +51,23 @@ public sealed class UtilityBrain : IBrain
         "RocketJump", "FizzJump", "RiftWalk", "LeblancSlide", "EzrealArcaneShift", "GravesMove", "VayneTumble", "Deceive",
         "RivenFeint", "RenektonSliceAndDice", "AhriTumble", "CarpetBomb", "ShenShadowDash", "ShyvanaTransformCast", "Gate", "Pantheon_LeapBash",
     };
+    /// <summary>
+    /// Amber Classic (1.0.0.132 spell knowledge): a spell aimed at the ground that moves its caster (a dash or a blink, read from its
+    /// script) is used like Sundial's dashes: to close on a kill or to get away. Unit dashes (onto a target) stay ordinary spells.
+    /// </summary>
+    private static bool IsDash(SpellView s) => Dashes.Contains(s.Name) ||
+        ((s.Facts.Move & (SpellMove.Dash | SpellMove.Blink)) != 0 && s.Targeting is Area or Location or Direction or UnitOrLocation && !Gap(s));
+
+    /// <summary>Ground spells that move the caster as part of a hit it wants anyway (Gragas's Body Slam, Fizz's Playful): not saved as dashes.</summary>
+    private static bool Gap(SpellView s) => s.Effect.Hold >= OpenerHold || NotDashes.Contains(s.Name);
+
+    /// <summary>Ground movers that are a champion's main hit or its engage, not a way out: Riven's Broken Wings, Fiddlesticks's Crowstorm,
+    /// Wukong's Decoy, Pantheon's Grand Skyfall (its own rule).</summary>
+    private static readonly HashSet<string> NotDashes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "RivenTriCleave", "Crowstorm", "MonkeyKingDecoy", "Pantheon_GrandSkyfall_Jump",
+    };
+
     private static readonly HashSet<string> Pierces = new(StringComparer.OrdinalIgnoreCase)
     {
         "EzrealTrueshotBarrage", "LuxMaliceCannon", "EnchantedCrystalArrow", "KogMawVoidOoze", "CaitlynPiltoverPeacemaker",
@@ -754,7 +771,7 @@ public sealed class UtilityBrain : IBrain
                 "AuraofDespair" => mana >= 0.2 && (Hero(450.0) || Units(350.0) >= 3),
                 "Defile" => mana >= 0.25 && (Hero(500.0) || Units(425.0) >= 3),
                 "BurningAgony" => hp >= 0.4 && (Hero(450.0) || Units(350.0) >= 3),
-                "SwainMetamorphism" => on ? mana >= 0.2 && Hero(950.0) : mana >= 0.4 && Hero(700.0),
+                "SwainMetamorphism" => on ? SwainKeeps(o, s, me) && Hero(950.0) : mana >= 0.4 && Hero(700.0),
                 "FrostShot" => mana >= 0.3 && Enemy(o, _focus) is { Kind: UnitKind.Hero } f &&
                     Distance(f.Position, me.Position) <= me.AttackRange + me.Radius + f.Radius + 200.0,
                 "VorpalSpikes" => Hero(900.0) || Units(me.AttackRange + 200.0) >= 1,
@@ -764,12 +781,30 @@ public sealed class UtilityBrain : IBrain
             };
             if (want) _toggleWanted[s.Name] = o.Time;
             var since = _toggleWanted.TryGetValue(s.Name, out var t) ? o.Time - t : double.MaxValue;
-            var flip = on ? !want && (since > 2.0 || mana < 0.1 || (s.Name == "BurningAgony" && hp < 0.4)) : want && s.Ready;
+            var swainShort = s.Name == "SwainMetamorphism" && on && !SwainKeeps(o, s, me);
+            var flip = on ? !want && (since > 2.0 || mana < 0.1 || swainShort || (s.Name == "BurningAgony" && hp < 0.4)) : want && s.Ready;
             if (!flip || o.Time - (_toggledAt.TryGetValue(s.Name, out var last) ? last : -100.0) < 1.0) continue;
             _toggledAt[s.Name] = o.Time;
             acts.Add(BrainAction.Cast(s.Slot, me.Position, me.Id));
             return;
         }
+    }
+
+    private double _swainOnSince = -1.0;
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "growing mana costs, Swain R"): Ravenous Flock drains ManaCost a second, and the drain grows by
+    /// ManaCostInc each second (1.0.0.132 SwainMetamorphism.luaobj: 30/32/34, +5/7/9). It stays on while the mana holds the next three
+    /// seconds of drain (the script ends it when the mana runs short, and its cooldown starts then).
+    /// </summary>
+    private bool SwainKeeps(Observation o, SpellView s, UnitView me)
+    {
+        if (!o.Self.Buffs.Contains("SwainMetamorphism")) { _swainOnSince = -1.0; return false; }
+        if (_swainOnSince < 0.0) _swainOnSince = o.Time;
+        var rank = Math.Clamp(s.Rank, 1, 3);
+        var drain = new[] { 30.0, 32.0, 34.0 }[rank - 1] + new[] { 5.0, 7.0, 9.0 }[rank - 1] * Math.Floor(o.Time - _swainOnSince);
+        var growth = new[] { 5.0, 7.0, 9.0 }[rank - 1];
+        return me.Mana >= 3.0 * drain + 3.0 * growth;
     }
 
     // Side steps: each shot judged once (dodge or not, by its profile's chance), the step under way.
@@ -943,6 +978,9 @@ public sealed class UtilityBrain : IBrain
         if (EscapeCast(o, acts)) return;
         if (SpellShieldUp(o, acts)) return;
         if (GlobalUltimate(o, acts)) return;
+        if (Interrupt(o, acts)) return;
+        if (Mantra(o, acts)) return;
+        if (GiveMana(o, acts)) return;
         if (Dodge(o, acts)) return;
         Toggle(o, acts);
         if (PlaceWard(o, acts)) return;
@@ -2265,7 +2303,19 @@ public sealed class UtilityBrain : IBrain
         var physical = 3.0 * me.AttackDamage;
         var magic = 0.0;
         foreach (var s in o.Self.Spells)
-            if (s.Ready && (s.Flags & AffectEnemies) != 0) magic += (s.Slot == Ultimate ? 100.0 : 40.0) * s.Rank + 8.0 * me.Level + 0.5 * me.AbilityPower;
+        {
+            if (!s.Ready) continue;
+            // Amber Classic (1.0.0.132 spell knowledge): the spell's own damage, scaled from its rank 5 (ultimate 3) reading to its rank,
+            // plus its ability power ratio; Sundial's rough guess where the script gave none.
+            if (s.Facts.Damage > 0.0)
+            {
+                var top = s.Slot == Ultimate ? 3.0 : 5.0;
+                var share = 0.3 + 0.7 * Math.Clamp(s.Rank, 1, (int)top) / top;
+                var hit = s.Facts.Damage * share + s.Facts.ApRatio * me.AbilityPower;
+                if (s.Facts.Physical) physical += hit; else magic += hit;
+            }
+            else if ((s.Flags & AffectEnemies) != 0) magic += (s.Slot == Ultimate ? 100.0 : 40.0) * s.Rank + 8.0 * me.Level + 0.5 * me.AbilityPower;
+        }
         foreach (var a in o.Allies)
         {
             if (a.Dead || Distance(a.Position, target.Position) >= 900.0) continue;
@@ -2515,11 +2565,13 @@ public sealed class UtilityBrain : IBrain
         {
             var s = o.Self.Spells[slot];
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
-                s.Name == CougarSpell || LastStands.Contains(s.Name) || !RecastNow(o, s, escaping) ||
+                s.Name == CougarSpell || LastStands.Contains(s.Name) || s.Name == "KarmaChakra" ||
+                // Amber Classic (owner, 18 December 2026): Sivir's Spell Shield only against a spell about to hit her (SpellShieldUp).
+                s.Name == "SpellShield" || !RecastNow(o, s, escaping) ||
                 (RunningSpells.Contains(s.Name) && o.Self.Buffs.Contains(s.Name)) ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
-            var dash = Dashes.Contains(s.Name);
+            var dash = IsDash(s);
             BrainAction? act;
             // Sundial server.bot.utility.heals-shields: a heal or a shield the table shows goes first where it is wanted.
             if (monster is null && Protect(o, s, slot, enemiesNear) is BrainAction care)
@@ -2612,6 +2664,21 @@ public sealed class UtilityBrain : IBrain
                         if (count > caught) { caught = count; target = c; }
                     }
                     if (caught < 3) target = null;
+                }
+                // Amber Classic (owner, 18 December 2026: "Soraka can farm with her Q if needed"): a self-centred area spell that hits
+                // minions (Starcall) clears a wave around the caster: three or more with half its mana, or two or more under its own
+                // turret, or two or more once the laning phase is over and it is farming.
+                if (target is null && slot != Ultimate && !friendsOnly && (s.Flags & AffectMinions) != 0 && s.Targeting == SelfAoe &&
+                    s.Facts.Damage > 0.0 && !NoFarm.Contains(s.Name))
+                {
+                    var area = Math.Max(s.Radius, 200.0);
+                    var near = o.Minions.Where(m => !m.Dead && m.Team != me.Team && m.Targetable && Distance(m.Position, me.Position) <= area).ToList();
+                    var ownTurret = o.Structures.Any(t => t.Kind == UnitKind.Turret && t.Team == me.Team && !t.Dead &&
+                        near.Any(m => Distance(m.Position, t.Position) <= t.AttackRange + 150.0));
+                    var late = o.Lanes.Count == 3 ? !InLaningPhase(o) : o.Time >= 900.0;
+                    if ((near.Count >= 3 && mana >= 0.5) || (near.Count >= 2 && ownTurret && mana >= 0.25) ||
+                        (near.Count >= 2 && late && _option == Option.Farm && mana >= 0.3))
+                        target = near.OrderBy(m => Distance(m.Position, me.Position)).First();
                 }
                 if (target is null) continue;
                 var hero = target.Kind == UnitKind.Hero;
@@ -2745,7 +2812,7 @@ public sealed class UtilityBrain : IBrain
             else if (s.Name.Equals("VayneCondemn", StringComparison.OrdinalIgnoreCase) && chaser.Targetable &&
                      Distance(chaser.Position, me.Position) <= EffectiveRange(s) + chaser.Radius && CondemnNow(o, s, chaser))
                 act = BrainAction.Cast(s.Slot, chaser.Position, chaser.Id);
-            else if (Dashes.Contains(s.Name) && s.Name != "Gate")
+            else if (IsDash(s) && s.Name != "Gate")
                 act = BrainAction.Cast(s.Slot, Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0))));
             else if (s.Name.Equals("JarvanIVDemacianStandard", StringComparison.OrdinalIgnoreCase) &&
                      o.Self.Spells.Any(q => q.Ready && q.Rank > 0 && q.Name.Equals("JarvanIVDragonStrike", StringComparison.OrdinalIgnoreCase) &&
@@ -2823,6 +2890,178 @@ public sealed class UtilityBrain : IBrain
         return true;
     }
 
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "the bots must know their spells and act on them like real players"): an enemy champion seen
+    /// channelling (Katarina's Death Lotus, Nunu's Absolute Zero, Fiddlesticks's Drain, Malzahar's Nether Grasp...) is stopped with a
+    /// spell that holds, silences or moves it, the longest hold first, when it is in reach and not under its turret with the bot hurt.
+    /// </summary>
+    private bool Interrupt(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting) return false;
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead || !e.Visible || e.Kind != UnitKind.Hero || !e.Channeling) continue;
+            if (UnderEnemyTurret(o, e.Position, 0.0) && me.HealthFraction < 0.5) continue;
+            foreach (var s in o.Self.Spells.OrderByDescending(x => x.Effect.Hold))
+            {
+                if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || o.Time - _slotTried[s.Slot] < 0.5 || o.Time - _slotRefused[s.Slot] < 2.0) continue;
+                var stops = s.Effect.Hold >= 0.25 || s.Facts.Silence > 0.0 || (s.Facts.Move & SpellMove.Displaces) != 0;
+                if (!stops || ((s.Flags & AffectEnemies) == 0 && (s.Flags & AffectFriends) != 0)) continue;
+                if (Aim(o, s, e) is not BrainAction act) continue;
+                acts.Add(act);
+                _slotTried[s.Slot] = o.Time;
+                Task = $"interrupt-{s.Slot}";
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "giving mana to an ally helps when it is low"): a spell that gives an allied champion mana
+    /// (Soraka's Infuse, read from its script) goes to the one in reach under 20% of its mana (a mana user), outside an all-in, when the
+    /// caster has 30% of its own.
+    /// </summary>
+    private bool GiveMana(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting || _option == Option.Allin) return false;
+        foreach (var s in o.Self.Spells)
+        {
+            if (!s.Ready || s.Rank == 0 || s.Facts.AllyMana <= 0.0 || (s.Flags & AffectFriends) == 0 ||
+                o.Time - _slotTried[s.Slot] < 0.5 || o.Time - _slotRefused[s.Slot] < 2.0) continue;
+            if (me.MaxMana > 0.0 && me.Mana - s.ManaCost < 0.3 * me.MaxMana) continue;
+            var range = EffectiveRange(s);
+            var ally = o.Allies.Where(a => !a.Dead && a.Kind == UnitKind.Hero && a.Targetable && a.MaxMana > 0.0 &&
+                    !NoMana.Contains(a.Champion ?? "") && a.Mana < 0.2 * a.MaxMana && Distance(a.Position, me.Position) <= range + a.Radius)
+                .OrderBy(a => a.Mana / a.MaxMana).FirstOrDefault();
+            if (ally is null) continue;
+            acts.Add(BrainAction.Cast(s.Slot, ally.Position, ally.Id));
+            _slotTried[s.Slot] = o.Time;
+            Task = $"mana-{s.Slot}";
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Champions whose bar is not mana (energy, fury, heat, nothing): no mana to give them.</summary>
+    private static readonly HashSet<string> NoMana = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Akali", "Kennen", "LeeSin", "Shen", "Zed", "Tryndamere", "Renekton", "Rumble", "Mordekaiser", "Vladimir", "Katarina", "Garen",
+        "DrMundo", "Shyvana", "Riven", "Rengar", "Zac", "Aatrox",
+    };
+
+    // Karma's Mantra: the follow-up it was cast for.
+    private int _mantraSlot = -1;
+    private double _mantraUntil = -100;
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "Karma must know what her Mantra does and adapt"). 1.0.0.132 KarmaChakra.luaobj: Mantra
+    /// swaps her Q, W and E for their empowered forms (BBSetSpell ...C) for 8 seconds, and has two charges. The empowered forms (their
+    /// scripts): Heavenly Wave also heals the allies in its cone (35-135 + 5% of missing health), Spirit Bond doubles its slow and haste
+    /// (20-40%) and links its damage along the tether, Soul Shield also deals its shield amount (80-280 + 0.8 AP) to the enemies within 500
+    /// of the shielded unit. She casts Mantra only for one of these, then casts that one:
+    /// Soul Shield on an ally (or herself) being hit with an enemy champion within 500 of it; Heavenly Wave with an enemy champion in its
+    /// cone and an ally in it under 70%; Spirit Bond on the hero her all-in chases or the one chasing her when she flees.
+    /// </summary>
+    private bool Mantra(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting || o.Self.Champion != "Karma") return false;
+        var spells = o.Self.Spells;
+        var on = spells[0].Name.EndsWith("C", StringComparison.Ordinal) && spells[0].Name.StartsWith("Karma", StringComparison.Ordinal);
+        if (on)
+        {
+            // The planned follow-up first; else whichever empowered spell has its use now; else the usual rules (a spell still beats none).
+            var plans = _mantraSlot >= 0 && o.Time < _mantraUntil ? new[] { _mantraSlot, 2, 0, 1 } : new[] { 2, 0, 1 };
+            foreach (var slot in plans.Distinct())
+                if (MantraUse(o, slot) is BrainAction act)
+                {
+                    acts.Add(act);
+                    _slotTried[slot] = o.Time;
+                    _mantraSlot = -1;
+                    Task = $"mantra-{slot}";
+                    return true;
+                }
+            return false;
+        }
+        var r = spells[Ultimate];
+        if (!r.Ready || r.Rank == 0 || r.Name != "KarmaChakra" || o.Time - _slotRefused[Ultimate] < 2.0 || o.Time - _slotTried[Ultimate] < 1.0) return false;
+        foreach (var slot in new[] { 2, 0, 1 })
+        {
+            if (!spells[slot].Ready || spells[slot].Rank == 0) continue;
+            if (MantraUse(o, slot) is not BrainAction) continue;
+            acts.Add(BrainAction.Cast(Ultimate, me.Position, me.Id));
+            _slotTried[Ultimate] = o.Time;
+            _mantraSlot = slot;
+            _mantraUntil = o.Time + 3.0;
+            Task = $"mantra-for-{slot}";
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether an empowered Karma spell has its use now, and the cast (the same test before Mantra and after it).</summary>
+    private BrainAction? MantraUse(Observation o, int slot)
+    {
+        var me = o.Self.Unit;
+        var s = o.Self.Spells[slot];
+        if (!s.Ready || s.Rank == 0) return null;
+        bool Hit(UnitView u) => o.Enemies.Any(x => !x.Dead && x.AttackTarget == u.Id && Distance(x.Position, u.Position) < 900.0) ||
+            o.Structures.Any(t => t.Kind == UnitKind.Turret && t.Team != me.Team && !t.Dead && t.AttackTarget == u.Id);
+        switch (slot)
+        {
+            case 2:
+            {
+                var range = Math.Max(EffectiveRange(s), 650.0);
+                UnitView? best = null;
+                var bestCount = 0;
+                foreach (var u in o.Allies.Prepend(me))
+                {
+                    if (u.Dead || u.Kind != UnitKind.Hero || Distance(u.Position, me.Position) > range + u.Radius || !Hit(u)) continue;
+                    var count = o.Enemies.Count(x => !x.Dead && x.Kind == UnitKind.Hero && x.Targetable && Distance(x.Position, u.Position) <= 500.0);
+                    if (count > bestCount || (count == bestCount && best is not null && u.HealthFraction < best.HealthFraction)) { best = u; bestCount = count; }
+                }
+                return best is null || bestCount == 0 ? null : BrainAction.Cast(slot, best.Position, best.Id);
+            }
+            case 0:
+            {
+                var reach = Math.Max(EffectiveRange(s), 400.0) + Math.Max(s.Radius, 0.0) * 0.5;
+                foreach (var e in o.Enemies)
+                {
+                    if (e.Dead || e.Kind != UnitKind.Hero || !e.Targetable || Distance(e.Position, me.Position) > reach) continue;
+                    var hurt = o.Allies.Prepend(me).Any(a => !a.Dead && a.Kind == UnitKind.Hero && a.HealthFraction < 0.7 &&
+                        Distance(a.Position, me.Position) <= reach && Angle(me.Position, e.Position, a.Position) <= 30.0);
+                    if (hurt) return Aim(o, s, e);
+                }
+                return null;
+            }
+            case 1:
+            {
+                var range = EffectiveRange(s);
+                if (_option == Option.Allin && Enemy(o, _focus) is { Kind: UnitKind.Hero, Targetable: true } chased &&
+                    Distance(chased.Position, me.Position) <= range + chased.Radius && Distance(chased.Position, me.Position) > me.AttackRange)
+                    return BrainAction.Cast(slot, chased.Position, chased.Id);
+                if (_option == Option.Retreat && o.Enemies.Where(x => !x.Dead && x.Kind == UnitKind.Hero && x.Targetable &&
+                        Distance(x.Position, me.Position) <= range + x.Radius).OrderBy(x => Distance(x.Position, me.Position)).FirstOrDefault() is { } chaser)
+                    return BrainAction.Cast(slot, chaser.Position, chaser.Id);
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>The angle in degrees at <paramref name="from"/> between the directions to <paramref name="a"/> and <paramref name="b"/>.</summary>
+    private static double Angle(Position2 from, Position2 a, Position2 b)
+    {
+        double ax = a.X - from.X, az = a.Z - from.Z, bx = b.X - from.X, bz = b.Z - from.Z;
+        var la = Math.Sqrt(ax * ax + az * az);
+        var lb = Math.Sqrt(bx * bx + bz * bz);
+        if (la < 1.0 || lb < 1.0) return 0.0;
+        return Math.Acos(Math.Clamp((ax * bx + az * bz) / (la * lb), -1.0, 1.0)) * 180.0 / Math.PI;
+    }
+
     /// <summary>Amber Classic (spells review): Sivir's Spell Shield and Morgana's Black Shield on itself when a line missile it does not side-step
     /// is about to reach it (within 0.4 s).</summary>
     private bool SpellShieldUp(Observation o, List<BrainAction> acts)
@@ -2843,6 +3082,14 @@ public sealed class UtilityBrain : IBrain
                 var side = Math.Abs(rx * -dz + rz * dx);
                 if (along <= 0.0 || along > shot.RangeLeft + me.Radius || side >= shot.Width + me.Radius) continue;
                 if (shot.Delay + along / shot.Speed > 0.4) continue;
+                acts.Add(BrainAction.Cast(s.Slot, me.Position, me.Id));
+                _slotTried[s.Slot] = o.Time;
+                Task = $"cast-{s.Slot}";
+                return true;
+            }
+            // Amber Classic (owner, 18 December 2026): a spell an enemy champion cast at it, landing within 0.4 s.
+            if (o.Incoming.Any(i => i.Eta <= 0.4))
+            {
                 acts.Add(BrainAction.Cast(s.Slot, me.Position, me.Id));
                 _slotTried[s.Slot] = o.Time;
                 Task = $"cast-{s.Slot}";
@@ -3003,6 +3250,9 @@ public sealed class UtilityBrain : IBrain
                 return null;
             case Unit:
             {
+                // Amber Classic (1.0.0.132 spell knowledge): a unit spell for enemies only that heals its caster (Trundle's Pain, Nunu's
+                // Consume) is aimed at an enemy, never at a friend: its heal comes with the hit.
+                if ((s.Flags & AffectFriends) == 0) return null;
                 UnitView? ward = null;
                 if (e.AllyShield >= OwnEffect || e.Shield >= OwnEffect)
                 {
@@ -3139,7 +3389,7 @@ public sealed class UtilityBrain : IBrain
     /// Ally spells the caster cannot take itself (refusal bench, 18 December 2026: Shen's Stand United, "cannot target itself", 31 refusals in
     /// two games).
     /// </summary>
-    private static readonly HashSet<string> NoSelf = new(StringComparer.OrdinalIgnoreCase) { "ShenStandUnited" };
+    private static readonly HashSet<string> NoSelf = new(StringComparer.OrdinalIgnoreCase) { "ShenStandUnited", "BlindMonkWOne" };
 
     /// <summary>Omen of Death is cast by Protect only.</summary>
     private static readonly HashSet<string> ProtectOnly = new(StringComparer.OrdinalIgnoreCase) { "YorickReviveAlly" };
@@ -4441,7 +4691,7 @@ public sealed class UtilityBrain : IBrain
         foreach (var s in o.Self.Spells)
         {
             if (s.Slot >= Ultimate || !s.Ready || s.Rank == 0 || (s.Flags & AffectEnemies) == 0 || Passives.Contains(s.Name) ||
-                Dashes.Contains(s.Name) || s.Targeting is not (Area or Cone or Location or Direction)) continue;
+                IsDash(s) || s.Targeting is not (Area or Cone or Location or Direction)) continue;
             if (o.Self.UsesMana && s.ManaCost > BrushShotMana * me.MaxMana) continue;
             if (Distance(me.Position, at) > EffectiveRange(s)) continue;
             acts.Add(BrainAction.Cast(s.Slot, at));

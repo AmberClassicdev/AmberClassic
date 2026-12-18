@@ -58,6 +58,8 @@ public sealed class UnitView
     public bool Recalling;
     /// <summary>Crowd control keeps it from moving (stun, root, suppression, ...).</summary>
     public bool Immobile;
+    /// <summary>Amber Classic: a hero channelling a spell (Katarina's Death Lotus, Nunu's Absolute Zero, ...), as everyone who sees it can tell.</summary>
+    public bool Channeling;
     /// <summary>A hero's role lane by the role rule (0 L, 1 C, 2 R), -1 unknown; a structure's lane, -1 for the base.</summary>
     public int RoleLane = -1;
     /// <summary>A Crystal Scar capture point's guardian held by the other team: it shoots like a turret but cannot be attacked.</summary>
@@ -122,6 +124,8 @@ public sealed class SpellView
     public double Amount, Coefficient, Amount2;
     /// <summary>Sundial server.bot.utility.spell-effects (<see cref="SpellEffects"/>): what the spell was seen to do; none where unlisted.</summary>
     public SpellEffect Effect;
+    /// <summary>Amber Classic: what the 1.0.0.132 scripts say the spell does (<see cref="SpellKnowledge"/>); empty where nothing was read.</summary>
+    public SpellFacts Facts;
 }
 
 public sealed class SummonerView
@@ -246,6 +250,9 @@ public sealed class Observation
     public List<UnitView> Monsters = new();
     /// <summary>Enemy line missiles in flight within 2000 (Amber Classic, owner 17 December 2026: the bots side-step skillshots).</summary>
     public List<ShotView> Shots = new();
+    /// <summary>Amber Classic (owner, 18 December 2026: "Sivir's E only when an enemy spell is about to hit her"): enemy champions' spells cast at this
+    /// bot (a unit target), with the seconds until they land: the windup left plus the flight.</summary>
+    public List<IncomingSpell> Incoming = new();
     /// <summary>The map's camps, from its spawn script (static, as the client's map knows them).</summary>
     public List<CampView> Camps = new();
     /// <summary>The Dragon's and Baron Nashor's camp numbers (-1: none on this map).</summary>
@@ -276,4 +283,6 @@ public sealed class CampView
 
 /// <summary>An enemy line missile in flight: where it is, its unit direction, speed, width and the distance it still flies.</summary>
 /// <summary>An enemy line shot: where it is (or will start), its heading, speed, width, distance left, and the seconds before it flies.</summary>
+public readonly record struct IncomingSpell(uint Caster, double Eta);
+
 public readonly record struct ShotView(uint Id, Position2 Position, Position2 Direction, double Speed, double Width, double RangeLeft, double Delay = 0.0);

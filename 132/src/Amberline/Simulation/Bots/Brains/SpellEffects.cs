@@ -237,5 +237,27 @@ public static class SpellEffects
         ["ZyraGraspingRoots"] = new(2, 0.3, 0, 0, 0, 0, 0), // Zyra
     };
 
-    public static SpellEffect Of(string spell) => Table.TryGetValue(spell, out var effect) ? effect : default;
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "fill the effects table with everything you know: slow, stun, heal..."): the spell's
+    /// row, field by field from the 1.0.0.132 scripts (<see cref="SpellKnowledge"/>) where they say something, else Sundial's 4.17 row.
+    /// Heals and shields become shares of a 1800-health pool (Sundial's rows are shares of the caster's health, about mid game).
+    /// A silence counts as a hold (Sundial's hold: could not move or cast).
+    /// </summary>
+    public static SpellEffect Of(string spell)
+    {
+        var sundial = Table.TryGetValue(spell, out var effect) ? effect : default;
+        var facts = SpellKnowledge.Of(spell);
+        if (!facts.Known) return sundial;
+        const double Pool = 1800.0;
+        static double Pick(double ours, double theirs) => ours > 0.0 ? ours : theirs;
+        var hold = Math.Max(facts.Hold, facts.Silence);
+        return new SpellEffect(
+            Pick(hold, sundial.Hold),
+            Pick(facts.Slow, sundial.Slow),
+            Pick(facts.Heal / Pool, sundial.Heal),
+            sundial.HealTime > 0.0 ? sundial.HealTime : 0.4,
+            Pick(facts.Shield / Pool, sundial.Shield),
+            Pick(facts.AllyHeal / Pool, sundial.AllyHeal),
+            Pick(facts.AllyShield / Pool, sundial.AllyShield));
+    }
 }

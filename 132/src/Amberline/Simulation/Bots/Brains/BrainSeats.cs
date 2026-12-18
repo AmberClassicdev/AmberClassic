@@ -1,6 +1,7 @@
 // Ported in part from the Sundial server (src/core/game_brain.cpp), https://git.riotzed.com/RiotZed/server-public
 // Copyright (c) 2026 the Sundial authors. MIT License: see Brains/LICENSE-Sundial.txt.
 using Amberline.Core;
+using Amberline.Core.Buffs;
 using Amberline.Network.Sessions;
 using Amberline.Simulation.Combat;
 using Amberline.Simulation.Minions;
@@ -407,6 +408,20 @@ public sealed class BrainSeats
             }
             // Amber Classic (owner, 17 December 2026: "the bots don't really side-step skillshots, they take them"; no dodge in two games): a
             // champion's other aimed flights (BbSpellProjectile) are seen too, from their cast's windup, when the slot's spell has a line width.
+            if (caster.UnitType == UnitType.Hero && shot.Slot is >= 0 and <= 3 && shot.TargetNetId == hero.NetId)
+            {
+                // Amber Classic: a champion's spell cast at this bot, its windup left and its flight (instant when the spell has no missile speed).
+                var flight = 0.0;
+                try
+                {
+                    var data = _spells.SpellDataOf(caster, shot.Slot);
+                    var from = shot.Launched ? shot.Position : new Position2(caster.Position.X, caster.Position.Z);
+                    if (data.MissileSpeed is > 0.0 and < 10000.0) flight = MinimalBrain.Distance(from, hero.Position) / data.MissileSpeed;
+                }
+                catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or ArgumentException) { }
+                o.Incoming.Add(new IncomingSpell(caster.NetId, (shot.Launched ? 0.0 : Math.Max(0.0, shot.CastWindupRemaining)) + flight));
+                continue;
+            }
             if (caster.UnitType != UnitType.Hero || shot.Slot is < 0 or > 3 || shot.TargetNetId != 0) continue;
             var dx = shot.Direction.X;
             var dz = shot.Direction.Z;
@@ -707,6 +722,13 @@ public sealed class BrainSeats
         view.Melee = unit.AttackRange <= 300.0;
         view.AttackTarget = unit.AttackTarget ?? 0;
         view.Recalling = unit.Kind == EntityKind.Hero && unit.Buffs.Any(buff => buff.Name.StartsWith("Recall", StringComparison.Ordinal));
+        view.Channeling = unit.Kind == EntityKind.Hero && !view.Recalling && (unit.ActiveScriptChannels > 0 || unit.CastChannelEndsIn is > 0.0);
+        // Amber Classic (owner, 18 December 2026: "the bots must know their spells"): Immobile was never filled, so every rule that waits for or
+        // follows up a stun or root (the combo hold, pinned targets, skill shots on a held hero) never saw one. The test the summoner spells use
+        // (SummonerCoreSpells.CannotMove): a running forced move other than Fear, or a stun, snare, sleep, net or suppression, or MovementDisabled.
+        view.Immobile = unit.ForcedMove is { Completed: false, Effect: not "Fear" } ||
+            unit.AnyBuffOrStatus(buff => buff.Payload.MovementDisabled ||
+                buff.Type is BuffType.Stun or BuffType.Snare or BuffType.Sleep or BuffType.Net or BuffType.Suppression);
         if (unit.Kind == EntityKind.Hero) foreach (var buff in unit.Buffs) view.Buffs.Add(buff.Name);
         view.Venom = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "DeadlyVenom", StringComparison.OrdinalIgnoreCase))
             .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
@@ -798,12 +820,16 @@ public sealed class BrainSeats
             view.MissileSpeed = spell.MissileSpeed;
             view.CastType = BbChampionModule.CastType(spell);
             view.CastTime = spell.CastTime;
-            view.ManaCost = spell.ManaCosts.Count == 0 ? 0.0 : spell.ManaCosts[Math.Min(rank, spell.ManaCosts.Count) - 1];
+            // Amber Classic (owner, 18 December 2026: "growing mana costs, Kassadin R, Swain R"): the cost the server charges now, with the
+            // increment a script set on the slot (BBSetPARCostInc: Rift Walk doubles per stack) and the multiplicative one.
+            var baseCost = spell.ManaCosts.Count == 0 ? 0.0 : spell.ManaCosts[Math.Min(rank, spell.ManaCosts.Count) - 1];
+            view.ManaCost = SpellSystem.SlotResourceCost(hero, view.Slot, baseCost);
             view.Rank1Cooldown = spell.Cooldowns.Count == 0 ? 0.0 : spell.Cooldowns[0];
             view.Amount = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect1Level{rank}Amount");
             view.Coefficient = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, "SpellData*Coefficient");
             view.Amount2 = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect2Level{rank}Amount");
             view.Effect = SpellEffects.Of(spell.Name);
+            view.Facts = SpellKnowledge.Of(spell.Name);
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or ArgumentException or IOException)
         {

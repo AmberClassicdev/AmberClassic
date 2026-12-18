@@ -1229,7 +1229,8 @@ public static class BrainChecks
         TestAssert.True(shielded is { Slot: 1, Target: Me }, $"shields itself under attack ({shielded})");
 
         // The table knows the 1.0.0.132 names it was made from (Alistar's Pulverize holds, Soraka's Astral Blessing heals an ally).
-        TestAssert.True(SpellEffects.Of("Pulverize").Hold > 2.0 && SpellEffects.Of("pulverize").Hold > 2.0, "Pulverize holds");
+        // Amber Classic (1.0.0.132 spell knowledge): the 132 script's stun (1 s at rank 5) replaces Sundial's 4.17 reading (2.8 s).
+        TestAssert.True(SpellEffects.Of("Pulverize").Hold >= 1.0 && SpellEffects.Of("pulverize").Hold >= 1.0, "Pulverize holds");
         TestAssert.True(SpellEffects.Of("Unknown").Hold == 0.0, "an unlisted spell does nothing");
     }
 
@@ -2838,6 +2839,120 @@ public static class BrainChecks
         buff.Monsters[0].Health = 400;
         var acts = Run(smiter, buff);
         TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 500 }), $"Smites the buff it can finish ({smiter.Task})");
+    }
+
+    [Check("brain.utility-spell-knowledge")]
+    public static void BotsKnowTheir132Spells()
+    {
+        // The table read from the 1.0.0.132 scripts.
+        var pulse = SpellKnowledge.Of("ForcePulse");
+        TestAssert.True(pulse.Slow >= 0.45 && pulse.Damage > 200.0, $"Force Pulse slows and hits ({pulse})");
+        var rift = SpellKnowledge.Of("RiftWalk");
+        TestAssert.True(rift.CostGrows && (rift.Move & SpellMove.Blink) != 0, $"Rift Walk blinks and its cost grows ({rift})");
+        var infuse = SpellKnowledge.Of("Infuse");
+        TestAssert.True(infuse.AllyMana > 0.0 && infuse.Silence > 0.0, $"Infuse gives an ally mana or silences an enemy ({infuse})");
+        TestAssert.True(SpellKnowledge.Of("KarmaSpiritBondC").Slow > SpellKnowledge.Of("KarmaSpiritBond").Slow, "Mantra doubles Spirit Bond's slow");
+        TestAssert.True(SpellKnowledge.Of("KarmaHeavenlyWaveC").AllyHeal > 0.0 && SpellKnowledge.Of("KarmaHeavenlyWave").AllyHeal == 0.0,
+            "Mantra's Heavenly Wave heals allies");
+        TestAssert.True(SpellEffects.Of("LuxLightBinding").Hold >= 1.5 && SpellEffects.Of("AhriSeduce").Hold >= 1.5, "Light Binding and Charm hold");
+        // Kennen's stuns need three Marks of the Storm: not an opener.
+        TestAssert.True(SpellKnowledge.Of("KennenBringTheLight").Hold == 0.0 && SpellKnowledge.Of("KennenBringTheLight").MarkedHold > 0.0,
+            "Kennen's stun needs marks");
+
+        // A channelling enemy champion is stopped by the stun in reach, rather than the nearer hero it would hit otherwise.
+        var channel = Lane(hp: 0.9, at: 4500);
+        SetSpell(channel, 2, "TestStun", 1, 0x10400, 650, new SpellEffect(1.5, 0, 0, 0, 0, 0, 0));
+        var near = Hero(76, 4750, health: 300);
+        near.Visible = true; near.Targetable = true;
+        var lotus = Hero(78, 5050, health: 600);
+        lotus.Visible = true; lotus.Targetable = true; lotus.Channeling = true;
+        channel.Enemies.Add(near);
+        channel.Enemies.Add(lotus);
+        var stop = Run(new UtilityBrain(), channel).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        TestAssert.True(stop is { Slot: 2, Target: 78 }, $"stops the channel ({stop})");
+
+        // Sivir's Spell Shield: up against a spell cast at her that lands within 0.4 s, not otherwise.
+        bool Shielded(bool incoming)
+        {
+            var o = Lane(hp: 0.8, at: 4500);
+            SetSpell(o, 2, "SpellShield", 0, 0x50804, 0, default);
+            var foe = Hero(77, 4900, health: 600);
+            foe.Visible = true; foe.Targetable = true; foe.AttackTarget = Me;
+            o.Enemies.Add(foe);
+            if (incoming) o.Incoming.Add(new IncomingSpell(77, 0.2));
+            return Run(new UtilityBrain(), o).Any(a => a.Kind == BrainActionKind.Cast && a.Slot == 2);
+        }
+        TestAssert.True(Shielded(true), "Spell Shield against an incoming spell");
+        TestAssert.True(!Shielded(false), "no Spell Shield without one");
+
+        // Infuse: an ally champion under 20% of its mana in reach gets mana; one at half its mana does not.
+        BrainAction? Infused(double allyMana)
+        {
+            var o = Lane(hp: 0.95, at: 4500);
+            o.Self.Champion = "Soraka";
+            o.Self.UsesMana = true;
+            o.Self.Unit.Mana = 400; o.Self.Unit.MaxMana = 500;
+            var e = SetSpell(o, 2, "Infuse", 1, 0x1CC00, 725, default);
+            e.Facts = SpellKnowledge.Of("Infuse");
+            var ally = Ally(2, 4700, 100, 500, 600);
+            ally.Champion = "Annie"; ally.Kind = UnitKind.Hero; ally.Targetable = true; ally.Mana = allyMana; ally.MaxMana = 500;
+            o.Allies.Add(ally);
+            return Run(new UtilityBrain(), o).Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 2).Select(a => (BrainAction?)a).FirstOrDefault();
+        }
+        TestAssert.True(Infused(60) is { Target: 2 }, $"Infuse on the ally short of mana ({Infused(60)})");
+        TestAssert.True(Infused(250) is null, $"no Infuse on an ally with mana ({Infused(250)})");
+
+        // Starcall clears three minions around Soraka with half her mana.
+        BrainAction? Starcall(int minions)
+        {
+            var o = Lane(hp: 0.95, at: 4500);
+            o.Self.Champion = "Soraka";
+            o.Self.UsesMana = true;
+            o.Self.Unit.Mana = 400; o.Self.Unit.MaxMana = 500;
+            var q = SetSpell(o, 0, "Starcall", 4, 0x1C400 | 0x8000, 660, default);
+            q.Radius = 660; q.Facts = SpellKnowledge.Of("Starcall");
+            for (var i = 0; i < minions; i++) o.Minions.Add(Minion((uint)(300 + i), Team.Chaos, 4800 + 40 * i));
+            return Run(new UtilityBrain(), o).Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 0).Select(a => (BrainAction?)a).FirstOrDefault();
+        }
+        TestAssert.True(Starcall(3) is not null, "Starcall clears three minions");
+        TestAssert.True(Starcall(1) is null, "no Starcall for one minion");
+
+        // Karma: Mantra goes up for Soul Shield on an ally being hit with an enemy champion next to it, then the empowered shield goes on it.
+        Observation Karma(bool mantra)
+        {
+            var o = Lane(hp: 0.9, at: 4500);
+            o.Self.Champion = "Karma";
+            o.Self.Unit.Mana = 400; o.Self.Unit.MaxMana = 500;
+            SetSpell(o, 0, mantra ? "KarmaHeavenlyWaveC" : "KarmaHeavenlyWave", 3, 0x1C400, 400, default);
+            SetSpell(o, 1, mantra ? "KarmaSpiritBondC" : "KarmaSpiritBond", 1, 0x1EC00, 800, default);
+            var e = SetSpell(o, 2, mantra ? "KarmaSoulShieldC" : "KarmaSoulShield", 1, 0x18804, 650, SpellEffects.Of("KarmaSoulShield"));
+            SetSpell(o, 3, "KarmaChakra", 0, 0x50804, 200, default).Ready = !mantra;
+            o.Self.Spells[0].Ready = false; o.Self.Spells[1].Ready = false;
+            var ally = Ally(2, 4700, 100, 400, 600);
+            ally.Kind = UnitKind.Hero; ally.Targetable = true;
+            o.Allies.Add(ally);
+            var foe = Hero(77, 4950, health: 600);
+            foe.AttackTarget = 2; foe.Targetable = true;
+            o.Enemies.Add(foe);
+            return o;
+        }
+        var up = Run(new UtilityBrain(), Karma(false)).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        TestAssert.True(up is { Slot: 3 }, $"Mantra for Soul Shield ({up})");
+        var empowered = Run(new UtilityBrain(), Karma(true)).FirstOrDefault(a => a.Kind == BrainActionKind.Cast);
+        TestAssert.True(empowered is { Slot: 2, Target: 2 }, $"the empowered Soul Shield on the ally ({empowered})");
+        // Without a use for an empowered spell, no Mantra.
+        var idle = Karma(false);
+        idle.Enemies[0].AttackTarget = 0;
+        idle.Enemies[0].Position = new Position2(5600, 0);
+        TestAssert.True(Run(new UtilityBrain(), idle).All(a => a.Kind != BrainActionKind.Cast || a.Slot != 3), "no Mantra without its use");
+
+        static SpellView SetSpell(Observation o, int slot, string name, int targeting, int flags, double range, SpellEffect effect)
+        {
+            var s = o.Self.Spells[slot];
+            s.Rank = 3; s.Ready = true; s.Name = name; s.Targeting = targeting; s.Flags = flags; s.Range = range; s.Effect = effect;
+            s.Facts = SpellKnowledge.Of(name);
+            return s;
+        }
     }
 
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
