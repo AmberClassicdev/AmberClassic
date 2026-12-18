@@ -688,6 +688,8 @@ public sealed class UtilityBrain : IBrain
     // Amber Classic (owner, 18 December 2026: "log each summoner spell"): this decision's summoner casts, for the report's Steps.
     private readonly List<string> _summonerNotes = new();
     public IReadOnlyList<string> SummonerNotes => _summonerNotes;
+    /// <summary>The rule behind the retreat score of the last decision (bots-report Steps "why retreat: ..."), empty when none.</summary>
+    public string RetreatWhy { get; private set; } = "";
 
     private void Say(Observation o, string key, string fr, string en, double again = 60.0)
     {
@@ -1228,6 +1230,7 @@ public sealed class UtilityBrain : IBrain
         _heatAt = o.Time;
         if ((Option)best != _option)
         {
+            if ((Option)best == Option.Retreat && RetreatWhy.Length > 0) _summonerNotes.Add("why retreat: " + RetreatWhy);
             if (_option == Option.Retreat) _retreatEnded = o.Time;
             _option = (Option)best;
             _optionSince = o.Time;
@@ -2105,11 +2108,18 @@ public sealed class UtilityBrain : IBrain
             1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) is var siegers && siegers >= GroupSize(o) &&
             siegers >= 1 + o.Enemies.Count(e => !e.Dead && Distance(e.Position, covering.Position) < 1500.0);
         var retreat = losing ? 0.85 : diving ? 0.0 : aggro ? 0.95 : covering is not null && (tanks < 2 || !outlasts) && !pressing2 && !sieging ? 0.8 : 0.0;
-        if (hp < 0.2 && enemiesNear > 0) retreat = Math.Max(retreat, 0.9);
-        else if (hp < Tuning.RetreatLow && enemiesNear > 0) retreat = Math.Max(retreat, 0.7);
+        var why = losing ? "losing" : diving ? "" : aggro ? "turret-aggro" : retreat > 0.0 ? "turret-cover" : "";
+        void Up(double value, string reason)
+        {
+            if (value <= retreat) return;
+            retreat = value;
+            why = reason;
+        }
+        if (hp < 0.2 && enemiesNear > 0) Up(0.9, "low-hp");
+        else if (hp < Tuning.RetreatLow && enemiesNear > 0) Up(0.7, "retreat-low");
         // Sundial f252daa6 (server.bot.utility.options): an idle Rift hold can be overrun before the first hit; kept while it leaves.
         var surrounded = o.Lanes.Count == 3 && o.Map != TwistedTreeline && enemiesNear >= 2 && (_option == Option.Retreat || IdleHold(o));
-        if (enemyPower > 1.6 * allyPower && (hp < Tuning.OutnumberedHealth || surrounded)) retreat = Math.Max(retreat, 0.75);
+        if (enemyPower > 1.6 * allyPower && (hp < Tuning.OutnumberedHealth || surrounded)) Up(0.75, "outpowered");
         // Amber Classic (game 569: all 46 bot deaths came during a retreat, most of them outnumbered): two more enemies than its side at
         // 1200 send it back at once, unless the hero it is killing is nearly dead; outmatched by a third, it leaves 15% earlier.
         var alliesClose = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
@@ -2117,19 +2127,19 @@ public sealed class UtilityBrain : IBrain
         var finishing = _option == Option.Allin && Enemy(o, _focus) is { } prey && prey.Health < 0.2 * prey.MaxHealth;
         if (enemiesClose >= alliesClose + 2 && !finishing)
         {
-            retreat = Math.Max(retreat, 0.9);
+            Up(0.9, "outnumbered");
             if (enemiesClose >= 3) Say(o, "outnumbered", $"Ils sont {enemiesClose}, on recule", $"{enemiesClose} of them, back off", 45.0);
         }
-        else if (enemyPower > 1.3 * allyPower && hp < Tuning.OutnumberedHealth + 0.15 && !finishing) retreat = Math.Max(retreat, 0.75);
-        var danger = Threat(o, me.Position, 0);
-        if (danger >= 1.3 * me.Health && hp < Tuning.ThreatHealth) retreat = Math.Max(retreat, 0.8);
-        // Amber Classic (owner, 18 December 2026, review of 175 deaths: the retreat began at 37% health in median and death came 3.3 s later,
-        // 47 of them after an all-in): the race. The enemies' burst on it against its health, its own (with the allies near) on the hero it
-        // fights: when they take it down sooner by a sixth, and their burst nearly covers its health, it leaves now rather than at a threshold.
+        else if (enemyPower > 1.3 * allyPower && hp < Tuning.OutnumberedHealth + 0.15 && !finishing) Up(0.75, "outpowered-hurt");
         // Amber Classic (owner, 18 December 2026, game 608: Ahri switched retreat / farm every 0.1 s for seconds at a time at the edge of
         // Cassiopeia's reach, one step back, one step in, and missed her last hits): the rules below that start a retreat at a distance
         // keep it 300 further, so one step does not end it (as Sundial's 1400 / 1800).
         var soft = _option == Option.Retreat ? 300.0 : 0.0;
+        var danger = Threat(o, me.Position, 0, 1100.0 + soft);
+        if (danger >= 1.3 * me.Health && hp < Tuning.ThreatHealth) Up(0.8, "danger");
+        // Amber Classic (owner, 18 December 2026, review of 175 deaths: the retreat began at 37% health in median and death came 3.3 s later,
+        // 47 of them after an all-in): the race. The enemies' burst on it against its health, its own (with the allies near) on the hero it
+        // fights: when they take it down sooner by a sixth, and their burst nearly covers its health, it leaves now rather than at a threshold.
         if (!finishing && enemiesNear > 0 && hp < 0.75 && !o.Self.Buffs.Contains("UndyingRage"))
         {
             var foe = Enemy(o, _focus) ?? o.Enemies.Where(e => !e.Dead && e.Kind == UnitKind.Hero)
@@ -2138,27 +2148,28 @@ public sealed class UtilityBrain : IBrain
             {
                 var theirs = danger / Math.Max(1.0, me.Health);
                 var mine = Burst(o, foe) / Math.Max(1.0, foe.Health);
-                if (theirs >= 0.8 && theirs > 1.15 * mine) retreat = Math.Max(retreat, 0.82);
+                if (theirs >= 0.8 && theirs > 1.15 * mine) Up(0.82, "race");
             }
         }
         var mobbed = MinionsOn(o, null) * TradeSeconds > MobCost * me.Health;
-        if (mobbed && (enemiesNear > 0 || Progress(o, me.Position) >= WaveHome)) retreat = Math.Max(retreat, 0.66);
+        if (mobbed && (enemiesNear > 0 || Progress(o, me.Position) >= WaveHome)) Up(0.66, "mobbed");
         var pressing = Presser(o);
         if (pressing is not null && hp < 0.55 && hp < pressing.Health / Math.Max(1.0, pressing.MaxHealth) - 0.15)
-            retreat = Math.Max(retreat, 0.66);
+            Up(0.66, "pressed");
         // Amber Classic (owner, 17 December 2026: the bots retreat too late, at 19-38% health, and die on the way): with a person in reach
         // and not the numbers, it leaves at its retreat threshold + 15%.
         if (!finishing && hp < Tuning.RetreatLow + 0.15 && alliesClose <= enemiesClose &&
             o.Enemies.Any(e => !e.Dead && e.Human && Distance(e.Position, me.Position) < 900.0 + soft))
-            retreat = Math.Max(retreat, 0.75);
+            Up(0.75, "person");
         // Near a hero clearly ahead of it, without the numbers, it leaves before the fight rather than during it.
         if (!finishing && hp < 0.75 && alliesClose <= enemiesClose &&
             o.Enemies.FirstOrDefault(e => !e.Dead && Ahead(me, e) && Distance(e.Position, me.Position) < 1000.0 + soft) is { } bully)
         {
             // Owner, 17 December 2026: the "X is fed, careful" line is gone.
-            retreat = Math.Max(retreat, 0.72);
+            Up(0.72, "ahead");
         }
         _scores[(int)Option.Retreat] = retreat;
+        RetreatWhy = retreat > 0.0 ? why : "";
 
         double bestAllin = 0, bestTrade = 0;
         foreach (var e in o.Enemies)
@@ -2509,7 +2520,7 @@ public sealed class UtilityBrain : IBrain
     internal static bool Ahead(UnitView me, UnitView e) =>
         e.Level - me.Level >= 3 || (e.Kills - e.Deaths >= 5 && e.Kills - e.Deaths >= me.Kills - me.Deaths + 2);
 
-    private static double Threat(Observation o, Position2 at, uint except)
+    private static double Threat(Observation o, Position2 at, uint except, double reach = 1100.0)
     {
         var me = o.Self.Unit;
         double physical = 0, magic = 0;
@@ -2517,7 +2528,7 @@ public sealed class UtilityBrain : IBrain
         var heroes = 0;
         foreach (var e in o.Enemies)
         {
-            if (e.Dead || e.Id == except || Distance(e.Position, at) > 1100.0) continue;
+            if (e.Dead || e.Id == except || Distance(e.Position, at) > reach) continue;
             physical += 3.0 * e.AttackDamage;
             // Amber Classic (owner, 17 December 2026, game 580: a fed Vladimir): its ability power counts (a combo at about 1.2 of it).
             magic += 50.0 + 25.0 * e.Level + 1.2 * e.AbilityPower;

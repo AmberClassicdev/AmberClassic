@@ -1287,6 +1287,26 @@ public static class BrainChecks
         Run(ahri, Edge(1150, 300.1));
         TestAssert.Equal("retreat", ahri.Task, "one step further: still backing off");
 
+        // Swain (game 602): retreat / farm every 0.1 s for seconds at the 1100 edge of the race rule (their burst on it against its own).
+        static Observation Race(double gap, double time)
+        {
+            var o = Mid(0.44, time);
+            o.Self.Unit.Level = 6;
+            o.Self.Unit.Mana = 400;
+            var foe = Hero(78, 4500 + gap, health: 180);
+            foe.Level = 1;
+            foe.AttackDamage = 260;
+            o.Enemies.Add(foe);
+            o.Minions.Add(Minion(41, Team.Chaos, 4900, health: 300));
+            return o;
+        }
+        var swain = new UtilityBrain();
+        Run(swain, Race(1050, 400.0));
+        TestAssert.Equal("retreat", swain.Task, $"their burst covers its health: it backs off ({swain.RetreatWhy})");
+        Run(swain, Race(1180, 400.1));
+        TestAssert.Equal("retreat", swain.Task, $"one step out of 1100: still backing off ({swain.RetreatWhy})");
+        TestAssert.Equal("race", swain.RetreatWhy, "held by the race rule");
+
         // Sivir and Fizz (game 608): most of their time backing off at half health in lane, and no trip home. 8 s of the last 20 below
         // 55%: home.
         var sivir = new UtilityBrain();

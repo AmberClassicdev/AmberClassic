@@ -330,7 +330,7 @@ public sealed class BrainSeats
                         if (!ReferenceEquals(mate, seat) && mate.Participant.Team == seat.Participant.Team && mate.Brain is UtilityBrain other)
                             other.LearnSite(camp, until);
             if (seat.Brain is UtilityBrain caster)
-                foreach (var note in caster.SummonerNotes) seat.Stats.Note(now, "summoner: " + note, hero);
+                foreach (var note in caster.SummonerNotes) seat.Stats.Note(now, note.StartsWith("why ", StringComparison.Ordinal) ? note : "summoner: " + note, hero);
             if (seat.Brain is UtilityBrain talker)
                 for (var index = 0; index < talker.Said.Count; index++)
                 {
