@@ -486,6 +486,8 @@ public static class VisibilityRules
         ArgumentNullException.ThrowIfNull(entity);
         if (entity.UnitType == UnitType.Missile || !entity.Alive) return false;
         if (entity.Team == team || entity.SeenByBothTeams) return true;
+        // NOT RETAIL (Amber Classic practice tool, /vision on): this team sees every living unit.
+        if (world.PracticeRevealAll.Contains(team)) return true;
         var specific = SpecificReveal(world, team, entity);
 
         var isBuilding = IsBuilding(entity);

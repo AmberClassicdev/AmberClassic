@@ -805,6 +805,56 @@ internal static class ProductionMatchComposition
             {
                 ["script"] = failure.Script, ["hook"] = failure.Hook, ["message"] = failure.Message,
             });
+        // NOT RETAIL (Amber Classic practice tool, owner's request of 18 December 2026): the chat commands of the seats that may cheat
+        // ("[practice]" games give it to every human seat). /champ swaps the hero's champion in place (SwapChampion below).
+        var swaps = 0u;
+        PracticeTool? practice = null;
+        string? SwapChampion(Entity hero, string name)
+        {
+            if (hero.UnitType != UnitType.Hero || !hero.Alive) return "A living champion is required.";
+            if (hero.ScriptCharacterData is not null || hero.BuriedCharacterLayers.Count > 0)
+                return "Leave your current form first (transformation or stance).";
+            var champion = data.Champion(name);
+            // The old champion's own script buffs on the hero (its passive and what its spells put on it) leave with it; the buffs of items,
+            // masteries, summoner spells and other champions' scripts are kept.
+            if (dispatcher.FindModule(hero.ChampionName) is BbChampionModule old && old.Buffs is { } oldBuffs)
+                foreach (var instance in oldBuffs.OfUnit(hero).Where(instance => instance.CasterNetId == hero.NetId).ToArray())
+                    oldBuffs.RemoveAll(hero, instance.Name, hero);
+            var health = hero.MaxHealth > 0.0 ? hero.Health / hero.MaxHealth : 1.0;
+            var mana = hero.MaxMana > 0.0 ? hero.Mana / hero.MaxMana : 1.0;
+            hero.ChampionName = name;
+            hero.SkinId = 0;
+            hero.ActiveSpellNames.Clear();
+            hero.Radius = champion.PathfindingRadius;
+            hero.CombatRadius = champion.CombatRadius;
+            hero.SelectionRadius = champion.SelectionRadius;
+            hero.Target = null;
+            hero.AttackTarget = null;
+            stats.Refresh(hero);
+            HeroAttackTimings.Apply(hero, data);
+            hero.Health = Math.Max(1.0, hero.MaxHealth * health);
+            hero.Mana = hero.MaxMana * mana;
+            if (dispatcher.FindModule(name) is BbChampionModule scripted)
+            {
+                if (!scripted.IsBound)
+                {
+                    scriptHooks.Add(scripted.Bind(spells, LogScriptException));
+                    hooks.ScriptHooks = scriptHooks;
+                }
+                scripted.ActivateHero(hero);
+            }
+            // The client draws the new champion and builds its spellbook from it: the same character push with spells a transformation sends
+            // (BBPushCharacterData OverrideSpells, Nidalee's cougar). Its ids start far above the scripts' own.
+            effects.SendPushCharacterData(hero, 0x4000_0000u + ++swaps, name, useSpells: true);
+            practice?.ResetSkills(hero);
+            stats.Push(hero);
+            sessionLog?.Write("GAMEPLAY", "INFO", "practice.champion", new Dictionary<string, object?> { ["hero"] = hero.NetId, ["champion"] = name });
+            return null;
+        }
+        practice = new PracticeTool(world, data, combat, stats, effects, navigation, buffs, shopModel, waves, scheduler, heroOrders, spells,
+            SwapChampion);
+        chat.Practice = practice;
+        bots.PracticeTick = practice.Tick;
         var gameplay = new ProductionGameplayDispatcher(movement, combat, spells,
             stats, items, world, effects, pets, heroOrders, HeroOrderVisible, fidelityTrace, collisionTrace, playtest, mapId)
         {

@@ -116,6 +116,21 @@ public sealed class JungleScheduler
             state.NextSpawnAt = _initialSpawnAt + state.Definition.InitialDelay;
     }
 
+    /// <summary>
+    /// NOT RETAIL (Amber Classic practice tool, /camps): the camps' first spawn, if it has not come yet, is due now; otherwise every dead camp's
+    /// respawn timer (the script's own closure) runs on the next step. Returns how many camps were hurried (all of them before the first spawn).
+    /// </summary>
+    public int RespawnAllNow(double now)
+    {
+        if (_startedAt is null || !double.IsFinite(now)) return 0;
+        if (!_initialSpawned)
+        {
+            _initialSpawnAt = Math.Min(_initialSpawnAt, now);
+            return _camps.Count;
+        }
+        return _level.HurryNeutralCampTimers();
+    }
+
     public void Tick(double now)
     {
         if (_startedAt is null || !double.IsFinite(now)) return;

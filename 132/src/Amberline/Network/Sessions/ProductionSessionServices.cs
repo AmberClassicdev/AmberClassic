@@ -98,6 +98,9 @@ internal sealed class ProductionChatService : ISessionChatService
     private readonly GameData _data;
     private readonly PlaytestDiagnostics _playtest;
 
+    /// <summary>NOT RETAIL (Amber Classic practice tool): the practice commands (/help lists them), and /dummy with its options.</summary>
+    public PracticeTool? Practice { get; set; }
+
     /// <summary>NOT RETAIL (Amber Classic): a person's relayed chat line (sender, team line, text), for the bot brains.</summary>
     public Action<SessionParticipant, bool, string>? Heard { get; set; }
 
@@ -147,6 +150,16 @@ internal sealed class ProductionChatService : ISessionChatService
                         ChatPackets.Envelope(participant.ClientId, teamChat,
                             "Invalid command."u8))]
                     : Array.Empty<SessionOutboundPacket>();
+            // NOT RETAIL (Amber Classic practice tool): its commands answer with several lines; the seat must be one that may cheat.
+            var words = System.Text.Encoding.ASCII.GetString(text).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (allowCommands && Practice is { } practice && words.Length > 0 && PracticeTool.Handles(words[0]) &&
+                participant.CanCheat && !_combat.GameOver)
+                return participant.ConnectionId is long practiceConnection
+                    ? practice.Run(participant, words[0], words[1..])
+                        .Select(line => new SessionOutboundPacket(practiceConnection,
+                            ChatPackets.Envelope(participant.ClientId, teamChat, System.Text.Encoding.ASCII.GetBytes(PracticeTool.Fit(line)))))
+                        .ToArray()
+                    : Array.Empty<SessionOutboundPacket>();
             var reply = allowCommands ? HandleCommand(participant, text) : "The match is paused."u8.ToArray();
             return participant.ConnectionId is long connectionId
                 ? [new SessionOutboundPacket(connectionId,
@@ -186,7 +199,7 @@ internal sealed class ProductionChatService : ISessionChatService
         return command switch
         {
             "/cheats" => argument is null
-                ? "Cheats: /cheats /gold [n] /level [n] /cooldowns [on|off] /god [on|off] /mana [on|off] /revive /win /speed [n] /dummy [team]"u8.ToArray()
+                ? "Cheats: /cheats /gold [n] /level [n] /cooldowns [on|off] /god [on|off] /mana [on|off] /revive /win /speed [n] /dummy /help"u8.ToArray()
                 : "Use /cheats without arguments."u8.ToArray(),
             "/gold" => Gold(hero, argument),
             "/level" => Level(hero, argument),

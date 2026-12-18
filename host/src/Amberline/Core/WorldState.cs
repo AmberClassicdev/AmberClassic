@@ -55,6 +55,8 @@ public sealed class WorldState
     /// ordered (smaller id first).
     /// </summary>
     public HashSet<(uint, uint)> VisibilityLinks { get; } = new();
+    /// <summary>NOT RETAIL (Amber Classic practice tool, /vision): the teams that see every unit of the map.</summary>
+    public HashSet<Team> PracticeRevealAll { get; } = new();
 
     public void LinkVisibility(uint first, uint second)
     {

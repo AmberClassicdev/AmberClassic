@@ -1136,6 +1136,8 @@ public sealed partial class DuelSession
                 return false;
         }
 
+        // NOT RETAIL (Amber Classic practice tool, /tp): the last point this seat pinged, kept even when the rate limit drops the ping.
+        participant.LastPing = new Position2(request.Position.X, request.Position.Z);
         if (!_pingRate.TryTake(participant.PlayerId, now))
             return false;
 

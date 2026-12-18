@@ -96,6 +96,14 @@ public sealed class WaveScheduler
     /// </summary>
     public bool WavesHeld { get; set; }
 
+    /// <summary>NOT RETAIL (Amber Classic practice tool, /wave): the next wave is due now; the cadence carries on from it.</summary>
+    public bool SpawnWaveNow(double now)
+    {
+        if (!Started || !double.IsFinite(now)) return false;
+        _nextSpawnTime = now;
+        return true;
+    }
+
     /// <summary>Ends <see cref="WavesHeld"/>: before the first wave, the first wave is due at once; later waves keep their cadence.</summary>
     public void ReleaseWaves(double now)
     {

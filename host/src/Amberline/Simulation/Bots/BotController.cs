@@ -179,6 +179,8 @@ public sealed partial class BotController
     /// <summary>Runs the Bot.luaobj cadence: init after 1 s, then a 250 ms task update.</summary>
     /// <summary>NOT RETAIL: run once per bot tick before the scripts, for a bot AI that drives released seats itself.</summary>
     public Action? BrainTick { get; set; }
+    /// <summary>NOT RETAIL (Amber Classic practice tool): run once per bot tick, after the brains, while the game is on.</summary>
+    public Action? PracticeTick { get; set; }
 
     public void Tick(double dt)
     {
@@ -195,6 +197,7 @@ public sealed partial class BotController
 
         // NOT RETAIL: another bot AI on seats released from the scripts (the 132 line's Sundial brains), null by default.
         BrainTick?.Invoke();
+        PracticeTick?.Invoke();
 
         var now = _combat.CurrentTime;
         if (Quests is not null) RefreshDominion();

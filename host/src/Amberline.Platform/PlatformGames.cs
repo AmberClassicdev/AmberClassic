@@ -948,6 +948,15 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// </summary>
     internal static bool IsAram(Lobby game) => LaunchMap(game).MapId == GameMaps.Tutorial && game.GameMode != GameMaps.TutorialMode;
 
+    private static readonly System.Text.RegularExpressions.Regex PracticeTag =
+        new(@"\[\s*practice\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's request of 18 December 2026): a custom game named with "[practice]" (any map, with the other tags)
+    /// gives every human seat the practice and cheat commands (type /help in the game's chat). A queue game never does.
+    /// </summary>
+    internal static bool IsPractice(Lobby game) => !game.IsMatchmade && PracticeTag.IsMatch(game.Name);
+
     private static readonly System.Text.RegularExpressions.Regex AutumnTag =
         new(@"\[\s*autumn\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static readonly System.Text.RegularExpressions.Regex TreelineTag =
@@ -2135,8 +2144,9 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             Champion = AirGameDtos.ChampionNames[m.Champion], Team = m.Team, SkinId = m.Skin,
             SummonerSpell1 = offered[m.Spell1], SummonerSpell2 = offered[m.Spell2],
             PlayerId = checked((int)m.Account.SummonerId),
-            // DIAGNOSTICS: who may use the cheat commands (MayCheat), decided as the game starts.
-            CanCheat = MayCheat(m.Account.Id)
+            // DIAGNOSTICS: who may use the cheat commands (MayCheat), decided as the game starts. NOT RETAIL (Amber Classic, owner's request of
+            // 18 December 2026): every human seat of a custom game named with "[practice]" may (the practice tool, PracticeTool).
+            CanCheat = MayCheat(m.Account.Id) || IsPractice(game)
         }).ToArray();
         // Bot seats follow the humans, so member index + 1 stays each human's seat number.
         // NOT RETAIL: roster names must be unique here, so the same champion on both teams gets a
