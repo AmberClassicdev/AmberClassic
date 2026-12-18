@@ -58,6 +58,8 @@ public sealed class UnitView
     public bool Recalling;
     /// <summary>Crowd control keeps it from moving (stun, root, suppression, ...).</summary>
     public bool Immobile;
+    /// <summary>Amber Classic: a champion carrying Smite (its summoner spells are shown to every player): the jungler.</summary>
+    public bool Smite;
     /// <summary>Amber Classic: a hero channelling a spell (Katarina's Death Lotus, Nunu's Absolute Zero, ...), as everyone who sees it can tell.</summary>
     public bool Channeling;
     /// <summary>A hero's role lane by the role rule (0 L, 1 C, 2 R), -1 unknown; a structure's lane, -1 for the base.</summary>
@@ -279,6 +281,8 @@ public sealed class CampView
     public Position2 Position;
     /// <summary>On its team's half of the map (nearer its own fountain).</summary>
     public bool Own;
+    /// <summary>Amber Classic: seconds the camp takes to come back once cleared (the map's camp table, known to every player).</summary>
+    public double RespawnDelay;
 }
 
 /// <summary>An enemy line missile in flight: where it is, its unit direction, speed, width and the distance it still flies.</summary>

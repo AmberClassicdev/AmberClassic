@@ -2811,6 +2811,59 @@ public static class BrainChecks
         TestAssert.Near(6000 + edge + 600, Goal(retreat: true, still: 2.0).X, 1.0, "a stuck retreat aims 600 beyond it");
     }
 
+    [Check("brain.utility-jungler-free-time")]
+    public static void JunglerGanksOrInvadesWhileItsCampsRespawn()
+    {
+        // Game 602 (18 December 2026): Skarner cleared every camp, then wandered between empty ones.
+        static UtilityBrain Brain() => new(0, BotTuning.Normal with { FullClear = false });
+        Observation Wood(double time, bool alive)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Self.Unit.Level = 6;
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -3000), Own = true, RespawnDelay = 60 });
+            o.Self.Unit.Position = new Position2(2050, -2950);
+            if (alive) o.Monsters.Add(Camp(530, 2, 2000, -3000, health: 100));
+            return o;
+        }
+        // A camp it saw die is down for the map's respawn delay (60 s here), not 45 s: 40 s after, it still has time for a gank.
+        var timer = Brain();
+        Run(timer, Wood(300, alive: true));
+        Run(timer, Wood(301, alive: false));
+        var later = Wood(341, alive: false);
+        later.Self.Unit.Position = new Position2(3000, -1500);
+        later.Enemies.Add(Hero(77, 5000, health: 600));
+        later.Allies.Add(Ally(2, 4600, 200));
+        Run(timer, later);
+        TestAssert.Equal("gank", timer.Task, "ganks in the time its camp takes to come back");
+
+        // With its camps down, it takes an enemy camp when their jungler (Smite) is seen far away; not when their jungler is unseen.
+        Observation Raid(bool junglerSeen)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = 600;
+            o.Jungler = true;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Self.Unit.Level = 6;
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -3000), Own = true, RespawnDelay = 60 });
+            o.Camps.Add(new CampView { Index = 8, Position = new Position2(5000, 3000), Own = false, RespawnDelay = 60 });
+            var jungler = Hero(70, 12000, health: 600);
+            jungler.Smite = true; jungler.Visible = junglerSeen;
+            o.Enemies.Add(jungler);
+            return o;
+        }
+        BrainAction? Went(bool junglerSeen)
+        {
+            var b = Brain();
+            b.LearnSite(2, 700);
+            return Run(b, Raid(junglerSeen)).Where(a => a.Kind == BrainActionKind.Move && a.Point.Z > 2000).Select(a => (BrainAction?)a).FirstOrDefault();
+        }
+        TestAssert.True(Went(true) is not null, "invades the enemy camp with their jungler far away");
+        TestAssert.True(Went(false) is null, "no invade with their jungler unseen");
+    }
+
     [Check("brain.utility-jungler-kit")]
     public static void UtilityJunglerStartsWithClothAndSmitesItsBuff()
     {

@@ -4237,6 +4237,42 @@ public sealed class UtilityBrain : IBrain
         return next == double.MaxValue ? double.MaxValue : next;
     }
 
+    private bool _invading;
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026, game 602: "Skarner cleared all his camps and then did not know what to do; he should gank
+    /// while they respawn, or invade / counter-jungle"): with its own camps down for at least the walk and 20 s more, a jungler of level 4
+    /// or more with 60% of its health takes an enemy camp it has not seen cleared, out of enemy turret cover, with no enemy champion seen
+    /// within 1600 of it, when the enemy jungler (the champion with Smite) is dead or seen at least 4000 from it. Small camps first; their
+    /// buffs only with their jungler dead or seen far, from level 6. A Faille rule (three lanes).
+    /// </summary>
+    private CampView? Invade(Observation o, int dragon, int baron)
+    {
+        var me = o.Self.Unit;
+        if (!o.Jungler || o.Lanes.Count != 3 || o.Map == TwistedTreeline || me.Level < 4 || me.HealthFraction < 0.6 || o.Time < AllSpawned(o) + 60.0)
+            return null;
+        if (FullClearCamp(o) is not null) return null;
+        double Until(int camp) => Math.Max(_checkedUntil.TryGetValue(camp, out var a) ? a : 0.0, _retryUntil.TryGetValue(camp, out var b) ? b : 0.0);
+        var jungler = o.Enemies.FirstOrDefault(e => e.Kind == UnitKind.Hero && e.Smite);
+        var free = CampsFreeFor(o);
+        CampView? best = null;
+        var bestCost = double.MaxValue;
+        foreach (var c in o.Camps)
+        {
+            if (c.Own || c.Index == dragon || c.Index == baron || o.Time < Until(c.Index)) continue;
+            var walk = Distance(me.Position, c.Position);
+            if (walk > 6000.0 || free < walk / Math.Max(1.0, me.MoveSpeed) + 20.0) continue;
+            if (UnderEnemyTurret(o, c.Position, 300.0)) continue;
+            if (o.Enemies.Any(e => !e.Dead && e.Visible && Distance(e.Position, c.Position) < 1600.0)) continue;
+            var junglerAway = jungler is null ? false : jungler.Dead || (jungler.Visible && Distance(jungler.Position, c.Position) >= 4000.0);
+            if (!junglerAway) continue;
+            if (BuffCamp(o, c.Index) && me.Level < 6) continue;
+            var cost = walk + (BuffCamp(o, c.Index) ? 800.0 : 0.0);
+            if (cost < bestCost) { bestCost = cost; best = c; }
+        }
+        return best;
+    }
+
     private bool FullClearOn(Observation o) => Tuning.FullClear && o.Jungler && o.Lanes.Count == 3 && o.Map != TwistedTreeline;
 
     private int? FullClearCamp(Observation o)
@@ -4365,7 +4401,10 @@ public sealed class UtilityBrain : IBrain
             if (Monster(c.Index) is not null) { Mark(c.Index, 0.0); _campAlive.Add(c.Index); }
             // Amber Classic (owner, 17 December 2026, game 576: Lee Sin stood 16 s at the wraiths he had just cleared): a camp it saw
             // alive and sees empty from 1500 is cleared at once, whatever the clock (the spawn-time guard is for camps never seen).
-            else if (_campAlive.Remove(c.Index) && Distance(me.Position, c.Position) < 1500.0) Mark(c.Index, o.Time + 45.0);
+            // Amber Classic (owner, 18 December 2026, game 602: Skarner had cleared everything and wandered between empty camps): a camp it
+            // saw die is back after the map's respawn delay, as a player times it (it was taken for empty 45 s only, then scouted again).
+            else if (_campAlive.Remove(c.Index) && Distance(me.Position, c.Position) < 1500.0)
+                Mark(c.Index, o.Time + (c.RespawnDelay > 0.0 ? c.RespawnDelay : 45.0));
             else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o)) Mark(c.Index, o.Time + 45.0);
         }
         // Leave a contested camp before going on: a hero on it within 1200, or within 800 while it just lost health, is a 900 step away.
@@ -4538,7 +4577,8 @@ public sealed class UtilityBrain : IBrain
         foreach (var c in selected is null ? o.Camps : [])
         {
             // The Twisted Treeline's Lizard Elder stands between the two jungles: either team's jungler takes it.
-            if (c.Index == dragon || c.Index == baron || (!c.Own && !(o.Map == TwistedTreeline && BuffCamp(o, c.Index)))) continue;
+            if (c.Index == dragon || c.Index == baron ||
+                (!c.Own && !(o.Map == TwistedTreeline && BuffCamp(o, c.Index)) && !(_invading && c.Index == _camp))) continue;
             if (o.Time < Until(_checkedUntil, c.Index) || o.Time < Until(_retryUntil, c.Index)) continue;
             if (active && c.Index != _camp) continue;
             // Amber Classic (game 553): a buff only from level three with 70% of its health (or with Smite ready from 55%); a lone
@@ -4556,6 +4596,12 @@ public sealed class UtilityBrain : IBrain
             var d = Distance(me.Position, c.Position) - (c.Index == _camp ? 900.0 : 0.0) - (cross ? 7000.0 : inner ? 1000.0 : 0.0);
             if (d < best) { best = d; selected = c; }
         }
+        if (selected is null && Invade(o, dragon, baron) is { } raid)
+        {
+            selected = raid;
+            if (!_invading) Say(o, "invade", "Je vais dans leur jungle", "Going into their jungle", 60.0);
+            _invading = true;
+        }
         if (selected is null)
         {
             // No camp to take: it waits at its side's camp expected back first (sr-lane-share), not in a lane.
@@ -4571,6 +4617,7 @@ public sealed class UtilityBrain : IBrain
             return true;
         }
         if (selected.Index != _camp) { _camp = selected.Index; _campSince = o.Time; }
+        if (selected.Own) _invading = false;
         // Arrival with no visible monster after 8 s is a failed scout; a stalled trip (100 s) waits a minute.
         // Amber Classic: once every camp has spawned, two seconds at an empty site are enough (it was eight).
         if (Monster(_camp) is null && Distance(me.Position, selected.Position) < Scout(_camp) &&

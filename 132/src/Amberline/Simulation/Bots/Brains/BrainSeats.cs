@@ -525,6 +525,7 @@ public sealed class BrainSeats
                 {
                     Index = definition.Number, Position = at,
                     Own = MinimalBrain.Distance(at, o.OwnFountain) < MinimalBrain.Distance(at, o.EnemyFountain),
+                    RespawnDelay = definition.RespawnDelay,
                 });
                 if (definition.Roster.Any(name => name.Contains("Dragon", StringComparison.OrdinalIgnoreCase))) o.DragonCamp = definition.Number;
                 if (definition.Roster.Any(name => name.Contains("Worm", StringComparison.OrdinalIgnoreCase))) o.BaronCamp = definition.Number;
@@ -722,6 +723,7 @@ public sealed class BrainSeats
         view.Melee = unit.AttackRange <= 300.0;
         view.AttackTarget = unit.AttackTarget ?? 0;
         view.Recalling = unit.Kind == EntityKind.Hero && unit.Buffs.Any(buff => buff.Name.StartsWith("Recall", StringComparison.Ordinal));
+        view.Smite = unit.Kind == EntityKind.Hero && unit.SummonerSpells.Any(name => SummonerLoadout.CanonicalFromDisplay(name) == "SummonerSmite");
         view.Channeling = unit.Kind == EntityKind.Hero && !view.Recalling && (unit.ActiveScriptChannels > 0 || unit.CastChannelEndsIn is > 0.0);
         // Amber Classic (owner, 18 December 2026: "the bots must know their spells"): Immobile was never filled, so every rule that waits for or
         // follows up a stun or root (the combo hold, pinned targets, skill shots on a held hero) never saw one. The test the summoner spells use
