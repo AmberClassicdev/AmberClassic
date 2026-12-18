@@ -1494,6 +1494,27 @@ public static class BrainChecks
         TestAssert.False(full.Task is "recall" or "retreat", $"with its mana it stays ({full.Task})");
     }
 
+    [Check("brain.utility-skarner-drags-to-his-tower")]
+    public static void UtilitySkarnerDragsHisImpaleHome()
+    {
+        // Owner (18 December 2026): "Skarner ults but stays in place; he should bring me back to his teammates, even under his tower".
+        var o = Rift(hp: 0.9, at: 6000);
+        o.Time = 900.0;
+        o.Self.Champion = "Skarner";
+        o.Self.Buffs.Add("SkarnerImpaleBuff");
+        var t = Turret(801, Team.Order, 4500);
+        t.RoleLane = 1;
+        o.Structures.Add(t);
+        var held = Hero(77, 6150, health: 400);
+        held.Buffs.Add("SkarnerImpale");
+        o.Enemies.Add(held);
+        var skarner = new UtilityBrain();
+        var acts = Run(skarner, o);
+        TestAssert.Equal("impale-drag", skarner.Task, "drags his target");
+        TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move && a.Point.X < 5000) && !acts.Any(a => a.Kind == BrainActionKind.Attack),
+            "toward his turret, no attack");
+    }
+
     [Check("brain.utility-spell-effects")]
     public static void UtilityCombosHealsAndShieldsFromTheEffectsTable()
     {

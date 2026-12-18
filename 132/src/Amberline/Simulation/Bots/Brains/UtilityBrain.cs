@@ -1068,6 +1068,7 @@ public sealed class UtilityBrain : IBrain
             return;
         }
         if (o.Self.CanShop && acts.Any(a => a.Kind == BrainActionKind.Buy)) { Task = "shop"; return; }
+        if (ImpaleDrag(o, acts)) return;
         if (AnswerIntruder(o, acts)) return;
         // A stationary, idle bot recovers with a short step back along its lane (casts, wind-ups and crowd control excepted).
         if (_progressTime < 0 || Distance(me.Position, _progressAnchor) > 20.0 || o.Self.Casting || o.Self.AttackWindup ||
@@ -4029,6 +4030,32 @@ public sealed class UtilityBrain : IBrain
             if (outer > 0.0 && at < outer - 300.0) return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "Skarner ults but stays in place; he should bring me back to his teammates, even under his
+    /// tower"): while Impale holds its target (the caster carries SkarnerImpaleBuff, 1.0.0.132 SkarnerImpale.luaobj, 2 s, no attacks) he walks
+    /// it to his nearest living turret within 2500, else to his allied heroes within 3000, else 800 toward his fountain.
+    /// </summary>
+    private bool ImpaleDrag(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || !o.Self.Buffs.Any(b => string.Equals(b, "SkarnerImpaleBuff", StringComparison.OrdinalIgnoreCase))) return false;
+        var turret = o.Structures.Where(t => t.Kind == UnitKind.Turret && t.Team == me.Team && !t.Dead && !t.Guardian &&
+                Distance(t.Position, me.Position) < 2500.0)
+            .OrderBy(t => Distance(t.Position, me.Position)).FirstOrDefault();
+        Position2 goal;
+        if (turret is not null) goal = turret.Position;
+        else
+        {
+            var friends = o.Allies.Where(a => !a.Dead && a.Kind == UnitKind.Hero && Distance(a.Position, me.Position) < 3000.0).ToList();
+            goal = friends.Count > 0
+                ? new Position2(friends.Average(a => a.Position.X), friends.Average(a => a.Position.Z))
+                : Toward(me.Position, o.OwnFountain, 800.0);
+        }
+        Move(o, goal, acts, avoidTurrets: false);
+        Task = "impale-drag";
+        return true;
     }
 
     private uint _intruder;
