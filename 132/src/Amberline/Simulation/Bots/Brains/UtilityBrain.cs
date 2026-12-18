@@ -2225,6 +2225,7 @@ public sealed class UtilityBrain : IBrain
                     o.Enemies.Count(e => !e.Dead && Distance(e.Position, target.Position) < 500.0) < 2) continue;
                 if (dash && !(hero && _option == Option.Allin && (target.HealthFraction < 0.5 || s.Effect.Hold >= OpenerHold) &&
                         !UnderEnemyTurret(o, target.Position, 0.0))) continue;
+                if (s.Name.Equals("Expunge", StringComparison.OrdinalIgnoreCase) && !ExpungeNow(o, s)) continue;
                 act = Aim(o, s, target);
             }
             if (act is not BrainAction chosen) continue;
@@ -2244,6 +2245,28 @@ public sealed class UtilityBrain : IBrain
                 }
             }
             return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "Twitch casts E with no stacks / no enemy hit"; 1.0.0.132 Expunge.luaobj only hurts units
+    /// carrying DeadlyVenom, with no cast condition): Expunge waits for an enemy hero in its area with venom on it, and then for 3 stacks,
+    /// unless that hero is under 25% health or about to leave the area (beyond 80% of it, walking away).
+    /// </summary>
+    private const int ExpungeStacks = 3;
+
+    private static bool ExpungeNow(Observation o, SpellView s)
+    {
+        var me = o.Self.Unit;
+        var area = Math.Max(s.Radius, s.Range);
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead || e.Kind != UnitKind.Hero || e.Venom == 0) continue;
+            var d = Distance(e.Position, me.Position);
+            if (d > area + e.Radius) continue;
+            var leaving = d > 0.8 * area && e.Path.Count > 0 && Distance(e.Path[^1], me.Position) > d;
+            if (e.Venom >= ExpungeStacks || e.HealthFraction < 0.25 || leaving) return true;
         }
         return false;
     }

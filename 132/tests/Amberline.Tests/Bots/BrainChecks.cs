@@ -521,6 +521,33 @@ public static class BrainChecks
             "a mage buys no gold item");
     }
 
+    [Check("brain.utility-expunge-waits-for-venom")]
+    public static void UtilityExpungeWaitsForVenom()
+    {
+        // Owner, 18 December 2026: Twitch's Expunge only hurts poisoned units; it waits for stacks.
+        List<BrainAction> Fight(int venom, double hp = 1.0, bool leaving = false, double at = 3400)
+        {
+            var o = Lane(hp: 0.9, at: 3000);
+            o.Self.Spells[2] = new SpellView { Slot = 2, Name = "Expunge", Rank = 1, Ready = true, Targeting = 4, Flags = 0x400, Range = 1200, CastTime = 0 };
+            var e = Hero(77, at, health: 600 * hp); e.Venom = venom;
+            if (leaving) e.Path.Add(new Position2(6000, 0));
+            o.Enemies.Add(e);
+            var brain = new UtilityBrain();
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+            option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+            typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+            typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+            return Run(brain, o);
+        }
+        static bool E(List<BrainAction> acts) => acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 });
+        TestAssert.False(E(Fight(0)), "no venom: no Expunge");
+        TestAssert.False(E(Fight(1)), "one stack on a healthy hero: it waits");
+        TestAssert.True(E(Fight(3)), "three stacks: Expunge");
+        TestAssert.True(E(Fight(1, hp: 0.2)), "one stack on a hero under 25%");
+        TestAssert.True(E(Fight(2, leaving: true, at: 4100)), "two stacks on a hero leaving the area");
+    }
+
     [Check("brain.utility-team-fight")]
     public static void UtilityJoinsAnEvenTeamFight()
     {

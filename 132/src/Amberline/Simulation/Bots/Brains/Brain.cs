@@ -64,6 +64,8 @@ public sealed class UnitView
     public bool Guardian;
     /// <summary>Amber Classic (Crystal Scar): a point under its own team's Garrison (SummonerOdinGarrison) or the other's (the debuff).</summary>
     public bool Garrisoned, GarrisonDebuffed;
+    /// <summary>Amber Classic: Twitch's Deadly Venom stacks on this unit (BBGetBuffCountFromAll DeadlyVenom), shown over the unit to all.</summary>
+    public int Venom;
     /// <summary>Amber Classic (Crystal Scar): the point (guardian id) this hero is channeling a capture on, 0 when none.</summary>
     public uint Capturing;
     /// <summary>A hero's Sundial class (support, marksman, ...), for the roles Sundial reads (BotRole::support and carry).</summary>

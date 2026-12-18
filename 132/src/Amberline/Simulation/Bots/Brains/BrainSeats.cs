@@ -664,6 +664,8 @@ public sealed class BrainSeats
         view.Melee = unit.AttackRange <= 300.0;
         view.AttackTarget = unit.AttackTarget ?? 0;
         view.Recalling = unit.Kind == EntityKind.Hero && unit.Buffs.Any(buff => buff.Name.StartsWith("Recall", StringComparison.Ordinal));
+        view.Venom = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "DeadlyVenom", StringComparison.OrdinalIgnoreCase))
+            .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
         if (unit.Kind == EntityKind.Hero)
         {
             view.AbilityPower = unit.AbilityPower;
