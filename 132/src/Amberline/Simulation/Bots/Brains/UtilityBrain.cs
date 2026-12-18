@@ -147,7 +147,7 @@ public sealed partial class UtilityBrain : IBrain
     // Amber Classic (owner, 17 December 2026: "make the bots think together, aware of each other's information, and act on it"): the
     // team events of this decision (an objective called or given up, an enemy gone missing, a recall), shared by BrainSeats, and what it
     // learnt from its teammates.
-    public readonly record struct TeamEvent(string Kind, int Camp, uint Enemy, Position2 At);
+    public readonly record struct TeamEvent(string Kind, int Camp, uint Enemy, Position2 At, double Start = 0.0, double Until = 0.0);
     private readonly List<TeamEvent> _events = new();
     public IReadOnlyList<TeamEvent> Events => _events;
     private readonly Dictionary<int, double> _joinUntil = new();
@@ -181,6 +181,10 @@ public sealed partial class UtilityBrain : IBrain
             case "seen": _danger.Remove(e.Enemy); break;
             case "recall": _partnerRecalledAt = now; _recallPartner = from; break;
             case "focus": _teamFocus = e.Enemy; _teamFocusUntil = now + FocusHold; break;
+            case "cc": HearCc(e); break;
+            case "setup": _setup = (e.Enemy, e.At, e.Start, e.Until); break;
+            case "open": _leashCamp = e.Camp; _leashAt = e.At; break;
+            case "gank": _gankHelp = (e.Enemy, e.At, e.Until); break;
         }
     }
 
@@ -997,6 +1001,7 @@ public sealed partial class UtilityBrain : IBrain
     /// <summary>The utility brain's own decision (Sundial's UtilityBrain::decide); <see cref="Decide"/> plays it through the hand.</summary>
     private void Think(Observation o, List<BrainAction> acts)
     {
+        Mistakes(o);
         CloseEngagement(o);
         _tether = null;
         _said.Clear();
@@ -1241,7 +1246,7 @@ public sealed partial class UtilityBrain : IBrain
                     if (CastSummoners(o, acts) || CastSpells(o, acts, boss)) return;
                     Attack(o, boss.Id, boss.Position, acts);
                 }
-                else if (!o.Self.Casting && !o.Self.AttackWindup) Move(o, Apart(o, trip.Point), acts);
+                else if (!o.Self.Casting && !o.Self.AttackWindup) Move(o, Sneak(o, Apart(o, trip.Point)), acts);
                 return;
             }
         }
@@ -1864,7 +1869,7 @@ public sealed partial class UtilityBrain : IBrain
     {
         // Sundial (server.bot.utility.sr-roles, RiftPolicy::follow): a tethered support's ordinary goal stops SupportStay from its carry.
         if (!force && _tether is Position2 carry && Distance(point, carry) > SupportStay) point = Toward(carry, point, SupportStay);
-        point = force ? point : Unflip(o, avoidTurrets ? AvoidTurrets(o, point) : point);
+        point = force ? point : Unflip(o, avoidTurrets ? AvoidTurrets(o, MoveSlop(o, point)) : MoveSlop(o, point));
         // A forced step (a dodge) goes out as it is, past the hand (Decide).
         if (force) _forced.Add(point);
         var me = o.Self.Unit;
@@ -2087,7 +2092,7 @@ public sealed partial class UtilityBrain : IBrain
             if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) ||
                 Distance(m.Position, me.Position) > me.AttackRange + me.Radius + m.Radius || LeavesWave(o, m))
                 continue;
-            if (LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
+            if (LastHitNow(me, m) && !Slips(m.Id) && (kill is null || m.Health < kill.Health)) kill = m;
         }
         if (kill is null)
         {
@@ -2373,6 +2378,8 @@ public sealed partial class UtilityBrain : IBrain
             _allinTarget = called.Id;
             bestAllin = Math.Max(bestAllin, 0.86);
         }
+        // Amber Classic (owner, 18 December 2026: teamwork): a hero a teammate holds, the jungler's gank on its lane.
+        TeamPlay(o, ref bestAllin);
         // Amber Classic (owner, 17 December 2026, game 578: "duo lane never regroup on death; we can kill them one by one"): in the laning
         // phase, a bot whose lane partner is dead, recalling or gone fights no two of them; it keeps out of their reach (finishing a hero
         // under a quarter of its health in reach aside) until its partner is back.
@@ -2814,7 +2821,7 @@ public sealed partial class UtilityBrain : IBrain
             physical += 2.0 * a.AttackDamage;
             magic += 20.0 * a.Level;
         }
-        return physical * 100.0 / (100.0 + Math.Max(0.0, target.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, target.SpellBlock));
+        return (physical * 100.0 / (100.0 + Math.Max(0.0, target.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, target.SpellBlock))) * o.DamageRead;
     }
 
     /// <summary>What the visible enemy heroes within 1100 of a point can take off it in a few seconds (Sundial's threat).</summary>
@@ -2830,7 +2837,7 @@ public sealed partial class UtilityBrain : IBrain
         e.Level - me.Level >= 3 || (e.Kills - e.Deaths >= 5 && e.Kills - e.Deaths >= me.Kills - me.Deaths + 2);
 
     private static double Threat(Observation o, Position2 at, uint except, double reach = 1100.0) =>
-        RawThreat(o, at, except, reach) * (o.Memory?.Danger(o.Map, o.Self.Unit.Team.ToString(), at.X, at.Z) ?? 1.0);
+        RawThreat(o, at, except, reach) * (o.Memory?.Danger(o.Map, o.Self.Unit.Team.ToString(), at.X, at.Z) ?? 1.0) * o.DangerRead;
 
     /// <summary>One enemy hero's share of RawThreat on a target (its estimate before learning), for BrainSeats to learn against.</summary>
     internal static double HeroThreat(double attackDamage, int level, double abilityPower, bool human, double armor, double spellBlock) =>
@@ -3089,6 +3096,7 @@ public sealed partial class UtilityBrain : IBrain
                 continue;
             var dash = IsDash(s);
             BrainAction? act;
+            if (monster is null && !escaping && SetupTrap(o, s, slot, acts)) return true;
             // Sundial server.bot.utility.heals-shields: a heal or a shield the table shows goes first where it is wanted.
             if (monster is null && Protect(o, s, slot, enemiesNear) is BrainAction care)
             {
@@ -3129,6 +3137,9 @@ public sealed partial class UtilityBrain : IBrain
                 var enemies = (s.Flags & AffectEnemies) != 0;
                 var friendsOnly = (s.Flags & AffectFriends) != 0 && !enemies;
                 var target = focusTarget;
+                // Amber Classic (owner, 18 December 2026: teamwork): the hero diving its carry, or the one to grab onto a teammate's trap.
+                var forced = false;
+                if (monster is null && (SetupGrab(o, s) ?? PeelTarget(o, s, slot)) is { } teamTarget) { target = teamTarget; forced = true; }
                 // Sundial server.bot.utility.roster-hints (RiotZed af26a1eb, Summoner's Rift only): Twisted Fate's Destiny, then Gate,
                 // joins a distant fight 250 from an ally who has an enemy in sight within 900, landing at least 1500 away, out of an enemy
                 // turret and where the threat stays below its health. Destiny is saved for that, except to finish an all-in or flee hurt.
@@ -3217,7 +3228,12 @@ public sealed partial class UtilityBrain : IBrain
                 // Sundial server.bot.utility.combo: a hero that cannot move is cast at whatever the rest between trades says, and
                 // while its opener is on its way to a hero the spells that have to be aimed wait for it to land.
                 var pinned = hero && target.Immobile;
-                if (hero && holdFire && slot != Ultimate && !pinned) continue;
+                if (hero && holdFire && slot != Ultimate && !pinned && !forced) continue;
+                // Amber Classic (teamwork): no hold on a hero a teammate's hold covers until that one ends; its holds kept for the jungler's
+                // arrival on a gank; a grab that waits a moment for a teammate's trap.
+                if (hero && Holds(s) && !forced && ChainWait(o, s, target)) continue;
+                if (hero && Holds(s) && !forced && target.Id == _gankHolding && o.Time < _gankHoldingUntil && !pinned) continue;
+                if (hero && !forced && WaitForSetup(o, s, target)) continue;
                 if (hero && !pinned && Opener(s) != 0 && target.Id == _comboTarget && o.Time < _comboUntil &&
                     s.Targeting is Area or Cone or Location or Direction or UnitOrLocation or DragLine or OffsetAoe)
                     continue;
@@ -3254,7 +3270,17 @@ public sealed partial class UtilityBrain : IBrain
             }
             aimed:
             if (act is not BrainAction chosen) continue;
+            // Amber Classic (mistakes by difficulty): an aimed shot at a hero lands off by up to AimError.
+            if (chosen.Kind == BrainActionKind.Cast && chosen.Target == 0 && focusTarget is { Kind: UnitKind.Hero } &&
+                Distance(chosen.Point, focusTarget.Position) < 500.0 && chosen.Point != me.Position)
+            {
+                var off = AimSlop(chosen.Point);
+                var (dx, dz) = (off.X - chosen.Point.X, off.Z - chosen.Point.Z);
+                if (dx != 0.0 || dz != 0.0) chosen = chosen with { Point = off, End = new Position2(chosen.End.X + dx, chosen.End.Z + dz) };
+            }
             acts.Add(chosen);
+            if (Holds(s) && chosen.Target != 0 && Enemy(o, chosen.Target) is { Kind: UnitKind.Hero } heldHero) TellCc(o, s, heldHero);
+            else if (Holds(s) && focusTarget is { Kind: UnitKind.Hero } aimedHero && Distance(chosen.Point, aimedHero.Position) < 400.0) TellCc(o, s, aimedHero);
             _slotTried[slot] = o.Time;
             Task = $"cast-{slot}";
             // An opener at a hero: the other aimed spells wait for it to land (cast time, flight, and a margin).
@@ -4188,6 +4214,8 @@ public sealed partial class UtilityBrain : IBrain
     {
         var me = o.Self.Unit;
         if (AnswerMinionFire(o, acts)) return;
+        if (Leash(o, acts)) return;
+        CallGank(o);
         var front = 0.25;
         var minionFront = false;
         foreach (var m in o.Minions)
@@ -5149,6 +5177,9 @@ public sealed partial class UtilityBrain : IBrain
         _nextGank = _gankUntil + GankPause;
         _camp = 0;
         if (o.Lanes.Count == 3) _lastGankLane = NearestLane(o, at);
+        // Amber Classic (teamwork): the laners are told, so they keep their holds for its arrival and go in with it.
+        var prey = o.Enemies.Where(e => !e.Dead && Distance(e.Position, at) < 1500.0).OrderBy(e => Distance(e.Position, at)).FirstOrDefault();
+        _events.Add(new TeamEvent("gank", 0, prey?.Id ?? 0, at, o.Time, _gankUntil));
     }
 
     /// <summary>
@@ -5292,6 +5323,7 @@ public sealed partial class UtilityBrain : IBrain
                     .Select(c => c.Index).DefaultIfEmpty(me.Team == Team.Order ? 4 : 7).First();
             if (o.Camps.FirstOrDefault(c => c.Index == opening) is { } start && o.Time >= Until(_retryUntil, opening))
             {
+                TellOpening(opening, start.Position);
                 _camp = opening;
                 _campSince = o.Time;
                 trip = new NeutralTrip(Apart(o, start.Position), null, 0);
@@ -5406,6 +5438,11 @@ public sealed partial class UtilityBrain : IBrain
                 // free time, while its camps respawn: none of its own camps is up, and the next one is back no sooner than the walk there
                 // plus the stay.
                 if (ok && CampsFreeFor(o) < d / Math.Max(1.0, me.MoveSpeed) + GankStay) ok = false;
+                // Amber Classic (owner, 18 December 2026: "the jungler should not come when the cooldowns are spent"): a lane whose allied bot
+                // is low or has its holds on cooldown is not ganked; a hero seen without Flash is worth 1000 of walk.
+                if (ok && !LaneReady(o, e)) ok = false;
+                if (ok && e.FlashDown > 0.0) cost -= 1000.0;
+                if (ok && cost >= cheapest) ok = false;
                 if (ok) { target = e; cheapest = cost; }
             }
             if (target is not null)

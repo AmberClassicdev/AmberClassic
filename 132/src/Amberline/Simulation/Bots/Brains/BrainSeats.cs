@@ -478,6 +478,7 @@ public sealed class BrainSeats
             seat.NextDecision = Math.Max(seat.NextDecision + period, now);
             seat.Stats.Sample(hero, now);
             var observation = Observe(seat, hero, now);
+            seat.Kit = observation.Self.Spells;
             _acts.Clear();
             seat.Brain.Decide(observation, _acts);
             seat.Stats.Decisions++;
@@ -733,6 +734,7 @@ public sealed class BrainSeats
                                 {
                                     ally.RoleLane = other.Jungler ? -1 : other.LaneId;
                                     ally.Jungler = other.Jungler;
+                                    ally.Kit = other.Kit;
                                 }
                         o.Allies.Add(ally);
                     }
@@ -1209,6 +1211,8 @@ public sealed class BrainSeats
         public bool Jungler { get; init; }
         public List<BrainActionResult> Results { get; } = new();
         public BrainSeatStats Stats { get; } = new();
+        /// <summary>Its spells as of its last decision, shown to its teammates (UnitView.Kit).</summary>
+        public SpellView[]? Kit { get; set; }
         // Amber Classic (bots-memory.json): alive at its last decision, its last place, and whether a death there would have been avoidable.
         public bool WasAlive { get; set; } = true;
         public Position2 LastPlace { get; set; }

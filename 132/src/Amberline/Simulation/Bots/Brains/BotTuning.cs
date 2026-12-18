@@ -63,6 +63,18 @@ public sealed record BotTuning
     public bool Human { get; init; } = true;
     /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "en" (default, owner 17 December 2026), "fr" or "off".</summary>
     public string Chat { get; init; } = "en";
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "each difficulty brings its mistakes: moving, calculating, judging", and teamwork):
+    /// the chance it plays a team rule (chains, follow-ups, peel, leash, gank help, trap setups); its own damage misread by up to this
+    /// share either way (8 s at a time); the chance it misjudges danger for 8 s (too bold or too careful); a skillshot's point off by up
+    /// to this; its walking goal off by up to this; the share of last hits it gets wrong. The mistakes apply with <see cref="Human"/> on.
+    /// </summary>
+    public double Teamwork { get; init; } = 0.75;
+    public double CalcError { get; init; } = 0.15;
+    public double Misjudge { get; init; } = 0.1;
+    public double AimError { get; init; } = 60.0;
+    public double MoveSlop { get; init; } = 70.0;
+    public double LastHitSlip { get; init; } = 0.12;
     public string[] StrongJunglers { get; init; } = ["Warwick", "Udyr", "Nunu", "LeeSin", "Shyvana", "Jax", "XinZhao", "Trundle"];
 
     /// <summary>The jungler of <paramref name="champion"/> opens at a buff.</summary>
@@ -78,6 +90,7 @@ public sealed record BotTuning
         Name = "easy", ThreatHealth = 0.6, AllinHealthFloor = 0.35, BurstShare = 1.0, FightOdds = 0.0, TradeBurst = 1.5, TradeBurstSpread = 2.5,
         TradePause = 5.0, TradePauseSpread = 15.0, TradeWaveCost = 0.2, ManaReserve = 0.2, UltBelow = 0.4, RetreatLow = 0.35,
         OutnumberedHealth = 0.75, PokeHealth = 0.45, ThinkEvery = 2.5, DodgeChance = 0.3, DodgeReaction = 0.4,
+        Teamwork = 0.3, CalcError = 0.35, Misjudge = 0.25, AimError = 140.0, MoveSlop = 160.0, LastHitSlip = 0.3,
     };
 
     public static BotTuning Normal { get; } = new();
@@ -87,6 +100,7 @@ public sealed record BotTuning
         Name = "hard", ThreatHealth = 0.4, AllinHealthFloor = 0.25, BurstShare = 0.7, FightHealth = 0.35, FightReach = 800.0, FightOdds = 1.25,
         TradeBurst = 3.5, TradeBurstSpread = 3.0, TradePause = 1.0, TradePauseSpread = 3.0, TradeWaveCost = 0.5, ManaReserve = 0.05,
         UltBelow = 0.7, RetreatLow = 0.2, OutnumberedHealth = 0.5, PokeHealth = 0.3, DodgeChance = 0.9, DodgeReaction = 0.15,
+        Teamwork = 1.0, CalcError = 0.05, Misjudge = 0.03, AimError = 20.0, MoveSlop = 25.0, LastHitSlip = 0.04,
     };
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };

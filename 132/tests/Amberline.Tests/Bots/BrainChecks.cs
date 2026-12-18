@@ -15,6 +15,8 @@ public static class BrainChecks
     private const uint Me = 0x40000001;
     /// <summary>The utility brain alone: its decisions as acts, without the human brain's hand (checked on its own below).</summary>
     private static readonly BotTuning NoHand = BotTuning.Normal with { Human = false };
+    /// <summary>The human hand without the difficulty's mistakes (the checks of a decision stay exact).</summary>
+    private static readonly BotTuning Exact = BotTuning.Normal with { CalcError = 0, Misjudge = 0, AimError = 0, MoveSlop = 0, LastHitSlip = 0 };
 
     [Check("brain.packets-parse")]
     public static void ActsAreTheClientPackets()
@@ -1302,7 +1304,7 @@ public static class BrainChecks
             o.Minions.Add(Minion(41, Team.Chaos, 4900, health: 300));
             return o;
         }
-        var swain = new UtilityBrain();
+        var swain = new UtilityBrain(0, Exact);
         Run(swain, Race(1050, 400.0));
         // Owner, 18 December 2026: a backing-off laner may hold at the edge of its wave's experience ("xp-hold"), still the retreat.
         TestAssert.True(swain.Task is "retreat" or "xp-hold", $"their burst covers its health: it backs off ({swain.Task}, {swain.RetreatWhy})");
@@ -1417,7 +1419,7 @@ public static class BrainChecks
         // would take them to the turret / nexus"): two bots, an inhibitor down, an enemy wave in front of the turret and none of theirs.
         var tasks = new List<string>();
         var hits = 0;
-        var brain = new UtilityBrain();
+        var brain = new UtilityBrain(0, Exact);
         for (var tick = 0; tick < 40; tick++)
         {
             var o = Lane(1.0, 4000);
@@ -1477,7 +1479,7 @@ public static class BrainChecks
         }
         bool Dashes(Observation o, int ticks, bool allin = false)
         {
-            var brain = new UtilityBrain();
+            var brain = new UtilityBrain(0, Exact);
             if (allin)
             {
                 // An all-in already decided (the team-fight rule, a call): the plan still decides the Dragon Strike.
@@ -1547,7 +1549,7 @@ public static class BrainChecks
         for (uint i = 0; i < 3; i++) zoned.Minions.Add(Minion(400 + i, Team.Chaos, 4500 + 50 * i));
         var a = Hero(78, 4700, health: 600); a.Level = 7;
         zoned.Enemies.Add(a);
-        var holder = new UtilityBrain();
+        var holder = new UtilityBrain(0, Exact);
         var acts = Run(holder, zoned);
         var moves = acts.Where(x => x.Kind is BrainActionKind.Move).ToList();
         var toX = moves.Count > 0 ? moves[0].Point.X : double.NaN;
@@ -1766,11 +1768,11 @@ public static class BrainChecks
             q.Name = "TestQ"; q.Rank = 2; q.Ready = true; q.ManaCost = 70; q.Targeting = 1; q.Flags = 0x400;
             return o;
         }
-        var dry = new UtilityBrain();
+        var dry = new UtilityBrain(0, Exact);
         Run(dry, Dry(300.0, 40));
         Run(dry, Dry(316.0, 40));
         TestAssert.True(dry.Task is "recall" or "retreat", $"15 s unable to cast, nobody near: home ({dry.Task})");
-        var full = new UtilityBrain();
+        var full = new UtilityBrain(0, Exact);
         Run(full, Dry(300.0, 300));
         Run(full, Dry(316.0, 300));
         TestAssert.False(full.Task is "recall" or "retreat", $"with its mana it stays ({full.Task})");
@@ -1790,7 +1792,7 @@ public static class BrainChecks
         var held = Hero(77, 6150, health: 400);
         held.Buffs.Add("SkarnerImpale");
         o.Enemies.Add(held);
-        var skarner = new UtilityBrain();
+        var skarner = new UtilityBrain(0, Exact);
         var acts = Run(skarner, o);
         TestAssert.Equal("impale-drag", skarner.Task, "drags his target");
         TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move && a.Point.X < 5000) && !acts.Any(a => a.Kind == BrainActionKind.Attack),
@@ -3204,7 +3206,7 @@ public static class BrainChecks
         weak.Self.Unit.AttackDamage = 64;
         weak.Self.Summoners[0].Name = "SummonerSmite";
         weak.Self.Summoners[0].Ready = true;
-        var weakBrain = new UtilityBrain();
+        var weakBrain = new UtilityBrain(0, Exact);
         var weakOpen = Run(weakBrain, weak);
         TestAssert.True(GoesTo(weakOpen, 2000, -3000), $"opens at its wolves, not a blue it cannot clear ({weakBrain.Task})");
         brain.LearnSite(1, 400);
@@ -3843,7 +3845,7 @@ public static class BrainChecks
         vlad.Shop = new FakeShop();
         ((FakeShop)vlad.Shop).Items[1029] = (300, []);
         ((FakeShop)vlad.Shop).Items[1007] = (435, []);
-        var vladBuys = Run(new UtilityBrain(), vlad);
+        var vladBuys = Run(new UtilityBrain(0, Exact), vlad);
         TestAssert.True(vladBuys.Any(a => a is { Kind: BrainActionKind.Buy, Item: 1007 }) && !vladBuys.Any(a => a is { Kind: BrainActionKind.Buy, Item: 1029 }),
             "Vladimir opens Regrowth Pendant, not Cloth Armor");
         // Owner (18 December 2026: "one of the three, not the three"): one gold item by class, a tank Heart of Gold from Cloth Armor.
@@ -3857,7 +3859,7 @@ public static class BrainChecks
         amumu.Shop = new FakeShop();
         ((FakeShop)amumu.Shop).Items[1029] = (300, []);
         ((FakeShop)amumu.Shop).Items[1007] = (435, []);
-        TestAssert.True(Run(new UtilityBrain(), amumu).Any(a => a is { Kind: BrainActionKind.Buy, Item: 1029 }), "Amumu opens Cloth Armor");
+        TestAssert.True(Run(new UtilityBrain(0, Exact), amumu).Any(a => a is { Kind: BrainActionKind.Buy, Item: 1029 }), "Amumu opens Cloth Armor");
         var junglerBuild = typeof(UtilityBrain).GetMethod("JunglerBuild", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
         IReadOnlyList<int> Build(Observation who)
         {
@@ -4008,6 +4010,92 @@ public static class BrainChecks
             s.Facts = SpellKnowledge.Of(name);
             return s;
         }
+    }
+
+    [Check("brain.team-play")]
+    public static void UtilityTeamPlay()
+    {
+        // Owner, 18 December 2026: "they each think alone ... know the other champions' spells, which combo to do; Caitlyn could set a
+        // trap for Blitzcrank to grab into"; "help the jungler: leash, gank a lane that is ready"; "the jungler walks the fog".
+        var team = NoHand with { Teamwork = 1.0 };
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        void AllIn(UtilityBrain b)
+        {
+            var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+            option.SetValue(b, Enum.ToObject(option.FieldType, 3));
+            typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(b, 77u);
+            typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(b, 77u);
+        }
+        Observation Stun(double time, bool held)
+        {
+            var o = Rift(hp: 0.9, at: 4000);
+            o.Time = time;
+            var s = o.Self.Spells[0];
+            s.Name = "TestStun"; s.Rank = 1; s.Ready = true; s.Targeting = 1; s.Range = 650; s.Flags = 0x400 | 0x10000;
+            s.Effect = new SpellEffect(1.5, 0, 0, 0, 0, 0, 0);
+            var foe = Hero(77, 4400, health: 500);
+            foe.Immobile = held;
+            o.Enemies.Add(foe);
+            return o;
+        }
+        bool Stuns(List<BrainAction> acts) => acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 });
+        // A stun of its own goes out on a free hero, and is told to the team.
+        var alone = new UtilityBrain(0, team);
+        AllIn(alone);
+        TestAssert.True(Stuns(Run(alone, Stun(900.0, held: false))), "its stun on a free hero");
+        TestAssert.True(alone.Events.Any(e => e.Kind == "cc" && e.Enemy == 77u), "the team is told");
+        // A teammate's stun holds the hero until 902: its own waits, then goes as that one ends.
+        var chain = new UtilityBrain(0, team);
+        AllIn(chain);
+        chain.Hear(new UtilityBrain.TeamEvent("cc", 0, 77u, new Position2(4400, 0), 900.0, 902.0), 5u, 900.0);
+        TestAssert.False(Stuns(Run(chain, Stun(900.5, held: true))), "no stun on top of a teammate's");
+        TestAssert.True(Stuns(Run(chain, Stun(901.85, held: true))), "its stun as the teammate's ends");
+        // Caitlyn beside a Blitzcrank whose grab is ready, a hero in the grab's reach: the trap goes in front of Blitzcrank.
+        var cait = Rift(hp: 0.9, at: 4000);
+        cait.Time = 300.0;
+        var trap = cait.Self.Spells[2];
+        trap.Name = "CaitlynYordleTrap"; trap.Rank = 1; trap.Ready = true; trap.Targeting = 6; trap.Range = 800; trap.Flags = 0x800;
+        var blitz = Ally(5, 4200, 0);
+        blitz.Kit = [new SpellView { Slot = 0, Name = "RocketGrab", Rank = 1, Ready = true, Range = 925, Targeting = 7 }];
+        cait.Allies.Add(blitz);
+        cait.Enemies.Add(Hero(77, 4900, health: 600));
+        var trapper = new UtilityBrain(0, team);
+        AllIn(trapper);
+        var set = Run(trapper, cait);
+        TestAssert.True(set.Any(a => a.Kind == BrainActionKind.Cast && a.Slot == 2 && Math.Abs(a.Point.X - 4385) < 30),
+            "the trap in front of Blitzcrank");
+        TestAssert.True(trapper.Events.Any(e => e.Kind == "setup"), "and the grab is called");
+        // The jungler reads its laner's kit: a lane whose bot has spent its stun is not ganked; with the stun ready it is.
+        var gank = Rift(hp: 0.9, at: 1000);
+        var laner = Ally(6, 4000, 0);
+        laner.Kit = [new SpellView { Slot = 0, Name = "TestStun", Rank = 1, Ready = false, Effect = new SpellEffect(1.5, 0, 0, 0, 0, 0, 0) }];
+        gank.Allies.Add(laner);
+        var prey = Hero(78, 4500, health: 600);
+        TestAssert.False(UtilityBrain.LaneReadyFor(gank, prey), "no gank: the laner's stun is down");
+        laner.Kit[0].Ready = true;
+        TestAssert.True(UtilityBrain.LaneReadyFor(gank, prey), "gank: the laner's stun is up");
+        // The jungler's opening buff: the nearest laner walks there to leash it.
+        var leash = Rift(hp: 1.0, at: 3000);
+        leash.Time = 100.0;
+        var jungler = Ally(7, 2000, 3000);
+        jungler.Jungler = true;
+        leash.Allies.Add(jungler);
+        leash.Minions.Clear();
+        var leasher = new UtilityBrain(0, team);
+        leasher.Hear(new UtilityBrain.TeamEvent("open", 1, 0u, new Position2(3000, 2500)), 7u, 100.0);
+        var walk = Run(leasher, leash);
+        TestAssert.Equal("leash", leasher.Task, "the laner goes to leash");
+        TestAssert.True(walk.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.Z - 2500) < 500), "toward the buff");
+        // The jungler's way: off the lane (the middle lane at z 0), on any walkable ground.
+        var fog = Rift(hp: 1.0, at: 1000);
+        fog.Jungler = true;
+        fog.Walkable = _ => true;
+        var path = new UtilityBrain(0, team).SneakPathFor(fog, new Position2(1000, 300), new Position2(9000, 300));
+        TestAssert.True(path is not null && path.Max(p => Math.Abs(p.Z)) >= 500.0, "the jungler's path leaves the lane");
+        // Difficulty: the easy bot errs most and cooperates least.
+        TestAssert.True(BotTuning.Easy.CalcError > BotTuning.Normal.CalcError && BotTuning.Normal.CalcError > BotTuning.Hard.CalcError &&
+            BotTuning.Easy.Teamwork < BotTuning.Normal.Teamwork && BotTuning.Normal.Teamwork < BotTuning.Hard.Teamwork &&
+            BotTuning.Easy.AimError > BotTuning.Hard.AimError && BotTuning.Easy.LastHitSlip > BotTuning.Hard.LastHitSlip, "mistakes by difficulty");
     }
 
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)

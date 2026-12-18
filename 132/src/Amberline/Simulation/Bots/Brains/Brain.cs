@@ -99,6 +99,9 @@ public sealed class UnitView
     public bool Jungler;
     /// <summary>Its path from where it stands, empty while it stands.</summary>
     public List<Position2> Path = new();
+    /// <summary>Amber Classic (owner, 18 December 2026: "know the other champions' spells"): an allied brain seat's spells as of its last
+    /// decision (the bots of a team share them as players would talk); null for a person and for every other unit.</summary>
+    public SpellView[]? Kit;
 
     public double HealthFraction => MaxHealth > 0.0 ? Health / MaxHealth : 0.0;
 
@@ -295,6 +298,9 @@ public sealed class Observation
     public Func<Position2, bool>? Walkable;
     /// <summary>The Crystal Scar's health relics its team sees.</summary>
     public List<UnitView> Relics = new();
+    /// <summary>Amber Classic (owner, 18 December 2026: mistakes by difficulty): how the bot reads its own damage and the danger around it
+    /// for now (1: as estimated).</summary>
+    public double DamageRead = 1.0, DangerRead = 1.0;
 }
 
 /// <summary>One neutral camp's number and spot (Sundial's CampView, without the respawn timer the 2012 client does not show).</summary>
