@@ -4195,6 +4195,29 @@ public static class BrainChecks
         TestAssert.False(quiet.Said.Any(l => l.Contains("Dragon")) || quiet.Task == "objective", $"a person in the team: the people call it ({quiet.Task} | {string.Join(" | ", quiet.Said)})");
     }
 
+    [Check("brain.hand-keeps-channels")]
+    public static void HandKeepsAChannel()
+    {
+        // Game 626 (owner: "Malzahar cancelled his R right after casting it"): the hand re-clicked the walk it was on while the channel ran.
+        Observation Walk(double time, bool channel)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = time;
+            o.Minions.Clear();
+            o.Minions.Add(Minion(10, Team.Order, 6000));
+            o.Minions.Add(Minion(11, Team.Chaos, 6500));
+            o.Self.Channeling = channel;
+            return o;
+        }
+        var walker = new UtilityBrain(0, Exact with { Human = true });
+        var before = 0;
+        for (var tick = 0; tick < 10; tick++) before += Run(walker, Walk(300.0 + 0.1 * tick, false)).Count(a => a.Kind == BrainActionKind.Move);
+        var during = 0;
+        for (var tick = 10; tick < 40; tick++) during += Run(walker, Walk(300.0 + 0.1 * tick, true)).Count(a => a.Kind is BrainActionKind.Move or BrainActionKind.Attack);
+        TestAssert.True(before > 0, $"it walks before ({before})");
+        TestAssert.Equal(0, during, "no click while it channels");
+    }
+
     [Check("brain.team-play")]
     public static void UtilityTeamPlay()
     {

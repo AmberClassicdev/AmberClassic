@@ -151,7 +151,11 @@ public sealed partial class UtilityBrain
         }
         Persona();
         var me = o.Self.Unit;
-        if (me.Dead)
+        // Owner (18 December 2026, game 626: "Malzahar cancelled his R right after casting it; that was not supposed to happen any more"):
+        // the brain sends nothing while it channels (UtilityBrain.Think), but the hand still clicked the walk it was on before the cast
+        // (Casting is only the windup, the channel is not), which ended the channel. A dead bot or a channelling one (over 15% health,
+        // where the brain keeps the channel) has no walk to click.
+        if (me.Dead || (o.Self.Channeling && me.HealthFraction >= 0.15))
         {
             _intent = null;
             _turn = null;
@@ -211,7 +215,9 @@ public sealed partial class UtilityBrain
                     // Amber Classic (owner, 18 December 2026, game 625: Ryze cast Recall every 4 s while walking home, 1035-1048 s, and the
                     // Crystal Scar game's Jarvan did the same): a channel (Recall, a capture) ends the walk it was on, or the hand's next
                     // click on that walk, before the channel shows as casting, broke it.
-                    if (a.Kind == BrainActionKind.Use || (a.Kind == BrainActionKind.Cast && a.Slot == BrainPackets.RecallSlot))
+                    // Game 626: any spell cast (Malzahar's Nether Grasp, Katarina's Death Lotus, Nunu's Absolute Zero...) ends it too: the
+                    // channel shows a tick after the key, and the brain asks for the walk again if it still wants it.
+                    if (a.Kind is BrainActionKind.Use or BrainActionKind.Cast)
                     {
                         _intent = null;
                         _turn = null;
