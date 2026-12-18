@@ -2080,6 +2080,8 @@ public sealed class UtilityBrain : IBrain
 
     // --- the options (Sundial's score()) ---
 
+    private bool _crushWave;
+
     private void Score(Observation o)
     {
         Array.Clear(_scores);
@@ -2366,6 +2368,7 @@ public sealed class UtilityBrain : IBrain
 
         var bestPush = 0.0;
         var pushDistance = double.MaxValue;
+        _crushWave = false;
         // Amber Classic (owner, 17 December 2026, game 569 at 41:42: four bots stacked at the enemy base's entrance, its outer structures
         // down): from 20 minutes (owner) a team of three or more reaches for the base's structures from farther, unseen ones too (walking to them).
         var lateReach = (o.Time >= 1200.0 || _plan == Plan.Group) && hp >= 0.6 &&
@@ -2389,6 +2392,15 @@ public sealed class UtilityBrain : IBrain
             // The group it walks with counts (the structure may be far yet).
             var group = Math.Max(attackers, lateReach ? 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) : 0);
             var dive = (o.Time >= 1200.0 || _plan == Plan.Group) && group >= GroupSize(o) && group >= defenders + 1 && hp >= 0.6 && !aggro;
+            // Amber Classic (owner, 18 December 2026, Twisted Treeline: "Ryze and Skarner go forward and back, they don't crush the wave that
+            // would take them to the turret / nexus"): an enemy wave in front of the structure (within its reach + 700, and 1600 of the bot)
+            // is cleared before a dive without minions, so its own wave comes up to tank.
+            if (dive && under < 2 && o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable &&
+                    Distance(m.Position, s.Position) < s.AttackRange + 700.0 && Distance(m.Position, me.Position) < 1600.0))
+            {
+                dive = false;
+                _crushWave = true;
+            }
             if (!s.Targetable && !dive) continue;
             var v = s.Kind == UnitKind.Turret
                 ? ((under >= 2 || opening || dive) && (s.AttackTarget != me.Id || dive) && (held || dive) ? (siege || opening || dive ? 0.86 : 0.65) : 0.0)
@@ -2403,7 +2415,7 @@ public sealed class UtilityBrain : IBrain
         }
         _scores[(int)Option.Push] = bestPush;
         _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
-            Distance(m.Position, me.Position) < 1600.0 && !BehindTheirTurret(o, m)) ? 0.45 : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
+            Distance(m.Position, me.Position) < 1600.0 && (_crushWave || !BehindTheirTurret(o, m))) ? (_crushWave ? 0.7 : 0.45) : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
         _scores[(int)Option.Group] = 0.3;
     }
 

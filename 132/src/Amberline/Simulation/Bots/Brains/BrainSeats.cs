@@ -872,10 +872,37 @@ public sealed class BrainSeats
     }
 
     /// <summary>Off Summoner's Rift only an <c>_L_</c> or <c>_R_</c> turret (and an L or R inhibitor) belongs to a lane; the rest is the base's.</summary>
-    private static int LaneOfSideStructure(Entity unit)
+    private int LaneOfSideStructure(Entity unit)
     {
         var name = unit.Name ?? "";
-        return name.Contains("_C", StringComparison.Ordinal) ? -1 : LaneOfStructure(unit);
+        if (name.Contains("_C", StringComparison.Ordinal)) return -1;
+        // Amber Classic (owner, 18 December 2026: "on the Twisted Treeline the bots mix up TOP and BOT when they call 2 enemies here"):
+        // a Twisted Treeline structure's lane is the lane route it stands on (0 for L, 2 for R, the routes the waves walk), not its map
+        // name's letter, which this port never checked against the map.
+        if (Map == 4 && _waves is not null && MapDefinitions.Lanes.Contains("L") && MapDefinitions.Lanes.Contains("R"))
+        {
+            static double Gap(IReadOnlyList<Position2> route, Position2 at)
+            {
+                var best = double.MaxValue;
+                for (var i = 1; i < route.Count; i++)
+                {
+                    var a = route[i - 1];
+                    var b = route[i];
+                    var dx = b.X - a.X;
+                    var dz = b.Z - a.Z;
+                    var squared = dx * dx + dz * dz;
+                    var t = squared > 0.0 ? Math.Clamp(((at.X - a.X) * dx + (at.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
+                    var x = at.X - (a.X + t * dx);
+                    var z = at.Z - (a.Z + t * dz);
+                    best = Math.Min(best, x * x + z * z);
+                }
+                return best;
+            }
+            var left = _waves.LaneRoute(Team.Order, "L").ToList();
+            var right = _waves.LaneRoute(Team.Order, "R").ToList();
+            if (left.Count > 1 && right.Count > 1) return Gap(left, unit.Position) <= Gap(right, unit.Position) ? 0 : 2;
+        }
+        return LaneOfStructure(unit);
     }
 
     /// <summary>

@@ -1407,6 +1407,48 @@ public static class BrainChecks
         TestAssert.False(guardian.Task is "recall" or "channel" or "retreat", $"no trip home at full health with the team coming ({guardian.Task})");
     }
 
+    [Check("brain.utility-tt-crushes-the-wave-before-the-turret")]
+    public static void UtilityCrushesTheWaveBeforeTheTurret()
+    {
+        // Twisted Treeline game of 18 December at 18:30 (owner: "Ryze and Skarner go forward and back, they don't crush the wave that
+        // would take them to the turret / nexus"): two bots, an inhibitor down, an enemy wave in front of the turret and none of theirs.
+        var tasks = new List<string>();
+        var hits = 0;
+        var brain = new UtilityBrain();
+        for (var tick = 0; tick < 40; tick++)
+        {
+            var o = Lane(1.0, 4000);
+            o.Map = 4;
+            o.Time = 1250.0 + 0.1 * tick;
+            o.LaneId = 0;
+            o.SideLanes[0] = [new Position2(0, 0), new Position2(10000, 0)];
+            o.SideLanes[2] = [new Position2(0, -9000), new Position2(10000, -9000)];
+            o.Lane.Clear();
+            o.Lane.AddRange(o.SideLanes[0]);
+            o.Self.Unit.Level = 14;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 2000;
+            o.Self.Unit.AttackDamage = 120;
+            var t = Turret(901, Team.Chaos, 5200);
+            t.RoleLane = 0;
+            t.Targetable = true;
+            o.Structures.Add(t);
+            o.Allies.Add(Ally(2, 3950, 150, 2000, 2000));
+            for (uint i = 0; i < 4; i++)
+            {
+                var m = Minion(500 + i, Team.Chaos, 4500 + 50 * i);
+                m.Lane = 0;
+                o.Minions.Add(m);
+            }
+            o.Enemies.Add(Hero(77, 5600, health: 600));
+            hits += Run(brain, o).Count(a => a.Kind == BrainActionKind.Attack && a.Target is >= 500 and < 504);
+            tasks.Add(brain.Task);
+        }
+        TestAssert.True(hits > 0, "it attacks the wave");
+        Console.WriteLine("tt crush: " + string.Join(",", tasks.Distinct()));
+        TestAssert.False(tasks.Contains("push") || tasks.Contains("retreat"),
+            $"the wave in front of the turret is cleared first, no walk in under the turret ({string.Join(",", tasks.Distinct())})");
+    }
+
     [Check("brain.utility-proxy-farmer-and-lone-in-their-base")]
     public static void UtilityAnswersAProxyFarmerAndLeavesTheirBaseAlone()
     {
