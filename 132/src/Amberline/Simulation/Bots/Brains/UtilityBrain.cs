@@ -650,13 +650,29 @@ public sealed class UtilityBrain : IBrain
     private const int ClothArmor = 1029, MadredsRazors = 3106, WrigglesLantern = 3154, JunglerPotions = 5;
     private static readonly int[] DoransItems = [1054, 1055, 1056];
 
-    /// <summary>A jungler's build: Wriggle's Lantern (through Madred's Razors) first, then its build without the Doran's lane starter.</summary>
+    // Season 2's other jungle path (1.0.0.132 shop): Regrowth Pendant (1007, 435) to start, Philosopher's Stone (3096: Faerie Charm +
+    // Regrowth Pendant), Heart of Gold (3132: Ruby Crystal).
+    private const int RegrowthPendant = 1007;
+    private static readonly HashSet<string> ApJunglers = new(StringComparer.OrdinalIgnoreCase)
+        { "Evelynn", "Gragas", "Diana", "Mordekaiser", "Elise", "Akali", "Kennen", "Rumble", "Fizz", "Karthus", "FiddleSticks", "Fiddlesticks" };
+
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: "Vladimir building a Vampiric Scepter is trolling"; "AP junglers have alternatives, armour
+    /// and AD items make no sense for them"; Season 2 guides): an attack-damage jungler goes Wriggle's Lantern; a tank, a mage, a support
+    /// or an ability-power fighter (ApJunglers) goes Philosopher's Stone and Heart of Gold, the gold-and-sustain jungle of the time.
+    /// </summary>
+    private static bool ApJungle(Observation o) =>
+        o.Self.Class is ChampionClass.Tank or ChampionClass.Mage or ChampionClass.Support || ApJunglers.Contains(o.Self.Champion);
+
+    /// <summary>A jungler's build: its jungle items first (Wriggle's Lantern, or Philosopher's Stone then Heart of Gold), then its build without the Doran's lane starter.</summary>
     private static IReadOnlyList<int> JunglerBuild(Observation o, IReadOnlyList<int> build, IBrainShop shop)
     {
         if (!o.Jungler) return build;
-        var first = shop.Cost(WrigglesLantern) is not null ? WrigglesLantern : shop.Cost(MadredsRazors) is not null ? MadredsRazors : 0;
-        var rest = build.Where(item => item != first && !DoransItems.Contains(item));
-        return (first != 0 ? rest.Prepend(first) : rest).Take(6).ToList();
+        int[] first = ApJungle(o)
+            ? new[] { PhilosophersStone, HeartOfGold }.Where(item => shop.Cost(item) is not null).ToArray()
+            : shop.Cost(WrigglesLantern) is not null ? [WrigglesLantern] : shop.Cost(MadredsRazors) is not null ? [MadredsRazors] : [];
+        var rest = build.Where(item => !first.Contains(item) && !DoransItems.Contains(item) && item != WrigglesLantern);
+        return first.Concat(rest).Take(6).ToList();
     }
 
     // Per decision.
@@ -1378,11 +1394,13 @@ public sealed class UtilityBrain : IBrain
         if (!o.Self.CanShop) { _potions = 0; _wardsBought = 0; return; }
         var owned = o.Self.Items;
         var slotsFree = owned.Take(6).Count(item => item == 0);
-        // A jungler's start, as players of the time opened the jungle: Cloth Armor and five potions.
-        if (o.Jungler && o.Time < 90.0 && o.Shop is { } opening && !owned.Contains(ClothArmor) && opening.Cost(ClothArmor) is double cloth &&
-            o.Self.Gold >= cloth && !(_itemRefused.TryGetValue(ClothArmor, out var clothRefused) && o.Time - clothRefused < 30.0))
+        // A jungler's start, as players of the time opened the jungle: Cloth Armor and five potions; a tank or ability-power jungler,
+        // Regrowth Pendant and a potion (Season 2's Philosopher's Stone path).
+        var starter = o.Jungler && ApJungle(o) ? RegrowthPendant : ClothArmor;
+        if (o.Jungler && o.Time < 90.0 && o.Shop is { } opening && !owned.Contains(starter) && opening.Cost(starter) is double startCost &&
+            o.Self.Gold >= startCost && !(_itemRefused.TryGetValue(starter, out var startRefused) && o.Time - startRefused < 30.0))
         {
-            acts.Add(BrainAction.Buy(ClothArmor));
+            acts.Add(BrainAction.Buy(starter));
             return;
         }
         // Amber Classic (game 569: Doran's items in six bots' bags at level 18, a Health Potion in Malphite's at 40 minutes): with its

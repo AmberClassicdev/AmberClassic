@@ -3394,6 +3394,21 @@ public static class BrainChecks
         ((FakeShop)o.Shop).Items[1029] = (300, []);
         var shopper = new UtilityBrain();
         TestAssert.True(Run(shopper, o).Any(a => a is { Kind: BrainActionKind.Buy, Item: 1029 }), "opens with Cloth Armor");
+        // Owner (18 December 2026: "AP junglers have alternatives"): a mage, a tank or an AP fighter opens Regrowth Pendant (Philosopher's
+        // Stone, then Heart of Gold), never Cloth Armor toward Wriggle's Lantern.
+        var vlad = Rift(hp: 1.0, at: 0);
+        vlad.Time = 5.0;
+        vlad.Jungler = true;
+        vlad.Self.Gold = 475;
+        vlad.Self.CanShop = true;
+        vlad.Self.Champion = "Vladimir";
+        vlad.Self.Class = ChampionClass.Mage;
+        vlad.Shop = new FakeShop();
+        ((FakeShop)vlad.Shop).Items[1029] = (300, []);
+        ((FakeShop)vlad.Shop).Items[1007] = (435, []);
+        var vladBuys = Run(new UtilityBrain(), vlad);
+        TestAssert.True(vladBuys.Any(a => a is { Kind: BrainActionKind.Buy, Item: 1007 }) && !vladBuys.Any(a => a is { Kind: BrainActionKind.Buy, Item: 1029 }),
+            "Vladimir opens Regrowth Pendant, not Cloth Armor");
 
         var smiter = new UtilityBrain();
         var buff = Rift(hp: 0.8, at: 3000);
