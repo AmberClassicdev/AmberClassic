@@ -15,7 +15,7 @@ namespace Amberline.Simulation.Bots.Brains;
 /// overrides beyond dashes and passives), charge spells, the item builds (step 3, with the 1.0.0.132 items), jungle and
 /// objectives, wards, the support's tether. Lane rotations, splits and base defence follow RiftPolicy::route. Spells here follow a generic rule by targeting type.</para>
 /// </summary>
-public sealed class UtilityBrain : IBrain
+public sealed partial class UtilityBrain : IBrain
 {
     private enum Option { Group, Farm, Trade, Allin, Retreat, Push }
 
@@ -994,8 +994,10 @@ public sealed class UtilityBrain : IBrain
         return true;
     }
 
-    public void Decide(Observation o, List<BrainAction> acts)
+    /// <summary>The utility brain's own decision (Sundial's UtilityBrain::decide); <see cref="Decide"/> plays it through the hand.</summary>
+    private void Think(Observation o, List<BrainAction> acts)
     {
+        _tether = null;
         _said.Clear();
         _saidUrgent.Clear();
         _summonerNotes.Clear();
@@ -1331,7 +1333,15 @@ public sealed class UtilityBrain : IBrain
             Move(o, hold, acts);
             return;
         }
+        // Sundial (server.bot.utility.sr-roles): a support walks back to its carry beyond the tether; within it, its other moves stay near.
+        if (o.Lanes.Count == 3 && _option != Option.Retreat && Follow(o) is Position2 follow)
+        {
+            Task = "follow";
+            Move(o, follow, acts);
+            return;
+        }
         Play(o, acts);
+        _tether = null;
     }
 
     // --- Shaco's box setup ---
@@ -1850,7 +1860,11 @@ public sealed class UtilityBrain : IBrain
 
     private void Go(Observation o, Position2 point, List<BrainAction> acts, bool avoidTurrets, bool force)
     {
+        // Sundial (server.bot.utility.sr-roles, RiftPolicy::follow): a tethered support's ordinary goal stops SupportStay from its carry.
+        if (!force && _tether is Position2 carry && Distance(point, carry) > SupportStay) point = Toward(carry, point, SupportStay);
         point = force ? point : Unflip(o, avoidTurrets ? AvoidTurrets(o, point) : point);
+        // A forced step (a dodge) goes out as it is, past the hand (Decide).
+        if (force) _forced.Add(point);
         var me = o.Self.Unit;
         var walking = me.Path.Count != 0;
         var reclick = walking && Distance(me.Position, point) > 600.0 && o.Time - _goalTime >= 0.7;
@@ -2922,9 +2936,21 @@ public sealed class UtilityBrain : IBrain
             Task = $"cast-{Ultimate}";
             return true;
         }
+        // Sundial (server.bot.utility.roster-hints): a fight is its fight, or a hero (or the camp's monster) within 900.
+        var inFight = fighting || (focusTarget is not null && Distance(focusTarget.Position, me.Position) < 900.0);
         foreach (var slot in order)
         {
             var s = o.Self.Spells[slot];
+            if (Card(o, s, slot, inFight, mana, acts) is bool carded)
+            {
+                if (carded) return true;
+                continue;
+            }
+            if (Detonate(o, s, slot, acts) is bool detonated)
+            {
+                if (detonated) return true;
+                continue;
+            }
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
                 s.Name == CougarSpell || LastStands.Contains(s.Name) || s.Name == "KarmaChakra" ||
                 // Amber Classic (owner, 18 December 2026): Sivir's Spell Shield only against a spell about to hit her (SpellShieldUp).

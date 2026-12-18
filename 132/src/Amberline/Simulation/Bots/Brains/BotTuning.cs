@@ -56,6 +56,11 @@ public sealed record BotTuning
     /// wolves, wraiths, red, golems) before choosing its own way. Overrides <see cref="BuffFirst"/> there.
     /// </summary>
     public bool FullClear { get; init; } = true;
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026: Sundial's human brain ported): the brain's decisions go through a person's limits (reaction
+    /// time to enemy heroes, click intervals and lengths, commitment before turning back, a gap between two keys). False: acts go out at once.
+    /// </summary>
+    public bool Human { get; init; } = true;
     /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "en" (default, owner 17 December 2026), "fr" or "off".</summary>
     public string Chat { get; init; } = "en";
     public string[] StrongJunglers { get; init; } = ["Warwick", "Udyr", "Nunu", "LeeSin", "Shyvana", "Jax", "XinZhao", "Trundle"];
