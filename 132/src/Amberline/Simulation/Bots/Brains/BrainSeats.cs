@@ -850,6 +850,9 @@ public sealed class BrainSeats
             }
             foreach (var e in o.Enemies)
                 if (_world.Get(e.Id) is { } enemy && _spells.CaptureChannelTarget(enemy) is { } channeled) e.Capturing = channeled.NetId;
+            // Amber Classic (owner, 18 December 2026: "one bot captures while the other defends it"): its teammates' channels too.
+            foreach (var a in o.Allies)
+                if (_world.Get(a.Id) is { } ally && _spells.CaptureChannelTarget(ally) is { } held) a.Capturing = held.NetId;
             o.Lane.Clear();
             o.Lane.Add(o.OwnFountain);
             if (open.Count > 0)

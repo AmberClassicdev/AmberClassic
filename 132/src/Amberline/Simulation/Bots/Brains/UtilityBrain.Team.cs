@@ -608,4 +608,52 @@ public sealed partial class UtilityBrain
         acts.Add(BrainAction.PetAttack(o.Self.Clone, prey.Id, prey.Position));
         _cloneOrdered = o.Time;
     }
+
+    // --- Crystal Scar: one captures, the others cover (owner, 18 December 2026) ---
+
+    /// <summary>
+    /// Its channel is covered: its teammates within 900 that are not channelling are at least as many as the enemy heroes within 900, and
+    /// no enemy hero is striking it.
+    /// </summary>
+    private static bool Covered(Observation o)
+    {
+        var me = o.Self.Unit;
+        var enemies = o.Enemies.Where(e => !e.Dead && Distance(e.Position, me.Position) < 900.0).ToList();
+        if (enemies.Any(e => e.AttackTarget == me.Id)) return false;
+        var guards = o.Allies.Count(a => !a.Dead && a.Capturing == 0 && Distance(a.Position, me.Position) < 900.0);
+        return guards >= enemies.Count;
+    }
+
+    /// <summary>
+    /// Under threat at its point, it channels anyway when no teammate channels this point yet, its cover holds (<see cref="Covered"/>), and
+    /// it is the one of its side by the point (within 900 of it) with the lowest id: the others fight.
+    /// </summary>
+    private static bool CapturesUnderCover(Observation o)
+    {
+        var me = o.Self.Unit;
+        if (o.Capture == 0 || Distance(me.Position, o.CaptureAt) > 900.0) return false;
+        if (o.Allies.Any(a => !a.Dead && a.Capturing == o.Capture)) return false;
+        if (!Covered(o)) return false;
+        return !o.Allies.Any(a => !a.Dead && a.Id < me.Id && Distance(a.Position, o.CaptureAt) < 900.0);
+    }
+
+    /// <summary>
+    /// Poppy's Diplomatic Immunity (1.0.0.132: an enemy champion; she takes no damage from the other enemy champions and deals more to it)
+    /// only where it changes a fight: two or more enemy heroes within 1200. Fleeing under 40% health with two or more within 900, on the
+    /// nearest in reach (the others cannot touch her); fighting (all in or trade), on the most fragile in reach (a marksman or mage first,
+    /// then the lowest health). Never with a single enemy hero around.
+    /// </summary>
+    private UnitView? PoppyTarget(Observation o, SpellView s)
+    {
+        var me = o.Self.Unit;
+        var reach = EffectiveRange(s);
+        var near = o.Enemies.Where(e => !e.Dead && e.Targetable && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1200.0).ToList();
+        if (near.Count < 2) return null;
+        var inReach = near.Where(e => Distance(e.Position, me.Position) <= reach + e.Radius).ToList();
+        if (inReach.Count == 0) return null;
+        if (me.HealthFraction < 0.4 && near.Count(e => Distance(e.Position, me.Position) < 900.0) >= 2)
+            return inReach.OrderBy(e => Distance(e.Position, me.Position)).First();
+        if (_option is not (Option.Allin or Option.Trade)) return null;
+        return inReach.OrderBy(e => e.Class is ChampionClass.Marksman or ChampionClass.Mage ? 0 : 1).ThenBy(e => e.Health).First();
+    }
 }

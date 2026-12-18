@@ -2218,13 +2218,21 @@ public static class BrainChecks
         var capturer = new UtilityBrain(0, NoHand);
         TestAssert.True(Run(capturer, cap).Any(a => a.Kind == BrainActionKind.Use), $"channels from 430 ({capturer.Task})");
         // Owner (18 December 2026, game 588): a point holds its fire on a hero channeling it, so the channel starts at the edge of the
-        // server's 600 capture range, not 450 in.
+        // use's reach. Owner (18 December 2026: "they wait in front of the point"): that reach is the capture spell's 500 (UseObject), so
+        // from 470 it channels, from 560 it walks in first.
         var edge = Lane(hp: 1.0, at: 4000);
         edge.Map = 8;
         edge.Capture = 951;
-        edge.CaptureAt = new Position2(4560, 0);
+        edge.CaptureAt = new Position2(4470, 0);
         var early = new UtilityBrain(0, NoHand);
-        TestAssert.True(Run(early, edge).Any(a => a.Kind == BrainActionKind.Use), $"channels from 560 ({early.Task})");
+        TestAssert.True(Run(early, edge).Any(a => a.Kind == BrainActionKind.Use), $"channels from 470 ({early.Task})");
+        var far = Lane(hp: 1.0, at: 4000);
+        far.Map = 8;
+        far.Capture = 951;
+        far.CaptureAt = new Position2(4560, 0);
+        var walker = new UtilityBrain(0, NoHand);
+        var walk = Run(walker, far);
+        TestAssert.True(!walk.Any(a => a.Kind == BrainActionKind.Use) && walk.Any(a => a.Kind == BrainActionKind.Move), "walks in from 560");
     }
 
     [Check("brain.utility-deterministic")]
@@ -4228,6 +4236,49 @@ public static class BrainChecks
         TestAssert.Equal((byte)0x76, packet[0], "an IssueOrderReq");
         TestAssert.Equal(4242u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(1, 4)), "with the clone as actor");
         TestAssert.Equal((byte)6, packet[5], "a hard move");
+    }
+
+    [Check("brain.capture-cover-and-poppy")]
+    public static void UtilityCapturesUnderCoverAndPoppy()
+    {
+        // Owner, 18 December 2026: "with several of them, one bot keeps capturing while the other defends it".
+        Observation Point(bool guard)
+        {
+            var o = Lane(hp: 1.0, at: 3000);
+            o.Map = 8;
+            o.Capture = 900;
+            o.CaptureAt = new Position2(3300, 0);
+            o.Self.Unit.Id = 1;
+            if (guard) o.Allies.Add(Ally(20, 3200, 150));
+            o.Enemies.Add(Hero(77, 3800, health: 600));
+            return o;
+        }
+        bool Uses(List<BrainAction> acts) => acts.Any(a => a.Kind == BrainActionKind.Use);
+        TestAssert.False(Uses(Run(new UtilityBrain(0, NoHand), Point(guard: false))), "alone with an enemy near: it fights");
+        TestAssert.True(Uses(Run(new UtilityBrain(0, NoHand), Point(guard: true))), "a teammate covers it: it captures");
+        // Owner: "Poppy should not use her ultimate for nothing, only in precise cases".
+        Observation Poppy(int enemies)
+        {
+            var o = Rift(hp: 0.9, at: 3000);
+            o.Time = 900.0;
+            var r = o.Self.Spells[3];
+            r.Name = "PoppyDiplomaticImmunity"; r.Rank = 1; r.Ready = true; r.Targeting = 1; r.Range = 900; r.Flags = 0x400 | 0x10000;
+            for (var i = 0; i < enemies; i++) o.Enemies.Add(Hero(77u + (uint)i, 3300 + 50 * i, health: 300));
+            o.Allies.Add(Ally(20, 3100, 100));
+            o.Allies.Add(Ally(21, 3050, -100));
+            return o;
+        }
+        bool Ults(UtilityBrain b, Observation o)
+        {
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+            option.SetValue(b, Enum.ToObject(option.FieldType, 3));
+            typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(b, 77u);
+            typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(b, 77u);
+            return Run(b, o).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 });
+        }
+        TestAssert.False(Ults(new UtilityBrain(0, NoHand), Poppy(1)), "one enemy: no Diplomatic Immunity");
+        TestAssert.True(Ults(new UtilityBrain(0, NoHand), Poppy(2)), "two enemies in the fight: Diplomatic Immunity");
     }
 
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)

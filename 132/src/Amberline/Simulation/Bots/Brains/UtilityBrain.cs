@@ -643,7 +643,10 @@ public sealed partial class UtilityBrain : IBrain
     // Amber Classic (owner, 18 December 2026, game 588): the channel starts as soon as the point is in reach (the server's 600, centre to centre,
     // ProductionGameplayDispatcher.CaptureRange), 20 inside it; a point holds its fire on a hero channeling it, so the bot is in its fire only
     // while it walks the last bit before that.
-    private const double CaptureStand = 380.0, CaptureReach = 580.0, CaptureSettle = 100.0, ShareWave = 2000.0;
+    // Amber Classic (owner, 18 December 2026: "they stand in front of the point, wait several seconds, then capture"): the bots capture by
+    // UseObject, whose range is the capture spell's CastRange, 500 (ProductionGameplayDispatcher.UseObject), not the attack order's 600: from
+    // 500-580 the server walked the hero in while the hand clicked it back to its spot. 480 now.
+    private const double CaptureStand = 380.0, CaptureReach = 480.0, CaptureSettle = 100.0, ShareWave = 2000.0;
     private const double GankTravelLimit = 40.0;
     private const double JungleUntil = 1200.0, GankStay = 6.0, GankFollow = 1500.0, GankChase = 0.25, GankHold = 3.0, GankPause = 30.0, JungleIdleWait = 15.0;
     private const double BrushVanish = 250.0, BrushReach = 100.0, BrushShotMana = 0.1;
@@ -1185,8 +1188,10 @@ public sealed partial class UtilityBrain : IBrain
         {
             if (o.Self.Casting)
             {
-                // Sundial (1600a7dd): an enemy hero coming within 900 breaks off its capture channel, and it fights.
-                if (threatened && o.Time - _useTime < 12.0)
+                // Sundial (1600a7dd): an enemy hero coming within 900 breaks off its capture channel, and it fights. Amber Classic (owner,
+                // 18 December 2026: "with several of them, one can keep capturing while the other defends"): not while teammates covering it
+                // match the enemies there and none of those strikes it.
+                if (threatened && o.Time - _useTime < 12.0 && !Covered(o))
                 {
                     acts.Add(BrainAction.Stop(me.Position));
                     _useTime = -100;
@@ -1194,7 +1199,7 @@ public sealed partial class UtilityBrain : IBrain
                 Task = "capture";
                 return;
             }
-            if (!threatened)
+            if (!threatened || CapturesUnderCover(o))
             {
                 Task = "capture";
                 // It channels from its own spot on the point's edge, on its side, 300 from every living ally, within 450.
@@ -3190,6 +3195,13 @@ public sealed partial class UtilityBrain : IBrain
                 // Amber Classic (owner, 18 December 2026: teamwork): the hero diving its carry, or the one to grab onto a teammate's trap.
                 var forced = false;
                 if (monster is null && (SetupGrab(o, s) ?? PeelTarget(o, s, slot)) is { } teamTarget) { target = teamTarget; forced = true; }
+                // Amber Classic (owner, 18 December 2026: "Poppy should not use her ultimate for nothing, only in precise cases").
+                if (s.Name == "PoppyDiplomaticImmunity")
+                {
+                    if (monster is not null || PoppyTarget(o, s) is not { } immune) continue;
+                    target = immune;
+                    forced = true;
+                }
                 // Sundial server.bot.utility.roster-hints (RiotZed af26a1eb, Summoner's Rift only): Twisted Fate's Destiny, then Gate,
                 // joins a distant fight 250 from an ally who has an enemy in sight within 900, landing at least 1500 away, out of an enemy
                 // turret and where the threat stays below its health. Destiny is saved for that, except to finish an all-in or flee hurt.
