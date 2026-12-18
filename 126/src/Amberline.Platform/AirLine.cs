@@ -17,6 +17,9 @@ public static class AirLine
     /// <summary>The bundle's matchmaking_join_rankedqueue_reason_champs: 14 in 126 (the four 2011 draft bans and ten picks; 16 came with six bans).</summary>
     public const int RankedMinChampions = 14;
 
+    /// <summary>The spectator delay (<see cref="SpectatorGrid.Delay"/>): three minutes, retail's default (owner, 17 November 2026).</summary>
+    public static readonly TimeSpan SpectatorDelay = TimeSpan.FromMinutes(3);
+
     /// <summary>
     /// Batch 844: no Ranked Teams queue on this line. AIR 1.45's TeamService is FakeTeamService (ClientModuleServices.as:88, a local stub with
     /// no remote call) and mod_rt.dat does not ship, so nothing offers a team queue and the platform routes no team service. 1.0.0.132's copy

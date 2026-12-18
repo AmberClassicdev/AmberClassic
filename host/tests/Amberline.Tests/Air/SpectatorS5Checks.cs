@@ -156,7 +156,7 @@ public static class SpectatorS5Checks
             rig.Clock.Now = playing.AddSeconds(60);
             var info = (AsObject)rig.Call(droppers[0], "retrieveInProgressSpectatorGameInfo", owner.Summoner)!;
             TestAssert.Equal("com.riotgames.platform.game.GameReconnectInfoDTO", info.TypeName);
-            TestAssert.Equal(120, info["reconnectDelay"], "what is left of the delay, in seconds");
+            TestAssert.Equal((int)Math.Max(0, (SpectatorGrid.Delay - TimeSpan.FromSeconds(60)).TotalSeconds), info["reconnectDelay"], "what is left of the delay, in seconds (120 on 126, 0 on 132)");
             var game = (AsObject)info["game"];
             TestAssert.Equal("IN_PROGRESS", game["gameState"]);
             TestAssert.True(AirSpectatorLobbyChecks.Observers(game).Any(o => (double)o["accountId"] == droppers[0].Id), "among the observers: AIR spectates");

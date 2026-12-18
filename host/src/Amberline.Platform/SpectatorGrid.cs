@@ -30,9 +30,10 @@ public sealed class SpectatorGrid : IAsyncDisposable
 
     /// <summary>
     /// Reconstruction (owner, 17 November 2026: three minutes, retail's default and the October 2011 FAQ): the spectator delay, the same
-    /// value AIR waits (<c>GameDTO.spectatorDelay</c>, S3). Retail's 2011 custom-game value is not recovered.
+    /// value AIR waits (<c>GameDTO.spectatorDelay</c>, S3). Retail's 2011 custom-game value is not recovered. Per line
+    /// (<see cref="AirLine.SpectatorDelay"/>): three minutes on 126, none on 132 (Amber Classic, owner, 18 December 2026).
     /// </summary>
-    public static readonly TimeSpan Delay = TimeSpan.FromMinutes(3);
+    public static TimeSpan Delay => AirLine.SpectatorDelay;
 
     /// <summary>Reconstruction (design C5): how long a finished stream stays after its last chunk is published.</summary>
     public static readonly TimeSpan Retention = TimeSpan.FromMinutes(5);

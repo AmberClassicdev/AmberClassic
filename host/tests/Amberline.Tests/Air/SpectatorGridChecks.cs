@@ -56,31 +56,35 @@ public static class SpectatorGridChecks
             TestAssert.True(head.Contains("\r\nContent-Type: application/octet-stream", StringComparison.Ordinal), head);
             TestAssert.Equal(Convert.ToHexString(File.ReadAllBytes(SpectatorRecording.ChunkPath(folder, 1))), Convert.ToHexString(body), "the chunk file as is");
 
-            // A game chunk closed at +30 s is published at +210 s.
+            // A game chunk closed at +30 s is published the line's delay later (+210 s on 126; at once on 132, Amber Classic: no delay).
+            var delay = SpectatorGrid.Delay;
             clock.Now = Start.AddSeconds(30);
             recording.AppendGame([Packet()], TimeSpan.FromSeconds(30));
-            info = await JsonAsync(port, ChunkInfo(42));
-            TestAssert.Equal((1, 180_000L), (info.GetProperty("chunkId").GetInt32(), info.GetProperty("nextAvailableChunk").GetInt64()), "held back the delay");
-            TestAssert.True((await GetAsync(port, Chunk(42, 2))).Head.StartsWith("HTTP/1.0 404 ", StringComparison.Ordinal), "chunk 2 is not served early");
-            clock.Now = Start.AddSeconds(210) - TimeSpan.FromMilliseconds(1);
-            TestAssert.Equal(1, (await JsonAsync(port, ChunkInfo(42))).GetProperty("chunkId").GetInt32(), "a millisecond early");
-            clock.Now = Start.AddSeconds(210);
+            if (delay > TimeSpan.Zero)
+            {
+                info = await JsonAsync(port, ChunkInfo(42));
+                TestAssert.Equal((1, (long)delay.TotalMilliseconds), (info.GetProperty("chunkId").GetInt32(), info.GetProperty("nextAvailableChunk").GetInt64()), "held back the delay");
+                TestAssert.True((await GetAsync(port, Chunk(42, 2))).Head.StartsWith("HTTP/1.0 404 ", StringComparison.Ordinal), "chunk 2 is not served early");
+                clock.Now = Start.AddSeconds(30) + delay - TimeSpan.FromMilliseconds(1);
+                TestAssert.Equal(1, (await JsonAsync(port, ChunkInfo(42))).GetProperty("chunkId").GetInt32(), "a millisecond early");
+            }
+            clock.Now = Start.AddSeconds(30) + delay;
             info = await JsonAsync(port, ChunkInfo(42));
             TestAssert.Equal((2, 30_000L, 0L, 30_000L), (info.GetProperty("chunkId").GetInt32(), info.GetProperty("duration").GetInt64(),
                 info.GetProperty("availableSince").GetInt64(), info.GetProperty("nextAvailableChunk").GetInt64()), "published; the next expected one interval on");
             TestAssert.Equal(Convert.ToHexString(File.ReadAllBytes(SpectatorRecording.ChunkPath(folder, 2))),
                 Convert.ToHexString((await GetAsync(port, Chunk(42, 2))).Body), "chunk 2 now");
 
-            // The end: chunk 3 closed at +40 s ends the game; nothing says so before it is published at +220 s.
+            // The end: chunk 3 closed at +40 s ends the game; nothing says so before it is published (+220 s on 126, +40 s on 132).
             clock.Now = Start.AddSeconds(40);
             recording.AppendGame([Packet()], TimeSpan.FromSeconds(10));
             recording.End();
-            clock.Now = Start.AddSeconds(215);
+            clock.Now = Start.AddSeconds(35) + delay;
             info = await JsonAsync(port, ChunkInfo(42));
             TestAssert.Equal((2, 5000L, 0), (info.GetProperty("chunkId").GetInt32(), info.GetProperty("nextAvailableChunk").GetInt64(),
                 info.GetProperty("endGameChunkId").GetInt32()), "the last chunk is 5 s away");
             TestAssert.False((await JsonAsync(port, Meta(42))).GetProperty("gameEnded").GetBoolean(), "not ended for the spectator yet");
-            clock.Now = Start.AddSeconds(220);
+            clock.Now = Start.AddSeconds(40) + delay;
             info = await JsonAsync(port, ChunkInfo(42));
             TestAssert.Equal((3, 0L, 3), (info.GetProperty("chunkId").GetInt32(), info.GetProperty("nextAvailableChunk").GetInt64(),
                 info.GetProperty("endGameChunkId").GetInt32()), "the end chunk");
@@ -95,10 +99,10 @@ public static class SpectatorGridChecks
             TestAssert.True((await RawAsync(port, "POST / HTTP/1.0\r\n\r\n")).StartsWith("HTTP/1.0 400 ", StringComparison.Ordinal), "only GET");
 
             // Retention: five minutes after the last chunk was published, the folder goes and the game is no longer served.
-            clock.Now = Start.AddSeconds(220) + SpectatorGrid.Retention - TimeSpan.FromMilliseconds(1);
+            clock.Now = Start.AddSeconds(40) + delay + SpectatorGrid.Retention - TimeSpan.FromMilliseconds(1);
             grid.Sweep();
             TestAssert.True(Directory.Exists(folder), "kept until then");
-            clock.Now = Start.AddSeconds(220) + SpectatorGrid.Retention;
+            clock.Now = Start.AddSeconds(40) + delay + SpectatorGrid.Retention;
             grid.Sweep();
             TestAssert.False(Directory.Exists(folder), "deleted");
             TestAssert.True((await GetAsync(port, Meta(42))).Head.StartsWith("HTTP/1.0 404 ", StringComparison.Ordinal), "and forgotten");

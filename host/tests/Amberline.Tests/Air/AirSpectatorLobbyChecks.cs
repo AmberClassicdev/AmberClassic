@@ -48,7 +48,7 @@ public static class AirSpectatorLobbyChecks
             var created = rig.Create(owner, "Spectated", "pw", "ALL");
             var id = Id(created);
             TestAssert.Equal(true, created["spectatorsAllowed"]);
-            TestAssert.Equal(180, created["spectatorDelay"], "AIR waits SpectatorGrid.Delay, in seconds");
+            TestAssert.Equal((int)SpectatorGrid.Delay.TotalSeconds, created["spectatorDelay"], "AIR waits SpectatorGrid.Delay, in seconds (180 on 126, 0 on 132)");
             TestAssert.Equal(0, Observers(created).Length);
             TestAssert.Equal(0, rig.Grid!.ListeningPort, "creating binds no spectator port");
             TestAssert.Equal("ALL", rig.Listed(owner, id)["allowSpectators"], "the browser's Spectate button needs ALL (canSpectate)");

@@ -44,6 +44,14 @@ public static class AirLine
     public const int RankedMinChampions = 16;
 
     /// <summary>
+    /// The spectator delay (<see cref="SpectatorGrid.Delay"/>: how long a game chunk is held back, and the seconds AIR waits,
+    /// <c>GameDTO.spectatorDelay</c>). NOT RETAIL, Amber Classic (owner, 18 December 2026: "remove the spectator delay in customs"): none.
+    /// The platform only offers spectating in custom games (a lobby's ALL, the drop-in of a non-matchmade game), so this is the customs'
+    /// delay. A chunk is still published only once closed, so a spectator stays about one chunk (30 s) behind the game.
+    /// </summary>
+    public static readonly TimeSpan SpectatorDelay = TimeSpan.Zero;
+
+    /// <summary>
     /// Batch 844 (owner, 17 November 2026: implement Ranked Teams on 132): the Ranked Teams queues (wiki V1.0.0.129 "Ranked Teams now
     /// available"). The 1.52 play menu has its own "Ranked Teams" leaves beside Solo/Duo (4/6) and the Twisted Treeline draft (11/9):
     /// <c>&lt;queue soloid="-1" partyid="42"/&gt;</c> on Summoner's Rift and <c>partyid="41"</c> on the Twisted Treeline
