@@ -848,7 +848,6 @@ internal static class ProductionMatchComposition
             effects.SendPushCharacterData(hero, 0x4000_0000u + ++swaps, name, useSpells: true);
             practice?.ResetSkills(hero);
             stats.Push(hero);
-            sessionLog?.Write("GAMEPLAY", "INFO", "practice.champion", new Dictionary<string, object?> { ["hero"] = hero.NetId, ["champion"] = name });
             return null;
         }
         practice = new PracticeTool(world, data, combat, stats, effects, navigation, buffs, shopModel, waves, scheduler, heroOrders, spells,
@@ -858,8 +857,6 @@ internal static class ProductionMatchComposition
         // a channel-5 chat envelope queued for one observer of the replication path never showed in the client (game 614, 18 December).
         practice.Whisper = (seat, text) => session.QueuePrivateChat(seat, System.Text.Encoding.ASCII.GetBytes(text));
         chat.Practice = practice;
-        chat.CommandHeard = (seat, line) => sessionLog?.Write("GAMEPLAY", "INFO", "practice.command",
-            new Dictionary<string, object?> { ["player"] = seat.PlayerId, ["text"] = line.Length > 128 ? line[..128] : line });
         // A practice step that throws never ends the game: the tool stops for the rest of the match.
         bots.PracticeTick = () =>
         {
@@ -1044,10 +1041,6 @@ internal static class ProductionMatchComposition
                     var text = System.Text.Encoding.UTF8.GetBytes(line);
                     if (text.Length is < 1 or > Amberline.Network.Protocol.ChatPackets.MaxTextBytes) return;
                     session.QueueSeatChat(seat, text, team: !all);
-                    sessionLog?.Write("GAMEPLAY", "INFO", "bots.chat", new Dictionary<string, object?>
-                    {
-                        ["seat"] = seat.ChampionName, ["text"] = line, ["all"] = all,
-                    });
                 },
                 Send = (seat, payload) => payload[0] is 0x88 or 0x09
                     ? session.DispatchSeatShop(seat, payload)
@@ -1200,12 +1193,6 @@ internal static class ProductionMatchComposition
                 waves = true;
                 level.SetTableNumber("SpawnTable", "NumOfMeleeMinionsPerWave", 3.0);
                 level.SetTableNumber("SpawnTable", "NumOfArcherMinionsPerWave", 3.0);
-                sessionLog?.Write("GAMEPLAY", "INFO", "aram.waves", new Dictionary<string, object?>
-                {
-                    ["melee"] = level.TableNumber("SpawnTable", "NumOfMeleeMinionsPerWave"),
-                    ["caster"] = level.TableNumber("SpawnTable", "NumOfArcherMinionsPerWave"),
-                    ["every_ms"] = level.TableNumber("SpawnTable", "WaveSpawnRate"),
-                });
             }
             if (done || now < 1.0) return;
             done = true;
@@ -1215,10 +1202,6 @@ internal static class ProductionMatchComposition
                 for (var guard = 0; hero.Level < AramRules.StartingLevel && guard < 5; guard++)
                     combat.AwardHeroProgress(hero, experience: Math.Max(1.0, combat.ExperienceThreshold(hero.Level + 1) - hero.Experience),
                         allowExperienceWhileDead: true);
-            sessionLog?.Write("GAMEPLAY", "INFO", "aram.start", new Dictionary<string, object?>
-            {
-                ["level"] = world.Heroes().Select(hero => hero.Level).DefaultIfEmpty(0).Min(), ["relics"] = relics.Length,
-            });
             // The Chaos inhibitor tower and the two fountain turrets are scene turrets of the map now (MapDefinitions.Turrets in an ARAM
             // match, created with the others by SessionSpawnService), no longer a minion-announced unit added here.
         };

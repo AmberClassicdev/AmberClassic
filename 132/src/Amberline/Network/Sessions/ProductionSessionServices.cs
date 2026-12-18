@@ -104,9 +104,6 @@ internal sealed class ProductionChatService : ISessionChatService
     /// <summary>NOT RETAIL (Amber Classic): a person's relayed chat line (sender, team line, text), for the bot brains.</summary>
     public Action<SessionParticipant, bool, string>? Heard { get; set; }
 
-    /// <summary>NOT RETAIL (Amber Classic practice tool): every slash line of a seat that may cheat, as it arrived (the session log keeps it).</summary>
-    public Action<SessionParticipant, string>? CommandHeard { get; set; }
-
     public ProductionChatService(CombatService combat, ProtocolSpellEffectSink effects,
         ProductionSimulationSpeed speed, WorldState world, HeroStatsService stats,
         NavigationGrid navigation, GameData data, PlaytestDiagnostics playtest)
@@ -150,11 +147,6 @@ internal sealed class ProductionChatService : ISessionChatService
         // arrives as "/all /<command>" is read as the command.
         if (text.Length > 6 && text[5] == (byte)'/' && System.Text.Encoding.ASCII.GetString(text, 0, 5).Equals("/all ", StringComparison.OrdinalIgnoreCase))
             text = text[5..];
-        if (text.Length > 0 && text[0] == (byte)'/' && participant.CanCheat && CommandHeard is { } commandHeard)
-        {
-            try { commandHeard(participant, System.Text.Encoding.UTF8.GetString(text)); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { }
-        }
 
         if (text.Length > 0 && text[0] == (byte)'/')
         {
