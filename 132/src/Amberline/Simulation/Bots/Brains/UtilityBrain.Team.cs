@@ -518,7 +518,7 @@ public sealed partial class UtilityBrain
         var partnerHome = o.Time - _partnerRecalledAt < 8.0 && LanePartner(o) is { } partner && partner.Id == _recallPartner;
         var reason = buy || me.HealthFraction < 0.6 || mana < 0.35 || partnerHome ||
             (OpponentDead(o) && (o.Self.Gold >= 500.0 || me.HealthFraction < 0.85 || mana < 0.6));
-        if (!reason || Sieging(o)) return false;
+        if (!reason || Sieging(o) || o.Self.Buffs.Contains("ExaltedWithBaronNashor")) return false;
         if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0)) return false;
         if (_danger.Any(d => o.Time < d.Value.Until && Distance(d.Value.At, me.Position) < 2500.0)) return false;
         var wave = o.Minions.Any(m => !m.Dead && m.Team != me.Team && m.Lane == o.LaneId && Distance(m.Position, me.Position) < 1200.0);
@@ -534,8 +534,13 @@ public sealed partial class UtilityBrain
     {
         var me = o.Self.Unit;
         if (me.HealthFraction < 0.5) return false;
-        return o.Structures.Any(s => !s.Dead && s.Team != me.Team && s.Kind == UnitKind.Turret && Distance(s.Position, me.Position) < 1500.0 &&
-            o.Minions.Count(m => !m.Dead && m.Team == me.Team && Distance(m.Position, s.Position) < 900.0) >= 3);
+        // Game 625 at 34:10 (owner: "they were 5 in our base with Baron and minions, they could kill Sona alone and end"): Urgot, Anivia
+        // and Ryze went home at 80-100% from the enemy base during the inhibitor push. Any enemy structure (turret, inhibitor, nexus)
+        // within 1500 counts, with 3 of its side's minions at it or 2 teammates within 1500 of the bot.
+        var mates = o.Allies.Count(a => !a.Dead && !a.Recalling && Distance(a.Position, me.Position) < 1500.0);
+        return o.Structures.Any(s => !s.Dead && !s.Guardian && s.Team != me.Team && s.Kind is UnitKind.Turret or UnitKind.Inhibitor or UnitKind.Nexus &&
+            Distance(s.Position, me.Position) < 1500.0 &&
+            (mates >= 2 || o.Minions.Count(m => !m.Dead && m.Team == me.Team && Distance(m.Position, s.Position) < 900.0) >= 3));
     }
 
     /// <summary>It was crashing a wave in the last 10 s and that wave is gone: the trip home.</summary>

@@ -4210,6 +4210,21 @@ public static class BrainChecks
         }
         TestAssert.True(Goes(false).Contains("recall"), $"3000 gold, no siege: the trip home ({Goes(false)})");
         TestAssert.False(Goes(true).Contains("recall"), $"3000 gold, its wave at the enemy turret: no trip home ({Goes(true)})");
+        // Game 625 at 34:10: three bots went home from the enemy base, at an inhibitor, with two teammates and no wave.
+        var inhib = new UtilityBrain(0, NoHand);
+        var inhibTasks = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            var o = Siege(false);
+            o.Structures.Clear();
+            o.Structures.Add(new UnitView { Id = 950, Kind = UnitKind.Inhibitor, Team = Team.Chaos, Position = new Position2(6400, 0), Health = 4000, MaxHealth = 4000, Radius = 200 });
+            o.Allies.Add(Ally(31, 5400, 200));
+            o.Allies.Add(Ally(32, 5400, -200));
+            o.Time += i;
+            Run(inhib, o);
+            inhibTasks.Add(inhib.Events.Any(e => e.Kind == "recall") ? "recall" : inhib.Task);
+        }
+        TestAssert.False(inhibTasks.Contains("recall"), $"3000 gold, at the enemy inhibitor with two teammates: no trip home ({string.Join(",", inhibTasks)})");
         // Game 625 at 26:50: Anivia, shot by the inner mid turret, stood at the outer one's edge between the two.
         var between = Rift(hp: 0.9, at: 7300);
         between.Time = 1600.0;

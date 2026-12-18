@@ -487,7 +487,28 @@ public sealed class BrainSeats
         _seats.Values.Select(seat => seat.Stats.Row(seat.Participant, seat.LaneId, seat.Jungler,
             seat.Brain is UtilityBrain u ? u.Tuning.Name : seat.Brain.GetType().Name) with { Learned = LearnedOf(seat) }).ToList(),
         People.Where(person => person.Hero is not null).Select(person => new BrainPersonRow(person.Name, person.ChampionName, person.Team.ToString(),
-            person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList());
+            person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList()) { Positions = _positions.ToList() };
+
+    // Amber Classic (owner, 18 December 2026: "add a way to see the allies' and enemies' positions in your reports"): every hero of both
+    // teams, bots and persons, every 2 s of game time, the last 30 minutes. One line per hero: "Champion|Team|x|z|health %", "dead" in
+    // place of the health while dead.
+    private readonly List<BrainPositions> _positions = new();
+    private double _nextPositions;
+
+    private void TrackPositions(double now)
+    {
+        if (now < _nextPositions) return;
+        _nextPositions = now + 2.0;
+        var heroes = new List<string>();
+        foreach (var unit in _world.Entities.Values)
+        {
+            if (unit.Kind != EntityKind.Hero) continue;
+            var health = unit.Alive ? Math.Round(100.0 * unit.Health / Math.Max(1.0, unit.MaxHealth)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "dead";
+            heroes.Add($"{unit.ChampionName}|{unit.Team}|{Math.Round(unit.Position.X)}|{Math.Round(unit.Position.Z)}|{health}");
+        }
+        _positions.Add(new BrainPositions(Math.Round(now, 1), heroes));
+        if (_positions.Count > 900) _positions.RemoveAt(0);
+    }
 
     private void MaybeReport()
     {
@@ -514,6 +535,7 @@ public sealed class BrainSeats
         var now = _combat.CurrentTime;
         WatchKills(now);
         WatchPings(now);
+        TrackPositions(now);
         FlushReplies(now, all: false);
         foreach (var seat in _seats.Values)
         {
@@ -1450,7 +1472,14 @@ public sealed class BrainSeatStats
 
 /// <summary>NOT SUNDIAL (Amber Classic): the brains' report, written beside the session log as bots-report.json.</summary>
 public sealed record BrainReport(int Map, double Time, bool Final, string Tuning, IReadOnlyList<BrainSeatRow> Seats,
-    IReadOnlyList<BrainPersonRow>? People = null);
+    IReadOnlyList<BrainPersonRow>? People = null)
+{
+    /// <summary>Amber Classic: every hero's place every 2 s (the last 30 minutes), for the operator's review.</summary>
+    public IReadOnlyList<BrainPositions>? Positions { get; init; }
+}
+
+/// <summary>The heroes at one moment: "Champion|Team|x|z|health %" (or "dead").</summary>
+public sealed record BrainPositions(double Time, IReadOnlyList<string> Heroes);
 
 /// <summary>A person's creep score, beside the bots' (Amber Classic: to compare the bots' farm with the players').</summary>
 public sealed record BrainPersonRow(string Name, string Champion, string Team, int LaneMinions, int NeutralMinions);
