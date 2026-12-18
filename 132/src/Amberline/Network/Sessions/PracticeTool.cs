@@ -81,7 +81,7 @@ internal sealed class PracticeTool
     public static readonly string[] Help =
     [
         "Practice: /waves on|off  /wave  /clear [minions|monsters|dummies|all]  /camps  /turrets on|off  /vision on|off",
-        "/dummy [order|chaos] [champion]  /dummy attack|move|revive on|off  /dummy level|hp|armor|mr <n>  /dummy clear",
+        "/dummy [enemy|ally] [champion]  /dummy attack|move|revive on|off  /dummy level|hp|armor|mr <n>  /dummy clear",
         "/item <id>  /heal  /hp <percent>  /skills reset  /champ <name>  /tp (last ping)  /tp base  /damage [seconds|reset]",
         "Also: /gold [n]  /level [n]  /cooldowns on|off  /mana on|off  /god on|off  /revive  /speed [n]  /win",
     ];
@@ -216,13 +216,19 @@ internal sealed class PracticeTool
         if (hero is null || !hero.Alive) return "A living champion is required.";
         var team = hero.Team == Team.Order ? Team.Chaos : Team.Order;
         var rest = args;
-        if (first is "order" or "chaos")
+        if (first is "order" or "chaos" or "enemy" or "ally")
         {
-            team = first == "order" ? Team.Order : Team.Chaos;
+            team = first switch
+            {
+                "order" => Team.Order,
+                "chaos" => Team.Chaos,
+                "ally" => hero.Team,
+                _ => team,
+            };
             rest = args[1..];
         }
         var champion = rest.Length == 0 ? "Ezreal" : rest[0];
-        if (rest.Length > 1) return "Usage: /dummy [order|chaos] [champion]";
+        if (rest.Length > 1) return "Usage: /dummy [enemy|ally|order|chaos] [champion]";
         if (ChampionName(champion) is not { } name) return Fit($"Unknown champion: {champion}");
         if (_world.Allocator.Next(UnitType.Hero) >= NetIdAllocator.RangeFor(UnitType.Hero).Ceiling)
             return "No champion IDs remain for another dummy in this match.";
@@ -266,9 +272,27 @@ internal sealed class PracticeTool
         if (_effects.IsReferenceReady(dummy)) _effects.SendStats(dummy);
     }
 
-    /// <summary>Once per bot tick: dead dummies come back after two seconds (when revive is on), and walking dummies turn at each end.</summary>
+    /// <summary>
+    /// The line every seat that may cheat gets once its champion is in the game. The chat panel the player tool adds to the client's HudChat.gfx
+    /// (HudPracticePanel) shows its Practice button when a line holds "[Practice]".
+    /// </summary>
+    public const string Greeting = "[Practice] Practice tool ready: the Practice button above the chat, or /help.";
+
+    /// <summary>NOT RETAIL: sends a private chat line to one seat (set by the match composition).</summary>
+    public Action<SessionParticipant, string>? Whisper { get; set; }
+
+    /// <summary>The seats of the game (set by the match composition), for the greeting.</summary>
+    public IReadOnlyList<SessionParticipant>? Participants { get; set; }
+
+    private readonly HashSet<ulong> _greeted = new();
+
+    /// <summary>Once per bot tick: the greeting, dead dummies come back after two seconds (when revive is on), walking dummies turn at each end.</summary>
     public void Tick()
     {
+        if (Participants is { } seats && Whisper is { } whisper)
+            foreach (var seat in seats)
+                if (seat.CanCheat && !seat.IsBot && seat.Ready && seat.Hero is not null && _greeted.Add(seat.PlayerId))
+                    whisper(seat, Greeting);
         if (_dummies.Count == 0 || _combat.GameOver) return;
         var now = _combat.CurrentTime;
         foreach (var (netId, state) in _dummies.ToArray())

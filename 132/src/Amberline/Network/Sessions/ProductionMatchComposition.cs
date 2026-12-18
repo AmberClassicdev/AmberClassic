@@ -853,8 +853,23 @@ internal static class ProductionMatchComposition
         }
         practice = new PracticeTool(world, data, combat, stats, effects, navigation, buffs, shopModel, waves, scheduler, heroOrders, spells,
             SwapChampion);
+        practice.Participants = session.Participants;
+        practice.Whisper = (seat, text) =>
+        {
+            if (seat.PlayerId != 0)
+                delivery.EnqueueForObserver(seat.PlayerId, ChatPackets.Envelope(seat.ClientId, false, System.Text.Encoding.ASCII.GetBytes(text)));
+        };
         chat.Practice = practice;
-        bots.PracticeTick = practice.Tick;
+        // A practice step that throws never ends the game: the tool stops for the rest of the match.
+        bots.PracticeTick = () =>
+        {
+            try { practice.Tick(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                bots.PracticeTick = null;
+                sessionLog?.Write("GAMEPLAY", "ERROR", "practice.tick.failed", new Dictionary<string, object?> { ["error"] = ex.ToString() });
+            }
+        };
         var gameplay = new ProductionGameplayDispatcher(movement, combat, spells,
             stats, items, world, effects, pets, heroOrders, HeroOrderVisible, fidelityTrace, collisionTrace, playtest, mapId)
         {
