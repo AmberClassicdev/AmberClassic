@@ -66,6 +66,10 @@ public static class BrainBuilds
         ["Xerath"] = ChampionClass.Mage, ["XinZhao"] = ChampionClass.Fighter, ["Yasuo"] = ChampionClass.Fighter,
         ["Yorick"] = ChampionClass.Fighter, ["Zac"] = ChampionClass.Tank, ["Zed"] = ChampionClass.Fighter,
         ["Ziggs"] = ChampionClass.Mage, ["Zilean"] = ChampionClass.Support, ["Zyra"] = ChampionClass.Mage,
+        // Amber Classic (owner, 18 December 2026: "91 champions in .132"): four of the 1.0.0.132 roster were missing here and fell to
+        // Fighter; Veigar is a mage (he got a Black Cleaver and, in the jungle, a Wriggle's Lantern).
+        ["Pantheon"] = ChampionClass.Fighter, ["Tryndamere"] = ChampionClass.Fighter, ["Veigar"] = ChampionClass.Mage,
+        ["Volibear"] = ChampionClass.Fighter,
     };
 
     // Boots first, then the core, then fallbacks for items an early-2012 shop may not sell.

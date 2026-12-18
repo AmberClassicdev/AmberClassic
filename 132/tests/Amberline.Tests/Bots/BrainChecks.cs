@@ -1748,6 +1748,7 @@ public static class BrainChecks
         TestAssert.Equal("3089,3143,3047,3157,3135,3116", string.Join(",", BrainBuilds.Adapt([3020, 3089, 3157, 3135, 3116, 3003], ChampionClass.Tank,
             ["Garen", "Ashe", "Darius"], 0, shop)), "a tank against physical damage: Randuin's Omen after its first item, Ninja Tabi");
         TestAssert.Equal(ChampionClass.Marksman, BrainBuilds.ClassOf("vayne"), "Sundial's class table");
+        TestAssert.Equal(ChampionClass.Mage, BrainBuilds.ClassOf("Veigar"), "Veigar, missing from Sundial's table, is a mage");
         var recommended = new FakeShop { Recommended = [3020, 3157] };
         TestAssert.Equal("3020,3157,3089,3135,3116,3003", string.Join(",", BrainBuilds.Build(ChampionClass.Mage, recommended)),
             "the client's recommended items first, a short list filled from the class");

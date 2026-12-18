@@ -1287,6 +1287,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         "JarvanIV", "Jax", "Jayce", "Khazix", "LeeSin", "Leona", "Malphite", "Maokai", "MasterYi", "MonkeyKing", "Nasus", "Nautilus",
         "Nocturne", "Nunu", "Olaf", "Poppy", "Rammus", "Renekton", "Rengar", "Riven", "Sejuani", "Shaco", "Shen", "Shyvana", "Singed",
         "Sion", "Skarner", "Talon", "Trundle", "Udyr", "Vi", "Warwick", "XinZhao", "Yasuo", "Yorick", "Zac", "Zed",
+        // Amber Classic (18 December 2026): 1.0.0.132 champions missing from Sundial's table.
+        "Pantheon", "Tryndamere", "Volibear",
     };
 
     private static readonly HashSet<string> Mages = new(StringComparer.OrdinalIgnoreCase)
@@ -1294,7 +1296,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         "Ahri", "Akali", "Anivia", "Annie", "Azir", "Brand", "Cassiopeia", "Diana", "Elise", "Evelynn", "FiddleSticks", "Fizz", "Gragas",
         "Heimerdinger", "Karthus", "Kassadin", "Katarina", "Kayle", "Kennen", "Leblanc", "Lissandra", "Lux", "Malzahar", "Mordekaiser",
         "Morgana", "Nidalee", "Orianna", "Rumble", "Ryze", "Swain", "Syndra", "Teemo", "TwistedFate", "Velkoz", "Viktor", "Vladimir",
-        "Xerath", "Ziggs", "Zyra",
+        "Xerath", "Ziggs", "Zyra", "Veigar",
     };
 
     /// <summary>
