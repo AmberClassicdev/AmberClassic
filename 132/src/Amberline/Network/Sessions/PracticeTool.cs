@@ -83,13 +83,14 @@ internal sealed class PracticeTool
         "[Practice] /waves on|off  /wave  /clear [minions|monsters|dummies|all]  /camps  /turrets on|off  /vision on|off",
         "/dummy [enemy|ally] [champion]  /dummy attack|move|revive on|off  /dummy level|hp|armor|mr <n>  /dummy clear",
         "/item <id>  /heal  /hp <percent>  /skills reset  /champ <name>  /tp (last ping)  /tp base  /damage [seconds|reset]",
+        "/summoner 1|2 <spell>: flash ignite heal ghost exhaust smite cleanse clairvoyance clarity teleport revive surge promote",
         "Also: /gold [n]  /level [n]  /cooldowns on|off  /mana on|off  /god on|off  /revive  /speed [n]  /win",
     ];
 
     private static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
     {
         "/help", "/practice", "/waves", "/wave", "/clear", "/camps", "/turrets", "/vision", "/dummy", "/item", "/heal", "/hp", "/skills",
-        "/champ", "/tp", "/damage",
+        "/champ", "/tp", "/damage", "/summoner",
     };
 
     public static bool Handles(string command) => Commands.Contains(command);
@@ -116,6 +117,7 @@ internal sealed class PracticeTool
                 "/hp" => [Health(hero, args)],
                 "/skills" => [Skills(hero, args)],
                 "/champ" => [Champion(hero, args)],
+                "/summoner" => [Summoner(hero, args)],
                 "/tp" => [Teleport(participant, hero, args)],
                 "/damage" => Damage(hero, args, now),
                 _ => ["Unknown command."],
@@ -277,6 +279,28 @@ internal sealed class PracticeTool
     /// also shows the panel's button). The chat panel the player tool adds to the client's HudChat.gfx
     /// (HudPracticePanel) shows its Practice button when a line holds "[Practice]".
     /// </summary>
+    /// <summary>
+    /// A player's relayed chat line with every "[practice]" (any case) turned into "(practice)": the client's practice panel shows its
+    /// button when a chat line holds "[Practice]" (<c>HudPracticePanel</c>), so only the server's own lines may carry it. Without this, a
+    /// player typing it would show the button to everyone in the game (the commands behind it stay refused for a seat that may not cheat).
+    /// </summary>
+    public static byte[] Defuse(byte[] text)
+    {
+        var marker = "[practice]"u8;
+        byte[]? copy = null;
+        for (var at = 0; at + marker.Length <= text.Length; at++)
+        {
+            var match = true;
+            for (var k = 0; k < marker.Length && match; k++)
+                match = (text[at + k] | (k is > 0 and < 9 ? 0x20 : 0)) == marker[k];
+            if (!match) continue;
+            copy ??= (byte[])text.Clone();
+            copy[at] = (byte)'(';
+            copy[at + marker.Length - 1] = (byte)')';
+        }
+        return copy ?? text;
+    }
+
     public const string Greeting = "[Practice] Practice tool ready: the Practice button above the chat, or /help.";
 
     /// <summary>NOT RETAIL: sends a private chat line to one seat (set by the match composition).</summary>
@@ -380,6 +404,39 @@ internal sealed class PracticeTool
         if (ChampionName(args[0]) is not { } name) return Fit($"Unknown champion: {args[0]}");
         if (string.Equals(name, hero.ChampionName, StringComparison.OrdinalIgnoreCase)) return Fit($"You already play {name}.");
         return _swapChampion(hero, name) is { } refusal ? Fit(refusal) : Fit($"You now play {name}. Skills reset.");
+    }
+
+    /// <summary>
+    /// <c>/summoner 1|2 &lt;spell&gt;</c>: puts a summoner spell in the seat's own slot (D is 1, F is 2), ready at once. The same change as
+    /// <c>BBSetSpell</c> on the summoner book (<c>BbNativeHandlers.SetSummonerSpell</c>, Teleport's swap): the slot's name, a zero cooldown, and
+    /// 0x35 with the summoner bit; the next cast binds the new script (<c>BbSummonerModule.Binding</c> follows the slot's name).
+    /// Fortify and Rally (retired in 1.0.0.132, their cast is refused) and Garrison (Crystal Scar only) are not offered. Not verified in the
+    /// client: that it draws the icon and casts a spell that was not in its loadout at the loading screen.
+    /// </summary>
+    private string Summoner(Entity? hero, string[] args)
+    {
+        if (hero is null) return "A champion is required.";
+        if (args.Length != 2 || !int.TryParse(args[0], NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number is < 1 or > 2)
+            return "Use /summoner 1|2 <spell> (1 is D, 2 is F).";
+        var slot = number - 1;
+        var name = SummonerLoadout.TryCanonicalFromDisplay(args[1]);
+        if (name is null || SummonerLoadout.RetiredNames.Contains(name, StringComparer.OrdinalIgnoreCase) || name == SummonerLoadout.DominionNames[0])
+            return Fit($"Unknown summoner spell: {args[1]}");
+        while (hero.SummonerSpells.Count < 2) hero.SummonerSpells.Add(string.Empty);
+        while (hero.SummonerCooldowns.Count < 2) hero.SummonerCooldowns.Add(0.0);
+        if (hero.SummonerSpells.Any(spell => spell == "TeleportCancel")) return "Wait for Teleport to end.";
+        var other = hero.SummonerSpells[1 - slot];
+        if (other.Length > 0 && string.Equals(SummonerLoadout.TryCanonicalFromDisplay(other) ?? other, name, StringComparison.OrdinalIgnoreCase))
+            return Fit($"{SummonerLoadout.DisplayName(name)} is already in slot {2 - slot}.");
+        hero.SummonerSpells[slot] = name;
+        hero.SummonerCooldowns[slot] = 0.0;
+        if (_effects.IsReferenceReady(hero))
+        {
+            _effects.SendSpellName(hero, name, slot, summoner: true);
+            _effects.SendCooldown(hero, slot, 0.0, summoner: true);
+        }
+        _spells.SummonerScripts?.UpdateTooltips(hero);
+        return Fit($"Slot {number} is now {SummonerLoadout.DisplayName(name)}.");
     }
 
     private string Teleport(SessionParticipant participant, Entity? hero, string[] args)

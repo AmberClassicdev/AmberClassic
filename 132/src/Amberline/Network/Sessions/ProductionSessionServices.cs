@@ -172,6 +172,8 @@ internal sealed class ProductionChatService : ISessionChatService
             try { heard(participant, teamChat, System.Text.Encoding.UTF8.GetString(text)); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { }
         }
+        // NOT RETAIL (Amber Classic practice tool): "[Practice]" is reserved to the server's lines (PracticeTool.Defuse).
+        text = PracticeTool.Defuse(text);
         var outputs = new List<SessionOutboundPacket>();
         foreach (var recipient in participants)
         {

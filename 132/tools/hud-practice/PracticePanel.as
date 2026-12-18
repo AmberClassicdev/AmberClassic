@@ -5,6 +5,8 @@
    static var practiceOpen = false;
    static var practiceGridOpen = false;
    static var practiceMode = "me";
+   static var practiceSpellSlot = 0;
+   static var practiceSpells = ["Flash","Ignite","Heal","Ghost","Exhaust","Smite","Cleanse","Clairvoyance","Clarity","Teleport","Revive","Surge","Promote"];
    static var practicePending = null;
    static var practicePendingAt = 0;
    static var practiceChampions = ["Ahri","Akali","Alistar","Amumu","Anivia","Annie","Ashe","Blitzcrank","Brand","Caitlyn","Cassiopeia","Chogath","Corki","DrMundo","Evelynn","Ezreal","FiddleSticks","Fizz","Galio","Gangplank","Garen","Gragas","Graves","Heimerdinger","Irelia","Janna","JarvanIV","Jax","Karma","Karthus","Kassadin","Katarina","Kayle","Kennen","KogMaw","Leblanc","LeeSin","Leona","Lux","Malphite","Malzahar","Maokai","MasterYi","MissFortune","MonkeyKing","Mordekaiser","Morgana","Nasus","Nidalee","Nocturne","Nunu","Olaf","Orianna","Pantheon","Poppy","Rammus","Renekton","Riven","Rumble","Ryze","Sejuani","Shaco","Shen","Shyvana","Singed","Sion","Sivir","Skarner","Sona","Soraka","Swain","Talon","Taric","Teemo","Tristana","Trundle","Tryndamere","TwistedFate","Twitch","Udyr","Urgot","Vayne","Veigar","Viktor","Vladimir","Volibear","Warwick","Xerath","XinZhao","Yorick","Zilean"];
@@ -140,13 +142,28 @@
       {
          Riot.Hud.Main.practiceOpen = !Riot.Hud.Main.practiceOpen;
          Riot.Hud.Main.practiceGridOpen = false;
+         Riot.Hud.Main.practiceSpellSlot = 0;
          Riot.Hud.Main.practiceBuild();
          return undefined;
       }
       if(cmd == "#grid")
       {
          Riot.Hud.Main.practiceGridOpen = !Riot.Hud.Main.practiceGridOpen;
+         Riot.Hud.Main.practiceSpellSlot = 0;
          Riot.Hud.Main.practiceBuild();
+         return undefined;
+      }
+      if(cmd.indexOf("#spells:") == 0)
+      {
+         var slot = Number(cmd.substring(8));
+         Riot.Hud.Main.practiceSpellSlot = Riot.Hud.Main.practiceSpellSlot == slot ? 0 : slot;
+         Riot.Hud.Main.practiceGridOpen = false;
+         Riot.Hud.Main.practiceBuild();
+         return undefined;
+      }
+      if(cmd.indexOf("#spell:") == 0)
+      {
+         Riot.Hud.Main.practiceSend("/summoner " + Riot.Hud.Main.practiceSpellSlot + " " + cmd.substring(7));
          return undefined;
       }
       if(cmd.indexOf("#mode:") == 0)
@@ -201,6 +218,7 @@
          ["Dummy level",[["1","/dummy level 1",30],["6","/dummy level 6",30],["11","/dummy level 11",30],["18","/dummy level 18",30],["HP 1000","/dummy hp 1000",60],["HP 3000","/dummy hp 3000",60],["Armor 100","/dummy armor 100",70]]],
          ["Dummy resist",[["Armor 0","/dummy armor 0",60],["Armor 200","/dummy armor 200",70],["MR 0","/dummy mr 0",50],["MR 100","/dummy mr 100",56],["MR 200","/dummy mr 200",56]]],
          ["Me",[["Heal","/heal"],["HP 50%","/hp 50"],["HP 10%","/hp 10"],["Revive","/revive"],["Champion...","#grid",76]]],
+         ["Summoners",[["D...","#spells:1",50],["F...","#spells:2",50]]],
          ["Level",[["+1","/level",30],["6","/level 6",30],["11","/level 11",30],["18","/level 18",30],["Gold +5k","/gold 5000",62],["Skills reset","/skills reset",80]]],
          ["Toggles",[["No CD","/cooldowns on"],["CD","/cooldowns off",40],["Mana","/mana on"],["No mana","/mana off",62],["God","/god on",44],["No god","/god off",54]]],
          ["Move",[["TP ping","/tp"],["Base","/tp base"],["Speed 1","/speed 1"],["Speed 2","/speed 2"],["Speed 4","/speed 4"]]],
@@ -219,6 +237,29 @@
       if(Riot.Hud.Main.practiceGridOpen)
       {
          Riot.Hud.Main.practiceGrid(panel);
+      }
+      if(Riot.Hud.Main.practiceSpellSlot > 0)
+      {
+         Riot.Hud.Main.practiceSpellGrid(panel);
+      }
+   }
+   static function practiceSpellGrid(panel)
+   {
+      var names = Riot.Hud.Main.practiceSpells;
+      var columns = 4;
+      var lines = Math.ceil(names.length / columns);
+      var height = 34 + lines * 20;
+      var grid = panel.createEmptyMovieClip("spells",panel.getNextHighestDepth());
+      grid._x = 480;
+      grid._y = panel._height - height;
+      Riot.Hud.Main.practiceBox(grid,columns * 92 + 8,height,0,85,13150830);
+      Riot.Hud.Main.practiceText(grid,"h","Summoner spell " + (Riot.Hud.Main.practiceSpellSlot == 1 ? "D" : "F"),6,7,200,18,11,13150830,"left");
+      Riot.Hud.Main.practiceButton(grid,"Close",columns * 92 - 58,6,60,"#spells:" + Riot.Hud.Main.practiceSpellSlot);
+      var i = 0;
+      while(i < names.length)
+      {
+         Riot.Hud.Main.practiceButton(grid,names[i],6 + (i % columns) * 92,30 + Math.floor(i / columns) * 20,90,"#spell:" + names[i]);
+         i++;
       }
    }
    static function practiceGrid(panel)

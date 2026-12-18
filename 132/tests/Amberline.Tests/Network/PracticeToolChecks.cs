@@ -81,6 +81,15 @@ public static partial class ChampionLiveRegressionChecks
         Chat("/clear dummies");
         TestAssert.False(dummy.Alive, "/clear dummies removes the dummy");
 
+        hero.SummonerSpells = ["SummonerFlash", "SummonerDot"];
+        hero.SummonerCooldowns[1] = 100;
+        TestAssert.Equal("Slot 2 is now Teleport.", Chat("/summoner 2 teleport")[0]);
+        TestAssert.Equal("SummonerTeleport", hero.SummonerSpells[1], "/summoner puts the spell in the slot");
+        TestAssert.Equal(0.0, hero.SummonerCooldowns[1], "ready at once");
+        TestAssert.Equal("Teleport is already in slot 2.", Chat("/summoner 1 Teleport")[0]);
+        TestAssert.Equal("Unknown summoner spell: fortify", Chat("/summoner 1 fortify")[0]);
+        TestAssert.Equal("SummonerFlash", hero.SummonerSpells[0], "a refused spell leaves the slot alone");
+
         List<string> Chat(string text)
         {
             match.Clear();
@@ -90,5 +99,18 @@ public static partial class ChampionLiveRegressionChecks
             return output.Select(item => item.Packet.Plaintext.ToArray())
                 .Select(bytes => Encoding.ASCII.GetString(bytes, 12, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)))).ToList();
         }
+    }
+
+    /// <summary>
+    /// "[Practice]" in a chat line shows the client's practice button (HudPracticePanel), so a player's relayed line never carries it
+    /// (PracticeTool.Defuse): in any case it becomes "(practice)" with the player's own letters, and other text is left as it is.
+    /// </summary>
+    [Check("server.practice-marker-is-the-servers")]
+    public static void PlayersCannotSendThePracticeMarker()
+    {
+        TestAssert.Equal("hi (Practice) and (pRaCtIcE)!",
+            Encoding.ASCII.GetString(PracticeTool.Defuse(Encoding.ASCII.GetBytes("hi [Practice] and [pRaCtIcE]!"))));
+        var plain = Encoding.ASCII.GetBytes("[Practise] [practice");
+        TestAssert.True(ReferenceEquals(plain, PracticeTool.Defuse(plain)), "a line without the marker is relayed unchanged");
     }
 }
