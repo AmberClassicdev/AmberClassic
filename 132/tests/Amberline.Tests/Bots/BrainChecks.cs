@@ -2696,7 +2696,7 @@ public static class BrainChecks
         TestAssert.Equal("0,2,2", string.Join(',', BrainSeats.AssignTwoLanes(0, 3)), "three bots: top, bottom, bottom");
         TestAssert.Equal("2,2", string.Join(',', BrainSeats.AssignTwoLanes(1, 2)), "a person takes top");
 
-        // The Dragon (no Baron on the classic map): the team waits 900 from it on its side until three gather.
+        // The Dragon (no Baron on the classic map): the team waits 900 from it on its side until two gather (owner, 18 December 2026: "two players should do"; three before).
         Observation Pit(int allies)
         {
             var o = Lane(hp: 1.0, at: 3000);
@@ -2714,16 +2714,13 @@ public static class BrainChecks
             });
             return o;
         }
-        var waiting = new UtilityBrain();
-        var coming = Pit(allies: 1);
-        coming.Allies[1].Position = new Position2(6800, -3000);   // a third arriving, 1800 out
-        var wait = Run(waiting, coming);
-        TestAssert.Equal("objective", waiting.Task, "goes for the Dragon");
-        TestAssert.False(wait.Any(act => act.Kind == BrainActionKind.Attack), "does not start it with two");
-        // Game 576: Lee Sin and Sona stood at the pit with nobody coming; now nobody coming is no trip.
+        var pair = new UtilityBrain();
+        var two = Run(pair, Pit(allies: 1));
+        TestAssert.True(two.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 600), $"two gathered start it ({pair.Task})");
+        // Game 576: Lee Sin and Sona stood at the pit with nobody coming; nobody coming is no trip.
         var alone = new UtilityBrain();
-        Run(alone, Pit(allies: 1));
-        TestAssert.True(alone.Task != "objective", $"two, nobody coming: no Dragon wait ({alone.Task})");
+        Run(alone, Pit(allies: 0));
+        TestAssert.True(alone.Task != "objective", $"alone, nobody coming: no Dragon wait ({alone.Task})");
         var gathered = new UtilityBrain();
         var hit = Run(gathered, Pit(allies: 3));
         TestAssert.True(hit.Any(act => act.Kind == BrainActionKind.Attack && act.Target == 600), $"four gathered start it ({gathered.Task})");

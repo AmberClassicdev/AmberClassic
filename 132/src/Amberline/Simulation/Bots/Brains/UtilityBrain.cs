@@ -4336,7 +4336,8 @@ public sealed class UtilityBrain : IBrain
                 if (hp < 0.5) continue;
             }
             var healthy = (hp >= 0.5 ? 1 : 0) + o.Allies.Count(a => !a.Dead && a.Health >= a.MaxHealth * 0.5);
-            if (!engaged && !committed && (healthy < (isBaron ? 4 : 3) || (isBaron && !ahead))) continue;
+            // Amber Classic (owner, 18 December 2026: "a Dragon call on the Twisted Treeline, two players should do"): two healthy there.
+            if (!engaged && !committed && (healthy < (isBaron ? 4 : rift ? 3 : 2) || (isBaron && !ahead))) continue;
             if (alive < 2) continue;
             // Dragon from a team level that outlasts it, while the top laner keeps its lane, and not in front of an enemy hero.
             if (!isBaron && !engaged && rift)
@@ -4398,14 +4399,14 @@ public sealed class UtilityBrain : IBrain
         {
             var gathered = (Distance(me.Position, boss.Position) < 1600.0 ? 1 : 0) + o.Allies.Count(a => !a.Dead && Distance(a.Position, boss.Position) < 1600.0);
             var underway = FightingBoss(o, boss);
-            if (!underway && gathered < 3)
+            if (!underway && gathered < GroupSize(o))
             {
                 // Amber Classic (owner, 17 December 2026, game 576: Lee Sin stood "AFK in the Dragon pit" at 5:20, his team elsewhere):
                 // three must be on their way (within 4500) and gather within 15 s, else it leaves and retries in a minute.
                 var coming = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, boss.Position) < PitGather);
                 var post = Toward(boss.Position, o.OwnFountain, 900.0);
                 if (Distance(me.Position, post) < 400.0 && _pitWait < _campSince) _pitWait = o.Time;
-                if (coming < 3 || (_pitWait >= _campSince && o.Time - _pitWait > PitWait))
+                if (coming < GroupSize(o) || (_pitWait >= _campSince && o.Time - _pitWait > PitWait))
                 {
                     Say(o, "alone-" + _camp, "Personne ne vient, je laisse le Dragon", "Nobody's coming, leaving Dragon", 90.0);
                     _events.Add(new TeamEvent("leave", _camp, 0, default));
