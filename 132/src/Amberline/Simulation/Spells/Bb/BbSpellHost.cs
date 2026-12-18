@@ -108,6 +108,30 @@ internal sealed class BbSpellHost : IBbHost
     /// <summary>Batch 892 (NOT RETAIL, owner decision 18 November 2026): a dying unit's move failure hooks run as cleanup (BbScriptMoves.EndForDeath):
     /// their damage, spell casts and buff adds on other units are dropped.</summary>
     internal bool DeathCleanup { get; set; }
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, 18 December 2026: Infernus' Graves, game 489, Buckshot fired one pellet after his first ward): the extra
+    /// slots a hero's item scripts renamed for one child cast. The ward items (SightWard, VisionWard, WriggleLantern) and the item actives
+    /// (DeathfireGrasp, HextechGunblade, Shurelyas) write their child into the owner's champion extra slot 7 with <c>BBSetSpell</c>, which is
+    /// a champion's <c>ExtraSpell8</c> (Graves' GravesClusterShotSoundMissile, cast by every Buckshot): the champion then cast the item's
+    /// child, failed and lost the rest of its hook. Null for a champion's host; an item host (<c>BbItemModule</c>) keeps the slot's earlier
+    /// name here and puts it back once the child has left (<see cref="RestoreItemSlots"/>).
+    /// </summary>
+    internal Dictionary<(Entity Unit, int Slot), string>? ItemSlotRestores { get; set; }
+
+    /// <summary>Puts back every extra slot an item script renamed (<see cref="ItemSlotRestores"/>), with the slot's packet.</summary>
+    internal void RestoreItemSlots()
+    {
+        if (ItemSlotRestores is not { Count: > 0 } restores) return;
+        foreach (var ((unit, slot), previous) in restores)
+        {
+            if ((uint)slot >= (uint)unit.ActiveSpellNames.Count) continue;
+            unit.ActiveSpellNames[slot] = previous;
+            var shown = previous.Length > 0 ? previous : ExtraSpellName(unit, slot - SpellSystem.ExtraSpellSlotStart);
+            if (shown is { Length: > 0 } && Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendSpellData(unit, shown, slot);
+        }
+        restores.Clear();
+    }
     /// <summary>The channelled spells this host's scripts run (<c>ChannelDuration</c> and the <c>Channeling*</c> hooks); the module ticks them.</summary>
     internal BbScriptChannels Channels { get; }
     public BbHookFrame Frame => _frames.Count > 0 ? _frames.Peek()

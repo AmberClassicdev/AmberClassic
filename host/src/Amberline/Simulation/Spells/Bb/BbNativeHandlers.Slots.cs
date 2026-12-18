@@ -106,6 +106,9 @@ internal sealed partial class BbNativeHandlers
             if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendFinishCast(unit);
         }
         while (unit.ActiveSpellNames.Count <= slot) unit.ActiveSpellNames.Add(string.Empty);
+        // An item script's rename of its owner's champion extra slot lasts for its child cast only (BbSpellHost.ItemSlotRestores).
+        if (_host.ItemSlotRestores is { } restores && unit.UnitType == UnitType.Hero && slot >= SpellSystem.ExtraSpellSlotStart)
+            restores.TryAdd((unit, slot), unit.ActiveSpellNames[slot]);
         unit.ActiveSpellNames[slot] = name;
         if (unit.UnitType == UnitType.Hero && slot < unit.SpellCooldowns.Count) unit.SpellCooldowns[slot] = startCooldown;
         if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendSpellData(unit, name, slot);
