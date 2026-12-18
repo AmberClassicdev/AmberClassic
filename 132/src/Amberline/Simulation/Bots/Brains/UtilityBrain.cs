@@ -1462,6 +1462,11 @@ public sealed class UtilityBrain : IBrain
                 Say(o, "recall", $"Je base, {LaneLabel(o, o.LaneId)} est vide", $"b, {LaneLabel(o, o.LaneId)} is empty", 120.0);
             _rest = Rest.Returning;
             _restSince = o.Time;
+            // Amber Classic (18 December 2026, game 606: Shaco opened at his blue for the full clear, went home low with the golem alive,
+            // came back to a reset blue, and did so for ten minutes, 19 monsters in the game): a camp left alive on a trip home is given up
+            // for a minute, so the route goes on to its next camp.
+            if (o.Jungler && _camp != 0 && o.Monsters.Any(m => m.Lane == _camp && !m.Dead))
+                _retryUntil[_camp] = Math.Max(_retryUntil.TryGetValue(_camp, out var retry) ? retry : 0.0, o.Time + 60.0);
             _camp = 0;
         }
         if (_rest != Rest.Returning) return false;

@@ -2564,6 +2564,51 @@ public static class BrainChecks
         TestAssert.False(waiting.Task == "gank", $"no gank during its full clear ({waiting.Task})");
     }
 
+    [Check("brain.utility-full-clear-gives-up-a-lost-camp")]
+    public static void UtilityJunglerFullClearGivesUpACampItLeftAlive()
+    {
+        // Game 606 (18 December 2026): Shaco went home low from a living blue golem and came back to it, again and again, for ten minutes.
+        Observation Jungle(double time, double hp, Position2 at)
+        {
+            var o = Rift(hp: hp, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Champion = "Shaco";
+            o.Self.Unit.MoveSpeed = 340;
+            o.Self.Unit.Position = at;
+            o.Camps.Add(new CampView { Index = 1, Position = new Position2(-2000, -6000), Own = true });  // blue
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -3000), Own = true });   // wolves
+            o.Camps.Add(new CampView { Index = 3, Position = new Position2(4000, -2000), Own = true });   // wraiths
+            o.Camps.Add(new CampView { Index = 4, Position = new Position2(1200, -1200), Own = true });   // red
+            o.Camps.Add(new CampView { Index = 5, Position = new Position2(6000, -4000), Own = true });   // golems
+            return o;
+        }
+        bool GoesTo(List<BrainAction> acts, double x, double z) =>
+            acts.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - x) < 400 && Math.Abs(a.Point.Z - z) < 400);
+        var brain = new UtilityBrain();
+        var blue = new Position2(-2000, -6000);
+        UnitView Golem(Observation o, double share)
+        {
+            var g = Camp(301, 1, blue.X, blue.Z);
+            g.Health = share * g.MaxHealth;
+            g.AttackTarget = o.Self.Unit.Id;
+            return g;
+        }
+        var fighting = Jungle(139, 0.8, new Position2(-1900, -5900));
+        fighting.Monsters.Add(Golem(fighting, 0.95));
+        Run(brain, fighting);
+        var losing = Jungle(140, 0.28, new Position2(-1900, -5900));
+        losing.Monsters.Add(Golem(losing, 0.9));
+        Run(brain, losing);
+        TestAssert.True(brain.Task is "recall" or "retreat", $"too low to finish its blue: it goes home ({brain.Task})");
+        var home = Jungle(170, 1.0, losing.OwnFountain);
+        Run(brain, home);
+        var back = Jungle(171, 1.0, losing.OwnFountain);
+        var next = Run(brain, back);
+        TestAssert.False(GoesTo(next, blue.X, blue.Z), $"not back to the blue it lost ({brain.Task})");
+        TestAssert.True(GoesTo(next, 2000, -3000), $"on to its wolves ({brain.Task})");
+    }
+
     [Check("brain.utility-jungles")]
     public static void UtilityJunglerClearsItsCampsAndGanks()
     {
