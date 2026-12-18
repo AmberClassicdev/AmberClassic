@@ -305,6 +305,8 @@ public sealed class Observation
     public bool Jungler;
     /// <summary>The map's brush patches, each by its inner grass cells (a hero's whole circle on grass); empty off Summoner's Rift.</summary>
     public IReadOnlyList<IReadOnlyList<Position2>> Brush = [];
+    /// <summary>Amber Classic (owner, 18 December 2026: "the bots ward a spot already warded"): its team's living wards, a person's too.</summary>
+    public List<Position2> Wards = new();
     /// <summary>Amber Classic: whether a point is walkable ground (a wall behind a hero for Condemn); null when the map's grid is not known.</summary>
     public Func<Position2, bool>? Walkable;
     /// <summary>The Crystal Scar's health relics its team sees.</summary>

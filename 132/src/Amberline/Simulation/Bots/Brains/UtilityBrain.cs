@@ -2028,8 +2028,11 @@ public sealed partial class UtilityBrain : IBrain
 
     /// <summary>
     /// Amber Classic (owner, 18 December 2026: "wards"; 2044 SightWard, placed at 600 by ItemService, lasting 180 s in 1.0.0.132): a Sight
-    /// Ward in the bag goes into a brush patch of the river by its lane (the patch's centre within 2500 of the middle of its lane and within
-    /// 600 of it), one not warded by it in the last 170 s, while it farms or waits with no enemy champion within 900.
+    /// Ward in the bag goes into a brush patch within 600 of it, while it farms, waits or pushes with no enemy champion within 900.
+    /// Owner (18 December 2026: "the bots ward a spot already warded; wards would be better at strategic spots: jungle, river, mid brush,
+    /// objectives"): a patch with a ward of its team within 900 (a person's too) is skipped, and only a strategic patch is warded: on the
+    /// river (within 1200 of the line between the Dragon and Baron pits, the mid lane's river brush included) or within 1800 of a pit.
+    /// Without both pits known, a river patch by the middle of its lane as before.
     /// </summary>
     private bool PlaceWard(Observation o, List<BrainAction> acts)
     {
@@ -2045,7 +2048,8 @@ public sealed partial class UtilityBrain : IBrain
             var cells = o.Brush[index];
             if (cells.Count == 0) continue;
             var center = new Position2(cells.Average(c => c.X), cells.Average(c => c.Z));
-            if (Distance(center, middle) > 2500.0 || Distance(center, me.Position) > 600.0) continue;
+            if (Distance(center, me.Position) > 600.0 || !WardWorth(o, center, middle)) continue;
+            if (o.Wards.Any(w => Distance(w, center) < 900.0)) continue;
             if (_wardedPatch.TryGetValue(index, out var at) && o.Time - at < 170.0) continue;
             _wardedPatch[index] = o.Time;
             acts.Add(BrainAction.Cast(ward.Slot, center));
@@ -2053,6 +2057,22 @@ public sealed partial class UtilityBrain : IBrain
             return true;
         }
         return false;
+    }
+
+    /// <summary>A strategic patch: on the river between the two pits, or by a pit; without the pits, within 2500 of its lane's middle.</summary>
+    private static bool WardWorth(Observation o, Position2 center, Position2 middle)
+    {
+        var dragon = o.Camps.FirstOrDefault(c => c.Index == o.DragonCamp && o.DragonCamp != 0);
+        var baron = o.Camps.FirstOrDefault(c => c.Index == o.BaronCamp && o.BaronCamp != 0);
+        if (dragon is null || baron is null) return Distance(center, middle) <= 2500.0;
+        if (Distance(center, dragon.Position) < 1800.0 || Distance(center, baron.Position) < 1800.0) return true;
+        var a = dragon.Position;
+        var b = baron.Position;
+        var dx = b.X - a.X;
+        var dz = b.Z - a.Z;
+        var squared = dx * dx + dz * dz;
+        var t = squared > 0.0 ? Math.Clamp(((center.X - a.X) * dx + (center.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
+        return Distance(center, new Position2(a.X + t * dx, a.Z + t * dz)) < 1200.0;
     }
 
     private static readonly HashSet<string> LastHitNukes = new(StringComparer.Ordinal)

@@ -345,6 +345,8 @@ public sealed partial class UtilityBrain
         if (camp != o.DragonCamp && camp != o.BaronCamp || o.Self.Casting) return false;
         if (o.Camps.FirstOrDefault(c => c.Index == camp) is not { } site || Distance(site.Position, me.Position) > 1200.0) return false;
         if (_wardedPit.TryGetValue(camp, out var at) && o.Time - at < 170.0) return false;
+        // Owner (18 December 2026): no second ward where its team already has one.
+        if (o.Wards.Any(w => Distance(w, site.Position) < 1200.0)) return false;
         if (o.Self.Actives.FirstOrDefault(i => i.Item == BrainSeats.SightWard) is not { } ward) return false;
         _wardedPit[camp] = o.Time;
         acts.Add(BrainAction.Cast(ward.Slot, Toward(me.Position, site.Position, Math.Min(600.0, Distance(me.Position, site.Position)))));

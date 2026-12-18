@@ -817,6 +817,9 @@ public sealed class BrainSeats
                                             unit.Buffs.Any(buff => buff.Name == "OdinShieldRelicAura") && _sees(participant, unit):
                     o.Relics.Add(View(hero, unit, visible: true));
                     break;
+                case EntityKind.Ward when unit.Alive && unit.Team == hero.Team:
+                    o.Wards.Add(new Position2(unit.Position.X, unit.Position.Z));
+                    break;
                 case EntityKind.Turret or EntityKind.Inhibitor or EntityKind.Nexus:
                     // Structures always appear, as the client draws them in fog; an enemy one's live values only while seen.
                     var seen = unit.Team == hero.Team || _sees(participant, unit);

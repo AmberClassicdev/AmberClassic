@@ -1009,6 +1009,21 @@ public static class BrainChecks
         var wb = new UtilityBrain(0, NoHand);
         acts = Run(wb, lane);
         TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 5 } && Math.Abs(a.Point.X - 5025) < 1), $"placed in the river brush by its lane ({wb.Task}: {string.Join(",", acts.Select(x => x.Kind + ":" + x.Slot))})");
+        // Owner (18 December 2026): "the bots ward a spot already warded".
+        lane.Wards.Add(new Position2(5100, 300));
+        var seen = new UtilityBrain(0, NoHand);
+        TestAssert.False(Run(seen, lane).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 5 }), "a patch its team has warded is left");
+        lane.Wards.Clear();
+        // "Strategic spots": with both pits known, a patch off the river and away from the pits is left, one on the river is warded.
+        lane.DragonCamp = 6; lane.BaronCamp = 12;
+        lane.Camps.Add(new CampView { Index = 6, Position = new Position2(5000, -6000) });
+        lane.Camps.Add(new CampView { Index = 12, Position = new Position2(5000, 6000) });
+        lane.Brush = [[new Position2(4600, 2400), new Position2(4650, 2450)]];
+        lane.Self.Unit.Position = new Position2(4600, 2000);
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), lane).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 5 }), "a river patch (on the line between the pits)");
+        lane.Camps[0].Position = new Position2(9000, -6000);
+        lane.Camps[1].Position = new Position2(9000, 6000);
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), lane).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 5 }), "a patch far from the river and the pits is left");
     }
 
     [Check("brain.utility-race-retreat")]
