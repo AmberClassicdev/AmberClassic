@@ -981,6 +981,8 @@ public sealed class BrainSeats
         if (unit.Kind == EntityKind.Hero) foreach (var buff in unit.Buffs) view.Buffs.Add(buff.Name);
         view.Venom = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "DeadlyVenom", StringComparison.OrdinalIgnoreCase))
             .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
+        view.StormMarks = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "KennenMarkofStorm", StringComparison.OrdinalIgnoreCase))
+            .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
         if (unit.Kind == EntityKind.Hero)
         {
             view.AbilityPower = unit.AbilityPower;

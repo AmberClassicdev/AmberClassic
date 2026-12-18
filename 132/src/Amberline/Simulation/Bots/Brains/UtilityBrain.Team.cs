@@ -694,4 +694,50 @@ public sealed partial class UtilityBrain
         var others = o.Self.Spells.Where(k => k.Slot != s.Slot && k.Ready && k.Rank > 0).Sum(k => k.ManaCost);
         return me.Mana - s.ManaCost >= others;
     }
+
+    /// <summary>
+    /// Kennen's combo around his marks (three Marks of the Storm stun): Electrical Surge only with a marked hero in its reach (800), cast at
+    /// once on a hero with two marks (the stun) or in a fight; Slicing Maelstrom with two heroes or more within its radius (550), or in an all
+    /// in on its hero within it, marked or dying to its burst; Lightning Rush in an all in to close on its hero (out of attack reach, within
+    /// 700). Null for any other spell; a null target means not now.
+    /// </summary>
+    private (UnitView? Target, bool Kennen)? Kennen(Observation o, SpellView s, int slot)
+    {
+        var me = o.Self.Unit;
+        var heroes = o.Enemies.Where(e => !e.Dead && e.Targetable && e.Kind == UnitKind.Hero).ToList();
+        var focus = Enemy(o, _focus);
+        switch (s.Name)
+        {
+            case "KennenBringTheLight":
+            {
+                var marked = heroes.Where(e => e.StormMarks > 0 && Distance(e.Position, me.Position) <= 800.0).OrderByDescending(e => e.StormMarks).FirstOrDefault();
+                if (marked is null) return (null, true);
+                return marked.StormMarks >= 2 || _option is Option.Allin or Option.Trade ? (marked, true) : (null, true);
+            }
+            case "KennenShurikenStorm":
+            {
+                var radius = Math.Max(s.Radius, 550.0);
+                var inside = heroes.Where(e => Distance(e.Position, me.Position) <= radius).ToList();
+                if (inside.Count >= 2) return (inside.OrderBy(e => e.Health).First(), true);
+                // Two marks and Electrical Surge ready: the Surge stuns first, the Maelstrom after.
+                var surge = o.Self.Spells.FirstOrDefault(k => k.Name == "KennenBringTheLight");
+                if (focus is { StormMarks: >= 2 } && surge is { Ready: true, Rank: > 0 }) return (null, true);
+                if (_option == Option.Allin && focus is { Dead: false } f && inside.Any(e => e.Id == f.Id) &&
+                    (f.StormMarks > 0 || PlanOn(o, f).Kills(f, 1.0)))
+                    return (f, true);
+                return (null, true);
+            }
+            case "KennenLightningRush":
+            {
+                if (_option == Option.Allin && focus is { Dead: false, Targetable: true } f &&
+                    Distance(f.Position, me.Position) is var gap && gap > me.AttackRange + me.Radius + f.Radius && gap < 700.0)
+                    return (f, true);
+                // On the run, its speed to get away from a hero within 600.
+                if (_option == Option.Retreat && heroes.FirstOrDefault(e => Distance(e.Position, me.Position) < 600.0) is { } chaser)
+                    return (chaser, true);
+                return (null, true);
+            }
+        }
+        return null;
+    }
 }

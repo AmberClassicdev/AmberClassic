@@ -74,6 +74,9 @@ public sealed class UnitView
     public bool Garrisoned, GarrisonDebuffed;
     /// <summary>Amber Classic: Twitch's Deadly Venom stacks on this unit (BBGetBuffCountFromAll DeadlyVenom), shown over the unit to all.</summary>
     public int Venom;
+    /// <summary>Amber Classic (owner, 18 December 2026: "Kennen uses his combos and ultimate badly"): Kennen's Mark of the Storm stacks on this
+    /// hero (KennenMarkofStorm; the third one stuns).</summary>
+    public int StormMarks;
     /// <summary>Amber Classic: a champion's buffs by name (its marks and debuffs: poison, Ablaze, Sonic Wave...), shown to all; empty for other units.</summary>
     public HashSet<string> Buffs = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Amber Classic (Crystal Scar): the point (guardian id) this hero is channeling a capture on, 0 when none.</summary>

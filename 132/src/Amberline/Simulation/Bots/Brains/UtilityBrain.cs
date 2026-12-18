@@ -3235,6 +3235,14 @@ public sealed partial class UtilityBrain : IBrain
                 var forced = false;
                 if (monster is null && (SetupGrab(o, s) ?? PeelTarget(o, s, slot)) is { } teamTarget) { target = teamTarget; forced = true; }
                 // Amber Classic (owner, 18 December 2026: "Poppy should not use her ultimate for nothing, only in precise cases").
+                // Amber Classic (owner, 18 December 2026: "Kennen uses his combos and ultimate badly"; game 625: in 10 minutes 8 Q, 2 W,
+                // 3 E, no R, one all in).
+                if (monster is null && Kennen(o, s, slot) is { } storm)
+                {
+                    if (storm.Target is null) continue;
+                    target = storm.Target;
+                    forced = true;
+                }
                 if (s.Name == "PoppyDiplomaticImmunity")
                 {
                     if (monster is not null || PoppyTarget(o, s) is not { } immune) continue;

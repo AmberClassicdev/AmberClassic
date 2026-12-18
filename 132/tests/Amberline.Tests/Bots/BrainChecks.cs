@@ -4324,6 +4324,39 @@ public static class BrainChecks
             $"turns on the dying carry ({brain.Task} {brain.RetreatWhy})");
     }
 
+    [Check("brain.kennen-combo")]
+    public static void UtilityKennenCombo()
+    {
+        // Owner, 18 December 2026: "Kennen uses his combos and ultimate badly".
+        Observation Kennen(int marks, int heroes)
+        {
+            var o = Rift(hp: 0.9, at: 3000);
+            o.Time = 900.0;
+            o.Self.Champion = "Kennen";
+            var w = o.Self.Spells[1];
+            w.Name = "KennenBringTheLight"; w.Rank = 1; w.Ready = true; w.Targeting = 0; w.Range = 800; w.Flags = 0x400;
+            var r = o.Self.Spells[3];
+            r.Name = "KennenShurikenStorm"; r.Rank = 1; r.Ready = true; r.Targeting = 0; r.Radius = 550; r.Flags = 0x400;
+            for (var i = 0; i < heroes; i++)
+            {
+                var e = Hero(77u + (uint)i, 3300 + 60 * i, health: 1500);
+                e.MaxHealth = 1500;
+                e.StormMarks = marks;
+                o.Enemies.Add(e);
+            }
+            o.Allies.Add(Ally(20, 3100, 100));
+            o.Allies.Add(Ally(21, 3050, -100));
+            return o;
+        }
+        bool Casts(List<BrainAction> acts, int slot) => acts.Any(a => a.Kind == BrainActionKind.Cast && a.Slot == slot);
+        TestAssert.False(Casts(Run(new UtilityBrain(0, NoHand), Kennen(0, 1)), 1), "no Electrical Surge without a mark");
+        var kb = new UtilityBrain(0, NoHand);
+        var ka = Run(kb, Kennen(2, 1));
+        TestAssert.True(Casts(ka, 1), $"Electrical Surge on two marks (the stun) ({kb.Task}: {string.Join(" ", ka)})");
+        TestAssert.False(Casts(Run(new UtilityBrain(0, NoHand), Kennen(0, 1)), 3), "no Slicing Maelstrom on one unmarked hero it does not kill");
+        TestAssert.True(Casts(Run(new UtilityBrain(0, NoHand), Kennen(0, 2)), 3), "Slicing Maelstrom on two heroes in its radius");
+    }
+
     private static List<BrainAction> Run(UtilityBrain brain, Observation o)
     {
         var acts = new List<BrainAction>();
