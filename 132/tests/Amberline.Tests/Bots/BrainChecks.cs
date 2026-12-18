@@ -1262,6 +1262,35 @@ public static class BrainChecks
         TestAssert.False(fresh.Task is "recall" or "retreat", $"half health alone is no trip home ({fresh.Task})");
     }
 
+    [Check("brain.utility-no-farm-behind-their-turret")]
+    public static void UtilityDoesNotFarmAWaveBehindTheirTurret()
+    {
+        // Game 608 at 18:20: Shen walked back and forth between Order's T2 and T3 after their waves, their T1 standing.
+        Observation Late(bool turret)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = 1300.0;
+            o.Self.Unit.Level = 14;
+            o.Self.Unit.Position = new Position2(6500, 2400);
+            if (turret)
+            {
+                var t = Turret(901, Team.Chaos, 5000);
+                t.RoleLane = 1;
+                o.Structures.Add(t);
+            }
+            o.Minions.Add(Minion(40, Team.Chaos, 6800, health: 300));
+            return o;
+        }
+        var open = new UtilityBrain();
+        var go = Run(open, Late(turret: false));
+        TestAssert.True(go.Any(a => (a.Kind == BrainActionKind.Attack && a.Target == 40) || (a.Kind == BrainActionKind.Move && a.Point.X > 6000)),
+            $"a wave in the open is farmed ({open.Task})");
+        var held = new UtilityBrain();
+        var stay = Run(held, Late(turret: true));
+        TestAssert.False(stay.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 40) || held.Task is "late-farm" or "farm",
+            $"not behind their standing turret ({held.Task})");
+    }
+
     [Check("brain.utility-spell-effects")]
     public static void UtilityCombosHealsAndShieldsFromTheEffectsTable()
     {

@@ -2319,7 +2319,7 @@ public sealed class UtilityBrain : IBrain
         }
         _scores[(int)Option.Push] = bestPush;
         _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
-            Distance(m.Position, me.Position) < 1600.0) ? 0.45 : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
+            Distance(m.Position, me.Position) < 1600.0 && !BehindTheirTurret(o, m)) ? 0.45 : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
         _scores[(int)Option.Group] = 0.3;
     }
 
@@ -3872,6 +3872,40 @@ public sealed class UtilityBrain : IBrain
         return unseen >= 2;
     }
 
+    /// <summary>
+    /// Amber Classic (owner, 18 December 2026, game 608 at 18:20: Shen went back and forth between Order's bottom T2 and T3, their T1
+    /// standing): an enemy wave between two of their turrets, behind a living enemy turret of its own lane (seen from this team's side), is
+    /// no wave to farm: walking there goes through their base, and the turrets turn the walk back (unstick, again and again).
+    /// </summary>
+    private static bool BehindTheirTurret(Observation o, UnitView m)
+    {
+        if (o.Lanes.Count != 3 || m.Lane is < 0 or > 2 || o.Lanes[m.Lane].Count < 2) return false;
+        var route = o.Lanes[m.Lane];
+        double Along(Position2 p)
+        {
+            double along = 0.0, bestAlong = 0.0, best = double.MaxValue;
+            for (var i = 1; i < route.Count; i++)
+            {
+                var a = route[i - 1];
+                var b = route[i];
+                var dx = b.X - a.X;
+                var dz = b.Z - a.Z;
+                var squared = dx * dx + dz * dz;
+                var length = Math.Sqrt(squared);
+                var t = squared > 0.0 ? Math.Clamp(((p.X - a.X) * dx + (p.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
+                var x = p.X - (a.X + t * dx);
+                var z = p.Z - (a.Z + t * dz);
+                if (x * x + z * z < best) { best = x * x + z * z; bestAlong = along + t * length; }
+                along += length;
+            }
+            return bestAlong;
+        }
+        var me = o.Self.Unit;
+        var at = Along(m.Position);
+        return o.Structures.Any(t => t.Kind == UnitKind.Turret && t.Team != me.Team && !t.Dead && !t.Guardian && t.RoleLane == m.Lane &&
+            Along(t.Position) < at - 100.0);
+    }
+
     private UnitView? LateWave(Observation o)
     {
         var me = o.Self.Unit;
@@ -3885,7 +3919,7 @@ public sealed class UtilityBrain : IBrain
         foreach (var m in o.Minions)
         {
             if (m.Team == me.Team || m.Dead || !m.Targetable || UnderEnemyTurret(o, m.Position, 0.0) || Exposed(o, m.Position)) continue;
-            if (Distance(m.Position, me.Position) > 3500.0) continue;
+            if (Distance(m.Position, me.Position) > 3500.0 || BehindTheirTurret(o, m)) continue;
             // The team's plan keeps it on the group's lane.
             if (_plan != Plan.None && m.Lane >= 0 && m.Lane != o.LaneId) continue;
             if (best is null || Distance(m.Position, me.Position) < Distance(best.Position, me.Position)) best = m;
