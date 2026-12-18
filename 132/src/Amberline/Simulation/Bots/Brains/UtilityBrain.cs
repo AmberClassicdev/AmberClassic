@@ -659,19 +659,23 @@ public sealed class UtilityBrain : IBrain
     /// <summary>
     /// Amber Classic (owner, 18 December 2026: "Vladimir building a Vampiric Scepter is trolling"; "AP junglers have alternatives, armour
     /// and AD items make no sense for them"; Season 2 guides): an attack-damage jungler goes Wriggle's Lantern; a tank, a mage, a support
-    /// or an ability-power fighter (ApJunglers) goes Philosopher's Stone and Heart of Gold, the gold-and-sustain jungle of the time.
+    /// or an ability-power fighter (ApJunglers) goes one gold item of the time, by class (owner, 18 December 2026: "one of the three, not
+    /// the three"): a tank Heart of Gold (Cloth Armor to start), the others Philosopher's Stone (Regrowth Pendant to start, its component).
     /// </summary>
+    private static int JungleGold(Observation o) => o.Self.Class == ChampionClass.Tank ? HeartOfGold : PhilosophersStone;
+
     private static bool ApJungle(Observation o) =>
         o.Self.Class is ChampionClass.Tank or ChampionClass.Mage or ChampionClass.Support || ApJunglers.Contains(o.Self.Champion);
 
-    /// <summary>A jungler's build: its jungle items first (Wriggle's Lantern, or Philosopher's Stone then Heart of Gold), then its build without the Doran's lane starter.</summary>
+    /// <summary>A jungler's build: its jungle items first (Wriggle's Lantern, or one gold item), then its build without the Doran's lane starter.</summary>
     private static IReadOnlyList<int> JunglerBuild(Observation o, IReadOnlyList<int> build, IBrainShop shop)
     {
         if (!o.Jungler) return build;
         int[] first = ApJungle(o)
-            ? new[] { PhilosophersStone, HeartOfGold }.Where(item => shop.Cost(item) is not null).ToArray()
+            ? new[] { JungleGold(o) }.Where(item => shop.Cost(item) is not null).ToArray()
             : shop.Cost(WrigglesLantern) is not null ? [WrigglesLantern] : shop.Cost(MadredsRazors) is not null ? [MadredsRazors] : [];
-        var rest = build.Where(item => !first.Contains(item) && !DoransItems.Contains(item) && item != WrigglesLantern);
+        var rest = build.Where(item => !first.Contains(item) && !DoransItems.Contains(item) && item != WrigglesLantern &&
+            (!ApJungle(o) || item is not (PhilosophersStone or HeartOfGold)));
         return first.Concat(rest).Take(6).ToList();
     }
 
@@ -1396,7 +1400,7 @@ public sealed class UtilityBrain : IBrain
         var slotsFree = owned.Take(6).Count(item => item == 0);
         // A jungler's start, as players of the time opened the jungle: Cloth Armor and five potions; a tank or ability-power jungler,
         // Regrowth Pendant and a potion (Season 2's Philosopher's Stone path).
-        var starter = o.Jungler && ApJungle(o) ? RegrowthPendant : ClothArmor;
+        var starter = o.Jungler && ApJungle(o) && JungleGold(o) == PhilosophersStone ? RegrowthPendant : ClothArmor;
         if (o.Jungler && o.Time < 90.0 && o.Shop is { } opening && !owned.Contains(starter) && opening.Cost(starter) is double startCost &&
             o.Self.Gold >= startCost && !(_itemRefused.TryGetValue(starter, out var startRefused) && o.Time - startRefused < 30.0))
         {

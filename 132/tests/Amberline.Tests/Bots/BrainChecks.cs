@@ -3451,6 +3451,29 @@ public static class BrainChecks
         var vladBuys = Run(new UtilityBrain(), vlad);
         TestAssert.True(vladBuys.Any(a => a is { Kind: BrainActionKind.Buy, Item: 1007 }) && !vladBuys.Any(a => a is { Kind: BrainActionKind.Buy, Item: 1029 }),
             "Vladimir opens Regrowth Pendant, not Cloth Armor");
+        // Owner (18 December 2026: "one of the three, not the three"): one gold item by class, a tank Heart of Gold from Cloth Armor.
+        var amumu = Rift(hp: 1.0, at: 0);
+        amumu.Time = 5.0;
+        amumu.Jungler = true;
+        amumu.Self.Gold = 475;
+        amumu.Self.CanShop = true;
+        amumu.Self.Champion = "Amumu";
+        amumu.Self.Class = ChampionClass.Tank;
+        amumu.Shop = new FakeShop();
+        ((FakeShop)amumu.Shop).Items[1029] = (300, []);
+        ((FakeShop)amumu.Shop).Items[1007] = (435, []);
+        TestAssert.True(Run(new UtilityBrain(), amumu).Any(a => a is { Kind: BrainActionKind.Buy, Item: 1029 }), "Amumu opens Cloth Armor");
+        var junglerBuild = typeof(UtilityBrain).GetMethod("JunglerBuild", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        IReadOnlyList<int> Build(Observation who)
+        {
+            var shop = new FakeShop();
+            shop.Items[3096] = (700, []); shop.Items[3132] = (825, []); shop.Items[3154] = (1600, []);
+            return (IReadOnlyList<int>)junglerBuild.Invoke(null, [who, new List<int> { 3020, 3132, 3096, 3089 }, shop])!;
+        }
+        var tankBuild = Build(amumu);
+        var mageBuild = Build(vlad);
+        TestAssert.True(tankBuild[0] == 3132 && !tankBuild.Contains(3096) && !tankBuild.Contains(3154), $"tank: Heart of Gold only ({string.Join(",", tankBuild)})");
+        TestAssert.True(mageBuild[0] == 3096 && !mageBuild.Contains(3132) && !mageBuild.Contains(3154), $"mage: Philosopher's Stone only ({string.Join(",", mageBuild)})");
 
         var smiter = new UtilityBrain();
         var buff = Rift(hp: 0.8, at: 3000);
