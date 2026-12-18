@@ -5011,8 +5011,9 @@ public sealed partial class UtilityBrain : IBrain
                 (_joinUntil.TryGetValue(objective, out var call) && o.Time < call && hp >= 0.4) || (held && hp >= 0.4);
             // Owner (18 December 2026, game 626: "he says 'going Dragon' while in the laning phase, bottom, on the Twisted Treeline"): on the
             // Twisted Treeline a laner in the laning phase starts no Dragon trip of its own; it comes on a teammate's call (the jungler's,
-            // a person's order or ping) or to a fight at the pit within 2500.
-            if (!isBaron && o.Map == TwistedTreeline && !o.Jungler && InLaningPhase(o) && !engaged && !contested &&
+            // a person's order or ping) or to a fight at the pit within 2500. Owner (same evening: "I don't want them stuck on objectives"):
+            // on a Twisted Treeline team with a person, no bot (jungler included) starts one at all, at any time; the people call it.
+            if (!isBaron && o.Map == TwistedTreeline && ((!o.Jungler && InLaningPhase(o)) || o.Allies.Any(a => a.Player)) && !engaged && !contested &&
                 !(_joinUntil.TryGetValue(objective, out var asked) && o.Time < asked) && !(held && _camp != objective)) continue;
             // Called only when those who would come could finish it (the same estimate the pit uses, counting teammates within 4500).
             if (!engaged && !committed && rift && m is not null && !CanFinish(o, m, baron, 4500.0)) continue;

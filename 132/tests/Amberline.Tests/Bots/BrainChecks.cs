@@ -4183,6 +4183,16 @@ public static class BrainChecks
         }
         TestAssert.False(Dragon(300).Contains("Dragon"), $"laning phase: no Dragon call of its own ({Dragon(300)})");
         TestAssert.True(Dragon(1170).Contains("Dragon") || Dragon(1170).Contains("objective"), $"after the laning phase it may go ({Dragon(1170)})");
+        // "I don't want them stuck on objectives": with a person in the team, no Dragon of a bot's own, laning phase or not.
+        var withPerson = Tt(1170, Ally(2, 8300, -3000));
+        withPerson.Allies[0].Player = true;
+        withPerson.Self.Unit.Level = 6; withPerson.Allies[0].Level = 6;
+        withPerson.DragonCamp = 9;
+        withPerson.Camps.Add(new CampView { Index = 9, Position = new Position2(9000, 0) });
+        withPerson.Monsters.Add(Camp(540, 9, 9000, 0, health: 1500));
+        var quiet = new UtilityBrain(0, NoHand);
+        Run(quiet, withPerson);
+        TestAssert.False(quiet.Said.Any(l => l.Contains("Dragon")) || quiet.Task == "objective", $"a person in the team: the people call it ({quiet.Task} | {string.Join(" | ", quiet.Said)})");
     }
 
     [Check("brain.team-play")]
