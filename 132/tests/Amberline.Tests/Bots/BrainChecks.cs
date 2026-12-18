@@ -4043,6 +4043,78 @@ public static class BrainChecks
         }
     }
 
+    [Check("brain.utility-jungler-sundial-00b6e318")]
+    public static void JunglerFightsItMeetsAndShovesAfterAGank()
+    {
+        // Sundial 00b6e318 (18 December 2026), choice A of the owner: a fight the jungler meets between camps, judged by the damage plan.
+        static UtilityBrain Brain() => new(0, BotTuning.Normal with { FullClear = false, Human = false });
+        Observation Jungle(double time)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Self.Unit.Level = 6;
+            o.Self.Unit.AttackDamage = 90;
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -3000), Own = true });
+            o.Monsters.Add(Camp(500, 2, 2000, -3000));
+            return o;
+        }
+        string Acts(List<BrainAction> acts) => string.Join(" ", acts.Select(a => $"{a.Kind}:{a.Target}:{a.Point.X:0},{a.Point.Z:0}"));
+        // A hurt hero 500 away between camps: it turns on him instead of walking on to its wolves.
+        var met = Jungle(400);
+        met.Enemies.Add(Hero(77, 1500, health: 120));
+        var fighter = Brain();
+        var fight = Run(fighter, met);
+        TestAssert.True(fight.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 77) || (fighter.Task == "allin" && !fight.Any(a => a.Target == 500)),
+            $"fights the hero it meets ({fighter.Task}: {Acts(fight)})");
+        TestAssert.Equal("allin", fighter.Task, "an all-in: its plan takes him");
+        // The same hero with two more of his team by him: no fight of its own choosing.
+        var crowd = Jungle(400);
+        crowd.Enemies.Add(Hero(77, 1500, health: 120));
+        crowd.Enemies.Add(Hero(78, 1700, health: 600));
+        crowd.Enemies.Add(Hero(79, 1800, health: 600));
+        var careful = Brain();
+        var away = Run(careful, crowd);
+        TestAssert.False(careful.Task is "jungle-fight" or "allin" or "trade", $"outnumbered: no jungle fight ({careful.Task}: {Acts(away)})");
+        // A hero under an enemy turret's cover + 300 is left alone.
+        var covered = Jungle(400);
+        covered.Enemies.Add(Hero(77, 1500, health: 120));
+        covered.Structures.Add(Turret(900, Team.Chaos, 2200));
+        var cautious = Brain();
+        Run(cautious, covered);
+        TestAssert.False(cautious.Task is "allin" or "trade", $"not under a turret ({cautious.Task})");
+
+        // After a gank with nobody to follow: the enemy wave by the gank point is pushed with basic attacks; a wave by an allied laner is left.
+        Observation Shove(bool laner)
+        {
+            var o = Jungle(400);
+            o.Monsters.Clear();
+            o.Camps.Clear();
+            o.Self.Unit.Position = new Position2(4000, 0);
+            o.Minions.Add(Minion(300, Team.Chaos, 4500));
+            if (laner) o.Allies.Add(Ally(2, 3800, 0));
+            return o;
+        }
+        var shover = Brain();
+        shover.RequestGank(1, 2, "mid", 399.0);
+        var gank = Jungle(399);
+        gank.Monsters.Clear();
+        gank.Camps.Clear();
+        gank.Self.Unit.Position = new Position2(4000, 0);
+        gank.Allies.Add(Ally(2, 4300, 0));
+        Run(shover, gank);
+        TestAssert.Equal("gank", shover.Task, $"answers the request ({string.Join(" | ", shover.Said)})");
+        var push = Run(shover, Shove(laner: false));
+        TestAssert.True(shover.Task == "gank-wave" && push.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 300), $"pushes the wave after the gank ({shover.Task}: {Acts(push)})");
+        TestAssert.False(push.Any(a => a.Kind == BrainActionKind.Cast), "basic attacks only");
+        var sharer = Brain();
+        sharer.RequestGank(1, 2, "mid", 399.0);
+        Run(sharer, gank);
+        var left = Run(sharer, Shove(laner: true));
+        TestAssert.False(left.Any(a => a.Kind == BrainActionKind.Attack && a.Target == 300), $"leaves its laner's wave ({sharer.Task}: {Acts(left)})");
+    }
+
     [Check("brain.team-play")]
     public static void UtilityTeamPlay()
     {

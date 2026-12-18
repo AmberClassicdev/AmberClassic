@@ -16,14 +16,18 @@ public sealed record BotTuning
 
     /// <summary>Health fraction below which a big threat sends it home.</summary>
     public double ThreatHealth { get; init; } = 0.45;
-    /// <summary>Health fraction below which it does not go all in for a kill.</summary>
-    public double AllinHealthFloor { get; init; } = 0.3;
+    /// <summary>
+    /// Health fraction below which it does not go all in for a kill. Amber Classic (owner, 18 December 2026: "a bit more all-in, it's
+    /// dull"): normal 0.3 -> 0.25, burst share 0.8 -> 0.75, fight odds 1.1 -> 1.2; hard 0.25 -> 0.2, 0.7 -> 0.65, 1.25 -> 1.35.
+    /// Unmeasured; bots-tuning.json puts the old values back.
+    /// </summary>
+    public double AllinHealthFloor { get; init; } = 0.25;
     /// <summary>Share of a hero's health its ready burst must reach for an all-in kill.</summary>
-    public double BurstShare { get; init; } = 0.8;
+    public double BurstShare { get; init; } = 0.75;
     /// <summary>Team fight: health fraction it needs, reach beyond its attack, and the enemy power it accepts against its side's (0: none).</summary>
     public double FightHealth { get; init; } = 0.4;
     public double FightReach { get; init; } = 700.0;
-    public double FightOdds { get; init; } = 1.1;
+    public double FightOdds { get; init; } = 1.2;
     /// <summary>A trade's length and the pause after it (seconds: base and random spread).</summary>
     public double TradeBurst { get; init; } = 3.0;
     public double TradeBurstSpread { get; init; } = 3.0;
@@ -105,7 +109,7 @@ public sealed record BotTuning
 
     public static BotTuning Hard { get; } = new()
     {
-        Name = "hard", ThreatHealth = 0.4, AllinHealthFloor = 0.25, BurstShare = 0.7, FightHealth = 0.35, FightReach = 800.0, FightOdds = 1.25,
+        Name = "hard", ThreatHealth = 0.4, AllinHealthFloor = 0.2, BurstShare = 0.65, FightHealth = 0.35, FightReach = 800.0, FightOdds = 1.35,
         TradeBurst = 3.5, TradeBurstSpread = 3.0, TradePause = 1.0, TradePauseSpread = 3.0, TradeWaveCost = 0.5, ManaReserve = 0.05,
         UltBelow = 0.7, RetreatLow = 0.2, OutnumberedHealth = 0.5, PokeHealth = 0.3, DodgeChance = 0.9, DodgeReaction = 0.15,
         Teamwork = 1.0, CalcError = 0.05, Misjudge = 0.03, AimError = 20.0, MoveSlop = 25.0, LastHitSlip = 0.04,

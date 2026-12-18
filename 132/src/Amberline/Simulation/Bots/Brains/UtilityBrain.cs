@@ -1238,6 +1238,15 @@ public sealed partial class UtilityBrain : IBrain
             if (trip.Contest != 0) contest = trip.Contest;
             else
             {
+                if (trip.Monster is { Kind: UnitKind.Minion } shove)
+                {
+                    // Sundial 00b6e318: a shove after a gank uses basic attacks, without breaking a cast or a windup.
+                    _option = Option.Farm;
+                    _focus = 0;
+                    Task = "gank-wave";
+                    if (!o.Self.Casting && !o.Self.AttackWindup) Attack(o, shove.Id, shove.Position, acts);
+                    return;
+                }
                 if (trip.Monster is { } boss)
                 {
                     if (o.Self.Casting || o.Self.AttackWindup) return;
@@ -1299,8 +1308,22 @@ public sealed partial class UtilityBrain : IBrain
         if (post is not null) best = (int)Option.Group;
         if (contest != 0)
         {
-            _tradeTarget = contest;
-            best = (int)Option.Trade;
+            // Amber Classic (owner, 18 December 2026: "a bit more all-in"): a contest the score already all-ins, or a jungler's fight
+            // (Sundial 00b6e318) whose plan takes the hero, stays an all-in; a jungler's fight is not held back by a trade pause.
+            var rival = Enemy(o, contest);
+            if (best == (int)Option.Allin && _allinTarget == contest) { }
+            else if (contest == _jungleFight && rival is not null &&
+                     PlanOn(o, rival).Kills(rival, Tuning.BurstShare * (rival.Human ? o.PersonBurst : 1.0) / Learned(o, rival, "allin")))
+            {
+                _allinTarget = contest;
+                best = (int)Option.Allin;
+            }
+            else
+            {
+                _tradeTarget = contest;
+                best = (int)Option.Trade;
+                if (contest == _jungleFight && Resting(o)) _tradeRest = o.Time;
+            }
         }
         if (_scores[(int)Option.Retreat] >= RetreatOverride) best = (int)Option.Retreat;
         // A hero it can kill under its own turret is turned on at once (no commitment wait: a second of fleeing loses the kill).
@@ -5421,6 +5444,41 @@ public sealed partial class UtilityBrain : IBrain
         return route.Count > 0 ? route[route.Count / 2] : null;
     }
 
+    /// <summary>The hero of a jungler's fight (Sundial 00b6e318, sr-gank), or 0.</summary>
+    private uint _jungleFight;
+
+    /// <summary>
+    /// Sundial 2026-12-18 (00b6e318, server.bot.utility.sr-gank), judged by this port's damage plan: the visible targetable enemy hero within
+    /// 650 (1100 on a gank), out of enemy turret range + 300, that its side does not face outnumbered within 1200 and whose plan is a kill
+    /// or a trade that pays, taking under 85% of its health and no bait; the one nearest the gank point on a gank, nearest it otherwise. A
+    /// hero walking off out of reach at least as fast as it, not held, is not followed (Amber Classic, game 590: the chase gives way).
+    /// </summary>
+    private UnitView? JungleFight(Observation o, bool ganking)
+    {
+        var me = o.Self.Unit;
+        UnitView? chosen = null;
+        var bestPriority = double.MaxValue;
+        foreach (var e in o.Enemies)
+        {
+            var d = Distance(me.Position, e.Position);
+            if (e.Dead || !e.Targetable || e.Kind != UnitKind.Hero || d >= (ganking ? 1100.0 : 650.0) ||
+                UnderEnemyTurret(o, e.Position, 300.0 - TurretMargin)) continue;
+            var priority = ganking ? Distance(e.Position, _gankPoint) : d;
+            if (priority >= bestPriority) continue;
+            if (!e.Immobile && d > me.AttackRange + me.Radius + e.Radius && e.MoveSpeed >= me.MoveSpeed - 10.0 && e.Path.Count > 0 &&
+                Distance(e.Path[^1], me.Position) > d + 50.0) continue;
+            bool Near(UnitView u) => !u.Dead && Distance(u.Position, e.Position) < 1200.0;
+            if (1 + o.Allies.Count(Near) < o.Enemies.Count(Near)) continue;
+            var plan = PlanOn(o, e);
+            var share = Tuning.BurstShare * (e.Human ? o.PersonBurst : 1.0);
+            if (plan.Taken >= 0.85 * me.Health || (plan.Bait && !plan.Kills(e, 1.25))) continue;
+            if (!plan.Kills(e, share / Learned(o, e, "allin")) && !plan.Pays(me, e, Learned(o, e, "trade"))) continue;
+            bestPriority = priority;
+            chosen = e;
+        }
+        return chosen;
+    }
+
     private bool Jungle(Observation o, out NeutralTrip trip)
     {
         trip = default;
@@ -5501,6 +5559,29 @@ public sealed partial class UtilityBrain : IBrain
                 return true;
             }
         }
+        // Sundial 2026-12-18 (00b6e318, server.bot.utility.sr-gank): between clears, outside an objective, a jungler favours a fight it
+        // meets (within 650, 1100 on a gank), both sides of the approach outside enemy turret range + 300; on a gank, the opponent nearest
+        // the gank point, and each favourable contact renews the visit for GankStay. Amber Classic (owner, 18 December 2026, choice A):
+        // "favourable" is the damage plan (PlanOn: a kill, or a trade that pays, not outnumbered), not Sundial's health x level sum; not
+        // during the first full clear unless ganking; the Rift only, as Sundial.
+        var ganking = o.Time < _gankUntil;
+        if (o.Lanes.Count == 3 && o.Map != TwistedTreeline && !active && (ganking ? hp >= 0.45 : hp >= 0.55 && FullClearCamp(o) is null) &&
+            !UnderEnemyTurret(o, me.Position, 300.0 - TurretMargin) && JungleFight(o, ganking) is { } rival)
+        {
+            _camp = 0;
+            if (ganking)
+            {
+                _gankPoint = rival.Position;
+                _gankUntil = Math.Max(_gankUntil, o.Time + GankStay);
+                _nextGank = _gankUntil + GankPause;
+            }
+            if (_jungleFight != rival.Id) _summonerNotes.Add($"jungle-fight: {rival.Champion} hp {rival.HealthFraction:0.00}{(ganking ? " gank" : "")}");
+            _jungleFight = rival.Id;
+            trip = new NeutralTrip(rival.Position, null, rival.Id);
+            Task = "jungle-fight";
+            return true;
+        }
+        _jungleFight = 0;
         // A gank between clears (server.bot.utility.sr-gank).
         if (!active && hp >= 0.55 && o.Time < _gankUntil)
         {
@@ -5514,6 +5595,20 @@ public sealed partial class UtilityBrain : IBrain
             }
             if (prey is not null) _gankPoint = prey.Position;
             var foe = o.Enemies.FirstOrDefault(e => !e.Dead && Distance(me.Position, e.Position) < 1100.0);
+            // Sundial 2026-12-18 (00b6e318, sr-gank, sr-lane-share): no opponent to follow or within 1100, the rest of the visit clears
+            // an unattended wave: the enemy lane minion nearest it within 1100, within GankFollow of the gank point, out of enemy turret
+            // range + 300, not a wave left to an allied laner (LeavesWave: a laner within 2000, so a freezing laner's wave too). Basic
+            // attacks only; hitting minions never extends the visit.
+            if (foe is null && prey is null && o.Lanes.Count == 3 && o.Map != TwistedTreeline && !UnderEnemyTurret(o, me.Position, 300.0 - TurretMargin) &&
+                o.Minions.Where(m => !m.Dead && m.Targetable && m.Team != me.Team && m.Kind == UnitKind.Minion &&
+                        Distance(m.Position, me.Position) < 1100.0 && Distance(m.Position, _gankPoint) < GankFollow &&
+                        !LeavesWave(o, m) && !UnderEnemyTurret(o, m.Position, 300.0 - TurretMargin))
+                    .OrderBy(m => Distance(m.Position, me.Position)).FirstOrDefault() is { } shove)
+            {
+                trip = new NeutralTrip(shove.Position, shove, 0);
+                Task = "gank-wave";
+                return true;
+            }
             // Amber Classic (owner, 18 December 2026, game 608: Yorick answered "omw top", walked 15 s toward top, then went back to his
             // camps): the walk estimate is a straight line, and the jungle's walls make it longer. Until it gets within 1500 of the gank,
             // the window stays open, at most 40 s from the start.
