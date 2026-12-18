@@ -316,6 +316,12 @@ public sealed class UtilityBrain : IBrain
                 _noFlash[e.Id] = o.Time + e.FlashDown;
                 Say(o, "flash-" + e.Id, $"{Pretty(e.Champion)} sans Flash", $"{Pretty(e.Champion)} no flash", 60.0);
             }
+        // The enemy jungler (the hero seen with Smite), where it was last seen (Invade).
+        if (o.Enemies.FirstOrDefault(e => e.Kind == UnitKind.Hero && e.Smite && !e.Dead && e.Visible) is { } seenJungler)
+        {
+            _enemyJungler = seenJungler.Id;
+            _junglerSeen = (seenJungler.Position, o.Time);
+        }
         foreach (var e in o.Enemies)
         {
             if (e.Dead) { _lastSeen.Remove(e.Id); _announced.Remove(e.Id); continue; }
@@ -4669,11 +4675,6 @@ public sealed class UtilityBrain : IBrain
         // Amber Classic (owner, 18 December 2026: "I don't remember a bot ever trying to invade"; no invade in games 606, 608, 610): the
         // enemy jungler (the hero seen with Smite) counts as away when dead, or last seen within 25 s at least 4000 from the camp (before:
         // only while in sight, which a jungler rarely is); and its own camps need to stay free for the walk and 10 s (20 before).
-        if (o.Enemies.FirstOrDefault(e => e.Kind == UnitKind.Hero && e.Smite && !e.Dead && e.Visible) is { } seenJungler)
-        {
-            _enemyJungler = seenJungler.Id;
-            _junglerSeen = (seenJungler.Position, o.Time);
-        }
         bool JunglerAway(Position2 camp) =>
             _enemyJungler != 0 && (o.DeadEnemies.Contains(_enemyJungler) || o.Enemies.Any(e => e.Id == _enemyJungler && e.Dead) ||
                 (o.Time - _junglerSeen.Time <= 25.0 && Distance(_junglerSeen.At, camp) >= 4000.0));

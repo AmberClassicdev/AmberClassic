@@ -3326,10 +3326,13 @@ public static class BrainChecks
         var earlier = Raid(true);
         earlier.Time = 580;
         earlier.Camps[0].RespawnDelay = 60;
+        earlier.Self.Unit.Level = 3;   // too young to invade then: it only sees their jungler
         Run(recent, earlier);
         var now = Raid(false);
         now.Enemies.Clear();
-        TestAssert.True(Run(recent, now).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z > 2000), $"their jungler seen far 20 s ago: invades ({recent.Task})");
+        var raid = Run(recent, now);
+        TestAssert.True(recent.Said.Contains("Going into their jungle") && raid.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - 5000) < 600 && Math.Abs(a.Point.Z - 3000) < 600),
+            $"their jungler seen far 20 s ago: invades ({recent.Task}: {string.Join(" | ", recent.Said)})");
     }
 
     [Check("brain.utility-scar-point-dive")]
