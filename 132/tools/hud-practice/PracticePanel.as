@@ -1,5 +1,5 @@
    // NOT RETAIL (Amber Classic practice tool): a clickable panel over the chat. It appears once the server greets the seat with a line
-   // holding "[Practice]"; each button sends one chat command (ChatSend, then Press_SendAll if no line came back within 1.5 s).
+   // holding "[Practice]"; each button sends one chat command as the chat's Enter key does (ChatSend), opening the entry first when it is closed.
    static var practiceRoot;
    static var practiceShown = false;
    static var practiceOpen = false;
@@ -20,18 +20,34 @@
    }
    static function practiceHeard(value)
    {
-      Riot.Hud.Main.practicePending = null;
       if(!Riot.Hud.Main.practiceShown && value != null && String(value).indexOf("[Practice]") >= 0)
       {
          Riot.Hud.Main.practiceShown = true;
          Riot.Hud.Main.practiceBuild();
       }
    }
+   static function practiceEntryOpen()
+   {
+      var box = Riot.Hud.Main.hud.chatBox;
+      return box != null && box.txInputChat != null && box.txInputChat.visible == true;
+   }
    static function practiceSend(cmd)
    {
-      fscommand("ChatSend",cmd);
+      // ChatSend is the chat's Enter key: with the entry closed it only opens it, with the entry open it sends the text it is given and
+      // closes the entry. So a closed entry is opened first and the command sent once the game has opened it (practiceFrame).
+      if(Riot.Hud.Main.practiceEntryOpen())
+      {
+         Riot.Hud.Main.practiceSendNow(cmd);
+         return undefined;
+      }
       Riot.Hud.Main.practicePending = cmd;
       Riot.Hud.Main.practicePendingAt = getTimer();
+      fscommand("ChatSend","");
+   }
+   static function practiceSendNow(cmd)
+   {
+      Riot.Hud.Main.hud.chatBox.txInputChat._textField.text = cmd;
+      fscommand("ChatSend",cmd);
    }
    static function practiceFrame()
    {
@@ -40,10 +56,18 @@
       {
          return undefined;
       }
-      if(Riot.Hud.Main.practicePending != null && getTimer() - Riot.Hud.Main.practicePendingAt > 1500)
+      if(Riot.Hud.Main.practicePending != null)
       {
-         fscommand("Press_SendAll",Riot.Hud.Main.practicePending);
-         Riot.Hud.Main.practicePending = null;
+         if(Riot.Hud.Main.practiceEntryOpen())
+         {
+            var pending = Riot.Hud.Main.practicePending;
+            Riot.Hud.Main.practicePending = null;
+            Riot.Hud.Main.practiceSendNow(pending);
+         }
+         else if(getTimer() - Riot.Hud.Main.practicePendingAt > 1500)
+         {
+            Riot.Hud.Main.practicePending = null;
+         }
       }
       var anchor = Riot.Hud.Main.hud.chatBox.chatBkgMessage.graphics;
       if(anchor != null)
