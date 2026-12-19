@@ -1,5 +1,5 @@
 -- NOT RETAIL. Overlord's Bloodmail's heal (1.0.0.150): 200 Health over 5 seconds, five heals of 40, the first at once. A new takedown
--- replaces the buff and starts the five again. Numbers: the item description of patch 1.0.0.150 (wiki item page of that patch).
+-- replaces the buff and starts the five again. Numbers: the item's description in the 1.0.0.150 client text.
 OnBuffActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "HealsLeft", DestVarTable = "InstanceVars", SrcValue = 5 } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "env_manaheal.troy", Flags = 0, EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
