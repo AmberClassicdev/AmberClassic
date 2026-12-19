@@ -87,8 +87,9 @@ public sealed partial class PacketStreamChecker
     public static IReadOnlySet<string> SceneTurretNames(Amberline.Data.GameDataPaths paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        var scene = Path.Combine(paths.Root, "LEVELS", paths.MapName, "Scene");
-        return Directory.EnumerateFiles(scene, "Turret_*.SCB")
+        // Map10 ships its folder as LEVELS/Map10/scene and some meshes as .scb: both looked up case-blind, as the Windows client does.
+        var scene = paths.Under("LEVELS", paths.MapName, "Scene");
+        return Directory.EnumerateFiles(scene, "Turret_*.SCB", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive })
             .Select(file => Path.GetFileNameWithoutExtension(file) + "_A")
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }

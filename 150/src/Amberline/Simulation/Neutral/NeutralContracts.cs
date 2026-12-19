@@ -130,6 +130,16 @@ public static class NeutralDefinitions
     // plus 100 s equals the 2011 HUD first-spawn times (1:40 camps, 1:55 buffs, 2:30 Dragon, 15:00 Baron; see
     // docs/minions/patch126-spawn-schedules.md). Respawns use the raw delay without this base.
     public const double InitialSpawnSeconds = 100.0;
+
+    /// <summary>
+    /// The moment of a map's <c>SpawnInitialNeutralMinions</c>: its LevelScript's <c>INITIAL_TIME_TO_SPAWN</c> (the first wave) plus 10 s.
+    /// Map1 and Map4 (90) give <see cref="InitialSpawnSeconds"/>. The new Twisted Treeline (Map10, 75) gives 85, which puts its camps
+    /// (GroupDelaySpawnTime 15) at 1:40 and Vilemaw (515) at 10:00, the wiki's "Vilemaw spawns at 10 min mark" (page Twisted Treeline,
+    /// 11 November 2012; page Vilemaw, spawntime 10:00). Reconstruction: the 10 s offset is the one both readings share; a map whose
+    /// script holds its waves back (Map3's -90000000) keeps the 100 s.
+    /// </summary>
+    public static double InitialSpawnSecondsFor(double firstWaveSeconds) =>
+        firstWaveSeconds is > 0.0 and < 3600.0 ? firstWaveSeconds + 10.0 : InitialSpawnSeconds;
     public const double LeashRadius = 850.0;
     public const double LeashProtectionRadius = 750.0;
     public const int LeashRetryLimit = 2;
