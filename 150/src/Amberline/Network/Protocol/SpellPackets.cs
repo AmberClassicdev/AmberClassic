@@ -708,6 +708,29 @@ public static class SpellPackets
         return Packet(stream, LeaguePacketReliability.Reliable, targets.Select(Target).ToArray());
     }
 
+    /// <summary>The server's own number for <see cref="ChangeMissileTarget"/>, past the 132 enum (the 132 client has no such packet).</summary>
+    public const byte ChangeMissileTargetOpcode = 0xF7;
+
+    /// <summary>
+    /// PKT_S2C_ChangeMissileTarget, 1.0.0.150 opcode 0xEB (Patch150Wire renames it), new since 1.0.0.132: 21 bytes,
+    /// [op][missile net id @1][target net id @5][point f32 x, y, z @9]. Evidence, 1.0.0.150 "League of Legends.exe": the missile registers
+    /// OnNetworkRegister&lt;PKT_S2C_ChangeMissileTarget_s&gt; under its own net id (0x8fe2bc; opcode 0xEB at 0x4541e0); its handler 0x8fcc90 reads
+    /// the u32 @5 (a unit, looked up unless it is the null id), hands the three floats @9 to the missile data's setLastTargetInformation
+    /// (0x8fbf20) and calls the missile's virtual +0xC0, which aims it again. A line missile's new end with no unit: target 0 and the point.
+    /// </summary>
+    public static PlaintextPacket ChangeMissileTarget(uint missileNetId, uint targetNetId, Position3 point)
+    {
+        using var writer = ProtocolEncoding.Writer(21, out var stream);
+        writer.Write(ChangeMissileTargetOpcode);
+        writer.Write(missileNetId);
+        writer.Write(targetNetId);
+        writer.Write((float)point.X);
+        writer.Write((float)point.Y);
+        writer.Write((float)point.Z);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable, false, Effect(missileNetId));
+    }
+
     public static PlaintextPacket DestroyMissile(uint missileNetId)
     {
         using var writer = ProtocolEncoding.Writer(5, out var stream);

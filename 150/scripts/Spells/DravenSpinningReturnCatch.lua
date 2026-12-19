@@ -3,10 +3,14 @@
 -- MissileFixedTravelTime) and lies 1.2 s. Draven standing within 100 of the point (DravenSpinningReturn's CastRadius, read at run time)
 -- once it has landed catches it: an axe back in hand (DravenSpinningAttack, renewed when he holds two) and Blood Rush's cooldown
 -- reset (the release notes: "Catching a Spinning Axe refreshes its cooldown").
+-- The landing point shows draven_q_reticle.troy to everyone and draven_q_reticle_self.troy to Draven's team (both preloaded by the 150
+-- DravenSpinningReturn file; who sees which follows the RiotZed 4.17 kit's captured traffic). The catch plays spell1_Rarm_catch, a clip of
+-- the 150 Draven_Base.blnd.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "LandPos", RequiredVarTable = "InstanceVars" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBSetVarInTable, Params = { DestVar = "LandPos", SrcVar = "LandPos", SrcVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_reticle.troy", BindObjectVar = "Nothing", PosVar = "LandPos", TargetObjectVar = "Nothing", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "ReticleAll", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_reticle_self.troy", BindObjectVar = "Nothing", PosVar = "LandPos", TargetObjectVar = "Owner", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Reticle", EffectIDVarTable = "InstanceVars" } },
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Flight", Effect = 0, DataField = "MissileFixedTravelTime", SpellName = "DravenSpinningReturn" } },
@@ -15,6 +19,7 @@ OnBuffActivateBuildingBlocks = {
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Reticle", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "ReticleAll", EffectIDVarTable = "InstanceVars" } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
@@ -24,10 +29,11 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
         { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
         { Function = BBSetVarInTable, Params = { DestVar = "LandPos", SrcVar = "LandPos", SrcVarTable = "InstanceVars" } },
-        { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_reticlecatchsuccess.troy", BindObjectVar = "Nothing", PosVar = "LandPos", TargetObjectVar = "Owner", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-        { Function = BBSpellEffectCreate, Params = { EffectName = "draven_qcatch_indicator.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_reticlecatchsuccess.troy", BindObjectVar = "Nothing", PosVar = "LandPos", TargetObjectVar = "Nothing", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        { Function = BBSpellEffectCreate, Params = { EffectName = "draven_qcatch_indicator.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "R_Hand", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinningAttack", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 5.75, MaxStack = 2, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
         { Function = BBSetSlotSpellCooldownTimeVer2, Params = { OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SlotNumber = 1, Src = 0, BroadcastEvent = false } },
+        { Function = BBPlayAnimation, Params = { AnimationName = "spell1_Rarm_catch", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
         { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
       } },
     } },

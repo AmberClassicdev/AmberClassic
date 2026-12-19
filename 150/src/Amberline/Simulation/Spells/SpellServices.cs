@@ -174,6 +174,9 @@ public interface ISpellEffectSink
     /// <summary>Batch 591: the units a line missile just hit (<see cref="Amberline.Network.Protocol.SpellPackets.LineMissileHitList"/>), before
     /// their hit runs. Capture-only sinks have no wire.</summary>
     void SendLineMissileHitList(uint missileNetId, IReadOnlyList<uint> targets) { }
+    /// <summary>1.0.0.150: tells the clients a missile's new end point (<see cref="Amberline.Network.Protocol.SpellPackets.ChangeMissileTarget"/>).
+    /// Capture-only sinks have no wire.</summary>
+    void SendMissileRetarget(uint missileNetId, Position3 end) { }
     /// <summary>Retires a client missile object after impact or expiry.</summary>
     void SendDestroyMissile(uint missileNetId) =>
         throw new NotSupportedException("The spell effect sink does not implement missile retirement.");
