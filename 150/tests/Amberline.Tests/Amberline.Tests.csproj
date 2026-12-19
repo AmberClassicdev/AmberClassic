@@ -20,10 +20,12 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Items\CopiedTorchChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\VfxDeliveryLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbSpawnChecks.cs" />
-    <!-- 1.0.0.150 line: Annie's 1.0.0.138-139 and Garen's 1.0.0.145 values; this project has its own copies. -->
+    <!-- 1.0.0.150 line: 1.0.0.133-150 champion values (Annie, Garen, Ezreal W, Twitch); this project has its own copies. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbAnnieDifferentialChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\AnnieChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbGarenChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\BuffCapacityNextLiveChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbTwitchChecks.cs" />
     <ProjectReference Include="../../src/Amberline/Amberline.csproj" />
     <ProjectReference Include="../../src/Amberline.Tools/Amberline.Tools.csproj" />
     <ProjectReference Include="../../src/Amberline.Server/Amberline.Server.csproj" />

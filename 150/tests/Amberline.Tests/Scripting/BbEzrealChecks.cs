@@ -206,8 +206,9 @@ public static class BbEzrealChecks
     {
         TestAssert.Equal([0.2, 0.25, 0.3, 0.35, 0.4], ByLevel("EzrealEssenceFluxMissile", "TargetExecute", "AttackSpeedMod"), "EzrealEssenceFluxMissile.luaobj: attack speed by rank");
         var damage = Blocks(Script("EzrealEssenceFluxMissile"), "TargetExecute").First(item => item.Function == "BBApplyDamage");
-        TestAssert.Equal([80.0, 130.0, 180.0, 230.0, 280.0], Table(damage, "DamageByLevel"), "damage by rank");
-        TestAssert.Near(0.6, damage.Number("SpellDamageRatio")!.Value, 1e-12, "0.6 of the ability power");
+        // 1.0.0.146 (patch notes): 70/115/160/205/250 and 0.8 of the ability power (132: 80-280, 0.6); BbScriptOverrides A-I row.
+        TestAssert.Equal([70.0, 115.0, 160.0, 205.0, 250.0], Table(damage, "DamageByLevel"), "damage by rank");
+        TestAssert.Near(0.8, damage.Number("SpellDamageRatio")!.Value, 1e-12, "0.8 of the ability power");
 
         using var match = new Match("Ezreal");
         match.Learn(3);
@@ -219,15 +220,14 @@ public static class BbEzrealChecks
         match.Advance(1.2);
         // 132 EzrealEssenceFluxMissile.luaobj: its BBApplyDamage is DAMAGESOURCE_SPELLAOE (126: DAMAGESOURCE_SPELL), so the hit is "SpellAoe".
         var hit = HitsOn(match, "Foe").Single(item => item.Kind == "SpellAoe");
-        NearF32(180.0, hit.Raw, "rank 3: 180 + 0.6 of the (zero) ability power, magic");
+        NearF32(160.0, hit.Raw, "rank 3: 160 + 0.8 of the (zero) ability power, magic");
         TestAssert.True(hit.At - started is > 0.3 and < 0.6, $"leaves after 0.25 s and flies 1600: {hit.At - started}");
         var ally = Of(match.Ally, "EzrealEssenceFlux");
         TestAssert.True(ally is { Type: BuffType.CombatEnhancer }, "the allied hero gets the attack speed buff");
         NearF32(0.3, ally!.Payload.AttackSpeedMod, "rank 3: +30 percent attack speed");
         TestAssert.True(ally.ExpiresAt is > 3.5 and <= 5.0, $"for 5 s (the count down since it was added): {ally.ExpiresAt}");
-        var foe = Of(match.Foe, "EzrealEssenceFluxMissile");
-        TestAssert.True(foe is { Type: BuffType.CombatDehancer }, "the enemy hero gets the debuff");
-        NearF32(-0.3, foe!.Payload.AttackSpeedMult, "multiplicative -30 percent");
+        // 1.0.0.150 (patch notes): "Essence Flux no longer reduces enemy attack speed" (150/scripts/Patches/EzrealEssenceFluxMissile.lua).
+        TestAssert.True(Of(match.Foe, "EzrealEssenceFluxMissile") is null, "the enemy hero gets no debuff");
         TestAssert.True(Of(match.Hero, "EzrealEssenceFlux") is null && Of(match.Hero, "EzrealEssenceFluxMissile") is null, "NotAffectSelf: Ezreal is not struck by his own wave");
         TestAssert.Equal(2, Of(match.Hero, "EzrealRisingSpellForce")?.Stacks ?? 0, "one stack per unit struck: the ally and the enemy");
         TestAssert.True(match.Log.Assists.Any(line => line.Contains("Ezreal->Ally", StringComparison.Ordinal)), "the allied buff records the assist marker");
