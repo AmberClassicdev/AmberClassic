@@ -25,13 +25,21 @@ public sealed partial class SpellSystem
     /// is not recovered. The shipped summoner scripts have no such test; this guard keeps the revival controllers' state untouched,
     /// so such a hero cannot cast.
     /// </para>
+    /// <para>
+    /// NOT RETAIL, port 150: SummonerTeleport's <c>CanCastWhileDisabled</c> is 1 in the 1.0.0.132 inibin and 0 in the 1.0.0.150 one, and
+    /// patch notes V1.0.0.139 say "Fixed a bug where Teleport could be used after being affected by crowd control effects." So Teleport
+    /// alone goes through the stock owner callback (<see cref="SpellOwnerGate.CanUse"/>): a stunned, silenced, feared, taunted or asleep
+    /// caster cannot start it. Flash, Promote and Garrison carry the same 0 in both releases and keep the 132 handling above (Flash by its
+    /// script's CanCast); whether retail also refused Promote and Garrison under control is not established.
+    /// </para>
     /// </summary>
     private bool SummonerCasterGate(Entity hero, string spellName) =>
         hero.ChampionState?.IsReviving != true && hero.YorickRevival is null &&
         !hero.Buffs.Any(buff => buff.Type == BuffType.Suppression) &&
         (hero.Alive || !_data.Spell(spellName).RawFlag("SpellData*IsDisabledWhileDead")) &&
         (!_data.Spell(spellName).RawFlag("SpellData*CantCastWhileRooted") || !CannotMove(hero)) &&
-        (spellName != "SummonerRevive" || ReviveSpendsThisDeath(hero));
+        (spellName != "SummonerRevive" || ReviveSpendsThisDeath(hero)) &&
+        (spellName != "SummonerTeleport" || SpellOwnerGate.CanUse(hero, _data.Spell(spellName)));
 
     /// <summary>
     /// Whether the death a Revive cast would take is its own. The shipped script's <c>CanCast</c> is only
