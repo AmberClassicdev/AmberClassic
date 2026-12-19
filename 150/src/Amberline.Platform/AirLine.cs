@@ -44,6 +44,14 @@ public static class AirLine
     public const int MaximumMasteryPages = 20;
 
     /// <summary>
+    /// 1.0.0.150 line: how long the players of a matched queue game have to accept it (<see cref="PlatformGames.PopAcceptTime"/>). AIR 1.70's
+    /// window counts down from 9 seconds (EnterChampionSelectView.initializeView: voteTimeRemaining 9) and closes itself only after 40 s
+    /// (ConfirmStartChampionSelectView's cleanupTimer). Reconstruction: retail's server deadline is not in the client; 12 seconds leaves the
+    /// window's own 9 and the time an answer takes to arrive.
+    /// </summary>
+    public static readonly TimeSpan PopAcceptTime = TimeSpan.FromSeconds(12);
+
+    /// <summary>
     /// Batch 799: the champions a summoner must have available to join a ranked queue. 1.52's bundle says "must have at least 16
     /// champions available." (matchmaking_join_rankedqueue_reason_champs, the 1.52 bundle's resource script,
     /// shown for RANKED_NUM_CHAMPS by RankedQueueFailuresDialog); 16 is the six bans and ten picks of <see cref="DraftMaxBans"/>.

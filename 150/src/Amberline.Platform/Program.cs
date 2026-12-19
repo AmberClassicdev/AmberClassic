@@ -167,7 +167,11 @@ public static class Program
         var sessions = new PlatformSessions(accounts, activity: host?.Activity);
         // NOT RETAIL: a friend's game start names the game address their player tool reported through the tunnel (spec §7).
         var games = new PlatformGames(accounts, manager, settings.GameHost, activity: host?.Activity, reportedGameAddress: sessions.ReportedGameAddress,
-            spectatorGrid: spectators);
+            spectatorGrid: spectators)
+        {
+            // 1.0.0.150 line: AIR 1.70's accept window of a popped queue game.
+            PopAcceptTime = AirLine.PopAcceptTime,
+        };
         // NOT RETAIL (batch 853): a game's stream goes only to its own spectators: a friend's account through the tunnel, or one signed in on this PC.
         spectators.MayWatch = (gameId, account) => games.MaySpectate(gameId, account, sessions.IsLocalAccount);
         // Batch 854: AIR 1.52 asks the grid for a drop-in spectator's end of game (AIR 1.45 never does; the 1.0.0.126 line sets none).
