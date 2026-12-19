@@ -148,6 +148,8 @@ public static class Program
     {
         var publicRegistrationUrl = settings.PublicRegistrationUrl is { } value ? new Uri(value, UriKind.Absolute) : null;
         Environment.SetEnvironmentVariable("GAME_DATA_ROOT", settings.DataRoot);
+        // 1.0.0.150 line: the older champions' scripts come from a 1.0.0.132 game (GAME_SCRIPTS_ROOT, else the Amberline 132 install's).
+        Console.WriteLine(Line132Scripts.Apply());
         var airRoot = Path.GetFullPath(settings.AirRoot ?? Path.Combine(AppContext.BaseDirectory, "..", "air"));
         // ChampionCatalog reads its rows from this AIR client (AirChampionData.ResolveSwf).
         Environment.SetEnvironmentVariable("AIR_CLIENT_ROOT", airRoot);

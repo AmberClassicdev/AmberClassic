@@ -32,8 +32,8 @@ internal sealed partial class BbNativeHandlers
     /// The <c>Name</c> every shipped trap spawn passes (Teemo's <c>BantamTrap</c>, Caitlyn's <c>CaitlynYordleTrap</c>, Nidalee's
     /// <c>Bushwhack</c>: a copy of one call). Teemo's trap is stealthed by its own script (a ward plus the shared <c>Stealth</c> buff,
     /// like Shaco's box). The other two shipped scripts add no stealth anywhere (neither the call, the unit's character record nor a buff).
-    /// <see cref="SpawnMinion"/> stealths only Nidalee's trap (skin <c>Nidalee_Spear</c>, NOT RETAIL, owner request of 19 October 2026); Caitlyn's
-    /// follows her shipped script and is visible to the enemy team (owner decision, 28 October 2026).
+    /// In the 150 both follow their shipped scripts and are visible to the enemy team (the 132 line stealthed
+    /// Nidalee's, NOT RETAIL).
     /// </summary>
     internal const string TrapUnitName = "Noxious Trap";
 
@@ -204,13 +204,8 @@ internal sealed partial class BbNativeHandlers
         var flags = new SpawnFlags(
             Flag(call, "Stunned", false), Flag(call, "Rooted", false), Flag(call, "Silenced", false), Flag(call, "Invulnerable", false),
             Flag(call, "MagicImmune", false), Flag(call, "IgnoreCollision", false), Flag(call, "IsWard", false), Flag(call, "Placemarker", false));
-        // NOT RETAIL, owner request of 19 October 2026 (batch 113), for Nidalee's trap only (Skin Nidalee_Spear): the shipped Bushwhack script leaves its
-        // trap in plain sight (no stealth in the call, in the character record or in any buff), yet the owner's recollection of the 2011 game is a trap
-        // that enemies do not see until true sight (a Vision Ward, Oracle's Elixir, a turret's detection) reveals it or it springs. It is the same state
-        // the shared Stealth buff sets for Shaco's box and Teemo's mushroom (SetStealthed), carried on the unit's script status with the call's flags, so
-        // GetStealthed, the sight rule, true sight and the missile and targeting gates all read it. Caitlyn's CaitlynYordleTrap passes the same Name and
-        // is not stealthed: her shipped script shows the trap to the enemy team (owner decision, 28 October 2026).
-        if (skin == "Nidalee_Spear" && name == TrapUnitName && !flags.IsWard && !flags.Placemarker) flags = flags with { Stealthed = true };
+        // The 132 line stealthed Nidalee's trap (batch 113, NOT RETAIL). The 150 leaves it as the shipped Bushwhack script places it, in plain
+        // sight (owner decision of 19 December 2026: everything that is not 150 goes; the wiki of October 2012 says nothing of a hidden trap).
         var visibility = Sum(call, "VisibilitySize");
         if (!(visibility >= 0.0) || !double.IsFinite(visibility))
             throw new BbRuntimeException($"BBSpawnMinion VisibilitySize {visibility} (Skin={skin}) is not a radius");

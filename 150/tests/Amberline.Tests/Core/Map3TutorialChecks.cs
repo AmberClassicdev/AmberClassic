@@ -577,8 +577,8 @@ public static class Map3TutorialChecks
                 : new Position2(wave.Average(point => point.X), wave.Average(point => point.Z));
             Console.WriteLine(FormattableString.Invariant(
                 $"midway ({mid.X:0},{mid.Z:0}); Yi freed at ({yiFreed?.X:0},{yiFreed?.Z:0}); wave of {wave.Count} centred ({waveCentre.X:0},{waveCentre.Z:0}); Yi died {yiDiedAt:0.0}, back {yiBackAt:0.0} at ({yiBack?.X:0},{yiBack?.Z:0}) ordered {yiBackOrdered}"));
-            // Rule 1: the turret runs the tutorial character whose CharOnPreDamage no longer spares it from minions
-            // (scripting.bb-unit-character-the-tutorial-turrets-fall-to-minions).
+            // The turret runs the shipped tutorial character, whose CharOnPreDamage spares it from minions
+            // (scripting.bb-unit-character-the-tutorial-turrets-hold-at-one-health-against-minions).
             TestAssert.Equal("ChaosTurretTutorial", turretCharacter, "the Chaos turret is bound to its shipped tutorial character");
             // Batch 675 (owner decision 3 November 2026, "protect it"): the Chaos waves bring the player's own last tower down to one health at
             // most, as in retail (scripting.bb-unit-character-the-tutorial-order-back-tower-holds-at-one-health).
