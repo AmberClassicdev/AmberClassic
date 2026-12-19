@@ -2,13 +2,22 @@
 -- Amberline. The plant lives 10 seconds, takes 1 damage from any hit, and shoots the closest visible enemy in reach once a second (its
 -- Data*Spell1, cast from the plant), half as fast again inside Stranglethorns (ZyraPlantEnrage). Its reach, 250, is a melee reach chosen here (RiotZed reads the plant's AttackRange plus 65).
 -- Reconstruction (release notes and RiotZed 4.17, MIT): the 10 s life, one damage per hit, the shot each second.
+-- Skin: where the 1.0.0.150 client has a "_hellvine" effect of the same name, Wildfire Zyra (skin 1 of the character file) gets it.
 BuffName = nil
 -- Birth effects: the names the 1.0.0.150 stubs preload (the spawn voice on the bone "root").
 OnBuffActivateBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "zyra_E_plant_birth.troy", Flags = 0, EffectIDVar = "BirthFx",
-      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
-        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "ZyraSkin" } },
+  { Function = BBIf, Params = { Src1Var = "ZyraSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "zyra_E_plant_birth_hellvine.troy", Flags = 0, EffectIDVar = "BirthFx",
+        TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+          FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "zyra_E_plant_birth.troy", Flags = 0, EffectIDVar = "BirthFx",
+        TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+          FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "root", EffectName = "Zyra_plant_spawn_vo_lasher.troy", Flags = 0, EffectIDVar = "VoiceFx",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },

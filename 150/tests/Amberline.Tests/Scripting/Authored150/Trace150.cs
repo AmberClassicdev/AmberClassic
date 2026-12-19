@@ -91,12 +91,15 @@ public static partial class ChampionLiveRegressionChecks
         Dump150(title, all);
     }
     [ThreadStatic] private static int _seenFailures;
+    // TRACE150_SKIN=<n>: the traced champion wears that skin, to read which skin effects the scripts send.
+    private static int TraceSkin150 => int.TryParse(Environment.GetEnvironmentVariable("TRACE150_SKIN"), out var skin) ? skin : 0;
 
     [Check("trace150.syndra")]
     public static void TraceSyndra()
     {
         using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
         var syndra = match.Hero(0); var annie = match.Hero(1);
+        syndra.SkinId = TraceSkin150;
         annie.Position = new Position2(syndra.Position.X + 500.0, syndra.Position.Z);
         match.Runtime.Tick(0.2); match.Clear();
         Cast150(match, syndra, 0, annie.Position); Run150(match, 1.5, "Syndra Q");
@@ -113,6 +116,7 @@ public static partial class ChampionLiveRegressionChecks
     {
         using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
         var rengar = match.Hero(0); var annie = match.Hero(1);
+        rengar.SkinId = TraceSkin150;
         annie.Position = new Position2(rengar.Position.X + 400.0, rengar.Position.Z);
         rengar.Mana = 0; match.Runtime.Tick(0.2); match.Clear();
         Cast150(match, rengar, 2, annie.Position, annie); Run150(match, 1.5, "Rengar E");
@@ -130,6 +134,7 @@ public static partial class ChampionLiveRegressionChecks
     {
         using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
         var varus = match.Hero(0); var annie = match.Hero(1);
+        varus.SkinId = TraceSkin150;
         annie.Position = new Position2(varus.Position.X + 450.0, varus.Position.Z);
         match.Runtime.Tick(0.2); match.Clear();
         Attack150(match, 0, annie); Run150(match, 2.5, "Varus attacks (W)");
@@ -145,6 +150,7 @@ public static partial class ChampionLiveRegressionChecks
     {
         using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
         var zyra = match.Hero(0); var annie = match.Hero(1);
+        zyra.SkinId = TraceSkin150;
         annie.Position = new Position2(zyra.Position.X + 500.0, zyra.Position.Z);
         match.Runtime.Tick(0.2); match.Clear();
         Cast150(match, zyra, 1, new Position2(annie.Position.X - 100.0, annie.Position.Z)); Run150(match, 1.0, "Zyra W seed");
@@ -159,6 +165,7 @@ public static partial class ChampionLiveRegressionChecks
     {
         using var match = new Match("Ziggs", Team.Order, enemyChampion: "Annie");
         var ziggs = match.Hero(0); var annie = match.Hero(1);
+        ziggs.SkinId = TraceSkin150;
         annie.Position = new Position2(ziggs.Position.X + 500.0, ziggs.Position.Z);
         match.Runtime.Tick(0.2); match.Clear();
         Cast150(match, ziggs, 0, annie.Position); Run150(match, 2.0, "Ziggs Q");
