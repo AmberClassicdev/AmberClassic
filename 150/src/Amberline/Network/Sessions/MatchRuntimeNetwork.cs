@@ -69,6 +69,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
         // The 150 CreateNeutral carries each camp's GroupBuffSide and RevealEvent from the map's level script (Patch150Wire.CreateNeutral).
         _units150.UseCamps(Amberline.Simulation.Neutral.NeutralDefinitions.CampsFor(_runtime.GameData.Paths).Values
             .Select(camp => (camp.Number, camp.BuffSide, camp.RevealEvent)));
+        // The 150 MissileReplication carries the missile's age (Patch150Wire.MissileReplication).
+        _units150.MissileAge = _runtime.Delivery.MissileAge;
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _ownsHost = ownsHost;
         _log = log;

@@ -121,7 +121,7 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   après OnItemPurchased, OnCapturePointFiveCap avant OnVictoryPointThreshold1, et retire OnSurrenderCountDown (132 : 79).
   Donc 132 0-75 -> +1, 76-78 -> +2, 79 -> rien, 80-105 -> +1, 106-109 -> +2. Traduit par nom (table EventIds) ; le
   format de OnEventWorld (événement @5, source @6, paramètres @0xA) et de OnEvent (événement @5, paramètres @6) est
-  inchangé. Tailles des paramètres : BaseParams 9 et ParamsDie 0x41 inchangés ; ParamsDamage 0x29 -> 0x24, ParamsHeal
+  inchangé. Tailles des paramètres : BaseParams 9 et ParamsDie 0x41 inchangés (champs de ParamsDie vérifiés dans la construction locale du 150, 0x91b100 : tueur @0, or @4, nombre d'aides @8, aides[12] @0xC, comme le 132) ; ParamsDamage 0x29 -> 0x24, ParamsHeal
   0x29 -> 0x1C, ParamsBuff 0x25 -> 0x18, ParamsChampionKillPre 0xD -> 0xA (le serveur n'envoie que Base, Die et Damage).
 - **NPC_Die_EventHistory** (0x21, récap de mort) : type de source du tueur en octet @0xD (132 : u32), données @0xE
   `[u32 octets][u32 nombre][enregistrements]`. Enregistrement `[f32][u16][id][source u32][ParamsDamage 31 octets]` :
@@ -155,8 +155,15 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   clientNetId @9, rayon @13, unité @17, durée @21, id @25, drapeaux @29.
 - **EnterVisibility / EnterLocalVisibility** (0xB7 / 0xAB) : `[op][netid][u16 bits 0-10 = L][L octets de
   paquets imbriqués {u16 taille, octets}]` puis l'ancien corps ; avec L = 0, l'ancien corps décalé de 2.
-- **MissileReplication** (0x3A) : comme 132 jusqu'à lifePercentage @93, puis f32 @97 (nouveau), bounced @101,
-  SpellCastInfo @102.
+- **MissileReplication** (0x3A) : vérifié dans les deux exe (19/12). 132 : vitesse @0x59 (lue seulement par
+  obj_SpellLineMissile, 0x864750 -> +0x38C), lifePercentage @0x5D (0x862c50 -> +0x300, juste après le point de départ),
+  bounced @0x61, SpellCastInfo @0x62. 150 : timeFromCreation @0x59 (nouveau), vitesse @0x5D (+0x314, tous les missiles),
+  lifePercentage @0x61 (+0x30C, juste après le point de départ), bits @0x65 (bit 0 bounced), SpellCastInfo @0x66. Avec
+  timeFromCreation = 0 le client crée le missile à sa position de lancement et ne le replace pas ; au-dessus de 0 il le place
+  à la position du paquet (comme le 132 le faisait toujours), avance l'horloge de son effet et retire l'âge de sa durée.
+  Mêmes noms et positions dans RiotZed 4.17. Le serveur insère l'âge à @0x59 (ReplicationDelivery.MissileAge, compté
+  depuis la première réplication du missile, donc à un pas de simulation près). Correction du 19/12 : l'ancienne
+  traduction insérait un zéro à @97, ce qui mettait la vitesse dans l'âge et un lifePercentage nul.
 - **DampenerState** (0x2A) : 7 octets : `[op][netid][u16 : bits 0-14 secondes, bit 15 état]`.
 - **StopAnimation** (0x28) : `[op][netid][drapeaux @5][nom d'animation C @6]` ; nom vide = ancien comportement.
 - **SetAutocast** (0x1F) : `[op][netid][slot i8 @5][critSlot i8 @6]` ; le handler ignore toute valeur
@@ -224,7 +231,7 @@ CharSelected (5), C8->BC, D6->C9 (5), D7->CA quête (10), E0->D3 (7), B7->AB tri
 
 ENet MTU (996 trouvé à la même place),
 le sens des nouveaux champs (CreateHero,
-MissileReplication, ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
+ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
 client) et le retour à l'attaque par défaut sans le -1 de SetAutocast.
 
 ## Dans le serveur : traduction au bord du réseau
