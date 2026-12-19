@@ -223,9 +223,10 @@ l'accepte (net id 0 = héros), `ProductionGameplayDispatcher` le passe à `Spell
 `CharVars.ChargePosition`, `ChargeSlot` et `ChargeReleased` pour les scripts. Contrôle :
 `scripting.authored150-varus-q-charges-and-fires-on-the-150-release-packet`.
 
-Complément (19/12, matin) : l'envoi avec le bit 7 est la fonction 0x8372d0. Elle n'envoie que si l'emplacement pressé
-est celui qui charge (`cmp ebx, [edi+0x3c]`), puis termine l'état de charge de l'interface et remet à zéro les drapeaux
-de touche (0x2f2edf4, 0x2f2eec1-3). Elle est appelée depuis le traitement d'une pression de sort (0x837d50, qui reçoit
-l'emplacement et le livre). Avec l'infobulle 150 du Q de Varus (« Second Cast: Varus fires »), cela fait lire le bit 7
-comme la seconde pression, donc la relâche. Non déterminé : si la première pression envoie aussi une demande de sort
-0xA3 (le serveur en a besoin pour commencer la charge). À vérifier en jeu.
+Complément (19/12, matin, corrigé) : l'envoi avec le bit 7 est la fonction 0x8372d0, appelée par 0x837d50. Elle n'envoie
+que si l'emplacement est celui qui charge (`cmp ebx, [edi+0x3c]`), puis termine l'état de charge de l'interface. L'état
+de charge est une structure globale à 0x2f2eebc ([+5] charge active, [+6] touche tenue, [+8] début). La mise à jour de
+chaque image (0x837e20) envoie la visée (0x837cc0 -> 0x9c0f70) tant que [+6] est vrai ; dès que [+6] passe à 0, elle
+appelle 0x837d50 et le tir part. Le relâchement de la touche (0x838740, argument vrai) met [+6] à 0. Le bit 7 est donc
+envoyé quand le joueur lâche la touche. Non déterminé : si la pression de départ envoie aussi une demande de sort 0xA3
+(le serveur en a besoin pour commencer la charge). À vérifier en jeu.
