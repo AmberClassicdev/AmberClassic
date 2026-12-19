@@ -20,12 +20,29 @@ public static class Line132Scripts
     public static string Apply(string? localAppData = null)
     {
         var set = Environment.GetEnvironmentVariable(Variable);
-        if (!string.IsNullOrWhiteSpace(set)) return $"1.0.0.132 scripts: {set} ({Variable}).";
+        string? refused = null;
+        if (!string.IsNullOrWhiteSpace(set))
+        {
+            // The variable may name the install (or the player's folder) rather than its game: its game folder is tried too.
+            foreach (var candidate in new[] { set, Path.Combine(set, "game") })
+                if (Is132Game(candidate))
+                {
+                    var full = Path.GetFullPath(candidate);
+                    Environment.SetEnvironmentVariable(Variable, full);
+                    return $"1.0.0.132 scripts: {full} ({Variable}).";
+                }
+            refused = $"{Variable} ({set}) is not a 1.0.0.132 game folder; ";
+        }
         localAppData ??= Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (Find(localAppData) is { } found)
         {
             Environment.SetEnvironmentVariable(Variable, found);
-            return $"1.0.0.132 scripts: {found} (the Amberline 132 install's game).";
+            return $"1.0.0.132 scripts: {refused}{found} (the Amberline 132 install's game).";
+        }
+        if (refused is not null)
+        {
+            Environment.SetEnvironmentVariable(Variable, null);
+            return $"1.0.0.132 scripts: NOT FOUND. {refused}set it to the folder that holds the 1.0.0.132 League of Legends.exe and DATA.";
         }
         return $"1.0.0.132 scripts: NOT FOUND. Set {Variable} to a 1.0.0.132 game folder, or install Amberline 132 on this PC; " +
                "without it the older champions' spells have no code.";

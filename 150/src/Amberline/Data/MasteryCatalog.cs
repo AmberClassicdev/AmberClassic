@@ -70,6 +70,7 @@ public sealed class MasteryCatalog
 
         var definitions = new List<MasteryDefinition>();
         var ids = new HashSet<int>();
+        var missingTexts = 0;
         foreach (var group in document.Root?.Elements("TalentGroup")
                      ?? throw new InvalidDataException("Mastery tree has no TalentGroup root.") )
         {
@@ -92,16 +93,26 @@ public sealed class MasteryCatalog
                         throw new InvalidDataException($"Invalid mastery metadata for {id} in {path}.");
 
                     var displayKey = $"game_mastery_displayname_{id}";
+                    // NOT RETAIL (1.0.0.150 line, 19 December 2026): the names are only words in messages; the tree's ids, ranks and rules
+                    // are what count. A game folder without the en_US texts of its release (lol_game_client_en_us 0.0.0.112: the 150 game
+                    // alone has the older fontconfig_en_Scaleform4, with the 132 masteries) gets "Mastery <id>" and empty descriptions,
+                    // and one line in the log, instead of a catalog that fails every page that touches masteries.
                     if (!localization.TryGetValue(displayKey, out var displayName) ||
                         string.IsNullOrWhiteSpace(displayName))
-                        throw new InvalidDataException($"Missing localized mastery name {displayKey}.");
+                    {
+                        displayName = $"Mastery {id}";
+                        missingTexts++;
+                    }
 
                     var descriptions = new string[maxRank];
                     for (var rank = 1; rank <= maxRank; rank++)
                     {
                         var descriptionKey = $"game_mastery_level{rank}desc_{id}";
                         if (!localization.TryGetValue(descriptionKey, out var description))
-                            throw new InvalidDataException($"Missing localized mastery description {descriptionKey}.");
+                        {
+                            description = "";
+                            missingTexts++;
+                        }
                         descriptions[rank - 1] = description;
                     }
 
@@ -113,6 +124,9 @@ public sealed class MasteryCatalog
             }
         }
 
+        if (missingTexts > 0)
+            Console.Error.WriteLine($"masteries: {missingTexts} English texts missing ({path}); add the game's en_US texts " +
+                                    "(lol_game_client_en_us 0.0.0.112, Menu/fontconfig_en_US.txt) for their names.");
         return definitions.ToArray();
     }
 
