@@ -88,6 +88,9 @@ public sealed class MatchRuntimeNetwork : IDisposable
         // The 150 FXCreateGroup names the resource package of a particle kept in a character's folder (Patch150Wire.FxCreateGroup).
         var skinParticles = runtime.GameData.Paths.SkinParticleOwners();
         units.FxOwners = hash => skinParticles.TryGetValue(hash, out var owners) ? owners : null;
+        // The 150 client keys an effect name by the hash of "name.troy", the 132 one by the hash of "name" (Patch150Wire.FxCreateGroup).
+        var particleNames = runtime.GameData.Paths.ParticleNameHashes150();
+        units.FxNameHash = hash => particleNames.TryGetValue(hash, out var name150) ? name150 : null;
         // The 150 client throws on a slot spell name it has no record for: such a name is not sent.
         units.ClientHasSpell = runtime.GameData.Paths.ClientHasSpellRecord;
         // The 150 MissileReplication carries the missile's age (Patch150Wire.MissileReplication).

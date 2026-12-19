@@ -11,10 +11,69 @@ so that nothing is taken as unchanged without a read.
 
 Rules: an int is an exact size; ('min', n) a minimum; a function returns None or an error text.
 Exit code 0 when every packet passes.
+
+With GAME_DATA_ROOT set to the 150 game files, each FXCreateGroup effect name hash must also be a key of the client's
+EffectHashMap (effect_names below); without it that part is skipped and the run says so.
 """
+import os
 import struct
 import sys
 from collections import defaultdict
+
+
+def client_hash(text):
+    # 0x7f41a0: lower-case, h = h * 16 + c, the top four bits folded back in.
+    h = 0
+    for c in text.lower().encode('latin-1'):
+        h = ((h << 4) + c) & 0xFFFFFFFF
+        high = h & 0xF0000000
+        if high:
+            h ^= (high >> 24) ^ high
+    return h
+
+
+def effect_names(root):
+    # 0x4b70f0 fills the client's EffectHashMap from the listing of Data/Particles/*.troy and, for each folder of
+    # Data/Characters/*, each folder of its Skins/*, of that folder's Particles/*.troy. The listing (0x7962a0, 0x795ae0)
+    # reads the folder's troy.filelist and troybin.filelist (NUL separated names). 0x4b6e90 takes a trailing "bin" off
+    # each name and keys the map by the hash of the rest whole, extension included ("abc.troy").
+    def folder(path, parts):
+        for part in parts:
+            match = [n for n in os.listdir(path) if n.lower() == part.lower()] if os.path.isdir(path) else []
+            if not match:
+                return None
+            path = os.path.join(path, match[0])
+        return path
+
+    def listed(path):
+        names = set()
+        for name in ('troy.filelist', 'troybin.filelist'):
+            file = folder(path, [name])
+            if file:
+                with open(file, 'rb') as stream:
+                    for entry in stream.read().decode('latin-1').split('\0'):
+                        if entry:
+                            names.add(client_hash(entry[:-3] if entry.lower().endswith('bin') else entry))
+        return names
+
+    data = folder(root, ['DATA'])
+    if not data:
+        return None
+    names = set()
+    particles = folder(data, ['Particles'])
+    if particles:
+        names |= listed(particles)
+    characters = folder(data, ['Characters'])
+    for character in sorted(os.listdir(characters)) if characters else []:
+        skins = folder(characters, [character, 'Skins'])
+        for skin in sorted(os.listdir(skins)) if skins else []:
+            inner = folder(skins, [skin, 'Particles'])
+            if inner:
+                names |= listed(inner)
+    return names
+
+
+EFFECT_NAMES = effect_names(os.environ['GAME_DATA_ROOT']) if os.environ.get('GAME_DATA_ROOT') else None
 
 
 def tooltip(b):
@@ -163,6 +222,11 @@ def fx_group(b):
         if at + 19 > len(b):
             return "group header (19 bytes) past the end"
         effects = b[at + 18]
+        # 0x9a0960: the name hash at 4 is looked up in the EffectHashMap (0x98d670 -> 0x4b6de0); a miss logs "Match not found"
+        # and the effect is made under the name "0x%08lx", which no package holds.
+        name = struct.unpack_from('<I', b, at + 4)[0]
+        if EFFECT_NAMES is not None and name not in EFFECT_NAMES:
+            return f"effect name hash 0x{name:08X} is not in the client's EffectHashMap"
         at += 19 + 56 * effects
     return None if at == len(b) else f"groups end at {at}, packet is {len(b)}"
 
@@ -381,6 +445,8 @@ def main(paths):
         print(f"FAIL ch{key[0]} 0x{key[1]:02X} {READERS[key][0]} [{READERS[key][2]}]: {count} packets, first: {first}")
     for key in sorted(unknown):
         print(f"NO PROVEN READER ch{key[0]} 0x{key[1]:02X}: {unknown[key]} packets")
+    if EFFECT_NAMES is None:
+        print("GAME_DATA_ROOT not set: effect name hashes not checked against the client's lists")
     return 1 if errors or unknown else 0
 
 

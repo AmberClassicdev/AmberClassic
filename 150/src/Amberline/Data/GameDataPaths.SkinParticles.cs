@@ -53,6 +53,30 @@ public sealed partial class GameDataPaths
         return _skinParticleOwners = owners.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
     }
 
+    private Dictionary<uint, uint>? _particleNameHashes150;
+
+    /// <summary>
+    /// The 1.0.0.150 client's effect-name hash by the 132 one. The 132 client keys its <c>EffectHashMap</c> by the hash of each listed
+    /// name cut at its dot (0x4eb6e0: <c>abc.troy</c> gives <c>abc</c>). The 150 client (0x4b6e90) only takes a trailing <c>bin</c> off
+    /// the listed name and hashes the rest whole (0x7f41a0, the same lower-case hash), so its key is the hash of <c>abc.troy</c>; a hash
+    /// outside its map logs "EffectHashMap::HashToName - Match not found" and the effect is made under the name <c>0x%08lx</c> (0x9a0960),
+    /// which no package holds. The names are those of <c>Particles/troy.filelist</c> with the skin folders' (<see cref="Data"/>).
+    /// </summary>
+    public IReadOnlyDictionary<uint, uint> ParticleNameHashes150()
+    {
+        if (_particleNameHashes150 is not null) return _particleNameHashes150;
+        var hashes = new Dictionary<uint, uint>();
+        var list = Data("Particles/troy.filelist");
+        if (File.Exists(list))
+            foreach (var entry in System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(list)).Split('\0', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var listed = entry.EndsWith("bin", StringComparison.OrdinalIgnoreCase) ? entry[..^"bin".Length] : entry;
+                hashes.TryAdd(Amberline.Network.Protocol.SpellPackets.BuffNameHash(GameData.ParticleStem(entry)),
+                    Amberline.Network.Protocol.SpellPackets.BuffNameHash(listed));
+            }
+        return _particleNameHashes150 = hashes;
+    }
+
     private string? ParticleListWithSkins(string listed)
     {
         if (_particleList is not null) return _particleList;

@@ -699,6 +699,32 @@ public static class Patch150WireChecks
         TestAssert.Equal(Patch150Wire.CharacterPackageHash("Nidalee_Cougar", 0), Package(cougar));
     }
 
+
+    [Check("protocol.150-fx-name-hash-keeps-the-troy-extension")]
+    public static void FxCreateGroupHashesTheListedName()
+    {
+        // The 150 client keys its effect map by the hash of the listed name with ".troy" (0x4b6e90), the 132 one by the name cut at the dot.
+        const uint name132 = 0x1111, name150 = 0x9999, unlisted = 0x7777;
+        var units = new Patch150Units
+        {
+            FxOwners = hash => hash == name132 ? [("Elise", -1)] : null,
+            FxNameHash = hash => hash == name132 ? name150 : null,
+        };
+        byte[] Sent(uint effectHash) =>
+            Wire(FxPackets.CreateGroup(effectHash, 0x40000900, new(100, 200), new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), units);
+        var wire = Sent(name132);
+        TestAssert.Equal(name150, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(10)), "the 150 hash of the name");
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("Elise", 0), BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(6)),
+            "the package is still found by the 132 hash");
+        TestAssert.Equal(unlisted, BinaryPrimitives.ReadUInt32LittleEndian(Sent(unlisted).AsSpan(10)), "a name outside the lists is left as it is");
+
+        // The shipped lists: the values are the client's hash (0x7f41a0) of the name without and with ".troy".
+        var hashes = Amberline.Data.GameData.Default.Paths.ParticleNameHashes150();
+        TestAssert.Equal(0x0A13D5D9u, hashes[0x0E66CBACu], "tt_speedplat_well (Data/Particles)");
+        TestAssert.Equal(0x07E0D8F9u, hashes[0x0956F972u], "Elise_human_Q_tar (Characters/Elise/Skins/Base/Particles)");
+        TestAssert.Equal(0x0A36DA49u, hashes[0x013612A1u], "darius_hemo_counter_01 (Data/Particles)");
+        TestAssert.Equal(hashes[0x0E66CBACu], SpellPackets.BuffNameHash("TT_SpeedPlat_Well.troy"));
+    }
     [Check("protocol.150-slot-spell-name-known-to-the-client")]
     public static void ASlotSpellNameTheClientLacksIsNotSent()
     {
