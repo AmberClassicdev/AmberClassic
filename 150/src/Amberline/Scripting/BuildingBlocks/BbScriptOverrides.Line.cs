@@ -25,5 +25,5 @@ internal static partial class BbScriptOverridesLine
     ];
 
     // Properties, not fields: the parts live in other files of this partial class, whose static initializers have no set order.
-    public static BbScriptOverrides.Row[] Rows => [.. Line132Rows, .. ChampionsAtoI, .. ChampionsJtoR, .. ChampionsStoZ];
+    public static BbScriptOverrides.Row[] Rows => [.. Line132Rows, .. ChampionsAtoI, .. ChampionsJtoR, .. ChampionsOtoR, .. ChampionsStoZ];
 }
