@@ -160,6 +160,14 @@ internal static class CompanionLine
                MasteryPresetFiles.Apply(airRoot) + Environment.NewLine + savePassword;
     }
 
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's request of 19 December 2026: a new player has the presets): once AIR has closed, the mastery presets
+    /// again. A new install has no preferences folder before AIR's first session, which writes the summoner's file only as it runs; adding the
+    /// presets once AIR is closed (it keeps the book in memory and would write over a change made while it runs) puts them in that file for
+    /// the next session, without waiting for the next start's <see cref="PrepareAir"/>.
+    /// </summary>
+    internal static string AfterAir(string airRoot) => MasteryPresetFiles.Apply(airRoot);
+
     internal const string NoShortNamesWarning = "game.folder: WARNING this volume has no 8.3 short names: the loose 1.0.0.132 client builds no spell index without them and stops at hero creation (\"Avatar spell not found!\"). Keep the game on a volume with short names (C: has them).";
 #endif
 }

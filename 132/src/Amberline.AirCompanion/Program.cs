@@ -826,9 +826,12 @@ public static class Program
         return [.. arguments, .. StaySignedInFile.LaunchArguments(token)];
     }
 
-    /// <summary>NOT RETAIL (Amber Classic): after AIR has closed, a token whose login left the "remember" box unticked is forgotten.</summary>
+    /// <summary>NOT RETAIL (Amber Classic): after AIR has closed, the mastery presets go into the summoner files AIR wrote in that session
+    /// (<see cref="CompanionLine.AfterAir"/>), and a token whose login left the "remember" box unticked is forgotten.</summary>
     internal static async Task AfterSessionAsync(DesktopStage stage)
     {
+        try { Console.WriteLine($"end: AIR closed: {CompanionLine.AfterAir(stage.AirRoot)}"); }
+        catch (Exception exception) when (exception is not OutOfMemoryException) { Console.WriteLine($"end: mastery presets not added ({exception.Message})"); }
         if (stage.RemoteInvitation is not { } invitation) return;
         var connections = Path.Combine(stage.Root, "connections");
         if (!StaySignedInFile.Exists(connections) || StaySignedInFile.RememberLogin(stage.AirRoot) == true) return;

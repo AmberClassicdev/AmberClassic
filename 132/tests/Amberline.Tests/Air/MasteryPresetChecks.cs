@@ -120,4 +120,30 @@ public static class MasteryPresetChecks
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Check("companion.mastery-presets-after-the-first-session")]
+    public static void ANewInstallGetsThePresetsOnceAirHasClosed()
+    {
+        // Owner, 19 December 2026 (a new player's install): before AIR's first session there is no preferences folder; AIR writes the
+        // summoner's file as it runs, and the presets go in once it has closed (CompanionLine.AfterAir), for the next session.
+        var root = Path.Combine(Path.GetTempPath(), "amber-presets-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            TestAssert.Equal("mastery-presets: no preferences folder yet", MasteryPresetFiles.Apply(root));
+            var folder = Path.Combine(root, "preferences");
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, "newplayer.properties");
+            File.WriteAllBytes(file, Prefs(Page("Mastery Page 1", [])));
+            var line = CompanionLine.AfterAir(root);
+            TestAssert.True(line.Contains($"{MasteryPresetFiles.Presets.Length} preset pages added"), line);
+            var pages = Pages(File.ReadAllBytes(file));
+            TestAssert.Equal(1 + MasteryPresetFiles.Presets.Length, pages.Count);
+            TestAssert.Equal("Mastery Page 1", pages[0].Name, "the player's page stays first");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
