@@ -79,7 +79,7 @@ public static class Patch150Wire
         {
             0x58 => SynchVersion(p),
             0x99 => Pad(p, 0x2E),
-            0x50 => Pad(p, p.Length + 9),
+            0x50 => CreateHero(p, units),
             0xA6 => Cut(p, 74),
             0x3C => SpawnPet(p),
             0x81 => SpawnMinion(p),
@@ -152,6 +152,28 @@ public static class Patch150Wire
     }
 
     private static byte[] Cut(ReadOnlySpan<byte> p, int length) => p[..Math.Min(length, p.Length)].ToArray();
+
+    // CreateHero (132 0x50, 191 bytes; 150 0x49, 200 bytes): 150 adds deathDurationRemaining f32 @0xBF, timeSinceDeath f32 @0xC3 and a
+    // bitfield @0xC7 whose bits 0-2 are the death state (names: RiotZed 4.17 types.hpp). The 150 handler (world switch case 0x823842,
+    // 0x823a57): 2 calls the hero's ForceDeath (0x80f760: DoForceDead 0x916790 sets the dead byte +0x12, the time of death +0x18C = now -
+    // timeSinceDeath, the respawn countdown +0x2E9C = deathDurationRemaining, then the Death animation); 1 sets the zombie byte +0x13; 0
+    // reads neither float. The reconnect burst's NpcDie that follows (MatchRuntimeNetwork) then changes nothing: the 150 hero die handler
+    // (0x91b6a0 -> 0x91af20) returns at once on a hero whose +0x12 is set. The state comes from the world (Patch150Units.HeroDeath).
+    private static byte[] CreateHero(ReadOnlySpan<byte> p, Patch150Units units)
+    {
+        var output = Pad(p, p.Length + 9);
+        if (p.Length != 0xBF || units.HeroDeath is not { } deathOf) return output;
+        if (deathOf(BinaryPrimitives.ReadUInt32LittleEndian(p[5..])) is not { } death) return output;
+        output[0xC7] = (byte)(death.State & 7);
+        if (death.State == 2)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(0xBF), Finite(death.Remaining));
+            BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(0xC3), Finite(death.Age));
+        }
+        return output;
+    }
+
+    private static float Finite(float value) => float.IsFinite(value) && value > 0f ? value : 0f;
 
     // MissileReplication (132 0x41, 150 0x3A). 132: speed f32 @0x59, lifePercentage f32 @0x5D, bounced u8 @0x61, cast info @0x62. The
     // 132 shared handler (0x862c50) stores @0x5D in the field after the start point (+0x300) and never reads @0x59; only
@@ -617,6 +639,12 @@ public sealed class Patch150Units
     {
         if (netId != 0) _kinds[netId] = kind;
     }
+
+    /// <summary>
+    /// A hero's life state by its net ID for the 150 CreateHero (MatchRuntimeNetwork): State 0 alive, 1 zombie, 2 dead with the seconds left
+    /// to its respawn and since its death; null or none sends alive.
+    /// </summary>
+    public System.Func<uint, (int State, float Remaining, float Age)?>? HeroDeath { get; set; }
 
     /// <summary>The missile's age in seconds by its net ID (MatchRuntimeNetwork: ReplicationDelivery.MissileAge); none sends 0.</summary>
     public System.Func<uint, float>? MissileAge { get; set; }

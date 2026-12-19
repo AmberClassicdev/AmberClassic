@@ -46,6 +46,35 @@ public static class Patch150WireChecks
                 TestAssert.Equal((byte?)opcode, Patch150Wire.Opcode150(back), $"150 0x{opcode:X2} round trip");
     }
 
+    [Check("protocol.150-create-hero-death-state")]
+    public static void CreateHeroCarriesTheDeathState()
+    {
+        // 150 CreateHero: deathDurationRemaining @0xBF, timeSinceDeath @0xC3, death state @0xC7 (0 alive, 1 zombie, 2 dead).
+        const uint dead = 0x40000002, zombie = 0x40000003;
+        var units = new Patch150Units
+        {
+            HeroDeath = netId => netId switch
+            {
+                dead => (2, 12.5f, 3.25f),
+                zombie => (1, 0f, 0f),
+                _ => null,
+            },
+        };
+        byte[] Create(uint netId) => Patch150Wire.ToClient(3, WithNetId(0x50, netId, 0xBF), units)!;
+        var alive = Create(Hero);
+        TestAssert.Equal(200, alive.Length);
+        TestAssert.Equal((byte)0x49, alive[0]);
+        TestAssert.Equal((byte)0, alive[0xC7], "alive");
+        TestAssert.Equal(0f, BinaryPrimitives.ReadSingleLittleEndian(alive.AsSpan(0xBF)));
+        var corpse = Create(dead);
+        TestAssert.Equal((byte)2, corpse[0xC7], "dead");
+        TestAssert.Equal(12.5f, BinaryPrimitives.ReadSingleLittleEndian(corpse.AsSpan(0xBF)), "remaining");
+        TestAssert.Equal(3.25f, BinaryPrimitives.ReadSingleLittleEndian(corpse.AsSpan(0xC3)), "since death");
+        var undead = Create(zombie);
+        TestAssert.Equal((byte)1, undead[0xC7], "zombie");
+        TestAssert.Equal(0f, BinaryPrimitives.ReadSingleLittleEndian(undead.AsSpan(0xBF)));
+    }
+
     [Check("protocol.150-missile-replication-fields")]
     public static void MissileReplicationCarriesAgeSpeedAndLife()
     {

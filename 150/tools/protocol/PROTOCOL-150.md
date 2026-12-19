@@ -109,11 +109,12 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   25,7,25,7 @0x946/0x95F/0x966/0x97F, 1024 @0x986, 1024 @0xD86, u16 @0x1186, 4 octets @0x1188.
 - **WorldSendGameNumber** (0x8F) : u64 @5, char[32] id de plateforme @0xD, chaîne @0x2D.
 - **CreateHero** (0x49) : 200 octets : les 191 de 132, puis deathDurationRemaining f32 @0xBF, timeSinceDeath f32 @0xC3,
-  bits @0xC7 (bits 0-2 état : 0 vivant, 1 zombie = octet +0x13 du héros, 2 mort : 0x80f760 met +0x2E9C = @0xBF,
-  +0x18C = heure du jeu - @0xC3 et joue l'animation « Death » ; bit 3 changeHero d'après RiotZed 4.17, non lu ici).
-  Le serveur envoie 0 (vivant). Écart connu avec l'original : un héros mort à la reconnexion est remis mort par le
-  paquet de mort comme en 132, pas par ces champs (RiotZed 4.17 les remplit à la reconnexion). À reprendre avec un
-  test de reconnexion en jeu.
+  bits @0xC7 (bits 0-2 état : 0 vivant, 1 zombie = octet +0x13 du héros, 2 mort : 0x80f760 appelle DoForceDead 0x916790,
+  qui met l'octet mort +0x12, puis +0x18C = heure du jeu - @0xC3, +0x2E9C = @0xBF et l'animation « Death » ; bit 3
+  changeHero d'après RiotZed 4.17, non lu ici). Le serveur remplit l'état depuis le monde (Patch150Units.HeroDeath :
+  zombie = Yorick, mort = RespawnAt et DeathTime). Le NpcDie que la reconnexion envoie ensuite ne change plus rien : le
+  handler 150 (0x91b6a0 -> 0x91af20) sort tout de suite si +0x12 est déjà mis. RiotZed 4.17 : les images clés retail
+  envoient ces champs pour les héros morts, sans autre paquet de mort.
 - **CreateTurret** (0x9A) : 74 octets : `[op][0][netid @5][node @9][nom char[64] @0xA]` ; le drapeau et
   IsTargetableToTeam de 132 ne sont plus lus.
 - **SpawnMinion** (0x7A) : 168 octets : netid @5, node @9, pos @0xA, skinId @0x16, u32 @0x1A, u16 @0x1E
