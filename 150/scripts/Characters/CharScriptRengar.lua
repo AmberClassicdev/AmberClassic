@@ -19,7 +19,7 @@ CharOnSpellCastBuildingBlocks = {
       -- Bonetooth Necklace (Items/3166.lua): with 14 trophies, the first ability out of Thrill of the Hunt gives 1 more Ferocity.
       { Function = BBSetVarInTable, Params = { DestVar = "TrophyFerocity", SrcValue = 0 } },
       { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR" }, SubBlocks = {
-        { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyBuff", DestVar = "Trophies" } },
+        { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyStacks", DestVar = "Trophies" } },
         { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 14, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
           { Function = BBSetVarInTable, Params = { DestVar = "TrophyFerocity", SrcValue = 1 } },
         } },

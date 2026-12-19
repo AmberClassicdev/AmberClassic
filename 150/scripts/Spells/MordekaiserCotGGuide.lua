@@ -6,7 +6,7 @@
 -- the enemy nearest the point within 150 is the target, else an invisible TestCube marker stands at the point (BBIssueOrder takes a unit,
 -- not a point). The ghost gets the pet's hard orders of the Alt+click: ORDER_PETHARDATTACK on the enemy, ORDER_PETHARDMOVE to the marker.
 -- Viktor's guide takes enemy champions only; this one takes any enemy unit the ghost can attack (this file's choice). The owner alone sees
--- cursor_moveto.troy at the point or generic_pet_indicator_attack.troy on the enemy (particle names from the client's preloads; RiotZed's
+-- cursor_moveto.troy at the point or cursor_moveto.troy on the enemy (the only particle the 150 file preloads) (particle names from the client's preloads; RiotZed's
 -- server-public, MIT, describes the same pair from 4.17 traffic).
 NotSingleTargetSpell = true
 DoesntBreakShields = true
@@ -19,7 +19,7 @@ SelfExecuteBuildingBlocks = {
   {Function = BBForNClosestUnitsInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "TargetPos", Range = 150,
     Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes AffectTurrets ", IteratorVar = "Unit", MaximumUnitsToPick = 1}, SubBlocks = {
     {Function = BBIssueOrder, Params = {WhomToOrderVar = "Ghost", TargetOfOrderVar = "Unit", Order = AI_PETHARDATTACK}},
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Unit", EffectName = "generic_pet_indicator_attack.troy", Flags = 0,
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Unit", EffectName = "cursor_moveto.troy", Flags = 0,
       EffectIDVar = "Marker", TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
       UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     {Function = BBSetVarInTable, Params = {DestVar = "HasTarget", SrcValue = true}},
