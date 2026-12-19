@@ -172,6 +172,12 @@ public sealed class MatchRuntimeNetwork : IDisposable
             throw new ArgumentOutOfRangeException(nameof(drainBudgetMilliseconds));
 
         var handled = 0;
+        // Owner, 19 December 2026 (10-player game, every client at ~1.4 s in big fights): ENet reads the socket only when its dispatch queue is
+        // empty (enet_host_service returns a queued event first, protocol.c), so a Pump that stops with events left behind leaves the next
+        // datagrams, and the ENet acknowledgements the clients time their ping on, for a later iteration. The stock client answers the server's
+        // replication and waypoints with 0xB1/0x7B and reports its camera (0x30): those acknowledgements are cheap and are not counted against
+        // maxEvents, and do not end the drain on the time budget; every other event counts as before.
+        var counted = 0;
         var first = true;
         var drainStarted = Stopwatch.GetTimestamp();
         var now = _monotonicTimestamp();
@@ -180,7 +186,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         var drainBudgetTicks = drainBudgetMilliseconds is int budget
             ? checked((long)Math.Ceiling(budget * (double)Stopwatch.Frequency / 1000.0))
             : -1;
-        while (handled < maxEvents)
+        while (counted < maxEvents)
         {
             SamplePeerHealth();
             var serviceTimeout = first
@@ -191,6 +197,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
             ExpirePendingAuthentications(_monotonicTimestamp());
             if (@event.Type == LeagueEnetEventType.None) break;
             handled++;
+            var acknowledgement = IsClientAcknowledgement(@event);
+            if (!acknowledgement) counted++;
             switch (@event.Type)
             {
                 case LeagueEnetEventType.Connect when @event.Peer is { } peer:
@@ -309,7 +317,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
                     break;
             }
 
-            if (drainBudgetTicks >= 0 &&
+            if (!acknowledgement && drainBudgetTicks >= 0 &&
                 Stopwatch.GetTimestamp() - drainStarted >= drainBudgetTicks)
                 break;
         }
@@ -331,6 +339,20 @@ public sealed class MatchRuntimeNetwork : IDisposable
         }
         _host.Flush();
         return handled;
+    }
+
+    /// <summary>
+    /// A channel-1 packet the server ignores (<see cref="IgnoredCh1Opcodes"/>: the client's replication, waypoint and camera reports).
+    /// Only its first byte is decrypted; the session still receives the whole packet as before.
+    /// </summary>
+    private bool IsClientAcknowledgement(LeagueEnetEvent @event)
+    {
+        if (@event.Type != LeagueEnetEventType.Receive || @event.Channel != 1 || @event.Payload.Length == 0) return false;
+        var payload = @event.Payload;
+        var opcode = payload.Length >= LegacyBlowfishCipher.BlockSize
+            ? _runtime.Cipher.Decrypt(payload.AsSpan(0, LegacyBlowfishCipher.BlockSize))[0]
+            : payload[0];
+        return IgnoredCh1Opcodes.ContainsKey(opcode);
     }
 
     private void SamplePeerHealth()

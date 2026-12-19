@@ -45,7 +45,7 @@ public sealed record ServerOptions(
     public const int DefaultPeerLimit = 11;
     public const int DefaultChannelLimit = 255;
     public const double DefaultSimulationSpeed = 1.0;
-    public const int DefaultMaxEvents = 32;
+    public const int DefaultMaxEvents = 128;
 
     /// <summary>The playable champions of <see cref="ChampionCatalog"/>, in roster order.</summary>
     public static readonly IReadOnlySet<string> SupportedChampions =

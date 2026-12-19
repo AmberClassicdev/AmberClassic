@@ -407,6 +407,54 @@ public static class ServerRuntimeChecks
             "the later receive must retain its loading delivery");
     }
 
+    // Owner, 19 December 2026 (10-player game at ~1.4 s): the client's replication/waypoint/camera reports are not counted against the
+    // event limit nor end the drain on the time budget, so a Pump empties ENet's queue and the next one reads the socket again.
+    [Check("network.pump-does-not-count-client-acknowledgements", Serial = true)]
+    public static void PumpDoesNotCountClientAcknowledgements()
+    {
+        var runtime = MatchRuntime.CreateProduction(
+            NavigationGrid.LoadDefault(GameDataPaths.Default), solo: true,
+            readySettleSeconds: 0.0);
+        using var network = new MatchRuntimeNetwork(runtime,
+            new LeagueEnetHost(0, 1, 8, bindHost: "127.0.0.1"), ownsHost: true);
+        using var client = new LeagueEnetHost(0, 1, 8, bindHost: "127.0.0.1");
+        var peer = client.Connect("127.0.0.1", network.Port, channelCount: 8);
+        var deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 5;
+        var clientConnected = false;
+        while (!clientConnected || network.ConnectionIds.Count != 1)
+        {
+            network.Pump(1, 32, flushDelivery: false, drainBudgetMilliseconds: 0);
+            clientConnected |= client.Service(1).Type == LeagueEnetEventType.Connect;
+            if (Stopwatch.GetTimestamp() >= deadline)
+                throw new InvalidOperationException("acknowledgement peer did not connect");
+        }
+
+        const int acknowledgements = 40;
+        foreach (var opcode in new byte[] { 0xB1, 0x7B, 0x30, 0xB1 })
+            for (var index = 0; index < acknowledgements / 4; index++)
+            {
+                var plaintext = new byte[16];
+                plaintext[0] = opcode;
+                plaintext[1] = (byte)index;
+                peer.Send(1, runtime.Cipher.Encrypt(plaintext), LeagueEnetPacketFlags.Reliable);
+            }
+        client.Flush();
+
+        var handled = 0;
+        var largest = 0;
+        deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 5;
+        while (handled < acknowledgements && Stopwatch.GetTimestamp() < deadline)
+        {
+            var pumped = network.Pump(0, 2, flushDelivery: false, drainBudgetMilliseconds: 0);
+            handled += pumped;
+            largest = Math.Max(largest, pumped);
+            client.Service(1);
+        }
+        TestAssert.Equal(acknowledgements, handled, "every acknowledgement is handled");
+        // Before the change a limit of 2 (or a zero time budget) stopped every pump at 2 events or fewer.
+        TestAssert.True(largest > 2, $"a pump with a limit of 2 and no time budget drains the acknowledgements it holds (largest pump: {largest})");
+    }
+
     private static void PumpUntilOneEvent(MatchRuntimeNetwork network, string message)
     {
         var deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 5;
