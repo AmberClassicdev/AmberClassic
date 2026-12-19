@@ -165,6 +165,38 @@ public static class Patch150WireChecks
             Patch150Wire.KeyCheckFromClient(forged), runtime.Cipher, out _), "forged");
     }
 
+    [Check("protocol.150-loading-channel-packed")]
+    public static void LoadingChannelPacketsArePacked()
+    {
+        // The 150 client's channel-6 switch (0x8c2da1) reads the roster and the reskin/rename packets without the 132 padding.
+        var units = new Patch150Units();
+        ulong[] order = [1000001, 1000002];
+        ulong[] chaos = [1000003];
+        var roster = Wire(LoadingPackets.TeamRosterUpdate(order, chaos), units);
+        TestAssert.Equal(401, roster.Length);
+        TestAssert.Equal((byte)0x67, roster[0]);
+        TestAssert.Equal(6u, BinaryPrimitives.ReadUInt32LittleEndian(roster.AsSpan(1)), "order team size @1");
+        TestAssert.Equal(6u, BinaryPrimitives.ReadUInt32LittleEndian(roster.AsSpan(5)), "chaos team size @5");
+        TestAssert.Equal(1000001ul, BinaryPrimitives.ReadUInt64LittleEndian(roster.AsSpan(9)), "order[0] @9");
+        TestAssert.Equal(1000002ul, BinaryPrimitives.ReadUInt64LittleEndian(roster.AsSpan(17)), "order[1]");
+        TestAssert.Equal(1000003ul, BinaryPrimitives.ReadUInt64LittleEndian(roster.AsSpan(0xC9)), "chaos[0] @0xC9");
+        TestAssert.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(roster.AsSpan(0x189)), "order count @0x189");
+        TestAssert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(roster.AsSpan(0x18D)), "chaos count @0x18D");
+
+        var reskin = Wire(LoadingPackets.RequestReskin(1000001, "Darius", 3), units);
+        TestAssert.Equal((byte)0x65, reskin[0]);
+        TestAssert.Equal(1000001ul, BinaryPrimitives.ReadUInt64LittleEndian(reskin.AsSpan(1)), "reskin player id @1");
+        TestAssert.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(reskin.AsSpan(9)), "skin id @9");
+        TestAssert.Equal("Darius", System.Text.Encoding.ASCII.GetString(reskin, 0x11, 6));
+        TestAssert.Equal((byte)0, reskin[0x17], "C string ends");
+
+        var rename = Wire(LoadingPackets.RequestRename(1000001, "Oracles"), units);
+        TestAssert.Equal((byte)0x66, rename[0]);
+        TestAssert.Equal(1000001ul, BinaryPrimitives.ReadUInt64LittleEndian(rename.AsSpan(1)), "rename player id @1");
+        TestAssert.Equal("Oracles", System.Text.Encoding.ASCII.GetString(rename, 0x11, 7));
+        TestAssert.Equal((byte)0, rename[0x18], "C string ends");
+    }
+
     [Check("protocol.150-loading-packets")]
     public static void LoadingPacketsTakeThe150Layout()
     {
