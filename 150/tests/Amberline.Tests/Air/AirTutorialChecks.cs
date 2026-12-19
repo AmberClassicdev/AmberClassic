@@ -232,10 +232,82 @@ public static class AirTutorialChecks
         var left = LeaverGame(GameMaps.Tutorial);
         TestAssert.False(Left(left, LeaverRemote("Waiting for players", connected: true), TimeSpan.FromSeconds(20)), "connected");
         TestAssert.True(Left(left, LeaverRemote("Waiting for players", connected: false), TimeSpan.FromSeconds(30)), "connected then left ends at once");
-        foreach (var other in new[] { LeaverGame(GameMaps.Normal), LeaverGame(GameMaps.TwistedTreeline) })
+        // 1.0.0.150 line: restated to games with more than one human or from a queue; a custom game with one human now ends too
+        // (server.air150-solo-custom-game-ends-when-its-player-never-joins).
+        var coop = LeaverGame(GameMaps.Normal);
+        coop.QueueId = PlatformGames.Queues.First(queue => queue.Type == "BOT").Id;
+        foreach (var (other, remote) in new[]
         {
-            TestAssert.False(Left(other, LeaverRemote("Waiting for players", connected: false), limit), "a non-tutorial game is untouched");
-            TestAssert.False(Left(other, LeaverRemote("Playing", connected: false), TimeSpan.FromHours(1)), "however long");
+            (LeaverGame(GameMaps.Normal, humans: 2), LeaverRemote("Waiting for players", connected: false, other: false)),
+            (LeaverGame(GameMaps.TwistedTreeline, humans: 2), LeaverRemote("Waiting for players", connected: false, other: false)),
+            (coop, LeaverRemote("Waiting for players", connected: false)),
+        })
+        {
+            TestAssert.False(Left(other, remote, limit), "a game with two humans, or a matchmade one, is untouched");
+            TestAssert.False(Left(other, remote with { State = "Playing" }, TimeSpan.FromHours(1)), "however long");
+        }
+    }
+
+    /// <summary>
+    /// 1.0.0.150 line, NOT RETAIL (owner rule of 4 November 2026, see <see cref="PlatformGames.PlayerLeftGame"/>): a custom game with one
+    /// human whose game client never reached the game server (its exit reads as a completed game to AIR 1.70, which goes home through the
+    /// end-of-game screen without telling the platform) ends at the tutorial's join limit; before, it held its player up to the host's
+    /// 30-minute waiting limit (owner's log, 19 December 2026: PG-0012 on every createPracticeGame after the game client stopped).
+    /// </summary>
+    [Check("server.air150-solo-custom-game-ends-when-its-player-never-joins")]
+    public static void SoloCustomGameEndsWhenItsPlayerNeverJoins()
+    {
+        var limit = PlatformGames.TutorialJoinLimit;
+        foreach (var map in new[] { GameMaps.Normal, GameMaps.ProvingGroundsAram, GameMaps.CrystalScar, 10 })
+            foreach (var state in new[] { "Starting", "Waiting for players" })
+            {
+                var solo = LeaverGame(map);
+                var waiting = LeaverRemote(state, connected: false);
+                TestAssert.False(Left(solo, waiting, limit - TimeSpan.FromSeconds(1)), $"map {map} {state}: still within the limit");
+                TestAssert.True(Left(solo, waiting, limit), $"map {map} {state}: never connected, ends at the limit");
+            }
+    }
+
+    /// <summary>
+    /// 1.0.0.150 line, NOT RETAIL (see PlatformGames.ReleaseUnjoinedSoloGame): a player asking from AIR's home for a new game while the
+    /// platform still holds them in a launched one-human game they never connected to is released from it at once, instead of PG-0012
+    /// until the join limit. The ended game is not pushed to them (AIR at home has no game to end).
+    /// </summary>
+    [Check("server.air150-new-game-releases-an-unjoined-solo-game")]
+    public static void NewGameReleasesAnUnjoinedSoloGame() => NewGameReleasesAnUnjoinedSoloGameAsync().GetAwaiter().GetResult();
+
+    private static async Task NewGameReleasesAnUnjoinedSoloGameAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"league-air-unjoined-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var accounts = new PlatformAccounts(Path.Combine(root, "accounts"));
+            await using var manager = NonLaunchingManager(root);
+            var games = new PlatformGames(accounts, manager, "127.0.0.1", new ManualClock());
+            var pushed = new List<(long Account, AsObject Dto)>();
+            games.Push = (account, message) => { if (message is AsObject dto) pushed.Add((account, dto)); };
+            var sessions = new PlatformSessions(accounts);
+            var rpc = new PlatformServices(accounts, sessions, games);
+            var account = accounts.RegisterPublic("unjoinedplayer", "testing-password", "Unjoined Player");
+            var session = sessions.Login("rpc", account.Username, sessions.IssueTicket(account), Version);
+            TestAssert.True(sessions.AuthenticateChannel("rpc", account.Username, session.Token));
+
+            var first = (AsObject)rpc.Route("rpc", "gameService", "createTutorialGame", [0d])!;
+            TestAssert.Equal("START_REQUESTED", first["gameState"], "launched; its player never connects");
+            pushed.Clear();
+            var second = (AsObject)rpc.Route("rpc", "gameService", "createPracticeGame",
+                [Air170WireChecks.PracticeConfig("After the failed start", "CLASSIC", AirDtos.Maps()[0], 10, AirGameDtos.BlindPickConfigId, "", "NONE")])!;
+            TestAssert.Equal("TEAM_SELECT", second["gameState"], "a new lobby, not PG-0012");
+            TestAssert.False(Equals(first["id"], second["id"]));
+            TestAssert.Equal(second["id"], ((AsObject)games.Current(account.Id)!)["id"], "the new game is the player's");
+            TestAssert.False(pushed.Any(p => p.Account == account.Id && Equals(p.Dto["id"], first["id"])),
+                "the ended game is not pushed to the player at home");
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
     }
 
