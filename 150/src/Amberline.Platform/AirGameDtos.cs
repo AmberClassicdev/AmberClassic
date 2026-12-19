@@ -200,7 +200,7 @@ public static partial class AirGameDtos
             // (MasterGameController sets a zone only for a non-null glmHost). roomName and roomPassword stay unset: the client names the
             // lobby's chat room itself. statusOfParticipants: the accept window's votes of a popped queue game (JOINING_CHAMP_SELECT, and the
             // TERMINATED game of a dissolved pop), null otherwise (PlatformGames.ParticipantStatus).
-            ("spectatorsAllowed", g.SpectatorsAllowed ? "ALL" : "NONE"), ("spectatorDelay", (int)SpectatorGrid.Delay.TotalSeconds),
+            ("spectatorsAllowed", g.SpectatorMode), ("spectatorDelay", (int)SpectatorGrid.Delay.TotalSeconds),
             ("glmHost", null), ("glmPort", 0), ("glmSecurePort", 0), ("statusOfParticipants", PlatformGames.ParticipantStatus(g)),
             ("observers", List(g.Observers.Select(Observer))), ("banOrder", List([])),
             Bans(g), ("accountSpellsMap", List(g.Members.SelectMany(m => new object[] { (double)m.Account.Id, (double)m.Spell1, (double)m.Spell2 }))), ("terminatedCondition", g.TerminatedCondition),
@@ -228,7 +228,7 @@ public static partial class AirGameDtos
         ("team2Count", g.Members.Count(m => m.Team == Team.Chaos) + g.Bots.Count(b => b.Team == Team.Chaos)),
         // Batch 848: the browser's Spectate button needs ALL (PracticeGameSearchResult.canSpectate) and a free slot (isSpectatorFull:
         // spectatorCount against the system states' spectatorSlotLimit); its column shows "count/limit".
-        ("privateGame", g.Password.Length > 0), ("allowSpectators", g.SpectatorsAllowed ? "ALL" : "NONE"), ("spectatorCount", g.Observers.Count),
+        ("privateGame", g.Password.Length > 0), ("allowSpectators", g.SpectatorMode), ("spectatorCount", g.Observers.Count),
         ("owner", Participant(g, g.Members.First(m => m.Account.Id == g.Owner), g.State)));
 
     /// <summary>
@@ -297,7 +297,10 @@ public static partial class AirGameDtos
             row["kudosEnabled"] = other && AirLine.KudosEnabled;
             return row;
         }
-        var dto = Object(AirProtocolNames.EndOfGameStats, ("gameId", (double)game.Id),
+        // 1.0.0.150 line: reportGameId is the game id AIR 1.70's end-of-game screen gives the report dialog and the Honor buttons
+        // (EndOfGameTeamMemberRenderer.getGameId and onReportButtonClicked read only it); EndOfGameStatsController.setEndOfGameStats uses
+        // it in place of gameId when it is set.
+        var dto = Object(AirProtocolNames.EndOfGameStats, ("gameId", (double)game.Id), ("reportGameId", (double)game.Id),
             ("userId", (double)viewer.Account.SummonerId), ("gameLength", AirWhole(result.DurationSeconds)),
             ("gameType", GameTypeOf(result.Mode, queue?.GameType ?? "PRACTICE_GAME")), ("gameMode", result.Mode), ("queueType", queue?.Type ?? "NONE"), ("ranked", queue?.Ranked == true), ("invalid", false),
             ("skinName", me.Champion), ("skinIndex", (double)me.SkinId),
@@ -398,7 +401,7 @@ public static partial class AirGameDtos
             foreach (AsObject stat in (System.Collections.IEnumerable)row["statistics"]) stat.TypeName = AirProtocolNames.SpectatorRawStatDTO;
             return row;
         }
-        var dto = Object(AirProtocolNames.SpectatorEndOfGameStats, ("gameId", (double)game.Id), ("userId", (double)viewer.SummonerId),
+        var dto = Object(AirProtocolNames.SpectatorEndOfGameStats, ("gameId", (double)game.Id), ("reportGameId", (double)game.Id), ("userId", (double)viewer.SummonerId),
             ("gameLength", AirWhole(result.DurationSeconds)), ("gameType", GameTypeOf(result.Mode, queue?.GameType ?? "PRACTICE_GAME")),
             ("gameMode", result.Mode), ("queueType", queue?.Type ?? "NONE"), ("ranked", queue?.Ranked == true), ("invalid", false),
             ("skinName", ""), ("skinIndex", 0d), ("leveledUp", false), ("newSpells", List([])), ("pointsPenalties", List([])),

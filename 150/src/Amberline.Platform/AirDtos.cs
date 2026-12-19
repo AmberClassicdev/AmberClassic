@@ -301,10 +301,12 @@ public static partial class AirDtos
     // catalogue, whose effects all say categoryId 1, and was a Reconstruction: energy was filed under Utility (the catalogue says Mana), the
     // mana pool under Mana (the catalogue says Health), and three percent stats were missing. effectType is the catalogue's runeType, the
     // primary type the tooltip ("Primary"/"Secondary") and the rune book glow read. RuneCategories.effectToCategoryMap is not used.
+    // 1.0.0.150 line: the pairs are the 1.70 catalogue's (RuneGeneratedData.fillRuneData, the same 41 names, one pair each). Two differ
+    // from 1.52's: the mana pool is under Mana (2, 5) and the percent health under Health (1, 3).
     private static readonly Dictionary<string, (int Category, int Type)> RuneEffectCategories = new(StringComparer.Ordinal)
     {
         ["FlatHPPoolMod"] = (1, 3), ["rFlatHPModPerLevel"] = (1, 3), ["FlatHPRegenMod"] = (1, 3), ["rFlatHPRegenModPerLevel"] = (1, 3),
-        ["FlatMPPoolMod"] = (1, 5), ["rFlatMPModPerLevel"] = (2, 5), ["FlatMPRegenMod"] = (2, 3), ["rFlatMPRegenModPerLevel"] = (2, 3),
+        ["FlatMPPoolMod"] = (2, 5), ["rFlatMPModPerLevel"] = (2, 5), ["FlatMPRegenMod"] = (2, 3), ["rFlatMPRegenModPerLevel"] = (2, 3),
         ["FlatPhysicalDamageMod"] = (3, 1), ["rFlatPhysicalDamageModPerLevel"] = (3, 1), ["PercentAttackSpeedMod"] = (3, 1),
         ["rPercentAttackSpeedModPerLevel"] = (3, 1), ["FlatCritChanceMod"] = (3, 1), ["rFlatCritChanceModPerLevel"] = (3, 1),
         ["FlatCritDamageMod"] = (3, 1), ["rFlatCritDamageModPerLevel"] = (3, 1), ["rFlatArmorPenetrationMod"] = (3, 1),
@@ -316,7 +318,7 @@ public static partial class AirDtos
         ["PercentMovementSpeedMod"] = (6, 7), ["rPercentCooldownMod"] = (6, 5), ["rPercentCooldownModPerLevel"] = (6, 5),
         ["rFlatGoldPer10Mod"] = (6, 7), ["PercentEXPBonus"] = (6, 7), ["rPercentTimeDeadMod"] = (6, 7),
         ["FlatEnergyPoolMod"] = (2, 5), ["rFlatEnergyModPerLevel"] = (2, 5), ["FlatEnergyRegenMod"] = (2, 3), ["rFlatEnergyRegenModPerLevel"] = (2, 3),
-        ["PercentHPPoolMod"] = (2, 3), ["PercentLifeStealMod"] = (3, 1), ["PercentSpellVampMod"] = (4, 1),
+        ["PercentHPPoolMod"] = (1, 3), ["PercentLifeStealMod"] = (3, 1), ["PercentSpellVampMod"] = (4, 1),
     };
 
     // The fields Inventory.makeHydratedRune sets, from the shipped rune record. The values keep the shipped sign: the stock
@@ -477,13 +479,14 @@ public static partial class AirDtos
     {
         var pages = PlatformAccounts.RunePagesFor(account).OrderBy(page => page.PageId)
             .Select(page => (object)SpellBookPage(account, page)).ToArray();
-        // 1.0.0.150 line: AIR 1.70's SpellBookDTO names its pages bookPages and the current one defaultPage (1.52: spellBookPages).
-        var current = PlatformAccounts.RunePagesFor(account).OrderBy(page => page.PageId).FirstOrDefault(page => page.IsCurrent);
+        // 1.0.0.150 line: AIR 1.70's SpellBookDTO names its pages bookPages (1.52: spellBookPages). defaultPage is not sent: in 1.70 it
+        // is computed, the page of bookPages whose current is true (SpellBookDTO.defaultPage get), and its setter clears current on that
+        // page and sets it on the object it is given. A second copy of the page sent as defaultPage, read after bookPages, would leave
+        // no page of the book current.
         return AirWire.Object(SpellBookAlias,
             ("summonerId", (double)account.SummonerId),
             ("dateString", DateTime.UtcNow.ToString("O")),
-            ("bookPages", AirWire.List(pages)),
-            ("defaultPage", current is null ? null : SpellBookPage(account, current)));
+            ("bookPages", AirWire.List(pages)));
     }
 
     // 1.0.0.150 line: SpellBookPageDTO's flag is current (1.52's SpellBookPage: isCurrent).
