@@ -179,6 +179,7 @@ public static class Patch150Wire
     public static byte[] FromClient(byte channel, ReadOnlySpan<byte> p)
     {
         if (channel == 0) return KeyCheckFromClient(p);
+        if (p.Length > 0 && Patch150ClientPackets.FromClient(channel, p) is { } converted) return converted;
         if (p.Length == 0 || OutsideEnum(channel, p)) return p.ToArray();
         // The charged-cast update has no 132 packet: it gets the server's own number (ChargePackets).
         if (p[0] == ChargePackets.ClientOpcode150)
@@ -192,11 +193,9 @@ public static class Patch150Wire
         var output = source switch
         {
             0xA3 when p.Length >= 26 => CastRequest(p),
-            0x76 when p.Length >= 18 => Insert(p, 10, 4),
             0x5B when p.Length >= 18 => Insert(p, 9, 4),
             0x4D when p.Length >= 6 => Pad(p, 9),
             0x56 when p.Length > 5 => Cut(p, 5),
-            0xC6 when p.Length >= 9 => Insert(p, 9, 4),
             0x19 when p.Length >= 29 => PingLoadInfoFromClient(p),
             0x54 when p.Length > 17 => Cut(p, 17),
             _ => p.ToArray(),
