@@ -1,0 +1,69 @@
+-- Darius, character script (1.0.0.150). NOT RETAIL: written by hand, the 150 client ships this script with its PreLoad only.
+-- Hemorrhage: each basic attack that lands on a unit (not a structure) adds a stack of DariusHemo (5 s, up to 5); DariusHemoInternal
+-- deals the bleed. Darius gains 5% movement speed per enemy champion that bleeds from him.
+-- Bleed per stack over 5 s: 12 at levels 1-2, +3 every two levels (36 at 17-18), +30% bonus attack damage, magic damage. The base and
+-- the ratio follow the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT); the 150 data has no number for the passive.
+SetVarsByLevelBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "HemoBase",
+    SrcValueByLevel = { 12, 12, 15, 15, 18, 18, 21, 21, 24, 24, 27, 27, 30, 30, 33, 33, 36, 36 } } },
+}
+CharOnActivateBuildingBlocks = {
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DariusHemoMarker",
+    BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Aura, Duration = 25000, MaxStack = 1, NumberOfStacks = 1,
+    StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DariusAxeGrabArmorPen",
+    BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1,
+    StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta",
+    BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1,
+    StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "APBonusDamageToTowers",
+    BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1,
+    StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+}
+CharOnHitUnitBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "HitResult", Value2 = HIT_Miss, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "HitResult", Value2 = HIT_Dodge, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+      { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_AI }, SubBlocks = {
+        { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+          { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
+          { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 0.3, MathOp = MO_MULTIPLY, DestVar = "Ratio" } },
+          { Function = BBMath, Params = { Src1VarTable = "CharVars", Src1Var = "HemoBase", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0,
+            MathOp = MO_ADD, DestVar = "PerStack" } },
+          -- One tick a second for five seconds: a fifth of the stack's damage each.
+          { Function = BBMath, Params = { Src1Var = "PerStack", Src1Value = 0, Src2Value = 0.2, MathOp = MO_MULTIPLY,
+            DestVarTable = "NextBuffVars", DestVar = "DamageAmount" } },
+          { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusHemo",
+            BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Damage, Duration = 5, MaxStack = 5, NumberOfStacks = 1,
+            StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+          { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusHemoInternal",
+            BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 5, MaxStack = 1, NumberOfStacks = 1,
+            StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+        } },
+      } },
+    } },
+  } },
+}
+UpdateSelfBuffStatsBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVar = "Bleeding", SrcValue = 0 } },
+  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 25000,
+    Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Unit", BuffNameFilter = "DariusHemo", InclusiveBuffFilter = true }, SubBlocks = {
+    { Function = BBIfHasBuff, Params = { OwnerVar = "Unit", AttackerVar = "Owner", BuffName = "DariusHemo" }, SubBlocks = {
+      { Function = BBMath, Params = { Src1Var = "Bleeding", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVar = "Bleeding" } },
+    } },
+  } },
+  { Function = BBMath, Params = { Src1Var = "Bleeding", Src1Value = 0, Src2Value = 0.05, MathOp = MO_MULTIPLY, DestVar = "Haste" } },
+  { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", DeltaVar = "Haste", Delta = 0 } },
+}
+PreLoadBuildingBlocks = {
+  { Function = BBPreloadSpell, Params = { Name = "dariushemo" } },
+  { Function = BBPreloadSpell, Params = { Name = "dariushemointernal" } },
+  { Function = BBPreloadSpell, Params = { Name = "dariushemovisual" } },
+  { Function = BBPreloadParticle, Params = { Name = "dariusexecutecastsound.troy" } },
+  { Function = BBPreloadSpell, Params = { Name = "championchampiondelta" } },
+  { Function = BBPreloadSpell, Params = { Name = "apbonusdamagetotowers" } },
+  { Function = BBPreloadSpell, Params = { Name = "dariushemomarker" } },
+  { Function = BBPreloadSpell, Params = { Name = "dariushemospeedkuomanager" } },
+  { Function = BBPreloadSpell, Params = { Name = "dariusrecalloverridebuff" } },
+  { Function = BBPreloadSpell, Params = { Name = "dariusaxegrabarmorpen" } },
+}
