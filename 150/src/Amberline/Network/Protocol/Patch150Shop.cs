@@ -51,4 +51,19 @@ public static class Patch150Shop
     /// </summary>
     public static byte PingFlagsToClient(byte flags) =>
         (flags & 0x0F) == 1 ? (byte)((flags & 0xF0) | DangerPingCategory150) : flags;
+
+    /// <summary>
+    /// The 132 category byte (@21 of the 22-byte 132 request) of the 150 client's MapPing request (0x54, 18 bytes, sender 0x98a520:
+    /// x @5, z @9, target @13, category &amp; 0xF @17). The 150 Danger key sends 5 (0x83c3e9 push 5) and the plain ping 0; the server's
+    /// parser knows 0 and 1 (PingPackets.TryReadCategory), so 5 becomes 1, the inverse of <see cref="PingFlagsToClient"/>. A 150
+    /// category 1 (Charge) becomes 5 so that it is not taken for the 132 danger ping; the server refuses it like 2-4 and 6. The 150
+    /// client sends those only while its local flag +0x1FC is set (0x83c3bc); the only write to that flag found in the executable is
+    /// the constructor's 0 (0x8a077c), and no server packet sets it.
+    /// </summary>
+    public static byte PingCategoryFromClient(byte category) => (category & 0x0F) switch
+    {
+        DangerPingCategory150 => (byte)((category & 0xF0) | 1),
+        1 => (byte)((category & 0xF0) | DangerPingCategory150),
+        _ => category,
+    };
 }
