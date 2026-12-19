@@ -25,7 +25,7 @@ namespace Amberline.Simulation.Maps;
 /// structure_speed_shrine meshes of LEVELS/Map10/scene/room.nvr (bounding boxes of the four West meshes 4901-5755 x 6330-7184, of the
 /// four East ones 9642-10497 x 6332-7185, of the two shrine floors 7273-8145 x 6409-7016).</item>
 /// </list>
-/// Reconstruction: the capture reach (<see cref="CaptureRadius"/>, the platform's inner disc), the vision both teams get of an altar (a bubble
+/// Reconstruction: the capture reach (<see cref="CaptureRadius"/>, the platform's inner disc; the client data has none), the vision both teams get of an altar (a bubble
 /// of that reach), that a capture counts champions only, and that the opening lock starts the altars neutral. A captured altar belongs to its
 /// team until the other team captures it after its lock.
 /// </summary>
@@ -42,7 +42,12 @@ public sealed class TwistedTreelineScript
 
     /// <summary>
     /// Reconstruction: a champion is on an altar within this reach of its middle. The structure_shrine_base_02 platform is about 850 units
-    /// across with its fences and trenches; 350 is its inner disc.
+    /// across with its fences and trenches; 350 is its inner disc. The 1.0.0.150 client data gives no capture reach: the TT_Buffplat_L and
+    /// TT_Buffplat_R inibins (the altars' lanterns) have SelectionRadius 1, GameplayCollisionRadius 0, PathfindingCollisionRadius 0 and
+    /// PerceptionBubbleRadius 0, AcquisitionRange 0; the Encounters files AltarLeft.json and AltarRight.json name the skin only (SquadAI
+    /// Guard, BonusValue 12); the TreelineLantern* scripts that ran the capture (TreelineLanternChargeScript, TreelineLanternCap, ...) ship
+    /// as particle and spell preloads only; the altar particles are drawn around the lantern, not the capture area (TT_altar_owned_blue
+    /// ring at 125 from it, the TT_Lock_* / TT_Unlock_* chains 250 above it, flash 700 and distort 500 particle sizes).
     /// </summary>
     public const double CaptureRadius = 350.0;
 
@@ -73,6 +78,9 @@ public sealed class TwistedTreelineScript
         _log = log;
         Altars = [new AltarState("TT_Buffplat_L", "LeftAltar", WestAltar), new AltarState("TT_Buffplat_R", "RightAltar", EastAltar)];
     }
+
+    /// <summary>Sends a packet to every client (the capture announcements); null sends nothing.</summary>
+    public Action<Amberline.Network.Protocol.PlaintextPacket>? Send { get; init; }
 
     /// <summary>The two altars, West then East.</summary>
     public IReadOnlyList<AltarState> Altars { get; }
@@ -160,6 +168,9 @@ public sealed class TwistedTreelineScript
             return;
         }
         if (altar.Progress < 1.0) return;
+        // OnCaptureAltar to both teams, the capturing champion as its source (TreelineAnnouncements.AltarCaptured).
+        var capturer = _world.Heroes().FirstOrDefault(hero => hero.Alive && hero.Team == altar.Capturing &&
+            Math.Pow(hero.Position.X - altar.Position.X, 2) + Math.Pow(hero.Position.Z - altar.Position.Z, 2) <= CaptureRadius * CaptureRadius);
         altar.Owner = altar.Capturing;
         altar.LockedUntil = now + AltarLockSeconds;
         altar.Captures++;
@@ -169,6 +180,7 @@ public sealed class TwistedTreelineScript
         {
             ["altar"] = altar.Name, ["team"] = altar.Owner.ToString(), ["at"] = now, ["locked_until"] = altar.LockedUntil,
         });
+        if (Send is { } send && TreelineAnnouncements.AltarCaptured(altar, ReferenceEquals(altar, Altars[0]) ? 0 : 1, capturer) is { } announcement) send(announcement);
     }
 
     private int OnAltar(AltarState altar, Team team) => _world.Heroes().Count(hero => hero.Alive && hero.Team == team &&

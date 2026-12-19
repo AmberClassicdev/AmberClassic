@@ -227,10 +227,42 @@ des bits 0x01, 0x02, 0x04, 0x08, **0x20, 0x10**. Un nom répété dans une table
 05->05 (9), 09->09 vente (6), 0A->0A, 17->14 QueryStatusReq (5), 19->16 (30->29), 20->1D (9),
 23->20 échange (7), 30->2D caméra (34), 3E->38 UpgradeSpell (6->7, slot @5, évolution @6), 3F->39 UseObject (9),
 4D->45 emote (9->6, emote u8 @5), 56->4F (5->17), 5A->53 (5), 5B->54 MapPing (22->18), 61->5A ouverture
-boutique (5), 71->6A (10), 76->6F déplacement, 7B->74 (10, canal 4), 82->7B (13), 87->7F (10),
+boutique (5), 71->6A (10), 76->6F déplacement (en-tête 22->18 : point 2D, voir plus bas), 7B->74 (10, canal 4), 82->7B (13), 87->7F (10),
 88->80 achat (9), 92->8A, 95->8C, A3->97 sort (34->26), A5->99 (5), AA->9E pause (14), AD->A1 reddition (6),
 B1->A5 accusé de réplication (9), B8->AC (13), C6->BA SynchVersion (269->265, version @9), C7->BB
 CharSelected (5), C8->BC, D6->C9 (5), D7->CA quête (10), E0->D3 (7), B7->AB triche (non vérifié).
+
+**Ordre de déplacement** (C2S 0x6F, 132 0x76) : vérifié dans les deux exe (fonctions d'envoi d'ordre des deux clients). 132 :
+`[op][netid][ordre u8 @5][x @6][y @0xA][z @0xE][cible @0x12]`, 22 octets, puis la trace de chemin du client. 150 : `[op][netid][ordre
+u8 @5][x @6][z @0xA][cible @0xE]`, 18 octets, puis la trace (même nom de champs et mêmes offsets que IssueOrderReq de RiotZed 4.17,
+`OrderInfo` avec un point 2D). `Patch150Wire.FromClient` insère un y nul en 0xA (corrigé le 19/12 : sans cela le serveur lisait la cible
+comme z et la trace comme cible, tous les clics étaient faux).
+
+**Chat** (canal 5) : l'enveloppe n'a pas d'opcode (client id u32 en tête) ; `Patch150Wire` ne la renumérote plus (avant : le premier
+octet, l'id du client, passait par la table des opcodes, sans effet pour les id 0 à 11 mais perdu ou changé au-delà). Format de
+l'enveloppe 150 non relu dans l'exe (risque faible, inchangé jusqu'en 4.x).
+
+**PlayerExited** (S2C 0x95, 132 0xA1) : format changé, non traduit. 150 lit `[netid du héros @5][bit 0 @9 showToEnemies]`
+(« Attempting to show disconnect for player with NetID », même champs que PKT_S2C_Exit_s de RiotZed 4.17) et n'affiche la ligne que
+si le bit diffère de « même équipe que le joueur local » ; 132 lisait l'id client @5. Le serveur ne l'envoie qu'au flux spectateur.
+
+**S2C_SetShopEnabled** (0xED, nouveau) : le gestionnaire ne fait que choisir le message affiché quand la boutique est indisponible
+(« flash_itemshop_outofrange » si le bit 0 est mis, « flash_itemshop_disabled » sinon) et garde le bit ; aucun autre code ne lit ce
+bit. La boutique marche sans ce paquet ; le serveur ne l'envoie pas.
+
+## Début de partie : lecteurs relus (19/12)
+
+Relus dans l'exe 150 et comparés aux octets d'une partie sans client (`match --wire150`, contrôle `wirecheck.py`) :
+StartSpawn 0x5F (case 0x82408d : octets 5 et 6), SpawnMinion 0x7A (case 0x824c1f : équipe et drapeaux u16 @0x1E, taille de vision
+@0x24, nom @0x28, skin @0x68), CreateNeutral 0x60 (case 0x823bb2), WorldSendGameNumber 0x8F (case 0x825cda : chaîne @0x2D),
+MoveCameraToPoint 0x24 (case 0x827074 : cible @0x12, durée @0x1E), SpawnLevelProp 0xCD (case 0x824d7a), UpdateLevelProp 0xCE
+(case 0x8251ca : nom @5, début @0x45, durée @0x49, net id @0x4D, drapeaux @0x51, commande @0x55), CapturePointEvent 0xCF (case
+0x825088 : net id @5, @9, @0xA, commande @0xB), CapturePointValue 0xD0 (case 0x825614 : index @5, net id @6, type @0xA, commande
+@0xF). EnterLocalVisibility 0xAB : même lecteur (0x811130) pour héros, sbire et tourelle (tables 0xacd988, 0xace568, 0xac9828).
+
+**RespawnPointCommand** (0xD2, 132 0xDF), commande 0 : les deux clients lisent trois flottants @0xF (132 0x7c51d4 -> 0x8d5af0, 150
+0x89c4ab -> 0x967b10), donc 27 octets ; le serveur (code commun au 132) en construit 11. Ce n'est pas un changement 132 -> 150.
+Côté 150 le paquet est complété à 27 octets avec une position nulle (pas de source pour la position envoyée par Riot).
 
 ## Reste à confirmer
 

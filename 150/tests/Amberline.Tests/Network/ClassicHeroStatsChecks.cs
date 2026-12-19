@@ -18,7 +18,8 @@ public static class ClassicHeroStatsChecks
     public static void ClassicSchemaIsShippedAndOrdinal()
     {
         var schema = ClassicHeroStatsSchema.Load(GameDataPaths.Default);
-        TestAssert.Equal(ClassicHeroStatsSchema.FieldCount, schema.Definitions.Count);
+        // 1.0.0.150: DATA/Globals/CLASSIC_Stats.inibin declares 65 fields (58 in 1.0.0.132, ClassicHeroStatsSchema.FieldCount).
+        TestAssert.Equal(65, schema.Definitions.Count);
         TestAssert.Equal(schema.Definitions.OrderBy(definition => definition.Name, StringComparer.Ordinal).ToArray(),
             schema.Definitions.ToArray());
         TestAssert.Equal(ClassicHeroStatKind.LongLong, schema.Definitions.Single(definition => definition.Name == "ID").Kind);
