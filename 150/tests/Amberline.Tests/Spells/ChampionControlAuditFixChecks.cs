@@ -300,8 +300,8 @@ public static partial class ChampionLiveRegressionChecks
                 "clear-field knockup endpoint is walkable");
         }
 
-        // The wall case: HowlingGaleSpell's bounce is a point 100 units from the victim (BBGetRandomPointInAreaUnit, radius 100) and the Move
-        // buff goes there with IdealDistance 100; the furthest legal point of that ray is the landing. (The hand-written Gale bounced 75
+        // The wall case: HowlingGaleSpell's bounce is a point 80 units from the victim in 150 (row V1.0.0.138: BBGetRandomPointInAreaUnit radius 80, was 100) and the Move
+        // buff goes there with IdealDistance 80; the furthest legal point of that ray is the landing. (The hand-written Gale bounced 75
         // units, and its zero-distance witness at (8569, 6389) was a notch whose 75-unit ray held no floor; the ray is longer now.)
         using var wallMatch = new Match("Janna", Team.Order, random: new FixedControlRandom(0));
         var runtime = wallMatch.Runtime;
@@ -368,8 +368,8 @@ public static partial class ChampionLiveRegressionChecks
         {
             result = default;
             var casterStart = start - new Position2(direction.X * 200, direction.Z * 200);
-            var recovery = start - new Position2(direction.X * 100, direction.Z * 100);
-            var rawEnd = start + new Position2(direction.X * 100, direction.Z * 100);
+            var recovery = start - new Position2(direction.X * 80, direction.Z * 80);
+            var rawEnd = start + new Position2(direction.X * 80, direction.Z * 80);
             if (!grid.IsMovementWalkable(start) || !grid.IsMovementWalkable(casterStart) ||
                 !grid.IsMovementWalkable(recovery) || grid.IsMovementWalkable(rawEnd) ||
                 grid.PointClearance(start, victimClearance) < victimClearance ||
@@ -380,7 +380,9 @@ public static partial class ChampionLiveRegressionChecks
             if (safeEnd == start || !grid.IsMovementWalkable(safeEnd) ||
                 grid.PointClearance(safeEnd, victimClearance) < victimClearance)
                 return false;
-            result = (start, casterStart, direction, safeEnd);
+            // The script's move (Speed 150) steps a landing off a client lattice axis as every dash does (BbScriptMoves.Start, OffClientAxis):
+            // the 150 bounce of 80 east lands on a row, which the 132 bounce of 100 did not.
+            result = (start, casterStart, direction, runtime.Movement.OffClientAxis(start, safeEnd, 150));
             return true;
         }
 
