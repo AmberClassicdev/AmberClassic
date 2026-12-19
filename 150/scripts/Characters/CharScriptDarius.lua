@@ -1,11 +1,12 @@
 -- Darius, character script (1.0.0.150). NOT RETAIL: written by hand, the 150 client ships this script with its PreLoad only.
 -- Hemorrhage: each basic attack that lands on a unit (not a structure) adds a stack of DariusHemo (5 s, up to 5); DariusHemoInternal
 -- deals the bleed. Darius gains 5% movement speed per enemy champion that bleeds from him.
--- Bleed per stack over 5 s: 12 at levels 1-2, +3 every two levels (36 at 17-18), +30% bonus attack damage, magic damage. The base and
--- the ratio follow the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT); the 150 data has no number for the passive.
+-- Bleed per stack over 5 s: 12/15/18/21/24/27/30/33/36 at levels 1/3/5/7/9/11/13/15/18, +30% bonus attack damage, magic damage: the
+-- League of Legends wiki's Darius page as it stood on 17 October 2012 (WikiTeam's full-history dump of leagueoflegends.wikia.com,
+-- archive.org item wiki-leagueoflegendswikiacom); the 150 data has no number for the passive.
 SetVarsByLevelBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "HemoBase",
-    SrcValueByLevel = { 12, 12, 15, 15, 18, 18, 21, 21, 24, 24, 27, 27, 30, 30, 33, 33, 36, 36 } } },
+    SrcValueByLevel = { 12, 12, 15, 15, 18, 18, 21, 21, 24, 24, 27, 27, 30, 30, 33, 33, 33, 36 } } },
 }
 CharOnActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DariusHemoMarker",
