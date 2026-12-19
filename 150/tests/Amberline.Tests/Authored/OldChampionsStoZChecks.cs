@@ -1,8 +1,10 @@
 using Amberline.Core;
 using Amberline.Data;
 using Amberline.Scripting.BuildingBlocks;
+using Amberline.Scripting.BuildingBlocks.Runtime;
 using Amberline.Simulation;
 using Amberline.Simulation.Combat;
+using Amberline.Simulation.Spells.Bb;
 using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
@@ -187,6 +189,60 @@ public static class OldChampionsStoZChecks
             turned = match.Hero.AttackTarget == match.Foe.NetId;
         }
         TestAssert.True(turned, "Tristana attacks the champion she shot");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+    /// <summary>
+    /// Gravity Field acts 0.25 s after it lands (1.0.0.133, "Activation time reduced to 0.25 seconds from 0.5"): the first slow stack comes a
+    /// quarter second after the field's buff goes on Viktor, then one every 0.5 s, so the third stack and the stun come at 1.25 s.
+    /// </summary>
+    [Check("authored150.viktor-gravity-field-acts-a-quarter-second-after-it-lands")]
+    public static void GravityFieldActsAfterAQuarterSecond()
+    {
+        using var match = Arena("Viktor");
+        match.Learn(1);
+        match.Refill();
+        match.Advance(0.2);
+        TestAssert.True(match.Cast(1, at: match.Foe.Position), "W is cast on the foe");
+        double? field = null, slowed = null, stunned = null;
+        for (var waited = 0.0; stunned is null && waited < 4.0; waited += 0.01)
+        {
+            match.Advance(0.01);
+            if (field is null && match.Hero.Buffs.Any(buff => buff.Name == "ViktorGravitonField")) field = match.Now;
+            if (slowed is null && match.Foe.Buffs.Any(buff => buff.Name == "ViktorGravitonFieldDebuff")) slowed = match.Now;
+            if (match.Foe.Buffs.Any(buff => buff.Name == "ViktorGravitonFieldStun")) stunned = match.Now;
+        }
+        TestAssert.True(field is not null && slowed is not null && stunned is not null, $"field {field}, slow {slowed}, stun {stunned}");
+        TestAssert.Near(0.25, slowed!.Value - field!.Value, 0.035, "the first slow 0.25 s after the field");
+        TestAssert.Near(1.25, stunned!.Value - field.Value, 0.035, "the stun at the third stack, 1.25 s after the field");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+
+    /// <summary>
+    /// Augment: Power's movement speed comes when the Power Transfer missile is launched, not when the cast starts, and lasts 3 s (1.0.0.136).
+    /// </summary>
+    [Check("authored150.viktor-augment-power-haste-starts-at-the-launch-for-three-seconds")]
+    public static void AugmentPowerHasteAtLaunch()
+    {
+        using var match = Arena("Viktor");
+        match.Learn(1);
+        match.Refill();
+        match.Foe.Position = new Position2(7550, 7000);
+        match.Module.Buffs!.Add(new BbBuffRequest(match.Hero, match.Hero, "ViktorAugmentQ", (int)BbBuffAddType.BUFF_REPLACE_EXISTING,
+            (int)BbBuffType.BUFF_Internal, 1, 25000.0, 0.0, false, new BbTable(), 1, true));
+        match.Advance(0.2);
+        var castAt = match.Now;
+        TestAssert.True(match.Cast(0, match.Foe), "Power Transfer is cast on the foe");
+        double? hasted = null, gone = null;
+        for (var waited = 0.0; gone is null && waited < 6.0; waited += 0.01)
+        {
+            match.Advance(0.01);
+            var haste = match.Hero.Buffs.Any(buff => buff.Name == "Haste");
+            if (hasted is null && haste) hasted = match.Now;
+            if (hasted is not null && !haste) gone = match.Now;
+        }
+        TestAssert.True(hasted is not null && gone is not null, $"haste {hasted}, gone {gone}");
+        TestAssert.True(hasted!.Value - castAt > 0.1, $"the haste waits for the launch, not the start of the cast ({hasted.Value - castAt:0.00} s after the order)");
+        TestAssert.Near(3.0, gone!.Value - hasted.Value, 0.05, "the haste lasts 3 s");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 }
