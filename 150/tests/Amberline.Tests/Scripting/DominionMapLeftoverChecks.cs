@@ -168,9 +168,9 @@ public static class DominionMapLeftoverChecks
         {
             for (var tick = 0; tick < (int)Math.Round(seconds / Step); tick++) host.Tick(now += Step, Step);
         }
-        // The release is 80 s on this server (NOT RETAIL; the shipped 45), so the window runs past it.
+        // The release is the shipped 45 s; the window runs past it.
         Run(Amberline.Simulation.BehaviorTrees.OpeningCeremonyTiming.ReleaseSeconds + 1.0);
-        TestAssert.True(releases > 0, "the ceremony released the champions at its release (80 s, NOT RETAIL)");
+        TestAssert.True(releases > 0, "the ceremony released the champions at its release (45 s)");
         var released = releases;
         Run(2.0);
         TestAssert.Equal(released, releases, "the ceremony runs no more after its release (SetBTInstanceStatus Enabled false)");
