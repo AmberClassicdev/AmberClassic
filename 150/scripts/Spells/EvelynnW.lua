@@ -1,0 +1,24 @@
+-- NOT RETAIL. Dark Frenzy's active, 1.0.0.150 (kit remade in 1.0.0.143; ignores unit collision since 1.0.0.146). The globals are the
+-- 150 file's (its BuffName EvelynnWActive is the client's tooltip; the buff is this script, EvelynnW). Evelynn loses every slow and gains
+-- EvelynnW Effect3 percent movement speed for Effect4 seconds, ghosted. The passive half is EvelynnWPassive.lua; the cooldown reset on a
+-- champion takedown is in EvelynnPassive.lua.
+SelfExecuteBuildingBlocks = {
+  {Function = BBSpellBuffRemoveType, Params = {TargetVar = "Owner", Type = BUFF_Slow}},
+  {Function = BBGetSpellEffect, Params = {DestVar = "Haste", Effect = 3}},
+  {Function = BBMath, Params = {Src1Var = "Haste", Src1Value = 0, Src2Value = 100, DestVar = "MoveSpeed", DestVarTable = "NextBuffVars", MathOp = MO_DIVIDE}},
+  {Function = BBGetSpellEffect, Params = {DestVar = "HasteTime", Effect = 4}},
+  {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "EvelynnW", BuffAddType = BUFF_REPLACE_EXISTING,
+    StacksExclusive = true, BuffType = BUFF_Haste, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "HasteTime",
+    BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+}
+OnBuffActivateBuildingBlocks = {
+  {Function = BBRequireVar, Params = {RequiredVar = "MoveSpeed", RequiredVarTable = "InstanceVars"}},
+}
+BuffOnUpdateStatsBuildingBlocks = {
+  {Function = BBIncStat, Params = {Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", DeltaVar = "MoveSpeed", DeltaVarTable = "InstanceVars",
+    Delta = 0}},
+  {Function = BBSetStatus, Params = {TargetVar = "Owner", SrcValue = true, Status = SetGhosted}},
+}
+OnBuffDeactivateBuildingBlocks = {
+  {Function = BBSetStatus, Params = {TargetVar = "Owner", SrcValue = false, Status = SetGhosted}},
+}
