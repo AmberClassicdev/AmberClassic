@@ -23,5 +23,15 @@ internal static partial class BbScriptOverridesLine
             "Sivir/Patch_history V1.0.0.133: \"Bonus movement speed reduced to 20% from 25.\""),
         new("OnTheHunt", "DurationByLevel", null, [15, 15, 15], [10, 10, 10],
             "Sivir/Patch_history V1.0.0.133: \"Duration reduced to 10 seconds from 15.\""),
+
+        // Soraka.
+        new("AstralBlessing", "SrcValueByLevel", "AstralArmor", [25, 50, 75, 100, 125], [25, 45, 65, 85, 105],
+            "Soraka/Patch_history V1.0.0.139: \"Armor bonus reduced at later ranks to 25 / 45 / 65 / 85 / 105 from 25 / 50 / 75 / 100 / 125.\""),
+        new("AstralBlessing", "Duration", null, [5], [3],
+            "Soraka/Patch_history V1.0.0.142: \"Armor buff duration reduced to 3 seconds from 5.\""),
+        new("Infuse", "DeltaByLevel", null, [25, 50, 75, 100, 125], [40, 80, 120, 160, 200],
+            "Soraka/Patch_history V1.0.0.134: \"Ally mana restore increased to 40 / 80 / 120 / 160 / 200 mana from 25 / 50 / 75 / 100 / 125.\""),
+        new("StarcallDamage", "Duration", null, [8], [5],
+            "Soraka/Patch_history V1.0.0.139: \"Duration of magic resist reduction decreased to 5 seconds from 8.\""),
     ];
 }
