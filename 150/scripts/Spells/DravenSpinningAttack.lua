@@ -1,9 +1,11 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- A Spinning Axe in hand. Draven's next attack that hits a unit (not a structure) deals DravenSpinning's Effect2 (45/55/65/75/85)% of his
 -- total attack damage more, physical, and Wicked Blades' bleed (DravenDot) even without a critical strike; one axe is spent. The axe
--- bounces off the target to where Draven stands, 75 units ahead of him (DravenSpinningReturn, 1.2 s in the air), and lies there 1.2 s
--- (DravenSpinningReturnCatch). Reconstruction: the landing point (RiotZed 4.17 puts it ahead of a moving Draven, at him when he stands;
--- the server has no "is moving" test, so a fixed 75 ahead) and the ground time are not from a 2012 source. The attack keeps the ordinary
+-- bounces off the target and lands after DravenSpinningReturn's MissileFixedTravelTime (1.2 s in the 150 data, the flight the client draws;
+-- the wiki's "landing 2 seconds later" first appears on 5 December 2012 with no patch change to the axe) where Draven will be by then if he
+-- keeps walking his path ("a location determined by Draven's current movement direction and speed", the same wiki text), or 75 units ahead
+-- of him when he stands, and lies there 1.2 s (DravenSpinningReturnCatch). Reconstruction: the 75 ahead of a standing Draven (RiotZed 4.17)
+-- and the ground time are not from a 2012 source. The attack keeps the ordinary
 -- attack missile (no DravenSpinningAttack missile override).
 OnBuffActivateBuildingBlocks = {
   { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_buf.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "r_hand", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
@@ -28,7 +30,11 @@ BuffOnHitUnitBuildingBlocks = {
         { Function = BBMath, Params = { Src1Var = "DotTotal", Src1Value = 0, Src2Value = 4, MathOp = MO_DIVIDE, DestVarTable = "NextBuffVars", DestVar = "TickDamage" } },
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DravenDot", BuffAddType = BUFF_STACKS_AND_OVERLAPS, BuffType = BUFF_Damage, Duration = 4.05, MaxStack = 20, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
         { Function = BBSpellEffectCreate, Params = { EffectName = "draven_passive_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-        { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 75, OffsetAngle = 0, PositionVar = "LandPos" } },
+        { Function = BBGetSpellEffect, Params = { DestVar = "Flight", Effect = 0, DataField = "MissileFixedTravelTime", SpellName = "DravenSpinningReturn" } },
+        { Function = BBPredictUnitPosition, Params = { UnitVar = "Owner", Time = 0, TimeVar = "Flight", PositionVar = "LandPos", MovingVar = "Moving" } },
+        { Function = BBIf, Params = { Src1Var = "Moving", Value2 = false, CompareOp = CO_EQUAL }, SubBlocks = {
+          { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 75, OffsetAngle = 0, PositionVar = "LandPos" } },
+        } },
         { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "LandPos", SrcVar = "LandPos" } },
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinningReturnCatch", BuffAddType = BUFF_STACKS_AND_OVERLAPS, BuffType = BUFF_Internal, Duration = 2.4, MaxStack = 10, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0.1, IsHiddenOnClient = true } },
         { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
