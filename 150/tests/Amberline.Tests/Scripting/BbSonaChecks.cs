@@ -261,7 +261,7 @@ public static class BbSonaChecks
         Swing(match, match.Foe);
         var hits = HitsOn(match, "Foe").Skip(before).ToList();
         TestAssert.Equal(2, hits.Count, "the empowered attack: the attack damage and one magic hit");
-        TestAssert.True(hits.Any(hit => Math.Abs(hit.Raw - 23.0) < 1e-6), "the magic hit: 14 + 9 x level 1 = 23");
+        TestAssert.True(hits.Any(hit => Math.Abs(hit.Raw - 18.0) < 1e-6), "the magic hit: 8 + 10 x level 1 = 18 (1.0.0.150: 150/scripts SonaSongofDiscordAttackUpgrade)");
         TestAssert.True(Buff(match.Hero, "SonaPowerChord") is null, "the empowered attack spends Power Chord");
         TestAssert.True(Buff(match.Foe, "Slow") is not null, "a champion is slowed too: the script's test is CO_IS_TYPE_AI, which holds for champions (only turrets are spared)");
         TestAssert.Equal("", Failures(match), "no script failure");
@@ -282,7 +282,7 @@ public static class BbSonaChecks
         Swing(match, minion);
         var hits = HitsOn(match, "Minion").Skip(before).ToList();
         TestAssert.Equal(2, hits.Count, "the attack damage and one magic hit on the minion");
-        TestAssert.True(hits.Any(hit => Math.Abs(hit.Raw - 23.0) < 1e-6), "the magic hit: 23 at rank one");
+        TestAssert.True(hits.Any(hit => Math.Abs(hit.Raw - 18.0) < 1e-6), "the magic hit: 18 at level one (1.0.0.150: 8 + 10 x level)");
         TestAssert.True(Buff(minion, "SonaPowerChordDebuff") is not null, "a minion hit by Aria's empowered attack is debuffed (four seconds)");
         TestAssert.Equal("", Failures(match), "no script failure");
     }
@@ -301,7 +301,7 @@ public static class BbSonaChecks
         Swing(match, minion);
         var hits = HitsOn(match, "Minion").Skip(before).ToList();
         TestAssert.Equal(2, hits.Count, "the attack damage and one magic hit on the minion");
-        TestAssert.True(hits.Any(hit => Math.Abs(hit.Raw - 46.0) < 1e-6), "Hymn's magic hit is twice the bonus: 2 x (14 + 9) = 46");
+        TestAssert.True(hits.Any(hit => Math.Abs(hit.Raw - 36.0) < 1e-6), "Hymn's magic hit is twice the bonus: 2 x (8 + 10) = 36 (1.0.0.150)");
         TestAssert.True(Buff(minion, "SonaPowerChordDebuff") is null && Buff(minion, "Slow") is null, "Hymn's empowered attack neither debuffs nor slows");
     }
 
