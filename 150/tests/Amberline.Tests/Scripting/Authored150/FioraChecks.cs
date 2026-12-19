@@ -1,0 +1,124 @@
+using Amberline.Core;
+using Amberline.Simulation.Spells.Bb;
+using static Amberline.Tests.BbM3;
+
+namespace Amberline.Tests;
+
+/// <summary>
+/// 1.0.0.150: Fiora plays from the scripts written for 150 (150/scripts; NOT RETAIL, the 150 client ships her scripts with their PreLoad only).
+/// The figures are the 150 inibin numbers the scripts read (FioraQ, FioraRiposte, FioraFlurry, FioraDance) and Duelist's 7 + level over 6 s.
+/// </summary>
+public static class Authored150FioraChecks
+{
+    private static Match Arena(int rank = 5)
+    {
+        var match = new Match("Fiora", foeChampion: "Ezreal");
+        match.Learn(rank);
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7500, 7000);
+        match.Refill();
+        return match;
+    }
+
+    private static double Dist(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
+
+    [Check("scripting.authored150-fiora-closure-loads")]
+    public static void ClosureLoads()
+    {
+        var module = new BbChampionModule("Fiora");
+        foreach (var name in new[] { "CharScriptFiora", "FioraQ", "FioraQCD", "FioraQLunge", "FioraDuelistHot", "FioraRiposte", "FioraRiposteBuff",
+                     "FioraRiposteMissile", "FioraFlurry", "FioraFlurryDummy", "FioraDance", "FioraDanceStatus", "FioraDanceTarget" })
+            TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
+    }
+
+    [Check("scripting.authored150-fiora-lunge-dashes-hits-and-recasts")]
+    public static void Lunge()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(0, match.Foe), "Lunge casts");
+        match.Advance(0.8);
+        TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 200, $"Fiora is at the foe ({Dist(match.Hero.Position, match.Foe.Position):0})");
+        var hits = HitsOn(match, "Foe").Where(hit => hit.Kind == "Spell").ToList();
+        TestAssert.True(hits.Count == 1, $"one lunge hit ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Near(140, hits[0].Raw, 1.0, "140 + 0.6 bonus AD (no bonus) at rank 5");
+        TestAssert.True(Buff(match.Hero, "FioraDuelistHot") is not null, "Duelist regenerates");
+        TestAssert.True(Buff(match.Hero, "FioraQCD") is not null, "the second lunge waits");
+        TestAssert.True(match.Hero.SpellCooldowns[0] < 0.5, $"the slot is ready again ({match.Hero.SpellCooldowns[0]:0.00})");
+        match.Foe.Position = new Position2(match.Hero.Position.X + 400, 7000);
+        var mana = match.Hero.Mana;
+        TestAssert.True(match.Cast(0, match.Foe), "the second lunge casts");
+        match.Advance(0.8);
+        TestAssert.Equal(2, HitsOn(match, "Foe").Count(hit => hit.Kind == "Spell"), "the second lunge hits");
+        TestAssert.Near(mana, match.Hero.Mana, 3.0, "the second lunge costs nothing (regeneration aside)");
+        TestAssert.True(match.Hero.SpellCooldowns[0] > 6.5, $"the full rank 5 cooldown (8 s) starts ({match.Hero.SpellCooldowns[0]:0.0})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-fiora-riposte-parries-and-reflects")]
+    public static void Riposte()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7400, 7000);
+        match.Ally.Position = new Position2(3000, 3000); // the foe's only target is Fiora
+        TestAssert.True(match.Cast(1, match.Hero), "Riposte casts");
+        match.Advance(0.1);
+        TestAssert.True(Buff(match.Hero, "FioraRiposte") is not null, "Fiora parries");
+        match.Foe.HeroAutoAcquire = true;
+        match.Advance(1.4);
+        match.Foe.HeroAutoAcquire = false;
+        var parried = HitsOn(match, "Hero");
+        var reflected = HitsOn(match, "Foe");
+        TestAssert.True(Buff(match.Hero, "FioraRiposte") is null, $"the parry is spent (on Fiora: {string.Join(" | ", match.Log.Hits)})");
+        TestAssert.True(reflected.Count == 1, $"the attacker is struck back ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Near(260, reflected[0].Raw, 1.0, "260 + 1.0 ability power (none) at rank 5");
+        TestAssert.True(parried.Count == 0 || parried[0].Dealt < 1e-6, "the parried attack deals nothing");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-fiora-riposte-passive-attack-damage")]
+    public static void RipostePassive()
+    {
+        using var match = Arena(rank: 0);
+        match.Advance(0.5);
+        var before = match.Hero.AttackDamage;
+        match.Learn(5);
+        match.Advance(0.5);
+        TestAssert.Near(before + 35, match.Hero.AttackDamage, 0.5, "Riposte rank 5 adds 35 attack damage");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-fiora-burst-of-speed-attack-and-move-speed")]
+    public static void BurstOfSpeed()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7100, 7000);
+        match.Advance(0.3);
+        var baseAttack = match.Hero.AttackSpeedMod;
+        var baseSpeed = match.Hero.Speed;
+        TestAssert.True(match.Cast(2, match.Hero), "Burst of Speed casts");
+        match.Hero.HeroAutoAcquire = true;
+        match.Advance(2.0);
+        TestAssert.True(match.Hero.AttackSpeedMod > baseAttack + 1.0, $"attack speed +120% ({baseAttack:0.00} -> {match.Hero.AttackSpeedMod:0.00})");
+        TestAssert.True(Buff(match.Hero, "FioraFlurryDummy") is not null, "landed attacks stack movement speed");
+        TestAssert.True(match.Hero.Speed > baseSpeed * 1.14, $"movement speed rises ({baseSpeed:0} -> {match.Hero.Speed:0})");
+        TestAssert.True(match.Hero.Speed < baseSpeed * 1.46, $"at most three stacks of 15% ({baseSpeed:0} -> {match.Hero.Speed:0})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-fiora-blade-waltz-strikes-five-times")]
+    public static void BladeWaltz()
+    {
+        using var match = Arena(rank: 3);
+        match.Foe.Position = new Position2(7300, 7000);
+        TestAssert.True(match.Cast(3, match.Foe), "Blade Waltz casts");
+        match.Advance(0.6);
+        TestAssert.True(Buff(match.Hero, "FioraDanceStatus") is not null, "Fiora is dancing");
+        match.Advance(3.0);
+        var strikes = HitsOn(match, "Foe"); // Fiora cannot attack while she dances: every hit is a strike
+        TestAssert.True(strikes.Count == 5, $"five strikes on the only enemy ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Near(500, strikes[0].Raw, 1.0, "the first strike deals 500 + 0.75 bonus AD (none) at rank 3");
+        TestAssert.Near(125, strikes[1].Raw, 1.0, "a repeat strike deals 25%");
+        TestAssert.True(Buff(match.Hero, "FioraDanceStatus") is null, "the dance is over");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+}
