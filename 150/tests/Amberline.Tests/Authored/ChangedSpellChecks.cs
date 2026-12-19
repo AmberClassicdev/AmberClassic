@@ -44,14 +44,34 @@ public static class ChangedSpellChecks
     public static void OlafUndertow()
     {
         using var match = Arena("Olaf");
+        var baseAD = match.Hero.AttackDamage;
+        match.Hero.Inventory = [new InventorySlot(1038), null, null, null, null, null];
+        match.Runtime.HeroStats.Refresh(match.Hero, push: false);
+        var bonusAD = match.Hero.AttackDamage - baseAD;
+        TestAssert.True(bonusAD > 40, $"B. F. Sword gives bonus attack damage ({bonusAD})");
         TestAssert.True(match.Cast(0, at: new Position2(7700, 7000)), "Q casts at a point past the foe");
         match.Advance(1.5);
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(1, hits.Count, "the axe hits the foe on its way");
-        var expected = Effect("OlafAxeThrow", 1, 1) + GameData.Default.Spell("OlafAxeThrow", 3).Coefficient2 * match.Hero.AttackDamage;
-        TestAssert.Near(expected, hits[0].Raw, 0.5, "Effect1 + Coefficient2 x total attack damage");
+        var expected = Effect("OlafAxeThrow", 1, 1) + bonusAD;
+        TestAssert.Near(expected, hits[0].Raw, 0.5, "Effect1 + 100% bonus attack damage (1.0.0.135 notes)");
         TestAssert.True(Buff(match.Foe, "olafSlow") is not null, "the foe is slowed");
         TestAssert.True(match.Runtime.World.Entities.Values.Any(e => e.Name == "HiddenMinion" || e.ChampionName == "OlafAxe"), "the axe lies where it landed");
+    }
+
+    [Check("authored150.olaf-picking-up-the-axe-takes-four-and-a-half-seconds-off-undertow")]
+    public static void OlafAxePickup()
+    {
+        using var match = Arena("Olaf");
+        match.Foe.Position = new Position2(9000, 9000);
+        TestAssert.True(match.Cast(0, at: new Position2(7600, 7000)), "Q casts");
+        match.Advance(1.5);
+        var axe = match.Runtime.World.Entities.Values.FirstOrDefault(e => e.Buffs.Any(b => b.Name == "OlafAxeExpirationTimer"))
+                  ?? throw new InvalidOperationException("the axe lies on the ground");
+        var before = match.Hero.SpellCooldowns[0];
+        match.Hero.Position = axe.Position;
+        match.Advance(0.5);
+        TestAssert.Near(before - 0.5 - 4.5, match.Hero.SpellCooldowns[0], 0.3, $"4.5 s off the cooldown (1.0.0.135 notes; {before} before)");
     }
 
     [Check("authored150.twitch-venom-cask-slows-and-poisons-twice-around-the-point")]
