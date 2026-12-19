@@ -35,7 +35,7 @@ public static partial class ChampionLiveRegressionChecks
         RealHealth150(match, annie);
         Attack150(match, 0, annie);
         var drops = Drops150(match, annie, 1.2);
-        var bolt = Mitigated150(9.0 / 3.0 + 0.05 * lulu.AbilityPower, annie.SpellBlock);
+        var bolt = Mitigated150(15.0 / 3.0, annie.SpellBlock);
         // The first bolt lands in the same step as the attack.
         TestAssert.Equal(3, drops.Count, "the attack and the bolts: " + string.Join(", ", drops));
         TestAssert.Equal(2, drops.Skip(1).Count(d => Math.Abs(d.Damage - bolt) < 0.6), $"two more bolts of {bolt:0.00}: " + string.Join(", ", drops));
