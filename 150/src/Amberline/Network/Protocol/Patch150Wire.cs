@@ -160,6 +160,10 @@ public static class Patch150Wire
             0xAE => SurrenderStatus(p),
             // PlayerExited (132 0xA1, 9 bytes; 150 0x95, 10 bytes): 150 case 0x825d30 also reads bit 0 of a byte at 9 and shows the quit
             // notice only when (quitter on the local team) != bit (132 case 0x7fd27b reads only @5 and shows it to everyone). 0 = allies.
+            // The 150 case looks the quitter up by the hero's net id at 5 (0x9848e0 compares each hero's net id; "Attempting to show
+            // disconnect for player with NetID=%d"). LoadingPackets.PlayerExited writes a client id there, which is not converted: the 150
+            // client then finds no hero, logs that line and shows nothing. The server sends it to the spectator stream only
+            // (DuelSession.Presence).
             0xA1 => Pad(p, 10),
             0x9E => PingLoadInfoToClient(p),
             0x8B => SetCooldown(p),
@@ -193,7 +197,7 @@ public static class Patch150Wire
         var output = source switch
         {
             0xA3 when p.Length >= 26 => CastRequest(p),
-            0x5B when p.Length >= 18 => Insert(p, 9, 4),
+            0x5B when p.Length >= 18 => MapPingFromClient(p),
             0x4D when p.Length >= 6 => Pad(p, 9),
             0x56 when p.Length > 5 => Cut(p, 5),
             0x19 when p.Length >= 29 => PingLoadInfoFromClient(p),
@@ -629,6 +633,15 @@ public static class Patch150Wire
         p[..9].CopyTo(output);
         p[13..26].CopyTo(output.AsSpan(9));
         output[21] = Patch150Shop.PingFlagsToClient(output[21]);
+        return output;
+    }
+
+    // 150 18 bytes (x @5, z @9, target @13, category @17; sender 0x98a520) -> 132 22 bytes (x, y = 0, z, target @17, category @21); the
+    // danger category changes number (Patch150Shop.PingCategoryFromClient).
+    private static byte[] MapPingFromClient(ReadOnlySpan<byte> p)
+    {
+        var output = Insert(p, 9, 4);
+        output[21] = Patch150Shop.PingCategoryFromClient(output[21]);
         return output;
     }
 

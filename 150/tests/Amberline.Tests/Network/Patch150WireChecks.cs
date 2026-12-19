@@ -482,7 +482,7 @@ public static class Patch150WireChecks
         move[19] = 0xB2;
         move[20] = 0xC3;
         var order = Patch150Wire.FromClient(1, move);
-        TestAssert.Equal(25, order.Length, "18 + trail -> 22 + trail");
+        TestAssert.Equal(28, order.Length, "18 + trail -> 22 + trail with the 132 4-byte trail header");
         TestAssert.Equal((byte)0x76, order[0]);
         TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(order.AsSpan(1)));
         TestAssert.Equal((byte)2, order[5]);
@@ -490,8 +490,11 @@ public static class Patch150WireChecks
         TestAssert.Equal(0f, BinaryPrimitives.ReadSingleLittleEndian(order.AsSpan(10)), "y is 0");
         TestAssert.Equal(6789.25f, BinaryPrimitives.ReadSingleLittleEndian(order.AsSpan(14)), "z");
         TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(order.AsSpan(18)), "target");
-        TestAssert.Equal((byte)0xA1, order[22], "the trail follows the 132 header");
-        TestAssert.Equal((byte)0xC3, order[24]);
+        // Trail header: 150 one byte (count << 1 | flag, 0x8f0c57) -> 132 four bytes (flag in byte 0, count in byte 2).
+        TestAssert.Equal((byte)1, order[22], "trail flag");
+        TestAssert.Equal((byte)0x50, order[24], "trail waypoint count");
+        TestAssert.Equal((byte)0xB2, order[26], "the trail body follows the 132 header");
+        TestAssert.Equal((byte)0xC3, order[27]);
     }
 
     [Check("protocol.150-chat-envelope")]

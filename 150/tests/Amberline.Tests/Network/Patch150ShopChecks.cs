@@ -99,6 +99,35 @@ public static class Patch150ShopChecks
         TestAssert.Equal((byte)0x10, plain[21], "normal ping stays 0");
     }
 
+    // The 150 client's request (0x54, 18 bytes, 0x98a520): the Danger key sends category 5 (0x83c3e9); the server's parser takes 132's 1.
+    [Check("protocol.150-map-ping-request-category")]
+    public static void MapPingRequestDangerBecomesThe132Category()
+    {
+        byte[] Request(byte category)
+        {
+            var p = new byte[18];
+            p[0] = 0x54;
+            BinaryPrimitives.WriteSingleLittleEndian(p.AsSpan(5), 100f);
+            BinaryPrimitives.WriteSingleLittleEndian(p.AsSpan(9), 200f);
+            BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(13), Killed);
+            p[17] = category;
+            return Patch150Wire.FromClient(1, p);
+        }
+
+        var danger = Request(5);
+        TestAssert.Equal(22, danger.Length);
+        TestAssert.Equal((byte)0x5B, danger[0]);
+        TestAssert.Equal((byte)1, danger[21], "150 danger 5 -> 132 danger 1");
+        TestAssert.True(PingPackets.TryReadRequest(danger, out var read), "the server reads the danger ping");
+        TestAssert.Equal(MapPingCategory.Danger, read.Category);
+        TestAssert.Equal(200.0, read.Position.Z, "z");
+        TestAssert.Equal(Killed, read.TargetNetId, "target");
+        TestAssert.Equal((byte)0, Request(0)[21], "plain ping stays 0");
+        TestAssert.True(PingPackets.TryReadRequest(Request(0), out _), "the server reads the plain ping");
+        TestAssert.Equal((byte)5, Request(1)[21], "150 category 1 (Charge) is not read as the 132 danger");
+        TestAssert.True(!PingPackets.TryReadRequest(Request(1), out _), "a 150 smart ping category is refused");
+    }
+
     // Channel 5 has no opcode: the 150 receiver (0x8c2d67) reads the client id @0, type @4 (1 team), text @12, as 132 (0x81760a).
     [Check("protocol.150-chat-untouched")]
     public static void ChatEnvelopeKeepsItsBytes()
