@@ -1,32 +1,44 @@
-# Tester Amberline 150 (0.1.5)
+# Tester Amberline 150 (0.1.6)
 
-Release 0.1.5, construite depuis `port/150` au commit 808811b (la 0.1.2, plus le lancement de partie depuis le salon, les maîtrises sans textes anglais, la correction de l'erreur 500 après l'identifiant et d'autres champions : Shen, Akali, Lee Sin, Master Yi, Miss Fortune, Nocturne, Xin Zhao, Warwick). Fais les étapes dans l'ordre. À chaque point, note OK ou ce que tu
-vois. Les journaux sont dans `<dossier d'installation>\data\logs` : joins-les à tout problème.
+Release 0.1.6, construite depuis `port/150` (la 0.1.5, plus : seul le 150 est nécessaire, sans jeu 132 ni Amberline 132 ; la sélection
+des champions du 1.70 ; l'accueil de la boutique d'octobre 2012 ; la liste des champions qui suit le dossier AIR ; d'autres anciens
+champions aux valeurs 1.0.0.133-150). Fais les étapes dans l'ordre. À chaque point, note OK ou ce que tu vois. Les journaux sont dans
+`<dossier d'installation>\data\logs` : joins-les à tout problème.
 
-## 0. Avant d'installer (deux réglages, sans eux la partie est incomplète)
+## 0. Ce qu'il faut
 
-1. **Scripts serveur (anciens champions, objets, maîtrises).** Le client 150 n'a plus le code des sorts : c'était la part du serveur.
-   Il vient maintenant avec l'installation du 150 elle-même (`server-scripts-1.0.0.132.zip`, tiré de la release officielle du jeu
-   0.0.0.68), plus besoin d'Amberline 132 ni de `GAME_SCRIPTS_ROOT`. Tant que l'installateur ne le pose pas seul, décompresse ce zip
-   dans le dossier `game` de l'installation, comme le zip de langue. Il crée `projects\lol_game_client\releases\0.0.0.68`. Au
-   démarrage, le journal `C:\Amberline 150\data\logs\amberline-<date>.log` écrit `Server scripts: <dossier>` (ou `NOT FOUND`).
+Seul le 150. Plus besoin d'Amberline 132, du jeu 132 ni de `GAME_SCRIPTS_ROOT` (tu peux supprimer cette variable : `setx` ne
+l'efface pas, passe par « Modifier les variables d'environnement pour votre compte » de Windows).
 
-2. **Textes anglais du 150** (`langue-en_US-150.zip`). Sans ce fichier, les maîtrises s'appellent « Mastery 211 », etc., sans
-   description (elles marchent quand même). Après l'installation (étape 1), décompresse ce zip dans le dossier `game` de l'installation, par exemple
-   `C:\Amberline 150\game`. Il crée `projects\lol_game_client_en_us\releases\0.0.0.112\DATA\Menu\fontconfig_en_US.txt`.
+Le client 150 n'a plus le code des sorts : c'était la part du serveur. Ce code (les scripts serveur, tirés de la release officielle du
+jeu 0.0.0.68) et les textes et voix anglais (projet de langue 0.0.0.112) viennent maintenant avec le **client bundle**
+`patch-1.0.0.150-client-bundle.zip` de la 0.1.6, et l'installateur les pose seul à côté du jeu.
 
-## 1. Installation (sur ton PC d'abord, le VPS ensuite)
+## 1. Installation
 
-Si une version précédente est déjà installée : lance le `START-HERE.cmd` de la 0.1.5 et réponds `Y` à **Update this Amberline now?**. Tes
-réglages restent, y compris le zip de langue dans `game`. Passe ensuite à l'étape 2.
+### Déjà installé (ta 0.1.5) : pas de nouveau jeu à télécharger
 
-- [ ] Dézippe `Amberline-150-0.1.5-win-x64.zip`, lance `START-HERE.cmd`. La fenêtre s'appelle **Amberline 150 setup**.
-- [ ] Étape 1 : `1`. Étape 2 : le dossier `jeu` puis le dossier `air` de `C:\amber-lab\clients\1.0.0.150`. Étape 3 : Entrée
-      (`C:\Amberline 150`). **Delete the originals?** : `N`.
-- [ ] Une icône **Amberline 150** apparaît. La page `http://127.0.0.1:8590` s'ouvre. Le 132 marche toujours sur `8490`.
-- [ ] Page de configuration : nom, dossiers, ton identifiant, adresse.
-- [ ] Le réglage 2 de l'étape 0 (zip de langue dans `game`), puis redémarre Amberline 150.
-- [ ] Dans le journal (`data\logs`), la ligne `Host chat relay: 127.0.0.150:5222 -> 127.0.0.1:5232` apparaît.
+1. Décompresse `server-scripts-1.0.0.132.zip` (5 Mo) dans le dossier `game` de l'installation, `C:\Amberline 150\game`. Il crée
+   `projects\lol_game_client\releases\0.0.0.68`.
+2. Si ce n'est pas déjà fait : décompresse `langue-en_US-150.zip` au même endroit. Il crée
+   `projects\lol_game_client_en_us\releases\0.0.0.112`.
+3. Lance le `START-HERE.cmd` de la 0.1.6 et réponds `Y` à **Update this Amberline now?**. Tes réglages restent.
+
+- [ ] Au démarrage, le journal `C:\Amberline 150\data\logs\amberline-<date>.log` écrit `Server scripts: <dossier>` (pas `NOT FOUND`).
+
+### Nouvelle installation (un autre PC, le VPS, un joueur qui héberge)
+
+- [ ] Dézippe `Amberline-150-0.1.6-win-x64.zip`, lance `START-HERE.cmd`. La fenêtre s'appelle **Amberline 150 setup**.
+- [ ] Étape 1 : `1`. Étape 2 : à la question du jeu, colle le chemin du client bundle `patch-1.0.0.150-client-bundle.zip` de la 0.1.6
+      (ou glisse le fichier dans la fenêtre) ; la question de l'AIR est alors sautée. Étape 3 : Entrée (`C:\Amberline 150`).
+- [ ] Le jeu, le client AIR, les scripts serveur et la langue anglaise arrivent dans `C:\Amberline 150`, sans autre étape. Le journal
+      écrit `Server scripts: C:\Amberline 150\game\projects\lol_game_client\releases\0.0.0.68`.
+- [ ] Une icône **Amberline 150** apparaît. La page `http://127.0.0.1:8590` s'ouvre.
+- [ ] Page de configuration : nom, ton identifiant, adresse.
+- [ ] Dans le journal, la ligne `Host chat relay: 127.0.0.150:5222 -> 127.0.0.1:5232` apparaît.
+
+Si tu choisis les dossiers `jeu` et `air` à la main au lieu du bundle, les scripts serveur et la langue ne sont repris que s'ils sont
+posés à côté du dossier du jeu (`<parent>\projects\lol_game_client\releases\0.0.0.68` et `<parent>\projects\lol_game_client_en_us`).
 
 ## 2. Connexion
 
@@ -82,4 +94,5 @@ Il faut une file qui trouve une partie (un ami, ou deux comptes).
 - Déplacement des unités par le serveur en C# (l'aide `exehost` n'est pas encore portée au 150) : de petits écarts de trajectoire
   sont possibles.
 - Lanceur 2011 coupé sur le 150 : **Play** ouvre toujours le client AIR directement.
-- Rien de tout ça n'a été lancé sur Windows avant toi : la construction s'est faite sous Linux.
+- Rien de tout ça n'a été lancé sur Windows avant toi : la construction s'est faite sous Linux. La pose des scripts serveur par
+  l'installateur a un test Windows (`server.p150-client-zip-brings-the-server-scripts`) qui n'a pas pu tourner ici.
