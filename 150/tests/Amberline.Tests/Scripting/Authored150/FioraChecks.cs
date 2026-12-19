@@ -154,4 +154,23 @@ public static class Authored150FioraChecks
         TestAssert.True(Buff(match.Hero, "FioraDanceStatus") is null, "the dance is over");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
+
+    [Check("scripting.authored150-fiora-lunge-and-blade-waltz-play-their-clips")]
+    public static void ClipsArePlayed()
+    {
+        // Lunge locks Spell1 for the dash and releases it (the 1.0.0.132 IreliaGatotsuDash, whose copy FioraQLunge is); Blade Waltz plays
+        // Spell4a to Spell4e, one for each strike. The clips are those of the 150 animation file.
+        using var match = Arena();
+        TestAssert.True(match.Cast(0, match.Foe), "Lunge casts");
+        match.Advance(1.0);
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Fiora Spell1", StringComparison.Ordinal)), "the dash plays Spell1");
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("stop Fiora", StringComparison.Ordinal)), "the clip is released when the dash ends");
+        TestAssert.True(Buff(match.Hero, "FioraDuelistHotParticle") is not null, "Duelist's heal shows on Fiora");
+        match.Refill();
+        TestAssert.True(match.Cast(3, match.Foe), "Blade Waltz casts");
+        match.Advance(3.0);
+        foreach (var clip in new[] { "Spell4a", "Spell4b", "Spell4c", "Spell4d", "Spell4e" })
+            TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Fiora " + clip, StringComparison.Ordinal)), $"a strike plays {clip}");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
+    }
 }
