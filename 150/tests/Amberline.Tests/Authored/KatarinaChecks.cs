@@ -88,8 +88,10 @@ public static class KatarinaChecks
         TestAssert.Near(Effect("KatarinaE", 1, 1) + Ratio("KatarinaE") * match.Hero.AbilityPower, HitsOn(match, "Foe").First(hit => hit.Kind == "Spell").Dealt, 0.05,
             "Effect1 + Coefficient x AP");
         TestAssert.True(Buff(match.Hero, "KatarinaEReduction") is not null, "she takes less damage");
+        match.Advance(1.5);
+        TestAssert.True(Buff(match.Hero, "KatarinaEReduction") is not null, "still on 2.5 s in");
         match.Advance(1.0);
-        TestAssert.True(Buff(match.Hero, "KatarinaEReduction") is null, "for 1.5 s");
+        TestAssert.True(Buff(match.Hero, "KatarinaEReduction") is null, "for 3 s (150 tooltip)");
     }
 
     [Check("authored150.katarina-death-lotus-throws-ten-volleys-at-the-three-closest-champions")]

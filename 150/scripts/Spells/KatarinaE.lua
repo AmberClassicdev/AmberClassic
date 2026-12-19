@@ -1,7 +1,7 @@
 -- NOT RETAIL. Shunpo, 1.0.0.150 (kit remade in 1.0.0.145). Globals are the 150 file's. The blink is the 1.0.0.132 Shunpo (ShadowStep)
 -- script: Katarina teleports just past the target unit, friend or foe. An enemy takes KatarinaE Effect1 (+ Coefficient x ability power)
--- magic damage. She then takes Effect2 percent less damage for 1.5 s (KatarinaEReduction). The 1.0.0.145 notes say 20% for 3 s; the 150
--- data has 15% and no duration, and 1.5 s is the wiki's duration for the later kit: a reconstruction.
+-- magic damage. She then takes Effect2 percent less damage for 3 s (KatarinaEReduction): "reduced damage for 3 seconds" (150 tooltip,
+-- fontconfig_en_US 0.0.0.112; the 1.0.0.145 notes say the same, 20% fixed to the intended 15% in 1.0.0.146; 1.5 s only from V3.01).
 SelfExecuteBuildingBlocks = {
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "katarina_shadowStep_cas.troy", Flags = 0, EffectIDVar = "Smoke",
     TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
@@ -27,7 +27,7 @@ TargetExecuteBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "Percent", Effect = 2}},
   {Function = BBMath, Params = {Src1Var = "Percent", Src1Value = 0, Src2Value = 100, DestVar = "Reduction", DestVarTable = "NextBuffVars", MathOp = MO_DIVIDE}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KatarinaEReduction", BuffAddType = BUFF_REPLACE_EXISTING,
-    StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 1.5, BuffVarsTable = "NextBuffVars",
+    StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   {Function = BBIf, Params = {Src1Var = "Target", Src2Var = "Owner", CompareOp = CO_DIFFERENT_TEAM}, SubBlocks = {
     {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KatarinaQMarkSpellShieldCheck",
