@@ -11,7 +11,7 @@ public static class BbB912Checks
 {
     // VolibearE's inibin carries Warwick's HuntersCall hit fields (HaveHitEffect, HitEffectName HuntersCall_eff2.troy), so the default hit pass drew
     // Warwick's red swirl on Volibear and on every unit the roar hit. The retail spotlight shows violet rings and white lightning, no swirl (batch 915).
-    [Check("scripting.b912-volibear-majestic-roar-sends-no-warwick-hunters-call-swirl")]
+    [Check("scripting.b912-volibear-majestic-roar-sends-its-inibin-hit-effect")]
     public static void MajesticRoarSendsNoWarwickSwirl()
     {
         using var match = new Match("Volibear", foeChampion: "Orianna");
@@ -28,8 +28,9 @@ public static class BbB912Checks
         foreach (var (client, wire) in new[] { ("Volibear's", own), ("the enemy's", enemy) })
         {
             var packets = wire.Packets.Select(item => item.Packet).ToArray();
-            TestAssert.Equal(0, packets.Count(packet => EffectNamed(packet, "HuntersCall_eff2")),
-                $"{client} client gets no HuntersCall_eff2 (Warwick's swirl copied into VolibearE's inibin)");
+            // The 132 line withheld this copy (batch 912, NOT RETAIL); the 150 draws what VolibearE's inibin names (owner decision of 19 December 2026).
+            TestAssert.True(packets.Any(packet => EffectNamed(packet, "HuntersCall_eff2")),
+                $"{client} client gets HuntersCall_eff2, as VolibearE's inibin names it");
             TestAssert.True(packets.Any(packet => EffectNamed(packet, "volibear_E_tar")), $"{client} client still gets the roar's own hit effect");
         }
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");

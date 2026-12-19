@@ -325,12 +325,11 @@ public static class BbNidaleeChecks
             "no sight is anchored to the trap in its placement");
     }
 
-    [Check("scripting.bb-nidalee-w-trap-is-stealthed-from-enemies-until-true-sight")]
-    public static void TheTrapIsHiddenFromTheEnemyUntilTrueSightRevealsIt()
+    [Check("scripting.bb-nidalee-w-trap-is-in-plain-sight-as-shipped")]
+    public static void TheTrapIsInPlainSight()
     {
-        // NOT RETAIL, owner request of 19 October 2026: the shipped scripts add no stealth to Nidalee's Noxious Trap; BBSpawnMinion gives that trap (Skin
-        // Nidalee_Spear) the state of the shared Stealth buff (BbNativeHandlers.TrapUnitName), as Teemo's mushroom and Shaco's box have it from their own
-        // scripts. Caitlyn's trap is not stealthed (owner decision, 28 October 2026: BbCaitlynChecks).
+        // The shipped scripts add no stealth to Nidalee's Noxious Trap. The 132 line stealthed it (owner request of 19 October 2026, NOT RETAIL);
+        // the 150 places it as shipped (owner decision of 19 December 2026: everything that is not 150 goes).
         using var match = new Match("Nidalee");
         match.Learn(3);
         match.Refill();
@@ -338,20 +337,12 @@ public static class BbNidaleeChecks
         TestAssert.True(match.Cast(1, at: new Position2(7600, 7000)), "Bushwhack");
         match.Advance(1.0);
         var trap = match.Runtime.World.Entities.Values.Single(unit => unit.Kind == EntityKind.NidaleeTrap && unit.OwnerNetId == match.Hero.NetId);
-        TestAssert.True(trap.Alive && trap.ScriptStatus is not null, "her trap holds the spawn's status bits (batch 241: no flags buff)");
-        TestAssert.True(trap.ScriptStatus!.Payload.Stealthed, "its script status holds SetStealthed (GetStealthed)");
-        TestAssert.True(VisibilityRules.IsStealthed(trap), "the sight rule reads it");
-        TestAssert.False(match.Runtime.Spells.CanSeeTarget(match.Foe, trap), "an enemy 300 units away does not see it");
-        TestAssert.True(match.Runtime.Spells.CanSeeTarget(match.Ally, trap) && match.Runtime.Spells.CanSeeTarget(match.Hero, trap), "her own team does");
-        match.Runtime.World.AddTimedVisionBubble(match.Foe.Team, trap.Position, 300.0, 2.0, revealStealth: true);
-        match.Advance(0.2);
-        TestAssert.True(match.Runtime.Spells.CanSeeTarget(match.Foe, trap), "true sight (a bubble that reveals stealth) shows it to the enemy");
-        match.Advance(2.5);
-        TestAssert.False(match.Runtime.Spells.CanSeeTarget(match.Foe, trap), "and it is hidden again when the sight ends");
+        TestAssert.False(VisibilityRules.IsStealthed(trap), "the trap is not stealthed");
+        TestAssert.True(match.Runtime.Spells.CanSeeTarget(match.Foe, trap), "an enemy 300 units away sees it");
         TestAssert.True(Of(match.Foe, "BushwhackDebuff") is null && trap.Alive, "nobody stepped on it");
         match.Foe.Position = trap.Position;
         match.Advance(0.5);
-        TestAssert.True(Of(match.Foe, "BushwhackDebuff") is not null && !trap.Alive, "stepping on it springs it as before");
+        TestAssert.True(Of(match.Foe, "BushwhackDebuff") is not null && !trap.Alive, "stepping on it springs it");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, Failures(match));
     }
 

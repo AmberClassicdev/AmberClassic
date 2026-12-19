@@ -251,9 +251,9 @@ public static class BbCaitlynChecks
 
     // Owner decision, 28 October 2026: Caitlyn's trap follows her shipped script, which adds no stealth and gives the enemy team the red idle
     // effect (caitlyn_yordleTrap_idle_red). The enemy sees it in ordinary sight and its spawn (0x80, the unit id at bytes 5..8) reaches the
-    // enemy's client. Nidalee's trap, in the same setup, is the one hidden until true sight (batch 113, scenario S-nidalee).
-    [Check("scripting.bb-caitlyn-yordle-trap-is-visible-to-the-enemy-while-nidalee-trap-stays-hidden")]
-    public static void EnemySeesCaitlynsTrapButNotNidaleesTrap()
+    // enemy's client. In the 150 Nidalee's trap is in plain sight too (scripting.bb-nidalee-w-trap-is-in-plain-sight-as-shipped).
+    [Check("scripting.bb-caitlyn-yordle-trap-is-visible-to-the-enemy")]
+    public static void EnemySeesCaitlynsTrap()
     {
         using var caitlyn = new Match("Caitlyn");
         caitlyn.Learn(1);
@@ -273,22 +273,6 @@ public static class BbCaitlynChecks
         caitlyn.Advance(2.0);
         TestAssert.True(Trap(caitlyn) is not null && caitlyn.Runtime.Spells.CanSeeTarget(caitlyn.Foe, trap!), "and it stays visible and armed");
         TestAssert.Equal(0, caitlyn.Module.ScriptFailures.Count, "no script failed: " + Failures(caitlyn));
-
-        using var nidalee = new Match("Nidalee");
-        nidalee.Learn(3);
-        nidalee.Refill();
-        var aim = nidalee.Hero.Position + new Position2(300, 0);
-        nidalee.Foe.Position = aim + new Position2(300, 0);
-        var hidden = Observe(nidalee, nidalee.Foe.Team, nidalee.Foe);
-        nidalee.Advance(0.3);
-        TestAssert.True(nidalee.Cast(1, at: aim), "Bushwhack 300 units ahead");
-        nidalee.Advance(1.5);
-        var nidaleeTrap = nidalee.Runtime.World.Entities.Values.Single(unit => unit.Kind == EntityKind.NidaleeTrap && unit.OwnerNetId == nidalee.Hero.NetId);
-        TestAssert.True(VisibilityRules.IsStealthed(nidaleeTrap), "Nidalee's trap is stealthed (batch 113)");
-        TestAssert.False(nidalee.Runtime.Spells.CanSeeTarget(nidalee.Foe, nidaleeTrap), "the enemy does not see it");
-        TestAssert.False(hidden.Packets.Any(entry => entry.Packet.Plaintext.Span is { Length: >= 9 } span && span[0] == 0x81 &&
-            BinaryPrimitives.ReadUInt32LittleEndian(span[5..]) == nidaleeTrap.NetId), "and its spawn does not reach the enemy");
-        TestAssert.Equal(0, nidalee.Module.ScriptFailures.Count, "no script failed: " + Failures(nidalee));
     }
 
     [Check("scripting.bb-caitlyn-yordle-trap-ignores-minions")]

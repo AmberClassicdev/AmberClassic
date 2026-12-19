@@ -127,12 +127,12 @@ public static class BbUnitCharacterChecks
     }
 
     /// <summary>
-    /// Batch 671 (NOT RETAIL, owner decision 3 November 2026: "Minions should be able to destroy friendly towers", both teams'): the tutorial
-    /// turrets' shipped CharOnPreDamage (CharScriptChaosTurretTutorial and CharScriptOrderTurretTutorial) keeps a lethal hit from a non-hero,
-    /// non-raw source at one health. On the tutorial a minion's lethal hit fells them, as on a normal map.
+    /// The tutorial turrets' shipped CharOnPreDamage (CharScriptChaosTurretTutorial and CharScriptOrderTurretTutorial) keeps a lethal hit from a
+    /// non-hero, non-raw source at one health. The 132 line let minions fell them (batch 671, NOT RETAIL); the 150 runs the shipped hook
+    /// (owner decision of 19 December 2026: everything that is not 150 goes).
     /// </summary>
-    [Check("scripting.bb-unit-character-the-tutorial-turrets-fall-to-minions")]
-    public static void TheTutorialTurretsFallToMinions()
+    [Check("scripting.bb-unit-character-the-tutorial-turrets-hold-at-one-health-against-minions")]
+    public static void TheTutorialTurretsHoldAgainstMinions()
     {
         using var match = new BbM3.Match("Ryze");
         var module = match.Runtime.Spells.UnitScripts!;
@@ -145,7 +145,7 @@ public static class BbUnitCharacterChecks
             TestAssert.True(module.BindUnit(turret, character), character + ": the shipped character script binds");
             var minion = BbM3.Enemy(match, "Minion", new Position2(at.X + 150, at.Z), UnitType.Minion, team == Team.Chaos ? Team.Order : Team.Chaos);
             match.Runtime.Combat.ApplyHit(minion.NetId, turret.NetId, 500.0, DamageType.Physical, DamageSourceKind.Basic);
-            TestAssert.False(turret.Alive, $"{character}: a minion's lethal hit fells it (health {turret.Health})");
+            TestAssert.True(turret.Alive && Math.Abs(turret.Health - 1.0) < 1e-6, $"{character}: a minion's lethal hit leaves it at one health ({turret.Alive}, {turret.Health})");
         }
         NoFailures(module);
     }
@@ -153,8 +153,8 @@ public static class BbUnitCharacterChecks
     /// <summary>
     /// Batch 675 (owner decision 3 November 2026, "protect it"): the player's own last tower, Order's BACK_TOWER (on Map3 TutorialScript's
     /// secondOrderTurret, Turret_T1_C_07: CreateChildTurret tower 1, the Inhibitor tier), keeps CharScriptOrderTurretTutorial's CharOnPreDamage:
-    /// a Chaos minion's lethal hit leaves it at one health, as in retail; a champion's still fells it. The Chaos tower of the same tier falls
-    /// to an Order minion. This harness is Summoner's Rift, so each turret takes the name of its team's own Inhibitor-tier row there.
+    /// a Chaos minion's lethal hit leaves it at one health, as in retail; a champion's still fells it. The Chaos tower of the same tier holds
+    /// the same way (the shipped hook is the same). This harness is Summoner's Rift, so each turret takes the name of its team's own Inhibitor-tier row there.
     /// </summary>
     [Check("scripting.bb-unit-character-the-tutorial-order-back-tower-holds-at-one-health")]
     public static void TheTutorialOrderBackTowerHoldsAtOneHealth()
@@ -183,7 +183,7 @@ public static class BbUnitCharacterChecks
 
         var chaos = Tower("ChaosTurretTutorial", Team.Chaos);
         match.Runtime.Combat.ApplyHit(Minion(chaos).NetId, chaos.NetId, 500.0, DamageType.Physical, DamageSourceKind.Basic);
-        TestAssert.False(chaos.Alive, $"an Order minion's lethal hit fells the Chaos tower (health {chaos.Health})");
+        TestAssert.True(chaos.Alive && Math.Abs(chaos.Health - 1.0) < 1e-6, $"an Order minion's lethal hit leaves the Chaos tower at one health ({chaos.Alive}, {chaos.Health})");
         NoFailures(module);
     }
 
@@ -246,13 +246,13 @@ public static class BbUnitCharacterChecks
         var golems = scheduler.Members.Values.Where(member => member.Name is "Golem" or "SmallGolem").ToArray();
         TestAssert.True(golems.Any(member => member.Name == "Golem") && golems.Any(member => member.Name == "SmallGolem"),
             "the map spawns Golems and SmallGolems: " + string.Join(", ", scheduler.Members.Values.Select(member => member.Name).Distinct()));
-        // At the spawn (before the first minute): base, health bonus and CharOnActivate's permanent max HP (Golem +150, SmallGolem -150).
+        // At the spawn (before the first minute): base and health bonus. The 1.0.0.150 records already carry CharOnActivate's permanent max HP
+        // (132 Golem +150, SmallGolem -150), so 150/scripts/Patches/CharScriptGolem.lua and CharScriptSmallGolem.lua set the script's delta to 0.
         var atSpawn = golems.Select(golem => golem.Entity.MaxHealth).ToArray();
         for (var i = 0; i < golems.Length; i++)
         {
-            var permanent = golems[i].Name == "Golem" ? 150.0 : -150.0;
-            TestAssert.Near(GameData.Default.Champion(golems[i].Name).BaseHp + golems[i].Stats.HealthBonus + permanent, atSpawn[i], 1e-6,
-                $"132: {golems[i].Name}'s CharOnActivate IncPermanentFlatHPPoolMod {permanent}");
+            TestAssert.Near(GameData.Default.Champion(golems[i].Name).BaseHp + golems[i].Stats.HealthBonus, atSpawn[i], 1e-6,
+                $"150: {golems[i].Name}'s record already holds the 132 CharOnActivate's permanent max HP (patched to 0)");
         }
         scheduler.Tick(900.0);
         characters.AssertNoFailures("the camp monsters' character scripts");
@@ -279,8 +279,8 @@ public static class BbUnitCharacterChecks
         TestAssert.Equal(90.0, ancientVars["healthPerMinute"].Number("SrcValue") ?? double.NaN, "132 AncientGolem: healthPerMinute 90 (126: HPPerLevel 175 by hero level)");
         TestAssert.True((ancientVars["upgradeTimer"].Param("SrcValue") as BbValue.Bool)?.Value == true, "132 AncientGolem: upgradeTimer true");
         TestAssert.True(ancient.Any(block => block.Function == "BBIncPermanentStat" &&
-                                             (block.Param("Stat") as BbValue.Reference)?.Name == "IncPermanentFlatHPPoolMod" && block.Number("Delta") == 100.0),
-            "132 AncientGolem: +100 permanent max HP at spawn (IncPermanentFlatHPPoolMod)");
+                                             (block.Param("Stat") as BbValue.Reference)?.Name == "IncPermanentFlatHPPoolMod" && block.Number("Delta") == 0.0),
+            "AncientGolem: the 132 script's +100 permanent max HP is patched to 0, the 150 record holds it (Patches/CharScriptAncientGolem.lua)");
         TestAssert.True(BbM3.Blocks(BbM3.Script("GlobalMonsterBuff"), "BuffOnUpdateStats")
                 .Any(block => block.Function == "BBExecutePeriodically" && block.Number("TimeBetweenExecutions") == 60.0),
             "132 GlobalMonsterBuff: the minute growth is BBExecutePeriodically every 60 s");
