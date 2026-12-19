@@ -16,7 +16,7 @@ public static class OldChampionsStoZChecks
     [
         "TwoShivPoison", "SpiralBladeMissile", "OnTheHunt", "AstralBlessing", "Infuse", "StarcallDamage", "ShyvanaDragonScales", "SwainMetamorphism",
         "UdyrTurtleStance", "UrgotTerrorCapacitorActive2", "UrgotSwap2", "VladimirTidesofBloodNuke", "VladimirHemoplagueMissile", "InfiniteDuress",
-        "HungeringStrike", "XerathMageChains", "XerathMageChainsExtended", "BantamTrap", "ToxicShotParticle",
+        "HungeringStrike", "XerathMageChains", "XerathMageChainsExtended", "BantamTrap", "ToxicShotParticle", "ShenFeint", "ShenStandUnited",
     ];
 
     private static IEnumerable<BbBlock> AllBlocks(BbScript script) =>
@@ -35,7 +35,7 @@ public static class OldChampionsStoZChecks
     public static void RowsReplaceThe132Numbers()
     {
         var rows = BbScriptOverrides.Rows.Where(row => StoZScripts.Contains(row.Script)).ToList();
-        TestAssert.Equal(25, rows.Count, "the S-Z rows");
+        TestAssert.Equal(32, rows.Count, "the S-Z rows");
         foreach (var row in rows)
         {
             var blocks = AllBlocks(Script(row.Script)).Where(block => row.DestVar is null || block.Text("DestVar") == row.DestVar).ToList();
