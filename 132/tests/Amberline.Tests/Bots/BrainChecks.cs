@@ -4862,6 +4862,20 @@ public static class BrainChecks
         Run(brain2, l2);
         Run(brain2, Jungle(760, 1.0, fountain, 5));
         TestAssert.True(GoesTo(Run(brain2, Jungle(770, 1.0, fountain, 5)), wolves), $"a level later, its wolves ({brain2.Task})");
+        // The bench's case (Amumu, seed 5): the retreat clears its camp and takes it out of the wolves' sight before it asks for its trip home.
+        var brain3 = new UtilityBrain(0, NoHand);
+        var f3 = Jungle(699, 0.8, near, 4);
+        f3.Monsters.Add(Wolf(f3));
+        Run(brain3, f3);
+        var f3b = Jungle(700, 0.7, near, 4);
+        f3b.Monsters.Add(Wolf(f3b));
+        Run(brain3, f3b);
+        typeof(UtilityBrain).GetField("_camp", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(brain3, 0);
+        Run(brain3, Jungle(705, 0.25, new Position2(wolves.X, wolves.Z + 1000), 4));
+        TestAssert.True(brain3.Task is "recall" or "retreat", $"out of sight and low: it goes home ({brain3.Task})");
+        Run(brain3, Jungle(760, 1.0, fountain, 4));
+        var again = Run(brain3, Jungle(775, 1.0, fountain, 4));
+        TestAssert.False(GoesTo(again, wolves), $"backed off out of sight first: still not back to its wolves at the same level ({brain3.Task})");
     }
 
     [Check("brain.utility-camp-damage-counts-cast-spells")]

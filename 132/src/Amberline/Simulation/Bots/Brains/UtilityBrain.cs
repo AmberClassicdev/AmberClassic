@@ -139,6 +139,11 @@ public sealed partial class UtilityBrain : IBrain
     // Amber Classic (19 December 2026, A/B bench: Amumu went home three times from the same camp, Udyr four): the level at which a camp
     // was left alive on a trip home; it is not taken again before the jungler has gained a level (FailedCamp).
     private readonly Dictionary<int, int> _failedAt = new();
+    // The last camp it fought with a monster of it in sight and alive, and when: a trip home within 20 s gives it up as above, even when
+    // the retreat cleared _camp or took it out of the camp's sight first (bench of 19 December 2026: Amumu left his wolves at 30% three
+    // times, none was given up).
+    private int _aliveCamp;
+    private double _aliveSeen = -100.0;
     // Amber Classic (owner, 17 December 2026: "if one bot checks an empty jungle spot, why do all three need to check it?"): what it learnt
     // this decision about a site (empty until a time, or 0: seen alive), for BrainSeats to share with its team.
     private readonly List<(int Camp, double Until)> _marks = new();
@@ -1610,6 +1615,7 @@ public sealed partial class UtilityBrain : IBrain
         var me = o.Self.Unit;
         if (me.Health < _health) _damaged = o.Time;
         _health = me.Health;
+        if (o.Jungler && _camp != 0 && o.Monsters.Any(m => m.Lane == _camp && !m.Dead)) { _aliveCamp = _camp; _aliveSeen = o.Time; }
         foreach (var e in o.Enemies)
             if (!e.Dead && Distance(e.Position, me.Position) < RecallFaced) _faced = o.Time;
         if (me.Dead)
@@ -1706,11 +1712,14 @@ public sealed partial class UtilityBrain : IBrain
             // Amber Classic (18 December 2026, game 606: Shaco opened at his blue for the full clear, went home low with the golem alive,
             // came back to a reset blue, and did so for ten minutes, 19 monsters in the game): a camp left alive on a trip home is given up
             // for a minute, so the route goes on to its next camp.
-            if (o.Jungler && _camp != 0 && o.Monsters.Any(m => m.Lane == _camp && !m.Dead))
+            var given = _camp != 0 && o.Monsters.Any(m => m.Lane == _camp && !m.Dead) ? _camp :
+                _aliveCamp != 0 && o.Time - _aliveSeen < 20.0 && o.Time >= (_checkedUntil.TryGetValue(_aliveCamp, out var down) ? down : 0.0) ? _aliveCamp : 0;
+            if (o.Jungler && given != 0)
             {
-                _retryUntil[_camp] = Math.Max(_retryUntil.TryGetValue(_camp, out var retry) ? retry : 0.0, o.Time + 60.0);
-                _failedAt[_camp] = me.Level;
+                _retryUntil[given] = Math.Max(_retryUntil.TryGetValue(given, out var retry) ? retry : 0.0, o.Time + 60.0);
+                _failedAt[given] = me.Level;
             }
+            _aliveCamp = 0;
             _camp = 0;
         }
         if (_rest != Rest.Returning) return false;
