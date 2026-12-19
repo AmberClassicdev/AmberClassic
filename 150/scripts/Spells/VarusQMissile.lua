@@ -2,6 +2,7 @@
 -- It passes through every enemy on its line. The first takes CharVars.QDamage physical damage; each next one Effect3 % (of VarusQ) less,
 -- never under 33 % (1.0.0.150 tooltip). A hit detonates Blight (VarusWDetonate). Hit effects named by the 1.0.0.150 stub: VarusQHit on
 -- a champion, VarusQHitMinion on the rest.
+-- Skin: where the 1.0.0.150 client has a "_amber" effect of the same name, Blight Crystal Varus (skin 1 of the character file) gets it.
 BuffName = nil
 TargetExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Attacker", Src2Var = "Target", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
@@ -19,14 +20,30 @@ TargetExecuteBuildingBlocks = {
         MathOp = MO_ADD } },
     { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
     { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
-      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "VarusQHit.troy", Flags = 0, EffectIDVar = "Fx",
-          TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
-            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+      { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "VarusSkin" } },
+      { Function = BBIf, Params = { Src1Var = "VarusSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "VarusQHit_amber.troy", Flags = 0, EffectIDVar = "Fx",
+            TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+              FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "VarusQHit.troy", Flags = 0, EffectIDVar = "Fx",
+            TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+              FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+      } },
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
-      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "VarusQHitMinion.troy", Flags = 0, EffectIDVar = "Fx",
-          TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
-            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+      { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "VarusSkin" } },
+      { Function = BBIf, Params = { Src1Var = "VarusSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "VarusQHitMinion_amber.troy", Flags = 0, EffectIDVar = "Fx",
+            TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+              FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "VarusQHitMinion.troy", Flags = 0, EffectIDVar = "Fx",
+            TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+              FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+      } },
     } },
     { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
     { Function = BBApplyDamage, Params = { AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", TargetVar = "Target", Damage = 0,
