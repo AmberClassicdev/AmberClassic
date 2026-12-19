@@ -6,7 +6,7 @@ namespace Amberline.Data;
 /// <summary>
 /// Locates the shipped 1.0.0.132 game data without depending on the Python runtime.
 /// </summary>
-public sealed class GameDataPaths
+public sealed partial class GameDataPaths
 {
     public const string ReleaseRelativePath = "game-data";
 
@@ -18,15 +18,45 @@ public sealed class GameDataPaths
     /// <summary>The map id of <see cref="MapName"/> ("Map4" is 4), the inverse of <see cref="MapFolder"/>; 0 for a folder not named Map&lt;n&gt;.</summary>
     public int MapId => MapName.StartsWith("Map", StringComparison.Ordinal) && int.TryParse(MapName.AsSpan(3), out var id) ? id : 0;
 
-    public GameDataPaths(string? root = null, string mapName = "Map1")
+    /// <summary>
+    /// Port 1.0.0.150: the 1.0.0.132 game folder the gameplay scripts are read from, or null. The 1.0.0.150 client (live release 0.0.0.133)
+    /// ships its spell, item, talent and character scripts with their preload tables only: no event table, no gameplay block (Disintegrate is
+    /// 3924 bytes in 132 and 574 in 150, every one of the 2819 scripts under Spells, Items, Talents and Characters/*/Scripts holds only
+    /// BBPreloadSpell, BBPreloadParticle and BBPreloadCharacter). No release of the archive, in any region, has the code of the champions 150
+    /// adds. The level scripts, the AI scripts (DATA/Scripts) and the BuildingBlocks libraries are whole. So a script under those four
+    /// folders is read from this 132 folder when it has the file (<see cref="Data"/>), every other file from <see cref="Root"/>.
+    /// Set by <c>GAME_SCRIPTS_ROOT</c> or the constructor.
+    /// </summary>
+    public string? ScriptsRoot { get; }
+
+    public GameDataPaths(string? root = null, string mapName = "Map1", string? scriptsRoot = null)
     {
         Root = CaseInsensitivePaths.Resolve(Path.GetFullPath(string.IsNullOrWhiteSpace(root) ? ResolveRoot() : root));
         ArgumentException.ThrowIfNullOrWhiteSpace(mapName);
         MapName = mapName;
+        var scripts = string.IsNullOrWhiteSpace(scriptsRoot) ? Environment.GetEnvironmentVariable(ScriptsRootVariable) : scriptsRoot;
+        ScriptsRoot = string.IsNullOrWhiteSpace(scripts) ? null : CaseInsensitivePaths.Resolve(Path.GetFullPath(scripts));
     }
 
+    /// <summary>The environment variable of <see cref="ScriptsRoot"/>.</summary>
+    public const string ScriptsRootVariable = "GAME_SCRIPTS_ROOT";
+
     /// <summary>The same release, reading the map files of <paramref name="mapId"/> (<see cref="GameMaps"/>).</summary>
-    public GameDataPaths ForMap(int mapId) => new(Root, MapFolder(mapId));
+    public GameDataPaths ForMap(int mapId) => new(Root, MapFolder(mapId), ScriptsRoot);
+
+    /// <summary>
+    /// Whether a DATA-relative path is a gameplay script the 150 client ships stripped: a <c>.luaobj</c> under <c>Spells</c>, <c>Items</c>,
+    /// <c>Talents</c> or <c>Characters/&lt;name&gt;/Scripts</c> (see <see cref="ScriptsRoot"/>).
+    /// </summary>
+    public static bool IsStrippedScript(string relativePath)
+    {
+        var parts = relativePath.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || !parts[^1].EndsWith(".luaobj", StringComparison.OrdinalIgnoreCase)) return false;
+        if (parts[0].Equals("Spells", StringComparison.OrdinalIgnoreCase) || parts[0].Equals("Items", StringComparison.OrdinalIgnoreCase) ||
+            parts[0].Equals("Talents", StringComparison.OrdinalIgnoreCase)) return true;
+        return parts.Length >= 4 && parts[0].Equals("Characters", StringComparison.OrdinalIgnoreCase) &&
+            parts[2].Equals("Scripts", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// The LEVELS folder of a map id: Map1 for Summoner's Rift, Map2 for the Harrowing rift, Map3 for the Basic Tutorial, Map4 for Twisted
@@ -55,11 +85,31 @@ public sealed class GameDataPaths
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         var relative = relativePath.Replace('/', Path.DirectorySeparatorChar);
+        if (MergedPath(relativePath) is { } merged && Path.Exists(merged)) return merged;
+        if (ScriptsRoot is not null && IsStrippedScript(relativePath))
+        {
+            var script = CaseInsensitivePaths.Resolve(Path.Combine(ScriptsRoot, "DATA", relative));
+            if (File.Exists(script)) return script;
+        }
         var path = CaseInsensitivePaths.Resolve(Path.Combine(Root, "DATA", relative));
-        if (Path.Exists(path) || LanguageRelease() is not { } language) return path;
-        var deployed = CaseInsensitivePaths.Resolve(Path.Combine(language, "DATA", relative));
-        return Path.Exists(deployed) ? deployed : path;
+        if (Path.Exists(path)) return path;
+        if (LanguageRelease() is { } language)
+        {
+            var deployed = CaseInsensitivePaths.Resolve(Path.Combine(language, "DATA", relative));
+            if (Path.Exists(deployed)) return deployed;
+        }
+        // Port 1.0.0.150: the release ships its English texts as Menu/fontconfig_en_Scaleform4.txt (the same tr "key" = "text" lines: the
+        // rune names game_item_displayname_5001..., the masteries, the champions), and a client folder deployed from it has no
+        // fontconfig_en_US.txt. The server's texts are the English ones, so that file stands in for the en_US one.
+        if (string.Equals(relativePath.Replace('\\', '/'), EnglishFontConfig, StringComparison.OrdinalIgnoreCase))
+        {
+            var scaleform = CaseInsensitivePaths.Resolve(Path.Combine(Root, "DATA", "Menu", "fontconfig_en_Scaleform4.txt"));
+            if (File.Exists(scaleform)) return scaleform;
+        }
+        return path;
     }
+
+    private const string EnglishFontConfig = "Menu/fontconfig_en_US.txt";
 
     private string? _language;
 

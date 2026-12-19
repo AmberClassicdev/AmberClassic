@@ -911,13 +911,29 @@ public sealed partial class GameData
         return InibinReader.Load(path);
     }
 
-    private InibinData GlobalSpellData()
+    private bool _globalSpellDataRead;
+
+    /// <summary>
+    /// <c>Spells/GlobalSpellData.inibin</c>, or null when the release ships none. 1.0.0.126 and 1.0.0.132 ship it (SpellDelayCastTime ".5",
+    /// SpellDelayTotalTime "2.0"); the 1.0.0.150 release (live 0.0.0.133) does not, and its client still asks for the file and keeps the getter's
+    /// defaults, the same 0.5 and 2.0 (the two reads after "data\Spells\GlobalSpellData.ini" in each exe: lol132 0x893930, floats 0x9ddef4 and
+    /// 0x9ddef0; lol150 0x942f96, floats 0xa76330 and 0xab86ec). So a missing file reads as those defaults (<see cref="ClientSpellDelayCastTime"/>,
+    /// <see cref="ClientSpellDelayTotalTime"/>); a release that ships the file reads it as before.
+    /// </summary>
+    private InibinData? GlobalSpellData()
     {
-        if (_globalSpellData is not null) return _globalSpellData;
+        if (_globalSpellDataRead) return _globalSpellData;
         var path = Paths.Data("Spells/GlobalSpellData.inibin");
-        if (!File.Exists(path)) throw new InibinException($"no global spell data at {path}");
-        return _globalSpellData = InibinReader.Load(path);
+        _globalSpellData = File.Exists(path) ? InibinReader.Load(path) : null;
+        _globalSpellDataRead = true;
+        return _globalSpellData;
     }
+
+    /// <summary>The client's SpellDelayCastTime when the global spell data has none (see <see cref="GlobalSpellData"/>).</summary>
+    private const double ClientSpellDelayCastTime = 0.5;
+
+    /// <summary>The client's SpellDelayTotalTime when the global spell data has none (see <see cref="GlobalSpellData"/>).</summary>
+    private const double ClientSpellDelayTotalTime = 2.0;
 
     /// <summary>
     /// Designer total cast time: GlobalSpellData's SpellDelayTotalTime scaled
@@ -931,7 +947,7 @@ public sealed partial class GameData
     }
 
     private double DesignerTotalTime(InibinData data) =>
-        Number(GlobalSpellData(), "Data*SpellDelayTotalTime") *
+        (GlobalSpellData() is { } global ? Number(global, "Data*SpellDelayTotalTime") : ClientSpellDelayTotalTime) *
         (1.0 + Number(data, "SpellData*DelayTotalTimePercent"));
 
     private double CastTime(InibinData data)
@@ -940,7 +956,7 @@ public sealed partial class GameData
         if (overrideCast is not null && overrideCast.Value != 0.0) return overrideCast.Value;
         var flags = (long)Number(data, "SpellData*Flags");
         if ((flags & 4) != 0) return 0.25;
-        var delay = OptionalNumber(GlobalSpellData(), "Data*SpellDelayCastTime");
+        var delay = GlobalSpellData() is { } global ? OptionalNumber(global, "Data*SpellDelayCastTime") : ClientSpellDelayCastTime;
         if (delay.HasValue)
             return delay.Value * (1.0 + Number(data, "SpellData*DelayCastOffsetPercent"));
         return Number(data, "SpellData*CastFrame") / 30.0;

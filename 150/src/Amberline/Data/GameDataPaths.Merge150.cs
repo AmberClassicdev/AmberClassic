@@ -1,0 +1,111 @@
+using System.Security.Cryptography;
+using System.Text;
+using Amberline.Core;
+
+namespace Amberline.Data;
+
+/// <summary>
+/// Port 1.0.0.150: the three folders the server enumerates and reads spells, items and talents from (<c>DATA/Spells</c>, <c>DATA/Items</c>,
+/// <c>DATA/Talents</c>), merged once into a cache folder, because the 1.0.0.150 release (live 0.0.0.133) differs from 132 in two ways:
+/// <list type="bullet">
+/// <item>its gameplay scripts carry no code (see <see cref="GameDataPaths.ScriptsRoot"/>): the merged folder takes every <c>.luaobj</c> the
+/// 1.0.0.132 folder has in the same place, and keeps the 150 file for the names 132 never had;</item>
+/// <item>seven characters keep their spell files in <c>DATA/Characters/&lt;name&gt;/Spells</c> instead of <c>DATA/Spells</c> (Ahri, Elise,
+/// EliseSpider, EliseSpiderling, Khazix, Nidalee, Nidalee_Cougar: Nidalee's JavelinToss.inibin is only there). The merged Spells folder adds
+/// them, a name already in <c>DATA/Spells</c> winning.</item>
+/// </list>
+/// The server reads these folders by name and by listing (GameData's spell names, the script resolver's index, the item and summoner modules), so a
+/// merged folder serves both without a change to the readers. The cache is <c>%TEMP%/amberline-150-data/&lt;key&gt;</c>, the key a hash of the two
+/// roots and their listings; it is built once into a temporary folder and moved into place, so parallel processes share it. Only the files of
+/// the three folders are copied (no subfolder: <c>Spells/Icons2D</c> holds images the server never reads), a few thousand small files.
+/// </summary>
+public sealed partial class GameDataPaths
+{
+    private static readonly string[] MergedFolders = ["Spells", "Items", "Talents"];
+
+    // One merged folder per pair of roots and process: every GameDataPaths of a match (GameData.Default, ForMap) shares it.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<string?>> MergedByRoots = new(StringComparer.Ordinal);
+
+    private string? _merged;
+    private bool _mergedChecked;
+
+    /// <summary>The merged DATA folder (holding Spells, Items and Talents), or null when the release needs none (a 132 or 126 folder).</summary>
+    public string? MergedData
+    {
+        get
+        {
+            if (_mergedChecked) return _merged;
+            _merged = MergedByRoots.GetOrAdd(Root + "|" + ScriptsRoot, _ => new Lazy<string?>(BuildMerged)).Value;
+            _mergedChecked = true;
+            return _merged;
+        }
+    }
+
+    private string? MergedPath(string relativePath)
+    {
+        var parts = relativePath.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length is < 1 or > 2 || !MergedFolders.Contains(parts[0], StringComparer.OrdinalIgnoreCase)) return null;
+        if (MergedData is not { } merged) return null;
+        var folder = MergedFolders.First(name => name.Equals(parts[0], StringComparison.OrdinalIgnoreCase));
+        return parts.Length == 1 ? Path.Combine(merged, folder) : CaseInsensitivePaths.Resolve(Path.Combine(merged, folder, parts[1]));
+    }
+
+    private IEnumerable<string> CharacterSpellFolders()
+    {
+        var characters = CaseInsensitivePaths.Resolve(Path.Combine(Root, "DATA", "Characters"));
+        if (!Directory.Exists(characters)) yield break;
+        foreach (var character in Directory.EnumerateDirectories(characters).OrderBy(path => path, StringComparer.Ordinal))
+            foreach (var sub in Directory.EnumerateDirectories(character))
+                if (Path.GetFileName(sub).Equals("Spells", StringComparison.OrdinalIgnoreCase)) yield return sub;
+    }
+
+    private string? BuildMerged()
+    {
+        var characterSpells = CharacterSpellFolders().ToArray();
+        if (ScriptsRoot is null && characterSpells.Length == 0) return null;
+        // The plan: target folder -> file name -> source path, later sources winning only where the rule says so.
+        var plan = MergedFolders.ToDictionary(folder => folder, _ => new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            StringComparer.Ordinal);
+        foreach (var folder in MergedFolders)
+        {
+            var own = CaseInsensitivePaths.Resolve(Path.Combine(Root, "DATA", folder));
+            if (Directory.Exists(own))
+                foreach (var file in Directory.EnumerateFiles(own)) plan[folder][Path.GetFileName(file)] = file;
+        }
+        foreach (var folder in characterSpells)
+            foreach (var file in Directory.EnumerateFiles(folder)) plan["Spells"].TryAdd(Path.GetFileName(file), file);
+        if (ScriptsRoot is not null)
+            foreach (var folder in MergedFolders)
+            {
+                var scripts = CaseInsensitivePaths.Resolve(Path.Combine(ScriptsRoot, "DATA", folder));
+                if (Directory.Exists(scripts))
+                    foreach (var file in Directory.EnumerateFiles(scripts, "*.luaobj")) plan[folder][Path.GetFileName(file)] = file;
+            }
+
+        var key = new StringBuilder();
+        foreach (var (folder, files) in plan)
+            foreach (var (name, source) in files)
+                key.Append(folder).Append('/').Append(name).Append('|').Append(source).Append('|').Append(new FileInfo(source).Length).Append('\n');
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key.ToString())))[..16].ToLowerInvariant();
+        var cache = Path.Combine(Path.GetTempPath(), "amberline-150-data");
+        var target = Path.Combine(cache, hash);
+        if (File.Exists(Path.Combine(target, Stamp))) return target;
+
+        var building = Path.Combine(cache, hash + ".building-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N")[..8]);
+        foreach (var (folder, files) in plan)
+        {
+            var into = Directory.CreateDirectory(Path.Combine(building, folder)).FullName;
+            foreach (var (name, source) in files) File.Copy(source, Path.Combine(into, name));
+        }
+        File.WriteAllText(Path.Combine(building, Stamp), key.ToString());
+        try { Directory.Move(building, target); }
+        catch (IOException) when (File.Exists(Path.Combine(target, Stamp)))
+        {
+            // Another process moved the same plan into place first.
+            try { Directory.Delete(building, recursive: true); } catch (IOException) { }
+        }
+        return target;
+    }
+
+    private const string Stamp = "merged.plan";
+}
