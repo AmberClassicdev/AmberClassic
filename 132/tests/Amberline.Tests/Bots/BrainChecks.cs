@@ -344,6 +344,12 @@ public static class BrainChecks
         // An enemy hero under its point hitting an ally there: Garrison.
         var ally = Ally(60, 4650, 0, health: 400); defend.Allies.Add(ally); capper.AttackTarget = 60;
         TestAssert.True(Summon(new UtilityBrain(0, NoHand), defend, 0, 0).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 901 }), "Garrison on its point dived");
+        // The point's reach is 600 centre to centre (bench, 19 December 2026: a hero at 630 counted as under it): 620 away is no dive.
+        capper.Position = new Position2(4600 + 620, 0);
+        TestAssert.False(Summon(new UtilityBrain(0, NoHand), defend, 0, 0).Any(a => a.Kind == BrainActionKind.Summoner), "no Garrison when the hero is just past its point's 600");
+        capper.Position = new Position2(4600 + 590, 0);
+        TestAssert.True(Summon(new UtilityBrain(0, NoHand), defend, 0, 0).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 901 }), "Garrison when the hero is just inside its point's 600");
+        capper.Position = new Position2(4700, 0);
         // Hit from outside its point's reach: no dive.
         var outside = Scar(0.4);
         outside.Points.Add(Point(904, Team.Order, 3200));

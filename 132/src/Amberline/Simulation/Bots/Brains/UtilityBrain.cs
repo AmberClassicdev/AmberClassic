@@ -3172,6 +3172,9 @@ public sealed partial class UtilityBrain : IBrain
     // Amber Classic (owner, 18 December 2026: "the bots may pick Garrison / Revive on the Crystal Scar and understand them"):
     // SummonerOdinGarrison.inibin CastRange 1250, centre to centre.
     private const double GarrisonRange = 1250.0;
+    // The point's own reach, centre to centre (GuardianTurretAi.Reach, the OdinTower tree's 600). Amber Classic (bench, 19 December 2026):
+    // the radii the brain adds to a point's reach for its own walking let a hero at 630 count as under the point.
+    private const double GuardianReach = Amberline.Simulation.BehaviorTrees.GuardianTurretAi.Reach;
     // A line missile at a moving hero beyond this is thrown only when the hero cannot step out in time (owner, 18 December 2026).
     private const double SkillshotSure = 600.0;
     // Revive only when the respawn is at least this far off (Crystal Scar deaths are short: a revive on a 6 s wait wastes it).
@@ -3348,10 +3351,10 @@ public sealed partial class UtilityBrain : IBrain
                     else if (o.Points.Where(p => p.Team == me.Team && !p.Garrisoned && Distance(p.Position, me.Position) <= GarrisonRange)
                                  .OrderBy(p => Distance(p.Position, me.Position))
                                  .FirstOrDefault(p => o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero &&
-                                     Distance(e.Position, p.Position) <= p.AttackRange + p.Radius + e.Radius &&
-                                     (e.AttackTarget == me.Id ? Distance(me.Position, p.Position) <= p.AttackRange + p.Radius + me.Radius
+                                     Distance(e.Position, p.Position) <= GuardianReach &&
+                                     (e.AttackTarget == me.Id ? Distance(me.Position, p.Position) <= GuardianReach
                                          : o.Allies.Any(al => !al.Dead && al.Kind == UnitKind.Hero && al.Id == e.AttackTarget &&
-                                             Distance(al.Position, p.Position) <= p.AttackRange + p.Radius + al.Radius)))) is { } dived)
+                                             Distance(al.Position, p.Position) <= GuardianReach)))) is { } dived)
                     { at = dived; why = "defend-dive"; }
                     if (at is not null) act = self with { Target = at.Id, Point = at.Position, End = at.Position };
                     break;
