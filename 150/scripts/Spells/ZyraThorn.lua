@@ -3,7 +3,15 @@
 -- Data*Spell1, cast from the plant), half as fast again inside Stranglethorns (ZyraPlantEnrage). Its reach is its missile's CastRange.
 -- Reconstruction (release notes and RiotZed 4.17, MIT): the 10 s life, one damage per hit, the shot each second.
 BuffName = nil
+-- Birth effects: the names the 1.0.0.150 stubs preload (the spawn voice on the bone "root").
 OnBuffActivateBuildingBlocks = {
+  { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "zyra_plant_birth.troy", Flags = 0, EffectIDVar = "BirthFx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "root", EffectName = "Zyra_plant_spawn_vo_spitter.troy", Flags = 0, EffectIDVar = "VoiceFx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBSetVarInTable, Params = { DestVar = "LastShot", DestVarTable = "InstanceVars", SrcValue = -10 } },
 }
 BuffOnPreDamageBuildingBlocks = {
