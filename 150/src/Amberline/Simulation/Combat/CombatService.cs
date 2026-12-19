@@ -155,8 +155,8 @@ public sealed partial class CombatService : IEndOfGameEngine
         _random = random ?? throw new ArgumentNullException(nameof(random));
         _gameData = gameData ?? Amberline.Data.GameData.Default;
         // Batch 454: the death timers, the XP curve and the shared-unit shares are this match's map's own files.
-        // NOT RETAIL (Amber Classic, ARAM): Summoner's Rift's death timers, XP curve and shares, not the Basic Tutorial's.
-        _progression = MapProgressionRules.Load(GameMaps.AramMatch ? _gameData.Paths.ForMap(GameMaps.Normal) : _gameData.Paths);
+        // 1.0.0.150 ARAM is Map3's own files too (its DeathTimes and ExpCurve, bounty.inibin's [ARAM] section: MapProgressionRules).
+        _progression = MapProgressionRules.Load(_gameData.Paths);
         var constants = _gameData.LevelConstants.Values;
         _passiveGoldDelay = constants["ai_AmbientGoldDelay"];
         _passiveGoldPerSecond = AmbientRate(constants, "ai_AmbientGoldAmount", "ai_AmbientGoldInterval");
@@ -992,7 +992,8 @@ public sealed partial class CombatService : IEndOfGameEngine
             if (regenerate)
             {
                 if (hero.Alive) Regenerate(hero, dt);
-                // NOT RETAIL (Amber Classic, ARAM): a dead hero may shop and heal at its fountain again once it respawns.
+                // 1.0.0.150 ARAM (game_aram_tip_text_buying, "You may not shop after leaving the base"; _noheal, "Returning to base will not heal you";
+                // AramRules): a dead hero may shop and heal at its fountain again once it respawns.
                 else AramRules.Note(hero, inFountain: true);
             }
         }

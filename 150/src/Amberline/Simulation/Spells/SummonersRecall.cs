@@ -346,7 +346,7 @@ public sealed partial class SpellSystem
     /// </summary>
     private bool HandleRecall(Entity hero, double now)
     {
-        if (!hero.Alive || RecallRemaining(hero) > 0.0 || RecallDisabled(hero)) return false;
+        if (!hero.Alive || RecallRemaining(hero) > 0.0 || RecallDisabled(hero) || MapDisablesRecall) return false;
         if (SummonerScripts is not { } module || LoadoutHooks?.OwnerFor(hero) is not { } owner) return false;
         // Batch 906: the spell the recall slot holds (414 Improved Recall's MasteryImprovedRecallBuff writes RecallImproved there).
         var spellName = module.RecallSpellNameOf(hero);
@@ -527,6 +527,16 @@ public sealed partial class SpellSystem
     // Recall.inibin has no CanCastWhileDisabled: the owner's can-use callback refuses it while the caster is
     // Suppressed, cannot cast (Stun, Silence, Fear, Sleep, Suppression, stasis), Feared, Asleep or Taunted, but a root does
     // not matter (no CantCastWhileRooted). Taunt.luaobj also stops a running channel; the same set cancels a running recall.
+    private bool? _mapDisablesRecall;
+
+    /// <summary>
+    /// 1.0.0.150 ARAM: LEVELS/Map3/Mission.inibin's extra summoner item outside the tutorial (ExtraSummonerItem*ItemID; the tutorial's is
+    /// ExtraSummonerItemTUTORIAL*ItemID, 2001) is item 2007, whose tooltip and icon are TeleportHomeDisabled ("Recall is disabled on this
+    /// map") and which names no spell: the recall slot casts nothing in an ARAM game.
+    /// </summary>
+    private bool MapDisablesRecall => _mapDisablesRecall ??= GameMaps.AramMatch &&
+        new Amberline.Data.ItemCatalog(_data.Paths).Get(_data.ExtraSummonerItemId)?.SpellName is not { Length: > 0 };
+
     private static bool RecallDisabled(Entity hero) => hero.AnyBuffOrStatus(buff =>
         buff.Type is BuffType.Stun or BuffType.Silence or BuffType.Taunt or BuffType.Fear or BuffType.Sleep or
             BuffType.Suppression or BuffType.Invulnerability ||

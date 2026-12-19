@@ -1140,7 +1140,9 @@ public static class CombatChecks
         TestAssert.Equal(15.0, burning.Payload.DamagePerTick);
         TestAssert.Equal(1.0, burning.Payload.Period);
         TestAssert.Equal(DamageType.True, burning.Payload.DamageType);
-        TestAssert.Equal(DamageSourceKind.Proc, burning.Payload.SourceKind);
+        // 1.0.0.150 (V1.0.0.150: "The Dragon burning damage will no longer disrupt players from Recalling"): the burn is periodic damage
+        // (150/scripts/Patches/DragonBurning.lua, DAMAGESOURCE_PERIODIC), no longer a proc (132).
+        TestAssert.Equal<DamageSourceKind?>(null, burning.Payload.SourceKind);
         TestAssert.True(burning.Payload.SourceIsPeriodic);
         TestAssert.Near(-0.20, burning.Payload.AttackSpeedMult, 1e-8);
         TestAssert.Near(0.80, target.AttackSpeedMod, 1e-8,
@@ -3850,10 +3852,12 @@ public static class CombatChecks
             DamageType.True);
         // 214.5 * 1.10 / 2 = 117.975 each before the level delta; the victim's level sets the base (V1.0.0.120). Batch 688: each share
         // then takes V1.0.0.75's S curve on its own delta (batch 552 paid both the bare 117.975; before it the invented {1.1, 0.5}).
-        TestAssert.Near(117.975 * 2.0 / (1.0 + Math.Pow(39.0, -1.0 / 3.0)), lowRecipient.Experience, 1e-9,
-            "a level-one killer of a level-two champion takes the one-level-up factor (1.54)");
-        TestAssert.True(highRecipient.Experience < 1e-6 * 117.975,
-            $"a level-eighteen ally sixteen levels above the victim takes a negligible share, got {highRecipient.Experience}");
+        // 1.0.0.150: ExpCurve [ExpGrantedOnDeath] (ProgressionRules.KillExperience): the 2-to-3 increment (390) x the 1.10 pool / 2, times
+        // max(.55 + .08 x (2 - 1), .15) = .63 (132 line: V1.0.0.75's S curve on 117.975).
+        TestAssert.Near(390.0 * 1.10 / 2.0 * 0.63, lowRecipient.Experience, 1e-9,
+            "a level-one killer of a level-two champion takes .55 + .08 of the increment");
+        TestAssert.Near(390.0 * 1.10 / 2.0 * 0.15, highRecipient.Experience, 1e-9,
+            "a level-eighteen ally sixteen levels above the victim takes the .15 floor (MinimumExpMultiple)");
 
         var deadKillerWorld = new WorldState();
         var deadKillerService = new CombatService(deadKillerWorld, new TestHooks(),

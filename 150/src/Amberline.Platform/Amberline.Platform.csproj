@@ -22,6 +22,8 @@
     <Compile Remove="$(HostRoot)src\Amberline.Platform\AirRtmpHost.cs" />
     <!-- 1.0.0.150 line: the install also brings in the server scripts beside the game (ClientPlan.Make in this line's copy). -->
     <Compile Remove="$(HostRoot)src\Amberline.Platform\HostInstall.cs" />
+    <!-- 1.0.0.150 maps: AIR 1.70's custom maps (1, 7 ARAM, 8, 10 the new Twisted Treeline) are in this line's copy of the calendar. -->
+    <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformStoreCalendar.cs" />
     <!-- The setup page's folder checks (HostFolders.cs) use the companion's own client pins, AIR layout, folder hazards and language
          lookup. These dependency-free files are compiled in as source; AMBERLINE_HOST_FOLDERS gives them their own namespace here, so
          the test assembly, which sees both projects, never meets one type name twice. -->

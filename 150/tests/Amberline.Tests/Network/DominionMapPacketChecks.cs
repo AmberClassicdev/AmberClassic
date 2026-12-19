@@ -20,8 +20,12 @@ public static class DominionMapPacketChecks
         // The stock AIR client creates map 8 with GameMode.DOMINION = "ODIN" (batch 441 section 5.1).
         TestAssert.Equal("ODIN", ModeOf(dominion), "the mode string of map 8");
         TestAssert.Equal("CLASSIC", ModeOf(LoadingPackets.SynchVersionS2C()), "Summoner's Rift keeps CLASSIC");
-        TestAssert.Equal("CLASSIC", ModeOf(LoadingPackets.SynchVersionS2C(mapId: 2)), "the Harrowing rift keeps CLASSIC");
-        TestAssert.Throws<ArgumentOutOfRangeException>(() => LoadingPackets.SynchVersionS2C(mapId: 9));
+        TestAssert.Equal("CLASSIC", ModeOf(LoadingPackets.SynchVersionS2C(mapId: GameMaps.TwistedTreeline2012)), "the Twisted Treeline keeps CLASSIC");
+        TestAssert.Equal("ARAM", ModeOf(LoadingPackets.SynchVersionS2C(mapId: GameMaps.Tutorial, mode: GameMaps.AramMode)),
+            "the Proving Grounds' ARAM is Map3 in ARAM");
+        // 1.0.0.150 plays no Harrowing rift (2), old Twisted Treeline (4) or winter rift (6).
+        foreach (var refused in new[] { 2, 4, 6, 9 })
+            TestAssert.Throws<ArgumentOutOfRangeException>(() => LoadingPackets.SynchVersionS2C(mapId: refused));
     }
 
     /// <summary>

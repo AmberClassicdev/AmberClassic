@@ -209,8 +209,9 @@ public static class MapEconomyChecks
     [Check("progression.map-1-and-2-tables-equal-the-summoners-rift-constants")]
     public static void MapOneAndTwoShipTheSummonersRiftProgressionTables()
     {
-        // Maps 1 and 2 ship the same DeathTimes, ExpCurve and Mission files, so reading their own files must give the constants.
-        foreach (var map in new[] { 1, 2 })
+        // Maps 1 and 2 ship the same DeathTimes, ExpCurve and Mission files, so reading their own files must give the constants (1.0.0.150
+        // ships no map 2: map 1 alone).
+        foreach (var map in new[] { 1 })
         {
             var rules = MapProgressionRules.Load(GameDataPaths.Default.ForMap(map));
             for (var level = 1; level <= 18; level++)
