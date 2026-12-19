@@ -547,7 +547,7 @@ public static class Patch150WireChecks
         TestAssert.Equal(1u << 15 | 1u << 16, BinaryPrimitives.ReadUInt32LittleEndian(targetable.AsSpan(15)));
         TestAssert.Equal(0x30u, BinaryPrimitives.ReadUInt32LittleEndian(targetable.AsSpan(23)));
         TestAssert.Equal((byte)0x20, Wire(CombatPackets.UnitTargetableStatus(Turret, false, 0), units)[10]);
-        TestAssert.Equal(0, Wire(CombatPackets.UnitTargetableStatus(0xFF000099, false, 0), units).Length, "unknown class: dropped");
+        TestAssert.Equal(0, Wire(CombatPackets.UnitTargetableStatus(0x40000099, false, 0), units).Length, "unknown class: dropped");
     }
 
     [Check("protocol.150-fx-create-group")]
