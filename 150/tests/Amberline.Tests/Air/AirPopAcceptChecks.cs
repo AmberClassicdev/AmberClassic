@@ -1,0 +1,208 @@
+using Amberline.Host;
+using Amberline.Platform;
+using Amberline.Server;
+using RtmpSharp.IO;
+using RtmpSharp.IO.AMF3;
+
+namespace Amberline.Tests.Air;
+
+/// <summary>
+/// 1.0.0.150 line: AIR 1.70's accept window of a popped queue game (JOINING_CHAMP_SELECT, gameService.acceptPoppedGame,
+/// GameDTO.statusOfParticipants; PlatformGames.PopAcceptTime, AcceptPopped, ParticipantStatus).
+/// </summary>
+public static class AirPopAcceptChecks
+{
+    [Check("server.air170-pop-accept-window-opens-and-all-accepts-start-champion-select")]
+    public static void AllAcceptsStartChampionSelect() => Run("league-air-pop-all", (rig, players) =>
+    {
+        var game = rig.Current(players[0]);
+        TestAssert.Equal("JOINING_CHAMP_SELECT", game["gameState"], "a matched game first asks its players");
+        TestAssert.Equal("000000", game["statusOfParticipants"], "one '0' per participant, teamOne then teamTwo");
+        TestAssert.True(Convert.ToDouble(game["expiryTime"]) > 0, "the window's time left");
+        TestAssert.True(rig.Pushed(players[5]).Any(dto => Equals(dto["gameState"], "JOINING_CHAMP_SELECT")), "every player is pushed the window");
+
+        rig.Accept(players[0], true);
+        TestAssert.Equal("100000", rig.Current(players[1])["statusOfParticipants"], "an accept shows in everyone's indicators");
+        rig.Accept(players[0], true);
+        TestAssert.Equal("100000", rig.Current(players[1])["statusOfParticipants"], "a second answer changes nothing");
+        foreach (var player in players.Skip(1)) rig.Accept(player, true);
+        game = rig.Current(players[3]);
+        TestAssert.Equal("CHAMP_SELECT", game["gameState"], "once all accept, champion select begins");
+        TestAssert.True(game["statusOfParticipants"] is null, "no votes outside the window");
+        TestAssert.True(rig.Games.Pick(players[0].Id, 1) is not null, "picks work as before");
+    });
+
+    [Check("server.air170-pop-decline-dissolves-and-requeues-the-others")]
+    public static void DeclineDissolvesAndRequeuesTheOthers() => Run("league-air-pop-decline", (rig, players) =>
+    {
+        rig.Accept(players[0], true);
+        rig.Accept(players[4], false);
+        TestAssert.Equal("100020", rig.Current(players[1])["statusOfParticipants"], "the others still answer after a decline");
+        foreach (var player in players.Where((_, index) => index is 1 or 2 or 3 or 5)) rig.Accept(player, true);
+        var ended = rig.Pushed(players[0]).Last();
+        TestAssert.Equal("TERMINATED", ended["gameState"], "with every answer in, the declined game is dissolved");
+        TestAssert.Equal("111121", ended["statusOfParticipants"], "the votes stay in the TERMINATED game for the client's notices");
+        TestAssert.True(rig.Games.Current(players[0].Id) is null && rig.Games.Current(players[4].Id) is null, "nobody is in it any more");
+        TestAssert.Equal(5, ((AsObject)rig.Games.QueueInfo(PlatformGames.TwistedTreelineQueueId))["queueLength"],
+            "the five others are back in the queue (AIR 1.70's rejoinQueue(false) sends no new join); the decliner is not");
+
+        // A sixth player joins, and the five get a new pop together with the newcomer.
+        var newcomer = rig.Join("treelinenew");
+        rig.Games.Tick();
+        var again = rig.Current(players[0]);
+        TestAssert.Equal("JOINING_CHAMP_SELECT", again["gameState"]);
+        TestAssert.True(rig.Current(newcomer)["id"] is double id && id == (double)again["id"], "the newcomer is in the same new game");
+        TestAssert.True(rig.Games.Current(players[4].Id) is null, "the decliner stays out");
+    });
+
+    [Check("server.air170-pop-timeout-requeues-only-the-players-who-accepted")]
+    public static void TimeoutRequeuesOnlyAccepters() => Run("league-air-pop-timeout", (rig, players) =>
+    {
+        foreach (var player in players.Take(5)) rig.Accept(player, true);
+        rig.Clock.Now = rig.Clock.Now.Add(AirLine.PopAcceptTime).AddSeconds(-1);
+        rig.Games.Tick();
+        TestAssert.Equal("JOINING_CHAMP_SELECT", rig.Current(players[5])["gameState"], "the window is still open before its deadline");
+        rig.Clock.Now = rig.Clock.Now.AddSeconds(1);
+        rig.Games.Tick();
+        var ended = rig.Pushed(players[5]).Last();
+        TestAssert.Equal("TERMINATED", ended["gameState"]);
+        TestAssert.Equal("111110", ended["statusOfParticipants"], "the player who never answered shows as '0'");
+        TestAssert.Equal(5, ((AsObject)rig.Games.QueueInfo(PlatformGames.TwistedTreelineQueueId))["queueLength"]);
+        rig.Accept(players[5], true);
+        TestAssert.True(rig.Games.Current(players[5].Id) is null, "a late answer changes nothing");
+    });
+
+    [Check("server.air170-pop-leaving-during-the-window-declines")]
+    public static void LeavingDeclines() => Run("league-air-pop-quit", (rig, players) =>
+    {
+        rig.Games.Quit(players[2].Id);
+        TestAssert.Equal("002000", rig.Current(players[0])["statusOfParticipants"], "the leaver shows as declined");
+        foreach (var player in players.Where((_, index) => index != 2)) rig.Accept(player, true);
+        var ended = rig.Pushed(players[0]).Last();
+        TestAssert.Equal("TERMINATED", ended["gameState"]);
+        TestAssert.Equal("112111", ended["statusOfParticipants"]);
+        TestAssert.Equal(5, ((AsObject)rig.Games.QueueInfo(PlatformGames.TwistedTreelineQueueId))["queueLength"]);
+    });
+
+    [Check("server.air170-pop-coop-bots-count-as-accepted")]
+    public static void CoopBotsCountAsAccepted() => RunAsync("league-air-pop-coop", async rig =>
+    {
+        var human = rig.Accounts.RegisterPublic("popcoop", "testing-password", "Pop Coop");
+        rig.Connections["coop"] = human.Id;
+        rig.Games.AttachQueue(human, "coop", [PlatformGames.CoopVsAiQueueId], "EASY");
+        rig.Games.ConfirmQueueReply("coop");
+        rig.Clock.Now = rig.Clock.Now.AddSeconds(5);
+        rig.Games.Tick();
+        var game = rig.Current(human);
+        TestAssert.Equal("JOINING_CHAMP_SELECT", game["gameState"]);
+        TestAssert.Equal("0111111111", game["statusOfParticipants"], "the human first on team one, the nine bots already accepted");
+        rig.Accept(human, true);
+        TestAssert.Equal("CHAMP_SELECT", rig.Current(human)["gameState"]);
+        await Task.CompletedTask;
+    }).GetAwaiter().GetResult();
+
+    [Check("server.air170-pop-accept-rpc-reaches-the-window")]
+    public static void AcceptRpcReachesTheWindow() => RunAsync("league-air-pop-rpc", async rig =>
+    {
+        // The queue is joined first: PlatformServices puts its own session lookup on the games' queue connections.
+        var players = rig.Pop();
+        var sessions = new PlatformSessions(rig.Accounts);
+        var rpc = new PlatformServices(rig.Accounts, sessions, rig.Games);
+        var first = players[0];
+        var session = sessions.Login("rpc", first.Username, sessions.IssueTicket(first), AirLine.ClientVersion);
+        TestAssert.True(sessions.AuthenticateChannel("rpc", first.Username, session.Token));
+        TestAssert.True(rpc.Route("rpc", "gameService", "acceptPoppedGame", [true]) is null, "the client reads no answer");
+        TestAssert.Equal("100000", rig.Current(first)["statusOfParticipants"]);
+        _ = rpc.Route("rpc", "gameService", "acceptPoppedGame", [false]);
+        TestAssert.Equal("200000", rig.Current(first)["statusOfParticipants"], "the same player can still decline before the game starts");
+        await Task.CompletedTask;
+    }).GetAwaiter().GetResult();
+
+    [Check("server.air170-pop-window-is-off-without-an-accept-time")]
+    public static void WindowIsOffWithoutAnAcceptTime() => RunAsync("league-air-pop-off", async rig =>
+    {
+        var players = rig.Pop();
+        TestAssert.Equal("CHAMP_SELECT", rig.Current(players[0])["gameState"], "the host checks' default: straight to champion select");
+        TestAssert.True(rig.Current(players[0])["statusOfParticipants"] is null);
+        await Task.CompletedTask;
+    }, acceptTime: TimeSpan.Zero).GetAwaiter().GetResult();
+
+    private static void Run(string name, Action<Rig, PlatformAccount[]> body) =>
+        RunAsync(name, rig => { body(rig, rig.Pop()); return Task.CompletedTask; }).GetAwaiter().GetResult();
+
+    private static async Task RunAsync(string name, Func<Rig, Task> body, TimeSpan? acceptTime = null)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"{name}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var accounts = new PlatformAccounts(Path.Combine(root, "accounts"));
+            await using var manager = NonLaunchingManager(root);
+            var clock = new ManualClock();
+            var games = new PlatformGames(accounts, manager, "127.0.0.1", clock) { PopAcceptTime = acceptTime ?? AirLine.PopAcceptTime };
+            await body(new Rig(accounts, games, clock));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private sealed class Rig
+    {
+        public readonly PlatformAccounts Accounts;
+        public readonly PlatformGames Games;
+        public readonly ManualClock Clock;
+        public readonly Dictionary<string, long> Connections = [];
+        private readonly List<(long Account, AsObject Dto)> _pushed = [];
+
+        public Rig(PlatformAccounts accounts, PlatformGames games, ManualClock clock)
+        {
+            (Accounts, Games, Clock) = (accounts, games, clock);
+            games.Push = (account, message) => { if (message is AsObject { TypeName: AirProtocolNames.GameDTO } dto) _pushed.Add((account, dto)); };
+            games.AccountForConnection = connection => Connections.GetValueOrDefault(connection);
+        }
+
+        /// <summary>Six solo players in the Twisted Treeline queue, matched into one game.</summary>
+        public PlatformAccount[] Pop()
+        {
+            var players = Enumerable.Range(0, 6).Select(index => Join("treeline" + index)).ToArray();
+            Games.Tick();
+            return players;
+        }
+
+        public PlatformAccount Join(string name)
+        {
+            var player = Accounts.RegisterPublic(name, "testing-password", name);
+            Connections[name] = player.Id;
+            Games.AttachQueue(player, name, [PlatformGames.TwistedTreelineQueueId]);
+            Games.ConfirmQueueReply(name);
+            return player;
+        }
+
+        public AsObject Current(PlatformAccount player) => (AsObject)Games.Current(player.Id)!;
+
+        public void Accept(PlatformAccount player, bool accepted) => Games.AcceptPopped(player.Id, accepted);
+
+        public AsObject[] Pushed(PlatformAccount player) => _pushed.Where(push => push.Account == player.Id).Select(push => push.Dto).ToArray();
+    }
+
+    private static GameManager NonLaunchingManager(string root)
+    {
+        var executable = Path.Combine(root, "server-placeholder.exe");
+        Directory.CreateDirectory(Path.Combine(root, "game-data"));
+        File.WriteAllBytes(executable, []);
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        return new GameManager(new HostSettings(Path.Combine(root, "game-data"), executable,
+            FirstGamePort: port, MaxGames: 1, BindAddress: "127.0.0.1"), Path.Combine(root, "games"));
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public DateTimeOffset Now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+}
