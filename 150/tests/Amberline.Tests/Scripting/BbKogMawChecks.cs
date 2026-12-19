@@ -149,8 +149,9 @@ public static class BbKogMawChecks
         match.Advance(3.0);
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(1, hits.Count, "one hit: the impact (no other damage step)");
-        // The impact's champion loop: BaseDamageAmount x 2.5 + BonusDamage (80 x 2.5 = 200 at rank one, no bonus attack damage), magic.
-        TestAssert.Near(Mitigated(200.0, 30.0), hits[0].Dealt, 0.05, "200 magic on a champion at rank one after 30 resistance");
+        // The impact's champion loop: BaseDamageAmount x 2.25 in 150 (V1.0.0.140b, +125% to champions; 132: x 2.5) + BonusDamage
+        // (80 x 2.25 = 180 at rank one, no bonus attack damage), magic.
+        TestAssert.Near(Mitigated(180.0, 30.0), hits[0].Dealt, 0.05, "180 magic on a champion at rank one after 30 resistance");
         TestAssert.True(Buff(match.Foe, "KogMawLivingArtillerySight") is not null, "the foe is revealed");
         mana = match.Hero.Mana;
         TestAssert.True(match.Cast(3, at: match.Foe.Position), "a second cast inside the cost buff's six seconds");
