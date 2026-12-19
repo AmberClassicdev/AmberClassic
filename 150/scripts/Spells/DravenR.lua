@@ -3,6 +3,10 @@
 -- damage, 8% less for each unit struck before it in the pass, down to Effect2 (40)%: the release guide's "8% less damage for each unit
 -- hit, down to a minimum of 40%". The first champion struck turns the axes back (BBTurnLineMissile, a native written for these scripts);
 -- the turn starts a new pass at full damage. On the way back the axes fly to Draven and end there.
+-- The turn is not instant: the 150 DravenR file sets LineMissileBounces, LineMissileUsesAccelerationForBounce and MissileAccel 4500, so the
+-- axes brake, stop and come back ("slowly reverses direction", the 150 tooltip). The clients are told the new end of the line with the 150
+-- client's ChangeMissileTarget packet. Lead 835 is how far past the turn request the line ends, the figure the RiotZed 4.17 kit fitted to
+-- captured traffic; no 2012 figure is known.
 TargetExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "RHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = -0.08, MathOp = MO_MULTIPLY, DestVar = "Factor" } },
   { Function = BBMath, Params = { Src1Var = "Factor", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVar = "Factor" } },
@@ -13,11 +17,13 @@ TargetExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "RHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVarTable = "CharVars", DestVar = "RHits" } },
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
     { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "RTurned", Value2 = false, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBTurnLineMissile, Params = { MissileIDVar = "MissileNetworkID", MissileID = 0 } },
+      { Function = BBTurnLineMissile, Params = { MissileIDVar = "MissileNetworkID", MissileID = 0, Lead = 835 } },
+      { Function = BBSpellEffectCreate, Params = { EffectName = "draven_r_missile_recall_sound.troy", BindObjectVar = "Target", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
       { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenRDoublecast", ResetDuration = 0 } },
     } },
   } },
 }
 SpellOnMissileEndBuildingBlocks = {
+  { Function = BBSpellEffectCreate, Params = { EffectName = "draven_r_missile_end_sound.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenRDoublecast", ResetDuration = 0 } },
 }
