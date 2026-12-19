@@ -1,0 +1,74 @@
+-- Zyra, Rampant Growth (W), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- Zyra plants a seed (a ZyraSeed unit nothing can target) at the point; it lasts 30 seconds. Seeds come from two
+-- charges, one regained every Effect1 seconds (cooldown reduction applies; ZyraSeedCharge on Zyra keeps the count). An enemy champion that
+-- steps on a seed destroys it and is marked for 2 s (ZyraSeedTrapVision). Passive: Effect2 % cooldown reduction (ZyraSeedCharge).
+-- Deadly Bloom turns a seed into a Thorn Spitter, Grasping Roots into a Vine Lasher. The spell is also the seed's own buff.
+-- Reconstruction (release notes and RiotZed 4.17, MIT): two charges, 30 s seeds, the 100-unit step and 0.25 s before a seed can be
+-- stepped on. Effect3 and Effect4 are not used: no source of the time says what they are.
+BuffName = nil
+BuffTextureName = nil
+ChainMissileParameters = nil
+SelfExecuteBuildingBlocks = {
+  { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+  { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "OwnerPos" } },
+  { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
+  { Function = BBDistanceBetweenPoints, Params = { DestVar = "Distance", Point1Var = "OwnerPos", Point2Var = "TargetPos" } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Range", DataField = "CastRange" } },
+  { Function = BBIf, Params = { Src1Var = "Distance", Src2Var = "Range", CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Range", OffsetAngle = 0,
+        PositionVar = "TargetPos" } },
+  } },
+  { Function = BBSpawnMinion, Params = { Name = "Seed", Skin = "ZyraSeed", AiScript = "idle.lua", PosVar = "TargetPos", Team = TEAM_NEUTRAL,
+      TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = true, Invulnerable = true, MagicImmune = true, IgnoreCollision = true,
+      Placemarker = false, VisibilitySize = 0, DestVar = "Seed", GoldRedirectTargetVar = "Owner" } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Seed", AttackerVar = "Owner", BuffName = "ZyraSeed", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 30, BuffVarsTable = "NextBuffVars",
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  -- A charge is spent; the first one spent starts the recharge, and with none left the slot waits for the next.
+  { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+  { Function = BBIf, Params = { Src1Var = "SeedCharges", Src1VarTable = "CharVars", Value2 = 2, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBGetSlotSpellInfo, Params = { DestVar = "WLevel", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+        OwnerVar = "Owner", Function = GetSlotSpellLevel } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Recharge", Effect = 1, LevelVar = "WLevel" } },
+    { Function = BBGetStat, Params = { Stat = GetPercentCooldownMod, TargetVar = "Owner", DestVar = "CooldownStat" } },
+    { Function = BBMath, Params = { Src2Var = "CooldownStat", Src1Value = 1, Src2Value = 0, DestVar = "Multiplier", MathOp = MO_ADD } },
+    { Function = BBMath, Params = { Src1Var = "Recharge", Src2Var = "Multiplier", Src1Value = 0, Src2Value = 0, DestVar = "Recharge", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "Now", Src2Var = "Recharge", Src1Value = 0, Src2Value = 0, DestVar = "SeedNext", DestVarTable = "CharVars",
+        MathOp = MO_ADD } },
+  } },
+  { Function = BBMath, Params = { Src1Var = "SeedCharges", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, DestVar = "SeedCharges",
+      DestVarTable = "CharVars", MathOp = MO_SUBTRACT } },
+  { Function = BBIf, Params = { Src1Var = "SeedCharges", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "SeedNext", Src1VarTable = "CharVars", Src2Var = "Now", Src1Value = 0, Src2Value = 0, DestVar = "Wait",
+        MathOp = MO_SUBTRACT } },
+    { Function = BBSetSlotSpellCooldownTimeVer2, Params = { Src = 0, SrcVar = "Wait", SlotNumber = 1, SlotType = SpellSlots,
+        SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = false } },
+  } },
+}
+-- The seed itself.
+OnBuffActivateBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
+}
+BuffOnUpdateStatsBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
+}
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBGetBuffRemainingDuration, Params = { TargetVar = "Owner", BuffName = "ZyraSeed", DestVar = "Left" } },
+  { Function = BBIf, Params = { Src1Var = "Left", Value2 = 29.75, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBForNClosestUnitsInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "Owner", Range = 100,
+        Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Hero", MaximumUnitsToPick = 1 }, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Hero", AttackerVar = "Attacker", BuffName = "ZyraSeedTrapVision",
+          BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1,
+          Duration = 2, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+      { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
+    } },
+  } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetTargetable } },
+  { Function = BBApplyDamage, Params = { AttackerVar = "Owner", TargetVar = "Owner", Damage = 9999, DamageType = TRUE_DAMAGE,
+      SourceDamageType = DAMAGESOURCE_INTERNALRAW, PercentOfAttack = 1, SpellDamageRatio = 1 } },
+}
