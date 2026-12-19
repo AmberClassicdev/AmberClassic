@@ -19,7 +19,8 @@ namespace Amberline.Data;
 /// <c>Blocks</c> (a list of blocks) replaces each matched block, where it sits in a list (a hook or <c>SubBlocks</c>), by those blocks in order; a
 /// block written <c>{ Function = "Matched" }</c>, at any depth of the list, stands for the matched block itself (with <c>Set</c> applied when
 /// given; <c>{ Function = "Matched", Set = { ... } }</c> sets those parameters on that copy only), so a patch can put a condition around a shipped
-/// block; <c>Blocks = {}</c> deletes it. An entry with <c>Global</c> and <c>Value</c> only sets a plain global of the script (<c>ChannelDuration</c>).
+/// block; <c>Blocks = {}</c> deletes it. An entry with <c>Global</c> and <c>Value</c> only sets a plain global of the script (<c>ChannelDuration</c>);
+/// with <c>New = true</c> as well, it adds a global the script does not have (<c>PersistsThroughDeath</c>).
 /// Blocks are found at any depth (<c>SubBlocks</c> included). A patch that matches another number of blocks, or a file
 /// the patch cannot be written back for, fails the load: the script then reads as an error, never as the unpatched script.
 /// </para>
@@ -60,8 +61,11 @@ public sealed partial class GameDataPaths
             var global = Text(map, "Global") ?? throw new InvalidDataException($"{patch}: an entry has no Global");
             if (Field(map, "Value") is { } constant && Field(map, "Function") is null)
             {
-                // A plain global (ChannelDuration = 1.25): the entry's Value replaces it; the script must already have it.
-                if (!globals.ContainsKey(global)) throw new InvalidDataException($"{patch}: {Path.GetFileName(shipped)} has no {global}");
+                // A plain global (ChannelDuration = 1.25): the entry's Value replaces it; the script must already have it, unless the entry says
+                // New = true (a flag the shipped script lacks: PersistsThroughDeath on Viktor's Gravity Field, 1.0.0.136).
+                var isNew = Field(map, "New") is LuaValue.Boolean { Value: true };
+                if (isNew && globals.ContainsKey(global)) throw new InvalidDataException($"{patch}: {Path.GetFileName(shipped)} already has {global}");
+                if (!isNew && !globals.ContainsKey(global)) throw new InvalidDataException($"{patch}: {Path.GetFileName(shipped)} has no {global}");
                 globals[global] = constant;
                 continue;
             }

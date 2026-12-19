@@ -245,4 +245,54 @@ public static class OldChampionsStoZChecks
         TestAssert.Near(3.0, gone!.Value - hasted.Value, 0.05, "the haste lasts 3 s");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
+    /// <summary>Gravity Field stays when Viktor dies (1.0.0.136, "Fixed a bug where it disappeared when Viktor died"): it still slows the foe.</summary>
+    [Check("authored150.viktor-gravity-field-outlives-viktor")]
+    public static void GravityFieldOutlivesViktor()
+    {
+        using var match = Arena("Viktor");
+        match.Learn(1);
+        match.Refill();
+        match.Advance(0.2);
+        TestAssert.True(match.Cast(1, at: match.Foe.Position), "W is cast on the foe");
+        for (var step = 0; step < 100 && !match.Hero.Buffs.Any(buff => buff.Name == "ViktorGravitonField"); step++) match.Advance(0.01);
+        match.Hero.Health = 1.0;
+        match.Runtime.Combat.Kill(match.Hero, match.Foe.NetId);
+        match.Advance(0.05);
+        TestAssert.False(match.Hero.Alive, "Viktor is dead");
+        TestAssert.True(match.Hero.Buffs.Any(buff => buff.Name == "ViktorGravitonField"), "the field's buff is still on Viktor");
+        var stunned = false;
+        for (var step = 0; step < 300 && !stunned; step++)
+        {
+            match.Advance(0.01);
+            stunned = match.Foe.Buffs.Any(buff => buff.Name == "ViktorGravitonFieldStun");
+        }
+        TestAssert.True(stunned, "the field still stuns the foe after Viktor's death");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+
+    /// <summary>
+    /// Chaos Storm stays when Viktor dies (1.0.0.136, "Fixed a bug where it disappeared when Viktor died"): two seconds after his death it is
+    /// still there and still burns the foe beside it.
+    /// </summary>
+    [Check("authored150.viktor-chaos-storm-outlives-viktor")]
+    public static void ChaosStormOutlivesViktor()
+    {
+        using var match = Arena("Viktor");
+        match.Learn(1);
+        match.Hero.SpellRanks[3] = 1;
+        match.Refill();
+        match.Advance(0.2);
+        TestAssert.True(match.Cast(3, at: match.Foe.Position), "R is cast at the foe");
+        match.Advance(1.0);
+        var storm = match.Runtime.World.Entities.Values.FirstOrDefault(entity => entity.Alive && entity.Buffs.Any(buff => buff.Name == "ViktorChaosStormAOE"));
+        TestAssert.True(storm is not null, "the storm is out");
+        match.Hero.Health = 1.0;
+        match.Runtime.Combat.Kill(match.Hero, match.Foe.NetId);
+        var hitsAtDeath = HitsOn(match, "Foe").Count;
+        match.Advance(2.0);
+        TestAssert.False(match.Hero.Alive, "Viktor is still dead");
+        TestAssert.True(storm!.Alive && storm.Buffs.Any(buff => buff.Name == "ViktorChaosStormAOE"), "the storm is still there two seconds after his death");
+        TestAssert.True(HitsOn(match, "Foe").Count > hitsAtDeath, "it still hits the foe");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
 }

@@ -2,7 +2,9 @@
 -- (Viktor's patch history on the League of Legends wiki, V1.0.0.133; the wiki's October 2012 page lists "Activation Time 0.25"). In the 132
 -- script the field first acts on its first 0.5 s tick (BBExecutePeriodically, not immediately); the field's clock now starts 0.25 s back, so the
 -- first slow lands 0.25 s after the cast and the stacks still come every 0.5 s. Reading "activation" as that first tick is this file's choice.
+-- 1.0.0.136, same page: "Fixed a bug where it disappeared when Viktor died": the field's buff on Viktor now persists through death.
 Patches = {
+  { Global = "PersistsThroughDeath", Value = true, New = true },
   { Global = "OnBuffActivateBuildingBlocks", Append = {
     { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
     { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Value = 0.25, DestVar = "DamageManaTimer", DestVarTable = "InstanceVars",
