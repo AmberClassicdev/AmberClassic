@@ -4961,6 +4961,37 @@ public static class BrainChecks
         TestAssert.False(At("SomeUltimate").Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "another ultimate still kept for champions");
     }
 
+    [Check("brain.utility-minion-fire-needs-a-quarter-when-healthy")]
+    public static void UtilityMinionFireNeedsAQuarterWhenHealthy()
+    {
+        // Owner, 19 December 2026 ("the bots play too passive"): "mobbed" was a fifth of the bots' time in retreat on the bench.
+        Observation UnderFire(double hp)
+        {
+            var o = Rift(hp: hp, at: 4000);
+            o.Time = 300.0;
+            o.Self.Unit.MaxHealth = 1500;
+            o.Self.Unit.Health = hp * 1500;
+            o.Self.Unit.Level = 4;
+            var foe = Hero(77, 5300, health: 200);
+            foe.MaxHealth = 600; foe.AttackDamage = 20; foe.Level = 1;
+            o.Enemies.Add(foe);
+            for (uint i = 0; i < 2; i++)
+            {
+                var m = Minion(30 + i, Team.Chaos, 4150 + 20 * i);
+                m.AttackDamage = 40;
+                m.AttackTarget = o.Self.Unit.Id;
+                o.Minions.Add(m);
+            }
+            return o;
+        }
+        var healthy = new UtilityBrain(0, NoHand);
+        Run(healthy, UnderFire(0.6));
+        TestAssert.False(healthy.RetreatWhy == "mobbed", $"two minions on it at 60%: it stays ({healthy.RetreatWhy}, {healthy.Task})");
+        var hurt = new UtilityBrain(0, NoHand);
+        Run(hurt, UnderFire(0.35));
+        TestAssert.True(hurt.RetreatWhy != "", $"at 35% the same minions send it back ({hurt.Task})");
+    }
+
     // --- Amber Classic, 19 December 2026: the bugs of the games of that day ---
 
     [Check("brain.vayne-tumbles-after-her-attack")]
