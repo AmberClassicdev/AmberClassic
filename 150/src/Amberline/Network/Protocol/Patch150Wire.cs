@@ -115,6 +115,13 @@ public static class Patch150Wire
     public static byte[] FromClient(byte channel, ReadOnlySpan<byte> p)
     {
         if (p.Length == 0 || OutsideEnum(channel, p)) return p.ToArray();
+        // The charged-cast update has no 132 packet: it gets the server's own number (ChargePackets).
+        if (p[0] == ChargePackets.ClientOpcode150)
+        {
+            var charge = p.ToArray();
+            charge[0] = ChargePackets.ClientOpcode;
+            return charge;
+        }
         var source = From150[p[0]];
         if (source == None) return p.ToArray();
         var output = source switch

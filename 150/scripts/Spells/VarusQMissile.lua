@@ -1,0 +1,43 @@
+-- Varus, Piercing Arrow: the arrow (see VarusQ.lua). NOT RETAIL: written for Amberline.
+-- It passes through every enemy on its line. The first takes CharVars.QDamage physical damage; each next one Effect3 % (of VarusQ) less,
+-- never under Effect4 %. A hit detonates Blight (VarusW).
+BuffName = nil
+TargetExecuteBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Attacker", Src2Var = "Target", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
+    { Function = BBGetSlotSpellInfo, Params = { DestVar = "QLevel", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+          OwnerVar = "Attacker", Function = GetSlotSpellLevel } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Loss", SpellName = "VarusQ", Effect = 3, LevelVar = "QLevel" } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Floor", SpellName = "VarusQ", Effect = 4, LevelVar = "QLevel" } },
+    { Function = BBMath, Params = { Src1Var = "QHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Var = "Loss", Src2Value = 0, DestVar = "Lost",
+        MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Value = 100, Src2Var = "Lost", Src2Value = 0, DestVar = "Percent", MathOp = MO_SUBTRACT } },
+    { Function = BBMath, Params = { Src1Var = "Percent", Src1Value = 0, Src2Var = "Floor", Src2Value = 0, DestVar = "Percent", MathOp = MO_MAX } },
+    { Function = BBMath, Params = { Src1Var = "Percent", Src1Value = 0, Src2Value = 0.01, DestVar = "Percent", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "QDamage", Src1VarTable = "CharVars", Src1Value = 0, Src2Var = "Percent", Src2Value = 0, DestVar = "Damage",
+        MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "QHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, DestVar = "QHits", DestVarTable = "CharVars",
+        MathOp = MO_ADD } },
+    { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
+    { Function = BBApplyDamage, Params = { AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", TargetVar = "Target", Damage = 0,
+        DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
+        PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+    { Function = BBGetBuffCountFromCaster, Params = { DestVar = "Blight", TargetVar = "Target", CasterVar = "Attacker", BuffName = "VarusWDebuff" } },
+    { Function = BBIf, Params = { Src1Var = "Blight", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+      { Function = BBGetSlotSpellInfo, Params = { DestVar = "WLevel", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+            OwnerVar = "Attacker", Function = GetSlotSpellLevel } },
+      { Function = BBGetSpellEffect, Params = { DestVar = "PerStack", SpellName = "VarusW", Effect = 2, LevelVar = "WLevel" } },
+      { Function = BBGetSpellCoefficient, Params = { DestVar = "PerStackAP", Coefficient = 2, SpellName = "VarusW" } },
+      { Function = BBGetStat, Params = { Stat = GetFlatMagicDamageMod, TargetVar = "Attacker", DestVar = "AP" } },
+      { Function = BBMath, Params = { Src1Var = "AP", Src1Value = 0, Src2Var = "PerStackAP", Src2Value = 0, DestVar = "PerStackAP", MathOp = MO_MULTIPLY } },
+      { Function = BBMath, Params = { Src1Var = "PerStack", Src1Value = 0, Src2Var = "PerStackAP", Src2Value = 0, DestVar = "PerStack", MathOp = MO_ADD } },
+      { Function = BBMath, Params = { Src1Var = "PerStack", Src1Value = 0, Src2Var = "Blight", Src2Value = 0, DestVar = "Percent", MathOp = MO_MULTIPLY } },
+      { Function = BBGetPAROrHealth, Params = { DestVar = "TargetMaxHealth", OwnerVar = "Target", Function = GetMaxHealth, PARType = PAR_MANA } },
+      { Function = BBMath, Params = { Src1Var = "TargetMaxHealth", Src1Value = 0, Src2Var = "Percent", Src2Value = 0, DestVar = "BlightDamage", MathOp = MO_MULTIPLY } },
+      { Function = BBMath, Params = { Src1Var = "BlightDamage", Src1Value = 0, Src2Value = 0.01, DestVar = "BlightDamage", MathOp = MO_MULTIPLY } },
+      { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "VarusWDebuff", NumStacks = 10 } },
+      { Function = BBApplyDamage, Params = { AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", TargetVar = "Target", Damage = 0,
+          DamageVar = "BlightDamage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0,
+          PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+    } },
+  } },
+}
