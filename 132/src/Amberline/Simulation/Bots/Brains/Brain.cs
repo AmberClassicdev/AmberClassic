@@ -310,6 +310,8 @@ public sealed class Observation
     public IReadOnlyList<IReadOnlyList<Position2>> Brush = [];
     /// <summary>Amber Classic (owner, 18 December 2026: "the bots ward a spot already warded"): its team's living wards, a person's too.</summary>
     public List<Position2> Wards = new();
+    /// <summary>Amber Classic (owner, 19 December 2026, Lee Sin's Insec): the same wards as units, for a spell cast onto one (Safeguard).</summary>
+    public List<UnitView> WardUnits = new();
     /// <summary>Amber Classic: whether a point is walkable ground (a wall behind a hero for Condemn); null when the map's grid is not known.</summary>
     public Func<Position2, bool>? Walkable;
     /// <summary>The Crystal Scar's health relics its team sees.</summary>

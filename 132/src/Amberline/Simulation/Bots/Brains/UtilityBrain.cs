@@ -1182,6 +1182,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         if (o.Self.CanShop && acts.Any(a => a.Kind == BrainActionKind.Buy)) { Task = "shop"; return; }
         if (ImpaleDrag(o, acts)) return;
+        if (Insec(o, acts)) return;
         if (AnswerIntruder(o, acts)) return;
         // A stationary, idle bot recovers with a short step back along its lane (casts, wind-ups and crowd control excepted).
         if (_progressTime < 0 || Distance(me.Position, _progressAnchor) > 20.0 || o.Self.Casting || o.Self.AttackWindup ||
