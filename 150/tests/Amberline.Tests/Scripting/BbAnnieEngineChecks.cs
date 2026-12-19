@@ -114,7 +114,7 @@ public static partial class BbAnnieDifferentialChecks
         }
     }
 
-    [Check("scripting.bb-annie-tibbers-aura-expiry-and-recast")]
+    [Check("scripting.bb-annie-tibbers-aura-expiry-and-guided-recast")]
     public static void TibbersAuraPulsesExpiresAndIsReplacedByARecast()
     {
         using var run = Once("Tibbers lifecycle", r =>
@@ -131,14 +131,16 @@ public static partial class BbAnnieDifferentialChecks
         var pulse = ((double)(float)(35.0 + 0.2 * run.Annie.AbilityPower)).ToString("0.######", CultureInfo.InvariantCulture);
         TestAssert.True(run.Log.Damage.Count(line => line.Contains($"Annie->Foe {pulse} Magic SpellAoe ", StringComparison.Ordinal)) >= 1,
             $"the aura pulsed once a second after the summon: {string.Join(" | ", run.Log.Damage)}");
-        // A recast replaces Tibbers: the old one dies, the owner keeps one timer.
+        // 1.0.0.141 (patch notes): while Tibbers lives the R recast is InfernalGuardianGuide and orders him (Patches/InfernalGuardianBurning.lua);
+        // it no longer summons a second Tibbers (132: the recast replaced him).
         run.Refill();
+        TestAssert.Equal("InfernalGuardianGuide", run.Module.SpellName(run.Annie, 3), "the R slot holds the guide while Tibbers lives");
         TestAssert.True(run.Cast(3, null, run.Foe.Position), "R recast accepted");
         run.Advance(0.5);
-        TestAssert.False(first.Alive, "the recast ends the first Tibbers");
+        TestAssert.True(first.Alive, "the recast keeps the first Tibbers");
         TestAssert.Equal(1, run.Runtime.World.Entities.Values.Count(unit => unit.PetState?.Kind == CloneKind.Tibbers && unit.OwnerNetId == run.Annie.NetId && unit.Alive),
             "one Tibbers at a time");
-        TestAssert.Equal(1, run.Annie.Buffs.Count(buff => buff.Name == "InfernalGuardianTimer"), "the new cast's timer survives the old Tibbers' deactivation");
+        TestAssert.Equal(1, run.Annie.Buffs.Count(buff => buff.Name == "InfernalGuardianTimer"), "one timer");
         // The 45 s timer ends him: the burning buff's deactivation deals 10000 true damage to its owner and removes the timer.
         run.Advance(46.0);
         TestAssert.False(run.Runtime.World.Entities.Values.Any(unit => unit.PetState?.Kind == CloneKind.Tibbers && unit.OwnerNetId == run.Annie.NetId && unit.Alive),

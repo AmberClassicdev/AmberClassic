@@ -233,6 +233,12 @@ public static partial class ChampionLiveRegressionChecks
                 // InfernalGuardian's absent flag = true) would still give that team sight of this
                 // point, so let it end first: the check isolates "no sight provider".
                 Advance(match, RevealSeconds);
+                // Port 150 (1.0.0.141): while the first Tibbers lives, R holds his guide, not a new Summon: Tibbers.
+                // Remove him first so the second cast is a summon again.
+                foreach (var pet in match.Runtime.World.Entities.Values
+                    .Where(unit => unit.Alive && unit.PetState?.Kind == CloneKind.Tibbers && unit.OwnerNetId == owner.NetId).ToList())
+                    match.Runtime.Combat.Kill(pet, owner.NetId);
+                Advance(match, .1);
                 match.Clear();
                 owner.SpellRanks[3] = 1;
                 owner.SpellCooldowns[3] = 0.0;
