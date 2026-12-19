@@ -25,3 +25,9 @@ joueurs tel que le client 1.0.0.150 le reçoit (après `Patch150Wire.ToClient`, 
 `python3 wirecheck.py <fichiers>` compare chaque paquet à ce que lit le lecteur de l'exe 150 (table `READERS` : taille ou
 parcours de structure, avec l'adresse du lecteur). Un paquet plus court que ce que lit le client, ou un opcode sans lecteur
 relu, fait échouer le contrôle. À lancer sur les quatre cartes avant de sortir une version.
+
+`match --inject150 <fichier>` fait envoyer par les sièges des paquets client au format 150 (une ligne : secondes de jeu, siège,
+canal, octets en hexadécimal, `{hero}` = net id du héros du siège) ; ils passent par `Patch150Wire.FromClient` comme ceux d'un vrai
+client, et `<fichier>.result` dit ce que la session a répondu. `humans150.inj` contient les paquets que seul un joueur envoie
+(montée de sort, emotes, pings, chat équipe et tous, achats jusqu'à inventaire plein, échange, vente, sorts, pause, reprise,
+reddition tôt puis vote à 21 minutes) ; avec `--reconnect-seat 5 --reconnect-at 200 --minutes 22`, leurs réponses passent dans `wirecheck.py`.

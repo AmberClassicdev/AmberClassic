@@ -85,3 +85,22 @@ public static class Patch150SpawnWorldChecks
         TestAssert.Equal((byte)0, capture[0xB], "command (0x8250bb)");
     }
 }
+
+/// <summary>Patch 150, the Basic Tutorial's voice line packet (PlayVOAudioEvent 0x77, case 0x8260d8).</summary>
+public static class Patch150TutorialChecks
+{
+    [Check("protocol.150-play-vo-audio-event")]
+    public static void TheVoiceLinePacketCarriesTheAudioEventType()
+    {
+        var packet = TutorialPackets.PlayVoAudioEvent("Tutorial", "Tutorial_Intro", callback: true, audioEventId: 0x40000102);
+        TestAssert.Equal(138, packet.Plaintext.Length, "132 size");
+        var wire = Patch150Wire.ToClient(packet.Channel, packet.Plaintext.Span, new Patch150Units())!;
+        TestAssert.Equal(139, wire.Length);
+        TestAssert.Equal((byte)0x77, wire[0]);
+        TestAssert.Equal((byte)'T', wire[5], "folder at 5");
+        TestAssert.Equal("Tutorial_Intro", System.Text.Encoding.ASCII.GetString(wire, 0x45, 14), "event at 0x45");
+        TestAssert.Equal((byte)1, wire[0x85], "callback type at 0x85 (0x826284)");
+        TestAssert.Equal((byte)0, wire[0x86], "audio event type at 0x86 (0x8260db): 0, the 132 behaviour");
+        TestAssert.Equal(0x40000102u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(0x87)), "net id at 0x87 (0x8262a6)");
+    }
+}
