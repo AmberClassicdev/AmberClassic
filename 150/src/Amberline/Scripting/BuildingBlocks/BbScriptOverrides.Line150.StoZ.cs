@@ -68,5 +68,13 @@ internal static partial class BbScriptOverridesLine
             "Vladimir/Patch_history V1.0.0.147b: Tides of Blood base damage reduced to 60 / 85 / 110 / 135 / 160 from 60 / 90 / 120 / 150 / 180."),
         new("VladimirHemoplagueMissile", "SrcValueByLevel", "DamageIncrease", [-0.14, -0.14, -0.14], [-0.12, -0.12, -0.12],
             "Vladimir/Patch_history V1.0.0.134: \"Hemoplague damage amplification reduced to 12% from 14%\" (patch notes 1.0.0.134)."),
+
+        // Warwick. Infinite Duress: base damage and 2.0 of bonus attack damage (Patches/InfiniteDuress.lua reads bonus AD instead of total).
+        new("InfiniteDuress", "SrcValueByLevel", "baseDamage", [200, 300, 400], [250, 335, 420],
+            "Warwick/Patch_history V1.0.0.134 (patch notes 1.0.0.134): \"Infinite Duress damage changed to 250 / 335 / 420 (+2.0 bonus attack damage) from 200 / 300 / 400\""),
+        new("InfiniteDuress", "Src1Value", "bonusDamage", [1.667], [2.0],
+            "Warwick/Patch_history V1.0.0.134: +200% bonus AD from +167% total AD."),
+        new("HungeringStrike", "SrcValueByLevel", "MaxHealth", [0.08, 0.11, 0.14, 0.17, 0.2], [0.08, 0.1, 0.12, 0.14, 0.16],
+            "Warwick/Patch_history V1.0.0.139: Hungering Strike health damage reduced to 8 / 10 / 12 / 14 / 16% of the target's maximum health from 8 / 11 / 14 / 17 / 20."),
     ];
 }
