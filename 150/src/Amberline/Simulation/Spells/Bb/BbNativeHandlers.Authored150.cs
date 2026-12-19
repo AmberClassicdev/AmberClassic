@@ -9,7 +9,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
@@ -20,6 +20,7 @@ internal sealed partial class BbNativeHandlers
             case "BBTurnLineMissile": TurnLineMissile(call); return true;
             case "BBGetAttackTarget": GetAttackTarget(call); return true;
             case "BBGateCrossing150": GateCrossing150(call); return true;
+            case "BBIsLargeMinion": IsLargeMinion(call); return true;
             default: return false;
         }
     }
@@ -34,6 +35,17 @@ internal sealed partial class BbNativeHandlers
         var unit = Unit(call, "UnitVar");
         var target = unit?.AttackTarget is { } id ? Spells.World.Get(id) : null;
         StoreOut(call, "Dest", target is { Alive: true } ? target : BbScope.NothingUnit);
+    }
+
+    /// <summary>
+    /// <c>BBIsLargeMinion</c>: <c>DestVar</c> (in <c>DestVarTable</c>) = true when <c>UnitVar</c> is a lane siege or super minion, else false.
+    /// Fiora's Riposte (150 tooltip: "Works against champions, monsters, and large minions.") parries the large minions; the shipped compare
+    /// operations tell a minion from a champion but not a large minion from a small one.
+    /// </summary>
+    private void IsLargeMinion(BbCall call)
+    {
+        var unit = Unit(call, "UnitVar");
+        StoreOut(call, "Dest", unit?.MinionType is MinionType.Siege or MinionType.Super);
     }
 
     /// <summary>
