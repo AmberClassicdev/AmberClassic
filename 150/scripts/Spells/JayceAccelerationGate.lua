@@ -1,8 +1,13 @@
 -- NOT RETAIL. Acceleration Gate, 1.0.0.150 (Jayce released in 1.0.0.140). The globals are the 150 file's. Jayce sets a gate at the clicked
 -- point (at most the spell's cast range away) for Effect2 seconds; allied champions who pass through it gain Effect1 percent movement speed
--- that fades over Effect5 seconds (150 tooltip; JayceAcceleratorChampionBuff). The gate is this script's buff on Jayce, which holds the
--- point. "Passing through" is approximated: an allied champion within 150 of the gate's centre. The real gate is a line across the cast
--- direction (the RiotZed public source: 600 wide), which this file does not draw or test. The Shock Blast boost is not written.
+-- that fades over Effect5 seconds (150 tooltip; JayceAcceleratorChampionBuff). A Shock Blast fired through it is faster, flies farther and
+-- deals Effect4 percent more damage (JayceShockBlastMis.lua, JayceShockBlastWallMis.lua).
+-- The gate is a line 600 wide across Jayce's aim (the RiotZed public source; the 150 files give no width). It is this script's buff on Jayce:
+-- CharVars keep its centre (JayceGatePos), the point Jayce cast from (JayceGateFrom, which sets the line's direction) and its rank
+-- (JayceGateLevel) for the orb. An allied champion within 100 of the line gets the haste (the RiotZed distance), tested by the non-retail
+-- BBGateCrossing150 at each buff update. The effects are those the RiotZed source records from 4.16 traffic: the green gate for Jayce's team
+-- and the red one for the other, on the "bottom" bone, turned along the cast; the start sound turned the other way; the end gate and end
+-- sound when it closes.
 SelfExecuteBuildingBlocks = {
   {Function = BBGetCastSpellTargetPos, Params = {DestVar = "TargetPos"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Reach", DataField = "CastRange"}},
@@ -10,34 +15,72 @@ SelfExecuteBuildingBlocks = {
   {Function = BBFaceDirection, Params = {TargetVar = "Owner", LocationVar = "TargetPos"}},
   {Function = BBIf, Params = {Src1Var = "Distance", Src2Var = "Reach", CompareOp = CO_GREATER_THAN}, SubBlocks = {
     {Function = BBGetPointByUnitFacingOffset, Params = {UnitVar = "Owner", Distance = 0, DistanceVar = "Reach", OffsetAngle = 0, PositionVar = "TargetPos"}},
+    {Function = BBSetVarInTable, Params = {DestVar = "Distance", SrcVar = "Reach"}},
   }},
+  {Function = BBMath, Params = {Src1Var = "Distance", Src1Value = 0, Src2Value = 100, DestVar = "Beyond", MathOp = MO_ADD}},
+  {Function = BBGetPointByUnitFacingOffset, Params = {UnitVar = "Owner", Distance = 0, DistanceVar = "Beyond", OffsetAngle = 0, PositionVar = "GateAim",
+    PositionVarTable = "NextBuffVars"}},
+  {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "GateFrom", PositionVarTable = "NextBuffVars"}},
   {Function = BBSetVarInTable, Params = {DestVar = "GatePos", DestVarTable = "NextBuffVars", SrcVar = "TargetPos"}},
+  {Function = BBSetVarInTable, Params = {DestVar = "JayceGatePos", DestVarTable = "CharVars", SrcVar = "TargetPos"}},
+  {Function = BBSetVarInTable, Params = {DestVar = "JayceGateFrom", DestVarTable = "CharVars", SrcVar = "GateFrom", SrcVarTable = "NextBuffVars"}},
+  {Function = BBGetSlotSpellInfo, Params = {DestVar = "JayceGateLevel", DestVarTable = "CharVars", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION,
+    SlotType = SpellSlots, OwnerVar = "Owner", Function = GetSlotSpellLevel}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Speed", Effect = 1}},
   {Function = BBMath, Params = {Src1Var = "Speed", Src1Value = 0, Src2Value = 100, DestVar = "Speed", DestVarTable = "NextBuffVars", MathOp = MO_DIVIDE}},
   {Function = BBGetSpellEffect, Params = {DestVar = "SpeedTime", DestVarTable = "NextBuffVars", Effect = 5}},
   {Function = BBGetSpellEffect, Params = {DestVar = "GateTime", Effect = 2}},
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "TargetPos", EffectName = "jayce_accel_gate_start.troy", Flags = 0,
-    EffectIDVar = "Gate", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
-    FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceAccelerationGate", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "GateTime",
     BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
 }
 OnBuffActivateBuildingBlocks = {
   {Function = BBRequireVar, Params = {RequiredVar = "GatePos", RequiredVarTable = "InstanceVars"}},
+  {Function = BBRequireVar, Params = {RequiredVar = "GateAim", RequiredVarTable = "InstanceVars"}},
+  {Function = BBRequireVar, Params = {RequiredVar = "GateFrom", RequiredVarTable = "InstanceVars"}},
+  {Function = BBGetTeamID, Params = {TargetVar = "Owner", DestVar = "Team"}},
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "GatePos", PosVarTable = "InstanceVars",
+    EffectName = "jayce_accel_gate_start.troy", EffectNameForOtherTeam = "jayce_accel_gate_start_red.troy", Flags = 0, BoneName = "bottom",
+    EffectIDVar = "Gate", EffectIDVarTable = "InstanceVars", EffectID2Var = "GateRed", EffectID2VarTable = "InstanceVars",
+    OrientTowardsVar = "GateAim", OrientTowardsVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner",
+    SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "Team", FOWVisibilityRadius = 0,
+    SendIfOnScreenOrDiscard = false}},
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "GatePos", PosVarTable = "InstanceVars",
+    EffectName = "jayce_accel_gate_start_sound.troy", Flags = 0, BoneName = "bottom", EffectIDVar = "Sound", EffectIDVarTable = "InstanceVars",
+    OrientTowardsVar = "GateFrom", OrientTowardsVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner",
+    SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+}
+OnBuffDeactivateBuildingBlocks = {
+  {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Gate", EffectIDVarTable = "InstanceVars"}},
+  {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Sound", EffectIDVarTable = "InstanceVars"}},
+  {Function = BBGetTeamID, Params = {TargetVar = "Owner", DestVar = "Team"}},
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "GatePos", PosVarTable = "InstanceVars",
+    EffectName = "jayce_accel_gate_end.troy", EffectNameForOtherTeam = "jayce_accel_gate_end_red.troy", Flags = 0, BoneName = "bottom",
+    EffectIDVar = "End", OrientTowardsVar = "GateAim", OrientTowardsVarTable = "InstanceVars", TargetObjectVar = "Nothing",
+    SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "Team",
+    FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "GatePos", PosVarTable = "InstanceVars",
+    EffectName = "jayce_accel_gate_end_sound.troy", Flags = 0, BoneName = "bottom", EffectIDVar = "EndSound", TargetObjectVar = "Nothing",
+    SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0,
+    SendIfOnScreenOrDiscard = false}},
 }
 BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBSetVarInTable, Params = {DestVar = "GatePos", SrcVar = "GatePos", SrcVarTable = "InstanceVars"}},
-  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "GatePos", Range = 150, Flags = "AffectFriends AffectHeroes ",
+  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "GatePos", Range = 400, Flags = "AffectFriends AffectHeroes ",
     IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
-    {Function = BBIfNotHasBuff, Params = {OwnerVar = "Unit", CasterVar = "Owner", BuffName = "JayceAcceleratorChampionBuff"}, SubBlocks = {
-      {Function = BBGetGameTime, Params = {SecondsVar = "Start", SecondsVarTable = "NextBuffVars"}},
-      {Function = BBSetVarInTable, Params = {DestVar = "Speed", DestVarTable = "NextBuffVars", SrcVar = "Speed", SrcVarTable = "InstanceVars"}},
-      {Function = BBSetVarInTable, Params = {DestVar = "SpeedTime", DestVarTable = "NextBuffVars", SrcVar = "SpeedTime", SrcVarTable = "InstanceVars"}},
-      {Function = BBSpellBuffAdd, Params = {TargetVar = "Unit", AttackerVar = "Owner", BuffName = "JayceAcceleratorChampionBuff",
-        BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Haste, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
-        DurationVar = "SpeedTime", DurationVarTable = "InstanceVars", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false,
-        IsHiddenOnClient = false}},
+    {Function = BBGetUnitPosition, Params = {UnitVar = "Unit", PositionVar = "UnitPos"}},
+    {Function = BBGateCrossing150, Params = {FromVar = "UnitPos", ToVar = "UnitPos", GateVar = "GatePos", GateVarTable = "InstanceVars",
+      GateFacingVar = "GateFrom", GateFacingVarTable = "InstanceVars", HalfWidth = 300, DistanceVar = "Apart"}},
+    {Function = BBIf, Params = {Src1Var = "Apart", Value2 = 100, CompareOp = CO_LESS_THAN_OR_EQUAL}, SubBlocks = {
+      {Function = BBIfNotHasBuff, Params = {OwnerVar = "Unit", CasterVar = "Owner", BuffName = "JayceAcceleratorChampionBuff"}, SubBlocks = {
+        {Function = BBGetGameTime, Params = {SecondsVar = "Start", SecondsVarTable = "NextBuffVars"}},
+        {Function = BBSetVarInTable, Params = {DestVar = "Speed", DestVarTable = "NextBuffVars", SrcVar = "Speed", SrcVarTable = "InstanceVars"}},
+        {Function = BBSetVarInTable, Params = {DestVar = "SpeedTime", DestVarTable = "NextBuffVars", SrcVar = "SpeedTime", SrcVarTable = "InstanceVars"}},
+        {Function = BBSpellBuffAdd, Params = {TargetVar = "Unit", AttackerVar = "Owner", BuffName = "JayceAcceleratorChampionBuff",
+          BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Haste, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
+          DurationVar = "SpeedTime", DurationVarTable = "InstanceVars", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false,
+          IsHiddenOnClient = false}},
+      }},
     }},
   }},
 }

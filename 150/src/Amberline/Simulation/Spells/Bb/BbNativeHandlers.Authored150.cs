@@ -1,4 +1,5 @@
 using Amberline.Scripting.BuildingBlocks.Runtime;
+using Amberline.Core;
 
 namespace Amberline.Simulation.Spells.Bb;
 
@@ -8,7 +9,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
@@ -18,6 +19,7 @@ internal sealed partial class BbNativeHandlers
             case "BBGetSpellCoefficient": GetSpellCoefficient(call); return true;
             case "BBTurnLineMissile": TurnLineMissile(call); return true;
             case "BBGetAttackTarget": GetAttackTarget(call); return true;
+            case "BBGateCrossing150": GateCrossing150(call); return true;
             default: return false;
         }
     }
@@ -111,5 +113,54 @@ internal sealed partial class BbNativeHandlers
     {
         var id = IdParam(call, "MissileID");
         if (id != 0 && _host.Router.Missiles.Find(id) is { } missile) missile.RequestTurn();
+    }
+
+    /// <summary>
+    /// NOT RETAIL <c>BBGateCrossing150</c>: a gate is a segment of half length <c>HalfWidth</c> centred on <c>GateVar</c>, across the direction from
+    /// <c>GateFacingVar</c> to <c>GateVar</c> (the point Jayce cast his Acceleration Gate from, so the gate stands across his aim). The path is the segment
+    /// <c>FromVar</c> to <c>ToVar</c>. Writes <c>CrossedVar</c> (whether the path touches the gate), <c>CrossingVar</c> (where, when it does) and
+    /// <c>DistanceVar</c> (the distance from <c>ToVar</c> to the gate segment). The shipped scripts have no vector natives; the 1.0.0.150 client ships
+    /// Jayce's scripts without code, so how the retail gate met the orb is not known (the RiotZed public source intersects the two segments, as here).
+    /// </summary>
+    private void GateCrossing150(BbCall call)
+    {
+        var from = PositionOf(PositionOperand(call, "FromVar"));
+        var to = PositionOf(PositionOperand(call, "ToVar"));
+        var center = PositionOf(PositionOperand(call, "GateVar"));
+        var facing = PositionOf(PositionOperand(call, "GateFacingVar"));
+        if (from is not { } a || to is not { } b || center is not { } c || facing is not { } f)
+            throw new BbRuntimeException("BBGateCrossing150 needs FromVar, ToVar, GateVar and GateFacingVar");
+        var half = Sum(call, "HalfWidth");
+        double dx = c.X - f.X, dz = c.Z - f.Z;
+        var length = Math.Sqrt(dx * dx + dz * dz);
+        if (length < 1e-6) { dx = 0.0; dz = 1.0; } else { dx /= length; dz /= length; }
+        // The gate runs along the perpendicular of the aim.
+        var g1 = new Position2(c.X - dz * half, c.Z + dx * half);
+        var g2 = new Position2(c.X + dz * half, c.Z - dx * half);
+        StoreOut(call, "Distance", SegmentDistance(b, g1, g2));
+        double rx = b.X - a.X, rz = b.Z - a.Z, sx = g2.X - g1.X, sz = g2.Z - g1.Z;
+        var denominator = rx * sz - rz * sx;
+        var crossed = false;
+        if (Math.Abs(denominator) > 1e-9)
+        {
+            double qx = g1.X - a.X, qz = g1.Z - a.Z;
+            var t = (qx * sz - qz * sx) / denominator;
+            var u = (qx * rz - qz * rx) / denominator;
+            if (t is >= 0.0 and <= 1.0 && u is >= 0.0 and <= 1.0)
+            {
+                crossed = true;
+                StoreOut(call, "Crossing", _host.Point(new Position2(a.X + rx * t, a.Z + rz * t)));
+            }
+        }
+        StoreOut(call, "Crossed", crossed);
+    }
+
+    private static double SegmentDistance(Position2 p, Position2 a, Position2 b)
+    {
+        double vx = b.X - a.X, vz = b.Z - a.Z;
+        var squared = vx * vx + vz * vz;
+        var t = squared < 1e-9 ? 0.0 : Math.Clamp(((p.X - a.X) * vx + (p.Z - a.Z) * vz) / squared, 0.0, 1.0);
+        double ex = p.X - (a.X + vx * t), ez = p.Z - (a.Z + vz * t);
+        return Math.Sqrt(ex * ex + ez * ez);
     }
 }

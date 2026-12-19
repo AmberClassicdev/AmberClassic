@@ -53,6 +53,13 @@ x, y, z table), `ChargeSlot`, and `ChargeReleased` (1 once the player lets go; t
 Any other number (a ratio, a radius, a duration the data does not hold) comes from public sources such as the patch notes, and the
 script says which in a comment.
 
+## Patches of shipped scripts
+
+`Patches/<Name>.lua` changes a shipped 1.0.0.132 script that still runs on 150 (`SonaHymnofValor`, `CharScriptSona`) where a later patch note
+changes one of its numbers, without writing the script again: the file lists the hook table, the block's function, the parameters that pick
+the block and the parameters to set (GameDataPaths.Patches.cs). The server applies it to the player's own file when it reads it; a patch that
+does not find the expected number of blocks fails the load. Each file quotes the note it follows.
+
 ## Items
 
 `Items/<id>.lua` stands for `DATA/Items/<id>.luaobj` the same way (merged Items folder, the release's stub globals first). An item with a

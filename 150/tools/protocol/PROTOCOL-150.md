@@ -222,3 +222,10 @@ Côté serveur : `Patch150Wire.FromClient` le renomme 0xF6 (numéro propre au se
 l'accepte (net id 0 = héros), `ProductionGameplayDispatcher` le passe à `SpellSystem.UpdateCharge`, qui écrit
 `CharVars.ChargePosition`, `ChargeSlot` et `ChargeReleased` pour les scripts. Contrôle :
 `scripting.authored150-varus-q-charges-and-fires-on-the-150-release-packet`.
+
+Complément (19/12, matin) : l'envoi avec le bit 7 est la fonction 0x8372d0. Elle n'envoie que si l'emplacement pressé
+est celui qui charge (`cmp ebx, [edi+0x3c]`), puis termine l'état de charge de l'interface et remet à zéro les drapeaux
+de touche (0x2f2edf4, 0x2f2eec1-3). Elle est appelée depuis le traitement d'une pression de sort (0x837d50, qui reçoit
+l'emplacement et le livre). Avec l'infobulle 150 du Q de Varus (« Second Cast: Varus fires »), cela fait lire le bit 7
+comme la seconde pression, donc la relâche. Non déterminé : si la première pression envoie aussi une demande de sort
+0xA3 (le serveur en a besoin pour commencer la charge). À vérifier en jeu.

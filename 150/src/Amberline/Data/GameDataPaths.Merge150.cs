@@ -97,6 +97,10 @@ public sealed partial class GameDataPaths
             foreach (var (name, source) in files)
                 key.Append(folder).Append('/').Append(name).Append('|').Append(source).Append('|').Append(new FileInfo(source).Length).Append('|')
                     .Append(File.GetLastWriteTimeUtc(source).Ticks).Append('\n');
+        // NOT RETAIL: the patches of shipped scripts (GameDataPaths.Patches.cs) are part of the plan.
+        foreach (var patch in PatchFiles())
+            key.Append("Patches/").Append(Path.GetFileName(patch)).Append('|').Append(new FileInfo(patch).Length).Append('|')
+                .Append(File.GetLastWriteTimeUtc(patch).Ticks).Append('\n');
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key.ToString())))[..16].ToLowerInvariant();
         var cache = Path.Combine(Path.GetTempPath(), "amberline-150-data");
         var target = Path.Combine(cache, hash);
@@ -111,6 +115,8 @@ public sealed partial class GameDataPaths
                     File.WriteAllText(Path.Combine(into, name), ComposeAuthored(stubs.GetValueOrDefault(name), source));
                 else if (folder == "Items" && composedItems.ContainsKey(name))
                     File.WriteAllText(Path.Combine(into, name), ComposeAuthored(itemStubs.GetValueOrDefault(name), source));
+                else if (folder is "Spells" or "Items" && PatchFor(name) is { } patch)
+                    File.WriteAllText(Path.Combine(into, name), ComposePatched(source, patch));
                 else File.Copy(source, Path.Combine(into, name));
         }
         File.WriteAllText(Path.Combine(building, Stamp), key.ToString());

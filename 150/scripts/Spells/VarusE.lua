@@ -4,7 +4,8 @@
 -- detonates. The ground stays corrupted for Effect3 seconds: enemies in it are slowed by Effect2 % and their healing is cut
 -- (GrievousWound with Internal_50MS, the pair the 132 scripts use for Effect4 = 50 %), refreshed every 0.25 s while they stand in it
 -- (VarusEZone on the marker).
--- Reconstruction (patch notes of the release, May 2012): the ratio on bonus attack damage.
+-- The ratio is 60 % of bonus attack damage: the wiki's patch history has it unchanged from the release until V11.22 (the data's
+-- Coefficient, 1, is not what the tooltip shows: its figure is computed, @f1@).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
         OwnerVar = "Owner", Function = GetSlotSpellLevel } },

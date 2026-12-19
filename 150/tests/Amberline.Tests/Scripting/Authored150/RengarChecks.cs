@@ -76,7 +76,8 @@ public static partial class ChampionLiveRegressionChecks
         var slowed = false;
         for (var i = 0; i < 45 && !slowed; i++) { match.Runtime.Tick(1.0 / 30.0); slowed = HasBuff150(annie, "RengarESlow"); }
         TestAssert.True(slowed, "slowed");
-        TestAssert.Near(Mitigated150(RawEffect150("RengarE", 1, 1) + rengar.AttackDamage * GameData.Default.Spell("RengarE").Coefficient, annie.Armor),
+        // The ratio is on bonus attack damage; without items there is none.
+        TestAssert.Near(Mitigated150(RawEffect150("RengarE", 1, 1), annie.Armor),
             before - annie.Health, 2.0, "the bola's damage");
         TestAssert.False(HasBuff150(annie, "RengarERoot"), "not rooted");
 

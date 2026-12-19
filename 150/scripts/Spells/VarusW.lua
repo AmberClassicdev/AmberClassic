@@ -2,7 +2,8 @@
 -- Passive, on Varus from his character script (the buff named after the release's stub). Once the skill has a rank, each attack deals
 -- Effect1 + Coefficient * AP magic damage and adds a stack of Blight (VarusWDebuff, Effect3 seconds, at most Effect4 stacks). Piercing
 -- Arrow, Hail of Arrows and Chain of Corruption detonate the stacks: Effect2 + Coefficient2 * AP percent of the target's maximum health
--- per stack, as magic damage (the detonation block in VarusQMissile, VarusEZone and VarusRMissile).
+-- per stack, as magic damage, at most 360 against monsters (1.0.0.150 tooltip; the detonation block in VarusQMissile, VarusEZone,
+-- VarusRMissile and VarusRTether).
 -- The data marks the spell a toggle (IsToggleSpell) and has an Effect5; the release had no active part, so neither is used.
 BuffOnHitUnitBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "HitResult", Value2 = HIT_Miss, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
