@@ -66,7 +66,9 @@ public static partial class ChampionLiveRegressionChecks
         // Moving the pet by hand leaves the spawn overlap-recovery route behind; its end is inside the follow-drift
         // gate, so clear it as a real stop would.
         pet.Waypoints.Clear(); pet.Target = null;
-        for (var tick = 0; tick < 8; tick++) follow.Runtime.Tick(.1);
+        // Port 150: Pet.luaobj measures the owner distance edge to edge (DistanceBetweenObjectBounds), so the walk from 500 ends about
+        // 310 from the owner, centre to centre, inside 0.8 s; the route is read after the first scans instead.
+        for (var tick = 0; tick < 3; tick++) follow.Runtime.Tick(.1);
         TestAssert.True(pet.Waypoints.Count > 0, "idle clone starts following");
         // owner decision 28 Sept 2026: original game values
         TestAssert.True(Distance(pet.Waypoints[^1], yorick.Position) <= 3,
@@ -76,7 +78,7 @@ public static partial class ChampionLiveRegressionChecks
             follow.Runtime.Movement.BodyClearance(pet, yorick) - 2.0 &&
             // Batch 316: PetOrders.ReturnRadius is gone; the radius is the map constant GetPetReturnRadius reads.
             Distance(pet.Position, yorick.Position) <=
-                Amberline.Data.GameData.Default.LevelConstants.Values["ai_DefaultPetReturnRadius"],
+                Amberline.Data.GameData.Default.LevelConstants.Values["ai_DefaultPetReturnRadius"] + pet.CombatRadius + yorick.CombatRadius,
             "clone stops inside the return radius without overlapping owner");
         TestAssert.True(pet.Waypoints.Count == 0 && pet.Target is null,
             "idle return stops the route before reaching the owner endpoint");
