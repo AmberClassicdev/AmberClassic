@@ -317,6 +317,31 @@ public sealed class Observation
     /// <summary>Amber Classic (owner, 18 December 2026: "passive, even in hard"): how much more a person's combo is feared than a bot's,
     /// and the kill margin wanted on a person (BotTuning.PersonThreat, PersonBurst).</summary>
     public double PersonThreat = 1.4, PersonBurst = 1.25;
+    /// <summary>Amber Classic (Twisted Treeline, map 10): the two Shadow Altars, West then East, as both teams see them (the altars give
+    /// vision of themselves to both teams, and their lock and capture show on the map); empty elsewhere.</summary>
+    public List<AltarView> Altars = new();
+}
+
+/// <summary>
+/// NOT RETAIL (Amber Classic): one Shadow Altar of the new Twisted Treeline (<see cref="Maps.TwistedTreelineScript.AltarState"/>): who holds
+/// it, until when it is locked (the opening lock included), the capture running on it and its share done.
+/// </summary>
+public sealed class AltarView
+{
+    /// <summary>0 the West altar (TT_Buffplat_L), 1 the East one (TT_Buffplat_R).</summary>
+    public int Index;
+    public Position2 Position;
+    /// <summary>A champion within this reach of its middle stands on it (<see cref="Maps.TwistedTreelineScript.CaptureRadius"/>).</summary>
+    public double Radius = 350.0;
+    public Team Owner = Team.Neutral;
+    /// <summary>Game seconds until which it cannot be captured: the 2:00 unlock, then 90 s after each capture.</summary>
+    public double LockedUntil;
+    /// <summary>The team whose capture runs on it, neutral for none.</summary>
+    public Team Capturing = Team.Neutral;
+    /// <summary>That capture's share done, 0 to 1 (8 s alone on it).</summary>
+    public double Progress;
+    /// <summary>Seconds a capture takes alone on it.</summary>
+    public double CaptureSeconds = 8.0;
 }
 
 /// <summary>One neutral camp's number and spot (Sundial's CampView, without the respawn timer the 2012 client does not show).</summary>

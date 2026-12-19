@@ -1056,6 +1056,70 @@ public static class CombatPackets
     /// </summary>
     public const byte VictoryPointThreshold1 = 106;
 
+    /// <summary>
+    /// 150 cartes (Forêt Torturée): the 1.0.0.150 EventDetailsList goes on past OnVictoryPointThreshold4 (150 id 111) with twelve events
+    /// 1.0.0.132 does not have: 112 OnReplayFastForwardStart, 113 OnReplayFastForwardEnd, 114 OnReplayOnKeyframeFinished,
+    /// 115 OnQueuedParticleLimitReached, 116 OnKillDragon, 117 OnKillDragon_Spectator, 118 OnKillWorm, 119 OnKillWorm_Spectator,
+    /// 120 OnKillSpiderBoss, 121 OnKillSpiderBoss_Spectator, 122 OnCaptureAltar, 123 OnCaptureAltar_Spectator. Read in the 1.0.0.150
+    /// League of Legends.exe (9 725 800 bytes, client bundle): the static initializer stores each name at 0xbbc4f8 + 20 * id (OnKillSpiderBoss
+    /// at 0xa05c34 into 0xbbce58, OnCaptureAltar at 0xa05d38 into 0xbbcef0; table base and stride as Patch150Wire's), and the announcer's
+    /// token table (0x1ecbcf8 + 12 * id, filled at 0x8fa8af to 0x8fb19d) agrees: MapNumber on 88 to 92 (OnStartGameMessage1 to 5) and
+    /// "altar" on 122 and 123 only. The server numbers these on from the 132 list's last id (109), so server id 110 + n is 150 id 112 + n
+    /// (Patch150Wire.EventIds): OnKillSpiderBoss is 118 here, OnCaptureAltar 120.
+    /// </summary>
+    public const byte KillSpiderBoss = 118;
+
+    /// <summary>OnCaptureAltar (150 id 122), server numbering; see <see cref="KillSpiderBoss"/>.</summary>
+    public const byte CaptureAltar = 120;
+
+    /// <summary>
+    /// 150 cartes (Forêt Torturée): OnCaptureAltar as 0x4B (150 0x43), 18 bytes. Its params are ParamsCapturePoint (the initializer gives id
+    /// 122 EventFunctions&lt;ParamsCapturePoint&gt;, vtable 0xad6214): ReadFromBuffer 0x4584a0 takes 0xD bytes after the event byte's start,
+    /// [event u8][source u32][other u32][point u32], and the OnEventWorld case (0x823637) hands the packet's bytes from 0xA to the listeners
+    /// as the params. The announcer's "altar" token (0x458e50) reads the point: 0 is LeftAltar, 1 RightAltar (any other prints nothing).
+    /// Announcements_CLASSIC.ini [OnCaptureAltar] (1.0.0.150) shows no banner and plays no sound; its chat line is
+    /// game_announcement_OnCaptureAltar_@src your team | enemy team@_@altar@_chat, the source being the capturing champion ("@srctr name@
+    /// has locked the West Altar for 90 seconds!" for its team, "The enemy team has locked ..." for the other). The other unit is the altar
+    /// (RiotZed 4.17's capture_event sends source, altar unit, point the same way); it is not a delivery reference: the announcer does not
+    /// read it.
+    /// </summary>
+    public static PlaintextPacket OnCaptureAltar(uint capturerNetId, uint altarNetId, int altarIndex)
+    {
+        if (altarIndex is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(altarIndex));
+        using var writer = ProtocolEncoding.Writer(18, out var stream);
+        writer.Write((byte)0x4B);
+        writer.Write(0u);
+        writer.Write(CaptureAltar);
+        writer.Write(capturerNetId);
+        writer.Write(altarNetId);
+        writer.Write(altarIndex);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable, World(capturerNetId));
+    }
+
+    /// <summary>
+    /// 150 cartes (Forêt Torturée): OnKillSpiderBoss as 0x4B (150 0x43), 22 bytes. Its params are ParamsMinionKill (id 120,
+    /// EventFunctions&lt;ParamsMinionKill&gt;, vtable 0xad61fc, the Dragon's and Baron's too): ReadFromBuffer 0x4582e0 takes 0x11 bytes,
+    /// [event u8][source u32][other u32][u32][u32]. Announcements_CLASSIC.ini [OnKillSpiderBoss] (1.0.0.150) shows no banner and plays no
+    /// sound; its chat line is game_announcement_OnKillSpiderBoss_@src your team | enemy team@_chat ("@srctr name@ has defeated Vilemaw!"
+    /// for the killer's team, "The enemy team has defeated Vilemaw!" for the other), so the source is the killing champion. The other unit is
+    /// Vilemaw (RiotZed 4.17's event_neutral_kill: killer, victim). Reconstruction: the two last u32 are 0; no announcer token reads them (the
+    /// token table registers none for ids 116 to 121) and what they held in 1.0.0.150 is not in the client.
+    /// </summary>
+    public static PlaintextPacket OnKillSpiderBoss(uint killerNetId, uint vilemawNetId)
+    {
+        using var writer = ProtocolEncoding.Writer(22, out var stream);
+        writer.Write((byte)0x4B);
+        writer.Write(0u);
+        writer.Write(KillSpiderBoss);
+        writer.Write(killerNetId);
+        writer.Write(vilemawNetId);
+        writer.Write(0u);
+        writer.Write(0u);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable, World(killerNetId));
+    }
+
     public static byte CapturePointEventId(bool captured, int capturePoint)
     {
         if (capturePoint is < 1 or > 5) throw new ArgumentOutOfRangeException(nameof(capturePoint));

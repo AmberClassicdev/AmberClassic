@@ -309,6 +309,8 @@ public static class Patch150Wire
     // 150 put OnDelete in front (OnDie is 1), added OnItemCallout after OnItemPurchased and OnCapturePointFiveCap before
     // OnVictoryPointThreshold1, and dropped OnSurrenderCountDown (132 id 79). The id of the same name, by the two initializers'
     // name tables; -1 for the dropped one. The params kinds follow the names (Die 132 0 -> 150 1, Damage 13/14 -> 14/15).
+    // 150 cartes (Forêt Torturée): the 150 list's tail after OnVictoryPointThreshold4 (112 OnReplayFastForwardStart to 123
+    // OnCaptureAltar_Spectator, initializer 0xa05824 to 0xa05dba) has no 132 name; the server numbers it on from 110 (CombatPackets.KillSpiderBoss).
     private static readonly sbyte[] EventIds =
     [
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
@@ -318,6 +320,7 @@ public static class Patch150Wire
         65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 78, 79, 80, -1,
         81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96,
         97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 108, 109, 110, 111,
+        112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123,
     ];
 
     private static int EventId150(byte id132) => id132 < EventIds.Length ? EventIds[id132] : -1;
