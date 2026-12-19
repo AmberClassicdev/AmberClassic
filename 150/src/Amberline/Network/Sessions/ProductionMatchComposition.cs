@@ -1013,7 +1013,9 @@ internal static class ProductionMatchComposition
             ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); },
             PlaytestDiagnostics = playtest,
             Quests = quests,
-            MapScript = training is not null ? training.Tick : aram ? AramStart(world, combat, unitScripts, level, data, navigation, sessionLog) : null,
+            MapScript = training is not null ? training.Tick : aram ? AramStart(world, combat, unitScripts, level, data, navigation, sessionLog)
+                // The new Twisted Treeline's altars, speed shrine and champion aura (TwistedTreelineScript).
+                : mapId == GameMaps.TwistedTreeline2012 ? new Amberline.Simulation.Maps.TwistedTreelineScript(world, unitScripts, sessionLog).Tick : null,
         };
         // NOT RETAIL (Sundial port): AMBERLINE_BOT_BRAIN=utility (or minimal) puts the Sundial brain on Summoner's Rift's bot seats in
         // place of Bot.luaobj. Each seat's acts go through the session's own gate as a client's would (DispatchSeatGameplay, the
@@ -1022,7 +1024,7 @@ internal static class ProductionMatchComposition
         var brainKind = Environment.GetEnvironmentVariable("AMBERLINE_BOT_BRAIN")?.Trim().ToLowerInvariant() is { Length: > 0 } wanted ? wanted : "utility";
         // Every Summoner's Rift (its Harrowing and winter variants too; custom games and Co-op vs. AI alike), not Battle Training,
         // whose scripted bots are part of the tutorial.
-        if ((mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter or GameMaps.TwistedTreeline or GameMaps.CrystalScar || aram) &&
+        if ((mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter or GameMaps.TwistedTreeline or GameMaps.TwistedTreeline2012 or GameMaps.CrystalScar || aram) &&
             gameMode != GameMaps.TutorialMode && brainKind is "utility" or "minimal")
         {
             // NOT SUNDIAL (Amber Classic): the brains' profiles (bots-tuning.json in the platform's data folder, else built in) and their
@@ -1076,7 +1078,7 @@ internal static class ProductionMatchComposition
                 // Sundial server.bot.utility.sr-roles: on Summoner's Rift a team of five whose people bring no Smite has a bot jungler.
                 var peopleSmite = humans.Any(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
                                                      seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase));
-                var twistedTreeline = MapDefinitions.Lanes.Count == 2 && mapId == GameMaps.TwistedTreeline;
+                var twistedTreeline = MapDefinitions.Lanes.Count == 2 && mapId is GameMaps.TwistedTreeline or GameMaps.TwistedTreeline2012;
                 var jungler = (MapDefinitions.Lanes.Count == 3 && mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter) || twistedTreeline
                     ? Amberline.Simulation.Bots.Brains.BrainSeats.ChooseJungler(members.Select(seat => seat.ChampionName).ToList(), humans.Count, peopleSmite,
                         members.Select(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||

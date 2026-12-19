@@ -1,0 +1,215 @@
+using Amberline.Core;
+using Amberline.Core.Buffs;
+using Amberline.Simulation.Spells.Bb;
+
+namespace Amberline.Simulation.Maps;
+
+/// <summary>
+/// The new Twisted Treeline's own rules (1.0.0.150, LEVELS/Map10, <see cref="GameMaps.TwistedTreeline2012"/>): the two Shadow Altars, the
+/// speed shrine and the map's champion aura. The 1.0.0.150 client ships the altars' presentation only (the TT_Buffplat_L / TT_Buffplat_R
+/// characters, the Encounters files AltarLeft.json, AltarRight.json and SpeedShrine.json that name them without a place, the TreelineLantern*
+/// and TreelineMasterBuff* scripts as preloads, the tooltips and the announcer texts); Riot's rules ran in server code no release ships, so
+/// this class stands in for it. Sources:
+/// <list type="bullet">
+/// <item>LoL wiki, page Altar (revision of 12 November 2012, the last before 1.0.0.151): "captured by simply standing on top of it for
+/// roughly 8 seconds. When captured, an altar is sealed for 90 seconds"; "The amount captured decays over time (if a capture is
+/// interrupted) at the same rate as it increased regardless of how many champions opposed to the capture are present. A capture can be
+/// halted by having a champion opposed to the capturing team on the altar, but this only pauses the capture"; "the capturing champion
+/// taking damage does not interrupt"; "Altars also give vision of themselves to both teams"; one altar +4 gold on kills, two also +10%
+/// attack damage and ability power (the TreelineMasterBuffT1Left/T1Right/T2 scripts).</item>
+/// <item>fontconfig_en_US (1.0.0.150): "Captured altars are locked for 90 seconds", "Capture enemy altars by standing on them",
+/// OnStartMessage2Map10 "The altars will unlock in sixty seconds!" and OnStartMessage4Map10 "The altars have unlocked!".</item>
+/// <item>Patch notes V1.0.0.151: "Altars now unlock at 3:00 minutes instead of 2:00", so 2:00 in 1.0.0.150; the sixty seconds' warning
+/// is then the classic schedule's OnStartGameMessage2 at 1:00 (DuelSession).</item>
+/// <item>The places: the middles of the stone platforms the altar and shrine models stand on, the structure_shrine_base_02 and
+/// structure_speed_shrine meshes of LEVELS/Map10/scene/room.nvr (bounding boxes of the four West meshes 4901-5755 x 6330-7184, of the
+/// four East ones 9642-10497 x 6332-7185, of the two shrine floors 7273-8145 x 6409-7016).</item>
+/// </list>
+/// Reconstruction: the capture reach (<see cref="CaptureRadius"/>, the platform's inner disc), the vision both teams get of an altar (a bubble
+/// of that reach), that a capture counts champions only, and that the opening lock starts the altars neutral. A captured altar belongs to its
+/// team until the other team captures it after its lock.
+/// </summary>
+public sealed class TwistedTreelineScript
+{
+    /// <summary>Patch notes V1.0.0.151 ("unlock at 3:00 minutes instead of 2:00"): 2:00 in 1.0.0.150.</summary>
+    public const double AltarUnlockSeconds = 120.0;
+
+    /// <summary>"Captured altars are locked for 90 seconds" (fontconfig, game_treeline_tip_text_altars3; the capture announcements).</summary>
+    public const double AltarLockSeconds = 90.0;
+
+    /// <summary>"Standing on top of it for roughly 8 seconds" (LoL wiki, page Altar, 12 November 2012).</summary>
+    public const double CaptureSeconds = 8.0;
+
+    /// <summary>
+    /// Reconstruction: a champion is on an altar within this reach of its middle. The structure_shrine_base_02 platform is about 850 units
+    /// across with its fences and trenches; 350 is its inner disc.
+    /// </summary>
+    public const double CaptureRadius = 350.0;
+
+    /// <summary>The West altar (TT_Buffplat_L, "LeftAltar"): the middle of its platform meshes in room.nvr.</summary>
+    public static readonly Position2 WestAltar = new(5328.0, 6757.0);
+
+    /// <summary>The East altar (TT_Buffplat_R, "RightAltar").</summary>
+    public static readonly Position2 EastAltar = new(10069.0, 6758.0);
+
+    /// <summary>The speed shrine (TT_SpeedShrine): the middle of its two floor meshes in room.nvr.</summary>
+    public static readonly Position2 SpeedShrine = new(7709.0, 6713.0);
+
+    /// <summary>The champions' aura on this map (TreelineMasterBuff, "TwistedAura"): the passive mana regeneration.</summary>
+    public const string ChampionAura = "TreelineMasterBuff";
+
+    private const double Permanent = 25000.0;
+
+    private readonly WorldState _world;
+    private readonly BbUnitCharacterModule _unitScripts;
+    private readonly ISessionLogSink? _log;
+    private bool _started;
+    private double _last;
+
+    public TwistedTreelineScript(WorldState world, BbUnitCharacterModule unitScripts, ISessionLogSink? log = null)
+    {
+        _world = world ?? throw new ArgumentNullException(nameof(world));
+        _unitScripts = unitScripts ?? throw new ArgumentNullException(nameof(unitScripts));
+        _log = log;
+        Altars = [new AltarState("TT_Buffplat_L", "LeftAltar", WestAltar), new AltarState("TT_Buffplat_R", "RightAltar", EastAltar)];
+    }
+
+    /// <summary>The two altars, West then East.</summary>
+    public IReadOnlyList<AltarState> Altars { get; }
+
+    /// <summary>The speed shrine's unit, once spawned.</summary>
+    public Entity? Shrine { get; private set; }
+
+    /// <summary>The tier buff of a team: TreelineMasterBuffT0, T1Left, T1Right or T2 by the altars it holds.</summary>
+    public string TierOf(Team team)
+    {
+        var west = Altars[0].Owner == team;
+        var east = Altars[1].Owner == team;
+        return (west, east) switch
+        {
+            (true, true) => "TreelineMasterBuffT2",
+            (true, false) => "TreelineMasterBuffT1Left",
+            (false, true) => "TreelineMasterBuffT1Right",
+            _ => "TreelineMasterBuffT0",
+        };
+    }
+
+    private static readonly string[] Tiers =
+        ["TreelineMasterBuffT0", "TreelineMasterBuffT1Left", "TreelineMasterBuffT1Right", "TreelineMasterBuffT2"];
+
+    /// <summary>One step of the match clock (<c>ProductionSimulationDriver.MapScript</c>).</summary>
+    public void Tick(double now)
+    {
+        if (!double.IsFinite(now) || !_unitScripts.IsBound) return;
+        if (!_started)
+        {
+            _started = true;
+            _last = now;
+            foreach (var altar in Altars) altar.Unit = Spawn(altar.Character, altar.Position);
+            Shrine = Spawn("TT_SpeedShrine", SpeedShrine);
+            _log?.Write("GAMEPLAY", "INFO", "treeline.start", new Dictionary<string, object?>
+            {
+                ["altars"] = Altars.Count(altar => altar.Unit is not null), ["shrine"] = Shrine is not null, ["unlock"] = AltarUnlockSeconds,
+            });
+        }
+        var dt = Math.Max(0.0, now - _last);
+        _last = now;
+        foreach (var altar in Altars) Step(altar, now, dt);
+        foreach (var hero in _world.Heroes())
+        {
+            if (hero.Team is not (Team.Order or Team.Chaos)) continue;
+            // The aura persists through death (its stub's PersistsThroughDeath); the tier follows the team's altars, alive or dead.
+            if (!Has(hero, ChampionAura)) _unitScripts.AddShippedBuff(hero, ChampionAura, BuffType.Aura, Permanent);
+            var tier = TierOf(hero.Team);
+            foreach (var other in Tiers)
+                if (other != tier && Has(hero, other)) _unitScripts.Buffs?.Remove(hero, other, null);
+            if (!Has(hero, tier)) _unitScripts.AddShippedBuff(hero, tier, BuffType.Aura, Permanent);
+        }
+        // "Altars also give vision of themselves to both teams": a bubble over each platform for each team, renewed every step.
+        foreach (var altar in Altars)
+            foreach (var team in new[] { Team.Order, Team.Chaos })
+                _world.AddTimedVisionBubble(team, altar.Position, CaptureRadius, 1.0);
+    }
+
+    private void Step(AltarState altar, double now, double dt)
+    {
+        if (now < AltarUnlockSeconds || now < altar.LockedUntil)
+        {
+            altar.Capturing = Team.Neutral;
+            altar.Progress = 0.0;
+            return;
+        }
+        var order = OnAltar(altar, Team.Order);
+        var chaos = OnAltar(altar, Team.Chaos);
+        if (altar.Capturing == Team.Neutral)
+        {
+            // A team takes an altar it does not hold, alone on it.
+            if (order > 0 && chaos == 0 && altar.Owner != Team.Order) altar.Capturing = Team.Order;
+            else if (chaos > 0 && order == 0 && altar.Owner != Team.Chaos) altar.Capturing = Team.Chaos;
+            else return;
+        }
+        var capturers = altar.Capturing == Team.Order ? order : chaos;
+        var opposed = altar.Capturing == Team.Order ? chaos : order;
+        if (capturers > 0 && opposed == 0) altar.Progress += dt / CaptureSeconds;
+        else if (capturers == 0) altar.Progress -= dt / CaptureSeconds;
+        // Both teams on it: the capture pauses.
+        if (altar.Progress <= 0.0)
+        {
+            altar.Progress = 0.0;
+            altar.Capturing = Team.Neutral;
+            return;
+        }
+        if (altar.Progress < 1.0) return;
+        altar.Owner = altar.Capturing;
+        altar.LockedUntil = now + AltarLockSeconds;
+        altar.Captures++;
+        altar.Capturing = Team.Neutral;
+        altar.Progress = 0.0;
+        _log?.Write("GAMEPLAY", "INFO", "treeline.altar.captured", new Dictionary<string, object?>
+        {
+            ["altar"] = altar.Name, ["team"] = altar.Owner.ToString(), ["at"] = now, ["locked_until"] = altar.LockedUntil,
+        });
+    }
+
+    private int OnAltar(AltarState altar, Team team) => _world.Heroes().Count(hero => hero.Alive && hero.Team == team &&
+        Math.Sqrt((hero.Position.X - altar.Position.X) * (hero.Position.X - altar.Position.X) +
+                  (hero.Position.Z - altar.Position.Z) * (hero.Position.Z - altar.Position.Z)) <= CaptureRadius);
+
+    private static bool Has(Entity unit, string buff) => unit.Buffs.Any(state => string.Equals(state.Name, buff, StringComparison.OrdinalIgnoreCase));
+
+    private Entity? Spawn(string character, Position2 at)
+    {
+        try
+        {
+            if (_unitScripts.SpawnEncounterUnit(character, at, Team.Neutral) is not { } unit) return null;
+            unit.NotTargetableToAlly = true;
+            unit.NotTargetableToEnemy = true;
+            return unit;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _log?.Write("GAMEPLAY", "ERROR", "treeline.spawn.failed", new Dictionary<string, object?> { ["character"] = character, ["error"] = ex.Message });
+            return null;
+        }
+    }
+
+    /// <summary>One Shadow Altar: who holds it, until when it is locked, and the capture in progress.</summary>
+    public sealed class AltarState(string character, string name, Position2 position)
+    {
+        public string Character { get; } = character;
+
+        /// <summary>The announcer's name of the altar (OnCaptureAltar's @altar@: LeftAltar is the West altar, RightAltar the East one).</summary>
+        public string Name { get; } = name;
+
+        public Position2 Position { get; } = position;
+        public Entity? Unit { get; internal set; }
+        public Team Owner { get; internal set; } = Team.Neutral;
+        public double LockedUntil { get; internal set; }
+        public Team Capturing { get; internal set; } = Team.Neutral;
+
+        /// <summary>The capture's share done, 0 to 1.</summary>
+        public double Progress { get; internal set; }
+
+        public int Captures { get; internal set; }
+    }
+}
