@@ -213,6 +213,10 @@ internal static class ProductionMatchComposition
             movement.ClientAnchor);
         var spellBuffs = new BuffLifecycleAdapter(buffs);
 
+        // The brains' sight window (TeamVision and BrainTick below).
+        var brainVision = new Dictionary<Team, IReadOnlyList<VisionProvider>>();
+        var brainWindow = false;
+
         var minionWire = new ProductionMinionPacketSink(navigation, delivery, sync,
             fidelityTrace, collisionTrace, () => world.Clock.Monotonic(),
             (entity, move) => movement.FirstCollisionDashLanding(entity, move),
@@ -356,8 +360,17 @@ internal static class ProductionMatchComposition
             effects, itemTransport, navigation, data);
         var itemVision = new ItemVisionService(world);
         holder.ItemVision = itemVision;
-        IEnumerable<VisionProvider> TeamVision(Team team) =>
-            VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.ItemVision.Providers);
+        // NOT RETAIL (Amber Classic, CPU, 19 December 2026: a VPS profile of a game with 9 bots put about 40 % of the server's time in this
+        // list, rebuilt from every unit of the world for each unit the brains looked at). While the brains decide (BrainTick below), each team's
+        // list is built once and kept until they are done; outside that window every call builds it afresh, as before.
+        IEnumerable<VisionProvider> TeamVision(Team team)
+        {
+            if (!brainWindow) return VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.ItemVision.Providers);
+            if (brainVision.TryGetValue(team, out var kept)) return kept;
+            var built = VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.ItemVision.Providers);
+            brainVision[team] = built;
+            return built;
+        }
         var passives = new ItemPassiveService(world, data, buffs, buffEffects,
             spellCombat, effects, stats, rng);
         var damage = new ItemDamageService(world, buffs, buffEffects, passives,
@@ -1020,8 +1033,18 @@ internal static class ProductionMatchComposition
             var tuning = Amberline.Simulation.Bots.Brains.BotTuning.Load(Amberline.Simulation.Bots.Brains.BotTuning.Find(logFolder));
             if (tuning.Error is { } tuningError)
                 sessionLog?.Write("GAMEPLAY", "WARN", "bots.tuning.invalid", new Dictionary<string, object?> { ["error"] = tuningError });
+            // NOT RETAIL (Amber Classic, CPU, 19 December 2026): while the brains decide, whether a team sees a unit is answered once and
+            // shared by every brain of that team (each brain asked it again for every unit at each of its decisions).
+            var brainSight = new Dictionary<(Team, uint), bool>();
             var brainSeats = new Amberline.Simulation.Bots.Brains.BrainSeats(world, combat, spells, waves, bots,
-                (seat, unit) => unit.Team == seat.Team || TeamSight(seat.Team, unit))
+                (seat, unit) =>
+                {
+                    if (unit.Team == seat.Team) return true;
+                    if (!brainWindow) return TeamSight(seat.Team, unit);
+                    if (!brainSight.TryGetValue((seat.Team, unit.NetId), out var seen))
+                        brainSight[(seat.Team, unit.NetId)] = seen = TeamSight(seat.Team, unit);
+                    return seen;
+                })
             {
                 TuningSource = tuning.Source,
                 // NOT SUNDIAL (Amber Classic, owner, 18 December 2026): what past games taught the bots about their attacks.
@@ -1093,12 +1116,22 @@ internal static class ProductionMatchComposition
             // A brain that throws outside a seat never ends the game: its seats go back to the scripts for the rest of the match.
             bots.BrainTick = () =>
             {
+                // The brains' sight window (TeamVision, brainSight above): opened for this pass of the brains, closed after it.
+                brainVision.Clear();
+                brainSight.Clear();
+                brainWindow = true;
                 try { brainSeats.Tick(); }
                 catch (Exception ex)
                 {
                     bots.BrainTick = null;
                     brainSeats.Release();
                     sessionLog?.Write("GAMEPLAY", "ERROR", "bots.brain.fallback", new Dictionary<string, object?> { ["error"] = ex.ToString() });
+                }
+                finally
+                {
+                    brainWindow = false;
+                    brainVision.Clear();
+                    brainSight.Clear();
                 }
             };
             if (logFolder is not null)
