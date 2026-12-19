@@ -106,6 +106,7 @@ public static class Patch150Wire
         // ChangeSlotSpellData type 1 (the spell name): the 150 client throws a C++ exception for a name it has no spell record for
         // (0x90d810: 0x90c620 finds none, then _CxxThrowException), so such a name is not sent and the slot keeps its spell.
         if (opcode == 0x35 && units.ClientLacksSpell(p)) return null;
+        if (opcode == 0x74 && SetSpellDataByName(p, units) is { } byName) return byName.Length == 0 ? null : byName;
         // SpawnLevelProp branch 0 (132 byte 0x34, 150 0x32) creates a LevelPropAI (150 case 0x824d7a -> 0x81b8b0), whose tables differ.
         if (opcode == 0xDA && p.Length > 0x34 && p[0x34] == 0)
             units.Remember(BinaryPrimitives.ReadUInt32LittleEndian(p[5..]), UnitKind.LevelProp);
@@ -159,7 +160,7 @@ public static class Patch150Wire
             0x73 => Patch150Shop.BuyItemAnswer(p),
             0x62 or 0xA7 => Pad(p, 17),
             0xBE => Insert(p, 9, 1),
-            0xC0 => Insert(p, 13, 4),
+            0xC0 => BuffAdd(p, units),
             0x80 => Pad(p, 14),
             0xD8 => Pad(p, 11),
             0x2C => Pad(p, p.Length + 1),
@@ -226,6 +227,41 @@ public static class Patch150Wire
         if (p.Length < 10 || (p[5] & 0x40) != 0) return null;
         var output = p.ToArray();
         output[5] = (byte)((p[5] & 0x3F) | ((p[5] & 0x80) != 0 ? 0x40 : 0));
+        return output;
+    }
+
+    // SetSpellData (132 0x74, 150 0x6D, 14 bytes: [netid][netid @5][spell hash @9][slot @13]; case 0x8255ad -> 0x8eedb0). The 150 client
+    // turns the hash back into a name through its spell map (0x90bea0), which holds Data/Spells/ini.filelist only
+    // (GameDataPaths.ClientNames150): a spell kept in a character's folder (Ahri, Elise, Kha'Zix, Nidalee) is not there, the client logs
+    // "PKT_S2C_SetSpellData cannot unhash spell name!" and the slot keeps its spell. Such a spell goes out by name instead, as
+    // ChangeSlotSpellData type 1 (0x81aea0 -> 0x8eef60): same spell book (the unit's +0x1248 for a slot without the summoner bit), same slot
+    // record (the book's vtable +0xC), same setter 0x90d810. The difference, read in the two callers: SetSpellData skips a slot that already
+    // holds that name and passes 1 where type 1 passes the slot record's +8. Null: not such a spell, the packet goes out as it is. Empty: a
+    // slot above 63 (no place in the type 1 slot byte), not sent.
+    private static byte[]? SetSpellDataByName(ReadOnlySpan<byte> p, Patch150Units units)
+    {
+        if (p.Length < 14 || units.CharacterFolderSpell?.Invoke(BinaryPrimitives.ReadUInt32LittleEndian(p[9..])) is not { } name ||
+            units.ClientHasSpell?.Invoke(name) == false) return null;
+        if (p[13] > 0x3F) return [];
+        var output = new byte[7 + name.Length + 1];
+        output[0] = 0x17;
+        p.Slice(1, 4).CopyTo(output.AsSpan(1));
+        output[5] = p[13];
+        output[6] = 1;
+        System.Text.Encoding.ASCII.GetBytes(name).CopyTo(output.AsSpan(7));
+        return output;
+    }
+
+    // BuffAdd2 (132 0xC0, 25 bytes; 150 0xB4, 29 bytes: the package key u32 inserted at 13; 0x4b57c0). The client loads the buff's script
+    // from that package (0x949d50, then 0x90b6a0): 0 is the shared package, which does not list a character's Spells folder, so a buff kept
+    // there (Ahri, Elise, Kha'Zix, Nidalee) was not made ("script" assert, BuffManager_Client.cpp line 128). Patch150Units.BuffPackage picks
+    // the key. BuffRemove2 carries none: its handler (0x4b5320) looks the script up in the holder's own package and removes the slot
+    // (0x9056e0) whether that finds it or not.
+    private static byte[] BuffAdd(ReadOnlySpan<byte> p, Patch150Units units)
+    {
+        var output = Insert(p, 13, 4);
+        if (p.Length >= 13)
+            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(13), units.BuffPackage(BinaryPrimitives.ReadUInt32LittleEndian(p[9..])));
         return output;
     }
 
@@ -961,7 +997,7 @@ public sealed class Patch150Units
     /// </summary>
     internal void RememberCharacter(ReadOnlySpan<byte> p)
     {
-        if (FxOwners is null || p.Length < 10) return;
+        if (FxOwners is null && BuffOwners is null || p.Length < 10) return;
         switch (p[0])
         {
             case 0x50 when p.Length >= 0x97 + 1:
@@ -1002,6 +1038,32 @@ public sealed class Patch150Units
 
     /// <summary>Called with the name of a spell a ChangeSlotSpellName was not sent for (MatchRuntimeNetwork logs it).</summary>
     public System.Action<uint, string>? SpellNameDropped { get; set; }
+
+    /// <summary>
+    /// The name of a spell the 150 client cannot unhash (kept only in a character's Spells folder, not in Data/Spells/ini.filelist) by
+    /// its hash, null for any other hash (MatchRuntimeNetwork: GameDataPaths.CharacterFolderSpells). Not set, SetSpellData goes out as it is.
+    /// </summary>
+    public System.Func<uint, string?>? CharacterFolderSpell { get; set; }
+
+    /// <summary>
+    /// The characters whose Spells folder alone holds the buff of this name hash, null or none for a buff of Data/Spells
+    /// (MatchRuntimeNetwork: GameDataPaths.CharacterFolderBuffOwners). Not set, BuffAdd2 names no package.
+    /// </summary>
+    public System.Func<uint, System.Collections.Generic.IReadOnlyList<string>?>? BuffOwners { get; set; }
+
+    /// <summary>
+    /// The package key BuffAdd2 carries for a buff (Patch150Wire.BuffAdd): 0 (the shared package) for a buff of Data/Spells; for a buff
+    /// of a character's Spells folder, that character's key with the skin number the client was given for it (skin 0 when it was never
+    /// given that character, whose package it then does not hold either).
+    /// </summary>
+    internal uint BuffPackage(uint buffHash)
+    {
+        if (BuffOwners?.Invoke(buffHash) is not { Count: > 0 } owners) return 0;
+        foreach (var character in owners)
+            if (_characterSkins.TryGetValue(character, out var given))
+                return Patch150Wire.CharacterPackageHash(character, given);
+        return Patch150Wire.CharacterPackageHash(owners[0], 0);
+    }
 
     internal bool ClientLacksSpell(ReadOnlySpan<byte> p)
     {
