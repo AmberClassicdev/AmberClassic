@@ -357,8 +357,8 @@ public static class AirIntegrationChecks
         foreach (var (id, name, category, type, image) in new[]
                  {
                      (5001, "FlatPhysicalDamageMod", 3, 1, "r_1_1.png"), (5255, "FlatHPPoolMod", 1, 3, "r_3_3.png"),
-                     // Batch 799: 1.52's catalogue files the mana pool under Health (categoryId 1) and energy under Mana (2).
-                     (5299, "FlatMPPoolMod", 1, 5, "b_1_3.png"), (5297, "FlatMagicDamageMod", 4, 5, "b_3_3.png"),
+                     // 1.0.0.150 line: 1.70's catalogue files the mana pool under Mana (categoryId 2; 1.52: Health), as energy.
+                     (5299, "FlatMPPoolMod", 2, 5, "b_1_3.png"), (5297, "FlatMagicDamageMod", 4, 5, "b_3_3.png"),
                      (5303, "rFlatMagicPenetrationMod", 4, 1, "b_1_3.png"), (5261, "FlatHPRegenMod", 1, 3, "r_1_3.png"),
                      (5266, "rPercentCooldownModPerLevel", 6, 5, "r_2_3.png"), (5369, "FlatEnergyRegenMod", 2, 3, "y_1_3.png"),
                  })

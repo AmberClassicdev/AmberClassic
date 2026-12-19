@@ -24,6 +24,10 @@
     <Compile Remove="$(HostRoot)src\Amberline.Platform\HostInstall.cs" />
     <!-- 1.0.0.150 maps: AIR 1.70's custom maps (1, 7 ARAM, 8, 10 the new Twisted Treeline) are in this line's copy of the calendar. -->
     <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformStoreCalendar.cs" />
+    <!-- 1.0.0.150 line: AIR 1.70's chat blocks and unblocks with <add> and <remove> privacy nodes and keeps a note per friend in the roster
+         item; this line's copies of the chat host and of its store read and keep them. -->
+    <Compile Remove="$(HostRoot)src\Amberline.Platform\AirXmppHost.cs" />
+    <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformSocialStore.cs" />
     <!-- The setup page's folder checks (HostFolders.cs) use the companion's own client pins, AIR layout, folder hazards and language
          lookup. These dependency-free files are compiled in as source; AMBERLINE_HOST_FOLDERS gives them their own namespace here, so
          the test assembly, which sees both projects, never meets one type name twice. -->

@@ -81,6 +81,7 @@ public sealed class AirRtmpHost : IAsyncDisposable
 
     public bool Push(long accountId, object body, string? channel = null)
     {
+        AirWireAudit.Sent("push", body);
         // Inventory/balance notifications are consumed by ClientNotificationController,
         // not MasterGameController. This includes post-game boost refreshes.
         channel ??= body is AsObject dto && dto.TypeName?.StartsWith(AirProtocolNames.MessagingPrefix, StringComparison.Ordinal) == true
@@ -140,6 +141,7 @@ public sealed class AirRtmpHost : IAsyncDisposable
     /// </summary>
     public int Broadcast(object body)
     {
+        AirWireAudit.Sent("broadcast", body);
         var queued = 0;
         lock (_gate)
         {
