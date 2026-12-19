@@ -65,13 +65,14 @@ public static partial class ChampionLiveRegressionChecks
     // The move order 0x76 (attack) in the 1.0.0.150 numbering, as the client sends it; the session translates it back on receipt.
     private static void Attack150(Match match, int seat, Entity target)
     {
-        var request = new byte[22];
+        // The 150 header is 18 bytes: order @5, x @6, z @10, target @14 (Patch150ClientPackets.MoveOrder).
+        var request = new byte[18];
         request[0] = Amberline.Network.Protocol.Patch150Wire.Opcode150(0x76) ?? throw new InvalidOperationException("no 150 opcode for 0x76");
         request[5] = 3;
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(1), match.Hero(seat).NetId);
         System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(6), (float)target.Position.X);
-        System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(14), (float)target.Position.Z);
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(18), target.NetId);
+        System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(10), (float)target.Position.Z);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(14), target.NetId);
         // The session reads 150 packets only when a 150 client is on the wire (MatchRuntimeNetwork sets it); this packet is one.
         match.Runtime.Session.ClientWire150 = true;
         try { match.Runtime.Session.Receive(seat + 1, 1, match.Runtime.Cipher.Encrypt(request), match.Runtime.Dependencies.Gameplay); }
