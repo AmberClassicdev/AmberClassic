@@ -23,12 +23,12 @@ public static class BbShenChecks
                  {
                      "CharScriptShen", "ShenVorpalStar", "ShenVorpalStarHeal", "ShenFeint", "ShenShadowDash", "ShenShadowDashCooldown",
                      "ShenStandUnited", "ShenStandUnitedShield", "ShenStandUnitedTarget", "ShenKiAttack", "ShenWayOfTheNinjaMarker",
-                     "ShenWayOfTheNinjaAura", "IsNinja",
+                     "ShenWayOfTheNinjaAura", "IsNinja", "ShenDestabilize", "ShenWayOfTheNinjaCooldown",
                  })
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Shen");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
-        TestAssert.Equal(32, closure.ScriptNames.Count(), "the closure is 32 scripts (his four spells and their helpers, Ki Strike's marker and aura, the system buffs)");
+        TestAssert.Equal(34, closure.ScriptNames.Count(), "the closure is 34 scripts (his four spells and their helpers, Ki Strike's marker, aura and timer, Vorpal Blade's mark, the system buffs)");
 
         var hero = new Entity { ChampionName = "Shen" };
         TestAssert.Equal(["ShenVorpalStar", "ShenFeint", "ShenShadowDash", "ShenStandUnited"],
@@ -67,9 +67,9 @@ public static class BbShenChecks
         TestAssert.True(lost > 40.0 && lost <= 70.5, $"Vorpal Blade hits for at most its rank-one 70 magic (took {lost:0.00})");
     }
 
-    /// <summary>Feint (W): a self shield that lasts 2.5 seconds, with a 9-second cooldown at rank one.</summary>
-    [Check("scripting.bb-shen-feint-shields-the-caster-for-two-and-a-half-seconds")]
-    public static void FeintShieldsTheCasterForTwoAndAHalfSeconds()
+    /// <summary>Feint (W): a self shield that lasts 3 seconds in 1.0.0.150 (Shen/Patch_history V1.0.0.134: "Duration increased to 3 seconds from 2.5").</summary>
+    [Check("scripting.bb-shen-feint-shields-the-caster-for-three-seconds")]
+    public static void FeintShieldsTheCasterForThreeSeconds()
     {
         var match = new BbM3.Match("Shen");
         match.Learn(1);
@@ -79,14 +79,14 @@ public static class BbShenChecks
         TestAssert.True(match.Cast(1, match.Hero), "W casts on himself");
         TestAssert.Near(9.0, match.Hero.SpellCooldowns[1], 0.05, "rank one's 9-second cooldown starts at the cast");
         var feintSeen = Appears(match, match.Hero, "ShenFeint", 0.5);
-        TestAssert.Near(2.5, Vanishes(match, match.Hero, "ShenFeint", 4.0) - feintSeen, 0.15, "the shield lasts 2.5 seconds");
+        TestAssert.Near(3.0, Vanishes(match, match.Hero, "ShenFeint", 4.5) - feintSeen, 0.15, "the shield lasts 3 seconds");
     }
 
     /// <summary>
     /// Shadow Dash (E): the dash runs 575 units (ShenShadowDash caps its distance at 575), a champion it collides with is taunted for 1.5 seconds, an
-    /// ally on the line is not, and 50 energy comes back on a champion collision.
+    /// ally on the line is not, and 40 energy comes back on a champion collision.
     /// </summary>
-    [Check("scripting.bb-shen-shadow-dash-runs-575-and-taunts-on-collision-for-energy")]
+    [Check("scripting.bb-shen-shadow-dash-runs-575-and-taunts-on-collision-for-energy-150")]
     public static void ShadowDashRunsAndTauntsTheChampionItCollidesWith()
     {
         var match = new BbM3.Match("Shen");
@@ -100,13 +100,13 @@ public static class BbShenChecks
         // The taunt starts at the collision, a few tenths of a second into the dash, and runs its 1.5 seconds.
         var tauntSeen = Appears(match, match.Foe, "Taunt", 2.0);
         var taunt = Vanishes(match, match.Foe, "Taunt", 3.0) - tauntSeen;
-        // Effect1Level1Amount is 1.0 at rank one (stored as a boolean, which the client reads as 1.0), and the tooltip reads "for @Effect1Amount@ second(s)".
-        TestAssert.Near(1.0, taunt, 0.15, "the champion it collides with is taunted for one second at rank one");
+        // 1.0.0.150: 1.5 seconds at every rank (Effect1 of the 150 data; Shen/Patch_history V1.0.0.134), read by Patches/ShenShadowDash.lua.
+        TestAssert.Near(1.5, taunt, 0.15, "the champion it collides with is taunted for 1.5 seconds");
         match.Advance(1.0);
         TestAssert.Near(575.0, Distance(start, match.Hero.Position), 3.0, "the dash runs 575 units");
         TestAssert.True(BbM3.Buff(match.Ally, "Taunt") is null, "an ally on the line is not taunted");
-        TestAssert.True(match.Hero.Mana >= mana - 120.0 + 50.0 - 1.0,
-            $"120 energy spent and 50 back on a champion collision (energy {match.Hero.Mana:0.0}; regeneration only adds)");
+        TestAssert.True(match.Hero.Mana >= mana - 120.0 + 40.0 - 1.0,
+            $"120 energy spent and 40 back on a champion collision (energy {match.Hero.Mana:0.0}; regeneration only adds)");
     }
 
     /// <summary>
@@ -137,8 +137,8 @@ public static class BbShenChecks
     }
 
     /// <summary>
-    /// Stand United's channel lasts 2.5 seconds, then Shen teleports beside the ally (BBGetPointByUnitFacingOffset, Distance 150 behind her; here that
-    /// point lies in the wall east of her, so he takes the nearest floor his body fits). The shield is on the ally from the cast, for 7.5 seconds (batch 220:
+    /// Stand United's channel lasts 3 seconds in 1.0.0.150, then Shen teleports beside the ally (BBGetPointByUnitFacingOffset, Distance 150 behind her; here that
+    /// point lies in the wall east of her, so he takes the nearest floor his body fits). The shield is on the ally from the cast, for 5 seconds in 1.0.0.150 (batch 220:
     /// the arrival is one teleport, not a staged pair). Batch 728: the ally's body near that floor does not move the landing (the client's teleport has no
     /// actor test); the server's old backoff toward Shen's start kept him 100 to 160 units from her.
     /// </summary>
@@ -156,14 +156,14 @@ public static class BbShenChecks
         // Batch 279: the cast's stop seats Shen on his lattice anchor at once; he stands there through the channel.
         var start = match.Hero.Position;
         var shieldSeen = Appears(match, match.Ally, "ShenStandUnitedShield", 0.5);
-        AdvanceToClock(match, castAt + 2.0);
-        TestAssert.Near(0.0, Distance(start, match.Hero.Position), 1.0, "still channeling 2 s in");
-        AdvanceToClock(match, castAt + 3.2);
+        AdvanceToClock(match, castAt + 2.7);
+        TestAssert.Near(0.0, Distance(start, match.Hero.Position), 1.0, "still channeling 2.7 s in (the 1.0.0.150 channel is 3 seconds)");
+        AdvanceToClock(match, castAt + 3.7);
         var behind = match.Runtime.Movement.ClientAnchor(new Position2(7950.0, 7000.0));
         var floor = match.Runtime.Navigation.ClosestSummonPlacement(behind, match.Runtime.Movement.MovementRadius(match.Hero));
         TestAssert.True(Distance(match.Hero.Position, floor) < 3.0,
             $"Shen arrives on the floor nearest the point 150 behind the ally after the channel ({match.Hero.Position}, floor {floor})");
-        TestAssert.Near(7.5, Vanishes(match, match.Ally, "ShenStandUnitedShield", 9.0) - shieldSeen, 0.15, "the ally's shield runs 7.5 seconds");
+        TestAssert.Near(5.0, Vanishes(match, match.Ally, "ShenStandUnitedShield", 9.0) - shieldSeen, 0.15, "the ally's shield runs 5 seconds (V1.0.0.134)");
     }
 
     /// <summary>The Ki Strike marker (ShenWayOfTheNinjaMarker) persists through a death; the bonus hit (the aura) comes up after its timer.</summary>

@@ -11,6 +11,7 @@ namespace Amberline.Data;
 /// these values; a constant such as <c>MO_MULTIPLY</c> is written as a string), <c>Set</c> (the parameters to write) and <c>Count</c> (how many blocks
 /// must match; default 1). In place of <c>Set</c>, <c>Block</c> (a whole block: <c>Function</c> and <c>Params</c>) replaces each matched block, keeping
 /// its <c>SubBlocks</c>: a number the 132 script writes in a table can then be read from the player's 150 spell data instead (<c>BBGetSpellEffect</c>).
+/// An entry with <c>Global</c> and <c>Value</c> only (no <c>Function</c>) sets a number global of the script (<c>ChannelDuration</c>).
 /// <c>Before</c> (a list of blocks) puts those blocks ahead of each matched block in its list, alone or with <c>Set</c>/<c>Block</c>: a value the
 /// matched block then reads (a rank, a number of the 150 data).
 /// Blocks are found at any depth (<c>SubBlocks</c> included). A patch that matches another number of blocks, or a file
@@ -51,6 +52,14 @@ public sealed partial class GameDataPaths
         {
             if (entry is not LuaValue.Map map) throw new InvalidDataException($"{patch}: a patch entry is not a table");
             var global = Text(map, "Global") ?? throw new InvalidDataException($"{patch}: an entry has no Global");
+            if (Field(map, "Value") is LuaValue.Number scalar && Field(map, "Function") is null)
+            {
+                // A scalar global of the script (ChannelDuration): the 132 file must hold a number there.
+                if (!globals.TryGetValue(global, out var held) || held is not LuaValue.Number)
+                    throw new InvalidDataException($"{patch}: {Path.GetFileName(shipped)} has no number {global}");
+                globals[global] = scalar;
+                continue;
+            }
             var function = Text(map, "Function") ?? throw new InvalidDataException($"{patch}: an entry has no Function");
             var where = Field(map, "Where") as LuaValue.Map;
             var replacement = Field(map, "Block") as LuaValue.Map;
