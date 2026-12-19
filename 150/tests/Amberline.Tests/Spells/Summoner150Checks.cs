@@ -118,4 +118,46 @@ public static partial class SummonerAdvancedChecks
         TestAssert.True(runtime.Combat.ApplyHit(foe.NetId, resolved.NetId, 600.0, DamageType.Physical, DamageSourceKind.Basic), "a hit at level 18 resolves");
         TestAssert.Near(1950.0, resolved.Health, 1e-6, "level 18: the shield takes 550");
     }
+
+    /// <summary>
+    /// Patch notes V1.0.0.144: "Summoner's Insight now correctly works with Promote; it now correctly grants bonus defensive stats." 2012
+    /// wiki: "Promote: Increases promoted minion's bonus defensive stats by 15%." The 132 script gives a siege minion 5 x level + 20 armor
+    /// and 0.75 x level + 10 magic resist; 150/scripts/Patches/SummonerPromoteSR.lua multiplies them (and the health) by 1.15 with mastery 411.
+    /// </summary>
+    [Check("spells-summoners-150-promote-with-summoners-insight")]
+    public static void PromoteWithSummonersInsight()
+    {
+        (double Armor, double SpellBlock, double MaxHealth) Promoted(bool insight)
+        {
+            var runtime = CreateRuntime();
+            var hero = Hero(runtime, Team.Order, new Position2(7000.0, 7000.0), ["SummonerPromoteSR", "SummonerFlash"], level: 5);
+            if (insight)
+                hero.Masteries = MasteryPage.Create(new MasteryCatalog(), new Dictionary<int, int> { [411] = 1 });
+            runtime.HeroStats.Refresh(hero);
+            var cannon = new Entity(runtime.World.Allocate(UnitType.Minion), EntityKind.Minion, UnitType.Minion, Team.Order,
+                new Position2(hero.Position.X + 300.0, hero.Position.Z))
+            {
+                Name = "Blue_Minion_MechCannon", ChampionName = "Blue_Minion_MechCannon", Health = 700.0, MaxHealth = 700.0,
+                Alive = true, Created = true, Visible = true, Radius = 65.0,
+            };
+            runtime.World.Register(cannon);
+            TestAssert.True(runtime.Spells.UnitScripts!.AddShippedBuff(cannon, "PromoteMeBuff", BuffType.Internal, 25000.0) is not null,
+                "the siege minion's own PromoteMeBuff");
+            Tick(runtime, 0.3);
+            var before = (cannon.Armor, cannon.SpellBlock, cannon.MaxHealth);
+            TestAssert.True(Cast(runtime, hero, 0, hero.Position), "Promote is cast beside the siege minion");
+            Tick(runtime, 0.3);
+            TestAssert.True(cannon.Buffs.Any(buff => buff.Name == "SummonerPromoteSR"), "the siege minion is promoted");
+            return (cannon.Armor - before.Armor, cannon.SpellBlock - before.SpellBlock, cannon.MaxHealth - before.MaxHealth);
+        }
+
+        var plain = Promoted(insight: false);
+        var improved = Promoted(insight: true);
+        TestAssert.Near(45.0, plain.Armor, 1e-6, "level 5 without the mastery: 45 armor");
+        TestAssert.Near(13.75, plain.SpellBlock, 1e-6, "level 5 without the mastery: 13.75 magic resist");
+        TestAssert.True(plain.MaxHealth > 0.0, "the promoted minion gains health");
+        TestAssert.Near(45.0 * 1.15, improved.Armor, 1e-6, "Summoner's Insight: armor bonus x 1.15");
+        TestAssert.Near(13.75 * 1.15, improved.SpellBlock, 1e-6, "Summoner's Insight: magic resist bonus x 1.15");
+        TestAssert.Near(plain.MaxHealth * 1.15, improved.MaxHealth, 1e-6, "Summoner's Insight: health bonus x 1.15");
+    }
 }

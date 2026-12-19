@@ -349,12 +349,12 @@ public static class BbNativeCatalog
         ["BBSetUnit"] = BbNativeOwner.Script,
         // NOT RETAIL: natives only the scripts written for Amberline call (BbNativeHandlers.Authored150.cs).
         ["BBGetSpellEffect"] = BbNativeOwner.Spells, ["BBGetAttackTarget"] = BbNativeOwner.Spells, ["BBGetSpellCoefficient"] = BbNativeOwner.Spells,
-        ["BBTurnLineMissile"] = BbNativeOwner.Effects, ["BBGateCrossing150"] = BbNativeOwner.Spells, ["BBIsLargeMinion"] = BbNativeOwner.Spells, ["BBPredictUnitPosition"] = BbNativeOwner.Spells, ["BBGetAttackRange150"] = BbNativeOwner.Spells,
+        ["BBTurnLineMissile"] = BbNativeOwner.Effects, ["BBGateCrossing150"] = BbNativeOwner.Spells, ["BBIsLargeMinion"] = BbNativeOwner.Spells, ["BBGetOrbitCenter150"] = BbNativeOwner.Spells, ["BBPredictUnitPosition"] = BbNativeOwner.Spells, ["BBGetAttackRange150"] = BbNativeOwner.Spells,
         ["BBAddEvolvePoints"] = BbNativeOwner.Spells, ["BBIsSpellEvolved"] = BbNativeOwner.Spells, ["BBSetAttackSlots150"] = BbNativeOwner.Spells,
     };
 
     /// <summary>NOT RETAIL: the natives of <see cref="Names"/> no shipped script calls, only the scripts written for Amberline (150/scripts).</summary>
-    public static IReadOnlyCollection<string> AuthoredOnly { get; } = ["BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150", "BBAddEvolvePoints", "BBIsSpellEvolved", "BBSetAttackSlots150"];
+    public static IReadOnlyCollection<string> AuthoredOnly { get; } = ["BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150", "BBGetOrbitCenter150", "BBAddEvolvePoints", "BBIsSpellEvolved", "BBSetAttackSlots150"];
 
     /// <summary>The owner of a native block function, or null when the name is not a native (or base) function of the shipped corpus.</summary>
     public static BbNativeOwner? OwnerOf(string function) => Owners.TryGetValue(function, out var owner) ? owner : null;

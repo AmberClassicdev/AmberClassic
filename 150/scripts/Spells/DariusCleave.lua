@@ -3,6 +3,8 @@
 -- attack damage (Coefficient2, read at run time) physical damage; a champion beyond 270 (CastRange, the handle) is struck by the blade and takes 50% more (Effect1;
 -- Coefficient 1.05 = 0.7 * 1.5 agrees). Every unit hit (not a structure) gets a Hemorrhage stack, as the 150 PreLoad (dariushemo,
 -- dariushemointernal) says. The tooltip: only champions take the blade bonus. No Fury/heal of later patches.
+-- darius_q_impact_spray.troy (preloaded by the 150 script) leaves the axe once, when the blade strikes a champion (the RiotZed 4.17
+-- kit's reading of 4.17 games; bone BuffBone_Cstm_Weapon_1 of the 150 skeleton).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_aoe_cast.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
@@ -15,6 +17,7 @@ SelfExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "BladeBonus", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVar = "BladeMultiplier" } },
   { Function = BBMath, Params = { Src1Var = "BladeMultiplier", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVar = "BladeMultiplier" } },
   { Function = BBMath, Params = { Src1Var = "InnerDamage", Src1Value = 0, Src2Var = "BladeMultiplier", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "OuterDamage" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Sprayed", SrcValue = false } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 425, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
     { Function = BBGetUnitPosition, Params = { UnitVar = "Unit", PositionVar = "UnitPos" } },
     { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "UnitPos", DestVar = "Distance" } },
@@ -28,6 +31,10 @@ SelfExecuteBuildingBlocks = {
     { Function = BBIf, Params = { Src1Var = "Blade", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBApplyDamage, Params = { TargetVar = "Unit", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "OuterDamage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
       { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_tar.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      { Function = BBIf, Params = { Src1Var = "Sprayed", Value2 = false, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Sprayed", SrcValue = true } },
+        { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_impact_spray.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "BuffBone_Cstm_Weapon_1", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
+      } },
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
       { Function = BBApplyDamage, Params = { TargetVar = "Unit", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "InnerDamage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },

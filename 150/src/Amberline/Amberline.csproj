@@ -11,6 +11,8 @@
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\SpellOwnerGate.cs" />
     <!-- 1.0.0.150 line: the 150 game lays some characters out one folder per skin (Skins/Base, Skins/SkinNN); this line's copy reads both layouts. -->
     <Compile Remove="$(HostRoot)src\Amberline\Data\GameData.Skins.cs" />
+    <!-- 1.0.0.150 runes: this line's copy of the rune catalog also counts the records 5400-5418 as regular runes, and the event rune 8035. -->
+    <Compile Remove="$(HostRoot)src\Amberline\Data\RuneData.cs" />
     <!-- 1.0.0.150 maps: this line's copy of GameMaps (maps 1, 3, 8 and 10; ARAM is Map3 in the mode ARAM; 2, 4 and 6 refused). -->
     <Compile Remove="$(HostRoot)src\Amberline\Core\GameMaps.cs" />
     <!-- 1.0.0.150 ARAM: Map3's structures in the mode ARAM (its CreateLevelProps, its tower ids and its LevelScript ladder), and the
