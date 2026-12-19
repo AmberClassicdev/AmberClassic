@@ -85,6 +85,9 @@ public static class Patch150Wire
             0x81 => SpawnMinion(p),
             0x67 when p.Length == 323 => CreateNeutral(p),
             0xDA => SpawnLevelProp(p),
+            0x1C => FloatingText(p),
+            0x4B or 0xAC => EventPacket(p),
+            0x24 => DeathRecap(p),
             0x7C => Cut(p, 41),
             0x26 => Cut(p, 33),
             0xC3 or 0xB6 => Insert(p, 5, 2),
@@ -201,6 +204,111 @@ public static class Patch150Wire
         var output = p[..7].ToArray();
         var seconds = BinaryPrimitives.ReadUInt16LittleEndian(p[5..]) & 0x7FFF;
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(5), (ushort)(seconds | ((p[7] & 1) << 15)));
+        return output;
+    }
+
+    // Event ids (EventDetailsList, 20 bytes per id; 132 table 0xadf7b0, 150 table 0xbbc4f8, the dispatcher 0x97cc40 indexes it).
+    // 150 put OnDelete in front (OnDie is 1), added OnItemCallout after OnItemPurchased and OnCapturePointFiveCap before
+    // OnVictoryPointThreshold1, and dropped OnSurrenderCountDown (132 id 79). The id of the same name, by the two initializers'
+    // name tables; -1 for the dropped one. The params kinds follow the names (Die 132 0 -> 150 1, Damage 13/14 -> 14/15).
+    private static readonly sbyte[] EventIds =
+    [
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+        33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
+        49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64,
+        65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 78, 79, 80, -1,
+        81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96,
+        97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 108, 109, 110, 111,
+    ];
+
+    private static int EventId150(byte id132) => id132 < EventIds.Length ? EventIds[id132] : -1;
+
+    // OnEventWorld (132 0x4B, 150 0x43; 132 case 0x7fafc1, 150 case 0x823637) and OnEvent (132 0xAC, 150 0xA0; handler 132 0x8e8480,
+    // 150 0x97ccf0): event id at 5 in both, the rest at the same offsets (BaseParams serializes 9 bytes in both, ParamsDie 0x41).
+    private static byte[]? EventPacket(ReadOnlySpan<byte> p)
+    {
+        if (p.Length < 6) return p.ToArray();
+        var id = EventId150(p[5]);
+        if (id < 0) return null;
+        var output = p.ToArray();
+        output[5] = (byte)id;
+        return output;
+    }
+
+    // NPC_Die_EventHistory, the death recap (132 0x24, 150 0x21; handler 132 0x7889a0, 150 0x819e00). 150 reads the killer source type
+    // as a byte at 0xD (132: 4 bits of a u32), so the event data starts at 0xE (132: 0x11): [u32 bytes][u32 count][records]. A record
+    // is [f32 time][u16 count][event id][source u32][params] (walker 0x9a0a70). ParamsDamage shrank from 36 to 31 bytes (serializer
+    // 132 0x45a9c0 0x29, 150 0x4569c0 0x24): other u32 0, physical 4, magical 8, true 0xC as before, then the event source as a byte at
+    // 0x10 (132 u32), the script hash at 0x11, the parent script hash at 0x15, the parent caster at 0x19 and the bitfield as a u16 at
+    // 0x1D (132 u32 at 0x20; same bits: parent source 0-3, team 4-7, source type 8-11, spell level 12-14). The 150 TryCombineAmount
+    // (0x456da0) reads these offsets. Only ParamsDamage records (132 ids 13 and 14) are converted; a recap with any other is not sent.
+    private static byte[]? DeathRecap(ReadOnlySpan<byte> p)
+    {
+        const int header132 = 0x19, record132 = 0x2F, record150 = 0x2A;
+        if (p.Length < header132) return p.ToArray();
+        var count = BinaryPrimitives.ReadInt32LittleEndian(p[0x15..]);
+        if (count < 0 || p.Length != header132 + count * record132) return null;
+        var output = new byte[0x16 + count * record150];
+        p[..0xD].CopyTo(output);
+        output[0xD] = p[0xD];
+        BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0xE), count * record150);
+        BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x12), count);
+        for (var i = 0; i < count; i++)
+        {
+            var from = p.Slice(header132 + i * record132, record132);
+            var to = output.AsSpan(0x16 + i * record150, record150);
+            if (from[6] is not (13 or 14)) return null;
+            from[..6].CopyTo(to);
+            to[6] = (byte)EventId150(from[6]);
+            from.Slice(7, 4 + 0x10).CopyTo(to[7..]);
+            to[0x1B] = from[0x1B];
+            from.Slice(0x1F, 12).CopyTo(to[0x1C..]);
+            BinaryPrimitives.WriteUInt16LittleEndian(to[0x28..], (ushort)BinaryPrimitives.ReadUInt32LittleEndian(from[0x2B..]));
+        }
+        return output;
+    }
+
+    // DisplayFloatingText (132 0x1C, 150 0x19): same offsets (target 5, type 9, i32 0xA, text 0xE; 132 case 0x7fc920, 150 case 0x825430),
+    // but the type enum was reordered. Both clients load one config per type from a table of 25 names (132 0xad9518, read at 0x8503a8;
+    // 150 0xbba1c0, read at 0x83ea12; the 150 names are the FLOATTEXT_ sections of GamePermanent.cfg). A 132 type is sent as the 150
+    // type of the same name; a 132 type whose name 150 no longer has is not sent.
+    private static readonly sbyte[] FloatingTextTypes =
+    [
+        -1, // 0 Damage
+        2,  // 1 Heal
+        3,  // 2 ManaHeal
+        4,  // 3 ManaDamage
+        5,  // 4 Dodge
+        6,  // 5 Critical
+        -1, // 6 GoldKill
+        -1, // 7 GoldOther
+        -1, // 8 HealthLoss
+        1,  // 9 Special
+        7,  // 10 Experience
+        8,  // 11 Gold
+        9,  // 12 Level
+        0,  // 13 Invulnerable
+        -1, // 14 SpellImmune
+        -1, // 15 PhysicalImmune
+        10, // 16 Disable
+        -1, // 17 SpellDamage
+        -1, // 18 Damage2
+        -1, // 19 Heal2
+        -1, // 20 Critical2
+        -1, // 21 Experience2
+        11, // 22 QuestReceived
+        12, // 23 QuestComplete
+        13, // 24 Score
+    ];
+
+    private static byte[]? FloatingText(ReadOnlySpan<byte> p)
+    {
+        if (p.Length < 10) return p.ToArray();
+        var type = p[9] < FloatingTextTypes.Length ? FloatingTextTypes[p[9]] : -1;
+        if (type < 0) return null;
+        var output = p.ToArray();
+        output[9] = (byte)type;
         return output;
     }
 

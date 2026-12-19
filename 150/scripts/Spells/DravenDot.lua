@@ -2,7 +2,9 @@
 -- Wicked Blades' bleed: InstanceVars.TickDamage physical damage each second for 4 seconds, from Draven (Attacker). Source for the numbers:
 -- a guide written at Draven's release (teamliquid.net, "Champion: Draven", June 2012): critical strikes deal 30 + 4 per level bonus physical
 -- damage over 4 seconds; the 150 record's Effect1/Effect2 (80-320, 10-26) do not match any 2012 description and are not used.
--- Reconstruction: a new bleed replaces the running one (no stacking).
+-- A new bleed does not cut the running one short: each runs its own 4 s (stacks that overlap), so the damage not yet dealt is kept, as
+-- the wiki's Draven page of 19 December 2012 describes ("any damage not yet dealt is carried forward"); retail adds it to one bleed
+-- whose 4 s restart, so here the old part ends sooner.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "TickDamage", RequiredVarTable = "InstanceVars" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "draven_passive_trail.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },

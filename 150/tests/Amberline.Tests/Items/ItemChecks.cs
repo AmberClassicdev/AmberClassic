@@ -27,7 +27,7 @@ public static class ItemChecks
             [3154] = 180.0,  // Wriggle's Lantern: NewCooldown 180 through SrcVar
             [3128] = 60.0, [3144] = 60.0, [3146] = 60.0, [3069] = 60.0, [3142] = 60.0, [3143] = 60.0, [3183] = 60.0, [3184] = 60.0, [3187] = 60.0,
             [3157] = 90.0, [3180] = 90.0, [3131] = 40.0,
-            [2043] = 0.0, [2044] = 0.0,                     // wards: no script cooldown, inibin 0
+            [2043] = 0.5, [2044] = 0.5,                     // wards: no script cooldown, inibin 0 in 1.0.0.132, 0.5 in 1.0.0.150
             [2003] = 1.0, [2004] = 1.0, [2037] = 1.0, [2038] = 12.0, [2039] = 12.0, [2042] = 1.0, [2047] = 1.0, // Cooldown1 of the potions
         };
         foreach (var (itemId, seconds) in expected)
@@ -37,7 +37,7 @@ public static class ItemChecks
 
     /// <summary>
     /// Batch 303: the use and shop paths read the item inibin flags instead of the hand-copied id lists, so the flags have
-    /// to name exactly the ids those lists held. <c>Consumed</c>: the potions, the elixirs, Oracle's (and 2047, not on
+    /// to name exactly the ids those lists held. <c>Consumed</c>: the potions, the elixirs (and the 1.0.0.150 ichors), Oracle's (and 2047, not on
     /// Map1) and the two consumed wards; <c>UsableInStore</c>: the four elixirs the shop drinks on a full inventory and
     /// 2047, which Map1's <c>UnpurchasableItemList</c> keeps out of the shop, so no Map1 purchase changes;
     /// Wriggle's Lantern keeps its charge; every ward spell reaches 600.
@@ -49,9 +49,9 @@ public static class ItemChecks
         var items = Directory.EnumerateFiles(GameDataPaths.Default.Data("Items"), "*.inibin")
             .Select(file => int.TryParse(Path.GetFileNameWithoutExtension(file), out var id) ? catalog.Get(id) : null)
             .OfType<ItemData>().ToArray();
-        TestAssert.Equal(string.Join(",", new[] { 2003, 2004, 2037, 2038, 2039, 2042, 2043, 2044, 2047 }),
+        TestAssert.Equal(string.Join(",", new[] { 2003, 2004, 2037, 2038, 2039, 2040, 2042, 2043, 2044, 2047, 2048 }),
             string.Join(",", items.Where(item => item.Consumed).Select(item => item.ItemId).Order()), "Consumed items");
-        TestAssert.Equal(string.Join(",", new[] { 2037, 2038, 2039, 2042, 2047 }),
+        TestAssert.Equal(string.Join(",", new[] { 2037, 2038, 2039, 2040, 2042, 2047, 2048 }), // 1.0.0.150 adds the ichors 2040 and 2048
             string.Join(",", items.Where(item => item.UsableInStore).Select(item => item.ItemId).Order()), "UsableInStore items");
         TestAssert.False(catalog.Get(3154)!.Consumed, "Wriggle's Lantern keeps its charge");
         foreach (var id in new[] { 2043, 2044, 3154 })
@@ -197,9 +197,9 @@ public static class ItemChecks
         TestAssert.Near(baseSpeed + 90.0, MoveSpeed(Slots(1001, 3009)), 1e-9, "two pairs give one pair's speed");
         TestAssert.Near(MoveSpeed(Slots(3009)), MoveSpeed(Slots(3009, 3006, 1001)), 1e-9);
 
-        // Zeal's +8% is not boots speed: it multiplies the one pair's flat bonus as it would on its own.
+        // Zeal's +6% (1.0.0.150; +8% in 1.0.0.132) is not boots speed: it multiplies the one pair's flat bonus as it would on its own.
         var zeal = catalog.Get(3086)!.Modifier("PercentMovementSpeedMod");
-        TestAssert.Near(0.07999999821186066, zeal, 1e-12);
+        TestAssert.Near(0.05999999865889549, zeal, 1e-12);
         TestAssert.Near((baseSpeed + 50.0) * (1.0 + zeal), MoveSpeed(Slots(1001, 3086)), 1e-9,
             "one pair plus a non-boots speed item still add");
 

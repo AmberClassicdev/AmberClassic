@@ -2,7 +2,8 @@
 -- Rappel: Elise climbs (EliseSpiderE): untargetable, unable to move or attack. Cast on an enemy, she comes down on it 0.5 s later.
 -- Cast on the ground, she stays up to Effect4 (2) s more and the slot becomes EliseSpiderEDescent, which brings her down on an enemy
 -- within its CastRange; without it she lands where she is. Rappel's cooldown starts when she lands. Reconstruction: the 0.5 s climb and
--- the 2.5 s in all are the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT). Her spiderlings do not climb with her.
+-- the 2.5 s in all are the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT). Her spiderlings climb with her (untargetable, unable to move or attack) and come down
+-- around her.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 4 } },
   { Function = BBMath, Params = { Src1Var = "Duration", Src1Value = 0, Src2Value = 0.5, MathOp = MO_ADD, DestVar = "Duration" } },
