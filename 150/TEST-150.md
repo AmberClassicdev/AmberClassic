@@ -5,13 +5,11 @@ vois. Les journaux sont dans `<dossier d'installation>\data\logs` : joins-les à
 
 ## 0. Avant d'installer (deux réglages, sans eux la partie est incomplète)
 
-1. **Scripts des 91 anciens champions.** Le client 150 n'a plus le code des sorts. Le serveur 150 le lit dans le jeu du 132. Depuis
-   la 0.1.4, il trouve seul le jeu de ton installation Amberline 132 : au démarrage, le journal
-   `C:\Amberline 150\data\logs\amberline-<date>.log` écrit `1.0.0.132 scripts: <dossier>`. S'il écrit `NOT FOUND`, donne le dossier à la main, puis redémarre Amberline 150 :
-
-   ```
-   setx GAME_SCRIPTS_ROOT "C:\Amberline 132\game"
-   ```
+1. **Scripts serveur (anciens champions, objets, maîtrises).** Le client 150 n'a plus le code des sorts : c'était la part du serveur.
+   Il vient maintenant avec l'installation du 150 elle-même (`server-scripts-1.0.0.132.zip`, tiré de la release officielle du jeu
+   0.0.0.68), plus besoin d'Amberline 132 ni de `GAME_SCRIPTS_ROOT`. Tant que l'installateur ne le pose pas seul, décompresse ce zip
+   dans le dossier `game` de l'installation, comme le zip de langue. Il crée `projects\lol_game_client\releases\0.0.0.68`. Au
+   démarrage, le journal `C:\Amberline 150\data\logs\amberline-<date>.log` écrit `Server scripts: <dossier>` (ou `NOT FOUND`).
 
 2. **Textes anglais du 150** (`langue-en_US-150.zip`). Sans ce fichier, les maîtrises s'appellent « Mastery 211 », etc., sans
    description (elles marchent quand même). Après l'installation (étape 1), décompresse ce zip dans le dossier `game` de l'installation, par exemple

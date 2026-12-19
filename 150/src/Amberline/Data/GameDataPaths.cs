@@ -19,27 +19,53 @@ public sealed partial class GameDataPaths
     public int MapId => MapName.StartsWith("Map", StringComparison.Ordinal) && int.TryParse(MapName.AsSpan(3), out var id) ? id : 0;
 
     /// <summary>
-    /// Port 1.0.0.150: the 1.0.0.132 game folder the gameplay scripts are read from, or null. The 1.0.0.150 client (live release 0.0.0.133)
-    /// ships its spell, item, talent and character scripts with their preload tables only: no event table, no gameplay block (Disintegrate is
-    /// 3924 bytes in 132 and 574 in 150, every one of the 2819 scripts under Spells, Items, Talents and Characters/*/Scripts holds only
-    /// BBPreloadSpell, BBPreloadParticle and BBPreloadCharacter). No release of the archive, in any region, has the code of the champions 150
-    /// adds. The level scripts, the AI scripts (DATA/Scripts) and the BuildingBlocks libraries are whole. So a script under those four
-    /// folders is read from this 132 folder when it has the file (<see cref="Data"/>), every other file from <see cref="Root"/>.
-    /// Set by <c>GAME_SCRIPTS_ROOT</c> or the constructor.
+    /// Port 1.0.0.150: the folder the gameplay scripts are read from, or null. The 1.0.0.150 client (live release 0.0.0.133) ships its spell,
+    /// item, talent and character scripts with their preload tables only: no event table, no gameplay block (Disintegrate is 3924 bytes in 132
+    /// and 574 in 150, every one of the 2819 scripts under Spells, Items, Talents and Characters/*/Scripts holds only BBPreloadSpell,
+    /// BBPreloadParticle and BBPreloadCharacter). Those scripts were the server's part. No release of the archive, in any region, has the code
+    /// of the champions 150 adds; the newest release with the code of the others is the game's own project at release 0.0.0.68 (1.0.0.132).
+    /// The 1.0.0.150 installation carries that release's server scripts beside the game, in the RADS layout the language project uses:
+    /// <c>projects/lol_game_client/releases/0.0.0.68</c> with its <c>DATA</c> and <c>LEVELS</c> (only the scripts, see
+    /// <c>150/tools/archive/server_scripts.py</c>), found from the game folder as <see cref="LanguageRelease"/> is. A script under those
+    /// folders is read from there when it has the file (<see cref="Data"/>), every other file from <see cref="Root"/>. The constructor's
+    /// <c>scriptsRoot</c> names another folder (tests); a blank one means none.
     /// </summary>
     public string? ScriptsRoot { get; }
+
+    /// <summary>The game project's release that carries the server scripts: 1.0.0.132's game release.</summary>
+    public const string ServerScriptsRelease = "0.0.0.68";
+
+    private const string GameProject = "lol_game_client";
 
     public GameDataPaths(string? root = null, string mapName = "Map1", string? scriptsRoot = null)
     {
         Root = CaseInsensitivePaths.Resolve(Path.GetFullPath(string.IsNullOrWhiteSpace(root) ? ResolveRoot() : root));
         ArgumentException.ThrowIfNullOrWhiteSpace(mapName);
         MapName = mapName;
-        var scripts = string.IsNullOrWhiteSpace(scriptsRoot) ? Environment.GetEnvironmentVariable(ScriptsRootVariable) : scriptsRoot;
-        ScriptsRoot = string.IsNullOrWhiteSpace(scripts) ? null : CaseInsensitivePaths.Resolve(Path.GetFullPath(scripts));
+        ScriptsRoot = scriptsRoot is null ? FindServerScripts(Root)
+            : string.IsNullOrWhiteSpace(scriptsRoot) ? null : CaseInsensitivePaths.Resolve(Path.GetFullPath(scriptsRoot));
     }
 
-    /// <summary>The environment variable of <see cref="ScriptsRoot"/>.</summary>
-    public const string ScriptsRootVariable = "GAME_SCRIPTS_ROOT";
+    /// <summary>
+    /// The server scripts' release beside the game at <paramref name="root"/>: <c>lol_game_client/releases/0.0.0.68</c> in an ancestor of the
+    /// game or in its <c>projects</c> folder, the folder that holds its <c>DATA</c> (the release itself, or its <c>files</c> or <c>deploy</c>
+    /// folder, as an archive copy or a RADS deploy lays it out). Null when there is none.
+    /// </summary>
+    public static string? FindServerScripts(string root)
+    {
+        for (var directory = new DirectoryInfo(Path.GetFullPath(root)); directory is not null; directory = directory.Parent)
+            foreach (var release in new[]
+                     {
+                         Path.Combine(directory.FullName, GameProject, "releases", ServerScriptsRelease),
+                         Path.Combine(directory.FullName, "projects", GameProject, "releases", ServerScriptsRelease),
+                     })
+                foreach (var folder in new[] { release, Path.Combine(release, "files"), Path.Combine(release, "deploy") })
+                {
+                    var resolved = CaseInsensitivePaths.Resolve(folder);
+                    if (Directory.Exists(CaseInsensitivePaths.Resolve(Path.Combine(resolved, "DATA", "Spells")))) return resolved;
+                }
+        return null;
+    }
 
     /// <summary>The same release, reading the map files of <paramref name="mapId"/> (<see cref="GameMaps"/>).</summary>
     public GameDataPaths ForMap(int mapId) => new(Root, MapFolder(mapId), ScriptsRoot);
@@ -157,7 +183,7 @@ public sealed partial class GameDataPaths
         var path = CaseInsensitivePaths.Resolve(Path.Combine(new[] { Root }.Concat(segments).ToArray()));
         // Port 1.0.0.150: the release no longer ships the Crystal Scar's behaviour trees (LEVELS/Map8/Scripts/OdinScriptBehaviorTrees.xml,
         // OdinTowerBehaviorTrees.xml and the quest file are in 132, not in 150's manifest): like the gameplay scripts, they are the server's
-        // part, so a level script file the release lacks is read from the 132 folder (ScriptsRoot) when it has it.
+        // part, so a level script file the release lacks is read from the server scripts (ScriptsRoot) when they have it.
         if (ScriptsRoot is not null && !Path.Exists(path) && segments.Length == 4 &&
             segments[0].Equals("LEVELS", StringComparison.OrdinalIgnoreCase) && segments[2].Equals("Scripts", StringComparison.OrdinalIgnoreCase))
         {
