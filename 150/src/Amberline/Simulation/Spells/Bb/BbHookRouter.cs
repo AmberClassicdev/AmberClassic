@@ -513,6 +513,11 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // that particle carries, on every unit in the 900 cone at the cast frame: 0.23 s before any pellet and on units no pellet reaches, on every
         // client. Where the stock server ran this pass is server code; the scripts show the impact belongs to the pellet hits.
         if (frame.MissileNetId == 0 && string.Equals(script.Name, "GravesClusterShot", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Hecarim's Spirit of Dread: the HecarimW record names Warwick's HuntersCall_eff2.troy as its hit effect (HaveHitEffect), and the spell
+        // (a self area cast) has no hit of its own: its damage is the aura's ticks. RiotZed's notes of 92 casts on Riot's 4.17 server list every effect
+        // the cast sent (Hecarim_Defile, Hecarim_W_cas, Hecarim_W_debuff, hecarim_w_heal_buf) and no HuntersCall_eff2 (kit.hecarim.w-traffic), so the
+        // pass does not draw it on the units in the area at the cast.
+        if (string.Equals(script.Name, "HecarimW", StringComparison.OrdinalIgnoreCase)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
         // Batch 410 (finding 85): Annie's InfernalGuardian torch in Pantheon's Grand Skyfall inibins is a copy from another champion, so the

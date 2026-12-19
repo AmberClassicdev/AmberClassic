@@ -1,6 +1,15 @@
 -- Nautilus, Titan's Wrath: the burn, Effect4 + Coefficient * AP of NautilusPiercingGaze over 2 s, in four ticks of 0.5 s (see
 -- NautilusPiercingGaze.lua). NOT RETAIL: written for Amberline.
+-- A burning champion shows nautilus_w_dmg_indicator_base.troy (preloaded by the 150 stub; champions only, RiotZed's 4.17 notes).
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+    { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Indicator", EffectIDVarTable = "InstanceVars" } },
+  } },
+}
 OnBuffActivateBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { EffectName = "nautilus_w_dmg_indicator_base.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Indicator", EffectIDVarTable = "InstanceVars" } },
+  } },
   { Function = BBRequireVar, Params = { RequiredVar = "Level", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Total", SpellName = "NautilusPiercingGaze", Effect = 4, LevelVar = "Level" } },

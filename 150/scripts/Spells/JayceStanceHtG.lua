@@ -10,7 +10,6 @@ SelfExecuteBuildingBlocks = {
   {Function = BBSetAttackSlots150, Params = {TargetVar = "Owner", Slot1 = 2, Slot2 = 3, CritSlot = 7, MissileSpellName = "JayceRangedAttack"}},
   {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = true}},
   {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Idle1", OverrideAnim = "ranged_idle1", OwnerVar = "Owner"}},
-  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Idle2", OverrideAnim = "ranged_idle1", OwnerVar = "Owner"}},
   {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run", OverrideAnim = "ranged_run", OwnerVar = "Owner"}},
   {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run_fast", OverrideAnim = "ranged_run_fast", OwnerVar = "Owner"}},
   {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Attack1", OverrideAnim = "ranged_attack1", OwnerVar = "Owner"}},

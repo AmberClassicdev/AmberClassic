@@ -7,7 +7,7 @@ SelfExecuteBuildingBlocks = {
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 2, LevelVar = "Level" } },
   -- Bonetooth Necklace (Items/3166.lua): 3 s longer with 14 trophies.
-  { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyBuff", DestVar = "Trophies" } },
+  { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyStacks", DestVar = "Trophies" } },
   { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 14, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
     { Function = BBMath, Params = { Src1Var = "Duration", Src1Value = 0, Src2Value = 3, DestVar = "Duration", MathOp = MO_ADD } },
   } },

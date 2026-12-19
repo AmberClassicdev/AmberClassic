@@ -5,8 +5,8 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanMove } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanCast } },
-  { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Destination", Speed = 1300, Gravity = 0, MoveBackBy = 0,
-      MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION,
+  { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Destination", Speed = 1240, Gravity = 0, MoveBackBy = 0,
+      MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING,
       IdealDistance = 0 } },
   { Function = BBApplyAssistMarker, Params = { Duration = 10, TargetVar = "Owner", SourceVar = "Attacker" } },
 }

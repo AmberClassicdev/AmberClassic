@@ -25,6 +25,7 @@ public static class AuthoredClientNameChecks
     private static HashSet<string> Clips(string characterFolder)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // A character kept one folder per skin (Khazix, Elise ...) has its .blnd under Skins/<skin>.
         foreach (var file in Directory.EnumerateFiles(characterFolder, "*.blnd", SearchOption.AllDirectories))
             foreach (Match word in Regex.Matches(System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(file)), "[A-Za-z0-9_]{3,}"))
                 names.Add(word.Value);
@@ -40,6 +41,11 @@ public static class AuthoredClientNameChecks
     {
         var data = ClientData();
         var particles = Stems(data, "*.troybin");
+        // The client's own index of its particles names some whose .troybin a partial copy of the game lacks.
+        var index = Path.Combine(data, "Particles", "troy.filelist");
+        if (File.Exists(index))
+            foreach (var entry in File.ReadAllText(index).Split(new[] { (char)0, (char)10, (char)13 }, StringSplitOptions.RemoveEmptyEntries))
+                particles.Add(Path.GetFileNameWithoutExtension(entry));
         var scripts = Stems(data, "*.luaobj");
         var characters = Directory.EnumerateDirectories(Path.Combine(data, "Characters")).Select(d => Path.GetFileName(d)!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -67,7 +73,9 @@ public static class AuthoredClientNameChecks
                 foreach (var key in Effects)
                     if (block.Text(key) is { Length: > 0 } effect && !particles.Contains(Path.GetFileNameWithoutExtension(effect.Trim())))
                         problems.Add($"{name} {hook}: effect {effect} is no particle of the 1.0.0.150 client");
-                if (block.Function is "BBSpellBuffAdd" && block.Text("BuffName") is { Length: > 0 } buff && !scripts.Contains(buff))
+                // A buff added with IsHiddenOnClient = true is never sent, so its name is the server's own.
+                if (block.Function is "BBSpellBuffAdd" && block.Param("IsHiddenOnClient") is not BbValue.Bool { Value: true } &&
+                    block.Text("BuffName") is { Length: > 0 } buff && !scripts.Contains(buff))
                     problems.Add($"{name} {hook}: buff {buff} is no script of the 1.0.0.150 client");
                 if (block.Function is "BBSpawnMinion" or "BBSpawnPet" && block.Text("Skin") is { Length: > 0 } skin && !characters.Contains(skin))
                     problems.Add($"{name} {hook}: {skin} is no character of the 1.0.0.150 client");
@@ -78,7 +86,8 @@ public static class AuthoredClientNameChecks
                     _ => [],
                 };
                 foreach (var clip in wanted)
-                    if (clip is { Length: > 0 } && owners.Length != 0 && !owners.Any(owner => ClipsOf(owner).Contains(clip)))
+                    // NONE is no clip: an override to it stops the overridden clip (Kha'Zix's Hide_Claws, as Riot's 4.17 server sent it).
+                    if (clip is { Length: > 0 } && clip != "NONE" && owners.Length != 0 && !owners.Any(owner => ClipsOf(owner).Contains(clip)))
                         problems.Add($"{name} {hook}: clip {clip} is in no .blnd of {string.Join(", ", owners)}");
             }
         }

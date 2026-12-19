@@ -1,11 +1,11 @@
 -- Lulu, Help, Pix!: on an ally Pix is with (see LuluE.lua). NOT RETAIL: written for Amberline.
--- Each attack the ally launches makes Pix fire its three bolts at the target, as for Lulu (LuluPassiveVolley, cast by Lulu).
+-- Each attack the ally launches makes Pix fire its three bolts at the target, as for Lulu (LuluFaerieMultishot, cast by Lulu).
 BuffOnLaunchAttackBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Target", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "LuluPassiveVolley",
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "LuluFaerieMultishot",
           BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
-          Duration = 0.35, BuffVarsTable = "NextBuffVars", TickRate = 0.1, CanMitigateDuration = false, IsHiddenOnClient = true } },
+          Duration = 0.5, BuffVarsTable = "NextBuffVars", TickRate = 0.1, CanMitigateDuration = false, IsHiddenOnClient = true } },
     } },
   } },
 }

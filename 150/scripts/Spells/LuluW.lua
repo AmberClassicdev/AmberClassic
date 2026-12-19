@@ -2,10 +2,15 @@
 -- On an ally (or herself): for Effect5 seconds, Effect1 % movement speed and Effect2 ability power (LuluWBuff). On an enemy: a bolt
 -- (LuluWTwo, Data*ExtraSpell6: extra slot 5) that turns the target into a critter for Effect3 seconds: it cannot attack or cast and loses
 -- Effect4 movement speed. Coefficient (0.6) is not used: no source of the time says what it scaled.
+-- The cast's sound is lulu_w_cast_ally-audio.troy or lulu_w_cast_enemy-audio.troy on Lulu (preloaded by the 150 file; RiotZed's 4.17 kit
+-- binds them to her).
 TargetExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Target", CompareOp = CO_SAME_TEAM }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_cast_ally-audio.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+        SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+        UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Sound" } },
     { Function = BBGetSpellEffect, Params = { DestVar = "Speed", Effect = 1, LevelVar = "Level" } },
     { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 0.01, DestVar = "Speed", DestVarTable = "NextBuffVars",
         MathOp = MO_MULTIPLY } },
@@ -16,6 +21,9 @@ TargetExecuteBuildingBlocks = {
         BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_cast_enemy-audio.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+        SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+        UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Sound" } },
     { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
     { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Target", PosVar = "TargetPos", EndPosVar = "TargetPos",
         OverrideCastPosition = false, SlotNumber = 5, SlotType = ExtraSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level",

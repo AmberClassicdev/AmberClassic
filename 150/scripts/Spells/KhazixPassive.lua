@@ -11,6 +11,11 @@
 -- The Hunt is On!: once Kha'Zix and an enemy Rengar are both level 16 (contemporary player reports, September 2012; no 150 file gives the
 -- moment), Kha'Zix gets KhazixHunt and Rengar KhazixHuntEnemy (KhazixHunt.lua says who wins what).
 -- Isolated enemies near him are marked for his client (KhazixQAlone.lua).
+-- What the client is shown at an evolution (the RiotZed public source's sequence from 4.17 traffic, with the 150 files' own names): the
+-- clip that hides the evolved part stops (Hide_Claws, Hide_Spikes, Hide_Wings of the 150 animation file, overridden with NONE), W and E
+-- take their _evo clips, the evolution's spell (KhazixQEvo ..., whose 150 record plays Evo2Q ...) is put in the free extra slot
+-- (ExtraSpell5, empty in the 150 character file) and cast, and a ready Unseen Threat is added again so that its hands show the new pair.
+-- Unseen Threat's hit draws khazix_p_tar.troy where the target stands (preloaded by the KhazixPDamage 150 file).
 BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 0, DestVar = "Evolved"}},
   {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
@@ -93,6 +98,16 @@ BuffOnUpdateActionsBuildingBlocks = {
       {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixQEvo", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
         TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Hide_Claws", OverrideAnim = "NONE", OwnerVar = "Owner"}},
+      {Function = BBSetSpell, Params = {SlotNumber = 4, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "KhazixQEvo", TargetVar = "Owner"}},
+      {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Owner", PosVar = "Owner", EndPosVar = "Owner", OverrideCastPosition = false,
+        SlotNumber = 4, SlotType = ExtraSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true, FireWithoutCasting = false,
+        UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
+      {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
+        {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
+          StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+          TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      }},
     }},
   }},
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 1, DestVar = "Evolved"}},
@@ -101,6 +116,17 @@ BuffOnUpdateActionsBuildingBlocks = {
       {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixWEvo", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
         TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell2", OverrideAnim = "Spell2_evo", OwnerVar = "Owner"}},
+      {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Hide_Spikes", OverrideAnim = "NONE", OwnerVar = "Owner"}},
+      {Function = BBSetSpell, Params = {SlotNumber = 4, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "KhazixWEvo", TargetVar = "Owner"}},
+      {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Owner", PosVar = "Owner", EndPosVar = "Owner", OverrideCastPosition = false,
+        SlotNumber = 4, SlotType = ExtraSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true, FireWithoutCasting = false,
+        UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
+      {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
+        {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
+          StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+          TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      }},
     }},
   }},
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 2, DestVar = "Evolved"}},
@@ -109,6 +135,19 @@ BuffOnUpdateActionsBuildingBlocks = {
       {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixEEvo", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
         TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Hide_Wings", OverrideAnim = "NONE", OwnerVar = "Owner"}},
+      {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell3", OverrideAnim = "Spell3_evo", OwnerVar = "Owner"}},
+      {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell3_landing", OverrideAnim = "Spell3_evo_landing", OwnerVar = "Owner"}},
+      {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell3_standup", OverrideAnim = "spell3_evo_standup", OwnerVar = "Owner"}},
+      {Function = BBSetSpell, Params = {SlotNumber = 4, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "KhazixEEvo", TargetVar = "Owner"}},
+      {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Owner", PosVar = "Owner", EndPosVar = "Owner", OverrideCastPosition = false,
+        SlotNumber = 4, SlotType = ExtraSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true, FireWithoutCasting = false,
+        UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
+      {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
+        {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
+          StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+          TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      }},
     }},
   }},
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 3, DestVar = "Evolved"}},
@@ -117,6 +156,15 @@ BuffOnUpdateActionsBuildingBlocks = {
       {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixREvo", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
         TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      {Function = BBSetSpell, Params = {SlotNumber = 4, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "KhazixREvo", TargetVar = "Owner"}},
+      {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Owner", PosVar = "Owner", EndPosVar = "Owner", OverrideCastPosition = false,
+        SlotNumber = 4, SlotType = ExtraSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true, FireWithoutCasting = false,
+        UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
+      {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
+        {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
+          StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+          TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      }},
     }},
   }},
   {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixHunt"}, SubBlocks = {
@@ -158,6 +206,9 @@ BuffOnHitUnitBuildingBlocks = {
       {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KhazixPSlow", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
         TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      {Function = BBGetUnitPosition, Params = {UnitVar = "Target", PositionVar = "At"}},
+      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "At", EffectName = "khazix_p_tar.troy", Flags = 0, EffectIDVar = "Threat", TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+        UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     }},
   }},
 }

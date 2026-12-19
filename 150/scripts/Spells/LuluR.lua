@@ -4,6 +4,9 @@
 -- (LuluRSlow), a slow that lasts Effect3 seconds past the last touch (1.0.0.150 tooltip "slows nearby enemies by @Effect2Amount@% for
 -- @Effect3Amount@ seconds"; LoL Wikia, Lulu, rev 1140810 of 2012-10-08: "for that duration and an additional 1 second").
 -- Reconstruction (RiotZed 4.17, MIT): the knock-up lasts 0.5 s.
+-- Effects (all preloaded by the 150 file of LuluR; when and where is RiotZed's 4.17 notes, kit.lulu.traffic-417 and kit.lulu.effects-417):
+-- with the growth's first update lulu_r_cas.troy on the grown ally, ended with the growth, and lulu_r_forward.troy left to finish;
+-- lulu_r_knock_up_impact.troy on each enemy lifted; lulu_r_expire.troy when the growth ends.
 TargetExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
     { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
@@ -49,6 +52,9 @@ BuffOnUpdateActionsBuildingBlocks = {
       -- The first update lifts the enemies around (the growth's start).
       { Function = BBIf, Params = { Src1Var = "Lifted", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
         { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+          { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_knock_up_impact.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+              SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+              UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Lift" } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "LuluRBoom",
               BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5,
               BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
@@ -60,5 +66,19 @@ BuffOnUpdateActionsBuildingBlocks = {
           TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
     } },
   } },
+  { Function = BBIf, Params = { Src1Var = "Lifted", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+        SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+        UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Growth", EffectIDVarTable = "InstanceVars" } },
+    { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_forward.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+        SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+        UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Forward" } },
+  } },
   { Function = BBSetVarInTable, Params = { DestVar = "Lifted", DestVarTable = "InstanceVars", SrcValue = 1 } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Growth", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_expire.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+      SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+      UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Expire" } },
 }
