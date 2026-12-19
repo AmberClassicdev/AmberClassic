@@ -11,22 +11,24 @@ SelfExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 14, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
     { Function = BBMath, Params = { Src1Var = "Duration", Src1Value = 0, Src2Value = 3, DestVar = "Duration", MathOp = MO_ADD } },
   } },
-  -- Named by the 1.0.0.150 stub: RengarR_cast and RengarRVanish as he disappears.
+  -- Named by the 1.0.0.150 stub: RengarR_cast at the cast, RengarRVanish as he disappears (RengarR_Internal.lua).
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarR_cast.troy", Flags = 0, EffectIDVar = "CastFx",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
       FollowsGroundTilt = false, FacesTarget = false } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarRVanish.troy", Flags = 0, EffectIDVar = "VanishFx",
-      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
-      FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
-      FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Speed", Effect = 1, LevelVar = "Level" } },
   { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 0.01, DestVar = "Speed", DestVarTable = "NextBuffVars", MathOp = MO_MULTIPLY } },
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_Invisibility, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Duration",
-      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  -- The stealth comes about a second after the cast (LoL Wikia, Rengar/Strategy, revision before 2012-11-13: "not immediately turn
+  -- invisible but after about a second"). The 1.0.0.150 client names the buff that waits: RengarR_Internal (it preloads RengarR).
+  -- Choice: exactly 1 s, and the Effect2 seconds count from the stealth.
+  { Function = BBSetVarInTable, Params = { DestVar = "Duration", DestVarTable = "NextBuffVars", SrcVar = "Duration" } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR_Internal", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 1,
+      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Reach", Effect = 3, LevelVar = "Level" } },
+  -- The tracking runs through the wait and the stealth.
+  { Function = BBMath, Params = { Src1Var = "Duration", Src1Value = 0, Src2Value = 1, DestVar = "Duration", MathOp = MO_ADD } },
   { Function = BBSetVarInTable, Params = { DestVar = "Duration", DestVarTable = "NextBuffVars", SrcVar = "Duration" } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Reach",
       Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {

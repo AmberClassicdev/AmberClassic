@@ -12,4 +12,10 @@ public sealed partial class Entity
 {
     /// <summary>NOT RETAIL, patch 150: the script's attack slots, or null for the character's own choice.</summary>
     public AttackSlotChoice150? AttackSlots150 { get; set; }
+
+    /// <summary>
+    /// NOT RETAIL, patch 150: the attack spell of a critical swing while a script overrides the attack (BBOverrideAutoAttack with
+    /// CriticalSpellSlot), or null: the crit then swings as the override's own spell.
+    /// </summary>
+    public ScriptAttackOverride? CritAttackOverride150 { get; set; }
 }
