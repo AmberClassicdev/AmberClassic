@@ -287,6 +287,15 @@ READERS = {
     (3, 0xC8): ("FadeMinions", 14, "case 0x826c6e: team at 5, floats at 6 and 0xA"),
     (3, 0xD5): ("UnitSetMinimapIcon", ('min', 10), "case 0x825a49: unit at 5, name at 9"),
     (3, 0xD9): ("MusicCueCommand", 10, "0x80f360 -> 0x8294a0: command at 5, id at 6"),
+    # Packets only a person's client brings out (match --inject150 with humans150.inj, and --reconnect-seat).
+    (3, 0x0A): ("Resume", 10, "case 0x8263fd: client at 5, bit 0 of 9"),
+    (3, 0x0F): ("ReconnectAck", 9, "case 0x825dab: client id at 5"),
+    (3, 0x3D): ("SwapItemAns", 7, "0x920190: source at 5, destination at 6"),
+    (3, 0x41): ("PlayEmote", 6, "0x80f590: emote u8 at 5"),
+    (3, 0x9E): ("Pause", 14, "case 0x82638b: client at 5, i32 at 9, bit 0 of 0xD"),
+    (3, 0xA2): ("SurrenderStatus", 12, "case 0x8267dc: reason at 5, votes at 6 and 7, team at 8"),
+    (3, 0xBF): ("SyncMissionStartTime", 9, "case 0x8237d9: float at 5"),
+    (3, 0xC6): ("SurrenderVote", 21, "case 0x826721: float at 0x11"),
     (4, 0x92): ("PingLoadInfo", 29, "relu (c2ec941)"),
     (6, 0x67): ("TeamRosterUpdate", 401, "switch 0x8c2da1"),
 }
@@ -294,6 +303,7 @@ READERS = {
 # Read elsewhere: named here so that they are not reported as unknown, with who checks them.
 ELSEWHERE = {
     (0, 0x00): "key check answer (16 bytes), analysis-150 notes",
+    (0, 0x01): "registry packet of a reconnect (16 bytes, same record as 0x00)",
     (6, 0x65): "loading screen name (c2ec941)",
     (6, 0x66): "loading screen name (c2ec941)",
 }
