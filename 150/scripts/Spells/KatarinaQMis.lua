@@ -1,0 +1,42 @@
+-- NOT RETAIL. A bounce of Bouncing Blade (1.0.0.150), fired by KatarinaQ or by the previous bounce; same hit as KatarinaQ (see it).
+-- The globals are the 150 file's.
+TargetExecuteBuildingBlocks = {
+  {Function = BBGetSlotSpellInfo, Params = {DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+    OwnerVar = "Owner", Function = GetSlotSpellLevel}},
+  {Function = BBGetSpellEffect, Params = {DestVar = "BladeDamage", Effect = 2, SpellName = "KatarinaQ", LevelVar = "Level"}},
+  {Function = BBGetSpellCoefficient, Params = {DestVar = "APRatio", Coefficient = 1, SpellName = "KatarinaQ"}},
+  {Function = BBSetVarInTable, Params = {DestVar = "Bounces", SrcVar = "KatarinaQBounces", SrcVarTable = "CharVars"}},
+  {Function = BBMath, Params = {Src1Var = "Bounces", Src1Value = 0, Src2Value = 0.1, DestVar = "Lost", MathOp = MO_MULTIPLY}},
+  {Function = BBMath, Params = {Src2Var = "Lost", Src1Value = 1, Src2Value = 0, DestVar = "Scale", MathOp = MO_SUBTRACT}},
+  {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KatarinaQInternalMark", BuffAddType = BUFF_REPLACE_EXISTING,
+    StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
+    TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
+  {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KatarinaQMarkSpellShieldCheck",
+    BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.25,
+    BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
+  {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
+    DamageVar = "BladeDamage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 0, PercentOfAttackVar = "Scale",
+    SpellDamageRatio = 0, SpellDamageRatioVar = "APRatio", PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
+  {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KatarinaQMark", BuffAddType = BUFF_REPLACE_EXISTING,
+    StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 4, BuffVarsTable = "NextBuffVars",
+    TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+  {Function = BBMath, Params = {Src1Var = "Bounces", Src1Value = 0, Src2Value = 1, DestVar = "KatarinaQBounces", DestVarTable = "CharVars", MathOp = MO_ADD}},
+  {Function = BBIf, Params = {Src1Var = "Bounces", Value2 = 4, CompareOp = CO_LESS_THAN}, SubBlocks = {
+    {Function = BBGetUnitPosition, Params = {UnitVar = "Target", PositionVar = "BouncePos"}},
+    {Function = BBForNClosestUnitsInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "Target", Range = 375,
+      Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", MaximumUnitsToPick = 1,
+      BuffNameFilter = "KatarinaQInternalMark", InclusiveBuffFilter = false}, SubBlocks = {
+      {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Unit", OverrideCastPosition = true, OverrideCastPosVar = "BouncePos",
+        SlotNumber = 2, SlotType = ExtraSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level", OverrideCoolDownCheck = true,
+        FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = true, UpdateAutoAttackTimer = false}},
+    }},
+  }},
+}
+PreLoadBuildingBlocks = {
+  {Function = BBPreloadSpell, Params = {Name = "katarinaqinternalmark"}},
+  {Function = BBPreloadSpell, Params = {Name = "katarinaqmarkspellshieldcheck"}},
+  {Function = BBPreloadParticle, Params = {Name = "katarina_bouncingblades_tar_sand.troy"}},
+  {Function = BBPreloadParticle, Params = {Name = "katarina_bouncingblades_tar.troy"}},
+  {Function = BBPreloadSpell, Params = {Name = "katarinaqmark"}},
+  {Function = BBPreloadSpell, Params = {Name = "katarinaqmis"}},
+}
