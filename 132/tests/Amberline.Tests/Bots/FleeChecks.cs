@@ -1,0 +1,124 @@
+using Amberline.Core;
+using Amberline.Simulation.Bots.Brains;
+
+namespace Amberline.Tests.Bots;
+
+/// <summary>
+/// Amber Classic (owner, 19 December 2026, Crystal Scar: Lee Sin, chased and low, turned back toward his base through the enemies on the
+/// way): a hurt bot flees to the safest refuge, not straight home through the enemies. Open ground (every point walkable), Order's fountain
+/// at (-500, 0), the bot at (4000, 0).
+/// </summary>
+public static class FleeChecks
+{
+    private const uint Me = 0x40000001;
+    private static readonly BotTuning NoHand = BotTuning.Normal with { Human = false };
+
+    private static Observation Field(int map, bool walkable = true)
+    {
+        var o = new Observation
+        {
+            Time = 400.0,
+            Map = map,
+            OwnFountain = new Position2(-500, 0),
+            EnemyFountain = new Position2(10500, 0),
+            LaneId = 1,
+            Lane = { new Position2(-500, 0), new Position2(7000, 0) },
+            Walkable = walkable ? _ => true : null,
+        };
+        var me = o.Self.Unit;
+        me.Id = Me;
+        me.Kind = UnitKind.Hero;
+        me.Team = Team.Order;
+        me.Position = new Position2(4000, 0);
+        me.MaxHealth = 600;
+        me.Health = 0.15 * 600;
+        me.AttackRange = 125;
+        me.AttackDamage = 60;
+        me.Radius = 65;
+        me.MoveSpeed = 345;
+        o.Self.RecallReady = true;
+        return o;
+    }
+
+    private static UnitView Enemy(uint id, double x, double z) => new()
+    {
+        Id = id, Kind = UnitKind.Hero, Team = Team.Chaos, Position = new Position2(x, z), Health = 500, MaxHealth = 600, HealthAtAttack = 500,
+        AttackRange = 125, AttackDamage = 70, Radius = 65, Level = 6, MoveSpeed = 345,
+    };
+
+    private static UnitView OwnPoint(uint id, double x, double z) => new()
+    {
+        Id = id, Kind = UnitKind.Turret, Team = Team.Order, Position = new Position2(x, z), Guardian = true, AttackRange = 435, Radius = 100,
+        Health = 1000, MaxHealth = 1000, Targetable = false,
+    };
+
+    private static BrainAction? FirstMove(UtilityBrain brain, Observation o)
+    {
+        var acts = new List<BrainAction>();
+        brain.Decide(o, acts);
+        return acts.FirstOrDefault(a => a.Kind == BrainActionKind.Move);
+    }
+
+    [Check("brain.flee-around-enemies-on-the-way-home")]
+    public static void FleesAroundEnemiesOnTheWayHome()
+    {
+        // A chaser 400 behind it (east) and two enemy heroes 1500 ahead on the way home (west); its own captured point to the north.
+        Observation Cut(bool blockers, bool point, bool walkable = true)
+        {
+            var o = Field(8, walkable);
+            o.Enemies.Add(Enemy(77, 4400, 0));
+            if (blockers) { o.Enemies.Add(Enemy(78, 2500, 0)); o.Enemies.Add(Enemy(79, 2500, 250)); }
+            if (point) o.Points.Add(OwnPoint(901, 4000, 3200));
+            return o;
+        }
+
+        // The way home is clear: it still walks west, as before.
+        var clear = new UtilityBrain(0, NoHand);
+        var home = FirstMove(clear, Cut(blockers: false, point: true));
+        TestAssert.True(home is not null, $"a move ({clear.Task})");
+        TestAssert.True(home!.Value.Point.X < 4000 && Math.Abs(home.Value.Point.Z) < 400, $"clear way: home (to {home.Value.Point.X:0}, {home.Value.Point.Z:0})");
+
+        // Enemies on the way home and its point to the north: it runs to the point, not into them.
+        var cut = new UtilityBrain(0, NoHand);
+        var north = FirstMove(cut, Cut(blockers: true, point: true));
+        TestAssert.True(north is not null, $"a move ({cut.Task})");
+        TestAssert.True(north!.Value.Point.Z > 300, $"cut off: toward its point (to {north.Value.Point.X:0}, {north.Value.Point.Z:0}, {cut.FleeWhy})");
+        TestAssert.Equal("point", cut.FleeWhy, "the refuge");
+
+        // No refuge but its fountain: it goes round the enemies (off the straight line), not through them.
+        var round = new UtilityBrain(0, NoHand);
+        var detour = FirstMove(round, Cut(blockers: true, point: false));
+        TestAssert.True(detour is not null, $"a move ({round.Task})");
+        var gap = Math.Min(MinimalBrain.Distance(detour!.Value.Point, new Position2(2500, 0)), MinimalBrain.Distance(detour.Value.Point, new Position2(2500, 250)));
+        TestAssert.True(Math.Abs(detour.Value.Point.Z) > 250 && gap > 900, $"a detour (to {detour.Value.Point.X:0}, {detour.Value.Point.Z:0}, {gap:0} from them)");
+
+        // The map's grid unknown: the old way (home).
+        var blind = new UtilityBrain(0, NoHand);
+        var old = FirstMove(blind, Cut(blockers: true, point: true, walkable: false));
+        TestAssert.True(old is not null && old.Value.Point.X < 4000 && Math.Abs(old.Value.Point.Z) < 400, "no grid: unchanged");
+    }
+
+    [Check("brain.flee-flash-toward-the-refuge")]
+    public static void FlashesTowardTheRefuge()
+    {
+        // Doomed and chased on a retreat, with its way home cut: Flash goes toward the refuge, not home.
+        var o = Field(8);
+        o.Self.Unit.Health = 0.1 * 600;
+        var chaser = Enemy(77, 4300, 0);
+        chaser.AttackTarget = Me;
+        o.Enemies.Add(chaser);
+        o.Enemies.Add(Enemy(78, 2500, 0));
+        o.Enemies.Add(Enemy(79, 2500, 250));
+        o.Points.Add(OwnPoint(901, 4000, 3200));
+        o.Self.Summoners[0].Name = "SummonerFlash";
+        o.Self.Summoners[0].Ready = true;
+        var brain = new UtilityBrain(0, NoHand);
+        var acts = new List<BrainAction>();
+        brain.Decide(o, acts);
+        // The first decision picks the refuge; Flash may need the second (its own rules).
+        if (!acts.Any(a => a.Kind == BrainActionKind.Summoner)) { o.Time += 0.25; acts.Clear(); brain.Decide(o, acts); }
+        var flash = acts.FirstOrDefault(a => a.Kind == BrainActionKind.Summoner);
+        TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Summoner), "Flash: " + string.Join(", ", acts.Select(a => a.Kind)) + " " + brain.Task);
+        TestAssert.True(flash.Point.Z > 200, $"toward its point (to {flash.Point.X:0}, {flash.Point.Z:0})");
+    }
+}
