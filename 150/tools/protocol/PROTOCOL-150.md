@@ -37,7 +37,7 @@ du chargement compare toujours 0x64..0x67 en 150).
 | PopCharacterFade | 34 | 31 | exact | inchangé |
 | InstantStopAttack | 39 | 33 | exact | inchangé |
 | LeaveLocalVisibility | 3A | 34 | exact | inchangé |
-| SpawnPet | 3C | 36 | switch | à vérifier |
+| SpawnPet | 3C | 36 | switch (case 0x36 de 0x8233b0), lu | `[op][pet @1][propriétaire @5][node @9]...` : les deux netid sont inversés par rapport au 132 ; l'icône de minicarte (132 : octet @0x12F) devient le bit 2 des drapeaux @0x10E ; le reste aux offsets 132 |
 | MissileReplication | 41 | 3A | exact + switch | voir plus bas |
 | SwapItemAns | 45 | 3D | exact | inchangé |
 | LevelUp | 46 | 3E | exact | inchangé |
@@ -54,7 +54,7 @@ du chargement compare toujours 0x64..0x67 en 150).
 | ModifyShield | 6A | 63 | exact | inchangé |
 | PopCharacterData | 6B | 64 | exact | inchangé |
 | AiSetTarget | 6E | 67 | exact | inchangé |
-| SetAnimStates | 6F | 68 | exact | à vérifier |
+| SetAnimStates | 6F | 68 | exact, lu | inchangé : `[op][netid][compte u8 @5]` puis paires de chaînes `{i32 taille, octets}` (handler 0x812b70) |
 | ChainMissileSync | 70 | 69 | exact | inchangé (ONR) |
 | BuyItemAns | 73 | 6C | exact | `[op][netid][itemId u32 @5][slot @9][count @10][flags @11 : 0x40 = utilisé à l'achat]` |
 | PauseAnimation | 75 | 6E | exact | inchangé |
@@ -96,7 +96,7 @@ PingLoadInfo 9E->92, PlayerExited A1->95, CreateTurret A6->9A (format changé), 
 OnEntityEvent AC->A0, SurrenderStatus AE->A2 (format changé), OpenAFKWarningMessage C1->B5,
 DisableHUDForEndOfGame C5->B9, GameClock CA->BE, SyncMissionStartTime CB->BF, NeutralCampEmpty CC->C0,
 OnReplication CD->C1 (6 ensembles), EndOfGameEvent CE->C2, EndGame CF->C3, SurrenderVote D3->C6,
-FadeMinions D5->C8, SpawnLevelProp DA->CD (à vérifier), CapturePropFlexValue DB->CE,
+FadeMinions D5->C8, SpawnLevelProp DA->CD (format changé), CapturePropFlexValue DB->CE,
 CapturePointEvent DC->CF, CapturePointValue DD->D0, SetGameScore DE->D1, RespawnPointCommand DF->D2,
 UnitChangeTeam E1->D4, UnitSetMinimapIcon E2->D5, IncrementPlayerScore E3->D6, IncrementPlayerStat E4->D7,
 ColorRemapFX E5->D8, MusicCueCommand E6->D9.
@@ -114,9 +114,18 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   IsTargetableToTeam de 132 ne sont plus lus.
 - **SpawnMinion** (0x7A) : 168 octets : netid @5, node @9, pos @0xA, skinId @0x16, u32 @0x1A, u16 @0x1E
   (bits 0-8 équipe, bit 9 ignore collision, bit 10 et bit 11 stockés sur l'unité, bit 12 création par
-  arbre de comportement), f32 taille de vision @0x24, nom @0x28, skin @0x68. Bit 10 = ward : à vérifier.
-- **CreateNeutral** (0x60) : 330 octets : celui de 132 + u32 @0x142 et u32 @0x146, passés à
-  l'enregistrement du camp (« monsterCamp_%d ») ; sens à vérifier, 0 envoyé.
+  arbre de comportement), f32 taille de vision @0x24, nom @0x28, skin @0x68. Bit 10 : stocké à l'unité +0x336D (0x824d08), aucune lecture de ce champ dans l'exe 150 (seules
+  des écritures : 0x9153f0, 0x914fcb) : sans effet visible côté client. Bit 11 -> +0x336E, lu en 0x80ecbf.
+- **SpawnLevelProp** (0xCD) : 179 octets : équipe u16 @0x2E (au lieu de u32), donc octet de création @0x31, branche
+  @0x32, Name @0x33, PropName @0x73 (132 : 0x33, 0x34, 0x35, 0x75). L'animation de prop (DB->CE) lit les mêmes offsets.
+- **CreateNeutral** (0x60) : 330 octets : celui de 132 jusqu'au numéro de groupe @0x13E, puis BuffSide i32 @0x142 et
+  RevealEvent i32 @0x146 (l'octet d'arbre de comportement de 132 n'est plus lu). Les deux vont au camp du groupe
+  (0x9286c0 -> 0x9285b0, camp +0x150 / +0x154). Un camp existant ne prend BuffSide que s'il est non nul et RevealEvent
+  que s'il est différent de 0x42. 0x42 = pas d'événement : valeur du constructeur (0x928540) et du paquet de camp 150
+  (0xE6, case 0x826e45). Quand le camp se vide (NeutralCampEmpty, 0x865590), un RevealEvent différent de 0x42 est
+  déclenché comme événement ; un 0 déclencherait l'événement 0. Envoyé : BuffSide 0, RevealEvent 0x42. Mêmes
+  champs et mêmes offsets que RiotZed 4.17 (BuffSide = GroupBuffSide du script de niveau, que le serveur ne lit pas
+  encore).
 - **AddPerceptionBubble** (0x75) : 41 octets : type @5, clientNetId @9, rayon @13, pos @17, durée @29,
   id @33, drapeaux u32 @37 (seul le bit 0 est lu). AddUnitPerceptionBubble (0x23) : 33 octets : type @5,
   clientNetId @9, rayon @13, unité @17, durée @21, id @25, drapeaux @29.
@@ -134,7 +143,9 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
 - **MapPing** (0x3F) : 22 octets, position 2D : `[op][émetteur][x,z @5][cible @13][src @17][drapeaux @21]`.
   C2S 0x54 : 18 octets.
 - **SurrenderStatus** (0xA2) : `[op][netid][raison u8 @5][pour u8 @6][contre u8 @7][équipe u32 @8]`
-  (ordre pour/contre à vérifier).
+  : vérifié. Le case 132 (0x7fdf29) range @9, @10, équipe @11 aux mêmes places de l'événement que le case 150
+  (0x8267dc) range @6, @7, équipe @8. Raisons : mêmes valeurs 0-4 (événements 132 0x50/0x51/0x53/0x4E/0x52, 150
+  0x51/0x52/0x54/0x50/0x53). NeutralCampEmpty (0xC0) : format inchangé (@5 tueur, @9 camp, @0xD drapeau).
 
 ## Réplication (OnReplication 0xC1)
 
@@ -187,8 +198,8 @@ CharSelected (5), C8->BC, D6->C9 (5), D7->CA quête (10), E0->D3 (7), B7->AB tri
 
 ## Reste à confirmer
 
-ENet MTU (996 trouvé à la même place), SpawnPet, SetAnimStates, SpawnLevelProp, DisplayFloatingText,
-DisplayLocalizedTutorialChatText, OnEvent (+u32 @6), le sens des nouveaux champs (CreateNeutral, CreateHero,
+ENet MTU (996 trouvé à la même place), DisplayFloatingText,
+DisplayLocalizedTutorialChatText, OnEvent (+u32 @6), le sens des nouveaux champs (CreateHero,
 MissileReplication, ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
 client) et le retour à l'attaque par défaut sans le -1 de SetAutocast.
 
@@ -223,9 +234,10 @@ l'accepte (net id 0 = héros), `ProductionGameplayDispatcher` le passe à `Spell
 `CharVars.ChargePosition`, `ChargeSlot` et `ChargeReleased` pour les scripts. Contrôle :
 `scripting.authored150-varus-q-charges-and-fires-on-the-150-release-packet`.
 
-Complément (19/12, matin) : l'envoi avec le bit 7 est la fonction 0x8372d0. Elle n'envoie que si l'emplacement pressé
-est celui qui charge (`cmp ebx, [edi+0x3c]`), puis termine l'état de charge de l'interface et remet à zéro les drapeaux
-de touche (0x2f2edf4, 0x2f2eec1-3). Elle est appelée depuis le traitement d'une pression de sort (0x837d50, qui reçoit
-l'emplacement et le livre). Avec l'infobulle 150 du Q de Varus (« Second Cast: Varus fires »), cela fait lire le bit 7
-comme la seconde pression, donc la relâche. Non déterminé : si la première pression envoie aussi une demande de sort
-0xA3 (le serveur en a besoin pour commencer la charge). À vérifier en jeu.
+Complément (19/12, matin, corrigé) : l'envoi avec le bit 7 est la fonction 0x8372d0, appelée par 0x837d50. Elle n'envoie
+que si l'emplacement est celui qui charge (`cmp ebx, [edi+0x3c]`), puis termine l'état de charge de l'interface. L'état
+de charge est une structure globale à 0x2f2eebc ([+5] charge active, [+6] touche tenue, [+8] début). La mise à jour de
+chaque image (0x837e20) envoie la visée (0x837cc0 -> 0x9c0f70) tant que [+6] est vrai ; dès que [+6] passe à 0, elle
+appelle 0x837d50 et le tir part. Le relâchement de la touche (0x838740, argument vrai) met [+6] à 0. Le bit 7 est donc
+envoyé quand le joueur lâche la touche. Non déterminé : si la pression de départ envoie aussi une demande de sort 0xA3
+(le serveur en a besoin pour commencer la charge). À vérifier en jeu.
