@@ -133,6 +133,14 @@ public static class Air170WireChecks
             // The owner starts champion selection with the lock the answer carried (TeamSelectionController.beginChampionSelection).
             var started = rpc.Route("c", "gameService", "startChampionSelection", [lobby["id"], lobby["optimisticLock"]]);
             RequireClientShapes(started, "StartChampSelectDTO");
+            // selectChampion: SummonController.onSummonChampionSuccess shows "already taken" after a GameDTO result, so the answer is
+            // null and the pick comes by the GameDTO push (its CURRENT_GAME_CHANGED listener).
+            var pushed = new List<object>();
+            games.Push = (_, body) => pushed.Add(body);
+            TestAssert.Equal(null, rpc.Route("c", "gameService", "selectChampion", [1]), "selectChampion answers null on 1.70");
+            var pick = pushed.OfType<AsObject>().Last(dto => dto.TypeName == AirProtocolNames.GameDTO);
+            TestAssert.Equal(1, ((System.Collections.IList)pick["playerChampionSelections"]).Cast<AsObject>()
+                .Single(row => (string)row["summonerInternalName"] == AirGameDtos.InternalName(accounts.Get(account.Id)))["championId"]);
             TestAssert.Equal("Seventy", lobby["name"]);
             TestAssert.True(lobby["spectatorsAllowed"] is "ALL" or "NONE", "1.70's GameDTO.spectatorsAllowed is a String");
 
