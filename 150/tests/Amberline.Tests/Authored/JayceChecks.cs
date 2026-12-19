@@ -1,0 +1,180 @@
+using Amberline.Core;
+using Amberline.Data;
+using Amberline.Simulation;
+using static Amberline.Tests.BbM3;
+
+namespace Amberline.Tests;
+
+/// <summary>
+/// NOT RETAIL. Jayce's 1.0.0.150 kit as written in 150/scripts. Expected numbers are read from the player's spell data, as the scripts read
+/// them; the cannon's +375 range and Hyper Charge's +500% attack speed are the scripts' own choices (RiotZed public source).
+/// </summary>
+public static class JayceChecks
+{
+    private static double Effect(string spell, int effect, int rank) => GameData.Default.Spell(spell, 3).EffectNumber(effect, rank);
+
+    private static Match Arena(int rank = 1)
+    {
+        var match = new Match("Jayce", foeChampion: "Orianna");
+        match.Learn(rank);
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7150, 7000);
+        match.Foe.Armor = 0.0;
+        match.Foe.SpellBlock = 0.0;
+        return match;
+    }
+
+    private static string[] Spells(Match match) => Enumerable.Range(0, 4).Select(slot => match.Module.SpellName(match.Hero, slot)).ToArray();
+
+    private static void ToCannon(Match match)
+    {
+        TestAssert.True(match.Cast(3), "Transform casts");
+        match.Advance(0.5);
+    }
+
+    [Check("authored150.jayce-starts-in-hammer-stance-and-transform-swaps-the-four-spells")]
+    public static void Transform()
+    {
+        using var match = Arena();
+        match.Advance(0.2);
+        TestAssert.Equal("JayceToTheSkies,JayceStaticField,JayceThunderingBlow,JayceStanceHtG", string.Join(",", Spells(match)), "hammer spells");
+        TestAssert.True(Buff(match.Hero, "JayceStanceHammer") is not null, $"hammer stance buff ({Names(match.Hero)})");
+        var meleeRange = match.Hero.AttackRange;
+        ToCannon(match);
+        TestAssert.Equal("JayceShockBlast,JayceHyperCharge,JayceAccelerationGate,JayceStanceGtH", string.Join(",", Spells(match)), "cannon spells");
+        TestAssert.True(Buff(match.Hero, "JayceStanceGun") is not null && Buff(match.Hero, "JayceStanceHammer") is null, "the stance buffs swap");
+        TestAssert.Near(meleeRange + 375, match.Hero.AttackRange, 1, "the cannon adds 375 attack range");
+        TestAssert.True(Buff(match.Hero, "JaycePassiveRangedAttack") is not null, "the next cannon attack is charged");
+        TestAssert.True(match.Hero.SpellCooldowns[3] > 5, $"Transform has its cooldown ({match.Hero.SpellCooldowns[3]})");
+        match.Advance(6.0);
+        TestAssert.True(match.Cast(3), "Transform back");
+        match.Advance(0.5);
+        TestAssert.Equal("JayceToTheSkies,JayceStaticField,JayceThunderingBlow,JayceStanceHtG", string.Join(",", Spells(match)), "hammer spells again");
+        TestAssert.True(Buff(match.Hero, "JaycePassiveMeleeAttack") is not null, "the next hammer attack is charged");
+        TestAssert.Near(meleeRange, match.Hero.AttackRange, 1, "melee range again");
+    }
+
+    [Check("authored150.jayce-keeps-each-forms-cooldowns-while-in-the-other-form")]
+    public static void CooldownBank()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(2, match.Foe), "Thundering Blow casts");
+        match.Advance(0.5);
+        var left = match.Hero.SpellCooldowns[2];
+        TestAssert.True(left > 10, $"Thundering Blow is on cooldown ({left})");
+        ToCannon(match);
+        TestAssert.True(match.Hero.SpellCooldowns[2] < 0.01, $"Acceleration Gate starts ready ({match.Hero.SpellCooldowns[2]})");
+        match.Advance(6.0);
+        match.Refill();
+        TestAssert.True(match.Cast(3), "Transform back");
+        match.Advance(0.5);
+        TestAssert.Near(left - 7.0, match.Hero.SpellCooldowns[2], 0.3, "Thundering Blow's cooldown kept running while in cannon form");
+    }
+
+    [Check("authored150.jayce-cannon-attacks-hit-at-range-and-the-first-shreds-armor")]
+    public static void CannonAttack()
+    {
+        using var match = Arena();
+        ToCannon(match);
+        match.Foe.Position = new Position2(7450, 7000);
+        TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "attack queued at 450");
+        match.Advance(2.0);
+        var hits = HitsOn(match, "Foe");
+        TestAssert.True(hits.Count >= 1, $"the cannon attack lands ({hits.Count} hits)");
+        TestAssert.True(hits[0].Raw > 0 && hits[0].Dealt > 0, $"and deals damage ({hits[0].Dealt})");
+        TestAssert.True(Buff(match.Foe, "JaycePassiveDebuff") is not null, $"the charged shot shreds ({Names(match.Foe)})");
+        TestAssert.True(Buff(match.Hero, "JaycePassiveRangedAttack") is null, "the charge is spent");
+    }
+
+    [Check("authored150.jayce-to-the-skies-leaps-to-the-target-and-damages-and-slows-around-it")]
+    public static void ToTheSkies()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7500, 7000);
+        TestAssert.True(match.Cast(0, match.Foe), "To the Skies casts");
+        match.Advance(1.5);
+        TestAssert.True(match.Hero.Position.X > 7350, $"Jayce lands by the target ({match.Hero.Position.X})");
+        TestAssert.Near(Effect("JayceToTheSkies", 1, 1), HitsOn(match, "Foe").Single().Dealt, 0.05, "Effect1 physical damage, no bonus AD");
+        TestAssert.True(Buff(match.Foe, "JayceSlow") is not null, "the target is slowed");
+    }
+
+    [Check("authored150.jayce-lightning-field-deals-its-total-over-the-duration")]
+    public static void LightningField()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(1), "Lightning Field casts");
+        match.Advance(5.0);
+        var total = HitsOn(match, "Foe").Where(hit => hit.Kind.StartsWith("Spell")).Sum(hit => hit.Dealt);
+        var full = Effect("JayceStaticField", 4, 1);
+        TestAssert.True(total >= full - 0.1 && total <= full * 9.0 / 8.0 + 0.1, $"about Effect4 in total ({total} for {full})");
+    }
+
+    [Check("authored150.jayce-thundering-blow-damages-a-share-of-max-health-and-knocks-back")]
+    public static void ThunderingBlow()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(2, match.Foe), "Thundering Blow casts");
+        match.Advance(1.0);
+        var expected = Effect("JayceThunderingBlow", 4, 1) / 100.0 * match.Foe.MaxHealth;
+        TestAssert.Near(expected, HitsOn(match, "Foe").Single().Dealt, 0.5, "Effect4 percent of max health");
+        TestAssert.True(match.Foe.Position.X > 7500, $"the target is pushed away ({match.Foe.Position.X})");
+    }
+
+    [Check("authored150.jayce-shock-blast-explodes-on-the-first-enemy")]
+    public static void ShockBlast()
+    {
+        using var match = Arena();
+        ToCannon(match);
+        match.Foe.Position = new Position2(7600, 7000);
+        TestAssert.True(match.Cast(0, at: new Position2(8500, 7000)), "Shock Blast casts");
+        match.Advance(1.5);
+        TestAssert.Near(Effect("JayceShockBlast", 2, 1), HitsOn(match, "Foe").Single().Dealt, 0.05, "Effect2 physical damage, no bonus AD");
+    }
+
+    [Check("authored150.jayce-hyper-charge-lowers-attack-damage-for-its-shots")]
+    public static void HyperCharge()
+    {
+        using var match = Arena();
+        ToCannon(match);
+        match.Foe.Position = new Position2(7400, 7000);
+        TestAssert.True(match.Cast(1), "Hyper Charge casts");
+        match.Advance(0.2);
+        TestAssert.True(Buff(match.Hero, "JayceHyperCharge") is not null, "the buff is on");
+        // The test match runs one queued attack at a time: each shot is queued after the last one landed.
+        for (var shot = 0; shot < 3; shot++)
+        {
+            TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), $"attack {shot + 1} queued");
+            match.Advance(0.6);
+        }
+        var basics = HitsOn(match, "Foe").Where(hit => hit.Kind == "Basic").ToList();
+        TestAssert.True(basics.Count >= 3, $"three shots land ({basics.Count})");
+        var scale = Effect("JayceHyperCharge", 4, 1) / 100.0;
+        TestAssert.Near(match.Hero.AttackDamage * scale, basics[0].Raw, 1.0, "a charged shot deals Effect4 percent of attack damage");
+        TestAssert.True(Buff(match.Hero, "JayceHyperCharge") is null, "the buff ends after Effect1 shots");
+    }
+
+    [Check("authored150.jayce-acceleration-gate-speeds-him-up")]
+    public static void AccelerationGate()
+    {
+        using var match = Arena();
+        ToCannon(match);
+        TestAssert.True(match.Cast(2, at: new Position2(7000, 7000)), "the gate is placed under him");
+        match.Advance(0.5);
+        TestAssert.True(Buff(match.Hero, "JayceAcceleratorChampionBuff") is not null, $"Jayce at the gate gains speed ({Names(match.Hero)})");
+    }
+
+    [Check("authored150.jayce-first-hammer-hit-after-transform-adds-magic-damage")]
+    public static void HammerCharge()
+    {
+        using var match = Arena();
+        ToCannon(match);
+        match.Advance(6.0);
+        TestAssert.True(match.Cast(3), "Transform back");
+        match.Advance(0.5);
+        TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "attack queued");
+        match.Advance(1.0);
+        var bonus = Effect("JayceStanceGtH", 5, 1);
+        TestAssert.Equal(1, HitsOn(match, "Foe").Count(hit => Math.Abs(hit.Dealt - bonus) < 0.05), $"GtH Effect5 bonus magic damage ({string.Join(", ", HitsOn(match, "Foe"))})");
+        TestAssert.True(Buff(match.Hero, "JaycePassiveMeleeAttack") is null, "the charge is spent");
+    }
+}
