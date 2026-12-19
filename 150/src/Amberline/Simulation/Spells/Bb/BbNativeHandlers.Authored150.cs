@@ -8,7 +8,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
@@ -17,8 +17,21 @@ internal sealed partial class BbNativeHandlers
             case "BBGetSpellEffect": GetSpellEffect(call); return true;
             case "BBGetSpellCoefficient": GetSpellCoefficient(call); return true;
             case "BBTurnLineMissile": TurnLineMissile(call); return true;
+            case "BBGetAttackTarget": GetAttackTarget(call); return true;
             default: return false;
         }
+    }
+
+    /// <summary>
+    /// <c>BBGetAttackTarget</c>: <c>DestVar</c> (in <c>DestVarTable</c>) = the live unit <c>UnitVar</c> is ordered to attack, else <c>Nothing</c>. Rengar's
+    /// Unseen Predator (150/scripts) leaps at the target of an attack order he gives from the brush, before he is in range; the shipped scripts
+    /// have no getter for that order.
+    /// </summary>
+    private void GetAttackTarget(BbCall call)
+    {
+        var unit = Unit(call, "UnitVar");
+        var target = unit?.AttackTarget is { } id ? Spells.World.Get(id) : null;
+        StoreOut(call, "Dest", target is { Alive: true } ? target : BbScope.NothingUnit);
     }
 
     /// <summary>

@@ -1,0 +1,28 @@
+-- Rengar, as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- Ferocity (his PAR_OTHER pool, five points): Savagery, Battle Roar and Bola Strike each give one when they touch an enemy; at five, the
+-- next of the three is empowered and spends them all (CharVars.Empowered, read by the spell). Thrill of the Hunt ends when he uses one of
+-- them. Unseen Predator is RengarNewPassive.
+CharOnActivateBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVar = "Empowered", DestVarTable = "CharVars", SrcValue = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassive", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+      TickRate = 0.1, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta",
+      BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
+      Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+}
+CharOnSpellCastBuildingBlocks = {
+  { Function = BBGetCastInfo, Params = { DestVar = "Slot", Info = GetSpellSlot } },
+  { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 3, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "DoesntTriggerSpellCasts", Src1VarTable = "SpellVars", Value2 = true, CompareOp = CO_NOT_EQUAL },
+      SubBlocks = {
+      { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR" } },
+      { Function = BBGetPAROrHealth, Params = { DestVar = "Ferocity", OwnerVar = "Owner", Function = GetPAR, PARType = PAR_OTHER } },
+      { Function = BBSetVarInTable, Params = { DestVar = "Empowered", DestVarTable = "CharVars", SrcValue = 0 } },
+      { Function = BBIf, Params = { Src1Var = "Ferocity", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Empowered", DestVarTable = "CharVars", SrcValue = 1 } },
+        { Function = BBIncPAR, Params = { TargetVar = "Owner", Delta = -5, PARType = PAR_OTHER } },
+      } },
+    } },
+  } },
+}
