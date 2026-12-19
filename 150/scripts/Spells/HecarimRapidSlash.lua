@@ -1,7 +1,7 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only). The descriptions follow the English tooltips of the 150 client era (fontconfig_en_US 0.0.0.112).
 -- Rampage: Effect1 (50/85/120/155/190) + 0.6 bonus attack damage physical damage to the enemies within 350 of Hecarim;
--- minions and monsters take Effect5 (66)%. If at least one enemy is struck he gains a stack (HecarimRapidSlash2, up to Effect2 (2), 6 s)
--- and the base cooldown is Effect3 (1) s shorter for each stack he held. Reconstruction: the 350 radius (wiki), the 6 s (RiotZed 4.17)
+-- minions and monsters take Effect5 (66)%. If at least one enemy is struck he gains a stack (HecarimRapidSlash2, up to Effect2 (2), 8 s)
+-- and the base cooldown is Effect3 (1) s shorter for each stack he held. Reconstruction: the 350 radius (wiki); the 8 s is the wiki's Hecarim page of 4 December 2012 (the October text says "a short duration").
 -- The 0.6 bonus attack damage ratio is the wiki's (wiki.leagueoflegends.com/en-us/Hecarim/Patch_history: 60% until V8.16); the
 -- tooltip's @f1@ is script-computed and the 150 record's Coefficient (0.4) is not used.
 SelfExecuteBuildingBlocks = {
@@ -37,6 +37,6 @@ SelfExecuteBuildingBlocks = {
   { Function = BBSetSlotSpellCooldownTimeVer2, Params = { OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SlotNumber = 0, Src = 0, BroadcastEvent = false, SrcVar = "Cooldown" } },
   { Function = BBIf, Params = { Src1Var = "Struck", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBGetSpellEffect, Params = { DestVar = "MaxStacks", Effect = 2 } },
-    { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimRapidSlash2", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 6, MaxStack = 0, MaxStackVar = "MaxStacks", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimRapidSlash2", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 8, MaxStack = 0, MaxStackVar = "MaxStacks", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   } },
 }

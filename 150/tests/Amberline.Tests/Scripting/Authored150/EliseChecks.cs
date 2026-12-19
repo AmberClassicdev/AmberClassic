@@ -36,7 +36,7 @@ public static class Authored150EliseChecks
         var module = new BbChampionModule("Elise");
         foreach (var name in new[] { "CharScriptElise", "ElisePassive", "EliseSpiderlingsReady", "EliseHumanQ", "EliseHumanW", "EliseHumanE", "EliseR",
                      "EliseRSpider", "EliseSpiderling", "EliseSpiderQCast", "EliseSpiderQ", "EliseSpiderW", "EliseSpiderEInitial", "EliseSpiderE",
-                     "EliseSpiderEDescent" })
+                     "EliseSpiderEDescent", "EliseSpiderESpiderling" })
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
     }
 
@@ -133,6 +133,35 @@ public static class Authored150EliseChecks
         match.Advance(4.0);
         var bites = match.Log.Hits.Where(line => line.Contains("->Foe ", StringComparison.Ordinal) && !line.Contains("Elise->", StringComparison.Ordinal)).ToList();
         TestAssert.True(bites.Count > 0, $"the spiderlings attack the foe ({string.Join(" | ", match.Log.Hits.TakeLast(8))})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-spiderlings-follow-bite-and-rappel")]
+    public static void SpiderlingsFollow()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7300, 7000);
+        TestAssert.True(match.Cast(0, match.Foe), "Neurotoxin casts");
+        match.Advance(1.0);
+        match.Refill();
+        match.Hero.Position = new Position2(6400, 7000);
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        match.Refill();
+        var pet = Spiderlings(match).Single();
+        match.Hero.Position = new Position2(6900, 7000);
+        pet.Position = new Position2(6500, 7000);
+        TestAssert.True(match.Cast(0, match.Foe), "Venomous Bite casts");
+        match.Advance(1.0);
+        TestAssert.True(Dist(pet.Position, match.Foe.Position) < 250, $"the spiderling leapt with her ({Dist(pet.Position, match.Foe.Position):0})");
+        match.Refill();
+        match.Hero.Position = new Position2(5500, 7000);
+        TestAssert.True(match.Cast(2, at: new Position2(5400, 7000)), "Rappel casts on the ground");
+        match.Advance(0.3);
+        TestAssert.False(match.Runtime.Combat.IsTargetable(pet, match.Foe), "the spiderling climbed too");
+        match.Advance(3.0);
+        TestAssert.True(match.Runtime.Combat.IsTargetable(pet, match.Foe), "the spiderling is down again");
+        TestAssert.True(Dist(pet.Position, match.Hero.Position) < 200, $"it came down beside her ({Dist(pet.Position, match.Hero.Position):0})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
