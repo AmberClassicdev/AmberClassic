@@ -1,7 +1,7 @@
 -- Lulu, as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- Pix, Faerie Companion: Pix is a LuluFaerie unit of Lulu's team that nothing can target (LuluFaerie on it). It follows Lulu, or the unit
 -- Help, Pix! sent it to, and when the unit it is with attacks, it fires three LuluPassiveMissile bolts at the target (LuluPassive,
--- LuluFaerieAttackAid, LuluPassiveVolley).
+-- LuluFaerieAttackAid, LuluFaerieMultishot).
 -- Reconstruction (RiotZed 4.17, MIT, content/kits/authored/lulu.lua): Pix walks to a point 120 units to the side of the unit it follows
 -- (here a placemarker it is ordered to), at that unit's speed, and is put back beside it when it is more than 2000 away.
 CharOnActivateBuildingBlocks = {

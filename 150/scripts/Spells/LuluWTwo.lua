@@ -1,6 +1,9 @@
 -- Lulu, Whimsy on an enemy: the bolt and the polymorph (see LuluW.lua). NOT RETAIL: written for Amberline.
 -- The target shows as LuluSquill, is silenced and disarmed, and loses Effect4 movement speed for Effect3 seconds. Reconstruction (RiotZed
 -- 4.17, MIT): the polymorph is a silence that tenacity shortens.
+-- The critter is one of the three the 150 file preloads: LuluSquill, LuluCupcake with Bittersweet Lulu (skin 1), LuluKitty with Wicked
+-- Lulu (skin 2); the 150 files do not say which skin has which, the pairing is the one players know. lulu_w_polymorph_01.troy is on the
+-- critter's bone "root" while it lasts (effect and bone preloaded by the 150 file).
 BuffName = nil
 TargetExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "WLevel", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
@@ -17,8 +20,22 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Slow", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanCast } },
-  { Function = BBPushCharacterData, Params = { SkinName = "LuluSquill", TargetVar = "Owner", IDVar = "Model", IDVarTable = "InstanceVars",
-      OverrideSpells = false } },
+  { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "LuluSkin" } },
+  { Function = BBIf, Params = { Src1Var = "LuluSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPushCharacterData, Params = { SkinName = "LuluCupcake", TargetVar = "Owner", IDVar = "Model", IDVarTable = "InstanceVars",
+        OverrideSpells = false } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "LuluSkin", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPushCharacterData, Params = { SkinName = "LuluKitty", TargetVar = "Owner", IDVar = "Model", IDVarTable = "InstanceVars",
+        OverrideSpells = false } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBPushCharacterData, Params = { SkinName = "LuluSquill", TargetVar = "Owner", IDVar = "Model", IDVarTable = "InstanceVars",
+        OverrideSpells = false } },
+  } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_polymorph_01.troy", BindObjectVar = "Owner", BoneName = "root", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+      SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+      UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Poof", EffectIDVarTable = "InstanceVars" } },
   { Function = BBApplyAssistMarker, Params = { Duration = 10, TargetVar = "Owner", SourceVar = "Attacker" } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
@@ -31,4 +48,5 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanAttack } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanCast } },
   { Function = BBPopCharacterData, Params = { TargetVar = "Owner", IDVar = "Model", IDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Poof", EffectIDVarTable = "InstanceVars" } },
 }
