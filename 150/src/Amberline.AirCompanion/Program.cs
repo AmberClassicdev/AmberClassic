@@ -431,16 +431,39 @@ public static class Program
         return start;
     }
 
+    /// <summary>
+    /// NOT RETAIL: the game start's log line, "game.exe path=&lt;full path&gt; version=&lt;file version&gt;" (the exe's version resource, e.g.
+    /// 1.0.0.150; "unknown" when it has none or cannot be read), so a log shows which client ran.
+    /// </summary>
+    internal static string GameLaunchLine(string executable)
+    {
+        string version;
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(executable);
+            version = string.IsNullOrWhiteSpace(info.FileVersion) ? "unknown" : info.FileVersion.Replace(", ", ".", StringComparison.Ordinal).Trim();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            version = "unknown";
+        }
+        return $"game.exe path={Path.GetFullPath(executable)} version={version}";
+    }
+
     /// <param name="remote">NOT RETAIL (batch 853): a friend's tunnel; a spectator launch opens this PC's 8088 to the host's grid while it runs.</param>
     private static MaestroServer CreateMaestro(int port, string stockExecutable, string? remoteHost = null, AirRemoteProxyHandle? remote = null)
     {
+        var stock = new StockClientLauncher(stockExecutable, port).Launch;
+        // NOT RETAIL: each game start names the exe it runs, so a log shows which client played (GameLaunchLine).
+        Process Launch(MaestroCreateRequest request)
+        {
+            Console.WriteLine(GameLaunchLine(stockExecutable));
+            return stock(request);
+        }
         var maestro = remoteHost is null
-            ? new MaestroServer(port, stockExecutable)
+            ? new MaestroServer(port, Launch)
             : new MaestroServer(port, request =>
-            {
-                var launch = new StockClientLauncher(stockExecutable, port).Launch;
-                return remote is null ? launch(request with { ServerHost = remoteHost }) : remote.Launch(request with { ServerHost = remoteHost }, launch);
-            });
+                remote is null ? Launch(request with { ServerHost = remoteHost }) : remote.Launch(request with { ServerHost = remoteHost }, Launch));
         maestro.PeerConnected += () => Console.WriteLine("maestro.peer-connected");
         maestro.NativeGameConnected += () => Console.WriteLine("maestro.game-connected (native message received)");
         maestro.MessageReceived += message => Console.WriteLine($"maestro.received type={message.Type} bytes={message.Payload.Length}");

@@ -114,6 +114,57 @@ public static class Patch150WireChecks
         TestAssert.Equal((byte)0x64, Patch150Wire.FromClient(LeagueProtocolConstants.LoadingChannel, Bytes(0x64, 1, 2))[0]);
     }
 
+    [Check("protocol.150-key-check")]
+    public static void The150KeyCheckSeatsThePlayer()
+    {
+        // The 150 client's 32-byte key check (EnetClient connect, 0x7ae121): action and client id, the player id at 8, a 4-byte
+        // field at 16, the Blowfish block of the player id at 20, 4 unwritten bytes. Built here from the 132 one.
+        static byte[] KeyCheck150(byte[] keyCheck132)
+        {
+            var wire = new byte[Patch150Wire.KeyCheckLength150];
+            wire.AsSpan().Fill(0xCC); // the client leaves bytes 1-3 and 28-31 unwritten
+            wire[0] = 0;
+            keyCheck132.AsSpan(4, 12).CopyTo(wire.AsSpan(4));
+            BinaryPrimitives.WriteUInt32LittleEndian(wire.AsSpan(16), 0x12345678);
+            keyCheck132.AsSpan(16, 8).CopyTo(wire.AsSpan(20));
+            return wire;
+        }
+
+        var roster = new List<Amberline.Network.Sessions.SessionParticipantDefinition>
+        {
+            new(1000001, 0, "Player", "Annie", Amberline.Core.Team.Order),
+        };
+        using var runtime = Amberline.Network.Sessions.MatchRuntime.CreateProduction(
+            Amberline.Data.NavigationGrid.LoadDefault(), Amberline.Data.GameData.Default, readySettleSeconds: 0, roster: roster);
+        runtime.World.Clock.SetVirtual(0);
+        var session = runtime.Session;
+        session.CreateWorld();
+        var keyCheck132 = session.BuildKeyCheck(1000001);
+        var wire = KeyCheck150(keyCheck132);
+
+        var converted = Patch150Wire.KeyCheckFromClient(wire);
+        TestAssert.Equal(24, converted.Length);
+        TestAssert.Equal(1000001ul, BinaryPrimitives.ReadUInt64LittleEndian(converted.AsSpan(8)), "player id");
+        TestAssert.True(converted.AsSpan(16).SequenceEqual(keyCheck132.AsSpan(16)), "Blowfish block");
+        TestAssert.True(Patch150Wire.FromClient(0, keyCheck132).AsSpan().SequenceEqual(keyCheck132), "a 132 key check passes unchanged");
+        TestAssert.True(Amberline.Network.Sessions.SessionKeyCheck.TryReadPlayerId(converted, runtime.Cipher, out var playerId) &&
+            playerId == 1000001, "the converted key check is valid");
+
+        // Before the fix the 32 bytes failed the 24-byte check ("auth.rejected invalid") and the client timed out on its loading screen.
+        TestAssert.False(Amberline.Network.Sessions.SessionKeyCheck.TryReadPlayerId(wire, runtime.Cipher, out _), "raw 150 bytes");
+
+        session.ClientWire150 = true;
+        var outputs = session.Receive(1, 0, wire, runtime.Dependencies.Gameplay);
+        TestAssert.True(session.Participant(1) is not null, "the 150 key check seats the player");
+        TestAssert.True(outputs.Count > 0, "the server answers the key check");
+
+        // A wrong Blowfish block is still refused.
+        var forged = (byte[])wire.Clone();
+        forged[20] ^= 0xFF;
+        TestAssert.False(Amberline.Network.Sessions.SessionKeyCheck.TryReadPlayerId(
+            Patch150Wire.KeyCheckFromClient(forged), runtime.Cipher, out _), "forged");
+    }
+
     [Check("protocol.150-loading-packets")]
     public static void LoadingPacketsTakeThe150Layout()
     {
