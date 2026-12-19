@@ -96,7 +96,7 @@ PingLoadInfo 9E->92, PlayerExited A1->95, CreateTurret A6->9A (format changé), 
 OnEntityEvent AC->A0, SurrenderStatus AE->A2 (format changé), OpenAFKWarningMessage C1->B5,
 DisableHUDForEndOfGame C5->B9, GameClock CA->BE, SyncMissionStartTime CB->BF, NeutralCampEmpty CC->C0,
 OnReplication CD->C1 (6 ensembles), EndOfGameEvent CE->C2, EndGame CF->C3, SurrenderVote D3->C6,
-FadeMinions D5->C8, SpawnLevelProp DA->CD (à vérifier), CapturePropFlexValue DB->CE,
+FadeMinions D5->C8, SpawnLevelProp DA->CD (format changé), CapturePropFlexValue DB->CE,
 CapturePointEvent DC->CF, CapturePointValue DD->D0, SetGameScore DE->D1, RespawnPointCommand DF->D2,
 UnitChangeTeam E1->D4, UnitSetMinimapIcon E2->D5, IncrementPlayerScore E3->D6, IncrementPlayerStat E4->D7,
 ColorRemapFX E5->D8, MusicCueCommand E6->D9.
@@ -114,7 +114,10 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   IsTargetableToTeam de 132 ne sont plus lus.
 - **SpawnMinion** (0x7A) : 168 octets : netid @5, node @9, pos @0xA, skinId @0x16, u32 @0x1A, u16 @0x1E
   (bits 0-8 équipe, bit 9 ignore collision, bit 10 et bit 11 stockés sur l'unité, bit 12 création par
-  arbre de comportement), f32 taille de vision @0x24, nom @0x28, skin @0x68. Bit 10 = ward : à vérifier.
+  arbre de comportement), f32 taille de vision @0x24, nom @0x28, skin @0x68. Bit 10 : stocké à l'unité +0x336D (0x824d08), aucune lecture de ce champ dans l'exe 150 (seules
+  des écritures : 0x9153f0, 0x914fcb) : sans effet visible côté client. Bit 11 -> +0x336E, lu en 0x80ecbf.
+- **SpawnLevelProp** (0xCD) : 179 octets : équipe u16 @0x2E (au lieu de u32), donc octet de création @0x31, branche
+  @0x32, Name @0x33, PropName @0x73 (132 : 0x33, 0x34, 0x35, 0x75). L'animation de prop (DB->CE) lit les mêmes offsets.
 - **CreateNeutral** (0x60) : 330 octets : celui de 132 jusqu'au numéro de groupe @0x13E, puis BuffSide i32 @0x142 et
   RevealEvent i32 @0x146 (l'octet d'arbre de comportement de 132 n'est plus lu). Les deux vont au camp du groupe
   (0x9286c0 -> 0x9285b0, camp +0x150 / +0x154). Un camp existant ne prend BuffSide que s'il est non nul et RevealEvent
@@ -195,7 +198,7 @@ CharSelected (5), C8->BC, D6->C9 (5), D7->CA quête (10), E0->D3 (7), B7->AB tri
 
 ## Reste à confirmer
 
-ENet MTU (996 trouvé à la même place), SpawnLevelProp, DisplayFloatingText,
+ENet MTU (996 trouvé à la même place), DisplayFloatingText,
 DisplayLocalizedTutorialChatText, OnEvent (+u32 @6), le sens des nouveaux champs (CreateHero,
 MissileReplication, ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
 client) et le retour à l'attaque par défaut sans le -1 de SetAutocast.
