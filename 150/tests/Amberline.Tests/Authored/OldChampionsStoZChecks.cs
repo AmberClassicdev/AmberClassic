@@ -295,4 +295,24 @@ public static class OldChampionsStoZChecks
         TestAssert.True(HitsOn(match, "Foe").Count > hitsAtDeath, "it still hits the foe");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
+    /// <summary>Crushing Blow adds 125 attack range for the armed attack (1.0.0.147b); the range goes back once the attack is spent.</summary>
+    [Check("authored150.wukong-crushing-blow-adds-125-attack-range")]
+    public static void CrushingBlowAddsRange()
+    {
+        using var match = Arena("MonkeyKing");
+        match.Advance(0.3);
+        var range = match.Hero.AttackRange;
+        TestAssert.True(match.Cast(0, match.Hero), "Crushing Blow");
+        match.Advance(0.2);
+        TestAssert.Near(range + 125.0, match.Hero.AttackRange, 1e-6, "125 more attack range while armed");
+        match.Foe.Position = new Position2(match.Hero.Position.X + range + 100.0, match.Hero.Position.Z);
+        var queued = false;
+        for (var step = 0; step < 40 && !queued; step++) { queued = match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe); if (!queued) match.Advance(0.05); }
+        TestAssert.True(queued, "the armed attack starts");
+        for (var step = 0; step < 60 && match.Hero.Buffs.Any(buff => buff.Name == "MonkeyKingDoubleAttack"); step++) match.Advance(0.05);
+        match.Advance(0.1);
+        TestAssert.False(match.Hero.Buffs.Any(buff => buff.Name == "MonkeyKingDoubleAttack"), "the attack is spent");
+        TestAssert.Near(range, match.Hero.AttackRange, 1e-6, "the range is back");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
 }
