@@ -1,6 +1,6 @@
-# Tester Amberline 150 (0.1.4)
+# Tester Amberline 150 (0.1.5)
 
-Release 0.1.4, construite depuis `port/150` au commit ca1d4db (la 0.1.2, plus les maîtrises sans textes anglais, la correction de l'erreur 500 après l'identifiant et d'autres champions : Shen, Akali, Lee Sin, Master Yi, Miss Fortune, Nocturne, Xin Zhao, Warwick). Fais les étapes dans l'ordre. À chaque point, note OK ou ce que tu
+Release 0.1.5, construite depuis `port/150` au commit 808811b (la 0.1.2, plus le lancement de partie depuis le salon, les maîtrises sans textes anglais, la correction de l'erreur 500 après l'identifiant et d'autres champions : Shen, Akali, Lee Sin, Master Yi, Miss Fortune, Nocturne, Xin Zhao, Warwick). Fais les étapes dans l'ordre. À chaque point, note OK ou ce que tu
 vois. Les journaux sont dans `<dossier d'installation>\data\logs` : joins-les à tout problème.
 
 ## 0. Avant d'installer (deux réglages, sans eux la partie est incomplète)
@@ -19,10 +19,10 @@ vois. Les journaux sont dans `<dossier d'installation>\data\logs` : joins-les à
 
 ## 1. Installation (sur ton PC d'abord, le VPS ensuite)
 
-Si une version précédente est déjà installée : lance le `START-HERE.cmd` de la 0.1.4 et réponds `Y` à **Update this Amberline now?**. Tes
+Si une version précédente est déjà installée : lance le `START-HERE.cmd` de la 0.1.5 et réponds `Y` à **Update this Amberline now?**. Tes
 réglages restent, y compris le zip de langue dans `game`. Passe ensuite à l'étape 2.
 
-- [ ] Dézippe `Amberline-150-0.1.4-win-x64.zip`, lance `START-HERE.cmd`. La fenêtre s'appelle **Amberline 150 setup**.
+- [ ] Dézippe `Amberline-150-0.1.5-win-x64.zip`, lance `START-HERE.cmd`. La fenêtre s'appelle **Amberline 150 setup**.
 - [ ] Étape 1 : `1`. Étape 2 : le dossier `jeu` puis le dossier `air` de `C:\amber-lab\clients\1.0.0.150`. Étape 3 : Entrée
       (`C:\Amberline 150`). **Delete the originals?** : `N`.
 - [ ] Une icône **Amberline 150** apparaît. La page `http://127.0.0.1:8590` s'ouvre. Le 132 marche toujours sur `8490`.
@@ -78,6 +78,8 @@ Il faut une file qui trouve une partie (un ami, ou deux comptes).
 - [ ] Tutoriel de base : il se lance, les sbires d'ouverture arrivent, les étapes s'enchaînent jusqu'à la fin.
 
 ## Connu, pas à signaler
+
+- Les 15 nouveaux champions peuvent être invisibles en partie : correction en cours.
 
 - Déplacement des unités par le serveur en C# (l'aide `exehost` n'est pas encore portée au 150) : de petits écarts de trajectoire
   sont possibles.
