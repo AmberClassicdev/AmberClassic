@@ -43,12 +43,19 @@ internal sealed partial class BbNativeHandlers
         }
         else if (Spells.Data.HasSpell(name))
         {
-            var spell = Spells.Data.Spell(name);
-            if (spell.Effects.TryGetValue(effect, out var ranks) && ranks.Count > 0)
+            // Read from the raw section, not SpellData.Effects: Effects keeps ManaCost's rank count, which is 0 for a spell with no mana cost
+            // (every Katarina spell), and drops an effect whose padded ranks are missing (KatarinaR's Effect1 has three). The highest rank at or
+            // below the level that holds a number wins; the compiler pads unused ranks with a boolean, which is not a number.
+            var raw = Spells.Data.Spell(name).Raw;
+            for (var rank = Math.Clamp(level, 1, 6); rank >= 1; rank--)
             {
-                var rank = Math.Clamp(level, 1, ranks.Count);
-                try { amount = spell.EffectNumber(effect, rank); }
-                catch (InvalidDataException) { amount = 0.0; }
+                if (!raw.TryGetValue(Amberline.Data.InibinReader.KeyHash($"SpellData*Effect{effect}Level{rank}Amount"), out var value)) continue;
+                if (value.IsNumeric) { amount = value.AsDouble(); break; }
+                if (value.Kind == Amberline.Data.InibinValueKind.String && Amberline.Data.InibinValue.TryAtofPrefix(value.AsString(), out var prefix))
+                {
+                    amount = prefix;
+                    break;
+                }
             }
         }
         call.Table("DestVarTable", create: true)[call.Value("DestVar")] = amount;
