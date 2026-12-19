@@ -45,5 +45,12 @@ internal static partial class BbScriptOverridesLine
             "Swain/Patch_history V1.0.0.138: \"Upkeep cost reduced to 5 / 6 / 7 mana from 5 / 7 / 9.\""),
         new("SwainMetamorphism", "Src1Value", "NewCooldown", [10], [8],
             "Swain/Patch_history V1.0.0.141: \"Cooldown reduced to 8 seconds from 10.\""),
+
+        // Teemo. Noxious Trap arms (stealth and armor) once its LifeTime reaches the literal; Toxic Shot's impact is a multiple of the tick
+        // (Patches/ToxicShotParticle.lua sets the ratios of the same note).
+        new("BantamTrap", "Value2", null, [2], [1],
+            "Teemo/Patch_history V1.0.0.135: Noxious Trap arming time reduced to 1 second from 2."),
+        new("ToxicShotParticle", "Src2Value", "DamagePerTickFirst", [1.5], [5.0 / 3.0],
+            "Teemo/Patch_history V1.0.0.145: Toxic Shot initial damage increased to 10 / 20 / 30 / 40 / 50 from 9 / 18 / 27 / 36 / 45 (the tick is 6 / 12 / 18 / 24 / 30)."),
     ];
 }
