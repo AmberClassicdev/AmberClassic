@@ -73,7 +73,7 @@ public static class AirProfileChecks
             new MatchPlayer("Rune Owner", "Annie", Amberline.Core.Team.Order));
         var login = AirDtos.LoginData(account);
         var all = (AsObject)login["allSummonerData"];
-        var pages = ((ArrayCollection)((AsObject)all["spellBook"])["spellBookPages"])
+        var pages = ((ArrayCollection)((AsObject)all["spellBook"])["bookPages"])
             .Cast<AsObject>().ToArray();
         TestAssert.Equal(2, pages.Length);
         var collections = pages.Select(page => (ArrayCollection)page["slotEntries"])
@@ -92,7 +92,7 @@ public static class AirProfileChecks
 
         var decoded = (AsObject)RoundTrip(login);
         var decodedAll = (AsObject)decoded["allSummonerData"];
-        foreach (AsObject page in (ArrayCollection)((AsObject)decodedAll["spellBook"])["spellBookPages"])
+        foreach (AsObject page in (ArrayCollection)((AsObject)decodedAll["spellBook"])["bookPages"])
             TestAssert.Equal(0, ((ArrayCollection)page["slotEntries"]).Count);
         TestAssert.Equal(0, ((ArrayCollection)((AsObject)decodedAll["summonerTalentsAndPoints"])["summonerAssociatedTalents"]).Count);
     }
@@ -118,7 +118,8 @@ public static class AirProfileChecks
                 talentId = available[0].Id;
                 var initial = (AsObject)RoundTrip(AirDtos.Talents(maxed));
                 TestAssert.Equal(30d, initial["talentPoints"]);
-                TestAssert.Equal(30d, initial["unusedTalentPoints"]);
+                // 1.0.0.150 line: AIR 1.70's SummonerTalentsAndPoints has no unusedTalentPoints (the mastery book counts the points).
+                TestAssert.False(initial.ContainsKey("unusedTalentPoints"));
                 TestAssert.Equal(1d, AirDtos.Talents(fresh)["talentPoints"]);
                 TestAssert.Throws<ArgumentException>(() => accounts.SaveLoadout(fresh.Id, fresh.Loadout with
                 {
@@ -135,16 +136,15 @@ public static class AirProfileChecks
                     var saved = (AsObject)RoundTrip(rpc.Route("mastery-rpc", "summonerService", "changeTalentRankings",
                         [(double)maxed.SummonerId, new Dictionary<string, object> { [talentId.ToString()] = 1 }])!);
                     TestAssert.Equal(30d, saved["talentPoints"]);
-                    TestAssert.Equal(29d, saved["unusedTalentPoints"]);
+                    TestAssert.Equal(1, accounts.Get(maxed.Id).Loadout.Masteries!.Values.Sum());
                     TestAssert.Equal(1, accounts.Get(maxed.Id).Loadout.Masteries![talentId]);
                     var profile = (AsObject)rpc.Route("mastery-rpc", "summonerService", "getAllSummonerDataByAccount", [(double)maxed.Id])!;
-                    TestAssert.Equal(29d, ((AsObject)profile["summonerTalentsAndPoints"])["unusedTalentPoints"]);
+                    TestAssert.Equal(30d, ((AsObject)profile["summonerTalentsAndPoints"])["talentPoints"]);
                     var fullRanks = fullPage.Allocations.ToDictionary(pair => pair.Key.ToString(), pair => (object)pair.Value);
                     TestAssert.True(fullPage.Rank(talentId) > 0, "the full page keeps the first saved talent");
                     saved = (AsObject)rpc.Route("mastery-rpc", "summonerService", "changeTalentRankings",
                         [(double)maxed.SummonerId, fullRanks])!;
                     TestAssert.Equal(30d, saved["talentPoints"]);
-                    TestAssert.Equal(0d, saved["unusedTalentPoints"]);
                     TestAssert.Equal(30, accounts.Get(maxed.Id).Loadout.Masteries!.Values.Sum());
                 }
                 finally { manager.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
@@ -269,7 +269,8 @@ public static class AirProfileChecks
         TestAssert.Equal(AirGameDtos.InternalName(account), value["internalName"]);
         TestAssert.Equal(account.ProfileIconId, value["profileIconId"]);
         TestAssert.Equal((double)account.Loadout.SummonerLevel, value["summonerLevel"]);
-        TestAssert.True(((ArrayCollection)value["summonerAssociatedTalents"]).Count > 0);
+        // 1.0.0.150 line: AIR 1.70 registers no SummonerAssociatedTalent class (masteries are the server's mastery book), so the list is empty.
+        TestAssert.Equal(0, ((ArrayCollection)value["summonerAssociatedTalents"]).Count);
         foreach (var privateField in new[]
         {
             "isMe", "tutorialFlag", "helpFlag", "socialNetworkUserIds", "revisionId", "revisionDate", "lastGameDate", "nameChangeFlag"

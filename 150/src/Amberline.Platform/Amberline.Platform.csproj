@@ -9,6 +9,10 @@
   <ItemGroup>
     <!-- Batch 797: the files both patch lines share are in host/. -->
     <Compile Include="$(HostRoot)src\Amberline.Platform\**\*.cs" LinkBase="host" />
+    <!-- 1.0.0.150 line: AIR 1.70 changed these files' wire shapes (the GameDTO, the practice game config, the rune and mastery books, the new
+         services), so this line keeps its own copies here and leaves host/'s to the 1.0.0.126 and 1.0.0.132 lines, which stay as they are. -->
+    <Compile Remove="$(HostRoot)src\Amberline.Platform\AirGameDtos.cs" />
+    <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformServices.cs" />
     <!-- The setup page's folder checks (HostFolders.cs) use the companion's own client pins, AIR layout, folder hazards and language
          lookup. These dependency-free files are compiled in as source; AMBERLINE_HOST_FOLDERS gives them their own namespace here, so
          the test assembly, which sees both projects, never meets one type name twice. -->

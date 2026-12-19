@@ -6,7 +6,7 @@
   "home": { "name": "Amberline 132", "marker": "amberline-132-install.json" },
   "homeBefore637": false,
   "gameFolder": "the 1.0.0.132 game folder",
-  "airSwf": { "name": "LolClient.swf", "size": 7009444 },
-  "airAddedEntries": ["mod_champ.dat", "mod_rep.dat", "mod_rt.dat"],
-  "ports": { "web": 8490, "remote": 8491, "rtmp": 2199, "chat": 5222, "gameFirst": 5319, "gameLast": 5322 }
+  "airSwf": { "name": "LolClient.swf", "size": 6284 },
+  "airAddedEntries": ["lib", "mod"],
+  "ports": { "web": 8590, "remote": 8591, "rtmp": 2299, "chat": 5232, "gameFirst": 5419, "gameLast": 5422 }
 }
