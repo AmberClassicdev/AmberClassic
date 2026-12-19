@@ -1,7 +1,9 @@
 -- Rengar, Battle Roar (W), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- Effect5 + Coefficient * AP magic damage to enemies within CastRadius, and Effect3 armor and magic resist for 3 s (RengarWBuff). One
--- Ferocity when it hits an enemy. Empowered: he also heals 15 % of his maximum health. Reconstruction (a guide of October 2012): the 3 s,
--- the 15 % heal, and the cooldown of 15/14/13/12/11 s, which the 150 data leaves at 0.
+-- 1.0.0.150 tooltip: "Deals Effect5 (+AP) magic damage to enemies in the area. Grants Effect3 Armor and Magic resist for 3 seconds if an
+-- enemy is hit. Ferocity bonus: Heals Rengar for 15% of his max health." One Ferocity when it hits an enemy. The armor buff of the client
+-- is RengarWArmorMR (icon and name RengarWBuff). Effects, all named by the 1.0.0.150 stub: RengarWRoar on him (RengarWRoarMax with five
+-- Ferocity), RengarW_tar on each enemy hit (RengarWMax_tar), RengarWHeal on the heal.
+-- Wiki of October 2012: the cooldown of 15/14/13/12/11 s, which the 150 data leaves at 0 (the tooltip shows a computed value).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
@@ -9,6 +11,21 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", DataField = "Coefficient" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Radius", DataField = "CastRadius" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Hit", SrcValue = 0 } },
+  { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Max", SrcVar = "Empowered", SrcVarTable = "CharVars" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Max", DestVarTable = "NextBuffVars", SrcVar = "Max" } },
+  { Function = BBIf, Params = { Src1Var = "Max", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarWRoarMax.troy", Flags = 0, EffectIDVar = "RoarFx",
+        TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+        FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
+        FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarWRoar.troy", Flags = 0, EffectIDVar = "RoarFx",
+        TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+        FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
+        FollowsGroundTilt = false, FacesTarget = false } },
+  } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Radius",
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
     { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },
@@ -16,15 +33,33 @@ SelfExecuteBuildingBlocks = {
         DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
         SpellDamageRatioVar = "Ratio", PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
     { Function = BBSetVarInTable, Params = { DestVar = "Hit", SrcValue = 1 } },
+    { Function = BBIf, Params = { Src1Var = "Max", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Unit", EffectName = "RengarWMax_tar.troy", Flags = 0, EffectIDVar = "HitFx",
+          TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+          FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
+          FollowsGroundTilt = false, FacesTarget = false } },
+    } },
+    { Function = BBElse, Params = {}, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Unit", EffectName = "RengarW_tar.troy", Flags = 0, EffectIDVar = "HitFx",
+          TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+          FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
+          FollowsGroundTilt = false, FacesTarget = false } },
+    } },
   } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Resist", DestVarTable = "NextBuffVars", Effect = 3, LevelVar = "Level" } },
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarWBuff", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
-      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  { Function = BBIf, Params = { Src1Var = "Hit", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "Resist", DestVarTable = "NextBuffVars", Effect = 3, LevelVar = "Level" } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarWArmorMR", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
+        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  } },
   { Function = BBIf, Params = { Src1Var = "Empowered", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBGetPAROrHealth, Params = { DestVar = "MaxHealth", OwnerVar = "Owner", Function = GetMaxHealth, PARType = PAR_MANA } },
     { Function = BBMath, Params = { Src1Var = "MaxHealth", Src1Value = 0, Src2Value = 0.15, DestVar = "Heal", MathOp = MO_MULTIPLY } },
     { Function = BBIncHealth, Params = { TargetVar = "Owner", Delta = 0, DeltaVar = "Heal", HealerVar = "Owner" } },
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarWHeal.troy", Flags = 0, EffectIDVar = "HealFx",
+        TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+        FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
+        FollowsGroundTilt = false, FacesTarget = false } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "Hit", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
