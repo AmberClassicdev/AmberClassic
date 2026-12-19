@@ -722,7 +722,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// painted Morgana's Q's DarkBinding_tar.troy on the ward that way (batch 157 part 2). Both kinds still apply
     /// their authoritative stats server-side; they simply send no add, renewal, removal or tooltip for themselves.
     /// </summary>
-    private bool ReachesClient(BuffState buff) => !buff.Payload.ServerOnlyMarker && _data.HasClientBuff(buff.Name);
+    private bool ReachesClient(BuffState buff) => !buff.Payload.ServerOnlyMarker && _data.ClientKnowsBuff(buff.Name);
 
     /// <summary>
     /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time plus the

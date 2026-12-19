@@ -99,9 +99,11 @@ public sealed partial class GameDataPaths
             var deployed = CaseInsensitivePaths.Resolve(Path.Combine(language, "DATA", relative));
             if (Path.Exists(deployed)) return deployed;
         }
-        // Port 1.0.0.150: the release ships its English texts as Menu/fontconfig_en_Scaleform4.txt (the same tr "key" = "text" lines: the
-        // rune names game_item_displayname_5001..., the masteries, the champions), and a client folder deployed from it has no
-        // fontconfig_en_US.txt. The server's texts are the English ones, so that file stands in for the en_US one.
+        // Port 1.0.0.150: the English texts of game release 0.0.0.133 are the en_US project's release 0.0.0.112 (solution 0.0.0.197; its
+        // fontconfig_en_US.txt is release 0.0.0.109's, with the season 3 masteries 211-463 of Talents/TalentTree.xml). A game folder without
+        // that project still has Menu/fontconfig_en_Scaleform4.txt, the same tr "key" = "text" lines but older: the runes and champions are
+        // there, the masteries are the 132 ones (100-148), so the mastery catalog fails on it. It stands in for the en_US file only when
+        // neither the release nor the language project has one.
         if (string.Equals(relativePath.Replace('\\', '/'), EnglishFontConfig, StringComparison.OrdinalIgnoreCase))
         {
             var scaleform = CaseInsensitivePaths.Resolve(Path.Combine(Root, "DATA", "Menu", "fontconfig_en_Scaleform4.txt"));
