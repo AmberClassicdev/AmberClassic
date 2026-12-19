@@ -2,7 +2,7 @@
 -- KhazixE's CastRangeDisplayOverride away (600 in the 150 data; its CastRange is 25000), and on landing every enemy within KhazixE's cast
 -- radius takes Effect1 (+ Coefficient x bonus attack damage) physical damage (150 tooltip). The leap flies at 1210 with gravity 40, the
 -- RiotZed public source's numbers for a full-range leap in 4.17 traffic. While he flies he carries this script's buff, KhazixE; its
--- BuffOnMoveEnd is the landing. The evolved Wings (KhazixELong) are not written.
+-- BuffOnMoveEnd is the landing. The evolved Wings is KhazixELong.lua.
 SelfExecuteBuildingBlocks = {
   {Function = BBGetCastSpellTargetPos, Params = {DestVar = "TargetPos"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Reach", DataField = "CastRangeDisplayOverride"}},

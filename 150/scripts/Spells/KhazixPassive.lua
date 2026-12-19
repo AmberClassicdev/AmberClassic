@@ -3,7 +3,52 @@
 -- Numbers: the slow is KhazixPassive Effect2 (35 in the 150 data; the 1.0.0.154 notes: "Slow reduced to 25% from 35%"). The damage is
 -- "15-220" by level before 1.0.0.154 (same notes); no source gives the steps, so this file goes in a straight line from 15 at level 1 to
 -- 220 at level 18. The 50% ability power ratio is the RiotZed public source's (4.17, which it marks unknown). Both are this file's choice.
+-- Evolutions: once the server marks Q, W or E evolved, this buff puts KhazixQLong, KhazixWLong or KhazixELong in the slot (BBSetSpell keeps
+-- the rank; the cooldown left is put back, since BBSetSpell clears it; the RiotZed public source swaps the same way). Evolved Q adds KhazixQ Effect5 to his attack range (150 tooltip). Evolved E
+-- resets Leap's cooldown on a champion kill or assist (150 tooltip).
 BuffOnUpdateActionsBuildingBlocks = {
+  {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 0, DestVar = "Evolved"}},
+  {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBGetSlotSpellInfo, Params = {DestVar = "Name", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+      OwnerVar = "Owner", Function = GetSlotSpellName}},
+    {Function = BBIf, Params = {Src1Var = "Name", Value2 = "KhazixQLong", CompareOp = CO_NOT_EQUAL}, SubBlocks = {
+      {Function = BBGetSlotSpellInfo, Params = {DestVar = "Left", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+        OwnerVar = "Owner", Function = GetSlotSpellCooldownTime}},
+      {Function = BBSetSpell, Params = {SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "KhazixQLong", TargetVar = "Owner"}},
+      {Function = BBIf, Params = {Src1Var = "Left", Value2 = 0, CompareOp = CO_GREATER_THAN}, SubBlocks = {
+        {Function = BBSetSlotSpellCooldownTimeVer2, Params = {Src = 0, SrcVar = "Left", SlotNumber = 0, SlotType = SpellSlots,
+          SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = true}},
+      }},
+    }},
+  }},
+  {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 1, DestVar = "Evolved"}},
+  {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBGetSlotSpellInfo, Params = {DestVar = "Name", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+      OwnerVar = "Owner", Function = GetSlotSpellName}},
+    {Function = BBIf, Params = {Src1Var = "Name", Value2 = "KhazixWLong", CompareOp = CO_NOT_EQUAL}, SubBlocks = {
+      {Function = BBGetSlotSpellInfo, Params = {DestVar = "Left", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+        OwnerVar = "Owner", Function = GetSlotSpellCooldownTime}},
+      {Function = BBSetSpell, Params = {SlotNumber = 1, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "KhazixWLong", TargetVar = "Owner"}},
+      {Function = BBIf, Params = {Src1Var = "Left", Value2 = 0, CompareOp = CO_GREATER_THAN}, SubBlocks = {
+        {Function = BBSetSlotSpellCooldownTimeVer2, Params = {Src = 0, SrcVar = "Left", SlotNumber = 1, SlotType = SpellSlots,
+          SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = true}},
+      }},
+    }},
+  }},
+  {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 2, DestVar = "Evolved"}},
+  {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBGetSlotSpellInfo, Params = {DestVar = "Name", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+      OwnerVar = "Owner", Function = GetSlotSpellName}},
+    {Function = BBIf, Params = {Src1Var = "Name", Value2 = "KhazixELong", CompareOp = CO_NOT_EQUAL}, SubBlocks = {
+      {Function = BBGetSlotSpellInfo, Params = {DestVar = "Left", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+        OwnerVar = "Owner", Function = GetSlotSpellCooldownTime}},
+      {Function = BBSetSpell, Params = {SlotNumber = 2, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "KhazixELong", TargetVar = "Owner"}},
+      {Function = BBIf, Params = {Src1Var = "Left", Value2 = 0, CompareOp = CO_GREATER_THAN}, SubBlocks = {
+        {Function = BBSetSlotSpellCooldownTimeVer2, Params = {Src = 0, SrcVar = "Left", SlotNumber = 2, SlotType = SpellSlots,
+          SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = true}},
+      }},
+    }},
+  }},
   {Function = BBIf, Params = {Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD}, SubBlocks = {
     {Function = BBSetVarInTable, Params = {DestVar = "Seen", SrcValue = true}},
     {Function = BBForNClosestUnitsInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "Owner", Range = 25000,
@@ -41,3 +86,21 @@ BuffOnHitUnitBuildingBlocks = {
     }},
   }},
 }
+BuffOnUpdateStatsBuildingBlocks = {
+  {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 0, DestVar = "Claws"}},
+  {Function = BBIf, Params = {Src1Var = "Claws", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBGetSlotSpellInfo, Params = {DestVar = "QLevel", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+      OwnerVar = "Owner", Function = GetSlotSpellLevel}},
+    {Function = BBGetSpellEffect, Params = {DestVar = "Reach", Effect = 5, SpellName = "KhazixQ", LevelVar = "QLevel"}},
+    {Function = BBIncStat, Params = {Stat = IncFlatAttackRangeMod, TargetVar = "Owner", Delta = 0, DeltaVar = "Reach"}},
+  }},
+}
+local Wings = {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
+  {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 2, DestVar = "Wings"}},
+  {Function = BBIf, Params = {Src1Var = "Wings", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBSetSlotSpellCooldownTime, Params = {SrcValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2,
+      OwnerVar = "Owner"}},
+  }},
+}}
+BuffOnKillBuildingBlocks = {Wings}
+BuffOnAssistBuildingBlocks = {Wings}
