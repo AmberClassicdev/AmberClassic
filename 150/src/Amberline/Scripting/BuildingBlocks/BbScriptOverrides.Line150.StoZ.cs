@@ -52,5 +52,9 @@ internal static partial class BbScriptOverridesLine
             "Teemo/Patch_history V1.0.0.135: Noxious Trap arming time reduced to 1 second from 2."),
         new("ToxicShotParticle", "Src2Value", "DamagePerTickFirst", [1.5], [5.0 / 3.0],
             "Teemo/Patch_history V1.0.0.145: Toxic Shot initial damage increased to 10 / 20 / 30 / 40 / 50 from 9 / 18 / 27 / 36 / 45 (the tick is 6 / 12 / 18 / 24 / 30)."),
+
+        // Udyr.
+        new("UdyrTurtleStance", "SrcValueByLevel", "ShieldAmount", [60, 100, 140, 180, 220], [60, 95, 130, 165, 200],
+            "Udyr/Patch_history V1.0.0.139: \"Shield health reduced to 60 / 95 / 130 / 165 / 200 from 60 / 100 / 140 / 180 / 220.\""),
     ];
 }
