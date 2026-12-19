@@ -18,7 +18,7 @@ public static class OldChampionsJtoRChecks
         "MissFortuneRShotExtra", "MissFortuneScatterAoE", "MissFortuneStrut", "MissFortuneStrutDebuff",
         "NocturneUmbraBlades", "NocturneUmbraBladesAttack", "NocturneShroudofDarkness",
         "Consume", "IceBlast", "Visionary_Counter", "OlafRagnarok",
-        "LeonaShieldOfDaybreak",
+        "LeonaShieldOfDaybreak", "KogMawVoidOozeMissile", "KogMawLivingArtillery",
     ];
 
     private static bool HoldsNumbers(BbValue? value, double[] numbers) => value switch

@@ -93,5 +93,16 @@ internal static partial class BbScriptOverridesLine
         // Leona. The script puts Shield of Daybreak on cooldown itself when the empowered attack is spent (SpellCooldown x (1 + CDR)).
         new("LeonaShieldOfDaybreak", "SrcValueByLevel", "SpellCooldown", [12, 11, 10, 9, 8], [11, 10, 9, 8, 7],
             "Leona/Patch_history V1.0.0.150, Shield of Daybreak: \"Cooldown now matches its tooltip (11 / 10 / 9 / 8 / 7 seconds).\" (150 data Cooldown 11-7)"),
+        // Kog'Maw.
+        new("KogMawVoidOozeMissile", "SrcValueByLevel", "SlowPercent", [-0.28, -0.36, -0.44, -0.52, -0.6], [-0.20, -0.28, -0.36, -0.44, -0.52],
+            "Kog'Maw/Patch_history V1.0.0.139, Void Ooze: \"Slow amount reduced to 20 / 28 / 36 / 44 / 52% from 28 / 36 / 44 / 52 / 60%.\" (150 data Effect2)"),
+        // Living Artillery: the base damage is multiplied for a champion (2.5 = +150%); 150: +125% (150 data Effect3 125, tooltip "@Effect3Amount@% bonus damage to Champions").
+        new("KogMawLivingArtillery", "Src2Value", null, [2.5], [2.25],
+            "Kog'Maw/Patch_history V1.0.0.140b, Living Artillery: \"Damage bonus to champions reduced to 125% from 150%.\""),
+        // The extra cost is 40 per recent cast, capped (MO_MIN 160: 40 + 160 = 200 mana at most), the stacks capped at 5.
+        new("KogMawLivingArtillery", "MaxStack", null, [5], [10],
+            "Kog'Maw/Patch_history V1.0.0.142, Living Artillery: \"Maximum stack count increased to 10 from 5.\""),
+        new("KogMawLivingArtillery", "Src1Value", null, [160], [360],
+            "Kog'Maw/Patch_history V1.0.0.142, Living Artillery: \"Max mana cost increased to 400 from 200.\" (40 + 360; 150 data Effect5 400)"),
     ];
 }
