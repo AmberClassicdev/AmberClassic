@@ -84,6 +84,7 @@ public static class Patch150Wire
             0x3C => SpawnPet(p),
             0x81 => SpawnMinion(p),
             0x67 when p.Length == 323 => CreateNeutral(p),
+            0xDA => SpawnLevelProp(p),
             0x7C => Cut(p, 41),
             0x26 => Cut(p, 33),
             0xC3 or 0xB6 => Insert(p, 5, 2),
@@ -200,6 +201,19 @@ public static class Patch150Wire
         var output = p[..7].ToArray();
         var seconds = BinaryPrimitives.ReadUInt16LittleEndian(p[5..]) & 0x7FFF;
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(5), (ushort)(seconds | ((p[7] & 1) << 15)));
+        return output;
+    }
+
+    // SpawnLevelProp (132 0xDA, 150 0xCD, case 0x824d7a; 132 case 0x7fc372): the team became a u16 at 0x2E (both mask it with 0x1FF),
+    // so every later field moves back by 2: the create byte 0x33 -> 0x31, the branch 0x34 -> 0x32, Name 0x35 -> 0x33 and PropName
+    // 0x75 -> 0x73 (179 bytes). The rest (netid 5, node 9, the three vectors at 0xA, 0x16, 0x22) is unchanged. The prop animation
+    // (132 0xDB, 150 0xCE) reads the same offsets in both.
+    private static byte[] SpawnLevelProp(ReadOnlySpan<byte> p)
+    {
+        if (p.Length < 0x32) return p.ToArray();
+        var output = new byte[p.Length - 2];
+        p[..0x30].CopyTo(output);
+        p[0x32..].CopyTo(output.AsSpan(0x30));
         return output;
     }
 
