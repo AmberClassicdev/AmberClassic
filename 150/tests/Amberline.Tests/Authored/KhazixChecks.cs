@@ -52,6 +52,8 @@ public static class KhazixChecks
         using var match = Arena();
         match.Advance(0.5);
         TestAssert.True(Buff(match.Foe, "KhazixQAlone") is { } mark && mark.CasterNetId == match.Hero.NetId, $"the lone champion is marked ({Names(match.Foe)})");
+        var marked = match.Module.Buffs!.InstanceOf(Buff(match.Foe, "KhazixQAlone")!)!.InstanceVars["Mark"];
+        TestAssert.True(marked is double id && id > 0, "khazix_q_alone_buf.troy is sent");
         Enemy(match, "Friend", new Position2(7400, 7000));
         match.Advance(1.0);
         TestAssert.True(Buff(match.Foe, "KhazixQAlone") is null, $"with a teammate 250 away the mark goes ({Names(match.Foe)})");

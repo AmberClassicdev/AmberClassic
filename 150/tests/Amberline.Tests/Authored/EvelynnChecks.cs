@@ -62,6 +62,32 @@ public static class EvelynnChecks
         TestAssert.Equal(1, HitsOn(match, "Behind").Count, "the line goes on through the unit behind it");
         TestAssert.Equal(0, HitsOn(match, "Aside").Count, "and misses a unit off the line");
         TestAssert.True(Buff(match.Hero, "EvelynnWPassive") is not null, "a champion hit gives a Dark Frenzy stack");
+        match.Advance(0.3);
+        var frenzy = Vars(match, match.Hero, "EvelynnWPassive");
+        TestAssert.Equal(1.0, frenzy["Shown"], "the glow for one stack shows");
+        TestAssert.True(frenzy["Glow"] is double glow && glow > 0, "evelynn_w_passive_01.troy is sent");
+    }
+
+    private static Amberline.Scripting.BuildingBlocks.Runtime.BbTable Vars(Match match, Entity unit, string name)
+    {
+        var buff = unit.Buffs.Single(item => item.Name == name);
+        return (match.Module.Buffs!.InstanceOf(buff) ?? throw new InvalidOperationException($"{name} runs as a script")).InstanceVars;
+    }
+
+    [Check("authored150.evelynn-stealth-ring-shows-for-her-while-no-enemy-champion-is-near")]
+    public static void StealthRing()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(9000, 7000);
+        match.Advance(6.5);
+        var ring = Vars(match, match.Hero, "ShadowWalk");
+        TestAssert.True(ring["RingOn"] is true && ring["Ring"] is double id && id > 0, "evelynn_ring_green.troy is sent while she is hidden");
+        match.Foe.Position = new Position2(7500, 7000);
+        match.Advance(0.5);
+        TestAssert.True(Vars(match, match.Hero, "ShadowWalk")["RingOn"] is false, "it goes while an enemy champion is within 700");
+        match.Foe.Position = new Position2(9000, 7000);
+        match.Advance(0.5);
+        TestAssert.True(Vars(match, match.Hero, "ShadowWalk")["RingOn"] is true, "and comes back after");
     }
 
     [Check("authored150.evelynn-hate-spike-prefers-the-unit-she-attacked")]
