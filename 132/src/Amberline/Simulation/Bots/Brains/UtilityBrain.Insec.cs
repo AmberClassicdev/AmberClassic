@@ -31,6 +31,8 @@ public sealed partial class UtilityBrain
     /// <summary>A landing this close to his turret (its reach is 775) or to his allies' middle counts.</summary>
     private const double InsecLanding = 700.0;
     private const double InsecAlone = 1000.0;
+    /// <summary>Landed this close to the spot behind, Lee Sin walks there rather than Flash.</summary>
+    private const double InsecWalk = 250.0;
 
     private enum InsecStep : byte { None, Strike, Ward, Hop, Flash, Kick }
 
@@ -243,6 +245,13 @@ public sealed partial class UtilityBrain
             _insecWardAt = spot;
             _insecWardTried = o.Time;
             Step(o, InsecStep.Ward, "insec-ward");
+            return true;
+        }
+        // Bench of 19 December 2026: landed beside the spot (the target walked on during the hop): a few steps there, before Flash.
+        if (!starting && (_insecStep is InsecStep.Hop or InsecStep.Flash or InsecStep.Strike) && toSpot <= InsecWalk)
+        {
+            Move(o, spot, acts);
+            Task = "insec-walk";
             return true;
         }
         // Flash there.

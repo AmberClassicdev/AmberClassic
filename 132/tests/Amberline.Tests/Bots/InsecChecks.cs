@@ -121,6 +121,26 @@ public static class InsecChecks
         o.WardUnits.Add(new UnitView { Id = 3001, Team = Team.Order, Position = ward.Point, Radius = 20 });
         acts = Run(brain, o);
         TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: 3001 }), "Safeguard pressed again");
+        // Bench (19 December 2026): landed beside the spot, the target having walked on: a few steps there, no Flash spent.
+        {
+            var side = new UtilityBrain(0, NoHand);
+            var start = Lee(6400);
+            var first = Run(side, start).First(a => a is { Kind: BrainActionKind.Cast, Slot: 4 });
+            var up = Lee(6400);
+            up.Time += 0.1;
+            up.WardUnits.Add(new UnitView { Id = 3002, Team = Team.Order, Position = first.Point, Radius = 20 });
+            Run(side, up);
+            var dashed = Lee(6400, ward: false, w: false, flash: true);
+            dashed.Time += 0.2;
+            dashed.Self.Unit.Position = new Position2(5900, 180);
+            Run(side, dashed);
+            var landed = Lee(6400, ward: false, w: false, flash: true);
+            landed.Time += 0.8;
+            landed.Self.Unit.Position = new Position2(5900, 180);
+            var steps = Run(side, landed);
+            TestAssert.Equal("insec-walk", side.Task, "walks to the spot");
+            TestAssert.False(steps.Any(a => a.Kind == BrainActionKind.Summoner), "no Flash for 200");
+        }
         // Landed behind it: the kick.
         o = Lee(ward.Point.X, ward: false, w: false);
         o.Time += 0.9;
