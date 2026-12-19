@@ -19,25 +19,28 @@ BuffOnUpdateActionsBuildingBlocks = {
     } },
     { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuff" }, SubBlocks = {
       { Function = BBGetAttackTarget, Params = { UnitVar = "Owner", DestVar = "Prey" } },
-      { Function = BBIf, Params = { Src1Var = "Prey", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
-        { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Prey", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
-          { Function = BBDistanceBetweenObjects, Params = { DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Prey" } },
-          -- Bonetooth Necklace (Items/3166.lua): 150 more with 9 trophies.
-          { Function = BBSetVarInTable, Params = { DestVar = "LeapRange", SrcValue = 600 } },
-          { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyBuff", DestVar = "Trophies" } },
-          { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 9, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-            { Function = BBSetVarInTable, Params = { DestVar = "LeapRange", SrcValue = 750 } },
-          } },
-          { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 250, CompareOp = CO_GREATER_THAN }, SubBlocks = {
-            { Function = BBIf, Params = { Src1Var = "Gap", Src2Var = "LeapRange", CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
-              { Function = BBGetUnitPosition, Params = { UnitVar = "Prey", PositionVar = "PreyPos" } },
-              { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "PreyPos" } },
-              { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 100, DestVar = "Leap", MathOp = MO_SUBTRACT } },
-              { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Leap", OffsetAngle = 0,
-                  PositionVar = "Landing", PositionVarTable = "NextBuffVars" } },
-              { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuffDash",
-                  BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
-                  Duration = 0.75, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+      -- No attack order: BBGetAttackTarget gives Nothing, which is not a unit to test.
+      { Function = BBIf, Params = { Src1Var = "Prey", Src2Var = "Nothing", CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+        { Function = BBIf, Params = { Src1Var = "Prey", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
+          { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Prey", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
+            { Function = BBDistanceBetweenObjects, Params = { DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Prey" } },
+            -- Bonetooth Necklace (Items/3166.lua): 150 more with 9 trophies.
+            { Function = BBSetVarInTable, Params = { DestVar = "LeapRange", SrcValue = 600 } },
+            { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyBuff", DestVar = "Trophies" } },
+            { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 9, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+              { Function = BBSetVarInTable, Params = { DestVar = "LeapRange", SrcValue = 750 } },
+            } },
+            { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 250, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+              { Function = BBIf, Params = { Src1Var = "Gap", Src2Var = "LeapRange", CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+                { Function = BBGetUnitPosition, Params = { UnitVar = "Prey", PositionVar = "PreyPos" } },
+                { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "PreyPos" } },
+                { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 100, DestVar = "Leap", MathOp = MO_SUBTRACT } },
+                { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Leap", OffsetAngle = 0,
+                    PositionVar = "Landing", PositionVarTable = "NextBuffVars" } },
+                { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuffDash",
+                    BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
+                    Duration = 0.75, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+              } },
             } },
           } },
         } },
