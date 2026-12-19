@@ -88,6 +88,8 @@ public static class Patch150Wire
     public static byte[]? ToClient(byte channel, ReadOnlySpan<byte> p, Patch150Units? units = null)
     {
         units ??= Patch150Units.Shared;
+        if (channel == LeagueProtocolConstants.LoadingChannel && p.Length > 0 && p[0] is >= 0x65 and <= 0x67)
+            return LoadingToClient(p);
         if (p.Length == 0 || OutsideEnum(channel, p)) return p.ToArray();
         var opcode = p[0];
         if (opcode is 0x50 or 0x81 or 0x3C or 0x67 or 0xA6 && p.Length >= 9)
@@ -503,6 +505,44 @@ public static class Patch150Wire
         output[7] = p[10];
         p.Slice(11, 4).CopyTo(output.AsSpan(8));
         return output;
+    }
+
+    /// <summary>
+    /// The loading channel's packets keep their numbers in 150 (0x65 RequestReskin, 0x66 RequestRename, 0x67 TeamRosterUpdate) but are
+    /// packed: the 132 alignment padding is gone. Evidence: the 1.0.0.150 client's channel-6 switch at 0x8c2da1.
+    /// <list type="bullet">
+    /// <item>0x65 (0x8c2e42): player id u64 @1, skin id u32 @9, the name as a C string @0x11 (the 132 size u32 now sits at 0xD,
+    /// unread). 0x66 (0x8c2dee): player id u64 @1, name @0x11. 132: 7 padding bytes after the opcode, so the 150 packet is the
+    /// opcode then the 132 bytes from 8.</item>
+    /// <item>0x67 (0x8c2740): team sizes u32 @1 and @5, order ids u64[24] @9, chaos ids u64[24] @0xC9, counts u32 @0x189 and
+    /// @0x18D: 401 bytes. 132: 3 padding bytes after the opcode and 4 after the two sizes (408 bytes).</item>
+    /// </list>
+    /// Sent unpacked, the 150 client read the order team size from bytes 1-4 (0x06000000) and copied that many roster ids past the
+    /// packet's end (ACCESS_VIOLATION during loading, the owner's games of 19/12/2026), and found no name for its loading card
+    /// ("not connected").
+    /// </summary>
+    private static byte[] LoadingToClient(ReadOnlySpan<byte> p)
+    {
+        switch (p[0])
+        {
+            case 0x65 or 0x66 when p.Length >= 8:
+            {
+                var output = new byte[p.Length - 7];
+                output[0] = p[0];
+                p[8..].CopyTo(output.AsSpan(1));
+                return output;
+            }
+            case 0x67 when p.Length == 408:
+            {
+                var output = new byte[401];
+                output[0] = 0x67;
+                p.Slice(4, 8).CopyTo(output.AsSpan(1));
+                p[16..].CopyTo(output.AsSpan(9));
+                return output;
+            }
+            default:
+                return p.ToArray();
+        }
     }
 
     // 132 [count i16][ping u16][ready u8] -> 150 [count i16][ping:15 | ready:1].
