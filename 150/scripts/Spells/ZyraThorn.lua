@@ -1,0 +1,40 @@
+-- Zyra, Thorn Spitter: the plant's buff, on the plant, cast by Zyra (see ZyraQFissure.lua and ZyraGraspingRoots.lua). NOT RETAIL: written for
+-- Amberline. The plant lives 10 seconds, takes 1 damage from any hit, and shoots the closest visible enemy in reach once a second (its
+-- Data*Spell1, cast from the plant), half as fast again inside Stranglethorns (ZyraPlantEnrage). Its reach is its missile's CastRange.
+-- Reconstruction (release notes and RiotZed 4.17, MIT): the 10 s life, one damage per hit, the shot each second.
+BuffName = nil
+OnBuffActivateBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVar = "LastShot", DestVarTable = "InstanceVars", SrcValue = -10 } },
+}
+BuffOnPreDamageBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "DamageAmount", Value2 = 1, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "DamageAmount", Value2 = 9000, CompareOp = CO_LESS_THAN }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "DamageAmount", SrcValue = 1 } },
+    } },
+  } },
+}
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Period", SrcValue = 1 } },
+  { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Attacker", BuffName = "ZyraPlantEnrage" }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Period", SrcValue = 0.667 } },
+  } },
+  { Function = BBMath, Params = { Src1Var = "Now", Src2Var = "LastShot", Src2VarTable = "InstanceVars", Src1Value = 0, Src2Value = 0, DestVar = "Since",
+      MathOp = MO_SUBTRACT } },
+  { Function = BBIf, Params = { Src1Var = "Since", Src2Var = "Period", CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "Reach", SpellName = "ZyraThornPlantMissile", DataField = "CastRange" } },
+    { Function = BBForNClosestVisibleUnitsInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Reach",
+        Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", MaximumUnitsToPick = 1 }, SubBlocks = {
+      { Function = BBGetUnitPosition, Params = { UnitVar = "Unit", PositionVar = "UnitPos" } },
+      { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "UnitPos" } },
+      { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Unit", PosVar = "UnitPos", EndPosVar = "UnitPos",
+          OverrideCastPosition = false, SlotNumber = 0, SlotType = SpellSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true,
+          FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false } },
+      { Function = BBSetVarInTable, Params = { DestVar = "LastShot", DestVarTable = "InstanceVars", SrcVar = "Now" } },
+    } },
+  } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBApplyDamage, Params = { AttackerVar = "Owner", TargetVar = "Owner", Damage = 9999, DamageType = TRUE_DAMAGE,
+      SourceDamageType = DAMAGESOURCE_INTERNALRAW, PercentOfAttack = 1, SpellDamageRatio = 1 } },
+}

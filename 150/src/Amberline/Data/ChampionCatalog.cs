@@ -280,6 +280,8 @@ public static class ChampionCatalog
         ("Syndra", "mid", 6300),
         // Lulu from the same scripts; 6300 IP is her release price (March 2012).
         ("Lulu", "support", 6300),
+        // Zyra from the same scripts; 6300 IP is her release price (July 2012).
+        ("Zyra", "support", 6300),
         // 1.0.0.150 (19 December 2026): Diana from the scripts written for 150 (150/scripts). 6300 IP is her release price (August 2012); the
         // lane label is a judgement (the AIR tags say fighter, mage, melee).
         ("Diana", "mid", 6300),

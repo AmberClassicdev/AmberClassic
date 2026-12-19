@@ -1,0 +1,2 @@
+-- Zyra, Stranglethorns: a plant inside the thicket shoots half as fast again (see ZyraBrambleZone.lua and ZyraThorn.lua). NOT RETAIL:
+-- written for Amberline; the plants' buffs read this buff.
