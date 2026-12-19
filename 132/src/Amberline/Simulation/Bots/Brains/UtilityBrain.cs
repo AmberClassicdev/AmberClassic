@@ -1473,16 +1473,32 @@ public sealed partial class UtilityBrain : IBrain
     /// <summary>Basic spells learnt and ranked before the others, whatever their data's flags say (see Learn).</summary>
     private static readonly HashSet<string> LearnFirst = new(StringComparer.OrdinalIgnoreCase) { "SiphoningStrikeNew" };
 
+    /// <summary>
+    /// Amber Classic (jungler review, 19 December 2026, a headless bench logging each spell learnt): a jungler's first spell, learnt at
+    /// level one and ranked first, where the generic order picks one it does not clear camps with. Udyr took Phoenix (his slot 3, which
+    /// the order took for an ultimate) and cast nothing for 6 minutes; Amumu took Tantrum instead of Despair; Warwick Blood Scent
+    /// (a zero-cooldown toggle the order put first); Nunu Ice Blast before Consume; Lee Sin Tempest before Sonic Wave. Xin Zhao, Jax,
+    /// Trundle and Shaco were already right.
+    /// </summary>
+    private static readonly Dictionary<string, int> JungleFirst = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Udyr"] = 0, ["Amumu"] = 1, ["Warwick"] = 0, ["Nunu"] = 0, ["LeeSin"] = 0,
+    };
+
     private void Learn(Observation o, List<BrainAction> acts)
     {
         if (o.Self.SkillPoints <= 0 || o.Time - _lastUpgrade < 0.2) return;
         var sp = o.Self.Spells;
         int? slot = null;
-        if (sp[Ultimate].Upgradeable && !_upgradeRefused[Ultimate]) slot = Ultimate;
+        // The ultimate first from level 6 (6, 11, 16). Amber Classic (jungler review, 19 December 2026): Udyr's slot 3 (Phoenix Stance) is a
+        // basic stance that can be learnt from level 1; it was taken first as an ultimate and never cast. Below level 6 it joins the others.
+        var early = o.Self.Unit.Level < 6;
+        if (!early && sp[Ultimate].Upgradeable && !_upgradeRefused[Ultimate]) slot = Ultimate;
         else
         {
+            var slots = early && sp[Ultimate].Upgradeable ? new[] { 0, 1, 2, Ultimate } : new[] { 0, 1, 2 };
             // Spells that reach enemies before others, shorter first-rank cooldown first.
-            var order = new[] { 0, 1, 2 }.OrderBy(s => (sp[s].Flags & AffectEnemies) != 0 ? 0 : 1).ThenBy(s => sp[s].Rank1Cooldown).ToArray();
+            var order = slots.OrderBy(s => (sp[s].Flags & AffectEnemies) != 0 ? 0 : 1).ThenBy(s => sp[s].Rank1Cooldown).ToArray();
             // Owner, 18 December 2026: a jungle Shaco takes Jack in the Box first, for the boxes he sets up at his first camp.
             if (o.Jungler && sp[1].Name == BoxSpell && sp[1].Rank == 0) order = [1, .. order.Where(s => s != 1)];
             // Amber Classic (19 December 2026, game 6e5f8e0d: a jungle Nasus cast Siphoning Strike 0 times in 5 minutes; a headless match
@@ -1490,6 +1506,8 @@ public sealed partial class UtilityBrain : IBrain
             // last, yet it is the spell the champion is built on. It is learnt first and ranked first.
             if (Array.FindIndex(sp, x => x.Slot != Ultimate && LearnFirst.Contains(x.Name)) is var first and >= 0 and < Ultimate)
                 order = [first, .. order.Where(s => s != first)];
+            if (o.Jungler && JungleFirst.TryGetValue(o.Self.Champion, out var camp))
+                order = [camp, .. order.Where(s => s != camp)];
             foreach (var s in order)
                 if (slot is null && sp[s].Rank == 0 && sp[s].Upgradeable && !_upgradeRefused[s]) slot = s;
             foreach (var s in order)

@@ -4943,4 +4943,39 @@ public static class BrainChecks
         var next = Run(new UtilityBrain(0, NoHand), o).FirstOrDefault(a => a.Kind == BrainActionKind.Upgrade);
         TestAssert.Equal(0, next.Slot, "and ranked first");
     }
+
+    [Check("brain.jungler-first-spell")]
+    public static void JunglerLearnsItsCampSpellFirst()
+    {
+        // The 1.0.0.132 names, flags and first-rank cooldowns the server's data gives (headless dump, 19 December 2026).
+        static int First(string champion, (string Name, int Flags, double Cooldown)[] kit, int level = 1, bool jungler = true)
+        {
+            var o = Lane(1.0, at: 4500);
+            o.Self.Champion = champion;
+            o.Self.Unit.Level = level;
+            o.Jungler = jungler;
+            o.Self.SkillPoints = 1;
+            foreach (var sp in o.Self.Spells)
+            {
+                (sp.Name, sp.Flags, sp.Rank1Cooldown) = kit[sp.Slot];
+                sp.Rank = 0;
+                sp.Upgradeable = sp.Slot != 3 || champion == "Udyr" || level >= 6;
+            }
+            return Run(new UtilityBrain(0, NoHand), o).FirstOrDefault(a => a.Kind == BrainActionKind.Upgrade).Slot;
+        }
+        TestAssert.Equal(0, First("Udyr", [("UdyrTigerStance", 0x1C404, 6), ("UdyrTurtleStance", 0x1C404, 6), ("UdyrBearStance", 0x1C404, 6),
+            ("UdyrPhoenixStance", 0x1C404, 6)]), "Udyr: Tiger Stance, not Phoenix taken for an ultimate");
+        TestAssert.Equal(1, First("Amumu", [("BandageToss", 0x5C400, 16), ("AuraofDespair", 0x50814, 1), ("Tantrum", 0x1C400, 10),
+            ("CurseoftheSadMummy", 0x1C400, 170)]), "Amumu: Despair");
+        TestAssert.Equal(0, First("Warwick", [("HungeringStrike", 0x1C400, 10), ("HuntersCall", 0x10804, 24), ("BloodScent", 0x10404, 0),
+            ("InfiniteDuress", 0x10404, 90)]), "Warwick: Hungering Strike, not Blood Scent");
+        TestAssert.Equal(0, First("Nunu", [("Consume", 0xC400, 18), ("BloodBoil", 0x18804, 15), ("IceBlast", 0x1E400, 6),
+            ("AbsoluteZero", 0x1C400, 150)]), "Nunu: Consume");
+        TestAssert.Equal(0, First("LeeSin", [("BlindMonkQOne", 0x1C400, 11), ("BlindMonkWOne", 0x4018804, 8), ("BlindMonkEOne", 0x5C400, 10),
+            ("BlindMonkRKick", 0x10400, 0)]), "Lee Sin: Sonic Wave");
+        TestAssert.Equal(2, First("Nunu", [("Consume", 0xC400, 18), ("BloodBoil", 0x18804, 15), ("IceBlast", 0x1E400, 6),
+            ("AbsoluteZero", 0x1C400, 150)], jungler: false), "a laning Nunu keeps the generic order (Ice Blast)");
+        TestAssert.Equal(3, First("Amumu", [("BandageToss", 0x5C400, 16), ("AuraofDespair", 0x50814, 1), ("Tantrum", 0x1C400, 10),
+            ("CurseoftheSadMummy", 0x1C400, 170)], level: 6), "level 6: the ultimate first");
+    }
 }
