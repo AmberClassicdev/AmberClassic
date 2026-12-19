@@ -297,6 +297,9 @@ public static class ChampionCatalog
         // 1.0.0.150 (19 December 2026): Hecarim from the scripts written for 150 (150/scripts). 6300 IP is his release price (April 2012); the
         // lane label is a judgement (the AIR tags say fighter, tank, melee).
         ("Hecarim", "jungle", 6300),
+        // 1.0.0.150 (19 December 2026): Jayce from the scripts written for 150 (150/scripts). 6300 IP is his release price (July 2012); the
+        // lane label is a judgement.
+        ("Jayce", "top", 6300),
     ];
 
     private sealed record Loaded(ChampionInfo[] All, ChampionInfo[] Playable,

@@ -1,0 +1,40 @@
+-- NOT RETAIL. Thundering Blow, 1.0.0.150 (the version reworked in 1.0.0.150). The globals are the 150 file's. The target takes Effect4 percent
+-- of its maximum health (+ Coefficient x bonus attack damage) as magic damage, at most Effect1 against monsters (150 tooltip), and is knocked
+-- back: it ends 600 from Jayce after 0.34 s with gravity 10 (the RiotZed public source's numbers from 4.17 traffic; the tooltip says
+-- "a short distance"), unable to act (JayceKnockedBuff, 0.5 s, as RiotZed).
+TargetExecuteBuildingBlocks = {
+  {Function = BBGetSpellEffect, Params = {DestVar = "Percent", Effect = 4}},
+  {Function = BBGetPAROrHealth, Params = {DestVar = "MaxHealth", OwnerVar = "Target", Function = GetMaxHealth, PARType = PAR_MANA}},
+  {Function = BBMath, Params = {Src1Var = "MaxHealth", Src2Var = "Percent", Src1Value = 0, Src2Value = 0, DestVar = "Damage", MathOp = MO_MULTIPLY}},
+  {Function = BBMath, Params = {Src1Var = "Damage", Src1Value = 0, Src2Value = 100, DestVar = "Damage", MathOp = MO_DIVIDE}},
+  {Function = BBGetSpellCoefficient, Params = {DestVar = "ADRatio", Coefficient = 1}},
+  {Function = BBGetTotalAttackDamage, Params = {TargetVar = "Owner", DestVar = "TotalAD"}},
+  {Function = BBGetStat, Params = {Stat = GetBaseAttackDamage, TargetVar = "Owner", DestVar = "BaseAD"}},
+  {Function = BBMath, Params = {Src1Var = "TotalAD", Src2Var = "BaseAD", Src1Value = 0, Src2Value = 0, DestVar = "BonusAD", MathOp = MO_SUBTRACT}},
+  {Function = BBMath, Params = {Src1Var = "BonusAD", Src2Var = "ADRatio", Src1Value = 0, Src2Value = 0, DestVar = "ADDamage", MathOp = MO_MULTIPLY}},
+  {Function = BBMath, Params = {Src1Var = "Damage", Src2Var = "ADDamage", Src1Value = 0, Src2Value = 0, DestVar = "Damage", MathOp = MO_ADD}},
+  {Function = BBGetTeamID, Params = {TargetVar = "Target", DestVar = "TargetTeam"}},
+  {Function = BBIf, Params = {Src1Var = "TargetTeam", Value2 = TEAM_NEUTRAL, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBGetSpellEffect, Params = {DestVar = "MonsterCap", Effect = 1}},
+    {Function = BBIf, Params = {Src1Var = "Damage", Src2Var = "MonsterCap", CompareOp = CO_GREATER_THAN}, SubBlocks = {
+      {Function = BBSetVarInTable, Params = {DestVar = "Damage", SrcVar = "MonsterCap"}},
+    }},
+  }},
+  {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
+    DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0,
+    PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "jayce_thunderingblow_tar.troy", Flags = 0, EffectIDVar = "Hit",
+    TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+    FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "JayceKnockedBuff", BuffAddType = BUFF_REPLACE_EXISTING,
+    StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars",
+    TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
+  {Function = BBDistanceBetweenObjects, Params = {DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Target"}},
+  {Function = BBIf, Params = {Src1Var = "Gap", Value2 = 600, CompareOp = CO_LESS_THAN}, SubBlocks = {
+    {Function = BBMath, Params = {Src2Var = "Gap", Src1Value = 600, Src2Value = 0, DestVar = "Push", MathOp = MO_SUBTRACT}},
+    {Function = BBMath, Params = {Src1Var = "Push", Src1Value = 0, Src2Value = 0.34, DestVar = "PushSpeed", MathOp = MO_DIVIDE}},
+    {Function = BBMoveAway, Params = {UnitVar = "Target", AwayFromVar = "Owner", Speed = 0, SpeedVar = "PushSpeed", Gravity = 10, Distance = 0,
+      DistanceVar = "Push", DistanceInner = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER,
+      MovementOrdersFacing = KEEP_CURRENT_FACING, IdealDistance = 0}},
+  }},
+}
