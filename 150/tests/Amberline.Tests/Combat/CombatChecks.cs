@@ -2242,7 +2242,8 @@ public static class CombatChecks
             queue.Clear();
             combat.QueueScriptedHit(hero, target, 10, DamageType.True, DamageSourceKind.Spell, 0);
             combat.CombatTick(0.01, regenerate: false);
-            TestAssert.Equal((byte)0x84, queue.Packets.Single(packet => packet.Plaintext.Span[0] == 0x69)
+            // 1.0.0.150: bits 4-5 carry the damage type (2 = true damage, CombatPackets.WithDamageType); the result stays 4.
+            TestAssert.Equal((byte)0xA4, queue.Packets.Single(packet => packet.Plaintext.Span[0] == 0x69)
                 .Plaintext.Span[5], "scripted spell damage does not inherit a previous critical attack");
         }
     }

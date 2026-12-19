@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Amberline.Network.Protocol;
+using Amberline.Core;
 
 namespace Amberline.Tests.Network;
 
@@ -505,5 +506,171 @@ public static class Patch150WireChecks
         TestAssert.Equal(0x30u, BinaryPrimitives.ReadUInt32LittleEndian(targetable.AsSpan(23)));
         TestAssert.Equal((byte)0x20, Wire(CombatPackets.UnitTargetableStatus(Turret, false, 0), units)[10]);
         TestAssert.Equal(0, Wire(CombatPackets.UnitTargetableStatus(0xFF000099, false, 0), units).Length, "unknown class: dropped");
+    }
+
+    [Check("protocol.150-fx-create-group")]
+    public static void FxCreateGroupTakesThe150GroupAndEffectSizes()
+    {
+        // 150 reader 0x98da10: 19-byte group header (package hash first), 56-byte effect (a fourth net id @0xC).
+        const uint effectHash = 0x11223344, effectNetId = 0x40000123, bone = 0x0B0B0B0B, targetBone = 0x0A0A0A0A;
+        var packet = FxPackets.CreateGroup(effectHash, effectNetId, new(100, 200), new NavigationBounds(0, 14000, 0, 14000),
+            (_, _) => 55f, targetNetId: Minion, bindNetId: Hero, flags: 0x20, targetBoneHash: targetBone, boneHash: bone,
+            direction: new(1, 2, 3), timeSpent: 0.25f, headerNetId: Hero);
+        var source = packet.Plaintext.ToArray();
+        TestAssert.Equal(73, source.Length);
+        var wire = Wire(packet, new Patch150Units());
+        TestAssert.Equal(81, wire.Length, "one group, one effect: 6 + 19 + 56");
+        TestAssert.Equal((byte)0x85, wire[0]);
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(1)));
+        TestAssert.Equal((byte)1, wire[5], "group count");
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(6)), "package hash");
+        TestAssert.Equal(effectHash, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(10)), "effect hash");
+        TestAssert.Equal((ushort)0x20, BinaryPrimitives.ReadUInt16LittleEndian(wire.AsSpan(14)), "flags");
+        TestAssert.Equal(targetBone, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(16)), "target bone");
+        TestAssert.Equal(bone, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(20)), "bone");
+        TestAssert.Equal((byte)1, wire[24], "effect count");
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(25)), "target");
+        TestAssert.Equal(effectNetId, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(29)), "effect net id");
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(33)), "bind");
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(37)), "fourth net id");
+        // Positions, orientation and time follow unchanged: 132 @33..72 -> 150 @41..80.
+        TestAssert.Equal(Convert.ToHexString(source.AsSpan(33)), Convert.ToHexString(wire.AsSpan(41)));
+        TestAssert.Equal(0.25f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(77)), "time");
+
+        // Two groups (two effects, then none) keep their order; a packet whose counts do not match its length is dropped.
+        var two = new byte[6 + 15 + 2 * 52 + 15];
+        two[0] = 0x8D;
+        two[5] = 2;
+        BinaryPrimitives.WriteUInt32LittleEndian(two.AsSpan(6), 0xAAAAAAAA);
+        two[6 + 14] = 2;
+        BinaryPrimitives.WriteUInt32LittleEndian(two.AsSpan(6 + 15 + 52 + 4), 0x40000777);
+        BinaryPrimitives.WriteUInt32LittleEndian(two.AsSpan(6 + 15 + 104), 0xBBBBBBBB);
+        var both = Patch150Wire.ToClient(3, two, new Patch150Units())!;
+        TestAssert.Equal(6 + 19 + 2 * 56 + 19, both.Length);
+        TestAssert.Equal(0xAAAAAAAAu, BinaryPrimitives.ReadUInt32LittleEndian(both.AsSpan(10)));
+        TestAssert.Equal((byte)2, both[24]);
+        TestAssert.Equal(0x40000777u, BinaryPrimitives.ReadUInt32LittleEndian(both.AsSpan(25 + 56 + 4)));
+        TestAssert.Equal(0xBBBBBBBBu, BinaryPrimitives.ReadUInt32LittleEndian(both.AsSpan(25 + 112 + 4)));
+        TestAssert.Equal((byte)0, both[25 + 112 + 18]);
+        TestAssert.True(Patch150Wire.ToClient(3, two.AsSpan(0, two.Length - 1), new Patch150Units()) is null, "truncated: dropped");
+    }
+
+    [Check("protocol.150-set-cooldown")]
+    public static void SetCooldownPutsTheSummonerBookInBit6()
+    {
+        // 150 handler 0x91c450: bits 0-5 the slot, bit 6 the summoner book, bit 7 the "ready" voice line.
+        var units = new Patch150Units();
+        var champion = Wire(SpellPackets.SetCooldown(Hero, 3, 12.5f), units);
+        TestAssert.Equal(10, champion.Length);
+        TestAssert.Equal((byte)0x83, champion[0]);
+        TestAssert.Equal((byte)3, champion[5]);
+        TestAssert.Equal(12.5f, BinaryPrimitives.ReadSingleLittleEndian(champion.AsSpan(6)));
+        TestAssert.Equal((byte)0x41, Wire(SpellPackets.SetCooldown(Hero, 1, 300f, isSummoner: true), units)[5], "summoner slot 1");
+        TestAssert.Equal(0, Wire(SpellPackets.SetCooldown(Hero, 64, 1f), units).Length, "slot above 63: dropped");
+    }
+
+    [Check("protocol.150-pop-all-character-data")]
+    public static void PopAllCharacterDataHasItsOwnOpcode()
+    {
+        // 150 registers PKT_S2C_PopAllCharacterData_s on 0xC5; 0x64 is the 9-byte PopCharacterData only.
+        var units = new Patch150Units();
+        var all = Wire(SpellPackets.PopAllCharacterData(Hero), units);
+        TestAssert.Equal(5, all.Length);
+        TestAssert.Equal((byte)0xC5, all[0]);
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(all.AsSpan(1)));
+        var one = Wire(SpellPackets.PopCharacterData(Hero, 7), units);
+        TestAssert.Equal(9, one.Length);
+        TestAssert.Equal((byte)0x64, one[0]);
+        TestAssert.Equal(7u, BinaryPrimitives.ReadUInt32LittleEndian(one.AsSpan(5)));
+    }
+
+    [Check("protocol.150-apply-damage-type")]
+    public static void ApplyDamageCarriesTheDamageType()
+    {
+        // 150 handler 0x925900: bits 0-2 the hit result, bits 4-5 the damage type (0 physical, 1 magic, 2 true).
+        TestAssert.Equal((byte)0x84, CombatPackets.WithDamageType(0x84, DamageType.Physical));
+        TestAssert.Equal((byte)0x94, CombatPackets.WithDamageType(0x84, DamageType.Magic));
+        TestAssert.Equal((byte)0xA4, CombatPackets.WithDamageType(0x84, DamageType.True));
+        TestAssert.Equal((byte)0x93, CombatPackets.WithDamageType(0xB3, DamageType.Magic), "earlier type bits are replaced");
+        var wire = Wire(CombatPackets.ApplyDamage(Hero, Minion, 42f, CombatPackets.WithDamageType(0x84, DamageType.Magic)), new Patch150Units());
+        TestAssert.Equal(18, wire.Length);
+        TestAssert.Equal((byte)0x62, wire[0]);
+        TestAssert.Equal((byte)0x94, wire[5]);
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(6)));
+        TestAssert.Equal(42f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(14)));
+    }
+
+    [Check("protocol.150-fx-character-package")]
+    public static void FxCreateGroupNamesTheCharacterPackage()
+    {
+        // 150 package key (0x76a7a0): "[Character]" + name + two-digit skin, lower case, hash * 0x1003F + character.
+        uint Key(string text)
+        {
+            uint hash = 0;
+            foreach (var letter in text) hash = unchecked(hash * 65599u + letter);
+            return hash;
+        }
+        TestAssert.Equal(Key("[character]ahri00"), Patch150Wire.CharacterPackageHash("Ahri", 0));
+        TestAssert.Equal(Key("[character]nidalee_cougar05"), Patch150Wire.CharacterPackageHash("Nidalee_Cougar", 5));
+
+        const uint shared = 0x1111, ahriBase = 0x2222, ahriSkin3 = 0x3333, spider = 0x4444, cougar = 0x5555;
+        const uint ahri = 0x40000021, elise = 0x40000022, nidalee = 0x40000023;
+        var units = new Patch150Units
+        {
+            FxOwners = hash => hash switch
+            {
+                ahriBase => [("Ahri", -1)],
+                ahriSkin3 => [("Ahri", 3)],
+                spider => [("EliseSpider", -1)],
+                cougar => [("Nidalee_Cougar", -1)],
+                _ => null,
+            },
+        };
+        uint Package(uint effectHash)
+        {
+            var wire = Wire(FxPackets.CreateGroup(effectHash, 0x40000900, new(100, 200), new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), units);
+            TestAssert.Equal(effectHash, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(10)));
+            return BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(6));
+        }
+
+        TestAssert.Equal(0u, Package(shared), "a particle of Data/Particles: the shared package");
+        // Before the client was given the character: skin 0, or the folder's own number.
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("Ahri", 0), Package(ahriBase));
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("Ahri", 3), Package(ahriSkin3));
+
+        // CreateHero gives the client Ahri with skin 3 and Elise with skin 1: their packages are Ahri03 and Elise01.
+        Wire(SpawnPackets.CreateHero(ahri, 1, "Player", "Ahri", teamIsOrder: true, skinId: 3), units);
+        Wire(SpawnPackets.CreateHero(elise, 2, "Other", "Elise", teamIsOrder: false, skinId: 1), units);
+        Wire(SpawnPackets.CreateHero(nidalee, 3, "Third", "Nidalee", teamIsOrder: false, skinId: 0), units);
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("Ahri", 3), Package(ahriBase), "Base particles through the skin the client holds");
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("Ahri", 3), Package(ahriSkin3));
+        // A pushed character takes the unit's skin number.
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("EliseSpider", 0), Package(spider), "not pushed yet");
+        var other = new Patch150Units { FxOwners = units.FxOwners };
+        Wire(SpawnPackets.CreateHero(elise, 2, "Other", "Elise", teamIsOrder: false, skinId: 1), other);
+        Wire(SpellPackets.PushCharacterData(elise, 1, "EliseSpider", useSpells: true), other);
+        var pushed = Wire(FxPackets.CreateGroup(spider, 0x40000901, new(100, 200), new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), other);
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("EliseSpider", 1), BinaryPrimitives.ReadUInt32LittleEndian(pushed.AsSpan(6)));
+        Wire(SpellPackets.PushCharacterData(nidalee, 1, "Nidalee_Cougar", useSpells: true), units);
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("Nidalee_Cougar", 0), Package(cougar));
+    }
+
+    [Check("protocol.150-slot-spell-name-known-to-the-client")]
+    public static void ASlotSpellNameTheClientLacksIsNotSent()
+    {
+        // 150 0x90d810 throws for a ChangeSlotSpellData name with no spell record.
+        var dropped = new List<string>();
+        var units = new Patch150Units
+        {
+            ClientHasSpell = name => name.Equals("GoldCardLock", StringComparison.OrdinalIgnoreCase),
+            SpellNameDropped = (_, name) => dropped.Add(name),
+        };
+        var known = Wire(SpellPackets.ChangeSlotSpellName(Hero, 1, "GoldCardLock", isSummoner: false), units);
+        TestAssert.Equal((byte)0x17, known[0]);
+        TestAssert.Equal((byte)1, known[6], "type 1 = spell name");
+        TestAssert.Equal(0, Wire(SpellPackets.ChangeSlotSpellName(Hero, 1, "NotIn150", isSummoner: false), units).Length);
+        TestAssert.Equal("NotIn150", string.Join(",", dropped));
+        // Without the client's list (tests, tools) every name is sent.
+        TestAssert.Equal((byte)0x17, Wire(SpellPackets.ChangeSlotSpellName(Hero, 1, "NotIn150", isSummoner: false), new Patch150Units())[0]);
     }
 }
