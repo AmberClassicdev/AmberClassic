@@ -144,6 +144,9 @@ public sealed record LevelNeutralSpawn(
 /// carry one group with <c>GroupsChance = {100}</c>, so a generation is that group. Map4's camps 1-6
 /// list two alternative groups; the script's own roll by <c>GroupsChance</c> picks one, and
 /// <c>SpawnNeutralMinion</c> names its members from this same table, so every group is kept.
+/// The 150 Map1 script also gives the four buff camps a <c>GroupBuffSide</c> (camps 1 and 4 TEAM_ORDER, 7 and 10 TEAM_CHAOS) and
+/// the Dragon and Nashor camps a <c>RevealEvent</c> name (VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL, ..._NASHOR_KILL); both go out
+/// in the 150 CreateNeutral (Patch150Wire).
 /// </summary>
 public sealed record LevelNeutralCamp(
     int Number,
@@ -154,7 +157,9 @@ public sealed record LevelNeutralCamp(
     double GroupsRespawnTime,
     int CampLevel,
     double HealthBonus,
-    double DamageBonus);
+    double DamageBonus,
+    int GroupBuffSide = 0,
+    string RevealEvent = "");
 
 /// <summary>
 /// Map1's shipped <c>LevelScript.luaobj</c> running on the batch-139 Lua 5.1 VM, one state per
@@ -350,7 +355,9 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
                     RespawnOf(camp),
                     (int)Math.Round(Number(camp, "CampLevel")),
                     Number(camp, "HealthBonus"),
-                    Number(camp, "DamageBonus")));
+                    Number(camp, "DamageBonus"),
+                    (int)Math.Round(Number(camp, "GroupBuffSide")),
+                    Text(camp, "RevealEvent")));
             }
             return camps;
         }

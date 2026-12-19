@@ -83,7 +83,7 @@ public static class Patch150Wire
             0xA6 => Cut(p, 74),
             0x3C => SpawnPet(p),
             0x81 => SpawnMinion(p),
-            0x67 when p.Length == 323 => CreateNeutral(p),
+            0x67 when p.Length == 323 => CreateNeutral(p, units),
             0xDA => SpawnLevelProp(p),
             0x1C => FloatingText(p),
             0x4B or 0xAC => EventPacket(p),
@@ -328,18 +328,31 @@ public static class Patch150Wire
     // CreateNeutral (132 0x67, 150 0x60, case 0x823bb2): 330 bytes, the 132 packet up to the group number at 0x13E, then BuffSide i32 at
     // 0x142 and RevealEvent i32 at 0x146 (the 132 behaviour-tree byte at 0x142 is not read). Both go to the camp of that group number
     // (0x9286c0 -> 0x9285b0): a new camp stores them at +0x150 / +0x154; an existing camp takes BuffSide only when it is not 0 and
-    // RevealEvent only when it is not 0x42. 0x42 is the client's "no reveal event": the camp constructor (0x928540) and the 150 camp
-    // packet (0xE6, case 0x826e45) both use it. When the camp empties (NeutralCampEmpty, 0x865590), a RevealEvent other than 0x42 is
-    // fired as an event, so a 0 here would fire event 0. BuffSide stays 0 (the camp packet's value): the server does not know the
-    // GroupBuffSide of the 150 level script yet.
-    private static byte[] CreateNeutral(ReadOnlySpan<byte> p)
+    // RevealEvent only when it is not 0x42. When the camp empties (NeutralCampEmpty, 0x865590) and the local hero is near, the client
+    // plays the camp's RevealEvent if it is not 0x42; otherwise Interactive3DRevealEnemyBuffSteal (0x2C) when BuffSide is the local
+    // hero's team, or Interactive3DClearNeutralCamp (0x41) when BuffSide is 0. The ids are the client's Interactive VO table (registered
+    // at 0x4ff000-0x501500): 0x2A Interactive3DRevealEnemyWormKill, 0x2B Interactive3DRevealEnemyDragonKill; 0x42 is "none" (the camp
+    // constructor 0x928540 and the 150 camp packet 0xE6, case 0x826e45, use it). The values are the camp's in the 150 level script
+    // (NeutralMinionSpawn: GroupBuffSide of the buff camps, RevealEvent VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL / _NASHOR_KILL), given
+    // to the match's Patch150Units; Nashor is the Worm (Riot's 4.17 server sent 42 = 0x2A for the Baron camp, 43 = 0x2B for the Dragon).
+    private static byte[] CreateNeutral(ReadOnlySpan<byte> p, Patch150Units units)
     {
         var output = Pad(Cut(p, 0x142), 0x14A);
-        BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x146), NoRevealEvent);
+        var (buffSide, revealEvent) = units.CampOf(BinaryPrimitives.ReadInt32LittleEndian(p[0x13E..]));
+        BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x142), buffSide);
+        BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x146), revealEvent);
         return output;
     }
 
-    private const int NoRevealEvent = 0x42;
+    internal const int NoRevealEvent = 0x42;
+
+    /// <summary>The 150 client's Interactive VO id of a level script RevealEvent name; 0x42 (none) for an empty or unknown name.</summary>
+    public static int RevealEventId(string name) => name switch
+    {
+        "VO_INTERACTIVE_REVEAL_ENEMY_NASHOR_KILL" => 0x2A,
+        "VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL" => 0x2B,
+        _ => NoRevealEvent,
+    };
 
     // SpawnPet (132 0x3C, 150 0x36, world packet switch 0x8233b0): the 150 case reads the pet's netid at 1 (it deletes any unit of that
     // id, then the pet routine 0x91e6c0 gives the new pet that id and the node at 9) and finds the owner by the id at 5; 132 has them the
@@ -588,4 +601,14 @@ public sealed class Patch150Units
 
     internal Patch150Wire.UnitKind KindOf(uint netId) =>
         _kinds.TryGetValue(netId, out var kind) ? kind : Patch150Wire.UnitKind.Other;
+
+    private System.Collections.Generic.IReadOnlyDictionary<int, (int BuffSide, int RevealEvent)> _camps =
+        new System.Collections.Generic.Dictionary<int, (int, int)>();
+
+    /// <summary>The match's camps as its level script sets them: camp number, GroupBuffSide and the RevealEvent name.</summary>
+    public void UseCamps(System.Collections.Generic.IEnumerable<(int Number, int BuffSide, string RevealEvent)> camps) =>
+        _camps = camps.ToDictionary(camp => camp.Number, camp => (camp.BuffSide, Patch150Wire.RevealEventId(camp.RevealEvent)));
+
+    internal (int BuffSide, int RevealEvent) CampOf(int number) =>
+        _camps.TryGetValue(number, out var camp) ? camp : (0, Patch150Wire.NoRevealEvent);
 }

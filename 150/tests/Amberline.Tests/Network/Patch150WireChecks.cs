@@ -254,6 +254,38 @@ public static class Patch150WireChecks
         }
     }
 
+    [Check("protocol.150-create-neutral-camp-fields")]
+    public static void CreateNeutralCarriesTheCampsBuffSideAndRevealEvent()
+    {
+        // The match's camps (level script GroupBuffSide / RevealEvent) decide 0x142 and 0x146 by the packet's group number.
+        var units = new Patch150Units();
+        units.UseCamps([(1, 100, ""), (6, 0, "VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL"), (12, 0, "VO_INTERACTIVE_REVEAL_ENEMY_NASHOR_KILL")]);
+        foreach (var (group, side, reveal) in new[] { (1, 100, 0x42), (6, 0, 0x2B), (12, 0, 0x2A), (2, 0, 0x42) })
+        {
+            var neutral = new byte[323];
+            neutral[0] = 0x67;
+            BinaryPrimitives.WriteInt32LittleEndian(neutral.AsSpan(0x13E), group);
+            var wire = Patch150Wire.ToClient(3, neutral, units)!;
+            TestAssert.Equal(side, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x142)), $"buff side of camp {group}");
+            TestAssert.Equal(reveal, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x146)), $"reveal event of camp {group}");
+        }
+    }
+
+    [Check("protocol.150-level-script-camp-fields")]
+    public static void TheMap1LevelScriptGivesTheBuffSidesAndRevealEvents()
+    {
+        // 150 LEVELS/Map1 NeutralMinionSpawn: GroupBuffSide on camps 1 and 4 (TEAM_ORDER) and 7 and 10 (TEAM_CHAOS), RevealEvent on 6 and 12.
+        var camps = Amberline.Simulation.Neutral.NeutralDefinitions.CampsFor(Amberline.Data.GameData.Default.Paths);
+        foreach (var (number, camp) in camps)
+        {
+            var side = number is 1 or 4 ? 100 : number is 7 or 10 ? 200 : 0;
+            var reveal = number switch { 6 => "VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL", 12 => "VO_INTERACTIVE_REVEAL_ENEMY_NASHOR_KILL", _ => "" };
+            TestAssert.Equal(side, camp.BuffSide, $"camp {number} buff side");
+            TestAssert.Equal(reveal, camp.RevealEvent, $"camp {number} reveal event");
+        }
+        TestAssert.Equal(12, camps.Count, "Summoner's Rift camps");
+    }
+
     [Check("protocol.150-attack-slots")]
     public static void AttackSlotsFollowThe150Spellbook()
     {

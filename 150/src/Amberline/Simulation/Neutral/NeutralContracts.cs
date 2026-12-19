@@ -20,7 +20,9 @@ public sealed record CampDefinition(
     IReadOnlyList<Position3> FacePoints,
     double InitialDelay,
     double RespawnDelay,
-    int Level = 1)
+    int Level = 1,
+    int BuffSide = 0,
+    string RevealEvent = "")
 {
     public Position3 GroupPosition => SpawnPoints[0];
     /// <summary>The first listed group: the whole camp on Summoner's Rift, where every camp lists one.</summary>
@@ -211,7 +213,7 @@ public static class NeutralDefinitions
         var camps = new Dictionary<int, CampDefinition>();
         foreach (var camp in neutralCamps)
             camps[camp.Number] = new CampDefinition(camp.Number, camp.Groups, camp.Positions, camp.FacePositions,
-                camp.GroupDelaySpawnTime, camp.GroupsRespawnTime, camp.CampLevel);
+                camp.GroupDelaySpawnTime, camp.GroupsRespawnTime, camp.CampLevel, camp.GroupBuffSide, camp.RevealEvent);
         return new ReadOnlyDictionary<int, CampDefinition>(camps);
     }
 }
