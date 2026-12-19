@@ -313,7 +313,7 @@ public sealed partial class UtilityBrain
     }
 
     /// <summary>
-    /// The plan's lane as people and the objective trade set it: a person's "group / push" or "def" names the lane for 45 s; the enemy
+    /// The plan's lane as people and the objective trade set it: a person's "group <lane>" or "def" names the lane for 45 s; the enemy
     /// taking a Dragon or Baron the team cannot contest sends the team to push a turret on the other side for 30 s.
     /// </summary>
     private bool OrderedPlan(Observation o, out Plan plan, out int lane, out string why)
