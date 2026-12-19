@@ -55,8 +55,8 @@ public static class Patch150Wire
         return table;
     }
 
-    // Channel 5 carries the bare chat envelope (ChatPackets: sender client id u32, team word, length, text, NUL), which has no opcode:
-    // its first byte is the low byte of the sender's client id and must not be renumbered.
+    // Channel 5 carries the bare chat envelope ([sender client id u32][type u32: 1 team][length u32][text, NUL]; 132 0x81760a, 150
+    // 0x8c2d67), which has no opcode: its first byte is the low byte of the sender's client id and must not be renumbered.
     private static bool OutsideEnum(byte channel, ReadOnlySpan<byte> payload) =>
         channel == 0 || channel == ChatPackets.Channel ||
         channel == LeagueProtocolConstants.LoadingChannel && payload[0] is >= 0x64 and <= 0x67;
@@ -147,7 +147,8 @@ public static class Patch150Wire
             0x22 => SetAutocast(p),
             0x49 => Cut(p, 6),
             0x54 => Pad(p, 22),
-            0x57 or 0x73 => ItemAnswer(p, opcode == 0x73),
+            0x57 => ItemAnswer(p),
+            0x73 => Patch150Shop.BuyItemAnswer(p),
             0x62 or 0xA7 => Pad(p, 17),
             0xBE => Insert(p, 9, 1),
             0xC0 => Insert(p, 13, 4),
@@ -586,14 +587,14 @@ public static class Patch150Wire
         return output;
     }
 
-    // 132 [slot u8][item u32] -> 150 [item u32][slot u8]; BuyItemAns' use-on-buy byte becomes bit 6.
-    private static byte[] ItemAnswer(ReadOnlySpan<byte> p, bool buy)
+    // SetItem: 132 [slot u8 @5][item u32 @6][count @10][charges @11] -> 150 [item u32 @5][slot u8 @9][count @10][charges @11]
+    // (132 0x880810, 150 0x9214a0 -> 0x921310). BuyItemAns: Patch150Shop.BuyItemAnswer.
+    private static byte[] ItemAnswer(ReadOnlySpan<byte> p)
     {
         if (p.Length < 12) return p.ToArray();
         var output = p.ToArray();
         p.Slice(6, 4).CopyTo(output.AsSpan(5));
         output[9] = p[5];
-        if (buy) output[11] = (byte)(p[11] != 0 ? 0x40 : 0);
         return output;
     }
 
@@ -621,13 +622,14 @@ public static class Patch150Wire
         return output;
     }
 
-    // 132 26 bytes (position x, y, z) -> 150 22 bytes (x, z).
+    // 132 26 bytes (position x, y, z) -> 150 22 bytes (x, z); the danger category changes number (Patch150Shop.PingFlagsToClient).
     private static byte[] MapPingToClient(ReadOnlySpan<byte> p)
     {
         if (p.Length < 26) return p.ToArray();
         var output = new byte[22];
         p[..9].CopyTo(output);
         p[13..26].CopyTo(output.AsSpan(9));
+        output[21] = Patch150Shop.PingFlagsToClient(output[21]);
         return output;
     }
 
