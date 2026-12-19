@@ -33,10 +33,9 @@ public static class AuthoredScriptChecks
         var loaded = LuaTableSource.Load(text, "check");
         TestAssert.Equal(LuaLoadStatus.Success, loaded.Status, loaded.Error ?? "");
         var g = loaded.Globals;
-        TestAssert.Equal(new[] { "NotSingleTargetSpell", "DoesntBreakShields", "Amount", "Names", "Mixed", "Empty", "OnBuffActivateBuildingBlocks" },
-            g.Keys.ToArray(), "global order");
+        TestAssert.Equal(new[] { "NotSingleTargetSpell", "DoesntBreakShields", "Names", "Mixed", "Empty", "OnBuffActivateBuildingBlocks" },
+            g.Keys.ToArray(), "global order (a local is not a global)");
         TestAssert.Equal(new LuaValue.Boolean(true), g["NotSingleTargetSpell"]);
-        TestAssert.Equal(new LuaValue.Number(-12.5), g["Amount"]);
         var names = (LuaValue.Array)g["Names"];
         TestAssert.Equal(new LuaValue[] { new LuaValue.String("a"), new LuaValue.String("b"), new LuaValue.String("c") }, names.Values.ToArray());
         var mixed = (LuaValue.Map)g["Mixed"];

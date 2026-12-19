@@ -15,7 +15,7 @@ namespace Amberline.Data;
 /// are not a compiled chunk, and every shipped script is one.
 /// </para>
 /// <para>
-/// Grammar: <c>chunk := { [local] Name '=' value [';'] }</c>; <c>value := nil | true | false | Number | String | Name | '-' Number |
+/// Grammar: <c>chunk := { [local] Name '=' value [';'] }</c> (a <c>local</c> is not part of the result: later values may name it); <c>value := nil | true | false | Number | String | Name | '-' Number |
 /// table</c>; <c>table := '{' [ field { (',' | ';') field } [',' | ';'] ] '}'</c>; <c>field := '[' value ']' '=' value | Name '=' value |
 /// value</c>. A name already assigned earlier in the chunk stands for that value, as GETGLOBAL does in a compiled chunk. Comments
 /// (<c>--</c> and <c>--[[ ]]</c>) are skipped. Anything else is an error with its line number.
@@ -45,6 +45,7 @@ public static class LuaTableSource
         private int _position;
         private int _line = 1;
         private readonly Dictionary<string, LuaValue> _globals = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, LuaValue> _locals = new(StringComparer.Ordinal);
 
         public Dictionary<string, LuaValue> Chunk()
         {
@@ -54,15 +55,27 @@ public static class LuaTableSource
                 if (_position >= text.Length) break;
                 if (TryChar(';')) continue;
                 var name = Name();
-                if (name == "local")
+                var local = name == "local";
+                if (local)
                 {
                     Skip();
                     name = Name();
                 }
                 Skip();
                 Expect('=');
-                // A name assigned twice keeps its first place, as the compiled chunk's global order does.
-                _globals[name] = Value();
+                var value = Value();
+                // A local is not a global of the result; later values may name it (a block list several hooks share).
+                if (local)
+                {
+                    _locals[name] = value;
+                    _globals.Remove(name);
+                }
+                else
+                {
+                    _locals.Remove(name);
+                    // A name assigned twice keeps its first place, as the compiled chunk's global order does.
+                    _globals[name] = value;
+                }
             }
             return _globals;
         }
@@ -85,7 +98,8 @@ public static class LuaTableSource
                     "true" => new LuaValue.Boolean(true),
                     "false" => new LuaValue.Boolean(false),
                     "function" => throw Error("functions are not data: write the behaviour as building blocks"),
-                    _ => _globals.TryGetValue(name, out var value) ? value : new LuaValue.Global(name),
+                    _ => _locals.TryGetValue(name, out var local) ? local
+                        : _globals.TryGetValue(name, out var value) ? value : new LuaValue.Global(name),
                 };
             }
             throw Error($"unexpected '{c}'");
