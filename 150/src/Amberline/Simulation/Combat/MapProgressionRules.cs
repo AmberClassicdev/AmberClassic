@@ -13,12 +13,20 @@ namespace Amberline.Simulation.Combat;
 /// </summary>
 public sealed class MapProgressionRules
 {
-    /// <summary>The ExpCurve.inibin keys for the thresholds of levels 2..18, in level order (names not recovered; Map1's values confirm it).</summary>
-    private static readonly uint[] ExperienceKeys =
-    [
-        0x315B8ABB, 0x315B8ABC, 0x315B8ABD, 0x315B8ABE, 0x315B8ABF, 0x315B8AC0, 0x315B8AC1, 0x315B8AC2,
-        0xB04123F6, 0xB04123F7, 0xB04123F8, 0xB04123F9, 0xB04123FA, 0xB04123FB, 0xB04123FC, 0xB04123FD, 0xB04123FE,
-    ];
+    /// <summary>
+    /// The ExpCurve.inibin keys for the thresholds of levels 2..18 of one section, in level order: <c>EXP*Level2</c> .. <c>EXP*Level18</c>
+    /// (0x315B8ABB .. 0xB04123FE), or the tutorial's <c>EXPTutorial</c> (the 150 client's string table names both sections).
+    /// </summary>
+    private static uint[] ExperienceKeys(string section) => [.. Enumerable.Range(2, 17).Select(level => KeyHash($"{section}*Level{level}"))];
+
+    /// <summary>
+    /// Whether the match is the Basic Tutorial (LEVELS/Map3 in TUTORIAL; Map3 in an ARAM game is <see cref="GameMaps.AramMatch"/>). 1.0.0.150's
+    /// Map3 is the Proving Grounds of ARAM, and its files keep the tutorial's numbers beside the ARAM ones under the names the 150 client
+    /// reads in tutorial mode: ExpCurve <c>EXPTutorial</c>, DeathTimes <c>TimeDeadPerLevelTutorial</c>, Constants.var
+    /// <c>ai_AmbientXPAmountTutorial</c> and <c>bar_MaxHPTutorial</c>, ObjectCFG <c>mMaxHPTutorial</c> (each the 1.0.0.132 Map3 value).
+    /// </summary>
+    public static bool IsTutorialMatch(GameDataPaths paths) =>
+        paths.MapName == GameDataPaths.MapFolder(GameMaps.Tutorial) && !GameMaps.AramMatch;
 
     /// <summary>Mission.inibin keys 0x286CC4F6..FA: the solo factor, then the shares for two to five recipients.</summary>
     private static readonly uint[] SharedShareKeys = [0x286CC4F6, 0x286CC4F7, 0x286CC4F8, 0x286CC4F9, 0x286CC4FA];
@@ -90,17 +98,23 @@ public sealed class MapProgressionRules
             if (!File.Exists(file)) throw new FileNotFoundException("missing map progression data", file);
 
         var death = InibinReader.Load(deathPath);
+        var tutorial = IsTutorialMatch(paths);
+        // 1.0.0.150: the Basic Tutorial reads TimeDeadPerLevelTutorial where Map3 ships it (40 s to level 4, then the 132 tutorial's
+        // effectively endless timers); Map3's TimeDeadPerLevel is ARAM's.
+        var deathSection = tutorial && death.ContainsKey(KeyHash("TimeDeadPerLevelTutorial*Level01")) ? "TimeDeadPerLevelTutorial" : "TimeDeadPerLevel";
         var deathTimes = new double[18];
         for (var index = 0; index < deathTimes.Length; index++)
-            deathTimes[index] = Required(death, deathPath, KeyHash($"TimeDeadPerLevel*Level{index + 1:00}"));
+            deathTimes[index] = Required(death, deathPath, KeyHash($"{deathSection}*Level{index + 1:00}"));
         var allowMods = Flag(death, "DeathTimeSettings*AllowDeathTimeMods");
         var startForZombies = Flag(death, "DeathTimeSettings*StartDeathTimerForZombies");
 
         var exp = InibinReader.Load(expPath);
+        // 1.0.0.150: the Basic Tutorial's curve is the EXPTutorial section where Map3 ships it (Map3's EXP section is ARAM's).
+        var experienceKeys = ExperienceKeys(tutorial && exp.ContainsKey(KeyHash("EXPTutorial*Level2")) ? "EXPTutorial" : "EXP");
         var thresholds = new double[18];
-        for (var index = 0; index < ExperienceKeys.Length; index++)
+        for (var index = 0; index < experienceKeys.Length; index++)
         {
-            if (!exp.TryGetValue(ExperienceKeys[index], out var value))
+            if (!exp.TryGetValue(experienceKeys[index], out var value))
                 throw new InvalidDataException($"ExpCurve.inibin does not define level {index + 2}: {expPath}");
             thresholds[index + 1] = value.AsClientNumber();
         }
