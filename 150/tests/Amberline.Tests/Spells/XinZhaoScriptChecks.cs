@@ -59,8 +59,8 @@ public static partial class ChampionLiveRegressionChecks
         var module = new BbChampionModule("XinZhao");
         var needed = new[]
         {
-            "CharScriptXinZhao", "XenZhaoPuncture", "XenZhaoBattleCry", "XenZhaoBattleCryPassive", "XenZhaoBattleCryPH", "XenZhaoComboTarget", "XenZhaoComboAuto",
-            "XenZhaoComboAutoFinish", "XenZhaoKnockup", "XenZhaoThrust", "XenZhaoThrust2", "XenZhaoThrust3", "XenZhaoSweep", "XenZhaoSweepArmor", "XenZhaoParry", "Slow",
+            "CharScriptXinZhao", "XenZhaoPuncture", "XenZhaoBattleCry", "XenZhaoBattleCryPassive", "XenZhaoComboTarget", "XenZhaoComboAuto",
+            "XenZhaoComboAutoFinish", "XenZhaoKnockup", "XenZhaoThrust", "XenZhaoThrust2", "XenZhaoThrust3", "XenZhaoSweep", "XenZhaoIntimidate", "XenZhaoParry", "Slow",
         };
         foreach (var name in needed)
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the Xin Zhao closure");
@@ -70,7 +70,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal([5, 5, 5, 3], Enumerable.Range(0, 4).Select(slot => module.MaxRank(hero, slot)).ToArray(), "ranks");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("XinZhao");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
-        TestAssert.Equal(36, closure.Scripts.Count, "the Xin Zhao closure is 36 scripts");
+        TestAssert.Equal(35, closure.Scripts.Count, "the Xin Zhao closure is 35 scripts (1.0.0.150: XenZhaoIntimidate in; XenZhaoBattleCryPH and XenZhaoSweepArmor out)");
         // Batch 203: the engine runs APBonusDamageToTowers and DisconnectTarget from their shipped scripts now; they are skipped here as shared system buffs of the closure.
         var system = new[] { "APBonusDamageToTowers", "ChampionChampionDelta", "PositiveChampionDelta", "NegativeChampionDelta", "DisconnectTimer", "DisconnectTarget", "FortifyCheck", "FortifyBuff" };
         var unbound = new SortedSet<string>(StringComparer.Ordinal);
@@ -82,7 +82,9 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(0, unbound.Count, "every native a Xin Zhao hook runs is bound: " + string.Join(", ", unbound));
     }
 
-    [Check("scripting.bb-xinzhao-tireless-warrior-heals-on-every-third-landed-attack")]
+    // 1.0.0.150: the heal on every third landed attack is Battle Cry's passive since the 1.0.0.143 rework (26 + 0.7 AP at rank one, 150 tooltip);
+    // Tireless Warrior became Challenge (150/scripts/Spells/XenZhaoBattleCryPassive.lua, XenZhaoPuncture.lua).
+    [Check("scripting.bb-xinzhao-battle-cry-passive-heals-on-every-third-landed-attack")]
     public static void XinZhaoPassiveHealsEveryThirdAttack()
     {
         foreach (var team in new[] { Team.Order, Team.Chaos })
@@ -91,8 +93,11 @@ public static partial class ChampionLiveRegressionChecks
             var xin = match.Hero(0);
             var enemy = match.Hero(1);
             enemy.Position = xin.Position + new Position2(120, 0);
-            xin.Health = 2500;
-            TestAssert.True(xin.Buffs.Any(buff => buff.Name == "XenZhaoPuncture"), $"{team}: CharOnActivate adds Tireless Warrior");
+            TestAssert.True(xin.Buffs.Any(buff => buff.Name == "XenZhaoPuncture"), $"{team}: CharOnActivate adds Challenge");
+            if (!xin.Buffs.Any(buff => buff.Name == "XenZhaoBattleCryPassive")) XinTrain(match, 1);
+            TestAssert.True(xin.Buffs.Any(buff => buff.Name == "XenZhaoBattleCryPassive"), $"{team}: learning Battle Cry adds its passive");
+            match.Runtime.HeroStats.Refresh(xin);
+            xin.Health = xin.MaxHealth * 0.5;
             var swings = new List<double>();
             var gains = new List<double>();
             var lastEnemy = enemy.Health;
@@ -107,14 +112,16 @@ public static partial class ChampionLiveRegressionChecks
                 lastXin = xin.Health;
             }
             TestAssert.True(swings.Count >= 6, $"{team}: the swings land at the cast frame, not after a flight at the unused missile speed: {swings.Count} in 8 s");
-            // Level 1: 25 health (XenZhaoPuncture, SrcValueByLevel[Level - 1]); the third and the sixth landed attack heal, the others do not.
+            // Rank one: 26 health (XenZhaoBattleCry Effect1, no ability power); the third and the sixth landed attack heal, the others do not.
             TestAssert.Equal(swings.Count / 3, gains.Count, $"{team}: one heal per three landed attacks");
-            foreach (var gain in gains) TestAssert.Near(25.0, gain, 0.5, $"{team}: level 1 heals 25");
+            foreach (var gain in gains) TestAssert.Near(26.0, gain, 0.5, $"{team}: rank one heals 26");
         }
     }
 
-    [Check("scripting.bb-xinzhao-battle-cry-doubles-the-passive-and-cuts-cooldowns-per-hit")]
-    public static void XinZhaoBattleCryDoublesTheBonusAndCutsCooldowns()
+    // 1.0.0.150 (1.0.0.143 rework, 150 tooltip and data): the passive heals on every third attack and gives no attack speed; the active gives
+    // Effect2 (40% at rank one) for 5 s; Battle Cry's cooldown is 16 s at rank one; his attacks no longer cut the other cooldowns.
+    [Check("scripting.bb-xinzhao-battle-cry-raises-attack-speed-and-no-longer-cuts-cooldowns")]
+    public static void XinZhaoBattleCryRaisesAttackSpeed()
     {
         foreach (var team in new[] { Team.Order, Team.Chaos })
         {
@@ -124,31 +131,26 @@ public static partial class ChampionLiveRegressionChecks
             enemy.Position = xin.Position + new Position2(120, 0);
             XinTrain(match, 1);
             var passive = xin.Buffs.Single(buff => buff.Name == "XenZhaoBattleCryPassive");
-            TestAssert.Near(0.2, passive.Payload.AttackSpeedMod, 1e-9, $"{team}: rank 1 passive attack speed 20 percent");
+            TestAssert.Near(0.0, passive.Payload.AttackSpeedMod, 1e-9, $"{team}: the passive gives no attack speed");
             match.Cast(0, 1, xin);
             match.Runtime.Tick(0.4);
             var active = xin.Buffs.Single(buff => buff.Name == "XenZhaoBattleCry");
-            TestAssert.Near(0.2, active.Payload.AttackSpeedMod, 1e-9, $"{team}: the cast adds the same 20 percent again (the tooltip: doubling the passive bonus)");
+            TestAssert.Near(0.4, active.Payload.AttackSpeedMod, 1e-9, $"{team}: the cast adds 40 percent at rank one");
             TestAssert.True(active.ExpiresAt is > 4.0 and <= 4.7, $"{team}: for five seconds: {active.ExpiresAt}");
-            TestAssert.True(xin.Buffs.Any(buff => buff.Name == "XenZhaoBattleCryPassive") && xin.Buffs.Any(buff => buff.Name == "XenZhaoBattleCryPH"),
-                $"{team}: the passive stays and the cooldown placeholder is added");
-            TestAssert.Near(24.0, xin.SpellCooldowns[1] + 0.4, 0.1, $"{team}: rank 1 cooldown 24 s");
+            TestAssert.False(xin.Buffs.Any(buff => buff.Name == "XenZhaoBattleCryPH"), $"{team}: no cooldown placeholder");
+            TestAssert.Near(16.0, xin.SpellCooldowns[1] + 0.4, 0.1, $"{team}: rank 1 cooldown 16 s");
             xin.SpellCooldowns[0] = xin.SpellCooldowns[2] = xin.SpellCooldowns[3] = 20.0;
-            // The next landed attack takes one second off Q, E and R (BuffOnHitUnit), never off W.
             match.Attack(0, enemy);
             var firstHit = double.NaN;
             var before = enemy.Health;
-            double w0 = xin.SpellCooldowns[1];
             for (var tick = 1; tick <= 60 && double.IsNaN(firstHit); tick++)
             {
                 match.Runtime.Tick(1.0 / 30.0);
                 if (enemy.Health < before - 1e-6) firstHit = tick / 30.0;
             }
             TestAssert.False(double.IsNaN(firstHit), $"{team}: the attack lands");
-            var elapsed = firstHit + 0.0;
             foreach (var slot in new[] { 0, 2, 3 })
-                TestAssert.Near(20.0 - elapsed - 1.0, xin.SpellCooldowns[slot], 0.1, $"{team}: slot {slot} lost the time and one second for the landed attack");
-            TestAssert.Near(w0 - elapsed, xin.SpellCooldowns[1], 0.1, $"{team}: W only runs down");
+                TestAssert.Near(20.0 - firstHit, xin.SpellCooldowns[slot], 0.1, $"{team}: slot {slot} only runs down");
         }
     }
 
@@ -181,9 +183,8 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(active.Count >= 1, "the cast sends the five-second buff under XenZhaoBattleCry");
         TestAssert.Equal((byte)BuffType.CombatEnhancer, active[^1].BuffType, "as a CombatEnhancer");
         TestAssert.Equal((byte)0, active[^1].IsHidden, "visible on the bar");
-        var placeholder = cast.Where(add => add.BuffNameHash == SpellPackets.BuffNameHash("XenZhaoBattleCryPH")).ToList();
-        TestAssert.True(placeholder.Count >= 1, "the cast sends the cooldown placeholder under XenZhaoBattleCryPH");
-        TestAssert.Equal((byte)BuffType.Internal, placeholder[^1].BuffType, "as an Internal buff, which the client never draws");
+        // 1.0.0.150: the cooldown placeholder XenZhaoBattleCryPH is gone (the 150 client has no such script; the 1.0.0.143 passive needs none).
+        TestAssert.False(cast.Any(add => add.BuffNameHash == SpellPackets.BuffNameHash("XenZhaoBattleCryPH")), "the cast sends no cooldown placeholder");
 
         // The client keys a drawn buff's icon, tooltip and removal on the name it is sent: that name's DATA/Buffs record holds the tooltip
         // key, and the shipped string table holds the key's title and description.
@@ -222,16 +223,19 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(xin.SpellSeals.IsSealed(false, 0), $"{team}: Q is sealed while the combo runs");
             TestAssert.Near(0.0, xin.SpellCooldowns[0], 1e-9, $"{team}: and its cooldown is held at 0 (BBSetSlotSpellCooldownTime in OnBuffActivate)");
             var attackDamage = xin.AttackDamage;
+            // The first hit challenges the foe (XenZhaoIntimidate), whose stat refresh would cap the harness's 5000 health: cap it first.
+            match.Runtime.HeroStats.Refresh(enemy);
             var armor = enemy.Armor;
             match.Attack(0, enemy);
             var drops = XinFight(match, enemy, 7.0);
             TestAssert.True(drops.Count >= 4, $"{team}: four hits in seven seconds: {drops.Count}");
-            // Rank 1: 15 + total attack damage physical, the first three hits; the fourth is the plain swing.
+            // 1.0.0.150, rank 1: 15 + 120% of total attack damage physical (1.0.0.143), the first three hits; the fourth is the plain swing. Each
+            // swing challenges the foe as it lands (armor -15%), before its damage.
             for (var hit = 0; hit < 3; hit++)
-                TestAssert.Near(XinMitigated(15.0 + attackDamage, armor), drops[hit].Damage, 0.5, $"{team}: hit {hit + 1} is the combo");
-            TestAssert.Near(XinMitigated(attackDamage, armor), drops[3].Damage, 0.5, $"{team}: the fourth hit is a plain swing");
+                TestAssert.Near(XinMitigated(15.0 + 1.2 * attackDamage, armor * 0.85), drops[hit].Damage, 0.5, $"{team}: hit {hit + 1} is the combo");
+            TestAssert.Near(XinMitigated(attackDamage, armor * 0.85), drops[3].Damage, 0.5, $"{team}: the fourth hit is a plain swing");
             TestAssert.False(xin.SpellSeals.IsSealed(false, 0), $"{team}: Q is open again");
-            TestAssert.True(xin.SpellCooldowns[0] is > 3.0 and <= 10.0, $"{team}: the cooldown (10 s) began when the third hit ended the combo: {xin.SpellCooldowns[0]}");
+            TestAssert.True(xin.SpellCooldowns[0] is > 3.0 and <= 10.0, $"{team}: the cooldown (9 s at rank one in 1.0.0.150) began when the third hit ended the combo: {xin.SpellCooldowns[0]}");
             TestAssert.False(xin.Buffs.Any(buff => buff.Name.StartsWith("XenZhaoCombo", StringComparison.Ordinal)), $"{team}: no combo buff is left");
         }
     }
@@ -249,13 +253,15 @@ public static partial class ChampionLiveRegressionChecks
         match.Cast(0, 0, xin);
         match.Runtime.Tick(0.3);
         var attackDamage = xin.AttackDamage;
+        match.Runtime.HeroStats.Refresh(enemy);
         var armor = enemy.Armor;
         match.Attack(0, enemy);
         var drops = XinFight(match, enemy, 5.0);
         TestAssert.True(drops.Count >= 3, $"three hits: {drops.Count}");
-        // XenZhaoThrust: HitResult == HIT_Critical -> 15 + 2 x attack damage (the swing's roll reaches the spell that replaced the swing).
+        // XenZhaoThrust: HitResult == HIT_Critical -> 15 + 2 x attack damage (the swing's roll reaches the spell that replaced the swing), plus the
+        // 1.0.0.143 20% of attack damage, which the crit does not double (1.0.0.148). The first hit challenges the foe (armor -15%, before the damage).
         for (var hit = 0; hit < 3; hit++)
-            TestAssert.Near(XinMitigated(15.0 + 2.0 * attackDamage, armor), drops[hit].Damage, 0.6, $"hit {hit + 1} of the combo is a critical hit");
+            TestAssert.Near(XinMitigated(15.0 + 2.2 * attackDamage, armor * 0.85), drops[hit].Damage, 0.6, $"hit {hit + 1} of the combo is a critical hit");
     }
 
     [Check("scripting.bb-xinzhao-three-talon-strike-third-hit-knocks-the-target-up-for-half-a-second")]
@@ -293,7 +299,7 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(5.4);
         TestAssert.False(xin.Buffs.Any(buff => buff.Name.StartsWith("XenZhaoCombo", StringComparison.Ordinal)), "the combo ran out after five seconds");
         TestAssert.False(xin.SpellSeals.IsSealed(false, 0), "Q is open");
-        TestAssert.True(xin.SpellCooldowns[0] is > 9.0 and < 10.0, $"the 10 s cooldown started at the expiry: {xin.SpellCooldowns[0]}");
+        TestAssert.True(xin.SpellCooldowns[0] is > 8.0 and < 9.0, $"the 9 s cooldown (rank one, 1.0.0.150 data) started at the expiry: {xin.SpellCooldowns[0]}");
     }
 
     /// <summary>
@@ -403,16 +409,16 @@ public static partial class ChampionLiveRegressionChecks
             var xinBlock = xin.SpellBlock;
             match.Cast(0, 3, xin);
             match.Runtime.Tick(0.6);
-            // 125 + 15 percent of the current health, physical, within 500; one champion hit: armor and magic resistance 25 + 7 for six seconds.
-            // 1.0.0.132 (batch 788): XenZhaoParry.luaobj's ScalingArmor and ScalingMR per rank are 7, 10, 13 (126: 5, 8, 11); the base
-            // ArmorAmount and MRByLevel stay 25 at rank 1.
-            TestAssert.Near(XinMitigated(125.0 + 0.15 * 3000.0, armor), 3000.0 - enemy.Health, 2.0, $"{team}: 125 plus 15 percent of the current health");
+            // 1.0.0.150: 125 (+100% bonus AD, none here) + 15 percent of the current health, physical, within 500; one champion hit: armor and
+            // magic resistance +15 (Effect3 at rank one, no flat part since 1.0.0.143) for six seconds.
+            const double bonusAd = 0.0; // no items: no bonus attack damage
+            TestAssert.Near(XinMitigated(125.0 + bonusAd + 0.15 * 3000.0, armor), 3000.0 - enemy.Health, 2.0, $"{team}: 125 plus 15 percent of the current health");
             TestAssert.Near(5000.0, far.Health, 1e-6, $"{team}: nothing at 650");
-            TestAssert.Near(xinArmor + 32.0, xin.Armor, 0.01, $"{team}: armor +25 +7 for the champion hit");
-            TestAssert.Near(xinBlock + 32.0, xin.SpellBlock, 0.01, $"{team}: magic resistance too");
+            TestAssert.Near(xinArmor + 15.0, xin.Armor, 0.01, $"{team}: armor +15 for the champion hit");
+            TestAssert.Near(xinBlock + 15.0, xin.SpellBlock, 0.01, $"{team}: magic resistance too");
             // Batch 340: the cooldown starts at the cast frame, not at the press.
-            TestAssert.Near(75.0, xin.SpellCooldowns[3] + 0.6 - GameData.Default.Spell("XenZhaoParry", 3).CastDelay, 0.2,
-                $"{team}: rank 1 cooldown 75 s");
+            TestAssert.Near(100.0, xin.SpellCooldowns[3] + 0.6 - GameData.Default.Spell("XenZhaoParry", 3).CastDelay, 0.2,
+                $"{team}: rank 1 cooldown 100 s (1.0.0.150 data)");
             match.Runtime.Tick(5.8);
             TestAssert.Near(xinArmor, xin.Armor, 0.01, $"{team}: the armor is gone after six seconds");
             TestAssert.Near(xinBlock, xin.SpellBlock, 0.01, $"{team}: and the magic resistance");
@@ -428,12 +434,14 @@ public static partial class ChampionLiveRegressionChecks
         match.Cast(0, 0, xin);
         match.Runtime.Tick(0.4);
         TestAssert.True(match.Runtime.Combat.Kill(xin, enemy.NetId), "Xin Zhao dies");
-        TestAssert.False(xin.Buffs.Any(buff => buff.Name is "XenZhaoComboTarget" or "XenZhaoPuncture" or "XenZhaoBattleCryPassive"), "his buffs left with him");
+        TestAssert.False(xin.Buffs.Any(buff => buff.Name is "XenZhaoComboTarget"), "the combo left with him");
+        // 1.0.0.150: Challenge and Battle Cry's passive persist through death (PersistsThroughDeath in both 150 files).
+        TestAssert.True(xin.Buffs.Any(buff => buff.Name == "XenZhaoPuncture"), "Challenge stays through death");
         match.Runtime.Combat.ScheduleRespawn(xin);
         for (var tick = 0; tick < 30 * 90 && !xin.Alive; tick++) match.Runtime.Tick(1.0 / 30.0);
         match.Runtime.Tick(0.5);
         TestAssert.True(xin.Alive, "and is back");
-        TestAssert.True(xin.Buffs.Any(buff => buff.Name == "XenZhaoPuncture"), "CharOnResurrect gives Tireless Warrior back (its Target is the hero)");
+        TestAssert.True(xin.Buffs.Any(buff => buff.Name == "XenZhaoPuncture"), "Challenge is on him after the respawn");
         TestAssert.True(xin.Buffs.Any(buff => buff.Name == "XenZhaoBattleCryPassive"), "and the Battle Cry passive");
     }
 
