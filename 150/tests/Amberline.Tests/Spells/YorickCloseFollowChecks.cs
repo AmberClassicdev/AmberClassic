@@ -57,7 +57,8 @@ public static partial class ChampionLiveRegressionChecks
             }
             var clearance = runtime.Movement.BodyClearance(owner, clone);
             // owner decision 28 Sept 2026: original game values.
-            var target = 200.0;
+            // Port 150: the pet scripts measure the owner distance edge to edge (DistanceBetweenObjectBounds).
+            var target = 200.0 + owner.CombatRadius + clone.CombatRadius;
             var resting = Distance(owner.Position, clone.Position);
             TestAssert.True(Distance(owner.Position, goal) < 10,
                 $"{label}: ordinary owner click reaches its goal");

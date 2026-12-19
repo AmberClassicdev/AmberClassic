@@ -14,6 +14,13 @@ TargetExecuteBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Victim", DestVarTable = "NextBuffVars", SrcVar = "Target" } },
   { Function = BBSetVarInTable, Params = { DestVar = "RLevel", DestVarTable = "NextBuffVars", SrcVar = "RLevel" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Fired", DestVarTable = "NextBuffVars", SrcValue = 0 } },
+  -- Her three orbiting spheres are the first shots: the orbit is taken away and SyndraRTimer shows it again.
+  -- Choice: after 2 s (when the spheres come back is not known).
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SyndraOrbit", EffectIDVarTable = "CharVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SyndraOrbit2", EffectIDVarTable = "CharVars" } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraRTimer", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraRWillFire",
       BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3,
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },

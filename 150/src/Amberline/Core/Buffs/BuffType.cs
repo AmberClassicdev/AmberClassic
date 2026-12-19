@@ -40,4 +40,9 @@ public enum BuffType : byte
     AmmoStack = 26,
     /// <summary>The scripts' <c>BUFF_Shred</c> (new in 1.0.0.132: the armor and magic-resist reductions, 42 shipped adds).</summary>
     Shred = 27,
+    /// <summary>
+    /// The scripts' <c>BUFF_Flee</c>, new in 1.0.0.150 (Flee.luaobj, "game_floatingtext_Fleeing"): the 150 exe builds its constant after
+    /// <c>BUFF_Shred</c>'s, 28 objects of 0x1C bytes after <c>BUFF_Internal</c>'s. No shipped 150 script that adds one has its code.
+    /// </summary>
+    Flee = 28,
 }
