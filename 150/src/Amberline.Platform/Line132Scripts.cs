@@ -49,9 +49,9 @@ public static class Line132Scripts
     }
 
     /// <summary>The Amberline 132 install's 1.0.0.132 game folder, or null.</summary>
-    public static string? Find(string localAppData)
+    public static string? Find(string localAppData, string? defaultInstall = null)
     {
-        foreach (var candidate in Candidates(localAppData))
+        foreach (var candidate in Candidates(localAppData).Concat(InstallGames(defaultInstall ?? DefaultInstall())))
             if (Is132Game(candidate)) return Path.GetFullPath(candidate);
         return null;
     }
@@ -69,6 +69,18 @@ public static class Line132Scripts
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { }
         if (install is null) yield break;
+        foreach (var game in InstallGames(install)) yield return game;
+    }
+
+    /// <summary>
+    /// The folder the 132 setup offers by default (host/tools/guide.ps1: <c>C:\</c> + the line's name), for a PC whose 132 install left
+    /// no pointer under %LOCALAPPDATA%. Its game is still checked by the executable's digest.
+    /// </summary>
+    private static string DefaultInstall() =>
+        Path.Combine(Path.GetPathRoot(Environment.SystemDirectory) is { Length: > 0 } drive ? drive : "C:\\", HostName132);
+
+    private static IEnumerable<string> InstallGames(string install)
+    {
         var data = Path.Combine(install, "data");
         string? dataRoot = null;
         try
