@@ -1,6 +1,6 @@
-# Tester Amberline 150 (0.1.1)
+# Tester Amberline 150 (0.1.2)
 
-Release 0.1.1, construite depuis `port/150` au commit b041b4f. Fais les étapes dans l'ordre. À chaque point, note OK ou ce que tu
+Release 0.1.2, construite depuis `port/150` au commit 1bf5779 (anciens champions A à I, Garen, Twitch, Jax, Janna, Kassadin et Kayle aux valeurs 150 en plus de la 0.1.1). Fais les étapes dans l'ordre. À chaque point, note OK ou ce que tu
 vois. Les journaux sont dans `<dossier d'installation>\data\logs` : joins-les à tout problème.
 
 ## 0. Avant d'installer (deux réglages, sans eux la partie est incomplète)
@@ -21,7 +21,10 @@ vois. Les journaux sont dans `<dossier d'installation>\data\logs` : joins-les à
 
 ## 1. Installation (sur ton PC d'abord, le VPS ensuite)
 
-- [ ] Dézippe `Amberline-150-0.1.1-win-x64.zip`, lance `START-HERE.cmd`. La fenêtre s'appelle **Amberline 150 setup**.
+Si la 0.1.1 est déjà installée : lance le `START-HERE.cmd` de la 0.1.2 et réponds `Y` à **Update this Amberline now?**. Tes
+réglages restent, y compris le zip de langue dans `game`. Passe ensuite à l'étape 2.
+
+- [ ] Dézippe `Amberline-150-0.1.2-win-x64.zip`, lance `START-HERE.cmd`. La fenêtre s'appelle **Amberline 150 setup**.
 - [ ] Étape 1 : `1`. Étape 2 : le dossier `jeu` puis le dossier `air` de `C:\amber-lab\clients\1.0.0.150`. Étape 3 : Entrée
       (`C:\Amberline 150`). **Delete the originals?** : `N`.
 - [ ] Une icône **Amberline 150** apparaît. La page `http://127.0.0.1:8590` s'ouvre. Le 132 marche toujours sur `8490`.
@@ -68,6 +71,8 @@ Il faut une file qui trouve une partie (un ami, ou deux comptes).
 - [ ] Sona : attaques de base (et les auras).
 - [ ] Effets visuels : Kha'Zix (marque d'isolement), Ahri, Elise (deux formes), Nidalee (deux formes).
 - [ ] Fiora : Riposte sur les gros sbires.
+- [ ] Garen (passif, Q), Twitch W (fiole de venin), Jax E (Contre-attaque : 2 s, relance après 1 s).
+- [ ] Janna, Kassadin, Kayle : sorts et valeurs comme dans les infobulles 150.
 - [ ] Les autres nouveaux : chaque sort part, touche et fait des dégâts. Les valeurs suivent les infobulles 150.
 
 ## 7. Tutoriel
