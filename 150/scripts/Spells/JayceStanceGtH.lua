@@ -1,8 +1,21 @@
 -- NOT RETAIL. Transform: Mercury Hammer, 1.0.0.150. The globals are the 150 file's. The reverse of JayceStanceHtG: the hammer's spells come
 -- back with their kept cooldowns (HammerReady0-2), the cannon's are kept (GunReady0-2), Jayce gains JayceStanceHammer (armor and magic
--- resist), his next hammer attack is charged (JaycePassiveMeleeAttack) and he gets the same 1.25 s haste. His attack slots go back to the hammer's (BBSetAttackSlots150).
+-- resist), his next hammer attack is charged (JaycePassiveMeleeAttack) and he gets the same 1.25 s haste. His attack slots go back to the hammer's (BBSetAttackSlots150)
+-- and his animations to the hammer's (the cannon's overrides cleared). A cannon attack override still set (Hyper Charge) is removed.
 SelfExecuteBuildingBlocks = {
   {Function = BBSetAttackSlots150, Params = {TargetVar = "Owner", Slot1 = 0, Slot2 = 1, CritSlot = 4}},
+  {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = true}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Idle1", OwnerVar = "Owner"}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Idle2", OwnerVar = "Owner"}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Run", OwnerVar = "Owner"}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Run_fast", OwnerVar = "Owner"}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Attack1", OwnerVar = "Owner"}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Attack2", OwnerVar = "Owner"}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Crit", OwnerVar = "Owner"}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Spell1", OwnerVar = "Owner"}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Spell2", OwnerVar = "Owner"}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Spell3", OwnerVar = "Owner"}},
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Spell4", OwnerVar = "Owner"}},
   {Function = BBGetGameTime, Params = {SecondsVar = "Now"}},
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "Left", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
     OwnerVar = "Owner", Function = GetSlotSpellCooldownTime}},
@@ -46,6 +59,7 @@ SelfExecuteBuildingBlocks = {
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JaycePassiveMeleeAttack", ResetDuration = 0}},
   {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JaycePassiveRangedAttack", ResetDuration = 0}},
+  {Function = BBRemoveOverrideAutoAttack, Params = {OwnerVar = "Owner", CancelAttack = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JaycePassiveMeleeAttack", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
