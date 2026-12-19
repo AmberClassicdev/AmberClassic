@@ -1,0 +1,11 @@
+-- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only). The descriptions follow the English tooltips of the 150 client era (fontconfig_en_US 0.0.0.112).
+-- Devastating Charge: for Effect5 (4) s Hecarim gains movement speed, 25% rising by 20% a second to 75% (the 25% start is the
+-- 1.0.0.144 note; the ramp and the 75% are the RiotZed 4.17 kit's), and 150 attack range (RiotZed). His next attack deals Effect4
+-- (40-180) to Effect3 (80-360) bonus physical damage by the distance travelled (full at 1000), plus 0.5 to 1 times Coefficient (0.8)
+-- bonus attack damage, knocks the target back 300 and stuns it 0.3 s (RiotZed).
+SelfExecuteBuildingBlocks = {
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Previous" } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Previous", SrcVar = "Previous" } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 5 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimRampSpeed", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Haste, Duration = 0, DurationVar = "Duration", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0.1 } },
+}
