@@ -102,6 +102,17 @@ internal sealed class BbMissileFlight
     /// <summary>A script destroyed the missile (<c>BBDestroyMissile</c>): its owner ends it instead of flying on.</summary>
     public bool Destroyed { get; private set; }
     public bool Ended { get; private set; }
+    /// <summary>NOT RETAIL: <c>BBTurnLineMissile</c> asked the missile to turn back now (only a bouncing line missile reads it).</summary>
+    public bool TurnRequested { get; private set; }
+
+    /// <summary>NOT RETAIL: flags the turn <c>BBTurnLineMissile</c> asks for; the line consumes it at its next step.</summary>
+    public void RequestTurn()
+    {
+        if (Launched && !Ended && !Destroyed) TurnRequested = true;
+    }
+
+    /// <summary>The line read the request (it turned, or it cannot turn any more).</summary>
+    internal void ClearTurnRequest() => TurnRequested = false;
 
     /// <summary>
     /// <c>LuaOnMissileUpdateDistanceInterval</c>: the distance in game units between two <c>SpellOnMissileUpdate</c> runs

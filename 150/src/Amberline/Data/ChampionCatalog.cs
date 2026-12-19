@@ -277,6 +277,9 @@ public static class ChampionCatalog
         // 1.0.0.150 (19 December 2026): Diana from the scripts written for 150 (150/scripts). 6300 IP is her release price (August 2012); the
         // lane label is a judgement (the AIR tags say fighter, mage, melee).
         ("Diana", "mid", 6300),
+        // 1.0.0.150 (19 December 2026): Draven from the scripts written for 150 (150/scripts). 6300 IP is his release price (June 2012); the
+        // lane label is a judgement (the AIR tags say marksman, ranged).
+        ("Draven", "adc", 6300),
     ];
 
     private sealed record Loaded(ChampionInfo[] All, ChampionInfo[] Playable,

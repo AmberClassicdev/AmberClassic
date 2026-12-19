@@ -1,0 +1,29 @@
+-- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
+-- Stand Aside's axes: damage and slow from DravenDoubleShot (CharVars), then the knock aside: the unit is pushed 150 further from the
+-- axes' path, over 0.25 s. The path is Draven's facing line (he faces the throw); the unit moves away from its foot on that line.
+-- Reconstruction: the 150 distance and the time are the RiotZed 4.17 kit's; the release text says only "knocking aside"; a Draven who
+-- turned before the axes struck pushes along his new facing.
+TargetExecuteBuildingBlocks = {
+  { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
+  { Function = BBApplyDamage, Params = { TargetVar = "Target", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "EDamage", DamageVarTable = "CharVars", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "draven_e_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "MoveSpeedMod", SrcVar = "ESlow", SrcVarTable = "CharVars" } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DravenDoubleShotMissile", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Slow, Duration = 0, DurationVar = "ESlowDuration", DurationVarTable = "CharVars", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+    { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
+    { Function = BBGetOffsetAngle, Params = { UnitVar = "Owner", OffsetPointVar = "TargetPos", OutputAngleVar = "Angle" } },
+    { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "TargetPos", DestVar = "Reach" } },
+    { Function = BBMath, Params = { Src1Var = "Angle", Src1Value = 0, Src2Value = 0, MathOp = MO_COSINE, DestVar = "Cos" } },
+    { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Var = "Cos", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Along" } },
+    { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Along", OffsetAngle = 0, PositionVar = "OnLine" } },
+    { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Target", PointVar = "OnLine", DestVar = "Gap" } },
+    { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 150, MathOp = MO_ADD, DestVar = "Gap" } },
+    { Function = BBMoveAway, Params = { UnitVar = "Target", AwayFromVar = "OnLine", Distance = 0, DistanceVar = "Gap", Speed = 600, Gravity = 0, IdealDistance = 0, DistanceInner = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING } },
+  } },
+}
+OnBuffActivateBuildingBlocks = {
+  { Function = BBRequireVar, Params = { RequiredVar = "MoveSpeedMod", RequiredVarTable = "InstanceVars" } },
+}
+BuffOnUpdateStatsBuildingBlocks = {
+  { Function = BBIncStat, Params = { Stat = IncPercentMultiplicativeMovementSpeedMod, TargetVar = "Owner", Delta = 0, DeltaVar = "MoveSpeedMod", DeltaVarTable = "InstanceVars" } },
+}

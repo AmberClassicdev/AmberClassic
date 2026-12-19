@@ -1,0 +1,131 @@
+using Amberline.Core;
+using Amberline.Simulation.Spells.Bb;
+using static Amberline.Tests.BbM3;
+
+namespace Amberline.Tests;
+
+/// <summary>
+/// 1.0.0.150: Draven plays from the scripts written for 150 (150/scripts; NOT RETAIL, the 150 client ships his scripts with their PreLoad only).
+/// The figures are the 150 inibin numbers the scripts read (DravenSpinning, DravenFury, DravenDoubleShot, DravenRCast) and the release
+/// guide's Wicked Blades (30 + 4 per level over 4 s) and Whirling Death (8% less per unit, 40% floor).
+/// </summary>
+public static class Authored150DravenChecks
+{
+    private static Match Arena(int rank = 5)
+    {
+        var match = new Match("Draven", foeChampion: "Ezreal");
+        match.Learn(rank);
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7400, 7000);
+        match.Refill();
+        return match;
+    }
+
+    private static double Dist(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
+
+    [Check("scripting.authored150-draven-closure-loads")]
+    public static void ClosureLoads()
+    {
+        var module = new BbChampionModule("Draven");
+        foreach (var name in new[] { "CharScriptDraven", "DravenSpinning", "DravenSpinningAttack", "DravenSpinningReturnCatch", "DravenDot", "DravenFury",
+                     "DravenFuryBuff", "DravenDoubleShot", "DravenDoubleShotMissile", "DravenRCast", "DravenR", "DravenRDoublecast" })
+            TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
+    }
+
+    [Check("scripting.authored150-draven-spinning-axe-hits-harder-bleeds-and-is-caught")]
+    public static void SpinningAxe()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(0, match.Hero), "Spinning Axe casts");
+        match.Advance(0.1);
+        TestAssert.True(Buff(match.Hero, "DravenSpinningAttack") is not null, "an axe is in hand");
+        var ad = match.Hero.AttackDamage;
+        match.Hero.HeroAutoAcquire = true;
+        for (var i = 0; i < 40 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
+        match.Hero.HeroAutoAcquire = false;
+        match.Hero.Target = null;
+        match.Foe.Position = new Position2(9000, 7000); // out of reach: no further attack spends the caught axe
+        var first = HitsOn(match, "Foe").First();
+        TestAssert.Near(ad * 1.85, first.Raw, 2.0, $"the axe attack deals 185% attack damage at rank 5 ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.True(Buff(match.Foe, "DravenDot") is not null, "Wicked Blades bleeds without a critical strike");
+        TestAssert.True(Buff(match.Hero, "DravenSpinningReturnCatch") is not null, "the axe is in the air");
+        match.Hero.SpellCooldowns[1] = 10;
+        match.Advance(1.6);
+        TestAssert.True(Buff(match.Hero, "DravenSpinningAttack") is not null, "Draven standing still catches the axe");
+        TestAssert.Near(0, match.Hero.SpellCooldowns[1], 1e-6, "the catch resets Blood Rush");
+        match.Advance(4.0);
+        var bleed = HitsOn(match, "Foe").Where(hit => hit.Kind != "Basic").ToList();
+        var ticks = match.Log.Hits.Where(line => line.Contains("->Foe ", StringComparison.Ordinal) && line.Contains("periodic=True", StringComparison.Ordinal)).ToList();
+        TestAssert.Equal(4, ticks.Count, $"four bleed ticks ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Near(30 + 4 * match.Hero.Level, 4 * bleed.Last().Raw, 1.0, "the bleed totals 30 + 4 per level");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-draven-blood-rush-speed-fades")]
+    public static void BloodRush()
+    {
+        using var match = Arena();
+        match.Advance(0.3);
+        var baseSpeed = match.Hero.Speed;
+        var baseAttack = match.Hero.AttackSpeedMod;
+        TestAssert.True(match.Cast(1, match.Hero), "Blood Rush casts");
+        match.Advance(0.3);
+        var early = match.Hero.Speed;
+        match.Advance(1.0);
+        var late = match.Hero.Speed;
+        TestAssert.True(early > baseSpeed * 1.4, $"movement speed rises by up to 60% ({baseSpeed:0} -> {early:0})");
+        TestAssert.True(late < early && late > baseSpeed, $"then fades ({early:0} -> {late:0})");
+        TestAssert.True(match.Hero.AttackSpeedMod > baseAttack + 0.3, $"attack speed +40% ({baseAttack:0.00} -> {match.Hero.AttackSpeedMod:0.00})");
+        match.Advance(2.0);
+        TestAssert.Near(baseSpeed, match.Hero.Speed, 1.0, "movement speed back to normal");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-draven-stand-aside-damages-knocks-aside-and-slows")]
+    public static void StandAside()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7500, 7040);
+        TestAssert.True(match.Cast(2, match.Foe, at: new Position2(7600, 7000)), "Stand Aside casts");
+        match.Advance(1.0);
+        var hits = HitsOn(match, "Foe");
+        TestAssert.True(hits.Count == 1, $"one hit ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Near(210, hits[0].Raw, 1.0, "210 + 0.5 bonus AD (no bonus) at rank 5");
+        TestAssert.True(Buff(match.Foe, "DravenDoubleShotMissile") is not null, "the foe is slowed");
+        TestAssert.True(match.Foe.Position.Z > 7100, $"the foe is pushed off the line (z {match.Foe.Position.Z:0})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-draven-whirling-death-turns-on-a-champion")]
+    public static void WhirlingDeath()
+    {
+        using var match = Arena(rank: 3);
+        match.Foe.Position = new Position2(8000, 7000);
+        TestAssert.True(match.Cast(3, match.Foe, at: new Position2(8000, 7000)), "Whirling Death casts");
+        match.Advance(0.6);
+        TestAssert.True(Buff(match.Hero, "DravenRDoublecast") is not null, "the recast window is open");
+        match.Advance(2.0);
+        var hits = HitsOn(match, "Foe");
+        TestAssert.True(hits.Count >= 1, $"the foe is struck ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Near(375, hits[0].Raw, 1.0, "375 + 1.1 bonus AD (no bonus) at rank 3");
+        TestAssert.True(Buff(match.Hero, "DravenRDoublecast") is null, "the champion hit turned the axes and closed the window");
+        TestAssert.True(match.Hero.SpellCooldowns[3] > 80, $"the cooldown runs from the turn ({match.Hero.SpellCooldowns[3]:0.0})");
+        TestAssert.True(hits.Count == 2, $"the axes strike again on their way back ({hits.Count} hits)");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-draven-whirling-death-recast-turns-the-axes")]
+    public static void WhirlingDeathRecast()
+    {
+        using var match = Arena(rank: 1);
+        match.Foe.Position = new Position2(7000, 9000);
+        TestAssert.True(match.Cast(3, match.Foe, at: new Position2(9000, 7000)), "Whirling Death casts");
+        match.Advance(1.2);
+        TestAssert.True(match.Cast(3, match.Hero, at: new Position2(9000, 7000)), $"the recast is allowed (cooldown {match.Hero.SpellCooldowns[3]:0.00})");
+        match.Advance(0.7);
+        TestAssert.True(Buff(match.Hero, "DravenRDoublecast") is null, "the recast closes the window");
+        TestAssert.True(match.Hero.SpellCooldowns[3] > 100, $"the cooldown starts ({match.Hero.SpellCooldowns[3]:0.0})");
+        match.Advance(2.0);
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
+    }
+}
