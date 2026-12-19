@@ -42,7 +42,9 @@ public static class BbRyzeChecks
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Ryze");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
         TestAssert.Equal(module.ScriptNames.Count, closure.ScriptNames.Count(), "the module loads the whole closure");
-        TestAssert.Equal(26, closure.ScriptNames.Count(), "the Ryze closure is 26 scripts (audit bb-coverage)");
+        // Port 150: 27 on the merged 1.0.0.150 data (26 on the 1.0.0.132 files; the count was already 27 before Ryze's 150 values). The list holds
+        // SpellFluxMissile, the release's own Spell Flux missile, whose script ships without code: the 132 SpellFlux flies its own chain.
+        TestAssert.Equal(27, closure.ScriptNames.Count(), "the Ryze closure is 27 scripts: " + string.Join(",", closure.ScriptNames.Order(StringComparer.Ordinal)));
         TestAssert.Equal(8, closure.ScriptNames.Count(name => SystemBuffs.Contains(name, StringComparer.OrdinalIgnoreCase)),
             "eight of the 16 scripts are the shared system buffs (batch 203: the engine runs APBonusDamageToTowers and DisconnectTarget from their shipped scripts)");
         var unbound = new SortedSet<string>(StringComparer.Ordinal);
@@ -59,10 +61,11 @@ public static class BbRyzeChecks
     {
         // The client builds a flying missile only for CastType 1 (missile), 2 (chain) and 3 (line); CastType 0 runs the effect at
         // once (the cast-and-serve routine), whatever MissileSpeed the inibin lists.
-        // 132 RicochetAttack.inibin MissileSpeed is 1100 (126: 900).
+        // 132 RicochetAttack.inibin MissileSpeed is 1100 (126: 900). Port 150: Spell Flux reads its 1.0.0.150 record (MissileSpeed 1000, V1.0.0.139
+        // "Projectile speed reduced.") with the 132 chain cast type its 132 script needs (GameDataPaths.ScriptCastType; the 150 record says 1).
         var expected = new (string Spell, int CastType, double Speed)[]
         {
-            ("Overload", 1, 1400.0), ("RunePrison", 0, 500.0), ("SpellFlux", 2, 1300.0), ("DesperatePower", 0, 1200.0),
+            ("Overload", 1, 1400.0), ("RunePrison", 0, 500.0), ("SpellFlux", 2, 1000.0), ("DesperatePower", 0, 1200.0),
             ("Imbue", 0, 1200.0), ("Dazzle", 1, 1400.0), ("JudicatorReckoning", 1, 1301.4), ("JudicatorDivineBlessing", 0, 20.0),
             ("RicochetAttack", 2, 1100.0), ("SpiralBladeMissile", 3, 1350.0),
         };
@@ -183,14 +186,14 @@ public static class BbRyzeChecks
     [Check("scripting.bb-ryze-e-bounces-off-a-corpse-and-is-not-destroyed")]
     public static void SpellFluxFliesOnToTheCorpseAndBouncesOff()
     {
-        // Foe 300 from Ryze, the other enemy hero 200 beyond: Foe, Other, Foe, Other, Foe at 1300 units a second.
+        // Foe 300 from Ryze, the other enemy hero 200 beyond: Foe, Other, Foe, Other, Foe at 1000 units a second (1.0.0.150 record).
         using var match = new Match("Ryze");
         match.Learn(1);
         match.FarFoe.Position = new Position2(7500, 7000);
         match.Advance(0.2);
         match.Refill();
         TestAssert.True(match.Cast(2, match.Foe), "E cast");
-        var legToFarFoe = 200.0 / 1300.0;
+        var legToFarFoe = 200.0 / 1000.0;
         while (HitsOn(match, "Foe").Count == 0) match.Advance(Step);
         var firstHit = HitsOn(match, "Foe")[0].At;
         match.Advance(Step);
@@ -269,10 +272,11 @@ public static class BbRyzeChecks
         var spells = GameData.Default.Champion("Ryze").SpellNames;
         TestAssert.Equal(["Overload", "RunePrison", "SpellFlux", "DesperatePower"], spells.ToArray(), "slot names");
         var snapshot = match.Runtime.HeroStats.Snapshot(match.Hero);
-        TestAssert.Equal([70.0, 80.0, 60.0, 0.0], snapshot.ManaCosts.ToArray(), "rank-one mana costs from the spell inibins");
+        // Port 150: the 1.0.0.150 records (Overload 60, V1.0.0.139 "Mana cost reduced to 60 from 70.").
+        TestAssert.Equal([60.0, 80.0, 60.0, 0.0], snapshot.ManaCosts.ToArray(), "rank-one mana costs from the spell inibins");
         TestAssert.True(snapshot.CanCastBits1 == uint.MaxValue && snapshot.CanCastBits2 == uint.MaxValue, "cast bits are open");
         var expectedCooldown = new[] { 3.5, 14.0, 14.0, 70.0 };
-        var expectedCost = new[] { 70.0, 80.0, 60.0, 0.0 };
+        var expectedCost = new[] { 60.0, 80.0, 60.0, 0.0 };
         var targets = new Entity?[] { match.Foe, match.Foe, match.Foe, null };
         // Overload (CastType 1) and Spell Flux (CastType 2) fly a missile; Rune Prison (0) and Desperate Power (0) do not.
         var missile = new[] { true, false, true, false };
@@ -324,19 +328,21 @@ public static class BbRyzeChecks
         var overload = Script("Overload");
         var damage = ByLevel("Overload", "TargetExecute", "BaseDamage");
         var data = GameData.Default.Spell("Overload", 5);
-        TestAssert.Equal([40.0, 65.0, 90.0, 115.0, 140.0], damage, "Overload.luaobj BaseDamage");
+        // Port 150 (BbScriptOverrides.Line150.OtoR.RyzeRammus.cs, V1.0.0.134 and V1.0.0.139): base 60-160, 6.5% of maximum mana, 0.4 AP.
+        TestAssert.Equal([60.0, 85.0, 110.0, 135.0, 160.0], damage, "Overload.luaobj BaseDamage");
         var blocks = Blocks(overload, "TargetExecute").ToArray();
-        TestAssert.Near(0.08, blocks.First(block => block.Function == "BBMath" && block.Text("DestVar") == "BonusDamage").Number("Src2Value")!.Value,
+        TestAssert.Near(0.065, blocks.First(block => block.Function == "BBMath" && block.Text("DestVar") == "BonusDamage").Number("Src2Value")!.Value,
             1e-12, "Overload.luaobj maximum-mana ratio");
         var apply = blocks.First(block => block.Function == "BBApplyDamage");
-        TestAssert.Near(0.2, apply.Number("SpellDamageRatio")!.Value, 1e-12, "Overload.luaobj ability power ratio");
-        TestAssert.Near(0.2, data.Coefficient, 1e-6, "Overload.inibin Coefficient agrees");
+        TestAssert.Near(0.4, apply.Number("SpellDamageRatio")!.Value, 1e-12, "Overload.luaobj ability power ratio");
+        TestAssert.Near(0.4, data.Coefficient, 1e-6, "Overload.inibin Coefficient agrees");
+        for (var rank = 1; rank <= 5; rank++) TestAssert.Near(6.5, data.EffectNumber(3, rank), 1e-6, $"Overload.inibin Effect3 rank {rank} is the mana ratio");
         for (var rank = 1; rank <= 5; rank++) TestAssert.Equal(damage[rank - 1], data.EffectNumber(1, rank), $"Overload.inibin Effect1 rank {rank}");
         TestAssert.Equal([3.5, 3.5, 3.5, 3.5, 3.5], data.Cooldowns.ToArray(), "Overload cooldowns");
-        TestAssert.Equal([70.0, 70.0, 70.0, 70.0, 70.0], data.ManaCosts.ToArray(), "Overload mana costs");
-        TestAssert.Near(675.0, data.CastRange, 1e-9, "Overload.inibin CastRange (the base entry)");
+        TestAssert.Equal([60.0, 60.0, 60.0, 60.0, 60.0], data.ManaCosts.ToArray(), "Overload mana costs");
+        TestAssert.Near(650.0, data.CastRange, 1e-9, "Overload.inibin CastRange (the base entry)");
         for (var rank = 1; rank <= 5; rank++)
-            TestAssert.Near(700.0, data.CastRangeAt(rank), 1e-9, $"Overload.inibin CastRange{rank} is what the client reaches at rank {rank}");
+            TestAssert.Near(650.0, data.CastRangeAt(rank), 1e-9, $"Overload.inibin CastRange{rank} is what the client reaches at rank {rank}");
 
         using var match = new Match("Ryze");
         match.GiveAbilityPower();
@@ -361,12 +367,12 @@ public static class BbRyzeChecks
         match.Advance(0.1);
         TestAssert.Equal(0, HitsOn(match, "Foe").Count, "nothing lands before the windup and the flight");
         match.Advance(0.7);
-        TestAssert.Near(mana - 70.0, match.Hero.Mana, 1.5, "70 mana, spent at the cast frame (regeneration allowed)");
+        TestAssert.Near(mana - 60.0, match.Hero.Mana, 1.5, "60 mana, spent at the cast frame (regeneration allowed)");
         TestAssert.Near(3.5, match.Hero.SpellCooldowns[0] + 0.8 - match.CastFrameOf(0), Step + 1e-6, "Q keeps its own 3.5 s from the cast frame");
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(1, hits.Count, "the Foe is hit once");
-        var raw = damage[2] + 0.08 * maxMana + 0.2 * ap;
-        NearF32(raw, hits[0].Raw, "rank 3: 90 + 8% of maximum mana + 0.2 AP");
+        var raw = damage[2] + 0.065 * maxMana + 0.4 * ap;
+        NearF32(raw, hits[0].Raw, "rank 3: 110 + 6.5% of maximum mana + 0.4 AP");
         NearF32(Mitigated(raw, spellBlock), hits[0].Dealt, "Overload's damage is magic: mitigated by the spell block");
         TestAssert.True(hits[0].Kind == "Spell", "damage source SPELL");
         var arrival = data.CastDelay + 300.0 / 1400.0;
@@ -416,19 +422,19 @@ public static class BbRyzeChecks
         TestAssert.Equal([60.0, 95.0, 130.0, 165.0, 200.0], damage, "RunePrison.luaobj BaseDamage");
         var buffAdd = Blocks(Script("RunePrison"), "TargetExecute").First(block => block.Function == "BBSpellBuffAdd");
         var duration = Table(buffAdd, "DurationByLevel");
-        TestAssert.Equal([1.0, 1.25, 1.5, 1.75, 2.0], duration, "RunePrison.luaobj DurationByLevel");
+        // Port 150 (V1.0.0.139): 0.75 / 1 / 1.25 / 1.5 / 1.75 s and 4.5% of maximum mana.
+        TestAssert.Equal([0.75, 1.0, 1.25, 1.5, 1.75], duration, "RunePrison.luaobj DurationByLevel");
         var data = GameData.Default.Spell("RunePrison", 5);
         for (var rank = 1; rank <= 5; rank++)
         {
-            // Rank one's duration (1) is stored in the inibin's boolean section, which the effect table does not carry.
-            if (rank > 1)
-                TestAssert.Equal(duration[rank - 1], Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(data, $"SpellData*Effect1Level{rank}Amount", -1.0),
-                    $"RunePrison.inibin Effect1 rank {rank} is the duration");
+            // Rank two's duration (1) is stored in the inibin's boolean section; the effect table reads it as 1.
+            TestAssert.Equal(duration[rank - 1], data.EffectNumber(1, rank), $"RunePrison.inibin Effect1 rank {rank} is the duration");
+            TestAssert.Near(4.5, data.EffectNumber(3, rank), 1e-6, $"RunePrison.inibin Effect3 rank {rank} is the mana ratio");
             TestAssert.Equal(damage[rank - 1], Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(data, $"SpellData*Effect2Level{rank}Amount", -1.0),
                 $"RunePrison.inibin Effect2 rank {rank} is the damage");
         }
         TestAssert.Near(0.6, data.Coefficient, 1e-6, "RunePrison.inibin Coefficient");
-        TestAssert.Equal([80.0, 95.0, 110.0, 125.0, 140.0], data.ManaCosts.ToArray(), "RunePrison mana costs");
+        TestAssert.Equal([80.0, 90.0, 100.0, 110.0, 120.0], data.ManaCosts.ToArray(), "RunePrison mana costs");
         TestAssert.Near(625.0, data.CastRange, 1e-9, "RunePrison range");
 
         using var match = new Match("Ryze");
@@ -440,7 +446,8 @@ public static class BbRyzeChecks
         var spellBlock = match.Foe.SpellBlock;
         TestAssert.True(match.CanCast(1, match.Foe).Allowed, "an enemy in range is a legal target");
         TestAssert.True(match.CanCast(1, match.Ally).Failure == SpellCastFailure.Target, "an ally is not (AffectEnemies only)");
-        // Batch 939: the root lands at the cast frame and holds to the first step at or past the shipped duration (1.75 s = 52.5 steps: 53),
+        // Batch 939: the root lands at the cast frame and holds to the first step at or past the shipped duration (2 s = 60 steps at 132's rank 4;
+        // port 150's rank 4 is 1.5 s, 45 steps),
         // and the enemy can move again in the step it ends. Batch 906 (a timer set in a step is not counted in that step) made the 1.25, 1.5,
         // 1.75 and 2 s roots hold one step longer: 38, 45, 53 and 60 steps (before: 37, 44, 52 and 59, each short of the shipped time but 1 s).
         // The old end sample, a fixed 60 steps after the rank-4 cast, was the step the root used to end in.
@@ -451,11 +458,11 @@ public static class BbRyzeChecks
         var buff = Buff(match.Foe, "RunePrison");
         TestAssert.True(buff is { Type: BuffType.Net }, "the Net buff named after the spell is on the enemy: " + Names(match.Foe));
         TestAssert.True(buff!.Payload.MovementDisabled, "SetCanMove(false) holds the enemy in place");
-        TestAssert.Near(duration[3], buff.TimerSpan, 1e-6, "rank 4: the root's timer starts at 1.75 seconds");
+        TestAssert.Near(duration[3], buff.TimerSpan, 1e-6, "rank 4: the root's timer starts at 1.5 seconds");
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(1, hits.Count, "one hit");
-        var raw = damage[3] + 0.05 * maxMana + 0.6 * ap;
-        NearF32(raw, hits[0].Raw, "rank 4: 165 + 5% of maximum mana + 0.6 AP");
+        var raw = damage[3] + 0.045 * maxMana + 0.6 * ap;
+        NearF32(raw, hits[0].Raw, "rank 4: 165 + 4.5% of maximum mana + 0.6 AP");
         NearF32(Mitigated(raw, spellBlock), hits[0].Dealt, "magic damage");
         TestAssert.True(match.Log.Assists.Any(line => line.Contains("Ryze->Foe", StringComparison.Ordinal)), "assist marker on the enemy");
         TestAssert.True(match.Log.Effects.Any(line => line.Contains("RunePrison_tar.troy", StringComparison.OrdinalIgnoreCase)), "the rune effect");
@@ -474,7 +481,7 @@ public static class BbRyzeChecks
         }
         TestAssert.Equal(string.Join(' ', Enumerable.Repeat(castFrame, 5)), string.Join(' ', lands), "ranks 1-5: the root lands at the cast frame (steps)");
         TestAssert.Equal(string.Join(' ', duration.Select(seconds => (int)Math.Ceiling(seconds / Step - 1e-9))), string.Join(' ', holds),
-            "ranks 1-5: steps the root holds, to the first step at or past 1, 1.25, 1.5, 1.75 and 2 s");
+            "ranks 1-5: steps the root holds, to the first step at or past 0.75, 1, 1.25, 1.5 and 1.75 s");
         TestAssert.True(walks.All(free => free), "the enemy can move in the step each root ends");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
@@ -508,7 +515,9 @@ public static class BbRyzeChecks
             TestAssert.Equal(-shred[rank - 1], data.EffectNumber(2, rank), $"SpellFlux.inibin Effect2 rank {rank} is the resistance shred");
         }
         TestAssert.Near(0.35, data.Coefficient, 1e-6, "SpellFlux.inibin Coefficient");
-        TestAssert.Equal([60.0, 75.0, 90.0, 105.0, 120.0], data.ManaCosts.ToArray(), "SpellFlux mana costs");
+        // Port 150: the 1.0.0.150 record (GameDataPaths.ScriptCastType keeps only the 132 cast type): 60 / 70 / 80 / 90 / 100 mana, 1% mana ratio.
+        TestAssert.Equal([60.0, 70.0, 80.0, 90.0, 100.0], data.ManaCosts.ToArray(), "SpellFlux mana costs");
+        for (var rank = 1; rank <= 5; rank++) TestAssert.Near(1.0, data.EffectNumber(3, rank), 1e-9, $"SpellFlux.inibin Effect3 rank {rank} is the mana ratio");
         TestAssert.Equal([14.0, 14.0, 14.0, 14.0, 14.0], data.Cooldowns.ToArray(), "SpellFlux cooldowns");
 
         // A lone enemy 300 from Ryze: Foe, Ryze, Foe, Ryze, Foe. The Foe is hit three times, Ryze none (the script skips the caster).
@@ -516,27 +525,28 @@ public static class BbRyzeChecks
         match.GiveAbilityPower();
         match.Learn(2);
         var ap = match.Hero.AbilityPower;
+        var maxMana = match.Hero.MaxMana;
         match.Refill();
         var spellBlock = match.Foe.SpellBlock;
         TestAssert.True(match.Cast(2, match.Foe), "E cast");
         var cast = match.Now;
         match.Advance(0.1);
         TestAssert.Equal(0, HitsOn(match, "Foe").Count, "nothing lands during the windup");
-        match.Advance(1.6);
+        match.Advance(2.0);
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(3, hits.Count, "the Foe is hit on hops one, three and five");
         TestAssert.Equal(0, HitsOn(match, "Ryze").Count, "Ryze takes nothing from his own orb");
-        var raw = damage[1] + 0.35 * ap;
+        var raw = damage[1] + 0.01 * maxMana + 0.35 * ap;
         foreach (var hit in hits)
         {
-            TestAssert.Near(raw, hit.Raw, 1e-6, "rank 2: 70 + 0.35 AP on every hop");
+            NearF32(raw, hit.Raw, "rank 2: 70 + 1% of maximum mana + 0.35 AP on every hop (V1.0.0.139, Patches/SpellFlux.lua)");
             TestAssert.True(hit.Kind == "SpellAoe", "damage source SPELLAOE");
         }
         // The first hit already meets the shred (the buff is added before the damage): 15 less magic resistance for the first hit.
-        TestAssert.Near(Mitigated(raw, spellBlock + shred[1]), hits[0].Dealt, 1e-6, "the first hop is mitigated by the shredded resistance");
-        TestAssert.Near(Mitigated(raw, spellBlock + shred[1]), hits[2].Dealt, 1e-6, "so is the last (the shred renews, it does not stack)");
-        var leg = 300.0 / 1300.0;
-        TestAssert.Near(data.CastDelay + leg, hits[0].At - cast, 0.1, "the orb reaches the first unit after the windup plus 300 / 1300");
+        NearF32(Mitigated(raw, spellBlock + shred[1]), hits[0].Dealt, "the first hop is mitigated by the shredded resistance");
+        NearF32(Mitigated(raw, spellBlock + shred[1]), hits[2].Dealt, "so is the last (the shred renews, it does not stack)");
+        var leg = 300.0 / 1000.0;
+        TestAssert.Near(data.CastDelay + leg, hits[0].At - cast, 0.1, "the orb reaches the first unit after the windup plus 300 / 1000");
         TestAssert.Near(2.0 * leg, hits[1].At - hits[0].At, 0.1, "and the next Foe hit comes after a leg to Ryze and one back");
         TestAssert.Near(2.0 * leg, hits[2].At - hits[1].At, 0.1, "again");
         // 132 SpellFlux.luaobj adds its buff as BUFF_Shred (126: BUFF_CombatDehancer). The add names no BuffName, so the buff is the script's
@@ -545,7 +555,7 @@ public static class BbRyzeChecks
         TestAssert.Near(spellBlock + shred[1], match.Foe.SpellBlock, 1e-6, "spell block -15 for the duration");
         TestAssert.True(match.Log.Effects.Count(line => line.Contains("SpellFlux_tar2.troy", StringComparison.OrdinalIgnoreCase)) >= 5,
             "the hit effect plays on every hop, Ryze's included");
-        match.Advance(5.2);
+        match.Advance(5.0);
         TestAssert.True(Buff(match.Foe, "SpellFlux") is null, "the shred ends after five seconds");
         TestAssert.Near(spellBlock, match.Foe.SpellBlock, 1e-6, "resistance restored");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
@@ -602,6 +612,8 @@ public static class BbRyzeChecks
             TestAssert.Equal(duration[rank - 1], data.EffectNumber(3, rank), $"DesperatePower.inibin Effect3 rank {rank}");
         }
         TestAssert.Equal([70.0, 60.0, 50.0], data.Cooldowns.ToArray(), "DesperatePower cooldowns");
+        // Port 150 (V1.0.0.139, Patches/DesperatePower.lua): 35 / 45 / 55 movement speed, the 1.0.0.150 record's Effect4.
+        for (var rank = 1; rank <= 3; rank++) TestAssert.Equal(25.0 + 10.0 * rank, data.EffectNumber(4, rank), $"DesperatePower.inibin Effect4 rank {rank}");
 
         using var match = new Match("Ryze");
         match.GiveAbilityPower();
@@ -611,12 +623,15 @@ public static class BbRyzeChecks
         var minion = Enemy(match, "Minion", new Position2(7450, 7000));
         Enemy(match, "FarMinion", new Position2(7300, 7700));
         match.Refill();
+        var speed = match.Hero.FlatMovementSpeedMod;
         TestAssert.True(match.Cast(3), "R cast");
         var buff = Buff(match.Hero, "DesperatePower");
         TestAssert.True(buff is { Type: BuffType.CombatEnhancer }, "the buff is on Ryze: " + Names(match.Hero));
         TestAssert.Near(match.Now + 7.0, buff!.ExpiresAt, 0.4, "rank 3: seven seconds");
         TestAssert.Near(0.25, match.Hero.SpellVamp, 1e-9, "rank 3: 25 percent spell vamp");
         TestAssert.Near(50.0, match.Hero.SpellCooldowns[3], 1e-6, "rank 3 cooldown 50 s");
+        match.Advance(Step);
+        TestAssert.Near(speed + 55.0, match.Hero.FlatMovementSpeedMod, 1e-6, "rank 3: 55 flat movement speed");
         TestAssert.True(match.Log.Effects.Any(line => line.Contains("ManaLeach_tar2.troy", StringComparison.OrdinalIgnoreCase)), "the aura effect on Ryze");
 
         // Q with the buff: the target takes the full hit, every other enemy within 300 half of the base (+ 0.1 AP), none beyond.
@@ -624,11 +639,11 @@ public static class BbRyzeChecks
         var hero = match.Hero.Health;
         TestAssert.True(match.Cast(0, match.Foe), "Q during Desperate Power");
         match.Advance(0.8);
-        var total = 90.0 + 0.08 * maxMana;
+        var total = 110.0 + 0.065 * maxMana;
         var foeHit = HitsOn(match, "Foe").Single();
-        NearF32(total + 0.2 * ap, foeHit.Raw, "the target takes the full Overload damage");
+        NearF32(total + 0.4 * ap, foeHit.Raw, "the target takes the full Overload damage");
         var splash = HitsOn(match, "Minion").Single();
-        NearF32(0.5 * total + 0.1 * ap, splash.Raw, "the minion within 300 takes half of the base damage + 0.1 AP");
+        NearF32(0.5 * total + 0.2 * ap, splash.Raw, "the minion within 300 takes half of the base damage + 0.2 AP");
         TestAssert.True(splash.Kind == "SpellAoe", "the splash is area damage");
         TestAssert.Equal(0, HitsOn(match, "FarMinion").Count + HitsOn(match, "Ally").Count, "units beyond 300 and friends are untouched");
         TestAssert.True(match.Hero.Health > hero, "spell vamp heals Ryze for the damage he dealt");
@@ -639,6 +654,7 @@ public static class BbRyzeChecks
         match.Advance(7.2);
         TestAssert.True(Buff(match.Hero, "DesperatePower") is null, "the buff ends");
         TestAssert.Near(0.0, match.Hero.SpellVamp, 1e-9, "spell vamp gone");
+        TestAssert.Near(speed, match.Hero.FlatMovementSpeedMod, 1e-6, "movement speed back");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 
@@ -657,25 +673,25 @@ public static class BbRyzeChecks
         TestAssert.True(match.Cast(1, match.Foe), "W during Desperate Power");
         match.Advance(0.8);
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + string.Join(" | ", match.Module.ScriptFailures.Take(2).Select(f => f.Message)));
-        NearF32(60.0 + 0.05 * maxMana + 0.6 * ap, HitsOn(match, "Foe").Single().Raw, "Rune Prison's own damage");
+        NearF32(60.0 + 0.045 * maxMana + 0.6 * ap, HitsOn(match, "Foe").Single().Raw, "Rune Prison's own damage");
         var splash = HitsOn(match, "Minion").Single();
-        NearF32(0.5 * (60.0 + 0.05 * maxMana) + 0.3 * ap, splash.Raw, "the splash is half of it + 0.3 AP");
+        NearF32(0.5 * (60.0 + 0.045 * maxMana) + 0.3 * ap, splash.Raw, "the splash is half of it + 0.3 AP");
         TestAssert.True(Buff(match.Hero, "DesperatePower") is not null, "still on");
 
-        // Spell Flux: Foe, Minion, Foe, Ryze, Foe (batch 938), each enemy hop splashing the other unit (half of the 50 + 0.175 AP); Ryze's own hop
+        // Spell Flux: Foe, Minion, Foe, Ryze, Foe (batch 938), each enemy hop splashing the other unit (half of the 50 + 1% of maximum mana, + 0.175 AP); Ryze's own hop
         // runs nothing (TargetExecute opens with Target != Owner).
         match.Refill();
         match.Hero.SpellCooldowns[3] = 99.0;
         var foeBefore = HitsOn(match, "Foe").Count;
         var minionBefore = HitsOn(match, "Minion").Count;
         TestAssert.True(match.Cast(2, match.Foe), "E during Desperate Power");
-        match.Advance(1.3);
+        match.Advance(2.0);
         var foe = HitsOn(match, "Foe").Skip(foeBefore).ToList();
         var other = HitsOn(match, "Minion").Skip(minionBefore).ToList();
         TestAssert.Equal(3 + 1, foe.Count, "the Foe: three hops and one splash from the Minion's hop");
         TestAssert.Equal(1 + 3, other.Count, "the Minion: one hop and three splashes from the Foe's hops");
-        TestAssert.Equal(1, foe.Count(hit => hit.Kind == "SpellAoe" && Math.Abs(hit.Raw - (0.5 * 50.0 + 0.175 * ap)) < 1e-6),
-            "the splash is half of the 50 + 0.175 AP");
+        TestAssert.Equal(1, foe.Count(hit => hit.Kind == "SpellAoe" && Math.Abs(hit.Raw - (0.5 * (50.0 + 0.01 * maxMana) + 0.175 * ap)) < 1e-3),
+            "the splash is half of the 50 + 1% of maximum mana, + 0.175 AP");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 
@@ -683,22 +699,22 @@ public static class BbRyzeChecks
     // Passives: tooltips, mana per ultimate rank
     // ------------------------------------------------------------------------------------------------------------
 
-    [Check("scripting.bb-ryze-passive-publishes-tooltips-and-r-ranks-add-mana")]
-    public static void CharacterScriptWritesTooltipsAndUltimateRanksAddMana()
+    [Check("scripting.bb-ryze-passive-publishes-tooltips-and-r-ranks-add-no-mana")]
+    public static void CharacterScriptWritesTooltipsAndUltimateRanksAddNoMana()
     {
         using var match = new Match("Ryze");
         TestAssert.True(Buff(match.Hero, "ArcaneMastery") is { Type: BuffType.Aura }, "CharOnActivate added Arcane Mastery");
         // UpdateSelfBuffActions: once a second, the Overload and Rune Prison tooltip values from the maximum mana.
         match.Advance(0.2);
         var maxMana = match.Hero.MaxMana;
-        TestAssert.True(match.Hero.ScriptSpellTooltips.ContainsKey(0) && match.Hero.ScriptSpellTooltips.ContainsKey(1),
-            "the character script wrote tooltip variables for the slots 0 and 1");
-        var overload = match.Hero.ScriptSpellTooltips[0];
-        var prison = match.Hero.ScriptSpellTooltips[1];
-        TestAssert.Near(0.08 * maxMana, overload[0], 1e-6, "Overload: 8% of maximum mana");
-        TestAssert.Near(0.05 * maxMana, prison[0], 1e-6, "Rune Prison: 5% of maximum mana");
+        TestAssert.True(Enumerable.Range(0, 3).All(slot => match.Hero.ScriptSpellTooltips.ContainsKey(slot)),
+            "the character script wrote tooltip variables for the slots 0, 1 and 2");
+        // Port 150 (V1.0.0.139): 6.5%, 4.5% and Spell Flux's new 1% (Patches/CharScriptRyze.lua).
+        TestAssert.Near(0.065 * maxMana, match.Hero.ScriptSpellTooltips[0][0], 1e-3, "Overload: 6.5% of maximum mana");
+        TestAssert.Near(0.045 * maxMana, match.Hero.ScriptSpellTooltips[1][0], 1e-3, "Rune Prison: 4.5% of maximum mana");
+        TestAssert.Near(0.01 * maxMana, match.Hero.ScriptSpellTooltips[2][0], 1e-3, "Spell Flux: 1% of maximum mana");
 
-        // CharOnLevelUpSpell: every rank of the ultimate adds 75 maximum mana.
+        // Port 150 (V1.0.0.139, "Removed: Passive 75 / 150 / 225 bonus mana."): the ultimate's ranks add no maximum mana.
         match.Hero.SkillPoints = 10;
         TestAssert.True(match.Runtime.Combat.AwardHeroProgress(match.Hero, 0.0, 100000.0), "experience");
         var mana = match.Hero.MaxMana;
@@ -706,7 +722,7 @@ public static class BbRyzeChecks
         {
             TestAssert.True(match.Runtime.Spells.RankUp(match.Hero, 3), $"R rank {rank}");
             match.Advance(0.1);
-            TestAssert.Near(mana + 75.0 * rank, match.Hero.MaxMana, 1e-6, $"rank {rank}: +75 maximum mana");
+            TestAssert.Near(mana, match.Hero.MaxMana, 1e-6, $"rank {rank}: no bonus mana");
         }
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
@@ -745,7 +761,8 @@ public static class BbRyzeChecks
         TestAssert.Equal([5, 5, 5, 3], ryze.SpellRanks.ToArray(), "all ranks reachable at level 18");
 
         var cooldowns = new[] { new[] { 3.5, 3.5, 3.5, 3.5, 3.5 }, new[] { 14.0, 14, 14, 14, 14 }, new[] { 14.0, 14, 14, 14, 14 }, new[] { 70.0, 60, 50 } };
-        var manaCosts = new[] { new[] { 70.0, 70, 70, 70, 70 }, new[] { 80.0, 95, 110, 125, 140 }, new[] { 60.0, 75, 90, 105, 120 }, new[] { 0.0, 0, 0 } };
+        // Port 150: the 1.0.0.150 records (V1.0.0.139: Overload 60, Rune Prison 80 / 90 / 100 / 110 / 120; Spell Flux 60 / 70 / 80 / 90 / 100).
+        var manaCosts = new[] { new[] { 60.0, 60, 60, 60, 60 }, new[] { 80.0, 90, 100, 110, 120 }, new[] { 60.0, 70, 80, 90, 100 }, new[] { 0.0, 0, 0 } };
         for (var slot = 0; slot < 4; slot++)
         {
             var data = GameData.Default.Spell(GameData.Default.Champion("Ryze").SpellNames[slot], slot == 3 ? 3 : 5);

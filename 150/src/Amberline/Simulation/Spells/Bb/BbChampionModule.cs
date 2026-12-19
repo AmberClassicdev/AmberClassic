@@ -472,8 +472,10 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// builds an obj_SpellScriptedMissile for 5, which no shipped spell uses). The client creates a flying missile
     /// only for 1 to 4 (the cast frame's switch on the cast type; case 0 runs the effect at once), so a
     /// MissileSpeed on a CastType 0 spell (Imbue 1200, Rune Prison 500, Divine Blessing 20) is unused data.
+    /// Port 150: a spell that runs its 1.0.0.132 script keeps that release's cast type where the 150 record has another (Spell Flux's chain,
+    /// <see cref="GameDataPaths.ScriptCastType"/>).
     /// </summary>
-    internal static int CastType(SpellData spell) => RawCount(spell, "SpellData*CastType");
+    internal static int CastType(SpellData spell) => GameDataPaths.ScriptCastType(spell.Name) ?? RawCount(spell, "SpellData*CastType");
 
     /// <summary>
     /// A small whole number of a spell inibin as the client reads it: the 0/1 values live in the boolean section, some in the
