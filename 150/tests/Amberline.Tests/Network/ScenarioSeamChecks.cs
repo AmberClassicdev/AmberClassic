@@ -124,8 +124,8 @@ public static class ScenarioSeamChecks
             new SessionParticipantDefinition(2, 1, "BotA", "Orianna", Team.Order, IsBot: true),
             new SessionParticipantDefinition(3, 2, "BotB", "Ezreal", Team.Order, IsBot: true),
         };
-        var runtime = MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(), GameData.Default, readySettleSeconds: 0.0,
-            random: new SeededRandomSource(5), roster: roster);
+        var runtime = BotControllerChecks.WithBotScripts(() => MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(),
+            GameData.Default, readySettleSeconds: 0.0, random: new SeededRandomSource(5), roster: roster));
         runtime.World.Clock.SetVirtual(0.0);
         runtime.Waves!.AutomaticSpawningEnabled = false;
         var session = runtime.Session;
@@ -175,8 +175,8 @@ public static class ScenarioSeamChecks
             new SessionParticipantDefinition(1, 0, "Human", "Annie", Team.Chaos),
             new SessionParticipantDefinition(2, 1, "BotA", "Orianna", Team.Order, IsBot: true),
         };
-        var runtime = MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(), GameData.Default,
-            readySettleSeconds: 0.0, random: new SeededRandomSource(5), roster: roster);
+        var runtime = BotControllerChecks.WithBotScripts(() => MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(),
+            GameData.Default, readySettleSeconds: 0.0, random: new SeededRandomSource(5), roster: roster));
         runtime.World.Clock.SetVirtual(0.0);
         runtime.Waves!.AutomaticSpawningEnabled = false;
         var session = runtime.Session;
