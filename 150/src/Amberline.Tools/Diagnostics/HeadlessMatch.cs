@@ -77,6 +77,13 @@ public sealed record HeadlessMatchOptions(
     public string? SpectatorKey { get; init; }
 
     /// <summary>
+    /// DIAGNOSTICS (patch 150): the file that gets every packet the peers are sent as the 1.0.0.150 client would read it
+    /// (<c>--wire150</c>): the plaintext after <c>Patch150Wire.ToClient</c>, which the headless match otherwise never runs. One line per
+    /// packet: game seconds, peer, channel, 132 opcode, 132 length, then the 150 bytes in hex ("-" for a packet 150 does not get).
+    /// </summary>
+    public string? Wire150 { get; init; }
+
+    /// <summary>
     /// NOT RETAIL (Sundial port, step 1): the brain that plays <see cref="BrainSeats"/> instead of Bot.luaobj (<c>--brain minimal</c>);
     /// null leaves every seat to the scripts.
     /// </summary>
@@ -214,6 +221,7 @@ public static class HeadlessMatch
         "              [--reconnect-when any|fight|dead, default any] [--reconnect-prime]]\n" +
         "             (repeat the group for another seat)\n" +
         "             [--spectator-stream <dir> (records the spectator stream; chunk key in AMBERLINE_SPECTATOR_KEY)]\n" +
+        "             [--wire150 <file> (writes every packet sent, as the 1.0.0.150 client reads it)]\n" +
         "exit: 0 natural end, 1 usage error, 2 minute cap reached, 3 crash";
 
     public static int RunCli(string[] args)
@@ -322,6 +330,7 @@ public static class HeadlessMatch
         int? players = null;
         string? output = null;
         string? spectator = null;
+        string? wire150 = null;
         List<string>? roster = null;
         string? brain = null;
         List<int>? brainSeats = null;
@@ -350,6 +359,7 @@ public static class HeadlessMatch
                     break;
                 case "--out": output = Value(); break;
                 case "--spectator-stream": spectator = Value(); break;
+                case "--wire150": wire150 = Value(); break;
                 case "--game-mode":
                     gameMode = Value().ToUpperInvariant();
                     break;
@@ -446,6 +456,7 @@ public static class HeadlessMatch
             TuningFile = tuningFile,
             Reconnects = plans.Select(plan => new ReconnectPlan(plan.Seat, plan.At!.Value, plan.Drop, plan.Load, plan.When, plan.Prime, plan.Fault)).ToArray(),
             SpectatorStream = spectator is null ? null : Path.GetFullPath(spectator),
+            Wire150 = wire150 is null ? null : Path.GetFullPath(wire150),
             SpectatorKey = spectator is null ? null : Environment.GetEnvironmentVariable(Amberline.Network.Spectator.SpectatorRecording.KeyVariable)
                 ?? throw new ArgumentException($"--spectator-stream needs the chunk key in {Amberline.Network.Spectator.SpectatorRecording.KeyVariable}"),
         };
@@ -860,6 +871,8 @@ public static class HeadlessMatch
     /// <summary>One match: composition, the stock-client handshake of ten seats, then the simulation loop.</summary>
     private sealed class Driver
     {
+        private readonly Amberline.Network.Protocol.Patch150Units _units150 = new();
+        private readonly StreamWriter? _wire150;
         private readonly HeadlessMatchOptions _options;
         private readonly MatchLog _log;
         private readonly PacketStreamChecker _checker;
@@ -892,6 +905,11 @@ public static class HeadlessMatch
                 mapId: options.MapId, gameMode: options.GameMode);
             Runtime.World.Clock.SetVirtual(0.0);
             log.Clock = () => Runtime.World.Clock.Now();
+            if (options.Wire150 is { } wire150)
+            {
+                Amberline.Network.Sessions.MatchRuntimeNetwork.Configure150(_units150, Runtime);
+                _wire150 = new StreamWriter(wire150) { AutoFlush = true };
+            }
             // Batch 847: the production recorder, as the server attaches it for --spectator-stream (its chunk cadence runs on the virtual clock).
             if (options.SpectatorStream is { } stream)
                 Spectator = Amberline.Network.Spectator.SpectatorRecorder.Attach(Runtime, stream,
@@ -1290,6 +1308,14 @@ public static class HeadlessMatch
             if (processed is null) return;
             packet = processed;
             PacketTap?.Invoke(peer, now, packet);
+            if (_wire150 is not null)
+            {
+                // The same call MatchRuntimeNetwork.Send makes before the cipher (PlaintextPacket.ToWireBytes), with the same unit table.
+                var translated = Amberline.Network.Protocol.Patch150Wire.ToClient(packet.Channel, packet.Plaintext.Span, _units150);
+                var source = packet.Plaintext.Span;
+                _wire150.WriteLine(FormattableString.Invariant(
+                    $"{now:0.000} {peer} {packet.Channel} {(source.Length == 0 ? "--" : source[0].ToString("X2", CultureInfo.InvariantCulture))} {source.Length} {(translated is null ? "-" : Convert.ToHexString(translated))}"));
+            }
             _options.PacketSink?.Invoke(peer, packet);
             var plaintext = packet.Plaintext.Span;
             var kind = plaintext.Length == 0 ? $"ch{packet.Channel}/empty" : $"ch{packet.Channel}/0x{plaintext[0]:X2}";
