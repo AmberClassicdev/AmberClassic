@@ -1,5 +1,5 @@
 -- NOT RETAIL. Athene's Unholy Grail (1.0.0.150). UNIQUE Passive: 15% Cooldown Reduction. UNIQUE Passive: restores 12% of maximum Mana
--- on a kill or assist. UNIQUE Passive: Mana Regen +1% per 1% Mana missing, not stacking with Chalice of Harmony. Numbers: the item description of patch 1.0.0.150 (wiki item page of that patch).
+-- on a kill or assist. UNIQUE Passive: Mana Regen +1% per 1% Mana missing, not stacking with Chalice of Harmony. Numbers: the item's description in the 1.0.0.150 client text.
 -- The regeneration is the 1.0.0.132 ChaliceOfHarmony buff itself (one buff for the two items, so they do not stack); the cooldown
 -- reduction is the release's hidden buff ChaliceOfDiscord (Spells/ChaliceOfDiscord.lua). The kill or assist counts champions only, as
 -- the 1.0.0.132 takedown items do.

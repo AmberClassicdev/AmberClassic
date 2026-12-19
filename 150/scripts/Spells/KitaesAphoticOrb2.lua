@@ -1,4 +1,4 @@
--- NOT RETAIL. Blackfire Torch's burn (1.0.0.150): InstanceVars.Tick magic damage each second, three times. Numbers: the item description of patch 1.0.0.150 (wiki item page of that patch).
+-- NOT RETAIL. Blackfire Torch's burn (1.0.0.150): InstanceVars.Tick magic damage each second, three times. Numbers: the item's description in the 1.0.0.150 client text.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Tick", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "TicksLeft", DestVarTable = "InstanceVars", SrcValue = 3 } },
