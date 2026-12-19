@@ -25,8 +25,8 @@ namespace Amberline.Simulation.Maps;
 /// structure_speed_shrine meshes of LEVELS/Map10/scene/room.nvr (bounding boxes of the four West meshes 4901-5755 x 6330-7184, of the
 /// four East ones 9642-10497 x 6332-7185, of the two shrine floors 7273-8145 x 6409-7016).</item>
 /// </list>
-/// Reconstruction: the capture reach (<see cref="CaptureRadius"/>, the platform's inner disc; the client data has none), the vision both teams get of an altar (a bubble
-/// of that reach), that a capture counts champions only, and that the opening lock starts the altars neutral. A captured altar belongs to its
+/// Reconstruction: the capture reach (<see cref="CaptureRadius"/>, the whole platform; the client data has none), the vision both teams get of an altar (a bubble
+/// of <see cref="AltarVisionRadius"/>), that a capture counts champions only, and that the opening lock starts the altars neutral. A captured altar belongs to its
 /// team until the other team captures it after its lock.
 /// </summary>
 public sealed partial class TwistedTreelineScript
@@ -42,14 +42,19 @@ public sealed partial class TwistedTreelineScript
 
     /// <summary>
     /// Reconstruction: a champion is on an altar within this reach of its middle. The structure_shrine_base_02 platform is about 850 units
-    /// across with its fences and trenches; 350 is its inner disc. The 1.0.0.150 client data gives no capture reach: the TT_Buffplat_L and
+    /// across with its fences and trenches (half-width about 427). Owner decision, 19 December 2026: the whole platform counts (430); before, the
+    /// reach was the platform's inner disc (350), and in the owner's own matches a champion standing 406 to 460 from the middle captured nothing.
+    /// The 1.0.0.150 client data gives no capture reach: the TT_Buffplat_L and
     /// TT_Buffplat_R inibins (the altars' lanterns) have SelectionRadius 1, GameplayCollisionRadius 0, PathfindingCollisionRadius 0 and
     /// PerceptionBubbleRadius 0, AcquisitionRange 0; the Encounters files AltarLeft.json and AltarRight.json name the skin only (SquadAI
     /// Guard, BonusValue 12); the TreelineLantern* scripts that ran the capture (TreelineLanternChargeScript, TreelineLanternCap, ...) ship
     /// as particle and spell preloads only; the altar particles are drawn around the lantern, not the capture area (TT_altar_owned_blue
     /// ring at 125 from it, the TT_Lock_* / TT_Unlock_* chains 250 above it, flash 700 and distort 500 particle sizes).
     /// </summary>
-    public const double CaptureRadius = 350.0;
+    public const double CaptureRadius = 430.0;
+
+    /// <summary>Reconstruction: the radius of the bubble both teams get over an altar (the platform's inner disc; unchanged by the capture reach).</summary>
+    public const double AltarVisionRadius = 350.0;
 
     /// <summary>The West altar (TT_Buffplat_L, "LeftAltar"): the middle of its platform meshes in room.nvr.</summary>
     public static readonly Position2 WestAltar = new(5328.0, 6757.0);
@@ -145,7 +150,7 @@ public sealed partial class TwistedTreelineScript
         // "Altars also give vision of themselves to both teams": a bubble over each platform for each team, renewed every step.
         foreach (var altar in Altars)
             foreach (var team in new[] { Team.Order, Team.Chaos })
-                _world.AddTimedVisionBubble(team, altar.Position, CaptureRadius, 1.0);
+                _world.AddTimedVisionBubble(team, altar.Position, AltarVisionRadius, 1.0);
     }
 
     private void Step(AltarState altar, double now, double dt)
