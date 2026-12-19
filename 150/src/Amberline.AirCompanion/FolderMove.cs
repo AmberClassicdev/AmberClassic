@@ -288,16 +288,36 @@ internal static class FolderMove
         return images;
     }
 
-    /// <summary>The game's language project (voice-over and UI text) when it sits beside the game as in the stock layout.</summary>
+    /// <summary>
+    /// The game's language project (voice-over and UI text) when it sits beside the game as in the stock layout. NOT RETAIL (1.0.0.150 line,
+    /// 19 December 2026): a loose game folder (a host's own copy) may have it beside itself (<c>&lt;parent&gt;\projects</c> or
+    /// <c>&lt;parent&gt;</c>), never inside it (the game folder is moved whole); the 1.0.0.150 game release has no English
+    /// texts of its own (they are lol_game_client_en_us 0.0.0.112), so it is looked for there too. A project counts only with a release that
+    /// holds DATA, as GameLanguagePack reads it.
+    /// </summary>
     internal static string? LanguageProject(string game)
     {
+        if (LanguageFolder(game) is not { } name) return null;
         var releases = Directory.GetParent(game);
         var project = releases?.Parent;
         var projects = project?.Parent;
-        if (releases is null || project is null || projects is null || !releases.Name.Equals("releases", StringComparison.OrdinalIgnoreCase) ||
-            !project.Name.Equals("lol_game_client", StringComparison.OrdinalIgnoreCase) || LanguageFolder(game) is not { } name) return null;
-        var language = Path.Combine(projects.FullName, name);
-        return Directory.Exists(language) ? language : null;
+        if (releases is not null && project is not null && projects is not null && releases.Name.Equals("releases", StringComparison.OrdinalIgnoreCase) &&
+            project.Name.Equals("lol_game_client", StringComparison.OrdinalIgnoreCase))
+        {
+            var language = Path.Combine(projects.FullName, name);
+            return Directory.Exists(language) ? language : null;
+        }
+        var parent = Directory.GetParent(Path.GetFullPath(game))?.FullName;
+        foreach (var candidate in new[] { parent is null ? null : Path.Combine(parent, "projects", name), parent is null ? null : Path.Combine(parent, name) })
+            if (candidate is not null && HasRelease(candidate)) return candidate;
+        return null;
+
+        static bool HasRelease(string language)
+        {
+            var languageReleases = Path.Combine(language, "releases");
+            return Directory.Exists(languageReleases) &&
+                   Directory.EnumerateDirectories(languageReleases).Any(release => Directory.Exists(Path.Combine(release, "DATA")));
+        }
     }
 
     /// <summary>
