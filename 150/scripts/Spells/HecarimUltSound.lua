@@ -1,0 +1,21 @@
+-- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
+-- Onslaught of Shadows' charge (see HecarimUlt): the move, then the shockwave where it ends.
+OnBuffActivateBuildingBlocks = {
+  { Function = BBRequireVar, Params = { RequiredVar = "Landing", RequiredVarTable = "InstanceVars" } },
+  { Function = BBRequireVar, Params = { RequiredVar = "WaveDamage", RequiredVarTable = "InstanceVars" } },
+  { Function = BBRequireVar, Params = { RequiredVar = "FearDuration", RequiredVarTable = "InstanceVars" } },
+  { Function = BBSetStatus, Params = { Status = SetGhosted, TargetVar = "Owner", SrcValue = true } },
+  { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1100, Gravity = 0, IdealDistance = 0, MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSetStatus, Params = { Status = SetGhosted, TargetVar = "Owner", SrcValue = false } },
+}
+BuffOnMoveEndBuildingBlocks = {
+  { Function = BBSpellEffectCreate, Params = { EffectName = "hecarim_r_impact.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 300, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
+    { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },
+    { Function = BBApplyDamage, Params = { TargetVar = "Unit", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "WaveDamage", DamageVarTable = "InstanceVars", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+    { Function = BBApplyFear, Params = { AttackerVar = "Owner", TargetVar = "Unit", Duration = 0, DurationVar = "FearDuration", DurationVarTable = "InstanceVars" } },
+  } },
+  { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
+}
