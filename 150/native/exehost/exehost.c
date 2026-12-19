@@ -29,27 +29,35 @@
 #include <string.h>
 
 /* The 1.0.0.150 line's executable (League of Legends.exe, 1.0.0.150, lol_game_client release 0.0.0.133, 9,725,800 bytes). It is also the pin
- * that host/tools/build-server.ps1 and the setup guide check a game folder against. The addresses below are still the 1.0.0.132 ones: until
- * they are matched in this executable (ADDRESSES_PORTED_150), the helper refuses to map it and the server keeps its C# movement
- * (ExeHostProcess.Unavailable says so first, so the helper is not even started). */
-#define ADDRESSES_PORTED_150 0
+ * that host/tools/build-server.ps1 and the setup guide check a game folder against.
+ *
+ * 150 port: every address below was matched in this executable from its 1.0.0.132 one (in brackets) by the function body, its callers,
+ * the strings it logs and the globals it touches. What changed between the two builds, besides the addresses:
+ * - the grid path builder takes the grid in EAX and 9 stack arguments (the 132 one took ESI and 11: the constant 0.0 and -1.0 are gone);
+ * - the add-actor routine takes the nav mesh in EDX (132: on the stack); the smooth-path routine takes the path in EAX and the actor on
+ *   the stack (132: stdcall with both);
+ * - the grid's header is aligned: min at +4 and max at +0x10 (132: +3 and +0xf), and a version 3 file's minor version goes to +0;
+ * - the path stamp reads a float at +4 of the clock object (132: its virtual slot 4);
+ * - the actor's stopwatches are objects {vtable, stamp} (132: bare stamps), and its fields moved (A_* below).
+ */
 static const uint8_t ExeSha256[32] = {
     0x0f, 0x83, 0x0c, 0x64, 0x38, 0xf2, 0x42, 0x70, 0xfd, 0xfa, 0xea, 0x97, 0x02, 0xd2, 0x0e, 0x66,
     0x92, 0xfc, 0x7a, 0xfe, 0xe9, 0x4b, 0xa0, 0x48, 0xad, 0x26, 0x4a, 0x2c, 0x2e, 0x3b, 0xa1, 0xf0};
 
-/* 1.0.0.132 addresses; the 1.0.0.126 one of each is in brackets. */
+/* 1.0.0.150 addresses; the 1.0.0.132 one of each is in brackets. */
 #define PREFERRED_BASE 0x400000u
-#define FN_BUILD_NAV_GRID_PATH 0x76a240u /* the grid path builder: ESI = grid, 11 stack arguments, ret 0x2c */
-#define FN_SET_MIN_MAX_POS 0x766780u     /* the lattice setter: cdecl, min xyz and max xyz (the path lattice) */
-#define VAR_SSE2_AVAILABLE 0xaed55f8u    /* the C runtime start-up's SSE2 probe; the float-to-int helper reads it */
-#define VAR_CLOCK 0xd76824u              /* the game clock object; the path builder stamps the path with virtual slot 4 */
-#define VAR_CONSTRUCTOR_COPY 0x9de0fcu   /* the value (3.0 in both) the grid constructor copies to the G_HW field */
-#define VAR_LOAD_MAP_OWNER 0x2e22fc4u    /* the map loader stores this address at the G_OWNER field */
+#define FN_BUILD_NAV_GRID_PATH 0x8e6c10u /* [0x76a240] the grid path builder: EAX = grid, 9 stack arguments, ret 0x24 */
+#define FN_SET_MIN_MAX_POS 0x8e2930u     /* [0x766780] the lattice setter: cdecl, min xyz and max xyz (the path lattice) */
+#define VAR_SSE2_AVAILABLE 0xaf4e618u    /* [0xaed55f8] the C runtime start-up's SSE2 probe; the float-to-int helper reads it */
+#define VAR_CLOCK 0xe71dbcu              /* [0xd76824] the clock object; the path builder stamps the path with its float at +4 */
+#define VAR_CONSTRUCTOR_COPY 0xab8ac8u   /* [0x9de0fc] the value (3.0) the grid constructor copies to the G_HW field */
+#define VAR_LOAD_MAP_OWNER 0x2f2b460u    /* [0x2e22fc4] the map loader stores this address at the G_OWNER field */
 
 /* grid fields (set by the grid constructor and the binary loader). */
 #define GRID_SIZE 0x317f90u
-#define G_MIN 0x3
-#define G_MAX 0xf
+#define G_VERSION 0x0 /* the version 3 file's minor version (u16), which the 150 loader reads over the flags word */
+#define G_MIN 0x4
+#define G_MAX 0x10
 #define G_CELLS 0x1c
 #define G_HEIGHTS 0x20
 #define G_HEIGHT_HEADER 0x24
@@ -198,9 +206,6 @@ static int MapImage(const wchar_t *path)
     uint8_t hash[32];
     if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, NULL, 0, file, size, hash, sizeof hash) != 0) Fail("SHA-256 failed", NULL);
     if (memcmp(hash, ExeSha256, sizeof hash) != 0) Fail("not the 1.0.0.150 League of Legends.exe (SHA-256 differs)", NULL);
-#if !ADDRESSES_PORTED_150
-    Fail("the movement addresses are 1.0.0.132's, not yet matched in the 1.0.0.150 executable", NULL);
-#endif
     IMAGE_DOS_HEADER *dos = (void *)file;
     IMAGE_NT_HEADERS32 *nt = (void *)(file + dos->e_lfanew);
     imageSize = nt->OptionalHeader.SizeOfImage;
@@ -239,16 +244,9 @@ static int MapImage(const wchar_t *path)
 
 /* ------------------------------------------------------------------ client state */
 
-static float clockSeconds;
-static __declspec(naked) void ClockNow(void) /* thiscall, no arguments, result in ST(0) */
-{
-    __asm {
-        fld dword ptr [clockSeconds]
-        ret
-    }
-}
-static void *clockVtable[8];
-static void *clockObject[1] = {clockVtable};
+/* The clock object the path builder stamps the path from: the 150 builder reads its float at +4 (132 called its virtual slot 4, which
+   the 132 helper answered with 0). Stays 0 here too. */
+static struct { uint32_t unused; float now; uint32_t pad[6]; } clockObject;
 
 typedef void(__cdecl *SetMinMaxPos)(float, float, float, float, float, float);
 
@@ -257,9 +255,9 @@ static void LoadGrid(const wchar_t *path)
     DWORD size;
     uint8_t *f = ReadAll(path, &size);
     uint32_t o = 1;
-    if (f[0] != 2) o += 2; /* version 3 carries a minor version (NavigationGrid.Load reads it the same way) */
     grid = calloc(1, GRID_SIZE);
     if (!grid) Fail("out of memory", NULL);
+    if (f[0] > 2) memcpy(grid + G_VERSION, f + 1, 2), o += 2; /* version 3 carries a minor version; the 150 loader reads it into +0 */
     /* the grid constructor leaves these fields; everything else starts at zero. */
     *(int16_t *)(grid + G_HINT) = 0x7fff;
     *(int16_t *)(grid + G_HINT_Z) = 0x7fff;
@@ -303,8 +301,7 @@ static void PrepareClientState(void)
 {
     /* What the C runtime start-up would have stored: SSE2 present (the float-to-int helper then truncates with cvttsd2si). */
     *(int32_t *)Va(VAR_SSE2_AVAILABLE) = IsProcessorFeaturePresent(PF_XMMI64_INSTRUCTIONS_AVAILABLE) ? 1 : 0;
-    clockVtable[4] = (void *)ClockNow;
-    *(void **)Va(VAR_CLOCK) = clockObject;
+    *(void **)Va(VAR_CLOCK) = &clockObject;
     /* The client runs its game code with the x87 at 24-bit precision (Direct3D 9 sets it at device creation). */
     unsigned int cw;
     _controlfp_s(&cw, _PC_24, _MCW_PC);
@@ -331,10 +328,10 @@ typedef struct
 #pragma pack(pop)
 
 static uint8_t CallBuildNavGridPath(uint8_t *path, uint32_t hint, int16_t *start, float *startPos, int16_t *goal, float *goalPos,
-    uint8_t *ctx, uint8_t *actor, float p9, int32_t cap, float p11)
+    uint8_t *ctx, uint8_t *actor, int32_t cap)
 {
     /* Every local is read before the first push: the compiler may address locals relative to ESP. */
-    uint32_t args[11];
+    uint32_t args[9];
     args[0] = (uint32_t)(uintptr_t)path;
     args[1] = (uint32_t)(uintptr_t)&hint; /* a pointer to the packed look-ahead cell (the look-ahead routine returns its out-parameter) */
     args[2] = (uint32_t)(uintptr_t)start;
@@ -343,9 +340,7 @@ static uint8_t CallBuildNavGridPath(uint8_t *path, uint32_t hint, int16_t *start
     args[5] = (uint32_t)(uintptr_t)goalPos;
     args[6] = (uint32_t)(uintptr_t)ctx;
     args[7] = (uint32_t)(uintptr_t)actor;
-    memcpy(&args[8], &p9, 4);
-    args[9] = (uint32_t)cap;
-    memcpy(&args[10], &p11, 4);
+    args[8] = (uint32_t)cap;
     uint32_t *a = args;
     void *fn = (void *)Va(FN_BUILD_NAV_GRID_PATH);
     uint8_t *g = grid;
@@ -357,19 +352,18 @@ static uint8_t CallBuildNavGridPath(uint8_t *path, uint32_t hint, int16_t *start
         push ebx
         push esi
         push edi
-        mov esi, edx
         mov ebx, ecx
-        push dword ptr [eax + 40]
-        push dword ptr [eax + 36]
-        push dword ptr [eax + 32]
-        push dword ptr [eax + 28]
-        push dword ptr [eax + 24]
-        push dword ptr [eax + 20]
-        push dword ptr [eax + 16]
-        push dword ptr [eax + 12]
-        push dword ptr [eax + 8]
-        push dword ptr [eax + 4]
-        push dword ptr [eax]
+        mov esi, eax
+        push dword ptr [esi + 32]
+        push dword ptr [esi + 28]
+        push dword ptr [esi + 24]
+        push dword ptr [esi + 20]
+        push dword ptr [esi + 16]
+        push dword ptr [esi + 12]
+        push dword ptr [esi + 8]
+        push dword ptr [esi + 4]
+        push dword ptr [esi]
+        mov eax, edx
         call ebx
         pop edi
         pop esi
@@ -384,40 +378,48 @@ static uint8_t CallBuildNavGridPath(uint8_t *path, uint32_t hint, int16_t *start
    The client's build-path routine (then its smooth-path wrapper), as the issue-order routine calls them, on an actor mirror
    of the mover, with every other unit registered in the client's own actor grid (the nav-cell actor lists and the MultiGrid)
    by the client's own add-actor routine. */
-#define FN_BUILD_PATH 0x7640b0u       /* EAX = actor, stack: path, click; ret 8 */
-#define FN_SMOOTH_PATH 0x7638b0u      /* stdcall (actor, path) */
-#define FN_ADD_ACTOR 0x8cbff0u        /* the cell's add-actor routine: ESI = actor, stack: nav mesh; ret 4 */
-#define FN_CELL_REMOVE 0x8a9350u      /* the cell's actor list without the actor: ECX = cell, EDX = actor */
-#define FN_MULTIGRID_REMOVE 0x4f4b10u /* stdcall (actor) */
-#define FN_MULTIGRID_CTOR 0x455010u   /* the multi-grid's static constructor */
-#define VAR_NAV_MESH 0x2e22fc4u       /* the nav mesh: its first field is the TestNavGrid; every actor's +0x5c points here */
-#define VAR_GAME_CLOCK 0xaec08acu     /* the game clock: {float now;...; running flag at +8} */
-#define VAR_STUCK_FUNCTOR 0x2eb1b04u  /* Loki functors made by the static initializers */
-#define VAR_OCCUPIED_FUNCTOR 0x2eb1b08u /* */
-#define VTBL_STUCK_FUNCTOR 0xa32228u    /* */
-#define FN_STUCK_CALLBACK 0x76b970u     /* */
-#define VTBL_OCCUPIED_FUNCTOR 0xa32238u /* */
-#define FN_OCCUPIED_CALLBACK 0x766ae0u  /* */
+#define FN_BUILD_PATH 0x8f1fe0u       /* [0x7640b0] EAX = actor, stack: path, click; ret 8 */
+#define FN_SMOOTH_PATH 0x8f1140u      /* [0x7638b0] EAX = path, stack: actor; ret 4 (132: stdcall (actor, path)) */
+#define FN_ADD_ACTOR 0x97b560u        /* [0x8cbff0] the cell's add-actor routine: ESI = actor, EDX = nav mesh; ret (132: mesh on the stack) */
+#define FN_CELL_REMOVE 0x97c700u      /* [0x8a9350] the cell's actor list without the actor: ECX = cell, EDX = actor */
+#define FN_MULTIGRID_REMOVE 0x4629f0u /* [0x4f4b10] stdcall (actor) */
+#define FN_MULTIGRID_CTOR 0x45ec90u   /* [0x455010] the multi-grid's static constructor */
+#define VAR_NAV_MESH 0x2f2b460u       /* [0x2e22fc4] the nav mesh: its first field is the TestNavGrid; every actor's A_NAV_MESH points here */
+#define VAR_GAME_CLOCK 0xaf39bfcu     /* [0xaec08ac] the game clock: {float now;...; running flag at +8}; the stopwatches read it */
+#define VAR_STUCK_FUNCTOR 0x2f1bbecu  /* [0x2eb1b04] Loki functors made by the static initializers */
+#define VAR_OCCUPIED_FUNCTOR 0x2f1bbf0u /* [0x2eb1b08] */
+#define VTBL_STUCK_FUNCTOR 0xad8de4u    /* [0xa32228] */
+#define FN_STUCK_CALLBACK 0x8e2e40u     /* [0x76b970] */
+#define VTBL_OCCUPIED_FUNCTOR 0xad8df4u /* [0xa32238] */
+#define FN_OCCUPIED_CALLBACK 0x8e2d80u  /* [0x766ae0] */
+#define VTBL_STOPWATCH 0xb10db4u        /* the actor's stopwatches (A_STOPWATCHES): slot 0 elapsed = clock - stamp, slot 1 restart */
+#define VTBL_REAL_STOPWATCH 0xb10ddcu   /* the stopwatch at A_REAL_STOPWATCH (another clock); the actor constructor sets it */
 
-/* actor fields the planner and the actor tests read (packed: the position follows the flag byte). */
+/* actor fields the planner and the actor tests read; the 1.0.0.132 offset of each is in brackets (132 packed the position right after
+   the flag byte; 150 aligns it). */
 #define ACTOR_SIZE 0x300
-#define A_NAV_MESH 0x5c
-#define A_CLEAN 0x60
-#define A_CELL 0x78
-#define A_VEL_X 0x8c
-#define A_VEL_Z 0x94
-#define A_SPEED 0x98
-#define A_MOVING 0x9c
-#define A_END_X 0x100
-#define A_END_Z 0x108
-#define A_LAST_DT 0x138
-#define A_GHOSTED 0x254
-#define A_GHOST_PROOF 0x255
-#define A_REPATH 0x258
-#define A_RADIUS 0x26c
-#define A_FLAG 0x290
-#define A_POS_X 0x291
-#define A_POS_Z 0x299
+#define A_NAV_MESH 0x58     /* [0x5c] */
+#define A_CLEAN 0x60        /* [0x60] the stamp of the stopwatch object at 0x5c */
+#define A_CELL 0x84         /* [0x78] */
+#define A_VEL_X 0x98        /* [0x8c] */
+#define A_VEL_Z 0xa0        /* [0x94] */
+#define A_SPEED 0xa4        /* [0x98] */
+#define A_MOVING 0xa8       /* [0x9c] */
+#define A_END_X 0x10c       /* [0x100] */
+#define A_END_Z 0x114       /* [0x108] */
+#define A_LAST_DT 0x148     /* [0x138] */
+#define A_GHOSTED 0x264     /* [0x254] */
+#define A_GHOST_PROOF 0x265 /* [0x255] */
+#define A_REPATH 0x268      /* [0x258] */
+#define A_RADIUS 0x27c      /* [0x26c] */
+#define A_FLAG 0x2a0        /* [0x290] */
+#define A_POS_X 0x2a4       /* [0x291] */
+#define A_POS_Y 0x2a8       /* [0x295] */
+#define A_POS_Z 0x2ac       /* [0x299] */
+/* 150 only: the four stopwatches {vtable, stamp} (clean, arrival and two the planner and the update do not read here), and the
+   constructor's other stopwatch. */
+static const uint32_t A_STOPWATCHES[4] = {0x5c, 0x64, 0x6c, 0x74};
+#define A_REAL_STOPWATCH 0x13c
 
 #define MAX_ACTORS 512
 static uint8_t *mirrors[MAX_ACTORS];
@@ -459,7 +461,7 @@ static void AddActor(uint8_t *actor)
         push esi
         push edi
         mov esi, edx
-        push eax
+        mov edx, eax
         call ecx
         pop edi
         pop esi
@@ -532,7 +534,6 @@ static void CallSmoothPath(uint8_t *actor, uint8_t *path)
         push ebx
         push esi
         push edi
-        push eax
         push ecx
         call edx
         pop edi
@@ -560,9 +561,17 @@ typedef struct
 } PlanRequest;
 #pragma pack(pop)
 
+/* The vtables the 150 actor constructor gives its stopwatch objects (the 132 actor held bare stamps). */
+static void SetStopwatches(uint8_t *a)
+{
+    for (int i = 0; i < 4; i++) *(uint32_t *)(a + A_STOPWATCHES[i]) = (uint32_t)Va(VTBL_STOPWATCH);
+    *(uint32_t *)(a + A_REAL_STOPWATCH) = (uint32_t)Va(VTBL_REAL_STOPWATCH);
+}
+
 static void FillActor(uint8_t *a, const PlanActor *p)
 {
     memset(a, 0, ACTOR_SIZE);
+    SetStopwatches(a);
     *(uint32_t *)(a + A_NAV_MESH) = (uint32_t)Va(VAR_NAV_MESH);
     memcpy(a + A_CLEAN, &p->cleanStamp, 4);
     memcpy(a + A_VEL_X, &p->velX, 4);
@@ -624,16 +633,18 @@ static uint32_t Plan(const PlanRequest *q, const PlanActor *units, float *out, u
    end point, points vector) and is registered in the client's actor grid like the other units. The owner
    interface answers 0 to the per-neighbour hook (virtual slot 2, thiscall with two arguments); the move notification
    is left empty. */
-#define FN_UPDATE 0x765450u /* */
-#define A_PATH 0xa0
-#define A_PATH_END 0xb4
-#define A_PATH_BEGIN 0xc4
-#define A_PATH_LAST 0xc8
-#define A_PATH_CAP 0xcc
-#define A_ARRIVAL 0x64
-#define A_ATTEMPTS 0x74
-#define A_OWNER_HOOK 0x4c
-#define A_PATH_ON 0x9c
+#define FN_UPDATE 0x8f2e80u /* [0x765450] stdcall (actor, dt, flag), ret 0xc */
+#define A_PATH 0xac         /* [0xa0] */
+#define A_PATH_END 0xc0     /* [0xb4] */
+#define A_PATH_BEGIN 0xd0   /* [0xc4] */
+#define A_PATH_LAST 0xd4    /* [0xc8] */
+#define A_PATH_CAP 0xd8     /* [0xcc] */
+#define A_ARRIVAL 0x68      /* [0x64] the stamp of the stopwatch object at 0x64 */
+#define A_ATTEMPTS 0x80     /* [0x74] */
+#define A_OWNER_HOOK 0x48   /* [0x4c] */
+#define A_NOTIFY 0x54       /* [0x58] */
+#define A_COLLISIONS 0xe1   /* [0xd5] */
+#define A_PATH_ON 0xa8      /* [0x9c] */
 
 static __declspec(naked) void OwnerHook(void) /* thiscall (other actor, kind): 0 = carry on */
 {
@@ -739,9 +750,9 @@ static void Update(const UpdateRequest *q, const float *points, const PlanActor 
     ownerVtable[2] = (void *)OwnerHook;
     *(void **)(a + A_OWNER_HOOK) = ownerObject;
     notifyVtable[2] = (void *)Notify;
-    *(void **)(a + 0x58) = notifyObject;
+    *(void **)(a + A_NOTIFY) = notifyObject;
     pimpl[1] = a;
-    a[0xd5] = q->collisions; /* the neighbour collector skips every neighbour of an actor whose collision byte is clear */
+    a[A_COLLISIONS] = q->collisions; /* the neighbour collector skips every neighbour of an actor whose collision byte is clear */
     updateFlag = q->updateFlag;
     *(void **)(a + 4) = pimpl;
     memcpy(a + A_ARRIVAL, &q->arrivalStamp, 4);
@@ -849,10 +860,10 @@ static uint32_t Frame(const uint8_t *p, uint32_t length, uint8_t *out, uint32_t 
         ownerVtable[2] = (void *)OwnerHook;
         *(void **)(a + A_OWNER_HOOK) = ownerObject;
         notifyVtable[2] = (void *)Notify;
-        *(void **)(a + 0x58) = notifyObject;
+        *(void **)(a + A_NOTIFY) = notifyObject;
         pimpl[1] = a;
         *(void **)(a + 4) = pimpl;
-        a[0xd5] = e->collisions;
+        a[A_COLLISIONS] = e->collisions;
         updateFlag = e->updateFlag;
         memcpy(a + A_ARRIVAL, &e->arrivalStamp, 4);
         memcpy(a + A_ATTEMPTS, &e->attempts, 4);
@@ -913,7 +924,7 @@ static uint32_t Frame(const uint8_t *p, uint32_t length, uint8_t *out, uint32_t 
 #define P_FLAG 0x404  /* the update's flag argument (obj+0xb8 bit 0, see UpdateRequest) */
 #define P_PIMPL 0x410 /* the mirror's implementation pointer; it points back at the actor (the stop goes through it) */
 #define G_STUCK_FOUND 0x34 /* the stuck-actor check sets this grid byte when it finds a stuck actor */
-#define AT_NEIGHBOUR_HOOK 0x7659a5u /* the return address of Update's call of the owner hook over the neighbour list */
+#define AT_NEIGHBOUR_HOOK 0x8f33efu /* [0x7659a5] the return address of Update's call of the owner hook over the neighbour list */
 #define MAX_COLLIDERS 64
 #define MAX_PATH_POINTS 1024
 
@@ -1024,9 +1035,10 @@ static void SetMirror(uint16_t slot, const MirrorRow *m)
     if (!slotLive[slot])
     {
         memset(a, 0, 4096);
+        SetStopwatches(a);
         *(uint32_t *)(a + A_NAV_MESH) = (uint32_t)Va(VAR_NAV_MESH);
         *(void **)(a + A_OWNER_HOOK) = tracingObject;
-        *(void **)(a + 0x58) = notifyObject;
+        *(void **)(a + A_NOTIFY) = notifyObject;
         ((void **)(a + P_PIMPL))[1] = a;
         *(void **)(a + 4) = a + P_PIMPL;
         *(uint32_t *)(a + P_SLOT) = slot;
@@ -1050,7 +1062,7 @@ static void SetMirror(uint16_t slot, const MirrorRow *m)
     memcpy(a + A_POS_Z, &p->z, 4);
     memcpy(a + A_ARRIVAL, &m->arrivalStamp, 4);
     memcpy(a + A_ATTEMPTS, &m->attempts, 4);
-    a[0xd5] = m->collisions;
+    a[A_COLLISIONS] = m->collisions;
     *(uint32_t *)(a + P_FLAG) = m->updateFlag;
     if (!slotLive[slot] || moved) AddActor(a);
     slotLive[slot] = 1;
@@ -1131,7 +1143,7 @@ static uint32_t Mirrors(const uint8_t *p, uint32_t length, uint8_t *out, uint32_
                stays on one plane otherwise (y 0), as the batch 606 differential had them. */
             if (at + 4 > end) Fail("short update", NULL);
             uint8_t *a = LiveActor(r->slot);
-            memcpy(a + 0x295, at, 4);
+            memcpy(a + A_POS_Y, at, 4);
             at += 4;
             uint32_t before = PathCount(a);
             if (before > MAX_PATH_POINTS) Fail("path too long", NULL);
@@ -1148,7 +1160,7 @@ static uint32_t Mirrors(const uint8_t *p, uint32_t length, uint8_t *out, uint32_
                exactly when it answers yes. */
             uint8_t held = grid[G_STUCK_FOUND];
             grid[G_STUCK_FOUND] = found | held;
-            memset(a + 0x295, 0, 4);
+            memset(a + A_POS_Y, 0, 4);
             uint32_t count = PathCount(a);
             int bent = count != before || (count && memcmp(pathBefore, *(float **)(a + A_PATH_BEGIN), count * 12));
             uint32_t need = sizeof(MirrorUpdateOut) + hookColliders * 2 + (bent ? count * 12 : 0);
@@ -1228,7 +1240,8 @@ static void InitMirrors(void)
 }
 
 /* DIAGNOSTICS: single-stepping (trap flag) for the emulator estimate (instruction counts and mix) and the pop trace. */
-#define AT_AFTER_POP 0x76a600u /* the grid path builder, the instruction after its call to the open-list pop */
+#define AT_AFTER_POP 0x8e6ef4u /* [0x76a600] the grid path builder, the instruction after its call to the open-list pop */
+#define POP_RECORD 0x44 /* [0x54] the popped record and its key sit at [esp + POP_RECORD] and [esp + POP_RECORD + 4] */
 #define MAX_POPS 20000
 static volatile LONG stepping, entered;
 static uint64_t stepsInImage, stepsOutside; /* client instructions executed; calls out of the image (not stepped) */
@@ -1296,12 +1309,12 @@ static LONG CALLBACK OnException(EXCEPTION_POINTERS *e)
             executed[off >> 5] |= 1u << (off & 31);
             if (eip == Va(AT_AFTER_POP) && popCount < MAX_POPS)
             {
-                /* The popped record and its key sit at [esp + 0x54] and [esp + 0x58] right after the pop. */
+                /* The popped record and its key, right after the pop. */
                 uint8_t *esp = (uint8_t *)(uintptr_t)e->ContextRecord->Esp;
-                uint8_t *rec = *(uint8_t **)(esp + 0x54);
+                uint8_t *rec = *(uint8_t **)(esp + POP_RECORD);
                 memcpy(&pops[popCount].x, rec + 0x18, 2);
                 memcpy(&pops[popCount].z, rec + 0x1a, 2);
-                memcpy(&pops[popCount].f, esp + 0x58, 4);
+                memcpy(&pops[popCount].f, esp + POP_RECORD + 4, 4);
                 popCount++;
             }
         }
@@ -1361,7 +1374,7 @@ static __declspec(noinline) uint8_t SteppedCall(uint8_t *path, uint32_t hint, in
         or dword ptr [esp], 0x100
         popfd
     }
-    uint8_t r = CallBuildNavGridPath(path, hint, start, startPos, goal, goalPos, ctx, actor, 0.0f, cap, -1.0f);
+    uint8_t r = CallBuildNavGridPath(path, hint, start, startPos, goal, goalPos, ctx, actor, cap);
     stepping = 0;
     __asm {
         pushfd
@@ -1430,9 +1443,9 @@ static void Serve(void)
             AStarRequest q;
             memcpy(&q, buffer, sizeof q);
             uint8_t actor[0x300] = {0};
-            actor[0x290] = q.pathFlag;
-            memcpy(actor + 0x98, &q.speed, 4);
-            memcpy(actor + 0x26c, &q.radius, 4);
+            actor[A_FLAG] = q.pathFlag;
+            memcpy(actor + A_SPEED, &q.speed, 4);
+            memcpy(actor + A_RADIUS, &q.radius, 4);
             uint8_t ctx[4] = {q.ctx[0], q.ctx[1], q.ctx[2], 0};
             uint8_t path[0x60] = {0};
             int16_t start[2] = {q.sx, q.sz}, goal[2] = {q.gx, q.gz};
@@ -1441,7 +1454,7 @@ static void Serve(void)
             uint8_t r;
             QueryPerformanceCounter(&t0);
             if (head[0] == OpAStar)
-                r = CallBuildNavGridPath(path, hint, start, q.startPos, goal, q.goalPos, ctx, actor, 0.0f, q.cap, -1.0f);
+                r = CallBuildNavGridPath(path, hint, start, q.startPos, goal, q.goalPos, ctx, actor, q.cap);
             else
             {
                 stepsInImage = stepsOutside = 0;
