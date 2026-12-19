@@ -17,3 +17,11 @@ Ancres vérifiées par les chaînes : StartSpawn 0x66 -> 0x5F, arrêt « Receive
 Les autres lignes ne sont PAS vérifiées (scores de ressemblance faibles, 0,2 à 0,6).
 
 `../archive/` : lecture de l'archive RADS de PixelButts par requêtes partielles (`rads.py`, `rlsm.py`, `bulk.py`).
+
+## Contrôle des octets émis (`wirecheck.py`)
+
+`Amberline.Tools match --seed 1 --minutes 3 --speed max --map-id <1|3|8|10> --wire150 <fichier>` écrit chaque paquet envoyé aux
+joueurs tel que le client 1.0.0.150 le reçoit (après `Patch150Wire.ToClient`, que la partie sans client n'appelle pas autrement).
+`python3 wirecheck.py <fichiers>` compare chaque paquet à ce que lit le lecteur de l'exe 150 (table `READERS` : taille ou
+parcours de structure, avec l'adresse du lecteur). Un paquet plus court que ce que lit le client, ou un opcode sans lecteur
+relu, fait échouer le contrôle. À lancer sur les quatre cartes avant de sortir une version.
