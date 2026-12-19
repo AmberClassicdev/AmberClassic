@@ -86,13 +86,13 @@ Paquets du switch « monde » (même format sauf mention) : DisplayLocalizedTuto
 SwitchNexusesToIdleParticles 04->04, Resume 0A->0A, ReconnectAck 10->0F, EndSpawn 12->11,
 DisplayFloatingText 1C->19, UnitAddGold 25->22, AddUnitPerceptionBubble 26->23 (format changé),
 RemovePerceptionBubble 38->32, FXKill 3D->37, MapPing 47->3F (format changé), OnEventWorld 4B->43,
-CreateHero 50->49 (format changé), SynchVersionS2C 58->51 (format changé), WaypointGroup 65->5E,
-StartSpawn 66->5F, CreateNeutral 67->60 (format changé), WaypointGroupWithSpeed 68->61, StartGame 60->59,
+CreateHero 50->49 (format changé), SynchVersionS2C 58->51 (format changé), WaypointGroup 65->5E (entrées changées),
+StartSpawn 66->5F, CreateNeutral 67->60 (format changé), WaypointGroupWithSpeed 68->61 (entrées changées), StartGame 60->59,
 FadeOutMainSfx 63->5C, SetSpellData 74->6D, SetNexusSkin 78->71, SyncSimTimeFinal 7A->73,
 AddPerceptionBubble 7C->75 (format changé), LockCamera 7D->76, SpawnMinion 81->7A (format changé),
 ToggleFoW 83->7C, ToolTipVars 84->7D, SetInputLockingFlag 8A->82, FXCreateGroup 8D->85,
 QueryStatusAns 8E->86, HandleQuestUpdate 91->89, WorldSendGameNumber 99->8F (format changé),
-PingLoadInfo 9E->92, PlayerExited A1->95, CreateTurret A6->9A (format changé), Pause AA->9E,
+PingLoadInfo 9E->92, PlayerExited A1->95 (format changé), CreateTurret A6->9A (format changé), Pause AA->9E,
 OnEntityEvent AC->A0, SurrenderStatus AE->A2 (format changé), OpenAFKWarningMessage C1->B5,
 DisableHUDForEndOfGame C5->B9, GameClock CA->BE, SyncMissionStartTime CB->BF, NeutralCampEmpty CC->C0,
 OnReplication CD->C1 (6 ensembles), EndOfGameEvent CE->C2, EndGame CF->C3, SurrenderVote D3->C6,
@@ -195,6 +195,15 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   Catégorie (bits 0-3) renumérotée : 132 0 normal, 1 danger (0x7bc3e0 / 0x7bc3b0) ; 150 : fabrique 0x508fb0 (0 Command,
   1 Charge, 2 Danger, 3 MIA, 4 OnMyWay, 5 GetBack, 6 ComeHere), touche normale 0 (0x83c4d0), touche danger 5 (0x83c390) ; sans
   le drapeau +0x1FC du héros local, 0x89f1d0 ramène tout sauf 0 et 5 à 0 (2 à 5). Le serveur envoie 1 -> 5. Bit 7 (VO) nouveau, laissé à 0.
+  Dans l'autre sens (C2S 0x54, 18 octets, 0x98a520 : x @5, z @9, cible @13, catégorie @17) la touche danger envoie 5 (0x83c3e9) :
+  `Patch150Shop.PingCategoryFromClient` rend 5 -> 1 (avant : le ping danger du client 150 était refusé par le serveur). Les
+  catégories 1 à 4 et 6 ne partent que si le drapeau +0x1FC est mis ; seule écriture trouvée : le 0 du constructeur (0x8a077c).
+  Elles restent refusées par le serveur.
+- **WaypointGroup** (0x5E) et **WaypointGroupWithSpeed** (0x61) : en-tête du groupe inchangé (`[op][u32][syncId @5][nb i16 @9]`),
+  mais l'en-tête de chaque entrée passe d'un u32 (132 : nombre de points = bits 16-22, téléport = bit 0) à un octet
+  (150 0x4c0cb6 / 0x4c0fa8 : nombre = octet >> 1, téléport = bit 0, assert « size < 128 »). La suite de l'entrée (netid, id de
+  téléport, paramètres de vitesse, points compressés) est inchangée. Même changement pour l'entrée de route ou de dash du bloc de
+  mouvement d'EnterVisibility. `Patch150Movement` convertit ; avant, toute route, tout dash et tout téléport étaient mal lus.
   C2S 0x54 : 18 octets.
 - **SurrenderStatus** (0xA2) : `[op][netid][raison u8 @5][pour u8 @6][contre u8 @7][équipe u32 @8]`
   : vérifié. Le case 132 (0x7fdf29) range @9, @10, équipe @11 aux mêmes places de l'événement que le case 150
@@ -271,9 +280,9 @@ comme z et la trace comme cible, tous les clics étaient faux).
 octet, l'id du client, passait par la table des opcodes, sans effet pour les id 0 à 11 mais perdu ou changé au-delà). Format de
 l'enveloppe 150 non relu dans l'exe (risque faible, inchangé jusqu'en 4.x).
 
-**PlayerExited** (S2C 0x95, 132 0xA1) : format changé, non traduit. 150 lit `[netid du héros @5][bit 0 @9 showToEnemies]`
+**PlayerExited** (S2C 0x95, 132 0xA1) : format changé ; le paquet est allongé à 10 octets (bit à 0), mais le champ @5 n'est pas converti (voir la fin du paragraphe). 150 lit `[netid du héros @5][bit 0 @9 showToEnemies]`
 (« Attempting to show disconnect for player with NetID », même champs que PKT_S2C_Exit_s de RiotZed 4.17) et n'affiche la ligne que
-si le bit diffère de « même équipe que le joueur local » ; 132 lisait l'id client @5. Le serveur ne l'envoie qu'au flux spectateur.
+si le bit diffère de « même équipe que le joueur local » ; 132 lisait l'id client @5. Le 150 cherche le héros par son netid (0x9848e0) : `LoadingPackets.PlayerExited` y met un id client, donc le 150 ne trouve pas le joueur et n'affiche rien (pas de plantage : il écrit « Attempting to show disconnect for player with NetID=... » et sort). Le serveur ne l'envoie qu'au flux spectateur (`DuelSession.Presence`, dans host/, partagé avec le 132) : à corriger quand le spectateur 150 sera traité.
 
 **S2C_SetShopEnabled** (0xED, nouveau) : le gestionnaire ne fait que choisir le message affiché quand la boutique est indisponible
 (« flash_itemshop_outofrange » si le bit 0 est mis, « flash_itemshop_disabled » sinon) et garde le bit ; aucun autre code ne lit ce
