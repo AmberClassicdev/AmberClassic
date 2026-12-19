@@ -498,6 +498,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
                 }
             }
             var everyone = members.Select(member => member.Account).Prepend(account).ToArray();
+            foreach (var player in everyone) ReleaseUnjoinedSoloGame(player.Id);
             // Batch 848: a spectator is in a game too.
             var playing = everyone.Where(player => FindCurrent(player.Id) is { Result: null } || FindObserved(player.Id) is not null).ToArray();
             if (playing.Length != 0) return AirGameDtos.QueueAlreadyInGame(playing);
@@ -572,6 +573,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
                 throw new ArgumentException("The queue connection is not authenticated for this account.");
             if (inviteId.Length is < 1 or > 32 || inviteId.Any(char.IsControl)) throw AirFault.InviteRefused("Invalid invitation.");
             if (FindObserved(account.Id) is not null) throw AirFault.InviteRefused("Leave your current game first.");
+            ReleaseUnjoinedSoloGame(account.Id);
             if (FindCurrent(account.Id) is { } current)
             {
                 if (current.Result is null) throw AirFault.InviteRefused("Leave your current game first.");
@@ -2323,6 +2325,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
 
     private void RequireFree(long account, string targetName, bool joining)
     {
+        ReleaseUnjoinedSoloGame(account);
         if (_queue.FirstOrDefault(entry => entry.AccountId == account) is { } queued)
             throw AirFault.AlreadyInGame(joining, targetName, queued.QueueId, "Leave the queue first.");
         // Batch 848: a spectator is in a game until the launch (FindObserved).
@@ -2391,30 +2394,63 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// once. Retail kept a launched game for its disconnected player to reconnect to, as this server still does for a custom game with two
     /// or more humans and for every matchmade game.
     /// </para>
+    /// <para>
+    /// 1.0.0.150 line, NOT RETAIL (the same owner rule): such a custom game whose only human never connected ends at
+    /// <see cref="TutorialJoinLimit"/> too, like a tutorial. A game client that cannot reach the game server gives up and exits; the
+    /// companion reports a plain exit as GameClientStopped, which AIR 1.70 takes for a completed game (MaestroController
+    /// gameClientCompletedGameSuccessfully, MasterGameController.gameCompleted: GAME_OVER) and waits on the end-of-game screen, whose
+    /// return goes home without a word to the platform (EndOfGameStatsController.returnToLobby). The game then held its player (PG-0012 on
+    /// every create) up to the host's 30-minute waiting limit. Ended this way it is TERMINATED_IN_ERROR, which AIR still waiting on that
+    /// game (its state START_REQUESTED) turns into the stock error notice and a return home (MasterGameController currentGame setter).
+    /// </para>
     /// </summary>
     public static bool PlayerLeftGame(Lobby game, RemoteGame remote, DateTimeOffset now)
     {
-        var tutorial = game.GameMode == GameMaps.TutorialMode;
-        var soloCustom = !tutorial && !game.IsMatchmade && game.Members.Count == 1;
-        if (!(tutorial || soloCustom) || game.Result is not null || remote.State is not ("Starting" or "Waiting for players" or "Playing"))
+        if (!IsSoloHumanGame(game) || game.Result is not null || remote.State is not ("Starting" or "Waiting for players" or "Playing"))
             return false;
         if (remote.Seats.Any(seat => !seat.Player.IsBot && seat.Connected)) { game.PlayerConnected = true; return false; }
-        return game.PlayerConnected || tutorial && now - game.Launched >= TutorialJoinLimit;
+        return game.PlayerConnected || now - game.Launched >= TutorialJoinLimit;
     }
 
+    /// <summary>The games <see cref="PlayerLeftGame"/> ends when their human leaves: a tutorial, or a custom game with one human.</summary>
+    private static bool IsSoloHumanGame(Lobby game) =>
+        game.GameMode == GameMaps.TutorialMode || !game.IsMatchmade && game.Members.Count == 1;
+
     /// <summary>
-    /// Batch 686b: how long a launched tutorial waits for its player's first connection. Reconstruction: retail's limit is not recovered;
-    /// three minutes is the owner's (4 November 2026), against the host's own 30-minute waiting limit for every game.
+    /// Batch 686b: how long a launched tutorial waits for its player's first connection (1.0.0.150 line: a custom game with one human
+    /// too, see <see cref="PlayerLeftGame"/>). Reconstruction: retail's limit is not recovered; three minutes is the owner's
+    /// (4 November 2026), against the host's own 30-minute waiting limit for every game.
     /// </summary>
     public static readonly TimeSpan TutorialJoinLimit = TimeSpan.FromMinutes(3);
 
-    private void AbortMatch(Lobby game)
+    /// <summary>
+    /// 1.0.0.150 line, NOT RETAIL (owner rule of <see cref="PlayerLeftGame"/>): a player who asks from AIR's home for a new game (create,
+    /// join, tutorial, queue, accepting an invite) while the platform still holds them in a launched one-human game they never connected to
+    /// is released from it at once: AIR offers those buttons only outside its game flow, and AIR restarted during the game opens the
+    /// reconnect view first (login packet reconnectInfo), so that game client has given up and the game can never be played; it ends as
+    /// <see cref="AbortMatch"/> ends it. Without this the request failed with PG-0012 until <see cref="TutorialJoinLimit"/>. The player is
+    /// not pushed the ended game: AIR at home has no game to end, and the answer to the request is the new one. A game whose human
+    /// connected is left to <see cref="Tick"/> (a connected player is in the game; one who left has already been released). Retail
+    /// refused any request while the player was in a game (PlayerAlreadyInGameException).
+    /// </summary>
+    private void ReleaseUnjoinedSoloGame(long account)
+    {
+        if (FindCurrent(account) is not { HostId: Guid hostId, Result: null, PlayerConnected: false } game || !IsSoloHumanGame(game)) return;
+        var owner = Guest(accounts.Get(game.Owner));
+        if (manager.List(owner).FirstOrDefault(g => g.Id == hostId) is { } remote &&
+            remote.Seats.Any(seat => !seat.Player.IsBot && seat.Connected))
+        { game.PlayerConnected = true; return; }
+        AbortMatch(game, pushMembers: false);
+        _ = manager.StopAsync(owner, hostId).ContinueWith(static stop => _ = stop.Exception, TaskContinuationOptions.OnlyOnFaulted);
+    }
+
+    private void AbortMatch(Lobby game, bool pushMembers = true)
     {
         // Once launch begins, stock AIR treats plain TERMINATED as a completed
         // game and opens results. An aborted server has no authoritative results.
         game.State = game.HostId is null ? "TERMINATED" :
             game.CredentialsSent ? "TERMINATED_IN_ERROR" : "FAILED_TO_START";
-        Changed(game);
+        Changed(game, pushMembers);
         // NOT RETAIL: the host page's activity feed names a game that ended before its result (a failed, stopped or lost match).
         activity?.Add($"Game ended early · {HostActivity.MapName(game.MapId)}");
     }
