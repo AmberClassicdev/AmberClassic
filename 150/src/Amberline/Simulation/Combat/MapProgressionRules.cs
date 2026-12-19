@@ -13,12 +13,20 @@ namespace Amberline.Simulation.Combat;
 /// </summary>
 public sealed class MapProgressionRules
 {
-    /// <summary>The ExpCurve.inibin keys for the thresholds of levels 2..18, in level order (names not recovered; Map1's values confirm it).</summary>
-    private static readonly uint[] ExperienceKeys =
-    [
-        0x315B8ABB, 0x315B8ABC, 0x315B8ABD, 0x315B8ABE, 0x315B8ABF, 0x315B8AC0, 0x315B8AC1, 0x315B8AC2,
-        0xB04123F6, 0xB04123F7, 0xB04123F8, 0xB04123F9, 0xB04123FA, 0xB04123FB, 0xB04123FC, 0xB04123FD, 0xB04123FE,
-    ];
+    /// <summary>
+    /// The ExpCurve.inibin keys for the thresholds of levels 2..18 of one section, in level order: <c>EXP*Level2</c> .. <c>EXP*Level18</c>
+    /// (0x315B8ABB .. 0xB04123FE), or the tutorial's <c>EXPTutorial</c> (the 150 client's string table names both sections).
+    /// </summary>
+    private static uint[] ExperienceKeys(string section) => [.. Enumerable.Range(2, 17).Select(level => KeyHash($"{section}*Level{level}"))];
+
+    /// <summary>
+    /// Whether the match is the Basic Tutorial (LEVELS/Map3 in TUTORIAL; Map3 in an ARAM game is <see cref="GameMaps.AramMatch"/>). 1.0.0.150's
+    /// Map3 is the Proving Grounds of ARAM, and its files keep the tutorial's numbers beside the ARAM ones under the names the 150 client
+    /// reads in tutorial mode: ExpCurve <c>EXPTutorial</c>, DeathTimes <c>TimeDeadPerLevelTutorial</c>, Constants.var
+    /// <c>ai_AmbientXPAmountTutorial</c> and <c>bar_MaxHPTutorial</c>, ObjectCFG <c>mMaxHPTutorial</c> (each the 1.0.0.132 Map3 value).
+    /// </summary>
+    public static bool IsTutorialMatch(GameDataPaths paths) =>
+        paths.MapName == GameDataPaths.MapFolder(GameMaps.Tutorial) && !GameMaps.AramMatch;
 
     /// <summary>Mission.inibin keys 0x286CC4F6..FA: the solo factor, then the shares for two to five recipients.</summary>
     private static readonly uint[] SharedShareKeys = [0x286CC4F6, 0x286CC4F7, 0x286CC4F8, 0x286CC4F9, 0x286CC4FA];
@@ -27,11 +35,13 @@ public sealed class MapProgressionRules
     private readonly double[] _thresholds;
     private readonly double[] _shares;
     private readonly ProgressionRules.BountyValues _bounty;
+    private readonly ProgressionRules.KillExperienceValues _killExperience;
 
     private MapProgressionRules(double[] deathTimes, double scalingStart, double scalingIncrement, double scalingIncrease,
         double scalingCap, double waveRespawnInterval, bool allowDeathTimeMods, bool startDeathTimerForZombies, double[] thresholds,
-        double[] shares, ProgressionRules.BountyValues bounty)
+        double[] shares, ProgressionRules.BountyValues bounty, ProgressionRules.KillExperienceValues killExperience)
     {
+        _killExperience = killExperience;
         _deathTimes = deathTimes;
         ScalingStart = scalingStart;
         ScalingIncrement = scalingIncrement;
@@ -88,20 +98,31 @@ public sealed class MapProgressionRules
             if (!File.Exists(file)) throw new FileNotFoundException("missing map progression data", file);
 
         var death = InibinReader.Load(deathPath);
+        var tutorial = IsTutorialMatch(paths);
+        // 1.0.0.150: the Basic Tutorial reads TimeDeadPerLevelTutorial where Map3 ships it (40 s to level 4, then the 132 tutorial's
+        // effectively endless timers); Map3's TimeDeadPerLevel is ARAM's.
+        var deathSection = tutorial && death.ContainsKey(KeyHash("TimeDeadPerLevelTutorial*Level01")) ? "TimeDeadPerLevelTutorial" : "TimeDeadPerLevel";
         var deathTimes = new double[18];
         for (var index = 0; index < deathTimes.Length; index++)
-            deathTimes[index] = Required(death, deathPath, KeyHash($"TimeDeadPerLevel*Level{index + 1:00}"));
+            deathTimes[index] = Required(death, deathPath, KeyHash($"{deathSection}*Level{index + 1:00}"));
         var allowMods = Flag(death, "DeathTimeSettings*AllowDeathTimeMods");
         var startForZombies = Flag(death, "DeathTimeSettings*StartDeathTimerForZombies");
 
         var exp = InibinReader.Load(expPath);
+        // 1.0.0.150: the Basic Tutorial's curve is the EXPTutorial section where Map3 ships it (Map3's EXP section is ARAM's).
+        var experienceKeys = ExperienceKeys(tutorial && exp.ContainsKey(KeyHash("EXPTutorial*Level2")) ? "EXPTutorial" : "EXP");
         var thresholds = new double[18];
-        for (var index = 0; index < ExperienceKeys.Length; index++)
+        for (var index = 0; index < experienceKeys.Length; index++)
         {
-            if (!exp.TryGetValue(ExperienceKeys[index], out var value))
+            if (!exp.TryGetValue(experienceKeys[index], out var value))
                 throw new InvalidDataException($"ExpCurve.inibin does not define level {index + 2}: {expPath}");
             thresholds[index + 1] = value.AsClientNumber();
         }
+        // 1.0.0.150 ExpCurve.inibin [ExpGrantedOnDeath] (new since 1.0.0.132; the 150 client's string table names the section and its three
+        // keys): BaseExpMultiple .55, LevelDifferenceExpMultiple .08 (Map10 .12) and MinimumExpMultiple .15 (ProgressionRules.KillExperience).
+        double Kill(string name) => Required(exp, expPath, KeyHash("ExpGrantedOnDeath*" + name));
+        var killExperience = new ProgressionRules.KillExperienceValues(
+            Kill("BaseExpMultiple"), Kill("LevelDifferenceExpMultiple"), Kill("MinimumExpMultiple"));
 
         // Mission.inibin's shares are float32 entries (0.9200000166893005 for 0.92); the shortest decimal that round-trips the float is the
         // number the file was written with, which is the exact double the Summoner's Rift table uses. Batch 781: 1.0.0.132 writes four
@@ -116,10 +137,11 @@ public sealed class MapProgressionRules
         }
 
         // Batch 498: the kill bounty is the [ODIN] section on The Crystal Scar (Map8: BaseGold 100, KillStreakBonus .3, MaxKillStreakBonus 4,
-        // MinDeathStreakPenalty .3); the other maps keep the Summoner's Rift [Global] values.
+        // MinDeathStreakPenalty .3); the other maps read the [Global] section of the same file (1.0.0.150: KillStreakBonus .1042,
+        // MaxKillStreakBonus 2, the 600-gold cap of V1.0.0.138; the 126 constants of ProgressionRules capped it at 500).
         var bounty = paths.MapName == GameDataPaths.MapFolder(GameMaps.CrystalScar)
             ? LoadBounty(paths, "ODIN")
-            : ProgressionRules.SummonersRiftBounty;
+            : LoadBounty(paths, "Global");
 
         return new MapProgressionRules(
             deathTimes,
@@ -132,7 +154,8 @@ public sealed class MapProgressionRules
             startForZombies,
             thresholds,
             shares,
-            bounty);
+            bounty,
+            killExperience);
     }
 
     /// <summary>
@@ -201,9 +224,19 @@ public sealed class MapProgressionRules
             : (_thresholds[17] - _thresholds[16]) + 110.0;
     }
 
-    /// <summary>The champion-kill XP base for the victim's level (55% of its next-level increment; ProgressionRules).</summary>
-    public double ChampionKillExperienceBase(int victimLevel) =>
-        ExperienceToNextLevel(victimLevel) * ProgressionRules.ChampionKillExperienceFraction;
+    /// <summary>The champion-kill XP at an even level: BaseExpMultiple of the victim's kill increment (<see cref="ChampionKillExperience"/>).</summary>
+    public double ChampionKillExperienceBase(int victimLevel) => ChampionKillExperience(victimLevel, victimLevel);
+
+    /// <summary>
+    /// The champion-kill XP a recipient of <paramref name="recipientLevel"/> is owed for a victim of <paramref name="victimLevel"/>, before the
+    /// split between recipients: this map's ExpCurve.inibin [ExpGrantedOnDeath] values on its own curve (ProgressionRules.KillExperience).
+    /// </summary>
+    public double ChampionKillExperience(int victimLevel, int recipientLevel)
+    {
+        var given = Math.Min(Math.Clamp(victimLevel, 1, 18) + 1, 18);
+        return ProgressionRules.KillExperience(_killExperience, ExperienceThreshold(given) - ExperienceThreshold(given - 1),
+            victimLevel, recipientLevel);
+    }
 
     /// <summary>ProgressionRules.HeroBounty with this map's bounty.inibin values (the [ODIN] section on The Crystal Scar).</summary>
     public double HeroBounty(int victimKillStreak, int victimDeathStreak, bool firstBlood) =>

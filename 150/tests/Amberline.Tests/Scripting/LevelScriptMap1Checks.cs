@@ -32,13 +32,15 @@ public static class LevelScriptMap1Checks
                      "ChaosTurretWorm", "ChaosTurretWorm2", "ChaosTurretGiant", "ChaosTurretNormal",
                  })
             TestAssert.True(characters.Contains(name), $"{name} is preloaded by OnLevelInit");
-        // 132 golem camp: SmallGolem is preloaded beside Golem (NeutralMinionSpawn; 126 had eleven camp monsters).
-        TestAssert.Equal(28, characters.Length,
-            "16 lane/turret characters plus the 12 NeutralMinionInit camp monsters (132 adds SmallGolem)");
+        // 1.0.0.150 NeutralMinionSpawn: eleven camp monsters (Dragon, Golem, wolf, AncientGolem, LesserWraith, GiantWolf, LizardElder,
+        // YoungLizard, Wraith, Worm, SmallGolem); the 132 list's unused 'Lizard' is gone.
+        TestAssert.Equal(27, characters.Length,
+            "16 lane/turret characters plus the 11 NeutralMinionInit camp monsters of 1.0.0.150");
         TestAssert.Equal(new[] { "RespawnClassic", "SpellShieldMarker" },
             host.Preloads.Where(entry => entry.Kind == "spell").Select(entry => entry.Name).ToArray(),
             "the two spell preloads OnLevelInit asks for");
 
+        // 1.0.0.150: OnLevelInitServer, which the host runs right after OnLevelInit, arms them:
         // InitTimer('UpgradeMinionTimer', UPGRADE_MINION_TIMER, true),
         // InitTimer('IncreaseCannonMinionSpawnRate', INCREASE_CANNON_RATE_TIMER, false),
         // InitTimer('AllowDamageOnBuildings', 10.0, false).
