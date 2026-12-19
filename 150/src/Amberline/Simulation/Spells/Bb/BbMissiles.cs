@@ -110,10 +110,15 @@ internal sealed class BbMissileFlight
     public bool TurnRequested { get; private set; }
 
     /// <summary>NOT RETAIL: flags the turn <c>BBTurnLineMissile</c> asks for; the line consumes it at its next step.</summary>
-    public void RequestTurn()
+    public void RequestTurn(double lead = 0.0)
     {
-        if (Launched && !Ended && !Destroyed) TurnRequested = true;
+        if (!Launched || Ended || Destroyed) return;
+        TurnRequested = true;
+        TurnLead = Math.Max(0.0, lead);
     }
+
+    /// <summary>NOT RETAIL: how far past its position the line still flies before it turns (the <c>Lead</c> of <c>BBTurnLineMissile</c>).</summary>
+    public double TurnLead { get; private set; }
 
     /// <summary>The line read the request (it turned, or it cannot turn any more).</summary>
     internal void ClearTurnRequest() => TurnRequested = false;

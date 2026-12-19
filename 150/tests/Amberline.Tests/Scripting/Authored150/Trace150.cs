@@ -1,0 +1,114 @@
+using System.Buffers.Binary;
+using System.Text;
+using Amberline.Core;
+using Amberline.Data;
+using Amberline.Network.Diagnostics;
+using Amberline.Simulation;
+
+namespace Amberline.Tests;
+
+/// <summary>DIAGNOSTICS: what seat 0's client is sent while a written 150 champion casts (names resolved from the 150 files).</summary>
+public static partial class ChampionLiveRegressionChecks
+{
+    private static Dictionary<uint, string>? _names150;
+    private static uint Hash150(string s) { uint h = 0; foreach (var c in s.ToLowerInvariant()) { h = (h << 4) + c; var g = h & 0xF0000000; if (g != 0) { h ^= g >> 24; h ^= g; } } return h; }
+    private static Dictionary<uint, string> Names150()
+    {
+        if (_names150 is not null) return _names150;
+        var map = new Dictionary<uint, string>();
+        var root = Environment.GetEnvironmentVariable("GAME_DATA_ROOT")!;
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "DATA"), "*.*", SearchOption.AllDirectories))
+        {
+            var ext = Path.GetExtension(file).ToLowerInvariant();
+            if (ext is not (".troybin" or ".inibin" or ".luaobj")) continue;
+            var name = Path.GetFileNameWithoutExtension(file);
+            map[Hash150(name)] = ext == ".troybin" ? name + ".troy" : name;
+        }
+        return _names150 = map;
+    }
+
+    /// <summary>Every packet seat 0 received since the last Clear, one line each; 32-bit words that are a known name are named.</summary>
+    private static List<string> Trace150(Match match, int seat = 0, bool clear = true)
+    {
+        var names = Names150();
+        var ids = new Dictionary<uint, string>();
+        foreach (var e in match.Runtime.World.Entities.Values) ids[e.NetId] = string.IsNullOrEmpty(e.ChampionName) ? e.Kind.ToString() : e.ChampionName;
+        var lines = new List<string>();
+        foreach (var packet in match.Captures[seat].Packets)
+        {
+            var p = packet.Plaintext.ToArray();
+            if (p.Length == 0) continue;
+            var name = WirePacketDecoder.LogName(p[0], packet.Channel);
+            if (name is "OnReplication" or "SyncSimTime" or "UpdateStats" or "UnitTargetableStatusChanged" or "ApplyDamage") continue;
+            var found = new List<string>();
+            for (var i = 1; i + 4 <= p.Length; i++)
+            {
+                var word = BinaryPrimitives.ReadUInt32LittleEndian(p.AsSpan(i));
+                if (word > 0xFFFF && names.TryGetValue(word, out var n)) found.Add($"@{i}={n}");
+            }
+            // ASCII runs (animation names).
+            var run = new StringBuilder();
+            for (var i = 5; i <= p.Length; i++)
+            {
+                if (i < p.Length && p[i] >= 0x20 && p[i] < 0x7F) { run.Append((char)p[i]); continue; }
+                if (run.Length >= 4) found.Add("'" + run + "'");
+                run.Clear();
+            }
+            var who = p.Length >= 5 && ids.TryGetValue(BinaryPrimitives.ReadUInt32LittleEndian(p.AsSpan(1)), out var w) ? w : "-";
+            lines.Add($"{match.Runtime.Spells.CurrentTime,7:0.00} 0x{p[0]:X2} {name,-28} [{who}] len {p.Length} {string.Join(" ", found)}");
+        }
+        if (clear) match.Clear();
+        return lines;
+    }
+
+    private static void Dump150(string title, IEnumerable<string> lines)
+    {
+        var path = Environment.GetEnvironmentVariable("TRACE150") ?? Path.Combine(Path.GetTempPath(), "trace150.txt");
+        File.AppendAllLines(path, new[] { "=== " + title }.Concat(lines));
+    }
+
+    private static void Run150(Match match, double seconds, string title)
+    {
+        var all = new List<string>();
+        for (var t = 0.0; t < seconds; t += 1.0 / 30.0) { match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush(); all.AddRange(Trace150(match)); }
+        var failures = (match.Runtime.Dependencies.ChampionDispatcher.FindModule(match.Hero(0).ChampionName) as
+            Amberline.Simulation.Spells.Bb.BbChampionModule)?.ScriptFailures ?? [];
+        foreach (var f in failures.Skip(_seenFailures)) all.Add("  SCRIPT FAILURE " + f);
+        _seenFailures = failures.Count;
+        Dump150(title, all);
+    }
+    [ThreadStatic] private static int _seenFailures;
+
+    [Check("trace150.syndra")]
+    public static void TraceSyndra()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+        var syndra = match.Hero(0); var annie = match.Hero(1);
+        annie.Position = new Position2(syndra.Position.X + 500.0, syndra.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, syndra, 0, annie.Position); Run150(match, 1.5, "Syndra Q");
+        Cast150(match, syndra, 1, annie.Position); Run150(match, 1.0, "Syndra W grab");
+        Cast150(match, syndra, 1, new Position2(annie.Position.X + 100, annie.Position.Z)); Run150(match, 1.5, "Syndra W throw");
+        Cast150(match, syndra, 2, annie.Position); Run150(match, 1.5, "Syndra E");
+        syndra.SpellCooldowns[0] = 0; Cast150(match, syndra, 0, new Position2(syndra.Position.X + 300, syndra.Position.Z)); Run150(match, 1.0, "Syndra Q2");
+        Cast150(match, syndra, 3, annie.Position, annie); Run150(match, 2.5, "Syndra R");
+        Run150(match, 6.0, "Syndra spheres expire");
+    }
+
+    [Check("trace150.rengar")]
+    public static void TraceRengar()
+    {
+        using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+        var rengar = match.Hero(0); var annie = match.Hero(1);
+        annie.Position = new Position2(rengar.Position.X + 400.0, rengar.Position.Z);
+        rengar.Mana = 0; match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, rengar, 2, annie.Position, annie); Run150(match, 1.5, "Rengar E");
+        Cast150(match, rengar, 1, rengar.Position); Run150(match, 1.0, "Rengar W");
+        Cast150(match, rengar, 0, rengar.Position); Run150(match, 0.5, "Rengar Q");
+        annie.Position = new Position2(rengar.Position.X + 120.0, rengar.Position.Z);
+        Attack150(match, 0, annie); Run150(match, 1.5, "Rengar Q attack");
+        annie.Position = new Position2(rengar.Position.X + 500.0, rengar.Position.Z);
+        Cast150(match, rengar, 3, rengar.Position); Run150(match, 1.5, "Rengar R");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Rengar leap");
+    }
+}

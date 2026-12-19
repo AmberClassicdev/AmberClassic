@@ -43,7 +43,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, Spheres150(match).Count, "a sphere to grab");
         TestAssert.True(Cast150(match, syndra, 1, spot), "Force of Will grabs");
         match.Runtime.Tick(0.1);
-        TestAssert.True(HasBuff150(syndra, "SyndraW"), "Syndra holds it");
+        TestAssert.True(HasBuff150(syndra, "SyndraWTooltip"), "Syndra holds it");
         TestAssert.True(Dist150(Spheres150(match)[0].Position, syndra.Position) < 200.0, "the sphere rides with her");
         annie.Position = new Position2(syndra.Position.X + 600.0, syndra.Position.Z);
         RealHealth150(match, annie);
@@ -52,7 +52,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, drops.Count, "one hit: " + string.Join(", ", drops));
         TestAssert.Near(Mitigated150(Effect150("SyndraW", 2, 1) + Ap150(syndra, "SyndraW"), annie.SpellBlock), drops[0].Damage, 2.0, "the throw's damage");
         TestAssert.True(HasBuff150(annie, "SyndraWSlow"), "slowed");
-        TestAssert.False(HasBuff150(syndra, "SyndraW"), "the hold is over");
+        TestAssert.False(HasBuff150(syndra, "SyndraWTooltip"), "the hold is over");
         TestAssert.True(syndra.SpellCooldowns[1] > 1.0, "the cooldown starts at the throw: " + syndra.SpellCooldowns[1]);
         var spheres = Spheres150(match);
         TestAssert.Equal(1, spheres.Count, "the sphere lies at the landing");
@@ -67,7 +67,7 @@ public static partial class ChampionLiveRegressionChecks
         var mana = syndra.Mana;
         Cast150(match, syndra, 1, new Position2(syndra.Position.X + 400.0, syndra.Position.Z));
         match.Runtime.Tick(0.1);
-        TestAssert.False(HasBuff150(syndra, "SyndraW"), "nothing held");
+        TestAssert.False(HasBuff150(syndra, "SyndraWTooltip"), "nothing held");
         TestAssert.Near(mana, syndra.Mana, 1.0, "the mana is given back");
         TestAssert.True(syndra.SpellCooldowns[1] < 0.01, "no cooldown");
     }
@@ -130,11 +130,12 @@ public static partial class ChampionLiveRegressionChecks
         annie.Position = new Position2(syndra.Position.X + 500.0, syndra.Position.Z);
         RealHealth150(match, annie);
         TestAssert.True(Cast150(match, syndra, 3, annie.Position, annie), "Unleashed Power is cast on Annie");
-        var drops = Drops150(match, annie, 1.5);
+        var drops = Drops150(match, annie, 2.5);
         var one = Mitigated150(Effect150("SyndraR", 1, 1) + Ap150(syndra, "SyndraR"), annie.SpellBlock);
-        // The spheres land together: the harness sees one drop per tick.
-        TestAssert.Equal(1, drops.Count, "one volley: " + string.Join(", ", drops));
-        TestAssert.Near(5.0 * one, drops[0].Damage, 5.0, $"five spheres of {one:0.0}");
-        TestAssert.Equal(0, Spheres150(match).Count, "the spheres are spent");
+        // One sphere every 0.13 s: her own three, then the two on the ground. Each lands by itself.
+        TestAssert.Near(5.0 * one, drops.Sum(drop => drop.Damage), 5.0, $"five spheres of {one:0.0}: " + string.Join(", ", drops));
+        TestAssert.True(drops.Count >= 3, "the spheres land one after the other: " + string.Join(", ", drops));
+        // Each sphere drops beside the target and lies there as a Dark Sphere.
+        TestAssert.Equal(5, Spheres150(match).Count, "five spheres lie beside the target");
     }
 }

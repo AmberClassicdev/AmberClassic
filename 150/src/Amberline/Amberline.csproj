@@ -22,6 +22,8 @@
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\ProtectionRules.cs" />
     <!-- 1.0.0.150 copy: Nidalee's Pounce drops a move order it leaps past (patch notes V1.0.0.141). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbScriptMoves.cs" />
+    <!-- 1.0.0.150 copy: a homing missile follows SpellData*MissileAccel (Syndra's Unleashed Power, SyndraRSpell). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbSpellProjectile.cs" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <!-- NOT RETAIL: the scripts written for Amberline (150/scripts), copied beside the binaries as authored-scripts (GameDataPaths). -->
     <None Include="..\..\scripts\**\*.lua" LinkBase="authored-scripts" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
