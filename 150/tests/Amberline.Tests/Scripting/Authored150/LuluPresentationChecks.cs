@@ -1,0 +1,83 @@
+using Amberline.Core;
+using static Amberline.Tests.BbM3;
+
+namespace Amberline.Tests;
+
+/// <summary>
+/// 1.0.0.150: what Lulu's written scripts (150/scripts; NOT RETAIL) send beside their numbers: the clip of Help, Pix!, the controller
+/// spell of Pix's bolts and the effects the 150 stubs preload.
+/// </summary>
+public static class Authored150LuluPresentationChecks
+{
+    private static Match Arena(double foeAt)
+    {
+        var match = new Match("Lulu", foeChampion: "Orianna");
+        match.Learn(5);
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7000 + foeAt, 7000);
+        match.Ally.Position = new Position2(3000, 3000);
+        match.Refill();
+        return match;
+    }
+
+    private static List<string> Effects(Match match) => match.Log.EffectCalls.Select(e => e.Name.ToLowerInvariant()).ToList();
+
+    private static void Shown(Match match, params string[] names)
+    {
+        var effects = Effects(match);
+        foreach (var name in names) TestAssert.True(effects.Contains(name), $"{name} is shown ({string.Join(", ", effects)})");
+    }
+
+    [Check("scripting.authored150-lulu-pix-bolts-follow-the-controller-spell-and-show-their-hit")]
+    public static void Bolts()
+    {
+        using var match = Arena(400);
+        match.Hero.HeroAutoAcquire = true;
+        match.Advance(1.2);
+        var slots = match.Log.Casts.Select(c => (int)c.Slot).Where(s => s >= 42).ToList();
+        TestAssert.True(slots.Count >= 4 && slots[0] == 45 && slots.Skip(1).Take(3).All(s => s == 42),
+            $"LuluPassiveMissileController (ExtraSpell4), then three LuluPassiveMissile ({string.Join(",", slots)})");
+        var hit = match.Log.EffectCalls.FirstOrDefault(e => e.Name.Equals("lulubasicattack_tar.troy", StringComparison.OrdinalIgnoreCase));
+        TestAssert.True(hit is not null && hit.Bind == match.Foe.NetId && hit.Bone == "C_BUFFBONE_GLB_CHEST_LOC", "the bolt's hit effect on the target's chest");
+        TestAssert.True(Buff(match.Foe, "LuluFaerieMultishot") is not null || match.Log.Buffs.Any(b => b.Contains("LuluFaerieMultishot")),
+            "the volley is the 150 client's LuluFaerieMultishot buff");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-lulu-spells-show-the-150-client-effects")]
+    public static void SpellEffects()
+    {
+        using var match = Arena(400);
+        TestAssert.True(match.Cast(0, null, at: match.Foe.Position), "Glitterlance casts");
+        match.Advance(1.0);
+        Shown(match, "lulu_q_mis_tar_01.troy");
+        match.Refill();
+        TestAssert.True(match.Cast(1, match.Foe), "Whimsy casts on the enemy");
+        match.Advance(1.0);
+        Shown(match, "lulu_w_cast_enemy-audio.troy", "lulu_w_polymorph_01.troy");
+        var poof = match.Log.EffectCalls.First(e => e.Name.Equals("lulu_w_polymorph_01.troy", StringComparison.OrdinalIgnoreCase));
+        match.Advance(3.0);
+        TestAssert.True(match.Log.Killed.Contains(poof.Id), "the polymorph's effect ends with it");
+        match.Refill();
+        TestAssert.True(match.Cast(3, match.Hero), "Wild Growth casts");
+        match.Advance(1.0);
+        Shown(match, "lulu_r_cas.troy", "lulu_r_forward.troy");
+        match.Advance(8.0);
+        Shown(match, "lulu_r_expire.troy");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-lulu-help-pix-plays-its-clip-and-pix-blinks-there-and-back")]
+    public static void HelpPix()
+    {
+        using var match = Arena(400);
+        TestAssert.True(match.Cast(2, match.Foe), "Help, Pix! casts on the enemy");
+        match.Advance(0.2);
+        TestAssert.True(match.Log.Animations.Any(a => a.Contains("Lulu_Spell3")), $"the Lulu_Spell3 clip ({string.Join(" | ", match.Log.Animations)})");
+        Shown(match, "lulu_e_tar.troy");
+        TestAssert.Equal(2, Effects(match).Count(e => e == "lulu_faerie_blink.troy"), "a blink where Pix was and one where it lands");
+        match.Advance(8.0);
+        TestAssert.Equal(4, Effects(match).Count(e => e == "lulu_faerie_blink.troy"), "two more when Pix comes back to Lulu");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+}
