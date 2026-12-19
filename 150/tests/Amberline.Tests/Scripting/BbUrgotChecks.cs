@@ -207,8 +207,9 @@ public static class BbUrgotChecks
         // lands on the other's point, on the two-unit lattice; the server's old backoff from the other body left each about 50 units short.
         TestAssert.True(Dist(match.Hero.Position, foeStart) < 3.0 && Dist(match.Foe.Position, urgotStart) < 3.0,
             "the two swap places");
-        TestAssert.Near(armour + 80.0, match.Hero.Armor, 0.05, "he gains 80 armour (the rank-one defence)");
-        TestAssert.Near(magicResist + 80.0, match.Hero.SpellBlock, 0.05, "and 80 magic resistance");
+        // 150: 60 / 90 / 120 (Urgot/Patch_history V1.0.0.140b, row of BbScriptOverrides.Line150.StoZ.cs).
+        TestAssert.Near(armour + 60.0, match.Hero.Armor, 0.05, "he gains 60 armour (the rank-one defence)");
+        TestAssert.Near(magicResist + 60.0, match.Hero.SpellBlock, 0.05, "and 60 magic resistance");
         TestAssert.True(Buff(match.Foe, "Slow") is not null, "the enemy is slowed after the swap");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }

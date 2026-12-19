@@ -46,6 +46,36 @@ public static class Patch150WireChecks
                 TestAssert.Equal((byte?)opcode, Patch150Wire.Opcode150(back), $"150 0x{opcode:X2} round trip");
     }
 
+    [Check("protocol.150-missile-replication-fields")]
+    public static void MissileReplicationCarriesAgeSpeedAndLife()
+    {
+        // 132: speed @0x59, lifePercentage @0x5D, bounced @0x61, cast info @0x62 (missile net ID at +19).
+        // 150: timeFromCreation @0x59, speed @0x5D, lifePercentage @0x61, bitfield @0x65, cast info @0x66.
+        const uint missile = 0x40000123;
+        var packet = new byte[0x62 + 0x40];
+        packet[0] = 0x41;
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(1), Hero);
+        BinaryPrimitives.WriteSingleLittleEndian(packet.AsSpan(0x59), 1200f);
+        BinaryPrimitives.WriteSingleLittleEndian(packet.AsSpan(0x5D), 0.25f);
+        packet[0x61] = 1;
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(0x62 + 19), missile);
+        packet[^1] = 0xEE;
+        var units = new Patch150Units { MissileAge = netId => netId == missile ? 0.5f : 0f };
+        var wire = Patch150Wire.ToClient(3, packet, units)!;
+        TestAssert.Equal(packet.Length + 4, wire.Length);
+        TestAssert.Equal((byte)0x3A, wire[0]);
+        TestAssert.Equal(0.5f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(0x59)), "timeFromCreation");
+        TestAssert.Equal(1200f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(0x5D)), "speed");
+        TestAssert.Equal(0.25f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(0x61)), "lifePercentage");
+        TestAssert.Equal((byte)1, wire[0x65], "bounced");
+        TestAssert.Equal(missile, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(0x66 + 19)), "cast info");
+        TestAssert.Equal((byte)0xEE, wire[^1]);
+        // A missile the delivery has not seen (or no delivery) is a fresh one: age 0, created at its launch point.
+        var fresh = Patch150Wire.ToClient(3, packet, new Patch150Units())!;
+        TestAssert.Equal(0f, BinaryPrimitives.ReadSingleLittleEndian(fresh.AsSpan(0x59)), "fresh age");
+        TestAssert.Equal(1200f, BinaryPrimitives.ReadSingleLittleEndian(fresh.AsSpan(0x5D)), "fresh speed");
+    }
+
     [Check("protocol.150-channels-outside-the-enum")]
     public static void ChannelZeroAndLoadingKeepTheirNumbers()
     {
@@ -252,6 +282,38 @@ public static class Patch150WireChecks
             TestAssert.True(from.Slice(0x1F, 12).SequenceEqual(to.Slice(0x1C, 12)), "hashes and parent caster");
             TestAssert.Equal((ushort)BinaryPrimitives.ReadUInt32LittleEndian(from[0x2B..]), BinaryPrimitives.ReadUInt16LittleEndian(to[0x28..]), "bitfield");
         }
+    }
+
+    [Check("protocol.150-create-neutral-camp-fields")]
+    public static void CreateNeutralCarriesTheCampsBuffSideAndRevealEvent()
+    {
+        // The match's camps (level script GroupBuffSide / RevealEvent) decide 0x142 and 0x146 by the packet's group number.
+        var units = new Patch150Units();
+        units.UseCamps([(1, 100, ""), (6, 0, "VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL"), (12, 0, "VO_INTERACTIVE_REVEAL_ENEMY_NASHOR_KILL")]);
+        foreach (var (group, side, reveal) in new[] { (1, 100, 0x42), (6, 0, 0x2B), (12, 0, 0x2A), (2, 0, 0x42) })
+        {
+            var neutral = new byte[323];
+            neutral[0] = 0x67;
+            BinaryPrimitives.WriteInt32LittleEndian(neutral.AsSpan(0x13E), group);
+            var wire = Patch150Wire.ToClient(3, neutral, units)!;
+            TestAssert.Equal(side, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x142)), $"buff side of camp {group}");
+            TestAssert.Equal(reveal, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x146)), $"reveal event of camp {group}");
+        }
+    }
+
+    [Check("protocol.150-level-script-camp-fields")]
+    public static void TheMap1LevelScriptGivesTheBuffSidesAndRevealEvents()
+    {
+        // 150 LEVELS/Map1 NeutralMinionSpawn: GroupBuffSide on camps 1 and 4 (TEAM_ORDER) and 7 and 10 (TEAM_CHAOS), RevealEvent on 6 and 12.
+        var camps = Amberline.Simulation.Neutral.NeutralDefinitions.CampsFor(Amberline.Data.GameData.Default.Paths);
+        foreach (var (number, camp) in camps)
+        {
+            var side = number is 1 or 4 ? 100 : number is 7 or 10 ? 200 : 0;
+            var reveal = number switch { 6 => "VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL", 12 => "VO_INTERACTIVE_REVEAL_ENEMY_NASHOR_KILL", _ => "" };
+            TestAssert.Equal(side, camp.BuffSide, $"camp {number} buff side");
+            TestAssert.Equal(reveal, camp.RevealEvent, $"camp {number} reveal event");
+        }
+        TestAssert.Equal(12, camps.Count, "Summoner's Rift camps");
     }
 
     [Check("protocol.150-attack-slots")]

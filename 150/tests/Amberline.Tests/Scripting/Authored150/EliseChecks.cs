@@ -80,6 +80,17 @@ public static class Authored150EliseChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-elise-volatile-spiderling-chases-a-champion")]
+    public static void VolatileSpiderlingChases()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(1, at: new Position2(7000, 7300)), "Volatile Spiderling casts at a point 300 short of the foe's side");
+        match.Advance(3.0);
+        var hits = HitsOn(match, "Foe");
+        TestAssert.True(hits.Count == 1, $"it chased the foe and burst on it ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-elise-spider-form-summons-and-returns-the-spiderlings")]
     public static void SpiderForm()
     {

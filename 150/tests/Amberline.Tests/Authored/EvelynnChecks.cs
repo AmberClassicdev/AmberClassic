@@ -55,10 +55,11 @@ public static class EvelynnChecks
         behind.SpellBlock = 0;
         var aside = Enemy(match, "Aside", new Position2(7000, 7350));
         aside.SpellBlock = 0;
-        var expected = Effect("EvelynnQ", 1, 1) + Ratio("EvelynnQ") * match.Hero.AbilityPower + 0.4 * match.Hero.AttackDamage;
+        // No item: no bonus attack damage, so the 40% of bonus AD adds nothing (the base AD does not count).
+        var expected = Effect("EvelynnQ", 1, 1) + Ratio("EvelynnQ") * match.Hero.AbilityPower;
         TestAssert.True(match.Cast(0), "Q casts with an enemy near");
         match.Advance(1.5);
-        TestAssert.Near(expected, HitsOn(match, "Foe").Single().Dealt, 0.05, "the closest enemy takes Effect1 + Coefficient x AP + 40% AD");
+        TestAssert.Near(expected, HitsOn(match, "Foe").Single().Dealt, 0.05, "the closest enemy takes Effect1 + Coefficient x AP + 40% bonus AD");
         TestAssert.Equal(1, HitsOn(match, "Behind").Count, "the line goes on through the unit behind it");
         TestAssert.Equal(0, HitsOn(match, "Aside").Count, "and misses a unit off the line");
         TestAssert.True(Buff(match.Hero, "EvelynnWPassive") is not null, "a champion hit gives a Dark Frenzy stack");

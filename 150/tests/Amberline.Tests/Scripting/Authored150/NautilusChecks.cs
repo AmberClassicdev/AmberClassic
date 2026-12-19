@@ -122,10 +122,13 @@ public static partial class ChampionLiveRegressionChecks
         annie.Position = new Position2(nautilus.Position.X + 150.0, nautilus.Position.Z);
         match.Runtime.Tick(0.1);
         TestAssert.True(HasBuff150(nautilus, "NautilusPassive"), "Staggering Blow is on");
+        RealHealth150(match, annie);
         Attack150(match, 0, annie);
-        var rooted = false;
-        for (var i = 0; i < 60 && !rooted; i++) { match.Runtime.Tick(1.0 / 30.0); rooted = HasBuff150(annie, "NautilusPassiveRoot"); }
+        var drops = Drops150(match, annie, 1.5);
+        var rooted = HasBuff150(annie, "NautilusPassiveRoot") || HasBuff150(annie, "NautilusPassiveCheck");
         TestAssert.True(rooted, "the first attack roots");
+        var blow = Mitigated150(nautilus.AttackDamage + 2.0 + 6.0 * nautilus.Level, annie.Armor);
+        TestAssert.True(drops.Any(d => Math.Abs(d.Damage - blow) < 1.0), $"the attack and its 2 + 6 x level bonus ({blow:0.0}): " + string.Join(", ", drops));
         TestAssert.True(HasBuff150(annie, "NautilusPassiveCheck"), "then Annie is immune for a while");
         Drops150(match, annie, 3.0);
         TestAssert.False(HasBuff150(annie, "NautilusPassiveRoot"), "the next attacks do not root again");

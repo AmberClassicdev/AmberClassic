@@ -52,7 +52,9 @@ public static class AirQueueChecks
             TestAssert.Equal(new object[] { 2d, 7d, 8d, 14d, 16d, 17d, 4d, 6d, 9d, 42d, 41d }, queues.Select(q => q["id"]).ToArray(),
                 "queues 2, 7, 8, 14, 16 and 17, then the ranked 4, 6 and 9 (batch 586) and the Ranked Teams 42 and 41 (batch 844), are listed " +
                 "(11, 18 and 19 retired by batch 805)");
-            TestAssert.True(queues.All(q => q["name"] is string { Length: > 0 }), "every queue has a name for 'Searching for Match:'");
+            // 1.0.0.150 line: AIR 1.70's GameQueueConfig.name is a getter (numPlayersPerTeam + "x" + numPlayersPerTeam), so no name is sent.
+            TestAssert.True(queues.All(q => !q.ContainsKey("name") && q["numPlayersPerTeam"] is int or double),
+                "1.70 names a queue itself from its team size");
             var coop = queues.Single(q => Equals(q["id"], 7d));
             TestAssert.Equal("BOT", coop["type"], "GameQueueManager.getQueues lists BOT queues under Co-op vs. AI");
             TestAssert.Equal("CLASSIC", coop["gameMode"]);
@@ -203,9 +205,10 @@ public static class AirQueueChecks
             var eog = AirGameDtos.Results(lobby, member, null, accounts.EconomyRules, null, noon.AddMinutes(30));
             TestAssert.Equal("BOT", eog["queueType"]);
             TestAssert.Equal("COOP_VS_AI_GAME", eog["gameType"]);
-            TestAssert.Equal(4d, eog["practiceMinutesLeftToday"], "four of the ten minutes are left");
+            TestAssert.Equal(4d, eog["coOpVsAiMinutesLeftToday"], "four of the ten minutes are left"); // 1.0.0.150 line: AIR 1.70's Co-op count
+            TestAssert.Equal(-1d, eog["customMinutesLeftToday"]);
             lobby.QueueId = PlatformGames.TwistedTreelineQueueId;
-            TestAssert.Equal(-1d, AirGameDtos.Results(lobby, member, null, accounts.EconomyRules, null, noon)["practiceMinutesLeftToday"]);
+            TestAssert.Equal(-1d, AirGameDtos.Results(lobby, member, null, accounts.EconomyRules, null, noon)["coOpVsAiMinutesLeftToday"]);
             var recent = ((ArrayCollection)AirGameDtos.RecentGames(accounts.Get(account.Id), accounts.ResultsFor(account.Id))["gameStatistics"])
                 .Cast<AsObject>().ToDictionary(row => (double)row["gameId"]);
             TestAssert.Equal("BOT", recent[1]["queueType"], "PlayerGameStats.gameTypeString reads BOT as '(Co-op vs. AI game)'");

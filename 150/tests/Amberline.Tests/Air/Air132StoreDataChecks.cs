@@ -87,7 +87,8 @@ public static class Air132StoreDataChecks
             using var accounts = new PlatformAccounts(root);
             var player = accounts.RegisterPublic("skinsonsale", "testing-password", "Skins On Sale", maxed: false);
             var states = (AsObject)AirDtos.LoginData(accounts.Get(player.Id), rules: accounts.EconomyRules)["clientSystemStates"];
-            var listed = ((ArrayCollection)states["obtainableChampionSkinIDList"]).Cast<object>().Select(id => Convert.ToInt32(id)).ToHashSet();
+            // 1.0.0.150 line: AIR 1.70 reads only the unobtainable list (its assignProps no longer has obtainableChampionSkinIDList).
+            TestAssert.False(states.ContainsKey("obtainableChampionSkinIDList"));
             var unlisted = ((ArrayCollection)states["unobtainableChampionSkinIDList"]).Cast<object>().Select(id => Convert.ToInt32(id)).ToHashSet();
 
             // The skin rows every champion sends (ChampionDTO.championSkins), each with its stillObtainable flag.
@@ -99,9 +100,7 @@ public static class Air132StoreDataChecks
 
             // The store sells what its price list prices (PlatformStorePrices.Default; the store lists a skin only when it is priced).
             var sold = skins.Where(id => PlatformStorePrices.Default.SkinRp(id) is not null).ToHashSet();
-            TestAssert.True(listed.SetEquals(sold), $"obtainable: {listed.Count} listed, {sold.Count} sold");
-            TestAssert.True(unlisted.SetEquals(skins.Where(id => !sold.Contains(id))), "the unobtainable list is every other skin");
-            TestAssert.False(listed.Overlaps(unlisted), "no skin is in both lists");
+            TestAssert.True(unlisted.SetEquals(skins.Where(id => !sold.Contains(id))), "the unobtainable list is every skin the store does not sell");
             foreach (var row in rows)
             {
                 var id = Convert.ToInt32(row["skinId"]);
