@@ -104,4 +104,45 @@ public static class Map3AramChecks
             try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
+
+    /// <summary>
+    /// The game server's own start order (Amberline.Server Program.Main, then BuiltinServerMatchFactory.Create): the process default is
+    /// set for Map3, the game data and the navigation grid are loaded, and only then does the match composition learn the mode. Whatever
+    /// read Map3 before that read the Basic Tutorial; the ARAM match must still stand on ARAM's structures (Teddy's game of 19 December:
+    /// the server ran the tutorial's four turrets, 1800 HP nexuses and 1500 HP dampeners under a client in ARAM).
+    /// </summary>
+    [Check("map3.aram-after-the-servers-start-order", Serial = true)]
+    public static void AramMatchStandsOnAramStructuresAfterTheServersStartOrder()
+    {
+        var previous = GameData.Default.Paths;
+        TestAssert.False(GameMaps.AramMatch, "the server process starts with no mode set");
+        var paths = GameDataPaths.Default.ForMap(GameMaps.Tutorial);
+        GameData.ConfigureDefault(paths);
+        try
+        {
+            var data = new GameData(paths);
+            var navigation = NavigationGrid.Load(paths);
+            var runtime = Amberline.Network.Sessions.MatchRuntime.CreateProduction(navigation, data, mapId: GameMaps.Tutorial, gameMode: GameMaps.AramMode);
+            runtime.Session.CreateWorld();
+            TestAssert.True(GameMaps.AramMatch, "the composition sets the ARAM match");
+            var turrets = runtime.World.Entities.Values.Where(unit => unit.Kind == EntityKind.Turret).ToArray();
+            TestAssert.Equal(10, turrets.Length, $"the ten ARAM turrets stand ({string.Join(", ", turrets.Select(turret => turret.Name))})");
+            foreach (var turret in turrets)
+                TestAssert.True(MapDefinitions.TurretCharacterOf(turret.Name, MapDefinitions.TurretTiers[turret.Name], turret.Team).StartsWith("ARAM", StringComparison.Ordinal),
+                    $"{turret.Name} is an ARAM character");
+            var nexuses = runtime.World.Entities.Values.Where(unit => unit.Kind == EntityKind.Nexus).ToArray();
+            TestAssert.Equal(2, nexuses.Length, "two nexuses");
+            foreach (var nexus in nexuses)
+                TestAssert.Equal(5500.0, nexus.MaxHealth, $"{nexus.Name} has ObjectCFG's mMaxHP, not mMaxHPTutorial (1800)");
+            var inhibitors = runtime.World.Entities.Values.Where(unit => unit.Kind == EntityKind.Inhibitor).ToArray();
+            TestAssert.Equal(2, inhibitors.Length, "two dampeners");
+            foreach (var inhibitor in inhibitors)
+                TestAssert.Equal(4000.0, inhibitor.MaxHealth, $"{inhibitor.Name} has Constants.var's bar_MaxHP, not bar_MaxHPTutorial (1500)");
+        }
+        finally
+        {
+            GameMaps.AramMatch = false;
+            GameData.ConfigureDefault(previous);
+        }
+    }
 }
