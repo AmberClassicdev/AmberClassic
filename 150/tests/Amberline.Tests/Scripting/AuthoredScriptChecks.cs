@@ -74,7 +74,9 @@ public static class AuthoredScriptChecks
         {
             var name = Path.GetFileNameWithoutExtension(file);
             var served = paths.Data($"Spells/{name}.luaobj");
-            TestAssert.Equal(File.ReadAllText(file), File.ReadAllText(served), name + ": the merged Spells folder holds the written script");
+            // The release's stub globals first (BuffName, SpellToggleSlot ...), then the written script, whose assignments win.
+            TestAssert.True(File.ReadAllText(served).EndsWith(File.ReadAllText(file), StringComparison.Ordinal),
+                name + ": the merged Spells folder holds the written script");
             TestAssert.True(BbScriptLoader.Load(paths, $"Spells/{name}.luaobj").Script is not null, name + " loads");
         }
         var characters = Path.Combine(root!, "Characters");

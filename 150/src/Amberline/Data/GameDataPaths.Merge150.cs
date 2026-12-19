@@ -75,6 +75,8 @@ public sealed partial class GameDataPaths
         }
         foreach (var folder in characterSpells)
             foreach (var file in Directory.EnumerateFiles(folder)) plan["Spells"].TryAdd(Path.GetFileName(file), file);
+        // The release's own spell scripts (its stubs), before the 132 scripts replace them: a written script keeps the stub's globals.
+        var stubs = new Dictionary<string, string>(plan["Spells"], StringComparer.OrdinalIgnoreCase);
         if (ScriptsRoot is not null)
             foreach (var folder in MergedFolders)
             {
@@ -84,6 +86,7 @@ public sealed partial class GameDataPaths
             }
         // NOT RETAIL: the scripts written for Amberline win over every shipped file of their name (GameDataPaths.Authored.cs).
         foreach (var (name, source) in authored) plan["Spells"][name] = source;
+        var composed = authored.ToDictionary(item => item.Name, item => item.Source, StringComparer.OrdinalIgnoreCase);
 
         var key = new StringBuilder();
         foreach (var (folder, files) in plan)
@@ -99,7 +102,10 @@ public sealed partial class GameDataPaths
         foreach (var (folder, files) in plan)
         {
             var into = Directory.CreateDirectory(Path.Combine(building, folder)).FullName;
-            foreach (var (name, source) in files) File.Copy(source, Path.Combine(into, name));
+            foreach (var (name, source) in files)
+                if (folder == "Spells" && composed.ContainsKey(name))
+                    File.WriteAllText(Path.Combine(into, name), ComposeAuthored(stubs.GetValueOrDefault(name), source));
+                else File.Copy(source, Path.Combine(into, name));
         }
         File.WriteAllText(Path.Combine(building, Stamp), key.ToString());
         try { Directory.Move(building, target); }

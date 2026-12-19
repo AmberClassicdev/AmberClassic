@@ -48,6 +48,80 @@ public sealed partial class GameDataPaths
             yield return (Path.GetFileNameWithoutExtension(file) + ".luaobj", file);
     }
 
+    /// <summary>
+    /// The merged file of a written spell script: the globals of the release's own stub of that name (its <c>BuffName</c>, <c>SpellToggleSlot</c>,
+    /// <c>AutoBuffActivateEffect</c>, flags and preload table, read from the player's files), written out as source, then the written script, whose
+    /// assignments replace the stub's of the same name. No stub (or one that does not load): the written script alone.
+    /// </summary>
+    internal static string ComposeAuthored(string? stub, string written)
+    {
+        var text = File.ReadAllText(written);
+        if (stub is null || !stub.EndsWith(".luaobj", StringComparison.OrdinalIgnoreCase)) return text;
+        var loaded = LuaObjectReader.Load(stub);
+        if (loaded.Status != LuaLoadStatus.Success) return text;
+        var builder = new System.Text.StringBuilder();
+        builder.Append("-- globals of the release's ").Append(Path.GetFileName(stub)).Append('\n');
+        foreach (var (name, value) in loaded.Globals)
+        {
+            if (WriteValue(value) is not { } source) continue;
+            builder.Append(name).Append(" = ").Append(source).Append('\n');
+        }
+        builder.Append("-- written for Amberline: ").Append(Path.GetFileName(written)).Append('\n').Append(text);
+        return builder.ToString();
+    }
+
+    // A value as LuaTableSource reads it back; null for what it cannot (a closure).
+    private static string? WriteValue(LuaValue value)
+    {
+        switch (value)
+        {
+            case LuaValue.Nil: return "nil";
+            case LuaValue.Boolean b: return b.Value ? "true" : "false";
+            case LuaValue.Number n: return n.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            case LuaValue.String s: return Quote(s.Value);
+            case LuaValue.Global { Name: { } name }: return name;
+            case LuaValue.Array a:
+            {
+                var items = a.Values.Select(WriteValue).ToArray();
+                return items.Any(item => item is null) ? null : "{ " + string.Join(", ", items) + " }";
+            }
+            case LuaValue.Map m:
+            {
+                var parts = new List<string>();
+                foreach (var (key, child) in m.Values)
+                {
+                    if (WriteValue(child) is not { } written) return null;
+                    if (key is LuaValue.String { Value: "[array]" } && child is LuaValue.Array array)
+                    {
+                        foreach (var item in array.Values) parts.Add(WriteValue(item)!);
+                        continue;
+                    }
+                    if (WriteValue(key) is not { } keyText) return null;
+                    parts.Add($"[{keyText}] = {written}");
+                }
+                return "{ " + string.Join(", ", parts) + " }";
+            }
+            default: return null;
+        }
+    }
+
+    private static string Quote(string text)
+    {
+        var builder = new System.Text.StringBuilder("\"");
+        foreach (var c in text)
+            builder.Append(c switch
+            {
+                '\\' => "\\\\",
+                '"' => "\\\"",
+                '\n' => "\\n",
+                '\r' => "\\r",
+                '\t' => "\\t",
+                < ' ' => "\\" + ((int)c).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                _ => c.ToString(),
+            });
+        return builder.Append('"').ToString();
+    }
+
     /// <summary>The written character script standing for <paramref name="relativePath"/>, or null.</summary>
     internal static string? AuthoredCharacterScript(string relativePath)
     {

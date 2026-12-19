@@ -141,7 +141,7 @@ public static class BbRuntimeChecks
         var natives = used.Where(n => !BbBaseLibrary.TryGet(n, out _)).ToArray();
         // 132: 142 catalogued natives (126: 134; batch 769 catalogued the eight building blocks the 132 scripts call).
         TestAssert.Equal(142, natives.Length, "native block functions");
-        TestAssert.Equal(natives, BbNativeCatalog.Names.OrderBy(n => n, StringComparer.Ordinal).ToArray(), "catalog vs corpus natives");
+        TestAssert.Equal(natives, BbNativeCatalog.Names.Except(BbNativeCatalog.AuthoredOnly).OrderBy(n => n, StringComparer.Ordinal).ToArray(), "catalog vs corpus natives");
         TestAssert.Equal(0, natives.Count(n => BbNativeCatalog.OwnerOf(n) is null));
 
         var handlers = new Dictionary<BbNativeOwner, RecordingHandler>();
@@ -512,7 +512,14 @@ public static class BbRuntimeChecks
             if (Directory.Exists(scripts))
                 files.AddRange(Directory.EnumerateFiles(scripts, "*.luaobj").Select(f => $"Characters/{Path.GetFileName(character)}/Scripts/{Path.GetFileName(f)}"));
         }
-        return files.OrderBy(f => f, StringComparer.Ordinal).ToList();
+        // NOT RETAIL: the scripts written for Amberline (150/scripts, source text in the merged Spells folder) are not the shipped corpus.
+        return files.Where(f => !IsAuthored(Paths.Data(f))).OrderBy(f => f, StringComparer.Ordinal).ToList();
+    }
+
+    private static bool IsAuthored(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return stream.ReadByte() is var first && first >= 0 && first != 0x1b;
     }
 
     private sealed class RecordingHandler : IBbNativeHandler
