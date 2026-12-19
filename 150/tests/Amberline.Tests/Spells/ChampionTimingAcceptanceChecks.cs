@@ -439,11 +439,11 @@ public static partial class ChampionLiveRegressionChecks
             }
             else
             {
-                TestAssert.Near(slot == 1 ? 130 : 125, (hp - target.Health) * (1 + target.SpellBlock / 100),
+                // W rank two: 115 (1.0.0.146: 70/115/160/205/250; 132: 130); 1.0.0.150: no attack speed reduction on enemies.
+                TestAssert.Near(slot == 1 ? 115 : 125, (hp - target.Health) * (1 + target.SpellBlock / 100),
                     .001, "impact reads rank-two base damage at zero AP");
                 if (slot == 1)
-                    TestAssert.Near(-.25, target.Buffs.Single(buff => buff.Name == "EzrealEssenceFluxMissile").Payload.AttackSpeedMult,
-                        1e-9, "enemy W uses rank-two attack-speed reduction");
+                    TestAssert.True(target.Buffs.All(buff => buff.Name != "EzrealEssenceFluxMissile"), "enemy W adds no attack-speed reduction (1.0.0.150)");
             }
         }
     }
@@ -798,7 +798,7 @@ public static partial class ChampionLiveRegressionChecks
             hero.HealthRegen = enemy.HealthRegen = 0;
             enemy.Armor = enemy.SpellBlock = 0;
             hero.AbilityPower = 0;
-            var damage = slot switch { 0 => 35 + hero.AttackDamage, 1 => 80, 2 => 75, _ => 350 };
+            var damage = slot switch { 0 => 35 + hero.AttackDamage, 1 => 70, 2 => 75, _ => 350 }; // W 70 at rank one (1.0.0.146; 132: 80)
             match.Cast(0, slot, slot == 2 ? hero : enemy);
             // The cast frame (the child's .251 s, the other casts' windups) and one step more: a ground line's first step is its launch.
             runtime.Tick(slot switch { 0 => .251, 3 => 1.0, _ => .25 } + .034);

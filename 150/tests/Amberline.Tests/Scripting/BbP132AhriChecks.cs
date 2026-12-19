@@ -38,14 +38,14 @@ public static class BbP132AhriChecks
     }
 
     // 131.03: Spirit Rush (R) has three charges: the first cast and two stacks (MaxStack 2); the cooldown after the last charge is 90/80/70.
-    [Check("scripting.p132-ahri-spirit-rush-has-three-charges-and-cooldown-ninety-eighty-seventy")]
+    [Check("scripting.p132-ahri-spirit-rush-has-three-charges-and-cooldown-110-95-80")]
     public static void SpiritRushHasThreeCharges()
     {
         var tumble = Script("AhriTumble");
         TestAssert.True(Calls(tumble, "BBSpellBuffAdd").Any(block => Named(block, "BuffName") == "AhriTumble" && Is(Number(block, "MaxStack"), 2)),
             "the charges are the first cast and two stacks (shipped AhriTumble)");
-        TestAssert.True(Sets(tumble, "NewCd").Any(block => LevelsAre(block, "SrcValueByLevel", 90, 80, 70)),
-            "the cooldown after the last charge is 90/80/70 (shipped AhriTumble)");
+        TestAssert.True(Sets(tumble, "NewCd").Any(block => LevelsAre(block, "SrcValueByLevel", 110, 95, 80)),
+            "the cooldown after the last charge is 110/95/80 (1.0.0.134; shipped AhriTumble 90/80/70)");
     }
 
     // 131.03: the orb's return (AhriOrbDamageSilence) deals TRUE damage, 40/65/90/115/140 by rank (the outgoing orb hit is magic).
@@ -164,10 +164,10 @@ public static class BbP132AhriChecks
             TestAssert.True(moved > 200.0, $"dash {dash} moved Ahri ({moved:0})");
             TestAssert.Equal(3 - dash, Buff(hero, "AhriTumble")?.Stacks ?? 0, $"dash {dash}: the charges left; buffs: {Names(hero)}");
             if (dash < 3)
-                TestAssert.True(hero.SpellCooldowns[3] <= 0.75, $"dash {dash}: the recast waits at most 0.75 s ({hero.SpellCooldowns[3]})");
+                TestAssert.True(hero.SpellCooldowns[3] <= 1.0, $"dash {dash}: the recast waits at most 1 s (1.0.0.134; 132: 0.75) ({hero.SpellCooldowns[3]})");
             else
-                TestAssert.True(hero.SpellCooldowns[3] > 60.0, $"the third dash starts the 90 s cooldown ({hero.SpellCooldowns[3]})");
-            match.Advance(0.5);
+                TestAssert.True(hero.SpellCooldowns[3] > 60.0, $"the third dash starts the 110 s cooldown ({hero.SpellCooldowns[3]})");
+            match.Advance(0.6);
         }
         TestAssert.False(match.Cast(3, at: hero.Position + new Position2(283.0, 283.0)), "a fourth dash is refused");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
