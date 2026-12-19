@@ -8,7 +8,7 @@ namespace Amberline.Tests;
 public static partial class ChampionLiveRegressionChecks
 {
     private static Entity? Pix150(Match match) => match.Runtime.World.Entities.Values
-        .FirstOrDefault(u => u.Alive && u.Buffs.Any(b => b.Name.Equals("LuluFaerie", StringComparison.OrdinalIgnoreCase)));
+        .FirstOrDefault(u => u.Alive && u.Buffs.Any(b => b.Name.Equals("LuluRobotBuddyPassive", StringComparison.OrdinalIgnoreCase)));
 
     [Check("scripting.authored150-lulu-pix-follows-her")]
     public static void LuluPixFollows()
@@ -36,9 +36,9 @@ public static partial class ChampionLiveRegressionChecks
         Attack150(match, 0, annie);
         var drops = Drops150(match, annie, 1.2);
         var bolt = Mitigated150(15.0 / 3.0, annie.SpellBlock);
-        // The first bolt lands in the same step as the attack.
-        TestAssert.Equal(3, drops.Count, "the attack and the bolts: " + string.Join(", ", drops));
-        TestAssert.Equal(2, drops.Skip(1).Count(d => Math.Abs(d.Damage - bolt) < 0.6), $"two more bolts of {bolt:0.00}: " + string.Join(", ", drops));
+        // The bolts leave 0.13 s after the attack is released, 0.1 s apart (LuluFaerieMultishot.lua).
+        TestAssert.Equal(4, drops.Count, "the attack and the bolts: " + string.Join(", ", drops));
+        TestAssert.Equal(3, drops.Skip(1).Count(d => Math.Abs(d.Damage - bolt) < 0.6), $"three bolts of {bolt:0.00}: " + string.Join(", ", drops));
     }
 
     [Check("scripting.authored150-lulu-q-two-lances-hit-once-and-slow")]
