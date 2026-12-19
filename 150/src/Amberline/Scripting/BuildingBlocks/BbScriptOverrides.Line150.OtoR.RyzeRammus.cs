@@ -30,5 +30,13 @@ internal static partial class BbScriptOverridesLine
         new("CharScriptRyze", "Src2Value", "BonusDamage2", [0.05], [0.045],
             "Ryze/Patch_history V1.0.0.139, Rune Prison: \"Mana ratio reduced to 4.5% from 5%.\" (the tooltip's mana part)"),
 
+        // Rammus. Defensive Ball Curl (the 1.0.0.150 inibin: Effect1 40-120); CharScriptRammus adds the same bonus (rank one's before the
+        // spell is learned) to the armor of the tooltip's @f1@.
+        new("DefensiveBallCurl", "SrcValueByLevel", "ArmorAmount", [50, 75, 100, 125, 150], [40, 60, 80, 100, 120],
+            "Rammus/Patch_history V1.0.0.134, Defensive Ball Curl: \"Bonus resistances reduced to 40 / 60 / 80 / 100 / 120 from 50 / 75 / 100 / 125 / 150.\""),
+        new("CharScriptRammus", "SrcValueByLevel", "Level", [50, 75, 100, 125, 150], [40, 60, 80, 100, 120],
+            "Rammus/Patch_history V1.0.0.134, Defensive Ball Curl: \"Bonus resistances reduced to 40 / 60 / 80 / 100 / 120 from 50 / 75 / 100 / 125 / 150.\" (the tooltip's armor)"),
+        new("CharScriptRammus", "Src2Value", "bonusArmor", [50], [40],
+            "Rammus/Patch_history V1.0.0.134, Defensive Ball Curl: bonus resistances 40 at rank one from 50 (the tooltip's armor before the spell is learned)"),
     ];
 }

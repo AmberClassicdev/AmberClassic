@@ -22,7 +22,8 @@ public static class BbRammusChecks
     {
         var module = new BbChampionModule("Rammus");
         // audit bb-coverage: 21 scripts (the character script, four spells, the passive and its helpers, and the shared system buffs).
-        TestAssert.Equal(31, module.ScriptNames.Count, "the Rammus closure is 31 scripts (audit bb-coverage)");
+        // Port 150: 33 on the merged 1.0.0.150 data (31 on the 1.0.0.132 files; the count was already 33 before Rammus's 150 values).
+        TestAssert.Equal(33, module.ScriptNames.Count, "the Rammus closure is 33 scripts: " + string.Join(",", module.ScriptNames.Order(StringComparer.Ordinal)));
         var hero = new Entity { ChampionName = "Rammus" };
         TestAssert.Equal(["PowerBall", "DefensiveBallCurl", "PuncturingTaunt", "Tremors2"],
             Enumerable.Range(0, 4).Select(slot => module.SpellName(hero, slot)).ToArray(), "spell names come from Rammus.inibin");
