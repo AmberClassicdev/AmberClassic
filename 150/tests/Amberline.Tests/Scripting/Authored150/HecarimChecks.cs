@@ -40,7 +40,7 @@ public static class Authored150HecarimChecks
         match.Advance(0.6);
         var hits = HitsOn(match, "Foe");
         TestAssert.True(hits.Count == 1, $"the foe is cleaved ({string.Join(" | ", match.Log.Hits)})");
-        TestAssert.Near(190, hits[0].Raw, 1.0, "190 + 0.4 bonus AD (none) at rank 5");
+        TestAssert.Near(190, hits[0].Raw, 1.0, "190 + 0.6 bonus AD (none) at rank 5");
         TestAssert.True(Buff(match.Hero, "HecarimRapidSlash2") is not null, "a Rampage stack");
         var first = match.Hero.SpellCooldowns[0];
         match.Hero.SpellCooldowns[0] = 0;

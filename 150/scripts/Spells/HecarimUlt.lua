@@ -4,7 +4,8 @@
 -- (100/200/300) + Coefficient (0.8) ability power magic damage once. Where Hecarim stops, a shockwave deals Effect3 (50/125/200) +
 -- Coefficient2 (0.4) ability power magic damage to the enemies within 300 (CastRadius) and makes them flee for Effect2 (1) s.
 -- Reconstruction: the reach, the speed and the rider layout are the RiotZed 4.17 kit's; the closer-is-faster flee of 1.0.0.144 is not
--- written.
+-- written. The riders' 0.8 is the 150 record's, which the 150 tooltip reads (@CharAbilityPower@); the wiki's V3.8 entry gives 0.4 as the
+-- ratio replaced then, so it may have changed between 150 and V3.8.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },

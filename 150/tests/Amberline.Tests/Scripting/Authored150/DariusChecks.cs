@@ -116,7 +116,7 @@ public static class Authored150DariusChecks
         var cut = HitsOn(match, "Foe").Where(hit => hit.Kind == "Spell").ToList();
         TestAssert.True(cut.Count == 1, $"one guillotine hit ({string.Join(" | ", match.Log.Hits)}; casts {string.Join(",", match.Log.Casts.Select(c => c.ToString()))})");
         var last = cut[0];
-        TestAssert.Near((340 + 1.2 * bonus) * 1.2, last.Raw, 1.0, $"340 + 1.2 bonus AD, 20% more for one stack ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Near((340 + 0.75 * bonus) * 1.2, last.Raw, 1.0, $"340 + 0.75 bonus AD, 20% more for one stack ({string.Join(" | ", match.Log.Hits)})");
         TestAssert.Near(last.Raw, last.Dealt, 0.5, "true damage: no mitigation");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
