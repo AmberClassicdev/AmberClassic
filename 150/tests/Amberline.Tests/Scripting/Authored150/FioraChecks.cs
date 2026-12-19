@@ -27,7 +27,7 @@ public static class Authored150FioraChecks
     {
         var module = new BbChampionModule("Fiora");
         foreach (var name in new[] { "CharScriptFiora", "FioraQ", "FioraQCD", "FioraQLunge", "FioraDuelistHot", "FioraRiposte", "FioraRiposteBuff",
-                     "FioraRiposteMissile", "FioraFlurry", "FioraFlurryDummy", "FioraDance", "FioraDanceStatus", "FioraDanceTarget" })
+                     "FioraRiposteMissile", "FioraFlurry", "FioraFlurryDummy", "FioraDance", "FioraDanceStatus", "FioraDanceStrike", "FioraDanceTarget" })
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
     }
 
@@ -167,9 +167,17 @@ public static class Authored150FioraChecks
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("stop Fiora", StringComparison.Ordinal)), "the clip is released when the dash ends");
         TestAssert.True(Buff(match.Hero, "FioraDuelistHotParticle") is not null, "Duelist's heal shows on Fiora");
         match.Refill();
+        // Each strike is a cast of FioraDanceStrike (0xBE in the 132 numbering), whose record plays Spell4a; the second to fifth then play
+        // Spell4b to Spell4e.
+        var foes = Observe(match, match.Foe.Team, match.Foe);
+        var since = match.Now;
         TestAssert.True(match.Cast(3, match.Foe), "Blade Waltz casts");
         match.Advance(3.0);
-        foreach (var clip in new[] { "Spell4a", "Spell4b", "Spell4c", "Spell4d", "Spell4e" })
+        var hash = BitConverter.GetBytes(Amberline.Simulation.Spells.SpellSystem.ProtocolHash("FioraDanceStrike"));
+        var strikeCasts = ((IEnumerable<(double At, Amberline.Network.Protocol.PlaintextPacket Packet)>)((dynamic)foes).Packets)
+            .Count(entry => entry.At >= since && entry.Packet.Plaintext.Span[0] == 0xBE && entry.Packet.Plaintext.Span.IndexOf(hash) >= 0);
+        TestAssert.Equal(5, strikeCasts, "the enemy's client is sent five casts of FioraDanceStrike");
+        foreach (var clip in new[] { "Spell4b", "Spell4c", "Spell4d", "Spell4e" })
             TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Fiora " + clip, StringComparison.Ordinal)), $"a strike plays {clip}");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
     }
