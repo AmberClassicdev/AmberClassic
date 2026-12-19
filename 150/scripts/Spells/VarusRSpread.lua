@@ -7,7 +7,7 @@ BuffOnUpdateActionsBuildingBlocks = {
     { Function = BBIfNotHasBuff, Params = { OwnerVar = "Unit", CasterVar = "Varus", BuffName = "VarusRTether" }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "Source", DestVarTable = "NextBuffVars", SrcVar = "Owner" } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Varus", BuffName = "VarusRTether", BuffAddType = BUFF_REPLACE_EXISTING,
-          StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars", TickRate = 0,
+          StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars", TickRate = 0,
           CanMitigateDuration = false, IsHiddenOnClient = true } },
     } },
   } },
