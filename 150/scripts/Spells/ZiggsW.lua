@@ -6,6 +6,7 @@
 -- self buff named after it (BuffName ZiggsW in the release's stub).
 -- Knockback distances and speeds are a Reconstruction: 400 units away from the charge, as RiotZed chose for 4.17 (MIT,
 -- content/kits/authored/ziggs.lua, kit.ziggs.authored-policy); enemies at 1200 units/s, Ziggs at 720 on a higher arc.
+-- Skin: where the 1.0.0.150 client has a "_pool" effect of the same name, Pool Party Ziggs (skin 3 of the character file) gets it.
 SelfExecuteBuildingBlocks = {
   { Function = BBSealSpellSlot, Params = { SpellSlot = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, TargetVar = "Owner",
       State = true } },
@@ -35,10 +36,19 @@ OnBuffActivateBuildingBlocks = {
       State = false } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Position", SrcVar = "Position", SrcVarTable = "InstanceVars" } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Position", EffectName = "ZiggsW_mis_ground.troy", Flags = 0,
-      EffectIDVar = "Charge", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
-      SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
-      FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "ZiggsSkin" } },
+  { Function = BBIf, Params = { Src1Var = "ZiggsSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Position", EffectName = "ZiggsW_mis_ground_pool.troy", Flags = 0,
+        EffectIDVar = "Charge", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
+        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Position", EffectName = "ZiggsW_mis_ground.troy", Flags = 0,
+        EffectIDVar = "Charge", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
+        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Position", EffectName = "ZiggsWRingGreen.troy",
       EffectNameForOtherTeam = "ZiggsWRingRed.troy", Flags = 0, EffectIDVar = "Ring1", EffectIDVarTable = "InstanceVars",
       EffectID2Var = "Ring2", EffectID2VarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
@@ -52,10 +62,19 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Charge", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Ring1", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Ring2", EffectIDVarTable = "InstanceVars" } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Position", EffectName = "ZiggsW_tar.troy", Flags = 0,
-      EffectIDVar = "Blast", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
-      UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
-      SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "ZiggsSkin" } },
+  { Function = BBIf, Params = { Src1Var = "ZiggsSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Position", EffectName = "ZiggsW_tar_pool.troy", Flags = 0,
+        EffectIDVar = "Blast", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
+        UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
+        SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Position", EffectName = "ZiggsW_tar.troy", Flags = 0,
+        EffectIDVar = "Blast", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
+        UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
+        SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Radius", SpellName = "ZiggsW", DataField = "CastRadius" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "ZiggsW", Effect = 1, LevelVar = "Level" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "ZiggsW", DataField = "Coefficient" } },

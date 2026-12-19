@@ -6,6 +6,7 @@
 -- Reconstruction (release notes and RiotZed 4.17, MIT): two charges, 30 s seeds, the 100-unit step and 0.25 s before a seed can be
 -- stepped on. Effect3 and Effect4 are not used: no source of the time says what they are. The tooltip's limit of 4 seeds planted at
 -- once is kept by removing the oldest when a fifth is planted (Reconstruction: no source says which seed gives way).
+-- Skin: where the 1.0.0.150 client has a "_hellvine" effect of the same name, Wildfire Zyra (skin 1 of the character file) gets it.
 BuffName = nil
 BuffTextureName = nil
 ChainMissileParameters = nil
@@ -90,9 +91,17 @@ BuffOnUpdateActionsBuildingBlocks = {
           BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1,
           Duration = 2, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
       { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
-      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_w_seedTrap_trigger.troy", Flags = 0, EffectIDVar = "TrapFx",
-          TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
-            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+      { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "ZyraSkin" } },
+      { Function = BBIf, Params = { Src1Var = "ZyraSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_w_seedTrap_trigger_hellvine.troy", Flags = 0, EffectIDVar = "TrapFx",
+            TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+              FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_w_seedTrap_trigger.troy", Flags = 0, EffectIDVar = "TrapFx",
+            TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+              FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+      } },
       { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
     } },
   } },
