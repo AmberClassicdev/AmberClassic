@@ -125,4 +125,61 @@ public static class KhazixEvolutionChecks
         var taken = before - match.Hero.Health;
         TestAssert.Near(100 * (1 - Effect("KhazixR", 4, 1) / 100.0), taken, 0.5, "stealthed: Effect4 percent less damage");
     }
+
+    private static ISpellCombatService Combat(Match match) => (ISpellCombatService)typeof(SpellSystem).GetField("_combat",
+        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(match.Runtime.Spells)!;
+
+    private static Match Hunt()
+    {
+        var match = new Match("Khazix", foeChampion: "Rengar");
+        match.Learn(1);
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7150, 7000);
+        return match;
+    }
+
+    [Check("authored150.khazix-the-hunt-starts-at-level-16-and-killing-rengar-gives-a-fourth-point")]
+    public static void HuntWon()
+    {
+        using var match = Hunt();
+        match.Advance(0.5);
+        TestAssert.True(Buff(match.Hero, "KhazixHunt") is null, "no hunt before level 16");
+        match.Hero.Level = 16;
+        match.Foe.Level = 16;
+        match.Advance(0.5);
+        TestAssert.True(Buff(match.Hero, "KhazixHunt") is not null, $"Kha'Zix hunts ({Names(match.Hero)})");
+        TestAssert.True(Buff(match.Foe, "KhazixHuntEnemy") is not null, $"Rengar is hunted ({Names(match.Foe)})");
+        var points = match.Hero.EvolvePoints;
+        Combat(match).ApplyDamage(match.Hero, match.Foe, 100000, DamageType.True, DamageSourceKind.Spell);
+        match.Advance(0.5);
+        TestAssert.Equal(points + 1, match.Hero.EvolvePoints, "one more evolution point");
+        TestAssert.True(Buff(match.Hero, "KhazixHuntVictoryK") is not null && Buff(match.Hero, "KhazixHunt") is null, $"victory, hunt over ({Names(match.Hero)})");
+        TestAssert.True(Buff(match.Foe, "KhazixHuntDefeatR") is not null && Buff(match.Foe, "KhazixHuntEnemy") is null, $"Rengar's defeat ({Names(match.Foe)})");
+        match.Advance(2.0);
+        TestAssert.True(Buff(match.Hero, "KhazixHunt") is null, "the hunt does not start again");
+    }
+
+    [Check("authored150.khazix-the-hunt-lost-to-rengar-gives-no-point")]
+    public static void HuntLost()
+    {
+        using var match = Hunt();
+        match.Hero.Level = 16;
+        match.Foe.Level = 16;
+        match.Advance(0.5);
+        var points = match.Hero.EvolvePoints;
+        Combat(match).ApplyDamage(match.Foe, match.Hero, 100000, DamageType.True, DamageSourceKind.Spell);
+        match.Advance(0.5);
+        TestAssert.True(Buff(match.Foe, "KhazixHuntVictoryR") is not null && Buff(match.Foe, "KhazixHuntEnemy") is null, $"Rengar wins ({Names(match.Foe)})");
+        TestAssert.True(Buff(match.Hero, "KhazixHuntDefeatK") is not null && Buff(match.Hero, "KhazixHunt") is null, $"Kha'Zix's defeat ({Names(match.Hero)})");
+        TestAssert.Equal(points, match.Hero.EvolvePoints, "no point");
+    }
+
+    [Check("authored150.khazix-evolved-slots-carry-their-150-evolution-buffs")]
+    public static void EvoBuffs()
+    {
+        using var match = Arena();
+        Evolve(match, 2);
+        TestAssert.True(Buff(match.Hero, "KhazixEEvo") is not null, $"Wings' buff ({Names(match.Hero)})");
+        TestAssert.True(Buff(match.Hero, "KhazixQEvo") is null, "not Claws'");
+    }
 }

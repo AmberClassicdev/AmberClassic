@@ -103,6 +103,9 @@ public sealed partial class GameDataPaths
             if (File.Exists(script)) return script;
         }
         var path = CaseInsensitivePaths.Resolve(Path.Combine(Root, "DATA", relative));
+        // NOT RETAIL, port 150: the particle list with the skin folders' particles (GameDataPaths.SkinParticles.cs).
+        if (File.Exists(path) && relativePath.Replace('\\', '/').Equals("Particles/troy.filelist", StringComparison.OrdinalIgnoreCase) &&
+            ParticleListWithSkins(path) is { } withSkins) return withSkins;
         if (Path.Exists(path)) return path;
         if (LanguageRelease() is { } language)
         {

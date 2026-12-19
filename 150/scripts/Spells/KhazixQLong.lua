@@ -1,13 +1,14 @@
--- NOT RETAIL. KhazixQLong: Taste Their Fear once Enlarged Claws is evolved (its range is the 150 file's, 375). Same script as KhazixQ.lua.
+-- NOT RETAIL. KhazixQLong: Taste Their Fear once Enlarged Claws is evolved (its range is the 150 file's, 375). Same script as KhazixQ.lua, with the
+-- evolved hit particles of the 150 skin folder (khazix_q_evolved_tar.troy, khazix_q_evolved_alone_tar.troy).
 -- NOT RETAIL. Taste Their Fear, 1.0.0.150 (Kha'Zix released in 1.0.0.148). The globals are the 150 file's. KhazixQ Effect1
 -- (+ Coefficient x bonus attack damage) physical damage, or Effect2 (+ Coefficient2 x bonus attack damage) when the target is isolated
--- (150 tooltip). Isolated: no other unit of the target's team within 500. No source gives the radius; 500 is the RiotZed public source's
--- (4.17, which it marks unknown). The isolation marker on nearby enemies (KhazixQSense, KhazixQAlone) is not written.
+-- (150 tooltip). Isolated: no other unit of the target's team within 350 (the wiki's Kha'Zix patch history, V4.7: "Isolation radius increased to 500 from 350";
+-- the RiotZed public source uses 500, the later value). Isolated enemies near Kha'Zix are marked for him (KhazixQAlone.lua).
 -- Evolved Enlarged Claws (KhazixQLong, the same script): an isolated target also takes Effect3 percent of its missing health, at most
 -- Effect4 against monsters (150 tooltip), counted before the hit.
 TargetExecuteBuildingBlocks = {
   {Function = BBSetVarInTable, Params = {DestVar = "Isolated", SrcValue = true}},
-  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Target", CenterVar = "Target", Range = 500,
+  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Target", CenterVar = "Target", Range = 350,
     Flags = "AffectFriends AffectMinions AffectHeroes AffectTurrets ", IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
     {Function = BBIf, Params = {Src1Var = "Unit", Src2Var = "Target", CompareOp = CO_NOT_EQUAL}, SubBlocks = {
       {Function = BBSetVarInTable, Params = {DestVar = "Isolated", SrcValue = false}},
@@ -19,14 +20,14 @@ TargetExecuteBuildingBlocks = {
   {Function = BBIf, Params = {Src1Var = "Isolated", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
     {Function = BBGetSpellEffect, Params = {DestVar = "BaseDamage", Effect = 2}},
     {Function = BBGetSpellCoefficient, Params = {DestVar = "Ratio", Coefficient = 2}},
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "khazix_q_alone_tar.troy", Flags = 0, EffectIDVar = "Hit",
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "khazix_q_evolved_alone_tar.troy", Flags = 0, EffectIDVar = "Hit",
       TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
       FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},
   {Function = BBElse, Params = {}, SubBlocks = {
     {Function = BBGetSpellEffect, Params = {DestVar = "BaseDamage", Effect = 1}},
     {Function = BBGetSpellCoefficient, Params = {DestVar = "Ratio", Coefficient = 1}},
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "khazix_q_tar.troy", Flags = 0, EffectIDVar = "Hit",
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "khazix_q_evolved_tar.troy", Flags = 0, EffectIDVar = "Hit",
       TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
       FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},

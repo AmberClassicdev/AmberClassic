@@ -36,7 +36,7 @@ BuffOnHitUnitBuildingBlocks = {
         { Function = BBMath, Params = { Src1Var = "High", Src1Value = 0, Src2Var = "Low", Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "Span" } },
         { Function = BBMath, Params = { Src1Var = "Span", Src1Value = 0, Src2Var = "Fraction", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Span" } },
         { Function = BBMath, Params = { Src1Var = "Low", Src1Value = 0, Src2Var = "Span", Src2Value = 0, MathOp = MO_ADD, DestVar = "Bonus" } },
-        { Function = BBGetSpellCoefficient, Params = { DestVar = "Ratio", Coefficient = 1, SpellName = "HecarimRamp" } },
+        { Function = BBSetVarInTable, Params = { DestVar = "Ratio", SrcValue = 1 } },
         { Function = BBMath, Params = { Src1Var = "Fraction", Src1Value = 0, Src2Value = 0.5, MathOp = MO_MULTIPLY, DestVar = "RatioShare" } },
         { Function = BBMath, Params = { Src1Var = "RatioShare", Src1Value = 0, Src2Value = 0.5, MathOp = MO_ADD, DestVar = "RatioShare" } },
         { Function = BBMath, Params = { Src1Var = "Ratio", Src1Value = 0, Src2Var = "RatioShare", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Ratio" } },
