@@ -3,7 +3,7 @@
 -- gains 150 range. 14: Thrill of the Hunt lasts 3 s longer, and the first ability he uses during it gives 1 more Ferocity.
 -- Numbers: the item description of the 1.0.0.150 client (fontconfig_en_US 0.0.0.112, items 3166-3171); the 2 per level is the
 -- V1.0.0.150 change (wiki patch history: from 10 + 2 per level).
--- The trophies live in this item's InstanceVars and are mirrored as stacks of RengarTrophyBuff on Rengar, which his scripts read
+-- The trophies live in this item's InstanceVars and are mirrored as stacks of RengarTrophyStacks on Rengar, which his scripts read
 -- (RengarNewPassive for the leap, RengarR and CharScriptRengar for the 14-trophy bonus). Once Rengar has won the hunt against Kha'Zix
 -- (KhazixHuntVictoryR, from the Kha'Zix scripts), he has every bonus, as Head of Kha'Zix (3175) gives.
 -- Not done: the retail item changes into 3167-3171 and 3175 as the trophies grow (other icons, same text); here the item stays 3166.
@@ -35,11 +35,11 @@ UpdateSelfBuffActionsBuildingBlocks = {
       { Function = BBMath, Params = { Src1Var = "Effective", Src1Value = 0, Src2Value = 14, DestVar = "Effective", MathOp = MO_MAX } },
     } },
     { Function = BBSetVarInTable, Params = { DestVar = "Effective", DestVarTable = "InstanceVars", SrcVar = "Effective" } },
-    { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyBuff", DestVar = "Shown" } },
+    { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyStacks", DestVar = "Shown" } },
     { Function = BBIf, Params = { Src1Var = "Shown", Src2Var = "Effective", CompareOp = CO_NOT_EQUAL }, SubBlocks = {
-      { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarTrophyBuff", NumStacks = 100 } },
+      { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarTrophyStacks", NumStacks = 100 } },
       { Function = BBIf, Params = { Src1Var = "Effective", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
-        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarTrophyBuff",
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarTrophyStacks",
             BuffAddType = BUFF_STACKS_AND_RENEWS, StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 100, NumberOfStacks = 0,
             NumberOfStacksVar = "Effective", Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false,
             IsHiddenOnClient = false } },
@@ -60,5 +60,5 @@ UpdateSelfBuffStatsBuildingBlocks = {
   } },
 }
 OnDeactivateBuildingBlocks = {
-  { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarTrophyBuff", NumStacks = 100 } },
+  { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarTrophyStacks", NumStacks = 100 } },
 }
