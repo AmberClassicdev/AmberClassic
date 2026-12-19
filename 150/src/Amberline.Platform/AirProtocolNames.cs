@@ -33,7 +33,9 @@ public static class AirProtocolNames
     public const string GameNotFoundException = "com.riotgames.platform.game.GameNotFoundException";
     /// <summary>Batch 848: GameDTO.observers' element, a spectator (GameObserver.as).</summary>
     public const string GameObserver = "com.riotgames.platform.game.GameObserver";
-    public const string GameReconnectInfoDTO = "com.riotgames.platform.game.GameReconnectInfoDTO";
+    /// <summary>1.0.0.150 line: AIR 1.70 renamed the reconnect answer (GameReconnectionInfo: game, playerCredentials, reconnectDelay) to
+    /// PlatformGameLifecycleDTO; 1.52's GameReconnectInfoDTO alias is gone. The name is kept so the shared code builds it unchanged.</summary>
+    public const string GameReconnectInfoDTO = "com.riotgames.platform.game.PlatformGameLifecycleDTO";
     public const string GameTypeConfigDTO = "com.riotgames.platform.game.GameTypeConfigDTO";
     public const string IncorrectPasswordException = "com.riotgames.platform.game.IncorrectPasswordException";
     public const string InvalidGameStateException = "com.riotgames.platform.game.InvalidGameStateException";
@@ -121,7 +123,17 @@ public static class AirProtocolNames
     public const string SummonerRune = "com.riotgames.platform.summoner.runes.SummonerRune";
     public const string SummonerRuneInventory = "com.riotgames.platform.summoner.runes.SummonerRuneInventory";
     public const string SlotEntry = "com.riotgames.platform.summoner.spellbook.SlotEntry";
-    public const string SpellBook = "com.riotgames.platform.summoner.spellbook.SpellBook";
-    public const string SpellBookPage = "com.riotgames.platform.summoner.spellbook.SpellBookPage";
+    /// <summary>1.0.0.150 line: AIR 1.70's rune book and page are SpellBookDTO and SpellBookPageDTO (bookPages, current, defaultPage); 1.52's
+    /// SpellBook and SpellBookPage aliases are gone.</summary>
+    public const string SpellBook = "com.riotgames.platform.summoner.spellbook.SpellBookDTO";
+    public const string SpellBookPage = "com.riotgames.platform.summoner.spellbook.SpellBookPageDTO";
+    /// <summary>1.0.0.150 line: AIR 1.70's server-side mastery pages (PlatformMasteryBooks).</summary>
+    public const string MasteryBookDTO = "com.riotgames.platform.summoner.masterybook.MasteryBookDTO";
+    public const string MasteryBookPageDTO = "com.riotgames.platform.summoner.masterybook.MasteryBookPageDTO";
+    public const string TalentEntry = "com.riotgames.platform.summoner.masterybook.TalentEntry";
+    /// <summary>1.0.0.150 line: createPracticeGame's and joinOrCreatePracticeGame's argument in AIR 1.70.</summary>
+    public const string PracticeGameConfig = "com.riotgames.platform.game.PracticeGameConfig";
+    /// <summary>1.0.0.150 line: summonerIconService.getSummonerIconInventory's answer (the icons owned beyond the stock ones).</summary>
+    public const string SummonerIconInventoryDTO = "com.riotgames.platform.summoner.icon.SummonerIconInventoryDTO";
     public const string ClientSystemStatesNotification = "com.riotgames.platform.systemstate.ClientSystemStatesNotification";
 }

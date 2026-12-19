@@ -234,8 +234,8 @@ public static class AirEconomyChecks
                     PlatformEconomy.For(updated));
                 TestAssert.Equal("SPELL_BOOK_PAGE", fulfillment["inventoryType"]);
                 var spellBook = (AsObject)fulfillment["data"];
-                TestAssert.Equal("com.riotgames.platform.summoner.spellbook.SpellBook", spellBook.TypeName);
-                TestAssert.Equal(9, ((ArrayCollection)spellBook["spellBookPages"]).Count);
+                TestAssert.Equal(AirProtocolNames.SpellBook, spellBook.TypeName);
+                TestAssert.Equal(9, ((ArrayCollection)spellBook["bookPages"]).Count);
 
                 accounts.GrantCurrency(accountId, 0, 2_600, Guid.NewGuid());
                 var pagesBeforeCapacityFailure = PlatformAccounts.RunePagesFor(accounts.Get(accountId));

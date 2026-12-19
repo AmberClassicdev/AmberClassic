@@ -41,8 +41,6 @@ public static partial class AirDtos
     private const string TalentGroupAlias = AirProtocolNames.TalentGroup;
     private const string TalentRowAlias = AirProtocolNames.TalentRow;
     private const string TalentAlias = AirProtocolNames.Talent;
-    private const string AssociatedTalentAlias = AirProtocolNames.SummonerAssociatedTalent;
-    private const string AssociatedTalentPkAlias = AirProtocolNames.SummonerAssociatedTalentPK;
 
     private static readonly Lazy<RuneCatalog> Runes = new(() =>
         new RuneCatalog(GameData.Default.Paths), LazyThreadSafetyMode.PublicationOnly);
@@ -464,40 +462,43 @@ public static partial class AirDtos
     {
         var pages = PlatformAccounts.RunePagesFor(account).OrderBy(page => page.PageId)
             .Select(page => (object)SpellBookPage(account, page)).ToArray();
+        // 1.0.0.150 line: AIR 1.70's SpellBookDTO names its pages bookPages and the current one defaultPage (1.52: spellBookPages).
+        var current = PlatformAccounts.RunePagesFor(account).OrderBy(page => page.PageId).FirstOrDefault(page => page.IsCurrent);
         return AirWire.Object(SpellBookAlias,
             ("summonerId", (double)account.SummonerId),
             ("dateString", DateTime.UtcNow.ToString("O")),
-            ("spellBookPages", AirWire.List(pages)),
-            ("_spellBookPages", AirWire.List(pages)));
+            ("bookPages", AirWire.List(pages)),
+            ("defaultPage", current is null ? null : SpellBookPage(account, current)));
     }
 
+    // 1.0.0.150 line: SpellBookPageDTO's flag is current (1.52's SpellBookPage: isCurrent).
     public static AsObject SpellBookPage(PlatformAccount account, PlatformRunePage page) =>
         AirWire.Object(SpellBookPageAlias,
             ("summonerId", (double)account.SummonerId), ("pageId", (double)page.PageId),
-            ("name", page.Name), ("isCurrent", page.IsCurrent), ("createDate", page.CreatedAt),
+            ("name", page.Name), ("current", page.IsCurrent), ("createDate", page.CreatedAt),
             ("slotEntries", AirWire.List(page.Slots.OrderBy(slot => slot.Key).Select(slot =>
                 AirWire.Object(SlotEntryAlias, ("runeSlotId", slot.Key), ("runeId", slot.Value))))));
 
+    /// <summary>
+    /// 1.0.0.150 line: AIR 1.70 reads only talentPoints here (the points a page may spend, MasteriesController.onGetMasteryBookSuccess); the
+    /// talents themselves are the mastery book's (<see cref="PlatformMasteryBooks"/>). Its SummonerTalentsAndPoints has no unusedTalentPoints,
+    /// and the SummonerAssociatedTalent classes are no longer registered, so the list is sent empty.
+    /// </summary>
     public static AsObject Talents(PlatformAccount account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        // NOT RETAIL (MasteryPage.KnownOnly): a stored page from the 126 tree lists none of its ids, so the profile still loads.
-        var known = Amberline.Core.MasteryPage.KnownOnly(Masteries.Value, account.Loadout.Masteries, out _)
-                    ?? new Dictionary<int, int>();
-        var entries = known
-            .Where(pair => pair.Value > 0)
-            .Select(pair => AirWire.Object(AssociatedTalentAlias,
-                ("comp_id", AirWire.Object(AssociatedTalentPkAlias,
-                    ("sumId", (double)account.SummonerId), ("tltId", pair.Key))),
-                ("rank", pair.Value),
-                ("talent", Talent(Masteries.Value.Get(pair.Key)))));
-        var spent = known.Values.Sum();
         return AirWire.Object(SummonerTalentsAndPointsAlias,
             ("summonerId", (double)account.SummonerId),
             ("talentPoints", (double)account.Loadout.SummonerLevel),
-            ("unusedTalentPoints", (double)Math.Max(0, account.Loadout.SummonerLevel - spent)),
-            ("summonerAssociatedTalents", AirWire.List(entries)));
+            ("summonerAssociatedTalents", AirWire.List(Array.Empty<object>())));
     }
+
+    /// <summary>
+    /// The talents of a page the platform knows, for the mastery book (NOT RETAIL, MasteryPage.KnownOnly: a stored page from another tree
+    /// lists none of its ids).
+    /// </summary>
+    public static IReadOnlyDictionary<int, int> KnownTalents(IReadOnlyDictionary<int, int>? talents) =>
+        Amberline.Core.MasteryPage.KnownOnly(Masteries.Value, talents, out _) ?? new Dictionary<int, int>();
 
     private static AsObject Champion(string name, int id, PlatformAccount? account, PlatformEconomyRules? rules, bool skinsOff, bool enabled)
     {

@@ -49,7 +49,6 @@ public static partial class AirDtos
         ("runeUniquePerSpellBook", false),
         ("socialIntegrationEnabled", false),
         ("tribunalEnabled", true),
-        ("mucServiceEnabled", false),
         ("spectatorSlotLimit", PlatformGames.SpectatorSlots),
         ("archivedStatsEnabled", false),
         ("storeCustomerEnabled", true),
@@ -91,8 +90,25 @@ public static partial class AirDtos
         ("inactiveTutorialSpellIdList", AirWire.List(Array.Empty<object>())),
         ("inactiveClassicSpellIdList", AirWire.List(Array.Empty<object>())),
         ("inactiveOdinSpellIdList", AirWire.List(Array.Empty<object>())),
-        ("obtainableChampionSkinIDList", AirWire.List(SkinsOnSale(sold: true))),
-        ("unobtainableChampionSkinIDList", AirWire.List(SkinsOnSale(sold: false))));
+        ("unobtainableChampionSkinIDList", AirWire.List(SkinsOnSale(sold: false))),
+        // 1.0.0.150 line: AIR 1.70's assignProps (lib/ClientLibDomain) no longer reads mucServiceEnabled nor obtainableChampionSkinIDList, and
+        // reads these twelve new keys. Values: this host's, for what it implements. Mastery pages live on the server (masteryBookService, which
+        // 1.70 always uses; masteryPageOnServer is stored but read by nothing), at most twenty (the rune pages' cap). The client keeps its
+        // preferences itself (playerPreferencesSyncing off: PlayerPreferencesSyncController never calls playerPreferencesService).
+        // Trades go the 1.52 way (championTradeThroughLCDS off: tradeChampion, not sendChampionTradeMessage). No kudos, buddy notes,
+        // locale chat rooms, promotion counter, replay service, tournament stats or data sampling. No ARAM spell is switched off.
+        ("buddyNotesEnabled", false),
+        ("championTradeThroughLCDS", false),
+        ("displayPromoGamesPlayedEnabled", false),
+        ("inactiveAramSpellIdList", AirWire.List(Array.Empty<object>())),
+        ("kudosEnabled", false),
+        ("localeSpecificChatRoomsEnabled", false),
+        ("masteryPageOnServer", true),
+        ("maxMasteryPagesOnServer", AirLine.MaximumMasteryPages),
+        ("playerPreferencesSyncing", false),
+        ("replayServiceAddress", ""),
+        ("riotDataServiceDataSendProbability", 0),
+        ("tournamentSendStatsEnabled", false));
 
     // Batch 799: the global skin ids of the catalogue that the store sells (sold) or does not. 1.52 shows an unowned skin only while it is
     // stillObtainable (ChampionSkinBrowser.as:157), and Inventory.updateChampionSkins sets the flag from these two lists (as:425-470). The
@@ -119,6 +135,24 @@ public static partial class AirDtos
     // minutesUntilMidnight is NaN, the value the class leaves an unset Number.
     private static AsObject WithLineFields(AsObject loginData)
     {
+        // 1.0.0.150 line: AIR 1.70's LoginDataPacket fixes the typo (languages, not langauges) and adds the fields below. Reconstruction:
+        // no binge prevention, no daily limits (NaN: an unset Number), no pending kudos or badges, no shutdown countdown, no first win timer.
+        loginData.Remove("langauges");
+        loginData["languages"] = AirWire.List(new object[] { "en_US" });
+        loginData["bingeData"] = null;
+        loginData["bingeIsPlayerInBingePreventionWindow"] = false;
+        loginData["bingeMinutesRemaining"] = 0d;
+        loginData["bingePreventionSystemEnabledForClient"] = false;
+        loginData["coOpVsAiMinutesLeftToday"] = double.NaN;
+        loginData["coOpVsAiMsecsUntilReset"] = double.NaN;
+        loginData["customMinutesLeftToday"] = double.NaN;
+        loginData["customMsecsUntilReset"] = double.NaN;
+        loginData["competitiveRegion"] = "NA";
+        loginData["minutesUntilShutdown"] = 0d;
+        loginData["minutesUntilShutdownEnabled"] = false;
+        loginData["pendingBadges"] = 0;
+        loginData["pendingKudosDTO"] = null;
+        loginData["timeUntilFirstWinOfDay"] = 0d;
         loginData["inGhostGame"] = false;
         loginData["minor"] = false;
         loginData["minorShutdownEnforced"] = false;
@@ -136,15 +170,21 @@ public static partial class AirDtos
 }
 
 /// <summary>
-/// Batch 794: an AIR 1.52 domain class that is IExternalizable, its body one <c>writeUTF</c> string of JSON. The client reads it with
-/// <c>readUTF</c> and <c>com.adobe.serialization.json.JSON.decode</c>, then copies the keys it declares
-/// (ClientSystemStatesNotification.as:77-123, BroadcastNotification.as:26-61). The fields are kept as an <see cref="AsObject"/> under the
+/// Batch 794: an AIR domain class that is IExternalizable, its body one string of JSON; the client decodes it and copies the keys it declares
+/// (ClientSystemStatesNotification.assignProps, BroadcastNotification.assignProps). The fields are kept as an <see cref="AsObject"/> under the
 /// class alias, so the server builds and inspects them as it does every other DTO; only the wire body differs (nested objects lose their
-/// aliases, which JSON does not carry). A body is at most 65,535 UTF-8 bytes (<c>readUTF</c>'s length prefix).
+/// aliases, which JSON does not carry). 1.0.0.150 line: AIR 1.70 reads the body as <c>readInt()</c> then <c>readUTFBytes(length)</c>
+/// (both classes' readExternal in lib/ClientLibDomain, then <c>com.riotgames.util.json.jsonDecode</c>), a 32-bit big-endian byte count, where 1.52
+/// read <c>readUTF</c> (a 16-bit count). A 1.52-style body would be read as a length of the first two bytes plus the JSON's first two.
 /// </summary>
 public sealed class AirJsonObject(string alias) : AsObject(alias), IExternalizable
 {
-    public void WriteExternal(IDataOutput output) => output.WriteUtf(JsonSerializer.Serialize<IDictionary<string, object>>(this));
+    public void WriteExternal(IDataOutput output)
+    {
+        var json = JsonSerializer.Serialize<IDictionary<string, object>>(this);
+        output.WriteInt32(System.Text.Encoding.UTF8.GetByteCount(json));
+        output.WriteUtfBytes(json);
+    }
 
     public void ReadExternal(IDataInput input) => throw new NotSupportedException("The client never sends this class.");
 }

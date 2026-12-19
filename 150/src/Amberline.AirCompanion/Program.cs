@@ -9,8 +9,8 @@ public static class Program
     private static readonly TimeSpan PlatformStartupTimeout = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan PlatformHealthTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan PlatformProbeInterval = TimeSpan.FromMilliseconds(200);
-    // The AIR client master's platform serves (Amberline.Platform.AirLine.ClientVersion): LolClient 1.52 of patch 1.0.0.132.
-    private const string ExpectedAirClientIdentity = "1.52.12_01_17_13_40";
+    // The AIR client this line's platform serves (Amberline.Platform.AirLine.ClientVersion): LolClient 1.70 of patch 1.0.0.150.
+    private const string ExpectedAirClientIdentity = "1.70.12_10_25_23_35"; // 150 line: AirLine.ClientVersion
 
     public static int Main(string[] args)
     {
@@ -266,9 +266,11 @@ public static class Program
         var marker = Path.Combine(stage.Root, "air-source.txt");
         var platform = $"http://127.0.0.1:{stage.HttpPort}";
         // NOT RETAIL (batch 808, moved to this line's block in batch 810): the home Platform's RTMP and chat are its settings' defaults, which on
-        // this line are its own block (2199 and 5222; the 1.0.0.126 line keeps 2099 and 5222). The stage names only the HTTP port
+        // this line are its own block (1.0.0.150 line: 2299 and 5232; 1.0.0.132 keeps 2199 and 5222). The stage names only the HTTP port
         // (HostPlay.WriteStage), so a platform.json that names other ports is not followed: open, the stage would have to carry them.
-        const int homeRtmpPort = 2199, homeChatPort = 5222;
+        // Open on this line: 5232 reaches the home Platform's chat rooms (xmpp_muc_server_port), but the 1.70 client's main chat connection
+        // always dials 5222, which no 150 listener holds on the host PC (PlatformLine.XmppPort).
+        const int homeRtmpPort = 2299, homeChatPort = 5232;
         if (!PlayerMode.AirCopyNeeded(stage.AirRoot, source, File.Exists(marker) ? File.ReadAllText(marker) : null))
         {
             AirOverlay.Configure(stage.AirRoot, AirOverlay.ParsePlatformUrl(platform), stage.MaestroPort, homeRtmpPort, homeChatPort);

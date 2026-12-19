@@ -218,7 +218,7 @@ public static class Air132ChampionSelectChecks
         games.Push = (_, body) => sent.Add(("push", body));
         var rpc = new PlatformServices(accounts, sessions, games);
         var lobby = (AsObject)rpc.Route("start", "gameService", "createPracticeGame",
-            ["Field start", GameMaps.ClassicMode, AirDtos.Maps()[0], 2, AirGameDtos.BlindPickConfigId, "", "NONE"])!;
+            [Air170WireChecks.PracticeConfig("Field start", GameMaps.ClassicMode, AirDtos.Maps()[0], 2, AirGameDtos.BlindPickConfigId, "", "NONE")])!;
         sent.Add(("gameService.createPracticeGame", lobby));
         sent.Add(("gameService.startChampionSelection", rpc.Route("start", "gameService", "startChampionSelection",
             [lobby["id"], lobby["optimisticLock"]])));

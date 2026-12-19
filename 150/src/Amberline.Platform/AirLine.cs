@@ -10,10 +10,11 @@ namespace Amberline.Platform;
 public static class AirLine
 {
     /// <summary>
-    /// The client's <c>Version.CURRENT_VERSION</c> (Version.as:6), which <c>loginService.login</c> sends as its client version
-    /// (LoginController.as:347). The login admits only it; <c>/health</c>, the landing page and the companion's health probe name it.
+    /// The client's <c>Version.CURRENT_VERSION</c>, which <c>loginService.login</c> sends as its client version. The login admits only it;
+    /// <c>/health</c>, the landing page and the companion's health probe name it. 1.0.0.150 line: AIR 1.70 (lol_air_client release 0.0.0.220;
+    /// the string is set in lib/ClientLibCommon's Version class, read from the 1.70 bundle with 150/tools/air).
     /// </summary>
-    public const string ClientVersion = "1.52.12_01_17_13_40";
+    public const string ClientVersion = "1.70.12_10_25_23_35";
 
     /// <summary>
     /// Batch 798: Draft Mode's ban turns. Patch 1.0.0.129 made the draft six bans (was four; wiki V1.0.0.129, research
@@ -35,6 +36,12 @@ public static class AirLine
     /// its own, so the server's cap is the one that applies.
     /// </summary>
     public const int MaximumRunePages = 20;
+
+    /// <summary>
+    /// 1.0.0.150 line: the mastery pages a summoner may keep on the server (ClientSystemStates.maxMasteryPagesOnServer; AIR 1.70's masteries
+    /// module keeps its pages with masteryBookService). Reconstruction: retail's value is not in the client; twenty, as the rune pages.
+    /// </summary>
+    public const int MaximumMasteryPages = 20;
 
     /// <summary>
     /// Batch 799: the champions a summoner must have available to join a ranked queue. 1.52's bundle says "must have at least 16

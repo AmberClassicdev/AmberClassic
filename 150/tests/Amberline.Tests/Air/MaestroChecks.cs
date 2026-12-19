@@ -141,7 +141,7 @@ public static class MaestroChecks
             TestAssert.True(overlay.Contains("lq_uri=http://127.0.0.1:8390/login-queue/rest/queue\r\n", StringComparison.Ordinal));
             TestAssert.True(overlay.Contains("lq_uri_randomize=false\r\n", StringComparison.Ordinal));
             TestAssert.True(overlay.Contains("channel_protocol=rtmp\r\n", StringComparison.Ordinal));
-            TestAssert.True(overlay.Contains("remoting_port=2199\r\n", StringComparison.Ordinal));
+            TestAssert.True(overlay.Contains("remoting_port=2299\r\n", StringComparison.Ordinal));
             TestAssert.True(overlay.Contains("getClientIpURL=http://127.0.0.1:8390/ip\r\n", StringComparison.Ordinal));
             TestAssert.True(overlay.Contains("rssFeedJoJURL=http://127.0.0.1:8390/rss/joj.xml\r\n", StringComparison.Ordinal));
             TestAssert.True(overlay.Contains("rssFeedStoreURL=http://127.0.0.1:8390/rss/store.xml\r\n", StringComparison.Ordinal));

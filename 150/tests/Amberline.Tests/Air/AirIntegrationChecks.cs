@@ -38,8 +38,8 @@ public static class AirIntegrationChecks
         var all = (AsObject)decoded["allSummonerData"];
         var book = (AsObject)all["spellBook"];
         // Batch 706: a full account carries every page; batch 799: the line's cap (20 on 132).
-        TestAssert.Equal(AirLine.MaximumRunePages, ((ArrayCollection)book["spellBookPages"]).Count);
-        var page = (AsObject)((ArrayCollection)book["spellBookPages"])[0];
+        TestAssert.Equal(AirLine.MaximumRunePages, ((ArrayCollection)book["bookPages"]).Count);
+        var page = (AsObject)((ArrayCollection)book["bookPages"])[0];
         var slots = ((ArrayCollection)page["slotEntries"]).Cast<AsObject>().ToDictionary(x => (int)x["runeSlotId"], x => (int)x["runeId"]);
         TestAssert.Equal(yellow, slots[10]);
         TestAssert.Equal(blue, slots[19]);
@@ -125,18 +125,18 @@ public static class AirIntegrationChecks
             TestAssert.Equal(true, rpc.Route("client", "matchmakerService", "isMatchmakingEnabled", []));
             TestAssert.Throws<ArgumentException>(() => rpc.Route("client", "matchmakerService", "attachToQueue", []));
             var created = (AsObject)rpc.Route("client", "gameService", "createPracticeGame",
-                ["Stock argument order", "CLASSIC", AirDtos.Maps()[0], 2, 1, "password", "ALL"])!;
+                [Air170WireChecks.PracticeConfig("Stock argument order", "CLASSIC", AirDtos.Maps()[0], 2, 1, "password", "ALL")])!;
             TestAssert.Equal("TEAM_SELECT", created["gameState"]);
             TestAssert.Equal(true, created["passwordSet"]);
-            TestAssert.Equal(false, created["spectatorsAllowed"]);
+            TestAssert.Equal("NONE", created["spectatorsAllowed"]); // 1.0.0.150 line: a String in AIR 1.70
             TestAssert.Equal(0, ((ArrayCollection)created["observers"]).Count);
             TestAssert.Equal(17, ((AsObject)created["ownerSummary"])["profileIconId"]);
             var listed = (AsObject)((ArrayCollection)rpc.Route("client", "gameService", "listAllPracticeGames", [])!)[0];
             TestAssert.Equal("NONE", listed["allowSpectators"]);
             var selected = (AsObject)rpc.Route("client", "spellBookService", "selectDefaultSpellBookPage", [page])!;
-            TestAssert.Equal("com.riotgames.platform.summoner.spellbook.SpellBookPage", selected.TypeName);
+            TestAssert.Equal(AirProtocolNames.SpellBookPage, selected.TypeName);
             TestAssert.Equal(1d, selected["pageId"]);
-            var alternate = (AsObject)((ArrayCollection)book["spellBookPages"])[1];
+            var alternate = (AsObject)((ArrayCollection)book["bookPages"])[1];
             var black = runes.All.First(r => r.Color == RuneColor.Black).Id;
             alternate["name"] = "Alternate";
             alternate["slotEntries"] = AirWire.List([AirWire.Object(
@@ -146,7 +146,7 @@ public static class AirIntegrationChecks
             TestAssert.Equal(blue, accounts.Get(account.Id).Loadout.BlueRunes![0]);
             selected = (AsObject)rpc.Route("client", "spellBookService", "selectDefaultSpellBookPage", [alternate])!;
             TestAssert.Equal(2d, selected["pageId"]);
-            TestAssert.Equal(true, selected["isCurrent"]);
+            TestAssert.Equal(true, selected["current"]);
             TestAssert.Equal(29, ((AsObject)((ArrayCollection)selected["slotEntries"])[0])["runeSlotId"],
                 "rune page projection preserves an unused slot before the selected rune");
             TestAssert.Equal(black, accounts.Get(account.Id).Loadout.BlackRunes![0]);

@@ -13,7 +13,8 @@ namespace Amberline.Tests.Air;
 /// </summary>
 public static class Air132LoginChecks
 {
-    internal const string Client152 = "1.52.12_01_17_13_40";
+    internal const string Client152 = "1.70.12_10_25_23_35"; // 150 line: the name stays so the 132 copies of these checks still read it
+    private const string Client152Old = "1.52.12_01_17_13_40";
     private const string Client145 = "1.45.11_10_04_15_28";
 
     /// <summary>
@@ -28,19 +29,19 @@ public static class Air132LoginChecks
         var account = accounts.RegisterPublic("airlogin", "testing-password", "Air Login");
         var sessions = new PlatformSessions(accounts);
         AirFault? refused = null;
-        try { sessions.Login("old", account.Username, sessions.IssueTicket(account), Client145); }
+        try { sessions.Login("old", account.Username, sessions.IssueTicket(account), Client152Old); }
         catch (AirFault fault) { refused = fault; }
-        TestAssert.True(refused is not null, "the 1.45 client is the 126 line's");
+        TestAssert.True(refused is not null, "the 1.52 client is the 132 line's");
         TestAssert.Equal(AirProtocolNames.ClientVersionMismatchException, refused!.Alias);
         TestAssert.Equal("LOGIN-0001", refused.ErrorCode, "LoginView shows 'Client version {0} is rejected by server.'");
-        TestAssert.Equal<object?>(Client145, refused.SubstitutionArguments.Single());
+        TestAssert.Equal<object?>(Client152Old, refused.SubstitutionArguments.Single());
         var session = sessions.Login("new", account.Username, sessions.IssueTicket(account), Client152);
         TestAssert.True(sessions.AuthenticateChannel("new", account.Username, session.Token));
 
         static string Health(string client) =>
             "{\"status\":\"ready\",\"service\":\"Amberline.AirPlatform\",\"protocol\":1,\"client\":\"" + client + "\"}";
         TestAssert.True(Amberline.AirCompanion.Program.IsReadyHealth(Health(Client152)), "the companion waits for a 1.52 platform");
-        TestAssert.False(Amberline.AirCompanion.Program.IsReadyHealth(Health(Client145)), "a 1.45 platform is the 126 line's");
+        TestAssert.False(Amberline.AirCompanion.Program.IsReadyHealth(Health(Client152Old)), "a 1.52 platform is the 132 line's");
         foreach (var home in new[] { false, true })
             TestAssert.True(Amberline.AirCompanion.Program.IsReadyHealth(JsonSerializer.Serialize(Amberline.Platform.Program.Health(home))),
                 "the platform's /health names the client the companion expects");
@@ -64,9 +65,13 @@ public static class Air132LoginChecks
         string[] declared = ["advancedTutorialEnabled", "queueThrottleDTO", "enabledQueueIdsList", "practiceGameTypeConfigIdList",
             "teamServiceEnabled", "minNumPlayersForPracticeGame", "socialIntegrationEnabled", "inactiveOdinSpellIdList", "archivedStatsEnabled",
             "tribunalEnabled", "observableCustomGameModes", "practiceGameEnabled", "spectatorSlotLimit", "inactiveSpellIdList",
-            "clientHeartBeatRateSeconds", "gameMapEnabledDTOList", "obtainableChampionSkinIDList", "unobtainableChampionSkinIDList",
-            "observableGameModes", "freeToPlayChampionIdList", "runeUniquePerSpellBook", "storeCustomerEnabled", "mucServiceEnabled",
-            "modularGameModeEnabled", "inactiveChampionIdList", "observerModeEnabled", "inactiveTutorialSpellIdList", "inactiveClassicSpellIdList"];
+            "clientHeartBeatRateSeconds", "gameMapEnabledDTOList", "unobtainableChampionSkinIDList",
+            "observableGameModes", "freeToPlayChampionIdList", "runeUniquePerSpellBook", "storeCustomerEnabled",
+            "modularGameModeEnabled", "inactiveChampionIdList", "observerModeEnabled", "inactiveTutorialSpellIdList", "inactiveClassicSpellIdList",
+            // 150 line: 1.70 dropped obtainableChampionSkinIDList and mucServiceEnabled and reads these (Air170WireChecks).
+            "buddyNotesEnabled", "championTradeThroughLCDS", "displayPromoGamesPlayedEnabled", "inactiveAramSpellIdList", "kudosEnabled",
+            "localeSpecificChatRoomsEnabled", "masteryPageOnServer", "maxMasteryPagesOnServer", "playerPreferencesSyncing",
+            "replayServiceAddress", "riotDataServiceDataSendProbability", "tournamentSendStatsEnabled"];
         TestAssert.Equal(string.Join(",", declared.Order(StringComparer.Ordinal)),
             string.Join(",", states.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)), "every key 1.52 declares, and only those");
         // 126's values, unchanged: an absent one would read false/0 (advancedTutorialEnabled, practiceGameEnabled, storeCustomerEnabled,
@@ -81,7 +86,6 @@ public static class Air132LoginChecks
         TestAssert.Equal(4, states.GetProperty("spectatorSlotLimit").GetInt32());
         TestAssert.Equal("ALL", states.GetProperty("observableCustomGameModes").GetString());
         TestAssert.Equal(0, states.GetProperty("observableGameModes").GetArrayLength());
-        TestAssert.False(states.GetProperty("mucServiceEnabled").GetBoolean());
         TestAssert.Equal(1, states.GetProperty("minNumPlayersForPracticeGame").GetInt32());
         TestAssert.Equal(60, states.GetProperty("clientHeartBeatRateSeconds").GetInt32());
         TestAssert.Equal("1,2", string.Join(",", states.GetProperty("practiceGameTypeConfigIdList").EnumerateArray().Select(x => x.GetInt32())));
@@ -192,7 +196,7 @@ public static class Air132LoginChecks
     internal sealed class JsonBody : IExternalizable
     {
         public string Text { get; private set; } = "";
-        public void ReadExternal(IDataInput input) => Text = input.ReadUtf();
+        public void ReadExternal(IDataInput input) => Text = input.ReadUtf(input.ReadInt32()); // 150 line: 1.70 reads readInt then readUTFBytes
         public void WriteExternal(IDataOutput output) => throw new NotSupportedException();
     }
 

@@ -62,7 +62,7 @@ public static class AirDraftChecks
 
             // The stock create call: [name, mode, map, players, gameTypeIndex, password, spectators].
             var created = (AsObject)rpc.Route("DraftA", "gameService", "createPracticeGame",
-                ["Draft lobby", "CLASSIC", AirDtos.Maps()[0], 4, AirGameDtos.DraftConfigId, "", "NONE"])!;
+                [Air170WireChecks.PracticeConfig("Draft lobby", "CLASSIC", AirDtos.Maps()[0], 4, AirGameDtos.DraftConfigId, "", "NONE")])!;
             TestAssert.Equal(2, created["gameTypeConfigId"]);
             var id = Convert.ToInt32(created["id"]);
             games.Join(b, id, "");

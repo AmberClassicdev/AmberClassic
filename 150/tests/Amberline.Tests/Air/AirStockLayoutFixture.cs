@@ -1,10 +1,10 @@
 namespace Amberline.Tests.Air;
 
 /// <summary>
-/// Test oracle for a stock AIR 1.52 folder (patch 1.0.0.132), taken from the reference AIR 1.52 folder (file sizes match the
-/// batch 795 survey of that folder, section 1; batch 795 restated it from the 1.45 <c>lol_air_client</c>: the .swf and
-/// the three old modules changed size, css\fonts.swf grew 2 bytes, and mod_champ, mod_rep, mod_rt and the championDetail and
-/// rankedTeams asset folders are new). The friend launcher and the companion must agree with it.
+/// Test oracle for a stock AIR 1.70 folder (patch 1.0.0.150, AIR 1.70.12_10_25_23_35, lol_air_client 0.0.0.220), with the sizes of the
+/// reference copy in C:\amber-lab\clients\1.0.0.150\air. 1.70 is modular: a 6 KB LolClient.swf loader, lib\*.dat and mod\&lt;module&gt;\*.dat
+/// (1.52 had a 7 MB LolClient.swf with mod_*.dat beside it, and an assets\championDetail folder 1.70 does not have).
+/// The friend launcher and the companion (CompanionLine.AirFiles) must agree with it.
 /// Files are sized with SetLength, so the fixture costs no real disk writes.
 /// </summary>
 public static class AirStockLayoutFixture
@@ -12,22 +12,23 @@ public static class AirStockLayoutFixture
     public static readonly (string Name, long Size)[] Files =
     [
         ("LolClient.exe", 144384),
-        ("LolClient.swf", 7009444),
-        ("META-INF\\AIR\\application.xml", 5115),
+        ("LolClient.swf", 6284),
+        ("META-INF\\AIR\\application.xml", 5270),
         ("mimetype", 59),
-        ("Adobe AIR\\Versions\\1.0\\Adobe AIR.dll", 10887040),
-        ("css\\fonts.swf", 180288),
-        ("mod_lgn.dat", 4323221),
-        ("mod_man.dat", 14798372),
-        ("mod_ser.dat", 564621),
-        ("mod_champ.dat", 659799),
-        ("mod_rep.dat", 600204),
-        ("mod_rt.dat", 823935),
+        ("Adobe AIR\\Versions\\1.0\\Adobe AIR.dll", 14072192),
+        ("css\\fonts.swf", 180279),
+        ("lib\\dependencies.properties", 4454),
+        ("lib\\ClientLibDomain.dat", 139563),
+        ("lib\\ClientLibSystem.dat", 54213),
+        ("mod\\lgn\\mod_lgn.dat", 3957144),
+        ("mod\\man\\mod_man.dat", 12052887),
+        ("mod\\ser\\mod_ser.dat", 111364),
+        ("mod\\cs\\mod_cs.dat", 753650),
+        ("mod\\cg\\mod_csg.dat", 22591),
     ];
 
     public static readonly string[] Folders =
     [
-        "assets\\championDetail",
         "assets\\data",
         "assets\\help",
         "assets\\htmlTemplates",
@@ -37,6 +38,8 @@ public static class AirStockLayoutFixture
         "assets\\sounds",
         "assets\\storeImages",
         "assets\\swfs",
+        "lib",
+        "mod",
     ];
 
     /// <summary>

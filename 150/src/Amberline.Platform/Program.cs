@@ -174,7 +174,8 @@ public static class Program
         spectators.EndOfGameStats = (gameId, account) => games.SpectatorEndOfGame(gameId, account, sessions.IsLocalAccount);
         // DIAGNOSTICS (owner, 3 and 4 November 2026): in home mode only the logins Settings' Cheat commands list ticks get cheats.
         if (host is not null) games.MayCheat = HostSettingsPage.CheatRule(host.Paths.Settings);
-        var services = new PlatformServices(accounts, sessions, games, settings.HttpPort);
+        // 1.0.0.150 line: AIR 1.70's mastery pages, kept beside the accounts (PlatformMasteryBooks).
+        var services = new PlatformServices(accounts, sessions, games, settings.HttpPort, new PlatformMasteryBooks(home));
         await using var chat = new AirXmppHost(accounts, sessions, Path.Combine(home, "social"), settings.XmppPort);
         chat.ActiveChampion = games.ActivePresenceChampion;
         chat.RoomAccess = games.MayEnterRoom;
