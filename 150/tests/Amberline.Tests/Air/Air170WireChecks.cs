@@ -130,6 +130,9 @@ public static class Air170WireChecks
             };
             var lobby = (AsObject)rpc.Route("c", "gameService", "createPracticeGame", [config])!;
             RequireClientShapes(lobby, "GameDTO");
+            // The owner starts champion selection with the lock the answer carried (TeamSelectionController.beginChampionSelection).
+            var started = rpc.Route("c", "gameService", "startChampionSelection", [lobby["id"], lobby["optimisticLock"]]);
+            RequireClientShapes(started, "StartChampSelectDTO");
             TestAssert.Equal("Seventy", lobby["name"]);
             TestAssert.True(lobby["spectatorsAllowed"] is "ALL" or "NONE", "1.70's GameDTO.spectatorsAllowed is a String");
 

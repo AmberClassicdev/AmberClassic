@@ -18,6 +18,8 @@
     <!-- 1.0.0.150 line: AIR 1.70's parent frame pushes purchases and balances into the store page (updateCdpBalance, markCdpPurchase);
          this line's copy of the page frame defines them. -->
     <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformStore.Style.cs" />
+    <!-- 1.0.0.150 line: AIR 1.70 subscribes its message consumers before the channel login; this line's copy holds them until the login. -->
+    <Compile Remove="$(HostRoot)src\Amberline.Platform\AirRtmpHost.cs" />
     <!-- The setup page's folder checks (HostFolders.cs) use the companion's own client pins, AIR layout, folder hazards and language
          lookup. These dependency-free files are compiled in as source; AMBERLINE_HOST_FOLDERS gives them their own namespace here, so
          the test assembly, which sees both projects, never meets one type name twice. -->
