@@ -77,6 +77,25 @@ public static class InsecChecks
         var brain = new UtilityBrain(0, NoHand);
         TestAssert.True(Kick(Run(brain, Lee(5980))), "Dragon's Rage from behind");
         TestAssert.Equal("insec-kick", brain.Task, "the Insec");
+        TestAssert.Equal(0, brain.InsecKicks, "counted once Dragon's Rage shows down");
+        // The hand held the key back: pressed again while Dragon's Rage is up, not on the same instant.
+        var again = Lee(5980);
+        again.Time += 0.1;
+        Run(brain, again);
+        TestAssert.Equal("insec-kick", brain.Task, "still the kick");
+        again = Lee(5980);
+        again.Time += 0.25;
+        TestAssert.True(Kick(Run(brain, again)), "pressed again 0.2 s later");
+        // Bench of 19 December 2026: pressed as the hop ended, the server refused it (the dash's end holds him); pressed again.
+        again = Lee(5980);
+        again.Time += 0.5;
+        again.Self.Unit.Immobile = true;
+        again.Results.Add(new BrainActionResult(BrainAction.Cast(3, new Position2(5800, 0), Target), false));
+        TestAssert.True(Kick(Run(brain, again)), "pressed again after a refusal");
+        var done = Lee(5980);
+        done.Time += 0.4;
+        done.Self.Spells[3].Ready = false;
+        Run(brain, done);
         TestAssert.Equal(1, brain.InsecKicks, "counted");
     }
 
@@ -95,10 +114,36 @@ public static class InsecChecks
         o.WardUnits.Add(new UnitView { Id = 3001, Team = Team.Order, Position = ward.Point, Radius = 20 });
         acts = Run(brain, o);
         TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: 3001 }), "Safeguard onto the ward");
+        // Game 23 of the bench (19 December 2026): the hand held the Safeguard key back right after the ward's; still up 0.25 s later,
+        // it is pressed again.
+        o = Lee(6400);
+        o.Time += 0.5;
+        o.WardUnits.Add(new UnitView { Id = 3001, Team = Team.Order, Position = ward.Point, Radius = 20 });
+        acts = Run(brain, o);
+        TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: 3001 }), "Safeguard pressed again");
         // Landed behind it: the kick.
         o = Lee(ward.Point.X, ward: false, w: false);
         o.Time += 0.9;
         TestAssert.True(Kick(Run(brain, o)), "then Dragon's Rage");
+    }
+
+    [Check("brain.leesin-insec-ally-hop")]
+    public static void HopsOntoAnAllyBehind()
+    {
+        // Owner (19 December 2026): "he can dash onto an ally too". An allied minion 250 past the target (not on the ideal spot), no ward.
+        var brain = new UtilityBrain(0, NoHand);
+        var o = Lee(6400, ward: false);
+        o.Minions.Add(new UnitView { Id = 4001, Kind = UnitKind.Minion, Team = Team.Order, Lane = 1, Position = new Position2(6050, 60),
+            Health = 400, MaxHealth = 450, Radius = 48 });
+        TestAssert.True(Run(brain, o).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1, Target: 4001 }), "Safeguard onto the minion behind it");
+        TestAssert.Equal("insec-hop", brain.Task, "as the Insec's way behind");
+        // One on the near side (between the target and the turret) is no way behind.
+        brain = new UtilityBrain(0, NoHand);
+        o = Lee(6400, ward: false);
+        o.Minions.Add(new UnitView { Id = 4002, Kind = UnitKind.Minion, Team = Team.Order, Lane = 1, Position = new Position2(5600, 0),
+            Health = 400, MaxHealth = 450, Radius = 48 });
+        Run(brain, o);
+        TestAssert.False(brain.Task.StartsWith("insec", StringComparison.Ordinal), $"not onto one in front of it ({brain.Task})");
     }
 
     [Check("brain.leesin-insec-flash")]
@@ -161,6 +206,13 @@ public static class InsecChecks
         brain = new UtilityBrain(0, NoHand);
         Run(brain, Lee(5650, ward: false));
         TestAssert.False(Insec(brain), $"not from between it and his turret ({brain.Task})");
+        // Owner (19 December 2026: "the Insec must be useful, toward his turret or his allies"): already by his turret, a kick would send
+        // it past, farther than it was.
+        brain = new UtilityBrain(0, NoHand);
+        var close = Lee(5030);
+        close.Enemies[0].Position = new Position2(4850, 0);
+        Run(brain, close);
+        TestAssert.False(Insec(brain), $"not when the kick sends it past his turret ({brain.Task})");
         // Not another champion.
         brain = new UtilityBrain(0, NoHand);
         var other = Lee(6400);

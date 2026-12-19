@@ -13,7 +13,7 @@ namespace Amberline.Simulation.Bots.Brains;
 /// SpellData flags carry the ward bit, SpellSystem.CastTargetAvailable; the script preloads SharedWardBuff). A Sight Ward is placed
 /// within 600 (ItemService).
 /// <para>
-/// The ways behind, cheapest first: already there; Safeguard onto an allied hero or minion standing there; a Sight Ward placed there,
+/// The ways behind, cheapest first: already there; Safeguard onto an allied hero or minion on the far side of it, in kick reach; a Sight Ward placed there,
 /// then Safeguard onto it; Flash (400). With the target marked by Sonic Wave and out of those reaches, Resonating Strike takes him to
 /// it first. Only on a champion with no other enemy champion within 1000 of it, his turret or his allies where it lands, Lee Sin over
 /// 45% health, the energy for the steps, and the spot behind out of an enemy turret's reach. A step that does not happen within its
@@ -32,11 +32,14 @@ public sealed partial class UtilityBrain
     private const double InsecLanding = 700.0;
     private const double InsecAlone = 1000.0;
 
-    private enum InsecStep : byte { None, Strike, Ward, Hop, Flash }
+    private enum InsecStep : byte { None, Strike, Ward, Hop, Flash, Kick }
 
     private InsecStep _insecStep;
     private uint _insecTarget;
     private Position2 _insecWardAt;
+    /// <summary>The unit Safeguard was cast onto, and when the cast went out (W no longer ready), -100 while not yet.</summary>
+    private uint _insecHopOnto;
+    private double _insecDashed = -100;
     private double _insecSince = -100;
     private double _insecOff = -100;
 
@@ -57,8 +60,20 @@ public sealed partial class UtilityBrain
             o.Time - _slotRefused[Ultimate] >= 2.0;
         if (_insecStep != InsecStep.None)
         {
+            // The kick went out: Dragon's Rage is down.
+            if (_insecStep == InsecStep.Kick && !r.Ready)
+            {
+                _insecStep = InsecStep.None;
+                InsecKicks++;
+                return false;
+            }
             var target = o.Enemies.FirstOrDefault(e => e.Id == _insecTarget && !e.Dead && e.Visible && e.Targetable);
-            if (!kickReady || target is null || me.Immobile || o.Time - _insecSince > InsecStepTime(_insecStep) ||
+            // A dash (Safeguard, Resonating Strike) shows as unable to move: no crowd control then.
+            // Bench of 19 December 2026: Dragon's Rage pressed as the hop ended was refused (the dash's end holds him); in the kick step a
+            // refusal or that hold only waits for the next press.
+            var held = me.Immobile && _insecStep is not (InsecStep.Hop or InsecStep.Strike or InsecStep.Kick);
+            if (_insecStep == InsecStep.Kick && r.Ready) kickReady = true;
+            if (!kickReady || target is null || held || o.Time - _insecSince > InsecStepTime(_insecStep) ||
                 InsecAnchor(o, target) is not { } anchor)
                 return DropInsec(o);
             if (o.Self.Casting) { Task = "insec-wait"; return true; }
@@ -102,28 +117,38 @@ public sealed partial class UtilityBrain
         var gap = Distance(target.Position, anchor.Value);
         if (gap < 300.0) return null;
         var landing = Toward(target.Position, anchor.Value, InsecKick);
-        return Distance(landing, anchor.Value) <= InsecLanding ? anchor : null;
+        var landed = Distance(landing, anchor.Value);
+        return landed <= InsecLanding && landed < gap ? anchor : null;
     }
 
     /// <summary>The spot behind the target, on the side away from the anchor, close enough for Dragon's Rage.</summary>
     private static Position2 InsecSpot(Observation o, UnitView target, Position2 anchor) =>
         Toward(target.Position, anchor, -(target.Radius + o.Self.Unit.Radius + 40.0));
 
-    /// <summary>Lee Sin stands behind the target: the kick from him to it points within ~25 degrees of the anchor.</summary>
-    private static bool InsecBehind(Observation o, UnitView target, Position2 anchor)
+    /// <summary>Lee Sin stands where a kick is useful: from him, it lands the target near the anchor.</summary>
+    private static bool InsecBehind(Observation o, UnitView target, Position2 anchor) => InsecBehind(o.Self.Unit.Position, target, anchor);
+
+    /// <summary>
+    /// A kick from <paramref name="me"/> is useful (owner, 19 December 2026: "the Insec must be useful, toward his turret or his
+    /// allies"): the target lands, <see cref="InsecKick"/> further along the line from him to it, within <see cref="InsecLanding"/> of the
+    /// anchor and nearer to it than it stands. Bench of 19 December 2026: a hop that ends a little to the side still counts.
+    /// </summary>
+    private static bool InsecBehind(Position2 me, UnitView target, Position2 anchor)
     {
-        var me = o.Self.Unit.Position;
         var (kx, kz) = (target.Position.X - me.X, target.Position.Z - me.Z);
-        var (ax, az) = (anchor.X - target.Position.X, anchor.Z - target.Position.Z);
         var kl = Math.Sqrt(kx * kx + kz * kz);
-        var al = Math.Sqrt(ax * ax + az * az);
-        return kl > 1.0 && al > 1.0 && (kx * ax + kz * az) / (kl * al) >= 0.9;
+        if (kl < 1.0) return false;
+        var landing = new Position2(target.Position.X + kx / kl * InsecKick, target.Position.Z + kz / kl * InsecKick);
+        var landed = Distance(landing, anchor);
+        return landed <= InsecLanding && landed < Distance(target.Position, anchor);
     }
 
     private static double InsecStepTime(InsecStep step) => step switch
     {
         InsecStep.Strike => 2.0,
+        InsecStep.Hop => 2.0,
         InsecStep.Ward => 1.0,
+        InsecStep.Kick => 0.8,
         _ => 1.5,
     };
 
@@ -133,53 +158,82 @@ public sealed partial class UtilityBrain
         var spot = InsecSpot(o, target, anchor);
         var reachR = InsecRRange + target.Radius;
         // Behind it and in reach: the kick.
+        // The human hand holds a key back for a short gap after the previous one (UtilityBrain.Hand: _nextCast), so a key of the combo
+        // pressed right after another may not have gone out: each one is pressed again, every 0.2 s, until its spell shows down.
         if (InsecBehind(o, target, anchor) && Distance(me.Position, target.Position) <= reachR)
         {
+            if (_insecStep != InsecStep.Kick) Step(o, InsecStep.Kick, "insec-kick");
+            else if (o.Time - _slotTried[Ultimate] < 0.2) { Task = "insec-kick"; return true; }
             acts.Add(BrainAction.Cast(Ultimate, target.Position, target.Id));
             _slotTried[Ultimate] = o.Time;
-            _insecStep = InsecStep.None;
             _insecOff = o.Time + 6.0;
-            InsecKicks++;
             Task = "insec-kick";
             return true;
         }
-        // A dash or a Flash under way: let it land (Resonating Strike: until he is at the target).
-        if (!starting && ((_insecStep is InsecStep.Hop or InsecStep.Flash && o.Time - _insecSince < 0.5) ||
-                          (_insecStep == InsecStep.Strike && Distance(me.Position, target.Position) > target.Radius + me.Radius + 150.0)))
-        {
-            Task = "insec-wait";
-            return true;
-        }
+        if (_insecStep == InsecStep.Kick) return DropInsec(o);
         var energy = me.Mana;
         var w = o.Self.Spells[1];
         var wReady = w.Ready && w.Rank > 0 && w.Name.Equals("BlindMonkWOne", StringComparison.OrdinalIgnoreCase) && energy >= w.ManaCost &&
             o.Time - _slotRefused[1] >= 2.0;
+        // Safeguard cast: pressed again while it has not gone out, then 0.5 s for the dash to land.
+        if (!starting && _insecStep == InsecStep.Hop)
+        {
+            if (wReady)
+            {
+                var onto = o.WardUnits.Concat(o.Allies).Concat(o.Minions).FirstOrDefault(u => u.Id == _insecHopOnto && !u.Dead);
+                if (onto is null || Distance(onto.Position, me.Position) > InsecWRange) return DropInsec(o);
+                if (o.Time - _slotTried[1] >= 0.2)
+                {
+                    acts.Add(BrainAction.Cast(1, onto.Position, onto.Id));
+                    _slotTried[1] = o.Time;
+                }
+                Task = "insec-hop";
+                return true;
+            }
+            if (_insecDashed < _insecSince) _insecDashed = o.Time;
+            if (o.Time - _insecDashed < 0.5) { Task = "insec-wait"; return true; }
+        }
+        // A Flash or Resonating Strike under way: let it land (the strike: until he is at the target, pressed again while Q is up).
+        if (!starting && _insecStep == InsecStep.Flash && o.Time - _insecSince < 0.3) { Task = "insec-wait"; return true; }
+        if (!starting && _insecStep == InsecStep.Strike && Distance(me.Position, target.Position) > target.Radius + me.Radius + 150.0)
+        {
+            var q2 = o.Self.Spells[0];
+            if (q2.Ready && q2.Name.Equals("BlindMonkQTwo", StringComparison.OrdinalIgnoreCase) && o.Time - _slotTried[0] >= 0.2)
+            {
+                acts.Add(BrainAction.Cast(0, target.Position, target.Id));
+                _slotTried[0] = o.Time;
+            }
+            Task = "insec-wait";
+            return true;
+        }
         // The ward placed: Safeguard onto it.
         if (_insecStep == InsecStep.Ward)
         {
             var ward = o.WardUnits.Where(u => !u.Dead && Distance(u.Position, _insecWardAt) < 200.0 && Distance(u.Position, me.Position) <= InsecWRange)
                 .OrderBy(u => Distance(u.Position, _insecWardAt)).FirstOrDefault();
-            if (ward is null) { Task = "insec-wait"; return true; }
+            if (ward is null)
+            {
+                if (o.Self.Actives.FirstOrDefault(i => i.Item == BrainSeats.SightWard) is { } again && o.Time - _insecWardTried >= 0.3)
+                {
+                    acts.Add(BrainAction.Cast(again.Slot, _insecWardAt));
+                    _insecWardTried = o.Time;
+                }
+                Task = "insec-wait";
+                return true;
+            }
             if (!wReady) return DropInsec(o);
-            acts.Add(BrainAction.Cast(1, ward.Position, ward.Id));
-            _slotTried[1] = o.Time;
-            Step(o, InsecStep.Hop, "insec-hop");
-            return true;
+            return Hop(o, ward, acts);
         }
         var toSpot = Distance(me.Position, spot);
-        // Safeguard onto an allied hero or minion already standing behind it.
+        // Safeguard onto an allied hero or minion already standing behind it (owner, 19 December 2026: "he can dash onto an ally too"):
+        // any ally on the far side, close enough to it for Dragon's Rage once there.
         if (wReady)
         {
             var friend = o.Allies.Where(a => !a.Dead && a.Kind == UnitKind.Hero).Concat(o.Minions.Where(m => !m.Dead && m.Team == me.Team))
-                .Where(u => Distance(u.Position, spot) < 150.0 && Distance(u.Position, me.Position) <= InsecWRange)
+                .Where(u => Distance(u.Position, me.Position) <= InsecWRange && Distance(u.Position, target.Position) <= reachR - 25.0 &&
+                            InsecBehind(u.Position, target, anchor))
                 .OrderBy(u => Distance(u.Position, spot)).FirstOrDefault();
-            if (friend is not null)
-            {
-                acts.Add(BrainAction.Cast(1, friend.Position, friend.Id));
-                _slotTried[1] = o.Time;
-                Step(o, InsecStep.Hop, "insec-hop");
-                return true;
-            }
+            if (friend is not null) return Hop(o, friend, acts);
         }
         // A Sight Ward there, then Safeguard.
         var sightWard = o.Self.Actives.FirstOrDefault(i => i.Item == BrainSeats.SightWard);
@@ -187,6 +241,7 @@ public sealed partial class UtilityBrain
         {
             acts.Add(BrainAction.Cast(sightWard.Slot, spot));
             _insecWardAt = spot;
+            _insecWardTried = o.Time;
             Step(o, InsecStep.Ward, "insec-ward");
             return true;
         }
@@ -215,6 +270,17 @@ public sealed partial class UtilityBrain
         if (starting) return false;
         // On the way (a strike landing, a hop short): no way left now.
         return DropInsec(o);
+    }
+
+    private double _insecWardTried = -100;
+
+    private bool Hop(Observation o, UnitView onto, List<BrainAction> acts)
+    {
+        acts.Add(BrainAction.Cast(1, onto.Position, onto.Id));
+        _slotTried[1] = o.Time;
+        _insecHopOnto = onto.Id;
+        Step(o, InsecStep.Hop, "insec-hop");
+        return true;
     }
 
     private void Step(Observation o, InsecStep step, string task)
