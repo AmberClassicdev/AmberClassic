@@ -14,7 +14,7 @@ namespace Amberline.Tests.Network;
 /// </summary>
 public static partial class P1NetworkChecks
 {
-    private static (MatchRuntime Runtime, DuelSession Session) StartedThreeSeatMatch(int mapId = GameMaps.Normal)
+    private static (MatchRuntime Runtime, DuelSession Session) StartedThreeSeatMatch(int mapId = GameMaps.Normal, string? gameMode = null)
     {
         var paths = GameDataPaths.Default.ForMap(mapId);
         var runtime = mapId == GameMaps.Normal
@@ -22,7 +22,7 @@ public static partial class P1NetworkChecks
                 roster: [new(1, 4, "Order", "Annie", Team.Order),
                          new(2, 5, "Chaos", "Orianna", Team.Chaos),
                          new(3, 6, "Ally", "LeeSin", Team.Order)])
-            : MatchRuntime.CreateProduction(NavigationGrid.Load(paths), new GameData(paths), readySettleSeconds: 0.0, mapId: mapId,
+            : MatchRuntime.CreateProduction(NavigationGrid.Load(paths), new GameData(paths), readySettleSeconds: 0.0, mapId: mapId, gameMode: gameMode,
                 roster: [new(1, 4, "Order", "Annie", Team.Order),
                          new(2, 5, "Chaos", "Orianna", Team.Chaos),
                          new(3, 6, "Ally", "LeeSin", Team.Order)]);
@@ -93,28 +93,40 @@ public static partial class P1NetworkChecks
             "the session sends no other world event");
     }
 
-    [Check("session.world-announcement-start-carries-the-match-map-number")]
+    [Check("session.world-announcement-start-carries-the-match-map-number", Serial = true)]
     public static void TheWelcomeNamesTheMatchMapNotSummonersRift()
     {
-        // The client's @MapNumber@ picks the welcome text and voice line (Announcements_CLASSIC.ini:529, 537). The Harrowing rift (map 2)
-        // must send 2 in the OnStartGameMessage1 packet, which is the field the server used to fix at 1. Summoner's Rift keeps 1 (the check above).
-        var (runtime, session) = StartedThreeSeatMatch(GameMaps.Harrowing);
-        session.RunSchedulers();
-        runtime.Tick(1.25);
-        session.RunSchedulers();
-        byte[]? welcome = null;
-        while (session.HudTime!.Value < 31.0)
+        // The client's @MapNumber@ picks the welcome text and voice line (Announcements_CLASSIC.ini:529, 537). Another map (1.0.0.150: the
+        // Proving Grounds' ARAM, map 3 in ARAM, whose Announcements_ARAM.ini has its own welcome; the line plays no Harrowing rift) must send
+        // its own number in the OnStartGameMessage1 packet, which is the field the server used to fix at 1. Summoner's Rift keeps 1 (the
+        // check above). Serial: an ARAM match sets the process's GameMaps.AramMatch.
+        // The match's map is the process's own, as the game server configures it (GameData.ConfigureDefault).
+        GameData.ConfigureDefault(GameDataPaths.Default.ForMap(GameMaps.Tutorial));
+        try
         {
-            runtime.Tick(1.0 / 30.0);
-            foreach (var packet in session.RunSchedulers())
+            var (runtime, session) = StartedThreeSeatMatch(GameMaps.Tutorial, GameMaps.AramMode);
+            session.RunSchedulers();
+            runtime.Tick(1.25);
+            session.RunSchedulers();
+            byte[]? welcome = null;
+            while (session.HudTime!.Value < 31.0)
             {
-                var payload = WorldEventPayload(packet, CombatPackets.StartGameMessage1);
-                welcome ??= payload.Length == 0 ? null : payload;
+                runtime.Tick(1.0 / 30.0);
+                foreach (var packet in session.RunSchedulers())
+                {
+                    var payload = WorldEventPayload(packet, CombatPackets.StartGameMessage1);
+                    welcome ??= payload.Length == 0 ? null : payload;
+                }
             }
+            TestAssert.True(welcome is not null, "the welcome (OnStartGameMessage1) is sent at HUD 30 s");
+            // 0x4B, zero header id, OnStartGameMessage1, source 0, other 0, then the i32 map number at offset 14.
+            TestAssert.Equal(GameMaps.Tutorial, BitConverter.ToInt32(welcome!, 14), "the welcome carries the match's map id");
         }
-        TestAssert.True(welcome is not null, "the welcome (OnStartGameMessage1) is sent at HUD 30 s");
-        // 0x4B, zero header id, OnStartGameMessage1, source 0, other 0, then the i32 map number at offset 14.
-        TestAssert.Equal(GameMaps.Harrowing, BitConverter.ToInt32(welcome!, 14), "the welcome carries the match's map id");
+        finally
+        {
+            GameMaps.AramMatch = false;
+            GameData.ConfigureDefault(GameDataPaths.Default);
+        }
     }
 
     [Check("session.world-announcement-presence-carriers")]
