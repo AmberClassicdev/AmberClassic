@@ -3341,14 +3341,18 @@ public sealed partial class UtilityBrain : IBrain
                         (MinimalBrain.EnemyTurretCovering(o, target.Position, 0.0) ?? MinimalBrain.EnemyTurretCovering(o, me.Position, 0.0)) is
                             { Guardian: true } enemyPoint && Distance(enemyPoint.Position, me.Position) <= GarrisonRange)
                     { at = enemyPoint; why = "dive"; }
-                    // On its own point: an enemy hero is capturing it.
-                    else if (o.Points.FirstOrDefault(p => p.Team == me.Team && !p.Garrisoned && Distance(p.Position, me.Position) <= GarrisonRange &&
-                                 o.Enemies.Any(e => !e.Dead && e.Capturing == p.Id)) is { } held)
-                    { at = held; why = "defend"; }
-                    // On its own point: dived beside it, below half health, by a hero hitting it.
-                    else if (hp < 0.5 && o.Enemies.Any(e => !e.Dead && e.AttackTarget == me.Id && Distance(e.Position, me.Position) < 900.0) &&
-                             o.Points.FirstOrDefault(p => p.Team == me.Team && !p.Garrisoned && Distance(p.Position, me.Position) <= 600.0) is { } refuge)
-                    { at = refuge; why = "safety"; }
+                    // On its own point, only against a dive. Amber Classic (owner, 19 December 2026: "Soraka used Garrison on her tower for no
+                    // valid reason; only when enemies dive"): an enemy hero inside the point's reach (the guardian's 600) hitting an allied hero
+                    // there. A capture alone, or a hurt bot beside its point with the hero hitting it from outside the point's reach (the old
+                    // "defend" and "safety" rules), is no dive.
+                    else if (o.Points.Where(p => p.Team == me.Team && !p.Garrisoned && Distance(p.Position, me.Position) <= GarrisonRange)
+                                 .OrderBy(p => Distance(p.Position, me.Position))
+                                 .FirstOrDefault(p => o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero &&
+                                     Distance(e.Position, p.Position) <= p.AttackRange + p.Radius + e.Radius &&
+                                     (e.AttackTarget == me.Id ? Distance(me.Position, p.Position) <= p.AttackRange + p.Radius + me.Radius
+                                         : o.Allies.Any(al => !al.Dead && al.Kind == UnitKind.Hero && al.Id == e.AttackTarget &&
+                                             Distance(al.Position, p.Position) <= p.AttackRange + p.Radius + al.Radius)))) is { } dived)
+                    { at = dived; why = "defend-dive"; }
                     if (at is not null) act = self with { Target = at.Id, Point = at.Position, End = at.Position };
                     break;
                 }

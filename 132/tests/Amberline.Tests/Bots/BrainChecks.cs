@@ -339,8 +339,17 @@ public static class BrainChecks
         var defend = Scar(0.9);
         defend.Points.Add(Point(901, Team.Order, 4600));
         var capper = Hero(78, 4700, health: 500); capper.Capturing = 901; defend.Enemies.Add(capper);
-        TestAssert.True(Summon(new UtilityBrain(0, NoHand), defend, 0, 0).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 901 }), "Garrison on its point being captured");
-        // Safety: dived beside its own point, below half health.
+        // Owner (19 December 2026: "only when enemies dive"): a capture alone is no dive.
+        TestAssert.False(Summon(new UtilityBrain(0, NoHand), defend, 0, 0).Any(a => a.Kind == BrainActionKind.Summoner), "no Garrison on a capture alone");
+        // An enemy hero under its point hitting an ally there: Garrison.
+        var ally = Ally(60, 4650, 0, health: 400); defend.Allies.Add(ally); capper.AttackTarget = 60;
+        TestAssert.True(Summon(new UtilityBrain(0, NoHand), defend, 0, 0).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 1, Target: 901 }), "Garrison on its point dived");
+        // Hit from outside its point's reach: no dive.
+        var outside = Scar(0.4);
+        outside.Points.Add(Point(904, Team.Order, 3200));
+        var poker = Hero(80, 4500, health: 500); poker.AttackTarget = outside.Self.Unit.Id; outside.Enemies.Add(poker);
+        TestAssert.False(Summon(new UtilityBrain(0, NoHand), outside, 4, 0).Any(a => a.Kind == BrainActionKind.Summoner), "no Garrison when the hero hitting it is outside its point's reach");
+        // Dived beside its own point (the hero under the point, hitting it).
         var safe = Scar(0.4);
         safe.Points.Add(Point(902, Team.Order, 4300));
         var diver = Hero(79, 4200, health: 500); diver.AttackTarget = safe.Self.Unit.Id; safe.Enemies.Add(diver);
