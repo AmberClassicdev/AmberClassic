@@ -19,6 +19,12 @@ public static partial class AirGameDtos
     /// <summary>Draft Mode: CreatePracticeGameController.GAME_TYPE_DRAFT_MODE is 2 in the stock client (GAME_TYPE_BLIND_PICK is 1).</summary>
     public const int DraftConfigId = 2;
     /// <summary>
+    /// All Random: AIR 1.70's GameTypeConfig.PICK_MODE_ALL_RANDOM ("AllRandomPickStrategy"), named GAME_CFG_PICK_RANDOM in its resources
+    /// (practiceGame_gameMode_GAME_CFG_PICK_RANDOM). Reconstruction: the client holds no id for it (CreatePracticeGameController names only
+    /// 1 and 2), so 4 is this server's; retail's id is not in any recovered file.
+    /// </summary>
+    public const int AllRandomConfigId = 4;
+    /// <summary>
     /// Batch 669: Battle Training's config, GameTypeConfig.ADVANCED_TUTORIAL_GAMETYPE_ID (GameTypeConfig.as:22); its guided champion select
     /// (AdvancedTutorialController) runs on it. Not a custom-game config: practiceGameTypeConfigIdList stays 1 and 2.
     /// </summary>
@@ -88,7 +94,7 @@ public static partial class AirGameDtos
         ? Enumerable.Range(1, ChampionCatalog.ById(champion)!.SkinCount).Select(index => champion * 1000 + index)
         : Amberline.Data.GameData.Default.Skins(playable)
             .Where(s => s.Id > 0 && s.Id <= ChampionCatalog.ById(champion)!.SkinCount).Select(s => champion * 1000 + s.Id);
-    public static int SpellId(string name) => SpellNames.Concat(DominionSpellNames)
+    public static int SpellId(string name) => SpellNames.Concat(DominionSpellNames).Concat(AramSpellNames)
         .First(p => p.Value.Equals(name, StringComparison.OrdinalIgnoreCase)).Key;
     public static string InternalName(PlatformAccount a) => "sum" + a.SummonerId;
 

@@ -148,11 +148,11 @@ internal static class CompanionLine
     internal static readonly bool StaySignedIn = true;
 
     /// <summary>
-    /// NOT RETAIL (Amber Classic): readies the game before each start (<see cref="PlayerMode.StartAsync"/>): the ARAM shop on Map3
-    /// (<see cref="AramShopFiles"/>). Returns what it did, for the start's log.
+    /// NOT RETAIL (Amber Classic): readies the game before each start (<see cref="PlayerMode.StartAsync"/>). Returns what it did, for the
+    /// start's log. 1.0.0.150 line: the game's own files play ARAM (LEVELS/Map3 in the mode ARAM: its shop and its CreateLevelProps), so the
+    /// 132 line's ARAM shop and scene patches of Map3 are not applied here.
     /// </summary>
-    internal static string PrepareGame(string gameRelease) => AramShopFiles.Apply(gameRelease) + "; scene: " + AramSceneFiles.Apply(gameRelease) +
-        "; hud: " + HudPracticePanel.Apply(gameRelease);
+    internal static string PrepareGame(string gameRelease) => "hud: " + HudPracticePanel.Apply(gameRelease);
 
     /// <summary>NOT RETAIL (Amber Classic): readies the AIR client before each start: Proving Grounds' name on the autumn rift's tile
     /// (<see cref="AirMapNames"/>), the mastery presets in each summoner's preferences (<see cref="MasteryPresetFiles"/>), and (18 December 2026)

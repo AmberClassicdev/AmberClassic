@@ -218,6 +218,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         /// <summary>The GameTypeConfigDTO id the game was created with: blind pick (1) or Draft Mode (2).</summary>
         public int ConfigId = AirGameDtos.BlindPickConfigId;
         public bool IsDraft => ConfigId == AirGameDtos.DraftConfigId;
+        /// <summary>All Random (<see cref="AirGameDtos.AllRandomConfigId"/>): champions drawn at the start of selection, then trades.</summary>
+        public bool IsAllRandom => ConfigId == AirGameDtos.AllRandomConfigId;
         /// <summary>GameDTO.pickTurn: always 1 in blind pick; in a draft the ban turn (1 to <see cref="DraftMaxBans"/>) in PRE_CHAMP_SELECT, then the pick turn.</summary>
         public int PickTurn = 1;
         /// <summary>The GameDTO's bans, in ban order (draft only). Not <see cref="Banned"/>, which holds kicked accounts.</summary>
@@ -622,11 +624,12 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         // NOT RETAIL: Dominion (The Crystal Scar, map 8) is created in its own mode, ODIN, and only there; the other maps are CLASSIC.
         if (!PlatformStoreCalendar.OpenMapIds.Contains(mapId)) throw AirFault.ModeNotSupported("this server",
             $"Map not offered for custom games; the offered maps are {string.Join(", ", PlatformStoreCalendar.OpenMapIds)}.");
-        // NOT RETAIL (Amber Classic): Proving Grounds (map 3) is created in CLASSIC, its ARAM game (GameMaps.IsAram); its own mode is the tutorial's.
-        if (mode != Amberline.Core.GameMaps.ModeOf(mapId) && !Amberline.Core.GameMaps.IsAram(mapId, mode))
+        // AIR 1.70 creates map 8 in ODIN, map 7 (the Proving Grounds' ARAM) in ARAM and every other map in CLASSIC
+        // (CreatePracticeGameController.createGame), the modes GameMaps.ModeOf gives.
+        if (mode != Amberline.Core.GameMaps.ModeOf(mapId))
             throw AirFault.ModeNotSupported("this server", "Game mode does not match the map.");
-        if (configId is not (AirGameDtos.BlindPickConfigId or AirGameDtos.DraftConfigId))
-            throw AirFault.ModeNotSupported("this server", "Pick type not offered, blind pick or Draft Mode only.");
+        if (configId is not (AirGameDtos.BlindPickConfigId or AirGameDtos.DraftConfigId or AirGameDtos.AllRandomConfigId))
+            throw AirFault.ModeNotSupported("this server", "Pick type not offered, blind pick, Draft Mode or All Random only.");
         // The slot maximum is the map's (six on Twisted Treeline, batch 557); bots take slots inside it, as in the lobby's own count.
         var maxSlots = PlatformStoreCalendar.MaxSlotsOf(mapId);
         if (capacity > maxSlots) throw AirFault.TooManySlots(maxSlots);
@@ -951,20 +954,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         }
     }
 
-    private static readonly System.Text.RegularExpressions.Regex AramTag =
-        new(@"\[\s*(?:aram|mid)\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
-    /// <summary>NOT RETAIL (Amber Classic, owner's request of 17 December 2026): "[mid]", or a Proving Grounds lobby, plays the same one-lane game
-    /// as "[aram]" with the champions picked in the lobby; only "[aram]" draws them.</summary>
-    private static readonly System.Text.RegularExpressions.Regex RandomTag =
-        new(@"\[\s*aram\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
-    /// <summary>
-    /// NOT RETAIL (Amber Classic, owner's request of 17 December 2026): a custom game named with "[aram]" (on any map; "[bots]" may fill it too)
-    /// launches as All Random All Mid: the game server plays the Basic Tutorial's one-lane map in CLASSIC (GameMaps.IsAram), which the
-    /// 1.0.0.132 client loads like any map. The lobby itself keeps its map, so AIR's own screens are unchanged.
-    /// </summary>
-    internal static bool IsAram(Lobby game) => LaunchMap(game).MapId == GameMaps.Tutorial && game.GameMode != GameMaps.TutorialMode;
+    /// <summary>Whether a custom game is the Proving Grounds' ARAM (AIR's map 7, played on LEVELS/Map3 in the mode ARAM, <see cref="LaunchMap"/>).</summary>
+    public static bool IsAram(Lobby game) => LaunchMap(game) is (GameMaps.Tutorial, GameMaps.AramMode);
 
     private static readonly System.Text.RegularExpressions.Regex PracticeTag =
         new(@"\[\s*practice\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -975,58 +966,65 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// </summary>
     internal static bool IsPractice(Lobby game) => !game.IsMatchmade && PracticeTag.IsMatch(game.Name);
 
-    private static readonly System.Text.RegularExpressions.Regex AutumnTag =
-        new(@"\[\s*autumn\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private static readonly System.Text.RegularExpressions.Regex TreelineTag =
-        new(@"\[\s*(?:tt|treeline)\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private static readonly System.Text.RegularExpressions.Regex WinterTag =
-        new(@"\[\s*winter\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
     /// <summary>
-    /// NOT RETAIL (Amber Classic, owner's request of 17 December 2026): the map and mode a custom game is played on. The stock client hides
-    /// the Basic Tutorial's map from its custom games, so the autumn rift's tile (map 2, the client's "**SummonersRiftWinter") is Proving Grounds:
-    /// a lobby on it, or one named with "[aram]" or "[mid]", plays the one-lane ARAM game (Map3 in CLASSIC). "[autumn]" and "[winter]" in the
-    /// name play the autumn (map 2) and winter (map 6) rifts from any tile, "[tt]" Twisted Treeline (up to five a side). Queues and tutorials
-    /// play their own map.
+    /// The game map and mode a lobby is played on (<see cref="GameMaps.GameMapOf"/>): AIR's map 7 is LEVELS/Map3 in ARAM, every other map its
+    /// own id. The mode is null when it is the game map's own (<see cref="GameMaps.ModeOf"/>), so the game server plays its default.
     /// </summary>
-    internal static (int MapId, string? Mode) LaunchMap(Lobby game)
+    public static (int MapId, string? Mode) LaunchMap(Lobby game)
     {
         if (game.IsMatchmade || game.GameMode == GameMaps.TutorialMode) return (game.MapId, game.Mode);
-        if (AutumnTag.IsMatch(game.Name)) return (GameMaps.Harrowing, null);
-        if (WinterTag.IsMatch(game.Name)) return (GameMaps.Winter, null);
-        // "[tt]": Twisted Treeline with the lobby's teams, five a side from a Summoner's Rift lobby (its own tile seats three).
-        if (TreelineTag.IsMatch(game.Name)) return (GameMaps.TwistedTreeline, null);
-        if (AramTag.IsMatch(game.Name) || game.MapId is GameMaps.Harrowing or GameMaps.Tutorial) return (GameMaps.Tutorial, GameMaps.ClassicMode);
-        return (game.MapId, game.Mode);
+        var (mapId, mode) = GameMaps.GameMapOf(game.MapId, game.Mode);
+        return (mapId, mode == GameMaps.ModeOf(mapId) ? null : mode);
     }
 
     /// <summary>
-    /// The launch's draw: every human and every bot gets a random champion, none twice in the game while the pool lasts, the default skin.
-    /// A human draws from every champion the host has enabled, owned or not (ARAM lends them); a bot from the bot champions.
+    /// All Random's draw, when champion selection starts: every human and every bot gets a random champion, locked in, with its default
+    /// skin, none twice in the game while the pool lasts (the config is exclusivePick). Reconstruction (no source of the period gives the
+    /// pool, the 2012 All Random had no re-roll): a human draws from the champions it may play (owned or in the free rotation,
+    /// <see cref="CanPlayIn"/>, and turned on by the host), so its trades stay within what each teammate may play; a bot from the bot
+    /// champions. A human with nothing to draw is dropped from the selection (DropFromSelection).
     /// </summary>
-    private void DrawAram(Lobby game)
+    private void DrawAllRandom(Lobby game)
     {
-        var everyone = AirGameDtos.ChampionNames.Keys.Where(id => accounts.Controls.IsEnabled(id)).ToArray();
-        var botPool = ChampionCatalog.All.Where(c => PlatformBots.IsBotEnabled(c.Id) && accounts.Controls.IsEnabled(c.Id)).Select(c => c.Id).ToArray();
-        Random.Shared.Shuffle(everyone);
-        Random.Shared.Shuffle(botPool);
         var used = new HashSet<int>();
-        int Draw(int[] pool) => pool.FirstOrDefault(id => used.Add(id), pool.Length == 0 ? 0 : pool[Random.Shared.Next(pool.Length)]);
+        int Draw(IEnumerable<int> pool)
+        {
+            var candidates = pool.ToArray();
+            if (candidates.Length == 0) return 0;
+            Random.Shared.Shuffle(candidates);
+            var champion = candidates.FirstOrDefault(id => !used.Contains(id), candidates[0]);
+            used.Add(champion);
+            return champion;
+        }
         foreach (var member in game.Members)
         {
-            if (Draw(everyone) is var champion and > 0) (member.Champion, member.Skin) = (champion, 0);
+            var account = accounts.Get(member.Account.Id);
+            var champion = Draw(AirGameDtos.ChampionNames.Keys.Where(id => accounts.Controls.IsEnabled(id) && CanPlayIn(game, account, id)));
+            (member.Champion, member.Skin, member.Locked) = (champion, 0, champion > 0);
         }
+        if (game.Members.Where(m => m.Champion == 0).ToArray() is { Length: > 0 } empty) DropFromSelection(game, empty, notifyLeavers: true);
         foreach (var bot in game.Bots)
         {
-            if (Draw(botPool) is not (var champion and > 0)) continue;
+            var champion = Draw(ChampionCatalog.All.Where(c => PlatformBots.IsBotEnabled(c.Id) && accounts.Controls.IsEnabled(c.Id)).Select(c => c.Id));
+            if (champion == 0) continue;
             bot.Champion = champion;
             bot.Loadout = OfferedBotSeat(PlatformBots.Seat(champion, bot.Team, bot.SkillLevel), game.MapId);
         }
     }
 
-    /// <summary>Champion selection begins, in a custom game's start or a queue game's match: blind pick goes straight to the picks.</summary>
+    /// <summary>
+    /// Champion selection begins, in a custom game's start or a queue game's match: blind pick goes straight to the picks, All Random
+    /// draws every champion and goes straight to the trades (<see cref="DrawAllRandom"/>).
+    /// </summary>
     private void BeginSelection(Lobby game)
     {
+        if (game.IsAllRandom)
+        {
+            DrawAllRandom(game);
+            game.State = "POST_CHAMP_SELECT";
+            game.Deadline = _clock.GetUtcNow().AddSeconds(DraftPostPickServerSeconds);
+            return;
+        }
         if (!game.IsDraft)
         {
             game.State = "CHAMP_SELECT";
@@ -1173,7 +1171,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             var game = FindCurrent(account) ?? throw AirFault.NoGame();
             var member = MemberFor(game, account);
             var other = game.Members.FirstOrDefault(m => m.Account.SummonerId == summonerId);
-            if (!game.IsDraft || game.State != "POST_CHAMP_SELECT" || _clock.GetUtcNow() >= game.Deadline)
+            if (!(game.IsDraft || game.IsAllRandom) || game.State != "POST_CHAMP_SELECT" || _clock.GetUtcNow() >= game.Deadline)
                 throw AirFault.TradeRefused("Trades are closed.");
             if (other is null || other == member || other.Team != member.Team || member.Champion == 0 || other.Champion == 0)
                 throw AirFault.TradeRefused("That player cannot trade with you.");
@@ -1340,8 +1338,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     {
         // Amber Classic (owner, 17 December 2026): the Twisted Treeline too, for a team of three or more.
         var launchMap = LaunchMap(game).MapId;
-        var twistedTreeline = launchMap == GameMaps.TwistedTreeline;
-        if (launchMap is not (GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter or GameMaps.TwistedTreeline) ||
+        var twistedTreeline = launchMap == GameMaps.TwistedTreeline2012;
+        if (launchMap is not (GameMaps.Normal or GameMaps.TwistedTreeline2012) ||
             game.GameMode == GameMaps.TutorialMode || !AirGameDtos.SpellNamesFor(launchMap).Values.Contains("SummonerSmite"))
             return bots;
         static bool Smite(MatchPlayer p) => p.SummonerSpell1 == "SummonerSmite" || p.SummonerSpell2 == "SummonerSmite";
@@ -1384,10 +1382,9 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// </summary>
     internal static MatchPlayer[] BotSpells(Lobby game, MatchPlayer[] bots)
     {
-        var (mapId, _) = LaunchMap(game);
         if (game.GameMode == GameMaps.TutorialMode) return bots;
-        var offered = AirGameDtos.SpellNamesFor(mapId).Values.ToHashSet(StringComparer.Ordinal);
-        var aram = mapId == GameMaps.Tutorial;
+        var offered = AirGameDtos.SpellNamesFor(game.MapId).Values.ToHashSet(StringComparer.Ordinal);
+        var aram = IsAram(game);
         string[][] PairsOf(string champion) =>
             Supports.Contains(champion) ? [["SummonerFlash", "SummonerExhaust"], ["SummonerFlash", "SummonerHeal"], ["SummonerFlash", "SummonerDot"],
                 ["SummonerFlash", aram ? "SummonerMana" : "SummonerExhaust"]]
@@ -1404,7 +1401,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             var champion = result[i].Champion;
             // Amber Classic (owner, 18 December 2026): on the Crystal Scar a bot may also take Garrison and Revive, which its brain uses
             // (Garrison on an enemy point to dive, on its own point against a capture or a dive; Revive on a long death).
-            string[][] scar = mapId == GameMaps.CrystalScar
+            string[][] scar = game.MapId == GameMaps.CrystalScar
                 ? [["SummonerFlash", "SummonerOdinGarrison"], ["SummonerFlash", "SummonerRevive"], ["SummonerOdinGarrison", "SummonerRevive"]]
                 : [];
             var pairs = scar.Concat(PairsOf(champion)).Where(p => offered.Contains(p[0]) && offered.Contains(p[1])).ToArray();
@@ -1585,8 +1582,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
                     var name = AirGameDtos.AllSpellNames[spell];
                     throw new ArgumentException($"Summoner level {level} cannot select {name}; level {AirDtos.SpellMinimumLevel(name)} is required.");
                 }
-            // The saved default loadout keeps the CLASSIC spells: a Dominion pick is for this game only.
-            if (!AirGameDtos.DominionSpellNames.ContainsKey(first) && !AirGameDtos.DominionSpellNames.ContainsKey(second))
+            // The saved default loadout keeps the CLASSIC spells: a Dominion or ARAM pick (Garrison, Barrier) is for this game only.
+            if (!new[] { first, second }.Any(spell => AirGameDtos.DominionSpellNames.ContainsKey(spell) || AirGameDtos.AramSpellNames.ContainsKey(spell)))
                 accounts.SaveLoadout(account, accounts.Get(account).Loadout with
                 { SummonerSpell1 = offered[first], SummonerSpell2 = offered[second] });
             member.Spell1 = first;
@@ -2247,9 +2244,6 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         // The spells this game's map offers (Garrison on The Crystal Scar, batch 455): the pick was checked against the same list. Batch 860:
         // every seat passes the seat gate once more, so no pair reaches the roster that the map, the level or the game server refuses.
         foreach (var member in game.Members) OfferedSeat(member, game.MapId);
-        // NOT RETAIL (Amber Classic): a custom game named with "[aram]" is played on Map3 in CLASSIC, every seat on a random champion.
-        var aram = IsAram(game);
-        if (aram && RandomTag.IsMatch(game.Name)) DrawAram(game);
         var offered = AirGameDtos.SpellNamesFor(game.MapId);
         var humans = game.Members.Select(m => accounts.Get(m.Account.Id).Loadout with
         {

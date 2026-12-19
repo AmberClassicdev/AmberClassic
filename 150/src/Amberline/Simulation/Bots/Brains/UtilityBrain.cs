@@ -669,12 +669,12 @@ public sealed partial class UtilityBrain : IBrain
     private double _seenAt = -100, _brushUntil = -100;
     private int _seenDead;
     private Position2 _brushPoint;
-    private const int TwistedTreeline = 4, CrystalScar = 8, TwistedTreeline2012 = 10;
-
-    /// <summary>The Twisted Treeline: the old one (Map4) or the 1.0.0.150 remake (Map10), both two lanes and three a side.</summary>
-    private static bool Tt(Observation o) => o.Map is TwistedTreeline or TwistedTreeline2012;
-    /// <summary>NOT RETAIL (Amber Classic): Map3 in CLASSIC, an ARAM game (GameMaps.IsAram): the brain plays it only then.</summary>
-    private const int Aram = 3;
+    // 1.0.0.150: the Twisted Treeline is map 10 (GameMaps.TwistedTreeline2012); the old one, map 4, is not played on this line.
+    private const int TwistedTreeline = GameMaps.TwistedTreeline2012, CrystalScar = GameMaps.CrystalScar;
+    /// <summary>The Twisted Treeline (map 10): two lanes, three a side.</summary>
+    private static bool Tt(Observation o) => o.Map == TwistedTreeline;
+    /// <summary>Map3 in the mode ARAM (GameMaps.IsAram), the Proving Grounds' ARAM: the brain plays the map only then.</summary>
+    private const int Aram = GameMaps.Tutorial;
     // The 1.0.0.132 shop's jungle items: Cloth Armor, Madred's Razors (Cloth Armor + Long Sword), Wriggle's Lantern (Madred's + Vampiric Scepter).
     private const int ClothArmor = 1029, MadredsRazors = 3106, WrigglesLantern = 3154, JunglerPotions = 5;
     private static readonly int[] DoransItems = [1054, 1055, 1056];
@@ -5272,7 +5272,7 @@ public sealed partial class UtilityBrain : IBrain
     /// 17 December 2026: the owner's request for a Twisted Treeline bot jungler). The new Twisted Treeline (Map10) has no buff camp: its
     /// Vilemaw is the map's epic camp (BrainSeats' BaronCamp).
     /// </summary>
-    private static bool BuffCamp(Observation o, int index) => o.Map == TwistedTreeline2012 ? false : Tt(o) ? index == 8 : RiftBuff(index);
+    private static bool BuffCamp(Observation o, int index) => !Tt(o) && RiftBuff(index);
 
     /// <summary>A small camp the jungler opens at or favours before 160 s: the Rift's wolves and wraiths, any other Twisted Treeline camp.</summary>
     private static bool InnerCamp(Observation o, int index) => Tt(o) ? !BuffCamp(o, index) : InnerCamps.Contains(index);
@@ -5282,8 +5282,8 @@ public sealed partial class UtilityBrain : IBrain
     /// Elder 151, Map4's NeutralMinionSpawn as this server spawned them on 17 December 2026); the new Twisted Treeline's (Map10) at 100 s
     /// (INITIAL_TIME_TO_SPAWN 75 + 10 + GroupDelaySpawnTime 15). A site found empty before then is not empty.
     /// </summary>
-    private static double FirstSpawn(Observation o) => o.Map == TwistedTreeline2012 ? 101.0 : Tt(o) ? 122.0 : 116.0;
-    private static double AllSpawned(Observation o) => o.Map == TwistedTreeline2012 ? 101.0 : Tt(o) ? 152.0 : 116.0;
+    private static double FirstSpawn(Observation o) => Tt(o) ? 101.0 : 116.0;
+    private static double AllSpawned(Observation o) => Tt(o) ? 101.0 : 116.0;
 
     /// <summary>A safe ordinary clear in progress: a living monster of the camp it fights, that fights it, or within 900.</summary>
     private bool Clearing(Observation o, int camp, int dragon, int baron) =>
