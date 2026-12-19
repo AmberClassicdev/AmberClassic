@@ -75,6 +75,8 @@ public static class Authored150LuluPresentationChecks
         match.Advance(0.2);
         TestAssert.True(match.Log.Animations.Any(a => a.Contains("Lulu_Spell3")), $"the Lulu_Spell3 clip ({string.Join(" | ", match.Log.Animations)})");
         Shown(match, "lulu_e_tar.troy");
+        TestAssert.True(match.Foe.Buffs.Any(b => b.Name == "LuluEVision") && match.Foe.Buffs.Any(b => b.Name == "LuluFaerieBurn"),
+            "the enemy carries LuluFaerieBurn and LuluEVision, the buff that draws the watching eye");
         TestAssert.Equal(2, Effects(match).Count(e => e == "lulu_faerie_blink.troy"), "a blink where Pix was and one where it lands");
         match.Advance(8.0);
         TestAssert.Equal(4, Effects(match).Count(e => e == "lulu_faerie_blink.troy"), "two more when Pix comes back to Lulu");
