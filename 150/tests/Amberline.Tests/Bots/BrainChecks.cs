@@ -906,7 +906,7 @@ public static class BrainChecks
         var b4 = new UtilityBrain(0, NoHand); Run(b4, scar);
         TestAssert.Equal("None", Plan(b4), "no plan on the Crystal Scar");
         var tt = Lane(hp: 1.0, at: 3000);
-        tt.Map = 4; tt.Time = 1250.0; tt.Self.Unit.Level = 12; tt.LaneId = 0;
+        tt.Map = GameMaps.TwistedTreeline2012; tt.Time = 1250.0; tt.Self.Unit.Level = 12; tt.LaneId = 0;
         tt.SideLanes[0] = [new Position2(0, 0), new Position2(10000, 0)];
         tt.SideLanes[2] = [new Position2(0, -9000), new Position2(10000, -9000)];
         tt.Allies.Add(Ally(2, 2800, 0));
@@ -1438,7 +1438,7 @@ public static class BrainChecks
         for (var tick = 0; tick < 40; tick++)
         {
             var o = Lane(1.0, 4000);
-            o.Map = 4;
+            o.Map = GameMaps.TwistedTreeline2012;
             o.Time = 1250.0 + 0.1 * tick;
             o.LaneId = 0;
             o.SideLanes[0] = [new Position2(0, 0), new Position2(10000, 0)];
@@ -3069,7 +3069,7 @@ public static class BrainChecks
         Observation Pit(int allies)
         {
             var o = Lane(hp: 1.0, at: 3000);
-            o.Map = 4;
+            o.Map = GameMaps.TwistedTreeline2012;
             // Owner (18 December 2026): a laner goes to the Dragon on its own only after the laning phase (before 20 minutes here).
             o.Time = 1170.0;
             o.Self.Unit.MaxHealth = o.Self.Unit.Health = 2000;
@@ -3150,7 +3150,7 @@ public static class BrainChecks
     [Check("brain.utility-aram")]
     public static void UtilityStaysOnTheAramLane()
     {
-        // Amber Classic ARAM (Map3 in CLASSIC): hurt and alone, or rich, a bot never goes home: no Recall, no walk to the fountain.
+        // ARAM (Map3 in the mode ARAM): hurt and alone, or rich, a bot never goes home: no Recall, no walk to the fountain.
         var hurt = Lane(hp: 0.2, at: 3000);
         hurt.Time = 300.0;
         hurt.Map = 3;
@@ -3167,33 +3167,70 @@ public static class BrainChecks
         var spender = new UtilityBrain(0, NoHand);
         Run(spender, rich);
         TestAssert.False(spender.Task is "recall", $"no shopping trip in ARAM ({spender.Task})");
-        // The lanes of Map3: the platform's [aram] game gives every bot lane 1 (C), and the protection ladder falls from the front.
-        TestAssert.True(Amberline.Core.GameMaps.IsAram(3, "CLASSIC") && !Amberline.Core.GameMaps.IsAram(3, "TUTORIAL") &&
-                        Amberline.Core.GameMaps.IsPlayedIn(3, "CLASSIC") && !Amberline.Core.GameMaps.IsAram(1, "CLASSIC"), "ARAM is Map3 in CLASSIC");
+        // 1.0.0.150: the Proving Grounds' ARAM (AIR's map 7) is Map3 in the mode ARAM; Map3 in CLASSIC is no game.
+        TestAssert.True(Amberline.Core.GameMaps.IsAram(3, "ARAM") && !Amberline.Core.GameMaps.IsAram(3, "CLASSIC") &&
+                        !Amberline.Core.GameMaps.IsAram(3, "TUTORIAL") && Amberline.Core.GameMaps.IsPlayedIn(3, "ARAM") &&
+                        !Amberline.Core.GameMaps.IsAram(1, "ARAM") && Amberline.Core.GameMaps.GameMapOf(7) == (3, "ARAM"), "ARAM is Map3 in ARAM");
     }
 
-    [Check("brain.aram-protection")]
+    /// <summary>
+    /// 1.0.0.150 ARAM: Map3's own structures (CreateLevelProps' ARAM rows, the scene's dampeners and HQs) and its LevelScript ladder
+    /// (ProtectionRules.RecomputeAram): front tower open, then the mid tower, the dampener, the two back towers, the HQ; the shrines never.
+    /// </summary>
+    [Check("brain.aram-protection", Serial = true)]
     public static void AramStructuresFallFromTheFront()
     {
-        var world = new WorldState();
-        Entity Add(EntityKind kind, UnitType type, Team team, double x) =>
-            world.Register(new Entity(world.Allocate(type), kind, type, team, new Position2(x, x)) { Name = kind + "" + x, Health = 100, MaxHealth = 100 });
-        var nexus = Add(EntityKind.Nexus, UnitType.Structure, Team.Order, 1900);
-        var inhibitor = Add(EntityKind.Inhibitor, UnitType.Structure, Team.Order, 2800);
-        var inner = Add(EntityKind.Turret, UnitType.Turret, Team.Order, 3200);
-        var outer = Add(EntityKind.Turret, UnitType.Turret, Team.Order, 5900);
-        Add(EntityKind.Nexus, UnitType.Structure, Team.Chaos, 12500);
-        Amberline.Simulation.Combat.ProtectionRules.RecomputeAram(world, null);
-        TestAssert.True(!outer.Protected && inner.Protected && inhibitor.Protected && nexus.Protected, "only the front tower is open");
-        outer.Alive = false;
-        Amberline.Simulation.Combat.ProtectionRules.RecomputeAram(world, null);
-        TestAssert.True(!inner.Protected && inhibitor.Protected && nexus.Protected, "then the tower before the inhibitor");
-        inner.Alive = false;
-        Amberline.Simulation.Combat.ProtectionRules.RecomputeAram(world, null);
-        TestAssert.True(!inhibitor.Protected && nexus.Protected, "then the inhibitor");
-        inhibitor.Alive = false;
-        Amberline.Simulation.Combat.ProtectionRules.RecomputeAram(world, null);
-        TestAssert.False(nexus.Protected, "then the nexus");
+        var previous = Amberline.Data.GameData.Default.Paths;
+        Amberline.Core.GameMaps.AramMatch = true;
+        Amberline.Data.GameData.ConfigureDefault(Amberline.Data.GameDataPaths.Default.ForMap(Amberline.Core.GameMaps.Tutorial));
+        try
+        {
+            var world = new WorldState();
+            var layout = MapDefinitions.Layout;
+            var turrets = MapDefinitions.Turrets.Where(turret => turret.Team == Team.Order).ToDictionary(turret => turret.Tier switch
+            {
+                TurretTier.Nexus => turret.Name,
+                _ => turret.Tier.ToString(),
+            }, turret => world.Register(new Entity(world.Allocate(UnitType.Turret), EntityKind.Turret, UnitType.Turret, Team.Order, turret.Position)
+            {
+                Name = turret.Name, Health = 100, MaxHealth = 100,
+            }));
+            TestAssert.Equal(5, turrets.Count, "Order has a front, a mid, two back towers and its shrine");
+            var nexusTurrets = turrets.Where(pair => MapDefinitions.TurretTiers[pair.Value.Name] == TurretTier.Nexus).Select(pair => pair.Value).ToArray();
+            var inhibitor = world.Register(new Entity(world.Allocate(UnitType.Structure), EntityKind.Inhibitor, UnitType.Structure, Team.Order,
+                layout.Inhibitors.First(row => row.Team == Team.Order).Position) { Name = "Barracks_T1_C1", Health = 100, MaxHealth = 100 });
+            var nexus = world.Register(new Entity(world.Allocate(UnitType.Structure), EntityKind.Nexus, UnitType.Structure, Team.Order,
+                layout.Nexuses.First(row => row.Team == Team.Order).Position) { Name = "HQ_T1", Health = 100, MaxHealth = 100 });
+            var (front, mid, shrine) = (turrets["Outer"], turrets["Inhibitor"], turrets["Fountain"]);
+            void Recompute() => Amberline.Simulation.Combat.ProtectionRules.RecomputeAram(world, null);
+            Recompute();
+            TestAssert.True(!front.Protected && mid.Protected && inhibitor.Protected && nexusTurrets.All(t => t.Protected) && nexus.Protected && shrine.Protected,
+                "only the front tower is open");
+            front.Alive = false;
+            Recompute();
+            TestAssert.True(!mid.Protected && inhibitor.Protected && nexusTurrets.All(t => t.Protected) && nexus.Protected, "then the mid tower");
+            mid.Alive = false;
+            Recompute();
+            TestAssert.True(!inhibitor.Protected && nexusTurrets.All(t => t.Protected) && nexus.Protected, "then the dampener");
+            inhibitor.Alive = false;
+            Recompute();
+            TestAssert.True(nexusTurrets.All(t => !t.Protected) && nexus.Protected, "then both back towers, the HQ still locked");
+            inhibitor.Alive = true;
+            Recompute();
+            TestAssert.True(nexusTurrets.All(t => t.Protected), "a dampener back locks the standing back towers again");
+            inhibitor.Alive = false;
+            nexusTurrets[0].Alive = false;
+            Recompute();
+            TestAssert.True(nexus.Protected, "one back tower standing keeps the HQ locked");
+            nexusTurrets[1].Alive = false;
+            Recompute();
+            TestAssert.True(!nexus.Protected && shrine.Protected, "the HQ opens with both back towers down; the shrine never does");
+        }
+        finally
+        {
+            Amberline.Core.GameMaps.AramMatch = false;
+            Amberline.Data.GameData.ConfigureDefault(previous);
+        }
     }
 
     private static UnitView Camp(uint id, int camp, double x, double z, double health = 1500) => new()
@@ -3401,7 +3438,7 @@ public static class BrainChecks
         TestAssert.Equal(0, BrainSeats.ChooseJungler(["Warwick", "Ashe"], 1, false, twistedTreeline: true), "a TT team of three has a jungler");
         TestAssert.Equal(-1, BrainSeats.ChooseJungler(["Warwick"], 1, false, twistedTreeline: true), "not a TT team of two");
         var tt = Jungle(100);
-        tt.Map = 4;
+        tt.Map = GameMaps.TwistedTreeline2012;
         tt.Camps.Clear();
         tt.Camps.Add(new CampView { Index = 1, Position = new Position2(2000, -3000), Own = true });    // its wraiths
         tt.Camps.Add(new CampView { Index = 8, Position = new Position2(1500, -1500), Own = false });   // the Lizard Elder
@@ -3409,7 +3446,7 @@ public static class BrainChecks
         var ttBrain = Before();
         TestAssert.True(Run(ttBrain, tt).Any(a => a.Kind == BrainActionKind.Move && a.Point.Z < -2000 && a.Point.X < 3000), $"TT: opens at its wraiths ({ttBrain.Task})");
         var elder = Jungle(400);
-        elder.Map = 4;
+        elder.Map = GameMaps.TwistedTreeline2012;
         elder.Camps.Clear();
         elder.Self.Unit.Level = 4;
         elder.Self.Unit.Position = new Position2(1600, -1600);
@@ -3421,7 +3458,7 @@ public static class BrainChecks
         Observation Cleared(double time, bool alive)
         {
             var c = Jungle(time);
-            c.Map = 4;
+            c.Map = GameMaps.TwistedTreeline2012;
             c.Camps.Clear();
             c.Camps.Add(new CampView { Index = 1, Position = new Position2(2000, -3000), Own = true });
             c.Camps.Add(new CampView { Index = 3, Position = new Position2(2000, 3000), Own = true });
@@ -4124,7 +4161,7 @@ public static class BrainChecks
         {
             var o = Lane(hp: 1.0, at: 8000);
             o.Time = time;
-            o.Map = 4;
+            o.Map = GameMaps.TwistedTreeline2012;
             o.OwnFountain = new Position2(-6000, 0);
             o.EnemyFountain = new Position2(26000, 0);
             o.SideLanes[0] = [new Position2(0, 3000), new Position2(20000, 3000)];

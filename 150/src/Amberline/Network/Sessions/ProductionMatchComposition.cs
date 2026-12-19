@@ -89,7 +89,8 @@ internal static class ProductionMatchComposition
         string? gameMode = null)
     {
         ArgumentNullException.ThrowIfNull(navigation);
-        // NOT RETAIL (Amber Classic): the Basic Tutorial's map in CLASSIC is an ARAM game (GameMaps.IsAram); set before any map code runs.
+        // 1.0.0.150: the Proving Grounds' ARAM (the platform's map 7) is LEVELS/Map3 in the mode ARAM (GameMaps.IsAram); its level script
+        // asks GetGameMode() for it. Set before any map code runs.
         var aram = GameMaps.IsAram(mapId, gameMode);
         GameMaps.AramMatch = aram;
         AramRules.Reset();
@@ -254,7 +255,6 @@ internal static class ProductionMatchComposition
             else level.OnBarracksRestored(barracks);
         };
         level.DisableMinionSpawn = combat.ArmInhibitorReturn;
-        level.AramSuperMinions = aram;
         // EndOfGame.luaobj lives in the level host's own environment (Map1's OnLevelInit chains
         // it in), so the ceremony's natives are that host's and its engine half is combat: the
         // two entry points the match runs are the ceremony call and its phase clock.
@@ -278,7 +278,8 @@ internal static class ProductionMatchComposition
         // Reconstruction (batch 563): the Basic Tutorial (map 3) plays no lane waves either. Its LevelScript sets INITIAL_TIME_TO_SPAWN
         // -90000000 (LEVELS/Map3/LevelScript.txt pc 0020) and its TutorialScript spawns every minion its lessons use with SpawnMinion
         // (SpawnStartingMinions, SpawnOrderMinions, SpawnChaosMinions, MinionSwarm); what the engine's barracks did with the negative
-        // first wave time is not in the shipped files.
+        // first wave time is not in the shipped files. The same map in the mode ARAM keeps the script's own waves (1.0.0.150 OnLevelInit:
+        // INITIAL_TIME_TO_SPAWN 60, three melee and three caster minions a wave outside the tutorial).
         var laneWaves = mapId != GameMaps.CrystalScar && (mapId != GameMaps.Tutorial || aram);
         if (!laneWaves)
             sessionLog?.Write("GAMEPLAY", "INFO", "map.lane-waves-skipped", new Dictionary<string, object?>
@@ -289,14 +290,7 @@ internal static class ProductionMatchComposition
                     : "map 8's waves are its Odin waves (SpawnMinionWave on the scene lanes)",
             });
         var waves = new WaveScheduler(world, navigation, minionWire, level, gameData: data, buffs: buffs,
-            laneMinionSkinId: mapId switch
-            {
-                GameMaps.Harrowing => GameMaps.HarrowingMinionSkinId,
-                GameMaps.Winter => GameMaps.WinterMinionSkinId,
-                _ => 0,
-            }, laneWaves: laneWaves,
-            // NOT RETAIL (Amber Classic, ARAM): Map3's LevelScript holds its waves back for the tutorial (INITIAL_TIME_TO_SPAWN -90000000).
-            firstSpawnSeconds: aram ? AramRules.FirstWaveSeconds : null);
+            laneMinionSkinId: 0, laneWaves: laneWaves);
         // Route stitching is map work, not a first-wave side effect. Warm all
         // six team/lane routes while the match graph is still being built so
         // the first live traffic tick cannot pay a pathfinding cost.
@@ -646,8 +640,9 @@ internal static class ProductionMatchComposition
         var sessionEffects = new EffectSessionAdapter();
         var shopModel = new ShopService(world, catalog, stats,
             new ProtocolShopTransport(delivery),
-            // NOT RETAIL (Amber Classic, ARAM): Summoner's Rift's shop, not the tutorial's (Map3 lists 21 items, all unpurchasable).
-            MapItemRules.Load(aram ? data.Paths.ForMap(GameMaps.Normal) : data.Paths), items.ApplyPurchasedElixir,
+            // 1.0.0.150 ARAM: Map3's own rules (it_UseExplicitItemInclusion 0, and its UnpurchasableItemList: wards, Oracle's, Guardian Angel,
+            // Mejai's, Wriggle's, Madred's, the Prospector's items ...), the store the client of an ARAM game shows.
+            MapItemRules.Load(data.Paths), items.ApplyPurchasedElixir,
             // A shop mutation rebinds the item copies before the shop publishes (the copies' tooltip rows leave with
             // them); the item poll keeps doing the same for an inventory that changed outside the shop.
             hero => spells.ItemScripts?.SyncInventory(hero));
@@ -739,6 +734,19 @@ internal static class ProductionMatchComposition
         MatchScriptSeams.BindUnitCharacters(scheduler, unitScripts);
         // Batch 711: a minion's UseTarget within the use range casts the used unit's MinionUseSpell (map 8: OdinMinionSpellAttack on a guardian).
         minions.UseObject = unitScripts.CastUseSpell;
+        // 1.0.0.150 ARAM: the engine's ApplyAramBuff (LevelScriptHost.ApplyAramBuff; Reconstruction, see there): the Proving Grounds Aura
+        // (Spells/ARAMPassiveBonuses) and the shop lock's buff (Spells/ARAMShopDisable) on every champion for the whole game. Both stubs say
+        // PersistsThroughDeath; the duration is the shipped scripts' own "whole game" (25000 s, as APBonusDamageToTowers below).
+        if (aram)
+            level.ApplyAramBuff = () =>
+            {
+                foreach (var hero in world.Heroes().ToList())
+                {
+                    unitScripts.AddShippedBuff(hero, "ARAMPassiveBonuses", BuffType.Aura, 25000.0);
+                    unitScripts.AddShippedBuff(hero, "ARAMShopDisable", BuffType.Internal, 25000.0);
+                }
+                sessionLog?.Write("GAMEPLAY", "INFO", "aram.buffs", new Dictionary<string, object?> { ["heroes"] = world.Heroes().Count() });
+            };
         session.HeroCreated = hero =>
         {
             // Batch 556, Reconstruction: a spawn slot on a blocked cell starts on the nearest floor cell. Only Map4's fountain has one: the
@@ -1013,16 +1021,16 @@ internal static class ProductionMatchComposition
             ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); },
             PlaytestDiagnostics = playtest,
             Quests = quests,
-            MapScript = training is not null ? training.Tick : aram ? AramStart(world, combat, unitScripts, level, data, navigation, sessionLog) : null,
+            MapScript = training is not null ? training.Tick : null,
         };
         // NOT RETAIL (Sundial port): AMBERLINE_BOT_BRAIN=utility (or minimal) puts the Sundial brain on Summoner's Rift's bot seats in
         // place of Bot.luaobj. Each seat's acts go through the session's own gate as a client's would (DispatchSeatGameplay, the
         // shop's), judged by its team's sight; lanes are shared out per team. Unset: the scripts play every bot seat, as before.
         // Amber Classic live build: the utility brain is on unless AMBERLINE_BOT_BRAIN says otherwise ("off" gives the seats to the scripts).
         var brainKind = Environment.GetEnvironmentVariable("AMBERLINE_BOT_BRAIN")?.Trim().ToLowerInvariant() is { Length: > 0 } wanted ? wanted : "utility";
-        // Every Summoner's Rift (its Harrowing and winter variants too; custom games and Co-op vs. AI alike), not Battle Training,
+        // Summoner's Rift (custom games and Co-op vs. AI alike), the Twisted Treeline, the Crystal Scar and ARAM, not Battle Training,
         // whose scripted bots are part of the tutorial.
-        if ((mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter or GameMaps.TwistedTreeline or GameMaps.CrystalScar || aram) &&
+        if ((mapId is GameMaps.Normal or GameMaps.TwistedTreeline2012 or GameMaps.CrystalScar || aram) &&
             gameMode != GameMaps.TutorialMode && brainKind is "utility" or "minimal")
         {
             // NOT SUNDIAL (Amber Classic): the brains' profiles (bots-tuning.json in the platform's data folder, else built in) and their
@@ -1076,8 +1084,8 @@ internal static class ProductionMatchComposition
                 // Sundial server.bot.utility.sr-roles: on Summoner's Rift a team of five whose people bring no Smite has a bot jungler.
                 var peopleSmite = humans.Any(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
                                                      seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase));
-                var twistedTreeline = MapDefinitions.Lanes.Count == 2 && mapId == GameMaps.TwistedTreeline;
-                var jungler = (MapDefinitions.Lanes.Count == 3 && mapId is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter) || twistedTreeline
+                var twistedTreeline = MapDefinitions.Lanes.Count == 2 && mapId == GameMaps.TwistedTreeline2012;
+                var jungler = (MapDefinitions.Lanes.Count == 3 && mapId == GameMaps.Normal) || twistedTreeline
                     ? Amberline.Simulation.Bots.Brains.BrainSeats.ChooseJungler(members.Select(seat => seat.ChampionName).ToList(), humans.Count, peopleSmite,
                         members.Select(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
                                                seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase)).ToList(), twistedTreeline)
@@ -1161,120 +1169,4 @@ internal static class ProductionMatchComposition
         };
         return new MatchRuntime(graph);
     }
-
-    /// <summary>
-    /// NOT RETAIL (Amber Classic, ARAM on Map3, owner's request of 17 December 2026): Map3's CreateLevelProps gives Order a tower before its
-    /// inhibitor (Turret_T1_C_07) and Chaos none, so on the first tick of play the server adds Chaos's, mirrored through the middle of the two
-    /// nexuses, as a Summoner's Rift inhibitor tower of its own character. The client has no scene object for it, so it is announced as the
-    /// minion of that character, as the Odin point turrets are (BbNativeHandlers.SpawnGeneric, Entity.ReplicatedAsMinion), and the server
-    /// runs it as a turret. A failure is logged and the game goes on with the turrets it has.
-    /// </summary>
-    private static Action<double> AramStart(WorldState world, CombatService combat, Amberline.Simulation.Spells.Bb.BbUnitCharacterModule unitScripts,
-        LevelScriptHost level, GameData data, NavigationGrid navigation, ISessionLogSink? sessionLog)
-    {
-        var done = false;
-        var waves = false;
-        var relics = AramRelicSpots(navigation).Select(at => new AramRelic(at)).ToArray();
-        return now =>
-        {
-            // Health relics (ARAM's health packs): the Crystal Scar's OdinShieldRelic, whose OdinShieldRelicAura heals the champion that
-            // walks onto it and ends the relic; one stands again 40 s after it was taken (the first ones 90 s after the start).
-            if (done)
-                foreach (var relic in relics)
-                {
-                    if (relic.Unit is { Alive: true }) continue;
-                    if (relic.Unit is not null) { relic.Unit = null; relic.Due = now + AramRules.RelicRespawnSeconds; }
-                    if (relic.Due is not { } due || now < due) continue;
-                    relic.Due = null;
-                    try
-                    {
-                        if (unitScripts.SpawnEncounterUnit(AramRules.RelicCharacter, relic.At, Team.Neutral) is { } unit)
-                        {
-                            unit.NotTargetableToAlly = true;
-                            unit.NotTargetableToEnemy = true;
-                            relic.Unit = unit;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        relic.Due = now + 60.0;
-                        sessionLog?.Write("GAMEPLAY", "ERROR", "aram.relic.failed", new Dictionary<string, object?> { ["error"] = ex.Message });
-                    }
-                }
-            // Map3's waves are the tutorial's: its OnLevelInit (which sets WaveSpawnRate 30000) leaves no melee and no caster minion, so only
-            // the cannon of a power group ever walks. Once it has run, the wave gets Summoner's Rift's three melee and three caster minions.
-            if (!waves && level.TableNumber("SpawnTable", "WaveSpawnRate") is > 0.0)
-            {
-                waves = true;
-                level.SetTableNumber("SpawnTable", "NumOfMeleeMinionsPerWave", 3.0);
-                level.SetTableNumber("SpawnTable", "NumOfArcherMinionsPerWave", 3.0);
-                sessionLog?.Write("GAMEPLAY", "INFO", "aram.waves", new Dictionary<string, object?>
-                {
-                    ["melee"] = level.TableNumber("SpawnTable", "NumOfMeleeMinionsPerWave"),
-                    ["caster"] = level.TableNumber("SpawnTable", "NumOfArcherMinionsPerWave"),
-                    ["every_ms"] = level.TableNumber("SpawnTable", "WaveSpawnRate"),
-                });
-            }
-            if (done || now < 1.0) return;
-            done = true;
-            foreach (var relic in relics) relic.Due = now + AramRules.FirstRelicSeconds;
-            // ARAM starts at level three (Amber Classic, as the 4.17 Howling Abyss did): the experience of level three on the Rift's curve.
-            foreach (var hero in world.Heroes().ToList())
-                for (var guard = 0; hero.Level < AramRules.StartingLevel && guard < 5; guard++)
-                    combat.AwardHeroProgress(hero, experience: Math.Max(1.0, combat.ExperienceThreshold(hero.Level + 1) - hero.Experience),
-                        allowExperienceWhileDead: true);
-            sessionLog?.Write("GAMEPLAY", "INFO", "aram.start", new Dictionary<string, object?>
-            {
-                ["level"] = world.Heroes().Select(hero => hero.Level).DefaultIfEmpty(0).Min(), ["relics"] = relics.Length,
-            });
-            // The Chaos inhibitor tower and the two fountain turrets are scene turrets of the map now (MapDefinitions.Turrets in an ARAM
-            // match, created with the others by SessionSpawnService), no longer a minion-announced unit added here.
-        };
-    }
-
-    private sealed class AramRelic(Position2 at)
-    {
-        public Position2 At { get; } = at;
-        public Entity? Unit { get; set; }
-        public double? Due { get; set; }
-    }
-
-    /// <summary>
-    /// ARAM's four health relics, after the Howling Abyss of 4.17: two a side, either edge of the lane, a third and two thirds of the way
-    /// down Map3's lane (behind each side's first tower), each moved in toward the lane until it stands on walkable ground.
-    /// </summary>
-    internal static IReadOnlyList<Position2> AramRelicSpots(NavigationGrid navigation)
-    {
-        var lane = MapDefinitions.LanePaths.Values.FirstOrDefault();
-        if (lane is null || lane.Count < 2) return [];
-        var lengths = new List<double> { 0.0 };
-        for (var i = 1; i < lane.Count; i++)
-            lengths.Add(lengths[^1] + Math.Sqrt((lane[i].X - lane[i - 1].X) * (lane[i].X - lane[i - 1].X) + (lane[i].Z - lane[i - 1].Z) * (lane[i].Z - lane[i - 1].Z)));
-        var spots = new List<Position2>();
-        foreach (var fraction in new[] { 0.32, 0.68 })
-        {
-            var target = fraction * lengths[^1];
-            var i = Math.Max(1, lengths.FindIndex(length => length >= target));
-            var t = (target - lengths[i - 1]) / Math.Max(1.0, lengths[i] - lengths[i - 1]);
-            var (a, b) = (lane[i - 1], lane[i]);
-            var at = new Position2(a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t);
-            var (dx, dz) = (b.X - a.X, b.Z - a.Z);
-            var norm = Math.Max(1.0, Math.Sqrt(dx * dx + dz * dz));
-            var across = new Position2(-dz / norm, dx / norm);
-            foreach (var side in new[] { 1.0, -1.0 })
-            {
-                var placed = at;
-                for (var offset = 450.0; offset >= 0.0; offset -= 50.0)
-                {
-                    var spot = new Position2(at.X + across.X * offset * side, at.Z + across.Z * offset * side);
-                    if (navigation.IsWalkable(spot)) { placed = spot; break; }
-                }
-                spots.Add(placed);
-            }
-        }
-        return spots;
-    }
-
-    /// <summary>Order's tower before its inhibitor (Map3's Turret_T1_C_07) mirrored through the middle of the two nexuses.</summary>
-    internal static Position2 AramChaosTowerPosition() => MapDefinitions.AramChaosTowerPosition(MapDefinitions.Layout);
 }

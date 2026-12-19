@@ -117,9 +117,13 @@ public sealed class MapProgressionRules
 
         // Batch 498: the kill bounty is the [ODIN] section on The Crystal Scar (Map8: BaseGold 100, KillStreakBonus .3, MaxKillStreakBonus 4,
         // MinDeathStreakPenalty .3); the other maps keep the Summoner's Rift [Global] values.
+        // 1.0.0.150: the ARAM game (Map3 in the mode ARAM, GameMaps.AramMatch) reads bounty.inibin's [ARAM] section (BaseGold 140,
+        // FirstBloodBonus 80).
         var bounty = paths.MapName == GameDataPaths.MapFolder(GameMaps.CrystalScar)
             ? LoadBounty(paths, "ODIN")
-            : ProgressionRules.SummonersRiftBounty;
+            : GameMaps.AramMatch && paths.MapName == GameDataPaths.MapFolder(GameMaps.Tutorial)
+                ? LoadBounty(paths, GameMaps.AramMode)
+                : ProgressionRules.SummonersRiftBounty;
 
         return new MapProgressionRules(
             deathTimes,
