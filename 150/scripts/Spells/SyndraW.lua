@@ -1,10 +1,14 @@
 -- Syndra, Force of Will (W), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- First cast: Syndra grabs a Dark Sphere or an enemy minion or monster near the target point and holds it for up to 5 s (SyndraW on
--- her; the slot becomes SyndraWCast). Second cast: she throws it at a point, dealing Effect2 + Coefficient * AP magic damage within
--- SyndraWCast's CastRadius and slowing by Effect1 % for Effect4 seconds (a third longer at rank 5, Transcendent). A thrown sphere lies
--- there for a fresh Effect2 seconds of Dark Sphere. The cooldown (SyndraWCast's) starts at the throw.
--- Reconstruction (RiotZed 4.17, MIT, content/kits/authored/syndra.lua): a click within 140 of a sphere or a minion picks it, else the
--- sphere nearest to Syndra within CastRange; the held object rides 150 units behind her; a grab with nothing to take costs nothing.
+-- First cast: Syndra grabs a Dark Sphere or an enemy minion or neutral monster near the target point and holds it for up to 5 s; the slot
+-- becomes SyndraWCast. Second cast: she throws it (SyndraWCast.lua). The cooldown (SyndraWCast's) starts at the throw or when the hold ends.
+-- Dragon and Baron Nashor cannot be grabbed (LoL Wikia, Syndra, revision of 2012-09-30); they carry ResistantSkin / ResistantSkinDragon,
+-- which the shipped scripts test for the same purpose (SejuaniArcticAssaultMinion). A grabbed sphere's duration is refreshed (same page).
+-- Names as the 1.0.0.150 stubs have them: the buff on Syndra is SyndraWTooltip (BuffName SyndraW, icon SyndraW2), the buff on a held
+-- minion is this script, SyndraW (its popup is "Suppressed"). The stub preloads the effects: Syndra_W_tar1, Syndra_W_tar2 and Syndra_W_Beam,
+-- the WB names (Choice: taken as the Dark Sphere's, "B" for ball) and the W5 / WB5 names for rank 5.
+-- Reconstruction (RiotZed 4.17, MIT, content/kits/authored/syndra.lua, read for the sequence, not for its names): a click within 140 of a
+-- sphere or a minion picks it, else the sphere nearest to Syndra within CastRange; a grab with nothing to take costs nothing; the clip
+-- Spell2_pull is played at the grab; two effects on the held object and a beam from Syndra's hand to it.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
@@ -19,8 +23,12 @@ SelfExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Found", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBForNClosestUnitsInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "TargetPos", Range = 140,
         Flags = "AffectEnemies AffectNeutral AffectMinions ", IteratorVar = "Unit", MaximumUnitsToPick = 1 }, SubBlocks = {
-      { Function = BBSetVarInTable, Params = { DestVar = "Held", SrcVar = "Unit" } },
-      { Function = BBSetVarInTable, Params = { DestVar = "Found", SrcValue = 2 } },
+      { Function = BBIfNotHasBuff, Params = { OwnerVar = "Unit", CasterVar = "Unit", BuffName = "ResistantSkin" }, SubBlocks = {
+        { Function = BBIfNotHasBuff, Params = { OwnerVar = "Unit", CasterVar = "Unit", BuffName = "ResistantSkinDragon" }, SubBlocks = {
+          { Function = BBSetVarInTable, Params = { DestVar = "Held", SrcVar = "Unit" } },
+          { Function = BBSetVarInTable, Params = { DestVar = "Found", SrcValue = 2 } },
+        } },
+      } },
     } },
   } },
   { Function = BBIf, Params = { Src1Var = "Found", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
@@ -42,41 +50,80 @@ SelfExecuteBuildingBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "SyndraHeld", DestVarTable = "CharVars", SrcVar = "Held" } },
     { Function = BBSetVarInTable, Params = { DestVar = "SyndraHeldKind", DestVarTable = "CharVars", SrcVar = "Found" } },
     { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
+    { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell2_pull", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
     { Function = BBIf, Params = { Src1Var = "Found", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraWBuff", BuffAddType = BUFF_REPLACE_EXISTING,
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraW", BuffAddType = BUFF_REPLACE_EXISTING,
           StacksExclusive = true, BuffType = BUFF_Suppression, MaxStack = 1, NumberOfStacks = 1, Duration = 6, BuffVarsTable = "NextBuffVars",
           TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+      { Function = BBIf, Params = { Src1Var = "Level", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W5_tar1.troy", Flags = 0, EffectIDVar = "SyndraHeldFx1", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W5_tar2.troy", Flags = 0, EffectIDVar = "SyndraHeldFx2", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "R_hand", EffectName = "Syndra_W5_beam.troy", Flags = 0, EffectIDVar = "SyndraHeldFx3", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W_tar1.troy", Flags = 0, EffectIDVar = "SyndraHeldFx1", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W_tar2.troy", Flags = 0, EffectIDVar = "SyndraHeldFx2", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "R_hand", EffectName = "Syndra_W_Beam.troy", Flags = 0, EffectIDVar = "SyndraHeldFx3", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+      } },
     } },
-    { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraW", BuffAddType = BUFF_REPLACE_EXISTING,
+    { Function = BBElse, Params = {}, SubBlocks = {
+      -- A held sphere does not run out in her grip: its Dark Sphere buff is renewed past the hold, and again for its full time when it
+      -- lands or is dropped (SyndraWCast.lua, SyndraWTooltip.lua).
+      { Function = BBSpellBuffRenew, Params = { TargetVar = "Held", BuffName = "SyndraQSpell", ResetDuration = 12 } },
+      { Function = BBIf, Params = { Src1Var = "Level", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_WB5_tar1.troy", Flags = 0, EffectIDVar = "SyndraHeldFx1", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_WB5_tar2.troy", Flags = 0, EffectIDVar = "SyndraHeldFx2", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "R_hand", EffectName = "Syndra_W5_beam.troy", Flags = 0, EffectIDVar = "SyndraHeldFx3", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_WB_tar1.troy", Flags = 0, EffectIDVar = "SyndraHeldFx1", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_WB_tar2.troy", Flags = 0, EffectIDVar = "SyndraHeldFx2", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "R_hand", EffectName = "Syndra_W_Beam.troy", Flags = 0, EffectIDVar = "SyndraHeldFx3", EffectIDVarTable = "CharVars",
+            TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+      } },
+    } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraWTooltip", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 5, BuffVarsTable = "NextBuffVars",
         TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
   } },
 }
--- The hold, on Syndra: the slot is the throw, and the held object rides behind her.
+-- The buff on a held minion or monster: it can do nothing in her grip.
 OnBuffActivateBuildingBlocks = {
-  { Function = BBSetSpell, Params = { SlotNumber = 1, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "SyndraWCast",
-      TargetVar = "Owner" } },
-  { Function = BBSetSlotSpellCooldownTimeVer2, Params = { Src = 0, SlotNumber = 1, SlotType = SpellSlots, SpellbookType = SPELLBOOK_CHAMPION,
-      OwnerVar = "Owner", BroadcastEvent = false } },
-  { Function = BBSetVarInTable, Params = { DestVar = "Thrown", DestVarTable = "CharVars", SrcValue = 0 } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanMove } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanCast } },
 }
-BuffOnUpdateActionsBuildingBlocks = {
-  { Function = BBSetVarInTable, Params = { DestVar = "Held", SrcVar = "SyndraHeld", SrcVarTable = "CharVars" } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 150, OffsetAngle = 180, PositionVar = "Ride" } },
-  { Function = BBTeleportToPosition, Params = { OwnerVar = "Held", CastPositionName = "Ride" } },
+BuffOnUpdateStatsBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanMove } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanCast } },
 }
 OnBuffDeactivateBuildingBlocks = {
-  { Function = BBSetSpell, Params = { SlotNumber = 1, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "SyndraW",
-      TargetVar = "Owner" } },
-  { Function = BBSetVarInTable, Params = { DestVar = "Held", SrcVar = "SyndraHeld", SrcVarTable = "CharVars" } },
-  { Function = BBSpellBuffRemove, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraWBuff" } },
-  { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
-      OwnerVar = "Owner", Function = GetSlotSpellLevel } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Cooldown", SpellName = "SyndraWCast", DataField = "Cooldown", DataFieldByLevel = true,
-      LevelVar = "Level" } },
-  { Function = BBGetStat, Params = { Stat = GetPercentCooldownMod, TargetVar = "Owner", DestVar = "CooldownStat" } },
-  { Function = BBMath, Params = { Src2Var = "CooldownStat", Src1Value = 1, Src2Value = 0, DestVar = "Multiplier", MathOp = MO_ADD } },
-  { Function = BBMath, Params = { Src1Var = "Cooldown", Src2Var = "Multiplier", Src1Value = 0, Src2Value = 0, DestVar = "Cooldown", MathOp = MO_MULTIPLY } },
-  { Function = BBSetSlotSpellCooldownTimeVer2, Params = { Src = 0, SrcVar = "Cooldown", SlotNumber = 1, SlotType = SpellSlots,
-      SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = false } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanAttack } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanMove } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanCast } },
 }

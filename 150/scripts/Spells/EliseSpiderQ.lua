@@ -30,6 +30,6 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Caster", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
     { Function = BBBreakSpellShields, Params = { TargetVar = "Caster" } },
     { Function = BBApplyDamage, Params = { TargetVar = "Caster", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "Damage", DamageVarTable = "InstanceVars", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_spider_Q_tar.troy", BindObjectVar = "Caster", TargetObjectVar = "Caster", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+    { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_spider_Q_tar.troy", BindObjectVar = "Caster", TargetObjectVar = "Caster", BoneName = "C_BUFFBONE_GLB_CENTER_LOC", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   } },
 }
