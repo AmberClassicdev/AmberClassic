@@ -219,6 +219,10 @@ public sealed class BrainSeats
 
     private static bool RiftMap(int map) => map == GameMaps.Normal;
 
+    /// <summary>Amber Classic: the new Twisted Treeline's altars (map 10's <see cref="Maps.TwistedTreelineScript"/>); none: no altars in the
+    /// observation.</summary>
+    public Maps.TwistedTreelineScript? Treeline { get; init; }
+
     /// <summary>The match's jungle (camps and their monsters); none: no camps in the observation.</summary>
     public Amberline.Simulation.Neutral.JungleScheduler? Jungle { get; init; }
 
@@ -699,6 +703,19 @@ public sealed class BrainSeats
         if (_waves is not null && lanes.Count == 2)
             foreach (var index in new[] { 0, 2 })
                 if (LaneName(index) is { } side && lanes.Contains(side)) o.SideLanes[index] = _waves.LaneRoute(hero.Team, side).ToList();
+        // Amber Classic: the Twisted Treeline's Shadow Altars, seen by both teams (TwistedTreelineScript's vision bubbles; their locks and
+        // captures show on the map), the opening lock read as a lock until 2:00.
+        if (Treeline is { } treeline)
+            for (var index = 0; index < treeline.Altars.Count; index++)
+            {
+                var altar = treeline.Altars[index];
+                o.Altars.Add(new AltarView
+                {
+                    Index = index, Position = altar.Position, Radius = Maps.TwistedTreelineScript.CaptureRadius, Owner = altar.Owner,
+                    LockedUntil = Math.Max(altar.LockedUntil, Maps.TwistedTreelineScript.AltarUnlockSeconds), Capturing = altar.Capturing,
+                    Progress = altar.Progress, CaptureSeconds = Maps.TwistedTreelineScript.CaptureSeconds,
+                });
+            }
 
         var self = o.Self;
         self.Unit = View(hero, hero, visible: true);

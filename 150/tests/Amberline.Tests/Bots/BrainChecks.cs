@@ -4225,6 +4225,116 @@ public static class BrainChecks
         TestAssert.False(quiet.Said.Any(l => l.Contains("Dragon")) || quiet.Task == "objective", $"a person in the team: the people call it ({quiet.Task} | {string.Join(" | ", quiet.Said)})");
     }
 
+    [Check("brain.tt-altars")]
+    public static void TwistedTreelineAltars()
+    {
+        // The new Twisted Treeline's Shadow Altars (TwistedTreelineScript: open at 2:00, 8 s alone on one takes it, 90 s locked after).
+        Observation Tt(double time, bool jungler = false)
+        {
+            var o = Lane(hp: 1.0, at: 8000);
+            o.Time = time;
+            o.Map = GameMaps.TwistedTreeline2012;
+            o.OwnFountain = new Position2(-6000, 0);
+            o.EnemyFountain = new Position2(26000, 0);
+            o.SideLanes[0] = [new Position2(0, 3000), new Position2(20000, 3000)];
+            o.SideLanes[2] = [new Position2(0, -3000), new Position2(20000, -3000)];
+            o.LaneId = 2;
+            o.Lane.Clear();
+            o.Lane.AddRange(o.SideLanes[2]);
+            o.Jungler = jungler;
+            o.Self.Unit.Position = new Position2(8000, -3000);
+            o.Self.Unit.Id = 5;
+            o.Minions.Clear();
+            var partner = Ally(9, 8000, 3000); partner.RoleLane = 0;
+            o.Allies.Add(partner);
+            o.Altars.Add(new AltarView { Index = 0, Position = new Position2(8000, -1300), LockedUntil = 120.0 });
+            o.Altars.Add(new AltarView { Index = 1, Position = new Position2(14000, 0), LockedUntil = 120.0 });
+            return o;
+        }
+        (UtilityBrain Brain, List<BrainAction> Acts) Play(Observation o)
+        {
+            var b = new UtilityBrain(0, NoHand);
+            return (b, Run(b, o));
+        }
+        string Acts(List<BrainAction> acts) => string.Join(" ", acts.Select(a => $"{a.Kind}:{a.Target}:{a.Point.X:0},{a.Point.Z:0}"));
+        bool OnAltar(List<BrainAction> acts) => acts.Any(a => a.Kind == BrainActionKind.Move && MinimalBrain.Distance(a.Point, new Position2(8000, -1300)) < 200.0);
+
+        var (early, _) = Play(Tt(110.0));
+        TestAssert.True(early.Task is not ("altar" or "altar-defend"), $"locked until 2:00: no altar trip ({early.Task})");
+        var (laner, walk) = Play(Tt(125.0));
+        TestAssert.Equal("altar", laner.Task, "a laner beside an open altar, its wave quiet and its partner on lane, takes it");
+        TestAssert.True(OnAltar(walk), $"onto the altar ({Acts(walk)})");
+
+        var stood = Tt(127.0);
+        stood.Self.Unit.Position = new Position2(8000, -1400);
+        var (stander, stay) = Play(stood);
+        TestAssert.Equal("altar", stander.Task, "on it, it stays until the altar is its team's");
+        TestAssert.False(stay.Any(a => a.Kind is BrainActionKind.Move && MinimalBrain.Distance(a.Point, new Position2(8000, -1300)) > 350.0), $"and does not walk off ({Acts(stay)})");
+        // Taken: the altar is its team's (and locked), it goes back to its lane.
+        var taken = Tt(140.0);
+        taken.Self.Unit.Position = new Position2(8000, -1400);
+        taken.Altars[0].Owner = Team.Order;
+        taken.Altars[0].LockedUntil = 228.0;
+        var (back, _) = Play(taken);
+        TestAssert.True(back.Task is not ("altar" or "altar-defend"), $"its team holds it: back to its job ({back.Task})");
+
+        var seen = Tt(125.0);
+        seen.Enemies.Add(Hero(77, 8400, health: 600));
+        seen.Enemies[0].Position = new Position2(8400, -1000);
+        TestAssert.True(Play(seen).Brain.Task is not ("altar" or "altar-defend"), "an enemy champion in sight at the altar: no capture");
+        var hurt = Tt(125.0);
+        hurt.Self.Unit.Health = 200;
+        TestAssert.True(Play(hurt).Brain.Task is not ("altar" or "altar-defend"), "hurt: no capture");
+        var pushed = Tt(125.0);
+        for (var i = 0; i < 4; i++) pushed.Minions.Add(Minion(300 + (uint)i, Team.Chaos, 8300 + 40 * i));
+        foreach (var m in pushed.Minions) m.Position = new Position2(m.Position.X, -3000);
+        TestAssert.True(Play(pushed).Brain.Task is not ("altar" or "altar-defend"), "its wave pushed on it: the laner stays");
+
+        // Never all three off the lanes: with its lane partner on an altar trip, a laner stays.
+        var busy = new UtilityBrain(0, NoHand);
+        busy.Hear(new UtilityBrain.TeamEvent("altar", 1, 0, new Position2(14000, 0), 124.0, 128.0), 9, 124.0);
+        Run(busy, Tt(125.0));
+        TestAssert.True(busy.Task is not ("altar" or "altar-defend"), $"its partner on the other altar: it keeps its lane ({busy.Task})");
+        var alone = Tt(125.0);
+        alone.Allies[0].Dead = true;
+        TestAssert.True(Play(alone).Brain.Task is not ("altar" or "altar-defend"), "its partner dead: it keeps its lane");
+        // The jungler's other teammates do not hold it back, and its reach is its route's.
+        var jungle = Tt(125.0, jungler: true);
+        jungle.Self.Unit.Position = new Position2(9500, 0);
+        var mate = Ally(10, 9000, -3000); mate.RoleLane = 2;
+        jungle.Allies.Add(mate);
+        var (jungler, _) = Play(jungle);
+        TestAssert.Equal("altar", jungler.Task, "the jungler takes the altar near its route");
+        var fighting = Tt(125.0, jungler: true);
+        fighting.Self.Unit.Position = new Position2(9500, 0);
+        fighting.Monsters.Add(Camp(540, 3, 9700, 0, health: 600));
+        fighting.Monsters[0].Health = 300;
+        TestAssert.True(Play(fighting).Brain.Task is not ("altar" or "altar-defend"), "a jungler finishes the camp it is on first");
+
+        // An enemy capture of its team's altar: stepped on when the fight there is even, not when it is outnumbered.
+        Observation Raid(int enemies)
+        {
+            var o = Tt(300.0);
+            o.Altars[0].Owner = Team.Order;
+            o.Altars[0].LockedUntil = 220.0;
+            o.Altars[0].Capturing = Team.Chaos;
+            o.Altars[0].Progress = 0.3;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 1500;
+            for (var i = 0; i < enemies; i++)
+            {
+                var e = Hero(80 + (uint)i, 8000, health: 500);
+                e.Position = new Position2(8000 + 100 * i, -1300);
+                e.Level = 3;
+                o.Enemies.Add(e);
+            }
+            return o;
+        }
+        var (defender, contest) = Play(Raid(1));
+        TestAssert.Equal("altar-defend", defender.Task, "one enemy capturing its altar: it steps on it");
+        TestAssert.True(OnAltar(contest), $"onto the altar ({Acts(contest)})");
+        TestAssert.True(Play(Raid(3)).Brain.Task is not ("altar" or "altar-defend"), "three of them there: it does not walk in alone");
+    }
+
     [Check("brain.hand-keeps-channels")]
     public static void HandKeepsAChannel()
     {
