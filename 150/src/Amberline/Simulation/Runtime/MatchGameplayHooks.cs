@@ -40,7 +40,9 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
         "OracleElixirSight", "OracleExtractSight", "SpectralFury", "Haste",
         "ZhonyasRingShield", "LightstrikerBuff", "OdinEntropicClaymore",
         "Sheen", "LichBane", "SheenDelay", "Rageblade", "WitsEndCounter",
-        "OdinBloodbursterBuff", "Hexdrinker", "BansheesVeil", "BansheesVeilTimer",
+        // 1.0.0.150: BansheesVeilTimer is no longer here, the release's own stub of that script sets PersistsThroughDeath
+        // (150/scripts/Patches/BansheesVeilTimer.lua).
+        "OdinBloodbursterBuff", "Hexdrinker", "BansheesVeil",
         "BootsOfMobilityDebuff", "BurningEmbers", "SummonerHealCheck", "FortifyBuff",
         "Tailwind", "AbyssalScepterAuraSelf", "ManaManipulatorAuraSelf",
         "ManaManipulatorAuraFriend", "RallyingBannerAuraSelf", "RallyingBannerAuraFriend",
