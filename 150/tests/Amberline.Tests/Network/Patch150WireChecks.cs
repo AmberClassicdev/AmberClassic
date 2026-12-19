@@ -467,6 +467,48 @@ public static class Patch150WireChecks
         TestAssert.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(emote.AsSpan(5)));
     }
 
+    [Check("protocol.150-move-order")]
+    public static void MoveOrderGetsBackItsHeight()
+    {
+        // 150 move order (0x6F): [order @5][x @6][z @0xA][target @0xE], 18 bytes, then the client's waypoint trail.
+        var move = new byte[18 + 3];
+        move[0] = 0x6F;
+        BinaryPrimitives.WriteUInt32LittleEndian(move.AsSpan(1), Hero);
+        move[5] = 2;
+        BinaryPrimitives.WriteSingleLittleEndian(move.AsSpan(6), 1234.5f);
+        BinaryPrimitives.WriteSingleLittleEndian(move.AsSpan(10), 6789.25f);
+        BinaryPrimitives.WriteUInt32LittleEndian(move.AsSpan(14), Minion);
+        move[18] = 0xA1;
+        move[19] = 0xB2;
+        move[20] = 0xC3;
+        var order = Patch150Wire.FromClient(1, move);
+        TestAssert.Equal(25, order.Length, "18 + trail -> 22 + trail");
+        TestAssert.Equal((byte)0x76, order[0]);
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(order.AsSpan(1)));
+        TestAssert.Equal((byte)2, order[5]);
+        TestAssert.Equal(1234.5f, BinaryPrimitives.ReadSingleLittleEndian(order.AsSpan(6)), "x");
+        TestAssert.Equal(0f, BinaryPrimitives.ReadSingleLittleEndian(order.AsSpan(10)), "y is 0");
+        TestAssert.Equal(6789.25f, BinaryPrimitives.ReadSingleLittleEndian(order.AsSpan(14)), "z");
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(order.AsSpan(18)), "target");
+        TestAssert.Equal((byte)0xA1, order[22], "the trail follows the 132 header");
+        TestAssert.Equal((byte)0xC3, order[24]);
+    }
+
+    [Check("protocol.150-chat-envelope")]
+    public static void ChatEnvelopeHasNoOpcode()
+    {
+        // Channel 5 is the bare chat envelope: its first byte is the sender's client id, whatever its value.
+        var units = new Patch150Units();
+        foreach (byte clientId in new byte[] { 0, 9, 12, 13, 0x50, 0xC3, 0xFF })
+        {
+            var line = ChatPackets.Envelope(clientId, teamChat: true, "gg"u8);
+            var wire = Patch150Wire.ToClient(ChatPackets.Channel, line.Plaintext.Span, units);
+            TestAssert.True(wire is not null && wire.AsSpan().SequenceEqual(line.Plaintext.Span), $"server line of client {clientId}");
+            var back = Patch150Wire.FromClient(ChatPackets.Channel, line.Plaintext.Span);
+            TestAssert.True(back.AsSpan().SequenceEqual(line.Plaintext.Span), $"client line of client {clientId}");
+        }
+    }
+
     [Check("protocol.150-replication-tables")]
     public static void ReplicationFollowsThe150Tables()
     {
