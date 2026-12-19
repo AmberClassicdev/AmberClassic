@@ -58,6 +58,32 @@ public static class Patch150Wire
     private static bool OutsideEnum(byte channel, ReadOnlySpan<byte> payload) =>
         channel == 0 || channel == LeagueProtocolConstants.LoadingChannel && payload[0] is >= 0x64 and <= 0x67;
 
+    /// <summary>Length of the 1.0.0.150 client's channel-0 key check.</summary>
+    public const int KeyCheckLength150 = 32;
+
+    /// <summary>
+    /// The 24-byte 132 key check (action, padding and client id; player id; Blowfish block of the player id) from the 32-byte one
+    /// the 1.0.0.150 client sends. Other lengths pass unchanged, so a 132-shaped key check (tests, headless tools) still works.
+    /// <para>
+    /// Evidence: 1.0.0.150 "League of Legends.exe" (SHA-256 0F830C64...3BA1F0), NetCore::EnetClient connect event at 0x7ae121. It
+    /// fills a 0x20-byte block on its stack: byte 0 = 0 (action), bytes 4-7 = 0 (client id), bytes 8-15 = the player id
+    /// ([client+0x98]), bytes 16-19 = [client+0xec] (set only by the connect call's last argument; meaning not recovered, not
+    /// read here), bytes 20-27 = the player id encrypted in place with the session key's Blowfish ([client+0xe4], 0x987b00, 8
+    /// bytes); bytes 1-3 and 28-31 are never written. It sends the 0x20 bytes reliably on channel 0 (0x7ad300, 0x7adae0). The
+    /// 132 client sends 24 bytes with the Blowfish block at byte 16; a 150 client's key check was rejected as "invalid" and the
+    /// client stopped after "Timeout while waiting for client ID" (Teddy's game of 19/12/2026). The client's answer (registry
+    /// entry, action byte, client id at 4, player id at 8) is read as in 132.
+    /// </para>
+    /// </summary>
+    public static byte[] KeyCheckFromClient(ReadOnlySpan<byte> p)
+    {
+        if (p.Length != KeyCheckLength150) return p.ToArray();
+        var output = new byte[24];
+        p[..16].CopyTo(output);
+        p[20..28].CopyTo(output.AsSpan(16));
+        return output;
+    }
+
     /// <summary>The 150 bytes of a packet built in the 132 layout; null when the 150 client has no such packet.</summary>
     public static byte[]? ToClient(byte channel, ReadOnlySpan<byte> p, Patch150Units? units = null)
     {
@@ -116,9 +142,13 @@ public static class Patch150Wire
         return output;
     }
 
-    /// <summary>The 132 layout of a decrypted 150 client packet (channel 0 and the loading channel's 0x64-0x67 pass unchanged).</summary>
+    /// <summary>
+    /// The 132 layout of a decrypted 150 client packet (channel 0 becomes the 132 key check, see <see cref="KeyCheckFromClient"/>;
+    /// the loading channel's 0x64-0x67 pass unchanged).
+    /// </summary>
     public static byte[] FromClient(byte channel, ReadOnlySpan<byte> p)
     {
+        if (channel == 0) return KeyCheckFromClient(p);
         if (p.Length == 0 || OutsideEnum(channel, p)) return p.ToArray();
         // The charged-cast update has no 132 packet: it gets the server's own number (ChargePackets).
         if (p[0] == ChargePackets.ClientOpcode150)
