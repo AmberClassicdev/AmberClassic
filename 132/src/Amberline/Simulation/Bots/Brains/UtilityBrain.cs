@@ -2098,10 +2098,14 @@ public sealed partial class UtilityBrain : IBrain
         _goal = null;
     }
 
+    // Amber Classic (owner, 19 December 2026: "maybe reduce the bots' side steps slightly"): the sway of a held spot 120 -> 80 every
+    // 0.6 -> 0.9 s, and a ranged hero's side step between attacks on a hero 150 -> 100 (the step back from a melee hero is kept).
+    private const double HoldSway = 80.0, HoldSwayEvery = 0.9, KiteStep = 100.0;
+
     private void Hold(Observation o, Position2 point, List<BrainAction> acts)
     {
         if (Distance(o.Self.Unit.Position, point) > 1000.0) { MoveOnLane(o, point, acts); return; }
-        if (o.Time - _holdTime >= 0.6)
+        if (o.Time - _holdTime >= HoldSwayEvery)
         {
             _holdSide = -_holdSide;
             _holdTime = o.Time;
@@ -2109,7 +2113,7 @@ public sealed partial class UtilityBrain : IBrain
         var vx = o.EnemyFountain.X - o.OwnFountain.X;
         var vz = o.EnemyFountain.Z - o.OwnFountain.Z;
         var length = Math.Sqrt(vx * vx + vz * vz);
-        if (length > 0.0) point = new Position2(point.X - vz / length * 120.0 * _holdSide, point.Z + vx / length * 120.0 * _holdSide);
+        if (length > 0.0) point = new Position2(point.X - vz / length * HoldSway * _holdSide, point.Z + vx / length * HoldSway * _holdSide);
         Move(o, point, acts);
     }
 
@@ -2136,7 +2140,7 @@ public sealed partial class UtilityBrain : IBrain
                 _kiteSide = -_kiteSide;
                 var dx = (target.Position.X - me.Position.X) / Math.Max(d, 1.0);
                 var dz = (target.Position.Z - me.Position.Z) / Math.Max(d, 1.0);
-                step = new Position2(me.Position.X - dz * 150.0 * _kiteSide, me.Position.Z + dx * 150.0 * _kiteSide);
+                step = new Position2(me.Position.X - dz * KiteStep * _kiteSide, me.Position.Z + dx * KiteStep * _kiteSide);
             }
             acts.Add(BrainAction.Move(step));
             _goal = step;
