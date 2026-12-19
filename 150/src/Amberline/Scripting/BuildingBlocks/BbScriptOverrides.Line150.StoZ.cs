@@ -62,5 +62,11 @@ internal static partial class BbScriptOverridesLine
             "Urgot/Patch_history V1.0.0.140b: Terror Capacitor shield health reduced to 80 / 130 / 180 / 230 / 280 from 80 / 140 / 200 / 260 / 320."),
         new("UrgotSwap2", "SrcValueByLevel", "DefInc", [80, 105, 130], [60, 90, 120],
             "Urgot/Patch_history V1.0.0.140b: Hyper-Kinetic Position Reverser armor and magic resist bonus reduced to 60 / 90 / 120 from 80 / 105 / 130."),
+
+        // Vladimir.
+        new("VladimirTidesofBloodNuke", "SrcValueByLevel", "BaseDamage", [60, 90, 120, 150, 180], [60, 85, 110, 135, 160],
+            "Vladimir/Patch_history V1.0.0.147b: Tides of Blood base damage reduced to 60 / 85 / 110 / 135 / 160 from 60 / 90 / 120 / 150 / 180."),
+        new("VladimirHemoplagueMissile", "SrcValueByLevel", "DamageIncrease", [-0.14, -0.14, -0.14], [-0.12, -0.12, -0.12],
+            "Vladimir/Patch_history V1.0.0.134: \"Hemoplague damage amplification reduced to 12% from 14%\" (patch notes 1.0.0.134)."),
     ];
 }
