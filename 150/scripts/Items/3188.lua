@@ -1,5 +1,8 @@
 -- NOT RETAIL. Blackfire Torch (1.0.0.150). UNIQUE Passive: spells burn the target champion for 5% of its current Health as magic damage
--- over 3 seconds, half for area spells. Numbers: the item's description in the 1.0.0.150 client text. The burn is the release's buff KitaesAphoticOrb2 (Spells/KitaesAphoticOrb2.lua); a new hit
+-- over 3 seconds, half for area spells and spells that deal damage over time. Numbers: the item's description in the 1.0.0.150 client text;
+-- the halving for damage over time: the item's page on the League of Legends wiki, revision of 4 November 2012 (1.0.0.150 was live). A spell's
+-- damage over time is its DAMAGESOURCE_SPELLPERSIST hits here; DAMAGESOURCE_PERIODIC (buff ticks, this burn's own) starts no burn, which
+-- is a choice: the wiki does not say. The burn is the release's buff KitaesAphoticOrb2 (Spells/KitaesAphoticOrb2.lua); a new hit
 -- replaces it with the new amount. The burn's own ticks are periodic damage and start no new burn.
 ItemOnDealDamageBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
@@ -8,6 +11,9 @@ ItemOnDealDamageBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "Share", SrcValue = 0.05 } },
     } },
     { Function = BBElseIf, Params = { CompareOp = CO_DAMAGE_SOURCETYPE_IS, Value2 = DAMAGESOURCE_SPELLAOE }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "Share", SrcValue = 0.025 } },
+    } },
+    { Function = BBElseIf, Params = { CompareOp = CO_DAMAGE_SOURCETYPE_IS, Value2 = DAMAGESOURCE_SPELLPERSIST }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "Share", SrcValue = 0.025 } },
     } },
     { Function = BBIf, Params = { Src1Var = "Share", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {

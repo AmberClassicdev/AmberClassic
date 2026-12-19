@@ -1,6 +1,7 @@
 -- NOT RETAIL. The stealth-detecting mist of Hextech Sweeper (3187) and Grez's Spectral Lantern (3159), 1.0.0.150: vision of the target
 -- area for 10 seconds, 1 minute cooldown. The 1.0.0.132 script of this name kept its area 6 seconds; the 1.0.0.150 descriptions of both
--- items say 10, and so does the wiki for the original Grez's Spectral Lantern. The area itself is the 1.0.0.132 HextechSweeperArea buff,
+-- items say 10, and so does the League of Legends wiki (Hextech Sweeper's patch history, V1.0.0.150: "Active effect increased from 6 second
+-- duration to 10 seconds"; Grez's Spectral Lantern's page, revision of 27 October 2012). The area itself is the 1.0.0.132 HextechSweeperArea buff,
 -- given the cast's target point as the 132 script gives it.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
