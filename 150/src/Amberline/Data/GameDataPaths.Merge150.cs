@@ -91,6 +91,7 @@ public sealed partial class GameDataPaths
         foreach (var (name, source) in authoredItems) plan["Items"][name] = source;
         var composed = authored.ToDictionary(item => item.Name, item => item.Source, StringComparer.OrdinalIgnoreCase);
         var composedItems = authoredItems.ToDictionary(item => item.Name, item => item.Source, StringComparer.OrdinalIgnoreCase);
+        if (ScriptsRoot is not null) KeepCastTypeOfTheScript(plan["Spells"], composed);
 
         var key = new StringBuilder();
         foreach (var (folder, files) in plan)
@@ -127,6 +128,37 @@ public sealed partial class GameDataPaths
             try { Directory.Delete(building, recursive: true); } catch (IOException) { }
         }
         return target;
+    }
+
+    /// <summary>
+    /// A spell that runs its 1.0.0.132 script keeps the 1.0.0.132 record where the two releases give it another <c>CastType</c>: the cast
+    /// type decides how the engine flies the spell (2 is the chain the script's hops ride on), and a 132 script written for one does not
+    /// work on the other. Today that is Spell Flux alone (132 a chain, 150 a plain missile): with the 150 record Ryze's E hit one unit
+    /// and never bounced. The rest of that record's numbers are then 132's too. A spell with a written script keeps the 150 record.
+    /// </summary>
+    private void KeepCastTypeOfTheScript(IDictionary<string, string> spells, IReadOnlyDictionary<string, string> authored)
+    {
+        var scripts = CaseInsensitivePaths.Resolve(Path.Combine(ScriptsRoot!, "DATA", "Spells"));
+        if (!Directory.Exists(scripts)) return;
+        var castType = InibinReader.KeyHash("SpellData*CastType");
+        foreach (var (name, source) in spells.ToArray())
+        {
+            if (!name.EndsWith(".inibin", StringComparison.OrdinalIgnoreCase)) continue;
+            var stem = name[..^".inibin".Length];
+            if (authored.ContainsKey(stem + ".luaobj")) continue;
+            var old = Path.Combine(scripts, name);
+            if (!File.Exists(old) || !File.Exists(Path.Combine(scripts, stem + ".luaobj")) || source == old) continue;
+            try
+            {
+                var before = InibinReader.Load(old).TryGetValue(castType, out var a) ? a.AsClientInt() : 0;
+                var now = InibinReader.Load(source).TryGetValue(castType, out var b) ? b.AsClientInt() : 0;
+                if (before != now) spells[name] = old;
+            }
+            catch (InibinException)
+            {
+                // An unreadable record stays as the release has it.
+            }
+        }
     }
 
     private const string Stamp = "merged.plan";

@@ -1,5 +1,5 @@
 -- NOT RETAIL. Blackfire Torch (1.0.0.150). UNIQUE Passive: spells burn the target champion for 5% of its current Health as magic damage
--- over 3 seconds, half for area spells. Numbers: the item description of patch 1.0.0.150 (wiki item page of that patch). The burn is the release's buff KitaesAphoticOrb2 (Spells/KitaesAphoticOrb2.lua); a new hit
+-- over 3 seconds, half for area spells. Numbers: the item's description in the 1.0.0.150 client text. The burn is the release's buff KitaesAphoticOrb2 (Spells/KitaesAphoticOrb2.lua); a new hit
 -- replaces it with the new amount. The burn's own ticks are periodic damage and start no new burn.
 ItemOnDealDamageBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
