@@ -19,6 +19,9 @@ public static class SummonerLoadout
         // SummonerBattleCry buff to the caster: 35 % attack speed and 10 ... 78 ability power by level for 12 s, AdjustCooldown 180).
         // Spells/PrimalSurge.luaobj is Nidalee's Primal Surge, not this spell.
         "SummonerBattleCry",
+        // 1.0.0.150: Barrier (AIR 1.70 spell 21, game mode ARAM only: AirGameDtos.Line's catalogue). The 150 client ships its script as
+        // metadata only; the server's is 150/scripts/Spells/SummonerBarrier.lua.
+        "SummonerBarrier",
     ];
 
     /// <summary>
@@ -46,7 +49,7 @@ public static class SummonerLoadout
     public static readonly IReadOnlyList<string> LauncherNames =
     [
         "Flash", "Ignite", "Heal", "Ghost", "Exhaust", "Smite", "Cleanse",
-        "Clairvoyance", "Clarity", "Teleport", "Revive", "Fortify", "Rally", "Surge",
+        "Clairvoyance", "Clarity", "Teleport", "Revive", "Fortify", "Rally", "Surge", "Barrier",
     ];
 
     /// <summary>

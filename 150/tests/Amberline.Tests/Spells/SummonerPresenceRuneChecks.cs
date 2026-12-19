@@ -245,7 +245,8 @@ public static partial class ChampionLiveRegressionChecks
         var withHook = new Amberline.Simulation.Spells.Bb.BbSummonerModule().ScriptNames
             .Where(name => BbScriptLoader.Load(GameDataPaths.Default, $"Spells/{name}.luaobj").Script?.Event("SpellUpdateTooltip") is not null)
             .ToArray();
-        TestAssert.Equal(14, withHook.Length, "summoner scripts with SpellUpdateTooltip: " + string.Join(",", withHook));
+        // 14 from the 1.0.0.132 scripts and 1.0.0.150's Barrier (150/scripts/Spells/SummonerBarrier.lua).
+        TestAssert.Equal(15, withHook.Length, "summoner scripts with SpellUpdateTooltip: " + string.Join(",", withHook));
         foreach (var spell in withHook)
         {
             using var match = new Match("Annie", Team.Order);

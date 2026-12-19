@@ -4,12 +4,15 @@
 -- 20 % slower while he holds it. The client sends charge updates with its aim and, when the key is let go, a release flag (the server's
 -- ChargePackets: CharVars ChargePosition and ChargeReleased; CharVars.Charging tells the server a charge runs). At the release the arrow
 -- (VarusQMissile, extra slot 0) flies toward the aim. Charge = time held / the data's ChannelDuration, at most 1. The range grows from
--- the data's CastRange by 700 units at full charge; the damage goes from Effect1 to Effect2, and the total attack damage ratio from
+-- the data's CastRange to its CastRangeGrowthMax over its CastRangeGrowthDuration (the figures the 1.0.0.150 client draws its growing
+-- aim line with: 925 to 1600 in 1.3 s); the damage goes from Effect1 to Effect2, and the total attack damage ratio from
 -- Coefficient (100 %) to 160 %. Each enemy after the first takes Effect3 % less, down to 33 % (VarusQMissile). Held Effect5 seconds
 -- without a release, the shot fails and Effect4 % of the mana cost comes back.
 -- Sources: the 1.0.0.150 tooltip (20 % slow, 4 s, half the mana back, minimum 33 %); a guide of September 2012 quoting the tooltip
--- (+1.0 to +1.6 per attack damage; the wiki's patch history has 165 % later). Reconstruction: the 1625 range at full charge (release
--- guides), the linear growth.
+-- (+1.0 to +1.6 per attack damage; the wiki's patch history has 165 % later). Reconstruction: the linear growth.
+-- What the client shows, all named by the 1.0.0.150 stub and the model's clips: VarusQChannel and VarusQChannel2 while he holds the
+-- shot, the clips Spell1_Idle and Spell1_Walk in place of his idle and run, Spell1_Fire at the release (the data's
+-- AnimationWinddownName), VarusQExpire when the shot fails.
 
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
@@ -29,6 +32,15 @@ SelfExecuteBuildingBlocks = {
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Start", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Level", RequiredVarTable = "InstanceVars" } },
+  { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusQChannel.troy", Flags = 0, EffectIDVar = "Channel", EffectIDVarTable = "InstanceVars",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusQChannel2.troy", Flags = 0, EffectIDVar = "Channel2", EffectIDVarTable = "InstanceVars",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OverrideAnim = "Spell1_Idle", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Spell1_Walk", OwnerVar = "Owner" } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", Delta = -0.2 } },
@@ -39,12 +51,20 @@ BuffOnUpdateActionsBuildingBlocks = {
   } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Channel", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Channel2", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OwnerVar = "Owner" } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Run", OwnerVar = "Owner" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Released", SrcVar = "ChargeReleased", SrcVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "ChargeReleased", DestVarTable = "CharVars", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Charging", DestVarTable = "CharVars", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
   { Function = BBIf, Params = { Src1Var = "Released", Value2 = 1, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
+      { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusQExpire.troy", Flags = 0, EffectIDVar = "Fx",
+          TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
       { Function = BBGetSpellEffect, Params = { DestVar = "Cost", SpellName = "VarusQ", DataField = "ManaCost", DataFieldByLevel = true, LevelVar = "Level" } },
       { Function = BBGetSpellEffect, Params = { DestVar = "Refund", SpellName = "VarusQ", Effect = 4, LevelVar = "Level" } },
       { Function = BBMath, Params = { Src1Var = "Cost", Src1Value = 0, Src2Var = "Refund", Src2Value = 0, DestVar = "Refund", MathOp = MO_MULTIPLY } },
@@ -61,7 +81,13 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBMath, Params = { Src1Var = "Charge", Src1Value = 0, Src2Value = 1, DestVar = "Charge", MathOp = MO_MIN } },
     { Function = BBMath, Params = { Src1Var = "Charge", Src1Value = 0, Src2Value = 0, DestVar = "Charge", MathOp = MO_MAX } },
     { Function = BBGetSpellEffect, Params = { DestVar = "Range", SpellName = "VarusQ", DataField = "CastRange" } },
-    { Function = BBMath, Params = { Src1Var = "Charge", Src1Value = 0, Src2Value = 700, DestVar = "Extra", MathOp = MO_MULTIPLY } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "FarRange", SpellName = "VarusQ", DataField = "CastRangeGrowthMax" } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "GrowTime", SpellName = "VarusQ", DataField = "CastRangeGrowthDuration" } },
+    { Function = BBMath, Params = { Src1Var = "Held", Src1Value = 0, Src2Var = "GrowTime", Src2Value = 0, DestVar = "Reach", MathOp = MO_DIVIDE } },
+    { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 1, DestVar = "Reach", MathOp = MO_MIN } },
+    { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 0, DestVar = "Reach", MathOp = MO_MAX } },
+    { Function = BBMath, Params = { Src1Var = "FarRange", Src1Value = 0, Src2Var = "Range", Src2Value = 0, DestVar = "Extra", MathOp = MO_SUBTRACT } },
+    { Function = BBMath, Params = { Src1Var = "Extra", Src1Value = 0, Src2Var = "Reach", Src2Value = 0, DestVar = "Extra", MathOp = MO_MULTIPLY } },
     { Function = BBMath, Params = { Src1Var = "Range", Src1Value = 0, Src2Var = "Extra", Src2Value = 0, DestVar = "Range", MathOp = MO_ADD } },
     { Function = BBGetSpellEffect, Params = { DestVar = "Low", SpellName = "VarusQ", Effect = 1, LevelVar = "Level" } },
     { Function = BBGetSpellEffect, Params = { DestVar = "High", SpellName = "VarusQ", Effect = 2, LevelVar = "Level" } },
@@ -79,6 +105,7 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "QHits", DestVarTable = "CharVars", SrcValue = 0 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Aim", SrcVar = "ChargePosition", SrcVarTable = "CharVars" } },
     { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "Aim" } },
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_Fire", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Range", OffsetAngle = 0, PositionVar = "EndPos" } },
     { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "EndPos", EndPosVar = "EndPos",
         OverrideCastPosition = false, SlotNumber = 0, SlotType = ExtraSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level",
