@@ -62,7 +62,8 @@ public sealed partial class GameDataPaths
     private string? BuildMerged()
     {
         var characterSpells = CharacterSpellFolders().ToArray();
-        if (ScriptsRoot is null && characterSpells.Length == 0) return null;
+        var authored = AuthoredSpells().ToArray();
+        if (ScriptsRoot is null && characterSpells.Length == 0 && authored.Length == 0) return null;
         // The plan: target folder -> file name -> source path, later sources winning only where the rule says so.
         var plan = MergedFolders.ToDictionary(folder => folder, _ => new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             StringComparer.Ordinal);
@@ -81,11 +82,14 @@ public sealed partial class GameDataPaths
                 if (Directory.Exists(scripts))
                     foreach (var file in Directory.EnumerateFiles(scripts, "*.luaobj")) plan[folder][Path.GetFileName(file)] = file;
             }
+        // NOT RETAIL: the scripts written for Amberline win over every shipped file of their name (GameDataPaths.Authored.cs).
+        foreach (var (name, source) in authored) plan["Spells"][name] = source;
 
         var key = new StringBuilder();
         foreach (var (folder, files) in plan)
             foreach (var (name, source) in files)
-                key.Append(folder).Append('/').Append(name).Append('|').Append(source).Append('|').Append(new FileInfo(source).Length).Append('\n');
+                key.Append(folder).Append('/').Append(name).Append('|').Append(source).Append('|').Append(new FileInfo(source).Length).Append('|')
+                    .Append(File.GetLastWriteTimeUtc(source).Ticks).Append('\n');
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key.ToString())))[..16].ToLowerInvariant();
         var cache = Path.Combine(Path.GetTempPath(), "amberline-150-data");
         var target = Path.Combine(cache, hash);

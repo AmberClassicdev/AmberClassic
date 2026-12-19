@@ -177,6 +177,11 @@ public static class LuaObjectReader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { return LuaLoadResult.ErrorResult(ex.Message); }
 
+        // NOT RETAIL: a script written for Amberline as data source (LuaTableSource), not compiled; only the 1.0.0.150 line has such
+        // files (150/scripts). Every shipped script opens with the compiled chunk's ESC 'Lua'.
+        if (LuaTableSource.IsSource(data))
+            return LuaTableSource.Load(System.Text.Encoding.UTF8.GetString(data), resolved);
+
         LuaChunk chunk;
         try { chunk = Parse(data); }
         catch (Exception ex) when (ex is LuaFormatException or IndexOutOfRangeException)
