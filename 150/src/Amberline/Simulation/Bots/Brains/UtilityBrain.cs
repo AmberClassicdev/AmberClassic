@@ -187,6 +187,7 @@ public sealed partial class UtilityBrain : IBrain
             case "jungler": HearJungler(e, now); break;
             case "trade": _swapLane = e.Camp; _swapUntil = now + 30.0; break;
             case "gank": _gankHelp = (e.Enemy, e.At, e.Until); break;
+            case "altar": HearAltar(e, from); break;
         }
     }
 
@@ -1157,7 +1158,7 @@ public sealed partial class UtilityBrain : IBrain
             _progressTime = o.Time;
         }
         // Waiting at a camp or a pit (a jungle trip, an objective) is no stall.
-        else if (o.Time > 60.0 && o.Time - _progressTime > 8.0 && _camp == 0 && !(o.Jungler && o.Time < JungleUntil))
+        else if (o.Time > 60.0 && o.Time - _progressTime > 8.0 && _camp == 0 && !(o.Jungler && o.Time < JungleUntil) && _altar < 0)
         {
             Task = "unstick";
             _goal = null;
@@ -1237,6 +1238,12 @@ public sealed partial class UtilityBrain : IBrain
         uint contest = 0;
         var chasing = _option == Option.Allin && Enemy(o, _focus) is { } prey && Distance(me.Position, prey.Position) < 1200.0;
         if (SetupBoxes(o, acts)) return;
+        // Amber Classic: the Twisted Treeline's Shadow Altars (UtilityBrain.Altars.cs), before a Dragon or Vilemaw trip of its own.
+        if (Tt(o) && !chasing && (_camp == 0 || o.Jungler && _camp != o.DragonCamp && _camp != o.BaronCamp))
+        {
+            if (Altars(o, acts)) return;
+        }
+        else _altar = -1;
         if (post is null && (rift || Tt(o)) && !chasing && SetTask("objective") && Neutral(o, out var trip))
         {
             if (trip.Contest != 0) contest = trip.Contest;

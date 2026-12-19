@@ -22,7 +22,12 @@ CharOnActivateBuildingBlocks = {
     StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
     CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
+-- Vilemaw fights with its four spells (Data*Spell1-4 of TT_Spiderboss.inibin: TT_SpiderbossVortex, TT_SpiderbossAttack3, TT_SpiderbossAttack2,
+-- TT_SpiderbossAttack); the 1.0.0.150 client ships no TT_SpiderbossBasicAttack. As the Baron's 1.0.0.132 CharScriptWorm does with its own spell
+-- slots, the script keeps it from attacking and moving, and its rotation (TT_ActionTimer, TT_ActionTimer2, the buffs this stub preloads) casts them.
 UpdateSelfBuffStatsBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanMove } },
   { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "HPByPlayerLevel" } },
   { Function = BBElse, Params = { }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "HPPerLevel", DestVarTable = "NextBuffVars", SrcValue = 280 } },
@@ -31,19 +36,14 @@ UpdateSelfBuffStatsBuildingBlocks = {
       CanMitigateDuration = false, IsHiddenOnClient = false } },
   } },
 }
--- Corrosion (TT_SpiderbossAttackDebuff): one stack for a melee hit, four for a long ranged one, sixty at most (wiki, above).
--- Reconstruction: a hit on a target within 500 units counts as melee (Vilemaw's record gives one attack range, 1200, for both); each hit
--- renews the stacks for 10 seconds (no source gives the duration). The slam's fifteen stacks belong to its own spell, not written.
-CharOnHitUnitBuildingBlocks = {
-  { Function = BBDistanceBetweenObjects, Params = { DestVar = "Distance", ObjectVar1 = "Owner", ObjectVar2 = "Target" } },
-  { Function = BBIf, Params = { Src1Var = "Distance", Value2 = 500, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
-    { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "TT_SpiderbossAttackDebuff", BuffAddType = BUFF_STACKS_AND_RENEWS,
-      StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 60, NumberOfStacks = 1, Duration = 10, BuffVarsTable = "NextBuffVars", TickRate = 0,
-      CanMitigateDuration = false, IsHiddenOnClient = false } },
-  } },
-  { Function = BBElse, Params = { }, SubBlocks = {
-    { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "TT_SpiderbossAttackDebuff", BuffAddType = BUFF_STACKS_AND_RENEWS,
-      StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 60, NumberOfStacks = 4, Duration = 10, BuffVarsTable = "NextBuffVars", TickRate = 0,
-      CanMitigateDuration = false, IsHiddenOnClient = false } },
+-- The rotation starts on the first damage Vilemaw takes (CharScriptWorm's CharOnPreDamage answers the same way) and then runs while Vilemaw lives.
+-- Reconstruction: the first timer is CharScriptWorm's 0.5 s ActionTimer poll (Spells/ActionTimer.luaobj, 1.0.0.132).
+CharOnPreDamageBuildingBlocks = {
+  { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "TT_ActionTimer" }, SubBlocks = {
+    { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "TT_ActionTimer2" }, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "TT_ActionTimer", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars", TickRate = 0,
+        CanMitigateDuration = false, IsHiddenOnClient = true } },
+    } },
   } },
 }

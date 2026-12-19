@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Checks a 150 wire capture against what the 1.0.0.150 client reads.
+
+Capture: `Amberline.Tools match --seed 1 --minutes 3 --speed max --map-id <n> --wire150 <file>` (one line per packet:
+game seconds, peer, channel, 132 opcode, 132 length, 150 bytes in hex or "-" when 150 has no such packet).
+
+For each 150 opcode the table below gives the size the client's reader needs, with the address of the reader in the
+1.0.0.150 exe (md5 36cc42353916738937185998666ca3ac) that was read to get it. A packet shorter than its reader needs is
+an error: the client reads past the end. An opcode with no entry is listed as "no proven reader" and also fails the run,
+so that nothing is taken as unchanged without a read.
+
+Rules: an int is an exact size; ('min', n) a minimum; a function returns None or an error text.
+Exit code 0 when every packet passes.
+"""
+import struct
+import sys
+from collections import defaultdict
+
+
+def tooltip(b):
+    # 0x826a2e: u16 count at 5, 17-byte entries.
+    if len(b) < 7:
+        return "shorter than its 7-byte header"
+    n = struct.unpack_from('<H', b, 5)[0]
+    return None if len(b) == 7 + 17 * n else f"{n} entries need {7 + 17 * n} bytes"
+
+
+def replication(b):
+    # 0x971980: u32 sync id at 5, u8 count at 9; per unit u8 set mask and u32 net id; per set (order 01 02 04 08 20 10,
+    # 0x971a99-0x971b1b) a u32 field mask and one u32 per bit (0x971890 skips 4 + 4 * popcount).
+    if len(b) < 10:
+        return "shorter than its 10-byte header"
+    at = 10
+    for _ in range(b[9]):
+        if at + 5 > len(b):
+            return "unit header past the end"
+        sets = b[at]
+        at += 5
+        if sets & 0xC0:
+            return f"set mask {sets:02X} has bits the client has no table for"
+        for bit in (0x01, 0x02, 0x04, 0x08, 0x20, 0x10):
+            if not sets & bit:
+                continue
+            if at + 4 > len(b):
+                return "field mask past the end"
+            at += 4 + 4 * bin(struct.unpack_from('<I', b, at)[0]).count('1')
+    return None if at == len(b) else f"walk ends at {at}, packet is {len(b)}"
+
+
+def enter_visibility(b):
+    # 0x49a600: u16 at 5, bits 0-10 = bytes of nested packets; body by the unit's reader (0x81b5f0): u8 item count with
+    # 7-byte items (0x921380), u8 look-at flag then 3 floats when set, u32 count of character stack entries (0x923d00:
+    # u32 length, name, u8, u32 each). What follows is the movement data (0x8541b0), checked by the movement checks.
+    if len(b) < 7:
+        return "shorter than 7 bytes"
+    at = 7 + (struct.unpack_from('<H', b, 5)[0] & 0x7FF)
+    if at >= len(b):
+        return "nested block past the end"
+    at += 1 + 7 * b[at]
+    if at >= len(b):
+        return "item list past the end"
+    at += 1 + (12 if b[at] else 0)
+    if at + 4 > len(b):
+        return "character stack count past the end"
+    count = struct.unpack_from('<I', b, at)[0]
+    at += 4
+    for _ in range(count):
+        if at + 4 > len(b):
+            return "character stack entry past the end"
+        at += 4 + struct.unpack_from('<I', b, at)[0] + 5
+    return None if at <= len(b) else "character stack past the end"
+
+
+def respawn_point(b):
+    # 0x89c440: command u8 at 5. Command 0 (0x89c4ab): index at 6, u32 at 7, three floats at 0xF (0x967b10), 27 bytes.
+    # Command 1 (0x89c47d): u8 at 6, u32 at 0xB, 15 bytes.
+    if len(b) < 6:
+        return "shorter than 6 bytes"
+    need = {0: 27, 1: 15}.get(b[5])
+    if need is None:
+        return f"command {b[5]} is not one the client has"
+    return None if len(b) >= need else f"command {b[5]} needs {need} bytes"
+
+
+def fx_group(b):
+    # 0x824ae7 -> 0x98da10 / 0x98d930 / 0x98d6a0: u8 group count at 5; group header 19 bytes with the effect count in
+    # its last byte... (see sorts-combat notes): header 19, effect 56.
+    if len(b) < 6:
+        return "shorter than 6 bytes"
+    at = 6
+    for _ in range(b[5]):
+        if at + 19 > len(b):
+            return "group header (19 bytes) past the end"
+        effects = b[at + 18]
+        at += 19 + 56 * effects
+    return None if at <= len(b) else f"groups need {at} bytes"
+
+
+# (channel, 150 opcode) -> (name, rule, reader in the 150 exe)
+READERS = {
+    (3, 0x04): ("SwitchNexusesToIdleParticles", 5, "case 0x826c23, no field"),
+    (3, 0x0B): ("RemoveItemAns", 7, "0x920df0"),
+    (3, 0x0C): ("BasicAttack", 15, "0x81a520"),
+    (3, 0x11): ("EndSpawn", 5, "case 0x824130, no field"),
+    (3, 0x15): ("UpgradeSpellAns", 8, "ONR exact, relu (7d37285)"),
+    (3, 0x17): ("ChangeSlotSpellData", ('min', 8), "0x81aea0"),
+    (3, 0x19): ("DisplayFloatingText", ('min', 15), "text at 0xE"),
+    (3, 0x1A): ("BasicAttackPos", 23, "0x81a2f0"),
+    (3, 0x1C): ("BuffUpdateCount", 19, "0x4b5bb0"),
+    (3, 0x21): ("DeathRecap", ('min', 22), "0x819e00"),
+    (3, 0x22): ("UnitAddGold", 17, "case 0x8249c6"),
+    (3, 0x23): ("AddUnitPerceptionBubble", 33, "case 0x8258d8"),
+    (3, 0x24): ("MoveCameraToPoint", 34, "case 0x827074: target at 0x12, time at 0x1E"),
+    (3, 0x25): ("LineMissileHitList", ('min', 7), "0x901180"),
+    (3, 0x28): ("StopAnimation", ('min', 7), "flags at 5, name at 6"),
+    (3, 0x29): ("AvatarInfo", 535, "0x4b96d0"),
+    (3, 0x2F): ("BuffReplace", 18, "0x4b5590"),
+    (3, 0x31): ("PopCharacterFade", 7, "combat notes"),
+    (3, 0x32): ("RemovePerceptionBubble", 9, "case 0x8258bf"),
+    (3, 0x33): ("InstantStopAttack", 6, "combat notes"),
+    (3, 0x34): ("LeaveLocalVisibility", 5, "0x499d80, no field"),
+    (3, 0x37): ("FXKill", 9, "combat notes"),
+    (3, 0x3A): ("MissileReplication", ('min', 0x66), "0x82581e, 0x8fd2c0"),
+    (3, 0x3E): ("LevelUp", 7, "combat notes"),
+    (3, 0x43): ("OnEventWorld", ('min', 18), "event at 5, source at 6, parameters at 0xA"),
+    (3, 0x44): ("ClassicHeroStats", ('min', 9), "ONR exact, relu (7d37285)"),
+    (3, 0x47): ("HeroReincarnate", 21, "0x917370"),
+    (3, 0x49): ("CreateHero", 200, "0x80f760"),
+    (3, 0x4D): ("FaceDirection", 22, "combat notes"),
+    (3, 0x4E): ("LeaveVisibility", 5, "0x499d50, no field"),
+    (3, 0x50): ("SetItem", 12, "0x9214a0 -> 0x921310"),
+    (3, 0x51): ("SynchVersion", 4492, "PROTOCOL-150.md"),
+    (3, 0x57): ("DestroyClientMissile", 5, "0x8fc270"),
+    (3, 0x59): ("StartGame", 6, "case 0x82425d"),
+    (3, 0x5B): ("NpcDie (hero)", 17, "0x91b6a0"),
+    (3, 0x5F): ("StartSpawn", 7, "case 0x82408d: bytes 5 and 6"),
+    (3, 0x60): ("CreateNeutral", 330, "case 0x823bb2"),
+    (3, 0x62): ("ApplyDamage", 18, "0x925900"),
+    (3, 0x63): ("ModifyShield", 10, "0x9241a0"),
+    (3, 0x64): ("PopCharacterData", 9, "combat notes"),
+    (3, 0x67): ("AiSetTarget", 9, "combat notes"),
+    (3, 0x68): ("SetAnimStates", ('min', 6), "0x812b70"),
+    (3, 0x6C): ("BuyItemAns", 12, "0x921510"),
+    (3, 0x6D): ("SetSpellData", 14, "case 0x8255ad"),
+    (3, 0x75): ("AddPerceptionBubble", 41, "case 0x825987"),
+    (3, 0x79): ("BuffRemove2", 14, "0x4b5320"),
+    (3, 0x7A): ("SpawnMinion", 168, "case 0x824c1f: name at 0x28, skin at 0x68"),
+    (3, 0x7D): ("ToolTipVars", tooltip, "case 0x826a2e"),
+    (3, 0x83): ("SetCooldown", 10, "0x91c450 -> 0x8eec60"),
+    (3, 0x85): ("FXCreateGroup", fx_group, "case 0x824ae7 -> 0x98da10"),
+    (3, 0x86): ("QueryStatusAns", 6, "case 0x82380f"),
+    (3, 0x8F): ("WorldSendGameNumber", 46, "case 0x825cda: string at 0x2D"),
+    (3, 0x9A): ("CreateTurret", 74, "relu (7d37285)"),
+    (3, 0x9B): ("NpcDie", 17, "0x91b6a0"),
+    (3, 0xA0): ("OnEntityEvent", ('min', 15), "event at 5, parameters at 6"),
+    (3, 0xAB): ("EnterLocalVisibility", 15, "0x49a700 -> 0x811130"),
+    (3, 0xAD): ("PlayAnimation", ('min', 19), "combat notes"),
+    (3, 0xAF): ("PushCharacterFade", 15, "combat notes"),
+    (3, 0xB2): ("CastSpellAns", ('min', 10 + 0x30 + 0x26), "0x8146c0, 0x97ceb0"),
+    (3, 0xB4): ("BuffAdd2", 29, "0x4b57c0"),
+    (3, 0xB7): ("EnterVisibility", enter_visibility, "0x49a600 -> 0x81b5f0"),
+    (3, 0xBD): ("AiSetTargetHero", 9, "combat notes"),
+    (3, 0xBE): ("GameClock", 9, "case 0x823672"),
+    (3, 0xC1): ("OnReplication", replication, "case 0x823661 -> 0x971980"),
+    (3, 0xC5): ("PopAllCharacterData", 5, "0x814a20"),
+    (3, 0xCB): ("ShowHealthBar", 11, "0x815700"),
+    (3, 0xCD): ("SpawnLevelProp", 179, "case 0x824d7a: prop name at 0x73"),
+    (3, 0xCE): ("UpdateLevelProp", 89, "case 0x8251ca: net id at 0x4D, command at 0x55"),
+    (3, 0xCF): ("CapturePointEvent", 12, "case 0x825088: command at 0xB"),
+    (3, 0xD0): ("CapturePointValue", 16, "case 0x825614: command at 0xF"),
+    (3, 0xD1): ("SetGameScore", 13, "case 0x825720"),
+    (3, 0xD2): ("RespawnPointCommand", respawn_point, "case 0x825707 -> 0x89c440"),
+    (3, 0xD4): ("UnitChangeTeam", 13, "case 0x825a07"),
+    (3, 0xD6): ("IncrementPlayerScore", 16, "case 0x826f39"),
+    (3, 0xD7): ("IncrementPlayerStat", 10, "case 0x826fc5"),
+    (3, 0xDD): ("EnterTeamVisibility", 6, "0x499db0"),
+    (3, 0xDE): ("LeaveTeamVisibility", 6, "0x499e00"),
+    (4, 0x92): ("PingLoadInfo", 29, "relu (c2ec941)"),
+    (6, 0x67): ("TeamRosterUpdate", 401, "switch 0x8c2da1"),
+}
+
+# Read elsewhere: named here so that they are not reported as unknown, with who checks them.
+ELSEWHERE = {
+    (0, 0x00): "key check answer (16 bytes), analysis-150 notes",
+    (4, 0xB6): "WaypointList: movement checks",
+    (4, 0x5E): "WaypointGroup: movement checks",
+    (3, 0x5E): "WaypointGroup: movement checks",
+    (3, 0x61): "WaypointGroupWithSpeed: movement checks",
+    (6, 0x65): "loading screen name (c2ec941)",
+    (6, 0x66): "loading screen name (c2ec941)",
+}
+
+
+def check(rule, data):
+    if callable(rule):
+        return rule(data)
+    if isinstance(rule, tuple):
+        return None if len(data) >= rule[1] else f"{len(data)} bytes, the reader needs at least {rule[1]}"
+    return None if len(data) == rule else f"{len(data)} bytes, the reader needs {rule}"
+
+
+def main(paths):
+    seen = defaultdict(lambda: [0, 10 ** 9, 0])
+    errors = defaultdict(lambda: [0, None])
+    unknown = defaultdict(int)
+    dropped = defaultdict(int)
+    for path in paths:
+        with open(path) as lines:
+            for line in lines:
+                parts = line.split()
+                if len(parts) != 6:
+                    continue
+                channel = int(parts[2])
+                if parts[5] == '-':
+                    dropped[(channel, parts[3])] += 1
+                    continue
+                data = bytes.fromhex(parts[5])
+                if not data:
+                    continue
+                # Channel 5 is the chat envelope: it starts with a client id, not an opcode.
+                key = (channel, data[0]) if channel != 5 else (5, 0)
+                entry = seen[key]
+                entry[0] += 1
+                entry[1] = min(entry[1], len(data))
+                entry[2] = max(entry[2], len(data))
+                if key in READERS:
+                    error = check(READERS[key][1], data)
+                    if error:
+                        errors[key][0] += 1
+                        errors[key][1] = errors[key][1] or f"{error} (at {parts[0]} s: {parts[5][:48]})"
+                elif key not in ELSEWHERE and channel != 5:
+                    unknown[key] += 1
+    for key in sorted(seen):
+        count, low, high = seen[key]
+        name = READERS[key][0] if key in READERS else ELSEWHERE.get(key, "chat" if key[0] == 5 else "?")
+        state = "FAIL" if key in errors else "no proven reader" if key in unknown else "ok"
+        print(f"ch{key[0]} 0x{key[1]:02X} {name}: {count} packets, {low}-{high} bytes, {state}")
+    for key in sorted(dropped):
+        print(f"ch{key[0]} 132 opcode 0x{key[1]}: {dropped[key]} packets not sent (150 has no such packet)")
+    for key in sorted(errors):
+        count, first = errors[key]
+        print(f"FAIL ch{key[0]} 0x{key[1]:02X} {READERS[key][0]} [{READERS[key][2]}]: {count} packets, first: {first}")
+    for key in sorted(unknown):
+        print(f"NO PROVEN READER ch{key[0]} 0x{key[1]:02X}: {unknown[key]} packets")
+    return 1 if errors or unknown else 0
+
+
+if __name__ == '__main__':
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    sys.exit(main(sys.argv[1:]))

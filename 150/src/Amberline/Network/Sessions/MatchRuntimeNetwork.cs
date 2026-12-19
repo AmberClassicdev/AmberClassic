@@ -66,31 +66,41 @@ public sealed class MatchRuntimeNetwork : IDisposable
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _runtime.Session.ClientWire150 = true;
-        // The 150 CreateNeutral carries each camp's GroupBuffSide and RevealEvent from the map's level script (Patch150Wire.CreateNeutral).
-        _units150.UseCamps(Amberline.Simulation.Neutral.NeutralDefinitions.CampsFor(_runtime.GameData.Paths).Values
-            .Select(camp => (camp.Number, camp.BuffSide, camp.RevealEvent)));
-        // The 150 FXCreateGroup names the resource package of a particle kept in a character's folder (Patch150Wire.FxCreateGroup).
-        var skinParticles = _runtime.GameData.Paths.SkinParticleOwners();
-        _units150.FxOwners = hash => skinParticles.TryGetValue(hash, out var owners) ? owners : null;
-        // The 150 client throws on a slot spell name it has no record for: such a name is not sent, and logged.
-        _units150.ClientHasSpell = _runtime.GameData.Paths.ClientHasSpellRecord;
+        Configure150(_units150, _runtime);
+        // The 150 client throws on a slot spell name it has no record for: such a name is not sent (Configure150), and logged here.
         _units150.SpellNameDropped = (netId, name) => log?.Write("NET", "WARN", "slot-spell-name.not-in-150-client",
             new Dictionary<string, object?> { ["netId"] = netId, ["spell"] = name });
-        // The 150 MissileReplication carries the missile's age (Patch150Wire.MissileReplication).
-        _units150.MissileAge = _runtime.Delivery.MissileAge;
-        // The 150 CreateHero carries a dead or zombie hero's state (Patch150Wire.CreateHero).
-        _units150.HeroDeath = netId =>
-        {
-            if (_runtime.World.Get(netId) is not { UnitType: Amberline.Core.UnitType.Hero } hero) return null;
-            if (hero.IsZombie) return (1, 0f, 0f);
-            if (hero.Alive) return null;
-            var now = _runtime.Combat.CurrentTime;
-            return (2, (float)Math.Max(0.0, hero.RespawnAt - now), (float)Math.Max(0.0, now - (hero.DeathTime ?? now)));
-        };
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _ownsHost = ownsHost;
         _log = log;
         _monotonicTimestamp = monotonicTimestamp ?? Stopwatch.GetTimestamp;
+    }
+
+    /// <summary>
+    /// Gives a match's 150 unit table what <see cref="Patch150Wire.ToClient"/> reads from the match itself. The headless match's
+    /// 150 wire capture (Amberline.Tools, <c>match --wire150</c>) uses the same table, so that it writes the bytes a client would get.
+    /// </summary>
+    public static void Configure150(Patch150Units units, MatchRuntime runtime)
+    {
+        // The 150 CreateNeutral carries each camp's GroupBuffSide and RevealEvent from the map's level script (Patch150Wire.CreateNeutral).
+        units.UseCamps(Amberline.Simulation.Neutral.NeutralDefinitions.CampsFor(runtime.GameData.Paths).Values
+            .Select(camp => (camp.Number, camp.BuffSide, camp.RevealEvent)));
+        // The 150 FXCreateGroup names the resource package of a particle kept in a character's folder (Patch150Wire.FxCreateGroup).
+        var skinParticles = runtime.GameData.Paths.SkinParticleOwners();
+        units.FxOwners = hash => skinParticles.TryGetValue(hash, out var owners) ? owners : null;
+        // The 150 client throws on a slot spell name it has no record for: such a name is not sent.
+        units.ClientHasSpell = runtime.GameData.Paths.ClientHasSpellRecord;
+        // The 150 MissileReplication carries the missile's age (Patch150Wire.MissileReplication).
+        units.MissileAge = runtime.Delivery.MissileAge;
+        // The 150 CreateHero carries a dead or zombie hero's state (Patch150Wire.CreateHero).
+        units.HeroDeath = netId =>
+        {
+            if (runtime.World.Get(netId) is not { UnitType: Amberline.Core.UnitType.Hero } hero) return null;
+            if (hero.IsZombie) return (1, 0f, 0f);
+            if (hero.Alive) return null;
+            var now = runtime.Combat.CurrentTime;
+            return (2, (float)Math.Max(0.0, hero.RespawnAt - now), (float)Math.Max(0.0, now - (hero.DeathTime ?? now)));
+        };
     }
 
     public MatchRuntime Runtime => _runtime;

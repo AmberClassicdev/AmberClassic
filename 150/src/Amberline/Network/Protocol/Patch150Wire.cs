@@ -55,8 +55,11 @@ public static class Patch150Wire
         return table;
     }
 
+    // Channel 5 carries the bare chat envelope (ChatPackets: sender client id u32, team word, length, text, NUL), which has no opcode:
+    // its first byte is the low byte of the sender's client id and must not be renumbered.
     private static bool OutsideEnum(byte channel, ReadOnlySpan<byte> payload) =>
-        channel == 0 || channel == LeagueProtocolConstants.LoadingChannel && payload[0] is >= 0x64 and <= 0x67;
+        channel == 0 || channel == ChatPackets.Channel ||
+        channel == LeagueProtocolConstants.LoadingChannel && payload[0] is >= 0x64 and <= 0x67;
 
     /// <summary>Length of the 1.0.0.150 client's channel-0 key check.</summary>
     public const int KeyCheckLength150 = 32;
@@ -125,6 +128,7 @@ public static class Patch150Wire
             0x81 => SpawnMinion(p),
             0x67 when p.Length == 323 => CreateNeutral(p, units),
             0xDA => SpawnLevelProp(p),
+            0xDF when p.Length == 11 && p[5] == 0 => RespawnPointCreate(p),
             0x1C => FloatingText(p),
             0x4B or 0xAC => EventPacket(p),
             0x24 => DeathRecap(p),
@@ -179,6 +183,7 @@ public static class Patch150Wire
         var output = source switch
         {
             0xA3 when p.Length >= 26 => CastRequest(p),
+            0x76 when p.Length >= 18 => Insert(p, 10, 4),
             0x5B when p.Length >= 18 => Insert(p, 9, 4),
             0x4D when p.Length >= 6 => Pad(p, 9),
             0x56 when p.Length > 5 => Cut(p, 5),
@@ -339,6 +344,14 @@ public static class Patch150Wire
         return output;
     }
 
+    // RespawnPointCommand (132 0xDF, 150 0xD2), command 0. Both clients read three floats at 0xF after the index at 6 and the u32 at 7
+    // (132 0x7c51d4: lea esi, [ebx+0xf] then 0x8d5af0; 150 0x89c4ab then 0x967b10, which stores them at the start of the point's
+    // record), so the packet is 27 bytes; RiotZed 4.17 names the field pos (PKT_S2C_HandleRespawnPointUpdate_s, 27 bytes). The server's
+    // builder (DominionPackets.CreateRespawnPoint, shared with the 132 server) stops at 11 bytes and the client reads past the packet.
+    // Reconstruction: no source gives the position the retail server sent, so it is sent as zero; the 16 bytes are there so that the
+    // client reads the packet and nothing else.
+    private static byte[] RespawnPointCreate(ReadOnlySpan<byte> p) => Pad(p, 27);
+
     private static byte[] Insert(ReadOnlySpan<byte> p, int offset, int count)
     {
         if (offset > p.Length) return Pad(p, p.Length + count);
@@ -397,6 +410,8 @@ public static class Patch150Wire
     // 150 put OnDelete in front (OnDie is 1), added OnItemCallout after OnItemPurchased and OnCapturePointFiveCap before
     // OnVictoryPointThreshold1, and dropped OnSurrenderCountDown (132 id 79). The id of the same name, by the two initializers'
     // name tables; -1 for the dropped one. The params kinds follow the names (Die 132 0 -> 150 1, Damage 13/14 -> 14/15).
+    // 150 cartes (Forêt Torturée): the 150 list's tail after OnVictoryPointThreshold4 (112 OnReplayFastForwardStart to 123
+    // OnCaptureAltar_Spectator, initializer 0xa05824 to 0xa05dba) has no 132 name; the server numbers it on from 110 (CombatPackets.KillSpiderBoss).
     private static readonly sbyte[] EventIds =
     [
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
@@ -406,6 +421,7 @@ public static class Patch150Wire
         65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 78, 79, 80, -1,
         81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96,
         97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 108, 109, 110, 111,
+        112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123,
     ];
 
     private static int EventId150(byte id132) => id132 < EventIds.Length ? EventIds[id132] : -1;
@@ -677,6 +693,10 @@ public static class Patch150Wire
         output[29] = (byte)(packed >> 15);
         return output;
     }
+
+    // The move order (132 0x76, 150 0x6F) keeps its fields but the point became 2D: 150 [order @5][x @6][z @0xA][target @0xE], 18 bytes
+    // before the client's waypoint trail; 132 [order @5][x @6][y @0xA][z @0xE][target @0x12], 22 bytes (both clients' order senders
+    // fill these offsets). FromClient inserts a zero y at 0xA, which moves the target and the trail to their 132 places.
 
     // 150 26 bytes: [slot: bits 0-5, bit 6 summoner][x z][end x z][target] -> 132 34 bytes: [slot << 1 | summoner][x y z][end x y z][target].
     private static byte[] CastRequest(ReadOnlySpan<byte> p)

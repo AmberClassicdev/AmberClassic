@@ -453,7 +453,11 @@ public static partial class AirGameDtos
                         ("teamId", player.Team == "Order" ? 100d : 200d)));
                 return Object(AirProtocolNames.PlayerGameStats, ("userId", (double)account.Id),
                     ("gameId", (double)receipt.GameId), ("championId", (double)ChampionNames.Single(p => p.Value == me.Champion).Key),
-                    ("teamId", me.Team == "Order" ? 100d : 200d), ("gameMapId", (double)result.MapId),
+                    ("teamId", me.Team == "Order" ? 100d : 200d),
+                    // 1.0.0.150 line: an ARAM game is played on LEVELS/Map3 (the result's map) but is AIR 1.70's map 7,
+                    // GameMap.PROVING_GROUNDS_ARAM_ID, as its lobby was; map 3 would list it as the Basic Tutorial's Proving Grounds.
+                    ("gameMapId", Amberline.Core.GameMaps.IsAram(result.MapId, result.Mode)
+                        ? (double)Amberline.Core.GameMaps.ProvingGroundsAram : result.MapId),
                     // PlayerGameStats.gameTypeString keys summonerProfile_recentGame_<gameType>; the bundle has MATCHED_GAME
                     // ('(normal game)') and PRACTICE_GAME, not NORMAL_GAME. GameDTO and EndOfGameStats keep NORMAL_GAME. A queueType of BOT
                     // reads '(Co-op vs. AI game)' whatever the gameType (PlayerGameStats.gameTypeString, QueueType.isCoopVsAI).
@@ -487,6 +491,12 @@ public static partial class AirGameDtos
             ["TOTAL_TIME_SPENT_DEAD"] = AirWhole(s.TotalTimeSpentDead), ["DOUBLE_KILLS"] = s.DoubleKills,
             ["TRIPLE_KILLS"] = s.TripleKills, ["QUADRA_KILLS"] = s.QuadraKills, ["PENTA_KILLS"] = s.PentaKills
         };
+        // 1.0.0.150 line: AIR 1.70 lists the damage dealt to champions among the end-of-game stats it shows (EndOfGameStatsController
+        // .filterStats: RawStatType TOTAL_, PHYSICAL_ and MAGIC_DAMAGE_DEALT_TO_CHAMPIONS), which the 1.0.0.150 game counts in its
+        // HeroStatList (HeroMatchStatistics); without them those rows had nothing to show.
+        stats["TOTAL_DAMAGE_DEALT_TO_CHAMPIONS"] = AirWhole(s.TotalDamageDealtToChampions);
+        stats["PHYSICAL_DAMAGE_DEALT_TO_CHAMPIONS"] = AirWhole(s.PhysicalDamageDealtToChampions);
+        stats["MAGIC_DAMAGE_DEALT_TO_CHAMPIONS"] = AirWhole(s.MagicDamageDealtToChampions);
         for (var i = 0; i < 6; i++) stats["ITEM" + i] = i < p.Inventory.Count ? p.Inventory[i]?.ItemId ?? 0 : 0;
         // The stock Dominion screen (gameMode ODIN) shows these: EndOfGameStatsController.filterStats lists them, OdinParticipantSorting
         // orders each team by TOTAL_PLAYER_SCORE (the local player's row 1-3 gets the gold/silver/bronze icon), EndOfGameStatsView
