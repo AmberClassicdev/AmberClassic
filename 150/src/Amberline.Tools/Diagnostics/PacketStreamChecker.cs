@@ -88,7 +88,8 @@ public sealed partial class PacketStreamChecker
     {
         ArgumentNullException.ThrowIfNull(paths);
         var scene = Path.Combine(paths.Root, "LEVELS", paths.MapName, "Scene");
-        return Directory.EnumerateFiles(scene, "Turret_*.SCB")
+        // The client reads the scene case-blind: 1.0.0.150's Map3 ships Turret_T1_C_07.SCB beside Turret_T1_C_09.scb.
+        return Directory.EnumerateFiles(scene, "Turret_*.SCB", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive })
             .Select(file => Path.GetFileNameWithoutExtension(file) + "_A")
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
