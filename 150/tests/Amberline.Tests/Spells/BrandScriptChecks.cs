@@ -678,7 +678,7 @@ public static partial class ChampionLiveRegressionChecks
             $"the bounces reached both minions over four casts (not only the first of the candidate list): {string.Join(", ", lit.Select(pair => pair.Key + "=" + pair.Value))}");
     }
 
-    [Check("scripting.bb-brand-pyroclasm-flies-faster-after-a-blazed-unit")]
+    [Check("scripting.bb-brand-pyroclasm-flies-at-1000-also-after-a-blazed-unit")]
     public static void BrandPyroclasmSpeedsUpAfterABlazedUnit()
     {
         using var match = new Match("Brand", Team.Order, enemyChampion: "Annie", ally: false, extraEnemy: true, extraEnemyChampion: "Annie");
@@ -720,9 +720,10 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(1.0);
         TestAssert.True(first.Buffs.Any(buff => buff.Name == "BrandAblaze"), "it burns");
         var blazed = GapOf();
-        // 400 apart: 0.5 s at the 800 of the first missile, 0.4 s at the 1000 of the second.
-        TestAssert.True(plain is > 0.45 and < 0.62, $"the first bounce flies at 800 ({plain:0.00} s for 400)");
-        TestAssert.True(blazed is > 0.33 and < 0.47, $"after a blazed unit it flies at 1000 ({blazed:0.00} s for 400)");
+        // 1.0.0.144 (patch notes): "Missile speed increased to 1000 from 800" and no faster bounce after an ablaze target (Patches/BrandWildfire*.lua):
+        // 400 apart is 0.4 s either way.
+        TestAssert.True(plain is > 0.33 and < 0.47, $"the first bounce flies at 1000 ({plain:0.00} s for 400)");
+        TestAssert.True(blazed is > 0.33 and < 0.47, $"after a blazed unit it still flies at 1000 ({blazed:0.00} s for 400)");
     }
 
     [Check("scripting.bb-brand-passive-carrier-survives-death")]

@@ -70,7 +70,7 @@ public static class BbB839GravesChecks
     /// Buckshot fires three pellets. The first pellet on a target deals the rank's damage (60 at rank one, plus 0.8 bonus AD); a pellet that
     /// lands while the first one's 0.25 s mark is still on the target deals a quarter of it (the shipped <c>BBMath</c> x 0.25).
     /// </summary>
-    [Check("scripting.p132-graves-buckshot-hits-three-pellets-and-the-extra-two-at-a-quarter")]
+    [Check("scripting.p132-graves-buckshot-hits-three-pellets-and-the-extra-two-at-35-percent")]
     public static void BuckshotPelletsAtAQuarter()
     {
         using var match = new Match("Graves");
@@ -84,8 +84,9 @@ public static class BbB839GravesChecks
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(3, hits.Count, "three pellets hit the point-blank foe; log: " + string.Join(" / ", match.Log.Hits));
         TestAssert.Near(first, hits[0].Raw, 0.01, "the first pellet deals the rank's damage");
-        TestAssert.Near(first * 0.25, hits[1].Raw, 0.01, "the second pellet deals a quarter of it");
-        TestAssert.Near(first * 0.25, hits[2].Raw, 0.01, "the third pellet deals a quarter of it");
+        // 1.0.0.140b (patch notes): each extra bullet deals 35 percent (132: 25); BbScriptOverrides A-I row.
+        TestAssert.Near(first * 0.35, hits[1].Raw, 0.01, "the second pellet deals 35 percent of it");
+        TestAssert.Near(first * 0.35, hits[2].Raw, 0.01, "the third pellet deals 35 percent of it");
         TestAssert.Equal("", Failures(match), "no script failure");
     }
 
