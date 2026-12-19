@@ -63,20 +63,34 @@ public static class FleeChecks
     public static void FleesAroundEnemiesOnTheWayHome()
     {
         // A chaser 400 behind it (east) and two enemy heroes 1500 ahead on the way home (west); its own captured point to the north.
-        Observation Cut(bool blockers, bool point, bool walkable = true)
+        Observation Cut(bool blockers, bool point, bool walkable = true, double chaser = 4400)
         {
             var o = Field(8, walkable);
-            o.Enemies.Add(Enemy(77, 4400, 0));
+            o.Enemies.Add(Enemy(77, chaser, 0));
             if (blockers) { o.Enemies.Add(Enemy(78, 2500, 0)); o.Enemies.Add(Enemy(79, 2500, 250)); }
             if (point) o.Points.Add(OwnPoint(901, 4000, 3200));
             return o;
         }
 
-        // The way home is clear: it still walks west, as before.
+        // The way home is clear: it still walks west, as before, also with a faster chaser 250 behind it (bench, 19 December 2026: a chaser
+        // close behind had made every way look cut).
         var clear = new UtilityBrain(0, NoHand);
         var home = FirstMove(clear, Cut(blockers: false, point: true));
         TestAssert.True(home is not null, $"a move ({clear.Task})");
         TestAssert.True(home!.Value.Point.X < 4000 && Math.Abs(home.Value.Point.Z) < 400, $"clear way: home (to {home.Value.Point.X:0}, {home.Value.Point.Z:0})");
+        var close = Cut(blockers: false, point: true, chaser: 4250);
+        close.Enemies[0].MoveSpeed = 380;
+        var behind = new UtilityBrain(0, NoHand);
+        var still = FirstMove(behind, close);
+        TestAssert.True(still is not null && still.Value.Point.X < 4000 && Math.Abs(still.Value.Point.Z) < 400 && behind.FleeWhy.Length == 0,
+            $"a chaser close behind: home ({behind.FleeWhy})");
+
+        // Standing at its point already (within 600): the point is reached, it goes on to the next refuge.
+        var there = Cut(blockers: true, point: false);
+        there.Points.Add(OwnPoint(902, 4000, 400));
+        var at = new UtilityBrain(0, NoHand);
+        FirstMove(at, there);
+        TestAssert.True(at.FleeWhy != "point", $"the point it stands at is no refuge ({at.FleeWhy})");
 
         // Enemies on the way home and its point to the north: it runs to the point, not into them.
         var cut = new UtilityBrain(0, NoHand);

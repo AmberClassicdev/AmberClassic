@@ -13,7 +13,7 @@ namespace Amberline.Simulation.Bots.Brains;
 /// </summary>
 public sealed partial class UtilityBrain
 {
-    private const double FleeCell = 150.0, FleeWindow = 2700.0, FleeThreatReach = 1500.0, FleeBlocked = 1.6, FleeAhead = 1200.0;
+    private const double FleeCell = 150.0, FleeWindow = 2700.0, FleeThreatReach = 1500.0, FleeBlocked = 1.6, FleeAhead = 1200.0, FleeArrived = 600.0;
     private const double FleeDanger = 6.0, FleeHold = 1.5, FleeStep = 500.0;
 
     private Position2? _fleeGoal;
@@ -87,27 +87,33 @@ public sealed partial class UtilityBrain
             var j = (int)Math.Round((p.Z - me.Position.Z) / FleeCell) + n;
             return i < 0 || j < 0 || i >= w || j >= w ? -1 : j * w + i;
         }
-        double Weight(Position2 at)
+        double Weight(Position2 at) => WeightOf(at, threats, turrets);
+        double WeightOf(Position2 at, List<UnitView> heroes, List<UnitView> towers)
         {
             var weight = 1.0;
             var mine = Distance(me.Position, at);
-            foreach (var e in threats)
+            foreach (var e in heroes)
             {
                 // Where the enemy gets first, or within its reach of the spot as it arrives, is cut off.
                 var reach = Math.Max(350.0, e.AttackRange + e.Radius + me.Radius + 100.0);
                 var cut = Distance(e.Position, at) - mine * Math.Max(e.MoveSpeed, 1.0) / speed;
                 weight += FleeDanger * Math.Clamp((reach - cut) / reach, 0.0, 1.0);
             }
-            foreach (var t in turrets)
+            foreach (var t in towers)
                 if (Distance(t.Position, at) < t.AttackRange + t.Radius + me.Radius + 100.0) { weight += FleeDanger; break; }
             return weight;
         }
 
-        // Its usual way: the first 1200 toward its usual goal, straight. Kept unless a step there costs 1.6 plain steps on average.
+        // Its usual way: the first 1200 toward its usual goal, straight. Kept unless a step there costs 1.6 plain steps on average, counting
+        // only the enemy heroes and turrets on that side of it (a chaser behind it cuts every way alike; the bench of 19 December 2026 sent bots
+        // chased along their lane to a turret ahead of them and held them there).
         var ahead = Toward(me.Position, home, FleeAhead);
+        bool Front(UnitView u) => (u.Position.X - me.Position.X) * (ahead.X - me.Position.X) + (u.Position.Z - me.Position.Z) * (ahead.Z - me.Position.Z) > 0.0;
+        var front = threats.Where(Front).ToList();
+        var frontTurrets = turrets.Where(Front).ToList();
         var sum = 0.0;
         var samples = 0;
-        for (var d = FleeCell; d <= FleeAhead; d += FleeCell, samples++) sum += Weight(Toward(me.Position, ahead, d));
+        for (var d = FleeCell; d <= FleeAhead; d += FleeCell, samples++) sum += WeightOf(Toward(me.Position, ahead, d), front, frontTurrets);
         if (samples == 0 || sum / samples < FleeBlocked) return (null, null, "");
 
         // Dijkstra from where it stands, the cost of each step weighted by the danger of the cell it enters.
@@ -181,7 +187,8 @@ public sealed partial class UtilityBrain
         var chosen = (At: home, Why: "", Cost: double.MaxValue, Cell: -1);
         foreach (var (at, why) in refuges)
         {
-            if (Distance(at, me.Position) < 200.0) continue;
+            // One it stands at is reached: from there the usual way goes on (or the next refuge).
+            if (Distance(at, me.Position) < FleeArrived) continue;
             var r = Reach(at);
             if (r.Cell < 0) continue;
             // An enemy hero standing at the refuge makes it none.
