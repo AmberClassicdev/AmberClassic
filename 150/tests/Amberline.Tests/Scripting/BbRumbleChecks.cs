@@ -154,7 +154,10 @@ public static class BbRumbleChecks
         TestAssert.Near(320.0, match.Hero.Speed, 1.5, "the boost ends with its buff");
     }
 
-    /// <summary>At fifty heat Scrap Shield's boost is thirteen percent (the Danger Zone of the target multiplies the speed by 1.3).</summary>
+    /// <summary>
+    /// At fifty heat Scrap Shield's boost is twelve and a half percent: the Danger Zone of the target multiplies the speed by 1.25 on 1.0.0.150
+    /// (the 132 script's 1.3, BbScriptOverrides.Line150.OtoR.PtoR.cs: 1.0.0.144 "Danger Zone damage bonus reduced to 25% from 30%").
+    /// </summary>
     [Check("scripting.bb-rumble-scrap-shield-fifty-heat-is-a-third-larger")]
     public static void ScrapShieldFifty()
     {
@@ -164,7 +167,7 @@ public static class BbRumbleChecks
         SetHeat(match, 50.0);
         TestAssert.True(match.Cast(1, match.Hero), "Scrap Shield is cast at fifty heat");
         match.Advance(0.4);
-        TestAssert.Near(361.6, match.Hero.Speed, 1.5, "the speed boost is thirteen percent at fifty heat");
+        TestAssert.Near(360.0, match.Hero.Speed, 1.5, "the speed boost is twelve and a half percent at fifty heat");
     }
 
     /// <summary>Electro-Harpoon's second cast is free (SecondCost 0) and ends the first cast's window; its real cooldown then runs (RumbleGrenadeCD).</summary>
