@@ -50,9 +50,9 @@ du chargement compare toujours 0x64..0x67 en 150).
 | DestroyClientMissile | 5E | 57 | exact | inchangé |
 | LevelUpSpell | 5F | 58 | exact | inchangé |
 | NpcDie (héros) | 62 | 5B | exact | 17 octets (u32 @13 au lieu de u16+u8) |
-| ApplyDamage | 69 | 62 | exact | inchangé |
+| ApplyDamage | 69 | 62 | exact | octet @5 : bits 0-2 résultat, bits 4-5 type de dégâts (0 physique, 1 magique, 2 brut), lus par 0x925900 ; le serveur 132 les laissait à 0. Rempli (CombatPackets.WithDamageType) |
 | ModifyShield | 6A | 63 | exact | inchangé |
-| PopCharacterData | 6B | 64 | exact | inchangé |
+| PopCharacterData | 6B | 64 | exact | 9 octets inchangés. PopAllCharacterData (le 6B de 5 octets du 132) a son propre opcode C5 en 150 (0x814a20) |
 | AiSetTarget | 6E | 67 | exact | inchangé |
 | SetAnimStates | 6F | 68 | exact, lu | inchangé : `[op][netid][compte u8 @5]` puis paires de chaînes `{i32 taille, octets}` (handler 0x812b70) |
 | ChainMissileSync | 70 | 69 | exact | inchangé (ONR) |
@@ -60,7 +60,7 @@ du chargement compare toujours 0x64..0x67 en 150).
 | PauseAnimation | 75 | 6E | exact | inchangé |
 | SetCameraPosition | 77 | 70 | exact | inchangé |
 | BuffRemove2 | 80 | 79 | exact | `[op][netid][slot @5][nameHash @6][packageHash @10]`, 14 octets |
-| SetCooldown | 8B | 83 | exact | inchangé |
+| SetCooldown | 8B | 83 | exact | octet @5 : bits 0-5 emplacement, bit 6 livre d'invocateur, bit 7 voix « prêt » (0x91c450 -> 0x8eec60) ; le 132 met l'invocateur en bit 7. Traduit ; emplacement > 63 non envoyé |
 | BuildingDie | 8F | 87 | exact | inchangé |
 | ChangePARColorOverride | 9A | 90 | exact | inchangé |
 | ChangeCharacterVoice | 9F | 93 | exact | inchangé |
@@ -176,6 +176,21 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
 - **ChangeSlotSpellData** (0x17) : `[op][netid][slot @5 : bits 0-5 slot, bit 6 sorts d'invocateur][type @6][données @7]` ;
   type 0 = type de ciblage (u8), 1 = nom de sort (chaîne C), 2 = f32 (nouveau), 3 = icône (u8), 4 = cible
   décalée (u32 netid).
+- **FXCreateGroup** (0x85, lecteurs 0x98da10 / 0x98d930 / 0x98d6a0) : `[op][netid][nombre de groupes u8 @5]`, par groupe
+  un en-tête de 19 octets (132 : 15) `[clé de paquet u32][hash d'effet][flags u16][hash d'os cible][hash d'os][nombre u8]`,
+  par effet 56 octets (132 : 52) `[cible][id d'effet][lien][4e id @0xC][position @0x10][position cible @0x18]
+  [position propriétaire @0x20][orientation @0x28][temps f32 @0x34]`. La clé de paquet choisit le paquet de ressources où
+  le nom de fichier de la particule est cherché (0x98d842 : table du gestionnaire à +0x30, clé inconnue = paquet partagé à
+  +0x50). Le paquet partagé liste Data/Particles (0x76ae30) ; le paquet d'un personnage liste ses dossiers
+  Data/Characters/<nom>/Skins/Base et Skins/Skin<NN> (0x769ff0) et retombe sur le partagé (0x53f12a). Clé d'un personnage :
+  hachage de « [Character] » + nom + numéro de skin sur deux chiffres, en minuscules, `h = h * 0x1003F + c` (0x76a7a0).
+  Le serveur envoie la clé du personnage pour les particules de ces dossiers (Ahri, Elise et ses araignées, Kha'Zix,
+  Nidalee), 0 sinon (Patch150Units.FxPackage). Flags : le créateur d'effet du 150 (0x9a0360) teste 0x20, 0x80, 8, 4, 0x100, 0x40, 8, 1 ;
+  celui du 132 (0x821641) teste 0x20, 8, 4, 0x100, 0x40, 8, 1 dans le même ordre : mêmes bits, 0x80 est nouveau en 150
+  (le serveur ne l'envoie pas). Non vu en jeu.
+- **ChangeSlotSpellData type 1** : un nom sans fiche de sort dans le client lève une exception C++ (0x90d810). Le serveur
+  n'envoie pas un tel nom (Patch150Units.ClientLacksSpell) et l'écrit au journal.
+
 - **MapPing** (0x3F) : 22 octets, position 2D : `[op][émetteur][x,z @5][cible @13][src @17][drapeaux @21]`.
   C2S 0x54 : 18 octets.
 - **SurrenderStatus** (0xA2) : `[op][netid][raison u8 @5][pour u8 @6][contre u8 @7][équipe u32 @8]`
