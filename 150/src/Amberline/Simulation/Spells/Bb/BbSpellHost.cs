@@ -1069,7 +1069,10 @@ internal sealed class BbSpellHost : IBbHost
         // Reconstruction (batch 782, 1.0.0.132): the decoy's AI_HOLD (MonkeyKingDecoy's SelfExecute and MonkeyKingDecoyClone's OnBuffActivate
         // order the clone AI_HOLD; no 126 script orders a pet). A pet's order runs in its own script, as the owner's mirrored hold does: Pet.luaobj
         // OnOrder (proto 0.1 pc 0155-0163) takes ORDER_HOLD into AI_PET_HOLDPOSITION on itself. Retail's server order service is not recovered.
-        if (unit.PetState is not null && kind == BbAiOrder.AI_HOLD && Spells.PetOrder is { } petOrder)
+        // NOT RETAIL (1.0.0.150): the pet guides of 1.0.0.141 (MordekaiserCotGGuide; the 150 client keeps only their preloads) order the
+        // pet AI_PETHARDMOVE to the clicked point or AI_PETHARDATTACK on the enemy, the hard orders of the Alt+click (PetAiService.Command).
+        if (unit.PetState is not null && kind is (BbAiOrder.AI_HOLD or BbAiOrder.AI_PETHARDATTACK or BbAiOrder.AI_PETHARDMOVE) &&
+            Spells.PetOrder is { } petOrder)
         {
             petOrder(unit, (int)kind, position is null ? unit.Position : Ground(position), UnitOrNull(target));
             return;
