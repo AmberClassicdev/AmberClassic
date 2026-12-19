@@ -21,7 +21,7 @@ public static class DamageRatioChecks
         TestAssert.Equal(new DamageRatios(
             HeroToHero: 1.0, HeroToUnit: 1.0, HeroToBuilding: 1.0,
             UnitToHero: 0.6, UnitToUnit: 1.0, UnitToBuilding: 0.5,
-            BuildingToHero: 1.05, BuildingToUnit: 1.105, BuildingToBuilding: 1.0), map1);
+            BuildingToHero: 1.05, BuildingToUnit: 1.2, BuildingToBuilding: 1.0), map1); // 1.0.0.150 BuildingToUnit 1.2 (132: 1.105)
         TestAssert.Equal(map1, GameData.Default.LevelConstants.DamageRatios, "GameData exposes the same Map1 table");
 
         var odin = MapConstants.Load(GameDataPaths.Default, "Map8").DamageRatios;
@@ -113,11 +113,11 @@ public static class DamageRatioChecks
             TestAssert.Near(100, Raw(pet, minion), 1e-9, $"{kind} against a minion");
         }
 
-        // Turrets: BuildingToHero 1.05, BuildingToUnit 1.105, BuildingToBuilding 1.0.
+        // Turrets: BuildingToHero 1.05, BuildingToUnit 1.2 (1.0.0.150; 132: 1.105), BuildingToBuilding 1.0.
         var outer = Unit(14, EntityKind.Turret, UnitType.Turret, Team.Order, 152);
         TestAssert.Near(152 * 1.05, Raw(outer, hero), 1e-9, "outer turret against a champion");
         TestAssert.Near(159.6, Raw(outer, hero), 1e-9);
-        TestAssert.Near(152 * 1.105, Raw(outer, minion), 1e-9, "outer turret against a minion");
+        TestAssert.Near(152 * 1.2, Raw(outer, minion), 1e-9, "outer turret against a minion");
         TestAssert.Near(152, Raw(outer, turret), 1e-9, "building against building");
 
         // Heroes deal 1.0 to every class (HeroToHero/Unit/Building).
@@ -216,7 +216,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Near(180 * 0.5, Landed(super, dummyTurret), 1e-6,
             "StructureDamageReduction covers inhibitor/nexus only; a turret takes 180 x 0.5");
 
-        // Turret: 152 x 1.05 against a champion, then the first-hit ramp (0.9); x1.105 against a minion.
+        // Turret: 152 x 1.05 against a champion, then the first-hit ramp (0.9); x1.2 against a minion (1.0.0.150).
         var turret = runtime.World.Entities.Values.First(entity =>
             entity.Kind == EntityKind.Turret && entity.Team == Team.Order && entity.Alive);
         champion.Position = turret.Position + new Position2(300, 0);
@@ -225,7 +225,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Near(turret.AttackDamage * 1.05 * 0.9, Landed(turret, champion), 1e-6,
             "the ratio sits before the turret ramp (first hit 0.9)");
         var victim = Spawn(Team.Chaos, MinionType.Melee, turret.Position + new Position2(0, 300));
-        TestAssert.Near(turret.AttackDamage * 1.105, Landed(turret, victim), 1e-6, "turret against a lane minion");
+        TestAssert.Near(turret.AttackDamage * 1.2, Landed(turret, victim), 1e-6, "turret against a lane minion");
 
         // Direct ApplyHit (spells, scripted effects) is not a basic-attack ratio.
         champion.Health = champion.MaxHealth = 1_000_000;
