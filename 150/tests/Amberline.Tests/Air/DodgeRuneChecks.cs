@@ -24,7 +24,7 @@ public static class DodgeRuneChecks
         var catalog = new RuneCatalog();
         TestAssert.Equal(Dodge, Enumerable.Range(5001, 374).Where(catalog.IsRetired).ToArray(), "exactly the dodge runes are retired");
         TestAssert.Equal(new[] { 8004, 8010, 8018, 8029 }, Enumerable.Range(8001, 34).Where(catalog.IsRetired).ToArray(), "and the event dodge runes");
-        TestAssert.Equal(350, catalog.All.Count);
+        TestAssert.Equal(369, catalog.All.Count); // 350 of 5001-5374 and the 19 records 5400-5418 of 1.0.0.150
         TestAssert.True(Dodge.All(id => !catalog.IsRegular(id) && catalog.Contains(id) && catalog.Get(id) is not null),
             "a retired record still resolves (the game and the bots read it)");
         // Retail's bots kept their dodge runes until V1.0.0.152 (wiki Dodge); a bot page still reads them.
