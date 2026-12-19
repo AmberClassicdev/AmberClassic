@@ -1,12 +1,22 @@
 -- Ziggs, Mega Inferno Bomb: the bomb's landing (see ZiggsR.lua). NOT RETAIL: written for Amberline.
 -- The outer blast radius, 550, is a Reconstruction (the release's ZiggsR data gives CastRadiusSecondary the inner radius, 250).
+-- Skin: where the 1.0.0.150 client has a "_pool" effect of the same name, Pool Party Ziggs (skin 3 of the character file) gets it.
 TargetExecuteBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "Center" } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Center", EffectName = "ZiggsR_nova.troy", Flags = 0,
-      EffectIDVar = "Particle", TargetObjectVar = "Nothing", TargetPosVar = "Center", SpecificUnitOnlyVar = "Nothing",
-      SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
-      FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "ZiggsSkin" } },
+  { Function = BBIf, Params = { Src1Var = "ZiggsSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Center", EffectName = "ZiggsR_Nova_pool.troy", Flags = 0,
+        EffectIDVar = "Particle", TargetObjectVar = "Nothing", TargetPosVar = "Center", SpecificUnitOnlyVar = "Nothing",
+        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Center", EffectName = "ZiggsR_nova.troy", Flags = 0,
+        EffectIDVar = "Particle", TargetObjectVar = "Nothing", TargetPosVar = "Center", SpecificUnitOnlyVar = "Nothing",
+        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Inner", SpellName = "ZiggsR", DataField = "CastRadius" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Outer", SpellName = "ZiggsR", Effect = 2 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "Center", Range = 550,
