@@ -2,7 +2,7 @@
 -- Volatile Spiderling: a spiderling (EliseSpiderling, idle, untargetable) walks to the target point, up to CastRange (950), at 460 (the
 -- spiderling record's speed), and explodes when an enemy comes within 100 of it or after Effect4 (3) s: Effect3 (75-275) + Coefficient
 -- (0.8) ability power magic damage to the enemies within CastRadius (235). A hit readies a spiderling. Reconstruction: the 100 trigger
--- and the speed come from the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT); it does not seek a target on the way, the 4.17 one does.
+-- and the speed come from the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT). At the point, it chases an enemy champion within 500 (BuffOnMoveEnd).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
@@ -35,6 +35,24 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
   { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
     { Function = BBApplyDamage, Params = { TargetVar = "Owner", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 10000, DamageType = TRUE_DAMAGE, SourceDamageType = DAMAGESOURCE_INTERNALRAW, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+  } },
+}
+BuffOnMoveEndBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Exploded", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSetBuffCasterUnit, Params = { CasterVar = "Elise" } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Closest", SrcValue = 501 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Found", SrcValue = 0 } },
+    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Elise", CenterVar = "Owner", Range = 500, Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
+      { Function = BBDistanceBetweenObjects, Params = { ObjectVar1 = "Owner", ObjectVar2 = "Unit", DestVar = "Gap" } },
+      { Function = BBIf, Params = { Src1Var = "Gap", Src2Var = "Closest", CompareOp = CO_LESS_THAN }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Closest", SrcVar = "Gap" } },
+        { Function = BBSetVarInTable, Params = { DestVar = "Prey", SrcVar = "Unit" } },
+        { Function = BBSetVarInTable, Params = { DestVar = "Found", SrcValue = 1 } },
+      } },
+    } },
+    { Function = BBIf, Params = { Src1Var = "Found", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBMoveToUnit, Params = { UnitVar = "Owner", TargetVar = "Prey", Speed = 460, Gravity = 0, MoveBackBy = 0, MaxTrackDistance = 1000, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER } },
+    } },
   } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
