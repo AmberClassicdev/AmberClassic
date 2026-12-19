@@ -256,7 +256,8 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Spells.Tick(.1);
         hero.SpellRanks[0] = 2;
         match.Runtime.Spells.Tick(.5);
-        TestAssert.Near(100, health - target.Health, .001,
+        // 1.0.0.142: Command: Attack deals 60 / 90 / 120 / 150 / 180 (100 at rank two in the 1.0.0.132 script).
+        TestAssert.Near(90, health - target.Health, .001,
             "outside the full line corridor, inside the 175-unit landing burst");
     }
 
