@@ -10,6 +10,48 @@ namespace Amberline.Data;
 public sealed partial class GameDataPaths
 {
     private string? _particleList;
+    private Dictionary<uint, (string Character, int Skin)[]>? _skinParticleOwners;
+
+    /// <summary>
+    /// The particles of the skin folders by the hash the wire carries for an effect name (<see cref="GameData.ParticleStem"/>): the
+    /// characters whose <c>Skins/&lt;skin&gt;/Particles</c> folder holds the file, each with the folder's skin number (-1 for
+    /// <c>Base</c>). The 1.0.0.150 client finds such a file only through that character's resource package, which the 150
+    /// FXCreateGroup names (Patch150Wire.FxCreateGroup).
+    /// </summary>
+    public IReadOnlyDictionary<uint, (string Character, int Skin)[]> SkinParticleOwners()
+    {
+        if (_skinParticleOwners is not null) return _skinParticleOwners;
+        var owners = new Dictionary<uint, List<(string, int)>>();
+        var characters = CaseInsensitivePaths.Resolve(Path.Combine(Root, "DATA", "Characters"));
+        if (Directory.Exists(characters))
+            foreach (var character in Directory.EnumerateDirectories(characters).Order(StringComparer.OrdinalIgnoreCase))
+            {
+                var skins = CaseInsensitivePaths.Resolve(Path.Combine(character, "Skins"));
+                if (!Directory.Exists(skins)) continue;
+                foreach (var skin in Directory.EnumerateDirectories(skins).Order(StringComparer.OrdinalIgnoreCase))
+                {
+                    var folder = Path.GetFileName(skin);
+                    int number;
+                    if (folder.Equals("Base", StringComparison.OrdinalIgnoreCase)) number = -1;
+                    else if (!folder.StartsWith("Skin", StringComparison.OrdinalIgnoreCase) ||
+                             !int.TryParse(folder.AsSpan(4), System.Globalization.NumberStyles.None,
+                                 System.Globalization.CultureInfo.InvariantCulture, out number)) continue;
+                    var particles = CaseInsensitivePaths.Resolve(Path.Combine(skin, "Particles"));
+                    if (!Directory.Exists(particles)) continue;
+                    foreach (var file in Directory.EnumerateFiles(particles).Order(StringComparer.OrdinalIgnoreCase))
+                    {
+                        var name = Path.GetFileName(file);
+                        if (!name.EndsWith(".troybin", StringComparison.OrdinalIgnoreCase) &&
+                            !name.EndsWith(".troy", StringComparison.OrdinalIgnoreCase)) continue;
+                        var hash = Amberline.Network.Protocol.SpellPackets.BuffNameHash(GameData.ParticleStem(name));
+                        if (!owners.TryGetValue(hash, out var list)) owners[hash] = list = new();
+                        var entry = (Path.GetFileName(character), number);
+                        if (!list.Contains(entry)) list.Add(entry);
+                    }
+                }
+            }
+        return _skinParticleOwners = owners.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
+    }
 
     private string? ParticleListWithSkins(string listed)
     {

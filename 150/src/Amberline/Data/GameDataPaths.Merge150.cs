@@ -179,6 +179,27 @@ public sealed partial class GameDataPaths
     private const string Stamp = "merged.plan";
 
     private HashSet<string>? _clientScripts;
+    private HashSet<string>? _clientSpellRecords;
+
+    /// <summary>
+    /// Whether this release's own files hold a spell record (<c>.inibin</c>) of this name: DATA/Spells and the characters'
+    /// Characters/&lt;name&gt;/Spells, without the 1.0.0.132 records the server scripts bring. The 1.0.0.150 client throws on a
+    /// ChangeSlotSpellData that names a spell it has no record for (Patch150Wire.ToClient).
+    /// </summary>
+    public bool ClientHasSpellRecord(string name)
+    {
+        if (_clientSpellRecords is null)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var own = CaseInsensitivePaths.Resolve(Path.Combine(Root, "DATA", "Spells"));
+            if (Directory.Exists(own))
+                foreach (var file in Directory.EnumerateFiles(own, "*.inibin")) names.Add(Path.GetFileNameWithoutExtension(file));
+            foreach (var folder in CharacterSpellFolders())
+                foreach (var file in Directory.EnumerateFiles(folder, "*.inibin")) names.Add(Path.GetFileNameWithoutExtension(file));
+            _clientSpellRecords = names;
+        }
+        return _clientSpellRecords.Contains(name);
+    }
 
     /// <summary>
     /// Whether the client of this release has a script of this name, the test the stock client's buff hash map makes (the names of the

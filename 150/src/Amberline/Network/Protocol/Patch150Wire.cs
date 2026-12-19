@@ -99,8 +99,20 @@ public static class Patch150Wire
                 0xA6 => UnitKind.Turret,
                 _ => UnitKind.Minion,
             });
+        units.RememberCharacter(p);
+        // ChangeSlotSpellData type 1 (the spell name): the 150 client throws a C++ exception for a name it has no spell record for
+        // (0x90d810: 0x90c620 finds none, then _CxxThrowException), so such a name is not sent and the slot keeps its spell.
+        if (opcode == 0x35 && units.ClientLacksSpell(p)) return null;
         if (opcode == 0xCD) return Replication(p, units);
         if (opcode == 0xF4) return Targetable(p, units);
+        // PopAllCharacterData: 132 sends it as the 5-byte 0x6B; 150 registers it on its own opcode 0xC5 (PKT_S2C_PopAllCharacterData_s,
+        // handler 0x814a20, reads nothing past the header). As 0x64 (PopCharacterData, 0x814a60) the client read the stack id @5 past the packet.
+        if (opcode == 0x6B && p.Length == 5)
+        {
+            var all = p.ToArray();
+            all[0] = 0xC5;
+            return all;
+        }
         var target = To150[opcode];
         if (target == None) return null;
         var output = opcode switch
@@ -137,6 +149,8 @@ public static class Patch150Wire
             0x47 => MapPingToClient(p),
             0xAE => SurrenderStatus(p),
             0x9E => PingLoadInfoToClient(p),
+            0x8B => SetCooldown(p),
+            0x8D => FxCreateGroup(p, units),
             0x0D or 0x1D when p.Length >= 15 => AttackSlot(p),
             _ => p.ToArray(),
         };
@@ -174,6 +188,80 @@ public static class Patch150Wire
             _ => p.ToArray(),
         };
         output[0] = source;
+        return output;
+    }
+
+    // CHAR_SetCooldown (132 0x8B, 150 0x83; 150 handler 0x91c450 -> 0x8eec60): the 150 client reads byte 5 as bits 0-5 the slot, bit 6
+    // the summoner spellbook (the book the unit's vtable +0x270 returns, as in ChangeSlotSpellData) and bit 7 "play the ready VO"
+    // (0x90d7b0); the cooldown float stays at 6 (10 bytes). The server puts the summoner flag in bit 7, so a summoner cooldown landed on
+    // the champion book's slot 0/1 with the VO flag.
+    // A slot above 63 has no place in the 150 byte: the packet is dropped, not sent to another slot.
+    private static byte[]? SetCooldown(ReadOnlySpan<byte> p)
+    {
+        if (p.Length < 10 || (p[5] & 0x40) != 0) return null;
+        var output = p.ToArray();
+        output[5] = (byte)((p[5] & 0x3F) | ((p[5] & 0x80) != 0 ? 0x40 : 0));
+        return output;
+    }
+
+    /// <summary>
+    /// The key of a character's resource package in the 1.0.0.150 client: the hash of "[Character]", the character's name and its
+    /// skin number as two digits, lower case, <c>hash = hash * 0x1003F + character</c> (the CharacterPackage's fill routine 0x769ff0
+    /// ends with it, 0x76a7a0: 0x7f4030 over "[Character]", 0x7f3ff0 over the name and over the "%02d" skin number; both run each
+    /// byte through tolower). The package manager keeps its packages by this key (0x53f15e).
+    /// </summary>
+    public static uint CharacterPackageHash(string character, int skin)
+    {
+        uint hash = 0;
+        foreach (var letter in $"[Character]{character}{skin:00}")
+            hash = unchecked(hash * 0x1003Fu + char.ToLowerInvariant(letter));
+        return hash;
+    }
+
+    // FXCreateGroup (132 0x8D, 150 0x85; world switch case 0x824ae7 -> 0x98da10). 150 reads [op][netid][group count u8 @5], then per group
+    // a 19-byte header (0x98da10 copies 0x13 bytes; read by 0x98d6a0): package hash u32 @0, effect name hash @4, flags u16 @8, target bone
+    // hash @0xA, bone hash @0xE, FX count u8 @0x12; then per FX 56 bytes (0x98d930 copies 0x38): target @0, assigned net id @4, bind @8
+    // (0x9a0360 attaches the effect to it at the bone), a fourth net id @0xC (attached without a bone when not 0 and not the bind,
+    // 0x9a08f4), position @0x10, target position @0x18, owner position @0x20 ({short x, f32 y, short z}), orientation @0x28, time f32 @0x34.
+    // The server's 132 layout has no package hash (15-byte header) and no fourth id (52-byte FX). Without this conversion the 150 client
+    // took the effect hash for the package and the target id's top byte (0x40) for the FX count, and read 64 effects past the packet.
+    //
+    // The package hash picks the resource package the particle's file name is looked up in (0x98d842: the manager's map at +0x30, an
+    // unknown key gives the shared package at +0x50). The shared package lists Data/Particles (0x76ae30); a character's package lists its
+    // Data/Characters/<name>/Skins/Base and Skins/Skin<NN> Particles folders (0x769ff0) and falls back to the shared one (0x53f12a). So an
+    // effect whose file is in a character's folder (Ahri, Elise and her spiders, Kha'Zix, Nidalee in release 0.0.0.133) needs that
+    // character's key; every other effect is found with any key, and gets 0. Patch150Units.FxPackage picks the key.
+    private static byte[]? FxCreateGroup(ReadOnlySpan<byte> p, Patch150Units units)
+    {
+        const int group132 = 15, fx132 = 52, group150 = 19, fx150 = 56;
+        if (p.Length < 6) return null;
+        int groups = p[5], at = 6, effects = 0;
+        for (var g = 0; g < groups; g++)
+        {
+            if (at + group132 > p.Length) return null;
+            var count = p[at + group132 - 1];
+            at += group132 + count * fx132;
+            effects += count;
+        }
+        if (at != p.Length) return null;
+        var output = new byte[6 + groups * group150 + effects * fx150];
+        p[..6].CopyTo(output);
+        int from = 6, to = 6;
+        for (var g = 0; g < groups; g++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to), units.FxPackage(BinaryPrimitives.ReadUInt32LittleEndian(p[from..])));
+            p.Slice(from, group132).CopyTo(output.AsSpan(to + 4));
+            var count = p[from + group132 - 1];
+            from += group132;
+            to += group150;
+            for (var i = 0; i < count; i++)
+            {
+                p.Slice(from, 12).CopyTo(output.AsSpan(to));
+                p.Slice(from + 12, fx132 - 12).CopyTo(output.AsSpan(to + 16));
+                from += fx132;
+                to += fx150;
+            }
+        }
         return output;
     }
 
@@ -743,6 +831,87 @@ public sealed class Patch150Units
 
     /// <summary>The missile's age in seconds by its net ID (MatchRuntimeNetwork: ReplicationDelivery.MissileAge); none sends 0.</summary>
     public System.Func<uint, float>? MissileAge { get; set; }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, int> _skins = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _characterSkins = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The characters whose own folders hold the particle with this effect-name hash, each with the skin number of the folder
+    /// (-1 for Skins/Base, which every skin's package lists); null or none for a particle of Data/Particles
+    /// (MatchRuntimeNetwork: GameDataPaths.SkinParticleOwners).
+    /// </summary>
+    public System.Func<uint, System.Collections.Generic.IReadOnlyList<(string Character, int Skin)>?>? FxOwners { get; set; }
+
+    /// <summary>
+    /// Notes the character and skin number a packet gives the client for a unit (132 layouts: CreateHero 0x50, SpawnMinion 0x81,
+    /// SpawnPet 0x3C, and the character a PushCharacterData 0xA0 puts on a unit, with that unit's skin number). The client makes a
+    /// character's package when it loads the character (0x53ed40 from the character loaders), so these are the packages it holds.
+    /// </summary>
+    internal void RememberCharacter(ReadOnlySpan<byte> p)
+    {
+        if (FxOwners is null || p.Length < 10) return;
+        switch (p[0])
+        {
+            case 0x50 when p.Length >= 0x97 + 1:
+                Note(BinaryPrimitives.ReadUInt32LittleEndian(p[5..]), Text(p[0x97..]), BinaryPrimitives.ReadInt32LittleEndian(p[0x13..]));
+                break;
+            case 0x81 when p.Length >= 0x6B + 1:
+                Note(BinaryPrimitives.ReadUInt32LittleEndian(p[5..]), Text(p[0x6B..]), BinaryPrimitives.ReadInt32LittleEndian(p[0x16..]));
+                break;
+            case 0x3C when p.Length >= 0xC6 + 4:
+                Note(BinaryPrimitives.ReadUInt32LittleEndian(p[5..]), Text(p.Slice(0xA6, 32)), BinaryPrimitives.ReadInt32LittleEndian(p[0xC6..]));
+                break;
+            case 0xA0 when p.Length >= 11:
+                var netId = BinaryPrimitives.ReadUInt32LittleEndian(p[1..]);
+                Note(netId, Text(p[10..]), _skins.TryGetValue(netId, out var skin) ? skin : 0);
+                break;
+        }
+
+        static string Text(ReadOnlySpan<byte> bytes)
+        {
+            var end = bytes.IndexOf((byte)0);
+            return System.Text.Encoding.ASCII.GetString(end < 0 ? bytes : bytes[..end]);
+        }
+    }
+
+    private void Note(uint netId, string character, int skin)
+    {
+        if (character.Length == 0 || skin < 0) return;
+        _skins[netId] = skin;
+        // The first skin number seen for a character stays: any of its packages lists the Base particles.
+        _characterSkins.TryAdd(character, skin);
+    }
+
+    /// <summary>
+    /// Whether the 1.0.0.150 client has a spell record of this name (MatchRuntimeNetwork: GameDataPaths.ClientHasSpellRecord); none
+    /// set: every name is sent.
+    /// </summary>
+    public System.Func<string, bool>? ClientHasSpell { get; set; }
+
+    /// <summary>Called with the name of a spell a ChangeSlotSpellName was not sent for (MatchRuntimeNetwork logs it).</summary>
+    public System.Action<uint, string>? SpellNameDropped { get; set; }
+
+    internal bool ClientLacksSpell(ReadOnlySpan<byte> p)
+    {
+        if (ClientHasSpell is null || !SpellPackets.TryReadChangeSlotSpellName(p, out var update) || ClientHasSpell(update.SpellName)) return false;
+        SpellNameDropped?.Invoke(update.NetId, update.SpellName);
+        return true;
+    }
+
+    /// <summary>
+    /// The package key FXCreateGroup carries for an effect (Patch150Wire.FxCreateGroup): 0 for a particle of Data/Particles; for a
+    /// particle of a character's folder, the key of that character with the skin number the client was given for it. A particle of
+    /// a Skin&lt;NN&gt; folder takes that number. A character the client was never given takes skin 0.
+    /// </summary>
+    internal uint FxPackage(uint effectHash)
+    {
+        if (FxOwners?.Invoke(effectHash) is not { Count: > 0 } owners) return 0;
+        foreach (var (character, skin) in owners)
+            if (_characterSkins.TryGetValue(character, out var given) && (skin < 0 || skin == given))
+                return Patch150Wire.CharacterPackageHash(character, given);
+        var (first, folder) = owners[0];
+        return Patch150Wire.CharacterPackageHash(first, Math.Max(folder, 0));
+    }
 
     internal Patch150Wire.UnitKind KindOf(uint netId) =>
         _kinds.TryGetValue(netId, out var kind) ? kind : Patch150Wire.UnitKind.Other;

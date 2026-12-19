@@ -202,6 +202,15 @@ public static class CombatPackets
         return send ? NpcInstantStopAttack(unit.NetId, flags) : null;
     }
 
+    /// <summary>
+    /// The ApplyDamage type byte with the damage type in bits 4-5 (0 physical, 1 magic, 2 true). The 1.0.0.150 client's handler
+    /// (0x925900) takes the hit result from bits 0-2 and, for an ordinary hit (result 4), picks the floating text from
+    /// <c>(byte >> 4) &amp; 3</c>: text type 0xE physical, 0xF magic, 0x10 true (0x11-0x13 when the source is on the local player's
+    /// team). With the bits left at 0 every hit drew as physical damage.
+    /// </summary>
+    public static byte WithDamageType(byte typeByte, DamageType type) =>
+        (byte)((typeByte & 0xCF) | (((int)type & 3) << 4));
+
     public static PlaintextPacket ApplyDamage(
         uint sourceNetId, uint targetNetId, float damage, byte typeByte = 0x84)
     {

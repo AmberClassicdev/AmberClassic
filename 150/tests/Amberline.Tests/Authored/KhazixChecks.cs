@@ -66,6 +66,19 @@ public static class KhazixChecks
             TestAssert.True(GameData.Default.HasClientParticle(name), $"{name} (Characters/Khazix/Skins/Base/Particles) is sent");
     }
 
+    [Check("authored150.skin-folder-particles-name-their-character")]
+    public static void SkinParticleOwners()
+    {
+        // The 150 FXCreateGroup needs the character whose folder holds the particle (Patch150Wire.FxCreateGroup).
+        var owners = GameData.Default.Paths.SkinParticleOwners();
+        (string, int)[] Of(string name) =>
+            owners.TryGetValue(Amberline.Network.Protocol.SpellPackets.BuffNameHash(GameData.ParticleStem(name)), out var found) ? found : [];
+        TestAssert.True(Of("khazix_q_tar.troy").Contains(("Khazix", -1)), "Characters/Khazix/Skins/Base/Particles");
+        TestAssert.True(Of("Ahri_Charm_mis.troy").Contains(("Ahri", -1)), "Characters/Ahri/Skins/Base/Particles");
+        TestAssert.True(Of("Ahri_Fire_Idle.troy").Contains(("Ahri", 3)), "Characters/Ahri/Skins/Skin03/Particles");
+        TestAssert.Equal(0, Of("Global_SS_Flash.troy").Length, "a particle of DATA/Particles has no character");
+    }
+
     [Check("authored150.khazix-void-spike-explodes-on-the-first-enemy-and-heals-him-in-range")]
     public static void VoidSpike()
     {
