@@ -43,4 +43,18 @@ public static class Line132ScriptsChecks
         }
         finally { Directory.Delete(temp, true); }
     }
+
+    [Check("server.p150-masteries-without-en-us-texts")]
+    public static void TheMasteriesLoadWithoutTheEnglishTexts()
+    {
+        var root = Environment.GetEnvironmentVariable("GAME_DATA_ROOT") ?? "";
+        if (!File.Exists(Path.Combine(root, "DATA", "Talents", "TalentTree.xml")) && !File.Exists(Path.Combine(root, "DATA", "Menu", "fontconfig_en_Scaleform4.txt")))
+        {
+            Console.WriteLine($"skipped: no 1.0.0.150 game folder at GAME_DATA_ROOT ({root})");
+            return;
+        }
+        var catalog = new MasteryCatalog(new GameDataPaths(root, scriptsRoot: " "));
+        TestAssert.True(catalog.TryGet(211, out var mastery), "the season 3 tree loads");
+        TestAssert.True(mastery.DisplayName.Length > 0, "a name, the English one or the fallback");
+    }
 }
