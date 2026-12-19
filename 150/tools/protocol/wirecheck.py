@@ -167,6 +167,26 @@ def fx_group(b):
     return None if at == len(b) else f"groups end at {at}, packet is {len(b)}"
 
 
+def slot_spell_data(b):
+    # 0x81aea0: slot u8 at 5 (bits 0-5 the slot, bit 6 the summoner book), type u8 at 6 (jump table 0x81af74, 0 to 4; above 4 is
+    # ignored), data at 7. Type 1 is the spell's name, a C string (0x8eef60): /summoner of the practice tool sends it.
+    if len(b) < 8:
+        return f"{len(b)} bytes, the reader needs at least 8"
+    if b[6] > 4:
+        return f"type {b[6]} has no case"
+    if b[6] == 1 and 0 not in b[7:]:
+        return "the spell name at 7 has no end"
+    return None
+
+
+def change_character_data(b):
+    # PKT_S2C_ChangeCharacterData_s (150 0x94, ONR 0x4e0da0; fields as 132, analysis150/out/cmpall.txt): stack id u32 at 5,
+    # use-spells u8 at 9, character name as a C string at 10. /champ of the practice tool sends it.
+    if len(b) < 11:
+        return f"{len(b)} bytes, the reader needs at least 11"
+    return None if 0 in b[10:] else "the character name at 10 has no end"
+
+
 # (channel, 150 opcode) -> (name, rule, reader in the 150 exe)
 READERS = {
     (3, 0x04): ("SwitchNexusesToIdleParticles", 5, "case 0x826c23, no field"),
@@ -174,7 +194,7 @@ READERS = {
     (3, 0x0C): ("BasicAttack", 15, "0x81a520"),
     (3, 0x11): ("EndSpawn", 5, "case 0x824130, no field"),
     (3, 0x15): ("UpgradeSpellAns", 8, "ONR exact, relu (7d37285)"),
-    (3, 0x17): ("ChangeSlotSpellData", ('min', 8), "0x81aea0"),
+    (3, 0x17): ("ChangeSlotSpellData", slot_spell_data, "0x81aea0"),
     (3, 0x19): ("DisplayFloatingText", ('min', 15), "text at 0xE"),
     (3, 0x1A): ("BasicAttackPos", 23, "0x81a2f0"),
     (3, 0x1C): ("BuffUpdateCount", 19, "0x4b5bb0"),
@@ -280,7 +300,7 @@ READERS = {
     (3, 0x5C): ("FadeOutMainSfx", 9, "case 0x826ce6: float at 5"),
     (3, 0x71): ("SetNexusSkin", 10, "case 0x826b65: team u8 at 5, skin u32 at 6"),
     (3, 0x89): ("HandleQuestUpdate", 396, "case 0x8256b8: texts at 5, 0x85, 0x105, id at 0x188"),
-    (3, 0x94): ("ChangeCharacterData", ('min', 10), "combat notes"),
+    (3, 0x94): ("ChangeCharacterData", change_character_data, "ONR 0x4e0da0"),
     (3, 0xA6): ("SetGreyscaleEnabledWhenDead", 6, "0x80efa0: bit 0 of 5"),
     (3, 0xB9): ("DisableHUDForEndOfGame", 5, "case 0x826bcd, no field"),
     (3, 0xC2): ("EndOfGameEvent", 6, "case 0x824904: byte 5"),

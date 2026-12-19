@@ -148,20 +148,21 @@ public static partial class SummonerAdvancedChecks
         };
         runtime.World.Register(target);
 
+        // 1.0.0.150: SummonerTeleport.inibin has CanCastWhileDisabled 0 (132: 1; notes V1.0.0.139), so a feared caster is refused too.
         foreach (var type in new[] { BuffType.Snare, BuffType.Stun, BuffType.Sleep,
-                     BuffType.Net, BuffType.Suppression })
+                     BuffType.Net, BuffType.Suppression, BuffType.Fear })
         {
             var control = runtime.SpellBuffs.Add(hero, "TeleportGateProbe", type, 5.0, target.NetId,
                 canMitigateDuration: false);
             TestAssert.True(control is not null, "probe buff added");
             TestAssert.False(Cast(runtime, hero, 0, target.Position, target.NetId),
-                $"{type} (CanMove false) blocks Teleport");
+                $"{type} blocks Teleport");
             TestAssert.Equal(0.0, hero.SummonerCooldowns[0], $"{type}: refused cast keeps the cooldown");
             TestAssert.Equal("SummonerTeleport", hero.SummonerSpells[0], $"{type}: slot unchanged");
             runtime.SpellBuffs.Remove(hero, control!.Slot);
         }
-        // SetFeared (bit 6) and SetTaunted (bit 5) leave the CanMove bit alone.
-        foreach (var type in new[] { BuffType.Fear, BuffType.Taunt })
+        // SetTaunted (bit 5) leaves the CanMove bit alone, and Teleport's flags carry AffectUseable, which a taunted caster may still use.
+        foreach (var type in new[] { BuffType.Taunt })
         {
             var control = runtime.SpellBuffs.Add(hero, "TeleportGateProbe", type, 5.0, target.NetId,
                 canMitigateDuration: false);
@@ -178,13 +179,14 @@ public static partial class SummonerAdvancedChecks
         TestAssert.False(Cast(runtime, hero, 0, target.Position, target.NetId), "a movement lock blocks Teleport");
         runtime.SpellBuffs.Remove(hero, movementLock!.Slot);
 
-        runtime.SpellBuffs.Add(hero, "TeleportGateSilence", BuffType.Silence, 20.0, target.NetId,
+        // 1.0.0.150: with CanCastWhileDisabled 0 a silenced caster cannot start Teleport (132, flag 1: the Silence did not block the start).
+        var silence = runtime.SpellBuffs.Add(hero, "TeleportGateSilence", BuffType.Silence, 20.0, target.NetId,
             canMitigateDuration: false);
-        TestAssert.True(Cast(runtime, hero, 0, target.Position, target.NetId),
-            "a pre-existing Silence does not block the start");
+        TestAssert.False(Cast(runtime, hero, 0, target.Position, target.NetId), "a pre-existing Silence blocks the start in 1.0.0.150");
+        runtime.SpellBuffs.Remove(hero, silence!.Slot);
+        TestAssert.True(Cast(runtime, hero, 0, target.Position, target.NetId), "Teleport starts once the Silence is gone");
         Tick(runtime, 0.5);
-        TestAssert.True(hero.Buffs.Any(buff => buff.Name == "SummonerTeleport"),
-            "the pre-existing Silence does not interrupt the channel");
+        TestAssert.True(hero.Buffs.Any(buff => buff.Name == "SummonerTeleport"), "the channel runs");
 
         // The shipped BuffOnAllowAdd of the channel buff ends it the moment a newly added hard control
         // lands (its own Type is in the script's list), so the removal and its 180 are already in when

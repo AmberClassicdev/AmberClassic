@@ -175,6 +175,29 @@ public static class Air170GapChecks
         finally { try { Directory.Delete(directory, recursive: true); } catch (IOException) { } }
     }
 
+    /// <summary>
+    /// Owner report, 19 December 2026: Ahri showed no skin in champion selection. The 1.0.0.150 game lays Ahri, Elise, Khazix and Nidalee
+    /// out one folder per skin (Skins/Base/Base.inibin, Skins/Skin{NN}/Skin{NN}.inibin, one MeshSkin section each; a texture-only skin
+    /// takes its mesh from Skins/Base), where the others keep MeshSkin{n} sections in the character's inibin, and the platform lists only
+    /// skins it finds installed. Every skin of AIR 1.70's own catalogue (AirGeneratedContent) is found and sent for every playable
+    /// champion, and the four have a mesh to measure. Needs the game's meshes and textures in GAME_DATA_ROOT.
+    /// </summary>
+    [Check("server.air170-every-catalogue-skin-is-sent")]
+    public static void EveryCatalogueSkinIsSent()
+    {
+        foreach (var (id, name) in AirGameDtos.ChampionNames.OrderBy(pair => pair.Value))
+        {
+            var expected = Enumerable.Range(1, ChampionCatalog.ById(id)!.SkinCount).Select(index => id * 1000 + index).ToArray();
+            TestAssert.Equal(string.Join(",", expected), string.Join(",", AirGameDtos.SkinIds(id, skinsOff: false)), $"{name}: the skins sent to AIR");
+        }
+        foreach (var name in new[] { "Ahri", "Elise", "Khazix", "Nidalee" })
+        {
+            TestAssert.True(GameData.Default.Skins(name).Count > 1, $"{name} has skins in its Skins folders");
+            TestAssert.True(GameData.Default.SkinHalfWidth(name) > 12.5, $"{name}'s base mesh is read from Skins/Base");
+            TestAssert.True(GameData.Default.SkinHalfWidth(name, 1) > 12.5, $"{name}'s skin 1 has a mesh, its own or the base one");
+        }
+    }
+
     // An empty stand-in: the settings need an existing file, and these calls start no game server.
     private static GameManager NonLaunching(string root)
     {
