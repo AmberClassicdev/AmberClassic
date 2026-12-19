@@ -9,7 +9,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
@@ -21,6 +21,7 @@ internal sealed partial class BbNativeHandlers
             case "BBGetAttackTarget": GetAttackTarget(call); return true;
             case "BBGateCrossing150": GateCrossing150(call); return true;
             case "BBIsLargeMinion": IsLargeMinion(call); return true;
+            case "BBGetAttackRange150": GetAttackRange150(call); return true;
             case "BBPredictUnitPosition": PredictUnitPosition(call); return true;
             default: return false;
         }
@@ -43,6 +44,17 @@ internal sealed partial class BbNativeHandlers
     /// Fiora's Riposte (150 tooltip: "Works against champions, monsters, and large minions.") parries the large minions; the shipped compare
     /// operations tell a minion from a champion but not a large minion from a small one.
     /// </summary>
+    /// <summary>
+    /// <c>BBGetAttackRange150</c>: <c>DestVar</c> (in <c>DestVarTable</c>) = the attack range of <c>UnitVar</c> (its base range with every bonus, the
+    /// one its attacks use), 0 without a unit. NOT RETAIL. Tristana's Explosive Shot reaches as far as her attacks from 1.0.0.150 (patch notes:
+    /// "Cast range now matches her attack range (including per level increases from Draw a Bead)"); GetStat has only the flat bonus of buffs.
+    /// </summary>
+    private void GetAttackRange150(BbCall call)
+    {
+        var unit = Unit(call, "UnitVar");
+        call.Table("DestVarTable", create: true)[call.Value("DestVar")] = unit?.AttackRange ?? 0.0;
+    }
+
     private void IsLargeMinion(BbCall call)
     {
         var unit = Unit(call, "UnitVar");
