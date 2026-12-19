@@ -1,6 +1,6 @@
 -- NOT RETAIL. Maw of Malmortius (1.0.0.150). UNIQUE Passive: magic damage that would leave the holder under 30% Health first gives a
 -- shield that absorbs 400 magic damage for 5 seconds (60 second cooldown). UNIQUE Passive: +1 Attack Damage for every 2.5% of maximum
--- Health missing. Numbers: the item description of patch 1.0.0.150 (wiki item page of that patch). The shield is the 1.0.0.132 Hexdrinker buff and HexdrinkerTimer its cooldown (the release's stub preloads both,
+-- Health missing. Numbers: the item's description in the 1.0.0.150 client text. The shield is the 1.0.0.132 Hexdrinker buff and HexdrinkerTimer its cooldown (the release's stub preloads both,
 -- read from the 132 scripts), armed as the 132 Hexdrinker arms it with this item's amount and duration; the Attack Damage is the
 -- release's hidden buff PhaseBladeBuff (Spells/PhaseBladeBuff.lua).
 UpdateSelfBuffActionsBuildingBlocks = {

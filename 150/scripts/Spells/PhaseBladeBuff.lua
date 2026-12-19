@@ -1,4 +1,4 @@
--- NOT RETAIL. Maw of Malmortius's Attack Damage (1.0.0.150): +1 for every whole 2.5% of maximum Health missing. Numbers: the item description of patch 1.0.0.150 (wiki item page of that patch).
+-- NOT RETAIL. Maw of Malmortius's Attack Damage (1.0.0.150): +1 for every whole 2.5% of maximum Health missing. Numbers: the item's description in the 1.0.0.150 client text.
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBGetPAROrHealth, Params = { DestVar = "Health", OwnerVar = "Owner", Function = GetHealth, PARType = PAR_MANA } },
   { Function = BBGetPAROrHealth, Params = { DestVar = "MaxHealth", OwnerVar = "Owner", Function = GetMaxHealth, PARType = PAR_MANA } },
