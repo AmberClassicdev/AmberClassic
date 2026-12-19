@@ -84,7 +84,14 @@ public sealed class BbChampionModule : IChampionSpellModule
         var castsWindupChild = data.IsInstant && script is not null && script.Walk().Any(item =>
             item.Block.Function == "BBSpellCast" && item.Block.Param("FireWithoutCasting") is not BbValue.Bool { Value: true } &&
             (item.Hook == "SelfExecute" || item.Hook == "TargetExecute" && IsChannelChild(item.Block)));
-        return new SlotSpell(name, data, BbSpellTargeting.Names(BbSpellTargeting.Flags(data)), script, unbound, castsWindupChild);
+        var flags = BbSpellTargeting.Names(BbSpellTargeting.Flags(data));
+        // NOT RETAIL, port 150 (Elise's Rappel): EliseSpiderEInitial is a target-or-location spell whose record flags name only its caster
+        // (AlwaysSelf | Instacast), so no clicked enemy passes its own valid-target test, yet the 150 tooltip has "On Enemy Cast". The retail
+        // script is not shipped. A written script names the spell whose flags say which units its cast may take (UnitTargetFlagsOf150, here
+        // the second cast EliseSpiderEDescent: enemies, neutrals, minions, heroes, wards, not herself), as the RiotZed 4.17 kit does for it.
+        if (script?.Global("UnitTargetFlagsOf150") is BbValue.Text { Value: var donor } && _data.HasSpell(donor))
+            flags.UnionWith(BbSpellTargeting.Names(BbSpellTargeting.Flags(_data.Spell(donor, _data.SpellMaxLevel(ChampionName, slot)))));
+        return new SlotSpell(name, data, flags, script, unbound, castsWindupChild);
     }
 
     /// <summary>Whether a cast block names an extra-slot child that is a script channel (its own ChannelDuration with a channel hook).</summary>
