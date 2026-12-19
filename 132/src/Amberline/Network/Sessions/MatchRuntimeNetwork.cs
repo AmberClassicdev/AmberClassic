@@ -178,6 +178,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         // replication and waypoints with 0xB1/0x7B and reports its camera (0x30): those acknowledgements are cheap and are not counted against
         // maxEvents, and do not end the drain on the time budget; every other event counts as before.
         var counted = 0;
+        var drained = false;
         var first = true;
         var drainStarted = Stopwatch.GetTimestamp();
         var now = _monotonicTimestamp();
@@ -195,7 +196,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
             var @event = first ? _host.Service(serviceTimeout) : _host.CheckEvents();
             first = false;
             ExpirePendingAuthentications(_monotonicTimestamp());
-            if (@event.Type == LeagueEnetEventType.None) break;
+            if (@event.Type == LeagueEnetEventType.None) { drained = true; break; }
             handled++;
             var acknowledgement = IsClientAcknowledgement(@event);
             if (!acknowledgement) counted++;
@@ -322,6 +323,10 @@ public sealed class MatchRuntimeNetwork : IDisposable
                 break;
         }
 
+        // DIAGNOSTICS (owner, 19 December 2026): read by the server's net.health line.
+        LastPumpEvents = handled;
+        LastPumpLeftEvents = !drained;
+
         EnsureObservers();
         Send(_runtime.Session.RunSchedulers());
         KickAfkPeers();
@@ -339,6 +344,39 @@ public sealed class MatchRuntimeNetwork : IDisposable
         }
         _host.Flush();
         return handled;
+    }
+
+    /// <summary>DIAGNOSTICS: native events the last <see cref="Pump"/> handled.</summary>
+    public int LastPumpEvents { get; private set; }
+
+    /// <summary>DIAGNOSTICS: true when the last <see cref="Pump"/> stopped on its event limit or time budget with events still queued.</summary>
+    public bool LastPumpLeftEvents { get; private set; }
+
+    /// <summary>
+    /// DIAGNOSTICS (owner, 19 December 2026: ~1.4 s ping for all ten players in big fights): each connected seat's ENet state now,
+    /// for the server's periodic net.health line. Reads native counters only; sends nothing.
+    /// </summary>
+    public IReadOnlyList<Dictionary<string, object?>> PeerHealth()
+    {
+        EnsureUsable();
+        var rows = new List<Dictionary<string, object?>>();
+        foreach (var (connectionId, peer) in _peers)
+        {
+            if (!peer.IsUsable) continue;
+            LeagueEnetPeerStats stats;
+            try { stats = peer.Stats; }
+            catch (InvalidOperationException) { continue; }
+            rows.Add(new Dictionary<string, object?>
+            {
+                ["player_id"] = _runtime.Session.Participant(connectionId)?.PlayerId,
+                ["rtt_ms"] = stats.RoundTripTimeMs,
+                ["rtt_variance_ms"] = stats.RoundTripTimeVarianceMs,
+                ["packet_loss"] = stats.PacketLoss,
+                ["packets_sent"] = stats.PacketsSent,
+                ["packets_lost"] = stats.PacketsLost,
+            });
+        }
+        return rows;
     }
 
     /// <summary>

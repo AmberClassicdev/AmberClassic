@@ -149,6 +149,13 @@ public sealed class ServerRuntimeHost
     private long _lastTimestamp;
     private bool _started;
     private long _nextStatus;
+    // DIAGNOSTICS (owner, 19 December 2026: ~1.4 s ping for all ten players in big fights; tick.slow only names steps over 100 ms):
+    // one net.health line every 10 s while the match runs.
+    private long _healthStarted;
+    private int _healthTicks, _healthTicksOverBudget, _healthPumps, _healthPumpsLeftEvents, _healthEvents, _healthMaxPumpEvents;
+    private double _healthTickTotal, _healthTickMax, _healthPumpMax, _healthDebtMax;
+    private int _healthGen0, _healthGen1, _healthGen2;
+    private TimeSpan _healthGcPause;
 
     public ServerRuntimeHost(MatchRuntimeNetwork network, ServerOptions options,
         IServerLogger logger)
@@ -178,6 +185,9 @@ public sealed class ServerRuntimeHost
     /// 0.4 s hero-planner steps froze all units). The budget is 33.3 ms; checks lower this to force the line.
     /// </summary>
     internal double SlowTickMilliseconds { get; set; } = 100.0;
+
+    /// <summary>DIAGNOSTICS: seconds between two net.health lines; checks lower this to force the line.</summary>
+    internal double HealthIntervalSeconds { get; set; } = 10.0;
 
     /// <summary>Current accumulated wall-to-simulation debt for the owning loop.</summary>
     internal double SimulationAccumulator => _simulationAccumulator;
@@ -246,8 +256,10 @@ public sealed class ServerRuntimeHost
             _logger.Warning("server.simulation-accumulator-reset");
         _simulationAccumulator = accumulated;
         var timeout = _simulationAccumulator >= FixedStepSeconds ? 0 : 16;
+        var pumpStarted = Stopwatch.GetTimestamp();
         _network.Pump(timeout, _options.MaxEvents, flushDelivery: false,
             drainBudgetMilliseconds: MatchRuntimeNetwork.DefaultDrainBudgetMilliseconds);
+        if (_started) NotePump(Stopwatch.GetElapsedTime(pumpStarted).TotalMilliseconds);
         if (_options.ManagedStatus && Stopwatch.GetTimestamp() >= _nextStatus)
         {
             var session = _network.Runtime.Session;
@@ -310,6 +322,7 @@ public sealed class ServerRuntimeHost
             _network.Tick(FixedStepSeconds);
             _simulationAccumulator -= FixedStepSeconds;
             var tickMilliseconds = Stopwatch.GetElapsedTime(tickStarted).TotalMilliseconds;
+            NoteTick(tickMilliseconds);
             // DIAGNOSTICS: owner playtest diagnostic. Retail logs no server step times.
             if (tickMilliseconds > SlowTickMilliseconds)
                 _logger.Warning("GAMEPLAY", "tick.slow", new Dictionary<string, object?>
@@ -319,6 +332,68 @@ public sealed class ServerRuntimeHost
                     ["hud"] = _network.Runtime.Session.HudTime,
                 });
         }
+    }
+
+    private void NotePump(double milliseconds)
+    {
+        _healthPumps++;
+        _healthEvents += _network.LastPumpEvents;
+        _healthMaxPumpEvents = Math.Max(_healthMaxPumpEvents, _network.LastPumpEvents);
+        if (_network.LastPumpLeftEvents) _healthPumpsLeftEvents++;
+        _healthPumpMax = Math.Max(_healthPumpMax, milliseconds);
+        _healthDebtMax = Math.Max(_healthDebtMax, _simulationAccumulator);
+    }
+
+    private void NoteTick(double milliseconds)
+    {
+        _healthTicks++;
+        _healthTickTotal += milliseconds;
+        _healthTickMax = Math.Max(_healthTickMax, milliseconds);
+        if (milliseconds > FixedStepSeconds * 1000.0) _healthTicksOverBudget++;
+        var now = Stopwatch.GetTimestamp();
+        if (_healthStarted == 0)
+        {
+            ResetHealth(now);
+            return;
+        }
+        if (now - _healthStarted < HealthIntervalSeconds * Stopwatch.Frequency) return;
+        var gen0 = GC.CollectionCount(0);
+        var gen1 = GC.CollectionCount(1);
+        var gen2 = GC.CollectionCount(2);
+        var pause = GC.GetTotalPauseDuration();
+        _logger.Information("GAMEPLAY", "net.health", new Dictionary<string, object?>
+        {
+            ["seconds"] = Math.Round((now - _healthStarted) / (double)Stopwatch.Frequency, 1),
+            ["hud"] = _network.Runtime.Session.HudTime,
+            ["ticks"] = _healthTicks,
+            ["tick_avg_ms"] = Math.Round(_healthTickTotal / Math.Max(1, _healthTicks), 1),
+            ["tick_max_ms"] = Math.Round(_healthTickMax, 1),
+            ["ticks_over_33ms"] = _healthTicksOverBudget,
+            ["debt_max_ms"] = Math.Round(_healthDebtMax * 1000.0, 1),
+            ["pumps"] = _healthPumps,
+            ["pump_max_ms"] = Math.Round(_healthPumpMax, 1),
+            ["events"] = _healthEvents,
+            ["events_max_per_pump"] = _healthMaxPumpEvents,
+            ["pumps_left_events"] = _healthPumpsLeftEvents,
+            ["gc0"] = gen0 - _healthGen0,
+            ["gc1"] = gen1 - _healthGen1,
+            ["gc2"] = gen2 - _healthGen2,
+            ["gc_pause_ms"] = Math.Round((pause - _healthGcPause).TotalMilliseconds, 1),
+            ["heap_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1),
+            ["peers"] = _network.PeerHealth(),
+        });
+        ResetHealth(now);
+    }
+
+    private void ResetHealth(long now)
+    {
+        _healthStarted = now;
+        _healthTicks = _healthTicksOverBudget = _healthPumps = _healthPumpsLeftEvents = _healthEvents = _healthMaxPumpEvents = 0;
+        _healthTickTotal = _healthTickMax = _healthPumpMax = _healthDebtMax = 0.0;
+        _healthGen0 = GC.CollectionCount(0);
+        _healthGen1 = GC.CollectionCount(1);
+        _healthGen2 = GC.CollectionCount(2);
+        _healthGcPause = GC.GetTotalPauseDuration();
     }
 
     private double ReadElapsedSeconds()
