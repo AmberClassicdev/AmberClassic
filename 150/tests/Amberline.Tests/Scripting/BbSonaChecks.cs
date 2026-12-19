@@ -108,8 +108,8 @@ public static class BbSonaChecks
         TestAssert.Equal([0.06, 0.08, 0.1, 0.12, 0.14], Numbers(Blocks(Script("SonaSongofDiscordMissile"), "TargetExecute")
             .First(block => block.Function == "BBSetVarInTable").Param("SrcValueByLevel")!), "Song of Discord's missile: the haste of an ally by rank");
         // Crescendo's three hits by rank (132) are gone: 1.0.0.150's SonaCrescendo.lua reads its one hit from the spell data (Effect1).
-        TestAssert.Equal([8.0, 11.0, 14.0, 17.0, 20.0], Numbers(Blocks(Script("SonaSongofDiscordAura"), "BuffOnUpdateActions")
-            .First(block => block.Function == "BBSetVarInTable").Param("SrcValueByLevel")!), "the Song's aura: the movement speed of each ally by rank");
+        // The three auras' 132 tables (8-20, 7-15, 8-20) are replaced by the 1.0.0.134 values read from the 150 spell data (150/scripts/Patches):
+        // the gameplay checks below see 4 attack damage and ability power and 3 armour at rank one.
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -127,9 +127,9 @@ public static class BbSonaChecks
         var minion = HitsOn(match, "Minion");
         TestAssert.Equal(1, champion.Count, "the nearest champion is hit once");
         TestAssert.Equal(1, minion.Count, "with one champion in reach (650) the nearest minion within 850 is hit once");
-        // 50 at rank one plus 0.7 of her ability power; the Hymn aura's eight is on her by the time the missile lands.
+        // 50 at rank one plus 0.7 of her ability power; the Hymn aura's four is on her by the time the missile lands.
         var expected = 50.0 + 0.7 * match.Hero.AbilityPower;
-        TestAssert.Near(expected, champion[0].Raw, 1e-6, "rank one: 50 magic plus 0.7 of her ability power (the aura's eight)");
+        TestAssert.Near(expected, champion[0].Raw, 1e-6, "rank one: 50 magic plus 0.7 of her ability power (the aura's four)");
         TestAssert.Near(expected, minion[0].Raw, 1e-6, "the minion takes the same");
         TestAssert.Equal(0, HitsOn(match, "Ally").Count, "an ally is never hit");
         TestAssert.Equal("", Failures(match), "no script failure");
@@ -162,8 +162,8 @@ public static class BbSonaChecks
         match.Advance(0.5);
         TestAssert.True(Buff(match.Hero, "SonaHymnofValor") is not null, "the song is on");
         TestAssert.True(Buff(match.Hero, "SonaHymnofValorAura") is not null, "its aura is on");
-        TestAssert.Near(8.0, match.Hero.AttackDamage - attackDamage, 1e-6, "the aura's bonus attack damage, on herself too: eight at rank one");
-        TestAssert.Near(8.0, match.Hero.AbilityPower - abilityPower, 1e-6, "and the bonus ability power: eight");
+        TestAssert.Near(4.0, match.Hero.AttackDamage - attackDamage, 1e-6, "the aura's bonus attack damage, on herself too: four at rank one (1.0.0.134)");
+        TestAssert.Near(4.0, match.Hero.AbilityPower - abilityPower, 1e-6, "and the bonus ability power: four");
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -186,11 +186,11 @@ public static class BbSonaChecks
         var allyGain = match.Ally.Health - allyHealth;
         TestAssert.True(heroGain is >= 40.0 - 1e-6 and <= 44.0, $"herself: 40 at rank one (regeneration may add a little): {heroGain}");
         TestAssert.True(allyGain is >= 40.0 - 1e-6 and <= 44.0, $"the most wounded ally (the other ally is not chosen): 40: {allyGain}");
-        // 132 SonaAriaofPerseveranceAura.luaobj armour by rank 7/9/11/13/15 (126: 8/11/14/17/20): rank one is seven.
-        TestAssert.Near(15.0, match.Ally.Armor - allyArmor, 1e-6, "the ally's armour: the shield (eight) and the aura (seven)");
+        // The aura's armour by rank is 3/6/9/12/15 since 1.0.0.134 (132 script: 7/9/11/13/15; 150/scripts/Patches): rank one is three.
+        TestAssert.Near(11.0, match.Ally.Armor - allyArmor, 1e-6, "the ally's armour: the shield (eight) and the aura (three)");
         TestAssert.True(Buff(match.Ally, "SonaAriaShield") is not null, "the ally carries the shield");
         match.Advance(3.5);
-        TestAssert.Near(7.0, match.Ally.Armor - allyArmor, 1e-6, "when the shield ends the aura alone is left: seven");
+        TestAssert.Near(3.0, match.Ally.Armor - allyArmor, 1e-6, "when the shield ends the aura alone is left: three");
         TestAssert.Equal("", Failures(match), "no script failure");
     }
 
@@ -211,7 +211,7 @@ public static class BbSonaChecks
         match.Advance(0.5);
         TestAssert.True(Buff(match.Ally, "SonaSongofDiscordAuraB") is not null, "the ally in reach carries the aura's speed");
         TestAssert.True(Buff(match.Hero, "SonaSongofDiscordAuraB") is not null, "herself too: the aura reaches her");
-        TestAssert.True(match.Ally.Speed - allySpeed >= 8.0 - 1e-6, $"flat speed: at least eight more: {match.Ally.Speed - allySpeed}");
+        TestAssert.True(match.Ally.Speed - allySpeed >= 4.0 - 1e-6, $"flat speed: at least four more (1.0.0.134): {match.Ally.Speed - allySpeed}");
         TestAssert.True(Buff(friend, "SonaSongofDiscordHaste") is not null, "a minion in reach is hasted");
         TestAssert.True(Buff(match.Ally, "SonaSongofDiscordHaste") is not null, "a champion in reach is hasted by the Song's missile");
     }

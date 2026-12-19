@@ -582,8 +582,9 @@ public static class CombatChecks
             (TurretTier.Nexus, Team.Chaos, "ChaosTurretNormal", 750.0, 800.0),
             // Batch 204: the fountain shrines engage at their shipped 2250 (Data*AttackRange and Data*AcquisitionRange, read
             // like the lane turrets'). The owner's 1250 of batch 11 is withdrawn by the owner decision of 25 October 2026.
-            (TurretTier.Fountain, Team.Order, "OrderTurretShrine", 2250.0, 2250.0),
-            (TurretTier.Fountain, Team.Chaos, "ChaosTurretShrine", 2250.0, 2250.0),
+            // 1.0.0.150 ships 1250 for both shrine ranges (1.0.0.132: 2250).
+            (TurretTier.Fountain, Team.Order, "OrderTurretShrine", 1250.0, 1250.0),
+            (TurretTier.Fountain, Team.Chaos, "ChaosTurretShrine", 1250.0, 1250.0),
         };
         foreach (var (tier, team, name, shipped, engine) in rows)
         {
@@ -618,15 +619,15 @@ public static class CombatChecks
             var shrine = world.Register(new Entity(1, EntityKind.Turret, UnitType.Turret, team,
                 new(7000, 7000)) { Name = definition.Name });
             TurretRules.Initialize(shrine, 1, GameData.Default);
-            // DEV-02: both shipped shrine inibins explicitly store 2250 for both fields.
+            // DEV-02: both shipped shrine inibins explicitly store both fields: 2250 in 1.0.0.132, 1250 in 1.0.0.150.
             var shipped = GameData.Default.Champion(team == Team.Order ? "OrderTurretShrine" : "ChaosTurretShrine");
-            TestAssert.Equal(2250.0, shipped.AttackRange, "shipped data fact, not the effective laser range");
-            TestAssert.Equal(2250.0, shipped.AcquisitionRange);
-            // Batch 204: the effective ranges are the shipped 2250 (they were the owner's 1250 until batch 204).
-            TestAssert.Equal(2250.0, shrine.AttackRange);
-            TestAssert.Equal(2250.0, shrine.AcquisitionRange);
-            TestAssert.Equal(2250.0, TurretRules.StatsFor(TurretTier.Fountain, team, GameData.Default).AttackRange);
-            TestAssert.Equal(2250.0, TurretRules.StatsFor(TurretTier.Fountain, team, GameData.Default).AcquisitionRange);
+            TestAssert.Equal(1250.0, shipped.AttackRange, "shipped data fact, not the effective laser range");
+            TestAssert.Equal(1250.0, shipped.AcquisitionRange);
+            // Batch 204: the effective ranges are the shipped ones.
+            TestAssert.Equal(1250.0, shrine.AttackRange);
+            TestAssert.Equal(1250.0, shrine.AcquisitionRange);
+            TestAssert.Equal(1250.0, TurretRules.StatsFor(TurretTier.Fountain, team, GameData.Default).AttackRange);
+            TestAssert.Equal(1250.0, TurretRules.StatsFor(TurretTier.Fountain, team, GameData.Default).AcquisitionRange);
             // Batch 527: the shrine spell is CastType 0, so its stored MissileSpeed 500 is no flight.
             TestAssert.Equal(0.0, shrine.MissileSpeed);
             var target = world.Register(new Entity(2, EntityKind.Hero, UnitType.Hero,
@@ -641,11 +642,13 @@ public static class CombatChecks
             combat.CombatTick(4, regenerate: false);
             combat.CombatTick(0.05, regenerate: false);
             TestAssert.Equal(4000.0, target.Health, "shrine retains 1000 true damage");
-            // Batch 354 (owner, 26 October 2026): the shipped 2250 admission (target radius and three units) is capped by the shrine's
-            // perception bubble, 1350 centre to centre (CombatService.FountainSightCap).
-            target.Position = new(7000 + 1350, 7000);
-            TestAssert.True(combat.CanAttack(shrine, target), "the bubble boundary is inclusive");
-            target.Position = new(7000 + 1351, 7000);
+            // Batch 354 (owner, 26 October 2026): the shipped admission (AttackRange, target radius and three units) is capped by the
+            // shrine's perception bubble, 1350 centre to centre (CombatService.FountainSightCap). With the 1.0.0.150 1250 the admission,
+            // 1250 + 65 + 3 = 1318, is inside the bubble and sets the boundary.
+            TestAssert.Equal(1318.0, CombatService.AttackReach(shrine, target), "1.0.0.150: the shipped range, under the 1350 bubble");
+            target.Position = new(7000 + 1318, 7000);
+            TestAssert.True(combat.CanAttack(shrine, target), "the boundary is inclusive");
+            target.Position = new(7000 + 1319, 7000);
             TestAssert.False(combat.CanAttack(shrine, target));
             TestAssert.True(combat.AcquireTurretTarget(shrine) is null);
             shrine.AttackCooldown = 0;
@@ -654,7 +657,8 @@ public static class CombatChecks
     }
 
     // Batch 354 (owner, 26 October 2026): the boundary is the shrine's perception bubble, 1350 centre to centre, inside its shipped 2250
-    // reach (the check was combat.shrine-1250-boundary, then combat.shrine-2250-boundary in batch 204).
+    // reach (the check was combat.shrine-1250-boundary, then combat.shrine-2250-boundary in batch 204). 1.0.0.150 ships 1250, so there the
+    // shipped reach (1318 with the admission) is the boundary.
     [Check("combat.shrine-perception-bubble-boundary")]
     public static void ShrineRangeBoundaryGatesAcquisitionRetentionAndRetaliation()
     {
@@ -674,11 +678,14 @@ public static class CombatChecks
             var transport = new TestTransport();
             var combat = new CombatService(world, new TestHooks(), transport, new FixedRandomSource(.5));
             var direction = team == Team.Order ? 1 : -1;
-            // Batch 354: the bubble (1350) caps the shipped AttackRange (2250, with the target-radius and +3 admission), so one unit
-            // past it is still inside the shipped reach and only the cap refuses it.
-            var reach = Amberline.Network.Replication.VisibilityRules.TerrainVisionRange(shrine);
-            TestAssert.Equal(1350.0, reach, "the shrine's CharacterData PerceptionBubbleRadius (absent, default 1350)");
-            TestAssert.True(reach + 1 < shrine.AttackRange + target.Radius + 3, "the cap, not the shipped range, sets the boundary");
+            // Batch 354: the bubble (1350) caps the shipped AttackRange with its target-radius and +3 admission. In 1.0.0.132 the
+            // shipped 2250 was past the cap and the cap set the boundary; the 1.0.0.150 1250 (1318 with the admission) is inside it,
+            // so the shipped range sets the boundary and the cap changes nothing.
+            var bubble = Amberline.Network.Replication.VisibilityRules.TerrainVisionRange(shrine);
+            TestAssert.Equal(1350.0, bubble, "the shrine's CharacterData PerceptionBubbleRadius (absent, default 1350)");
+            var reach = shrine.AttackRange + target.Radius + 3;
+            TestAssert.Equal(1318.0, reach, "1.0.0.150: 1250 + 65 + 3");
+            TestAssert.True(reach < bubble, "the shipped range, not the cap, sets the boundary");
             target.Position = shrine.Position + new Position2(direction * (reach + 1), 0);
             TestAssert.False(combat.CanAttack(shrine, target));
             TestAssert.True(combat.AcquireTurretTarget(shrine) is null);
@@ -2734,9 +2741,9 @@ public static class CombatChecks
             // Raw period 1.6 * (1 - 1) = 0 clamps to the global 0.4 s minimum; cast fraction 0.3 + 0.1 = 0.4.
             TestAssert.Near(0.4, stats.AttackPeriod, 1e-12, "shrine attack period");
             TestAssert.Near(windup, stats.Windup, 1e-12, "shrine windup");
-            // Batch 204: the shipped shrine ranges, read from the data (the owner's 1250 is withdrawn).
-            TestAssert.Equal(2250.0, stats.AttackRange, "the shipped shrine AttackRange");
-            TestAssert.Equal(2250.0, stats.AcquisitionRange);
+            // Batch 204: the shipped shrine ranges, read from the data (1.0.0.150: 1250; 1.0.0.132: 2250).
+            TestAssert.Equal(1250.0, stats.AttackRange, "the shipped shrine AttackRange");
+            TestAssert.Equal(1250.0, stats.AcquisitionRange);
             // DATA/Spells/{Order,Chaos}TurretShrineBasicAttack.inibin store MissileSpeed 500 with CastType 0, and the client flies a
             // missile only for CastType 1, 2 and 3 (TurretRules.StatsFor, batch 527), so the shrine's attack carries no flight. The
             // hit already landed at the cast frame since 372cf235 (28 September 2026); batch 535 restates this pin.

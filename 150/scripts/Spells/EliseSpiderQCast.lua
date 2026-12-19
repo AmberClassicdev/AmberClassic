@@ -1,7 +1,8 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only). The descriptions follow the English tooltips of the 150 client era (fontconfig_en_US 0.0.0.112).
 -- Venomous Bite: Elise lunges at the target (EliseSpiderQ, a dash at 1200 that stops 65 short, the speed and stop of the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT))
 -- and bites it for Effect1 (50-230) magic damage plus 8% (+ Coefficient (0.02) % per ability power) of its missing health, the
--- percentage part at most Effect2 (60-300) against monsters. The 8% is the tooltip's text. Her spiderlings do not leap with her.
+-- percentage part at most Effect2 (60-300) against monsters. The 8% is the tooltip's text. Her spiderlings leap with her (the 4.17 kit's
+-- behaviour).
 TargetExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", Effect = 1 } },
   { Function = BBGetSpellCoefficient, Params = { DestVar = "Ratio", Coefficient = 1 } },
