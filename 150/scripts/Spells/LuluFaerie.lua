@@ -1,6 +1,13 @@
 -- Lulu, Pix: the buff on Pix that makes it follow (see CharScriptLulu.lua). NOT RETAIL: written for Amberline.
 -- Its caster is Lulu, so CharVars are hers: PixTarget (the unit Pix is with), PixAway (1 while Help, Pix! holds it elsewhere) and PixUntil.
+-- Pix carries lulu_faerie_idle_passive_team_id_ally.troy on its bone "root", and the _enemy one for the other team (the pair and the bone
+-- the 150 file of LuluRobotBuddyPassive preloads). When Help, Pix! ends, Pix blinks back to Lulu with lulu_faerie_blink.troy at both ends
+-- (RiotZed's 4.17 notes, kit.lulu.traffic-417 and kit.lulu.pix-follow-traffic-417: a teleport, not a walk).
 OnBuffActivateBuildingBlocks = {
+  { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_idle_passive_team_id_ally.troy", EffectNameForOtherTeam = "lulu_faerie_idle_passive_team_id_enemy.troy", FOWTeamOverrideVar = "TeamID", BindObjectVar = "Owner", BoneName = "root", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+      SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+      UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Glow", EffectIDVarTable = "InstanceVars" } },
   { Function = BBGetStat, Params = { Stat = GetMovementSpeed, TargetVar = "Owner", DestVar = "Base", DestVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
@@ -33,6 +40,15 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "PixAway", DestVarTable = "CharVars", SrcValue = 0 } },
       { Function = BBSetVarInTable, Params = { DestVar = "PixTarget", DestVarTable = "CharVars", SrcVar = "Attacker" } },
       { Function = BBSetVarInTable, Params = { DestVar = "Follow", SrcVar = "Attacker" } },
+      { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "PixWas" } },
+      { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Nothing", PosVar = "PixWas", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+          SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+          UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "BlinkOut" } },
+      { Function = BBGetUnitPosition, Params = { UnitVar = "Follow", PositionVar = "FollowPos" } },
+      { Function = BBTeleportToPosition, Params = { OwnerVar = "Owner", CastPositionName = "FollowPos" } },
+      { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+          SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+          UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "BlinkIn" } },
     } },
   } },
   { Function = BBDistanceBetweenObjects, Params = { DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Follow" } },
