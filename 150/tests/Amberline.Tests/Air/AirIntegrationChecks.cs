@@ -318,11 +318,12 @@ public static class AirIntegrationChecks
         var inventory = (AsObject)reply.Body;
         TestAssert.Equal("com.riotgames.platform.summoner.runes.SummonerRuneInventory", inventory.TypeName);
         var runes = ((ArrayCollection)inventory["summonerRunes"]).Cast<AsObject>().ToArray();
-        // Batch 861: 1.0.0.132 removed the 24 dodge runes (Evasion and Elusion, every colour and tier), so a full account owns the other 350.
+        // Batch 861: 1.0.0.132 removed the 24 dodge runes (Evasion and Elusion, every colour and tier), so a full account owns the other 350,
+        // and on 1.0.0.150 the 19 records 5400-5418 as well (369).
         int[] dodge = [5019, 5020, 5049, 5050, 5079, 5080, 5109, 5110, 5141, 5142, 5171, 5172, 5201, 5202, 5231, 5232, 5263, 5264, 5293, 5294,
             5323, 5324, 5353, 5354];
-        TestAssert.Equal(350, runes.Length);
-        TestAssert.Equal(Enumerable.Range(5001, 374).Except(dodge).ToArray(), runes.Select(r => (int)r["runeId"]).Order().ToArray());
+        TestAssert.Equal(369, runes.Length);
+        TestAssert.Equal(Enumerable.Range(5001, 374).Except(dodge).Concat(Enumerable.Range(5400, 19)).ToArray(), runes.Select(r => (int)r["runeId"]).Order().ToArray());
         foreach (var rune in runes)
         {
             TestAssert.Equal("com.riotgames.platform.summoner.runes.SummonerRune", rune.TypeName);
@@ -349,10 +350,10 @@ public static class AirIntegrationChecks
         AsObject Effect(int id) => ((ArrayCollection)((AsObject)runes.Single(r => (int)r["runeId"] == id)["rune"]!)["itemEffects"])
             .Cast<AsObject>().First();
         int Listed(int category) => runes.Count(r => category == 0 || (int)Effect((int)r["runeId"])["effectCategory"] == category);
-        TestAssert.Equal(350, Listed(0));
+        TestAssert.Equal(369, Listed(0));
         for (var category = 1; category <= 6; category++)
-            TestAssert.True(Listed(category) is > 0 and < 350, $"category {category} lists only its own runes ({Listed(category)})");
-        TestAssert.Equal(350, Enumerable.Range(1, 6).Sum(Listed), "every rune is in exactly one category");
+            TestAssert.True(Listed(category) is > 0 and < 369, $"category {category} lists only its own runes ({Listed(category)})");
+        TestAssert.Equal(369, Enumerable.Range(1, 6).Sum(Listed), "every rune is in exactly one category");
         // Stock catalog values (AirGeneratedContent RuneGeneratedData): stat name, primary rune type, image.
         foreach (var (id, name, category, type, image) in new[]
                  {

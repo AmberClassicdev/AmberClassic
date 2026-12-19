@@ -1,5 +1,8 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- Blade Waltz in progress (see FioraDance): the strikes and the locks.
+-- Each strike plays its clip of the 150 animation file, Spell4a to Spell4e in order (with five strikes; FioraDanceStrike's record names
+-- Spell4a, and the RiotZed 4.17 kit saw Spell4b to Spell4e played for the second to fifth). The original cast FioraDanceStrike
+-- (ExtraSpell2) for each strike; here the strikes stay in this buff and only the clips are played.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Strikes", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Damage", RequiredVarTable = "InstanceVars" } },
@@ -26,6 +29,21 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBApplyDamage, Params = { TargetVar = "Victim", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_ATTACK, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "fiora_dance_tar.troy", BindObjectVar = "Victim", TargetObjectVar = "Victim", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Victim", AttackerVar = "Owner", BuffName = "FioraDanceTarget", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4a", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 4, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4b", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4c", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4d", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4e", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
   { Function = BBMath, Params = { Src1Var = "Strikes", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, MathOp = MO_SUBTRACT, DestVarTable = "InstanceVars", DestVar = "Strikes" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Struck", SrcValue = true } },
 }
@@ -69,7 +87,22 @@ BuffOnUpdateActionsBuildingBlocks = {
             { Function = BBApplyDamage, Params = { TargetVar = "Victim", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_ATTACK, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
             { Function = BBSpellEffectCreate, Params = { EffectName = "fiora_dance_tar.troy", BindObjectVar = "Victim", TargetObjectVar = "Victim", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
             { Function = BBSpellBuffAdd, Params = { TargetVar = "Victim", AttackerVar = "Owner", BuffName = "FioraDanceTarget", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
-            { Function = BBMath, Params = { Src1Var = "Strikes", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, MathOp = MO_SUBTRACT, DestVarTable = "InstanceVars", DestVar = "Strikes" } },
+            { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4a", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 4, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4b", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4c", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4d", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4e", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBMath, Params = { Src1Var = "Strikes", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, MathOp = MO_SUBTRACT, DestVarTable = "InstanceVars", DestVar = "Strikes" } },
             { Function = BBSetVarInTable, Params = { DestVar = "Struck", SrcValue = true } },
           } },
         } },
@@ -91,7 +124,22 @@ BuffOnUpdateActionsBuildingBlocks = {
           { Function = BBApplyDamage, Params = { TargetVar = "Victim", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_ATTACK, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
           { Function = BBSpellEffectCreate, Params = { EffectName = "fiora_dance_tar.troy", BindObjectVar = "Victim", TargetObjectVar = "Victim", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Victim", AttackerVar = "Owner", BuffName = "FioraDanceTarget", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
-          { Function = BBMath, Params = { Src1Var = "Strikes", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, MathOp = MO_SUBTRACT, DestVarTable = "InstanceVars", DestVar = "Strikes" } },
+          { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4a", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 4, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4b", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4c", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4d", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Strikes", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4e", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBMath, Params = { Src1Var = "Strikes", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, MathOp = MO_SUBTRACT, DestVarTable = "InstanceVars", DestVar = "Strikes" } },
           { Function = BBSetVarInTable, Params = { DestVar = "Struck", SrcValue = true } },
         } },
         { Function = BBIf, Params = { Src1Var = "Struck", Value2 = false, CompareOp = CO_EQUAL }, SubBlocks = {
