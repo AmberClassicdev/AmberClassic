@@ -94,7 +94,8 @@ public static class AirProtocolNames
     /// <summary>Batch 844: the Ranked Teams classes (AirTeamDtos).</summary>
     public const string TeamId = "com.riotgames.team.TeamId";
     public const string TeamInfo = "com.riotgames.team.TeamInfo";
-    public const string TeamPlayer = "com.riotgames.team.Player";
+    // 1.0.0.150 line: AIR 1.70 registers its rankedTeams Player class as com.riotgames.team.dto.PlayerDTO (1.52: com.riotgames.team.Player).
+    public const string TeamPlayer = "com.riotgames.team.dto.PlayerDTO";
     public const string TeamDTO = "com.riotgames.team.dto.TeamDTO";
     // 1.0.0.150 line: AIR 1.70's Ranked Teams statistics (playerStatsService.getTeamAggregatedStats).
     public const string TeamAggregatedStatsDTO = "com.riotgames.platform.statistics.team.TeamAggregatedStatsDTO";

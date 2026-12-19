@@ -65,8 +65,8 @@ public static class AirSpectatorLobbyChecks
             rig.Call(outsider, "joinGame", (double)closed, null);
             TestAssert.Equal("PG-0036", rig.Refused(outsider, "switchPlayerToObserver", (double)closed));
             rig.Call(outsider, "quitGame");
-            TestAssert.Equal("PG-0036", rig.Refused(owner, "createPracticeGame", Air170WireChecks.PracticeConfig("Odd", "CLASSIC", AirDtos.Maps()[0], 4, 1, null, "LOBBYONLY")),
-                "the create box sends ALL or NONE only");
+            TestAssert.Equal("PG-0036", rig.Refused(owner, "createPracticeGame", Air170WireChecks.PracticeConfig("Odd", "CLASSIC", AirDtos.Maps()[0], 4, 1, null, "SOMETIMES")),
+                "the create box sends NONE, ALL, LOBBYONLY or DROPINONLY only");
 
             // observeGame: the password (PG-0010), then the GameDTO with the spectator as a GameObserver; the slot binds the grid.
             rig.Call(player, "joinGame", (double)id, "pw");

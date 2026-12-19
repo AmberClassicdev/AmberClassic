@@ -96,7 +96,8 @@ public static class AirBotLobbyChecks
             var afterRemove = LastGame(pushed, friend.Id);
             TestAssert.Equal(0, ((ArrayCollection)afterRemove["teamOne"]).Cast<AsObject>().Count(p => p.TypeName == BotAlias));
             TestAssert.Equal(0, ((ArrayCollection)afterRemove["teamTwo"]).Cast<AsObject>().Count(p => p.TypeName == BotAlias));
-            TestAssert.Equal(0, ((ArrayCollection)afterRemove["playerChampionSelections"]).Count);
+            // 1.0.0.150 line: every human seat keeps its row (AirGameDtos.SelectionBeforePick); no bot row and no pick are left.
+            TestAssert.True(((ArrayCollection)afterRemove["playerChampionSelections"]).Cast<AsObject>().All(row => Convert.ToInt32(row["championId"]) == 0));
             TestAssert.Throws<ArgumentException>(() => rpc.Route("owner", "gameService", "removeBotChampion", [1d, bot]),
                 "a bot that is gone cannot be removed twice");
         }
