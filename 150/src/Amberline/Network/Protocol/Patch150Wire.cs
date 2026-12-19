@@ -118,7 +118,8 @@ public static class Patch150Wire
             0x24 => DeathRecap(p),
             0x7C => Cut(p, 41),
             0x26 => Cut(p, 33),
-            0xC3 or 0xB6 => Insert(p, 5, 2),
+            0xC3 => EnterVisibility(p),
+            0xB6 => Insert(p, 5, 2),
             0x41 when p.Length >= 98 => MissileReplication(p, units),
             0x2D => Dampener(p),
             0x2B => Pad(p, p.Length + 1),
@@ -223,6 +224,30 @@ public static class Patch150Wire
         var missileNetId = p.Length >= 0x62 + 23 ? BinaryPrimitives.ReadUInt32LittleEndian(p[(0x62 + 19)..]) : 0u;
         var age = missileNetId != 0 && units.MissileAge is { } ageOf ? ageOf(missileNetId) : 0f;
         BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(0x59), float.IsFinite(age) && age > 0f ? age : 0f);
+        return output;
+    }
+
+    /// <summary>
+    /// 132 EnterVisibility (0xC3) to 150 0xB7. The 150 handler (0x49a600) reads a u16 at 5 whose bits 0-10 give the length of a nested
+    /// packet block, so an empty block (0) goes in after the net id. The body is read by the unit's NetVisibilityDataI entry 7
+    /// (obj_AI_Hero 0x918220, obj_AI_Minion 0x80eef0, obj_AI_Base 0x81b680, all through 0x81b5f0): item count u8 with 7-byte items
+    /// (0x921380), look-at u8 followed by three floats when not 0, then a u32 count of character stack entries
+    /// ({u32 length, skin name, u8 flags, u32}, 0x923d00 / 0x923970 / 0x90ea40) that 132 does not have, then the movement data
+    /// (0x8541b0, hero and minion only). The server keeps no stack overrides, so the count is 0. Without it the client read the
+    /// movement type 3 as the count and the next bytes as a string length of about 250 MB.
+    /// </summary>
+    private static byte[] EnterVisibility(ReadOnlySpan<byte> p)
+    {
+        const int body = 5;
+        if (p.Length < body + 2) return Insert(p, 5, 2);
+        var lookAt = body + 1 + p[body] * 7;
+        if (lookAt >= p.Length) return Insert(p, 5, 2);
+        var stack = lookAt + 1 + (p[lookAt] != 0 ? 12 : 0);
+        if (stack > p.Length) return Insert(p, 5, 2);
+        var output = new byte[p.Length + 2 + 4];
+        p[..body].CopyTo(output);
+        p[body..stack].CopyTo(output.AsSpan(body + 2));
+        p[stack..].CopyTo(output.AsSpan(stack + 2 + 4));
         return output;
     }
 
