@@ -55,8 +55,11 @@ public static class Patch150Wire
         return table;
     }
 
+    // Channel 5 carries the bare chat envelope (ChatPackets: sender client id u32, team word, length, text, NUL), which has no opcode:
+    // its first byte is the low byte of the sender's client id and must not be renumbered.
     private static bool OutsideEnum(byte channel, ReadOnlySpan<byte> payload) =>
-        channel == 0 || channel == LeagueProtocolConstants.LoadingChannel && payload[0] is >= 0x64 and <= 0x67;
+        channel == 0 || channel == ChatPackets.Channel ||
+        channel == LeagueProtocolConstants.LoadingChannel && payload[0] is >= 0x64 and <= 0x67;
 
     /// <summary>Length of the 1.0.0.150 client's channel-0 key check.</summary>
     public const int KeyCheckLength150 = 32;
@@ -165,6 +168,7 @@ public static class Patch150Wire
         var output = source switch
         {
             0xA3 when p.Length >= 26 => CastRequest(p),
+            0x76 when p.Length >= 18 => Insert(p, 10, 4),
             0x5B when p.Length >= 18 => Insert(p, 9, 4),
             0x4D when p.Length >= 6 => Pad(p, 9),
             0x56 when p.Length > 5 => Cut(p, 5),
@@ -592,6 +596,10 @@ public static class Patch150Wire
         output[29] = (byte)(packed >> 15);
         return output;
     }
+
+    // The move order (132 0x76, 150 0x6F) keeps its fields but the point became 2D: 150 [order @5][x @6][z @0xA][target @0xE], 18 bytes
+    // before the client's waypoint trail; 132 [order @5][x @6][y @0xA][z @0xE][target @0x12], 22 bytes (both clients' order senders
+    // fill these offsets). FromClient inserts a zero y at 0xA, which moves the target and the trail to their 132 places.
 
     // 150 26 bytes: [slot: bits 0-5, bit 6 summoner][x z][end x z][target] -> 132 34 bytes: [slot << 1 | summoner][x y z][end x y z][target].
     private static byte[] CastRequest(ReadOnlySpan<byte> p)

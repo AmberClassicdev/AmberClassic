@@ -28,7 +28,7 @@ public static class Air170WireChecks
     });
 
     /// <summary>Every typed object under <paramref name="value"/> names a class 1.70 registers, and sets only fields that class can take.</summary>
-    private static void RequireClientShapes(object? value, string path)
+    internal static void RequireClientShapes(object? value, string path)
     {
         switch (value)
         {
@@ -171,6 +171,44 @@ public static class Air170WireChecks
     /// Honor (PlatformKudos): the JSON commands of KudosServicePlatform and the shapes the client reads (totals and pending counts by kind,
     /// index 0 unused; LcdsResponseString.value), one honor per pair and game, the kinds each side offers, pending counts popped once.
     /// </summary>
+    /// <summary>
+    /// The end of game for AIR 1.70 on each of its maps (1, 7 the Proving Grounds' ARAM played on LEVELS/Map3, 8, 10): EndOfGameStats, its
+    /// rows and stats, and the match history row, send only fields 1.70 declares; the rows carry the damage dealt to champions that 1.70's
+    /// EndOfGameStatsController.filterStats shows; an ARAM game's history row names AIR's map 7 (GameMap.PROVING_GROUNDS_ARAM_ID), not 3.
+    /// </summary>
+    [Check("server.air170-end-of-game-shapes")]
+    public static void EndOfGameMatches170()
+    {
+        var alice = new PlatformAccount(1, 1_000_001, "alice170", "Alice", "", "", new MatchPlayer("Alice", "Annie", Amberline.Core.Team.Order));
+        var bob = new PlatformAccount(2, 1_000_002, "bob170", "Bob", "", "", new MatchPlayer("Bob", "Ashe", Amberline.Core.Team.Chaos));
+        var members = new[] { new PlatformGames.Member(alice, Amberline.Core.Team.Order), new PlatformGames.Member(bob, Amberline.Core.Team.Chaos) };
+        var stats = new Amberline.Core.HeroMatchStatistics().Snapshot(0) with
+        {
+            TotalDamageDealtToChampions = 812.4, PhysicalDamageDealtToChampions = 300.5, MagicDamageDealtToChampions = 511.9,
+        };
+        Amberline.Network.Sessions.PlayerMatchResult Row(PlatformAccount account, string champion, string team) => new(
+            (ulong)account.SummonerId, (uint)account.Id, account.Summoner, champion, team, 0, true, 3, 1, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0,
+            stats, ["SummonerFlash", "SummonerHeal"], [1, 1, 1, 0], []);
+        foreach (var (platformMap, gameMap, mode) in new[] { (1, 1, "CLASSIC"), (7, 3, "ARAM"), (8, 8, "ODIN"), (10, 10, "CLASSIC") })
+        {
+            var result = new Amberline.Network.Sessions.MatchResult(8, "Version 1.0.0.150", gameMap, mode, "Order", 600,
+                [Row(alice, "Annie", "Order"), Row(bob, "Ashe", "Chaos")], false);
+            var lobby = new PlatformGames.Lobby(9, "End of game", "", alice.Id, 2) { MapId = platformMap, Members = [.. members], Result = result };
+            var dto = AirGameDtos.Results(lobby, members[0]);
+            RequireClientShapes(dto, $"EndOfGameStats(map {platformMap})");
+            var row = ((ArrayCollection)((AsObject)((ArrayCollection)dto["teamPlayerParticipantStats"])[0])["statistics"]).Cast<AsObject>()
+                .ToDictionary(stat => (string)stat["statTypeName"], stat => (double)stat["value"]);
+            TestAssert.Equal(812d, row["TOTAL_DAMAGE_DEALT_TO_CHAMPIONS"], $"map {platformMap}");
+            TestAssert.Equal(301d, row["PHYSICAL_DAMAGE_DEALT_TO_CHAMPIONS"]);
+            TestAssert.Equal(512d, row["MAGIC_DAMAGE_DEALT_TO_CHAMPIONS"]);
+            var receipt = new PlatformResult(9, Guid.NewGuid(), [alice.Id, bob.Id], JsonSerializer.SerializeToElement(result), DateTimeOffset.UtcNow);
+            var history = AirGameDtos.RecentGames(alice, [receipt]);
+            RequireClientShapes(history, $"RecentGames(map {platformMap})");
+            TestAssert.Equal((double)platformMap, ((AsObject)((ArrayCollection)history["gameStatistics"])[0])["gameMapId"],
+                $"history names AIR's map {platformMap}");
+        }
+    }
+
     [Check("server.air170-honor-commands")]
     public static void HonorCommands()
     {
