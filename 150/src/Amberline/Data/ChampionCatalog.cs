@@ -313,7 +313,24 @@ public static class ChampionCatalog
         Dictionary<int, ChampionInfo> ById, Dictionary<string, ChampionInfo> ByName);
 
     // PublicationOnly: a failed load (the AIR client's file refused for a moment) is not kept; the next use tries again (batch 657).
-    private static readonly Lazy<Loaded> _loaded = new(Load, LazyThreadSafetyMode.PublicationOnly);
+    private static Lazy<Loaded> _loaded = new(Load, LazyThreadSafetyMode.PublicationOnly);
+
+    /// <summary>The AIR file the loaded rows were read from; null before the first load.</summary>
+    public static string? LoadedFrom { get; private set; }
+
+    /// <summary>
+    /// 1.0.0.150 line (19 December 2026): the home host restarts the Platform inside the same process after a settings change, and
+    /// <c>AIR_CLIENT_ROOT</c> follows the AIR folder of each start. Rows read from another folder's AIR file are dropped here, so the
+    /// next use reads the folder of this start. True when the rows were dropped (the callers then drop what they derived from them).
+    /// </summary>
+    public static bool ForgetIfReadFromAnotherAir()
+    {
+        if (!_loaded.IsValueCreated) return false;
+        var current = AirChampionData.ResolveSwf();
+        if (string.Equals(LoadedFrom, current, StringComparison.OrdinalIgnoreCase)) return false;
+        _loaded = new(Load, LazyThreadSafetyMode.PublicationOnly);
+        return true;
+    }
 
     /// <summary>All the AIR client's champions (91 in the AIR 1.52 client), ordered by id (loaded from the player's AIR client on first use).</summary>
     public static IReadOnlyList<ChampionInfo> All => _loaded.Value.All;
@@ -342,7 +359,8 @@ public static class ChampionCatalog
     {
         var seats = PlayableRoster.ToDictionary(seat => seat.Name, StringComparer.Ordinal);
         var data = GameData.Default;
-        var all = AirChampionData.Read(AirChampionData.ResolveSwf()).OrderBy(row => row.Id).Select(row =>
+        var swf = AirChampionData.ResolveSwf();
+        var all = AirChampionData.Read(swf).OrderBy(row => row.Id).Select(row =>
         {
             var playable = seats.TryGetValue(row.Name, out var seat);
             return new ChampionInfo(row.Id, row.Name, row.SkinCount, row.Tags, row.Icons,
@@ -355,6 +373,7 @@ public static class ChampionCatalog
             !File.Exists(data.Paths.Data($"Characters/{name}/{name}.inibin"))).ToArray();
         if (unknown.Length > 0)
             throw new InvalidOperationException("Curated champion names missing from the catalog: " + string.Join(", ", unknown));
+        LoadedFrom = swf;
         return new Loaded(all, PlayableRoster.Where(seat => byName.ContainsKey(seat.Name)).Select(seat => byName[seat.Name]).ToArray(),
             all.ToDictionary(champion => champion.Id), byName);
     }

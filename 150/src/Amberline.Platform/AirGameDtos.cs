@@ -30,7 +30,8 @@ public static partial class AirGameDtos
     public static bool ChampionNamesLoaded => PlayableNames.IsValueCreated;
     // Batch 657: loaded on first use, never in the type's initializer, whose failure the runtime keeps for the process's life (every
     // login answered 500); a failed load is tried again.
-    private static readonly Lazy<IReadOnlyDictionary<int, string>> PlayableNames = new(() =>
+    private static Lazy<IReadOnlyDictionary<int, string>> PlayableNames = NewPlayableNames();
+    private static Lazy<IReadOnlyDictionary<int, string>> NewPlayableNames() => new(() =>
         ChampionCatalog.Playable.ToDictionary(champion => champion.Id, champion => champion.Name), LazyThreadSafetyMode.PublicationOnly);
     /// <summary>
     /// All 84 champions of the patch. Retail's <c>getAvailableChampions</c> listed every champion with its owned flag, and the
@@ -38,8 +39,22 @@ public static partial class AirGameDtos
     /// never free) and <see cref="PlatformGames.Pick"/> refuses them as 'not owned'.
     /// </summary>
     public static IReadOnlyDictionary<int, string> AllChampionNames => AllNames.Value;
-    private static readonly Lazy<IReadOnlyDictionary<int, string>> AllNames = new(() =>
+    private static Lazy<IReadOnlyDictionary<int, string>> AllNames = NewAllNames();
+    private static Lazy<IReadOnlyDictionary<int, string>> NewAllNames() => new(() =>
         ChampionCatalog.All.ToDictionary(champion => champion.Id, champion => champion.Name), LazyThreadSafetyMode.PublicationOnly);
+
+    /// <summary>
+    /// 1.0.0.150 line (19 December 2026): each start of the Platform reads the champions of its own AIR folder. The home host restarts
+    /// the Platform in the same process after a settings change (another AIR folder, for one); without this, the champion list, the
+    /// store and champion select kept the first folder's champions for the life of the process. True when the lists were read again.
+    /// </summary>
+    public static bool ReloadChampionsIfTheAirFolderChanged()
+    {
+        if (!ChampionCatalog.ForgetIfReadFromAnotherAir()) return false;
+        PlayableNames = NewPlayableNames();
+        AllNames = NewAllNames();
+        return true;
+    }
     /// <summary>
     /// Batch 727: a spell a seat may hold is on the game's map list (<see cref="SpellNamesFor"/>) and unlocked at the summoner's level
     /// (<see cref="AirDtos.SpellMinimumLevel"/>, the shipped SpellGeneratedData minLevel).
