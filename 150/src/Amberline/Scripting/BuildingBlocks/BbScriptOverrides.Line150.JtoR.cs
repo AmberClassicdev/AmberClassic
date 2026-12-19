@@ -79,5 +79,13 @@ internal static partial class BbScriptOverridesLine
             [10, 10, 10, 10, 10, 10, 18, 18, 18, 18, 18, 18, 26, 26, 26, 26, 26, 26],
             "Nocturne/Patch_history V1.0.0.140b, Umbra Blades: heal per hit 10 / 18 / 26 (levels 1 / 7 / 13) from 15 / 20 / 25."),
         new("NocturneShroudofDarkness", "Duration", null, [2], [1.5], "Nocturne/Patch_history V1.0.0.143, Shroud of Darkness: spell shield 1.5 seconds from 2."),
+        // Nunu (patch history on the League of Legends wiki; the 150 data agrees: Consume Effect1 500-900, Ice Blast Effect4 3).
+        new("Consume", "DamageByLevel", null, [400, 525, 650, 775, 900], [500, 600, 700, 800, 900],
+            "Nunu/Patch_history V1.0.0.142, Consume: \"Base damage increased to 500 / 600 / 700 / 800 / 900 from 400 / 525 / 650 / 775 / 900.\""),
+        // The other branch is the damage to Dragon and Baron Nashor (targets with ResistantSkin): 50% in 132, 100% in 150.
+        new("Consume", "DamageByLevel", null, [200, 262.5, 325, 387.5, 450], [500, 600, 700, 800, 900],
+            "Nunu/Patch_history V1.0.0.142, Consume: damage to Dragon and Baron Nashor increased to 100% from 50%."),
+        new("IceBlast", "Duration", null, [4], [3], "Nunu/Patch_history V1.0.0.146, Ice Blast: \"Slow duration reduced to 3 seconds from 4.\""),
+        new("Visionary_Counter", "Value2", null, [7], [5], "Nunu/Patch_history V1.0.0.142, Visionary: \"Attacks reduced to 5 from 7.\""),
     ];
 }

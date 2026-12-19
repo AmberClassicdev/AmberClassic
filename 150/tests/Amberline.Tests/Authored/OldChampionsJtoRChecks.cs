@@ -17,6 +17,7 @@ public static class OldChampionsJtoRChecks
         "BlindMonkWTwo", "BlindMonkWManager", "BlindMonkQTwoDash", "BlindMonkPassive", "Highlander",
         "MissFortuneRShotExtra", "MissFortuneScatterAoE", "MissFortuneStrut", "MissFortuneStrutDebuff",
         "NocturneUmbraBlades", "NocturneUmbraBladesAttack", "NocturneShroudofDarkness",
+        "Consume", "IceBlast", "Visionary_Counter",
     ];
 
     private static bool HoldsNumbers(BbValue? value, double[] numbers) => value switch
