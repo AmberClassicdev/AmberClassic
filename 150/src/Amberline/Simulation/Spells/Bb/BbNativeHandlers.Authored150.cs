@@ -22,7 +22,8 @@ internal sealed partial class BbNativeHandlers
 
     /// <summary>
     /// <c>BBGetSpellEffect</c> with <c>DataField</c> (<c>CastRadius</c>, <c>CastRange</c>, <c>LineWidth</c>, <c>Coefficient</c> ...): that number of the
-    /// spell's <c>SpellData</c> section instead of an effect amount (0 when absent or not a number).
+    /// spell's <c>SpellData</c> section instead of an effect amount (0 when absent or not a number); with <c>DataFieldByLevel = true</c>, the
+    /// field of the level (<c>Cooldown3</c>) when the data has it.
     /// <para>
     /// Without <c>DataField</c>, <c>DestVar</c> (in <c>DestVarTable</c>) = <c>SpellData*Effect&lt;Effect&gt;Level&lt;level&gt;Amount</c> of the spell
     /// <c>SpellName</c> (default: the running script's), at the level <c>Level</c> (the shared number getter: <c>Level</c>, <c>LevelVar</c>), else the
@@ -37,9 +38,17 @@ internal sealed partial class BbNativeHandlers
         var amount = 0.0;
         if (call.Value("DataField") is string field)
         {
-            if (Spells.Data.HasSpell(name) &&
-                Spells.Data.Spell(name).Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*" + field), out var value) && value.IsNumeric)
-                amount = value.AsDouble();
+            // DataFieldByLevel = true reads the field of the level first (Cooldown3, ManaCost3, CastRange3), then the plain field.
+            if (Spells.Data.HasSpell(name))
+            {
+                var raw = Spells.Data.Spell(name).Raw;
+                foreach (var key in call.Value("DataFieldByLevel") is true ? new[] { field + Math.Max(level, 1), field } : new[] { field })
+                    if (raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*" + key), out var value) && value.IsNumeric)
+                    {
+                        amount = value.AsDouble();
+                        break;
+                    }
+            }
         }
         else if (Spells.Data.HasSpell(name))
         {
