@@ -34,6 +34,22 @@ internal static partial class BbScriptOverridesLine
         new("StarcallDamage", "Duration", null, [8], [5],
             "Soraka/Patch_history V1.0.0.139: \"Duration of magic resist reduction decreased to 5 seconds from 8.\""),
 
+        // Shen. Feint and Stand United (the rest of Shen is in 150/scripts: Ki Strike, Vorpal Blade and their buffs written for 150, Patches/ShenShadowDash.lua).
+        new("ShenFeint", "SrcValueByLevel", "baseDamageBlock", [50, 100, 150, 200, 250], [70, 115, 160, 205, 250],
+            "Shen/Patch_history February 21, 2012 hotfix (after V1.0.0.134): \"Shield reduced to 70 / 115 / 160 / 205 / 250 from 70 / 120 / 170 / 220 / 270.\""),
+        new("ShenFeint", "Src2Value", "BonusHealth", [0.75], [0.6],
+            "Shen/Patch_history V1.0.0.134: \"AP ratio reduced to (+60% AP) from (+75% AP)\""),
+        new("ShenFeint", "DurationByLevel", null, [2.5, 2.5, 2.5, 2.5, 2.5], [3, 3, 3, 3, 3],
+            "Shen/Patch_history V1.0.0.134: \"Duration increased to 3 seconds from 2.5\""),
+        new("ShenStandUnited", "SrcValueByLevel", "baseShieldHealth", [200, 475, 750], [250, 550, 850],
+            "Shen/Patch_history V1.0.0.134: \"Shield increased to 250 / 550 / 850 from 200 / 475 / 750.\""),
+        new("ShenStandUnited", "Src1Value", "bonusShieldHealth", [1.5], [1.35],
+            "Shen/Patch_history V1.0.0.134: \"AP ratio reduced to (+135% AP) from (+150% AP) (undocumented).\""),
+        new("ShenStandUnited", "Duration", null, [7.5], [5],
+            "Shen/Patch_history V1.0.0.134: \"Shield duration reduced to 5 seconds from 7.5.\""),
+        new("ShenStandUnited", "Duration", null, [2.5], [3],
+            "Shen/Patch_history V1.0.0.134: \"Channel time increased to 3 seconds from 2.5.\" (ShenStandUnitedTarget lasts the channel; Patches/ShenStandUnited.lua sets ChannelDuration)"),
+
         // Shyvana. Dragon's Descent passive; the dragon form's table is twice the human one ("Defensive bonuses are doubled in Dragon Form", 150 tooltip).
         new("ShyvanaDragonScales", "SrcValueByLevel", "DefenseToAdd", [15, 20, 25], [10, 15, 20],
             "Shyvana/Patch_history V1.0.0.136: \"Passive bonus resistances reduced to 10 / 15 / 20 from 15 / 20 / 25.\""),
