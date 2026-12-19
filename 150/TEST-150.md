@@ -1,36 +1,34 @@
-# Tester Amberline 150 (0.1.2)
+# Tester Amberline 150 (0.1.3)
 
-Release 0.1.2, construite depuis `port/150` au commit 1bf5779 (anciens champions A à I, Garen, Twitch, Jax, Janna, Kassadin et Kayle aux valeurs 150 en plus de la 0.1.1). Fais les étapes dans l'ordre. À chaque point, note OK ou ce que tu
+Release 0.1.3, construite depuis `port/150` au commit b967da4 (la 0.1.2, plus la correction de l'erreur 500 après l'identifiant et d'autres champions : Shen, Akali, Lee Sin, Master Yi, Miss Fortune, Nocturne, Xin Zhao, Warwick). Fais les étapes dans l'ordre. À chaque point, note OK ou ce que tu
 vois. Les journaux sont dans `<dossier d'installation>\data\logs` : joins-les à tout problème.
 
 ## 0. Avant d'installer (deux réglages, sans eux la partie est incomplète)
 
-1. **Scripts des 91 anciens champions.** Le client 150 n'a plus le code des sorts. Le serveur 150 le lit dans le jeu du 132, mais
-   seulement si la variable `GAME_SCRIPTS_ROOT` lui donne ce dossier. Dans une invite de commandes :
+1. **Scripts des 91 anciens champions.** Le client 150 n'a plus le code des sorts. Le serveur 150 le lit dans le jeu du 132. Depuis
+   la 0.1.3, il trouve seul le jeu de ton installation Amberline 132 : au démarrage, le journal
+   `C:\Amberline 150\data\logs\amberline-<date>.log` écrit `1.0.0.132 scripts: <dossier>`. S'il écrit `NOT FOUND`, donne le dossier à la main, puis redémarre Amberline 150 :
 
    ```
    setx GAME_SCRIPTS_ROOT "C:\Amberline 132\game"
    ```
 
-   Mets le chemin de ton dossier de jeu 132 s'il est ailleurs : c'est le dossier qui contient `League of Legends.exe`, `DATA` et
-   `LEVELS`. Cette commande ne change rien au 132. Ferme ensuite les fenêtres Amberline 150 encore ouvertes, pour que le
-   réglage soit lu au prochain démarrage.
 2. **Textes anglais du 150** (`langue-en_US-150.zip`). Sans ce fichier, la liste des maîtrises est celle du 132 et les pages de
    maîtrises échouent. Après l'installation (étape 1), décompresse ce zip dans le dossier `game` de l'installation, par exemple
    `C:\Amberline 150\game`. Il crée `projects\lol_game_client_en_us\releases\0.0.0.112\DATA\Menu\fontconfig_en_US.txt`.
 
 ## 1. Installation (sur ton PC d'abord, le VPS ensuite)
 
-Si la 0.1.1 est déjà installée : lance le `START-HERE.cmd` de la 0.1.2 et réponds `Y` à **Update this Amberline now?**. Tes
+Si une version précédente est déjà installée : lance le `START-HERE.cmd` de la 0.1.3 et réponds `Y` à **Update this Amberline now?**. Tes
 réglages restent, y compris le zip de langue dans `game`. Passe ensuite à l'étape 2.
 
-- [ ] Dézippe `Amberline-150-0.1.2-win-x64.zip`, lance `START-HERE.cmd`. La fenêtre s'appelle **Amberline 150 setup**.
+- [ ] Dézippe `Amberline-150-0.1.3-win-x64.zip`, lance `START-HERE.cmd`. La fenêtre s'appelle **Amberline 150 setup**.
 - [ ] Étape 1 : `1`. Étape 2 : le dossier `jeu` puis le dossier `air` de `C:\amber-lab\clients\1.0.0.150`. Étape 3 : Entrée
       (`C:\Amberline 150`). **Delete the originals?** : `N`.
 - [ ] Une icône **Amberline 150** apparaît. La page `http://127.0.0.1:8590` s'ouvre. Le 132 marche toujours sur `8490`.
 - [ ] Page de configuration : nom, dossiers, ton identifiant, adresse.
 - [ ] Le réglage 2 de l'étape 0 (zip de langue dans `game`), puis redémarre Amberline 150.
-- [ ] Dans la fenêtre Amberline 150, la ligne `Host chat relay: 127.0.0.150:5222 -> 127.0.0.1:5232` apparaît.
+- [ ] Dans le journal (`data\logs`), la ligne `Host chat relay: 127.0.0.150:5222 -> 127.0.0.1:5232` apparaît.
 
 ## 2. Connexion
 
