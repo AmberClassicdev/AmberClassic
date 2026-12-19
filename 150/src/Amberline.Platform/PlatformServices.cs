@@ -322,8 +322,9 @@ public sealed class PlatformServices
                         ? games.Join(account, existing, wanted.Password)
                         : games.Create(account, wanted.Name, wanted.Password, wanted.MapId, wanted.Capacity, wanted.ConfigId, wanted.Mode, wanted.Spectators);
                 case ("gameService", "acceptPoppedGame"):
-                    // 1.0.0.150 line: the answer to AIR 1.70's accept dialog of a popped queue game (JOINING_CHAMP_SELECT). This platform sends
-                    // a matched game straight to champion select and never shows that dialog, so an answer is only acknowledged.
+                    // 1.0.0.150 line: the answer to AIR 1.70's accept window of a popped queue game (JOINING_CHAMP_SELECT), one Boolean
+                    // (GameServiceImpl.acceptOrDeclinePoppedGame). The client reads nothing from the answer; the votes come back in GameDTO pushes.
+                    games.AcceptPopped(account.Id, A(0) is true);
                     return null;
                 case ("gameService", "joinGame"):
                     return games.Join(account, N(0), A(1) is null ? "" : S(1));

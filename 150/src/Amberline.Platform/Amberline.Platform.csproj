@@ -13,6 +13,8 @@
          services), so this line keeps its own copies here and leaves host/'s to the 1.0.0.126 and 1.0.0.132 lines, which stay as they are. -->
     <Compile Remove="$(HostRoot)src\Amberline.Platform\AirGameDtos.cs" />
     <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformServices.cs" />
+    <!-- 1.0.0.150 line: AIR 1.70's accept window of a popped queue game (JOINING_CHAMP_SELECT) is in this line's copy of PlatformGames.cs. -->
+    <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformGames.cs" />
     <!-- The setup page's folder checks (HostFolders.cs) use the companion's own client pins, AIR layout, folder hazards and language
          lookup. These dependency-free files are compiled in as source; AMBERLINE_HOST_FOLDERS gives them their own namespace here, so
          the test assembly, which sees both projects, never meets one type name twice. -->
