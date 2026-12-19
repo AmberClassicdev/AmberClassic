@@ -1,5 +1,5 @@
 -- Rengar, Bola Strike (E), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- A bola at an enemy: Effect1 + Coefficient * his attack damage physical damage and a slow of Effect3 % fading over 2.5 s
+-- A bola at an enemy: Effect1 + Coefficient * his bonus attack damage physical damage (1.0.0.150 tooltip: CharBonusPhysical) and a slow of Effect3 % fading over 2.5 s
 -- (RengarESlow). One Ferocity on the hit. Empowered: a root of Effect5 seconds first (RengarERoot), then the slow over the rest.
 -- Reconstruction (a guide of October 2012): the 2.5 s and the fading; the bolas flies as RengarE's own missile.
 TargetExecuteBuildingBlocks = {
@@ -7,7 +7,7 @@ TargetExecuteBuildingBlocks = {
       OwnerVar = "Attacker", Function = GetSlotSpellLevel } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "RengarE", Effect = 1, LevelVar = "Level" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "RengarE", DataField = "Coefficient" } },
-  { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Attacker", DestVar = "Total" } },
+  { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Attacker", DestVar = "Total" } },
   { Function = BBMath, Params = { Src1Var = "Total", Src2Var = "Ratio", Src1Value = 0, Src2Value = 0, DestVar = "Bonus", MathOp = MO_MULTIPLY } },
   { Function = BBMath, Params = { Src1Var = "Damage", Src2Var = "Bonus", Src1Value = 0, Src2Value = 0, DestVar = "Damage", MathOp = MO_ADD } },
   { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
