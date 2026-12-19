@@ -119,5 +119,8 @@ internal static partial class BbScriptOverridesLine
         new("EmpathizeAura", "SrcValueByLevel", "newVampPercent", [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3],
             [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2],
             "Morgana/Patch_history V1.0.0.140, Soul Siphon: \"Spell vamp reduced to 10 / 15 / 20% from 10 / 20 / 30%.\""),
+        // Lux. The cooldown counted from the cast is the patch Patches/LuxLightstrikeKugel.lua.
+        new("LuxLightstrikeKugel", "SrcValueByLevel", "LSCooldown", [9, 9, 9, 9, 9], [10, 10, 10, 10, 10],
+            "Lux/Patch_history V1.0.0.135, Lucent Singularity: \"Cooldown increased to 10 seconds from 9.\" (150 data Cooldown 10)"),
     ];
 }
