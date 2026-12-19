@@ -42,7 +42,7 @@ public sealed record ReconnectPlan(int Seat, double AtSeconds, double DropSecond
 public sealed record HeadlessMatchOptions(
     int Seed, string OutDirectory, double Minutes = 60.0, IReadOnlyList<string>? Roster = null)
 {
-    /// <summary>The map the match is played on (<c>--map-id</c>: 1 Summoner's Rift, 2 the Harrowing rift, 4 Twisted Treeline).</summary>
+    /// <summary>The map the match is played on (<c>--map-id</c>: 1 Summoner's Rift, 2 the Harrowing rift, 4 Twisted Treeline, 10 the new Twisted Treeline).</summary>
     public int MapId { get; init; } = 1;
 
     /// <summary>The seats that drop and reconnect through the production reconnect path (one plan per seat); empty for the ordinary match.</summary>
@@ -203,7 +203,7 @@ public static class HeadlessMatch
 
     private const string Usage =
         "usage: match --seed <int> [--minutes <cap, default 60>] [--out <dir>] [--speed max] [--roster <10, 6 or 3 champions>]\n" +
-        "             [--players <10|6, default 10: the first 10 or 6 default champions; map 3: Ashe, Nunu, Master Yi>] [--map-id <1|2|3|4|8, default 1>]\n" +
+        "             [--players <10|6, default 10: the first 10 or 6 default champions; map 3: Ashe, Nunu, Master Yi>] [--map-id <1|2|3|4|8|10, default 1>]\n" +
         "             [--reconnect-seat <0-9> --reconnect-at <game seconds> [--drop-seconds D, default 10] [--load-seconds L, default 15]\n" +
         "              [--reconnect-when any|fight|dead, default any] [--reconnect-prime]]\n" +
         "             (repeat the group for another seat)\n" +

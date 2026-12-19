@@ -93,8 +93,8 @@ public sealed class JungleScheduler
     /// Chains Map1's <c>NeutralMinionSpawn.luaobj</c> and builds its camp tables
     /// (<c>NeutralMinionInit</c> + <c>InitializeNeutralMinionInfo</c>), then publishes the moment
     /// <c>SpawnInitialNeutralMinions</c> will run plus each camp's own
-    /// <c>GroupDelaySpawnTime</c>. The script stores no base delay of its own: 100 s is the
-    /// engine's (see <see cref="NeutralDefinitions.InitialSpawnSeconds"/>).
+    /// <c>GroupDelaySpawnTime</c>. The script stores no base delay of its own: the engine's is the first wave plus 10 s, 100 s on Map1
+    /// (see <see cref="NeutralDefinitions.InitialSpawnSecondsFor"/>).
     /// </summary>
     public void Start(double origin = 0.0)
     {
@@ -111,7 +111,7 @@ public sealed class JungleScheduler
             _level.StopNamedTimers();
         }
         _level.InitializeNeutralMinionInfo();
-        _initialSpawnAt = origin + NeutralDefinitions.InitialSpawnSeconds;
+        _initialSpawnAt = origin + NeutralDefinitions.InitialSpawnSecondsFor(_level.FirstSpawnSeconds);
         foreach (var state in _camps.Values)
             state.NextSpawnAt = _initialSpawnAt + state.Definition.InitialDelay;
     }

@@ -369,10 +369,10 @@ public sealed partial class UtilityBrain : IBrain
     private const string BaronBuff = "ExaltedWithBaronNashor";
 
     /// <summary>Whether the map has lanes to group on and structures to take: the Rift and the Twisted Treeline (not the Crystal Scar, not ARAM).</summary>
-    private static bool Plans(Observation o) => (o.Lanes.Count == 3 && o.Map is not (CrystalScar or Aram)) || o.Map == TwistedTreeline;
+    private static bool Plans(Observation o) => (o.Lanes.Count == 3 && o.Map is not (CrystalScar or Aram)) || Tt(o);
 
     /// <summary>How many make a group: three on the Rift, two of the Twisted Treeline's three.</summary>
-    private static int GroupSize(Observation o) => o.Map == TwistedTreeline ? 2 : 3;
+    private static int GroupSize(Observation o) => Tt(o) ? 2 : 3;
 
     private static string LaneLabel(Observation o, int lane) => lane switch { 0 => "top", 1 => "mid", 2 => "bot", _ => "?" };
 
@@ -385,7 +385,7 @@ public sealed partial class UtilityBrain : IBrain
     {
         var me = o.Self.Unit;
         if (!Plans(o)) { _plan = Plan.None; return; }
-        var tt = o.Map == TwistedTreeline;
+        var tt = Tt(o);
         var lanes = tt ? new[] { 0, 2 } : new[] { 0, 1, 2 };
         var alive = (me.Dead ? 0 : 1) + o.Allies.Count(a => !a.Dead);
         var next = Plan.None;
@@ -669,7 +669,10 @@ public sealed partial class UtilityBrain : IBrain
     private double _seenAt = -100, _brushUntil = -100;
     private int _seenDead;
     private Position2 _brushPoint;
-    private const int TwistedTreeline = 4, CrystalScar = 8;
+    private const int TwistedTreeline = 4, CrystalScar = 8, TwistedTreeline2012 = 10;
+
+    /// <summary>The Twisted Treeline: the old one (Map4) or the 1.0.0.150 remake (Map10), both two lanes and three a side.</summary>
+    private static bool Tt(Observation o) => o.Map is TwistedTreeline or TwistedTreeline2012;
     /// <summary>NOT RETAIL (Amber Classic): Map3 in CLASSIC, an ARAM game (GameMaps.IsAram): the brain plays it only then.</summary>
     private const int Aram = 3;
     // The 1.0.0.132 shop's jungle items: Cloth Armor, Madred's Razors (Cloth Armor + Long Sword), Wriggle's Lantern (Madred's + Vampiric Scepter).
@@ -1234,7 +1237,7 @@ public sealed partial class UtilityBrain : IBrain
         uint contest = 0;
         var chasing = _option == Option.Allin && Enemy(o, _focus) is { } prey && Distance(me.Position, prey.Position) < 1200.0;
         if (SetupBoxes(o, acts)) return;
-        if (post is null && (rift || o.Map == TwistedTreeline) && !chasing && SetTask("objective") && Neutral(o, out var trip))
+        if (post is null && (rift || Tt(o)) && !chasing && SetTask("objective") && Neutral(o, out var trip))
         {
             if (trip.Contest != 0) contest = trip.Contest;
             else
@@ -1670,7 +1673,7 @@ public sealed partial class UtilityBrain : IBrain
             // bot leaving the team's group, says so.
             if (_plan != Plan.None)
                 Say(o, "recall", "Je base, je reviens au groupe", "b, back to the group soon", 120.0);
-            else if ((o.Lanes.Count == 3 || o.Map == TwistedTreeline) && !o.Jungler && InLaningPhase(o) &&
+            else if ((o.Lanes.Count == 3 || Tt(o)) && !o.Jungler && InLaningPhase(o) &&
                      !o.Allies.Any(a => !a.Dead && !a.Recalling && Distance(a.Position, me.Position) < 2500.0))
                 Say(o, "recall", $"Je base, {LaneLabel(o, LaneAt(o, me.Position))} est vide", $"b, {LaneLabel(o, LaneAt(o, me.Position))} is empty", 120.0);
             _rest = Rest.Returning;
@@ -1870,7 +1873,7 @@ public sealed partial class UtilityBrain : IBrain
     /// </summary>
     private void CoverTwoLanes(Observation o)
     {
-        if (o.Map != TwistedTreeline || o.Jungler || !o.SideLanes.ContainsKey(0) || !o.SideLanes.ContainsKey(2) || !InLaningPhase(o))
+        if (!Tt(o) || o.Jungler || !o.SideLanes.ContainsKey(0) || !o.SideLanes.ContainsKey(2) || !InLaningPhase(o))
         {
             _ttLane = -1;
             return;
@@ -2358,7 +2361,7 @@ public sealed partial class UtilityBrain : IBrain
         if (hp < 0.2 && enemiesNear > 0) Up(0.9, "low-hp");
         else if (hp < Tuning.RetreatLow && enemiesNear > 0) Up(0.7, "retreat-low");
         // Sundial f252daa6 (server.bot.utility.options): an idle Rift hold can be overrun before the first hit; kept while it leaves.
-        var surrounded = o.Lanes.Count == 3 && o.Map != TwistedTreeline && enemiesNear >= 2 && (_option == Option.Retreat || IdleHold(o));
+        var surrounded = o.Lanes.Count == 3 && !Tt(o) && enemiesNear >= 2 && (_option == Option.Retreat || IdleHold(o));
         if (enemyPower > 1.6 * allyPower && (hp < Tuning.OutnumberedHealth || surrounded) && !Finishing(o)) Up(0.75, "outpowered");
         // Amber Classic (game 569: all 46 bot deaths came during a retreat, most of them outnumbered): two more enemies than its side at
         // 1200 send it back at once, unless the hero it is killing is nearly dead; outmatched by a third, it leaves 15% earlier.
@@ -3399,7 +3402,7 @@ public sealed partial class UtilityBrain : IBrain
                 // Sundial server.bot.utility.roster-hints (RiotZed af26a1eb, Summoner's Rift only): Twisted Fate's Destiny, then Gate,
                 // joins a distant fight 250 from an ally who has an enemy in sight within 900, landing at least 1500 away, out of an enemy
                 // turret and where the threat stays below its health. Destiny is saved for that, except to finish an all-in or flee hurt.
-                if (slot == Ultimate && o.Lanes.Count == 3 && o.Map != TwistedTreeline && s.Name is "Destiny" or "Gate" && s.Ready &&
+                if (slot == Ultimate && o.Lanes.Count == 3 && !Tt(o) && s.Name is "Destiny" or "Gate" && s.Ready &&
                     hp >= 0.55 && !escaping && focusTarget is null && !UnderEnemyTurret(o, me.Position, TurretMargin))
                 {
                     var reach = s.Range > 0.0 ? s.Range : s.DisplayRange > 0.0 ? s.DisplayRange : 5500.0;
@@ -3417,7 +3420,7 @@ public sealed partial class UtilityBrain : IBrain
                         return true;
                     }
                 }
-                if (s.Name == "Destiny" && o.Lanes.Count == 3 && o.Map != TwistedTreeline && _option != Option.Allin && !(escaping && hp < 0.4)) continue;
+                if (s.Name == "Destiny" && o.Lanes.Count == 3 && !Tt(o) && _option != Option.Allin && !(escaping && hp < 0.4)) continue;
                 if (s.Targeting is Unit or UnitOrLocation && !friendsOnly && target is { Targetable: false }) target = null;
                 // Amber Classic (owner, 18 December 2026, game 597: "J4 E Q on sight at level 2, you kill him in your minions"): a spell that
                 // carries it onto a hero out of its reach is kept to finish or chase (DashEngage), not spent opening a trade.
@@ -4411,7 +4414,7 @@ public sealed partial class UtilityBrain : IBrain
     private void HoldTurret(Observation o)
     {
         var me = o.Self.Unit;
-        if (o.Lanes.Count != 3 || o.Map == TwistedTreeline) { _turretHeld = 0; return; }
+        if (o.Lanes.Count != 3 || Tt(o)) { _turretHeld = 0; return; }
         if (MinimalBrain.EnemyTurretCovering(o, me.Position, TurretMargin) is { } inside && !MinimalBrain.TurretTanked(o, inside))
             _turretHeld = inside.Id;
         else if (o.Structures.FirstOrDefault(t => t.Id == _turretHeld) is not { Dead: false } held ||
@@ -4438,7 +4441,7 @@ public sealed partial class UtilityBrain : IBrain
     private bool AnswerMinionFire(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
-        if (o.Lanes.Count != 3 || o.Map == TwistedTreeline || !IdleHold(o)) return false;
+        if (o.Lanes.Count != 3 || Tt(o) || !IdleHold(o)) return false;
         UnitView? help = null;
         var exposed = false;
         foreach (var m in o.Minions)
@@ -4733,7 +4736,7 @@ public sealed partial class UtilityBrain : IBrain
     private bool AnswerIntruder(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
-        if (o.Lanes.Count != 3 || o.Map == TwistedTreeline || me.Dead || _rest != Rest.Lane || (o.Jungler && FullClearCamp(o) is not null))
+        if (o.Lanes.Count != 3 || Tt(o) || me.Dead || _rest != Rest.Lane || (o.Jungler && FullClearCamp(o) is not null))
             return false;
         UnitView? intruder = null;
         foreach (var e in o.Enemies)
@@ -5013,7 +5016,7 @@ public sealed partial class UtilityBrain : IBrain
             // Twisted Treeline a laner in the laning phase starts no Dragon trip of its own; it comes on a teammate's call (the jungler's,
             // a person's order or ping) or to a fight at the pit within 2500. Owner (same evening: "I don't want them stuck on objectives"):
             // on a Twisted Treeline team with a person, no bot (jungler included) starts one at all, at any time; the people call it.
-            if (!isBaron && o.Map == TwistedTreeline && ((!o.Jungler && InLaningPhase(o)) || o.Allies.Any(a => a.Player)) && !engaged && !contested &&
+            if (!isBaron && Tt(o) && ((!o.Jungler && InLaningPhase(o)) || o.Allies.Any(a => a.Player)) && !engaged && !contested &&
                 !(_joinUntil.TryGetValue(objective, out var asked) && o.Time < asked) && !(held && _camp != objective)) continue;
             // Called only when those who would come could finish it (the same estimate the pit uses, counting teammates within 4500).
             if (!engaged && !committed && rift && m is not null && !CanFinish(o, m, baron, 4500.0)) continue;
@@ -5023,7 +5026,7 @@ public sealed partial class UtilityBrain : IBrain
             if (!engaged && NotNow(site, held) is { } why)
             {
                 // Amber Classic (owner, 18 December 2026: "objective trade"): the enemy at a pit the team cannot contest: a turret on the other side.
-                if (why == "contested" && Laned(o) && o.Time >= (o.Map == TwistedTreeline ? 600.0 : 840.0))
+                if (why == "contested" && Laned(o) && o.Time >= (Tt(o) ? 600.0 : 840.0))
                 {
                     var far = (o.Lanes.Count == 3 ? new[] { 0, 1, 2 } : new[] { 0, 2 }).OrderByDescending(l => LaneGap(o, l, site.Position)).First();
                     _events.Add(new TeamEvent("trade", far, 0, site.Position));
@@ -5076,7 +5079,7 @@ public sealed partial class UtilityBrain : IBrain
                 break;
             }
         }
-        if (selected is null && o.Jungler && (rift || o.Map == TwistedTreeline) && _plan == Plan.None) return Jungle(o, out trip);
+        if (selected is null && o.Jungler && (rift || Tt(o)) && _plan == Plan.None) return Jungle(o, out trip);
         if (selected is null) { _camp = 0; return false; }
         // Danger and stalled approaches end the attempt; the next waits a minute.
         var friends = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1600.0);
@@ -5266,19 +5269,21 @@ public sealed partial class UtilityBrain : IBrain
 
     /// <summary>
     /// A buff camp of the match's map: the Rift's four, the Twisted Treeline's Lizard Elder (camp 8, between the two jungles; Amber Classic,
-    /// 17 December 2026: the owner's request for a Twisted Treeline bot jungler).
+    /// 17 December 2026: the owner's request for a Twisted Treeline bot jungler). The new Twisted Treeline (Map10) has no buff camp: its
+    /// Vilemaw is the map's epic camp (BrainSeats' BaronCamp).
     /// </summary>
-    private static bool BuffCamp(Observation o, int index) => o.Map == TwistedTreeline ? index == 8 : RiftBuff(index);
+    private static bool BuffCamp(Observation o, int index) => o.Map == TwistedTreeline2012 ? false : Tt(o) ? index == 8 : RiftBuff(index);
 
     /// <summary>A small camp the jungler opens at or favours before 160 s: the Rift's wolves and wraiths, any other Twisted Treeline camp.</summary>
-    private static bool InnerCamp(Observation o, int index) => o.Map == TwistedTreeline ? !BuffCamp(o, index) : InnerCamps.Contains(index);
+    private static bool InnerCamp(Observation o, int index) => Tt(o) ? !BuffCamp(o, index) : InnerCamps.Contains(index);
 
     /// <summary>
     /// The first camps' spawn and a second of sight: the Rift's at 115 s, the Twisted Treeline's from 121 s (its wolves 136, its Lizard
-    /// Elder 151, Map4's NeutralMinionSpawn as this server spawned them on 17 December 2026). A site found empty before then is not empty.
+    /// Elder 151, Map4's NeutralMinionSpawn as this server spawned them on 17 December 2026); the new Twisted Treeline's (Map10) at 100 s
+    /// (INITIAL_TIME_TO_SPAWN 75 + 10 + GroupDelaySpawnTime 15). A site found empty before then is not empty.
     /// </summary>
-    private static double FirstSpawn(Observation o) => o.Map == TwistedTreeline ? 122.0 : 116.0;
-    private static double AllSpawned(Observation o) => o.Map == TwistedTreeline ? 152.0 : 116.0;
+    private static double FirstSpawn(Observation o) => o.Map == TwistedTreeline2012 ? 101.0 : Tt(o) ? 122.0 : 116.0;
+    private static double AllSpawned(Observation o) => o.Map == TwistedTreeline2012 ? 101.0 : Tt(o) ? 152.0 : 116.0;
 
     /// <summary>A safe ordinary clear in progress: a living monster of the camp it fights, that fights it, or within 900.</summary>
     private bool Clearing(Observation o, int camp, int dragon, int baron) =>
@@ -5296,7 +5301,7 @@ public sealed partial class UtilityBrain : IBrain
     /// <summary>The buff camp a strong jungler opens at (blue 1 or 7 for a mana user, red 4 or 10 otherwise); 0: a small camp first.</summary>
     private int OpeningBuff(Observation o)
     {
-        if (!o.Jungler || o.Map == TwistedTreeline) return 0;
+        if (!o.Jungler || Tt(o)) return 0;
         var order = o.Self.Unit.Team == Team.Order;
         if (FullClearOn(o)) return FullClearCamp(o) ?? 0;
         if (!Tuning.OpensAtBuff(o.Self.Champion)) return 0;
@@ -5315,7 +5320,7 @@ public sealed partial class UtilityBrain : IBrain
     private double CampsFreeFor(Observation o)
     {
         double Until(Dictionary<int, double> times, int camp) => times.TryGetValue(camp, out var t) ? t : 0.0;
-        var dragon = o.DragonCamp >= 0 ? o.DragonCamp : o.Map == TwistedTreeline ? -1 : 6;
+        var dragon = o.DragonCamp >= 0 ? o.DragonCamp : Tt(o) ? -1 : 6;
         var baron = o.BaronCamp >= 0 ? o.BaronCamp : 12;
         var next = double.MaxValue;
         foreach (var c in o.Camps)
@@ -5340,7 +5345,7 @@ public sealed partial class UtilityBrain : IBrain
     private CampView? Invade(Observation o, int dragon, int baron)
     {
         var me = o.Self.Unit;
-        if (!o.Jungler || o.Lanes.Count != 3 || o.Map == TwistedTreeline || me.Level < 4 || me.HealthFraction < 0.6 || o.Time < AllSpawned(o) + 60.0)
+        if (!o.Jungler || o.Lanes.Count != 3 || Tt(o) || me.Level < 4 || me.HealthFraction < 0.6 || o.Time < AllSpawned(o) + 60.0)
             return null;
         if (FullClearCamp(o) is not null) return null;
         double Until(int camp) => Math.Max(_checkedUntil.TryGetValue(camp, out var a) ? a : 0.0, _retryUntil.TryGetValue(camp, out var b) ? b : 0.0);
@@ -5370,7 +5375,7 @@ public sealed partial class UtilityBrain : IBrain
         return best;
     }
 
-    private bool FullClearOn(Observation o) => Tuning.FullClear && o.Jungler && o.Lanes.Count == 3 && o.Map != TwistedTreeline;
+    private bool FullClearOn(Observation o) => Tuning.FullClear && o.Jungler && o.Lanes.Count == 3 && !Tt(o);
 
     private readonly HashSet<int> _clearDone = new();
 
@@ -5576,7 +5581,7 @@ public sealed partial class UtilityBrain : IBrain
         trip = default;
         var me = o.Self.Unit;
         var hp = me.HealthFraction;
-        var dragon = o.DragonCamp >= 0 ? o.DragonCamp : o.Map == TwistedTreeline ? -1 : 6;
+        var dragon = o.DragonCamp >= 0 ? o.DragonCamp : Tt(o) ? -1 : 6;
         var baron = o.BaronCamp >= 0 ? o.BaronCamp : 12;
         var active = Clearing(o, _camp, dragon, baron);
         double Until(Dictionary<int, double> times, int camp) => times.TryGetValue(camp, out var t) ? t : 0.0;
@@ -5657,7 +5662,7 @@ public sealed partial class UtilityBrain : IBrain
         // "favourable" is the damage plan (PlanOn: a kill, or a trade that pays, not outnumbered), not Sundial's health x level sum; not
         // during the first full clear unless ganking; the Rift only, as Sundial.
         var ganking = o.Time < _gankUntil;
-        if (o.Lanes.Count == 3 && o.Map != TwistedTreeline && !active && (ganking ? hp >= 0.45 : hp >= 0.55 && FullClearCamp(o) is null) &&
+        if (o.Lanes.Count == 3 && !Tt(o) && !active && (ganking ? hp >= 0.45 : hp >= 0.55 && FullClearCamp(o) is null) &&
             !UnderEnemyTurret(o, me.Position, 300.0 - TurretMargin) && JungleFight(o, ganking) is { } rival)
         {
             _camp = 0;
@@ -5691,7 +5696,7 @@ public sealed partial class UtilityBrain : IBrain
             // an unattended wave: the enemy lane minion nearest it within 1100, within GankFollow of the gank point, out of enemy turret
             // range + 300, not a wave left to an allied laner (LeavesWave: a laner within 2000, so a freezing laner's wave too). Basic
             // attacks only; hitting minions never extends the visit.
-            if (foe is null && prey is null && o.Lanes.Count == 3 && o.Map != TwistedTreeline && !UnderEnemyTurret(o, me.Position, 300.0 - TurretMargin) &&
+            if (foe is null && prey is null && o.Lanes.Count == 3 && !Tt(o) && !UnderEnemyTurret(o, me.Position, 300.0 - TurretMargin) &&
                 o.Minions.Where(m => !m.Dead && m.Targetable && m.Team != me.Team && m.Kind == UnitKind.Minion &&
                         Distance(m.Position, me.Position) < 1100.0 && Distance(m.Position, _gankPoint) < GankFollow &&
                         !LeavesWave(o, m) && !UnderEnemyTurret(o, m.Position, 300.0 - TurretMargin))
@@ -5820,7 +5825,7 @@ public sealed partial class UtilityBrain : IBrain
         {
             // The Twisted Treeline's Lizard Elder stands between the two jungles: either team's jungler takes it.
             if (c.Index == dragon || c.Index == baron ||
-                (!c.Own && !(o.Map == TwistedTreeline && BuffCamp(o, c.Index)) && !(_invading && c.Index == _camp))) continue;
+                (!c.Own && !(Tt(o) && BuffCamp(o, c.Index)) && !(_invading && c.Index == _camp))) continue;
             if (o.Time < Until(_checkedUntil, c.Index) || o.Time < Until(_retryUntil, c.Index)) continue;
             if (active && c.Index != _camp) continue;
             // Amber Classic (game 553): a buff only from level three with 70% of its health (or with Smite ready from 55%); a lone
@@ -6029,7 +6034,7 @@ public sealed partial class UtilityBrain : IBrain
             o.Structures.Any(s => s.Kind == UnitKind.Turret && s.Team != me.Team && !s.Dead && s.Id != inside.Id &&
                 Crosses(s, me.Position, point, s.AttackRange + s.Radius + me.Radius + TurretMargin)))
             return point;
-        return MinimalBrain.AvoidTurretsOf(o, point, _turretHeld, (s, edge) => o.Map != TwistedTreeline && _option == Option.Retreat &&
+        return MinimalBrain.AvoidTurretsOf(o, point, _turretHeld, (s, edge) => !Tt(o) && _option == Option.Retreat &&
             s.Id == _turretHeld && (o.Time - _progressTime > 1.0 || Distance(o.Self.Unit.Position, s.Position) > edge + 20.0));
     }
 

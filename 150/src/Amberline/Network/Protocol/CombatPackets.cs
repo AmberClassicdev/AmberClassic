@@ -1033,6 +1033,12 @@ public static class CombatPackets
     public const byte StartGameMessage1 = 87;
     public const byte StartGameMessage2 = 88;
 
+    /// <summary>
+    /// OnStartGameMessage4 in the 132 list (OnStartGameMessage3 to 5 are 89 to 91; Patch150Wire renumbers it for the 150 client). On the
+    /// new Twisted Treeline it reads game_announcement_OnStartMessage4Map10, "The altars have unlocked!" (fontconfig_en_US, 1.0.0.150).
+    /// </summary>
+    public const byte StartGameMessage4 = 90;
+
     /// <summary>Batch 780: 132 OnChampionDoubleKill; Triple, Quadra, Penta and Unreal follow it (126: 4 to 8).</summary>
     public const byte ChampionDoubleKillEvent = 7;
 
