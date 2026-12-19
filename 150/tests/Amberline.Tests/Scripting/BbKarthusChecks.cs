@@ -106,8 +106,9 @@ public static class BbKarthusChecks
         TestAssert.True(match.Cast(1, at: match.Foe.Position), "W casts across the foe");
         match.Advance(1.0);
         TestAssert.True(Buff(match.Foe, "WallofPainExtra") is not null, "the foe carries the wall's armour and resistance debuff");
-        TestAssert.Near(-15.0, match.Foe.Armor - armour, 1e-6, "armour down by 15 at rank one");
-        TestAssert.Near(-15.0, match.Foe.SpellBlock - resistance, 1e-6, "magic resistance down by 15");
+        // 150 (Karthus/Patch_history V1.0.0.146, patch Patches/WallofPainExtra.lua): no armour reduction, magic resistance down by 15%.
+        TestAssert.Near(0.0, match.Foe.Armor - armour, 1e-6, "armour unchanged in 150");
+        TestAssert.Near(-0.15 * resistance, match.Foe.SpellBlock - resistance, 0.05, "magic resistance down by 15 percent");
         TestAssert.True(Buff(match.Foe, "WallofPainTarget") is not null, "and the slow");
         TestAssert.True(match.Foe.Speed < speed, "the foe moves slower inside the wall");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
