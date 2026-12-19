@@ -28,16 +28,29 @@ public static partial class ChampionLiveRegressionChecks
     }
 
     /// <summary>Every packet seat 0 received since the last Clear, one line each; 32-bit words that are a known name are named.</summary>
+    [ThreadStatic] private static Amberline.Network.Protocol.Patch150Units? _units150;
+    [ThreadStatic] private static Match? _unitsOf150;
+    private static Amberline.Network.Protocol.Patch150Units NewUnits150(Match match)
+    {
+        var units = new Amberline.Network.Protocol.Patch150Units();
+        Amberline.Network.Sessions.MatchRuntimeNetwork.Configure150(units, match.Runtime);
+        return units;
+    }
     private static List<string> Trace150(Match match, int seat = 0, bool clear = true)
     {
         var names = Names150();
         var ids = new Dictionary<uint, string>();
         foreach (var e in match.Runtime.World.Entities.Values) ids[e.NetId] = string.IsNullOrEmpty(e.ChampionName) ? e.Kind.ToString() : e.ChampionName;
         var lines = new List<string>();
+        if (!ReferenceEquals(_unitsOf150, match)) { _units150 = NewUnits150(match); _unitsOf150 = match; }
         foreach (var packet in match.Captures[seat].Packets)
         {
             var p = packet.Plaintext.ToArray();
             if (p.Length == 0) continue;
+            // The bytes the 1.0.0.150 client would get, in the format of `match --wire150`, for 150/tools/protocol/wirecheck.py.
+            var translated = Amberline.Network.Protocol.Patch150Wire.ToClient(packet.Channel, p, _units150);
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "trace150.wire"), FormattableString.Invariant(
+                $"{match.Runtime.Spells.CurrentTime:0.000} {seat} {packet.Channel} {p[0]:X2} {p.Length} {(translated is null ? "-" : Convert.ToHexString(translated))}\n"));
             var name = WirePacketDecoder.LogName(p[0], packet.Channel);
             if (name is "OnReplication" or "SyncSimTime" or "UpdateStats" or "UnitTargetableStatusChanged" or "ApplyDamage") continue;
             var found = new List<string>();
@@ -110,5 +123,50 @@ public static partial class ChampionLiveRegressionChecks
         annie.Position = new Position2(rengar.Position.X + 500.0, rengar.Position.Z);
         Cast150(match, rengar, 3, rengar.Position); Run150(match, 1.5, "Rengar R");
         Attack150(match, 0, annie); Run150(match, 1.5, "Rengar leap");
+    }
+
+    [Check("trace150.varus")]
+    public static void TraceVarus()
+    {
+        using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
+        var varus = match.Hero(0); var annie = match.Hero(1);
+        annie.Position = new Position2(varus.Position.X + 450.0, varus.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Attack150(match, 0, annie); Run150(match, 2.5, "Varus attacks (W)");
+        Cast150(match, varus, 2, annie.Position); Run150(match, 2.0, "Varus E");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Varus attack");
+        Cast150(match, varus, 0, annie.Position); Run150(match, 0.8, "Varus Q charge");
+        Charge150(match, 0, 0, annie.Position, true); Run150(match, 1.5, "Varus Q release");
+        Cast150(match, varus, 3, annie.Position); Run150(match, 3.0, "Varus R");
+    }
+
+    [Check("trace150.zyra")]
+    public static void TraceZyra()
+    {
+        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+        var zyra = match.Hero(0); var annie = match.Hero(1);
+        annie.Position = new Position2(zyra.Position.X + 500.0, zyra.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, zyra, 1, new Position2(annie.Position.X - 100.0, annie.Position.Z)); Run150(match, 1.0, "Zyra W seed");
+        Cast150(match, zyra, 0, annie.Position); Run150(match, 3.0, "Zyra Q on seed");
+        Cast150(match, zyra, 1, new Position2(annie.Position.X - 100.0, annie.Position.Z + 100.0)); Run150(match, 1.0, "Zyra W seed 2");
+        Cast150(match, zyra, 2, annie.Position); Run150(match, 3.0, "Zyra E through seed");
+        Cast150(match, zyra, 3, annie.Position); Run150(match, 3.5, "Zyra R");
+    }
+
+    [Check("trace150.ziggs")]
+    public static void TraceZiggs()
+    {
+        using var match = new Match("Ziggs", Team.Order, enemyChampion: "Annie");
+        var ziggs = match.Hero(0); var annie = match.Hero(1);
+        annie.Position = new Position2(ziggs.Position.X + 500.0, ziggs.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, ziggs, 0, annie.Position); Run150(match, 2.0, "Ziggs Q");
+        Cast150(match, ziggs, 1, annie.Position); Run150(match, 1.0, "Ziggs W");
+        Cast150(match, ziggs, 1, annie.Position); Run150(match, 1.5, "Ziggs W detonate");
+        Cast150(match, ziggs, 2, annie.Position); Run150(match, 3.0, "Ziggs E");
+        Cast150(match, ziggs, 3, annie.Position); Run150(match, 3.0, "Ziggs R");
+        annie.Position = new Position2(ziggs.Position.X + 400.0, ziggs.Position.Z);
+        Attack150(match, 0, annie); Run150(match, 1.5, "Ziggs attack");
     }
 }
