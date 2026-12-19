@@ -53,6 +53,9 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
     private int _bounces;
     private bool _launched;
     private bool _returning;
+    // 1.0.0.150 LineMissileUsesAccelerationForBounce (new since 132; only DravenR sets it): the line brakes by MissileAccel before its end
+    // point, turns there and speeds up again on its way back.
+    private readonly bool _bounceByAccel;
     private double _traveled;
     private int _hits;
     // OverrideCastPosition of the BBSpellCast that made the line: it leaves from this point instead of from its caster.
@@ -102,6 +105,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         _flags = flags;
         _instant = data.IsInstant || createdByMissilePacket;
         _bounces = BbChampionModule.RawCount(data, "SpellData*LineMissileBounces");
+        _bounceByAccel = _bounces > 0 && _accel != 0.0 && BbChampionModule.RawCount(data, "SpellData*LineMissileUsesAccelerationForBounce") != 0;
         _fromStart = BbChampionModule.RawCount(data, "SpellData*LineMissileCollisionFromStartPoint") != 0;
         _tracked = tracked is not null && Tracks(data) ? tracked : null;
         _position = _origin = launchFrom ?? caster.Position;
@@ -191,14 +195,15 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         // BBDestroyMissile flagged the line (the client was told then): it ends at this step.
         if (_flight.Destroyed) return Finish(system);
         // A launched missile survives its caster's death (stock missile updates need the caster object, not a living caster).
-        var remainingDistance = Fly(left);
+        var remainingDistance = _bounceByAccel ? FlyBraking(system, left) : Fly(left);
         if (_tracked is not null) return Track(system, remainingDistance);
         // Reconstruction: a pass can turn and meet the first units of the next in one step; the loop keeps the step's leftover.
         for (var pass = 0; pass < 3 && remainingDistance > 1e-9; pass++)
         {
-            if (!_returning && _flight.TurnRequested)
+            if (!_returning && _flight.TurnRequested && !_bounceByAccel)
             {
-                // NOT RETAIL: BBTurnLineMissile (Draven's Whirling Death): the turn of the end of the range, here and now.
+                // NOT RETAIL: BBTurnLineMissile on a line that does not brake: the turn of the end of the range, here and now. A line that
+                // brakes (Draven's Whirling Death) reads the request at its next step (FlyBraking).
                 _flight.ClearTurnRequest();
                 if (_bounces > 0)
                 {
@@ -353,6 +358,48 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
             distance += bound * (dt - changing);
         }
         return distance;
+    }
+
+    /// <summary>
+    /// NOT RETAIL, port 150 (Draven's Whirling Death): the flight of a line whose spell sets <c>LineMissileUsesAccelerationForBounce</c>. A turn
+    /// request (<c>BBTurnLineMissile</c>) moves the end of the line to <c>Lead</c> units ahead and tells the clients (ChangeMissileTarget); the
+    /// line brakes by <c>MissileAccel</c> once the rest of its way is its stopping distance (speed squared over twice the acceleration), stops
+    /// at the end, turns, and speeds up by the same figure to <c>MissileMaxSpeed</c> on its way back. Reconstruction: the law is the one the
+    /// RiotZed 4.17 server ports from the client's line update (missile_flight.cpp, begin_line); the 150 client's own update was not read, so
+    /// the two can differ by a fraction of a second around the turn.
+    /// </summary>
+    private double FlyBraking(SpellSystem system, double dt)
+    {
+        var accel = Math.Abs(_accel);
+        if (!_returning && _flight.TurnRequested)
+        {
+            _flight.ClearTurnRequest();
+            var stop = _speed * _speed / (2.0 * accel);
+            var lead = Math.Max(_flight.TurnLead, stop);
+            if (_range - _traveled > lead)
+            {
+                _range = _traveled + lead;
+                var end = ChampionSpellSupport.Raised(ChampionSpellSupport.Ground(system,
+                    _origin + new Position2(_direction.X * _range, _direction.Z * _range)), _height);
+                system.Effects.SendMissileRetarget(_missileNetId, end);
+            }
+        }
+        if (dt <= 0.0) return 0.0;
+        if (_returning)
+        {
+            var top = _maxSpeed > 0.0 ? _maxSpeed : double.PositiveInfinity;
+            var faster = Math.Min(top, _speed + accel * dt);
+            var back = (_speed + faster) / 2.0 * dt;
+            _speed = faster;
+            return back;
+        }
+        var remaining = _range - _traveled;
+        if (remaining > _speed * _speed / (2.0 * accel) + _speed * dt) return Fly(dt);
+        var slower = Math.Max(0.0, _speed - accel * dt);
+        var distance = Math.Min(remaining, (_speed + slower) / 2.0 * dt);
+        _speed = slower;
+        // Stopped: the end is reached, whatever the rounding left of the way.
+        return slower <= 1e-6 ? remaining : distance;
     }
 
     private void Launch()

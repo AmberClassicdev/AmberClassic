@@ -1,12 +1,77 @@
--- Varus, Hail of Arrows: the volley (see VarusE.lua). NOT RETAIL: written for Amberline. When it reaches its marker, the marker
--- carries the zone (VarusEZone) for Effect3 seconds.
+-- Varus, Hail of Arrows: the volley, and the corrupted ground it leaves (see VarusE.lua). NOT RETAIL: written for Amberline
+-- (150/scripts/README.md). When the volley reaches its marker, the marker carries the ground for Effect3 seconds as this script's own
+-- buff (the 1.0.0.150 stub is a spell and a buff, and names every effect used here: VarusEAOE and VarusEHit_Sound at the landing,
+-- VarusECircleGreen for his team and VarusECircleRed for the other while the ground lasts; the buffs Slow, Internal_50MS and
+-- GrievousWound on the enemies standing in it). The first pass deals the damage and detonates Blight (VarusWDetonate); every pass
+-- (0.25 s) slows and cuts the healing of the enemies inside for 0.5 s.
 BuffName = nil
 SpellOnMissileEndBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
         OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Duration", SpellName = "VarusE", Effect = 3, LevelVar = "Level" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "VarusEZone", BuffAddType = BUFF_REPLACE_EXISTING,
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "VarusEMissile", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Duration", BuffVarsTable = "NextBuffVars", TickRate = 0,
-      CanMitigateDuration = false, IsHiddenOnClient = false } },
+      CanMitigateDuration = false, IsHiddenOnClient = true } },
+}
+OnBuffActivateBuildingBlocks = {
+  { Function = BBRequireVar, Params = { RequiredVar = "Level", RequiredVarTable = "InstanceVars" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Struck", DestVarTable = "InstanceVars", SrcValue = 0 } },
+  { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusEAOE.troy", Flags = 0, EffectIDVar = "Fx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusEHit_Sound.troy", Flags = 0, EffectIDVar = "SoundFx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusECircleGreen.troy", EffectNameForOtherTeam = "VarusECircleRed.troy",
+      Flags = 0, EffectIDVar = "Circle", EffectIDVarTable = "InstanceVars", EffectID2Var = "Circle2", EffectID2VarTable = "InstanceVars",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+      FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Circle", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Circle2", EffectIDVarTable = "InstanceVars" } },
+}
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.25, TrackTimeVar = "LastPass", TrackTimeVarTable = "InstanceVars",
+      ExecuteImmediately = true }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Varus", SrcVar = "Attacker" } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Reach", SpellName = "VarusE", DataField = "CastRadius" } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Slow", SpellName = "VarusE", Effect = 2, LevelVar = "Level" } },
+    { Function = BBMath, Params = { Src1Var = "Slow", Src1Value = 0, Src2Value = -0.01, DestVar = "MoveSpeedMod", DestVarTable = "NextBuffVars", MathOp = MO_MULTIPLY } },
+    { Function = BBSetVarInTable, Params = { DestVar = "AttackSpeedMod", DestVarTable = "NextBuffVars", SrcValue = 0 } },
+    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Varus", CenterVar = "Owner", Range = 0, RangeVar = "Reach",
+        Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Varus", BuffName = "Slow", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars", TickRate = 0,
+        CanMitigateDuration = false, IsHiddenOnClient = false } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Varus", BuffName = "Internal_50MS", BuffAddType = BUFF_RENEW_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars", TickRate = 0,
+        CanMitigateDuration = false, IsHiddenOnClient = true } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Varus", BuffName = "GrievousWound", BuffAddType = BUFF_RENEW_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars", TickRate = 0,
+        CanMitigateDuration = false, IsHiddenOnClient = false } },
+    } },
+    { Function = BBIf, Params = { Src1Var = "Struck", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "Struck", DestVarTable = "InstanceVars", SrcValue = 1 } },
+      { Function = BBGetSpellEffect, Params = { DestVar = "BaseDamage", SpellName = "VarusE", Effect = 1, LevelVar = "Level" } },
+      { Function = BBSetVarInTable, Params = { DestVar = "Ratio", SrcValue = 0.6 } },
+      { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Varus", DestVar = "BonusAD" } },
+      { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0, DestVar = "ADPart", MathOp = MO_MULTIPLY } },
+      { Function = BBMath, Params = { Src1Var = "BaseDamage", Src1Value = 0, Src2Var = "ADPart", Src2Value = 0, DestVar = "Damage", MathOp = MO_ADD } },
+      { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Varus", CenterVar = "Owner", Range = 0, RangeVar = "Reach",
+          Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Target", InclusiveBuffFilter = true }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Attacker", SrcVar = "Varus" } },
+        { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
+        { Function = BBApplyDamage, Params = { AttackerVar = "Varus", CallForHelpAttackerVar = "Varus", TargetVar = "Target", Damage = 0,
+            DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
+            PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "VarusWDetonate", BuffAddType = BUFF_REPLACE_EXISTING,
+            StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.1, BuffVarsTable = "NextBuffVars", TickRate = 0,
+            CanMitigateDuration = false, IsHiddenOnClient = true } },
+      } },
+    } },
+  } },
 }

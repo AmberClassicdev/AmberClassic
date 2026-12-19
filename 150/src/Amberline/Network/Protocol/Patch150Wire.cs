@@ -119,6 +119,13 @@ public static class Patch150Wire
             all[0] = 0xC5;
             return all;
         }
+        // ChangeMissileTarget has no 132 packet: the server's own number becomes the 150 opcode 0xEB (SpellPackets.ChangeMissileTarget).
+        if (opcode == SpellPackets.ChangeMissileTargetOpcode && p.Length == 21)
+        {
+            var retarget = p.ToArray();
+            retarget[0] = 0xEB;
+            return retarget;
+        }
         var target = To150[opcode];
         if (target == None) return null;
         var output = opcode switch
