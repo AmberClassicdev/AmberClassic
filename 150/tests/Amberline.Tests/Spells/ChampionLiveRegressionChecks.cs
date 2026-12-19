@@ -635,10 +635,10 @@ public static partial class ChampionLiveRegressionChecks
             // the automatic follow-up attack cannot mask its damage formula.
             enemy.HealthRegen = 0;
             var health = enemy.Health;
-            var expectedDamage = ((rank == 1 ? 50 : 170) + .1 * (enemy.MaxHealth - health)) * 100 / (100 + enemy.Armor);
+            var expectedDamage = ((rank == 1 ? 50 : 170) + .08 * (enemy.MaxHealth - health)) * 100 / (100 + enemy.Armor);
             for (var frame = 0; lee.ForcedMove is not null && frame < 30; frame++) runtime.Tick(1.0 / 30);
             TestAssert.True(lee.ForcedMove is null, "Q2 completes and clears movement");
-            TestAssert.Near(expectedDamage, health - enemy.Health, .01, "Q2 base damage plus ten percent missing health");
+            TestAssert.Near(expectedDamage, health - enemy.Health, .01, "Q2 base damage plus eight percent missing health (150, V1.0.0.133)");
             TestAssert.True(lee.SpellCooldowns[0] > 0 && lee.AttackTarget == enemy.NetId, "Q2 closes recast and resumes attack");
         }
     }
