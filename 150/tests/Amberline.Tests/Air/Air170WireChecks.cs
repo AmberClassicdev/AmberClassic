@@ -67,8 +67,8 @@ public static class Air170WireChecks
         RequireClientShapes(AirDtos.PublicSummonerData(account), "AllPublicSummonerDataDTO");
         RequireClientShapes(AirDtos.SpellBook(account), "SpellBookDTO");
         RequireClientShapes(AirDtos.Talents(account), "SummonerTalentsAndPoints");
-        RequireClientShapes(AirGameDtos.ObserverCredentials(7, "key"), "PlayerCredentialsDto");
-        TestAssert.True(AirGameDtos.ObserverCredentials(7, "key")["serverIp"] is null,
+        RequireClientShapes(AirGameDtos.ObserverCredentials(7, "0123456789abcdef"), "PlayerCredentialsDto");
+        TestAssert.True(AirGameDtos.ObserverCredentials(7, "0123456789abcdef")["serverIp"] is null,
             "1.70 starts a direct-connect spectator for any non-null serverIp (SpectatorController.startSpectating)");
         RequireClientShapes(PlatformMasteryBooks.Book(account.SummonerId,
             new PlatformMasteryBooks().For(account.SummonerId, new Dictionary<int, int> { [4111] = 1 })), "MasteryBookDTO");
@@ -111,7 +111,11 @@ public static class Air170WireChecks
             using var accounts = new PlatformAccounts(Path.Combine(root, "accounts"));
             var account = accounts.RegisterPublic("air170", "testing-password", "Air Seventy");
             var sessions = new PlatformSessions(accounts);
-            sessions.Login("c", account.Username, sessions.IssueTicket(account), AirLine.ClientVersion);
+            var session = sessions.Login("c", account.Username, sessions.IssueTicket(account), AirLine.ClientVersion);
+            TestAssert.True(sessions.AuthenticateChannel("c", account.Username, session.Token));
+            // An empty stand-in: the settings need an existing file, and creating a practice game starts no server.
+            Directory.CreateDirectory(root);
+            File.WriteAllBytes(Path.Combine(root, "none.exe"), []);
             await using var manager = new GameManager(new HostSettings(GameData.Default.Paths.Root, Path.Combine(root, "none.exe"),
                 FirstGamePort: PlatformLine.FirstGamePort, MaxGames: 1, BindAddress: "127.0.0.1"), Path.Combine(root, "games"));
             var games = new PlatformGames(accounts, manager, "127.0.0.1");
@@ -184,6 +188,92 @@ public static class Air170WireChecks
         TestAssert.True(kudos.PendingForLogin(3_000_003) is null, "shown once");
         TestAssert.Equal("0,0,1,0,0", string.Join(",", kudos.PopPending(2_000_002)!));
         TestAssert.Equal("{\"pendingCounts\":[0,0,0,0,0]}", Call("{\"commandName\":\"POP_PENDING_KUDOS_COUNTS\"}"));
+    }
+
+    /// <summary>
+    /// AIR 1.70's Ranked Teams statistics: getTeamAggregatedStats lists, per queue the team played, each of its players' aggregated stats over
+    /// the team's games only; getTeamEndOfGameStats shows one of those games from the team's side; both send only fields 1.70 declares.
+    /// </summary>
+    [Check("server.air170-ranked-team-statistics")]
+    public static void RankedTeamStatistics() => RankedTeamStatisticsAsync().GetAwaiter().GetResult();
+
+    private static async Task RankedTeamStatisticsAsync()
+    {
+        var root = AirBootstrapChecks.TemporaryDirectory("league-air170-team-stats");
+        try
+        {
+            await using var rig = new Air132RankedTeamChecks.TeamRig(root);
+            var players = Enumerable.Range(1, 5).Select(i => rig.SignIn("teamstat" + i)).ToArray();
+            var rivals = Enumerable.Range(1, 5).Select(i => rig.SignIn("teamrival" + i)).ToArray();
+            var outsider = rig.SignIn("teamstatx");
+            var id = rig.MakeTeam(players, "Stat Makers", "STAT");
+            var rivalId = rig.MakeTeam(rivals, "Rival Makers", "RIVAL");
+            var teamId = Air132RankedTeamChecks.TeamId(id);
+            object? Stats(string operation, params object?[] args) => rig.Rpc.Route(outsider.Username, "playerStatsService", operation, args);
+            TestAssert.Equal(0, ((ArrayCollection)Stats("getTeamAggregatedStats", teamId)!).Count, "no games, no queue rows");
+
+            // A Ranked Team 5v5 game handed to the match server (the platform's own handoff, naming both teams) and its result.
+            var everyone = players.Concat(rivals).ToArray();
+            var champions = AirGameDtos.ChampionNames.OrderBy(pair => pair.Key).Select(pair => pair.Value).Take(5).ToArray();
+            var seats = everyone.Select((account, i) => account.Loadout with
+            {
+                Champion = champions[i % 5],
+                PlayerId = (int)account.SummonerId, Team = i < 5 ? Amberline.Core.Team.Order : Amberline.Core.Team.Chaos,
+            }).ToArray();
+            var gameId = rig.Accounts.AllocateGameId();
+            var handoff = new PlatformPendingMatch(gameId, Guid.NewGuid(), PlatformGames.RankedTeam5x5QueueId, everyone.Select(p => p.Id).ToArray(),
+                seats, new Dictionary<string, PlatformTeamSide>
+                {
+                    ["Order"] = new(id, "Stat Makers", "STAT"), ["Chaos"] = new(rivalId, "Rival Makers", "RIVAL"),
+                });
+            rig.Accounts.PrepareMatch(handoff);
+            var rows = everyone.Select((account, i) => AirQueueChecks.Player(account) with
+            {
+                Name = seats[i].Name, Team = seats[i].Team.ToString(), Champion = seats[i].Champion, SkinId = seats[i].SkinId, Kills = 2,
+                SummonerSpells = [seats[i].SummonerSpell1, seats[i].SummonerSpell2],
+            }).ToArray();
+            var result = new Amberline.Network.Sessions.MatchResult(8, "Version 1.0.0.150", 1, "CLASSIC", "Order", 1800, rows, false);
+            TestAssert.True(rig.Accounts.RecordResult(new(gameId, handoff.HostGameId, handoff.Accounts,
+                JsonSerializer.SerializeToElement(result, MatchRoster.JsonOptions), DateTimeOffset.UtcNow, handoff.QueueId)));
+
+            var aggregated = (ArrayCollection)Stats("getTeamAggregatedStats", teamId)!;
+            RequireClientShapes(aggregated, "getTeamAggregatedStats");
+            TestAssert.Equal(1, aggregated.Count, "one row: the one queue played");
+            var queue = (AsObject)aggregated[0];
+            TestAssert.Equal("RANKED_TEAM_5x5", queue["queueType"]);
+            var list = (ArrayCollection)queue["playerAggregatedStatsList"];
+            TestAssert.Equal(string.Join(",", players.Select(p => (double)p.SummonerId)),
+                string.Join(",", list.Cast<AsObject>().Select(row => (double)row["playerId"])), "every player of the team side");
+
+            var details = (AsObject)Stats("getTeamEndOfGameStats", teamId, (double)gameId)!;
+            RequireClientShapes(details, "getTeamEndOfGameStats");
+            TestAssert.Equal("STAT", ((AsObject)details["myTeamInfo"])["tag"]);
+            TestAssert.True((int)details["eloChange"] > 0, "the winners' team rating went up");
+            TestAssert.Equal(5, ((ArrayCollection)details["teamPlayerParticipantStats"]).Count);
+            TestAssert.True(Stats("getTeamEndOfGameStats", teamId, (double)gameId + 1) is null, "a game the team did not play");
+            TestAssert.Throws<ArgumentException>(() => Stats("getTeamAggregatedStats", Air132RankedTeamChecks.TeamId("nope")), "unknown team");
+        }
+        finally { AirQueueChecks.DeleteDirectory(root); }
+    }
+
+    /// <summary>
+    /// AIR 1.70's parent frame forwards every balance and purchase push to the store page's <c>childSandboxBridge.updateCdpBalance</c>
+    /// and <c>markCdpPurchase</c>: the page defines both. With AIR_CLIENT_ROOT set, the stock parentFrame.html is read to confirm it still
+    /// makes those two calls.
+    /// </summary>
+    [Check("server.air170-store-page-bridge")]
+    public static void StorePageBridge()
+    {
+        var page = PlatformStore.ErrorPage("test");
+        TestAssert.True(page.Contains("window.childSandboxBridge={childSetupBridge:", StringComparison.Ordinal), "the 1.52 bridge stays");
+        TestAssert.True(page.Contains("b.updateCdpBalance=function", StringComparison.Ordinal), "updateCdpBalance");
+        TestAssert.True(page.Contains("b.markCdpPurchase=function", StringComparison.Ordinal), "markCdpPurchase");
+        var root = Environment.GetEnvironmentVariable("AIR_CLIENT_ROOT");
+        var frame = string.IsNullOrEmpty(root) ? "" : Path.Combine(root, "assets", "htmlTemplates", "parentFrame.html");
+        if (!File.Exists(frame)) return;
+        var stock = File.ReadAllText(frame);
+        TestAssert.True(stock.Contains("childInterface.markCdpPurchase(data)", StringComparison.Ordinal), "stock frame calls markCdpPurchase");
+        TestAssert.True(stock.Contains("childInterface.updateCdpBalance(data)", StringComparison.Ordinal), "stock frame calls updateCdpBalance");
     }
 
     /// <summary>
