@@ -315,4 +315,30 @@ public static class OldChampionsStoZChecks
         TestAssert.Near(range, match.Hero.AttackRange, 1e-6, "the range is back");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
+    /// <summary>
+    /// Impale does not finish when the target leaves its 350 range during the cast time (1.0.0.150): a foe moved to 700 during the windup is
+    /// neither suppressed nor hurt; a foe that stays is.
+    /// </summary>
+    [Check("authored150.skarner-impale-does-not-finish-on-an-escaped-target")]
+    public static void ImpaleNeedsTheTargetInRange()
+    {
+        foreach (var escapes in new[] { false, true })
+        {
+            using var match = Arena("Skarner");
+            match.Hero.SpellRanks[3] = 1;
+            match.Refill();
+            match.Foe.Position = new Position2(match.Hero.Position.X + 300.0, match.Hero.Position.Z);
+            match.Advance(0.2);
+            var hits = HitsOn(match, "Foe").Count;
+            TestAssert.True(match.Cast(3, match.Foe), "Impale is cast at 300");
+            match.Advance(0.05);
+            if (escapes) match.Foe.Position = new Position2(match.Hero.Position.X + 700.0, match.Hero.Position.Z);
+            match.Advance(0.6);
+            var suppressed = match.Foe.Buffs.Any(buff => buff.Name == "SkarnerImpale");
+            var hurt = HitsOn(match, "Foe").Skip(hits).Any(hit => hit.Kind == "Spell");
+            TestAssert.Equal(!escapes, suppressed, escapes ? "the escaped foe is not suppressed" : "the foe in range is suppressed");
+            TestAssert.Equal(!escapes, hurt, escapes ? "nor hurt" : "and hurt");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+    }
 }
