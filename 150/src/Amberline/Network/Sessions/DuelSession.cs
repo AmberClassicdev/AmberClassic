@@ -1323,6 +1323,13 @@ public sealed partial class DuelSession
                 // no announcement), so the server owns it. OnStartGameMessage2 says "thirty seconds until minions
                 // spawn" at HUD 60 and the LevelScript's INITIAL_TIME_TO_SPAWN is 90, the first wave.
                 _announcements.Add((CombatPackets.MinionsSpawn, Amberline.Simulation.Minions.MinionDefinitions.FirstWaveSeconds));
+                // The new Twisted Treeline: message 2 there reads "The altars will unlock in sixty seconds!" (OnStartMessage2Map10) and
+                // message 4 "The altars have unlocked!" at the unlock, 2:00 (TwistedTreelineScript.AltarUnlockSeconds).
+                if (_mapId == GameMaps.TwistedTreeline2012)
+                {
+                    _announcements.Add((CombatPackets.StartGameMessage4, Amberline.Simulation.Maps.TwistedTreelineScript.AltarUnlockSeconds));
+                    _announcements.Sort((a, b) => a.HudTime.CompareTo(b.HudTime));
+                }
             }
             _nexusIdleParticlesSent = false;
             _clockAt = null;
