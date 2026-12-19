@@ -61,6 +61,41 @@ public static class Authored150DravenChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-draven-spinning-axe-leads-a-moving-draven")]
+    public static void SpinningAxeLeads()
+    {
+        // The axe lands where Draven will be after its flight (DravenSpinningReturn's MissileFixedTravelTime) if he keeps walking: he turns
+        // north once his attack is thrown, and the landing point is his path's point that far ahead, not a spot beside him.
+        using var match = Arena();
+        TestAssert.True(match.Cast(0, match.Hero), "Spinning Axe casts");
+        match.Advance(0.1);
+        match.Foe.Position = match.Hero.Position + new Position2(540, 0);
+        match.Hero.HeroAutoAcquire = true;
+        match.Advance(match.Hero.AttackWindup + 0.05);
+        TestAssert.Equal(0, HitsOn(match, "Foe").Count, "the axe attack is thrown, not landed yet");
+        match.Hero.HeroAutoAcquire = false;
+        match.Hero.AttackTarget = null;
+        var route = match.Runtime.Movement.SetMoveOrder(match.Hero.NetId, match.Hero.Position + new Position2(0, 3000));
+        TestAssert.True(route.Count > 1, $"Draven walks north ({route.Count} points)");
+        Position2? atHit = null;
+        for (var i = 0; i < 40 && atHit is null; i++)
+        {
+            match.Advance(1.0 / 30.0);
+            if (HitsOn(match, "Foe").Count > 0) atHit = match.Hero.Position;
+        }
+        TestAssert.True(atHit is not null, $"the axe attack lands ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.True(Buff(match.Hero, "DravenSpinningReturnCatch") is not null, "the axe is in the air");
+        var axe = match.Module.Buffs!.Find(match.Hero, "DravenSpinningReturnCatch")!;
+        var vars = axe.Stacks.Count > 0 ? axe.Stacks[^1].Vars : axe.InstanceVars;
+        var land = (Amberline.Scripting.BuildingBlocks.Runtime.BbTable)vars["LandPos"]!;
+        var x = Convert.ToDouble(land["x"]);
+        var z = Convert.ToDouble(land["z"]);
+        var ahead = Math.Sqrt((x - atHit!.Value.X) * (x - atHit.Value.X) + (z - atHit.Value.Z) * (z - atHit.Value.Z));
+        TestAssert.Near(match.Hero.Speed * 1.2, ahead, 30, $"1.2 s of walking ahead of him (speed {match.Hero.Speed}, hit at {atHit}, lands at {x}, {z})");
+        TestAssert.True(z > atHit.Value.Z + 300, "along his path north, not 75 units ahead of where he faced");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-draven-blood-rush-speed-fades")]
     public static void BloodRush()
     {

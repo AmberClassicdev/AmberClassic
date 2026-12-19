@@ -15,6 +15,7 @@
     <Compile Include="$(HostRoot)tests\Amberline.Tests\**\*.cs" LinkBase="host" />
     <!-- 1.0.0.150 line: AIR 1.70 sends createPracticeGame one PracticeGameConfig; this project has its own copy of the check. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirSpectatorLobbyChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirResultChecks.cs" />
     <ProjectReference Include="../../src/Amberline/Amberline.csproj" />
     <ProjectReference Include="../../src/Amberline.Tools/Amberline.Tools.csproj" />
     <ProjectReference Include="../../src/Amberline.Server/Amberline.Server.csproj" />

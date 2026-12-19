@@ -1,8 +1,9 @@
 -- NOT RETAIL. Unseen Threat, 1.0.0.150 (Kha'Zix released in 1.0.0.148). While no enemy unit's team sees Kha'Zix he gains KhazixPDamage;
 -- his next basic attack on an enemy champion spends it for bonus magic damage and a 2 s slow (KhazixPSlow).
 -- Numbers: the slow is KhazixPassive Effect2 (35 in the 150 data; the 1.0.0.154 notes: "Slow reduced to 25% from 35%"). The damage is
--- "15-220" by level before 1.0.0.154 (same notes); no source gives the steps, so this file goes in a straight line from 15 at level 1 to
--- 220 at level 18. The 50% ability power ratio is the RiotZed public source's (4.17, which it marks unknown). Both are this file's choice.
+-- "15-220" by level before 1.0.0.154 (same notes); the steps are LoL Wikia's, Kha'Zix, rev 1461317 (2012-11-12): 15/20/25/35/45/55/65/
+-- 75/85 at levels 1-9, 95/110/125/140/155/170/185/200/220 at 10-18 (CharVars.UnseenThreatDamage, set by CharScriptKhazix), and its
+-- "+ 50% AP" is the ratio (also the RiotZed public source's for 4.17).
 -- Evolutions: once the server marks Q, W or E evolved, this buff puts KhazixQLong, KhazixWLong or KhazixELong in the slot (BBSetSpell keeps
 -- the rank; the cooldown left is put back, since BBSetSpell clears it; the RiotZed public source swaps the same way). Evolved Q adds KhazixQ Effect5 to his attack range (150 tooltip). Evolved E
 -- resets Leap's cooldown on a champion kill or assist (150 tooltip). Each evolved slot also gets its 150 buff (KhazixQEvo, KhazixWEvo,
@@ -147,11 +148,7 @@ BuffOnHitUnitBuildingBlocks = {
   {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
     {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
       {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", ResetDuration = 0}},
-      {Function = BBGetLevel, Params = {TargetVar = "Owner", DestVar = "Level"}},
-      {Function = BBMath, Params = {Src1Var = "Level", Src1Value = 0, Src2Value = 1, DestVar = "Steps", MathOp = MO_SUBTRACT}},
-      {Function = BBMath, Params = {Src1Var = "Steps", Src1Value = 0, Src2Value = 205, DestVar = "Steps", MathOp = MO_MULTIPLY}},
-      {Function = BBMath, Params = {Src1Var = "Steps", Src1Value = 0, Src2Value = 17, DestVar = "Steps", MathOp = MO_DIVIDE}},
-      {Function = BBMath, Params = {Src1Var = "Steps", Src1Value = 0, Src2Value = 15, DestVar = "Damage", MathOp = MO_ADD}},
+      {Function = BBSetVarInTable, Params = {DestVar = "Damage", SrcVar = "UnseenThreatDamage", SrcVarTable = "CharVars"}},
       {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
         DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0.5,
         PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},

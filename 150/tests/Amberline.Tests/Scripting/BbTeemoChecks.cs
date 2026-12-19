@@ -278,6 +278,28 @@ public static class BbTeemoChecks
         TestAssert.True(Buff(foe, "ToxicShotParticle") is null, "the poison is gone after its duration");
     }
 
+    /// <summary>
+    /// 150: the impact of the poison is 10 / 20 / 30 / 40 / 50 (+ 40% AP), the ticks keep 6 / 12 / 18 / 24 / 30 at (+ 10% AP) (Teemo/Patch_history
+    /// V1.0.0.145; row of BbScriptOverrides.Line150.StoZ.cs and Patches/ToxicShotParticle.lua). Read raw, before magic resistance.
+    /// </summary>
+    [Check("authored150.teemo-toxic-shot-impact-is-ten-at-rank-one")]
+    public static void ToxicShotImpactFollows145()
+    {
+        using var match = Arena(1);
+        var hero = match.Hero;
+        var foe = match.Foe;
+        match.Advance(1.0);
+        TestAssert.True(Swing(match, hero, foe), "Teemo's attack is queued");
+        for (var step = 0; step < 60 && Buff(foe, "ToxicShotParticle") is null; step++) match.Advance(0.05);
+        match.Advance(1.2);
+        var raws = HitsOn(match, "Foe").Select(hit => hit.Raw).ToList();
+        TestAssert.True(raws.Any(raw => Math.Abs(raw - 10.0) < 0.01), "the impact is 10 raw at rank one: " + string.Join(",", raws));
+        TestAssert.True(raws.Any(raw => Math.Abs(raw - 6.0) < 0.01), "a tick is 6 raw at rank one: " + string.Join(",", raws));
+        var particle = Script("ToxicShotParticle").Walk().Select(item => item.Block).Where(block => block.Function == "BBApplyDamage")
+            .Select(block => block.Number("SpellDamageRatio")).ToArray();
+        TestAssert.Equal([0.4, 0.1], particle, "impact 40% AP, tick 10% AP");
+    }
+
     // ------------------------------------------------------------------------------------------------------------
     // Noxious Trap
     // ------------------------------------------------------------------------------------------------------------
@@ -331,16 +353,17 @@ public static class BbTeemoChecks
         hero.Mana = hero.MaxMana;
         foe.Position = new Position2(7150, 7000);
         match.Cast(3, at: new Position2(7150, 7000));
-        match.Advance(0.5);
+        match.Advance(0.25);
         // An enemy inside the 160-unit range before the arming does not spring it.
         foe.Position = new Position2(7260, 7000);
         match.Advance(0.5);
         TestAssert.True(Trap(match) is not null, "an enemy in range before the arming does not spring the trap");
         foe.Position = new Position2(7270, 7000);
-        // The trap was placed a quarter second after the cast and arms two seconds after that: the enemy is in range now, and the trap springs
-        // when it arms. The speed is read on the tick before the slow lands, so both reads share the foe's state.
-        // The enemy's speed settles about half a second after it arrives (its level-difference buff); the reads start after that.
-        match.Advance(0.5);
+        // The trap was placed a quarter second after the cast and arms one second after that (150: Teemo/Patch_history V1.0.0.135, "arming
+        // time reduced to 1 second from 2", row of BbScriptOverrides.Line150.StoZ.cs): the enemy is in range now, and the trap springs when it
+        // arms. The speed is read on the tick before the slow lands, so both reads share the foe's state. The enemy has stood there since the
+        // cast, so its speed has settled (its level-difference buff).
+        match.Advance(0.2);
         double before = 0.0, hp = 0.0, regen = 0.0;
         for (var step = 0; step < 80 && Buff(foe, "Slow") is null; step++)
         {

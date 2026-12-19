@@ -95,6 +95,9 @@ public static class AirProtocolNames
     public const string TeamInfo = "com.riotgames.team.TeamInfo";
     public const string TeamPlayer = "com.riotgames.team.Player";
     public const string TeamDTO = "com.riotgames.team.dto.TeamDTO";
+    // 1.0.0.150 line: AIR 1.70's Ranked Teams statistics (playerStatsService.getTeamAggregatedStats).
+    public const string TeamAggregatedStatsDTO = "com.riotgames.platform.statistics.team.TeamAggregatedStatsDTO";
+    public const string TeamPlayerAggregatedStatsDTO = "com.riotgames.platform.statistics.team.TeamPlayerAggregatedStatsDTO";
     public const string RosterDTO = "com.riotgames.team.dto.RosterDTO";
     public const string TeamMemberInfoDTO = "com.riotgames.team.dto.TeamMemberInfoDTO";
     public const string TeamStatSummary = "com.riotgames.team.stats.TeamStatSummary";
@@ -133,6 +136,9 @@ public static class AirProtocolNames
     public const string TalentEntry = "com.riotgames.platform.summoner.masterybook.TalentEntry";
     /// <summary>1.0.0.150 line: createPracticeGame's and joinOrCreatePracticeGame's argument in AIR 1.70.</summary>
     public const string PracticeGameConfig = "com.riotgames.platform.game.PracticeGameConfig";
+    // 1.0.0.150 line: Honor (PlatformKudos). The answer of clientFacadeService.callKudos and the login packet's pending honor.
+    public const string LcdsResponseString = "com.riotgames.platform.harassment.LcdsResponseString";
+    public const string PendingKudosDTO = "com.riotgames.kudos.dto.PendingKudosDTO";
     /// <summary>1.0.0.150 line: summonerIconService.getSummonerIconInventory's answer (the icons owned beyond the stock ones).</summary>
     public const string SummonerIconInventoryDTO = "com.riotgames.platform.summoner.icon.SummonerIconInventoryDTO";
     public const string ClientSystemStatesNotification = "com.riotgames.platform.systemstate.ClientSystemStatesNotification";

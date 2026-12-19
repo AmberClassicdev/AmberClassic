@@ -344,6 +344,8 @@ public sealed class BbChampionModule : IChampionSpellModule
             if (resolved is null) return Failure($"{name} target is not alive", SpellCastFailure.Target);
             if (BbSpellTargeting.RejectTarget(hero, resolved, current.Flags) is { } rejected)
                 return Failure($"{name} {rejected}", SpellCastFailure.Target);
+            if (IgnoresAlliedMinion(current.Data, hero, resolved))
+                return Failure($"{name} cannot target an allied minion", SpellCastFailure.Target);
         }
 
         // Batch 324: a cone fires when the client's own test would fire it (Cone.Fire: the cone's final target position over the
@@ -432,8 +434,18 @@ public sealed class BbChampionModule : IChampionSpellModule
         type != BbTargetType.TTYPE_TargetOrLocation ? type
         : AdmitsUnit(system, hero, spell, target) ? BbTargetType.TTYPE_Target : BbTargetType.TTYPE_Location;
 
+    /// <summary>
+    /// NOT RETAIL, port 150: SpellData*Flags bit 0x10000000, which no 1.0.0.132 spell has. Of the 1.0.0.150 spells only Infuse carries it, and
+    /// Soraka's patch history (League of Legends wiki, V1.0.0.139) says of Infuse "Can no longer target allied minions"; later clients name the bit
+    /// IgnoreAllyMinion. The 150 exe's flag-name table has no name for it, so the shared gate does not know it: this refuses an allied minion here.
+    /// </summary>
+    internal const uint IgnoreAllyMinionBit150 = 0x10000000;
+
+    private static bool IgnoresAlliedMinion(SpellData data, Entity hero, Entity target) =>
+        ((uint)BbSpellTargeting.Flags(data) & IgnoreAllyMinionBit150) != 0 && target.UnitType == UnitType.Minion && target.Team == hero.Team;
+
     private static bool AdmitsUnit(SpellSystem system, Entity hero, SlotSpell spell, Entity? target) =>
-        target is { Alive: true } unit && BbSpellTargeting.RejectTarget(hero, unit, spell.Flags) is null &&
+        target is { Alive: true } unit && BbSpellTargeting.RejectTarget(hero, unit, spell.Flags) is null && !IgnoresAlliedMinion(spell.Data, hero, unit) &&
         (!WorldState.IsEnemy(hero, unit) || system.CanSeeTarget(hero, unit));
 
     /// <summary>
