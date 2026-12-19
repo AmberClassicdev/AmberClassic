@@ -71,7 +71,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(0, unbound.Count, "every native a Morgana hook runs is bound: " + string.Join(", ", unbound));
     }
 
-    [Check("scripting.bb-morgana-soul-siphon-is-ten-twenty-thirty-percent-spell-vamp-by-level")]
+    [Check("scripting.bb-morgana-soul-siphon-is-ten-fifteen-twenty-percent-spell-vamp-by-level")]
     public static void MorganaEmpathizeSpellVampFollowsTheLevel()
     {
         foreach (var team in new[] { Team.Order, Team.Chaos })
@@ -79,7 +79,8 @@ public static partial class ChampionLiveRegressionChecks
             using var match = new Match("Morgana", team);
             var morgana = match.Hero(0);
             match.Runtime.Tick(1.2);
-            var rows = new List<(int Level, double Expected)> { (1, 0.1), (6, 0.1), (7, 0.2), (12, 0.2), (13, 0.3), (18, 0.3) };
+            // 150 (Morgana/Patch_history V1.0.0.140): 10 / 15 / 20% from 10 / 20 / 30%.
+            var rows = new List<(int Level, double Expected)> { (1, 0.1), (6, 0.1), (7, 0.15), (12, 0.15), (13, 0.2), (18, 0.2) };
             foreach (var (level, expected) in rows)
             {
                 if (morgana.Level < level)

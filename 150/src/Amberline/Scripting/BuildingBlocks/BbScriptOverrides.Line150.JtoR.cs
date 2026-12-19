@@ -112,5 +112,12 @@ internal static partial class BbScriptOverridesLine
         new("Landslide", "SpellDamageRatio", null, [0], [0.2], "Malphite/Patch_history V1.0.0.143, Ground Slam: \"New Effect: Has a 20% AP ratio.\""),
         new("Landslide", "Duration", null, [4], [3], "Malphite/Patch_history V1.0.0.143, Ground Slam: attack speed slow duration 3 seconds from 4 (150 data Effect4 3)."),
         new("UFSlash", "Range", null, [300], [325], "Malphite/Patch_history V1.0.0.135, Unstoppable Force: \"Impact radius increased to 325 from 300.\""),
+        // Morgana.
+        new("SoulShackles", "SpellDamageRatio", null, [0.8], [0.7], "Morgana/Patch_history V1.0.0.133, Soul Shackles: AP ratio 0.7 from 0.8 (150 data Coefficient 0.7)."),
+        new("SoulShackles", "TimeBetweenExecutions", null, [0.5], [0.25],
+            "Morgana/Patch_history V1.0.0.143, Soul Shackles: \"Tether range update rate increased to every 0.25 seconds from 0.5.\""),
+        new("EmpathizeAura", "SrcValueByLevel", "newVampPercent", [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3],
+            [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2],
+            "Morgana/Patch_history V1.0.0.140, Soul Siphon: \"Spell vamp reduced to 10 / 15 / 20% from 10 / 20 / 30%.\""),
     ];
 }
