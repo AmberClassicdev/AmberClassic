@@ -45,8 +45,9 @@ public sealed partial class GameDataPaths
     public GameDataPaths ForMap(int mapId) => new(Root, MapFolder(mapId), ScriptsRoot);
 
     /// <summary>
-    /// Whether a DATA-relative path is a gameplay script the 150 client ships stripped: a <c>.luaobj</c> under <c>Spells</c>, <c>Items</c>,
-    /// <c>Talents</c> or <c>Characters/&lt;name&gt;/Scripts</c> (see <see cref="ScriptsRoot"/>).
+    /// Whether a DATA-relative path is a script read from the 132 folder when it has it: a <c>.luaobj</c> under <c>Spells</c>, <c>Items</c>,
+    /// <c>Talents</c> or <c>Characters/&lt;name&gt;/Scripts</c> (shipped stripped in 150, see <see cref="ScriptsRoot"/>), or an AI script of
+    /// <c>Scripts</c>.
     /// </summary>
     public static bool IsStrippedScript(string relativePath)
     {
@@ -54,6 +55,11 @@ public sealed partial class GameDataPaths
         if (parts.Length < 2 || !parts[^1].EndsWith(".luaobj", StringComparison.OrdinalIgnoreCase)) return false;
         if (parts[0].Equals("Spells", StringComparison.OrdinalIgnoreCase) || parts[0].Equals("Items", StringComparison.OrdinalIgnoreCase) ||
             parts[0].Equals("Talents", StringComparison.OrdinalIgnoreCase)) return true;
+        // The AI scripts (DATA/Scripts) are whole in 150, but its Aggro, Hero, Leashed, Pet, UncontrollablePet, YorickPHPet, Zone and minionLib
+        // call natives the 132 scripts never needed (AI_FLEEING, MakeFleePoint, DistanceBetweenObjectBounds, AIScriptSpellBuffAdd,
+        // SetLeashOrientation...). The pets and buffs that drive them are the 132 scripts, so the 132 AI script of the same name goes with them;
+        // the three 150 has alone (LuluFairyAI, MalzaharVoidling, TempMinionAI) are read from 150.
+        if (parts.Length == 2 && parts[0].Equals("Scripts", StringComparison.OrdinalIgnoreCase)) return true;
         return parts.Length >= 4 && parts[0].Equals("Characters", StringComparison.OrdinalIgnoreCase) &&
             parts[2].Equals("Scripts", StringComparison.OrdinalIgnoreCase);
     }
