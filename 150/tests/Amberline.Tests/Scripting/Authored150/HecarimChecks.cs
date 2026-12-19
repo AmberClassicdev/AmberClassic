@@ -28,7 +28,7 @@ public static class Authored150HecarimChecks
     {
         var module = new BbChampionModule("Hecarim");
         foreach (var name in new[] { "CharScriptHecarim", "HecarimPassive", "HecarimRapidSlash", "HecarimRapidSlash2", "HecarimW", "HecarimDefileLifeLeech",
-                     "HecarimRamp", "HecarimRampSpeed", "HecarimUlt", "HecarimUltSound", "HecarimUltMissile", "HecarimRampMarker" })
+                     "HecarimRamp", "HecarimRampSpeed", "HecarimRampAttack", "HecarimRampStunCheck", "HecarimWVFX", "HecarimUlt", "HecarimUltSound", "HecarimUltMissile", "HecarimRampMarker" })
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
     }
 
@@ -67,6 +67,21 @@ public static class Authored150HecarimChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-hecarim-spirit-of-dread-shows-the-150-client-effects")]
+    public static void SpiritOfDreadPresentation()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(1, match.Hero), "Spirit of Dread casts");
+        match.Advance(2.0);
+        TestAssert.True(match.Log.Animations.Any(a => a.Contains("Spell2_Upperbody")), "the upper-body clip plays");
+        var effects = match.Log.EffectCalls.Select(e => e.Name.ToLowerInvariant()).ToList();
+        TestAssert.True(effects.Contains("hecarim_w_cas.troy") && effects.Contains("hecarim_defile.troy") && effects.Contains("hecarim_w_debuff.troy"), "cast, aura and drain effects");
+        TestAssert.True(match.Log.EffectCalls.Any(e => e.EnemyName == "hecarim_defile_red.troy"), "the enemy team sees the red aura");
+        TestAssert.True(effects.Contains("hecarim_w_heal_buf.troy"), "the syphon reaches Hecarim");
+        TestAssert.True(!effects.Contains("hunterscall_eff2.troy"), "no Warwick effect from the record's placeholder");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-hecarim-devastating-charge-speeds-and-knocks-back")]
     public static void DevastatingCharge()
     {
@@ -84,6 +99,10 @@ public static class Authored150HecarimChecks
         var hit = HitsOn(match, "Foe").First();
         TestAssert.True(hit.Raw > match.Hero.AttackDamage + 180 - 1, $"the charged attack adds at least 180 at rank 5 ({hit.Raw:0}, AD {match.Hero.AttackDamage:0})");
         TestAssert.True(Buff(match.Hero, "HecarimRampSpeed") is null, "the charge is spent");
+        // The charged attack is the client's HecarimRampAttack (ExtraSpell2), and Hecarim charges through the point where the target stood.
+        TestAssert.True(match.Log.AttackSlots.Count >= 2, $"the attack is swapped for HecarimRampAttack and restored ({string.Join(" | ", match.Log.AttackSlots)})");
+        TestAssert.True(match.Log.Dashes.Any(d => d.Unit == match.Hero.NetId && d.Destination.X > foeBefore.X + 100), "Hecarim charges through the target's point");
+        TestAssert.True(match.Hero.Position.X > foeBefore.X + 100, $"Hecarim ends past the point ({match.Hero.Position.X:0})");
         TestAssert.True(match.Foe.Position.X > foeBefore.X + 100, $"the foe is knocked back ({foeBefore.X:0} -> {match.Foe.Position.X:0})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }

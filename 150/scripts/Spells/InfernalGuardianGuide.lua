@@ -5,7 +5,7 @@
 -- lives and keeps him in CharVars.GuidedPet (150/scripts/Patches/InfernalGuardianBurning.lua). Same rule as HallucinateGuide.lua and
 -- MordekaiserCotGGuide.lua (the rule of ViktorChaosStormGuide, 1.0.0.132): the enemy nearest the point within 150 is attacked
 -- (ORDER_PETHARDATTACK), else Tibbers walks to an invisible TestCube marker at the point (ORDER_PETHARDMOVE). Taking any enemy unit, not only
--- champions, is this file's choice. The owner alone sees cursor_moveto.troy at the point or generic_pet_indicator_attack.troy on the enemy.
+-- champions, is this file's choice. The owner alone sees cursor_moveto.troy at the point or cursor_moveto.troy on the enemy (the only particle the 150 file preloads).
 NotSingleTargetSpell = true
 DoesntBreakShields = true
 DoesntTriggerSpellCasts = true
@@ -17,7 +17,7 @@ SelfExecuteBuildingBlocks = {
   {Function = BBForNClosestUnitsInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "TargetPos", Range = 150,
     Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes AffectTurrets ", IteratorVar = "Unit", MaximumUnitsToPick = 1}, SubBlocks = {
     {Function = BBIssueOrder, Params = {WhomToOrderVar = "Tibbers", TargetOfOrderVar = "Unit", Order = AI_PETHARDATTACK}},
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Unit", EffectName = "generic_pet_indicator_attack.troy", Flags = 0,
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Unit", EffectName = "cursor_moveto.troy", Flags = 0,
       EffectIDVar = "Marker", TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
       UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     {Function = BBSetVarInTable, Params = {DestVar = "HasTarget", SrcValue = true}},

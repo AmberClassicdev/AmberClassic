@@ -25,7 +25,6 @@ SelfExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "AbilityPower", Src1Value = 0, Src2Var = "Ratio2", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "WaveBonus" } },
   { Function = BBMath, Params = { Src1Var = "Wave", Src1Value = 0, Src2Var = "WaveBonus", Src2Value = 0, MathOp = MO_ADD, DestVarTable = "NextBuffVars", DestVar = "WaveDamage" } },
   { Function = BBGetSpellEffect, Params = { DestVarTable = "NextBuffVars", DestVar = "FearDuration", Effect = 2 } },
-  { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_R_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 3, DestVar = "Level" } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 140, OffsetAngle = -90, PositionVar = "RiderStart" } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 1655.9, OffsetAngle = -4.850, PositionVar = "RiderEnd" } },

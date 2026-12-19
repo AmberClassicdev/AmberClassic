@@ -2,6 +2,39 @@
 -- The blow deals 2 + 6 x Nautilus's level bonus physical damage and roots for 0.5 / 0.75 / 1 s from levels 1 / 7 / 13 (LoL Wikia,
 -- Nautilus, rev 1443242 of 2012-11-02, text unchanged since rev 607995 of 2012-02-15; the 1.0.0.150 tooltip has the damage, @f1@, and the
 -- root, @f2@; V3.14 patch notes give the same earlier root). Once per target every 12 s (V1.0.0.134 notes). Towers are not rooted.
+-- The attack itself is one of the three attack spells of the 150 character record, each with its own clip: NautilusRavageStrikeAttack
+-- (ExtraSpell2, Attack1) for a blow that will stagger, and under Titan's Wrath NautilusWideswingAttack (ExtraSpell6, Attack2) then
+-- NautilusBackswingAttack (ExtraSpell5, Attack_back) in turn; their 150 stubs preload the passive's and the wrath's effects and buffs.
+-- The order of the two wrath swings is a choice (the wide swing's stub preloads a NautilusBackswing mark, read here as "the back swing
+-- comes next"). Nautilus_passive_impact.troy is the stagger's impact (preloaded by the 150 stub of NautilusRavageStrikeAttack).
+BuffOnPreAttackBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVar = "Slot", SrcValue = -1 } },
+  { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_AI }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+      { Function = BBIfNotHasBuff, Params = { OwnerVar = "Target", CasterVar = "Owner", BuffName = "NautilusPassiveCheck" }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Slot", SrcValue = 1 } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "NautilusPiercingGazeShield" }, SubBlocks = {
+          { Function = BBIf, Params = { Src1Var = "BackSwing", Src1VarTable = "CharVars", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
+            { Function = BBSetVarInTable, Params = { DestVar = "Slot", SrcValue = 4 } },
+            { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "BackSwing", SrcValue = false } },
+          } },
+          { Function = BBElse, Params = {}, SubBlocks = {
+            { Function = BBSetVarInTable, Params = { DestVar = "Slot", SrcValue = 5 } },
+            { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "BackSwing", SrcValue = true } },
+          } },
+        } },
+      } },
+    } },
+  } },
+  { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 0, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBOverrideAutoAttack, Params = { OwnerVar = "Owner", SlotType = ExtraSlots, SpellSlot = 0, SpellSlotVar = "Slot", CancelAttack = false, AutoAttackSpellLevel = 1 } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },
+  } },
+}
 BuffOnHitUnitBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "HitResult", Value2 = HIT_Miss, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "HitResult", Value2 = HIT_Dodge, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
@@ -20,6 +53,8 @@ BuffOnHitUnitBuildingBlocks = {
           { Function = BBApplyDamage, Params = { AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
               DamageVar = "Bonus", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0,
               PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+          { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "At" } },
+          { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_passive_impact.troy", BindObjectVar = "Nothing", PosVar = "At", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "NautilusPassiveRoot",
               BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Snare, MaxStack = 1, NumberOfStacks = 1,
               Duration = 0, DurationVar = "Root", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = true,

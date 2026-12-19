@@ -1,6 +1,13 @@
 -- Nautilus, Depth Charge: the charge chasing its target, and the eruption when it arrives (see NautilusGrandLine.lua).
 -- NOT RETAIL: written for Amberline.
+-- While the charge runs the target shows Nautilus_R_target_indicator.troy and its _02 twin (preloaded by the 150 stub).
+OnBuffActivateBuildingBlocks = {
+  { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_R_target_indicator.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Indicator", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_R_target_indicator_02.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Indicator2", EffectIDVarTable = "InstanceVars" } },
+}
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Indicator", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Indicator2", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Nautilus_R_tar_impact.troy", Flags = 0, EffectIDVar = "Hit",
