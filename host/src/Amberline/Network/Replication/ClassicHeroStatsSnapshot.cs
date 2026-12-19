@@ -72,6 +72,10 @@ public static class ClassicHeroStatsSnapshot
             ["TURRETS_KILLED"] = ClassicHeroStatValue.FromInt(hero.TurretsKilled),
             ["TEAM"] = ClassicHeroStatValue.FromInt(TeamMapping.ToNative(hero.Team)),
             ["TOTAL_DAMAGE_DEALT"] = Float(lifetime.TotalDamageDealt),
+            // 1.0.0.150 only (its HeroStatList): a row reads only the fields its schema declares.
+            ["TOTAL_DAMAGE_DEALT_TO_CHAMPIONS"] = Float(lifetime.TotalDamageDealtToChampions),
+            ["PHYSICAL_DAMAGE_DEALT_TO_CHAMPIONS"] = Float(lifetime.PhysicalDamageDealtToChampions),
+            ["MAGIC_DAMAGE_DEALT_TO_CHAMPIONS"] = Float(lifetime.MagicDamageDealtToChampions),
             ["EXP"] = Float(hero.Experience),
             ["SPELL4_CAST"] = ClassicHeroStatValue.FromInt(lifetime.SpellCasts[3]),
             // Live rows stay empty.  A terminal owner row may carry the
@@ -146,9 +150,24 @@ public static class ClassicHeroStatsSnapshot
         }
         var row = new Dictionary<string, ClassicHeroStatValue>(schema.Definitions.Count, StringComparer.Ordinal);
         foreach (var definition in schema.Definitions)
-            row[definition.Name] = values[definition.Name];
+            row[definition.Name] = values.TryGetValue(definition.Name, out var value) ? value
+                : UncountedFields.Contains(definition.Name) ? Default(definition.Kind)
+                : throw new KeyNotFoundException($"The hero stat '{definition.Name}' of this patch's stat list has no value.");
         return row;
     }
+
+    /// <summary>
+    /// The fields 1.0.0.150's HeroStatList and CLASSIC/ODIN stat files add that the server does not count (none is in the 132 or 126 lists): they
+    /// keep the native constructor's zero, as every field of a public row does. Reconstruction: PING (the server measures none), the first blood
+    /// flag, the AFK-after-surrender flag, the wards bought, and the Crystal Scar's newer score fields. Any other missing field is an error, so a
+    /// new list is noticed.
+    /// </summary>
+    private static readonly HashSet<string> UncountedFields = new(StringComparer.Ordinal)
+    {
+        "PING", "TOOK_FIRST_BLOOD", "WAS_AFK_AFTER_FAILED_SURRENDER", "SIGHT_WARDS_BOUGHT_IN_GAME", "VISION_WARDS_BOUGHT_IN_GAME",
+        "NODE_KILL_OFFENSE", "DEFEND_POINT_NEUTRALIZE", "NODE_KILL_DEFENSE", "NODE_TIME_DEFENSE", "LAST_STAND", "OFFENSE_PLAYER_SCORE",
+        "DEFENSE_PLAYER_SCORE",
+    };
 
     private static ClassicHeroStatValue Float(double value)
     {

@@ -137,8 +137,20 @@ public sealed partial class GameDataPaths
     private const string LanguageProject = "lol_game_client_en_us";
 
     /// <summary>A path under the release root (<c>LEVELS/&lt;map&gt;/...</c> and the rest), spelled as the disk spells it.</summary>
-    public string Under(params string[] segments) =>
-        CaseInsensitivePaths.Resolve(Path.Combine(new[] { Root }.Concat(segments).ToArray()));
+    public string Under(params string[] segments)
+    {
+        var path = CaseInsensitivePaths.Resolve(Path.Combine(new[] { Root }.Concat(segments).ToArray()));
+        // Port 1.0.0.150: the release no longer ships the Crystal Scar's behaviour trees (LEVELS/Map8/Scripts/OdinScriptBehaviorTrees.xml,
+        // OdinTowerBehaviorTrees.xml and the quest file are in 132, not in 150's manifest): like the gameplay scripts, they are the server's
+        // part, so a level script file the release lacks is read from the 132 folder (ScriptsRoot) when it has it.
+        if (ScriptsRoot is not null && !Path.Exists(path) && segments.Length == 4 &&
+            segments[0].Equals("LEVELS", StringComparison.OrdinalIgnoreCase) && segments[2].Equals("Scripts", StringComparison.OrdinalIgnoreCase))
+        {
+            var script = CaseInsensitivePaths.Resolve(Path.Combine(new[] { ScriptsRoot }.Concat(segments).ToArray()));
+            if (File.Exists(script)) return script;
+        }
+        return path;
+    }
 
     public static string ResolveRoot()
     {
