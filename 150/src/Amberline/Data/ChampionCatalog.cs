@@ -285,6 +285,9 @@ public static class ChampionCatalog
         // 1.0.0.150 (19 December 2026): Kha'Zix from the scripts written for 150 (150/scripts), without his evolutions. 6300 IP is his release
         // price (September 2012); the lane label is a judgement (the AIR tags say assassin, melee).
         ("Khazix", "jungle", 6300),
+        // 1.0.0.150 (19 December 2026): Fiora from the scripts written for 150 (150/scripts). 6300 IP is her release price (February 2012); the
+        // lane label is a judgement (the AIR tags say fighter, melee).
+        ("Fiora", "top", 6300),
     ];
 
     private sealed record Loaded(ChampionInfo[] All, ChampionInfo[] Playable,

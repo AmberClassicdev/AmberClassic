@@ -1,0 +1,45 @@
+-- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
+-- Fiora. Duelist: every hit she lands with an attack or Lunge renews FioraDuelistHot (6 s); hits on champions stack it up to 4 times.
+-- Each stack restores 7 + level health over the 6 s (the numbers are the RiotZed 4.17 kit's, git.riotzed.com/RiotZed/server-public, MIT;
+-- the wiki's patch history lists no Duelist change between release and 1.0.0.152). Riposte's passive attack damage is FioraRiposteBuff.
+-- A champion kill refreshes Burst of Speed (the release notes).
+CharOnActivateBuildingBlocks = {
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "APBonusDamageToTowers", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraDuelist", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Aura, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraRiposteBuff", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Aura, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+}
+CharOnHitUnitBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "HitResult", Value2 = HIT_Miss, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_AI }, SubBlocks = {
+      { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+        { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+          { Function = BBSetVarInTable, Params = { DestVar = "HotMax", SrcValue = 4 } },
+        } },
+        { Function = BBElse, Params = {}, SubBlocks = {
+          { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "FioraDuelistHot", DestVar = "HotMax" } },
+          { Function = BBMath, Params = { Src1Var = "HotMax", Src1Value = 0, Src2Value = 1, MathOp = MO_MAX, DestVar = "HotMax" } },
+        } },
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraDuelistHot", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 6, MaxStack = 0, MaxStackVar = "HotMax", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+        { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", BuffName = "FioraFlurry", AttackerVar = "Owner" }, SubBlocks = {
+          { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "FlurryLevel" } },
+          { Function = BBGetSpellEffect, Params = { DestVar = "MSDuration", Effect = 4, SpellName = "FioraFlurry", LevelVar = "FlurryLevel" } },
+          { Function = BBGetSpellEffect, Params = { DestVar = "MaxStacks", Effect = 5, SpellName = "FioraFlurry", LevelVar = "FlurryLevel" } },
+          { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraFlurryDummy", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Haste, Duration = 0, DurationVar = "MSDuration", MaxStack = 0, MaxStackVar = "MaxStacks", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+        } },
+      } },
+    } },
+  } },
+}
+CharOnKillUnitBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+    { Function = BBSetSlotSpellCooldownTimeVer2, Params = { OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SlotNumber = 2, Src = 0, BroadcastEvent = false } },
+  } },
+}
+PreLoadBuildingBlocks = {
+  { Function = BBPreloadSpell, Params = { Name = "apbonusdamagetotowers" } },
+  { Function = BBPreloadSpell, Params = { Name = "championchampiondelta" } },
+  { Function = BBPreloadSpell, Params = { Name = "fioraduelist" } },
+  { Function = BBPreloadSpell, Params = { Name = "fiorarun" } },
+  { Function = BBPreloadSpell, Params = { Name = "fioraripostebuff" } },
+}
