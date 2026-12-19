@@ -45,14 +45,7 @@ CharOnHitUnitBuildingBlocks = {
     } },
   } },
 }
--- Noxian Guillotine's cast sound (dariusexecutecastsound.troy, preloaded by the 150 character script) plays as the cast starts.
-CharOnSpellCastBuildingBlocks = {
-  { Function = BBGetCastInfo, Params = { DestVar = "SpellName", Info = GetSpellName } },
-  { Function = BBIf, Params = { Src1Var = "SpellName", Value2 = "dariusexecute", CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
-    { Function = BBSpellEffectCreate, Params = { EffectName = "dariusexecutecastsound.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
-  } },
-}
+-- The 150 character script preloads dariusexecutecastsound.troy, but the client has no such particle file: it is not created.
 UpdateSelfBuffStatsBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Bleeding", SrcValue = 0 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 25000,
