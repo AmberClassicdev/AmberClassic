@@ -86,6 +86,7 @@ public sealed partial class GameDataPaths
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         var relative = relativePath.Replace('/', Path.DirectorySeparatorChar);
         if (MergedPath(relativePath) is { } merged && Path.Exists(merged)) return merged;
+        if (AuthoredCharacterScript(relativePath) is { } written) return written;
         if (ScriptsRoot is not null && IsStrippedScript(relativePath))
         {
             var script = CaseInsensitivePaths.Resolve(Path.Combine(ScriptsRoot, "DATA", relative));
