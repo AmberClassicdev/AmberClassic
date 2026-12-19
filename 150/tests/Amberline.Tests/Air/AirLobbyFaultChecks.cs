@@ -154,7 +154,8 @@ public static class AirLobbyFaultChecks
             games.Quit(b.Id);
             var back = (AsObject)games.Current(a.Id)!;
             TestAssert.Equal("TEAM_SELECT", back["gameState"]);
-            TestAssert.Equal(0, ((ArrayCollection)back["playerChampionSelections"]).Count, "the picks start over");
+            // 1.0.0.150 line: every seat keeps its row (AirGameDtos.SelectionBeforePick), with no champion.
+            TestAssert.True(((ArrayCollection)back["playerChampionSelections"]).Cast<AsObject>().All(row => Convert.ToInt32(row["championId"]) == 0), "the picks start over");
             TestAssert.Equal(2, ((ArrayCollection)back["teamOne"]).Count + ((ArrayCollection)back["teamTwo"]).Count);
             TestAssert.True(pushed.Any(p => p.Account == a.Id && p.Body["gameState"] is "TEAM_SELECT") &&
                             pushed.Any(p => p.Account == c.Id), "the others receive the team-select game");
