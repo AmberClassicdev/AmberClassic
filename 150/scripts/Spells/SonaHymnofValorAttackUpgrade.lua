@@ -1,0 +1,23 @@
+-- NOT RETAIL. Power Chord (Hymn of Valor, Staccato), 1.0.0.150 (Sona's passive). Written for 150 in place of the 1.0.0.132 file: Power
+-- Chord's bonus magic damage is 8 + 10 x Sona's level (the 1.0.0.134 notes: "14 + (9 x level)" to "(10 x level)"; 1.0.0.136: "8 + (10 x
+-- level)"; the 150 passive tooltip shows the amount as @f1@ with no number in its text); with Hymn of Valor the bonus is doubled, as in
+-- 1.0.0.132. As in 1.0.0.132 the hit deals Sona's attack damage, and SonaHymnPCDeathRecapFix deals the bonus as magic damage so the death
+-- recap names Power Chord.
+TargetExecuteBuildingBlocks = {
+  {Function = BBGetLevel, Params = {TargetVar = "Owner", DestVar = "Level"}},
+  {Function = BBMath, Params = {Src1Var = "Level", Src1Value = 0, Src2Value = 10, DestVar = "TotalDamage", MathOp = MO_MULTIPLY}},
+  {Function = BBMath, Params = {Src1Var = "TotalDamage", Src1Value = 0, Src2Value = 8, DestVar = "TotalDamage", DestVarTable = "NextBuffVars", MathOp = MO_ADD}},
+  {Function = BBMath, Params = {Src1Var = "TotalDamage", Src1VarTable = "NextBuffVars", Src1Value = 0, Src2Value = 2, DestVar = "TotalDamage",
+    DestVarTable = "NextBuffVars", MathOp = MO_MULTIPLY}},
+  {Function = BBGetTotalAttackDamage, Params = {TargetVar = "Owner", DestVar = "AttackDamage"}},
+  {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Attacker", TargetVar = "Target", Damage = 0,
+    DamageVar = "AttackDamage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_ATTACK, PercentOfAttack = 1, SpellDamageRatio = 0,
+    PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
+  {Function = BBSpellBuffAdd, Params = {TargetVar = "Attacker", AttackerVar = "Attacker", BuffName = "IfHasBuffCheck", BuffAddType = BUFF_REPLACE_EXISTING,
+    StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.25, BuffVarsTable = "NextBuffVars",
+    TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+  {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Attacker", BuffName = "SonaHymnPCDeathRecapFix", BuffAddType = BUFF_REPLACE_EXISTING,
+    StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 1, BuffVarsTable = "NextBuffVars",
+    TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+  {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SonaPowerChord", ResetDuration = 0}},
+}
