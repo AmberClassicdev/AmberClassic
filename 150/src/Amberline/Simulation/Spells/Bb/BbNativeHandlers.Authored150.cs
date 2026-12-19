@@ -8,13 +8,14 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
         switch (call.Function)
         {
             case "BBGetSpellEffect": GetSpellEffect(call); return true;
+            case "BBGetSpellCoefficient": GetSpellCoefficient(call); return true;
             default: return false;
         }
     }
@@ -39,6 +40,23 @@ internal sealed partial class BbNativeHandlers
                 try { amount = spell.EffectNumber(effect, rank); }
                 catch (InvalidDataException) { amount = 0.0; }
             }
+        }
+        call.Table("DestVarTable", create: true)[call.Value("DestVar")] = amount;
+    }
+
+    /// <summary>
+    /// <c>BBGetSpellCoefficient</c>: <c>DestVar</c> (in <c>DestVarTable</c>) = <c>SpellData*Coefficient</c> (<c>Coefficient = 1</c>, the default) or
+    /// <c>SpellData*Coefficient2</c> (<c>Coefficient = 2</c>) of the spell <c>SpellName</c> (default: the running script's); 0 for a spell with no data.
+    /// </summary>
+    private void GetSpellCoefficient(BbCall call)
+    {
+        var name = call.Value("SpellName") as string ?? _host.Frame.ScriptName;
+        var which = call.Has("Coefficient") ? (int)Sum(call, "Coefficient") : 1;
+        var amount = 0.0;
+        if (Spells.Data.HasSpell(name))
+        {
+            var spell = Spells.Data.Spell(name);
+            amount = which == 2 ? spell.Coefficient2 : spell.Coefficient;
         }
         call.Table("DestVarTable", create: true)[call.Value("DestVar")] = amount;
     }
