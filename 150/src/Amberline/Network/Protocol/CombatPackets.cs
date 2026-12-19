@@ -438,6 +438,21 @@ public static class CombatPackets
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(heroNetId));
     }
 
+    /// <summary>
+    /// Patch 150: <c>mEvolvePoints</c> and <c>mEvolveFlag</c>, CLIENT_ONLY bits 3 and 4 of the 150 hero. The server builds 132 blocks, whose
+    /// CLIENT_ONLY ends at bit 6 (the last mana cost), so the two fields ride on the unused 132 bits 7 and 8 and Patch150Wire moves them to
+    /// 3 and 4 (the mana costs go to 5-8). 27 bytes.
+    /// </summary>
+    public static PlaintextPacket HeroEvolve(uint heroNetId, int points, uint flags, uint syncId = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(points);
+        using var writer = ReplicationWriter(27, out var stream, syncId, heroNetId, 0x01, 0x180u);
+        writer.Write((uint)points);
+        writer.Write(flags);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable, Hero(heroNetId));
+    }
+
     public static PlaintextPacket HeroNeutralKills(uint heroNetId, int kills, uint syncId = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(kills);

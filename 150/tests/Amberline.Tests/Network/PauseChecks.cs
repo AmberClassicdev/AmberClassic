@@ -35,9 +35,8 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Equal((byte)3, packet.Channel);
             TestAssert.True(packet.Encrypt);
             TestAssert.Equal(LeaguePacketReliability.Reliable, packet.Reliability);
-            // Patch 150: the wire carries the 150 opcode (Patch150Wire); the layout is the same.
             var padded = cipher.Decrypt(packet.ToWireBytes(cipher));
-            TestAssert.Equal(Patch150Wire.ToClient(packet.Channel, packet.Plaintext.Span), padded[..packet.Plaintext.Length]);
+            TestAssert.Equal(packet.Plaintext.ToArray(), padded[..packet.Plaintext.Length]);
             TestAssert.True(padded.AsSpan(packet.Plaintext.Length).IndexOfAnyExcept((byte)0) < 0);
             TestAssert.Equal(packet.Plaintext.ToArray(),
                 cipher.Decrypt(NativeRequestWire.Encrypt(cipher, packet.Plaintext.Span)));

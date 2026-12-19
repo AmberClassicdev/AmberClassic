@@ -64,12 +64,12 @@ public sealed class PlaintextPacket
     /// Applies the ordinary transport rule: encrypted packets shorter than one
     /// Blowfish block remain plaintext. Use the retained cipher context directly
     /// when raw padded encryption is required.
+    /// Patch 150: with <paramref name="units"/> (MatchRuntimeNetwork) the 132-layout plaintext is translated for the 1.0.0.150 client
+    /// first (<see cref="Patch150Wire.ToClient"/>); a packet the 150 client does not have yields an empty array, which the sender drops.
     /// </summary>
-    /// Patch 150: the 132-layout plaintext is translated for the 1.0.0.150 client first (<see cref="Patch150Wire.ToClient"/>); a
-    /// packet the 150 client does not have yields an empty array, which the sender drops.
     public byte[] ToWireBytes(LegacyBlowfishCipher cipher, Patch150Units? units = null)
     {
-        var plaintext = Patch150Wire.ToClient(Channel, _plaintext, units);
+        var plaintext = units is null ? _plaintext : Patch150Wire.ToClient(Channel, _plaintext, units);
         if (plaintext is null) return Array.Empty<byte>();
         if (!Encrypt || plaintext.Length < LegacyBlowfish.BlockSize)
             return plaintext;

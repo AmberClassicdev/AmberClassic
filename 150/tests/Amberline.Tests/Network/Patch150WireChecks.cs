@@ -121,6 +121,21 @@ public static class Patch150WireChecks
         TestAssert.Equal((byte)1, data[6], "type 1 = spell name");
     }
 
+    [Check("protocol.150-attack-slots")]
+    public static void AttackSlotsFollowThe150Spellbook()
+    {
+        // 150 has 0x41-0x43 ExtraAttack1-3, 0x44 CritAttack, 0x45-0x47 ExtraCritAttack1-3, and no miss or dodge slot.
+        var units = new Patch150Units();
+        foreach (var (from, to) in new (byte, byte)[] { (0, 0), (0x42, 0x42), (0x44, 0x44), (0x45, 0), (0x46, 0), (0x47, 0x45), (0x49, 0x47) })
+        {
+            var attack = WithNetId(0x0D, Hero, 15);
+            attack[14] = from;
+            var wire = Patch150Wire.ToClient(3, attack, units)!;
+            TestAssert.Equal((byte)0x0C, wire[0]);
+            TestAssert.Equal(to, wire[14], $"132 slot 0x{from:X2}");
+        }
+    }
+
     [Check("protocol.150-client-requests")]
     public static void ClientRequestsTakeThe132Layout()
     {

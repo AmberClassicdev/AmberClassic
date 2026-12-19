@@ -161,10 +161,24 @@ des bits 0x01, 0x02, 0x04, 0x08, **0x20, 0x10**. Un nom répété dans une table
   mIsTargetableToTeamFlags.
 - Bâtiments (inhibiteur/nexus) : inchangés (mHP, mMaxHP, IsInvulnerable / mHP, IsInvulnerable).
 
+## Évolution des sorts (Kha'Zix)
+
+- Requête : NPC_UpgradeSpellReq **0x38** (132 0x3E), 7 octets `[op][netid][slot u8][évolution u8]`. La touche de
+  montée de niveau envoie l'octet 6 à 0 (0x911010) ; la touche d'évolution (0x8b20a0) l'envoie à 1, seulement si
+  `mEvolvePoints` > 0, slot <= 3 et le bit du slot pas encore mis dans `mEvolveFlag` (test 0x9157b0 sur [héros+0x3328]).
+- Réplication : `mEvolvePoints` (héros +0x3318, entier, points restants) et `mEvolveFlag` (+0x3328, un bit par slot
+  évolué), CLIENT_ONLY bits 3 et 4.
+- Aucun autre paquet : le client ne reçoit pas de réponse à l'évolution, il lit les deux champs. Le client 150 n'a aucun
+  code de jeu pour gagner des points (description de KhazixR : « chaque rang permet d'évoluer une compétence ») : c'est
+  aux scripts de les donner.
+- Serveur : `Entity.EvolvePoints`/`EvolveFlags`, `SpellSystem.Evolve`/`AddEvolvePoints`, `CombatPackets.HeroEvolve`
+  (bits 132 inutilisés 7 et 8, que Patch150Wire place en 3 et 4), natifs de script `BBAddEvolvePoints` et
+  `BBIsSpellEvolved` (non retail). Contrôles `protocol.150-evolve-*`.
+
 ## Paquets client -> serveur (taille 132 -> 150)
 
 05->05 (9), 09->09 vente (6), 0A->0A, 17->14 QueryStatusReq (5), 19->16 (30->29), 20->1D (9),
-23->20 échange (7), 30->2D caméra (34), 3E->38 UpgradeSpell (6->7, slot @5), 3F->39 UseObject (9),
+23->20 échange (7), 30->2D caméra (34), 3E->38 UpgradeSpell (6->7, slot @5, évolution @6), 3F->39 UseObject (9),
 4D->45 emote (9->6, emote u8 @5), 56->4F (5->17), 5A->53 (5), 5B->54 MapPing (22->18), 61->5A ouverture
 boutique (5), 71->6A (10), 76->6F déplacement, 7B->74 (10, canal 4), 82->7B (13), 87->7F (10),
 88->80 achat (9), 92->8A, 95->8C, A3->97 sort (34->26), A5->99 (5), AA->9E pause (14), AD->A1 reddition (6),
@@ -187,7 +201,8 @@ se fait dans `src/Amberline/Network/Protocol/Patch150Wire.cs` :
   (opcode 132 -> 150, formats changés ci-dessus, réplication réécrite dans les tables 150, 0xF4 converti en
   réplication). Un paquet sans équivalent 150 n'est pas envoyé.
 - entrée : juste après le déchiffrement (`MatchRuntimeNetwork`, `DuelSession`), `Patch150Wire.FromClient` remet
-  le paquet du client au numéro et au format 132.
+  le paquet du client au numéro et au format 132. `DuelSession.ClientWire150` l'active ; `MatchRuntimeNetwork` le met à
+  vrai, les tests et les outils sans réseau (HeadlessMatch) envoient des paquets 132 et le laissent à faux.
 - la classe de chaque unité (héros, sbire, tourelle) est notée à partir des paquets de création, une table par
   partie (`Patch150Units`), pour choisir la table de réplication.
 

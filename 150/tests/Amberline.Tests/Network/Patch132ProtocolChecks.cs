@@ -254,23 +254,23 @@ public static class Patch132ProtocolChecks
     [Check("protocol.132-version-echo")]
     public static void TheServerEchoesThe132Version()
     {
-        TestAssert.Equal("Version 1.0.0.132 [PUBLIC]", LeagueProtocolConstants.VersionString, "the string the 132 client sends in C2S 0xC6");
+        TestAssert.Equal("Version 1.0.0.150 [PUBLIC]", LeagueProtocolConstants.VersionString, "the string the 150 client sends in C2S 0xC6 (patch 150)");
         var synch = LoadingPackets.SynchVersionS2C().Plaintext.Span;
         TestAssert.Equal((byte)1, synch[5], "isVersionOk, the one byte the client checks");
-        TestAssert.Equal("Version 1.0.0.132 [PUBLIC]", Ascii(synch.Slice(0x77E, 256)), "the server string the client prints (+0x77E)");
+        TestAssert.Equal("Version 1.0.0.150 [PUBLIC]", Ascii(synch.Slice(0x77E, 256)), "the server string the client prints (+0x77E)");
 
         using var runtime = MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(), solo: true, readySettleSeconds: 0.0);
         var session = runtime.Session;
         session.Receive(1, 0, session.BuildKeyCheck(1));
         var request = new byte[269];
         request[0] = 0xC6;
-        Encoding.ASCII.GetBytes("Version 1.0.0.132 [PUBLIC]").CopyTo(request, 5);
+        Encoding.ASCII.GetBytes("Version 1.0.0.150 [PUBLIC]").CopyTo(request, 5);
         // The client's 269-byte request goes Blowfish-encrypted in whole blocks, the 5-byte tail as it is.
         byte[] wire = [.. runtime.Cipher.Encrypt(request.AsSpan(0, 264)), .. request.AsSpan(264)];
         var answer = session.Receive(1, 1, wire).Single(item => item.Packet.Plaintext.Span[0] == 0x58).Packet.Plaintext.Span;
         TestAssert.Equal(4417, answer.Length);
         TestAssert.Equal((byte)1, answer[5], "the session's answer says the version is fine");
-        TestAssert.Equal("Version 1.0.0.132 [PUBLIC]", Ascii(answer.Slice(0x77E, 256)));
+        TestAssert.Equal("Version 1.0.0.150 [PUBLIC]", Ascii(answer.Slice(0x77E, 256)));
     }
 
     [Check("transport.132-mtu-996")]

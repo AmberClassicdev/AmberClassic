@@ -85,7 +85,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     public static bool IsBound(string function) =>
         Bound.Contains(function) || MovementBound.Contains(function) || SpawnBound.Contains(function) || MissileBound.Contains(function) ||
         VisionBound.Contains(function) || UnitsBound.Contains(function) || Wave2Bound.Contains(function) ||
-        Wave7Bound.Contains(function) || Patch132Bound.Contains(function) || Authored150Bound.Contains(function);
+        Wave7Bound.Contains(function) || Patch132Bound.Contains(function) || Authored150Bound.Contains(function) || Evolve150Bound.Contains(function);
 
     private SpellSystem Spells => _host.Spells;
 
@@ -99,7 +99,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             probe.EffectsRan = true;
         }
         if (ExecuteMovement(call) || ExecuteSpawn(call) || ExecuteMissile(call) || ExecuteVision(call) || ExecuteUnits(call) || ExecuteWave2(call) || ExecuteWave7(call) ||
-            ExecutePatch132(call) || ExecuteAuthored150(call)) return;
+            ExecutePatch132(call) || ExecuteAuthored150(call) || ExecuteEvolve150(call)) return;
         // A buff found by name or type sees the adds the same run made before it (BbBuffRuntime.LandHeldAdds, batch 703).
         if (call.Function is "BBSpellBuffRemove" or "BBSpellBuffClear" or "BBSpellBuffRemoveType" or "BBDispellNegativeBuffs"
             or "BBGetBuffRemainingDuration" or "BBGetBuffStartTime")
