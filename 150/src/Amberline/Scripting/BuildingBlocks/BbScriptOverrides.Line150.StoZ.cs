@@ -76,5 +76,11 @@ internal static partial class BbScriptOverridesLine
             "Warwick/Patch_history V1.0.0.134: +200% bonus AD from +167% total AD."),
         new("HungeringStrike", "SrcValueByLevel", "MaxHealth", [0.08, 0.11, 0.14, 0.17, 0.2], [0.08, 0.1, 0.12, 0.14, 0.16],
             "Warwick/Patch_history V1.0.0.139: Hungering Strike health damage reduced to 8 / 10 / 12 / 14 / 16% of the target's maximum health from 8 / 11 / 14 / 17 / 20."),
+
+        // Xerath. Mage Chains (both forms of the spell, before and after Locus of Power).
+        new("XerathMageChains", "SpellDamageRatio", null, [0.7], [0.8],
+            "Xerath/Patch_history V1.0.0.142: \"Ability power ratio increased to (+ 80% AP) from (+ 70% AP).\""),
+        new("XerathMageChainsExtended", "SpellDamageRatio", null, [0.7], [0.8],
+            "Xerath/Patch_history V1.0.0.142: \"Ability power ratio increased to (+ 80% AP) from (+ 70% AP).\""),
     ];
 }
