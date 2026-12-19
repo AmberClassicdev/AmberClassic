@@ -50,17 +50,17 @@ du chargement compare toujours 0x64..0x67 en 150).
 | DestroyClientMissile | 5E | 57 | exact | inchangé |
 | LevelUpSpell | 5F | 58 | exact | inchangé |
 | NpcDie (héros) | 62 | 5B | exact | 17 octets (u32 @13 au lieu de u16+u8) |
-| ApplyDamage | 69 | 62 | exact | inchangé |
+| ApplyDamage | 69 | 62 | exact | octet @5 : bits 0-2 résultat, bits 4-5 type de dégâts (0 physique, 1 magique, 2 brut), lus par 0x925900 ; le serveur 132 les laissait à 0. Rempli (CombatPackets.WithDamageType) |
 | ModifyShield | 6A | 63 | exact | inchangé |
-| PopCharacterData | 6B | 64 | exact | inchangé |
+| PopCharacterData | 6B | 64 | exact | 9 octets inchangés. PopAllCharacterData (le 6B de 5 octets du 132) a son propre opcode C5 en 150 (0x814a20) |
 | AiSetTarget | 6E | 67 | exact | inchangé |
 | SetAnimStates | 6F | 68 | exact, lu | inchangé : `[op][netid][compte u8 @5]` puis paires de chaînes `{i32 taille, octets}` (handler 0x812b70) |
 | ChainMissileSync | 70 | 69 | exact | inchangé (ONR) |
-| BuyItemAns | 73 | 6C | exact | `[op][netid][itemId u32 @5][slot @9][count @10][flags @11 : 0x40 = utilisé à l'achat]` |
+| BuyItemAns | 73 | 6C | exact, lu | `[op][netid][itemId u32 @5][slot @9][count @10][bits @11 : 0x40 = annonce ItemCallout]` (0x921510). Le 132 annonçait chaque achat (0x8802c0) : le serveur met 0x40 à chaque achat. Le 150 n'a plus d'usage à l'achat (132 : @11 non nul = sort de l'objet lancé et RemoveItemReq envoyé par le client) : un achat utilisé tout de suite (emplacement 7) n'est pas envoyé (Patch150Shop) |
 | PauseAnimation | 75 | 6E | exact | inchangé |
 | SetCameraPosition | 77 | 70 | exact | inchangé |
 | BuffRemove2 | 80 | 79 | exact | `[op][netid][slot @5][nameHash @6][packageHash @10]`, 14 octets |
-| SetCooldown | 8B | 83 | exact | inchangé |
+| SetCooldown | 8B | 83 | exact | octet @5 : bits 0-5 emplacement, bit 6 livre d'invocateur, bit 7 voix « prêt » (0x91c450 -> 0x8eec60) ; le 132 met l'invocateur en bit 7. Traduit ; emplacement > 63 non envoyé |
 | BuildingDie | 8F | 87 | exact | inchangé |
 | ChangePARColorOverride | 9A | 90 | exact | inchangé |
 | ChangeCharacterVoice | 9F | 93 | exact | inchangé |
@@ -86,13 +86,13 @@ Paquets du switch « monde » (même format sauf mention) : DisplayLocalizedTuto
 SwitchNexusesToIdleParticles 04->04, Resume 0A->0A, ReconnectAck 10->0F, EndSpawn 12->11,
 DisplayFloatingText 1C->19, UnitAddGold 25->22, AddUnitPerceptionBubble 26->23 (format changé),
 RemovePerceptionBubble 38->32, FXKill 3D->37, MapPing 47->3F (format changé), OnEventWorld 4B->43,
-CreateHero 50->49 (format changé), SynchVersionS2C 58->51 (format changé), WaypointGroup 65->5E,
-StartSpawn 66->5F, CreateNeutral 67->60 (format changé), WaypointGroupWithSpeed 68->61, StartGame 60->59,
+CreateHero 50->49 (format changé), SynchVersionS2C 58->51 (format changé), WaypointGroup 65->5E (entrées changées),
+StartSpawn 66->5F, CreateNeutral 67->60 (format changé), WaypointGroupWithSpeed 68->61 (entrées changées), StartGame 60->59,
 FadeOutMainSfx 63->5C, SetSpellData 74->6D, SetNexusSkin 78->71, SyncSimTimeFinal 7A->73,
 AddPerceptionBubble 7C->75 (format changé), LockCamera 7D->76, SpawnMinion 81->7A (format changé),
 ToggleFoW 83->7C, ToolTipVars 84->7D, SetInputLockingFlag 8A->82, FXCreateGroup 8D->85,
 QueryStatusAns 8E->86, HandleQuestUpdate 91->89, WorldSendGameNumber 99->8F (format changé),
-PingLoadInfo 9E->92, PlayerExited A1->95, CreateTurret A6->9A (format changé), Pause AA->9E,
+PingLoadInfo 9E->92, PlayerExited A1->95 (format changé), CreateTurret A6->9A (format changé), Pause AA->9E,
 OnEntityEvent AC->A0, SurrenderStatus AE->A2 (format changé), OpenAFKWarningMessage C1->B5,
 DisableHUDForEndOfGame C5->B9, GameClock CA->BE, SyncMissionStartTime CB->BF, NeutralCampEmpty CC->C0,
 OnReplication CD->C1 (6 ensembles), EndOfGameEvent CE->C2, EndGame CF->C3, SurrenderVote D3->C6,
@@ -176,7 +176,34 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
 - **ChangeSlotSpellData** (0x17) : `[op][netid][slot @5 : bits 0-5 slot, bit 6 sorts d'invocateur][type @6][données @7]` ;
   type 0 = type de ciblage (u8), 1 = nom de sort (chaîne C), 2 = f32 (nouveau), 3 = icône (u8), 4 = cible
   décalée (u32 netid).
+- **FXCreateGroup** (0x85, lecteurs 0x98da10 / 0x98d930 / 0x98d6a0) : `[op][netid][nombre de groupes u8 @5]`, par groupe
+  un en-tête de 19 octets (132 : 15) `[clé de paquet u32][hash d'effet][flags u16][hash d'os cible][hash d'os][nombre u8]`,
+  par effet 56 octets (132 : 52) `[cible][id d'effet][lien][4e id @0xC][position @0x10][position cible @0x18]
+  [position propriétaire @0x20][orientation @0x28][temps f32 @0x34]`. La clé de paquet choisit le paquet de ressources où
+  le nom de fichier de la particule est cherché (0x98d842 : table du gestionnaire à +0x30, clé inconnue = paquet partagé à
+  +0x50). Le paquet partagé liste Data/Particles (0x76ae30) ; le paquet d'un personnage liste ses dossiers
+  Data/Characters/<nom>/Skins/Base et Skins/Skin<NN> (0x769ff0) et retombe sur le partagé (0x53f12a). Clé d'un personnage :
+  hachage de « [Character] » + nom + numéro de skin sur deux chiffres, en minuscules, `h = h * 0x1003F + c` (0x76a7a0).
+  Le serveur envoie la clé du personnage pour les particules de ces dossiers (Ahri, Elise et ses araignées, Kha'Zix,
+  Nidalee), 0 sinon (Patch150Units.FxPackage). Flags : le créateur d'effet du 150 (0x9a0360) teste 0x20, 0x80, 8, 4, 0x100, 0x40, 8, 1 ;
+  celui du 132 (0x821641) teste 0x20, 8, 4, 0x100, 0x40, 8, 1 dans le même ordre : mêmes bits, 0x80 est nouveau en 150
+  (le serveur ne l'envoie pas). Non vu en jeu.
+- **ChangeSlotSpellData type 1** : un nom sans fiche de sort dans le client lève une exception C++ (0x90d810). Le serveur
+  n'envoie pas un tel nom (Patch150Units.ClientLacksSpell) et l'écrit au journal.
+
 - **MapPing** (0x3F) : 22 octets, position 2D : `[op][émetteur][x,z @5][cible @13][src @17][drapeaux @21]`.
+  Catégorie (bits 0-3) renumérotée : 132 0 normal, 1 danger (0x7bc3e0 / 0x7bc3b0) ; 150 : fabrique 0x508fb0 (0 Command,
+  1 Charge, 2 Danger, 3 MIA, 4 OnMyWay, 5 GetBack, 6 ComeHere), touche normale 0 (0x83c4d0), touche danger 5 (0x83c390) ; sans
+  le drapeau +0x1FC du héros local, 0x89f1d0 ramène tout sauf 0 et 5 à 0 (2 à 5). Le serveur envoie 1 -> 5. Bit 7 (VO) nouveau, laissé à 0.
+  Dans l'autre sens (C2S 0x54, 18 octets, 0x98a520 : x @5, z @9, cible @13, catégorie @17) la touche danger envoie 5 (0x83c3e9) :
+  `Patch150Shop.PingCategoryFromClient` rend 5 -> 1 (avant : le ping danger du client 150 était refusé par le serveur). Les
+  catégories 1 à 4 et 6 ne partent que si le drapeau +0x1FC est mis ; seule écriture trouvée : le 0 du constructeur (0x8a077c).
+  Elles restent refusées par le serveur.
+- **WaypointGroup** (0x5E) et **WaypointGroupWithSpeed** (0x61) : en-tête du groupe inchangé (`[op][u32][syncId @5][nb i16 @9]`),
+  mais l'en-tête de chaque entrée passe d'un u32 (132 : nombre de points = bits 16-22, téléport = bit 0) à un octet
+  (150 0x4c0cb6 / 0x4c0fa8 : nombre = octet >> 1, téléport = bit 0, assert « size < 128 »). La suite de l'entrée (netid, id de
+  téléport, paramètres de vitesse, points compressés) est inchangée. Même changement pour l'entrée de route ou de dash du bloc de
+  mouvement d'EnterVisibility. `Patch150Movement` convertit ; avant, toute route, tout dash et tout téléport étaient mal lus.
   C2S 0x54 : 18 octets.
 - **SurrenderStatus** (0xA2) : `[op][netid][raison u8 @5][pour u8 @6][contre u8 @7][équipe u32 @8]`
   : vérifié. Le case 132 (0x7fdf29) range @9, @10, équipe @11 aux mêmes places de l'événement que le case 150
@@ -206,7 +233,18 @@ des bits 0x01, 0x02, 0x04, 0x08, **0x20, 0x10**. Un nom répété dans une table
   mBaseAttackDamage, mArmor, mSpellBlock, mAttackSpeedMod, mFlatPhysicalDamageMod, mPercentPhysicalDamageMod,
   mFlatMagicDamageMod, mHPRegenRate ; ensemble 3 = bulles, mMoveSpeed, mCrit ; **ensemble 5** = mIsTargetable,
   mIsTargetableToTeamFlags.
-- Bâtiments (inhibiteur/nexus) : inchangés (mHP, mMaxHP, IsInvulnerable / mHP, IsInvulnerable).
+- Bâtiments (obj_HQ 0x9396a0, obj_Barracks 0x93c5f0, obj_BarracksDampener 0x93f520) : ensemble 1 inchangé (mHP 0,
+  IsInvulnerable 1, 0x93b4c0 ; 132 0x874820) ; **ensemble 5** = mIsTargetable 0, mIsTargetableToTeamFlags 1 (0x925120 avec 0x20).
+  Pas de paquet de création : net id 0xFFxxxxxx.
+- LevelPropAI (SpawnLevelProp branche 0, 0x91f110) : ensemble 1 = mHP, mMaxHP, IsInvulnerable ; ensemble 3 = bulles, mMoveSpeed,
+  mCrit, **mIsTargetable 4, mIsTargetableToTeamFlags 5** (132 : les mêmes sans les deux derniers).
+- Lecture (relue le 19/12) : 4 octets bruts par bit (aucun codage par type, AddVar ne garde que nom et offset) ; le client saute
+  4 + 4 × popcount par ensemble (0x971890) et ignore les bits au-delà de sa table (0x922b60) et les ensembles qu'il n'a pas.
+  **syncId** : par unité et par ensemble, appliqué seulement s'il dépasse celui gardé (0x4bc9c0), remis à 0 à la création.
+  Patch150Units renumérote donc (`NextSync`) : le syncId du serveur, sauf s'il a déjà été pris, alors le suivant ; les 0xF4
+  convertis prennent le suivant (avant : syncId 1, ignoré par le client dès le premier bloc de stats).
+- Héros 132, ensemble 0 : ManaCost_42-49 aux bits 7-14 (mêmes emplacements de sorts 0x2A+ que ManaCost_Ex0-7 du 150, bits 9-16),
+  ManaCost_52-55 aux bits 15-18 (supprimés en 150). Le serveur n'envoie que ManaCost_0-3 et utilise 7-8 pour l'évolution.
 
 ## Évolution des sorts (Kha'Zix)
 
@@ -242,13 +280,28 @@ comme z et la trace comme cible, tous les clics étaient faux).
 octet, l'id du client, passait par la table des opcodes, sans effet pour les id 0 à 11 mais perdu ou changé au-delà). Format de
 l'enveloppe 150 non relu dans l'exe (risque faible, inchangé jusqu'en 4.x).
 
-**PlayerExited** (S2C 0x95, 132 0xA1) : format changé, non traduit. 150 lit `[netid du héros @5][bit 0 @9 showToEnemies]`
+**PlayerExited** (S2C 0x95, 132 0xA1) : format changé ; le paquet est allongé à 10 octets (bit à 0), mais le champ @5 n'est pas converti (voir la fin du paragraphe). 150 lit `[netid du héros @5][bit 0 @9 showToEnemies]`
 (« Attempting to show disconnect for player with NetID », même champs que PKT_S2C_Exit_s de RiotZed 4.17) et n'affiche la ligne que
-si le bit diffère de « même équipe que le joueur local » ; 132 lisait l'id client @5. Le serveur ne l'envoie qu'au flux spectateur.
+si le bit diffère de « même équipe que le joueur local » ; 132 lisait l'id client @5. Le 150 cherche le héros par son netid (0x9848e0) : `LoadingPackets.PlayerExited` y met un id client, donc le 150 ne trouve pas le joueur et n'affiche rien (pas de plantage : il écrit « Attempting to show disconnect for player with NetID=... » et sort). Le serveur ne l'envoie qu'au flux spectateur (`DuelSession.Presence`, dans host/, partagé avec le 132) : à corriger quand le spectateur 150 sera traité.
 
 **S2C_SetShopEnabled** (0xED, nouveau) : le gestionnaire ne fait que choisir le message affiché quand la boutique est indisponible
 (« flash_itemshop_outofrange » si le bit 0 est mis, « flash_itemshop_disabled » sinon) et garde le bit ; aucun autre code ne lit ce
 bit. La boutique marche sans ce paquet ; le serveur ne l'envoie pas.
+
+### Envois du client relus (passe C2S, 19/12)
+
+Inventaire : enveloppe de jeu 0x8c24b0 (19 appelants hors enveloppes virtuelles), appels directs [net+0x30] (net [0x2f2b14c]),
+SendVariableSizeInternal 0x4e3210 (ordre), chat et canal 6 (objet [[0xaf3a1f8]+0x34], vtable +0x1c ; 132 +0x2c), anti-bot.
+Corrigé dans `Patch150ClientPackets.cs` :
+- **Ordre 6F->76** : en-tête 18 octets en 150 (`[ordre @5][x @6][z @10][cible @14]`, 0x8172c0), 22 en 132 (`x y z @6/@10/@14`,
+  cible @18, 0x784c30). La traînée (PathToNetworkData 150 0x8f0be0 / 132 0x761520) a un en-tête d'1 octet (nombre << 1) en 150,
+  4 en 132 (nombre à l'octet 2). Avant : z lu dans la cible, cible lue dans la traînée. Enum des ordres inchangé (constantes des appelants
+  identiques, 3->5, 2->6, 10->11 pour un familier dans les deux).
+- **SynchVersion BA->C6** : 150 a supprimé le f32 d'horloge @5 ; l'entier réseau passe de @9 à @5, la version de @13 à @9.
+- **Canal 6 RequestJoinTeam 0x64** : 9 octets tassés en 150, 12 en 132 (u32 @4, @8).
+- **Chat (canal 5)** : pas d'opcode (identifiant de l'envoyeur, tous, longueur, texte) : n'est plus renuméroté.
+- Paquets 150 sans équivalent 132 : 0x46 (24 octets, événements de conseils « ActiveAttackEnemyChampion »..., renommé 0xF7),
+  0xE7 (15 octets, sens non retrouvé, renommé 0xF8), anti-bot 0xDC (= 132 0xED, format différent, ignoré).
 
 ## Début de partie : lecteurs relus (19/12)
 

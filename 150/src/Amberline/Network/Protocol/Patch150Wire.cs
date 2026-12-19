@@ -55,8 +55,8 @@ public static class Patch150Wire
         return table;
     }
 
-    // Channel 5 carries the bare chat envelope (ChatPackets: sender client id u32, team word, length, text, NUL), which has no opcode:
-    // its first byte is the low byte of the sender's client id and must not be renumbered.
+    // Channel 5 carries the bare chat envelope ([sender client id u32][type u32: 1 team][length u32][text, NUL]; 132 0x81760a, 150
+    // 0x8c2d67), which has no opcode: its first byte is the low byte of the sender's client id and must not be renumbered.
     private static bool OutsideEnum(byte channel, ReadOnlySpan<byte> payload) =>
         channel == 0 || channel == ChatPackets.Channel ||
         channel == LeagueProtocolConstants.LoadingChannel && payload[0] is >= 0x64 and <= 0x67;
@@ -106,6 +106,9 @@ public static class Patch150Wire
         // ChangeSlotSpellData type 1 (the spell name): the 150 client throws a C++ exception for a name it has no spell record for
         // (0x90d810: 0x90c620 finds none, then _CxxThrowException), so such a name is not sent and the slot keeps its spell.
         if (opcode == 0x35 && units.ClientLacksSpell(p)) return null;
+        // SpawnLevelProp branch 0 (132 byte 0x34, 150 0x32) creates a LevelPropAI (150 case 0x824d7a -> 0x81b8b0), whose tables differ.
+        if (opcode == 0xDA && p.Length > 0x34 && p[0x34] == 0)
+            units.Remember(BinaryPrimitives.ReadUInt32LittleEndian(p[5..]), UnitKind.LevelProp);
         if (opcode == 0xCD) return Replication(p, units);
         if (opcode == 0xF4) return Targetable(p, units);
         // PopAllCharacterData: 132 sends it as the 5-byte 0x6B; 150 registers it on its own opcode 0xC5 (PKT_S2C_PopAllCharacterData_s,
@@ -129,12 +132,15 @@ public static class Patch150Wire
             0x67 when p.Length == 323 => CreateNeutral(p, units),
             0xDA => SpawnLevelProp(p),
             0xDF when p.Length == 11 && p[5] == 0 => RespawnPointCreate(p),
+            0x7E when p.Length == 138 => PlayVoAudioEvent(p),
             0x1C => FloatingText(p),
             0x4B or 0xAC => EventPacket(p),
             0x24 => DeathRecap(p),
             0x7C => Cut(p, 41),
             0x26 => Cut(p, 33),
-            0xC3 => EnterVisibility(p),
+            0xC3 => EnterVisibility(Patch150Movement.EnterVisibility(p)),
+            0x65 => Patch150Movement.Group(p, withSpeed: false),
+            0x68 => Patch150Movement.Group(p, withSpeed: true),
             0xB6 => Insert(p, 5, 2),
             0x41 when p.Length >= 98 => MissileReplication(p, units),
             0x2D => Dampener(p),
@@ -142,7 +148,8 @@ public static class Patch150Wire
             0x22 => SetAutocast(p),
             0x49 => Cut(p, 6),
             0x54 => Pad(p, 22),
-            0x57 or 0x73 => ItemAnswer(p, opcode == 0x73),
+            0x57 => ItemAnswer(p),
+            0x73 => Patch150Shop.BuyItemAnswer(p),
             0x62 or 0xA7 => Pad(p, 17),
             0xBE => Insert(p, 9, 1),
             0xC0 => Insert(p, 13, 4),
@@ -152,6 +159,13 @@ public static class Patch150Wire
             0x1A or 0x35 or 0x36 or 0x37 => SlotSpellData(p, opcode),
             0x47 => MapPingToClient(p),
             0xAE => SurrenderStatus(p),
+            // PlayerExited (132 0xA1, 9 bytes; 150 0x95, 10 bytes): 150 case 0x825d30 also reads bit 0 of a byte at 9 and shows the quit
+            // notice only when (quitter on the local team) != bit (132 case 0x7fd27b reads only @5 and shows it to everyone). 0 = allies.
+            // The 150 case looks the quitter up by the hero's net id at 5 (0x9848e0 compares each hero's net id; "Attempting to show
+            // disconnect for player with NetID=%d"). LoadingPackets.PlayerExited writes a client id there, which is not converted: the 150
+            // client then finds no hero, logs that line and shows nothing. The server sends it to the spectator stream only
+            // (DuelSession.Presence).
+            0xA1 => Pad(p, 10),
             0x9E => PingLoadInfoToClient(p),
             0x8B => SetCooldown(p),
             0x8D => FxCreateGroup(p, units),
@@ -170,6 +184,7 @@ public static class Patch150Wire
     public static byte[] FromClient(byte channel, ReadOnlySpan<byte> p)
     {
         if (channel == 0) return KeyCheckFromClient(p);
+        if (p.Length > 0 && Patch150ClientPackets.FromClient(channel, p) is { } converted) return converted;
         if (p.Length == 0 || OutsideEnum(channel, p)) return p.ToArray();
         // The charged-cast update has no 132 packet: it gets the server's own number (ChargePackets).
         if (p[0] == ChargePackets.ClientOpcode150)
@@ -183,11 +198,9 @@ public static class Patch150Wire
         var output = source switch
         {
             0xA3 when p.Length >= 26 => CastRequest(p),
-            0x76 when p.Length >= 18 => Insert(p, 10, 4),
-            0x5B when p.Length >= 18 => Insert(p, 9, 4),
+            0x5B when p.Length >= 18 => MapPingFromClient(p),
             0x4D when p.Length >= 6 => Pad(p, 9),
             0x56 when p.Length > 5 => Cut(p, 5),
-            0xC6 when p.Length >= 9 => Insert(p, 9, 4),
             0x19 when p.Length >= 29 => PingLoadInfoFromClient(p),
             0x54 when p.Length > 17 => Cut(p, 17),
             _ => p.ToArray(),
@@ -351,6 +364,14 @@ public static class Patch150Wire
     // Reconstruction: no source gives the position the retail server sent, so it is sent as zero; the 16 bytes are there so that the
     // client reads the packet and nothing else.
     private static byte[] RespawnPointCreate(ReadOnlySpan<byte> p) => Pad(p, 27);
+
+    // PlayVOAudioEvent (132 0x7E, 150 0x77; the Basic Tutorial's voice lines). 132 (case 0x7fd93d): folder char[64] at 5, event char[64]
+    // at 0x45, callback type u8 at 0x85 (0x7fd9e7), the event's net id u32 at 0x86 (0x7fda09), 138 bytes. 150 (case 0x8260d8): a new
+    // byte at 0x86, the audio event type (0 plays the folder's event as 132 did, 0x8261f9; 1 is a new kind played on the unit named at
+    // 0x87, 0x826121; any other value is the hard assert "Unsupported audio event type sent from server"), and the net id at 0x87
+    // (0x8262a6), 139 bytes; RiotZed 4.17 has the same layout (PKT_S2C_PlayVOAudioEvent_s: audioEventType at 134, audioEventNetworkID at
+    // 135). Sent as 132 bytes the low byte of the event's id was read as the type. The type sent is 0, the 132 behaviour.
+    private static byte[] PlayVoAudioEvent(ReadOnlySpan<byte> p) => Insert(p, 0x86, 1);
 
     private static byte[] Insert(ReadOnlySpan<byte> p, int offset, int count)
     {
@@ -578,14 +599,14 @@ public static class Patch150Wire
         return output;
     }
 
-    // 132 [slot u8][item u32] -> 150 [item u32][slot u8]; BuyItemAns' use-on-buy byte becomes bit 6.
-    private static byte[] ItemAnswer(ReadOnlySpan<byte> p, bool buy)
+    // SetItem: 132 [slot u8 @5][item u32 @6][count @10][charges @11] -> 150 [item u32 @5][slot u8 @9][count @10][charges @11]
+    // (132 0x880810, 150 0x9214a0 -> 0x921310). BuyItemAns: Patch150Shop.BuyItemAnswer.
+    private static byte[] ItemAnswer(ReadOnlySpan<byte> p)
     {
         if (p.Length < 12) return p.ToArray();
         var output = p.ToArray();
         p.Slice(6, 4).CopyTo(output.AsSpan(5));
         output[9] = p[5];
-        if (buy) output[11] = (byte)(p[11] != 0 ? 0x40 : 0);
         return output;
     }
 
@@ -613,13 +634,23 @@ public static class Patch150Wire
         return output;
     }
 
-    // 132 26 bytes (position x, y, z) -> 150 22 bytes (x, z).
+    // 132 26 bytes (position x, y, z) -> 150 22 bytes (x, z); the danger category changes number (Patch150Shop.PingFlagsToClient).
     private static byte[] MapPingToClient(ReadOnlySpan<byte> p)
     {
         if (p.Length < 26) return p.ToArray();
         var output = new byte[22];
         p[..9].CopyTo(output);
         p[13..26].CopyTo(output.AsSpan(9));
+        output[21] = Patch150Shop.PingFlagsToClient(output[21]);
+        return output;
+    }
+
+    // 150 18 bytes (x @5, z @9, target @13, category @17; sender 0x98a520) -> 132 22 bytes (x, y = 0, z, target @17, category @21); the
+    // danger category changes number (Patch150Shop.PingCategoryFromClient).
+    private static byte[] MapPingFromClient(ReadOnlySpan<byte> p)
+    {
+        var output = Insert(p, 9, 4);
+        output[21] = Patch150Shop.PingCategoryFromClient(output[21]);
         return output;
     }
 
@@ -713,8 +744,33 @@ public static class Patch150Wire
     }
 
     // ---- Replication (132 0xCD, 150 0xC1) ----
+    //
+    // Re-read 19/12 in both executables (150 handler case 0xC1 0x823661 -> 0x971980; 132 case 0xCD 0x7fb016 -> 0x87f080):
+    // header [op][u32 unread][syncId u32 @5][count u8 @9], then per unit [setMaps u8][netid u32] and per set [mask u32][4 bytes per
+    // set bit]. 150 reads the sets in the bit order 0x01, 0x02, 0x04, 0x08, 0x20, 0x10 (132: 0x01..0x10) and skips 4 + 4 * popcount(mask)
+    // per set (0x971890; 132 0x87efb0), whatever the class has: CReplData32 (0x922b60) copies the raw 32-bit value of each set bit
+    // below its table's variable count and ignores higher bits, and a class without a table for the set ignores the set. No value is
+    // encoded by type (CReplInfo32::AddVar 0x409af0 stores only a name and an offset). The per-(unit, set) sync id: 0x4bc9c0 applies a
+    // set only when the stored id is lower than the packet's and then stores it; creation clears them (0x4bc9a0).
+    //
+    // 150 tables (AddVar 0x409af0; each variable stores its set bit at +8) and their 132 sources (AddVar 0x855ee0):
+    // - obj_AI_Hero (0x916260; 132 0x888390): set 0 0xaf44a38 = mGold, mCanCastBits1-2, mEvolvePoints, mEvolveFlag, ManaCost_0-3
+    //   (5-8), ManaCost_Ex0-7 (9-16, spell slots 0x2A+); 132 0xaec8c50 = mGold, mCanCastBits1-2, ManaCost_0-3 (3-6), ManaCost_42-49
+    //   (7-14, the same slots 0x2A+), ManaCost_52-55 (15-18). Set 1 0xaf44f60 (0x9c1d30 + 0x9c2260) = 132 0xaecfb28 (0x8f73b0 + 0x8f78b0)
+    //   plus mPassiveCooldownEndTime/TotalTime at 21-22. Set 2: none (132 0xaed08d8 IsPhysicalImmune, IsMagicImmune). Set 3 0xaf44e58 =
+    //   mHP, mMP, mMaxHP, mMaxMP, mExp, mLifetime, mMaxLifetime, mLifetimeTicks, 0x9c2180 (bubbles 8-9, mMoveSpeed 10, mCrit 11,
+    //   mPathfindingRadiusMod 12), mLevelRef 13, mNumNeutralMinionsKilled 14, mIsTargetable 15, mIsTargetableToTeamFlags 16.
+    // - obj_AI_Minion (0x9145d0, vtable slot 36; 132 0x886580): set 1 0xaf44d50 = mHP, mMP, mMaxHP, mMaxMP, mLifetime, mMaxLifetime,
+    //   mLifetimeTicks, 0x9c1d30 (7-10), 0x9c1fb0 (11-21); set 3 0xaf46b78 = 0x9c1dc0 (0-3) and 0x925120 (mIsTargetable 4, flags 5).
+    // - obj_AI_Turret (0x912790, vtable slot 36; 132 0x8849a0): set 1 0xaf44c48 = mHP, mMaxHP, 0x9c1d30 (2-5), 0x9c1e60 (6-13); 132
+    //   0xaecf810 = 0x8f74f0 (0-7), mHP 8, mMaxHP 9, 0x8f73b0 (10-13). Set 3 0xaf46650 (0-3, unchanged); set 5 0xaf46440 (mIsTargetable 0, flags 1).
+    // - obj_HQ (0x9396a0), obj_Barracks (0x93c5f0), obj_BarracksDampener (0x93f520): set 1 = mHP 0, IsInvulnerable 1 (0x93b4c0; 132
+    //   0x874820, the same two), set 5 = mIsTargetable 0, flags 1 (0x925120 with 0x20). They have no creation packet (net id 0xFFxxxxxx).
+    // - LevelPropAI (0x91f110, SpawnLevelProp branch 0): set 1 0xaf44b40 = mHP, mMaxHP, IsInvulnerable (132 0xaececb8, the same), set 3
+    //   0xaf47778 = bubbles 0-1, mMoveSpeed 2, mCrit 3 (132 0xaed0de8, the same), mIsTargetable 4, flags 5.
+    // A repeated name in one table keeps its first index (0x409b50 -> 0x409bea).
 
-    internal enum UnitKind : byte { Other, Hero, Minion, Turret }
+    internal enum UnitKind : byte { Other, Hero, Minion, Turret, Building, LevelProp }
 
     /// <summary>The 150 (set, bit) of a 132 replicated field, or null when 150 has no such field (PROTOCOL-150.md, Réplication).</summary>
     private static (int Set, int Bit)? Field150(UnitKind kind, int set, int bit) => kind switch
@@ -729,7 +785,17 @@ public static class Patch150Wire
         },
         UnitKind.Minion => set == 1 ? (1, bit <= 3 ? bit : bit + 3) : (set, bit),
         UnitKind.Turret => set == 1 ? (1, bit switch { <= 6 => bit + 6, 7 => 13, 8 => 0, 9 => 1, _ => bit - 8 }) : (set, bit),
+        // Buildings and level props: the 132 tables are the 150 ones up to the fields 150 added after them.
         _ => (set, bit),
+    };
+
+    /// <summary>Where 150 replicates mIsTargetable (mIsTargetableToTeamFlags is the next bit), or null for a class with neither.</summary>
+    internal static (int Set, int Bit)? TargetableField150(UnitKind kind) => kind switch
+    {
+        UnitKind.Hero => (3, 15),
+        UnitKind.Minion or UnitKind.LevelProp => (3, 4),
+        UnitKind.Turret or UnitKind.Building => (5, 0),
+        _ => null,
     };
 
     // The 150 client reads the sets in the order of the bits 0x01, 0x02, 0x04, 0x08, 0x20, 0x10.
@@ -742,6 +808,8 @@ public static class Patch150Wire
         output.AddRange(p[..10].ToArray());
         output[0] = 0xC1;
         var count = p[9];
+        var written = 0;
+        var netIds = new List<uint>(count);
         var offset = 10;
         for (var entry = 0; entry < count; entry++)
         {
@@ -767,16 +835,24 @@ public static class Patch150Wire
                     if (Field150(kind, set, bit) is { } field && field.Bit < 32) sets[field.Set][field.Bit] = value;
                 }
             }
-            WriteEntry(output, netId, sets);
+            // A unit with nothing left for 150 (only fields 150 dropped) is left out: the client asserts header.setMaps != 0 (0x9719cf).
+            if (!WriteEntry(output, netId, sets)) continue;
+            netIds.Add(netId);
+            written++;
         }
+        if (written == 0) return null;
+        output[9] = (byte)written;
+        var sync = units.NextSync(netIds, BinaryPrimitives.ReadUInt32LittleEndian(p[5..]));
+        for (var index = 0; index < 4; index++) output[5 + index] = (byte)(sync >> (8 * index));
         return output.ToArray();
     }
 
-    private static void WriteEntry(List<byte> output, uint netId, SortedDictionary<int, uint>[] sets)
+    private static bool WriteEntry(List<byte> output, uint netId, SortedDictionary<int, uint>[] sets)
     {
         byte setMaps = 0;
         for (var set = 0; set < 6; set++)
             if (sets[set].Count > 0) setMaps |= (byte)(1 << set);
+        if (setMaps == 0) return false;
         output.Add(setMaps);
         AddU32(output, netId);
         foreach (var set in SetOrder150)
@@ -787,6 +863,7 @@ public static class Patch150Wire
             AddU32(output, mask);
             foreach (var value in sets[set].Values) AddU32(output, value);
         }
+        return true;
     }
 
     private static void AddU32(List<byte> output, uint value)
@@ -798,28 +875,23 @@ public static class Patch150Wire
 
     /// <summary>
     /// 132 UnitTargetableStatusChanged ([netid][IsTargetable u8][IsTargetableToTeam u32]) is gone from 150, which replicates
-    /// mIsTargetable and mIsTargetableToTeamFlags again: hero map 3 bits 15-16, minion map 3 bits 4-5, turret map 5 bits 0-1. A unit
-    /// of another class registers neither, so the packet is dropped. Reconstruction: both are sent as 32-bit values (1/0 and the
-    /// sflags_e value), as the 126 server replicated them.
+    /// mIsTargetable and mIsTargetableToTeamFlags again (<see cref="TargetableField150"/>): hero set 3 bits 15-16, minion and level prop
+    /// set 3 bits 4-5, turret, nexus and inhibitor set 5 bits 0-1. Both are 32-bit values (1/0 and the sflags_e value; the 150 default
+    /// is 1 and 0x2000000, 0x925405), as the 126 server replicated them. The block takes the unit's next 150 sync id
+    /// (<see cref="Patch150Units.NextSync"/>): the client drops a set whose sync id is not above the one it holds (0x4bc9d1), and the
+    /// stat blocks of the same unit fill the same set (hero and minion set 3) or the previous conversion does (set 5).
     /// </summary>
     private static byte[]? Targetable(ReadOnlySpan<byte> p, Patch150Units units)
     {
         if (p.Length < 10) return null;
         var netId = BinaryPrimitives.ReadUInt32LittleEndian(p[1..]);
-        (int Set, int Bit)? first = units.KindOf(netId) switch
-        {
-            UnitKind.Hero => (3, 15),
-            UnitKind.Minion => (3, 4),
-            UnitKind.Turret => (5, 0),
-            _ => null,
-        };
-        if (first is not { } field) return null;
+        if (TargetableField150(units.KindOf(netId)) is not { } field) return null;
         var sets = new SortedDictionary<int, uint>[6];
         for (var set = 0; set < 6; set++) sets[set] = new SortedDictionary<int, uint>();
         sets[field.Set][field.Bit] = p[5] != 0 ? 1u : 0u;
         sets[field.Set][field.Bit + 1] = BinaryPrimitives.ReadUInt32LittleEndian(p[6..]);
         var output = new List<byte> { 0xC1, 0, 0, 0, 0 };
-        AddU32(output, 1);
+        AddU32(output, units.NextSync([netId], 0));
         output.Add(1);
         WriteEntry(output, netId, sets);
         return output.ToArray();
@@ -828,9 +900,9 @@ public static class Patch150Wire
 
 /// <summary>
 /// The client class of each unit of one match, learnt from the creation packets the server sends (hero 0x50, turret 0xA6, minion
-/// 0x81, pet 0x3C, neutral 0x67), so that a replication block can be laid out in the 150 tables of that class. A unit with no creation
-/// packet (inhibitor, nexus) keeps the 132 tables, which 150 did not change for buildings. Net ids repeat from match to match, so each
-/// match network keeps its own instance.
+/// 0x81, pet 0x3C, neutral 0x67, level prop 0xDA branch 0), so that a replication block can be laid out in the 150 tables of that class.
+/// A unit with no creation packet and a map net id (0xFFxxxxxx: nexus, inhibitor) is a building, whose set 1 150 did not change. Net ids
+/// repeat from match to match, so each match network keeps its own instance.
 /// </summary>
 public sealed class Patch150Units
 {
@@ -934,7 +1006,31 @@ public sealed class Patch150Units
     }
 
     internal Patch150Wire.UnitKind KindOf(uint netId) =>
-        _kinds.TryGetValue(netId, out var kind) ? kind : Patch150Wire.UnitKind.Other;
+        _kinds.TryGetValue(netId, out var kind) ? kind
+        : (netId & 0xFF000000u) == 0xFF000000u ? Patch150Wire.UnitKind.Building : Patch150Wire.UnitKind.Other;
+
+    private readonly object _syncLock = new();
+    private readonly System.Collections.Generic.Dictionary<uint, uint> _sync150 = new();
+
+    /// <summary>
+    /// The 150 sync id of a replication block for these units: the server's own (<paramref name="serverSync"/>, one counter per unit)
+    /// unless a block already sent for one of them took it or a higher one, then the next one up. The 150 client applies a set only when
+    /// its sync id is above the one it holds for that unit and set (0x4bc9d1), and a 0xF4 the server sends with no sync id becomes a block
+    /// here, so it takes the next id too and the following stat block one more. Each client receives a unit's blocks in the order they
+    /// pass here, so its ids rise; a client's stored ids are never above the ones issued here.
+    /// </summary>
+    internal uint NextSync(System.Collections.Generic.IReadOnlyList<uint> netIds, uint serverSync)
+    {
+        lock (_syncLock)
+        {
+            var sync = serverSync;
+            foreach (var netId in netIds)
+                if (_sync150.TryGetValue(netId, out var last) && last >= sync) sync = last + 1;
+            if (sync == 0) sync = 1;
+            foreach (var netId in netIds) _sync150[netId] = sync;
+            return sync;
+        }
+    }
 
     private System.Collections.Generic.IReadOnlyDictionary<int, (int BuffSide, int RevealEvent)> _camps =
         new System.Collections.Generic.Dictionary<int, (int, int)>();
