@@ -16,12 +16,23 @@ CharOnSpellCastBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 3, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "DoesntTriggerSpellCasts", Src1VarTable = "SpellVars", Value2 = true, CompareOp = CO_NOT_EQUAL },
       SubBlocks = {
+      -- Bonetooth Necklace (Items/3166.lua): with 14 trophies, the first ability out of Thrill of the Hunt gives 1 more Ferocity.
+      { Function = BBSetVarInTable, Params = { DestVar = "TrophyFerocity", SrcValue = 0 } },
+      { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR" }, SubBlocks = {
+        { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyBuff", DestVar = "Trophies" } },
+        { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 14, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+          { Function = BBSetVarInTable, Params = { DestVar = "TrophyFerocity", SrcValue = 1 } },
+        } },
+      } },
       { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR" } },
       { Function = BBGetPAROrHealth, Params = { DestVar = "Ferocity", OwnerVar = "Owner", Function = GetPAR, PARType = PAR_OTHER } },
       { Function = BBSetVarInTable, Params = { DestVar = "Empowered", DestVarTable = "CharVars", SrcValue = 0 } },
       { Function = BBIf, Params = { Src1Var = "Ferocity", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "Empowered", DestVarTable = "CharVars", SrcValue = 1 } },
         { Function = BBIncPAR, Params = { TargetVar = "Owner", Delta = -5, PARType = PAR_OTHER } },
+      } },
+      { Function = BBIf, Params = { Src1Var = "TrophyFerocity", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBIncPAR, Params = { TargetVar = "Owner", Delta = 1, PARType = PAR_OTHER } },
       } },
     } },
   } },

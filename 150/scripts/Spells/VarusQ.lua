@@ -1,18 +1,21 @@
 -- Varus, Piercing Arrow (Q), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- A charged shot (1.0.0.150 tooltip: first cast readies the shot, second cast fires). The cast starts the charge (the VarusQ buff, named
--- after the release's stub: one file is the spell and its buff) and Varus moves 20 % slower while he holds it. The 1.0.0.150 client
--- sends charge updates with its aim and, on the second press, a release flag (the server's ChargePackets: CharVars ChargePosition and
--- ChargeReleased). At the release the arrow (VarusQMissile, extra slot 0) flies toward the aim. Charge = time held / the data's
--- ChannelDuration, at most 1. The range grows from the data's CastRange by 700 units at full charge; the damage goes from Effect1 to
--- Effect2, and the total attack damage ratio from Coefficient (100 %) to 165 %. Each enemy after the first takes Effect3 % less, down to
--- 33 % (VarusQMissile). Held Effect5 seconds without a release, the shot fails and Effect4 % of the mana cost comes back.
--- Sources: the 1.0.0.150 tooltip (second cast, 20 % slow, 4 s, half the mana back, minimum 33 %); the wiki's patch history (165 % maximum
--- ratio, unchanged from the release until V7.5). Reconstruction: the 1625 range at full charge (release guides), the linear growth.
+-- A charged shot: holding the key readies it, letting go fires (the 1.0.0.150 client; its tooltip calls the release the second cast).
+-- The cast starts the charge (the VarusQ buff, named after the release's stub: one file is the spell and its buff) and Varus moves
+-- 20 % slower while he holds it. The client sends charge updates with its aim and, when the key is let go, a release flag (the server's
+-- ChargePackets: CharVars ChargePosition and ChargeReleased; CharVars.Charging tells the server a charge runs). At the release the arrow
+-- (VarusQMissile, extra slot 0) flies toward the aim. Charge = time held / the data's ChannelDuration, at most 1. The range grows from
+-- the data's CastRange by 700 units at full charge; the damage goes from Effect1 to Effect2, and the total attack damage ratio from
+-- Coefficient (100 %) to 160 %. Each enemy after the first takes Effect3 % less, down to 33 % (VarusQMissile). Held Effect5 seconds
+-- without a release, the shot fails and Effect4 % of the mana cost comes back.
+-- Sources: the 1.0.0.150 tooltip (20 % slow, 4 s, half the mana back, minimum 33 %); a guide of September 2012 quoting the tooltip
+-- (+1.0 to +1.6 per attack damage; the wiki's patch history has 165 % later). Reconstruction: the 1625 range at full charge (release
+-- guides), the linear growth.
 
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
         OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBSetVarInTable, Params = { DestVar = "ChargeReleased", DestVarTable = "CharVars", SrcValue = 0 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Charging", DestVarTable = "CharVars", SrcValue = 1 } },
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBSetVarInTable, Params = { DestVar = "ChargePosition", DestVarTable = "CharVars", SrcVar = "TargetPos" } },
   { Function = BBGetGameTime, Params = { SecondsVar = "Start" } },
@@ -38,6 +41,7 @@ BuffOnUpdateActionsBuildingBlocks = {
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Released", SrcVar = "ChargeReleased", SrcVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "ChargeReleased", DestVarTable = "CharVars", SrcValue = 0 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Charging", DestVarTable = "CharVars", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
   { Function = BBIf, Params = { Src1Var = "Released", Value2 = 1, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
@@ -66,7 +70,7 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBMath, Params = { Src1Var = "Low", Src1Value = 0, Src2Var = "Gap", Src2Value = 0, DestVar = "Damage", MathOp = MO_ADD } },
     { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TotalAD" } },
     { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "VarusQ", DataField = "Coefficient" } },
-    { Function = BBMath, Params = { Src1Var = "Charge", Src1Value = 0, Src2Value = 0.65, DestVar = "Growth", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "Charge", Src1Value = 0, Src2Value = 0.6, DestVar = "Growth", MathOp = MO_MULTIPLY } },
     { Function = BBMath, Params = { Src1Var = "Growth", Src1Value = 0, Src2Value = 1, DestVar = "Growth", MathOp = MO_ADD } },
     { Function = BBMath, Params = { Src1Var = "Ratio", Src1Value = 0, Src2Var = "Growth", Src2Value = 0, DestVar = "Ratio", MathOp = MO_MULTIPLY } },
     { Function = BBMath, Params = { Src1Var = "TotalAD", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0, DestVar = "ADPart", MathOp = MO_MULTIPLY } },

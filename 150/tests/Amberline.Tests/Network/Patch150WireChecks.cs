@@ -121,6 +121,72 @@ public static class Patch150WireChecks
         TestAssert.Equal((byte)1, data[6], "type 1 = spell name");
     }
 
+    [Check("protocol.150-spawn-pet")]
+    public static void SpawnPetSwapsItsIdsAndFoldsTheMinimapFlag()
+    {
+        // 150 case 0x36 of the world switch: the pet's id at 1, the owner's at 5 (132: owner at 1, pet at 5); the minimap byte becomes
+        // bit 2 of the flags at 0x10E.
+        var units = new Patch150Units();
+        var pet = new byte[304];
+        pet[0] = 0x3C;
+        BinaryPrimitives.WriteUInt32LittleEndian(pet.AsSpan(1), Hero);
+        BinaryPrimitives.WriteUInt32LittleEndian(pet.AsSpan(5), Minion);
+        pet[9] = 0x40;
+        pet[0x10E] = 2;
+        pet[0x12F] = 1;
+        var wire = Patch150Wire.ToClient(3, pet, units)!;
+        TestAssert.Equal((byte)0x36, wire[0]);
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(1)), "pet @1");
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "owner @5");
+        TestAssert.Equal((byte)0x40, wire[9], "node @9");
+        TestAssert.Equal((byte)6, wire[0x10E], "clear focus kept, minimap bit 2");
+        pet[0x12F] = 0;
+        TestAssert.Equal((byte)2, Patch150Wire.ToClient(3, pet, units)![0x10E], "no minimap bit");
+    }
+
+    [Check("protocol.150-create-neutral")]
+    public static void CreateNeutralSendsNoRevealEvent()
+    {
+        // 150 case 0x60: 330 bytes, BuffSide @0x142 and RevealEvent @0x146 in place of the 132 behaviour-tree byte. RevealEvent 0x42 is the
+        // client's "none"; 0 would be fired as event 0 when the camp empties.
+        var units = new Patch150Units();
+        var neutral = new byte[323];
+        neutral[0] = 0x67;
+        BinaryPrimitives.WriteUInt32LittleEndian(neutral.AsSpan(5), Minion);
+        BinaryPrimitives.WriteInt32LittleEndian(neutral.AsSpan(0x13E), 7);
+        neutral[0x142] = 1;
+        var wire = Patch150Wire.ToClient(3, neutral, units)!;
+        TestAssert.Equal(330, wire.Length);
+        TestAssert.Equal((byte)0x60, wire[0]);
+        TestAssert.Equal(7, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x13E)), "group number");
+        TestAssert.Equal(0, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x142)), "buff side");
+        TestAssert.Equal(0x42, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x146)), "reveal event");
+    }
+
+    [Check("protocol.150-spawn-level-prop")]
+    public static void SpawnLevelPropHasAShortTeam()
+    {
+        // 150 case 0xCD: team u16 at 0x2E, create byte 0x31, branch 0x32, Name 0x33, PropName 0x73 (132: u32 team, 0x33, 0x34, 0x35, 0x75).
+        var units = new Patch150Units();
+        var prop = new byte[181];
+        prop[0] = 0xDA;
+        BinaryPrimitives.WriteUInt32LittleEndian(prop.AsSpan(5), Minion);
+        BinaryPrimitives.WriteUInt32LittleEndian(prop.AsSpan(0x2E), 200);
+        prop[0x33] = 9;
+        prop[0x34] = 1;
+        prop[0x35] = (byte)'A';
+        prop[0x75] = (byte)'B';
+        var wire = Patch150Wire.ToClient(3, prop, units)!;
+        TestAssert.Equal(179, wire.Length);
+        TestAssert.Equal((byte)0xCD, wire[0]);
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "netid");
+        TestAssert.Equal((ushort)200, BinaryPrimitives.ReadUInt16LittleEndian(wire.AsSpan(0x2E)), "team");
+        TestAssert.Equal((byte)9, wire[0x31], "create byte");
+        TestAssert.Equal((byte)1, wire[0x32], "branch");
+        TestAssert.Equal((byte)'A', wire[0x33], "Name");
+        TestAssert.Equal((byte)'B', wire[0x73], "PropName");
+    }
+
     [Check("protocol.150-attack-slots")]
     public static void AttackSlotsFollowThe150Spellbook()
     {

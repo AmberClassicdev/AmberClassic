@@ -116,7 +116,7 @@ public static class Authored150FioraChecks
         match.Advance(3.0);
         var strikes = HitsOn(match, "Foe"); // Fiora cannot attack while she dances: every hit is a strike
         TestAssert.True(strikes.Count == 5, $"five strikes on the only enemy ({string.Join(" | ", match.Log.Hits)})");
-        TestAssert.Near(500, strikes[0].Raw, 1.0, "the first strike deals 500 + 0.75 bonus AD (none) at rank 3");
+        TestAssert.Near(500, strikes[0].Raw, 1.0, "the first strike deals 500 + 1.2 bonus AD (none) at rank 3");
         TestAssert.Near(125, strikes[1].Raw, 1.0, "a repeat strike deals 25%");
         TestAssert.True(Buff(match.Hero, "FioraDanceStatus") is null, "the dance is over");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");

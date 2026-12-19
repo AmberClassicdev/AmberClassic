@@ -4,8 +4,8 @@
 -- steps on a seed destroys it and is marked for 2 s (ZyraSeedTrapVision). Passive: Effect2 % cooldown reduction (ZyraSeedCharge).
 -- Deadly Bloom turns a seed into a Thorn Spitter, Grasping Roots into a Vine Lasher. The spell is also the seed's own buff.
 -- Reconstruction (release notes and RiotZed 4.17, MIT): two charges, 30 s seeds, the 100-unit step and 0.25 s before a seed can be
--- stepped on. Effect3 and Effect4 are not used: no source of the time says what they are. Not done: the tooltip's limit of 4 seeds
--- planted at once (which seed gives way is not known).
+-- stepped on. Effect3 and Effect4 are not used: no source of the time says what they are. The tooltip's limit of 4 seeds planted at
+-- once is kept by removing the oldest when a fifth is planted (Reconstruction: no source says which seed gives way).
 BuffName = nil
 BuffTextureName = nil
 ChainMissileParameters = nil
@@ -19,6 +19,22 @@ SelfExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Distance", Src2Var = "Range", CompareOp = CO_GREATER_THAN }, SubBlocks = {
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Range", OffsetAngle = 0,
         PositionVar = "TargetPos" } },
+  } },
+  -- At most 4 seeds planted (1.0.0.150 tooltip): a fifth replaces the one with the least time left, the oldest.
+  { Function = BBSetVarInTable, Params = { DestVar = "Planted", SrcValue = 0 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "LeastLeft", SrcValue = 1000 } },
+  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 30000,
+      Flags = "AffectFriends AffectMinions AffectUntargetable ", IteratorVar = "Planted1", BuffNameFilter = "ZyraSeed", InclusiveBuffFilter = true },
+      SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "Planted", Src1Value = 0, Src2Value = 1, DestVar = "Planted", MathOp = MO_ADD } },
+    { Function = BBGetBuffRemainingDuration, Params = { TargetVar = "Planted1", BuffName = "ZyraSeed", DestVar = "Left" } },
+    { Function = BBIf, Params = { Src1Var = "Left", Src2Var = "LeastLeft", CompareOp = CO_LESS_THAN }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "LeastLeft", SrcVar = "Left" } },
+      { Function = BBSetVarInTable, Params = { DestVar = "Oldest", SrcVar = "Planted1" } },
+    } },
+  } },
+  { Function = BBIf, Params = { Src1Var = "Planted", Value2 = 4, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSpellBuffRemove, Params = { TargetVar = "Oldest", AttackerVar = "Owner", BuffName = "ZyraSeed" } },
   } },
   { Function = BBSpawnMinion, Params = { Name = "Seed", Skin = "ZyraSeed", AiScript = "idle.lua", PosVar = "TargetPos", Team = TEAM_NEUTRAL,
       TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = true, Invulnerable = true, MagicImmune = true, IgnoreCollision = true,

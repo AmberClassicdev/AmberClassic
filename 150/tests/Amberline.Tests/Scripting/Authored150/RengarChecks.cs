@@ -127,4 +127,36 @@ public static partial class ChampionLiveRegressionChecks
         Drops150(match, annie, 0.6);
         TestAssert.True(Dist150(rengar.Position, annie.Position) < 250.0, "next to Annie: " + Dist150(rengar.Position, annie.Position));
     }
+
+    [Check("scripting.authored150-rengar-bonetooth-necklace-counts-trophies")]
+    public static void RengarBonetooth()
+    {
+        using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+        var rengar = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(rengar.Position.X + 150.0, rengar.Position.Z);
+        match.Runtime.HeroStats.Refresh(rengar);
+        var damage = rengar.AttackDamage;
+        var speed = rengar.Speed;
+        rengar.Inventory = [new InventorySlot(3166), null, null, null, null, null];
+        match.Runtime.Tick(0.5);
+        match.Runtime.HeroStats.Refresh(rengar);
+        TestAssert.Near(damage + 2.0 * rengar.Level, rengar.AttackDamage, 0.01, "+2 attack damage per level");
+        var item = match.Runtime.Spells.ItemScripts!.LoadoutOf(rengar)!.Item(0)!;
+
+        RealHealth150(match, annie);
+        annie.Health = 1.0;
+        match.Attack(0, annie);
+        for (var i = 0; i < 90 && annie.Alive; i++) match.Runtime.Tick(1.0 / 30.0);
+        TestAssert.False(annie.Alive, "Annie dies");
+        match.Runtime.Tick(0.5);
+        TestAssert.Near(1.0, Convert.ToDouble(item.InstanceVars["Trophies"]), 0.01, "a trophy for the kill");
+        TestAssert.Equal(1, Stacks150(rengar, "RengarTrophyBuff"), "shown on Rengar");
+
+        item.InstanceVars["Trophies"] = 9.0;
+        match.Runtime.Tick(0.5);
+        match.Runtime.HeroStats.Refresh(rengar);
+        TestAssert.Equal(9, Stacks150(rengar, "RengarTrophyBuff"), "nine trophies");
+        TestAssert.Near(speed + 25.0, rengar.Speed, 1.0, "+25 movement speed from six trophies");
+    }
 }
