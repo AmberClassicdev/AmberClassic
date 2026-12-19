@@ -651,8 +651,11 @@ public static class BotControllerChecks
             "the approached cast pays its cooldown and mana like any cast, at its cast frame");
         TestAssert.Equal(1, bot.MatchStatistics.SpellCasts[1], "the windup runs to its cast frame without a second cast");
         TestAssert.True(bot.PendingCast is null, "the queued cast is consumed");
-        TestAssert.True(Math.Sqrt(DistanceSquared(bot.Position, target.Position)) <= range + 1.0,
-            "the hero stands inside the spell's range when it casts");
+        // The bot's next 250 ms task update re-orders it while it walks, which ends the route a few units before its end (here at
+        // 602.7 for a range of 600), and the queued cast then fires inside the slack a unit-targeted cast gets once its approach
+        // has ended (SpellSystem.PendingCastLeash, owner decision of 18 October 2026). The line used to allow range + 1.
+        TestAssert.True(Math.Sqrt(DistanceSquared(bot.Position, target.Position)) <= range + Amberline.Simulation.Spells.SpellSystem.PendingCastLeash,
+            "the hero stands inside the spell's range, or the slack of an ended approach, when it casts");
     }
 
     // Batch 568 (batch 547 record, "Open"; the owner's game 059670b5: a bot Fiddlesticks ended its Drain 0.21 s after it opened). A
@@ -782,10 +785,13 @@ public static class BotControllerChecks
             ["MasterYi"] = [BotAim.EnemyUnit, BotAim.Self, BotAim.Self, BotAim.Self],
             ["MissFortune"] = [BotAim.EnemyUnit, BotAim.Self, BotAim.EnemyPoint, BotAim.Cone],
             ["Nasus"] = [BotAim.Self, BotAim.EnemyUnit, BotAim.EnemyPoint, BotAim.Self],
-            ["Nunu"] = [BotAim.EnemyUnit, BotAim.AllyUnit, BotAim.EnemyUnit, BotAim.Self],
+            // 150 data: AbsoluteZero.inibin carries TargettingType 4 (self area) where the 132 file carried 0 (self); the flags
+            // (AffectEnemies among them), range and radius (550) are the same in both files.
+            ["Nunu"] = [BotAim.EnemyUnit, BotAim.AllyUnit, BotAim.EnemyUnit, BotAim.SelfArea],
             ["Renekton"] = [BotAim.SelfArea, BotAim.Self, BotAim.EnemyPoint, BotAim.Self],
             ["Ryze"] = [BotAim.EnemyUnit, BotAim.EnemyUnit, BotAim.EnemyUnit, BotAim.Self],
-            ["Shen"] = [BotAim.EnemyUnit, BotAim.Self, BotAim.EnemyPoint, BotAim.AllyUnit],
+            // 150 data: ShenShadowDash.inibin carries TargettingType 7 (direction) where the 132 file carried 6 (location).
+            ["Shen"] = [BotAim.EnemyUnit, BotAim.Self, BotAim.Cone, BotAim.AllyUnit],
             ["Taric"] = [BotAim.AllyUnit, BotAim.SelfArea, BotAim.EnemyUnit, BotAim.SelfArea],
             ["Trundle"] = [BotAim.Self, BotAim.EnemyPoint, BotAim.EnemyPoint, BotAim.EnemyUnit],
             ["Warwick"] = [BotAim.EnemyUnit, BotAim.Self, BotAim.Self, BotAim.EnemyUnit],
@@ -806,8 +812,21 @@ public static class BotControllerChecks
         // The list this line used to hold (Ryze, Taric, Alistar) was stale: Master Yi (batch 215), Miss Fortune (216) and Shen (224)
         // are playable retail bots without a TaskCastSpell too. The bot rule (BotController.CastModeOf) is unchanged.
         var runtime = Start(OneBot("Ryze", Team.Chaos), 391);
+        // 150 data: the 1.0.0.150 client names 37 more of the playable champions as bots (its game_bot_<name> texts), and none of them
+        // ships a TaskCastSpell, so by the same rule they cast by spell data too. Their aims are not pinned here.
+        string[] namedBy150 =
+        [
+            "Amumu", "Blitzcrank", "Brand", "Caitlyn", "Cassiopeia", "DrMundo", "Ezreal", "FiddleSticks", "Galio", "Garen", "Graves",
+            "Irelia", "Jax", "Karthus", "Kayle", "KogMaw", "Leona", "Malzahar", "MonkeyKing", "Morgana", "Nidalee", "Nocturne", "Poppy",
+            "Rammus", "Shyvana", "Sion", "Swain", "Talon", "Tryndamere", "Udyr", "Urgot", "Veigar", "Vladimir", "XinZhao", "Yorick",
+            "Ziggs", "Zilean",
+        ];
+        foreach (var champion in namedBy150)
+            TestAssert.True(data.ClientNamesBot(champion) &&
+                    !File.Exists(data.Paths.Data($"Characters/{champion}/Scripts/TaskCastSpell.luaobj")),
+                $"{champion} is a bot the 150 client names, without a champion TaskCastSpell");
         foreach (var champion in ChampionCatalog.PlayableNames)
-            TestAssert.Equal(expected.ContainsKey(champion), runtime.Bots!.CastsBySpellData(champion),
+            TestAssert.Equal(expected.ContainsKey(champion) || namedBy150.Contains(champion), runtime.Bots!.CastsBySpellData(champion),
                 $"{champion} casts by spell data only when it is a retail bot without a TaskCastSpell");
     }
 
@@ -2809,12 +2828,27 @@ public static class BotControllerChecks
             : Math.Clamp((int)Math.Floor(0.5 * count), 0, count - 1);
     }
 
+    /// <summary>
+    /// Composes a match with the shipped bot scripts (Bot.luaobj through BotController) on the bot seats. The
+    /// production composition gives those seats to the Amber brains unless AMBERLINE_BOT_BRAIN says "off", and a
+    /// brain seat has no script state and counts as a scripted seat. The variable is read once, while the match is
+    /// composed. The brains have their own checks (brain.*).
+    /// </summary>
+    internal static MatchRuntime WithBotScripts(Func<MatchRuntime> compose)
+    {
+        const string variable = "AMBERLINE_BOT_BRAIN";
+        var saved = Environment.GetEnvironmentVariable(variable);
+        Environment.SetEnvironmentVariable(variable, "off");
+        try { return compose(); }
+        finally { Environment.SetEnvironmentVariable(variable, saved); }
+    }
+
     private static MatchRuntime Start(
         IReadOnlyList<SessionParticipantDefinition> roster, long humanConnection,
         IRandomSource? random = null)
     {
-        var runtime = MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(),
-            GameData.Default, readySettleSeconds: 0.0, random: random, roster: roster);
+        var runtime = WithBotScripts(() => MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(),
+            GameData.Default, readySettleSeconds: 0.0, random: random, roster: roster));
         runtime.World.Clock.SetVirtual(0.0);
         var session = runtime.Session;
         session.CreateWorld();
