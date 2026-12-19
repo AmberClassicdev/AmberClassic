@@ -584,10 +584,11 @@ public static class Map3TutorialChecks
             // most, as in retail (scripting.bb-unit-character-the-tutorial-order-back-tower-holds-at-one-health).
             Console.WriteLine(FormattableString.Invariant($"Order back tower: alive {backTower!.Alive}, lowest {backLowest:0.0} of {backTower.MaxHealth:0}"));
             TestAssert.True(backTower.Alive && backLowest >= 1.0 - 1e-6, "the Order back tower is never felled");
-            // Rule 3: Yi and EventTurretDeath's wave start midway between firstChaosTurret and the Chaos HQ, and Yi respawns there and fights on.
-            TestAssert.True(yiFreed is { } freed && Distance(freed, mid) < 150.0, "Master Yi is freed midway between the Chaos turret and HQ");
-            TestAssert.True(wave.Count == 6 && Distance(waveCentre, mid) < 400.0, "EventTurretDeath's six Chaos minions spawn around the midway point");
-            TestAssert.True(yiBack is { } back && Distance(back, mid) < 150.0 && yiBackOrdered, "Master Yi respawns midway and comes for the player again");
+            // Rule 3 of the 132 line (Yi and EventTurretDeath's wave moved midway, Yi fighting on after his respawn) is an Amber addition.
+            // The 150 runs the shipped script instead (owner decision 19 December 2026: everything that is not 150 goes).
+            TestAssert.True(yiFreed is { } freed && Distance(freed, mid) > 1000.0, "Master Yi is freed where the shipped script holds him, not midway");
+            TestAssert.True(wave.Count == 6 && Distance(waveCentre, mid) > 400.0, "EventTurretDeath's six Chaos minions spawn at their shipped points, not midway");
+            TestAssert.True(yiBack is not null && !yiBackOrdered, "after his death Master Yi is not sent at the player again");
         }
         finally
         {
