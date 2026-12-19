@@ -96,6 +96,10 @@ public sealed partial class GameDataPaths
         if (ScriptsRoot is not null && IsStrippedScript(relativePath))
         {
             var script = CaseInsensitivePaths.Resolve(Path.Combine(ScriptsRoot, "DATA", relative));
+            // NOT RETAIL: a shipped character script with a patch for 150 (GameDataPaths.Patches.cs).
+            if (File.Exists(script) && PatchFor(Path.GetFileName(script)) is { } patch && relative.Contains("Scripts", StringComparison.OrdinalIgnoreCase) &&
+                relativePath.Replace('\\', '/').StartsWith("Characters/", StringComparison.OrdinalIgnoreCase))
+                return PatchedCharacterScript(script, patch);
             if (File.Exists(script)) return script;
         }
         var path = CaseInsensitivePaths.Resolve(Path.Combine(Root, "DATA", relative));
