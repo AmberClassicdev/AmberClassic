@@ -2,8 +2,11 @@
 -- Explosions ripple out from Nautilus three times. Each explosion deals Effect1 + Coefficient * AP magic damage to the enemies it reaches and
 -- slows them by Effect2 %, the slow fading over 2 s (NautilusSplashZoneSlow); an enemy a further explosion reaches takes Effect3 % of the
 -- damage (NautilusSplashZoneHit marks the first). Reconstruction: the three waves reach a third, two thirds and all of the CastRadius around
--- the point Nautilus cast from, 0.25 s apart, so an enemy close to him is hit three times and one at the edge once; the release text says
+-- the point Nautilus cast from, 0.28 s apart (the time NautilusSplashZoneSplash, ExtraSpell3, takes to fly 125 units at its 450: the
+-- carrier whose passage set off the further waves on Riot's 4.17 server, RiotZed's kit.nautilus.e-traffic), so an enemy close to him is hit three times and one at the edge once; the release text says
 -- three explosions and the half damage of further hits, not their timing or rings.
+-- Each wave shows a ring of 8, 9 and 10 Nautilus_E_impact.troy geysers round Nautilus (the counts of the same notes; the ring's radius,
+-- 0.8 of the wave's reach, is a choice) and Nautilus_E_impact_unit_tar.troy on every unit it hits (preloaded by the 150 stub).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Center", PositionVarTable = "NextBuffVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
@@ -22,10 +25,20 @@ local Wave = {
       DestVar = "Reach", MathOp = MO_MULTIPLY } },
   { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 3, DestVar = "Reach", MathOp = MO_DIVIDE } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Center", EffectName = "Nautilus_E_Impact.troy", Flags = 0,
-      EffectIDVar = "Particle", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
-      UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
-      SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBMath, Params = { Src1Var = "Wave", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 7, DestVar = "Count", MathOp = MO_ADD } },
+  { Function = BBMath, Params = { Src1Value = 360, Src2Var = "Count", Src2Value = 0, DestVar = "Turn", MathOp = MO_DIVIDE } },
+  { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 0.8, DestVar = "Ring", MathOp = MO_MULTIPLY } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Angle", SrcValue = 0 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Drawn", SrcValue = 0 } },
+  { Function = BBWhile, Params = { Src1Var = "Drawn", Src2Var = "Count", CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Ring", OffsetAngle = 0, OffsetAngleVar = "Angle", PositionVar = "Geyser" } },
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Geyser", EffectName = "Nautilus_E_Impact.troy", Flags = 0,
+        EffectIDVar = "Particle", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
+        UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
+        SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+    { Function = BBMath, Params = { Src1Var = "Angle", Src1Value = 0, Src2Var = "Turn", Src2Value = 0, DestVar = "Angle", MathOp = MO_ADD } },
+    { Function = BBMath, Params = { Src1Var = "Drawn", Src1Value = 0, Src2Value = 1, DestVar = "Drawn", MathOp = MO_ADD } },
+  } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Center", Range = 0, RangeVar = "Reach",
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
     { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "NautilusSplashZone", Effect = 1, LevelVar = "Level" } },
@@ -40,6 +53,7 @@ local Wave = {
     { Function = BBApplyDamage, Params = { AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Unit", Damage = 0,
         DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
         SpellDamageRatioVar = "Ratio", PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+    { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_E_impact_unit_tar.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "NautilusSplashZoneHit",
         BuffAddType = BUFF_RENEW_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 1,
         BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
@@ -59,7 +73,7 @@ OnBuffActivateBuildingBlocks = {
 }
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Wave", Src1VarTable = "InstanceVars", Value2 = 3, CompareOp = CO_LESS_THAN }, SubBlocks = {
-    { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.25, TrackTimeVar = "LastWave", TrackTimeVarTable = "InstanceVars",
+    { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.28, TrackTimeVar = "LastWave", TrackTimeVarTable = "InstanceVars",
         ExecuteImmediately = false }, SubBlocks = Wave },
   } },
 }

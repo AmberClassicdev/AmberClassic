@@ -24,7 +24,9 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, drops.Count, "one hit: " + string.Join(", ", drops));
         TestAssert.Near(Mitigated150(Effect150("NautilusAnchorDrag", 1, 1) + Ap150(nautilus, "NautilusAnchorDrag"), annie.SpellBlock),
             drops[0].Damage, 2.0, "Dredge Line's damage");
-        TestAssert.True(Dist150(nautilus.Position, annie.Position) < 250.0, "they meet: " + Dist150(nautilus.Position, annie.Position));
+        // They are pulled to 75 units apart about the middle, then the pull's end throws Annie back 175 (NautilusMinorKnockAway).
+        var gap = Dist150(nautilus.Position, annie.Position);
+        TestAssert.True(gap > 200.0 && gap < 300.0, "they meet, then Annie is thrown back a little: " + gap);
         TestAssert.True(nautilus.Position.X > start.X + 150.0, "Nautilus moved toward Annie");
     }
 
