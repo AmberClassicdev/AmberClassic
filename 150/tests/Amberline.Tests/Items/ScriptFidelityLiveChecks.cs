@@ -77,7 +77,8 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
-    // DeathfireGraspSpell.luaobj: percentBurn = 0.3 + 0.00035 * AP, minimum 200, current health.
+    // DeathfireGraspSpell.luaobj at its 1.0.0.150 figures (150/scripts/Patches/DeathfireGraspSpell.lua, patch notes V1.0.0.150):
+    // percentBurn = 0.15 + 0.0005 * AP, minimum 200, current health.
     [Check("items-live-deathfire-grasp-uses-script-ap-ratio")]
     public static void DeathfireGraspUsesTheScriptRatio()
     {
@@ -101,8 +102,8 @@ public static partial class ChampionLiveRegressionChecks
             enemy.SpellBlock = 0.0;
             match.Cast(0, 4, enemy);
             for (var tick = 0; tick < 30 && enemy.Health >= 5000.0; tick++) match.Runtime.Tick(1.0 / 30.0);
-            TestAssert.Near(5000.0 * (0.30 + 500.0 * 0.00035), 5000.0 - enemy.Health, 1e-6,
-                $"{team}: 30% + 3.5% per 100 AP of current health");
+            TestAssert.Near(5000.0 * (0.15 + 500.0 * 0.0005), 5000.0 - enemy.Health, 1e-6,
+                $"{team}: 15% + 5% per 100 AP of current health");
         }
     }
 

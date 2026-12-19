@@ -72,6 +72,13 @@ public sealed class PlatformServices
 
     public object? Route(string connection, string destination, string operation, object?[] args)
     {
+        var answer = RouteCall(connection, destination, operation, args);
+        AirWireAudit.Sent($"rpc {destination}.{operation}", answer);
+        return answer;
+    }
+
+    private object? RouteCall(string connection, string destination, string operation, object?[] args)
+    {
         object? A(int index) => index < args.Length ? args[index] : throw new ArgumentException("Missing RPC argument.");
         int N(int index) => Integer(A(index));
         string S(int index) => Text(A(index));
@@ -375,8 +382,9 @@ public sealed class PlatformServices
                 case ("gameService", "selectChampionSkin"):
                     return games.SelectSkin(account.Id, N(0), N(1));
                 case ("gameService", "selectSpells"):
-                    games.SelectSpells(account.Id, N(0), N(1));
-                    return true;
+                    // 1.0.0.150 line: AIR 1.70's SpellSelectCommand.onResult stores the answer as the selection's game without a test
+                    // (championSelectionModel.currentGame = result as GameDTO), so anything but the GameDTO leaves it null until the next push.
+                    return games.SelectSpells(account.Id, N(0), N(1));
                 case ("gameService", "championSelectCompleted"):
                     games.LockIn(account.Id);
                     return null;
