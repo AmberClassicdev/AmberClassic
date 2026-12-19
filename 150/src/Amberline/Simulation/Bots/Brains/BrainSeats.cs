@@ -772,10 +772,12 @@ public sealed class BrainSeats
                     RespawnDelay = definition.RespawnDelay,
                     DownUntil = !camp.Active && camp.NextSpawnAt is { } next &&
                         definition.Roster.Any(name => name.Contains("Dragon", StringComparison.OrdinalIgnoreCase) ||
-                            name.Contains("Worm", StringComparison.OrdinalIgnoreCase)) ? next : 0.0,
+                            name.Contains("Worm", StringComparison.OrdinalIgnoreCase) || name.Contains("Spiderboss", StringComparison.OrdinalIgnoreCase)) ? next : 0.0,
                 });
                 if (definition.Roster.Any(name => name.Contains("Dragon", StringComparison.OrdinalIgnoreCase))) o.DragonCamp = definition.Number;
-                if (definition.Roster.Any(name => name.Contains("Worm", StringComparison.OrdinalIgnoreCase))) o.BaronCamp = definition.Number;
+                // The new Twisted Treeline's Vilemaw (TT_Spiderboss) is that map's Baron: an epic camp the team takes together.
+                if (definition.Roster.Any(name => name.Contains("Worm", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("Spiderboss", StringComparison.OrdinalIgnoreCase))) o.BaronCamp = definition.Number;
             }
         foreach (var unit in _world.Entities.Values)
         {
