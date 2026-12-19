@@ -4468,11 +4468,16 @@ public static class BrainChecks
     {
         // Owner, 18 December 2026: listen to the people, freeze a won lane.
         TestAssert.Equal(("group", 1), BrainSeats.Order("group mid") ?? ("", -9), "group mid");
+        // Owner, 19 December 2026: only "group" + lane groups them; a lane word alone, "go" or "push" does not.
+        TestAssert.Equal(("group", 0), BrainSeats.Order("group top") ?? ("", -9), "group top");
+        TestAssert.Equal(("group", 2), BrainSeats.Order("ok group bot now") ?? ("", -9), "group bot");
+        foreach (var line in new[] { "top", "mid", "bot", "go bot", "push mid", "go base", "stop", "regroup mid", "grp top", "groupe bas" })
+            TestAssert.True(BrainSeats.Order(line) is null, $"no order in \"{line}\"");
         TestAssert.Equal(("def", 0), BrainSeats.Order("def top pls") ?? ("", -9), "def top");
         TestAssert.Equal("drag", BrainSeats.Order("drag now")?.Kind ?? "", "drag");
         TestAssert.True(BrainSeats.Order("gg wp") is null, "no order in gg wp");
         var team = NoHand with { Teamwork = 1.0 };
-        // A person's "push bot": the plan's lane is bottom.
+        // A person's "group bot": the plan's lane is bottom.
         var asked = Rift(hp: 0.9, at: 3000);
         asked.Time = 1000.0;
         var follower = new UtilityBrain(0, team);

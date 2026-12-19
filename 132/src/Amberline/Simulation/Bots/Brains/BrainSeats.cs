@@ -59,7 +59,9 @@ public sealed class BrainSeats
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static readonly System.Text.RegularExpressions.Regex BaronAsk = new(@"(^|[^a-z])(baron|nash|nashor)([^a-z]|$)",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private static readonly System.Text.RegularExpressions.Regex GroupAsk = new(@"(^|[^a-z])(group|grp|regroup|regroupe|push|rassemble|go)([^a-z]|$)",
+    // Owner, 19 December 2026: a lane word alone ("top", "mid", "bot", or "go" / "push" with one) is too common in chat; the bots group only
+    // on "group top", "group mid" or "group bot".
+    private static readonly System.Text.RegularExpressions.Regex GroupAsk = new(@"(^|[^a-z])group\s+(top|mid|bot)([^a-z]|$)",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static readonly System.Text.RegularExpressions.Regex DefendAsk = new(@"(^|[^a-z])(def|defend|defense|défense|défend)([^a-z]|$)",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -114,7 +116,7 @@ public sealed class BrainSeats
         }
     }
 
-    /// <summary>A team line read as an order: Dragon, Baron, or group / push / defend with a lane (top, mid, bot).</summary>
+    /// <summary>A team line read as an order: Dragon, Baron, defend with a lane (top, mid, bot), or "group top / mid / bot".</summary>
     internal static (string Kind, int Lane)? Order(string lower)
     {
         var lane = lower.Contains("top") || lower.Contains("haut") ? 0 : lower.Contains("mid") ? 1
@@ -122,7 +124,8 @@ public sealed class BrainSeats
         if (DragonAsk.IsMatch(lower)) return ("drag", -1);
         if (BaronAsk.IsMatch(lower)) return ("baron", -1);
         if (lane >= 0 && DefendAsk.IsMatch(lower)) return ("def", lane);
-        if (lane >= 0 && GroupAsk.IsMatch(lower)) return ("group", lane);
+        if (GroupAsk.Match(lower) is { Success: true } group)
+            return ("group", group.Groups[2].Value switch { "top" => 0, "mid" => 1, _ => 2 });
         return null;
     }
 

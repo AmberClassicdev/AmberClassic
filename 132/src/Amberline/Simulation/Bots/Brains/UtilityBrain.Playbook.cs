@@ -252,7 +252,7 @@ public sealed partial class UtilityBrain
         return side;
     }
 
-    /// <summary>A person's order in team chat: "group / push" + lane, "def" + lane, "drag", "baron".</summary>
+    /// <summary>A person's order in team chat: "group top / mid / bot", "def" + lane, "drag", "baron".</summary>
     public void HearOrder(string kind, int lane, double now)
     {
         _orderKind = kind;
