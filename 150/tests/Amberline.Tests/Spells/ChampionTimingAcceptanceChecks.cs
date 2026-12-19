@@ -122,7 +122,7 @@ public static partial class ChampionLiveRegressionChecks
     [Check("spells-janna-b5-w-effect-data")]
     public static void JannaZephyrReadsPassiveAndSlowEffectRows()
     {
-        // SowTheWind: the passive's movement speed {0.08,0.10,0.12,0.14,0.16} (BuffOnUpdateStats) and the slow's multiplier
+        // SowTheWind: the passive's movement speed {0.04,0.07,0.10,0.13,0.16} (150 row, V1.0.0.142; 150 data Effect1) (BuffOnUpdateStats) and the slow's multiplier
         // {-0.24,-0.30,-0.36,-0.42,-0.48} (TargetExecute) are the script's tables, picked by the W rank.
         foreach (var rank in new[] { 1, 5 })
         {
@@ -130,7 +130,7 @@ public static partial class ChampionLiveRegressionChecks
             var runtime = match.Runtime; var hero = match.Hero(0); var target = match.Hero(1);
             hero.SpellRanks[1] = rank; hero.Mana = hero.MaxMana;
             Advance(match, .1);
-            TestAssert.Near(rank == 1 ? .08 : .16,
+            TestAssert.Near(rank == 1 ? .04 : .16,
                 hero.Buffs.Single(b => b.Name == "SowTheWind").Payload.MoveSpeedPercent, 1e-6,
                 "JAN-05: the ready passive's speed follows the W rank");
             match.Cast(0, 1, target);
