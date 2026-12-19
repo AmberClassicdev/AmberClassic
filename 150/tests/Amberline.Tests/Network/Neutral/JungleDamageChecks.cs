@@ -316,7 +316,7 @@ public static class JungleDamageChecks
         // landed hit is one of its queued swings after armour, and each queued swing is held to the AD the scripts give it then (below).
         double Expected(BasicAttackOutcome outcome) => worm ? member.AttackDamage * mitigation :
             member.AttackDamage * ratio * (outcome == BasicAttackOutcome.Critical ? crit : 1.0) * mitigation;
-        bool IsHit((double Damage, byte Type, bool AfterKill) item) => (item.Type & 0x7f) is 3 or 4 && (worm
+        bool IsHit((double Damage, byte Type, bool AfterKill) item) => (item.Type & 0x07) is 3 or 4 && (worm
             ? Math.Abs(item.Damage - Expected(BasicAttackOutcome.Normal)) < 0.01
             : sample.Queued.Any(queued => Math.Abs(item.Damage - queued.Damage * mitigation) < 0.01));
         var landed = sample.Events.Where(item => !item.AfterKill).ToArray();
@@ -342,7 +342,8 @@ public static class JungleDamageChecks
         var extra = others.Select(item => item.Damage).Distinct().ToArray();
         var allowed = member.Name switch
         {
-            "Dragon" => others.All(item => Math.Abs(item.Damage - 15.0) < 1e-4 && (item.Type & 0x7f) == 4),
+            // 1.0.0.150: bits 4-5 of the type byte carry the damage type (CombatPackets.WithDamageType); bits 0-2 are the hit result.
+            "Dragon" => others.All(item => Math.Abs(item.Damage - 15.0) < 1e-4 && (item.Type & 0x07) == 4),
             "Worm" => true,
             _ => others.Length == 0,
         };
@@ -354,14 +355,14 @@ public static class JungleDamageChecks
         {
             var pin = Pins[index];
             if (pin.Monster != member.Name || Math.Abs(pin.Armor - armor) > 1e-9) continue;
-            var hits = landed.Where(item => (item.Type & 0x7f) == (pin.Critical ? 3 : 4)).Select(item => item.Damage).ToArray();
+            var hits = landed.Where(item => (item.Type & 0x07) == (pin.Critical ? 3 : 4)).Select(item => item.Damage).ToArray();
             pinned[index] += hits.Length;
             var off = hits.Where(hit => Math.Abs(hit - pin.Hit) > 0.01).ToArray();
             if (off.Length > 0)
                 failures.Add($"{label}: {off.Length} of {hits.Length} {(pin.Critical ? "critical " : "")}hit(s) on armour {armor} deal " +
                              $"[{string.Join(", ", off.Distinct().Select(hit => hit.ToString("F2")))}], the footage shows {pin.Hit:F2} ({pin.Video})");
         }
-        var crits = swingHits.Count(item => (item.Type & 0x7f) == 3);
+        var crits = swingHits.Count(item => (item.Type & 0x07) == 3);
         var mean = swingHits.Length > 0 ? swingHits.Average(item => item.Damage) : double.NaN;
         var perSwing = swings > 0 ? landed.Sum(item => item.Damage) / swings : double.NaN;
         var late = sample.Events.Where(item => item.AfterKill).Select(item => item.Damage.ToString("F2")).ToArray();
