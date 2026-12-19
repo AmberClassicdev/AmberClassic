@@ -189,6 +189,28 @@ public static class BbVeigarChecks
         }
     }
 
+    /// <summary>
+    /// A Shaco clone killed by Baleful Strike gives only the strike's point, not the champion kill bonus (1.0.0.142). This engine gives the
+    /// clone the Monster unit type, so the 132 hero test already leaves it out: the check passes with or without
+    /// 150/scripts/Patches/CharScriptVeigar.lua, which states the rule in the script for a clone typed as a hero.
+    /// </summary>
+    [Check("authored150.veigar-champion-kill-bonus-skips-clones")]
+    public static void ChampionKillBonusSkipsClones()
+    {
+        using var match = Arena(3, foe: "Shaco");
+        var clone = match.Runtime.Clones.Spawn(match.Foe, match.Foe, new Position2(7300, 7000),
+            Amberline.Simulation.Pets.CloneKind.ShacoClone, match.Foe.Health, "HallucinateFull", 18, "Shaco");
+        match.Advance(0.1);
+        TestAssert.True(clone.PetState?.CloneSourceNetId == match.Foe.NetId, "the unit is a clone of the foe");
+        clone.Health = 40.0;
+        var before = match.Hero.AbilityPower;
+        TestAssert.True(match.Cast(0, clone), "Baleful Strike is cast at the clone");
+        match.Advance(2.0);
+        Refresh(match, match.Hero);
+        TestAssert.False(clone.Alive, "the clone is dead");
+        TestAssert.Near(1.0, match.Hero.AbilityPower - before, 1e-6, "only the strike's point, no champion bonus");
+    }
+
     // ------------------------------------------------------------------------------------------------------------
     // Dark Matter
     // ------------------------------------------------------------------------------------------------------------
