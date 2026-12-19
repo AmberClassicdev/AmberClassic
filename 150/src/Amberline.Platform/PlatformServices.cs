@@ -98,6 +98,10 @@ public sealed class PlatformServices
             try { id = N(0); } catch (ArgumentException) { id = 0; }
             return accounts.Find(id) ?? PlatformAccounts.Unknown(id);
         }
+        // The TeamId argument of 1.70's team statistics calls (TeamId.fullId, as summonerTeamService reads it).
+        PlatformTeam StatsTeam(int index) =>
+            Text(Field(Fields(A(index)), "fullId")) is { Length: > 0 and <= 64 } id && accounts.FindTeam(id) is { } found
+                ? found : throw new ArgumentException("The team could not be found.");
         // Honor: the team of each human who played a game the session's account played (its result receipt), or null.
         IReadOnlyDictionary<long, string>? KudosTeams(long gameId) =>
             accounts.ResultsFor(account.Id).FirstOrDefault(receipt => receipt.GameId == gameId) is { } receipt &&
@@ -308,6 +312,11 @@ public sealed class PlatformServices
                     return AirProfileDtos.TopPlayedChampions(StatsAccount(), S(1), accounts.ResultsFor(StatsAccount().Id));
                 case ("playerStatsService", "getAggregatedStats"):
                     return AirProfileDtos.AggregatedStats(StatsAccount(), S(1), accounts.ResultsFor(StatsAccount().Id), S(2));
+                // 1.0.0.150 line: AIR 1.70's Ranked Teams statistics (AirGameDtos.TeamStats.cs); a team that does not exist is refused.
+                case ("playerStatsService", "getTeamAggregatedStats") when AirLine.RankedTeamQueues.Length > 0:
+                    return AirGameDtos.TeamAggregatedStats(accounts, StatsTeam(0));
+                case ("playerStatsService", "getTeamEndOfGameStats") when AirLine.RankedTeamQueues.Length > 0:
+                    return AirGameDtos.TeamEndOfGameStats(accounts, StatsTeam(0), Integer(A(1)), account);
                 case ("playerStatsService", "getRecentGames"):
                     return AirGameDtos.RecentGames(StatsAccount(), accounts.ResultsFor(StatsAccount().Id));
                 case ("gameService", "listAllPracticeGames"):
