@@ -1,12 +1,12 @@
 -- Varus, Piercing Arrow (Q), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- A charged shot (1.0.0.150 tooltip: first cast readies the shot, second cast fires). The cast starts the charge (the VarusQ buff, named
+-- A charged shot: holding the key readies it, letting go fires (the 1.0.0.150 client; its tooltip calls the release the second cast). The cast starts the charge (the VarusQ buff, named
 -- after the release's stub: one file is the spell and its buff) and Varus moves 20 % slower while he holds it. The 1.0.0.150 client
--- sends charge updates with its aim and, on the second press, a release flag (the server's ChargePackets: CharVars ChargePosition and
+-- sends charge updates with its aim and, when the key is let go, a release flag (the server's ChargePackets: CharVars ChargePosition and
 -- ChargeReleased). At the release the arrow (VarusQMissile, extra slot 0) flies toward the aim. Charge = time held / the data's
 -- ChannelDuration, at most 1. The range grows from the data's CastRange by 700 units at full charge; the damage goes from Effect1 to
 -- Effect2, and the total attack damage ratio from Coefficient (100 %) to 165 %. Each enemy after the first takes Effect3 % less, down to
 -- 33 % (VarusQMissile). Held Effect5 seconds without a release, the shot fails and Effect4 % of the mana cost comes back.
--- Sources: the 1.0.0.150 tooltip (second cast, 20 % slow, 4 s, half the mana back, minimum 33 %); the wiki's patch history (165 % maximum
+-- Sources: the 1.0.0.150 tooltip (20 % slow, 4 s, half the mana back, minimum 33 %); the wiki's patch history (165 % maximum
 -- ratio, unchanged from the release until V7.5). Reconstruction: the 1625 range at full charge (release guides), the linear growth.
 
 SelfExecuteBuildingBlocks = {
