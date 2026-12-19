@@ -189,19 +189,20 @@ public static class BbKayleChecks
         var heal = ByLevel("JudicatorDivineBlessing", "TargetExecute", "HealLevel");
         var speed = ByLevel("JudicatorDivineBlessing", "TargetExecute", "MoveSpeedMod");
         var data = GameData.Default.Spell("JudicatorDivineBlessing", 5);
-        TestAssert.Equal([45.0, 85.0, 125.0, 165.0, 205.0], heal, "JudicatorDivineBlessing.luaobj HealLevel");
-        TestAssert.Equal([0.15, 0.17, 0.19, 0.21, 0.23], speed, "JudicatorDivineBlessing.luaobj MoveSpeedMod");
+        // 1.0.0.150: the JtoR rows (Kayle/Patch_history V1.0.0.138) load 60-240, 18-30 percent and 3 s over the 132 script's 45-205, 15-23 and 2.5.
+        TestAssert.Equal([60.0, 105.0, 150.0, 195.0, 240.0], heal, "HealLevel (1.0.0.138)");
+        TestAssert.Equal([0.18, 0.21, 0.24, 0.27, 0.30], speed, "MoveSpeedMod (1.0.0.138)");
         TestAssert.Near(0.35, Blocks(blessing, "TargetExecute").First(block => block.Function == "BBMath" && block.Text("Src2Var") is null &&
             block.Text("Src1Var") == "AbilityPower").Number("Src2Value")!.Value, 1e-12, "JudicatorDivineBlessing.luaobj healing ratio");
-        TestAssert.Near(2.5, Blocks(blessing, "TargetExecute").First(block => block.Function == "BBSpellBuffAdd" && block.Text("BuffName") is null)
-            .Number("Duration")!.Value, 1e-12, "the speed lasts 2.5 s");
+        TestAssert.Near(3.0, Blocks(blessing, "TargetExecute").First(block => block.Function == "BBSpellBuffAdd" && block.Text("BuffName") is null)
+            .Number("Duration")!.Value, 1e-12, "the speed lasts 3 s (1.0.0.138)");
         for (var rank = 1; rank <= 5; rank++)
         {
             TestAssert.Equal(heal[rank - 1], data.EffectNumber(1, rank), $"JudicatorDivineBlessing.inibin Effect1 rank {rank}");
             TestAssert.Equal(speed[rank - 1] * 100.0, data.EffectNumber(2, rank), $"JudicatorDivineBlessing.inibin Effect2 rank {rank} is the speed percent");
         }
         TestAssert.Near(0.35, data.Coefficient, 1e-6, "JudicatorDivineBlessing.inibin Coefficient");
-        TestAssert.Equal([60.0, 65.0, 70.0, 75.0, 80.0], data.ManaCosts.ToArray(), "Divine Blessing mana costs");
+        TestAssert.Equal([60.0, 70.0, 80.0, 90.0, 100.0], data.ManaCosts.ToArray(), "Divine Blessing mana costs (150 data, 1.0.0.138)");
         TestAssert.Equal([15.0, 15.0, 15.0, 15.0, 15.0], data.Cooldowns.ToArray(), "Divine Blessing cooldowns");
         TestAssert.Near(1000.0, data.CastRange, 1e-9, "Divine Blessing range");
         TestAssert.True(data.IsInstant, "Divine Blessing is an instacast");
@@ -210,7 +211,7 @@ public static class BbKayleChecks
         match.GiveAbilityPower();
         match.Learn(2);
         var ap = match.Hero.AbilityPower;
-        var amount = 85.0 + 0.35 * ap;
+        var amount = 105.0 + 0.35 * ap;
         var speedBefore = match.Ally.Speed;
         match.Ally.Health = 50.0;
         match.Hero.Position = new Position2(7000, 7000);
@@ -220,19 +221,19 @@ public static class BbKayleChecks
         TestAssert.True(match.CanCast(1, match.Ally).Allowed, "an ally champion up to 1000 away");
         TestAssert.True(match.CanCast(1, match.Foe).Failure == SpellCastFailure.Target, "an enemy is not a target");
         TestAssert.True(match.Cast(1, match.Ally), "W cast");
-        TestAssert.Near(mana - 65.0, match.Hero.Mana, 1e-6, "rank 2 costs 65 mana");
+        TestAssert.Near(mana - 70.0, match.Hero.Mana, 1e-6, "rank 2 costs 70 mana");
         TestAssert.Near(15.0, match.Hero.SpellCooldowns[1], 1e-6, "cooldown 15 s");
-        TestAssert.Near(Math.Min(match.Ally.MaxHealth, 50.0 + amount), match.Ally.Health, 1.0, "an instacast heals at once: 85 + 0.35 AP");
+        TestAssert.Near(Math.Min(match.Ally.MaxHealth, 50.0 + amount), match.Ally.Health, 1.0, "an instacast heals at once: 105 + 0.35 AP");
         TestAssert.True(Buff(match.Ally, "JudicatorDivineBlessing") is { Type: BuffType.CombatEnhancer }, "the speed buff is on the ally");
-        TestAssert.Near(2.5, Buff(match.Ally, "JudicatorDivineBlessing")!.ExpiresAt, 0.1, "for 2.5 s");
-        TestAssert.Near(speedBefore * 1.17, match.Ally.Speed, 1e-6, "rank 2: +17 percent speed");
+        TestAssert.Near(3.0, Buff(match.Ally, "JudicatorDivineBlessing")!.ExpiresAt, 0.1, "for 3 s");
+        TestAssert.Near(speedBefore * 1.21, match.Ally.Speed, 1e-6, "rank 2: +21 percent speed");
         TestAssert.True(match.Log.Assists.Any(line => line.Contains("Kayle->Ally", StringComparison.Ordinal)), "assist marker on the ally");
         TestAssert.True(Buff(match.Hero, "KayleDivineBlessingAnim") is { Type: BuffType.Internal }, "the one second animation buff is on Kayle");
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Kayle Spell2", StringComparison.Ordinal)), "Spell2 plays: " + string.Join(" | ", match.Log.Animations));
         match.Advance(1.2);
         TestAssert.True(Buff(match.Hero, "KayleDivineBlessingAnim") is null, "the animation buff ends");
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("stop Kayle", StringComparison.Ordinal)), "and unlocks the animation");
-        match.Advance(1.5);
+        match.Advance(2.0);
         TestAssert.True(Buff(match.Ally, "JudicatorDivineBlessing") is null, "the speed ends");
         TestAssert.Near(speedBefore, match.Ally.Speed, 1e-6, "speed restored");
 
@@ -242,7 +243,7 @@ public static class BbKayleChecks
         var heroSpeed = match.Hero.Speed;
         TestAssert.True(match.Cast(1, match.Hero), "W on herself");
         TestAssert.Near(Math.Min(match.Hero.MaxHealth, 40.0 + amount), match.Hero.Health, 1.0, "the self heal");
-        TestAssert.Near(heroSpeed * 1.17, match.Hero.Speed, 1e-6, "and the speed");
+        TestAssert.Near(heroSpeed * 1.21, match.Hero.Speed, 1e-6, "and the speed");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 
@@ -263,8 +264,8 @@ public static class BbKayleChecks
         TestAssert.Equal([400.0, 400.0, 400.0, 400.0, 400.0], range, "JudicatorRighteousFury.luaobj AttackRangeIncrease");
         TestAssert.Equal([20.0, 30.0, 40.0, 50.0, 60.0], bonus, "JudicatorRighteousFuryAttack.luaobj BonusDamage");
         TestAssert.Equal([0.2, 0.25, 0.3, 0.35, 0.4], splash, "JudicatorRighteousFuryAttack.luaobj DamagePercent");
-        TestAssert.Near(0.2, Blocks(attack, "TargetExecute").First(block => block.Function == "BBMath" && block.Text("DestVar") == "AbilityPower")
-            .Number("Src1Value")!.Value, 1e-12, "the ability power ratio");
+        TestAssert.Near(0.4, Blocks(attack, "TargetExecute").First(block => block.Function == "BBMath" && block.Text("DestVar") == "AbilityPower")
+            .Number("Src1Value")!.Value, 1e-12, "the ability power ratio (0.4: Kayle/Patch_history V1.0.0.145; 132: 0.2)");
         TestAssert.Near(10.0, Blocks(fury, "SelfExecute").First(block => block.Function == "BBSpellBuffAdd" && block.Text("BuffName") is null)
             .Number("Duration")!.Value, 1e-12, "Righteous Fury lasts 10 s");
         for (var rank = 1; rank <= 5; rank++)
@@ -272,7 +273,7 @@ public static class BbKayleChecks
             TestAssert.Equal(bonus[rank - 1], data.EffectNumber(1, rank), $"JudicatorRighteousFury.inibin Effect1 rank {rank}");
             TestAssert.Equal(splash[rank - 1] * 100.0, data.EffectNumber(2, rank), $"JudicatorRighteousFury.inibin Effect2 rank {rank} is the splash percent");
         }
-        TestAssert.Near(0.2, data.Coefficient, 1e-6, "JudicatorRighteousFury.inibin Coefficient");
+        TestAssert.Near(0.4, data.Coefficient, 1e-6, "JudicatorRighteousFury.inibin Coefficient (150 data; 132: 0.2)");
         TestAssert.Equal([45.0, 45.0, 45.0, 45.0, 45.0], data.ManaCosts.ToArray(), "Righteous Fury mana costs");
         TestAssert.Equal([16.0, 16.0, 16.0, 16.0, 16.0], data.Cooldowns.ToArray(), "Righteous Fury cooldowns");
         TestAssert.Near(779.9, attackData.MissileSpeed, 1e-3, "the empowered attack's missile speed");
@@ -316,9 +317,9 @@ public static class BbKayleChecks
         var basic = onFoe.Single(item => item.Kind == "Basic");
         TestAssert.Near(totalAttack, basic.Raw, 1e-6, "the attack itself (total attack damage) is dealt once");
         var bonusMagic = onFoe.Single(item => item.Kind == "SpellAoe");
-        NearF32(40.0 + 0.2 * ap, bonusMagic.Raw, "rank 3 bonus magic damage on the target: 40 + 0.2 AP");
+        NearF32(40.0 + 0.4 * ap, bonusMagic.Raw, "rank 3 bonus magic damage on the target: 40 + 0.4 AP");
         var cleave = HitsOn(match, "Splashed").Single();
-        NearF32(0.3 * totalAttack + 40.0 + 0.2 * ap, cleave.Raw, "the unit beside it takes the bonus magic plus 30 percent of her attack damage");
+        NearF32(0.3 * totalAttack + 40.0 + 0.4 * ap, cleave.Raw, "the unit beside it takes the bonus magic plus 30 percent of her attack damage");
         TestAssert.True(cleave.Kind == "SpellAoe", "splash damage source SPELLAOE");
         TestAssert.Equal(0, HitsOn(match, "Outside").Count, "nothing beyond 300 of the target");
         TestAssert.True(basic.At > match.Now - 1.2 + 0.3 && basic.At < match.Now - 1.2 + 0.6, "the physical hit comes at the cast frame, after the windup and before any flight could end");
@@ -508,7 +509,7 @@ public static class BbKayleChecks
         TestAssert.Equal([5, 5, 5, 3], kayle.SpellRanks.ToArray(), "all ranks reachable at level 18");
 
         var cooldowns = new[] { new[] { 8.0, 8, 8, 8, 8 }, new[] { 15.0, 15, 15, 15, 15 }, new[] { 16.0, 16, 16, 16, 16 }, new[] { 90.0, 75, 60 } };
-        var manaCosts = new[] { new[] { 70.0, 75, 80, 85, 90 }, new[] { 60.0, 65, 70, 75, 80 }, new[] { 45.0, 45, 45, 45, 45 }, new[] { 100.0, 75, 50 } };
+        var manaCosts = new[] { new[] { 70.0, 75, 80, 85, 90 }, new[] { 60.0, 70, 80, 90, 100 }, new[] { 45.0, 45, 45, 45, 45 }, new[] { 100.0, 75, 50 } };
         for (var slot = 0; slot < 4; slot++)
         {
             var data = GameData.Default.Spell(GameData.Default.Champion("Kayle").SpellNames[slot], slot == 3 ? 3 : 5);
