@@ -39,7 +39,7 @@ public sealed partial class UtilityBrain : IBrain
     // Sundial server.bot.utility.combo and heals-shields (brain_utility.cpp, c16508a8).
     private const double OpenerHold = 0.5, OpenerSlow = 0.2, ComboWait = 0.15;
     private const double OwnEffect = 0.05, HealRoom = 0.7, HealBelow = 0.65, UltHealFight = 0.5, UltHealAlone = 0.4, UltHealAlly = 0.4;
-    private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08, MobCostFor = 0.15;
+    private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08, MobCostFor = 0.15, MobCostHealthy = 0.25;
     private const double WaveNear = 900.0, WaveStandoff = 800.0, WaveHome = 0.2;
     private const double LastHitSoon = 2.0, LastHitWalk = 400.0;
     private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 800.0, IgniteAllin = 0.5, FlashChased = 0.35, FlashKill = 0.25;
@@ -2419,7 +2419,9 @@ public sealed partial class UtilityBrain : IBrain
             Up(0.9, "outnumbered");
             if (enemiesClose >= 3) Say(o, "outnumbered", $"Ils sont {enemiesClose}, on recule", $"{enemiesClose} of them, back off", 45.0);
         }
-        else if (enemyPower > 1.3 * allyPower && hp < Tuning.OutnumberedHealth + 0.15 && !finishing) Up(0.75, "outpowered-hurt");
+        // Amber Classic (owner, 19 December 2026: "too passive"; bench: a tenth of the time in retreat): outpowered by 1.4 (1.3 before) and
+        // under its outnumbered threshold + 5% (+ 15% before).
+        else if (enemyPower > 1.4 * allyPower && hp < Tuning.OutnumberedHealth + 0.05 && !finishing) Up(0.75, "outpowered-hurt");
         // Amber Classic (owner, 18 December 2026, game 608: Ahri switched retreat / farm every 0.1 s for seconds at a time at the edge of
         // Cassiopeia's reach, one step back, one step in, and missed her last hits): the rules below that start a retreat at a distance
         // keep it 300 further, so one step does not end it (as Sundial's 1400 / 1800).
@@ -2442,7 +2444,9 @@ public sealed partial class UtilityBrain : IBrain
         // Amber Classic (owner, 18 December 2026, review of 175 deaths: the retreat began at 37% health in median and death came 3.3 s later,
         // 47 of them after an all-in): the race. The enemies' burst on it against its health, its own (with the allies near) on the hero it
         // fights: when they take it down sooner by a sixth, and their burst nearly covers its health, it leaves now rather than at a threshold.
-        if (!finishing && enemiesNear > 0 && hp < 0.75 && !o.Self.Buffs.Contains("UndyingRage"))
+        // Amber Classic (owner, 19 December 2026: "too passive"; bench: a sixth of the time in retreat): the race runs under 60% health (75%
+        // before), and sends it back when their burst covers 90% of its health (80%) and beats its own by a third (a sixth).
+        if (!finishing && enemiesNear > 0 && hp < 0.6 && !o.Self.Buffs.Contains("UndyingRage"))
         {
             // Amber Classic (owner, 18 December 2026, game 625: "Urgot and Anivia could have turned on me but ran, I had 15%"): the race
             // is run against the hero it kills soonest in reach (+400), not the nearest or the old focus (a full tank beside a dying
@@ -2459,12 +2463,14 @@ public sealed partial class UtilityBrain : IBrain
                 // Like for like with the threat (a few seconds, three attacks): Burst, its combo and critical strikes counted.
                 var mine = Burst(o, foe) / Math.Max(1.0, foe.Health);
                 var turns = mine >= 1.0 && Threat(o, me.Position, foe.Id, 1100.0 + soft) < 1.3 * me.Health;
-                if (theirs >= 0.8 && theirs > 1.15 * mine && !turns) Up(0.82, "race");
+                if (theirs >= 0.9 && theirs > 1.33 * mine && !turns) Up(0.82, "race");
             }
         }
         // Amber Classic (owner, 18 December 2026: "the bots run away oddly (Kennen)": game 625, 10 of Kennen's 15 retreats were "mobbed"):
         // minion fire alone is a reason to leave when it would take 15% of its health in the trade (8% before), not a couple of minions.
-        var mobbed = MinionsOn(o, null) * TradeSeconds > MobCostFor * me.Health;
+        // Amber Classic (owner, 19 December 2026: "the bots play too passive"; bench: "mobbed" was a fifth of the time in retreat): above 40%
+        // health the minions must take a quarter of its health in the trade (15% below).
+        var mobbed = MinionsOn(o, null) * TradeSeconds > (hp >= 0.4 ? MobCostHealthy : MobCostFor) * me.Health;
         if (mobbed && (enemiesNear > 0 || Progress(o, me.Position) >= WaveHome)) Up(0.66, "mobbed");
         var pressing = Presser(o);
         if (pressing is not null && hp < 0.55 && hp < pressing.Health / Math.Max(1.0, pressing.MaxHealth) - 0.15)
