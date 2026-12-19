@@ -93,7 +93,7 @@ def fx_group(b):
             return "group header (19 bytes) past the end"
         effects = b[at + 18]
         at += 19 + 56 * effects
-    return None if at <= len(b) else f"groups need {at} bytes"
+    return None if at == len(b) else f"groups end at {at}, packet is {len(b)}"
 
 
 # (channel, 150 opcode) -> (name, rule, reader in the 150 exe)
