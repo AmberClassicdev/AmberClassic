@@ -90,5 +90,8 @@ internal static partial class BbScriptOverridesLine
         // Olaf. Ragnarok's armor and magic resist are the patch Patches/OlafRagnarok.lua, which adds this variable to both stats.
         new("OlafRagnarok", "SrcValueByLevel", "DamageAbsorption", [20, 30, 40], [30, 45, 60],
             "Olaf/Patch_history V1.0.0.135, Ragnarok: \"Now grants 30 / 45 / 60 armor and magic resist instead of 20 / 30 / 40 flat damage reduction.\" (150 data Effect1)"),
+        // Leona. The script puts Shield of Daybreak on cooldown itself when the empowered attack is spent (SpellCooldown x (1 + CDR)).
+        new("LeonaShieldOfDaybreak", "SrcValueByLevel", "SpellCooldown", [12, 11, 10, 9, 8], [11, 10, 9, 8, 7],
+            "Leona/Patch_history V1.0.0.150, Shield of Daybreak: \"Cooldown now matches its tooltip (11 / 10 / 9 / 8 / 7 seconds).\" (150 data Cooldown 11-7)"),
     ];
 }
