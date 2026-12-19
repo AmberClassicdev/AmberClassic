@@ -1884,6 +1884,10 @@ public static class BotControllerChecks
         var ordersAtWindowStart = seats.Select(_ => 0).ToArray();
         var damageAtWindowStart = seats.Select(_ => 0.0).ToArray();
         var deadInWindow = seats.Select(_ => false).ToArray();
+        // A bot that went back to its fountain in the window (low health: the walk out, the recall, the shop, the walk back) can go a
+        // whole minute without dealing damage, like one that died. A seat a brain drives issues no order through the bot controller
+        // (OrdersIssued stays 0), so damage is its only activity here.
+        var homeInWindow = seats.Select(_ => false).ToArray();
         var idleSeconds = seats.Select(_ => 0.0).ToArray();
         var previousPositions = seats.Select(seat => seat.Hero!.Position).ToArray();
         var windowStart = 0.0;
@@ -1908,6 +1912,8 @@ public static class BotControllerChecks
                     deadInWindow[index] = true;
                     continue;
                 }
+                if (DistanceSquared(hero.Position, hero.Team == Team.Order ? OrderFountain : ChaosFountain) <=
+                    CombatService.FountainHealRadius * CombatService.FountainHealRadius) homeInWindow[index] = true;
                 // A short route can start and finish between samples.
                 // Empty waypoints at both ends do not mean the bot stood still.
                 var idle = IsIdleSinceSample(hero, previousPositions[index]);
@@ -1928,12 +1934,13 @@ public static class BotControllerChecks
                 // dealing damage counts as activity as well.
                 var active = orders > 0 ||
                     hero.MatchStatistics.TotalDamageDealt > damageAtWindowStart[index];
-                if (windowStart >= 120.0 && !deadInWindow[index])
+                if (windowStart >= 120.0 && !deadInWindow[index] && !homeInWindow[index])
                     TestAssert.True(active,
                         $"{hero.ChampionName} neither ordered nor attacked in the minute from {windowStart:F0} s");
                 ordersAtWindowStart[index] = runtime.Bots!.OrdersIssued(seats[index].PlayerId);
                 damageAtWindowStart[index] = hero.MatchStatistics.TotalDamageDealt;
                 deadInWindow[index] = !hero.Alive;
+                homeInWindow[index] = false;
             }
             windowStart += 60.0;
         }
