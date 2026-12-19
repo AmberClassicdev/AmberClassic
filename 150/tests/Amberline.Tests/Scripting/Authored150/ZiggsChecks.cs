@@ -76,6 +76,14 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Delivery.Flush();
     }
 
+    // The harness starts its heroes at 5000 health; the first stat refresh (a buff's SetStatus, a slow) brings a hero back to its own
+    // maximum and would read as a hit. This refreshes the hero first and fills it up.
+    private static void RealHealth150(Match match, Entity hero)
+    {
+        match.Runtime.HeroStats.Refresh(hero);
+        hero.Health = hero.MaxHealth;
+    }
+
     private static double Dist150(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 
     private static bool HasBuff150(Entity unit, string name) => unit.Buffs.Any(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
