@@ -68,4 +68,21 @@ public static class PetGuideChecks150
         TestAssert.True(match.Cast(3), "Hallucinate");
         GuideDrivesThePet(match, CloneKind.ShacoClone, "HallucinateFull", "HallucinateGuide", castAt);
     }
+
+    [Check("authored150.yorick-omen-of-death-recast-orders-the-revenant")]
+    public static void YorickRecastOrdersTheRevenant()
+    {
+        using var match = new Match("Yorick");
+        match.Hero.Level = 11;
+        match.Learn(1);
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Ally.Position = new Position2(7200, 7000);
+        match.Foe.Position = new Position2(9500, 9500);
+        match.FarFoe.Position = new Position2(12000, 12000);
+        match.Refill();
+        match.Advance(0.3);
+        var castAt = match.Now;
+        TestAssert.True(match.Cast(3, match.Ally), "Omen of Death on the ally");
+        GuideDrivesThePet(match, CloneKind.YorickRevenant, "YorickReviveAlly", "YorickReviveAllyGuide", castAt);
+    }
 }
