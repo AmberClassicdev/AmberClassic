@@ -92,16 +92,18 @@ public static partial class AirDtos
         ("inactiveOdinSpellIdList", AirWire.List(Array.Empty<object>())),
         ("unobtainableChampionSkinIDList", AirWire.List(SkinsOnSale(sold: false))),
         // 1.0.0.150 line: AIR 1.70's assignProps (lib/ClientLibDomain) no longer reads mucServiceEnabled nor obtainableChampionSkinIDList, and
-        // reads these twelve new keys. Values: this host's, for what it implements. Mastery pages live on the server (masteryBookService, which
-        // 1.70 always uses; masteryPageOnServer is stored but read by nothing), at most twenty (the rune pages' cap). The client keeps its
-        // preferences itself (playerPreferencesSyncing off: PlayerPreferencesSyncController never calls playerPreferencesService).
-        // Trades go the 1.52 way (championTradeThroughLCDS off: tradeChampion, not sendChampionTradeMessage). No kudos, buddy notes,
-        // locale chat rooms, promotion counter, replay service, tournament stats or data sampling. No ARAM spell is switched off.
+        // reads these twelve new keys. Mastery pages live on the server (patch 1.0.0.138; masteryBookService, which 1.70 always uses;
+        // masteryPageOnServer is stored but read by nothing), at most twenty (patch 1.0.0.147, AirLine.MaximumMasteryPages). Honor is on
+        // (AirLine.KudosEnabled, PlatformKudos). Friend notes are off: retail began turning them on on 10 December 2012, NA first (Surrender
+        // at 20, "Friend Notes now available on NA"), after this patch. Reconstruction, no source found: the client keeps its preferences
+        // itself (playerPreferencesSyncing off: PlayerPreferencesSyncController never calls playerPreferencesService); trades go the 1.52 way
+        // (championTradeThroughLCDS off: tradeChampion, not sendChampionTradeMessage); no locale chat rooms, promotion counter, replay
+        // service, tournament stats or data sampling; no ARAM spell is switched off.
         ("buddyNotesEnabled", false),
         ("championTradeThroughLCDS", false),
         ("displayPromoGamesPlayedEnabled", false),
         ("inactiveAramSpellIdList", AirWire.List(Array.Empty<object>())),
-        ("kudosEnabled", false),
+        ("kudosEnabled", AirLine.KudosEnabled),
         ("localeSpecificChatRoomsEnabled", false),
         ("masteryPageOnServer", true),
         ("maxMasteryPagesOnServer", AirLine.MaximumMasteryPages),
@@ -133,10 +135,11 @@ public static partial class AirDtos
     // inGhostGame (ApplicationController.as:1610; isInGhostGame has no caller) and enforces the shutdown law only for a minor with
     // minorShutdownEnforced and a positive minutesUntilMidnight (as:1729). Reconstruction: this host has no minors and no ghost games;
     // minutesUntilMidnight is NaN, the value the class leaves an unset Number.
-    private static AsObject WithLineFields(AsObject loginData)
+    private static AsObject WithLineFields(PlatformAccount account, AsObject loginData)
     {
         // 1.0.0.150 line: AIR 1.70's LoginDataPacket fixes the typo (languages, not langauges) and adds the fields below. Reconstruction:
-        // no binge prevention, no daily limits (NaN: an unset Number), no pending kudos or badges, no shutdown countdown, no first win timer.
+        // no binge prevention (a Chinese/Korean rule), no daily limits here (NaN: an unset Number; 1.70 reads the end of game's own), no
+        // shutdown countdown. The first win timer is the account's; Honor's pending counts and badges come from PlatformKudos (AddKudos).
         loginData.Remove("langauges");
         loginData["languages"] = AirWire.List(new object[] { "en_US" });
         loginData["bingeData"] = null;
@@ -152,7 +155,11 @@ public static partial class AirDtos
         loginData["minutesUntilShutdownEnabled"] = false;
         loginData["pendingBadges"] = 0;
         loginData["pendingKudosDTO"] = null;
-        loginData["timeUntilFirstWinOfDay"] = 0d;
+        // AIR 1.70 starts the profile's "next first win" countdown from this, in milliseconds (InitializeClientDataAction.doInvocation:
+        // Session.firstWinOfDayTimeRemaining = Math.ceil(timeUntilFirstWinOfDay); SummonerInfoQuickView divides by 1000), and refreshes it from
+        // each EndOfGameStats.timeUntilNextFirstWinBonus. 0 while the bonus is available (PlatformEconomy.FirstWinAvailableAt).
+        loginData["timeUntilFirstWinOfDay"] = (double)Math.Max(0,
+            PlatformEconomy.FirstWinAvailableAt(account) - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         loginData["inGhostGame"] = false;
         loginData["minor"] = false;
         loginData["minorShutdownEnforced"] = false;

@@ -264,8 +264,17 @@ public static partial class AirGameDtos
             // EndOfGameStatsController prints the local player's wins, losses and leaves as the record counters and
             // EndOfGamePlayerTooltip prints each player's wins; they are the profile's record of the game's queue type (PlatformGames.Tick).
             var (wins, losses, leaves) = member is null || record is null ? (0, 0, 0) : record(member.Account);
-            return PlayerResult(game.Id, result, player, member?.Account.ProfileIconId ?? 0,
+            var row = PlayerResult(game.Id, result, player, member?.Account.ProfileIconId ?? 0,
                 member?.Account.Loadout.SummonerLevel ?? player.Level, wins, losses, leaves);
+            // 1.0.0.150 line: AIR 1.70 reads both flags from the server's row, where 1.52 decided for itself. The report menu item
+            // needs reportEnabled (EndOfGameTeamMemberRenderer.onContextMenuShow; the client still hides it in practice games), the
+            // Honor button needs kudosEnabled (isKudosButtonEnabled: kudosEnabled, and not a leaver). Both are cleared by the client once
+            // used (ReportPlayerView.sendReport, KudosButtonEnabled.onDialogKudosGiven). Reconstruction: both are set for every other
+            // human in the game, never for oneself or a bot; retail's own rule is not recorded.
+            var other = !player.IsBot && player.PlayerId != me.PlayerId;
+            row["reportEnabled"] = other;
+            row["kudosEnabled"] = other && AirLine.KudosEnabled;
+            return row;
         }
         var dto = Object(AirProtocolNames.EndOfGameStats, ("gameId", (double)game.Id),
             ("userId", (double)viewer.Account.SummonerId), ("gameLength", AirWhole(result.DurationSeconds)),
@@ -311,9 +320,19 @@ public static partial class AirGameDtos
         var quota = PlatformGames.PaysFromPracticeBudget(game.QueueId) && (queue is not null || (rules ?? new PlatformEconomyRules()).CustomGameRewards)
             ? PlatformEconomy.Practice(viewer.Account, rules ?? new PlatformEconomyRules(), now ?? DateTimeOffset.UtcNow)
             : null;
-        dto["practiceMinutesLeftToday"] = quota is null ? -1d : Math.Ceiling(quota.SecondsLeft / 60);
+        // 1.0.0.150 line: AIR 1.70 splits the panel's numbers by queue (EndOfGameStatsView.initializeView): a custom game (queueType NONE)
+        // reads customMinutesLeftToday and customMsecsUntilReset, a Co-op vs. AI game (BOT) coOpVsAiMinutesLeftToday and
+        // coOpVsAiMsecsUntilReset; 1.52's practiceMinutesLeftToday and practiceMsecsUntilReset are gone from its EndOfGameStats. The panel
+        // shows while the queue's own count is not negative. Reconstruction: this host keeps one daily budget for both (PlatformEconomy
+        // .Practice); the two names of 1.70 suggest retail counted them apart, but its rule is not recorded.
+        var coOp = queue?.Type == "BOT";
+        var left = quota is null ? -1d : Math.Ceiling(quota.SecondsLeft / 60);
+        var reset = quota is null ? 0d : (double)quota.MillisecondsUntilReset;
+        dto["customMinutesLeftToday"] = coOp ? -1d : left;
+        dto["customMsecsUntilReset"] = coOp ? 0d : reset;
+        dto["coOpVsAiMinutesLeftToday"] = coOp ? left : -1d;
+        dto["coOpVsAiMsecsUntilReset"] = coOp ? reset : 0d;
         dto["practiceMinutesPlayedToday"] = quota is null ? 0d : Math.Floor(quota.SecondsSpent / 60);
-        dto["practiceMsecsUntilReset"] = quota is null ? 0d : (double)quota.MillisecondsUntilReset;
         // A ranked game (batch 586): EndOfGameStatsView prints "Ranked (elo +eloChange)" once the local player's wins + losses, this
         // queue's record above, reach 10 (EndOfGameStatsController.showRankedElo), and "Ranked (Unranked)" before.
         dto["elo"] = rating?.After ?? 0;
@@ -367,13 +386,13 @@ public static partial class AirGameDtos
             ("expPointsToNextLevel", WholeReward(Math.Max(0, (rules ?? new PlatformEconomyRules()).ExperienceToNextLevel(economy.Level) - economy.Experience),
                 "expPointsToNextLevel")),
             ("timeUntilNextFirstWinBonus", (double)Math.Max(0, PlatformEconomy.FirstWinAvailableAt(viewer) - now.ToUnixTimeMilliseconds())),
-            // The reward panel stays hidden (as for a normal queue game's results: practiceMinutesLeftToday -1).
-            ("practiceMinutesLeftToday", -1d),
+            // The reward panel stays hidden (as for a normal queue game's results: both counts -1).
+            ("customMinutesLeftToday", -1d), ("coOpVsAiMinutesLeftToday", -1d),
             ("teamPlayerParticipantStats", List(result.Players.Where(p => p.Team == "Order").Select(Row))),
             ("otherTeamPlayerParticipantStats", List(result.Players.Where(p => p.Team != "Order").Select(Row))));
         foreach (var field in new[] { "basePoints", "boostIpEarned", "boostXpEarned", "completionBonusPoints", "experienceEarned", "firstWinBonus",
                      "ipEarned", "locationBoostIpEarned", "locationBoostXpEarned", "loyaltyBoostIpEarned", "loyaltyBoostXpEarned", "odinBonusIp",
-                     "practiceMinutesPlayedToday", "practiceMsecsUntilReset", "queueBonusEarned", "talentPointsGained" })
+                     "practiceMinutesPlayedToday", "customMsecsUntilReset", "coOpVsAiMsecsUntilReset", "queueBonusEarned", "talentPointsGained" })
             dto[field] = 0d;
         return dto;
     }

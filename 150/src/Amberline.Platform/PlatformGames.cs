@@ -1132,7 +1132,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             var enemy = member.Team == Team.Order ? Team.Chaos : Team.Order;
             bool Owned(Team team, int champion) => AirGameDtos.ChampionNames.ContainsKey(champion) &&
                 !game.Bots.Any(b => b.Champion == champion) &&
-                game.Members.Any(m => m.Team == team && PlatformEconomy.CanPlay(accounts.Get(m.Account.Id), champion, accounts.EconomyRules));
+                game.Members.Any(m => m.Team == team && CanPlayIn(game, accounts.Get(m.Account.Id), champion));
             return AirWire.List(AirGameDtos.AllChampionNames.Keys.Order().Select(id =>
                 AirWire.Object(AirProtocolNames.ChampionBanInfoDTO,
                     ("championId", id), ("owned", Owned(member.Team, id)), ("enemyOwned", Owned(enemy, id)))));
@@ -1177,8 +1177,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
                 throw AirFault.TradeRefused("Trades are closed.");
             if (other is null || other == member || other.Team != member.Team || member.Champion == 0 || other.Champion == 0)
                 throw AirFault.TradeRefused("That player cannot trade with you.");
-            if (!PlatformEconomy.CanPlay(accounts.Get(member.Account.Id), other.Champion, accounts.EconomyRules) ||
-                !PlatformEconomy.CanPlay(accounts.Get(other.Account.Id), member.Champion, accounts.EconomyRules))
+            if (!CanPlayIn(game, accounts.Get(member.Account.Id), other.Champion) ||
+                !CanPlayIn(game, accounts.Get(other.Account.Id), member.Champion))
                 throw AirFault.TradeRefused("A traded champion is not owned.");
             (member.Champion, other.Champion) = (other.Champion, member.Champion);
             member.Skin = other.Skin = 0;
@@ -1205,7 +1205,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             // Batch 669: Battle Training's grid lists Garen, Ryze and Ashe, owned or not (AdvancedTutorialController.tutorialChampions,
             // ChampionSelectionController.setHardcodedChampionsToChoose clears restrictChampionOwnership), and nothing else.
             if (game.ConfigId == AirGameDtos.BattleTrainingConfigId ? !BattleTrainingChampions.Contains(AirGameDtos.ChampionNames[champion])
-                    : !PlatformEconomy.CanPlay(accounts.Get(account), champion, accounts.EconomyRules))
+                    : !CanPlayIn(game, accounts.Get(account), champion))
                 throw AirFault.NotOwned();
             // The stock grid never offers a banned champion (isChampionAvailableForChoosing); only a draft bans.
             if (game.BannedChampions.Any(ban => ban.Champion == champion)) throw AirFault.ChampionBanned();
@@ -2229,7 +2229,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             // Training its three (Pick).
             if (game.GameMode == GameMaps.TutorialMode) continue;
             var account = accounts.Get(member.Account.Id);
-            if (!PlatformEconomy.CanPlay(account, member.Champion, accounts.EconomyRules) ||
+            if (!CanPlayIn(game, account, member.Champion) ||
                 (member.Skin != 0 && !PlatformEconomy.OwnsSkin(account, member.Champion * 1000 + member.Skin)))
                 throw new ArgumentException("A selected champion or skin is no longer available.");
         }
@@ -2301,6 +2301,20 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             ("playerId", (double)join.PlayerId), ("serverIp", serverIp), ("serverPort", join.Port),
             ("encryptionKey", join.Key), ("observer", false), ("handshakeToken", ""));
     }
+
+    /// <summary>
+    /// 1.0.0.150 line: whether <paramref name="account"/> may play <paramref name="champion"/> in <paramref name="game"/>. Patch 1.0.0.141
+    /// (PVP.net 1.61): "The Free to Play rotation has been removed from Ranked Solo/Duo Queue" (Leaguepedia, Patch 1.0.0.141), so there only
+    /// owned champions count; AIR 1.70 reads the same rule from the queue's disallowFreeChampions (ChooseGameFlowViewController
+    /// .configureSoloQueue: "champions owned" rather than "available"). Every other game keeps the free rotation. Reconstruction: the note
+    /// names only the solo/duo queue, so the Ranked Teams queues keep the free rotation as before.
+    /// </summary>
+    private bool CanPlayIn(Lobby game, PlatformAccount account, int champion) => FreeRotationBarred(game.Queue)
+        ? account.Economy is null || account.Economy.AllUnlocked || account.Economy.OwnedChampions?.Contains(champion) == true
+        : PlatformEconomy.CanPlay(account, champion, accounts.EconomyRules);
+
+    /// <summary>The queues that leave out the free rotation (<see cref="CanPlayIn"/>): Ranked Solo/Duo.</summary>
+    public static bool FreeRotationBarred(QueueRule? queue) => queue?.Type == "RANKED_SOLO_5x5";
 
     private void RequireFree(long account, string targetName, bool joining)
     {

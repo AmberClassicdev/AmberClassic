@@ -153,6 +153,40 @@ public static class Air170WireChecks
     }
 
     /// <summary>
+    /// Honor (PlatformKudos): the JSON commands of KudosServicePlatform and the shapes the client reads (totals and pending counts by kind,
+    /// index 0 unused; LcdsResponseString.value), one honor per pair and game, the kinds each side offers, pending counts popped once.
+    /// </summary>
+    [Check("server.air170-honor-commands")]
+    public static void HonorCommands()
+    {
+        var kudos = new PlatformKudos();
+        var giver = Account();
+        var roster = new Dictionary<long, string> { [giver.SummonerId] = "Order", [2_000_002] = "Order", [3_000_003] = "Chaos" };
+        IReadOnlyDictionary<long, string>? Teams(long game) => game == 7 ? roster : null;
+        string Call(string json) => (string)kudos.Call(giver, json, Teams)["value"]!;
+        string Give(long receiver, int kind, long game = 7) => Call(
+            $"{{\"giverId\":{giver.SummonerId},\"receiverId\":{receiver},\"gameId\":{game},\"kudosType\":{kind},\"commandName\":\"GIVE\"}}");
+        var answer = kudos.Call(giver, "{\"commandName\":\"TOTALS\",\"summonerId\":2000002}", Teams);
+        TestAssert.Equal(AirProtocolNames.LcdsResponseString, answer.TypeName);
+        RequireClientShapes(answer, "LcdsResponseString");
+        TestAssert.Equal("{\"totals\":[0,0,0,0,0]}", (string)answer["value"]!);
+        TestAssert.Equal("{\"returnCode\":\"SUCCESS\"}", Give(2_000_002, PlatformKudos.Helpful));
+        TestAssert.Throws<ArgumentException>(() => Give(2_000_002, PlatformKudos.Friendly), "one honor per player and game");
+        TestAssert.Throws<ArgumentException>(() => Give(3_000_003, PlatformKudos.Teamwork), "an opponent gets Honorable Opponent only");
+        TestAssert.Throws<ArgumentException>(() => Give(giver.SummonerId, PlatformKudos.Friendly), "not oneself");
+        TestAssert.Throws<ArgumentException>(() => Give(3_000_003, PlatformKudos.Honorable, game: 8), "only a game both played");
+        Give(3_000_003, PlatformKudos.Honorable);
+        TestAssert.Equal("{\"totals\":[0,0,1,0,0]}", Call("{\"commandName\":\"TOTALS\",\"summonerId\":2000002}"));
+        TestAssert.Equal("0,0,0,0,1", string.Join(",", kudos.Totals(3_000_003)));
+        var pending = kudos.PendingForLogin(3_000_003)!;
+        RequireClientShapes(pending, "PendingKudosDTO");
+        TestAssert.Equal("0,0,0,0,1", string.Join(",", ((System.Collections.IEnumerable)pending["pendingCounts"]!).Cast<object>()));
+        TestAssert.True(kudos.PendingForLogin(3_000_003) is null, "shown once");
+        TestAssert.Equal("0,0,1,0,0", string.Join(",", kudos.PopPending(2_000_002)!));
+        TestAssert.Equal("{\"pendingCounts\":[0,0,0,0,0]}", Call("{\"commandName\":\"POP_PENDING_KUDOS_COUNTS\"}"));
+    }
+
+    /// <summary>
     /// The one argument 1.70 sends to <c>gameService.createPracticeGame</c> (GameServiceImpl.createGame), built from the seven values 1.52
     /// sent as arguments: name, mode, map, players, game type config, password, spectators.
     /// </summary>

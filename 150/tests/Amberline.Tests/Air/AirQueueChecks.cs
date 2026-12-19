@@ -203,9 +203,10 @@ public static class AirQueueChecks
             var eog = AirGameDtos.Results(lobby, member, null, accounts.EconomyRules, null, noon.AddMinutes(30));
             TestAssert.Equal("BOT", eog["queueType"]);
             TestAssert.Equal("COOP_VS_AI_GAME", eog["gameType"]);
-            TestAssert.Equal(4d, eog["practiceMinutesLeftToday"], "four of the ten minutes are left");
+            TestAssert.Equal(4d, eog["coOpVsAiMinutesLeftToday"], "four of the ten minutes are left"); // 1.0.0.150 line: AIR 1.70's Co-op count
+            TestAssert.Equal(-1d, eog["customMinutesLeftToday"]);
             lobby.QueueId = PlatformGames.TwistedTreelineQueueId;
-            TestAssert.Equal(-1d, AirGameDtos.Results(lobby, member, null, accounts.EconomyRules, null, noon)["practiceMinutesLeftToday"]);
+            TestAssert.Equal(-1d, AirGameDtos.Results(lobby, member, null, accounts.EconomyRules, null, noon)["coOpVsAiMinutesLeftToday"]);
             var recent = ((ArrayCollection)AirGameDtos.RecentGames(accounts.Get(account.Id), accounts.ResultsFor(account.Id))["gameStatistics"])
                 .Cast<AsObject>().ToDictionary(row => (double)row["gameId"]);
             TestAssert.Equal("BOT", recent[1]["queueType"], "PlayerGameStats.gameTypeString reads BOT as '(Co-op vs. AI game)'");
