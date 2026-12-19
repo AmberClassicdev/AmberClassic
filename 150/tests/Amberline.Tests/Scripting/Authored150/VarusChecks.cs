@@ -171,4 +171,24 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(0.1);
         TestAssert.True(HasBuff150(varus, "VarusPassiveBuffDisplay"), "Living Vengeance: " + string.Join(",", varus.Buffs.Select(b => b.Name)));
     }
+
+    [Check("scripting.authored150-varus-q-an-aim-update-alone-starts-the-charge")]
+    public static void VarusQStartedByAim()
+    {
+        using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
+        var varus = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(varus.Position.X + 800.0, varus.Position.Z);
+        RealHealth150(match, annie);
+        // No cast request: the client's first aim update starts the charge, later ones only aim.
+        Charge150(match, 0, 0, annie.Position, released: false);
+        match.Runtime.Tick(0.4);
+        Charge150(match, 0, 0, annie.Position, released: false);
+        TestAssert.True(HasBuff150(varus, "VarusQ"), "charging");
+        Drops150(match, annie, 1.0);
+        Charge150(match, 0, 0, annie.Position, released: true);
+        var drops = Drops150(match, annie, 1.0);
+        TestAssert.Equal(1, drops.Count, "one arrow: " + string.Join(", ", drops));
+        TestAssert.False(HasBuff150(varus, "VarusQ"), "over");
+    }
 }
