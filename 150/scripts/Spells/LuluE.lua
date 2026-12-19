@@ -1,5 +1,5 @@
 -- Lulu, Help, Pix! (E), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- Pix jumps to the target and stays with it for Effect1 seconds (CharVars PixTarget, PixAway, PixUntil; LuluFaerie walks it). An ally
+-- Pix jumps to the target and stays with it for Effect1 seconds (CharVars PixTarget, PixAway, PixUntil; LuluRobotBuddyPassive walks it). An ally
 -- champion gets a shield of Effect2 + Coefficient * AP for that time (LuluFaerieShield), and Pix fires its bolts when that ally attacks
 -- (LuluFaerieAttackAid). An enemy takes Effect4 + Coefficient2 * AP magic damage and Pix follows it, which gives Lulu's team its sight.
 -- Effect3 (50) and Effect5 (25) are not used: no source of the time says what they are.

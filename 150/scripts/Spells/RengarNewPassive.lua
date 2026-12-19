@@ -26,7 +26,7 @@ BuffOnUpdateActionsBuildingBlocks = {
             { Function = BBDistanceBetweenObjects, Params = { DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Prey" } },
             -- Bonetooth Necklace (Items/3166.lua): 150 more with 9 trophies.
             { Function = BBSetVarInTable, Params = { DestVar = "LeapRange", SrcValue = 600 } },
-            { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyBuff", DestVar = "Trophies" } },
+            { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyStacks", DestVar = "Trophies" } },
             { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 9, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
               { Function = BBSetVarInTable, Params = { DestVar = "LeapRange", SrcValue = 750 } },
             } },

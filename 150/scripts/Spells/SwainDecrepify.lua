@@ -29,7 +29,7 @@ TargetExecuteBuildingBlocks = {
     Slow,
     {Function = BBSpellBuffAdd, Params = {TargetVar = "Raven", AttackerVar = "Target", BuffName = "SwainBeam", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
-      TickRate = 0, CanMitigateDuration = false}},
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
   }},
   {Function = BBElse, Params = {}, SubBlocks = {
     Self,

@@ -8,7 +8,7 @@ namespace Amberline.Tests;
 public static partial class ChampionLiveRegressionChecks
 {
     private static Entity? Pix150(Match match) => match.Runtime.World.Entities.Values
-        .FirstOrDefault(u => u.Alive && u.Buffs.Any(b => b.Name.Equals("LuluFaerie", StringComparison.OrdinalIgnoreCase)));
+        .FirstOrDefault(u => u.Alive && u.Buffs.Any(b => b.Name.Equals("LuluRobotBuddyPassive", StringComparison.OrdinalIgnoreCase)));
 
     [Check("scripting.authored150-lulu-pix-follows-her")]
     public static void LuluPixFollows()

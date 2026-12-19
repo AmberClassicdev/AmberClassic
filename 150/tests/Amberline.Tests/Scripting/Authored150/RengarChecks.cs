@@ -152,12 +152,12 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.False(annie.Alive, "Annie dies");
         match.Runtime.Tick(0.5);
         TestAssert.Near(1.0, Convert.ToDouble(item.InstanceVars["Trophies"]), 0.01, "a trophy for the kill");
-        TestAssert.Equal(1, Stacks150(rengar, "RengarTrophyBuff"), "shown on Rengar");
+        TestAssert.Equal(1, Stacks150(rengar, "RengarTrophyStacks"), "shown on Rengar");
 
         item.InstanceVars["Trophies"] = 9.0;
         match.Runtime.Tick(0.5);
         match.Runtime.HeroStats.Refresh(rengar);
-        TestAssert.Equal(9, Stacks150(rengar, "RengarTrophyBuff"), "nine trophies");
+        TestAssert.Equal(9, Stacks150(rengar, "RengarTrophyStacks"), "nine trophies");
         TestAssert.Near(speed + 25.0, rengar.Speed, 1.0, "+25 movement speed from six trophies");
     }
 }
