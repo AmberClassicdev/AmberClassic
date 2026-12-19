@@ -95,20 +95,23 @@ public static class Map3TutorialChecks
         TestAssert.Equal("Tutorial_TheObject", theObject.Text, "EventTheObject plays its line");
         TestAssert.True(theObject.Flag, "and asks for the line's end");
         host.TutorialAudioFinished(theObject.Id, 27.0);
-        TestAssert.True(blocks.Count(block => block.Function == "BBSpawnMinion") >= 16, "EventInLoL spawns the opening skirmish");
-        TestAssert.Equal("OnTutorialInit,EventWelcome,EventTheObject,EventInLoL",
+        // 1.0.0.150's SpawnStartingMinions calls SpawnMinion 14 times (1.0.0.132's: 16), read from the two TutorialScript.luaobj.
+        var skirmish = blocks.Count(block => block.Function == "BBSpawnMinion");
+        TestAssert.Equal(14, skirmish, "EventInLoL spawns the opening skirmish");
+        // 1.0.0.150: OnTutorialInit arms SetBotLevels on a timer ("Setting up timer to increase bot levels"), which runs before the welcome.
+        TestAssert.Equal("OnTutorialInit,SetBotLevels,EventWelcome,EventTheObject,EventInLoL",
             string.Join(",", host.TutorialSteps.Select(step => step.Step).Where(step => step != "AllowDamageOnBuildings")),
             "the opening lessons, in the script's order");
         TestAssert.Equal(0, errors.Count, "no lesson raises: " + string.Join("; ", errors));
 
-        // Batch 576: EventForThisBattle's KillStartingMinions gives the sixteen skirmish minions ExpirationTimer. One that outlives the timer
+        // Batch 576: EventForThisBattle's KillStartingMinions gives the skirmish minions (16 in 1.0.0.132, 14 in 1.0.0.150) ExpirationTimer. One that outlives the timer
         // (here every one: the recorded natives add no buff) is retired at the next pass, once.
         var retired = new List<Entity>();
         host.RetireUnit = unit => { retired.Add(unit); unit.Alive = false; };
         host.TutorialAutoAcknowledgeSeconds = 3.0;
         for (var at = 27.5; at <= 55.0; at += 0.5) host.AdvanceTo(at);
         TestAssert.True(host.TutorialSteps.Any(step => step.Step == "EventForThisBattle"), "the opening skirmish ends at EventForThisBattle");
-        TestAssert.Equal(16, retired.Count, "each skirmish minion is retired once");
+        TestAssert.Equal(skirmish, retired.Count, "each skirmish minion is retired once");
         TestAssert.Equal(0, host.TutorialExpiredAlive, "no expired minion is left alive");
 
         // The packets: text at +5 (133 bytes), the VO event's callback and id after its two 64-byte names, the C2S id at +5.
@@ -185,14 +188,18 @@ public static class Map3TutorialChecks
             TestAssert.True(report is { Outcome: "natural", Winner: "Order", PacketViolations: 0, LifecycleViolations: 0, InvariantEvents: <= 80 },
                 report.Summary());
             TestAssert.True(level!.TutorialSteps[0] is { Step: "OnTutorialInit", At: < 1.0 }, "the tutorial starts at the game's start");
-            TestAssert.Equal(16, opening.Count, "the sixteen units of the opening skirmish");
-            TestAssert.True(opening.Values.Count(unit => unit.Farthest >= 1000.0) >= 12,
+            // 1.0.0.150's SpawnStartingMinions calls SpawnMinion 14 times (1.0.0.132's: 16), read from the two TutorialScript.luaobj.
+            TestAssert.Equal(14, opening.Count, "the fourteen units of the opening skirmish");
+            // All but four walk (1.0.0.132: 12 of 16; 1.0.0.150: 10 of 14).
+            TestAssert.True(opening.Values.Count(unit => unit.Farthest >= 1000.0) >= opening.Count - 4,
                 "the opening skirmish walks its lane: " + string.Join(", ", opening.Values.Select(unit => Math.Round(unit.Farthest))));
             var steps = level.TutorialSteps.Select(step => step.Step).ToHashSet(StringComparer.Ordinal);
             foreach (var lesson in new[]
                      {
                          "EventLevelUpGrats", "EventSummonerHealCongrats", "EventVolleyCast", "EventMoreDamage", "EventGold", "EventPowerEquipment", "EventHighAttackSpeed",
-                         "EventOhNo", "EnemyMinionSetup", "PostDeathBubble", "EventMinionAttack", "EventTurnedTide", "EventTurretDeath", "EventLookOut",
+                         // PostDeathBubble waits for the player's death (UnitKilled). With the 1.0.0.150 curve the player is level 5 by then
+                         // and this seeded run does not lose her, so it is not required here; the script around it is the same in 132 and 150.
+                         "EventOhNo", "EnemyMinionSetup", "EventMinionAttack", "EventTurnedTide", "EventTurretDeath", "EventLookOut",
                          "EventGreatWork", "EventInhibitorDisabled", "EventAlmostThere", "EventSucceedDelay", "EventSucceededCombined",
                      })
                 TestAssert.True(steps.Contains(lesson), $"the tutorial reaches {lesson}");
