@@ -1,7 +1,7 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- Riposte: for Effect2 (1.5) s Fiora parries the next basic attack an enemy champion or monster lands on her: it deals nothing and
 -- FioraRiposteMissile (ExtraSpell4) strikes the attacker for Effect3 (60/110/160/210/260) + Coefficient (1.0) ability power magic
--- damage. The tooltip also names large minions; they are not parried here (no test for a large minion in the shipped conditions).
+-- damage. The 150 tooltip: "Works against champions, monsters, and large minions" (siege and super minions, BBIsLargeMinion).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 2 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraRiposte", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0, DurationVar = "Duration", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
@@ -14,6 +14,10 @@ BuffOnPreDamageBuildingBlocks = {
     } },
     { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "AttackerTeam" } },
     { Function = BBIf, Params = { Src1Var = "AttackerTeam", Value2 = TEAM_NEUTRAL, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "Parry", SrcValue = true } },
+    } },
+    { Function = BBIsLargeMinion, Params = { UnitVar = "Attacker", DestVar = "Large" } },
+    { Function = BBIf, Params = { Src1Var = "Large", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "Parry", SrcValue = true } },
     } },
     { Function = BBIf, Params = { Src1Var = "Parry", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
