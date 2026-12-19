@@ -2,6 +2,7 @@ using Amberline.Core;
 using Amberline.Data;
 using Amberline.Scripting.BuildingBlocks;
 using Amberline.Simulation;
+using Amberline.Simulation.Combat;
 using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
@@ -145,6 +146,47 @@ public static class OldChampionsStoZChecks
         var procs = HitsOn(match, "Foe").Where(hit => hit.Kind == "Proc").Select(hit => hit.Raw).ToList();
         TestAssert.Equal(3, procs.Count, $"one magic hit per attack ({string.Join(", ", HitsOn(match, "Foe").Select(hit => $"{hit.Kind} {hit.Raw}"))})");
         TestAssert.True(procs.Zip(new[] { 3.0, 6.0, 9.0 }).All(pair => Math.Abs(pair.First - pair.Second) < 0.01), $"3, 6 then 9 magic ({string.Join(", ", procs)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+    /// <summary>
+    /// Explosive Shot's reach is Tristana's attack range, Draw a Bead's growth included (1.0.0.150): 550 at level one, 595 at level six
+    /// (550 + 9 a level, scripting.bb-tristana-draw-a-bead-widens-the-attack-range-by-nine-a-level).
+    /// </summary>
+    [Check("authored150.tristana-explosive-shot-reach-is-her-attack-range")]
+    public static void ExplosiveShotReachIsTheAttackRange()
+    {
+        using var match = new Match("Tristana");
+        match.Learn(1);
+        match.Refill();
+        match.Advance(0.5);
+        TestAssert.Near(match.Hero.AttackRange, match.Module.CastRange(match.Hero, 2)!.Value, 1e-6, "the reach at level one is the attack range");
+        TestAssert.Near(550.0, match.Module.CastRange(match.Hero, 2)!.Value, 1e-6, "550 at level one");
+        var required = ProgressionRules.ExperienceThreshold(6) - match.Hero.Experience;
+        if (required > 0.0) match.Runtime.Combat.AwardHeroProgress(match.Hero, experience: required);
+        match.Advance(1.0);
+        TestAssert.Near(595.0, match.Hero.AttackRange, 1e-6, "the attack range at level six");
+        TestAssert.Near(595.0, match.Module.CastRange(match.Hero, 2)!.Value, 1e-6, "the reach follows it at level six");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+
+    /// <summary>Buster Shot on a champion leaves Tristana attacking that champion (1.0.0.138), as Explosive Shot already did.</summary>
+    [Check("authored150.tristana-buster-shot-turns-her-on-the-champion-hit")]
+    public static void BusterShotTurnsHerOnTheChampion()
+    {
+        using var match = new Match("Tristana");
+        match.Learn(5);
+        match.Refill();
+        match.Advance(0.5);
+        match.Foe.Position = new Position2(match.Hero.Position.X + 500.0, match.Hero.Position.Z);
+        TestAssert.True(match.Hero.AttackTarget != match.Foe.NetId, "not attacking the foe before the cast");
+        TestAssert.True(match.Cast(3, match.Foe), "Buster Shot is accepted");
+        var turned = false;
+        for (var step = 0; step < 30 && !turned; step++)
+        {
+            match.Advance(0.05);
+            turned = match.Hero.AttackTarget == match.Foe.NetId;
+        }
+        TestAssert.True(turned, "Tristana attacks the champion she shot");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 }
