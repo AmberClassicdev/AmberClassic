@@ -548,7 +548,8 @@ public static partial class ChampionLiveRegressionChecks
     {
         using var match = new Match("Annie", Team.Order, enemyChampion: "Shaco");
         var hero = match.Hero(0); var target = match.Hero(1);
-        for (var i = 0; i < 5; i++)
+        // 1.0.0.138 (patch notes): Pyromania is ready at 4 charges, down from 5 (150/scripts Pyromania row).
+        for (var i = 0; i < 4; i++)
         {
             hero.SpellCooldowns[2] = 0; hero.Mana = hero.MaxMana;
             match.Cast(0, 2, hero); SpellStep(match, .5);
@@ -559,11 +560,11 @@ public static partial class ChampionLiveRegressionChecks
         // Pyromania.luaobj counts the fifth stack on the same row and arms Pyromania_particle next to it, so the fifth count is on the wire too
         // (S-spell-shields shows the same 1..5 run).
         var counts = WireBuffCounts(match.Captures[0], hero.NetId, "Pyromania");
-        TestAssert.True(counts.SequenceEqual(new[] { 1, 2, 3, 4, 5 }), "wire counts track each stack up to the ready one");
-        // The script engine's passive: the fifth stack is the ready Pyromania_particle buff, and a spent charge starts the next cycle at one stack.
+        TestAssert.True(counts.SequenceEqual(new[] { 1, 2, 3, 4 }), "wire counts track each stack up to the ready one (4 in 1.0.0.150)");
+        // The script engine's passive: the fourth stack (1.0.0.138; fifth in 132) is the ready Pyromania_particle buff, and a spent charge starts the next cycle at one stack.
         bool Ready() => hero.Buffs.Any(buff => buff.Name == "Pyromania_particle");
         int Stacks() => hero.Buffs.Where(buff => buff.Name == "Pyromania").Sum(buff => buff.Stacks);
-        TestAssert.True(Ready(), "five E casts arm the passive");
+        TestAssert.True(Ready(), "four E casts arm the passive");
         hero.Mana = hero.MaxMana;
         match.Cast(0, 0, target);
         TestAssert.True(Ready(), "acceptance does not spend charged Pyromania");
@@ -577,7 +578,8 @@ public static partial class ChampionLiveRegressionChecks
             match.Runtime.SpellBuffs.Remove(target, buff.Slot);
         hero.SpellCooldowns[0] = 0; hero.Mana = hero.MaxMana;
         match.Cast(0, 0, target); SpellStep(match, 1);
-        TestAssert.True(!Ready() && Stacks() == 1, "landed Q spends the charge and starts the next cycle");
+        // 1.0.0.138 (patch notes): "Spells that activate the stun no longer build a charge" (150/scripts/Patches/Disintegrate.lua); 132: one stack.
+        TestAssert.True(!Ready() && Stacks() == 0, "landed Q spends the charge and builds none");
         TestAssert.True(target.Buffs.Any(buff => buff.Name == "Stun"), "landed charged Q stuns");
     }
 
