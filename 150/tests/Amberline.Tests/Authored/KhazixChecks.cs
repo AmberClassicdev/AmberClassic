@@ -7,7 +7,7 @@ using static Amberline.Tests.BbM3;
 namespace Amberline.Tests;
 
 /// <summary>
-/// NOT RETAIL. Kha'Zix's 1.0.0.150 kit as written in 150/scripts, without evolutions. Expected numbers are read from the player's spell data,
+/// NOT RETAIL. Kha'Zix's 1.0.0.150 kit as written in 150/scripts, evolutions in KhazixEvolutionChecks. Expected numbers are read from the player's spell data,
 /// as the scripts read them; the isolation radius (500) and the passive's curve are the scripts' own choices.
 /// </summary>
 public static class KhazixChecks
