@@ -165,8 +165,12 @@ public sealed class BbItemModule
         3146,
     };
 
-    /// <summary>Whether <paramref name="itemId"/> runs from its shipped script instead of the hand-written item code.</summary>
-    public static bool IsConverted(int itemId) => Converted.Contains(itemId);
+    /// <summary>
+    /// Whether <paramref name="itemId"/> runs from its shipped script instead of the hand-written item code. An item written for
+    /// Amberline (150/scripts/Items, see <see cref="GameDataPaths.AuthoredItem"/>) runs from its script too: the 1.0.0.150 items with no
+    /// shipped script in any release have no hand-written path either.
+    /// </summary>
+    public static bool IsConverted(int itemId) => Converted.Contains(itemId) || GameDataPaths.AuthoredItem(itemId);
 
     private readonly BbScriptSet _scripts;
     private readonly GameData _data;

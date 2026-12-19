@@ -46,3 +46,12 @@ With `DataField` (`CastRange`, `CastRadius`, `Coefficient` ...) the native reads
 
 Any other number (a ratio, a radius, a duration the data does not hold) comes from public sources such as the patch notes, and the
 script says which in a comment.
+
+## Items
+
+`Items/<id>.lua` stands for `DATA/Items/<id>.luaobj` the same way (merged Items folder, the release's stub globals first). An item with a
+written script runs from it (`BbItemModule.IsConverted`). The ten written so far are the 1.0.0.150 items no release ships a script for:
+3084, 3090, 3104, 3122, 3153, 3156, 3159, 3174, 3188, 3190 (Bonetooth Necklace 3166-3171 and Head of Kha'Zix 3175 go with Rengar). Their
+buffs carry the names the release's stubs preload (Bloodmail2, Witchcap, Pulverizer, PhaseBladeBuff, ChaliceOfDiscord, KitaesAphoticOrb2,
+SwordOfFeastAndFamine, IronStylus ...), and where a 1.0.0.132 buff already does the job (Hexdrinker, GrievousWound, MadredsRazors,
+ChaliceOfHarmony, HextechSweeper) the written item adds that buff by name. Checks: `items.authored150.*`.

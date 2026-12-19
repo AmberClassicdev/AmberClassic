@@ -63,7 +63,8 @@ public sealed partial class GameDataPaths
     {
         var characterSpells = CharacterSpellFolders().ToArray();
         var authored = AuthoredSpells().ToArray();
-        if (ScriptsRoot is null && characterSpells.Length == 0 && authored.Length == 0) return null;
+        var authoredItems = AuthoredScripts("Items").ToArray();
+        if (ScriptsRoot is null && characterSpells.Length == 0 && authored.Length == 0 && authoredItems.Length == 0) return null;
         // The plan: target folder -> file name -> source path, later sources winning only where the rule says so.
         var plan = MergedFolders.ToDictionary(folder => folder, _ => new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             StringComparer.Ordinal);
@@ -77,6 +78,7 @@ public sealed partial class GameDataPaths
             foreach (var file in Directory.EnumerateFiles(folder)) plan["Spells"].TryAdd(Path.GetFileName(file), file);
         // The release's own spell scripts (its stubs), before the 132 scripts replace them: a written script keeps the stub's globals.
         var stubs = new Dictionary<string, string>(plan["Spells"], StringComparer.OrdinalIgnoreCase);
+        var itemStubs = new Dictionary<string, string>(plan["Items"], StringComparer.OrdinalIgnoreCase);
         if (ScriptsRoot is not null)
             foreach (var folder in MergedFolders)
             {
@@ -86,7 +88,9 @@ public sealed partial class GameDataPaths
             }
         // NOT RETAIL: the scripts written for Amberline win over every shipped file of their name (GameDataPaths.Authored.cs).
         foreach (var (name, source) in authored) plan["Spells"][name] = source;
+        foreach (var (name, source) in authoredItems) plan["Items"][name] = source;
         var composed = authored.ToDictionary(item => item.Name, item => item.Source, StringComparer.OrdinalIgnoreCase);
+        var composedItems = authoredItems.ToDictionary(item => item.Name, item => item.Source, StringComparer.OrdinalIgnoreCase);
 
         var key = new StringBuilder();
         foreach (var (folder, files) in plan)
@@ -105,6 +109,8 @@ public sealed partial class GameDataPaths
             foreach (var (name, source) in files)
                 if (folder == "Spells" && composed.ContainsKey(name))
                     File.WriteAllText(Path.Combine(into, name), ComposeAuthored(stubs.GetValueOrDefault(name), source));
+                else if (folder == "Items" && composedItems.ContainsKey(name))
+                    File.WriteAllText(Path.Combine(into, name), ComposeAuthored(itemStubs.GetValueOrDefault(name), source));
                 else File.Copy(source, Path.Combine(into, name));
         }
         File.WriteAllText(Path.Combine(building, Stamp), key.ToString());
