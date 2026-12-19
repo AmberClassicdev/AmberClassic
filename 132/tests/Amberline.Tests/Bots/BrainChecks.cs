@@ -4806,6 +4806,132 @@ public static class BrainChecks
         TestAssert.False(hunter.RetreatWhy == "danger-wave", $"not during an all-in ({hunter.RetreatWhy})");
     }
 
+    // --- Amber Classic, 19 December 2026 (jungler analysis of the A/B bench): the failed camp, the camp estimate, Udyr's fourth stance ---
+
+    [Check("brain.utility-failed-camp-waits-for-a-level")]
+    public static void UtilityFailedCampWaitsForALevel()
+    {
+        // Bench of 19 December 2026: Amumu went home three times from the same camp, a minute apart, at the same level.
+        var fountain = Rift(hp: 1.0, at: 1000).OwnFountain;
+        var wolves = new Position2(fountain.X + 1500, fountain.Z);
+        var wraiths = new Position2(fountain.X + 4500, fountain.Z);
+        Observation Jungle(double time, double hp, Position2 at, int level)
+        {
+            var o = Rift(hp: hp, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Champion = "Amumu";
+            o.Self.UsesMana = false;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Self.Unit.Level = level;
+            o.Self.Unit.Position = at;
+            o.Camps.Add(new CampView { Index = 2, Position = wolves, Own = true });
+            o.Camps.Add(new CampView { Index = 3, Position = wraiths, Own = true });
+            return o;
+        }
+        bool GoesTo(List<BrainAction> acts, Position2 p) =>
+            acts.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - p.X) < 400 && Math.Abs(a.Point.Z - p.Z) < 400);
+        UnitView Wolf(Observation o)
+        {
+            var w = Camp(302, 2, wolves.X, wolves.Z);
+            w.Health = 0.9 * w.MaxHealth;
+            w.AttackTarget = o.Self.Unit.Id;
+            return w;
+        }
+        var near = new Position2(wolves.X + 100, wolves.Z);
+        var brain = new UtilityBrain(0, NoHand);
+        var fighting = Jungle(699, 0.8, near, 4);
+        fighting.Monsters.Add(Wolf(fighting));
+        Run(brain, fighting);
+        var losing = Jungle(700, 0.28, near, 4);
+        losing.Monsters.Add(Wolf(losing));
+        Run(brain, losing);
+        TestAssert.True(brain.Task is "recall" or "retreat", $"too low to finish its wolves: it goes home ({brain.Task})");
+        Run(brain, Jungle(760, 1.0, fountain, 4));
+        // Seventy seconds later, the minute of the trip is over: same level, the wolves wait; the wraiths beyond them are its camp.
+        var same = Run(brain, Jungle(770, 1.0, fountain, 4));
+        TestAssert.False(GoesTo(same, wolves), $"not back to its wolves at the same level ({brain.Task})");
+        TestAssert.True(GoesTo(same, wraiths), $"on to its wraiths ({brain.Task})");
+        // A level later the wolves are its nearest camp again.
+        var brain2 = new UtilityBrain(0, NoHand);
+        var f2 = Jungle(699, 0.8, near, 4);
+        f2.Monsters.Add(Wolf(f2));
+        Run(brain2, f2);
+        var l2 = Jungle(700, 0.28, near, 4);
+        l2.Monsters.Add(Wolf(l2));
+        Run(brain2, l2);
+        Run(brain2, Jungle(760, 1.0, fountain, 5));
+        TestAssert.True(GoesTo(Run(brain2, Jungle(770, 1.0, fountain, 5)), wolves), $"a level later, its wolves ({brain2.Task})");
+    }
+
+    [Check("brain.utility-camp-damage-counts-cast-spells")]
+    public static void UtilityCampDamageCountsOnlySpellsCastAtMonsters()
+    {
+        // Jungler analysis, 19 December 2026: the camp estimate counted a toggle, a spell that reaches champions only and an ultimate
+        // among the damage of the opening; CastSpells never casts those at a monster.
+        var damage = typeof(UtilityBrain).GetMethod("CampDamage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        Observation Jungler()
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Jungler = true;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 700;
+            o.Self.Unit.Armor = 25;
+            o.Self.Unit.AttackDamage = 60;
+            foreach (var sp in o.Self.Spells) { sp.Rank = 0; sp.Ready = false; }
+            return o;
+        }
+        double Cost(Observation o) => (double)damage.Invoke(null, [o, 1])!;
+        void Give(Observation o, int slot, string name, int targeting, int flags)
+        {
+            var sp = o.Self.Spells[slot];
+            sp.Name = name; sp.Rank = 1; sp.Ready = true; sp.Targeting = targeting; sp.Flags = flags;
+            sp.Facts = sp.Facts with { Damage = 300 };
+        }
+        var bare = Cost(Jungler());
+        var toggle = Jungler();
+        Give(toggle, 0, "Defile", 0, 0x400 | 0x8000);
+        TestAssert.Equal(bare, Cost(toggle), "a toggle is not counted");
+        var heroesOnly = Jungler();
+        Give(heroesOnly, 1, "HeroOnlyBolt", 1, 0x400 | 0x10000);
+        TestAssert.Equal(bare, Cost(heroesOnly), "a unit spell that reaches champions only is not counted");
+        var ultimate = Jungler();
+        Give(ultimate, 3, "SomeUltimate", 2, 0x400 | 0x8000);
+        TestAssert.Equal(bare, Cost(ultimate), "an ultimate is not counted");
+        var phoenix = Jungler();
+        Give(phoenix, 3, "UdyrPhoenixStance", 0, 0x1C404);
+        TestAssert.True(Cost(phoenix) < bare, $"Udyr's fourth stance is ({Cost(phoenix):0} < {bare:0})");
+        var bolt = Jungler();
+        Give(bolt, 0, "SomeBolt", 1, 0x400 | 0x8000);
+        TestAssert.True(Cost(bolt) < bare, "a damaging basic spell is");
+    }
+
+    [Check("brain.utility-udyr-phoenix-at-monsters")]
+    public static void UtilityUdyrCastsHisFourthStanceAtMonsters()
+    {
+        // Jungler analysis, 19 December 2026: Udyr learned Phoenix Stance first and never cast it in the jungle (slot 3 only at champions).
+        var cast = typeof(UtilityBrain).GetMethod("CastSpells", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        List<BrainAction> At(string name)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = 200.0;
+            o.Jungler = true;
+            o.Self.Champion = "Udyr";
+            o.Self.UsesMana = true;
+            o.Self.Unit.MaxMana = o.Self.Unit.Mana = 300;
+            foreach (var sp in o.Self.Spells) { sp.Rank = 0; sp.Ready = false; }
+            var r = o.Self.Spells[3];
+            r.Name = name; r.Rank = 1; r.Ready = true; r.Targeting = 0; r.Flags = 0x1C404; r.Range = 600; r.ManaCost = 50;
+            var monster = Camp(301, 2, o.Self.Unit.Position.X + 150, o.Self.Unit.Position.Z);
+            monster.Targetable = true;
+            o.Monsters.Add(monster);
+            var acts = new List<BrainAction>();
+            cast.Invoke(new UtilityBrain(0, NoHand), [o, acts, monster]);
+            return acts;
+        }
+        TestAssert.True(At("UdyrPhoenixStance").Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "Phoenix Stance at a monster");
+        TestAssert.False(At("SomeUltimate").Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "another ultimate still kept for champions");
+    }
+
     // --- Amber Classic, 19 December 2026: the bugs of the games of that day ---
 
     [Check("brain.vayne-tumbles-after-her-attack")]

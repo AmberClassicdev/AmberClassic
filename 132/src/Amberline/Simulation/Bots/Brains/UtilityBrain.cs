@@ -136,6 +136,9 @@ public sealed partial class UtilityBrain : IBrain
     private double _campSince = -100, _pitWait = -100, _pitGathered = -100;
     private const double PitConverge = 20.0;
     private readonly Dictionary<int, double> _checkedUntil = new(), _retryUntil = new();
+    // Amber Classic (19 December 2026, A/B bench: Amumu went home three times from the same camp, Udyr four): the level at which a camp
+    // was left alive on a trip home; it is not taken again before the jungler has gained a level (FailedCamp).
+    private readonly Dictionary<int, int> _failedAt = new();
     // Amber Classic (owner, 17 December 2026: "if one bot checks an empty jungle spot, why do all three need to check it?"): what it learnt
     // this decision about a site (empty until a time, or 0: seen alive), for BrainSeats to share with its team.
     private readonly List<(int Camp, double Until)> _marks = new();
@@ -1704,7 +1707,10 @@ public sealed partial class UtilityBrain : IBrain
             // came back to a reset blue, and did so for ten minutes, 19 monsters in the game): a camp left alive on a trip home is given up
             // for a minute, so the route goes on to its next camp.
             if (o.Jungler && _camp != 0 && o.Monsters.Any(m => m.Lane == _camp && !m.Dead))
+            {
                 _retryUntil[_camp] = Math.Max(_retryUntil.TryGetValue(_camp, out var retry) ? retry : 0.0, o.Time + 60.0);
+                _failedAt[_camp] = me.Level;
+            }
             _camp = 0;
         }
         if (_rest != Rest.Returning) return false;
@@ -3525,7 +3531,7 @@ public sealed partial class UtilityBrain : IBrain
                 }
                 if (target is null) continue;
                 var hero = target.Kind == UnitKind.Hero;
-                if (!hero && slot == Ultimate) continue;
+                if (!hero && slot == Ultimate && !UltimateOnMonsters(s)) continue;
                 // Amber Classic (game d3577fd9, 19 December 2026: Wither refused 111 times): a unit spell whose data reaches champions but no
                 // minion or monster is not cast at one; nor at a unit that refused it within 30 s, nor off champions once learned.
                 if (!hero && s.Targeting == Unit && (s.Flags & AffectHeroes) != 0 && (s.Flags & (AffectMinions | AffectNeutral)) == 0) continue;
@@ -5514,10 +5520,16 @@ public sealed partial class UtilityBrain : IBrain
         // stands, but a camp the jungler cannot clear with its health now (CampDamage, from the 1.0.0.132 monster stats) waits for a later
         // pass; with none clearable, the one that costs least. The camp it fights stays its camp.
         if (_camp != 0 && left.Contains(_camp)) return _camp;
+        // A camp it went home from waits for its next level; with only such camps left, the route hands over to the nearest camp.
+        left.RemoveAll(c => FailedCamp(o, c));
+        if (left.Count == 0) return null;
         foreach (var camp in left)
             if (CampClearable(o, camp)) return camp;
         return left.OrderBy(c => CampDamage(o, c)).First();
     }
+
+    /// <summary>A camp it left alive on a trip home at its current level or above (_failedAt): not taken again before its next level.</summary>
+    private bool FailedCamp(Observation o, int camp) => _failedAt.TryGetValue(camp, out var level) && o.Self.Unit.Level <= level;
 
     /// <summary>
     /// The Rift's camps by index, from the 1.0.0.132 inibins (BaseHP, BaseDamage, Armor, attack speed 0.625 / (1 + AttackDelayOffsetPercent),
@@ -5544,7 +5556,7 @@ public sealed partial class UtilityBrain : IBrain
         var monsters = CampMonsters(camp).Select(m => m).ToList();
         if (monsters.Count == 0) return 0.0;
         var hp = monsters.Select(m => m.Hp).ToArray();
-        var opening = o.Self.Spells.Where(s => s.Slot != Ultimate && s.Rank > 0 && s.Ready && (s.Flags & AffectEnemies) != 0).Sum(s => SpellHit(o, s));
+        var opening = o.Self.Spells.Where(s => s.Rank > 0 && s.Ready && CastsAtMonsters(s)).Sum(s => SpellHit(o, s));
         if (o.Self.Summoners.Any(s => s.Name == "SummonerSmite" && s.Ready)) opening += 420.0 + 25.0 * me.Level;
         hp[0] = Math.Max(0.0, hp[0] - opening);
         var speed = 0.68 * (1.0 + 0.03 * Math.Max(0, me.Level - 1));
@@ -5558,6 +5570,22 @@ public sealed partial class UtilityBrain : IBrain
         }
         return taken;
     }
+
+    /// <summary>
+    /// Amber Classic (19 December 2026, jungler analysis): a spell CastSpells really casts at a monster, so the only ones CampDamage counts:
+    /// a ready damaging spell, not a passive, a toggle, a protection, a last stand, the turret, nor a unit spell that reaches champions
+    /// only; no ultimate, except one that is cast at monsters (UltimateOnMonsters: Udyr's fourth stance).
+    /// </summary>
+    private static bool CastsAtMonsters(SpellView s) =>
+        (s.Flags & AffectEnemies) != 0 && s.Targeting >= 0 && (s.Slot != Ultimate || UltimateOnMonsters(s)) && !Passives.Contains(s.Name) &&
+        !ToggleSpells.ContainsKey(s.Name) && !ProtectOnly.Contains(s.Name) && !LastStands.Contains(s.Name) && s.Name != TurretSpell &&
+        !(s.Targeting == Unit && (s.Flags & AffectHeroes) != 0 && (s.Flags & (AffectMinions | AffectNeutral)) == 0);
+
+    /// <summary>
+    /// Amber Classic (19 December 2026, jungler analysis: Udyr learned Phoenix Stance and never cast it in the jungle): Udyr's fourth slot
+    /// is a stance like his other three, cast at a monster or a minion, not an ultimate kept for champions.
+    /// </summary>
+    private static bool UltimateOnMonsters(SpellView s) => s.Name.Equals("UdyrPhoenixStance", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A camp it clears keeping a sixth of its health, counting one health potion (150) when it carries one.</summary>
     private static bool CampClearable(Observation o, int camp)
@@ -5946,6 +5974,7 @@ public sealed partial class UtilityBrain : IBrain
                 (!c.Own && !(o.Map == TwistedTreeline && BuffCamp(o, c.Index)) && !(_invading && c.Index == _camp))) continue;
             if (o.Time < Until(_checkedUntil, c.Index) || o.Time < Until(_retryUntil, c.Index)) continue;
             if (active && c.Index != _camp) continue;
+            if (c.Index != _camp && FailedCamp(o, c.Index)) continue;
             // Amber Classic (game 553): a buff only from level three with 70% of its health (or with Smite ready from 55%); a lone
             // 1.0.0.132 jungler at level two lost both buffs. The camp it is already fighting is finished.
             var smiteReady = o.Self.Summoners.Any(s => s.Name == "SummonerSmite" && s.Ready);
