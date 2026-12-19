@@ -66,6 +66,9 @@ public sealed class MatchRuntimeNetwork : IDisposable
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _runtime.Session.ClientWire150 = true;
+        // The 150 CreateNeutral carries each camp's GroupBuffSide and RevealEvent from the map's level script (Patch150Wire.CreateNeutral).
+        _units150.UseCamps(Amberline.Simulation.Neutral.NeutralDefinitions.CampsFor(_runtime.GameData.Paths).Values
+            .Select(camp => (camp.Number, camp.BuffSide, camp.RevealEvent)));
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _ownsHost = ownsHost;
         _log = log;
