@@ -79,13 +79,12 @@ public sealed record MapLayout(
     public static MapLayout For(GameDataPaths paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        // 1.0.0.150: Map3 has two layouts, the Basic Tutorial's and the ARAM game's (their buildings' health), so the mode is part of the key.
-        return Cache.GetOrAdd(paths.Root + "\n" + paths.MapName + (Amberline.Simulation.Combat.MapProgressionRules.IsTutorialMatch(paths) ? "\ntutorial" : ""), _ => new Lazy<MapLayout>(() => paths.MapId switch
+        // 1.0.0.150: Map3 builds two layouts, the Basic Tutorial's (CreateLevelPropsTutorial) and ARAM's (CreateLevelProps), so the key
+        // carries the mode its scripts run in (GameMaps.ScriptModeOf).
+        return Cache.GetOrAdd(paths.Root + "\n" + paths.MapName + "\n" + GameMaps.ScriptModeOf(paths.MapId), _ => new Lazy<MapLayout>(() => paths.MapId switch
         {
-            // Batch 601 (owner decision): the Harrowing rift (map 2) reads its own scene, LEVELS/Map2/Scene, which the client builds that map
-            // from, by Summoner's Rift's rules (batch 595 borrowed Map1's layout for it, NOT RETAIL). Batch 822: so does the winter rift
-            // (map 6, LEVELS/Map6/Scene; only the 132 line loads it).
-            GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter => SummonersRift(paths),
+            // 1.0.0.150 loads no Harrowing (map 2) nor winter rift (map 6): Summoner's Rift is map 1 alone.
+            GameMaps.Normal => SummonersRift(paths),
             GameMaps.CrystalScar => CrystalScar(paths),
             _ => FromScene(paths),
         })).Value;

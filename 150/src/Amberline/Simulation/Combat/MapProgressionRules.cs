@@ -120,7 +120,9 @@ public sealed class MapProgressionRules
         }
         // 1.0.0.150 ExpCurve.inibin [ExpGrantedOnDeath] (new since 1.0.0.132; the 150 client's string table names the section and its three
         // keys): BaseExpMultiple .55, LevelDifferenceExpMultiple .08 (Map10 .12) and MinimumExpMultiple .15 (ProgressionRules.KillExperience).
-        double Kill(string name) => Required(exp, expPath, KeyHash("ExpGrantedOnDeath*" + name));
+        // They are float32 entries like Mission.inibin's shares below: the shortest decimal that round-trips the float (.55, not .5500000119).
+        double Kill(string name) => double.Parse(((float)Required(exp, expPath, KeyHash("ExpGrantedOnDeath*" + name))).ToString(CultureInfo.InvariantCulture),
+            CultureInfo.InvariantCulture);
         var killExperience = new ProgressionRules.KillExperienceValues(
             Kill("BaseExpMultiple"), Kill("LevelDifferenceExpMultiple"), Kill("MinimumExpMultiple"));
 
@@ -139,9 +141,13 @@ public sealed class MapProgressionRules
         // Batch 498: the kill bounty is the [ODIN] section on The Crystal Scar (Map8: BaseGold 100, KillStreakBonus .3, MaxKillStreakBonus 4,
         // MinDeathStreakPenalty .3); the other maps read the [Global] section of the same file (1.0.0.150: KillStreakBonus .1042,
         // MaxKillStreakBonus 2, the 600-gold cap of V1.0.0.138; the 126 constants of ProgressionRules capped it at 500).
+        // 1.0.0.150: the ARAM game (Map3 in the mode ARAM, GameMaps.AramMatch) reads bounty.inibin's [ARAM] section (BaseGold 140,
+        // FirstBloodBonus 80).
         var bounty = paths.MapName == GameDataPaths.MapFolder(GameMaps.CrystalScar)
             ? LoadBounty(paths, "ODIN")
-            : LoadBounty(paths, "Global");
+            : GameMaps.AramMatch && paths.MapName == GameDataPaths.MapFolder(GameMaps.Tutorial)
+                ? LoadBounty(paths, GameMaps.AramMode)
+                : LoadBounty(paths, "Global");
 
         return new MapProgressionRules(
             deathTimes,

@@ -88,7 +88,7 @@ public static class Air132LoginChecks
         TestAssert.Equal(0, states.GetProperty("observableGameModes").GetArrayLength());
         TestAssert.Equal(1, states.GetProperty("minNumPlayersForPracticeGame").GetInt32());
         TestAssert.Equal(60, states.GetProperty("clientHeartBeatRateSeconds").GetInt32());
-        TestAssert.Equal("1,2", string.Join(",", states.GetProperty("practiceGameTypeConfigIdList").EnumerateArray().Select(x => x.GetInt32())));
+        TestAssert.Equal("1,2,4", string.Join(",", states.GetProperty("practiceGameTypeConfigIdList").EnumerateArray().Select(x => x.GetInt32())));
         TestAssert.Equal(string.Join(",", PlatformGames.Queues.Select(queue => queue.Id)),
             string.Join(",", states.GetProperty("enabledQueueIdsList").EnumerateArray().Select(x => x.GetInt32())));
         // Batch 844: Ranked Teams on (ApplicationController.as:1124 loads the RT module); the game-zone start stays off (as:1725-1727).

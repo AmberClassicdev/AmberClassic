@@ -252,6 +252,12 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
     public Action? StructureStateChanged { get; set; }
 
     /// <summary>
+    /// 1.0.0.150 ARAM: the engine's <c>ApplyAramBuff</c>, which Map3's OnLevelInitServer arms one second into an ARAM match (see the native's
+    /// registration). Null leaves the timer's call without effect.
+    /// </summary>
+    public Action? ApplyAramBuff { get; set; }
+
+    /// <summary>
     /// The engine's answer to the script's <c>SpawnNeutralMinion</c>: create one camp member and
     /// report whether it exists. Raised once per member, in the order the script lists them, so
     /// member 1 of a generation is the generation's first call.
@@ -406,7 +412,7 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
         // same clock. A map whose script has no such function (Map10) skips it.
         Call("OnLevelInitServer");
         // Batch 563: the Basic Tutorial's own script joins the level's state (LevelScriptHost.Tutorial.cs).
-        // NOT RETAIL (Amber Classic): an ARAM game on this map (GameMaps.IsAram) plays no tutorial.
+        // 1.0.0.150: an ARAM game on this map (GameMaps.IsAram) plays no tutorial.
         if (_catalog.Paths.MapId == GameMaps.Tutorial && !GameMaps.AramMatch)
         {
             // 1.0.0.150: DATA/BuildingBlocks/BBLuaConversionLibrary renames three of the natives its wrappers call (132 -> 150:
@@ -700,31 +706,12 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
         ArgumentNullException.ThrowIfNull(inhibitor);
         _handledStructures[inhibitor.NetId] = inhibitor;
         Call("HandleDestroyedObject", StructureOf(inhibitor));
-        if (AramSuperMinions) SetSuperMinions(inhibitor, 1.0);
-    }
-
-    /// <summary>
-    /// NOT RETAIL (Amber Classic, ARAM / Proving Grounds on Map3; owner, 17 December 2026: "no super minion after killing the inhibitor in
-    /// PG"): Map3's LevelScript is the tutorial's. Its HandleDestroyedObject only handles the nexus, and its ApplyBarracksDestructionBonuses
-    /// (never called) would mark Order's barrack 0 alone. Here the fallen inhibitor's lane of the other team gets the script's own
-    /// <c>WillSpawnSuperMinion</c> (its GetMinionSpawnInfo then sends one super minion in place of the cannon), and loses it when the
-    /// inhibitor is back.
-    /// </summary>
-    public bool AramSuperMinions { get; set; }
-
-    private void SetSuperMinions(Entity inhibitor, double value)
-    {
-        var pusher = MinionDefinitions.Opposing(inhibitor.Team);
-        var bonuses = TableOf(pusher == Team.Order ? "OrderBarracksBonuses" : "ChaosBarracksBonuses");
-        var row = ArrayOf(bonuses, (int)ScriptLaneId(LaneOfInhibitor(inhibitor.Name)) + 1);
-        row.Set(LuaValue.Of("WillSpawnSuperMinion"), LuaValue.Of(value));
     }
 
     /// <summary>An inhibitor came back: <c>ApplyBarracksRespawnReductions(beneficiary, lane)</c>.</summary>
     public void OnBarracksRestored(Entity inhibitor)
     {
         ArgumentNullException.ThrowIfNull(inhibitor);
-        if (AramSuperMinions) { SetSuperMinions(inhibitor, 0.0); return; }
         Call("ApplyBarracksRespawnReductions", LuaValue.Of(ScriptTeamId(MinionDefinitions.Opposing(inhibitor.Team))),
             LuaValue.Of(ScriptLaneId(LaneOfInhibitor(inhibitor.Name))));
     }
@@ -892,14 +879,23 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
             _catalog.RunIn(_state, LevelScriptLeaf(Text(args, 0)));
             return Array.Empty<LuaValue>();
         });
-        // 1.0.0.150: Map3's level script serves the Basic Tutorial and the ARAM of the same map, and asks which with GetGameMode() == "TUTORIAL"
-        // (the client's mode strings CLASSIC, ODIN, TUTORIAL, ARAM). This engine plays its ARAM on map 3 as a CLASSIC match (GameMaps.AramMatch),
-        // so the answer is TUTORIAL for the tutorial, the map's own mode otherwise.
+        // 1.0.0.150: Map3's level script serves the Basic Tutorial and the Proving Grounds' ARAM, and asks which with GetGameMode()
+        // (the client's mode strings CLASSIC, ODIN, TUTORIAL, ARAM): TUTORIAL for the tutorial, ARAM for an ARAM match (GameMaps.AramMatch),
+        // the map's own mode elsewhere.
         _state.Register("GetGameMode", (_, _) => new[]
         {
             LuaValue.Of(_catalog.Paths.MapId == GameMaps.Tutorial
-                ? GameMaps.AramMatch ? GameMaps.ClassicMode : GameMaps.TutorialMode
+                ? GameMaps.AramMatch ? GameMaps.AramMode : GameMaps.TutorialMode
                 : GameMaps.ModeOf(_catalog.Paths.MapId)),
+        });
+        // 1.0.0.150: Map3's OnLevelInitServer arms InitTimer("ApplyAramBuff", 1, false) outside the tutorial, and no shipped script defines
+        // ApplyAramBuff: it is the game server's own. Reconstruction (source: the 1.0.0.150 spell stubs ARAMPassiveBonuses, "Proving Grounds
+        // Aura", PersistsThroughDeath, and ARAMShopDisable, PersistsThroughDeath; the 4.17 Howling Abyss script's ApplyAramBuffs, which puts
+        // its own two such buffs on every champion for the whole game): the composition puts both on every champion (ApplyAramBuff).
+        _state.Register("ApplyAramBuff", (_, _) =>
+        {
+            ApplyAramBuff?.Invoke();
+            return Array.Empty<LuaValue>();
         });
         _state.Register("LoadScript", (_, args) =>
         {
@@ -1372,24 +1368,6 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
         var value = table.Get(LuaValue.Of(name));
         return value.Type == LuaType.String ? value.AsString : "";
     }
-
-    /// <summary>
-    /// NOT RETAIL (Amber Classic, ARAM on Map3): sets one number of a global table of the script, as its own SETTABLE would. Map3's OnLevelInit
-    /// leaves the tutorial's wave (no melee, no caster minion: only the cannon its power groups add), so an ARAM game gives SpawnTable
-    /// Summoner's Rift's three and three. Returns whether the table was there.
-    /// </summary>
-    public bool SetTableNumber(string table, string key, double value)
-    {
-        if (!_state.TryGetGlobal(table, out var global) || global.Type != LuaType.Table) return false;
-        global.AsTable.Set(LuaValue.Of(key), LuaValue.Of(value));
-        return true;
-    }
-
-    /// <summary>NOT RETAIL (Amber Classic): one number of a global table of the script (<see cref="SetTableNumber"/>'s reading), or null.</summary>
-    public double? TableNumber(string table, string key) =>
-        _state.TryGetGlobal(table, out var global) && global.Type == LuaType.Table && global.AsTable.Get(LuaValue.Of(key)) is { Type: LuaType.Number } number
-            ? number.AsNumber : null;
-
     /// <summary>One named table global, or an empty table when the script has no such name.</summary>
     private LuaTable TableOf(string name) =>
         _state.TryGetGlobal(name, out var value) && value.Type == LuaType.Table

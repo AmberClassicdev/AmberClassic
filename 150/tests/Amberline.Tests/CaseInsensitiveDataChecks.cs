@@ -147,7 +147,7 @@ public static class CaseInsensitiveDataChecks
         var catalog = new AiScriptCatalog(paths);
         foreach (var file in Directory.EnumerateFiles(paths.Data("Scripts"), "*.luaobj"))
             _ = catalog.Load(Path.GetFileNameWithoutExtension(file));
-        foreach (var mapId in new[] { GameMaps.Normal, GameMaps.Harrowing, GameMaps.Tutorial, GameMaps.TwistedTreeline, GameMaps.CrystalScar })
+        foreach (var mapId in new[] { GameMaps.Normal, GameMaps.Tutorial, GameMaps.TwistedTreeline, GameMaps.CrystalScar })
         {
             var map = paths.ForMap(mapId);
             _ = MapLayout.For(map);

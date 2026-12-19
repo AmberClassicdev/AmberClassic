@@ -42,8 +42,14 @@ public sealed record ReconnectPlan(int Seat, double AtSeconds, double DropSecond
 public sealed record HeadlessMatchOptions(
     int Seed, string OutDirectory, double Minutes = 60.0, IReadOnlyList<string>? Roster = null)
 {
-    /// <summary>The map the match is played on (<c>--map-id</c>: 1 Summoner's Rift, 2 the Harrowing rift, 4 Twisted Treeline, 10 the new Twisted Treeline).</summary>
+    /// <summary>The map the match is played on (<c>--map-id</c>: 1 Summoner's Rift, 3 the Basic Tutorial, 8 The Crystal Scar, 10 the Twisted Treeline).</summary>
     public int MapId { get; init; } = 1;
+
+    /// <summary>The match's mode when it is not the map's own (<c>--game-mode</c>): ARAM plays Map3 as the Proving Grounds' ARAM.</summary>
+    public string? GameMode { get; init; }
+
+    /// <summary>Whether the match is the Basic Tutorial (map 3 in its own mode), whose player the driver pilots.</summary>
+    internal bool Tutorial => MapId == GameMaps.Tutorial && !GameMaps.IsAram(MapId, GameMode);
 
     /// <summary>The seats that drop and reconnect through the production reconnect path (one plan per seat); empty for the ordinary match.</summary>
     public IReadOnlyList<ReconnectPlan> Reconnects { get; init; } = [];
@@ -203,7 +209,7 @@ public static class HeadlessMatch
 
     private const string Usage =
         "usage: match --seed <int> [--minutes <cap, default 60>] [--out <dir>] [--speed max] [--roster <10, 6 or 3 champions>]\n" +
-        "             [--players <10|6, default 10: the first 10 or 6 default champions; map 3: Ashe, Nunu, Master Yi>] [--map-id <1|2|3|4|8|10, default 1>]\n" +
+        "             [--players <10|6, default 10: the first 10 or 6 default champions; map 3: Ashe, Nunu, Master Yi>] [--map-id <1|3|8|10, default 1>] [--game-mode ARAM (map 3)]\n" +
         "             [--reconnect-seat <0-9> --reconnect-at <game seconds> [--drop-seconds D, default 10] [--load-seconds L, default 15]\n" +
         "              [--reconnect-when any|fight|dead, default any] [--reconnect-prime]]\n" +
         "             (repeat the group for another seat)\n" +
@@ -312,6 +318,7 @@ public static class HeadlessMatch
         int? seed = null;
         var minutes = 60.0;
         var mapId = 1;
+        string? gameMode = null;
         int? players = null;
         string? output = null;
         string? spectator = null;
@@ -343,6 +350,9 @@ public static class HeadlessMatch
                     break;
                 case "--out": output = Value(); break;
                 case "--spectator-stream": spectator = Value(); break;
+                case "--game-mode":
+                    gameMode = Value().ToUpperInvariant();
+                    break;
                 case "--map-id":
                     mapId = int.TryParse(Value(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var mapValue) && GameMaps.IsSupported(mapValue)
                         ? mapValue : throw new ArgumentException($"--map-id must be {GameMaps.SupportedText}");
@@ -415,7 +425,7 @@ public static class HeadlessMatch
         if (players is int seats && roster is not null && roster.Count != seats)
             throw new ArgumentException($"--players {seats} and a --roster of {roster.Count} disagree");
         var chosen = (IReadOnlyList<string>?)roster ?? (players is 6 ? DefaultRoster.Take(6).ToArray()
-            : players is null && mapId == GameMaps.Tutorial ? TutorialRoster : null);
+            : players is null && mapId == GameMaps.Tutorial && !GameMaps.IsAram(mapId, gameMode) ? TutorialRoster : null);
         var resolved = ResolveRoster(chosen);
         if (plans.Any(plan => plan.At is null)) throw new ArgumentException("every --reconnect-seat needs a --reconnect-at");
         if (plans.Select(plan => plan.Seat).Distinct().Count() != plans.Count) throw new ArgumentException("a seat can reconnect only once");
@@ -427,6 +437,7 @@ public static class HeadlessMatch
             minutes, chosen)
         {
             MapId = mapId,
+            GameMode = gameMode,
             Brain = brain,
             BrainSeats = brainSeats,
             BrainWire = brainWire,
@@ -870,13 +881,15 @@ public static class HeadlessMatch
             // One seeded source feeds every roll of the match (combat, Shaco boxes, bots, fear wander).
             var random = new SeededRandomSource(options.Seed);
             var mapPaths = Amberline.Data.GameDataPaths.Default.ForMap(options.MapId);
+            // Map3's scripts build the tutorial or ARAM by the mode: set before anything reads them (the scene turrets just below).
+            GameMaps.AramMatch = GameMaps.IsAram(options.MapId, options.GameMode);
             if (options.MapId != 1) Amberline.Data.GameData.ConfigureDefault(mapPaths);
             // Batch 457: a CreateTurret must name a turret of this map's scene, the only turrets the client can bind.
             _checker = new(roster.Length) { SceneTurrets = PacketStreamChecker.SceneTurretNames(mapPaths) };
             _observers = new ReplicationObserver?[roster.Length];
             Runtime =MatchRuntime.CreateProduction(NavigationGrid.Load(mapPaths), Amberline.Data.GameData.Default,
                 sessionLog: log, random: random, roster: BuildRoster(roster), botsControlAllSeats: true, movementDiagnostics: _heroMotion,
-                mapId: options.MapId);
+                mapId: options.MapId, gameMode: options.GameMode);
             Runtime.World.Clock.SetVirtual(0.0);
             log.Clock = () => Runtime.World.Clock.Now();
             // Batch 847: the production recorder, as the server attaches it for --spectator-stream (its chunk cadence runs on the virtual clock).
@@ -885,7 +898,7 @@ public static class HeadlessMatch
                     options.SpectatorKey ?? throw new ArgumentException("A spectator stream needs its chunk key."), log);
             // DIAGNOSTICS (batch 563): seat 0 is the tutorial's player, released from the bot scripts before the first step (PilotTutorial,
             // which since batch 593 also answers the popups and audio events with the client's 0xD5 and 0x05).
-            if (options.MapId == GameMaps.Tutorial && Runtime.Waves?.LevelScript is not null)
+            if (options.Tutorial && Runtime.Waves?.LevelScript is not null)
                 Runtime.Bots?.SetSeatScripted(Runtime.Session.Participants[0].PlayerId, true);
             Runtime.Lifecycle.AttachReporter(violation =>
             {
@@ -932,7 +945,7 @@ public static class HeadlessMatch
                 (seat, unit) => seat.View.Visible.Contains(unit.NetId))
             {
                 Height = point => navigation.HeightAt(point),
-                ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, GameMaps.ModeOf(options.MapId))),
+                ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, options.GameMode ?? GameMaps.ModeOf(options.MapId))),
                 CanShop = hero => MapDefinitions.TeamSpawn(hero.Team) is var spawn &&
                     Math.Sqrt(Math.Pow(hero.Position.X - spawn.X, 2) + Math.Pow(hero.Position.Z - spawn.Z, 2)) < 1000.0 || !hero.Alive,
                 // The seat's entry the production server uses for its bot seats (DuelSession.DispatchSeatGameplay and its shop),
@@ -1204,7 +1217,7 @@ public static class HeadlessMatch
             var planningWork = Runtime.Navigation.PlanningWork;
             var gcPause = GC.GetTotalPauseDuration();
             Runtime.Tick(Step);
-            if (_options.MapId == GameMaps.Tutorial) PilotTutorial();
+            if (_options.Tutorial) PilotTutorial();
             Brains?.Tick();
             // MatchRuntimeNetwork.Tick: the returning seat's state burst follows the simulation step and its delivery flush.
             // MatchRuntimeNetwork.SendReconnectStates takes the ready returning seats once; each goes to the director of its seat.
