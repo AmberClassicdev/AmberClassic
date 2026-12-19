@@ -119,4 +119,32 @@ public static class OldChampionsStoZChecks
             $"heals are raised by {percent}% per stack ({stacks} stacks)");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
+
+    /// <summary>Warwick's Eternal Thirst at 1.0.0.150 (Patches/CharScriptWarwick.lua): 3 magic damage and 3 health per stack at level 1, up to 3 stacks of EternalThirstBuff on the struck unit.</summary>
+    [Check("authored150.warwick-eternal-thirst-deals-and-heals-three-per-stack-at-level-one")]
+    public static void EternalThirstDealsAndHeals()
+    {
+        using var match = Arena("Warwick");
+        match.Foe.Position = new Position2(7120, 7000);
+        match.Advance(0.5);
+        TestAssert.Equal(1, match.Hero.Level, "level one");
+        for (var attack = 0; attack < 3; attack++)
+        {
+            var queued = false;
+            for (var step = 0; step < 80 && !queued; step++)
+            {
+                queued = match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe);
+                if (!queued) match.Advance(0.05);
+            }
+            TestAssert.True(queued, "Warwick attacks");
+            var count = HitsOn(match, "Foe").Count;
+            for (var step = 0; step < 40 && HitsOn(match, "Foe").Count == count; step++) match.Advance(0.05);
+            match.Advance(0.05);
+        }
+        TestAssert.Equal(3, match.Foe.Buffs.Where(buff => buff.Name == "EternalThirstBuff").Sum(buff => buff.Stacks), "three stacks of EternalThirstBuff on the foe");
+        var procs = HitsOn(match, "Foe").Where(hit => hit.Kind == "Proc").Select(hit => hit.Raw).ToList();
+        TestAssert.Equal(3, procs.Count, $"one magic hit per attack ({string.Join(", ", HitsOn(match, "Foe").Select(hit => $"{hit.Kind} {hit.Raw}"))})");
+        TestAssert.True(procs.Zip(new[] { 3.0, 6.0, 9.0 }).All(pair => Math.Abs(pair.First - pair.Second) < 0.01), $"3, 6 then 9 magic ({string.Join(", ", procs)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
 }
