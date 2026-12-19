@@ -143,9 +143,15 @@ public sealed partial class UtilityBrain : IBrain
 
     private void Mark(int camp, double until)
     {
-        _checkedUntil[camp] = until;
+        RememberSite(camp, until);
         _marks.Add((camp, until));
     }
+
+    // Sundial 0241f226 (server.bot.utility.sr-clear): a site's mark only moves later (max), and 0 (seen alive) clears it. Before, the
+    // 45 s "empty" mark set while the bot stood by a camp it had just killed replaced the camp's respawn delay a tick later, so a buff
+    // was taken for back after 45 s instead of its respawn; a teammate's mark (LearnSite) did the same.
+    private void RememberSite(int camp, double until) =>
+        _checkedUntil[camp] = until <= 0.0 ? 0.0 : Math.Max(_checkedUntil.TryGetValue(camp, out var known) ? known : 0.0, until);
 
     // Amber Classic (owner, 17 December 2026: "make the bots think together, aware of each other's information, and act on it"): the
     // team events of this decision (an objective called or given up, an enemy gone missing, a recall), shared by BrainSeats, and what it
@@ -641,7 +647,7 @@ public sealed partial class UtilityBrain : IBrain
     }
 
     /// <summary>A teammate's knowledge of a site: empty until <paramref name="until"/>, or (0) seen alive.</summary>
-    public void LearnSite(int camp, double until) => _checkedUntil[camp] = until;
+    public void LearnSite(int camp, double until) => RememberSite(camp, until);
     private readonly Dictionary<uint, (int Lane, int Candidate, double Since)> _people = new();
     private double _useTime = -100;
     // Sundial 2026-12-17 (1600a7dd): the capture stand (dominion-policy, separation), the lane share (sr-lane-share), the jungle.
@@ -2295,10 +2301,11 @@ public sealed partial class UtilityBrain : IBrain
             {
                 if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) || LeavesWave(o, m)) continue;
                 var d = Distance(m.Position, me.Position);
-                if (d > me.AttackRange + me.Radius + m.Radius + LastHitWalk || m.HealthAtAttack > Hit(me, m)) continue;
+                // Sundial 0241f226 (lane-execution): not to a minion the hits already on their way kill first.
+                if (d > me.AttackRange + me.Radius + m.Radius + LastHitWalk || m.HealthAtAttack > Hit(me, m) || m.HealthAtAttack <= 0.0) continue;
                 var spot = Toward(m.Position, me.Position, me.AttackRange + me.Radius + m.Radius - 30.0);
                 if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, spot) < e.AttackRange + e.Radius + me.Radius + 100.0)) continue;
-                if (soon is null || m.Health < soon.Health) soon = m;
+                if (soon is null || m.HealthAtAttack < soon.HealthAtAttack) soon = m;
             }
             if (soon is null) return false;
             Task = "last-hit";
@@ -2402,6 +2409,15 @@ public sealed partial class UtilityBrain : IBrain
         // Amber Classic (games d3577fd9 and 50ba6d62, 19 December 2026: most bot deaths came during a retreat begun too late): the danger
         // sends it back once it reaches its health (1.3 times before), unless it is finishing a kill (Finishing keeps its own 1.3 bound).
         if (!finishing && danger >= 1.0 * me.Health && hp < Tuning.ThreatHealth) Up(0.8, "danger");
+        // Sundial 0241f226 (server.bot.utility.lane-trade): in its lane in the laning phase (the Rift, not the jungler), the hits of the
+        // enemy minions already on it count with the heroes' danger: under 60% health, with a hero near, it leaves when both together
+        // reach 85% of its health (room for one more hit while it backs off). Sundial's other case (struck by a hero, outnumbered and
+        // outpowered by 1.2) is left to "outpowered-hurt" above. A kill it finishes is still finished, and an all-in under way is left to
+        // the race and danger rules (this one is for trades and farming under fire).
+        if (!finishing && _option != Option.Allin && enemiesNear > 0 && hp < 0.6 && !o.Jungler && o.Lanes.Count == 3 &&
+            o.Map is not (TwistedTreeline or CrystalScar or Aram) && InLaningPhase(o) &&
+            danger + MinionsOn(o, null) * TradeSeconds > 0.85 * me.Health)
+            Up(0.8, "danger-wave");
         // Amber Classic (owner, 18 December 2026, review of 175 deaths: the retreat began at 37% health in median and death came 3.3 s later,
         // 47 of them after an all-in): the race. The enemies' burst on it against its health, its own (with the allies near) on the hero it
         // fights: when they take it down sooner by a sixth, and their burst nearly covers its health, it leaves now rather than at a threshold.
@@ -4896,14 +4912,17 @@ public sealed partial class UtilityBrain : IBrain
                 LeavesWave(o, m)) continue;
             var d = Distance(m.Position, me.Position);
             var hit = Hit(me, m);
+            // Sundial 0241f226 (server.bot.utility.lane-execution): a minion the hits already on their way kill first (forecast at or
+            // under 0) is no one's to wait for or to hit, and the minions are compared on their forecast health, not their health now.
+            if (m.HealthAtAttack <= 0.0) continue;
             if (d <= me.AttackRange + me.Radius + m.Radius + LastHitWalk && m.HealthAtAttack <= LastHitSoon * hit &&
-                (next is null || m.Health < next.Health))
+                (next is null || m.HealthAtAttack < next.HealthAtAttack))
                 next = m;
             if (d > me.AttackRange + me.Radius + m.Radius + 300.0) continue;
             // Amber Classic (owner, 18 December 2026: farming): a last hit is swung only from within reach (+50); one further away is walked
             // to as the next (the forecast counts the wind-up and the flight, not a walk, so it died on the way).
             if (d <= me.AttackRange + me.Radius + m.Radius + 50.0 && LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
-            if (weakest is null || m.Health < weakest.Health) weakest = m;
+            if (weakest is null || m.HealthAtAttack < weakest.HealthAtAttack) weakest = m;
         }
         var heroesNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 800.0);
         if (kill is not null) Orbwalk(o, kill, acts);
@@ -5349,6 +5368,26 @@ public sealed partial class UtilityBrain : IBrain
     /// </summary>
     private static bool BuffCamp(Observation o, int index) => o.Map == TwistedTreeline ? index == 8 : RiftBuff(index);
 
+    /// <summary>
+    /// NOT RETAIL, NOT SUNDIAL (Amber Classic, 19 December 2026): whether the bot can see a camp's site, standing where it is. Sundial asks
+    /// its vision system (sees_point); the brain has no sight of a point, so the straight line from the bot to the site must be walkable
+    /// (a wall between them hides the camp; brush is not checked). Without a navigation grid (checks), the site counts as seen, as before.
+    /// </summary>
+    private static bool CampInSight(Observation o, Position2 site)
+    {
+        if (o.Walkable is not { } walkable) return true;
+        // The camp's marker can lie past the walkable edge of its pocket (Sundial's note on the wraiths): the last 150 are not checked.
+        var from = o.Self.Unit.Position;
+        var length = Distance(from, site);
+        var steps = (int)Math.Ceiling(Math.Max(0.0, length - 150.0) / 50.0);
+        for (var i = 1; i <= steps; i++)
+        {
+            var t = Math.Min(length - 150.0, i * 50.0) / Math.Max(1.0, length);
+            if (!walkable(new Position2(from.X + (site.X - from.X) * t, from.Z + (site.Z - from.Z) * t))) return false;
+        }
+        return true;
+    }
+
     /// <summary>A small camp the jungler opens at or favours before 160 s: the Rift's wolves and wraiths, any other Twisted Treeline camp.</summary>
     private static bool InnerCamp(Observation o, int index) => o.Map == TwistedTreeline ? !BuffCamp(o, index) : InnerCamps.Contains(index);
 
@@ -5666,8 +5705,12 @@ public sealed partial class UtilityBrain : IBrain
                 if (m.Lane == camp && !m.Dead && m.Targetable && (best is null || m.MaxHealth > best.MaxHealth)) best = m;
             return best;
         }
-        double Scout(int index) => BuffCamp(o, index) ? 250.0 : 650.0;
-        // A site it stands at and finds empty is not scouted again for 45 s (after the first spawn and a second of sight).
+        // Sundial 0241f226 (sr-clear): the Rift's golems are scouted from 250, as the buffs (from 650 a golem behind its wall was marked
+        // empty, and an empty golem camp leaves the full clear).
+        double Scout(int index) =>
+            BuffCamp(o, index) || (o.Lanes.Count == 3 && o.Map is not (TwistedTreeline or CrystalScar or Aram) && index is 5 or 11) ? 250.0 : 650.0;
+        // A site it stands at and finds empty is not scouted again for 45 s (after the first spawn and a second of sight). Sundial 0241f226:
+        // only a site in sight (CampInSight) is found empty.
         foreach (var c in o.Camps)
         {
             if (c.Index == dragon || c.Index == baron) continue;
@@ -5678,7 +5721,8 @@ public sealed partial class UtilityBrain : IBrain
             // saw die is back after the map's respawn delay, as a player times it (it was taken for empty 45 s only, then scouted again).
             else if (_campAlive.Remove(c.Index) && Distance(me.Position, c.Position) < 1500.0)
                 Mark(c.Index, o.Time + (c.RespawnDelay > 0.0 ? c.RespawnDelay : 45.0));
-            else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o)) Mark(c.Index, o.Time + 45.0);
+            else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o) && CampInSight(o, c.Position))
+                Mark(c.Index, o.Time + 45.0);
         }
         // Leave a contested camp before going on: a hero on it within 1200, or within 800 while it just lost health, is a 900 step away.
         foreach (var e in o.Enemies)

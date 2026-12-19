@@ -4701,6 +4701,111 @@ public static class BrainChecks
         AttackRange = 775, AttackDamage = 150, Radius = 88,
     };
 
+    // --- Sundial 0241f226 (RiotZed, 19 December 2026): camp marks, condemned minions, the wave in the danger ---
+
+    [Check("brain.utility-camp-marks-keep-the-respawn")]
+    public static void UtilityCampMarksKeepTheRespawn()
+    {
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        double Until(UtilityBrain b, int camp) =>
+            ((Dictionary<int, double>)typeof(UtilityBrain).GetField("_checkedUntil", Hidden)!.GetValue(b)!).TryGetValue(camp, out var t) ? t : 0.0;
+        // A mark only moves later; 0 (seen alive) clears it.
+        var learner = new UtilityBrain(0, NoHand);
+        learner.LearnSite(4, 600);
+        learner.LearnSite(4, 345);
+        TestAssert.Equal(600.0, Until(learner, 4), "a teammate's 45 s mark does not shorten a known respawn");
+        learner.LearnSite(4, 0);
+        TestAssert.Equal(0.0, Until(learner, 4), "seen alive clears the mark");
+
+        Observation AtRed(double time, bool alive, Func<Position2, bool>? walkable = null)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Champion = "Jax";
+            o.Self.UsesMana = false;
+            o.Self.Unit.Position = new Position2(1300, -1200);
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 1500;
+            o.Walkable = walkable;
+            o.Camps.Add(new CampView { Index = 4, Position = new Position2(1200, -1200), Own = true, RespawnDelay = 300 });  // red, 100 away
+            o.Camps.Add(new CampView { Index = 5, Position = new Position2(1300, -800), Own = true, RespawnDelay = 60 });    // golems, 400 away
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(1300, -1800), Own = true, RespawnDelay = 60 });   // wolves, 600 away
+            if (alive)
+                o.Monsters.Add(new UnitView { Id = 600, Kind = UnitKind.Monster, Team = Team.Neutral, Lane = 4, Position = new Position2(1200, -1200),
+                    Health = 100, MaxHealth = 1500, HealthAtAttack = 100, Radius = 100, Targetable = true });
+            return o;
+        }
+        // The red it saw die stays down for its respawn delay while the bot stands by it (it was taken for empty for 45 s a tick later).
+        var jungler = new UtilityBrain(0, NoHand);
+        Run(jungler, AtRed(400.0, alive: true));
+        Run(jungler, AtRed(400.1, alive: false));
+        Run(jungler, AtRed(400.2, alive: false));
+        TestAssert.True(Until(jungler, 4) >= 699.0, $"red down until its respawn ({Until(jungler, 4):0.0})");
+        // The golems at 400 are not scouted from there any more (250, as the buffs); the wolves at 600 still are, in sight.
+        TestAssert.Equal(0.0, Until(jungler, 5), "golems not marked empty from 400");
+        TestAssert.True(Until(jungler, 2) >= 445.0, $"wolves in sight marked empty ({Until(jungler, 2):0.0})");
+        // A wall between the bot and the wolves (the line crosses z -1500): no empty mark, the camp may be there.
+        var walled = new UtilityBrain(0, NoHand);
+        Run(walled, AtRed(400.0, alive: true, walkable: p => Math.Abs(p.Z + 1500) > 30));
+        Run(walled, AtRed(400.1, alive: false, walkable: p => Math.Abs(p.Z + 1500) > 30));
+        TestAssert.Equal(0.0, Until(walled, 2), "wolves behind a wall not marked empty");
+    }
+
+    [Check("brain.utility-farm-skips-condemned-minions")]
+    public static void UtilityFarmSkipsCondemnedMinions()
+    {
+        // Sundial 0241f226 (lane-execution): a minion the hits on their way kill first is not waited for nor hit; the next one is.
+        var o = Lane(hp: 1.0, at: 4000);
+        o.Time = 200.0;
+        var doomed = Minion(20, Team.Chaos, 4300, health: 30);
+        doomed.HealthAtAttack = -5;
+        o.Minions.Add(doomed);
+        o.Minions.Add(Minion(21, Team.Chaos, 4350, health: 200));
+        o.Minions.Add(Minion(10, Team.Order, 4400));
+        var brain = new UtilityBrain(0, NoHand);
+        var acts = Run(brain, o);
+        TestAssert.False(acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 20 }), $"no swing at a condemned minion ({brain.Task})");
+        TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 21 }), $"hits the next one ({brain.Task}: {string.Join(" ", acts)})");
+    }
+
+    [Check("brain.utility-danger-counts-the-wave")]
+    public static void UtilityDangerCountsTheWave()
+    {
+        // Sundial 0241f226 (lane-trade): under 60% health in its lane, the enemy minions' hits on it count with the heroes' danger.
+        Observation Trade(bool underFire)
+        {
+            var o = Rift(hp: 0.55, at: 4000);
+            o.Time = 300.0;
+            o.Self.Unit.Level = 3;
+            var foe = Hero(77, 4700, health: 300);
+            foe.AttackDamage = 20; foe.Level = 1;
+            o.Enemies.Add(foe);
+            if (underFire)
+                for (uint i = 0; i < 3; i++)
+                {
+                    var m = Minion(30 + i, Team.Chaos, 4150 + 20 * i);
+                    m.AttackDamage = 40;
+                    m.AttackTarget = o.Self.Unit.Id;
+                    o.Minions.Add(m);
+                }
+            return o;
+        }
+        var fired = new UtilityBrain(0, NoHand);
+        Run(fired, Trade(underFire: true));
+        TestAssert.Equal("danger-wave", fired.RetreatWhy, $"the wave's hits with the hero's danger send it back ({fired.Task})");
+        var calm = new UtilityBrain(0, NoHand);
+        Run(calm, Trade(underFire: false));
+        TestAssert.False(calm.RetreatWhy == "danger-wave", $"the hero alone does not ({calm.RetreatWhy})");
+        // The rule leaves an all-in to the race and danger rules.
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var hunter = new UtilityBrain(0, NoHand);
+        var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+        option.SetValue(hunter, Enum.ToObject(option.FieldType, 3));
+        typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(hunter, 77u);
+        Run(hunter, Trade(underFire: true));
+        TestAssert.False(hunter.RetreatWhy == "danger-wave", $"not during an all-in ({hunter.RetreatWhy})");
+    }
+
     // --- Amber Classic, 19 December 2026: the bugs of the games of that day ---
 
     [Check("brain.vayne-tumbles-after-her-attack")]
