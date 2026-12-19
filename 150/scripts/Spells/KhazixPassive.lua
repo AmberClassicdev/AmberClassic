@@ -9,6 +9,7 @@
 -- KhazixEEvo, KhazixREvo: the icon and tooltip of the evolution, and for R the evolved camouflage's own effect); CharScriptKhazix preloads them.
 -- The Hunt is On!: once Kha'Zix and an enemy Rengar are both level 16 (contemporary player reports, September 2012; no 150 file gives the
 -- moment), Kha'Zix gets KhazixHunt and Rengar KhazixHuntEnemy (KhazixHunt.lua says who wins what).
+-- Isolated enemies near him are marked for his client (KhazixQAlone.lua).
 BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 0, DestVar = "Evolved"}},
   {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
@@ -64,6 +65,24 @@ BuffOnUpdateActionsBuildingBlocks = {
         {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
           StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
           TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      }},
+    }},
+  }},
+  -- Isolated enemies within 1000 of Kha'Zix get KhazixQAlone for 0.5 s, renewed on each update (the 1000 is this file's choice).
+  {Function = BBIf, Params = {Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD}, SubBlocks = {
+    {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "Owner", Range = 1000,
+      Flags = "AffectEnemies AffectMinions AffectHeroes ", IteratorVar = "Prey", InclusiveBuffFilter = true}, SubBlocks = {
+      {Function = BBSetVarInTable, Params = {DestVar = "Alone", SrcValue = true}},
+      {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Prey", CenterVar = "Prey", Range = 350,
+        Flags = "AffectFriends AffectMinions AffectHeroes AffectTurrets ", IteratorVar = "Near", InclusiveBuffFilter = true}, SubBlocks = {
+        {Function = BBIf, Params = {Src1Var = "Near", Src2Var = "Prey", CompareOp = CO_NOT_EQUAL}, SubBlocks = {
+          {Function = BBSetVarInTable, Params = {DestVar = "Alone", SrcValue = false}},
+        }},
+      }},
+      {Function = BBIf, Params = {Src1Var = "Alone", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+        {Function = BBSpellBuffAdd, Params = {TargetVar = "Prey", AttackerVar = "Owner", BuffName = "KhazixQAlone", BuffAddType = BUFF_RENEW_EXISTING,
+          StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars",
+          TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
       }},
     }},
   }},
