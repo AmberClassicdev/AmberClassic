@@ -14,7 +14,8 @@ namespace Amberline.Tests;
 /// </summary>
 public static class BbMalzaharChecks
 {
-    private static readonly double[] CallDamage = [40.0, 67.5, 95.0, 122.5, 150.0];
+    // 150: one hit of the spell data's Effect1 + 80% AP (Malzahar/Patch_history V1.0.0.143, the written AlZaharCalloftheVoidMissile).
+    private static readonly double[] CallDamage = [80.0, 135.0, 190.0, 245.0, 300.0];
     private static readonly double[] CallSilence = [1.4, 1.8, 2.2, 2.6, 3.0];
     private static readonly double[] ZonePercent = [0.04, 0.05, 0.06, 0.07, 0.08];
     private static readonly double[] CurseDamage = [10.0, 17.5, 25.0, 32.5, 40.0];
@@ -98,8 +99,9 @@ public static class BbMalzaharChecks
         TestAssert.Equal(1, ChampionCatalog.PlayableNames.Count(name => name == "Malzahar"), "listed once");
 
         // The tables the figures rest on, a second time as literals read from the scripts.
-        TestAssert.Equal(CallDamage, ByLevel("AlZaharCalloftheVoidMissile", "TargetExecute", "BaseDamage"), "Call of the Void damage by rank");
-        TestAssert.Equal(CallSilence, ByLevel("AlZaharCalloftheVoidMissile", "TargetExecute", "SilenceDuration"), "Call of the Void silence by rank");
+        var call = GameData.Default.Spell("AlZaharCalloftheVoid", 5);
+        TestAssert.Equal(CallDamage, Enumerable.Range(1, 5).Select(rank => call.EffectNumber(1, rank)).ToArray(), "Call of the Void damage by rank (150 data, read by the written missile)");
+        TestAssert.Equal(CallSilence, Enumerable.Range(1, 5).Select(rank => call.EffectNumber(2, rank)).ToArray(), "Call of the Void silence by rank (150 data)");
         TestAssert.Equal(ZonePercent, ByLevel("AlZaharNullZone", "SelfExecute", "HealthPercent"), "Null Zone percent of maximum health by rank");
         TestAssert.Equal(CurseDamage, ByLevel("AlZaharMaleficVisions", "BuffOnUpdateActions", "DamagePerTick"), "Malefic Visions tick by rank");
         TestAssert.Equal(CurseRefund, ByLevel("AlZaharMaleficVisions", "BuffOnDeath", "ManaRestore"), "Malefic Visions mana refund by rank");
@@ -132,11 +134,12 @@ public static class BbMalzaharChecks
 
         match.Advance(1.0); // the portals fire at 0.4 seconds: each missile flies to the target point and crosses it
         TestAssert.Equal(0, Portals(match).Count, "the portals are gone once they have fired");
+        // 150 (V1.0.0.143, "Now deals damage in a single hit rather than two separate hits"): both missiles cross the target point, the first
+        // deals the whole damage and the second finds its mark.
         var hits = HitsOn(match, "Foe");
-        TestAssert.Equal(2, hits.Count, "one missile from each portal crosses the target point");
-        var expected = Mitigated(CallDamage[0] + 0.4 * ap, match.Foe.SpellBlock);
-        foreach (var hit in hits)
-            TestAssert.Near(expected, hit.Dealt, 0.05, "each missile deals 40 plus 0.4 ability power, before resistance");
+        TestAssert.Equal(1, hits.Count, "a unit between the portals is hit once");
+        var expected = Mitigated(CallDamage[0] + 0.8 * ap, match.Foe.SpellBlock);
+        TestAssert.Near(expected, hits[0].Dealt, 0.05, "the hit deals 80 plus 0.8 ability power, before resistance");
         TestAssert.True(Buff(match.Foe, "Silence") is not null, "a hero hit by a missile is silenced");
         match.Advance(3.5);
         TestAssert.True(Buff(match.Foe, "Silence") is null, "the silence of rank one is over within 1.4 seconds");
@@ -156,12 +159,15 @@ public static class BbMalzaharChecks
         minion.MaxHealth = 5000.0;
         minion.Health = 5000.0;
         var maxHealth = match.Foe.MaxHealth;
+        var castAt = match.Now;
         TestAssert.True(match.Cast(1, at: match.Foe.Position), "Null Zone is accepted");
         match.Advance(5.5);
 
-        // The zone ticks at once and then each second for its five seconds (the script: BuffOnUpdateActions, ExecuteImmediately).
+        // 150 (V1.0.0.143, "Damage now starts 0.25 seconds after casting", patch AlZaharNullZone): ticks at 0.25 s and then each second, five in all.
         var hits = HitsOn(match, "Foe");
-        TestAssert.Equal(5, hits.Count, "five ticks: one as the zone lands and one each second");
+        TestAssert.Equal(5, hits.Count, "five ticks: the first 0.25 s after the zone lands, then one each second");
+        TestAssert.Near(0.25, hits[0].At - castAt, 0.05, "no cast time (150 data: instant), the first tick 0.25 s after the cast");
+        for (var i = 1; i < hits.Count; i++) TestAssert.Near(1.0, hits[i].At - hits[i - 1].At, 0.05, "one tick each second");
         var expected = Mitigated(maxHealth * (ZonePercent[0] + 0.0001 * ap), match.Foe.SpellBlock);
         foreach (var hit in hits)
             TestAssert.Near(expected, hit.Dealt, 0.05, "a hero loses 4 percent of her maximum health plus 0.01 percent per point of ability power, before resistance");

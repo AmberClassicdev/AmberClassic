@@ -25,6 +25,10 @@ internal static partial class BbScriptOverridesLine
         new("HowlingGaleSpell1", "InnerRadius", null, [100], [90], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
         new("HowlingGaleSpell3", "Radius", null, [100], [110], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
         new("HowlingGaleSpell3", "InnerRadius", null, [100], [110], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
+        // The Move buff goes to the bounce point with IdealDistance 100 (FURTHEST_WITHIN_RANGE): it follows the radius, or the 110 bounce stops at 100.
+        new("HowlingGaleSpell", "SrcValue", "IdealDistance", [100], [80], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
+        new("HowlingGaleSpell1", "SrcValue", "IdealDistance", [100], [90], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
+        new("HowlingGaleSpell3", "SrcValue", "IdealDistance", [100], [110], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
         new("SowTheWind", "SrcValueByLevel", "MovementSpeedMod", [0.08, 0.10, 0.12, 0.14, 0.16], [0.04, 0.07, 0.10, 0.13, 0.16],
             "Janna/Patch_history V1.0.0.142, Zephyr: passive movement speed 4 / 7 / 10 / 13 / 16% from 8 / 10 / 12 / 14 / 16%."),
         new("SowTheWind", "Duration", null, [4], [3], "Janna/Patch_history V1.0.0.142, Zephyr: slow duration 3 seconds from 4."),
@@ -75,5 +79,16 @@ internal static partial class BbScriptOverridesLine
             [10, 10, 10, 10, 10, 10, 18, 18, 18, 18, 18, 18, 26, 26, 26, 26, 26, 26],
             "Nocturne/Patch_history V1.0.0.140b, Umbra Blades: heal per hit 10 / 18 / 26 (levels 1 / 7 / 13) from 15 / 20 / 25."),
         new("NocturneShroudofDarkness", "Duration", null, [2], [1.5], "Nocturne/Patch_history V1.0.0.143, Shroud of Darkness: spell shield 1.5 seconds from 2."),
+        // Nunu (patch history on the League of Legends wiki; the 150 data agrees: Consume Effect1 500-900, Ice Blast Effect4 3).
+        new("Consume", "DamageByLevel", null, [400, 525, 650, 775, 900], [500, 600, 700, 800, 900],
+            "Nunu/Patch_history V1.0.0.142, Consume: \"Base damage increased to 500 / 600 / 700 / 800 / 900 from 400 / 525 / 650 / 775 / 900.\""),
+        // The other branch is the damage to Dragon and Baron Nashor (targets with ResistantSkin): 50% in 132, 100% in 150.
+        new("Consume", "DamageByLevel", null, [200, 262.5, 325, 387.5, 450], [500, 600, 700, 800, 900],
+            "Nunu/Patch_history V1.0.0.142, Consume: damage to Dragon and Baron Nashor increased to 100% from 50%."),
+        new("IceBlast", "Duration", null, [4], [3], "Nunu/Patch_history V1.0.0.146, Ice Blast: \"Slow duration reduced to 3 seconds from 4.\""),
+        new("Visionary_Counter", "Value2", null, [7], [5], "Nunu/Patch_history V1.0.0.142, Visionary: \"Attacks reduced to 5 from 7.\""),
+        // Olaf. Ragnarok's armor and magic resist are the patch Patches/OlafRagnarok.lua, which adds this variable to both stats.
+        new("OlafRagnarok", "SrcValueByLevel", "DamageAbsorption", [20, 30, 40], [30, 45, 60],
+            "Olaf/Patch_history V1.0.0.135, Ragnarok: \"Now grants 30 / 45 / 60 armor and magic resist instead of 20 / 30 / 40 flat damage reduction.\" (150 data Effect1)"),
     ];
 }
