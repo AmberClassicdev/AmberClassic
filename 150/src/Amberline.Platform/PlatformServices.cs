@@ -307,7 +307,7 @@ public sealed class PlatformServices
                         accounts.GetRunePages(account.Id).Single(p => p.PageId == pageId));
                 case ("playerStatsService", "retrievePlayerStatsByAccountId"):
                     var lifetimeOwner = StatsAccount();
-                    return AirProfileDtos.LifetimeStats(lifetimeOwner, accounts.ResultsFor(lifetimeOwner.Id));
+                    return LifetimeStats170(AirProfileDtos.LifetimeStats(lifetimeOwner, accounts.ResultsFor(lifetimeOwner.Id)));
                 case ("playerStatsService", "retrieveTopPlayedChampions"):
                     return AirProfileDtos.TopPlayedChampions(StatsAccount(), S(1), accounts.ResultsFor(StatsAccount().Id));
                 case ("playerStatsService", "getAggregatedStats"):
@@ -546,6 +546,21 @@ public sealed class PlatformServices
         "200" => Amberline.Core.Team.Chaos,
         _ => throw new ArgumentException("Invalid bot team.")
     };
+
+    /// <summary>
+    /// 1.0.0.150 line: AIR 1.70's PlayerLifetimeStats has a <c>playerStats</c> (PlayerStats: <c>promoGamesPlayed</c>,
+    /// <c>promoGamesPlayedLastUpdated</c>), and SummonerProfileController.onRetrieveLifetimeStatsSuccess reads
+    /// <c>playerStats.promoGamesPlayed</c> from any non-null answer (it builds an empty PlayerStats only when the whole answer is null).
+    /// Without it the handler stopped on a null reference before <c>isSummonerStatsLoaded</c> ("Uncaught error: null" then
+    /// TypeError #1009 in Teddy's log of 19/12 each time the profile opened), and the summary kept its spinner.
+    /// Reconstruction: the count is 0 and the date absent. The client shows it only under the loyalty promotion
+    /// (<c>loyalty_promo_button_label</c>, platform switch <c>displayPromotionalGamesEnabled</c>), which this server does not set.
+    /// </summary>
+    internal static AsObject LifetimeStats170(AsObject lifetime)
+    {
+        lifetime["playerStats"] = Object(AirProtocolNames.PlayerStats, ("promoGamesPlayed", 0), ("promoGamesPlayedLastUpdated", null));
+        return lifetime;
+    }
 
     // The stock client sends the champion id and the BotParticipant it built for that champion.
     private static void RequireBotChampion(IDictionary<string, object> bot, int championId)
