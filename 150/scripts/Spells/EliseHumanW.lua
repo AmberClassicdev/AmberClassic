@@ -5,6 +5,8 @@
 -- traffic the RiotZed 4.17 kit records (git.riotzed.com/RiotZed/server-public, MIT, content/kits/authored/elise.lua): it turns to the
 -- closest enemy within 500 as it goes, explodes within 100 of it, cannot be damaged, glows green for its team and red for the other.
 -- Its speed is the spiderling record's.
+-- The explosion effect is created on the ground where the spiderling is, bound to no unit (as the RiotZed kit creates it): the
+-- spiderling dies in the same frame, and an effect bound to it went with it (0.1.10: it walked, then vanished with no explosion).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
@@ -81,7 +83,9 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBMath, Params = { Src1Var = "AbilityPower", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Bonus" } },
       { Function = BBMath, Params = { Src1Var = "Damage", Src1Value = 0, Src2Var = "Bonus", Src2Value = 0, MathOp = MO_ADD, DestVar = "Damage" } },
       { Function = BBGetSpellEffect, Params = { DestVar = "Radius", Effect = 0, DataField = "CastRadius", SpellName = "EliseHumanW" } },
-      { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_human_volatile_detonate.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "BlastPos" } },
+      { Function = BBGetTeamID, Params = { TargetVar = "Elise", DestVar = "TeamID" } },
+      { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_human_volatile_detonate.troy", BindObjectVar = "Nothing", PosVar = "BlastPos", TargetObjectVar = "Nothing", TargetPosVar = "BlastPos", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 200, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
       { Function = BBSetVarInTable, Params = { DestVar = "Struck", SrcValue = 0 } },
       { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Elise", CenterVar = "Owner", Range = 0, RangeVar = "Radius", Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
         { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },

@@ -1,6 +1,9 @@
 using Amberline.Core;
 using Amberline.Data;
 using Amberline.Simulation;
+using Amberline.Simulation.Neutral;
+using Amberline.Network.Replication;
+using Amberline.Network.Protocol;
 
 namespace Amberline.Tests;
 
@@ -70,6 +73,57 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.False(HasBuff150(syndra, "SyndraWTooltip"), "nothing held");
         TestAssert.Near(mana, syndra.Mana, 1.0, "the mana is given back");
         TestAssert.True(syndra.SpellCooldowns[1] < 0.01, "no cooldown");
+    }
+
+    // Owner's report on 0.1.10 (19 December 2026): W tried to take everything, champions, turrets and monsters.
+    [Check("scripting.authored150-syndra-w-takes-no-champion-turret-or-epic-monster")]
+    public static void SyndraWRefuses()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+        var syndra = match.Hero(0);
+        var annie = match.Hero(1);
+        var all = match.Runtime.World.Entities.Values.ToList();
+        var seen = string.Join(",", all.Select(e => e.Kind + ":" + e.ChampionName).Distinct().Take(60));
+        var turret = all.FirstOrDefault(e => e.Alive && e.Team != syndra.Team && e.Kind.ToString().Contains("Turret", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("no enemy turret in the match: " + seen);
+        // The harness has no jungle: the camps are spawned the way the match's own jungle does, with their character scripts bound.
+        var r = match.Runtime; var nav = r.Navigation;
+        var wire = new ProtocolNeutralPacketSink(p => r.Delivery.Enqueue(p), r.SyncIds,
+            r.World.Allocate, new(nav.MinX, nav.MaxX, nav.MinZ, nav.MaxZ), (x, z) => nav.HeightAt(new(x, z)));
+        var scheduler = new JungleScheduler(r.World, r.GameData, wire, navigation: nav);
+        scheduler.BindUnitCharacter = (unit, character) => r.Spells.UnitScripts!.BindUnit(unit, character);
+        scheduler.Start(); scheduler.Tick(1000);
+        var camp = scheduler.Members.Values.Select(m => m.Entity).Where(e => e.Alive).ToList();
+        var epics = camp.Where(e => HasBuff150(e, "ResistantSkin") || HasBuff150(e, "ResistantSkinDragon")).ToList();
+        TestAssert.True(epics.Any(e => e.Name == "Dragon"), "the Dragon is among the epic monsters: " + string.Join(",", camp.Select(e => e.Name).Distinct()));
+        TestAssert.True(epics.Any(e => e.Name == "Worm"), "Baron Nashor is among the epic monsters: " + string.Join(",", camp.Select(e => e.Name).Distinct()));
+        var targets = new List<(string Name, Entity Unit)> { ("a champion", annie), ("a turret", turret) };
+        targets.AddRange(epics.Select(e => ("the epic monster " + e.Name, e)));
+        foreach (var (name, unit) in targets)
+        {
+            if (!ReferenceEquals(unit, annie)) annie.Position = new Position2(unit.Position.X + 3000.0, unit.Position.Z);
+            else annie.Position = new Position2(syndra.Position.X + 300.0, syndra.Position.Z);
+            if (!ReferenceEquals(unit, annie)) syndra.Position = new Position2(unit.Position.X - 400.0, unit.Position.Z);
+            syndra.SpellCooldowns[1] = 0.0;
+            syndra.Mana = syndra.MaxMana;
+            var mana = syndra.Mana;
+            var at = unit.Position;
+            Cast150(match, syndra, 1, at, unit);
+            match.Runtime.Tick(0.1);
+            TestAssert.False(HasBuff150(syndra, "SyndraWTooltip"), "Syndra holds nothing after W on " + name);
+            TestAssert.False(HasBuff150(unit, "SyndraW"), name + " is not seized");
+            TestAssert.Near(at.X, unit.Position.X, 1.0, name + " has not moved");
+            TestAssert.Near(mana, syndra.Mana, 1.0, "the mana is given back after W on " + name);
+            TestAssert.True(syndra.SpellCooldowns[1] < 0.01, "no cooldown after W on " + name);
+        }
+        // A small camp monster is still taken (LoL Wikia, Syndra, revision of 2012-09-30: enemy minions and neutral monsters).
+        var small = camp.First(e => !epics.Contains(e));
+        syndra.Position = new Position2(small.Position.X - 400.0, small.Position.Z);
+        syndra.SpellCooldowns[1] = 0.0;
+        syndra.Mana = syndra.MaxMana;
+        Cast150(match, syndra, 1, small.Position, small);
+        match.Runtime.Tick(0.1);
+        TestAssert.True(HasBuff150(small, "SyndraW"), "the small monster " + small.Name + " is seized");
     }
 
     [Check("scripting.authored150-syndra-e-knocks-back-and-stuns-with-a-sphere")]
