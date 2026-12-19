@@ -279,6 +279,21 @@ si le bit diffère de « même équipe que le joueur local » ; 132 lisait l'id 
 (« flash_itemshop_outofrange » si le bit 0 est mis, « flash_itemshop_disabled » sinon) et garde le bit ; aucun autre code ne lit ce
 bit. La boutique marche sans ce paquet ; le serveur ne l'envoie pas.
 
+### Envois du client relus (passe C2S, 19/12)
+
+Inventaire : enveloppe de jeu 0x8c24b0 (19 appelants hors enveloppes virtuelles), appels directs [net+0x30] (net [0x2f2b14c]),
+SendVariableSizeInternal 0x4e3210 (ordre), chat et canal 6 (objet [[0xaf3a1f8]+0x34], vtable +0x1c ; 132 +0x2c), anti-bot.
+Corrigé dans `Patch150ClientPackets.cs` :
+- **Ordre 6F->76** : en-tête 18 octets en 150 (`[ordre @5][x @6][z @10][cible @14]`, 0x8172c0), 22 en 132 (`x y z @6/@10/@14`,
+  cible @18, 0x784c30). La traînée (PathToNetworkData 150 0x8f0be0 / 132 0x761520) a un en-tête d'1 octet (nombre << 1) en 150,
+  4 en 132 (nombre à l'octet 2). Avant : z lu dans la cible, cible lue dans la traînée. Enum des ordres inchangé (constantes des appelants
+  identiques, 3->5, 2->6, 10->11 pour un familier dans les deux).
+- **SynchVersion BA->C6** : 150 a supprimé le f32 d'horloge @5 ; l'entier réseau passe de @9 à @5, la version de @13 à @9.
+- **Canal 6 RequestJoinTeam 0x64** : 9 octets tassés en 150, 12 en 132 (u32 @4, @8).
+- **Chat (canal 5)** : pas d'opcode (identifiant de l'envoyeur, tous, longueur, texte) : n'est plus renuméroté.
+- Paquets 150 sans équivalent 132 : 0x46 (24 octets, événements de conseils « ActiveAttackEnemyChampion »..., renommé 0xF7),
+  0xE7 (15 octets, sens non retrouvé, renommé 0xF8), anti-bot 0xDC (= 132 0xED, format différent, ignoré).
+
 ## Début de partie : lecteurs relus (19/12)
 
 Relus dans l'exe 150 et comparés aux octets d'une partie sans client (`match --wire150`, contrôle `wirecheck.py`) :
