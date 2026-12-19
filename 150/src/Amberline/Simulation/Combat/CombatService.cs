@@ -171,7 +171,10 @@ public sealed partial class CombatService : IEndOfGameEngine
         _incomePaidUntil = _passiveGoldDelay;
         _ambientXpDelay = constants["ai_AmbientXPDelay"];
         _ambientXpPaidUntil = _ambientXpDelay;
-        _ambientXpPerSecond = AmbientRate(constants, "ai_AmbientXPAmount", "ai_AmbientXPInterval");
+        // 1.0.0.150: the Basic Tutorial pays Map3's ai_AmbientXPAmountTutorial (0) where the ARAM game pays ai_AmbientXPAmount (5 a second).
+        _ambientXpPerSecond = AmbientRate(constants,
+            MapProgressionRules.IsTutorialMatch(_gameData.Paths) && constants.ContainsKey("ai_AmbientXPAmountTutorial")
+                ? "ai_AmbientXPAmountTutorial" : "ai_AmbientXPAmount", "ai_AmbientXPInterval");
         _disableAmbientXpWhileDead = constants["ai_DisableAmbientXPWhileDead"] != 0.0;
         _fountainHealRadius = constants["sp_RegenRadius"];
         _fountainHealFraction = constants["sp_HealthRegenPercent"];
