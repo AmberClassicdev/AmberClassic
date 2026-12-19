@@ -247,28 +247,26 @@ public static class BbOlafChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
-    [Check("scripting.bb-olaf-ragnarok-absorbs-the-first-physical-damage-and-lasts-six-seconds")]
-    public static void RagnarokAbsorbsTwentyAndLastsFive()
+    [Check("scripting.bb-olaf-ragnarok-grants-armor-and-magic-resist-and-lasts-six-seconds")]
+    public static void RagnarokGrantsResistancesAndLastsSix()
     {
         using var match = Arena();
         match.Advance(1.0);
-        // A 35 physical hit without Ragnarok: the loss is the hit after his armour.
-        var start = match.Hero.Health;
-        match.Runtime.Combat.ApplyHit(match.Foe.NetId, match.Hero.NetId, 35.0, DamageType.Physical, DamageSourceKind.Raw);
-        match.Advance(0.2);
-        var plainLoss = start - match.Hero.Health;
-        match.Hero.Health = match.Hero.MaxHealth;
+        // 150 (Olaf/Patch_history V1.0.0.135, patch Patches/OlafRagnarok.lua): 30 / 45 / 60 armor and magic resist instead of 20 / 30 / 40 flat
+        // damage reduction. Rank one: +30 to both while the buff lasts, and a hit is no longer cut by a flat amount.
+        var armor = match.Hero.Armor;
+        var magicResist = match.Hero.SpellBlock;
         match.Refill();
         TestAssert.True(match.Cast(3), "Ragnarok is cast");
         match.Advance(0.2);
         TestAssert.True(Has(match.Hero, "OlafRagnarok"), "the Ragnarok buff is on him");
+        TestAssert.Near(armor + 30.0, match.Hero.Armor, 0.01, "rank one: +30 armor");
+        TestAssert.Near(magicResist + 30.0, match.Hero.SpellBlock, 0.01, "rank one: +30 magic resist");
         var shieldedStart = match.Hero.Health;
         match.Runtime.Combat.ApplyHit(match.Foe.NetId, match.Hero.NetId, 35.0, DamageType.Physical, DamageSourceKind.Raw);
         match.Advance(0.2);
         var loss = shieldedStart - match.Hero.Health;
-        // The absorb (20 at rank one) comes off the damage after his armour (BuffOnPreDamage, after the resistances): the same hit loses 20 less.
-        TestAssert.Near(Math.Max(0.0, plainLoss - 20.0), loss, 1.5,
-            $"the absorb takes 20 off the hit (plain loss {plainLoss:0.##}, with Ragnarok {loss:0.##})");
+        TestAssert.Near(35.0 * 100.0 / (100.0 + match.Hero.Armor), loss, 1.5, $"a 35 hit is reduced by his armor only ({loss:0.##})");
         // The buff's seconds run from its activation (the cast's windup is inside them). 1.0.0.132: six at every rank (OlafRagnarok.luaobj
         // SelfExecute DurationByLevel 6, 6, 6, pc 0559-0564; 126: 5, 6.5, 8), so the check name's five is the 126 rank-one figure: still on at
         // about four and a half and at about five and four fifths, gone at six and a half.
@@ -278,6 +276,7 @@ public static class BbOlafChecks
         TestAssert.True(Has(match.Hero, "OlafRagnarok"), "Ragnarok is still on him past five seconds (132: six)");
         match.Advance(0.6);
         TestAssert.False(Has(match.Hero, "OlafRagnarok"), "Ragnarok ends after six seconds");
+        TestAssert.Near(armor, match.Hero.Armor, 0.01, "the armor goes with the buff");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 

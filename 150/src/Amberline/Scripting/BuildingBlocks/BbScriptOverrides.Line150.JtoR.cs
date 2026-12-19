@@ -87,5 +87,8 @@ internal static partial class BbScriptOverridesLine
             "Nunu/Patch_history V1.0.0.142, Consume: damage to Dragon and Baron Nashor increased to 100% from 50%."),
         new("IceBlast", "Duration", null, [4], [3], "Nunu/Patch_history V1.0.0.146, Ice Blast: \"Slow duration reduced to 3 seconds from 4.\""),
         new("Visionary_Counter", "Value2", null, [7], [5], "Nunu/Patch_history V1.0.0.142, Visionary: \"Attacks reduced to 5 from 7.\""),
+        // Olaf. Ragnarok's armor and magic resist are the patch Patches/OlafRagnarok.lua, which adds this variable to both stats.
+        new("OlafRagnarok", "SrcValueByLevel", "DamageAbsorption", [20, 30, 40], [30, 45, 60],
+            "Olaf/Patch_history V1.0.0.135, Ragnarok: \"Now grants 30 / 45 / 60 armor and magic resist instead of 20 / 30 / 40 flat damage reduction.\" (150 data Effect1)"),
     ];
 }
