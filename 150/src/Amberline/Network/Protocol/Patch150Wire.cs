@@ -839,6 +839,35 @@ public static class Patch150Wire
         _ => (set, bit),
     };
 
+    // ActionState (the CharacterState word, replicated first in 0x9c1d30; 132 0x8f73b0). Re-read 19/12 in the debug print of the word
+    // (150 0x923390, the "CharacterState:" lines; 132 0x8814xx at "  CanAttack:"): 150 inserted IsFleeing at bit 8, and every 132 bit from
+    // 8 up is one higher. 132: 7 Feared, 8 Suppressed (CanCast tests 0x100), 9 Asleep, 10 NearSight, 11 Ghosted, 13 Charmed, 14 NoRender,
+    // 15 ForceRenderParticles. 150: 7 Feared, 8 Fleeing, 9 Suppressed (CanCast tests 0x200), 10 Asleep, 11 NearSight, 12 Ghosted,
+    // 14 Charmed, 15 NoRender, 16 ForceRenderParticles; 13 (between Ghosted and Charmed) is GhostProof, as 132's 12. Bits 0-7 are the same.
+    // RiotZed's 4.17 layout (core/combat.hpp State) has the same 8 fleeing and 9 suppressed. Sent as it was, a NoRender trap read as
+    // charmed (and was drawn), a suppression as a flee, a ghosted minion as near-sighted.
+
+    /// <summary>True for the 132 (set, bit) of a class's ActionState: hero set 1 bit 0, minion set 1 bit 4, turret set 1 bit 10.</summary>
+    internal static bool IsActionState132(UnitKind kind, int set, int bit) => set == 1 && kind switch
+    {
+        UnitKind.Hero => bit == 0,
+        UnitKind.Minion => bit == 4,
+        UnitKind.Turret => bit == 10,
+        _ => false,
+    };
+
+    /// <summary>
+    /// The 150 ActionState of a 132 word: bits 0-7 kept, bits 8-30 one higher, and the server's own flee mark
+    /// (<see cref="Amberline.Simulation.Buffs.CharacterState.FleeingMark"/>, a bit 132 does not have) on the 150 IsFleeing bit 8.
+    /// </summary>
+    internal static uint ActionState150(uint word)
+    {
+        const uint Fleeing150 = 1u << 8;
+        var flee = (word & Amberline.Simulation.Buffs.CharacterState.FleeingMark) != 0;
+        word &= ~Amberline.Simulation.Buffs.CharacterState.FleeingMark;
+        return (word & 0xFFu) | ((word & ~0xFFu) << 1) | (flee ? Fleeing150 : 0u);
+    }
+
     /// <summary>Where 150 replicates mIsTargetable (mIsTargetableToTeamFlags is the next bit), or null for a class with neither.</summary>
     internal static (int Set, int Bit)? TargetableField150(UnitKind kind) => kind switch
     {
@@ -882,7 +911,8 @@ public static class Patch150Wire
                     if (offset + 4 > p.Length) return null;
                     var value = BinaryPrimitives.ReadUInt32LittleEndian(p[offset..]);
                     offset += 4;
-                    if (Field150(kind, set, bit) is { } field && field.Bit < 32) sets[field.Set][field.Bit] = value;
+                    if (Field150(kind, set, bit) is { } field && field.Bit < 32)
+                        sets[field.Set][field.Bit] = IsActionState132(kind, set, bit) ? ActionState150(value) : value;
                 }
             }
             // A unit with nothing left for 150 (only fields 150 dropped) is left out: the client asserts header.setMaps != 0 (0x9719cf).

@@ -93,6 +93,12 @@ internal readonly record struct CharacterState(
     /// <summary>The ForceRenderParticles bit (15) of <see cref="ActionWord"/>.</summary>
     public const uint ForceRenderParticlesBit = 1u << 15;
 
+    /// <summary>
+    /// Port 150: the server's mark of a flee in the 132-layout word. 132 has no fleeing bit; the 150 client reads IsFleeing at bit 8 and
+    /// Patch150Wire.ActionState150 moves this mark there when it lays the word out for 150 (every 132 bit from 8 up is one higher in 150).
+    /// </summary>
+    public const uint FleeingMark = 1u << 31;
+
     public static uint ActionWord(Entity unit)
     {
         ArgumentNullException.ThrowIfNull(unit);
@@ -108,8 +114,8 @@ internal readonly record struct CharacterState(
                 case BuffType.Suppression: word = (word & ~(Attack | Cast | Move)) | Suppressed; break;
                 case BuffType.Sleep: word = (word & ~(Attack | Cast | Move)) | Asleep; break;
                 case BuffType.Fear: word = (word | Feared) & ~Cast; break;
-                // Port 150: the bit of the client's IsFleeing is not recovered, so a flee only clears CanCast here.
-                case BuffType.Flee: word &= ~Cast; break;
+                // Port 150: a flee clears CanCast and sets the client's IsFleeing (150 bit 8, carried as FleeingMark in this layout).
+                case BuffType.Flee: word = (word | FleeingMark) & ~Cast; break;
                 case BuffType.Taunt: word |= Taunted; break;
                 case BuffType.Silence or BuffType.Polymorph: word &= ~Cast; break;
                 case BuffType.Snare or BuffType.Net: word &= ~Move; break;

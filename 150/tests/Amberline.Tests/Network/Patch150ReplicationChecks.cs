@@ -122,6 +122,32 @@ public static class Patch150ReplicationChecks
             "132 IsInvulnerable 12 -> 4");
     }
 
+    [Check("protocol.150-replication-action-state-layout")]
+    public static void ActionStateTakesThe150BitLayout()
+    {
+        // 150 inserted IsFleeing at bit 8 of the CharacterState word (debug print 0x923390): every 132 bit from 8 up is one higher.
+        const uint Ghosted132 = 1u << 11, NoRender132 = 1u << 14, Suppressed132 = 1u << 8, Feared = 1u << 7;
+        TestAssert.Equal(7u | Feared, Patch150Wire.ActionState150(7u | Feared), "bits 0-7 unchanged");
+        TestAssert.Equal(1u << 9, Patch150Wire.ActionState150(Suppressed132), "Suppressed 8 -> 9");
+        TestAssert.Equal(1u << 15, Patch150Wire.ActionState150(NoRender132), "NoRender 14 -> 15 (14 is Charmed in 150)");
+        TestAssert.Equal(1u << 8 | 5u, Patch150Wire.ActionState150(Amberline.Simulation.Buffs.CharacterState.FleeingMark | 5u),
+            "the server's flee mark -> IsFleeing 8");
+
+        var units = Units();
+        var minion = Read150(Wire(CombatPackets.MinionActionState(Minion, 7u | Ghosted132 | NoRender132), units));
+        TestAssert.Equal(Mask(7), minion.Sets[1].Mask, "minion ActionState at 7");
+        TestAssert.Equal(7u | 1u << 12 | 1u << 15, minion.Sets[1].Values[0], "Ghosted 12, NoRender 15");
+
+        var hero = Read150(Wire(CombatPackets.HeroStats(Hero, new HeroStatsSnapshot(ActionState: 3u | Suppressed132), syncId: 7,
+            currentHp: 420, currentMp: 250, level: 3, gold: 475, exp: 120, manaCosts: [50, 60, 70, 100]), units));
+        TestAssert.Equal(3u | 1u << 9, hero.Sets[1].Values[0], "hero ActionState (set 1 bit 0)");
+
+        var turret = Read150(Wire(CombatPackets.TurretStats(Turret, new TurretStatsSnapshot(Hp: 1800, Damage: 150, MaxHp: 2000)), units));
+        TestAssert.Equal(7u, turret.Sets[1].Values[2], "turret ActionState (set 1 bit 2), a word below bit 8");
+        // MagicImmune, next to it, is not a state word.
+        TestAssert.Equal(0u, turret.Sets[1].Values[3]);
+    }
+
     [Check("protocol.150-replication-buildings")]
     public static void BuildingsKeepSetOneAndReplicateTheirTargetability()
     {
