@@ -1,0 +1,66 @@
+-- Ziggs, Hexplosive Minefield: one lying mine, a buff on its placemarker (see ZiggsE.lua). NOT RETAIL: written for Amberline.
+-- The mine bursts on the first enemy within 60 units of it (Reconstruction: a quarter of the field's CastRadius, RiotZed's 4.17 choice,
+-- MIT, content/kits/authored/ziggs.lua). A target that a mine of Ziggs's hit in the last Effect3 seconds (the field's lifetime) carries
+-- ZiggsESubsequent and takes 40 % (V1.0.0.135).
+OnBuffActivateBuildingBlocks = {
+  { Function = BBRequireVar, Params = { RequiredVar = "Level", RequiredVarTable = "InstanceVars" } },
+  { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Spot" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Spent", DestVarTable = "InstanceVars", SrcValue = 0 } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_Mis_Small.troy", Flags = 0,
+      EffectIDVar = "Body", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
+      SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+      FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_green.troy",
+      EffectNameForOtherTeam = "ZiggsE_red.troy", Flags = 0, EffectIDVar = "Mark1", EffectIDVarTable = "InstanceVars", EffectID2Var = "Mark2",
+      EffectID2VarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
+      UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
+      SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Body", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Mark1", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Mark2", EffectIDVarTable = "InstanceVars" } },
+}
+local Burst = {
+  { Function = BBSetVarInTable, Params = { DestVar = "Spent", DestVarTable = "InstanceVars", SrcValue = 1 } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "ZiggsE", Effect = 1, LevelVar = "Level" } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "ZiggsE", DataField = "Coefficient" } },
+  { Function = BBIfHasBuff, Params = { OwnerVar = "Unit", AttackerVar = "Attacker", BuffName = "ZiggsESubsequent" }, SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "Damage", Src1Value = 0, Src2Value = 0.4, DestVar = "Damage", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "Ratio", Src1Value = 0, Src2Value = 0.4, DestVar = "Ratio", MathOp = MO_MULTIPLY } },
+  } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsEMine.troy", Flags = 0,
+      EffectIDVar = "Particle", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
+      UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
+      SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Unit", EffectName = "ZiggsE_tar.troy", Flags = 0, EffectIDVar = "Hit",
+      TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+      FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true } },
+  { Function = BBApplyDamage, Params = { AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", TargetVar = "Unit", Damage = 0,
+      DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
+      SpellDamageRatioVar = "Ratio", PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Slow", SpellName = "ZiggsE", Effect = 2, LevelVar = "Level" } },
+  { Function = BBMath, Params = { Src1Var = "Slow", Src1Value = 0, Src2Value = -0.01, DestVar = "MoveSpeedMod", DestVarTable = "NextBuffVars",
+      MathOp = MO_MULTIPLY } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "SlowTime", SpellName = "ZiggsE", Effect = 4, LevelVar = "Level" } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "ZiggsESlow",
+      BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
+      DurationVar = "SlowTime", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = true, IsHiddenOnClient = false } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Window", SpellName = "ZiggsE", Effect = 3, LevelVar = "Level" } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "ZiggsESubsequent",
+      BuffAddType = BUFF_RENEW_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
+      DurationVar = "Window", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
+}
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Spot" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
+  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "Spot", Range = 60,
+      Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "Spent", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = Burst },
+  } },
+  { Function = BBIf, Params = { Src1Var = "Spent", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
+  } },
+}

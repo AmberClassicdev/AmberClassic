@@ -41,5 +41,8 @@ running script), at `Level`/`LevelVar` (default: the scope's level; past the las
 { Function = BBGetSpellEffect, Params = { DestVar = "BaseDamage", Effect = 1, SpellName = "ZiggsQ" } },
 ```
 
+With `DataField` (`CastRange`, `CastRadius`, `Coefficient` ...) the native reads that number of the spell's `SpellData` section instead;
+`DataFieldByLevel = true` reads the field of the level first (`Cooldown3`), then the plain field.
+
 Any other number (a ratio, a radius, a duration the data does not hold) comes from public sources such as the patch notes, and the
 script says which in a comment.
