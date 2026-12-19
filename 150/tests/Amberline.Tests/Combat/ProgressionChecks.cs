@@ -30,7 +30,9 @@ public static class ProgressionChecks
     public static void BountyStreaks()
     {
         TestAssert.Near(300.0, ProgressionRules.HeroBounty(1, 0, false), 1e-9);
-        TestAssert.Near(330.0, ProgressionRules.HeroBounty(2, 0, false), 1e-9);
+        // 1.0.0.150 bounty.inibin [Global] KillStreakBonus .1042 (132: .1), MaxKillStreakBonus 2: the 600 cap of V1.0.0.138.
+        TestAssert.Near(331.26, ProgressionRules.HeroBounty(2, 0, false), 1e-9);
+        TestAssert.Near(700.0, ProgressionRules.HeroBounty(20, 0, true), 1e-12);
         TestAssert.Near(300.0 * ProgressionRules.MaxKillStreakBonus + 100.0,
             ProgressionRules.HeroBounty(20, 0, true), 1e-12);
         TestAssert.Near(300.0 * Math.Pow(1.0 - ProgressionRules.DeathStreakPenalty, .4),
@@ -53,31 +55,31 @@ public static class ProgressionChecks
     public static void SharedUnitExperience()
     {
         TestAssert.Near(100.0, ProgressionRules.SharedUnitExperience(100.0, 1), 1e-12);
-        // 1.0.0.132 LEVELS/Map1/Mission.inibin 0x286CC4F7..FA: 0.58, 0.3867, 0.29, 0.232, the 116% pool (126: 0.55, 0.367, 0.275, 0.22, 110%).
-        TestAssert.Near(58.0, ProgressionRules.SharedUnitExperience(100.0, 2), 1e-12);
-        TestAssert.Near(38.67, ProgressionRules.SharedUnitExperience(100.0, 3), 1e-12); // Mission.inibin writes 1.16 / 3 as 0.3867
-        TestAssert.Near(29.0, ProgressionRules.SharedUnitExperience(100.0, 4), 1e-12);
-        TestAssert.Near(23.2, ProgressionRules.SharedUnitExperience(100.0, 5), 1e-12);
+        // 1.0.0.150 LEVELS/Map1/Mission.inibin 0x286CC4F7..FA: 0.6, 0.4, 0.3, 0.24, the 120% pool (V1.0.0.138: 30.4% more than the 0.92 solo
+        // share; 132: 0.58, 0.3867, 0.29, 0.232, 116%).
+        TestAssert.Near(60.0, ProgressionRules.SharedUnitExperience(100.0, 2), 1e-12);
+        TestAssert.Near(40.0, ProgressionRules.SharedUnitExperience(100.0, 3), 1e-12);
+        TestAssert.Near(30.0, ProgressionRules.SharedUnitExperience(100.0, 4), 1e-12);
+        TestAssert.Near(24.0, ProgressionRules.SharedUnitExperience(100.0, 5), 1e-12);
         TestAssert.Near(0.0, ProgressionRules.SharedUnitExperience(100.0, 0), 1e-12);
         // Playtest B3 #12 (26 Sept 2026): V1.0.0.104 reduces a solo lane-unit
         // kill to 92%; the shared split is unchanged by it.
         TestAssert.Near(92.0, ProgressionRules.SharedUnitExperience(100.0, 1,
             ProgressionRules.SoloLaneUnitExperience), 1e-12, "solo lane-unit XP");
-        TestAssert.Near(58.0, ProgressionRules.SharedUnitExperience(100.0, 2,
+        TestAssert.Near(60.0, ProgressionRules.SharedUnitExperience(100.0, 2,
             ProgressionRules.SoloLaneUnitExperience), 1e-12, "shared lane-unit XP");
     }
 
     [Check("combat.progression.champion-xp-rules")]
     public static void ChampionExperienceRules()
     {
-        // Playtest B3 #12 (26 Sept 2026): the base is 55% of the victim's
-        // next-level requirement (V1.0.0.96, was 50%) and a shared kill adds
-        // 10% (V1.0.0.113, was the unsourced 26.1%). Level 18 keeps the
-        // synthetic +110 increment: 2150 * 0.55.
+        // 1.0.0.150 LEVELS/Map1/ExpCurve.inibin [ExpGrantedOnDeath]: BaseExpMultiple .55 (V1.0.0.96), LevelDifferenceExpMultiple .08 and
+        // MinimumExpMultiple .15 (V1.0.0.138: more for killing higher level champions, less for lower) of the increment into the victim's
+        // next level (min(level + 1, 18): a level-18 victim gives the 17-to-18 increment, 2040). A shared kill splits 110% (V1.0.0.113).
         TestAssert.Near(154.0, ProgressionRules.ChampionKillExperienceBase(1), 1e-12);
         TestAssert.Near(214.5, ProgressionRules.ChampionKillExperienceBase(2), 1e-12);
         TestAssert.Near(1122.0, ProgressionRules.ChampionKillExperienceBase(17), 1e-12);
-        TestAssert.Near(1182.5, ProgressionRules.ChampionKillExperienceBase(18), 1e-12);
+        TestAssert.Near(1122.0, ProgressionRules.ChampionKillExperienceBase(18), 1e-12);
         TestAssert.Near(84.7,
             ProgressionRules.SharedChampionKillExperience(154.0, 2), 1e-12);
         TestAssert.Near(56.4666666666667,
@@ -86,17 +88,11 @@ public static class ProgressionChecks
             ProgressionRules.SharedChampionKillExperience(154.0, 0), 1e-12);
         TestAssert.Near(154.0,
             ProgressionRules.SharedChampionKillExperience(154.0, 1), 1e-12);
-        // Batch 688: V1.0.0.75's S curve on the level delta scales each share (batch 552 had none): even 1, three levels below
-        // "negligible" 0.05, three above "almost twice" 1.95, symmetric about 1 (the curve's shape is a Reconstruction).
-        TestAssert.Near(1.0, ProgressionRules.ChampionKillLevelDeltaFactor(7, 7), 1e-12);
-        TestAssert.Near(0.05, ProgressionRules.ChampionKillLevelDeltaFactor(4, 7), 1e-12);
-        TestAssert.Near(1.95, ProgressionRules.ChampionKillLevelDeltaFactor(10, 7), 1e-12);
-        for (var delta = 1; delta <= 17; delta++)
-        {
-            var up = ProgressionRules.ChampionKillLevelDeltaFactor(1 + delta, 1);
-            TestAssert.Near(2.0, up + ProgressionRules.ChampionKillLevelDeltaFactor(1, 1 + delta), 1e-12, $"the curve is symmetric at {delta}");
-            TestAssert.True(up > ProgressionRules.ChampionKillLevelDeltaFactor(delta, 1) && up < 2.0, $"the curve rises below 2 at {delta}");
-        }
+        // A level-7 victim (940 into level 8): 0.55 even, +0.08 a level above the recipient, floored at 0.15 five levels below and more.
+        TestAssert.Near(940.0 * 0.55, ProgressionRules.ChampionKillExperience(7, 7), 1e-9);
+        TestAssert.Near(1270.0 * 0.79, ProgressionRules.ChampionKillExperience(10, 7), 1e-9, "three levels above: 0.79");
+        TestAssert.Near(610.0 * 0.31, ProgressionRules.ChampionKillExperience(4, 7), 1e-9, "three levels below: 0.31");
+        TestAssert.Near(280.0 * 0.15, ProgressionRules.ChampionKillExperience(1, 12), 1e-9, "eleven levels below: the 0.15 floor");
     }
 
 }

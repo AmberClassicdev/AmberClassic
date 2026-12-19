@@ -27,11 +27,13 @@ public sealed class MapProgressionRules
     private readonly double[] _thresholds;
     private readonly double[] _shares;
     private readonly ProgressionRules.BountyValues _bounty;
+    private readonly ProgressionRules.KillExperienceValues _killExperience;
 
     private MapProgressionRules(double[] deathTimes, double scalingStart, double scalingIncrement, double scalingIncrease,
         double scalingCap, double waveRespawnInterval, bool allowDeathTimeMods, bool startDeathTimerForZombies, double[] thresholds,
-        double[] shares, ProgressionRules.BountyValues bounty)
+        double[] shares, ProgressionRules.BountyValues bounty, ProgressionRules.KillExperienceValues killExperience)
     {
+        _killExperience = killExperience;
         _deathTimes = deathTimes;
         ScalingStart = scalingStart;
         ScalingIncrement = scalingIncrement;
@@ -102,6 +104,11 @@ public sealed class MapProgressionRules
                 throw new InvalidDataException($"ExpCurve.inibin does not define level {index + 2}: {expPath}");
             thresholds[index + 1] = value.AsClientNumber();
         }
+        // 1.0.0.150 ExpCurve.inibin [ExpGrantedOnDeath] (new since 1.0.0.132; the 150 client's string table names the section and its three
+        // keys): BaseExpMultiple .55, LevelDifferenceExpMultiple .08 (Map10 .12) and MinimumExpMultiple .15 (ProgressionRules.KillExperience).
+        double Kill(string name) => Required(exp, expPath, KeyHash("ExpGrantedOnDeath*" + name));
+        var killExperience = new ProgressionRules.KillExperienceValues(
+            Kill("BaseExpMultiple"), Kill("LevelDifferenceExpMultiple"), Kill("MinimumExpMultiple"));
 
         // Mission.inibin's shares are float32 entries (0.9200000166893005 for 0.92); the shortest decimal that round-trips the float is the
         // number the file was written with, which is the exact double the Summoner's Rift table uses. Batch 781: 1.0.0.132 writes four
@@ -116,10 +123,11 @@ public sealed class MapProgressionRules
         }
 
         // Batch 498: the kill bounty is the [ODIN] section on The Crystal Scar (Map8: BaseGold 100, KillStreakBonus .3, MaxKillStreakBonus 4,
-        // MinDeathStreakPenalty .3); the other maps keep the Summoner's Rift [Global] values.
+        // MinDeathStreakPenalty .3); the other maps read the [Global] section of the same file (1.0.0.150: KillStreakBonus .1042,
+        // MaxKillStreakBonus 2, the 600-gold cap of V1.0.0.138; the 126 constants of ProgressionRules capped it at 500).
         var bounty = paths.MapName == GameDataPaths.MapFolder(GameMaps.CrystalScar)
             ? LoadBounty(paths, "ODIN")
-            : ProgressionRules.SummonersRiftBounty;
+            : LoadBounty(paths, "Global");
 
         return new MapProgressionRules(
             deathTimes,
@@ -132,7 +140,8 @@ public sealed class MapProgressionRules
             startForZombies,
             thresholds,
             shares,
-            bounty);
+            bounty,
+            killExperience);
     }
 
     /// <summary>
@@ -201,9 +210,19 @@ public sealed class MapProgressionRules
             : (_thresholds[17] - _thresholds[16]) + 110.0;
     }
 
-    /// <summary>The champion-kill XP base for the victim's level (55% of its next-level increment; ProgressionRules).</summary>
-    public double ChampionKillExperienceBase(int victimLevel) =>
-        ExperienceToNextLevel(victimLevel) * ProgressionRules.ChampionKillExperienceFraction;
+    /// <summary>The champion-kill XP at an even level: BaseExpMultiple of the victim's kill increment (<see cref="ChampionKillExperience"/>).</summary>
+    public double ChampionKillExperienceBase(int victimLevel) => ChampionKillExperience(victimLevel, victimLevel);
+
+    /// <summary>
+    /// The champion-kill XP a recipient of <paramref name="recipientLevel"/> is owed for a victim of <paramref name="victimLevel"/>, before the
+    /// split between recipients: this map's ExpCurve.inibin [ExpGrantedOnDeath] values on its own curve (ProgressionRules.KillExperience).
+    /// </summary>
+    public double ChampionKillExperience(int victimLevel, int recipientLevel)
+    {
+        var given = Math.Min(Math.Clamp(victimLevel, 1, 18) + 1, 18);
+        return ProgressionRules.KillExperience(_killExperience, ExperienceThreshold(given) - ExperienceThreshold(given - 1),
+            victimLevel, recipientLevel);
+    }
 
     /// <summary>ProgressionRules.HeroBounty with this map's bounty.inibin values (the [ODIN] section on The Crystal Scar).</summary>
     public double HeroBounty(int victimKillStreak, int victimDeathStreak, bool firstBlood) =>
