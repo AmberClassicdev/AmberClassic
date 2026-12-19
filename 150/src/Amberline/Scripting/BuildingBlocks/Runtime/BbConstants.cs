@@ -86,6 +86,8 @@ public enum BbBuffType
     BUFF_Blind = 0x19,
     BUFF_AmmoStack = 0x1A,
     BUFF_Shred = 0x1B,
+    /// <summary>New in 1.0.0.150 (Flee.luaobj): the object after BUFF_Shred's in the 150 exe's constant table.</summary>
+    BUFF_Flee = 0x1C,
 }
 
 /// <summary>Effect creation flags.</summary>
