@@ -39,5 +39,11 @@ internal static partial class BbScriptOverridesLine
             "Shyvana/Patch_history V1.0.0.136: \"Passive bonus resistances reduced to 10 / 15 / 20 from 15 / 20 / 25.\""),
         new("ShyvanaDragonScales", "SrcValueByLevel", "DefenseToAdd", [30, 40, 50], [20, 30, 40],
             "Shyvana/Patch_history V1.0.0.136 (passive 10 / 15 / 20 from 15 / 20 / 25), doubled in Dragon Form as the 1.0.0.150 tooltip says."),
+
+        // Swain. Ravenous Flock: upkeep per second and the cooldown the script sets when the form ends (10 x (1 + cooldown reduction)).
+        new("SwainMetamorphism", "SrcValueByLevel", "ManaCostInc", [5, 7, 9], [5, 6, 7],
+            "Swain/Patch_history V1.0.0.138: \"Upkeep cost reduced to 5 / 6 / 7 mana from 5 / 7 / 9.\""),
+        new("SwainMetamorphism", "Src1Value", "NewCooldown", [10], [8],
+            "Swain/Patch_history V1.0.0.141: \"Cooldown reduced to 8 seconds from 10.\""),
     ];
 }
