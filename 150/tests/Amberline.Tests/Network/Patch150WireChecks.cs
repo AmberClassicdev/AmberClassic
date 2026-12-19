@@ -163,6 +163,30 @@ public static class Patch150WireChecks
         TestAssert.Equal(0x42, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x146)), "reveal event");
     }
 
+    [Check("protocol.150-spawn-level-prop")]
+    public static void SpawnLevelPropHasAShortTeam()
+    {
+        // 150 case 0xCD: team u16 at 0x2E, create byte 0x31, branch 0x32, Name 0x33, PropName 0x73 (132: u32 team, 0x33, 0x34, 0x35, 0x75).
+        var units = new Patch150Units();
+        var prop = new byte[181];
+        prop[0] = 0xDA;
+        BinaryPrimitives.WriteUInt32LittleEndian(prop.AsSpan(5), Minion);
+        BinaryPrimitives.WriteUInt32LittleEndian(prop.AsSpan(0x2E), 200);
+        prop[0x33] = 9;
+        prop[0x34] = 1;
+        prop[0x35] = (byte)'A';
+        prop[0x75] = (byte)'B';
+        var wire = Patch150Wire.ToClient(3, prop, units)!;
+        TestAssert.Equal(179, wire.Length);
+        TestAssert.Equal((byte)0xCD, wire[0]);
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "netid");
+        TestAssert.Equal((ushort)200, BinaryPrimitives.ReadUInt16LittleEndian(wire.AsSpan(0x2E)), "team");
+        TestAssert.Equal((byte)9, wire[0x31], "create byte");
+        TestAssert.Equal((byte)1, wire[0x32], "branch");
+        TestAssert.Equal((byte)'A', wire[0x33], "Name");
+        TestAssert.Equal((byte)'B', wire[0x73], "PropName");
+    }
+
     [Check("protocol.150-attack-slots")]
     public static void AttackSlotsFollowThe150Spellbook()
     {
