@@ -23,7 +23,8 @@ public static class BbCassiopeiaChecks
     private static readonly double[] NoxiousHaste = [0.15, 0.175, 0.2, 0.225, 0.25];
     private static readonly double[] MiasmaPerTick = [25.0, 35.0, 45.0, 55.0, 65.0];
     private static readonly double[] MiasmaSlow = [-0.15, -0.2, -0.25, -0.3, -0.35];
-    private static readonly double[] TwinFangDamage = [60.0, 95.0, 130.0, 165.0, 200.0];
+    // 1.0.0.134 notes: 60-200 -> 50-190 (the 132 script's table is replaced by a BbScriptOverridesLine row).
+    private static readonly double[] TwinFangDamage = [50.0, 85.0, 120.0, 155.0, 190.0];
     private static readonly double[] GazeDamage = [200.0, 325.0, 450.0];
 
     /// <summary>A match with Cassiopeia trained to level six, every slot at <paramref name="rank"/>, the foes 250 away with 30 magic resist.</summary>
@@ -288,7 +289,7 @@ public static class BbCassiopeiaChecks
             // The cooldown starts with the hit, a quarter second after the cast: one second on, about four are left.
             TestAssert.Near(4.0, match.Hero.SpellCooldowns[2], 0.2, "an unpoisoned target keeps the five-second cooldown");
             var dealt = hp - foe.Health + foe.HealthRegen;
-            TestAssert.Near(Mitigated(TwinFangDamage[0], 30.0), dealt, 1.5, "60 magic against 30 magic resist (no ability power)");
+            TestAssert.Near(Mitigated(TwinFangDamage[0], 30.0), dealt, 1.5, "50 magic against 30 magic resist (no ability power, 1.0.0.134)");
         }
         // A poisoned target (Noxious Blast's poison): the cooldown falls to the refund (the inibin's Effect3Amount, 0.5 seconds); the damage is the same.
         using (var match = Arena(1))

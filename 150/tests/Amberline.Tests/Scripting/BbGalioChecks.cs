@@ -95,11 +95,12 @@ public static class BbGalioChecks
         TestAssert.True(match.Cast(0, null, null, aim), "Resolute Smite is accepted toward the foe");
         match.Advance(1.5);
 
-        // 80 magic at rank one plus 0.7 of the 15 ability power (SpellOnMissileEnd, DamageByLevel and SpellDamageRatio).
-        var expected = Mitigated(80.0 + 0.7 * 15.0, foe.SpellBlock);
+        // 80 magic at rank one plus 0.6 of the 15 ability power (SpellOnMissileEnd, DamageByLevel and SpellDamageRatio; the ratio is 0.6 since
+        // 1.0.0.138/140b, a BbScriptOverridesLine row).
+        var expected = Mitigated(80.0 + 0.6 * 15.0, foe.SpellBlock);
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(1, hits.Count, "the foe at the end of the line is hit once");
-        TestAssert.Near(expected, hits[0].Dealt, 0.6, "80 plus 0.7 ability power, mitigated by the foe's magic resist");
+        TestAssert.Near(expected, hits[0].Dealt, 0.6, "80 plus 0.6 ability power, mitigated by the foe's magic resist");
         TestAssert.True(Buff(foe, "GalioResoluteSmite") is not null, "the foe carries the slow");
         TestAssert.Equal(1, HitsOn(match, "Inside").Count, "a unit 200 from the end is inside the 230 area");
         TestAssert.Near(outside.MaxHealth, outside.Health, 1e-6, "a unit 260 from the end is outside it and takes nothing");

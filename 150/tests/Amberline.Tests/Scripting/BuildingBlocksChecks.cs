@@ -73,9 +73,13 @@ public static class BuildingBlocksChecks
         TestAssert.Equal(new[]
             {
                 "BBGetBuffCountFromCaster", "BBIf", "BBGetCastInfo", "BBSetVarInTable", "BBSpellBuffAdd", "BBApplyDamage",
-                "BBSpellBuffAdd", "BBGetTeamID", "BBGetSkinID", "BBIf", "BBElse",
+                "BBIf", "BBGetTeamID", "BBGetSkinID", "BBIf", "BBElse",
             },
             target.Select(b => b.Function).ToArray());
+        // 1.0.0.138 (150/scripts/Patches/Disintegrate.lua): the Pyromania stack is added only when no stun was spent (Count below one).
+        TestAssert.Equal(new[] { "BBSpellBuffAdd" }, target[6].SubBlocks.Select(b => b.Function).ToArray());
+        TestAssert.Equal("Count", target[6].Text("Src1Var"));
+        TestAssert.Equal("Pyromania", target[6].SubBlocks[0].Text("BuffName"));
 
         // Pyromania stun: the first BBIf carries the stun and the marker removal as sub-blocks.
         TestAssert.Equal(new[] { "BBApplyStun", "BBSpellBuffRemove" }, target[1].SubBlocks.Select(b => b.Function).ToArray());
@@ -100,7 +104,7 @@ public static class BuildingBlocksChecks
         TestAssert.Near(data.Coefficient, damage.Number("SpellDamageRatio")!.Value, 1e-4);
 
         // Pyromania stack: 5 stacks, renewing, 25000 s (the "until removed" sentinel).
-        var stack = target[6];
+        var stack = target[6].SubBlocks[0];
         TestAssert.Equal("Pyromania", stack.Text("BuffName"));
         TestAssert.Equal(5.0, stack.Number("MaxStack"));
         TestAssert.Equal(25000.0, stack.Number("Duration"));
@@ -125,7 +129,7 @@ public static class BuildingBlocksChecks
             script.PreLoad.Select(b => b.Function).ToArray());
         TestAssert.Equal(new[] { "pyromania_particle", "pyromania" },
             script.PreLoad.Take(2).Select(b => b.Text("Name")!).ToArray());
-        TestAssert.Equal(28, script.Walk().Count(), "blocks in Disintegrate, preloads included");
+        TestAssert.Equal(29, script.Walk().Count(), "blocks in Disintegrate, preloads included (28 shipped, plus the 1.0.0.138 BBIf)");
     }
 
     [Check("scripting.bb-closure-resolution")]

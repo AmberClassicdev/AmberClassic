@@ -29,7 +29,8 @@ public static class BbDrMundoChecks
     private static readonly double[] CleaverShare = [0.15, 0.18, 0.21, 0.23, 0.25];
     // 132 BurningAgony.luaobj HealthCost per second: 10, 15, 20, 25, 30 (wiki 132.16: 10-30 a second; 126: 20 to 40).
     private static readonly double[] AgonyDrain = [10.0, 15.0, 20.0, 25.0, 30.0];
-    private static readonly double[] AgonyDamage = [40.0, 55.0, 70.0, 85.0, 100.0];
+    // 1.0.0.139 notes: 40-100 -> 35-95 (the 132 script's table is replaced by a BbScriptOverridesLine row).
+    private static readonly double[] AgonyDamage = [35.0, 50.0, 65.0, 80.0, 95.0];
     private static readonly double[] MasochismCost = [25.0, 35.0, 45.0, 55.0, 65.0];
     private static readonly double[] MasochismShare = [0.4, 0.55, 0.7, 0.85, 1.0];
     private static readonly double[] MasochismBase = [40.0, 55.0, 70.0, 85.0, 100.0];
@@ -202,10 +203,10 @@ public static class BbDrMundoChecks
         match.Advance(1.0);
         TestAssert.Near(-AgonyDrain[0], match.Hero.Health - health, 2.0, "one tick drains 10 health at rank one (132; regeneration aside)");
 
-        // Each tick hits the foe 300 units away (the area is 325) for 40 magic damage, less its magic resistance.
+        // Each tick hits the foe 300 units away (the area is 325) for 35 magic damage (1.0.0.139), less its magic resistance.
         var hits = HitsOn(match, "Foe");
         TestAssert.True(hits.Count >= 1, "the foe inside the area is hit by the aura");
-        TestAssert.Near(AgonyDamage[0], hits.Last().Raw, 0.01, "each tick's raw damage is 40 at rank one");
+        TestAssert.Near(AgonyDamage[0], hits.Last().Raw, 0.01, "each tick's raw damage is 35 at rank one (1.0.0.139)");
         TestAssert.Near(Mitigated(AgonyDamage[0], match.Foe.SpellBlock), hits.Last().Dealt, 1.0, "the foe takes it less magic resistance");
 
         match.Cast(1, match.Hero);

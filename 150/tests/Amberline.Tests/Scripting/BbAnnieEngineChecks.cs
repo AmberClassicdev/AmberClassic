@@ -180,7 +180,7 @@ public static partial class BbAnnieDifferentialChecks
         // Owner decision, 18 October 2026: a spell shield (Banshee's Veil here, Sivir's Spell Shield the same) blocks Annie's Q/W/R
         // stun together with the damage. On the script path the hit is raised where the engine hands the unit to TargetExecute
         // (BbHookRouter.RunInSpell), so the popped shield refuses BBApplyStun (BuffLifecycle) and zeroes the damage; the charge is
-        // spent and the next Pyromania stack built either way.
+        // spent either way. 1.0.0.138 (150/scripts/Patches/Disintegrate.lua and the others): a spell that spends the stun builds no new stack.
         foreach (var key in new[] { 'Q', 'W', 'R' })
         {
             using var run = Once($"shield {key}", r =>
@@ -203,7 +203,8 @@ public static partial class BbAnnieDifferentialChecks
             TestAssert.Near(5000, run.Foe.Health, 1e-9, $"{key}: the popped shield zeroes the damage");
             TestAssert.False(run.Foe.Buffs.Any(buff => buff.Name == "BansheesVeil"), $"{key}: the veil popped");
             TestAssert.False(run.Annie.Buffs.Any(buff => buff.Name == "Pyromania_particle"), $"{key}: the charge is spent either way");
-            TestAssert.Equal(1, run.Annie.Buffs.Where(buff => buff.Name == "Pyromania").Sum(buff => buff.Stacks), $"{key}: the next stack is built");
+            TestAssert.Equal(0, run.Annie.Buffs.Where(buff => buff.Name == "Pyromania").Sum(buff => buff.Stacks),
+                $"{key}: no stack is built by the spell that spent the stun (1.0.0.138)");
         }
     }
 
