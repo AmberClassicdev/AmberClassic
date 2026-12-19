@@ -1596,6 +1596,12 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var origin = _host.HasFrame && _host.Frame is { SpellSlot: >= 0 and <= 3, SpellRank: >= 1 } frame && _host.Router.HasAttackScript(spellName)
             ? (frame.SpellSlot, frame.SpellRank) : (-1, 0);
         owner.ScriptAttackOverride = new ScriptAttackOverride(slot, spellName, Math.Max(1, level), origin.Item1, origin.Item2);
+        // NOT RETAIL, patch 150: CriticalSpellSlot (an extra slot) is the attack spell of a swing that crits (Draven's Spinning Axe has a
+        // crit attack spell of its own, ExtraSpell5). The 150 server's own call is not in the client; the parameter's name is RiotZed 4.17's.
+        owner.CritAttackOverride150 = call.Has("CriticalSpellSlot") && (int)Sum(call, "CriticalSpellSlot") is var critNumber &&
+                                      _host.ExtraSpellName(owner, critNumber) is { Length: > 0 } critName
+            ? new ScriptAttackOverride(critNumber + SpellSystem.ExtraSpellSlotStart, critName, Math.Max(1, level), origin.Item1, origin.Item2)
+            : null;
         // The client flies a missile only for CastType 1, 2 and 3 (the spell data's cast-type field): a CastType 0 attack
         // spell lands when its cast frame runs and its MissileSpeed is unused data. Righteous Fury lists 780 on a CastType 0 spell
         // (the client hits at the cast frame), so a speed here delayed the hit and its passive by the flight of an arrow that is
@@ -1611,6 +1617,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var owner = Unit(call, "OwnerVar") ?? throw new BbRuntimeException("BBRemoveOverrideAutoAttack has no owner");
         if (owner.ScriptAttackOverride is null) return;
         owner.ScriptAttackOverride = null;
+        owner.CritAttackOverride150 = null;
         // Back to the character's own attack spell: its missile speed, and slot -1 for the client.
         owner.MissileSpeed = AttackMissileSpeed(owner);
         if (Spells.Effects.IsReferenceReady(owner)) Spells.Effects.SetAutoAttackSpellSlot(owner, -1);
