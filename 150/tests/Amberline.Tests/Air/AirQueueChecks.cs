@@ -52,7 +52,9 @@ public static class AirQueueChecks
             TestAssert.Equal(new object[] { 2d, 7d, 8d, 14d, 16d, 17d, 4d, 6d, 9d, 42d, 41d }, queues.Select(q => q["id"]).ToArray(),
                 "queues 2, 7, 8, 14, 16 and 17, then the ranked 4, 6 and 9 (batch 586) and the Ranked Teams 42 and 41 (batch 844), are listed " +
                 "(11, 18 and 19 retired by batch 805)");
-            TestAssert.True(queues.All(q => q["name"] is string { Length: > 0 }), "every queue has a name for 'Searching for Match:'");
+            // 1.0.0.150 line: AIR 1.70's GameQueueConfig.name is a getter (numPlayersPerTeam + "x" + numPlayersPerTeam), so no name is sent.
+            TestAssert.True(queues.All(q => !q.ContainsKey("name") && q["numPlayersPerTeam"] is int or double),
+                "1.70 names a queue itself from its team size");
             var coop = queues.Single(q => Equals(q["id"], 7d));
             TestAssert.Equal("BOT", coop["type"], "GameQueueManager.getQueues lists BOT queues under Co-op vs. AI");
             TestAssert.Equal("CLASSIC", coop["gameMode"]);

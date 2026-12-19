@@ -180,7 +180,7 @@ public static class AirPartyQueueChecks
                 .Cast<AsObject>().Single(queue => Equals(queue["id"], 14d));
             TestAssert.Equal("NORMAL", listed["type"]);
             TestAssert.Equal(AirGameDtos.DraftConfigId, listed["gameTypeConfigId"]);
-            TestAssert.Equal("Normal 5v5 Draft", listed["name"]);
+            TestAssert.False(listed.ContainsKey("name"), "1.70's GameQueueConfig.name is a getter: not sent");
             TestAssert.Equal(new object[] { 1d }, ((ArrayCollection)listed["supportedMapIds"]).Cast<object>().ToArray());
 
             var players = Enumerable.Range(0, 10).Select(index => host.SignIn("draftqueue" + index)).ToArray();
