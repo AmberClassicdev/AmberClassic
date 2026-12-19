@@ -203,6 +203,7 @@ READERS = {
     (3, 0x50): ("SetItem", 12, "0x9214a0 -> 0x921310"),
     (3, 0x51): ("SynchVersion", 4492, "PROTOCOL-150.md"),
     (3, 0x57): ("DestroyClientMissile", 5, "0x8fc270"),
+    (3, 0xEB): ("ChangeMissileTarget", 21, "0x8fcc90"),
     (3, 0x59): ("StartGame", 6, "case 0x82425d"),
     (3, 0x5B): ("NpcDie (hero)", 17, "0x91b6a0"),
     (3, 0x5E): ("WaypointGroup", waypoint_group(False), "0x4c0910 -> 0x4c0c90"),

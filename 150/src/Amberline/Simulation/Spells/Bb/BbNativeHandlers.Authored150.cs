@@ -165,11 +165,13 @@ internal sealed partial class BbNativeHandlers
     /// <c>LineMissileBounces</c> turns back toward its caster at its next step, as it does at the end of its range (the hit list is emptied).
     /// Draven's Whirling Death turns on the first champion it strikes or on the recast; the shipped scripts have no native for it (the
     /// 1.0.0.150 client's DravenR and DravenRCast carry no code). A missile that is gone, already returning or not a line is left as it is.
+    /// <c>Lead</c>: a line whose spell sets <c>LineMissileUsesAccelerationForBounce</c> keeps flying that far, braking, before it turns
+    /// (BbLineMissile); the clients are told the new end point (ChangeMissileTarget).
     /// </summary>
     private void TurnLineMissile(BbCall call)
     {
         var id = IdParam(call, "MissileID");
-        if (id != 0 && _host.Router.Missiles.Find(id) is { } missile) missile.RequestTurn();
+        if (id != 0 && _host.Router.Missiles.Find(id) is { } missile) missile.RequestTurn(Sum(call, "Lead"));
     }
 
     /// <summary>

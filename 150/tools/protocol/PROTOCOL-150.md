@@ -48,6 +48,7 @@ du chargement compare toujours 0x64..0x67 en 150).
 | LeaveVisibility | 55 | 4E | exact | inchangé |
 | SetItem | 57 | 50 | exact | `[op][netid][itemId u32 @5][slot @9][count @10][charges @11]` |
 | DestroyClientMissile | 5E | 57 | exact | inchangé |
+| ChangeMissileTarget | (aucun ; numéro serveur F7) | EB | exact | nouveau en 150 : `[op][id du missile @1][id de l'unité visée @5, 0 = aucune][point f32 x, y, z @9]`, 21 octets. Gestionnaire 0x8fcc90 (enregistré sous l'id du missile, 0x8fe2bc) : setLastTargetInformation (0x8fbf20) puis méthode virtuelle +0xC0 du missile. Envoyé au demi-tour des haches de Draven (DravenR, LineMissileUsesAccelerationForBounce). |
 | LevelUpSpell | 5F | 58 | exact | inchangé |
 | NpcDie (héros) | 62 | 5B | exact | 17 octets (u32 @13 au lieu de u16+u8) |
 | ApplyDamage | 69 | 62 | exact | octet @5 : bits 0-2 résultat, bits 4-5 type de dégâts (0 physique, 1 magique, 2 brut), lus par 0x925900 ; le serveur 132 les laissait à 0. Rempli (CombatPackets.WithDamageType) |

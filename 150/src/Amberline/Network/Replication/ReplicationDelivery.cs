@@ -373,6 +373,14 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
                 if (IsRefreshRebuilt(packet.Packet) ||
                     IsSupersededByFreshReplication(packet.Packet, observer))
                     break;
+                // 1.0.0.150 ChangeMissileTarget: only a client that holds the missile has its handler (registered under the missile's net id,
+                // as LineMissileHitList's below).
+                if (packet.Packet.Plaintext.Span[0] == SpellPackets.ChangeMissileTargetOpcode)
+                {
+                    if (observer.View.Effects.Contains(System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet.Packet.Plaintext.Span[1..])))
+                        Send(observer, packet.Packet);
+                    break;
+                }
                 // The reveal already sent the remaining forced segment. A
                 // queued original-start dash or fear waypoint would rewind it.
                 if (packet.Packet.Plaintext.Span[0] is VisionPackets.DashOpcode or VisionPackets.WaypointListOpcode &&
