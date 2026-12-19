@@ -214,7 +214,8 @@ public static class BbVladimirChecks
         TestAssert.Near(hero.MaxHealth, hero.Health, 1.0, "at full health");
     }
 
-    private static readonly double[] TidesDamage = [60.0, 90.0, 120.0, 150.0, 180.0];
+    // 150: 60 / 85 / 110 / 135 / 160 (Vladimir/Patch_history V1.0.0.147b, row of BbScriptOverrides.Line150.StoZ.cs).
+    private static readonly double[] TidesDamage = [60.0, 85.0, 110.0, 135.0, 160.0];
 
     /// <summary>
     /// Tides of Blood's nuke: <c>VladimirTidesofBlood.SelfExecute</c> casts extra slot 4 (<c>VladimirTidesofBloodNuke</c>, a homing missile child)
