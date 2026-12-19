@@ -56,16 +56,16 @@ public static class Air132StageChecks
             }
 
             // Configure on the same copy (the host's Play, the player's install) keeps one line per key and moves both ports.
-            AirOverlay.Configure(destination, AirOverlay.ParsePlatformUrl("http://127.0.0.1:8490"), 8393, 2299, 5422);
+            AirOverlay.Configure(destination, AirOverlay.ParsePlatformUrl("http://127.0.0.1:8490"), 8393, 2399, 5522);
             var again = File.ReadAllText(Path.Combine(destination, "lol.properties"));
-            TestAssert.True(again.Contains("remoting_port=2299\r\n", StringComparison.Ordinal) && again.Contains("xmpp_muc_server_port=5422\r\n", StringComparison.Ordinal), again);
+            TestAssert.True(again.Contains("remoting_port=2399\r\n", StringComparison.Ordinal) && again.Contains("xmpp_muc_server_port=5522\r\n", StringComparison.Ordinal), again);
             TestAssert.Equal(1, again.Split("remoting_port=").Length - 1, "one remoting_port line");
 
             var retail = Path.Combine(root, "retail");
             AirOverlay.Prepare(new AirOverlayOptions(source, retail));
             var defaults = File.ReadAllText(Path.Combine(retail, "lol.properties"));
-            TestAssert.True(defaults.Contains("remoting_port=2199\r\n", StringComparison.Ordinal) && defaults.Contains("xmpp_muc_server_port=5222\r\n", StringComparison.Ordinal),
-                "without the options the copy takes this line's block (2199, 5222)\n" + defaults);
+            TestAssert.True(defaults.Contains("remoting_port=2299\r\n", StringComparison.Ordinal) && defaults.Contains("xmpp_muc_server_port=5222\r\n", StringComparison.Ordinal),
+                "without the options the copy takes this line's block (2299, 5222)\n" + defaults);
 
             var error = new StringWriter();
             var previous = Console.Error;

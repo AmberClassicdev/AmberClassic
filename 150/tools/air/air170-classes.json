@@ -1,0 +1,2579 @@
+{
+ "com.riotgames.binge.server.BingePreventionNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.binge::BingePreventionNotification",
+  "externalizable": false,
+  "fields": {
+   "blockPlayerInXMinutes": "Number",
+   "currentTime": "Number",
+   "eventTime": "Number",
+   "message": "String",
+   "preventPlayForXMinutes": "Number",
+   "totalPlayTime": "Number"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.kudos.dto.PendingKudosDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.kudos::PendingKudos",
+  "externalizable": false,
+  "fields": {
+   "pendingCounts": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.ValidationException": {
+  "class": "com.riotgames.platform.common.exception::ValidationException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "invalidFields": "ArrayCollection",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.account.AccountException": {
+  "class": "com.riotgames.platform.common.exception::AccountException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.account.AccountForPublicView": {
+  "class": "com.riotgames.platform.gameclient.domain::PartialAccount",
+  "externalizable": false,
+  "fields": {
+   "active": "Boolean",
+   "address1": "String",
+   "address2": "String",
+   "city": "String",
+   "country": "String",
+   "dateOfBirth": "Date",
+   "email": "String",
+   "firstName": "String",
+   "id": "Number",
+   "lastName": "String",
+   "securityQuestion": "String",
+   "state": "String",
+   "userName": "String",
+   "zip": "String"
+  },
+  "readOnly": [
+   "readOnlyEmail"
+  ]
+ },
+ "com.riotgames.platform.account.AccountSaveFailedException": {
+  "class": "com.riotgames.platform.common.exception::AccountException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.account.AccountSummary": {
+  "class": "com.riotgames.platform.gameclient.domain::AccountSummary",
+  "externalizable": false,
+  "fields": {
+   "accountId": "Number",
+   "admin": "Boolean",
+   "dataVersion": "*",
+   "futureData": "*",
+   "groupCount": "Number",
+   "hasBetaAccess": "Boolean",
+   "items": "ArrayCollection",
+   "needsPasswordReset": "Boolean",
+   "partnerMode": "Boolean",
+   "summonerInternalName": "String",
+   "summonerName": "String",
+   "username": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.account.impl.AccountStateChangeEventImpl": {
+  "class": "com.riotgames.platform.gameclient.domain.accountState::AccountStateChangeNotification",
+  "externalizable": false,
+  "fields": {
+   "accountId": "Number",
+   "context": "String",
+   "eventDate": "Date",
+   "newState": "String",
+   "oldState": "String"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.account.management.AccountInformation": {
+  "class": "com.riotgames.platform.gameclient.domain::AccountInformation",
+  "externalizable": false,
+  "fields": {
+   "address1": "String",
+   "address2": "String",
+   "city": "String",
+   "country": "String",
+   "firstName": "String",
+   "lastName": "String",
+   "state": "String",
+   "zip": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.account.management.AccountManagementException": {
+  "class": "com.riotgames.platform.common.exception::AccountManagementException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.account.management.InvalidCredentialsException": {
+  "class": "com.riotgames.platform.common.exception::AccountManagementException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.admin.AdminException": {
+  "class": "com.riotgames.platform.common.exception::AdminException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.admin.Group": {
+  "class": "com.riotgames.platform.gameclient.domain::Group",
+  "externalizable": false,
+  "fields": {
+   "betaAccess": "Boolean",
+   "id": "int",
+   "name": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.admin.InvitationNotFoundException": {
+  "class": "com.riotgames.platform.common.exception::AdminException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.broadcast.BroadcastMessage": {
+  "class": "com.riotgames.platform.gameclient.domain.broadcast::BroadcastMessage",
+  "externalizable": false,
+  "fields": {
+   "active": "Boolean",
+   "content": "String",
+   "expiryTime": "Number",
+   "id": "Number",
+   "messageKey": "String",
+   "severity": "String"
+  },
+  "readOnly": [
+   "isOnLoginDataPacket"
+  ]
+ },
+ "com.riotgames.platform.broadcast.BroadcastNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.broadcast::BroadcastNotification",
+  "externalizable": true,
+  "fields": {
+   "broadcastMessages": "ArrayCollection"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.broadcast.alert.BroadcastAlert": {
+  "class": "com.riotgames.platform.gameclient.domain.broadcast.alert::BroadcastAlert",
+  "externalizable": false,
+  "fields": {
+   "alertMessage": "String"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.catalog.BaseItem": {
+  "class": "com.riotgames.platform.gameclient.domain::BaseItem",
+  "externalizable": false,
+  "fields": {
+   "baseType": "String",
+   "dataVersion": "Object",
+   "description": "String",
+   "displayDescription": "String",
+   "displayName": "String",
+   "duration": "int",
+   "futureData": "Object",
+   "gameCode": "int",
+   "itemEffects": "ArrayCollection",
+   "itemId": "int",
+   "name": "String",
+   "tier": "int",
+   "toolTip": "String",
+   "uses": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.catalog.Effect": {
+  "class": "com.riotgames.platform.gameclient.domain::Effect",
+  "externalizable": false,
+  "fields": {
+   "description": "String",
+   "effectId": "int",
+   "gameCode": "String",
+   "name": "String",
+   "runeType": "RuneType"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.catalog.ItemEffect": {
+  "class": "com.riotgames.platform.gameclient.domain::ItemEffect",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "displayName": "String",
+   "effectCategory": "int",
+   "effectType": "int",
+   "futureData": "Object",
+   "name": "String",
+   "value": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.catalog.ItemStatcodeRequirement": {
+  "class": "com.riotgames.platform.gameclient.domain::ItemStatcodeRequirement",
+  "externalizable": false,
+  "fields": {
+   "aggregatedStatType": "AggregatedStatType",
+   "comp_id": "ItemStatcodeRequirementPK",
+   "minValue": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.catalog.ItemStatcodeRequirementPK": {
+  "class": "com.riotgames.platform.gameclient.domain::ItemStatcodeRequirementPK",
+  "externalizable": false,
+  "fields": {
+   "aggStatcodeId": "Number",
+   "itemId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.catalog.champion.ChampionDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::Champion",
+  "externalizable": false,
+  "fields": {
+   "active": "Boolean",
+   "banned": "Boolean",
+   "botEnabled": "Boolean",
+   "championData": "Object",
+   "championId": "int",
+   "championSkins": "ArrayCollection",
+   "dataVersion": "Object",
+   "description": "String",
+   "displayName": "String",
+   "endDate": "Number",
+   "freeToPlay": "Boolean",
+   "freeToPlayReward": "Boolean",
+   "futureData": "Object",
+   "owned": "Boolean",
+   "ownedByEnemyTeam": "Boolean",
+   "ownedByYourTeam": "Boolean",
+   "purchaseDate": "Number",
+   "purchased": "Number",
+   "searchTags": "Array",
+   "skinName": "String",
+   "winCountRemaining": "int"
+  },
+  "readOnly": [
+   "abilityIcon1",
+   "abilityIcon2",
+   "abilityIcon3",
+   "abilityIcon4",
+   "attackRank",
+   "defaultSkin",
+   "defenseRank",
+   "difficultyRank",
+   "magicRank",
+   "passiveIcon",
+   "skinInfo"
+  ]
+ },
+ "com.riotgames.platform.catalog.champion.ChampionSkinDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::ChampionSkin",
+  "externalizable": false,
+  "fields": {
+   "championId": "Number",
+   "dataVersion": "Object",
+   "endDate": "Number",
+   "freeToPlayReward": "Boolean",
+   "futureData": "Object",
+   "lastSelected": "Boolean",
+   "owned": "Boolean",
+   "purchaseDate": "Number",
+   "purchased": "Number",
+   "skinId": "Number",
+   "skinIndex": "Number",
+   "stillObtainable": "Boolean",
+   "winCountRemaining": "int"
+  },
+  "readOnly": [
+   "championSkinName",
+   "name"
+  ]
+ },
+ "com.riotgames.platform.catalog.runes.Rune": {
+  "class": "com.riotgames.platform.gameclient.domain::Rune",
+  "externalizable": false,
+  "fields": {
+   "baseType": "String",
+   "dataVersion": "Object",
+   "description": "String",
+   "displayDescription": "String",
+   "displayName": "String",
+   "duration": "int",
+   "futureData": "Object",
+   "gameCode": "int",
+   "imagePath": "String",
+   "itemEffects": "ArrayCollection",
+   "itemId": "int",
+   "name": "String",
+   "runeType": "RuneType",
+   "tier": "int",
+   "toolTip": "String",
+   "uses": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.catalog.runes.RuneQuantity": {
+  "class": "com.riotgames.platform.gameclient.domain::RuneQuantity",
+  "externalizable": false,
+  "fields": {
+   "quantity": "int",
+   "runeId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.catalog.runes.RuneType": {
+  "class": "com.riotgames.platform.gameclient.domain::RuneType",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "runeTypeId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.clientfacade.domain.LoginDataPacket": {
+  "class": "com.riotgames.platform.gameclient.domain::LoginDataPacket",
+  "externalizable": false,
+  "fields": {
+   "allSummonerData": "AllSummonerData",
+   "bingeData": "String",
+   "bingeIsPlayerInBingePreventionWindow": "Boolean",
+   "bingeMinutesRemaining": "Number",
+   "bingePreventionSystemEnabledForClient": "Boolean",
+   "broadcastNotification": "BroadcastNotification",
+   "clientHeartBeatEnabled": "Boolean",
+   "clientSystemStates": "ClientSystemStatesNotification",
+   "coOpVsAiMinutesLeftToday": "Number",
+   "coOpVsAiMsecsUntilReset": "Number",
+   "competitiveRegion": "String",
+   "customMinutesLeftToday": "Number",
+   "customMsecsUntilReset": "Number",
+   "gameTypeConfigs": "ArrayCollection",
+   "inGhostGame": "Boolean",
+   "ipBalance": "Number",
+   "languages": "ArrayCollection",
+   "leaverBusterPenaltyTime": "int",
+   "leaverPenaltyLevel": "int",
+   "matchMakingEnabled": "Boolean",
+   "maxPracticeGameSize": "int",
+   "minor": "Boolean",
+   "minorShutdownEnforced": "Boolean",
+   "minutesUntilMidnight": "Number",
+   "minutesUntilShutdown": "Number",
+   "minutesUntilShutdownEnabled": "Boolean",
+   "pendingBadges": "int",
+   "pendingKudosDTO": "PendingKudos",
+   "platformId": "String",
+   "playerStatSummaries": "PlayerStatSummaries",
+   "reconnectInfo": "GameReconnectionInfo",
+   "rpBalance": "Number",
+   "summonerCatalog": "SummonerCatalog",
+   "timeUntilFirstWinOfDay": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.BannedChampion": {
+  "class": "com.riotgames.platform.gameclient.domain::BannedChampion",
+  "externalizable": false,
+  "fields": {
+   "championId": "int",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "pickTurn": "int",
+   "teamId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.BotParticipant": {
+  "class": "com.riotgames.platform.gameclient.domain::BotParticipant",
+  "externalizable": false,
+  "fields": {
+   "badges": "int",
+   "botSkillLevel": "Number",
+   "botSkillLevelName": "String",
+   "champion": "Champion",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "isGameOwner": "Boolean",
+   "isMe": "Boolean",
+   "pickMode": "int",
+   "pickTurn": "int",
+   "summonerInternalName": "String",
+   "summonerName": "String",
+   "team": "int",
+   "teamId": "String",
+   "teamName": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.ChampionBanInfoDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::ChampionBanInfoDTO",
+  "externalizable": false,
+  "fields": {
+   "championId": "int",
+   "enemyOwned": "Boolean",
+   "owned": "Boolean"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.FailedJoinPlayer": {
+  "class": "com.riotgames.platform.gameclient.domain.game.matched::FailedJoinPlayer",
+  "externalizable": false,
+  "fields": {
+   "reasonFailed": "String",
+   "summoner": "Summoner"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::GameDTO",
+  "externalizable": false,
+  "fields": {
+   "accountSpellsMap": "ArrayCollection",
+   "banOrder": "ArrayCollection",
+   "bannedChampions": "ArrayCollection",
+   "creationTime": "Date",
+   "expiryTime": "Number",
+   "gameMode": "String",
+   "gameState": "String",
+   "gameStateString": "String",
+   "gameType": "String",
+   "gameTypeConfigId": "int",
+   "glmHost": "String",
+   "glmPort": "int",
+   "glmSecurePort": "int",
+   "id": "Number",
+   "mapId": "int",
+   "maxNumPlayers": "int",
+   "name": "String",
+   "observers": "ArrayCollection",
+   "optimisticLock": "Number",
+   "ownerSummary": "PlayerParticipant",
+   "passwordSet": "Boolean",
+   "pickTurn": "int",
+   "playerChampionSelections": "ArrayCollection",
+   "queuePosition": "int",
+   "queueTypeName": "String",
+   "roomName": "String",
+   "roomPassword": "String",
+   "spectatorDelay": "int",
+   "spectatorsAllowed": "String",
+   "statusOfParticipants": "String",
+   "teamOne": "ArrayCollection",
+   "teamTwo": "ArrayCollection",
+   "terminatedCondition": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameFullException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameInitiationException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameInitiationException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameModeNotSupportedException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameNameNotUniqueException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameNotDraftModeTurnException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameNotFoundException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameObserver": {
+  "class": "com.riotgames.platform.gameclient.domain::GameObserver",
+  "externalizable": false,
+  "fields": {
+   "accountId": "Number",
+   "badges": "int",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "isGameOwner": "Boolean",
+   "isMe": "Boolean",
+   "pickMode": "int",
+   "pickTurn": "int",
+   "profileIconId": "int",
+   "summonerId": "Number",
+   "summonerInternalName": "String",
+   "summonerName": "String",
+   "team": "int",
+   "teamName": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameParticipant": {
+  "class": "com.riotgames.platform.gameclient.domain::GameParticipant",
+  "externalizable": false,
+  "fields": {
+   "badges": "int",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "isGameOwner": "Boolean",
+   "isMe": "Boolean",
+   "pickMode": "int",
+   "pickTurn": "int",
+   "summonerInternalName": "String",
+   "summonerName": "String",
+   "team": "int",
+   "teamName": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameTypeConfigDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.gameconfig::GameTypeConfig",
+  "externalizable": false,
+  "fields": {
+   "allowTrades": "Boolean",
+   "banTimerDuration": "Number",
+   "dataVersion": "Object",
+   "exclusivePick": "Boolean",
+   "futureData": "Object",
+   "id": "Number",
+   "mainPickTimerDuration": "Number",
+   "maxAllowableBans": "int",
+   "name": "String",
+   "pickMode": "String",
+   "postPickTimerDuration": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.GameZone": {
+  "class": "com.riotgames.platform.gameclient.domain::GameZone",
+  "externalizable": false,
+  "fields": {
+   "gameZoneHost": "String",
+   "gameZonePort": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.IParticipant": {
+  "class": "com.riotgames.platform.gameclient.domain::IParticipant",
+  "externalizable": false,
+  "fields": {},
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.IncorrectPasswordException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.InvalidGameStateException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.NotEnoughPlayersException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.ObfuscatedParticipant": {
+  "class": "com.riotgames.platform.gameclient.domain::ObfuscatedParticipant",
+  "externalizable": false,
+  "fields": {
+   "badges": "int",
+   "clientInSynch": "Boolean",
+   "gameUniqueId": "int",
+   "pickMode": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.PlatformGameLifecycleDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.game::GameReconnectionInfo",
+  "externalizable": false,
+  "fields": {
+   "game": "GameDTO",
+   "playerCredentials": "PlayerCredentialsDTO",
+   "reconnectDelay": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.PlayerAlreadyInGameException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.PlayerChampionSelectionDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerChampionSelectionDTO",
+  "externalizable": false,
+  "fields": {
+   "championId": "int",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "selectedSkinIndex": "int",
+   "spell1Id": "Number",
+   "spell2Id": "Number",
+   "summonerInternalName": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.PlayerCredentialsDto": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerCredentialsDTO",
+  "externalizable": false,
+  "fields": {
+   "encryptionKey": "String",
+   "gameId": "Number",
+   "gameType": "String",
+   "handshakeToken": "String",
+   "mapId": "int",
+   "observer": "Boolean",
+   "observerEncryptionKey": "String",
+   "observerServerIp": "String",
+   "observerServerPort": "int",
+   "platformId": "String",
+   "playerId": "Number",
+   "serverIp": "String",
+   "serverPort": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.PlayerParticipant": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerParticipant",
+  "externalizable": false,
+  "fields": {
+   "accountId": "Number",
+   "aggregatedLifetimeStatistics": "ArrayCollection",
+   "badges": "int",
+   "clientInSynch": "Boolean",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "isGameOwner": "Boolean",
+   "isMe": "Boolean",
+   "pickMode": "int",
+   "pickTurn": "int",
+   "profileIconId": "int",
+   "summonerId": "Number",
+   "summonerInternalName": "String",
+   "summonerLevel": "Number",
+   "summonerName": "String",
+   "team": "int",
+   "teamName": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.PracticeGameConfig": {
+  "class": "com.riotgames.platform.gameclient.domain.game.practice::PracticeGameConfig",
+  "externalizable": false,
+  "fields": {
+   "allowSpectators": "String",
+   "gameMap": "GameMap",
+   "gameMode": "String",
+   "gameName": "String",
+   "gamePassword": "String",
+   "gameTypeConfig": "int",
+   "maxNumPlayers": "int",
+   "passbackDataPacket": "String",
+   "passbackUrl": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.StaleGameVersionException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.StartChampSelectDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::StartChampSelectDTO",
+  "externalizable": false,
+  "fields": {
+   "invalidPlayers": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.TeamFullException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.TooManyPlayersException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.UserBannedException": {
+  "class": "com.riotgames.platform.gameclient.exception::GameException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.map.GameMap": {
+  "class": "com.riotgames.platform.gameclient.domain.game::GameMap",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "description": "String",
+   "displayName": "String",
+   "futureData": "Object",
+   "mapId": "int",
+   "minCustomPlayers": "int",
+   "name": "String",
+   "totalPlayers": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.map.GameMapEnabledDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.game::GameMapEnabledDTO",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "gameMapId": "int",
+   "minPlayers": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.message.ChampionTradeMessage": {
+  "class": "com.riotgames.platform.gameclient.domain.game::ChampionTradeMessage",
+  "externalizable": false,
+  "fields": {
+   "champion": "String",
+   "championTradeMessageType": "String",
+   "receiverInternalSummonerName": "String",
+   "senderInternalSummonerName": "String",
+   "spell1": "Number",
+   "spell2": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.message.GameNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.game::GameNotification",
+  "externalizable": false,
+  "fields": {
+   "messageArgument": "String",
+   "messageCode": "String",
+   "type": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.game.practice.PracticeGameSearchResult": {
+  "class": "com.riotgames.platform.gameclient.domain.game.practice::PracticeGameSearchResult",
+  "externalizable": false,
+  "fields": {
+   "allowSpectators": "String",
+   "gameMap": "GameMap",
+   "gameMapId": "int",
+   "gameMode": "String",
+   "glmGameId": "String",
+   "glmHost": "String",
+   "glmPort": "int",
+   "glmSecurePort": "int",
+   "id": "int",
+   "maxNumPlayers": "int",
+   "name": "String",
+   "owner": "PlayerParticipant",
+   "player": "Player",
+   "playersAvailable": "String",
+   "privateGame": "Boolean",
+   "spectatorCount": "int",
+   "team1Count": "int",
+   "team2Count": "int"
+  },
+  "readOnly": [
+   "isGameFull",
+   "isSpectatorFull",
+   "spectatorSlotText"
+  ]
+ },
+ "com.riotgames.platform.harassment.HarassmentReport": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerComplaint",
+  "externalizable": false,
+  "fields": {
+   "comment": "String",
+   "gameId": "Number",
+   "ipAddress": "String",
+   "offense": "String",
+   "reportSource": "String",
+   "reportedSummonerId": "Number",
+   "reportingSummonerId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.harassment.LcdsResponseString": {
+  "class": "com.riotgames.platform.gameclient.kudos::LcdsResponseString",
+  "externalizable": false,
+  "fields": {
+   "value": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.inventory.loot.RuneCombiner": {
+  "class": "com.riotgames.platform.gameclient.domain::RuneCombiner",
+  "externalizable": false,
+  "fields": {
+   "id": "Number",
+   "inputCount": "int",
+   "inputTier": "int",
+   "name": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.inventory.loyalty.ChampionReward": {
+  "class": "com.riotgames.platform.gameclient.domain.loyalty::ChampionReward",
+  "externalizable": false,
+  "fields": {
+   "championId": "Number",
+   "skins": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.inventory.loyalty.LoyaltyRewards": {
+  "class": "com.riotgames.platform.gameclient.domain.loyalty::LoyaltyRewards",
+  "externalizable": false,
+  "fields": {
+   "champions": "ArrayCollection",
+   "ipBoost": "Number",
+   "xpBoost": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.login.AuthenticationCredentials": {
+  "class": "com.riotgames.platform.common.domain::AuthenticationCredentials",
+  "externalizable": false,
+  "fields": {
+   "authToken": "String",
+   "clientVersion": "String",
+   "domain": "String",
+   "ipAddress": "String",
+   "locale": "String",
+   "oldPassword": "String",
+   "operatingSystem": "String",
+   "partnerCredentials": "String",
+   "password": "String",
+   "securityAnswer": "String",
+   "username": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.login.InvalidSessionException": {
+  "class": "com.riotgames.platform.common.exception::InvalidSessionException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.login.LoginFailedException": {
+  "class": "com.riotgames.platform.common.exception::LoginFailedException",
+  "externalizable": false,
+  "fields": {
+   "bannedUntilDate": "Number",
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.login.Session": {
+  "class": "com.riotgames.platform.gameclient.domain::ServerSessionObject",
+  "externalizable": false,
+  "fields": {
+   "accountSummary": "AccountSummary",
+   "password": "String",
+   "token": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.login.impl.ClientVersionMismatchException": {
+  "class": "com.riotgames.platform.common.exception::ClientVersionMismatchException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.loyalty.message.LoyaltyStateChangeNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.loyalty::LoyaltyStateChangeNotification",
+  "externalizable": false,
+  "fields": {
+   "accountId": "Number",
+   "premiumType": "Number",
+   "rewards": "LoyaltyRewards"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.matchmaking.GameQueueConfig": {
+  "class": "com.riotgames.platform.gameclient.domain.game::GameQueueConfig",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "disallowFreeChampions": "Boolean",
+   "futureData": "Object",
+   "gameMode": "String",
+   "gameTypeConfigId": "int",
+   "id": "Number",
+   "maxLevel": "int",
+   "maximumParticipantListSize": "int",
+   "minLevel": "int",
+   "minimumParticipantListSize": "int",
+   "numPlayersPerTeam": "Number",
+   "ranked": "Boolean",
+   "supportedMapIds": "ArrayCollection",
+   "teamOnly": "Boolean",
+   "type": "String"
+  },
+  "readOnly": [
+   "name"
+  ]
+ },
+ "com.riotgames.platform.matchmaking.MatchMakerParams": {
+  "class": "com.riotgames.platform.gameclient.domain::MatchMakerParams",
+  "externalizable": false,
+  "fields": {
+   "botDifficulty": "String",
+   "invitationId": "String",
+   "languages": "ArrayCollection",
+   "lastMaestroMessage": "String",
+   "queueIds": "Array",
+   "team": "ArrayCollection",
+   "teamId": "TeamId"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.matchmaking.MatchmakingException": {
+  "class": "com.riotgames.platform.gameclient.exception::MatchmakingException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.matchmaking.QueueDisabled": {
+  "class": "com.riotgames.platform.gameclient.domain.game.matched::QueueDisabled",
+  "externalizable": false,
+  "fields": {
+   "message": "String",
+   "queueId": "Number",
+   "reasonFailed": "String",
+   "summoner": "Summoner"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.matchmaking.QueueDodger": {
+  "class": "com.riotgames.platform.gameclient.domain.game.matched::QueueDodger",
+  "externalizable": false,
+  "fields": {
+   "dodgePenaltyRemainingTime": "Number",
+   "reasonFailed": "String",
+   "summoner": "Summoner"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.matchmaking.QueueInfo": {
+  "class": "com.riotgames.platform.gameclient.domain.game.matched::QueueInfo",
+  "externalizable": false,
+  "fields": {
+   "queueId": "int",
+   "queueLength": "int",
+   "waitTime": "int",
+   "waitTimeStr": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.matchmaking.QueueThrottleDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.game::QueueThrottleDTO",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "generic": "Boolean",
+   "level": "int",
+   "mode": "String",
+   "queueId": "int",
+   "throttleType": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.matchmaking.QueueThrottled": {
+  "class": "com.riotgames.platform.gameclient.domain.game.matched::QueueThrottled",
+  "externalizable": false,
+  "fields": {
+   "message": "String",
+   "queueId": "Number",
+   "reasonFailed": "String",
+   "summoner": "Summoner"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.matchmaking.SearchingForMatchNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.game.matched::MatchSearchNotification",
+  "externalizable": false,
+  "fields": {
+   "ghostGameSummoners": "ArrayCollection",
+   "joinedQueues": "ArrayCollection",
+   "playerJoinFailures": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.messaging.ClientLoginKickNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.broadcast::ClientLoginKickNotification",
+  "externalizable": false,
+  "fields": {
+   "sessionToken": "String"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.messaging.ClientLoginRankedTeamDeletedNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.broadcast::ClientLoginRankedTeamDeletedNotification",
+  "externalizable": false,
+  "fields": {
+   "teamId": "TeamId",
+   "teamName": "String",
+   "teamTag": "String"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.messaging.ForcedClientShutdown": {
+  "class": "com.riotgames.platform.gameclient.domain::ForcedClientShutdown",
+  "externalizable": false,
+  "fields": {
+   "reason": "String"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.messaging.PlatformException": {
+  "class": "com.riotgames.platform.common.exception::PlatformException",
+  "externalizable": false,
+  "fields": {
+   "errorCode": "String",
+   "rootCauseClassname": "String",
+   "substitutionArguments": "Array"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.messaging.RentalUpdateNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.store::RentalUpdateNotification",
+  "externalizable": false,
+  "fields": {
+   "data": "Object",
+   "inventoryType": "String"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.messaging.StoreAccountBalanceNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.store::StoreAccountBalanceNotification",
+  "externalizable": false,
+  "fields": {
+   "ip": "Number",
+   "rp": "Number"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.messaging.StoreFulfillmentNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.store::StoreFulfillmentNotification",
+  "externalizable": false,
+  "fields": {
+   "data": "Object",
+   "inventoryType": "String",
+   "ip": "Number",
+   "rp": "Number"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.messaging.StoreURLNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.store::StoreURLNotification",
+  "externalizable": false,
+  "fields": {
+   "storeBaseUrl": "String",
+   "token": "String"
+  },
+  "readOnly": [
+   "notificationType",
+   "storeURL"
+  ]
+ },
+ "com.riotgames.platform.messaging.UnexpectedServiceException": {
+  "class": "com.riotgames.platform.common.exception::UnexpectedServiceException",
+  "externalizable": false,
+  "fields": {
+   "message": "String",
+   "rootCauseClassname": "String",
+   "stackTraceString": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.microfeedback.service.message.SurveyDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.microfeedback::SurveyDTO",
+  "externalizable": false,
+  "fields": {
+   "questionContent": "String",
+   "questionId": "Number",
+   "questionType": "String"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.platform.microfeedback.service.message.SurveyResponseDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.microfeedback::SurveyResponseDTO",
+  "externalizable": false,
+  "fields": {
+   "questionId": "Number",
+   "response": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.observer.domain.EndOfGameStats": {
+  "class": "com.riotgames.platform.gameclient.domain::SpectatorEndOfGameStats",
+  "externalizable": false,
+  "fields": {
+   "basePoints": "Number",
+   "boostIpEarned": "Number",
+   "boostXpEarned": "Number",
+   "coOpVsAiMinutesLeftToday": "Number",
+   "coOpVsAiMsecsUntilReset": "Number",
+   "completionBonusPoints": "Number",
+   "customMinutesLeftToday": "Number",
+   "customMsecsUntilReset": "Number",
+   "difficulty": "String",
+   "elo": "int",
+   "eloChange": "int",
+   "expPointsToNextLevel": "Number",
+   "experienceEarned": "Number",
+   "experienceTotal": "Number",
+   "firstWinBonus": "Number",
+   "gameId": "Number",
+   "gameLength": "Number",
+   "gameMode": "String",
+   "gameType": "String",
+   "imbalancedTeamsNoPoints": "Boolean",
+   "invalid": "Boolean",
+   "ipEarned": "Number",
+   "ipTotal": "Number",
+   "leveledUp": "Boolean",
+   "locationBoostIpEarned": "Number",
+   "locationBoostXpEarned": "Number",
+   "loyaltyBoostIpEarned": "Number",
+   "loyaltyBoostXpEarned": "Number",
+   "myTeamInfo": "TeamInfo",
+   "myTeamStatus": "String",
+   "newSpells": "ArrayCollection",
+   "odinBonusIp": "Number",
+   "otherTeamInfo": "TeamInfo",
+   "otherTeamPlayerParticipantStats": "ArrayCollection",
+   "pointsPenalties": "ArrayCollection",
+   "practiceMinutesPlayedToday": "Number",
+   "queueBonusEarned": "Number",
+   "queueType": "String",
+   "ranked": "Boolean",
+   "reportGameId": "Number",
+   "roomName": "String",
+   "roomPassword": "String",
+   "rpEarned": "Number",
+   "sendStatsToTournamentProvider": "Boolean",
+   "skinIndex": "Number",
+   "skinName": "String",
+   "talentPointsGained": "Number",
+   "teamPlayerParticipantStats": "ArrayCollection",
+   "timeUntilNextFirstWinBonus": "Number",
+   "userId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.observer.domain.PlayerParticipantStatsSummary": {
+  "class": "com.riotgames.platform.gameclient.domain::SpectatorPlayerParticipantStatsSummary",
+  "externalizable": false,
+  "fields": {
+   "botPlayer": "Boolean",
+   "elo": "int",
+   "eloChange": "int",
+   "gameId": "Number",
+   "inChat": "Boolean",
+   "isMe": "Boolean",
+   "kudosEnabled": "Boolean",
+   "leaver": "Boolean",
+   "leaves": "Number",
+   "level": "Number",
+   "losses": "Number",
+   "profileIconId": "int",
+   "reportEnabled": "Boolean",
+   "skinName": "String",
+   "spell1Id": "Number",
+   "spell2Id": "Number",
+   "statistics": "ArrayCollection",
+   "summonerName": "String",
+   "teamId": "Number",
+   "teamInfo": "TeamInfo",
+   "userId": "Number",
+   "wins": "Number"
+  },
+  "readOnly": [
+   "gameItems",
+   "teamTagText"
+  ]
+ },
+ "com.riotgames.platform.observer.domain.RawStatDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::SpectatorRawStatDTO",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "statTypeName": "String",
+   "value": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.playerpreference.dto.PlayerPreferencesDto": {
+  "class": "com.riotgames.platform.gameclient.domain.gameconfig::PlayerPreferences",
+  "externalizable": false,
+  "fields": {
+   "creationDate": "Number",
+   "dataVersion": "Object",
+   "enabled": "Boolean",
+   "futureData": "Object",
+   "id": "String",
+   "preferences": "ArrayCollection",
+   "version": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.AggregatedStat": {
+  "class": "com.riotgames.platform.gameclient.domain::AggregatedStat",
+  "externalizable": false,
+  "fields": {
+   "championDisplayName": "String",
+   "championId": "Number",
+   "count": "Number",
+   "dataVersion": "Object",
+   "description": "String",
+   "displayName": "String",
+   "futureData": "Object",
+   "id": "Number",
+   "statType": "String",
+   "value": "Number"
+  },
+  "readOnly": [
+   "statTypeName"
+  ]
+ },
+ "com.riotgames.platform.statistics.AggregatedStatType": {
+  "class": "com.riotgames.platform.gameclient.domain::AggregatedStatType",
+  "externalizable": false,
+  "fields": {
+   "assocRawStatTypeCode": "Number",
+   "calcType": "String",
+   "code": "Number",
+   "description": "String",
+   "displayName": "String",
+   "doChampionCalc": "int",
+   "id": "Number",
+   "name": "String"
+  },
+  "readOnly": [
+   "statTypeName"
+  ]
+ },
+ "com.riotgames.platform.statistics.AggregatedStats": {
+  "class": "com.riotgames.platform.gameclient.domain::AggregatedStats",
+  "externalizable": false,
+  "fields": {
+   "key": "AggregatedStatsKey",
+   "lifetimeStatistics": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.AggregatedStatsKey": {
+  "class": "com.riotgames.platform.gameclient.domain::AggregatedStatsKey",
+  "externalizable": false,
+  "fields": {
+   "gameMode": "String",
+   "userId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.ChampionStatInfo": {
+  "class": "com.riotgames.platform.gameclient.domain::ChampionStatInfo",
+  "externalizable": false,
+  "fields": {
+   "championId": "Number",
+   "stats": "ArrayCollection",
+   "totalGamesPlayed": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.EndOfGameStats": {
+  "class": "com.riotgames.platform.gameclient.domain::EndOfGameStats",
+  "externalizable": false,
+  "fields": {
+   "basePoints": "Number",
+   "boostIpEarned": "Number",
+   "boostXpEarned": "Number",
+   "coOpVsAiMinutesLeftToday": "Number",
+   "coOpVsAiMsecsUntilReset": "Number",
+   "completionBonusPoints": "Number",
+   "customMinutesLeftToday": "Number",
+   "customMsecsUntilReset": "Number",
+   "difficulty": "String",
+   "elo": "int",
+   "eloChange": "int",
+   "expPointsToNextLevel": "Number",
+   "experienceEarned": "Number",
+   "experienceTotal": "Number",
+   "firstWinBonus": "Number",
+   "gameId": "Number",
+   "gameLength": "Number",
+   "gameMode": "String",
+   "gameType": "String",
+   "imbalancedTeamsNoPoints": "Boolean",
+   "invalid": "Boolean",
+   "ipEarned": "Number",
+   "ipTotal": "Number",
+   "leveledUp": "Boolean",
+   "locationBoostIpEarned": "Number",
+   "locationBoostXpEarned": "Number",
+   "loyaltyBoostIpEarned": "Number",
+   "loyaltyBoostXpEarned": "Number",
+   "myTeamInfo": "TeamInfo",
+   "myTeamStatus": "String",
+   "newSpells": "ArrayCollection",
+   "odinBonusIp": "Number",
+   "otherTeamInfo": "TeamInfo",
+   "otherTeamPlayerParticipantStats": "ArrayCollection",
+   "pointsPenalties": "ArrayCollection",
+   "practiceMinutesPlayedToday": "Number",
+   "queueBonusEarned": "Number",
+   "queueType": "String",
+   "ranked": "Boolean",
+   "reportGameId": "Number",
+   "roomName": "String",
+   "roomPassword": "String",
+   "rpEarned": "Number",
+   "sendStatsToTournamentProvider": "Boolean",
+   "skinIndex": "Number",
+   "skinName": "String",
+   "talentPointsGained": "Number",
+   "teamPlayerParticipantStats": "ArrayCollection",
+   "timeUntilNextFirstWinBonus": "Number",
+   "userId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.FellowPlayerInfo": {
+  "class": "com.riotgames.platform.gameclient.domain::FellowPlayerInfo",
+  "externalizable": false,
+  "fields": {
+   "championId": "Number",
+   "summonerId": "Number",
+   "teamId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.PlayerGameStats": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerGameStats",
+  "externalizable": false,
+  "fields": {
+   "championId": "Number",
+   "createDate": "Date",
+   "dataVersion": "Object",
+   "experienceEarned": "Number",
+   "fellowPlayers": "ArrayCollection",
+   "futureData": "Object",
+   "gameId": "Number",
+   "gameMapId": "Number",
+   "gameMode": "String",
+   "gameType": "String",
+   "invalid": "Boolean",
+   "ipEarned": "Number",
+   "leaver": "Boolean",
+   "leveledUp": "Boolean",
+   "queueType": "String",
+   "ranked": "Boolean",
+   "rawStats": "ArrayCollection",
+   "statistics": "Object",
+   "teamId": "Number",
+   "userId": "Number"
+  },
+  "readOnly": [
+   "gameTypeString"
+  ]
+ },
+ "com.riotgames.platform.statistics.PlayerLifetimeStats": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerLifetimeStats",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "gameStatistics": "ArrayCollection",
+   "playerStatSummaries": "PlayerStatSummaries",
+   "playerStats": "PlayerStats",
+   "previousFirstWinOfDay": "Date",
+   "userId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.PlayerParticipantStats": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerParticipantStats",
+  "externalizable": false,
+  "fields": {
+   "championId": "Number",
+   "expPointsToNextLevel": "Number",
+   "experienceEarned": "Number",
+   "experienceTotal": "Number",
+   "gameId": "Number",
+   "ipEarned": "Number",
+   "ipTotal": "Number",
+   "leveledUp": "Boolean",
+   "newSpells": "ArrayCollection",
+   "profileIconId": "int",
+   "statistics": "ArrayCollection",
+   "talentPointsGained": "Number",
+   "teamId": "Number",
+   "userId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.PlayerParticipantStatsSummary": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerParticipantStatsSummary",
+  "externalizable": false,
+  "fields": {
+   "botPlayer": "Boolean",
+   "elo": "int",
+   "eloChange": "int",
+   "gameId": "Number",
+   "inChat": "Boolean",
+   "isMe": "Boolean",
+   "kudosEnabled": "Boolean",
+   "leaver": "Boolean",
+   "leaves": "Number",
+   "level": "Number",
+   "losses": "Number",
+   "profileIconId": "int",
+   "reportEnabled": "Boolean",
+   "skinName": "String",
+   "spell1Id": "Number",
+   "spell2Id": "Number",
+   "statistics": "ArrayCollection",
+   "summonerName": "String",
+   "teamId": "Number",
+   "teamInfo": "TeamInfo",
+   "userId": "Number",
+   "wins": "Number"
+  },
+  "readOnly": [
+   "gameItems",
+   "teamTagText"
+  ]
+ },
+ "com.riotgames.platform.statistics.PlayerStatSummaries": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerStatSummaries",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "playerStatSummarySet": "ArrayCollection",
+   "userId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.PlayerStatSummary": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerStatSummary",
+  "externalizable": false,
+  "fields": {
+   "aggregatedStats": "SummaryAggStats",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "leaves": "int",
+   "losses": "int",
+   "maxRating": "int",
+   "modifyDate": "Date",
+   "playerStatSummaryType": "String",
+   "rating": "int",
+   "userId": "Number",
+   "wins": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.PlayerStats": {
+  "class": "com.riotgames.platform.gameclient.domain::PlayerStats",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "promoGamesPlayed": "int",
+   "promoGamesPlayedLastUpdated": "Date"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.PointsPenalty": {
+  "class": "com.riotgames.platform.gameclient.domain::PointsPenalty",
+  "externalizable": false,
+  "fields": {
+   "penalty": "Number",
+   "type": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.RawStat": {
+  "class": "com.riotgames.platform.gameclient.domain::RawStat",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "displayName": "String",
+   "futureData": "Object",
+   "statType": "String",
+   "value": "Number"
+  },
+  "readOnly": [
+   "description",
+   "statTypeName"
+  ]
+ },
+ "com.riotgames.platform.statistics.RawStatDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::RawStatDTO",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "statTypeName": "String",
+   "value": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.RawStatType": {
+  "class": "com.riotgames.platform.gameclient.domain::RawStatType",
+  "externalizable": false,
+  "fields": {
+   "code": "Number",
+   "id": "Number",
+   "name": "String"
+  },
+  "readOnly": [
+   "statTypeName"
+  ]
+ },
+ "com.riotgames.platform.statistics.RecentGames": {
+  "class": "com.riotgames.platform.gameclient.domain::RecentGames",
+  "externalizable": false,
+  "fields": {
+   "gameStatistics": "ArrayCollection",
+   "userId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.SummaryAggStat": {
+  "class": "com.riotgames.platform.gameclient.domain::SummaryAggStat",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "statType": "String",
+   "value": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.SummaryAggStats": {
+  "class": "com.riotgames.platform.gameclient.domain::SummaryAggStats",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "stats": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.team.TeamAggregatedStatsDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::TeamAggregatedStats",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "playerAggregatedStatsList": "ArrayCollection",
+   "queueType": "String",
+   "teamId": "TeamId"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.statistics.team.TeamPlayerAggregatedStatsDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::PlayerAggregatedStats",
+  "externalizable": false,
+  "fields": {
+   "aggregatedStats": "AggregatedStats",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "playerId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.AllPublicSummonerDataDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::AllPublicSummonerDataDTO",
+  "externalizable": false,
+  "fields": {
+   "spellBook": "SpellBookDTO",
+   "summoner": "BasePublicSummonerDTO",
+   "summonerDefaultSpells": "SummonerDefaultSpells",
+   "summonerLevel": "SummonerLevel",
+   "summonerLevelAndPoints": "SummonerLevelAndPoints",
+   "summonerTalentsAndPoints": "SummonerTalentsAndPoints"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.AllSummonerData": {
+  "class": "com.riotgames.platform.gameclient.domain::AllSummonerData",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "spellBook": "SpellBookDTO",
+   "summoner": "Summoner",
+   "summonerDefaultSpells": "SummonerDefaultSpells",
+   "summonerLevel": "SummonerLevel",
+   "summonerLevelAndPoints": "SummonerLevelAndPoints",
+   "summonerTalentsAndPoints": "SummonerTalentsAndPoints"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.BasePublicSummonerDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::BasePublicSummonerDTO",
+  "externalizable": false,
+  "fields": {
+   "acctId": "Number",
+   "internalName": "String",
+   "name": "String",
+   "profileIconId": "int",
+   "seasonOneTier": "String",
+   "sumId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.BodyType": {
+  "class": "com.riotgames.platform.gameclient.domain::BodyType",
+  "externalizable": false,
+  "fields": {
+   "bodyTypeId": "int",
+   "name": "String",
+   "value": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.FaceType": {
+  "class": "com.riotgames.platform.gameclient.domain::FaceType",
+  "externalizable": false,
+  "fields": {
+   "faceTypeId": "int",
+   "name": "String",
+   "value": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.HairColor": {
+  "class": "com.riotgames.platform.gameclient.domain::HairColor",
+  "externalizable": false,
+  "fields": {
+   "hairClrId": "int",
+   "name": "String",
+   "value": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.HairType": {
+  "class": "com.riotgames.platform.gameclient.domain::HairType",
+  "externalizable": false,
+  "fields": {
+   "hairTypeId": "int",
+   "name": "String",
+   "value": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.HeadType": {
+  "class": "com.riotgames.platform.gameclient.domain::HeadType",
+  "externalizable": false,
+  "fields": {
+   "headTypeId": "int",
+   "name": "String",
+   "value": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.Item": {
+  "class": "com.riotgames.platform.gameclient.domain::Item",
+  "externalizable": false,
+  "fields": {
+   "baseType": "String",
+   "description": "String",
+   "duration": "int",
+   "gameCode": "int",
+   "itemEffects": "ArrayCollection",
+   "itemId": "int",
+   "itemStatcodeRequirements": "ArrayCollection",
+   "itemType": "ItemType",
+   "minLevel": "int",
+   "minTier": "int",
+   "minWinLossRatio": "Number",
+   "name": "String",
+   "tier": "Number",
+   "toolTip": "String",
+   "uniqueEffect": "String",
+   "uses": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.ItemEffectPK": {
+  "class": "com.riotgames.platform.gameclient.domain::ItemEffectPK",
+  "externalizable": false,
+  "fields": {
+   "effectId": "int",
+   "itemId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.ItemSet": {
+  "class": "com.riotgames.platform.gameclient.domain::ItemSet",
+  "externalizable": false,
+  "fields": {
+   "description": "String",
+   "itemSetItems": "ArrayCollection",
+   "name": "String",
+   "setId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.ItemSetItem": {
+  "class": "com.riotgames.platform.gameclient.domain::ItemSetItem",
+  "externalizable": false,
+  "fields": {
+   "item": "Item",
+   "setId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.ItemType": {
+  "class": "com.riotgames.platform.gameclient.domain::ItemType",
+  "externalizable": false,
+  "fields": {
+   "itemTypeId": "int",
+   "name": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.PublicSummoner": {
+  "class": "com.riotgames.platform.gameclient.domain::PublicSummoner",
+  "externalizable": false,
+  "fields": {
+   "acctId": "Number",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "internalName": "String",
+   "name": "String",
+   "profileIconId": "int",
+   "summonerAssociatedTalents": "ArrayCollection",
+   "summonerId": "Number",
+   "summonerLevel": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.RuneSlot": {
+  "class": "com.riotgames.platform.gameclient.domain::RuneSlot",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "id": "int",
+   "minLevel": "int",
+   "runeType": "RuneType"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SkinColor": {
+  "class": "com.riotgames.platform.gameclient.domain::SkinColor",
+  "externalizable": false,
+  "fields": {
+   "name": "String",
+   "skinClrId": "int",
+   "value": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SocialNetworkSummonerDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.social::SocialNetworkSummonerDTO",
+  "externalizable": false,
+  "fields": {
+   "internalName": "String",
+   "name": "String",
+   "sumId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SocialNetworkUserDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.social::SocialNetworkUserDTO",
+  "externalizable": false,
+  "fields": {
+   "hashedNetworkUserId": "String",
+   "invitedTime": "Number",
+   "network": "String",
+   "networkUserId": "String",
+   "realName": "String",
+   "summoners": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.Summoner": {
+  "class": "com.riotgames.platform.gameclient.domain::Summoner",
+  "externalizable": false,
+  "fields": {
+   "acctId": "Number",
+   "advancedTutorialFlag": "Boolean",
+   "dataVersion": "Object",
+   "displayEloQuestionaire": "Boolean",
+   "futureData": "Object",
+   "helpFlag": "Boolean",
+   "internalName": "String",
+   "isMe": "Boolean",
+   "lastGameDate": "Date",
+   "name": "String",
+   "nameChangeFlag": "Boolean",
+   "profileIconId": "int",
+   "revisionDate": "Date",
+   "revisionId": "Number",
+   "seasonOneTier": "String",
+   "socialNetworkUserIds": "ArrayCollection",
+   "sumId": "Number",
+   "summonerId": "Number",
+   "tutorialFlag": "Boolean"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerCatalog": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerCatalog",
+  "externalizable": false,
+  "fields": {
+   "spellBookConfig": "ArrayCollection",
+   "talentTree": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerDefaultSpells": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerDefaultSpells",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "spellDefault1": "Spell",
+   "spellDefault2": "Spell",
+   "summonerId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerGroup": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerGroup",
+  "externalizable": false,
+  "fields": {
+   "description": "String",
+   "grpId": "Number",
+   "isCurrent": "String",
+   "name": "String",
+   "sumId": "Number",
+   "summonerGroupItems": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerGroupItem": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerGroupItem",
+  "externalizable": false,
+  "fields": {
+   "comp_id": "SummonerGroupItemPK",
+   "item": "Item",
+   "slotName": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerGroupItemPK": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerGroupItemPK",
+  "externalizable": false,
+  "fields": {
+   "grpId": "Number",
+   "itemId": "int",
+   "slotName": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerItem": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerItem",
+  "externalizable": false,
+  "fields": {
+   "comp_id": "SummonerItemPK",
+   "correlation": "int",
+   "item": "Item",
+   "usesRem": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerItemPK": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerItemPK",
+  "externalizable": false,
+  "fields": {
+   "itemId": "int",
+   "sumId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerLevel": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerLevel",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "expTierMod": "Number",
+   "expToNextLevel": "Number",
+   "futureData": "Object",
+   "infTierMod": "Number",
+   "summonerLevel": "Number",
+   "summonerTier": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerLevelAndPoints": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerLevelAndPoints",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "expPoints": "Number",
+   "futureData": "Object",
+   "infPoints": "Number",
+   "sumId": "Number",
+   "summonerLevel": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerSocialNetworkUserId": {
+  "class": "com.riotgames.platform.gameclient.domain.social::SummonerSocialNetworkUserId",
+  "externalizable": false,
+  "fields": {
+   "id": "Number",
+   "network": "String",
+   "networkUserId": "String",
+   "sumId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerSpell": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerSpell",
+  "externalizable": false,
+  "fields": {
+   "comp_id": "SummonerSpellPK",
+   "spell": "Spell"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerSpellPK": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerSpellPK",
+  "externalizable": false,
+  "fields": {
+   "spellId": "int",
+   "sumId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerSummary": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerSummary",
+  "externalizable": false,
+  "fields": {
+   "accountId": "Number",
+   "internalName": "String",
+   "leaves": "Number",
+   "level": "Number",
+   "losses": "Number",
+   "name": "String",
+   "playerStatSummaries": "PlayerStatSummaries",
+   "socialNetworkUserIds": "ArrayCollection",
+   "wins": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.SummonerTalentsAndPoints": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerTalentsAndPoints",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "summonerAssociatedTalents": "ArrayCollection",
+   "summonerId": "Number",
+   "talentPoints": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.Talent": {
+  "class": "com.riotgames.platform.gameclient.masteries::Talent",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "gameCode": "int",
+   "index": "int",
+   "level1Desc": "int",
+   "level2Desc": "int",
+   "level3Desc": "int",
+   "level4Desc": "int",
+   "level5Desc": "int",
+   "maxRank": "int",
+   "minLevel": "int",
+   "minTier": "int",
+   "name": "String",
+   "prereqTalentGameCode": "int",
+   "talentGroupId": "int",
+   "talentRowId": "int",
+   "tltId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.TalentGroup": {
+  "class": "com.riotgames.platform.gameclient.masteries::TalentGroup",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "index": "int",
+   "name": "String",
+   "talentRows": "ArrayCollection",
+   "tltGroupId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.TalentRow": {
+  "class": "com.riotgames.platform.gameclient.masteries::TalentRow",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "index": "int",
+   "pointsToActivate": "int",
+   "talents": "ArrayCollection",
+   "tltGroupId": "int",
+   "tltRowId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.abstractbook.Entry": {
+  "class": "com.riotgames.platform.gameclient.domain::Entry",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.boost.SummonerActiveBoostsDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.inventory::ActiveBoosts",
+  "externalizable": false,
+  "fields": {
+   "displayIpBoostPerWinCount": "String",
+   "displayIpBoostTooltip": "String",
+   "displayIpEndDate": "String",
+   "displayXpBoostPerWinCount": "String",
+   "displayXpEndDate": "String",
+   "ipBoostEndDate": "Number",
+   "ipBoostPerWinCount": "Number",
+   "summonerId": "Number",
+   "xpBoostEndDate": "Number",
+   "xpBoostPerWinCount": "Number"
+  },
+  "readOnly": [
+   "ipBoostEnabled",
+   "xpBoostEnabled"
+  ]
+ },
+ "com.riotgames.platform.summoner.customization.SummonerNameChangeDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.summoner.customization::SummonerNameChangeDTO",
+  "externalizable": false,
+  "fields": {
+   "newName": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.icon.SummonerIconInventoryDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerIconInventoryDTO",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "summonerIcons": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.loot.GrabBag": {
+  "class": "com.riotgames.platform.gameclient.domain::GrabBag",
+  "externalizable": false,
+  "fields": {
+   "id": "Number",
+   "name": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.masterybook.MasteryBookDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::MasteryBookDTO",
+  "externalizable": false,
+  "fields": {
+   "bookPages": "ArrayCollection",
+   "dataVersion": "Object",
+   "dateString": "String",
+   "futureData": "Object",
+   "sortByPageId": "Sort",
+   "summonerId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.masterybook.MasteryBookPageDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::MasteryBookPageDTO",
+  "externalizable": false,
+  "fields": {
+   "createDate": "Date",
+   "current": "Boolean",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "name": "String",
+   "pageId": "Number",
+   "summonerId": "Number",
+   "talentEntries": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.masterybook.TalentEntry": {
+  "class": "com.riotgames.platform.gameclient.masteries::TalentEntry",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "rank": "int",
+   "talentId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.runes.SummonerRune": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerRune",
+  "externalizable": false,
+  "fields": {
+   "currentAvailableQuantity": "int",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "purchaseDate": "Date",
+   "quantity": "int",
+   "rune": "Rune",
+   "runeId": "int",
+   "summonerId": "Number",
+   "usesRem": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.runes.SummonerRuneInventory": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerRuneInventory",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "dateString": "String",
+   "futureData": "Object",
+   "summonerId": "Number",
+   "summonerRunes": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.spellbook.SlotEntry": {
+  "class": "com.riotgames.platform.gameclient.domain::SlotEntry",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "runeId": "int",
+   "runeSlotId": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.spellbook.SpellBookDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::SpellBookDTO",
+  "externalizable": false,
+  "fields": {
+   "bookPages": "ArrayCollection",
+   "dataVersion": "Object",
+   "dateString": "String",
+   "defaultPage": "SpellBookPageDTO",
+   "futureData": "Object",
+   "sortByPageId": "Sort",
+   "summonerId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.spellbook.SpellBookPageDTO": {
+  "class": "com.riotgames.platform.gameclient.domain::SpellBookPageDTO",
+  "externalizable": false,
+  "fields": {
+   "createDate": "Date",
+   "current": "Boolean",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "name": "String",
+   "pageId": "Number",
+   "slotEntries": "ArrayCollection",
+   "summonerId": "Number"
+  },
+  "readOnly": [
+   "displayName"
+  ]
+ },
+ "com.riotgames.platform.summoner.spellbook.SpellBookPageRune": {
+  "class": "com.riotgames.platform.gameclient.domain::SpellBookPageRune",
+  "externalizable": false,
+  "fields": {
+   "comp_id": "SpellBookPageRunePK",
+   "runeSlot": "RuneSlot",
+   "spellBookPage": "SpellBookPageDTO",
+   "summonerRune": "SummonerRune"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summoner.spellbook.SpellBookPageRunePK": {
+  "class": "com.riotgames.platform.gameclient.domain::SpellBookPageRunePK",
+  "externalizable": false,
+  "fields": {
+   "pageId": "Number",
+   "summonerRuneId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.summonerSummonerItemType": {
+  "class": "com.riotgames.platform.gameclient.domain::SummonerItemType",
+  "externalizable": false,
+  "fields": {
+   "description": "String",
+   "itemType": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.platform.systemstate.ClientSystemStatesNotification": {
+  "class": "com.riotgames.platform.gameclient.domain.systemstates::ClientSystemStatesNotification",
+  "externalizable": true,
+  "fields": {
+   "advancedTutorialEnabled": "Boolean",
+   "archivedStatsEnabled": "Boolean",
+   "buddyNotesEnabled": "Boolean",
+   "championTradeThroughLCDS": "Boolean",
+   "clientHeartBeatRateSeconds": "int",
+   "displayPromoGamesPlayedEnabled": "Boolean",
+   "enabledQueueIdsList": "ArrayCollection",
+   "freeToPlayChampionIdList": "ArrayCollection",
+   "gameMapEnabledDTOList": "ArrayCollection",
+   "inactiveAramSpellIdList": "ArrayCollection",
+   "inactiveChampionIdList": "ArrayCollection",
+   "inactiveClassicSpellIdList": "ArrayCollection",
+   "inactiveOdinSpellIdList": "ArrayCollection",
+   "inactiveSpellIdList": "ArrayCollection",
+   "inactiveTutorialSpellIdList": "ArrayCollection",
+   "kudosEnabled": "Boolean",
+   "localeSpecificChatRoomsEnabled": "Boolean",
+   "masteryPageOnServer": "Boolean",
+   "maxMasteryPagesOnServer": "int",
+   "minNumPlayersForPracticeGame": "int",
+   "modularGameModeEnabled": "Boolean",
+   "observableCustomGameModes": "String",
+   "observableGameModes": "ArrayCollection",
+   "observerModeEnabled": "Boolean",
+   "playerPreferencesSyncing": "Boolean",
+   "practiceGameEnabled": "Boolean",
+   "practiceGameTypeConfigIdList": "ArrayCollection",
+   "queueThrottleDTO": "QueueThrottleDTO",
+   "replayServiceAddress": "String",
+   "riotDataServiceDataSendProbability": "Number",
+   "runeUniquePerSpellBook": "Boolean",
+   "socialIntegrationEnabled": "Boolean",
+   "spectatorSlotLimit": "int",
+   "storeCustomerEnabled": "Boolean",
+   "teamServiceEnabled": "Boolean",
+   "tournamentSendStatsEnabled": "Boolean",
+   "tribunalEnabled": "Boolean",
+   "unobtainableChampionSkinIDList": "ArrayCollection"
+  },
+  "readOnly": [
+   "notificationType"
+  ]
+ },
+ "com.riotgames.team.TeamId": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::TeamId",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "fullId": "String",
+   "futureData": "Object"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.team.TeamInfo": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::TeamInfo",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "memberStatusString": "String",
+   "name": "String",
+   "secondsUntilEligibleForDeletion": "Number",
+   "tag": "String",
+   "teamId": "TeamId"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.team.dto.PlayerDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::Player",
+  "externalizable": false,
+  "fields": {
+   "createdTeams": "ArrayCollection",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "playerId": "Number",
+   "playerTeams": "ArrayCollection",
+   "teamsSummary": "ArrayCollection"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.team.dto.RosterDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::Roster",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "memberList": "ArrayCollection",
+   "ownerId": "Number"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.team.dto.TeamDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::Team",
+  "externalizable": false,
+  "fields": {
+   "createDate": "Date",
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "lastGameDate": "Date",
+   "lastJoinDate": "Date",
+   "matchHistory": "ArrayCollection",
+   "modifyDate": "Date",
+   "name": "String",
+   "roster": "Roster",
+   "secondLastJoinDate": "Date",
+   "secondsUntilEligibleForDeletion": "Number",
+   "status": "String",
+   "tag": "String",
+   "teamId": "TeamId",
+   "teamStatSummary": "TeamStatSummary",
+   "thirdLastJoinDate": "Date"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.team.dto.TeamMemberInfoDTO": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::TeamMemberInfo",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "inviteDate": "Date",
+   "joinDate": "Date",
+   "playerId": "Number",
+   "playerName": "String",
+   "status": "String"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.team.stats.MatchHistorySummary": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::MatchHistorySummary",
+  "externalizable": false,
+  "fields": {
+   "assists": "int",
+   "dataVersion": "Object",
+   "date": "Number",
+   "deaths": "int",
+   "futureData": "Object",
+   "gameId": "Number",
+   "gameMode": "String",
+   "invalid": "Boolean",
+   "kills": "int",
+   "mapId": "int",
+   "opposingTeamKills": "int",
+   "opposingTeamName": "String",
+   "win": "Boolean"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.team.stats.TeamStatDetail": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::TeamStatDetail",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "losses": "int",
+   "maxRating": "int",
+   "rating": "int",
+   "teamId": "TeamId",
+   "teamStatType": "String",
+   "wins": "int"
+  },
+  "readOnly": []
+ },
+ "com.riotgames.team.stats.TeamStatSummary": {
+  "class": "com.riotgames.platform.gameclient.domain.rankedTeams::TeamStatSummary",
+  "externalizable": false,
+  "fields": {
+   "dataVersion": "Object",
+   "futureData": "Object",
+   "teamId": "TeamId",
+   "teamStatDetails": "ArrayCollection"
+  },
+  "readOnly": []
+ }
+}

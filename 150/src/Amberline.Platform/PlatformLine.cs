@@ -1,22 +1,27 @@
 namespace Amberline.Platform;
 
 /// <summary>
-/// NOT RETAIL: the Platform's own block on the 1.0.0.132 line (batch 810): the ports of <c>132/patch.json</c> "ports" (HTTP 8490, public
-/// HTTPS 8491, RTMP 2199, chat 5222, game UDP 5319 to 5322) and the patch name the host's pages print. The defaults of
+/// NOT RETAIL: the Platform's own block on the 1.0.0.150 line: the ports of <c>150/patch.json</c> "ports" (HTTP 8590, public HTTPS 8591,
+/// RTMP 2299, chat 5232, game UDP 5419 to 5422; owner, 19 December 2026: the 1.0.0.132 line's ports plus 100, so both run side by side) and
+/// the patch name the host's pages print. The 1.0.0.132 line keeps 8490, 8491, 2199, 5222, 5319. The defaults of
 /// <see cref="PlatformSettings"/> and the host code read these. The 1.0.0.126 line keeps its own copy at this path (8390, 8391, 2099,
 /// 5222, 5219). The friends' companion has its own block (<c>132/src/Amberline.AirCompanion/CompanionLine.cs</c>), which the Platform
 /// does not compile.
 /// </summary>
 public static class PlatformLine
 {
-    public const int HttpPort = 8490;
-    public const int RemotePort = 8491;
-    public const int RtmpPort = 2199;
-    public const int XmppPort = 5222;   // the 1.52 client's main chat connection always uses 5222 (see ChatPort in CompanionLine.cs)
-    public const int FirstGamePort = 5319;
+    public const int HttpPort = 8590;
+    public const int RemotePort = 8591;
+    public const int RtmpPort = 2299;
+    // The Platform's own chat listener, on loopback. Not 5222, which the 1.0.0.132 line's Platform holds: friends reach this one through the
+    // remote tunnel (AirRemoteTunnel), and their companion listens on 5222 on their own PC, the port the 1.70 client's main chat connection
+    // always uses (ChatController passes 0, ChatServiceImpl.connect falls back to 5222, as in 1.52). So an AIR client started on the host PC
+    // itself ("Play on this PC") reaches no chat on this line.
+    public const int XmppPort = 5232;
+    public const int FirstGamePort = 5419;
 
     /// <summary>The name the host's pages give the friends' AIR client and game (126 says "patch-126").</summary>
-    public const string PatchName = "patch-132";
+    public const string PatchName = "patch-150";
 
     /// <summary>
     /// Batch 816: what the host's update check (<see cref="HostUpdates"/>) asks GitHub, and the tag prefix of this line's releases. 132
@@ -32,7 +37,7 @@ public static class PlatformLine
     /// token only (batch 875). The 1.0.0.126 line has its own (Amberline126); the old shared Amberline.Host and Amberline.Forms are read by
     /// neither and never deleted, so an older Amberline still running keeps its own.
     /// </summary>
-    public const string CookiePrefix = "Amberline132";
+    public const string CookiePrefix = "Amberline150";
 
     /// <summary>
     /// NOT RETAIL (batch 830, owner 16 November 2026): the 1.0.0.126 line's home install, whose logins this line's setup and Users offer to copy

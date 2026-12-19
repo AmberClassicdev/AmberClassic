@@ -10,7 +10,8 @@ namespace Amberline.AirCompanion;
 #endif
 
 /// <summary>
-/// The companion's values that belong to its release line: patch 1.0.0.132 and its AIR 1.52 client (LolClient 1.52.12_01_17_13_40), master.
+/// The companion's values that belong to its release line: patch 1.0.0.150 and its AIR 1.70 client (1.70.12_10_25_23_35). Started as a copy of
+/// the 1.0.0.132 line's file; the AIR layout, the ports and the AIR changes before a start are this line's, the rest still says 1.0.0.132.
 /// The files that read them (AirSourceLayout, FolderMove, GameManagedLayout, Program) are meant to be the same text on the 1.0.0.126 line,
 /// which keeps its own copy of this file (batch 795; the repository is to be split into 126/, 132/ and host/). A compiled-in value per line,
 /// not a runtime switch.
@@ -18,33 +19,34 @@ namespace Amberline.AirCompanion;
 internal static class CompanionLine
 {
     /// <summary>
-    /// The stock AIR 1.52 files a source must hold, at their sizes (<see cref="AirSourceLayout"/>; the friend launcher's
-    /// <c>Get-AirSourceProblems</c> in tools/air-client-bootstrap.cmd mirrors them). Sizes of the reference <c>D:\132_AIR</c> (batch 791 report,
-    /// section 1); 1.45 had <c>LolClient.swf</c> 6,944,733, <c>css\fonts.swf</c> 180,286, <c>mod_lgn.dat</c> 4,598,750, <c>mod_man.dat</c>
-    /// 14,783,133, <c>mod_ser.dat</c> 562,446 and none of the three new modules (mod_champ: the champion detail page, mod_rep: the reporting
-    /// module, mod_rt: Ranked Teams; AirModulePaths.as:25-36). <c>LolClient.exe</c>, <c>Adobe AIR.dll</c> and <c>application.xml</c> are
-    /// byte-identical to 1.45's.
+    /// The stock AIR 1.70 files a source must hold, at their sizes (<see cref="AirSourceLayout"/>; the friend launcher's
+    /// <c>Get-AirSourceProblems</c> in tools/air-client-bootstrap.cmd mirrors them). 1.0.0.150 line: AIR 1.70.12_10_25_23_35 (lol_air_client
+    /// release 0.0.0.220, C:\amber-lab\clients\1.0.0.150\air, every file checked by MD5 against Riot's manifest). 1.70 is modular: LolClient.swf
+    /// is a 6 KB loader, the code is in lib\*.dat (libraries, with lib\dependencies.properties) and mod\&lt;module&gt;\*.dat (modules, each
+    /// with info.riotmod), where 1.52 had a 7 MB LolClient.swf and mod_*.dat beside it. The list holds the loader, the dependency table and
+    /// the modules of the login, main screen, services, champion select and custom games, so a copy missing its code is refused.
     /// </summary>
     internal static readonly (string Name, long Size)[] AirFiles =
     [
         ("LolClient.exe", 144384),
-        ("LolClient.swf", 7009444),
-        ("META-INF\\AIR\\application.xml", 5115),
+        ("LolClient.swf", 6284),
+        ("META-INF\\AIR\\application.xml", 5270),
         ("mimetype", 59),
-        ("Adobe AIR\\Versions\\1.0\\Adobe AIR.dll", 10887040),
-        ("css\\fonts.swf", 180288),
-        ("mod_lgn.dat", 4323221),
-        ("mod_man.dat", 14798372),
-        ("mod_ser.dat", 564621),
-        ("mod_champ.dat", 659799),
-        ("mod_rep.dat", 600204),
-        ("mod_rt.dat", 823935),
+        ("Adobe AIR\\Versions\\1.0\\Adobe AIR.dll", 14072192),
+        ("css\\fonts.swf", 180279),
+        ("lib\\dependencies.properties", 4454),
+        ("lib\\ClientLibDomain.dat", 139563),
+        ("lib\\ClientLibSystem.dat", 54213),
+        ("mod\\lgn\\mod_lgn.dat", 3957144),
+        ("mod\\man\\mod_man.dat", 12052887),
+        ("mod\\ser\\mod_ser.dat", 111364),
+        ("mod\\cs\\mod_cs.dat", 753650),
+        ("mod\\cg\\mod_csg.dat", 22591),
     ];
 
-    /// <summary>The asset folders that must hold something; 1.52 adds <c>championDetail</c> and <c>rankedTeams</c>.</summary>
+    /// <summary>The asset folders that must hold something; 1.70 has no <c>championDetail</c> (1.52 had) and adds lib and mod.</summary>
     internal static readonly string[] AirFolders =
     [
-        "assets\\championDetail",
         "assets\\data",
         "assets\\help",
         "assets\\htmlTemplates",
@@ -54,10 +56,15 @@ internal static class CompanionLine
         "assets\\sounds",
         "assets\\storeImages",
         "assets\\swfs",
+        "lib",
+        "mod",
     ];
 
-    /// <summary>The AIR client's own top-level entries this line adds to 1.45's (<see cref="FolderMove.AirEntries"/>): the three 1.52 modules.</summary>
-    internal static readonly string[] AddedAirEntries = ["mod_champ.dat", "mod_rep.dat", "mod_rt.dat"];
+    /// <summary>
+    /// The AIR client's own top-level entries this line adds to 1.45's (<see cref="FolderMove.AirEntries"/>): 1.70's lib and mod folders.
+    /// 1.45's mod_lgn.dat, mod_man.dat and mod_ser.dat stay in that list though 1.70 has none at the top; a missing entry is skipped.
+    /// </summary>
+    internal static readonly string[] AddedAirEntries = ["lib", "mod"];
 
 #if !AMBERLINE_HOST_FOLDERS
     /// <summary>
@@ -66,13 +73,13 @@ internal static class CompanionLine
     /// (<c>getStoreUrl</c>, http://127.0.0.1:&lt;the Platform's HttpPort&gt;) and the friend's AIR copy (<c>lq_uri</c>, <c>remoting_port</c>,
     /// <c>xmpp_muc_server_port</c>) reach it on the friend's PC. Batch 808. The 1.0.0.126 line keeps its own copy of this file (8390, 2099, 5222).
     /// </summary>
-    internal const int PlatformHttpPort = 8490;
-    internal const int RtmpPort = 2199;
+    internal const int PlatformHttpPort = 8590;
+    internal const int RtmpPort = 2299;
     // Not the line's own 5322: the 1.52 client's main chat connection takes no port from lol.properties (ChatController passes 0 and
     // ChatServiceImpl.connect falls back to 5222, or 5223 with SSL; read from the 1.52 client's services module), so a chat server on 5322 is never
     // reached ("could not connect to PVP.NET chat", owner, 16 November 2026). Only xmpp_muc_server_port is read, and it follows this value.
     internal const int ChatPort = 5222;
-    internal const string LocalPlatform = "http://127.0.0.1:8490";
+    internal const string LocalPlatform = "http://127.0.0.1:8590";
 
     /// <summary>Names this line's RADS root for the whole process; a stage's <c>radsRoot</c> sets it (<see cref="Program.RunDesktopAsync"/>).</summary>
     internal const string RadsRootVariable = "AMBERLINE_RADS_ROOT";
@@ -151,13 +158,16 @@ internal static class CompanionLine
     /// (<see cref="AirMapNames"/>), the mastery presets in each summoner's preferences (<see cref="MasteryPresetFiles"/>), and (18 December 2026)
     /// "stay signed in": the login box's label (<see cref="AirLoginLabel"/>) and the saved password for the classic start
     /// (<see cref="AirOverlay.SetSavePassword"/>).</summary>
+    /// 1.0.0.150 line: only the saved password (AIR 1.70 still reads lol.properties' savePassword, ClientConfig in lib\ClientLibSystem). The
+    /// other three are AIR 1.52 patches and are off here until each is redone for 1.70, one by one (owner, 19 December 2026: the Amber additions
+    /// come later): the map name and login label edit 1.52's assets\locale\resources-&lt;locale&gt;.swf bundles, which 1.70 does not have, and the
+    /// mastery presets write 1.52's local mastery pages, which 1.70 keeps on the server (masteryBookService, PlatformMasteryBooks).
     internal static string PrepareAir(string airRoot)
     {
         string savePassword;
         try { AirOverlay.SetSavePassword(airRoot); savePassword = "savePassword: on for the classic start"; }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { savePassword = "savePassword: skipped (" + exception.Message + ")"; }
-        return AirMapNames.Apply(airRoot) + Environment.NewLine + AirLoginLabel.Apply(airRoot) + Environment.NewLine +
-               MasteryPresetFiles.Apply(airRoot) + Environment.NewLine + savePassword;
+        return "map names, login label, mastery presets: off on the 1.0.0.150 line (AIR 1.52 patches)" + Environment.NewLine + savePassword;
     }
 
     internal const string NoShortNamesWarning = "game.folder: WARNING this volume has no 8.3 short names: the loose 1.0.0.132 client builds no spell index without them and stops at hero creation (\"Avatar spell not found!\"). Keep the game on a volume with short names (C: has them).";

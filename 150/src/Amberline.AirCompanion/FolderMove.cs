@@ -52,7 +52,7 @@ internal static class FolderMove
     [
         "Adobe AIR", "META-INF", "assets", "css", "logs", "LolClient.exe", "LolClient.swf", "mimetype", "mod_lgn.dat", "mod_man.dat",
         "mod_ser.dat", "version.txt", "lol.properties", "locale.properties", "lol.properties.stock", "locale.properties.stock",
-        // The modules this release line's AIR client adds (AIR 1.52: mod_champ, mod_rep, mod_rt; batch 795).
+        // What this release line's AIR client adds (1.0.0.150 line: AIR 1.70's lib and mod folders; CompanionLine.AddedAirEntries).
         .. CompanionLine.AddedAirEntries,
     ];
 
