@@ -569,8 +569,16 @@ internal sealed class BuffLifecycleAdapter : ISpellBuffService
         _lifecycle.AddStackingBuff(unit, name, type, duration, casterNetId, maxStacks, perStackPayload,
             continueTimer: true, canMitigateDuration: canMitigateDuration);
     public void Tick(Entity unit, double dt) => _lifecycle.TickBuffs(unit, dt);
-    public bool ReplaceScriptPayload(Entity unit, BuffState buff, BuffPayload perStackPayload) =>
-        _lifecycle.ReplaceScriptPayload(unit, buff, perStackPayload);
+    public bool ReplaceScriptPayload(Entity unit, BuffState buff, BuffPayload perStackPayload)
+    {
+        // The template's claims (BbBuffRuntime.Add: who draws the activation particle) belong to the instance, not to one resample: the
+        // shared lifecycle keeps only the stat payload of the new sample. Lost, a buff with an AutoBuffActivateEffect and a
+        // BuffOnUpdateStats (TT_SpeedShrine_Buff, whose bonus fades) had its every renewal sent as 0x32, whose torch restart re-lights
+        // tt_speedshrine_buf.troy at each of the shrine's half-second re-adds (no speed-boost effect seen in game, 0.1.15, 19 December 2026).
+        perStackPayload.ClientActivationFx = buff.Payload.ClientActivationFx;
+        perStackPayload.ScriptOwnsActivationFx = buff.Payload.ScriptOwnsActivationFx;
+        return _lifecycle.ReplaceScriptPayload(unit, buff, perStackPayload);
+    }
     public bool CanAdd(Entity unit, string name, Entity? caster, BuffType type, int freeableSlots = 0) =>
         _lifecycle.CanAdd(unit, name, caster, type, freeableSlots);
     public bool CanAddOverlapping(Entity unit, int applications = 1, params string[] names) =>
