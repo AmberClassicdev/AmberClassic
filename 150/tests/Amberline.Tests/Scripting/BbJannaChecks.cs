@@ -302,7 +302,7 @@ public static class BbJannaChecks
         var slow = ByLevel("SowTheWind", "TargetExecute", "MoveSpeedMod");
         TestAssert.Equal([-0.24, -0.3, -0.36, -0.42, -0.48], slow, "SowTheWind.luaobj slow");
         var speed = ByLevel("SowTheWind", "BuffOnUpdateStats", "MovementSpeedMod");
-        TestAssert.Equal([0.08, 0.1, 0.12, 0.14, 0.16], speed, "SowTheWind.luaobj passive speed");
+        TestAssert.Equal([0.04, 0.07, 0.10, 0.13, 0.16], speed, "passive speed (JtoR row, Janna/Patch_history V1.0.0.142)");
         using var match = new Match("Janna");
         match.Learn(2);
         match.Hero.Position = new Position2(7000, 7000);
@@ -323,10 +323,10 @@ public static class BbJannaChecks
         for (var wait = 0; wait < 45 && Buff(match.Foe, "Slow") is null; wait++) match.Advance(1.0 / 30.0);
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(1, hits.Count, "one hit");
-        NearF32(damage[1], hits[0].Raw, "rank 2 damage (+0.8 AP)");
+        NearF32(damage[1], hits[0].Raw, "rank 2 damage");
         var slowed = Buff(match.Foe, "Slow");
         TestAssert.True(slowed is not null, "the hit adds the global Slow");
-        TestAssert.Near(4.0, slowed!.ExpiresAt, 0.2, "SowTheWind.luaobj slow duration");
+        TestAssert.Near(3.0, slowed!.ExpiresAt, 0.2, "slow duration 3 s (JtoR row, V1.0.0.142)");
         TestAssert.True(match.Foe.Speed < foeSpeed * (1.0 + slow[1] + 0.02), "the Foe is slowed by the script's multiplier");
         match.Advance(12.0);
         TestAssert.True(Buff(match.Hero, "SowTheWind") is not null, "the passive buff returns when the cooldown ends");
