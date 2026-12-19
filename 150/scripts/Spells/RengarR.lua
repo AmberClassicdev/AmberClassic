@@ -6,6 +6,11 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 2, LevelVar = "Level" } },
+  -- Bonetooth Necklace (Items/3166.lua): 3 s longer with 14 trophies.
+  { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyBuff", DestVar = "Trophies" } },
+  { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 14, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "Duration", Src1Value = 0, Src2Value = 3, DestVar = "Duration", MathOp = MO_ADD } },
+  } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Speed", Effect = 1, LevelVar = "Level" } },
   { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 0.01, DestVar = "Speed", DestVarTable = "NextBuffVars", MathOp = MO_MULTIPLY } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR", BuffAddType = BUFF_REPLACE_EXISTING,
