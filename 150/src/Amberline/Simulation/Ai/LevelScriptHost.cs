@@ -723,9 +723,6 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
             LuaValue.Of(ScriptLaneId(LaneOfInhibitor(inhibitor.Name))));
     }
 
-    /// <summary>NOT RETAIL (batch 509): the Crystal Scar's main-SFX fade delay, the crystal's 4.46 s fall sound rounded up.</summary>
-    public const double CrystalFallSoundSeconds = 4.5;
-
     /// <summary>
     /// The engine's entry into <c>EndOfGame.luaobj</c>: Map1's <c>HandleDestroyedObject</c> HQ
     /// branch does exactly this for a fallen nexus (proto 0.14 pc 0016-0024, <c>EndOfGameCeremony
@@ -742,13 +739,8 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
             return false;
         // Everything it arms from here on is the ceremony's phase clock, not the map's economy.
         _endOfGame = true;
-        // NOT RETAIL (batch 509; owner, 31 October 2026: the nexus fall has no sound): on the Crystal Scar the main-SFX fade waits for the
-        // crystal's fall sound. Retail runs EndOfGame.lua's ceremony on map 8 too: the map's OnLevelInit loads it over the map's own
-        // EndOfGameCeremony (LevelScript.luaobj proto 0.1 pc 0133; the script loader runs the file in the same state).
-        // That ceremony fades master/sfx/main 1 s after the fall, over 2 s (EOG_MAIN_SFX_FADE_DELAY_TIME). The crystal's Death AnimEffect
-        // Odin_Crystal_Cracked_* plays Buildings/Odin/EOG/buffacitvateglobal (2D) and buffactivatelocal (3D). Both are in the category
-        // sfx/main/spells/Odin and last 4.46 s (LoL_SFX_odin.fsb), so the fade silenced them. Map 8's own ceremony (proto 0.15) has no fade.
-        if (MapDefinitions.OnCrystalScar) _state.SetGlobal("EOG_MAIN_SFX_FADE_DELAY_TIME", LuaValue.Of(CrystalFallSoundSeconds));
+        // The 132 line delayed the main-SFX fade on the Crystal Scar so the crystal's fall sound played (batch 509, NOT RETAIL). The 150
+        // runs EndOfGame.lua's ceremony with its own EOG_MAIN_SFX_FADE_DELAY_TIME, as shipped (owner decision of 19 December 2026).
         Body("EndOfGameCeremony", () => _state.CallGlobal("EndOfGameCeremony",
             LuaValue.Of(ScriptTeamId(winner)), StructureOf(destroyedNexus)));
         return true;

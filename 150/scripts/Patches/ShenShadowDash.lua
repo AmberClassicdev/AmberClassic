@@ -1,0 +1,49 @@
+-- NOT RETAIL. ShenShadowDash (1.0.0.132 script) with the 1.0.0.134 changes (patch notes 1.0.0.134; Shen's patch history on the League of Legends
+-- wiki; Shen's wiki page of 5 November 2012, rev. 1450532; the 150 tooltip game_spell_tooltip_ShenShadowDash):
+--   "Taunt duration changed to 1.5 seconds at all ranks from 1 / 1.25 / 1.5 / 1.75 / 2": read from the player's 150 data (Effect1).
+--   "Energy gain changed to 40 per champion hit from 50" and the tooltip "Restores @Effect2Amount@ Energy per champion affected": the dash's
+--   collision branch gave 50, and the script refunded one champion per dash; it now refunds every champion (five at most), 40 each.
+--   "New Effect: 50 / 85 / 120 / 155 / 190 (+50% AP) damage to enemy champions": Effect4 + Coefficient x AP, magic, to each taunted champion.
+-- The damage reduction from taunted units is in the written ShenShadowDashCooldown.lua (the buff the dash puts on each taunted unit).
+-- Left as in 132: minions and monsters are still taunted (the 150 tooltip names champions, the wiki page says "taunting them"; neither says
+-- that minions stopped being taunted).
+Patches = {
+  { Global = "SelfExecuteBuildingBlocks", Function = "BBSetVarInTable", Where = { DestVar = "tauntDuration", DestVarTable = "NextBuffVars" },
+    Before = {
+      { Function = BBGetSlotSpellInfo, Params = { DestVar = "DashLevel", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, OwnerVar = "Owner", Function = GetSlotSpellLevel } },
+      { Function = BBGetSpellEffect, Params = { DestVar = "TauntDuration150", Effect = 1, SpellName = "ShenShadowDash", LevelVar = "DashLevel" } },
+    },
+    Block = { Function = BBSetVarInTable, Params = { DestVar = "tauntDuration", DestVarTable = "NextBuffVars", SrcVar = "TauntDuration150" } } },
+  { Global = "SelfExecuteBuildingBlocks", Function = "BBSetVarInTable", Where = { DestVar = "EnergyRefunds", SrcValue = 1 }, Set = { SrcValue = 5 } },
+  { Global = "BuffOnCollisionBuildingBlocks", Function = "BBIncPAR", Where = { Delta = 50 }, Set = { Delta = 40 } },
+  { Global = "SelfExecuteBuildingBlocks", Function = "BBApplyTaunt", Where = { TargetVar = "Unit" }, Before = {
+      { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+        { Function = BBGetSlotSpellInfo, Params = { DestVar = "DashLevel", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, OwnerVar = "Owner", Function = GetSlotSpellLevel } },
+        { Function = BBGetSpellEffect, Params = { DestVar = "DashDamage", Effect = 4, SpellName = "ShenShadowDash", LevelVar = "DashLevel" } },
+        { Function = BBGetSpellCoefficient, Params = { DestVar = "DashRatio", SpellName = "ShenShadowDash", Coefficient = 1 } },
+        { Function = BBApplyDamage, Params = { AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Unit", Damage = 0, DamageVar = "DashDamage",
+          DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0, SpellDamageRatioVar = "DashRatio",
+          PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+      } },
+    } },
+  { Global = "BuffOnMoveEndBuildingBlocks", Function = "BBApplyTaunt", Where = { TargetVar = "Unit" }, Before = {
+      { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+        { Function = BBGetSlotSpellInfo, Params = { DestVar = "DashLevel", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, OwnerVar = "Owner", Function = GetSlotSpellLevel } },
+        { Function = BBGetSpellEffect, Params = { DestVar = "DashDamage", Effect = 4, SpellName = "ShenShadowDash", LevelVar = "DashLevel" } },
+        { Function = BBGetSpellCoefficient, Params = { DestVar = "DashRatio", SpellName = "ShenShadowDash", Coefficient = 1 } },
+        { Function = BBApplyDamage, Params = { AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Unit", Damage = 0, DamageVar = "DashDamage",
+          DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0, SpellDamageRatioVar = "DashRatio",
+          PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+      } },
+    } },
+  { Global = "BuffOnCollisionBuildingBlocks", Function = "BBApplyTaunt", Where = { TargetVar = "Target" }, Before = {
+      { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+        { Function = BBGetSlotSpellInfo, Params = { DestVar = "DashLevel", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, OwnerVar = "Owner", Function = GetSlotSpellLevel } },
+        { Function = BBGetSpellEffect, Params = { DestVar = "DashDamage", Effect = 4, SpellName = "ShenShadowDash", LevelVar = "DashLevel" } },
+        { Function = BBGetSpellCoefficient, Params = { DestVar = "DashRatio", SpellName = "ShenShadowDash", Coefficient = 1 } },
+        { Function = BBApplyDamage, Params = { AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0, DamageVar = "DashDamage",
+          DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0, SpellDamageRatioVar = "DashRatio",
+          PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+      } },
+    } },
+}

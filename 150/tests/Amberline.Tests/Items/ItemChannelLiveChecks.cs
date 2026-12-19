@@ -140,10 +140,9 @@ public static partial class ChampionLiveRegressionChecks
                 null, null, null, null];
             stasis.Cast(0, 5, hero);
             TestAssert.True(hero.Buffs.Any(buff => buff.Name == "ZhonyasRingShield"));
-            // Batch 335 (owner, 26 October 2026, "Block in stasis"; NOT RETAIL): retail's OnCanUseSpell lets QSS's CanCastWhileDisabled
-            // through the stasis's SetStunned; the owner refuses every spell in the stasis (SpellOwnerGate.InStasis).
-            TestAssert.False(stasis.TryCast(0, 4, hero),
-                "QSS is refused in stasis, CanCastWhileDisabled or not (owner decision, batch 335)");
+            // Retail's OnCanUseSpell lets QSS's CanCastWhileDisabled through the stasis's SetStunned. The 132 line refused it (batch 335,
+            // NOT RETAIL); the 150 keeps the shipped rule (owner decision of 19 December 2026: everything that is not 150 goes).
+            TestAssert.True(stasis.TryCast(0, 4, hero), "QSS goes through the stasis (CanCastWhileDisabled)");
         }
 
         using (var root = new Match("Annie", Team.Order))
@@ -170,31 +169,24 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
-    // Batch 335 (owner, 26 October 2026, "Block in stasis"; NOT RETAIL): Remove Scurvy ships CanCastWhileDisabled, so retail's shared
-    // OnCanUseSpell lets it through Zhonya's stasis (SetStunned; the script seals only the summoner slots). The owner refuses every spell in
-    // the stasis: the gate refuses it, the HUD greys it, and it is usable again once the stasis ends. A plain stun still lets it through
+    // Remove Scurvy ships CanCastWhileDisabled, so retail's shared OnCanUseSpell lets it through Zhonya's stasis (SetStunned; the script
+    // seals only the summoner slots). The 132 line refused every spell in the stasis (batch 335, NOT RETAIL); the 150 keeps the shipped rule
+    // (owner decision of 19 December 2026). A plain stun lets it through the same way
     // (scripting.bb-gangplank-remove-scurvy-casts-through-script-control).
-    [Check("items-live-stasis-refuses-remove-scurvy")]
-    public static void StasisRefusesRemoveScurvy()
+    [Check("items-live-stasis-lets-remove-scurvy-through")]
+    public static void StasisLetsRemoveScurvyThrough()
     {
         using var match = new Match("Gangplank", Team.Order);
         var runtime = match.Runtime;
         var hero = match.Hero(0);
         hero.Inventory = [new InventorySlot(3157), null, null, null, null, null];
         var here = new Position3(hero.Position.X, 0.0, hero.Position.Z);
-        TestAssert.True(runtime.Spells.CanCast(hero, 1, hero.NetId, here, runtime.Spells.CurrentTime).Allowed,
-            "Remove Scurvy is usable before the stasis");
         match.Cast(0, 4, hero);
         TestAssert.True(hero.Buffs.Any(buff => buff.Name == "ZhonyasRingShield"), "Zhonya's Hourglass puts him in stasis");
-        TestAssert.Equal(SpellCastFailure.Disabled,
-            runtime.Spells.CanCast(hero, 1, hero.NetId, here, runtime.Spells.CurrentTime).Failure,
-            "Remove Scurvy is refused in the stasis");
-        TestAssert.Equal(0u, runtime.HeroStats.Snapshot(hero).CanCastBits1 & 0xFu, "the HUD greys every slot in the stasis");
-        TestAssert.False(match.TryCast(0, 1, hero), "a Remove Scurvy request in the stasis is refused");
-        for (var step = 0; step < 60 && hero.Buffs.Any(buff => buff.Name == "ZhonyasRingShield"); step++) runtime.Tick(0.05);
-        TestAssert.False(hero.Buffs.Any(buff => buff.Name == "ZhonyasRingShield"), "the stasis ends");
-        TestAssert.Equal(0x2u, runtime.HeroStats.Snapshot(hero).CanCastBits1 & 0x2u, "the HUD shows Remove Scurvy castable again");
-        TestAssert.True(match.TryCast(0, 1, hero), "Remove Scurvy is cast after the stasis");
+        TestAssert.True(runtime.Spells.CanCast(hero, 1, hero.NetId, here, runtime.Spells.CurrentTime).Allowed,
+            "Remove Scurvy is usable in the stasis");
+        TestAssert.Equal(0x2u, runtime.HeroStats.Snapshot(hero).CanCastBits1 & 0xFu, "the HUD keeps only Remove Scurvy castable in the stasis");
+        TestAssert.True(match.TryCast(0, 1, hero), "a Remove Scurvy request in the stasis is cast");
     }
 
     [Check("items-live-guardian-angel-clears-source-set")]
