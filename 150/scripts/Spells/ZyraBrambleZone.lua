@@ -37,6 +37,20 @@ SelfExecuteBuildingBlocks = {
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
 -- The thicket: its plants are enraged while it stands, and its end lifts the enemies inside.
+-- Effects: the names the 1.0.0.150 stub of this script preloads (base skin).
+OnBuffActivateBuildingBlocks = {
+  { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_ult_cas_target_center.troy", Flags = 0, EffectIDVar = "CenterFx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_r_inner.troy", Flags = 0, EffectIDVar = "InnerFx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_R_cast_green_team.troy", EffectNameForOtherTeam = "Zyra_R_cast_red_team.troy",
+      Flags = 0, EffectIDVar = "Ring", EffectIDVarTable = "InstanceVars", EffectID2Var = "Ring2", EffectID2VarTable = "InstanceVars",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+      FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+}
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Radius", SpellName = "ZyraBrambleZone", DataField = "CastRadius" } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "Owner", Range = 0, RangeVar = "Radius",
@@ -52,11 +66,21 @@ BuffOnUpdateActionsBuildingBlocks = {
         Duration = 0.5, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
   } },
 }
+-- The second stage is the client's ZyraBrambleZoneSplash: its stub preloads Zyra_r_outer and Zyra_r_unit_impact_spike.
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Ring", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Ring2", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_r_outer.troy", Flags = 0, EffectIDVar = "OuterFx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Radius", SpellName = "ZyraBrambleZone", DataField = "CastRadius" } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "Owner", Range = 0, RangeVar = "Radius",
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Unit", EffectName = "Zyra_r_unit_impact_spike.troy", Flags = 0, EffectIDVar = "SpikeFx",
+          TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "ZyraBrambleZoneKnockUp",
           BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 1,
           BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
