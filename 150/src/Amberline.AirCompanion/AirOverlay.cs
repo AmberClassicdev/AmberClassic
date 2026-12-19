@@ -62,6 +62,13 @@ public static class AirOverlay
             ["xmpp_muc_server_url"] = "127.0.0.1",
             ["xmpp_muc_server_port"] = chatPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["xmpp_muc_conference_name"] = "conference",
+            // 1.0.0.150 line: AIR 1.70 picks a room's conference by kind (ChatController.determineConferenceName): a public room
+            // (the locale's chat_room_ rooms, isRoomNamePublic) takes xmpp_muc_global_name, a private room with a password
+            // xmpp_muc_secure_conference_name, any other xmpp_muc_conference_name. The client has no default for the first two
+            // (RiotServiceConfig is filled only from these files), so without them such a room's JID ends in "@null.pvp.net",
+            // which the Platform's chat does not serve. All three name the one conference it serves (AirXmppHost.MucDomain).
+            ["xmpp_muc_global_name"] = "conference",
+            ["xmpp_muc_secure_conference_name"] = "conference",
             ["startMaestro"] = "true",
             ["maestro_port"] = maestroPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
             // These keys are all present on RiotApplication and otherwise fall back to
