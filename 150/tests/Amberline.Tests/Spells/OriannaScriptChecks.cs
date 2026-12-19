@@ -425,9 +425,11 @@ public static partial class ChampionLiveRegressionChecks
         hero.AbilityPower = 100;
         var buff = hero.Buffs.Single(item => item.Name == "OrianaSpellSword");
         match.Runtime.Tick(0.1);
-        // BuffOnUpdateActions executes at once and every ten seconds: the table is indexed by the hero's level, the damage adds 0.2 AP.
-        TestAssert.Near(15.0, buff.Payload.TooltipValue2, 1e-9, "level seven: 15 base damage");
-        TestAssert.Near(35.0, buff.Payload.TooltipValue3, 1e-9, "plus 0.2 of 100 AP");
+        // BuffOnUpdateActions executes at once and every ten seconds: the table is indexed by the hero's level, the damage adds 0.15 AP
+        // (1.0.0.142: 10-50 base damage, 26 at level seven on Orianna's wiki page of October 2012, ratio 0.15; Patches/OrianaSpellSword.lua shows it as @f1@).
+        TestAssert.Near(15.0, buff.Payload.TooltipValue1, 1e-9, "the tooltip's ratio: 15 (%)");
+        TestAssert.Near(26.0, buff.Payload.TooltipValue2, 1e-9, "level seven: 26 base damage");
+        TestAssert.Near(41.0, buff.Payload.TooltipValue3, 1e-9, "plus 0.15 of 100 AP");
         enemy.Position = hero.Position + new Position2(300, 0);
         enemy.Health = enemy.MaxHealth = 100000.0;
         var health = enemy.Health;
@@ -532,7 +534,8 @@ public static partial class ChampionLiveRegressionChecks
                 $"slot {slot}: and nothing roots her (no Snared status either)");
         }
 
-        // The lock still does its job: the other learned slots carry 0.24 s after a cast, and the cast slot its own cooldown.
+        // The lock still does its job: the other learned slots carry 0.15 s after a cast (1.0.0.142, 0.24 in the 1.0.0.132 script), and the
+        // cast slot its own cooldown.
         using var after = new Match("Orianna", Team.Order, enemyChampion: "Annie");
         var afterHero = after.Hero(0);
         for (var rank = 0; rank < 3; rank++) afterHero.SpellRanks[rank] = 5;
@@ -541,8 +544,8 @@ public static partial class ChampionLiveRegressionChecks
         after.Runtime.Tick(0.05);
         // 1.0.0.150: Q's rank-5 cooldown is 3 s (1.0.0.132: 4), 2.95 s left here.
         TestAssert.True(afterHero.SpellCooldowns[0] > 2.5, "the cast slot runs its own cooldown");
-        TestAssert.True(afterHero.SpellCooldowns.Skip(1).All(cooldown => cooldown is > 0.15 and <= 0.25),
-            "and OrianaGlobalCooldown's activation still raises every other learned slot to 0.24 s");
+        TestAssert.True(afterHero.SpellCooldowns.Skip(1).All(cooldown => cooldown is > 0.05 and <= 0.15),
+            $"and OrianaGlobalCooldown's activation still raises every other learned slot to 0.15 s ({string.Join(", ", afterHero.SpellCooldowns)})");
     }
 
     // Batch 169 part 2, finding "W gives allies the slow and the speed boost at once". Re-measured on this branch: the split is
@@ -632,7 +635,7 @@ public static partial class ChampionLiveRegressionChecks
         var health = enemy.Health;
         match.CastGround(0, hero.Position, slot: 3);
         match.Runtime.Tick(.3);
-        TestAssert.Near(health, enemy.Health, 1e-9, "nothing lands before the 0.4 s windup ends");
+        TestAssert.Near(health, enemy.Health, 1e-9, "nothing lands before the 0.5 s windup ends (1.0.0.142: cast time 0.5 from 0.4)");
         match.Runtime.Tick(.3);
         TestAssert.True(health - enemy.Health > 100.0, "the shockwave damages (150/225/300 plus 0.7 AP), centred on the ball, here on herself");
         TestAssert.True(enemy.Buffs.Any(buff => buff.Name == "OrianaStun"), "the stun");
