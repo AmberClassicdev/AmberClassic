@@ -647,11 +647,9 @@ public sealed partial class CombatService : IEndOfGameEngine
             ? ResolveChampionExperienceRecipients(unit, creditedKiller, championAssistants)
             : Array.Empty<Entity>();
         var championExperienceVictimLevel = unit.Level;
-        // Batch 688: each recipient's level at the death, for its share's level-delta curve (V1.0.0.75, ProgressionRules).
+        // Batch 688: each recipient's level at the death, for its own pool on its level difference to the victim (1.0.0.150 ExpCurve.inibin
+        // [ExpGrantedOnDeath], MapProgressionRules.ChampionKillExperience).
         var championExperienceRecipientLevels = championExperienceRecipients.Select(recipient => recipient.Level).ToArray();
-        var championExperienceBase = championExperienceRecipients.Length == 0
-            ? 0.0
-            : _progression.ChampionKillExperienceBase(championExperienceVictimLevel);
         var startsTimer = !becomesZombie || _progression.StartDeathTimerForZombies;
         var deathSeconds = unit.UnitType == UnitType.Hero
             ? RespawnDuration(unit, startsTimer)
@@ -809,12 +807,11 @@ public sealed partial class CombatService : IEndOfGameEngine
             for (var index = 0; index < championExperienceRecipients.Length; index++)
             {
                 var recipient = championExperienceRecipients[index];
-                // Batch 688: the recipient's share of the pool on its own level delta to the victim (V1.0.0.75's S curve; batch 552 paid
+                // Batch 688: each recipient's share is cut from its own pool, on its own level difference to the victim (batch 552 paid
                 // every recipient the bare share, so a fed champion took the full reward for kills far below its level).
                 var experience = ProgressionRules.SharedChampionKillExperience(
-                    championExperienceBase, championExperienceRecipients.Length) *
-                    ProgressionRules.ChampionKillLevelDeltaFactor(championExperienceVictimLevel,
-                        championExperienceRecipientLevels[index]);
+                    _progression.ChampionKillExperience(championExperienceVictimLevel, championExperienceRecipientLevels[index]),
+                    championExperienceRecipients.Length);
                 var earnedCredit = recipient.NetId == killer?.NetId ||
                     championAssistants.Any(assistant => assistant.NetId == recipient.NetId);
                 AwardHeroProgress(recipient, experience: experience,
