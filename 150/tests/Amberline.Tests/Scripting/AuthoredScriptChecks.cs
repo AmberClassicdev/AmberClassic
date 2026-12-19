@@ -68,15 +68,18 @@ public static class AuthoredScriptChecks
         var root = GameDataPaths.AuthoredRoot;
         TestAssert.True(root is not null, "the 1.0.0.150 line finds its written scripts");
         var paths = GameDataPaths.Default;
-        var spells = Path.Combine(root!, "Spells");
-        foreach (var file in Directory.Exists(spells) ? Directory.EnumerateFiles(spells, "*.lua") : [])
+        foreach (var folder in new[] { "Spells", "Items" })
         {
-            var name = Path.GetFileNameWithoutExtension(file);
-            var served = paths.Data($"Spells/{name}.luaobj");
-            // The release's stub globals first (BuffName, SpellToggleSlot ...), then the written script, whose assignments win.
-            TestAssert.True(File.ReadAllText(served).EndsWith(File.ReadAllText(file), StringComparison.Ordinal),
-                name + ": the merged Spells folder holds the written script");
-            TestAssert.True(BbScriptLoader.Load(paths, $"Spells/{name}.luaobj").Script is not null, name + " loads");
+            var written = Path.Combine(root!, folder);
+            foreach (var file in Directory.Exists(written) ? Directory.EnumerateFiles(written, "*.lua") : [])
+            {
+                var name = Path.GetFileNameWithoutExtension(file);
+                var served = paths.Data($"{folder}/{name}.luaobj");
+                // The release's stub globals first (BuffName, SpellToggleSlot ...), then the written script, whose assignments win.
+                TestAssert.True(File.ReadAllText(served).EndsWith(File.ReadAllText(file), StringComparison.Ordinal),
+                    name + $": the merged {folder} folder holds the written script");
+                TestAssert.True(BbScriptLoader.Load(paths, $"{folder}/{name}.luaobj").Script is not null, name + " loads");
+            }
         }
         var characters = Path.Combine(root!, "Characters");
         if (Directory.Exists(characters))

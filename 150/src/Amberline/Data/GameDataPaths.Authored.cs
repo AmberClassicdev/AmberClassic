@@ -7,6 +7,7 @@ namespace Amberline.Data;
 /// <list type="bullet">
 /// <item><c>Spells/&lt;Name&gt;.lua</c> enters the merged Spells folder as <c>&lt;Name&gt;.luaobj</c> (<see cref="BuildMerged"/>), so the readers
 /// that list the folder (the script resolver's index) see it as they see a shipped one;</item>
+/// <item><c>Items/&lt;id&gt;.lua</c> enters the merged Items folder as <c>&lt;id&gt;.luaobj</c> the same way (the item module lists that folder);</item>
 /// <item><c>Characters/CharScript&lt;Name&gt;.lua</c> answers <c>Characters/&lt;any&gt;/Scripts/CharScript&lt;Name&gt;.luaobj</c> in <see cref="Data"/>.</item>
 /// </list>
 /// The folder is <c>AMBERLINE_AUTHORED_SCRIPTS</c> when set, else <c>authored-scripts</c> beside the binaries (the build copies 150/scripts there),
@@ -40,9 +41,12 @@ public sealed partial class GameDataPaths
     }
 
     /// <summary>The written spell scripts: file name as the merged folder holds it (<c>&lt;Name&gt;.luaobj</c>) -> source file.</summary>
-    internal static IEnumerable<(string Name, string Source)> AuthoredSpells()
+    internal static IEnumerable<(string Name, string Source)> AuthoredSpells() => AuthoredScripts("Spells");
+
+    /// <summary>The written scripts of one merged folder (<c>Spells</c>, <c>Items</c>): file name as the merged folder holds it -> source file.</summary>
+    internal static IEnumerable<(string Name, string Source)> AuthoredScripts(string merged)
     {
-        var folder = AuthoredRoot is { } root ? Path.Combine(root, "Spells") : null;
+        var folder = AuthoredRoot is { } root ? Path.Combine(root, merged) : null;
         if (folder is null || !Directory.Exists(folder)) yield break;
         foreach (var file in Directory.EnumerateFiles(folder, "*.lua").OrderBy(f => f, StringComparer.Ordinal))
             yield return (Path.GetFileNameWithoutExtension(file) + ".luaobj", file);
@@ -121,6 +125,10 @@ public sealed partial class GameDataPaths
             });
         return builder.Append('"').ToString();
     }
+
+    /// <summary>Whether <c>Items/&lt;id&gt;.lua</c> is written for this item.</summary>
+    public static bool AuthoredItem(int itemId) =>
+        AuthoredRoot is { } root && File.Exists(Path.Combine(root, "Items", itemId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".lua"));
 
     /// <summary>The written character script standing for <paramref name="relativePath"/>, or null.</summary>
     internal static string? AuthoredCharacterScript(string relativePath)
