@@ -111,4 +111,49 @@ public static partial class ChampionLiveRegressionChecks
         Cast150(match, rengar, 3, rengar.Position); Run150(match, 1.5, "Rengar R");
         Attack150(match, 0, annie); Run150(match, 1.5, "Rengar leap");
     }
+
+    [Check("trace150.varus")]
+    public static void TraceVarus()
+    {
+        using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
+        var varus = match.Hero(0); var annie = match.Hero(1);
+        annie.Position = new Position2(varus.Position.X + 450.0, varus.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Attack150(match, 0, annie); Run150(match, 2.5, "Varus attacks (W)");
+        Cast150(match, varus, 2, annie.Position); Run150(match, 2.0, "Varus E");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Varus attack");
+        Cast150(match, varus, 0, annie.Position); Run150(match, 0.8, "Varus Q charge");
+        Charge150(match, 0, 0, annie.Position, true); Run150(match, 1.5, "Varus Q release");
+        Cast150(match, varus, 3, annie.Position); Run150(match, 3.0, "Varus R");
+    }
+
+    [Check("trace150.zyra")]
+    public static void TraceZyra()
+    {
+        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+        var zyra = match.Hero(0); var annie = match.Hero(1);
+        annie.Position = new Position2(zyra.Position.X + 500.0, zyra.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, zyra, 1, new Position2(annie.Position.X - 100.0, annie.Position.Z)); Run150(match, 1.0, "Zyra W seed");
+        Cast150(match, zyra, 0, annie.Position); Run150(match, 3.0, "Zyra Q on seed");
+        Cast150(match, zyra, 1, new Position2(annie.Position.X - 100.0, annie.Position.Z + 100.0)); Run150(match, 1.0, "Zyra W seed 2");
+        Cast150(match, zyra, 2, annie.Position); Run150(match, 3.0, "Zyra E through seed");
+        Cast150(match, zyra, 3, annie.Position); Run150(match, 3.5, "Zyra R");
+    }
+
+    [Check("trace150.ziggs")]
+    public static void TraceZiggs()
+    {
+        using var match = new Match("Ziggs", Team.Order, enemyChampion: "Annie");
+        var ziggs = match.Hero(0); var annie = match.Hero(1);
+        annie.Position = new Position2(ziggs.Position.X + 500.0, ziggs.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, ziggs, 0, annie.Position); Run150(match, 2.0, "Ziggs Q");
+        Cast150(match, ziggs, 1, annie.Position); Run150(match, 1.0, "Ziggs W");
+        Cast150(match, ziggs, 1, annie.Position); Run150(match, 1.5, "Ziggs W detonate");
+        Cast150(match, ziggs, 2, annie.Position); Run150(match, 3.0, "Ziggs E");
+        Cast150(match, ziggs, 3, annie.Position); Run150(match, 3.0, "Ziggs R");
+        annie.Position = new Position2(ziggs.Position.X + 400.0, ziggs.Position.Z);
+        Attack150(match, 0, annie); Run150(match, 1.5, "Ziggs attack");
+    }
 }
