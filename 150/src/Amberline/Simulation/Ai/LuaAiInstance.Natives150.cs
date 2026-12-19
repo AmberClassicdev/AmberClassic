@@ -59,8 +59,22 @@ public sealed partial class LuaAiInstance
         var fleeing = _unit.Alive && FleeBuff() is not null;
         if (fleeing == _fleeing) return;
         _fleeing = fleeing;
+        // The walk of a flee is the control walk of a fear (WalkState150); the shared buff code frees that walk only when a fear leaves.
+        if (!fleeing && _unit.ForcedMove is { Effect: "Fear" } &&
+            !_unit.Buffs.Any(buff => buff.Type == BuffType.Fear || buff.Name == "Fear" || buff.Payload.FearOrigin is not null))
+            _unit.ForcedMove = null;
         Run(fleeing ? "OnFleeBegin" : "OnFleeEnd", () => _state.CallGlobal(fleeing ? "OnFleeBegin" : "OnFleeEnd"));
     }
+
+    /// <summary>
+    /// The state <c>SetStateAndMove</c> hands its engine. Reconstruction: the 150 scripts run a fleeing unit with
+    /// <c>SetStateAndMove(AI_FLEEING, MakeFleePoint())</c> from OnFleeBegin and TimerFlee, the way they wander a feared one with
+    /// <c>AI_FEARED</c>. The engines of host/ walk a unit under control only in AI_FEARED (the forced walk the client sees as a run, which
+    /// drops the player's orders), so a flee of a minion, a pet, a spawned unit or a hero is handed over as that state with the flee
+    /// point. A camp monster's engine walks any state, and keeps AI_FLEEING.
+    /// </summary>
+    private double WalkState150(double state) =>
+        state == 33 && _engine is not ILuaAiLeashedEngine && FleeBuff() is not null ? 6 : state;
 
     private BuffState? FleeBuff() => _unit.Buffs.LastOrDefault(buff => buff.Type == BuffType.Flee);
 

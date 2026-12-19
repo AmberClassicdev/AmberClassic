@@ -400,7 +400,7 @@ public sealed partial class LuaAiInstance
 
             _state.Register("SetStateAndMove", (_, args) =>
             {
-                owned.SetStateAndMove(_unit, Number(args, 0), PointOf(args, 1));
+                owned.SetStateAndMove(_unit, WalkState150(Number(args, 0)), PointOf(args, 1)); // port 150
                 return Array.Empty<LuaValue>();
             });
 
