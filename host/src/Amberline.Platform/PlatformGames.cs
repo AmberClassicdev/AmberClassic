@@ -1398,7 +1398,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// NOT RETAIL (Amber Classic, 17 December 2026, game 553: a bot jungler without runes or masteries lost both buffs against players
     /// with full pages): a bot seat with no shipped page gets a level-30 page by its class: runes (9 marks, 9 seals, 9 glyphs,
     /// 3 quintessences of 1.0.0.132's Greater tier) and 30 mastery points filled in order of the class's list, as the tree allows.
-    /// A page the roster check refuses is dropped, so the seat plays as before.
+    /// A page the roster check refuses is dropped, so the seat plays as before. Owner, 19 December 2026: a jungler (Smite) plays
+    /// <see cref="JungleMasteries"/>, also over a shipped mastery page (its shipped runes stay).
     /// </summary>
     internal static MatchPlayer[] BotRunes(Lobby game, MatchPlayer[] bots)
     {
@@ -1407,10 +1408,26 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         for (var i = 0; i < result.Length; i++)
         {
             var seat = result[i];
+            var jungler = seat.SummonerSpell1 == "SummonerSmite" || seat.SummonerSpell2 == "SummonerSmite";
+            if (jungler && (seat.RedRunes is not null || seat.YellowRunes is not null || seat.BlueRunes is not null || seat.BlackRunes is not null ||
+                            seat.Masteries is not null) && JungleTree())
+            {
+                // A jungler with a shipped page keeps its shipped runes and plays the jungle masteries (owner, 19 December 2026).
+                try
+                {
+                    var junglePage = seat with { Masteries = new Dictionary<int, int>(JungleMasteries) };
+                    _ = MatchRoster.ValidateLoadout(junglePage);
+                    result[i] = junglePage;
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidDataException or IOException or KeyNotFoundException or InvalidOperationException)
+                {
+                    // The seat keeps its shipped page: the check refused this one.
+                }
+                continue;
+            }
             if (seat.RedRunes is not null || seat.YellowRunes is not null || seat.BlueRunes is not null || seat.BlackRunes is not null ||
                 seat.Masteries is not null)
                 continue;
-            var jungler = seat.SummonerSpell1 == "SummonerSmite" || seat.SummonerSpell2 == "SummonerSmite";
             var champion = seat.Champion;
             // Greater runes: 5245 AD, 5273 magic pen (marks); 5317 armor, 5331 mana regen (seals); 5289 MR, 5290 MR/level, 5298 AP/level
             // (glyphs); 5335 AD, 5337 attack speed, 5345 health, 5357 AP (quintessences).
@@ -1423,7 +1440,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             if (jungler)
             {
                 (red, yellow, blue, black) = (Fill(5245, 9), Fill(5317, 9), Fill(5290, 9), Fill(5337, 3));
-                masteries = [.. offenseAd, .. defense];
+                masteries = []; // JungleMasteries below.
             }
             else if (Mages.Contains(champion))
             {
@@ -1447,7 +1464,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             }
             try
             {
-                var page = MasteryPoints(BotMasteryCatalog.Value, masteries.Where(id => jungler || id != 214).ToArray(), 30);
+                var page = jungler && JungleTree() ? new Dictionary<int, int>(JungleMasteries)
+                    : MasteryPoints(BotMasteryCatalog.Value, masteries.Where(id => id != 214).ToArray(), 30);
                 var kitted = seat with { RedRunes = red, YellowRunes = yellow, BlueRunes = blue, BlackRunes = black, Masteries = page };
                 _ = MatchRoster.ValidateLoadout(kitted);
                 result[i] = kitted;
@@ -1460,7 +1478,26 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         return result;
 
         static int[] Fill(int id, int count) => Enumerable.Repeat(id, count).ToArray();
+        // The page's ids are 1.0.0.132's (211-463); a data root with another tree (1.0.0.126 shares this file) keeps the earlier pages.
+        static bool JungleTree()
+        {
+            try { return JungleMasteries.Keys.All(id => BotMasteryCatalog.Value.TryGet(id, out _)); }
+            catch (Exception ex) when (ex is ArgumentException or InvalidDataException or IOException or KeyNotFoundException or InvalidOperationException)
+            {
+                return false;
+            }
+        }
     }
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's page of 19 December 2026): every bot jungler's masteries, 19 Offense / 11 Defense / 0 Utility, the
+    /// same page as the player tool's "Preset Jungle" (Amberline.AirCompanion.MasteryPresetFiles).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, int> JungleMasteries = new Dictionary<int, int>
+    {
+        [212] = 3, [214] = 2, [222] = 4, [232] = 1, [234] = 3, [242] = 3, [252] = 3,
+        [313] = 2, [314] = 2, [322] = 4, [331] = 2, [332] = 1,
+    };
 
     /// <summary>Mastery ranks for <paramref name="points"/> points, each listed mastery taken as far as its tree allows, in order, passes
     /// repeated while points remain: a row opens once its tree holds its points to activate, a mastery after its prerequisite's last rank.</summary>
