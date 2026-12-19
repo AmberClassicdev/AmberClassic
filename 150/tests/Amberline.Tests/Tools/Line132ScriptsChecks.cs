@@ -29,7 +29,7 @@ public static class Line132ScriptsChecks
         try
         {
             var appData = Directory.CreateDirectory(Path.Combine(temp, "appdata")).FullName;
-            TestAssert.True(Line132Scripts.Find(appData) is null, "no pointer, nothing found");
+            TestAssert.True(Line132Scripts.Find(appData, Path.Combine(temp, "none")) is null, "no pointer, nothing found");
             var install = Directory.CreateDirectory(Path.Combine(temp, "Amberline 132")).FullName;
             File.WriteAllText(Path.Combine(install, "amberline-132-install.json"), "{}");
             Directory.CreateDirectory(Path.Combine(appData, "Amberline 132"));
@@ -37,9 +37,12 @@ public static class Line132ScriptsChecks
                 System.Text.Json.JsonSerializer.Serialize(new { folder = install }));
             var game = Directory.CreateDirectory(Path.Combine(install, "game", "DATA")).Parent!.FullName;
             File.WriteAllText(Path.Combine(game, "League of Legends.exe"), "not the game");
-            TestAssert.True(Line132Scripts.Find(appData) is null, "an executable that is not 1.0.0.132's is refused");
+            TestAssert.True(Line132Scripts.Find(appData, Path.Combine(temp, "none")) is null, "an executable that is not 1.0.0.132's is refused");
             var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("not the game"u8.ToArray()));
             TestAssert.True(Line132Scripts.Is132Game(game, sha), "the folder is checked by its executable's digest");
+            // Without a pointer, the setup's default folder is tried; its game is checked the same way.
+            File.Delete(Path.Combine(appData, "Amberline 132", "install.json"));
+            TestAssert.True(Line132Scripts.Find(appData, install) is null, "the default folder's game is refused by the digest too");
         }
         finally { Directory.Delete(temp, true); }
     }
