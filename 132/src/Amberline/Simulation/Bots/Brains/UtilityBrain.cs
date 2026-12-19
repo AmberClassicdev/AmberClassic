@@ -136,6 +136,14 @@ public sealed partial class UtilityBrain : IBrain
     private double _campSince = -100, _pitWait = -100, _pitGathered = -100;
     private const double PitConverge = 20.0;
     private readonly Dictionary<int, double> _checkedUntil = new(), _retryUntil = new();
+    // Amber Classic (19 December 2026, A/B bench: Amumu went home three times from the same camp, Udyr four): the level at which a camp
+    // was left alive on a trip home; it is not taken again before the jungler has gained a level (FailedCamp).
+    private readonly Dictionary<int, int> _failedAt = new();
+    // The last camp it fought with a monster of it in sight and alive, and when: a trip home within 20 s gives it up as above, even when
+    // the retreat cleared _camp or took it out of the camp's sight first (bench of 19 December 2026: Amumu left his wolves at 30% three
+    // times, none was given up).
+    private int _aliveCamp;
+    private double _aliveSeen = -100.0;
     // Amber Classic (owner, 17 December 2026: "if one bot checks an empty jungle spot, why do all three need to check it?"): what it learnt
     // this decision about a site (empty until a time, or 0: seen alive), for BrainSeats to share with its team.
     private readonly List<(int Camp, double Until)> _marks = new();
@@ -143,9 +151,15 @@ public sealed partial class UtilityBrain : IBrain
 
     private void Mark(int camp, double until)
     {
-        _checkedUntil[camp] = until;
+        RememberSite(camp, until);
         _marks.Add((camp, until));
     }
+
+    // Sundial 0241f226 (server.bot.utility.sr-clear): a site's mark only moves later (max), and 0 (seen alive) clears it. Before, the
+    // 45 s "empty" mark set while the bot stood by a camp it had just killed replaced the camp's respawn delay a tick later, so a buff
+    // was taken for back after 45 s instead of its respawn; a teammate's mark (LearnSite) did the same.
+    private void RememberSite(int camp, double until) =>
+        _checkedUntil[camp] = until <= 0.0 ? 0.0 : Math.Max(_checkedUntil.TryGetValue(camp, out var known) ? known : 0.0, until);
 
     // Amber Classic (owner, 17 December 2026: "make the bots think together, aware of each other's information, and act on it"): the
     // team events of this decision (an objective called or given up, an enemy gone missing, a recall), shared by BrainSeats, and what it
@@ -641,7 +655,7 @@ public sealed partial class UtilityBrain : IBrain
     }
 
     /// <summary>A teammate's knowledge of a site: empty until <paramref name="until"/>, or (0) seen alive.</summary>
-    public void LearnSite(int camp, double until) => _checkedUntil[camp] = until;
+    public void LearnSite(int camp, double until) => RememberSite(camp, until);
     private readonly Dictionary<uint, (int Lane, int Candidate, double Since)> _people = new();
     private double _useTime = -100;
     // Sundial 2026-12-17 (1600a7dd): the capture stand (dominion-policy, separation), the lane share (sr-lane-share), the jungle.
@@ -1638,6 +1652,7 @@ public sealed partial class UtilityBrain : IBrain
         var me = o.Self.Unit;
         if (me.Health < _health) _damaged = o.Time;
         _health = me.Health;
+        if (o.Jungler && _camp != 0 && o.Monsters.Any(m => m.Lane == _camp && !m.Dead)) { _aliveCamp = _camp; _aliveSeen = o.Time; }
         foreach (var e in o.Enemies)
             if (!e.Dead && Distance(e.Position, me.Position) < RecallFaced) _faced = o.Time;
         if (me.Dead)
@@ -1734,8 +1749,14 @@ public sealed partial class UtilityBrain : IBrain
             // Amber Classic (18 December 2026, game 606: Shaco opened at his blue for the full clear, went home low with the golem alive,
             // came back to a reset blue, and did so for ten minutes, 19 monsters in the game): a camp left alive on a trip home is given up
             // for a minute, so the route goes on to its next camp.
-            if (o.Jungler && _camp != 0 && o.Monsters.Any(m => m.Lane == _camp && !m.Dead))
-                _retryUntil[_camp] = Math.Max(_retryUntil.TryGetValue(_camp, out var retry) ? retry : 0.0, o.Time + 60.0);
+            var given = _camp != 0 && o.Monsters.Any(m => m.Lane == _camp && !m.Dead) ? _camp :
+                _aliveCamp != 0 && o.Time - _aliveSeen < 20.0 && o.Time >= (_checkedUntil.TryGetValue(_aliveCamp, out var down) ? down : 0.0) ? _aliveCamp : 0;
+            if (o.Jungler && given != 0)
+            {
+                _retryUntil[given] = Math.Max(_retryUntil.TryGetValue(given, out var retry) ? retry : 0.0, o.Time + 60.0);
+                _failedAt[given] = me.Level;
+            }
+            _aliveCamp = 0;
             _camp = 0;
         }
         if (_rest != Rest.Returning) return false;
@@ -2116,10 +2137,14 @@ public sealed partial class UtilityBrain : IBrain
         _goal = null;
     }
 
+    // Amber Classic (owner, 19 December 2026: "maybe reduce the bots' side steps slightly"): the sway of a held spot 120 -> 80 every
+    // 0.6 -> 0.9 s, and a ranged hero's side step between attacks on a hero 150 -> 100 (the step back from a melee hero is kept).
+    private const double HoldSway = 80.0, HoldSwayEvery = 0.9, KiteStep = 100.0;
+
     private void Hold(Observation o, Position2 point, List<BrainAction> acts)
     {
         if (Distance(o.Self.Unit.Position, point) > 1000.0) { MoveOnLane(o, point, acts); return; }
-        if (o.Time - _holdTime >= 0.6)
+        if (o.Time - _holdTime >= HoldSwayEvery)
         {
             _holdSide = -_holdSide;
             _holdTime = o.Time;
@@ -2127,7 +2152,7 @@ public sealed partial class UtilityBrain : IBrain
         var vx = o.EnemyFountain.X - o.OwnFountain.X;
         var vz = o.EnemyFountain.Z - o.OwnFountain.Z;
         var length = Math.Sqrt(vx * vx + vz * vz);
-        if (length > 0.0) point = new Position2(point.X - vz / length * 120.0 * _holdSide, point.Z + vx / length * 120.0 * _holdSide);
+        if (length > 0.0) point = new Position2(point.X - vz / length * HoldSway * _holdSide, point.Z + vx / length * HoldSway * _holdSide);
         Move(o, point, acts);
     }
 
@@ -2154,7 +2179,7 @@ public sealed partial class UtilityBrain : IBrain
                 _kiteSide = -_kiteSide;
                 var dx = (target.Position.X - me.Position.X) / Math.Max(d, 1.0);
                 var dz = (target.Position.Z - me.Position.Z) / Math.Max(d, 1.0);
-                step = new Position2(me.Position.X - dz * 150.0 * _kiteSide, me.Position.Z + dx * 150.0 * _kiteSide);
+                step = new Position2(me.Position.X - dz * KiteStep * _kiteSide, me.Position.Z + dx * KiteStep * _kiteSide);
             }
             acts.Add(BrainAction.Move(step));
             _goal = step;
@@ -2334,10 +2359,11 @@ public sealed partial class UtilityBrain : IBrain
             {
                 if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) || LeavesWave(o, m)) continue;
                 var d = Distance(m.Position, me.Position);
-                if (d > me.AttackRange + me.Radius + m.Radius + LastHitWalk || m.HealthAtAttack > Hit(me, m)) continue;
+                // Sundial 0241f226 (lane-execution): not to a minion the hits already on their way kill first.
+                if (d > me.AttackRange + me.Radius + m.Radius + LastHitWalk || m.HealthAtAttack > Hit(me, m) || m.HealthAtAttack <= 0.0) continue;
                 var spot = Toward(m.Position, me.Position, me.AttackRange + me.Radius + m.Radius - 30.0);
                 if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, spot) < e.AttackRange + e.Radius + me.Radius + 100.0)) continue;
-                if (soon is null || m.Health < soon.Health) soon = m;
+                if (soon is null || m.HealthAtAttack < soon.HealthAtAttack) soon = m;
             }
             if (soon is null) return false;
             Task = "last-hit";
@@ -2441,6 +2467,17 @@ public sealed partial class UtilityBrain : IBrain
         // Amber Classic (games d3577fd9 and 50ba6d62, 19 December 2026: most bot deaths came during a retreat begun too late): the danger
         // sends it back once it reaches its health (1.3 times before), unless it is finishing a kill (Finishing keeps its own 1.3 bound).
         if (!finishing && danger >= 1.0 * me.Health && hp < Tuning.ThreatHealth) Up(0.8, "danger");
+        // Sundial 0241f226 (server.bot.utility.lane-trade): in its lane in the laning phase (the Rift, not the jungler), the hits of the
+        // enemy minions already on it count with the heroes' danger: under 60% health, with a hero near, it leaves when both together
+        // reach 85% of its health (room for one more hit while it backs off). Sundial's other case (struck by a hero, outnumbered and
+        // outpowered by 1.2) is left to "outpowered-hurt" above. A kill it finishes is still finished, and an all-in under way is left to
+        // the race and danger rules (this one is for trades and farming under fire).
+        // Amber Classic (owner, 19 December 2026: "the bots play too passive, make them more aggressive"): Sundial's 60% and 85% made it
+        // leave trades it could hold; it now needs under 45% health and the hits to reach all of its health.
+        if (!finishing && _option != Option.Allin && enemiesNear > 0 && hp < 0.45 && !o.Jungler && o.Lanes.Count == 3 &&
+            o.Map is not (TwistedTreeline or CrystalScar or Aram) && InLaningPhase(o) &&
+            danger + MinionsOn(o, null) * TradeSeconds > me.Health)
+            Up(0.8, "danger-wave");
         // Amber Classic (owner, 18 December 2026, review of 175 deaths: the retreat began at 37% health in median and death came 3.3 s later,
         // 47 of them after an all-in): the race. The enemies' burst on it against its health, its own (with the allies near) on the hero it
         // fights: when they take it down sooner by a sixth, and their burst nearly covers its health, it leaves now rather than at a threshold.
@@ -3609,7 +3646,7 @@ public sealed partial class UtilityBrain : IBrain
                 }
                 if (target is null) continue;
                 var hero = target.Kind == UnitKind.Hero;
-                if (!hero && slot == Ultimate) continue;
+                if (!hero && slot == Ultimate && !UltimateOnMonsters(s)) continue;
                 // Amber Classic (game d3577fd9, 19 December 2026: Wither refused 111 times): a unit spell whose data reaches champions but no
                 // minion or monster is not cast at one; nor at a unit that refused it within 30 s, nor off champions once learned.
                 if (!hero && s.Targeting == Unit && (s.Flags & AffectHeroes) != 0 && (s.Flags & (AffectMinions | AffectNeutral)) == 0) continue;
@@ -5001,14 +5038,17 @@ public sealed partial class UtilityBrain : IBrain
                 LeavesWave(o, m)) continue;
             var d = Distance(m.Position, me.Position);
             var hit = Hit(me, m);
+            // Sundial 0241f226 (server.bot.utility.lane-execution): a minion the hits already on their way kill first (forecast at or
+            // under 0) is no one's to wait for or to hit, and the minions are compared on their forecast health, not their health now.
+            if (m.HealthAtAttack <= 0.0) continue;
             if (d <= me.AttackRange + me.Radius + m.Radius + LastHitWalk && m.HealthAtAttack <= LastHitSoon * hit &&
-                (next is null || m.Health < next.Health))
+                (next is null || m.HealthAtAttack < next.HealthAtAttack))
                 next = m;
             if (d > me.AttackRange + me.Radius + m.Radius + 300.0) continue;
             // Amber Classic (owner, 18 December 2026: farming): a last hit is swung only from within reach (+50); one further away is walked
             // to as the next (the forecast counts the wind-up and the flight, not a walk, so it died on the way).
             if (d <= me.AttackRange + me.Radius + m.Radius + 50.0 && LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
-            if (weakest is null || m.Health < weakest.Health) weakest = m;
+            if (weakest is null || m.HealthAtAttack < weakest.HealthAtAttack) weakest = m;
         }
         var heroesNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 800.0);
         if (kill is not null) Orbwalk(o, kill, acts);
@@ -5454,6 +5494,26 @@ public sealed partial class UtilityBrain : IBrain
     /// </summary>
     private static bool BuffCamp(Observation o, int index) => o.Map == TwistedTreeline ? index == 8 : RiftBuff(index);
 
+    /// <summary>
+    /// NOT RETAIL, NOT SUNDIAL (Amber Classic, 19 December 2026): whether the bot can see a camp's site, standing where it is. Sundial asks
+    /// its vision system (sees_point); the brain has no sight of a point, so the straight line from the bot to the site must be walkable
+    /// (a wall between them hides the camp; brush is not checked). Without a navigation grid (checks), the site counts as seen, as before.
+    /// </summary>
+    private static bool CampInSight(Observation o, Position2 site)
+    {
+        if (o.Walkable is not { } walkable) return true;
+        // The camp's marker can lie past the walkable edge of its pocket (Sundial's note on the wraiths): the last 150 are not checked.
+        var from = o.Self.Unit.Position;
+        var length = Distance(from, site);
+        var steps = (int)Math.Ceiling(Math.Max(0.0, length - 150.0) / 50.0);
+        for (var i = 1; i <= steps; i++)
+        {
+            var t = Math.Min(length - 150.0, i * 50.0) / Math.Max(1.0, length);
+            if (!walkable(new Position2(from.X + (site.X - from.X) * t, from.Z + (site.Z - from.Z) * t))) return false;
+        }
+        return true;
+    }
+
     /// <summary>A small camp the jungler opens at or favours before 160 s: the Rift's wolves and wraiths, any other Twisted Treeline camp.</summary>
     private static bool InnerCamp(Observation o, int index) => o.Map == TwistedTreeline ? !BuffCamp(o, index) : InnerCamps.Contains(index);
 
@@ -5580,10 +5640,16 @@ public sealed partial class UtilityBrain : IBrain
         // stands, but a camp the jungler cannot clear with its health now (CampDamage, from the 1.0.0.132 monster stats) waits for a later
         // pass; with none clearable, the one that costs least. The camp it fights stays its camp.
         if (_camp != 0 && left.Contains(_camp)) return _camp;
+        // A camp it went home from waits for its next level; with only such camps left, the route hands over to the nearest camp.
+        left.RemoveAll(c => FailedCamp(o, c));
+        if (left.Count == 0) return null;
         foreach (var camp in left)
             if (CampClearable(o, camp)) return camp;
         return left.OrderBy(c => CampDamage(o, c)).First();
     }
+
+    /// <summary>A camp it left alive on a trip home at its current level or above (_failedAt): not taken again before its next level.</summary>
+    private bool FailedCamp(Observation o, int camp) => _failedAt.TryGetValue(camp, out var level) && o.Self.Unit.Level <= level;
 
     /// <summary>
     /// The Rift's camps by index, from the 1.0.0.132 inibins (BaseHP, BaseDamage, Armor, attack speed 0.625 / (1 + AttackDelayOffsetPercent),
@@ -5610,7 +5676,7 @@ public sealed partial class UtilityBrain : IBrain
         var monsters = CampMonsters(camp).Select(m => m).ToList();
         if (monsters.Count == 0) return 0.0;
         var hp = monsters.Select(m => m.Hp).ToArray();
-        var opening = o.Self.Spells.Where(s => s.Slot != Ultimate && s.Rank > 0 && s.Ready && (s.Flags & AffectEnemies) != 0).Sum(s => SpellHit(o, s));
+        var opening = o.Self.Spells.Where(s => s.Rank > 0 && s.Ready && CastsAtMonsters(s)).Sum(s => SpellHit(o, s));
         if (o.Self.Summoners.Any(s => s.Name == "SummonerSmite" && s.Ready)) opening += 420.0 + 25.0 * me.Level;
         hp[0] = Math.Max(0.0, hp[0] - opening);
         var speed = 0.68 * (1.0 + 0.03 * Math.Max(0, me.Level - 1));
@@ -5624,6 +5690,22 @@ public sealed partial class UtilityBrain : IBrain
         }
         return taken;
     }
+
+    /// <summary>
+    /// Amber Classic (19 December 2026, jungler analysis): a spell CastSpells really casts at a monster, so the only ones CampDamage counts:
+    /// a ready damaging spell, not a passive, a toggle, a protection, a last stand, the turret, nor a unit spell that reaches champions
+    /// only; no ultimate, except one that is cast at monsters (UltimateOnMonsters: Udyr's fourth stance).
+    /// </summary>
+    private static bool CastsAtMonsters(SpellView s) =>
+        (s.Flags & AffectEnemies) != 0 && s.Targeting >= 0 && (s.Slot != Ultimate || UltimateOnMonsters(s)) && !Passives.Contains(s.Name) &&
+        !ToggleSpells.ContainsKey(s.Name) && !ProtectOnly.Contains(s.Name) && !LastStands.Contains(s.Name) && s.Name != TurretSpell &&
+        !(s.Targeting == Unit && (s.Flags & AffectHeroes) != 0 && (s.Flags & (AffectMinions | AffectNeutral)) == 0);
+
+    /// <summary>
+    /// Amber Classic (19 December 2026, jungler analysis: Udyr learned Phoenix Stance and never cast it in the jungle): Udyr's fourth slot
+    /// is a stance like his other three, cast at a monster or a minion, not an ultimate kept for champions.
+    /// </summary>
+    private static bool UltimateOnMonsters(SpellView s) => s.Name.Equals("UdyrPhoenixStance", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A camp it clears keeping a sixth of its health, counting one health potion (150) when it carries one.</summary>
     private static bool CampClearable(Observation o, int camp)
@@ -5771,8 +5853,12 @@ public sealed partial class UtilityBrain : IBrain
                 if (m.Lane == camp && !m.Dead && m.Targetable && (best is null || m.MaxHealth > best.MaxHealth)) best = m;
             return best;
         }
-        double Scout(int index) => BuffCamp(o, index) ? 250.0 : 650.0;
-        // A site it stands at and finds empty is not scouted again for 45 s (after the first spawn and a second of sight).
+        // Sundial 0241f226 (sr-clear): the Rift's golems are scouted from 250, as the buffs (from 650 a golem behind its wall was marked
+        // empty, and an empty golem camp leaves the full clear).
+        double Scout(int index) =>
+            BuffCamp(o, index) || (o.Lanes.Count == 3 && o.Map is not (TwistedTreeline or CrystalScar or Aram) && index is 5 or 11) ? 250.0 : 650.0;
+        // A site it stands at and finds empty is not scouted again for 45 s (after the first spawn and a second of sight). Sundial 0241f226:
+        // only a site in sight (CampInSight) is found empty.
         foreach (var c in o.Camps)
         {
             if (c.Index == dragon || c.Index == baron) continue;
@@ -5783,7 +5869,8 @@ public sealed partial class UtilityBrain : IBrain
             // saw die is back after the map's respawn delay, as a player times it (it was taken for empty 45 s only, then scouted again).
             else if (_campAlive.Remove(c.Index) && Distance(me.Position, c.Position) < 1500.0)
                 Mark(c.Index, o.Time + (c.RespawnDelay > 0.0 ? c.RespawnDelay : 45.0));
-            else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o)) Mark(c.Index, o.Time + 45.0);
+            else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o) && CampInSight(o, c.Position))
+                Mark(c.Index, o.Time + 45.0);
         }
         // Leave a contested camp before going on: a hero on it within 1200, or within 800 while it just lost health, is a 900 step away.
         foreach (var e in o.Enemies)
@@ -6007,6 +6094,7 @@ public sealed partial class UtilityBrain : IBrain
                 (!c.Own && !(o.Map == TwistedTreeline && BuffCamp(o, c.Index)) && !(_invading && c.Index == _camp))) continue;
             if (o.Time < Until(_checkedUntil, c.Index) || o.Time < Until(_retryUntil, c.Index)) continue;
             if (active && c.Index != _camp) continue;
+            if (c.Index != _camp && FailedCamp(o, c.Index)) continue;
             // Amber Classic (game 553): a buff only from level three with 70% of its health (or with Smite ready from 55%); a lone
             // 1.0.0.132 jungler at level two lost both buffs. The camp it is already fighting is finished.
             var smiteReady = o.Self.Summoners.Any(s => s.Name == "SummonerSmite" && s.Ready);
