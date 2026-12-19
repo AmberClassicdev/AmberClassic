@@ -22,8 +22,8 @@ public static partial class ChampionLiveRegressionChecks
             // copy (ExecuteImmediately true), and the fourth-hit arm is that window's own InstanceVars.AttackCounter.
             runtime.Tick(0.01);
             ItemScriptState.ArmWindowCounter(runtime, attacker, "LightningRodApplicator", "AttackCounter", 3.0);
-            // Batch 790: the 1.0.0.132 LightningRodChain.luaobj impact is 110 magic damage (126: 100).
-            var ownImpact = 110.0 * CombatRules.ResistanceMultiplier(primary.SpellBlock);
+            // Batch 790: the 1.0.0.132 LightningRodChain.luaobj impact is 110 magic damage (126: 100), 125 in 1.0.0.150 (Patches/LightningRodChain.lua).
+            var ownImpact = 125.0 * CombatRules.ResistanceMultiplier(primary.SpellBlock);
             primary.Health = 1;
             if (shielded)
                 runtime.Buffs.AddBuff(primary, "BansheesVeil", BuffType.Aura, 10.0,
@@ -56,7 +56,7 @@ public static partial class ChampionLiveRegressionChecks
                 // The source has four total iterations. With a lethal first
                 // target, the chain can hit three live neighbors.
                 var hit = index < 3;
-                TestAssert.Near(hit ? 890 : 1000, neighbors[index].Health, 1e-6,
+                TestAssert.Near(hit ? 875 : 1000, neighbors[index].Health, 1e-6,
                     $"{team}/{shielded}: live neighbor {index} obeys chain/shield policy");
                 TestAssert.Equal(hit, neighbors[index].Buffs.Any(buff => buff.Name == "LightningRodChain"),
                     $"{team}/{shielded}: marker matches actual live-chain hit {index}");

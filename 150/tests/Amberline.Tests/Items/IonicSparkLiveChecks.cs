@@ -29,27 +29,27 @@ public static partial class ChampionLiveRegressionChecks
             var targets = new[] { Add(EntityKind.Minion, 30), Add(EntityKind.Minion, 60),
                 Add(EntityKind.Minion, 90), Add(EntityKind.Minion, 120) };
             runtime.Delivery.Flush();
-            // Batch 790: the 1.0.0.132 LightningRodChain.luaobj hits for 110 magic damage (BBApplyDamage Damage; 126: 100), each unit once.
+            // Batch 790: the 1.0.0.132 LightningRodChain.luaobj hits for 110 magic damage (BBApplyDamage Damage; 126: 100), 125 in 1.0.0.150 (Patches/LightningRodChain.lua), each unit once.
 
             Proc();
-            foreach (var unit in targets.Take(3)) TestAssert.Near(890, unit.Health, 1e-6);
+            foreach (var unit in targets.Take(3)) TestAssert.Near(875, unit.Health, 1e-6);
             TestAssert.Near(1000, targets[3].Health, 1e-6, "four targets includes the primary");
             TestAssert.Near(1000, marked.Health, 1e-6, "another caster's chain marker is excluded");
             TestAssert.Near(1000, trap.Health, 1e-6, "untargetable trap cannot consume a bounce");
             TestAssert.Near(1000, ward.Health, 1e-6, "the source flags do not include wards");
 
             Proc();
-            foreach (var unit in targets) TestAssert.Near(890, unit.Health, 1e-6,
+            foreach (var unit in targets) TestAssert.Near(875, unit.Health, 1e-6,
                 "only the previously unmarked fourth candidate receives the next proc");
             TestAssert.Near(1000, marked.Health, 1e-6);
 
             foreach (var unit in runtime.World.Entities.Values.ToArray()) runtime.Buffs.TickBuffs(unit, 1.5);
             Proc();
-            TestAssert.Near(890, marked.Health, 1e-6, "an expired marker permits another bounce");
-            TestAssert.Near(780, targets[0].Health, 1e-6);
-            TestAssert.Near(780, targets[1].Health, 1e-6);
-            TestAssert.Near(890, targets[2].Health, 1e-6);
-            TestAssert.Near(890, targets[3].Health, 1e-6);
+            TestAssert.Near(875, marked.Health, 1e-6, "an expired marker permits another bounce");
+            TestAssert.Near(750, targets[0].Health, 1e-6);
+            TestAssert.Near(750, targets[1].Health, 1e-6);
+            TestAssert.Near(875, targets[2].Health, 1e-6);
+            TestAssert.Near(875, targets[3].Health, 1e-6);
             TestAssert.False(trap.Buffs.Any(buff => buff.Name == "LightningRodChain"));
             TestAssert.False(ward.Buffs.Any(buff => buff.Name == "LightningRodChain"));
 

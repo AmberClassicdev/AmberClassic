@@ -190,12 +190,12 @@ public static partial class ChampionLiveRegressionChecks
             FillSummonerSlots(ally, 64);
             match.Clear();
             TestAssert.True(match.TryCast(0, 0, caster, summoner: true));
-            // 132 SummonerHeal (129.47, Heal per level 25; 126: 20): 140 + 25 at level 1 is 165 (126: 1160).
-            TestAssert.Near(1165, caster.Health, 1e-9);
+            // 1.0.0.150 SummonerHeal: 75 + 25 at level 1 is 100 (132: 165).
+            TestAssert.Near(1100, caster.Health, 1e-9);
             TestAssert.Near(1000, ally.Health, 1e-9,
                 "saturated ally receives no heal before failed marker add");
-            // Half of the 165 heal (132; 126: half of 160, 280).
-            TestAssert.Near(282.5, minion.Health, 1e-9,
+            // Half of the 100 heal (150).
+            TestAssert.Near(250, minion.Health, 1e-9,
                 "later eligible ally still receives half heal");
             TestAssert.False(ally.Buffs.Any(buff => buff.Name == "SummonerHealCheck"));
             TestAssert.True(caster.Buffs.Any(buff => buff.Name == "SummonerHealCheck"));
@@ -212,8 +212,8 @@ public static partial class ChampionLiveRegressionChecks
             caster.Health = 1000;
             TestAssert.True(match.TryCast(0, 0, caster, summoner: true),
                 "full caster table renews its existing HealCheck");
-            TestAssert.Near(1165, caster.Health, 1e-9,
-                "caster HealCheck never reduces its own heal (132: 165, 126: 1160)");
+            TestAssert.Near(1100, caster.Health, 1e-9,
+                "caster HealCheck never reduces its own heal (150: 100)");
             TestAssert.Equal(64, caster.Buffs.Count);
         }
     }

@@ -79,8 +79,8 @@ public static partial class ChampionLiveRegressionChecks
             hero.Health = 1000; ally.MaxHealth = 5000; ally.Health = 1000;
             match.Clear();
             match.Cast(0, 0, hero, summoner: true);
-            // 1.0.0.132 Spells/SummonerHeal.luaobj: 140 + 25 per level (126: 20 per level), 165 at level one.
-            var selfAmount = (float)(140.0 + 25.0 * Math.Max(1, hero.Level));
+            // 1.0.0.150: 75 + 25 per level, 100 at level one (132: 140 + 25 per level).
+            var selfAmount = (float)(75.0 + 25.0 * Math.Max(1, hero.Level));
             foreach (var capture in match.Captures)
             {
                 TestAssert.Equal(selfAmount, BinaryPrimitives.ReadSingleLittleEndian(
