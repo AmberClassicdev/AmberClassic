@@ -1,0 +1,129 @@
+# Amberline 150 : installateur, VPS et joueurs
+
+Guide pas à pas pour la ligne 1.0.0.150 (client AIR 1.70). Le 132 (Amberline 132) n'est pas touché : les deux s'installent et
+tournent sur la même machine.
+
+## Ce qui sépare le 150 du 132
+
+| | Amberline 132 | Amberline 150 |
+|---|---|---|
+| Nom du programme, icône du bureau | Amberline 132 | Amberline 150 |
+| Dossier d'installation proposé | `C:\Amberline 132` | `C:\Amberline 150` (ou `C:\amber-lab\150`, voir plus bas) |
+| Zip de l'installateur | `Amberline-132-<version>-win-x64.zip` | `Amberline-150-<version>-win-x64.zip` |
+| Application des joueurs | `Amberline-132-Player-<version>.exe` | `Amberline-150-Player-<version>.exe` |
+| Étiquette des versions | `p132-v<version>` | `p150-v<version>` |
+| Lien d'invitation (`line`, lien `...-player:`) | 132, `amberline-132-player` | 150, `amberline-150-player` |
+| Règles du pare-feu Windows | Amberline 132 sign-in / games | Amberline 150 sign-in / games |
+| Page locale (web) | 8490 | 8590 |
+| Port des amis (HTTPS, ouvert sur Internet) | 8491 | 8591 |
+| RTMP (local) | 2199 | 2299 |
+| Chat de la plateforme (local) | 127.0.0.1:5222 | 127.0.0.1:5232 |
+| Chat du client AIR sur le PC hôte | 127.0.0.1:5222 | 127.0.0.150:5222 (relais vers 5232) |
+| Parties (UDP, ouvert sur Internet) | 5319 à 5322 | 5419 à 5422 |
+| Dossier RADS | `C:\rads132` | `C:\rads150` |
+
+### Le chat sur le PC hôte (« Jouer sur ce PC »)
+
+Le client AIR 1.70 ouvre toujours son chat sur le port 5222, à l'adresse écrite dans `xmpp_server_url` (vérifié dans le client :
+`ChatServiceImpl.connect` remplace le port 0 par 5222). Le 132 tient `127.0.0.1:5222`. Le 150 écoute donc sur une autre adresse
+locale, `127.0.0.150:5222`, et recopie chaque connexion vers son propre chat `127.0.0.1:5232`. La copie du client AIR de l'hôte
+reçoit `xmpp_server_url=127.0.0.150`. Windows envoie toute la plage `127.x.x.x` vers la machine elle-même : rien à configurer, et le
+132 garde son port.
+
+Chez un ami, rien ne change : son application écoute `127.0.0.1:5222` sur son PC et relaie vers l'hôte. Un ami ne peut donc pas
+lancer le 132 et le 150 en même temps sur son PC.
+
+### Ce qui n'est pas encore prêt
+
+- Le déplacement des unités utilise la version C# du serveur. L'aide `exehost` (qui exécute le code de déplacement du jeu) a encore
+  les adresses du 132 : elle reconnaît l'exe 150 mais refuse de s'en servir tant que ses adresses ne sont pas portées. Le jeu
+  marche sans elle, avec de petits écarts de trajectoire possibles.
+- Le lancement « classique » (lanceur 2011) est coupé sur le 150 : il partage le dossier RADS du registre avec le 132 et
+  supprimerait sa disposition. Le 150 démarre toujours de la façon habituelle.
+- Rien n'a été lancé en vrai ici : la compilation et les tests ont tourné sous Linux. L'installation et la partie sont à vérifier
+  sur Windows.
+
+## 1. Fabriquer l'installateur (sur ton PC)
+
+Il faut les mêmes outils que pour le 132 : PowerShell 7, le SDK .NET 10 et Zig. Le dépôt doit être à jour sur la branche
+`port/150`, sans modification locale.
+
+```powershell
+cd <dossier du dépôt>
+git checkout port/150
+git pull
+pwsh -NoProfile -File .\host\tools\build-server.ps1 -Patch 150 -Layout Home -Version 0.1.0 `
+  -GameRoot "C:\amber-lab\clients\1.0.0.150\jeu" -AirRoot "C:\amber-lab\clients\1.0.0.150\air"
+```
+
+À la fin, le dossier de sortie (affiché par le script, sous `.artifacts`) contient :
+
+- `Amberline-150-0.1.0-win-x64.zip` et son `.sha256` : l'installateur, comme celui du 132 ;
+- `Amberline-150-Player-0.1.0.exe` et son `.sha256` : l'application des joueurs ;
+- les notes de version et la commande `gh` pour publier (le script ne publie rien lui-même).
+
+Le script vérifie que `League of Legends.exe` est bien celui du 150 (SHA-256 `0F830C64...3BA1F0`, 9 725 800 octets) et
+qu'aucun fichier du jeu ou du client AIR n'entre dans le zip.
+
+Autre façon, sans zip : double-cliquer `150\START-HERE.cmd` dans le dépôt. Il compile et installe directement sur le PC où il
+tourne.
+
+## 2. Installer sur le VPS, à côté du 132
+
+1. Copie `Amberline-150-0.1.0-win-x64.zip` sur le VPS (Bureau à distance, copier-coller).
+2. Copie aussi les dossiers `jeu` et `air` du 150 sur le VPS, par exemple dans `C:\amber-lab\clients\1.0.0.150\`. Le jeu doit être
+   sur le disque C: (noms courts des fichiers).
+3. Décompresse tout le zip dans un nouveau dossier, par exemple `C:\amber-lab\150-setup`.
+4. Double-clique `START-HERE.cmd`. La fenêtre s'appelle **Amberline 150 setup**.
+   - Étape 1 : tape `1` (**On this PC**).
+   - Étape 2 : choisis le dossier `jeu` du 150, puis le dossier `air` du 150. Ne choisis pas ceux du 132.
+   - Étape 3 : le dossier d'installation. Appuie sur Entrée pour `C:\Amberline 150`, ou tape `C:\amber-lab\150`. Ce dossier doit
+     être nouveau ou vide : l'assistant refuse un dossier qui contient déjà d'autres fichiers, et celui du 132.
+   - **Delete the originals?** : réponds `N` pour garder tes dossiers d'origine.
+5. La fenêtre **Amberline** copie le programme, le jeu et le client AIR, met une icône **Amberline 150** sur le bureau et ouvre
+   `http://127.0.0.1:8590` dans le navigateur du VPS.
+6. Page de configuration :
+   - nom du serveur (celui que verront les joueurs) ;
+   - les dossiers du jeu (déjà remplis) ;
+   - ton identifiant ;
+   - l'adresse : l'adresse publique du VPS (la même que pour le 132).
+7. Pare-feu :
+   - Windows : sur le tableau de bord, **Allow through Windows Firewall** crée **Amberline 150 sign-in** (TCP 8591) et
+     **Amberline 150 games** (UDP 5419-5422). Les règles du 132 restent.
+   - Pare-feu de l'hébergeur (panneau du VPS) : ouvre TCP 8591 et UDP 5419 à 5422, comme tu l'as fait pour 8491 et 5319-5322.
+   - Laisse fermés sur Internet : TCP 8590, 2299, 5232 (ils ne servent qu'en local).
+8. Le 132 et le 150 peuvent tourner en même temps : aucun port en commun.
+
+Pour mettre à jour plus tard : nouveau zip, même `START-HERE.cmd`, il propose **Update this Amberline now?**.
+
+## 3. Donner le 150 aux joueurs
+
+Chaque joueur a besoin de trois choses :
+
+1. **Le lien d'invitation** : sur le tableau de bord du 150, ou sur **Add a user**. C'est un lien de la ligne 150 : le
+   joueur ne peut pas l'utiliser dans Amberline 132 Player.
+2. **L'application Amberline 150 Player** (`Amberline-150-Player-0.1.0.exe`). Deux façons :
+   - Publication (comme pour le 132) : une version GitHub étiquetée `p150-v0.1.0` sur le dépôt des versions
+     (`Amberline-Dev/Project-Amberline`, celui que lisent la mise à jour et la page Join), avec le zip, l'exe et leurs `.sha256`.
+     La page Join doit aussi être republiée : `docs/join/index.html` connaît maintenant la ligne 150. Tant que ce n'est pas fait,
+     le bouton de la page Join ne propose pas l'application 150.
+   - Sans publication : envoie l'exe toi-même. Le joueur le lance et colle le lien d'invitation dans la case
+     **Paste the invite link the host sent you.**
+3. **Le jeu et le client AIR 150**. Le plus simple : dans **Settings**, **Game files**, coche **Share the game files with
+   players** puis **Save**. L'installation du joueur propose alors de télécharger le jeu depuis ton serveur, en un clic. Sinon, le
+   joueur choisit sa propre copie du 150.
+
+L'application du joueur s'installe dans son propre dossier (`Amberline 150 Player`), avec sa propre icône : un joueur qui a déjà
+Amberline 132 Player garde les deux.
+
+## 4. Vérifier que tout marche
+
+Sur le VPS :
+
+- `http://127.0.0.1:8590` s'ouvre, et `http://127.0.0.1:8490` (le 132) aussi ;
+- dans la fenêtre Amberline 150, la ligne `Host chat relay: 127.0.0.150:5222 -> 127.0.0.1:5232` apparaît au démarrage ;
+- **Play** sur le tableau de bord du 150 : connexion, puis la liste d'amis et le chat fonctionnent (c'est ce que le relais règle).
+
+Chez un joueur : lien d'invitation, connexion, salon personnalisé, sélection des champions, partie.
+
+Si quelque chose bloque, note le code d'erreur (par exemple `A-NET-01`) et le message de la fenêtre Amberline 150.
