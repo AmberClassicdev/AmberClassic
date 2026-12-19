@@ -164,15 +164,20 @@ public static class BbLuxChecks
         TestAssert.Near(0.8, match.Foe.Speed / speed, 0.01, "the zone slows the enemy in it by 20 percent at rank one");
     }
 
-    [Check("scripting.bb-lux-lucent-singularity-detonation-starts-a-twelve-second-cooldown")]
-    public static void LucentSingularityDetonationStartsItsCooldown()
+    [Check("scripting.bb-lux-lucent-singularity-cooldown-counts-from-the-cast")]
+    public static void LucentSingularityCooldownCountsFromTheCast()
     {
+        // 150 (Lux/Patch_history V1.0.0.135; row LSCooldown 10, patch Patches/LuxLightstrikeKugel.lua): a 10 second cooldown that starts at the
+        // cast, not at the detonation. Detonated three seconds after the press, about seven seconds are left.
         using var match = Arena();
+        var pressAt = match.Now;
         TestAssert.True(match.Cast(2, at: match.Foe.Position), "E casts");
-        match.Advance(1.0);
+        match.Advance(3.0);
         TestAssert.True(match.Cast(2, at: match.Foe.Position), "the second press is accepted");
-        // 132 LuxLightstrikeKugel.inibin Effect3 (LSCooldown) is 9 (126: 11).
-        TestAssert.Near(9.0, match.Hero.SpellCooldowns[2], 0.5, "the detonation starts a 9 second cooldown (132 LSCooldown, the inibin's Effect3)");
+        match.Advance(0.1);
+        var left = match.Hero.SpellCooldowns[2];
+        TestAssert.Near(10.0, left + (match.Now - pressAt), 0.5, $"the cooldown is 10 seconds from the cast ({left:0.00} left)");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
     [Check("scripting.bb-lux-lucent-singularity-detonates-for-sixty-magic-on-a-second-press")]
