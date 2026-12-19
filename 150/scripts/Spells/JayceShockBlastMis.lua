@@ -2,6 +2,11 @@
 -- JayceShockBlast's cast radius takes JayceShockBlast Effect2 (+ Coefficient x bonus attack damage) physical damage (150 tooltip).
 -- The 150 missile's flags also admit allies and Jayce himself (AffectFriends without NotAffectSelf): only an enemy stops it here.
 -- CharVars.JayceShockBlastDone (cleared by each cast) keeps the end of a flight that already exploded on a unit from exploding again.
+-- Through an Acceleration Gate: while Jayce's gate stands (the JayceAccelerationGate buff), each update tests the stretch the orb flew since the
+-- last one against the gate's line (the non-retail BBGateCrossing150; 600 wide across Jayce's aim, the RiotZed public source's gate). An orb that
+-- crosses it ends there without exploding and JayceShockBlastWallMis leaves from the crossing toward CharVars.JayceWallAim. The 150 spell data
+-- lists no update interval for this missile (the retail test is not known); MissileUpdateDistanceInterval150 asks the engine for one.
+MissileUpdateDistanceInterval150 = 50
 TargetExecuteBuildingBlocks = {
   {Function = BBIf, Params = {Src1Var = "Target", Src2Var = "Owner", CompareOp = CO_DIFFERENT_TEAM}, SubBlocks = {
     {Function = BBDestroyMissile, Params = {MissileIDVar = "MissileNetworkID"}},
@@ -51,4 +56,25 @@ SpellOnMissileEndBuildingBlocks = {
         PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
     }},
   }},
+}
+SpellOnMissileUpdateBuildingBlocks = {
+  {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "JayceAccelerationGate"}, SubBlocks = {
+    {Function = BBIf, Params = {Src1Var = "JayceShockBlastDone", Src1VarTable = "CharVars", Value2 = false, CompareOp = CO_EQUAL}, SubBlocks = {
+      {Function = BBGateCrossing150, Params = {FromVar = "JayceOrbPrevious", FromVarTable = "CharVars", ToVar = "MissilePosition",
+        GateVar = "JayceGatePos", GateVarTable = "CharVars", GateFacingVar = "JayceGateFrom", GateFacingVarTable = "CharVars", HalfWidth = 300,
+        CrossedVar = "Crossed", CrossingVar = "Crossing"}},
+      {Function = BBIf, Params = {Src1Var = "Crossed", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+        {Function = BBSetVarInTable, Params = {DestVar = "JayceShockBlastDone", DestVarTable = "CharVars", SrcValue = true}},
+        {Function = BBSetVarInTable, Params = {DestVar = "JayceWallDone", DestVarTable = "CharVars", SrcValue = false}},
+        {Function = BBDestroyMissile, Params = {MissileIDVar = "MissileNetworkID"}},
+        {Function = BBGetSlotSpellInfo, Params = {DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+          OwnerVar = "Owner", Function = GetSlotSpellLevel}},
+        {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Nothing", PosVar = "JayceWallAim", PosVarTable = "CharVars",
+          EndPosVar = "JayceWallAim", EndPosVarTable = "CharVars", OverrideCastPosition = true, OverrideCastPosVar = "Crossing", SlotNumber = 1,
+          SlotType = ExtraSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level", OverrideCoolDownCheck = true, FireWithoutCasting = true,
+          UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
+      }},
+    }},
+  }},
+  {Function = BBSetVarInTable, Params = {DestVar = "JayceOrbPrevious", DestVarTable = "CharVars", SrcVar = "MissilePosition"}},
 }
