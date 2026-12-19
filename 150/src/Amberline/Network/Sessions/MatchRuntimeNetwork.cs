@@ -93,6 +93,12 @@ public sealed class MatchRuntimeNetwork : IDisposable
         units.FxNameHash = hash => particleNames.TryGetValue(hash, out var name150) ? name150 : null;
         // The 150 client throws on a slot spell name it has no record for: such a name is not sent.
         units.ClientHasSpell = runtime.GameData.Paths.ClientHasSpellRecord;
+        // The 150 client unhashes a SetSpellData spell from Data/Spells/ini.filelist only: a character-folder spell goes out by name, and a
+        // character-folder buff names that character's package in BuffAdd2 (Patch150Wire.SetSpellDataByName, Patch150Wire.BuffAdd).
+        var folderSpells = runtime.GameData.Paths.CharacterFolderSpells();
+        units.CharacterFolderSpell = hash => folderSpells.TryGetValue(hash, out var spell) ? spell : null;
+        var folderBuffs = runtime.GameData.Paths.CharacterFolderBuffOwners();
+        units.BuffOwners = hash => folderBuffs.TryGetValue(hash, out var owners) ? owners : null;
         // The 150 MissileReplication carries the missile's age (Patch150Wire.MissileReplication).
         units.MissileAge = runtime.Delivery.MissileAge;
         // The 150 CreateHero carries a dead or zombie hero's state (Patch150Wire.CreateHero).
