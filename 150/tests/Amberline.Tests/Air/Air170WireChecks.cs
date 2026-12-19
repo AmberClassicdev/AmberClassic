@@ -28,7 +28,7 @@ public static class Air170WireChecks
     });
 
     /// <summary>Every typed object under <paramref name="value"/> names a class 1.70 registers, and sets only fields that class can take.</summary>
-    private static void RequireClientShapes(object? value, string path)
+    internal static void RequireClientShapes(object? value, string path)
     {
         switch (value)
         {

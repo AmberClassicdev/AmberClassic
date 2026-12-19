@@ -78,6 +78,7 @@ public static class AirProtocolNames
     public const string FellowPlayerInfo = "com.riotgames.platform.statistics.FellowPlayerInfo";
     public const string PlayerGameStats = "com.riotgames.platform.statistics.PlayerGameStats";
     public const string PlayerLifetimeStats = "com.riotgames.platform.statistics.PlayerLifetimeStats";
+    public const string PlayerStats = "com.riotgames.platform.statistics.PlayerStats";
     public const string PlayerParticipantStatsSummary = "com.riotgames.platform.statistics.PlayerParticipantStatsSummary";
     public const string PlayerStatSummaries = "com.riotgames.platform.statistics.PlayerStatSummaries";
     public const string PlayerStatSummary = "com.riotgames.platform.statistics.PlayerStatSummary";
