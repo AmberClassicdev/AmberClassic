@@ -474,6 +474,56 @@ public static class PolishChecks
         TestAssert.Near(before + 8.0, hero.MaxMana, 1e-6, "Tear adds 4 maximum mana for each of the two casts");
     }
 
+    /// <summary>
+    /// The ichors 1.0.0.150 adds (150/scripts/Spells/ElixirOfRage.lua, ElixirOfIllumination.lua; patch notes V1.0.0.150): Rage 20-42 attack
+    /// damage and 20-42% attack speed by level and 15% more damage to turrets, Illumination 30-64 ability power by level and 15% cooldown
+    /// reduction, each for 4 minutes.
+    /// </summary>
+    [Check("polish.ichors-150-give-their-stats-for-four-minutes")]
+    public static void Ichors150()
+    {
+        foreach (var level in new[] { 1, 18 })
+        {
+            var m = new Match(); var hero = m.Hero(0); var enemy = m.Hero(1);
+            hero.Position = new(0, 1000); hero.Gold = 10000; hero.Level = level;
+            // The ichors are sold on the Twisted Treeline only (this match is Summoner's Rift): they are put in the inventory and used.
+            hero.Inventory = [new(2040), new(2048), null, null, null, null];
+            m.Runtime.HeroStats.Refresh(hero);
+            m.Runtime.Tick(0.01);
+            var attackDamage = hero.AttackDamage; var abilityPower = hero.AbilityPower;
+            var attackSpeed = m.Runtime.HeroStats.Calculate(hero).AttackSpeedMod;
+            var cooldown = hero.CooldownMod;
+            var turret = m.Runtime.World.Entities.Values.First(unit => unit.UnitType == UnitType.Turret && unit.Team == enemy.Team && unit.Alive);
+            double Dent()
+            {
+                turret.Health = turret.MaxHealth;
+                TestAssert.True(m.Runtime.Combat.ApplyHit(hero.NetId, turret.NetId, 100.0, DamageType.Physical, DamageSourceKind.Basic), "the turret is hit");
+                return turret.MaxHealth - turret.Health;
+            }
+            var plain = Dent();
+            TestAssert.True(plain > 0.0, "the turret takes damage");
+            TestAssert.True(m.Cast(4, hero), "the Ichor of Rage in inventory slot 0 is drunk");
+            TestAssert.True(m.Cast(5, hero), "the Ichor of Illumination in inventory slot 1 is drunk");
+            m.Runtime.Tick(0.1);
+            TestAssert.True(hero.Inventory.All(slot => slot is null), "both are consumed");
+            TestAssert.True(hero.Buffs.Any(b => b.Name == "ElixirOfRage") && hero.Buffs.Any(b => b.Name == "ElixirOfIllumination"), "both ichors are drunk");
+            var rage = level == 1 ? 20.0 : 42.0; var power = level == 1 ? 30.0 : 64.0;
+            TestAssert.Near(attackDamage + rage, hero.AttackDamage, 1e-6, $"level {level}: +{rage} attack damage");
+            TestAssert.Near(attackSpeed + rage / 100.0, m.Runtime.HeroStats.Calculate(hero).AttackSpeedMod, 1e-6, $"level {level}: +{rage}% attack speed");
+            TestAssert.Near(abilityPower + power, hero.AbilityPower, 1e-6, $"level {level}: +{power} ability power");
+            TestAssert.Near(cooldown - 0.15, hero.CooldownMod, 1e-6, "15% cooldown reduction");
+            TestAssert.Near(plain * 1.15, Dent(), 1e-6, "15% more damage to a turret");
+            turret.Health = turret.MaxHealth;
+            m.Runtime.Tick(238.0);
+            TestAssert.True(hero.Buffs.Any(b => b.Name == "ElixirOfRage") && hero.Buffs.Any(b => b.Name == "ElixirOfIllumination"), "still there after 238 s");
+            m.Runtime.Tick(3.0);
+            TestAssert.False(hero.Buffs.Any(b => b.Name is "ElixirOfRage" or "ElixirOfIllumination"), "they last 4 minutes");
+            TestAssert.Near(attackDamage, hero.AttackDamage, 1e-6, "the attack damage is taken back");
+            TestAssert.Near(abilityPower, hero.AbilityPower, 1e-6, "the ability power is taken back");
+            TestAssert.Near(cooldown, hero.CooldownMod, 1e-6, "the cooldown reduction is taken back");
+        }
+    }
+
     [Check("polish.guardian-angel-leaves-non-dispellable-elixirs-and-oracle")]
     public static void GuardianAngelKeepsElixirsAndOracleBuffs()
     {

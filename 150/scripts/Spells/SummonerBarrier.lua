@@ -5,7 +5,9 @@
 --   game_spell_tooltip_SummonerBarrier: "@f2@ second Cooldown", "Temporarily shields @f1@ damage from your champion for 4 seconds."
 --   SummonerBarrier.inibin: Cooldown 125, Instacast, AlwaysSelf, CanCastWhileDisabled 1.
 --   game_mastery_level1desc_311 (Summoner's Resolve): "Barrier: Reduces cooldown by 20 seconds".
--- Reconstruction: 125 + 25 for each level after the first (the straight line from 125 at level 1 to 550 at level 18); the 20 seconds come off
+--   LoL wiki, page Barrier (revision of 29 October 2012): "Shields your champion for 100 + (25 x level) for 4 seconds", its table 125 at
+--   level 1 to 550 at level 18, cooldown 125 seconds, Summoner's Resolve "Reduces the cooldown by 20 seconds".
+-- Reconstruction: the 20 seconds come off
 -- before Summoner's Insight's share, the order the 1.0.0.132 summoner scripts use for their flat changes; summoner_barrier_activate.troy is
 -- played at the cast and summoner_barrier.troy for as long as the shield holds (the names say so, nothing else does); the shield takes every
 -- kind of damage, as the tooltip says "damage". The shield's bookkeeping follows the shipped shields (BlindMonkWOneShield).
