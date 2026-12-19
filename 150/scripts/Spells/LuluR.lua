@@ -1,7 +1,9 @@
 -- Lulu, Wild Growth (R), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- An ally champion (or Lulu) grows for Effect4 seconds: Effect1 + Coefficient * AP more maximum health (given as health too), a model
 -- Effect5 % larger. Enemies within CastRadiusSecondary are knocked up when it starts (LuluRBoom) and slowed by Effect2 % while near it
--- (LuluRSlow). Reconstruction (RiotZed 4.17, MIT): the knock-up lasts 0.5 s; Effect3 (1) is not used.
+-- (LuluRSlow), a slow that lasts Effect3 seconds past the last touch (1.0.0.150 tooltip "slows nearby enemies by @Effect2Amount@% for
+-- @Effect3Amount@ seconds"; LoL Wikia, Lulu, rev 1140810 of 2012-10-08: "for that duration and an additional 1 second").
+-- Reconstruction (RiotZed 4.17, MIT): the knock-up lasts 0.5 s.
 TargetExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
     { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
@@ -29,6 +31,8 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "Slow", Src1Value = 0, Src2Value = -0.01, DestVar = "Slow", DestVarTable = "InstanceVars",
       MathOp = MO_MULTIPLY } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Radius", DestVarTable = "InstanceVars", SpellName = "LuluR", DataField = "CastRadiusSecondary" } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "SlowTime", DestVarTable = "InstanceVars", SpellName = "LuluR", Effect = 3, LevelVar = "Level",
+      LevelVarTable = "InstanceVars" } },
   { Function = BBIncHealth, Params = { TargetVar = "Owner", Delta = 0, DeltaVar = "Health", DeltaVarTable = "InstanceVars", HealerVar = "Owner" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Lifted", DestVarTable = "InstanceVars", SrcValue = 0 } },
 }
@@ -51,7 +55,8 @@ BuffOnUpdateActionsBuildingBlocks = {
         } },
       } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "LuluRSlow", BuffAddType = BUFF_REPLACE_EXISTING,
-          StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars",
+          StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "SlowTime",
+          DurationVarTable = "InstanceVars", BuffVarsTable = "NextBuffVars",
           TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
     } },
   } },
