@@ -264,7 +264,13 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     private readonly Dictionary<long, (string InviteId, string Connection)> _invites = [];
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private long _queueSequence;
-    public Action<long, object> Push { get; set; } = (_, _) => { };
+    private Action<long, object> _push = (_, _) => { };
+    /// <summary>1.0.0.150 line: every push also goes past <see cref="AirWireAudit"/>.</summary>
+    public Action<long, object> Push
+    {
+        get => (account, body) => { AirWireAudit.Sent("push", body); _push(account, body); };
+        set => _push = value;
+    }
     public Action<long> PresenceChanged { get; set; } = _ => { };
     public Func<string, long?>? AccountForConnection { get; set; }
     public string? ActivePresenceChampion(long account)

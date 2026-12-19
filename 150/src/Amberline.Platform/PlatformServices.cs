@@ -72,6 +72,13 @@ public sealed class PlatformServices
 
     public object? Route(string connection, string destination, string operation, object?[] args)
     {
+        var answer = RouteCall(connection, destination, operation, args);
+        AirWireAudit.Sent($"rpc {destination}.{operation}", answer);
+        return answer;
+    }
+
+    private object? RouteCall(string connection, string destination, string operation, object?[] args)
+    {
         object? A(int index) => index < args.Length ? args[index] : throw new ArgumentException("Missing RPC argument.");
         int N(int index) => Integer(A(index));
         string S(int index) => Text(A(index));
