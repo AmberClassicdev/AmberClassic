@@ -152,6 +152,9 @@ public static class Patch150Wire
             0x1A or 0x35 or 0x36 or 0x37 => SlotSpellData(p, opcode),
             0x47 => MapPingToClient(p),
             0xAE => SurrenderStatus(p),
+            // PlayerExited (132 0xA1, 9 bytes; 150 0x95, 10 bytes): 150 case 0x825d30 also reads bit 0 of a byte at 9 and shows the quit
+            // notice only when (quitter on the local team) != bit (132 case 0x7fd27b reads only @5 and shows it to everyone). 0 = allies.
+            0xA1 => Pad(p, 10),
             0x9E => PingLoadInfoToClient(p),
             0x8B => SetCooldown(p),
             0x8D => FxCreateGroup(p, units),
