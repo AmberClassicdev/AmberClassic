@@ -246,7 +246,7 @@ public static class BbMalphiteChecks
             $"the splash grows with his attack damage under Brutal Strikes (+20 percent): {strikes:0.#} vs {plain:0.#}");
     }
 
-    [Check("scripting.bb-malphite-ground-slam-hits-the-area-and-slows-attack-speed-for-four-seconds")]
+    [Check("scripting.bb-malphite-ground-slam-hits-the-area-and-slows-attack-speed-for-three-seconds")]
     public static void GroundSlamHitsTheAreaAndSlows()
     {
         using var match = new BbM3.Match("Malphite");
@@ -266,18 +266,22 @@ public static class BbMalphiteChecks
         Near(7.0, match.Hero.SpellCooldowns[2], Step + 1e-6, "rank one cooldown is 7 seconds");
         match.Advance(1.0 - match.CastFrameOf(2));
         var damage = foeHealth - match.Foe.Health;
-        var raw = 60.0 + 0.5 * armor;
-        Near(raw * 100.0 / (100.0 + match.Foe.SpellBlock), damage, 0.12 * raw, "60 plus half his armor, less the foe's resistance");
+        // 150 (Malphite/Patch_history V1.0.0.143): 30% of his armor from 50%, and a 20% AP ratio (BbScriptOverridesLine rows on Landslide).
+        var raw = 60.0 + 0.3 * armor + 0.2 * match.Hero.AbilityPower;
+        Near(raw * 100.0 / (100.0 + match.Foe.SpellBlock), damage, 0.12 * raw, "60 plus 30% of his armor and 20% AP, less the foe's resistance");
         // Batch 252 (open item 2 of batch 243): the committed hit is plain resistance arithmetic (the health window above also holds a second of
         // regeneration). The scenario's 8 percent shortfall is its talent pages and runes, not the damage rules.
         var hit = HitsOn(match, "Foe").Single();
         Near(raw * 100.0 / (100.0 + match.Foe.SpellBlock), hit.Dealt, 1e-3, $"the hit is the plain arithmetic (raw {hit.Raw:0.###}, dealt {hit.Dealt:0.###})");
-        Near(raw, hit.Raw, 1e-3, "the raw amount is 60 plus half his armor");
+        Near(raw, hit.Raw, 1e-3, "the raw amount is 60 plus 30% of his armor and 20% AP");
         TestAssert.True(match.FarFoe.Health == farHealth, "the unit 700 away (beyond the 400 area) is not hit");
         TestAssert.True(match.FarFoe.AttackSpeedMod == farSpeed, "and not slowed");
         Near(0.7 * foeSpeed, match.Foe.AttackSpeedMod, 0.02, "the foe's attack speed is reduced by 30 percent (rank one)");
-        match.Advance(3.5);
-        Near(foeSpeed, match.Foe.AttackSpeedMod, 0.01, "the slow is over four seconds after the landing");
+        // 150: three seconds (V1.0.0.143, "Attack speed slow duration reduced to 3 seconds from 4").
+        match.Advance(1.5);
+        Near(0.7 * foeSpeed, match.Foe.AttackSpeedMod, 0.02, "still slowed two and a half seconds after the press");
+        match.Advance(1.0);
+        Near(foeSpeed, match.Foe.AttackSpeedMod, 0.01, "the slow is over three seconds after the landing");
     }
 
     [Check("scripting.bb-malphite-unstoppable-force-charges-to-the-point-and-stuns-the-enemy-it-lands-near")]
