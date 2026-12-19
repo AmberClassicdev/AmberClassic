@@ -85,6 +85,7 @@ public static class Patch150Wire
             0x81 => SpawnMinion(p),
             0x67 when p.Length == 323 => CreateNeutral(p),
             0xDA => SpawnLevelProp(p),
+            0x1C => FloatingText(p),
             0x7C => Cut(p, 41),
             0x26 => Cut(p, 33),
             0xC3 or 0xB6 => Insert(p, 5, 2),
@@ -201,6 +202,49 @@ public static class Patch150Wire
         var output = p[..7].ToArray();
         var seconds = BinaryPrimitives.ReadUInt16LittleEndian(p[5..]) & 0x7FFF;
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(5), (ushort)(seconds | ((p[7] & 1) << 15)));
+        return output;
+    }
+
+    // DisplayFloatingText (132 0x1C, 150 0x19): same offsets (target 5, type 9, i32 0xA, text 0xE; 132 case 0x7fc920, 150 case 0x825430),
+    // but the type enum was reordered. Both clients load one config per type from a table of 25 names (132 0xad9518, read at 0x8503a8;
+    // 150 0xbba1c0, read at 0x83ea12; the 150 names are the FLOATTEXT_ sections of GamePermanent.cfg). A 132 type is sent as the 150
+    // type of the same name; a 132 type whose name 150 no longer has is not sent.
+    private static readonly sbyte[] FloatingTextTypes =
+    [
+        -1, // 0 Damage
+        2,  // 1 Heal
+        3,  // 2 ManaHeal
+        4,  // 3 ManaDamage
+        5,  // 4 Dodge
+        6,  // 5 Critical
+        -1, // 6 GoldKill
+        -1, // 7 GoldOther
+        -1, // 8 HealthLoss
+        1,  // 9 Special
+        7,  // 10 Experience
+        8,  // 11 Gold
+        9,  // 12 Level
+        0,  // 13 Invulnerable
+        -1, // 14 SpellImmune
+        -1, // 15 PhysicalImmune
+        10, // 16 Disable
+        -1, // 17 SpellDamage
+        -1, // 18 Damage2
+        -1, // 19 Heal2
+        -1, // 20 Critical2
+        -1, // 21 Experience2
+        11, // 22 QuestReceived
+        12, // 23 QuestComplete
+        13, // 24 Score
+    ];
+
+    private static byte[]? FloatingText(ReadOnlySpan<byte> p)
+    {
+        if (p.Length < 10) return p.ToArray();
+        var type = p[9] < FloatingTextTypes.Length ? FloatingTextTypes[p[9]] : -1;
+        if (type < 0) return null;
+        var output = p.ToArray();
+        output[9] = (byte)type;
         return output;
     }
 
