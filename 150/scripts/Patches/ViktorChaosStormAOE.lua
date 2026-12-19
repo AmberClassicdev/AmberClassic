@@ -4,4 +4,8 @@
 -- test goes, and the storm lives out its 7 seconds. A dead Viktor cannot cast, so the redirect (ViktorChaosStormGuide) is not given.
 Patches = {
   { Global = "BuffOnUpdateActionsBuildingBlocks", Function = "BBIf", Where = { Src1Var = "Caster", CompareOp = "CO_IS_DEAD" }, Blocks = {} },
+  -- The 1.0.0.150 release's own stub of this script sets PersistsThroughDeath = true; the 1.0.0.132 script has no such global.
+  { Global = "PersistsThroughDeath", Value = true, New = true },
+  -- The 1.0.0.150 release's own stub of this script sets NonDispellable = true; the 1.0.0.132 script has no such global.
+  { Global = "NonDispellable", Value = true, New = true },
 }

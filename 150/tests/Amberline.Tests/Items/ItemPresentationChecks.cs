@@ -77,14 +77,14 @@ public static partial class ChampionLiveRegressionChecks
                 .Single(item => item.Name == "Hexdrinker").InstanceVars["ShieldHealth"]!;
             TestAssert.True(budget > 0.0 && budget < 300.0,
                 $"{team}: partial magic shield stores the remaining 300-point budget");
-            TestAssert.Near(4.0, shield.ExpiresAt, 1e-8,
-                $"{team}: shield has the shipped four-second lifetime");
+            TestAssert.Near(5.0, shield.ExpiresAt, 1e-8,
+                $"{team}: shield has the five-second lifetime of 1.0.0.150 (Patches/3155.lua)");
             var timer = hero.Buffs.Single(buff => buff.Name == "HexdrinkerTimer");
             TestAssert.Near(60.0, timer.ExpiresAt, 1e-8,
                 $"{team}: trigger has the shipped sixty-second cooldown marker");
 
             match.Clear();
-            match.Runtime.Tick(4.1);
+            match.Runtime.Tick(5.1);
             TestAssert.False(hero.Buffs.Any(buff => buff.Name == "Hexdrinker"),
                 $"{team}: shield expires");
             TestAssert.True(hero.Buffs.Any(buff => buff.Name == "HexdrinkerTimer"),
