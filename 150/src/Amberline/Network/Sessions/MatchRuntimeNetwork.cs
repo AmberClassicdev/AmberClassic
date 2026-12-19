@@ -51,6 +51,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
     private readonly bool _ownsHost;
     private readonly ISessionLogSink? _log;
     private readonly Dictionary<long, LeagueEnetPeer> _peers = new();
+    private readonly Patch150Units _units150 = new();
     private readonly Dictionary<long, long> _lastReceiveAt = new();
     private readonly Dictionary<long, (long At, LeagueEnetPeerStats Stats)> _peerSamples = new();
     private readonly Dictionary<long, ReplicationObserver> _observers = new();
@@ -265,8 +266,9 @@ public sealed class MatchRuntimeNetwork : IDisposable
 
                     if (LogIncomingPacket(@event))
                         LogIncomingOpcode(@event);
-                    var plain = @event.Channel == 1 && @event.Payload.Length >= LegacyBlowfishCipher.BlockSize
-                        ? _runtime.Cipher.Decrypt(@event.Payload) : @event.Payload;
+                    var plain = Patch150Wire.FromClient((byte)@event.Channel,
+                        @event.Channel == 1 && @event.Payload.Length >= LegacyBlowfishCipher.BlockSize
+                            ? _runtime.Cipher.Decrypt(@event.Payload) : @event.Payload);
                     if (@event.Channel == 1 && plain.Length >= 5 && plain[0] == 0x95 &&
                         _runtime.Session.Participant(receivePeer.ConnectionId) is not null)
                     {
@@ -604,8 +606,9 @@ public sealed class MatchRuntimeNetwork : IDisposable
         try
         {
             var payload = @event.Payload;
-            var plaintext = @event.Channel is 1 or 5 && payload.Length >= LegacyBlowfishCipher.BlockSize
-                ? _runtime.Cipher.Decrypt(payload) : payload;
+            var plaintext = Patch150Wire.FromClient((byte)@event.Channel,
+                @event.Channel is 1 or 5 && payload.Length >= LegacyBlowfishCipher.BlockSize
+                    ? _runtime.Cipher.Decrypt(payload) : payload);
             var decoded = WirePacketDecoder.Decode(plaintext, checked((byte)@event.Channel));
             var fullTrace = Environment.GetEnvironmentVariable("AMBERLINE_PACKET_TRACE") == "1";
             var previewLength = fullTrace ? payload.Length : Math.Min(payload.Length, 32);
@@ -657,9 +660,10 @@ public sealed class MatchRuntimeNetwork : IDisposable
         // complete block is present.  Diagnostics must inspect the plaintext
         // opcode while retaining the original encrypted NET record above.
         var payload = @event.Payload;
-        var plaintext = @event.Channel is 1 or 5 && payload.Length >= LegacyBlowfishCipher.BlockSize
-            ? _runtime.Cipher.Decrypt(payload)
-            : payload;
+        var plaintext = Patch150Wire.FromClient((byte)@event.Channel,
+            @event.Channel is 1 or 5 && payload.Length >= LegacyBlowfishCipher.BlockSize
+                ? _runtime.Cipher.Decrypt(payload)
+                : payload);
         if (plaintext.Length == 0)
             return;
 
@@ -726,7 +730,9 @@ public sealed class MatchRuntimeNetwork : IDisposable
             LeaguePacketReliability.Unsequenced => LeagueEnetPacketFlags.Unsequenced,
             _ => LeagueEnetPacketFlags.None,
         };
-        var wire = packet.ToWireBytes(_runtime.Cipher);
+        var wire = packet.ToWireBytes(_runtime.Cipher, _units150);
+        // Patch 150: a packet the 150 client does not have (Patch150Wire) is not sent.
+        if (wire.Length == 0 && packet.Plaintext.Length != 0) return;
         if (_log is not null && packet.Channel != 0 && _log.Admit("PKT", "DEBUG"))
         {
             try

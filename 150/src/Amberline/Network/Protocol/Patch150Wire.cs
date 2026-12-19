@@ -1,0 +1,420 @@
+using System.Buffers.Binary;
+
+namespace Amberline.Network.Protocol;
+
+/// <summary>
+/// Wire translation between the server's packet builders and parsers, which keep the 1.0.0.132 numbering and layouts, and the
+/// 1.0.0.150 client. Every packet to a client passes <see cref="ToClient"/> (PlaintextPacket.ToWireBytes) and every packet from a
+/// client passes <see cref="FromClient"/> right after its decryption, so the rest of the server, its tests and its diagnostics keep
+/// reading 132 opcodes and offsets.
+/// <para>
+/// Evidence: 150/tools/protocol/PROTOCOL-150.md (static comparison of the two client executables). The opcode table is the
+/// 132 -> 150 alignment of the shared packet enum: exact where the client registers an <c>OnNetworkRegister&lt;PKT_X_s&gt;</c>
+/// for the name, from the world-event switch elsewhere.
+/// </para>
+/// </summary>
+public static class Patch150Wire
+{
+    private const byte None = 0xFF;
+
+    // 132 opcode -> 150 opcode (0xFF: no 150 packet). Channels 0 and 6 are outside the enum and are not translated.
+    private static readonly byte[] To150 = BuildTable();
+    private static readonly byte[] From150 = Invert(To150);
+
+    public static byte? Opcode150(byte opcode132) => To150[opcode132] == None ? null : To150[opcode132];
+
+    public static byte? Opcode132(byte opcode150) => From150[opcode150] == None ? null : From150[opcode150];
+
+    private static byte[] BuildTable()
+    {
+        var table = new byte[256];
+        Array.Fill(table, None);
+        // Positional runs of the enum: (first 132 opcode, last 132 opcode, 150 opcode of the first).
+        (int From, int To, int First)[] runs =
+        [
+            (0x00, 0x0B, 0x00), (0x0D, 0x13, 0x0C), (0x15, 0x15, 0x13), (0x17, 0x34, 0x14), (0x38, 0x3F, 0x32),
+            (0x41, 0x42, 0x3A), (0x44, 0x4D, 0x3C), (0x4E, 0x84, 0x47), (0x87, 0x92, 0x7F), (0x94, 0x95, 0x8B),
+            (0x97, 0x9A, 0x8D), (0x9C, 0x9C, 0x91), (0x9E, 0xB1, 0x92), (0xB3, 0xB5, 0xA6), (0xB6, 0xB6, 0xAB),
+            (0xB8, 0xD1, 0xAC), (0xD3, 0xE9, 0xC6), (0xEF, 0xF3, 0xDD), (0xF5, 0xF5, 0xE2),
+        ];
+        foreach (var (from, to, first) in runs)
+            for (var opcode = from; opcode <= to; opcode++)
+                table[opcode] = (byte)(first + opcode - from);
+        // The four slot packets became one ChangeSlotSpellData (0x17); the conversion picks its type.
+        table[0x35] = table[0x36] = table[0x37] = 0x17;
+        return table;
+    }
+
+    private static byte[] Invert(byte[] to150)
+    {
+        var table = new byte[256];
+        Array.Fill(table, None);
+        for (var opcode = 0; opcode < 256; opcode++)
+            if (to150[opcode] != None && opcode is not (0x35 or 0x36 or 0x37))
+                table[to150[opcode]] = (byte)opcode;
+        return table;
+    }
+
+    private static bool OutsideEnum(byte channel, ReadOnlySpan<byte> payload) =>
+        channel == 0 || channel == LeagueProtocolConstants.LoadingChannel && payload[0] is >= 0x64 and <= 0x67;
+
+    /// <summary>The 150 bytes of a packet built in the 132 layout; null when the 150 client has no such packet.</summary>
+    public static byte[]? ToClient(byte channel, ReadOnlySpan<byte> p, Patch150Units? units = null)
+    {
+        units ??= Patch150Units.Shared;
+        if (p.Length == 0 || OutsideEnum(channel, p)) return p.ToArray();
+        var opcode = p[0];
+        if (opcode is 0x50 or 0x81 or 0x3C or 0x67 or 0xA6 && p.Length >= 9)
+            units.Remember(BinaryPrimitives.ReadUInt32LittleEndian(p[5..]), opcode switch
+            {
+                0x50 => UnitKind.Hero,
+                0xA6 => UnitKind.Turret,
+                _ => UnitKind.Minion,
+            });
+        if (opcode == 0xCD) return Replication(p, units);
+        if (opcode == 0xF4) return Targetable(p, units);
+        var target = To150[opcode];
+        if (target == None) return null;
+        var output = opcode switch
+        {
+            0x58 => SynchVersion(p),
+            0x99 => Pad(p, 0x2E),
+            0x50 => Pad(p, p.Length + 9),
+            0xA6 => Cut(p, 74),
+            0x81 => SpawnMinion(p),
+            0x67 when p.Length == 323 => Pad(Cut(p, 0x142), 0x14A),
+            0x7C => Cut(p, 41),
+            0x26 => Cut(p, 33),
+            0xC3 or 0xB6 => Insert(p, 5, 2),
+            0x41 when p.Length >= 98 => Insert(p, 97, 4),
+            0x2D => Dampener(p),
+            0x2B => Pad(p, p.Length + 1),
+            0x22 => SetAutocast(p),
+            0x49 => Cut(p, 6),
+            0x54 => Pad(p, 22),
+            0x57 or 0x73 => ItemAnswer(p, opcode == 0x73),
+            0x62 or 0xA7 => Pad(p, 17),
+            0xBE => Insert(p, 9, 1),
+            0xC0 => Insert(p, 13, 4),
+            0x80 => Pad(p, 14),
+            0xD8 => Pad(p, 11),
+            0x2C => Pad(p, p.Length + 1),
+            0x1A or 0x35 or 0x36 or 0x37 => SlotSpellData(p, opcode),
+            0x47 => MapPingToClient(p),
+            0xAE => SurrenderStatus(p),
+            0x9E => PingLoadInfoToClient(p),
+            _ => p.ToArray(),
+        };
+        if (output is null) return null;
+        output[0] = target;
+        return output;
+    }
+
+    /// <summary>The 132 layout of a decrypted 150 client packet (channel 0 and the loading channel's 0x64-0x67 pass unchanged).</summary>
+    public static byte[] FromClient(byte channel, ReadOnlySpan<byte> p)
+    {
+        if (p.Length == 0 || OutsideEnum(channel, p)) return p.ToArray();
+        var source = From150[p[0]];
+        if (source == None) return p.ToArray();
+        var output = source switch
+        {
+            0xA3 when p.Length >= 26 => CastRequest(p),
+            0x5B when p.Length >= 18 => Insert(p, 9, 4),
+            0x4D when p.Length >= 6 => Pad(p, 9),
+            0x3E when p.Length > 6 => Cut(p, 6),
+            0x56 when p.Length > 5 => Cut(p, 5),
+            0xC6 when p.Length >= 9 => Insert(p, 9, 4),
+            0x19 when p.Length >= 29 => PingLoadInfoFromClient(p),
+            0x54 when p.Length > 17 => Cut(p, 17),
+            _ => p.ToArray(),
+        };
+        output[0] = source;
+        return output;
+    }
+
+    private static byte[] Pad(ReadOnlySpan<byte> p, int length)
+    {
+        var output = new byte[Math.Max(length, p.Length)];
+        p.CopyTo(output);
+        return output;
+    }
+
+    private static byte[] Cut(ReadOnlySpan<byte> p, int length) => p[..Math.Min(length, p.Length)].ToArray();
+
+    private static byte[] Insert(ReadOnlySpan<byte> p, int offset, int count)
+    {
+        if (offset > p.Length) return Pad(p, p.Length + count);
+        var output = new byte[p.Length + count];
+        p[..offset].CopyTo(output);
+        p[offset..].CopyTo(output.AsSpan(offset + count));
+        return output;
+    }
+
+    // 132 4417 bytes -> 150 4492: each 159-byte PlayerLiteInfo gains an int at 0x97 and two bytes at its end (165 bytes), the
+    // stats endpoint's last byte becomes four.
+    private static byte[] SynchVersion(ReadOnlySpan<byte> p)
+    {
+        if (p.Length != LoadingPackets.SynchVersionLength) return p.ToArray();
+        var output = new byte[4492];
+        p[..0x0A].CopyTo(output);
+        for (var index = 0; index < 12; index++)
+        {
+            var from = p.Slice(0x0A + index * 159, 159);
+            var to = output.AsSpan(0x0A + index * 165, 165);
+            from[..0x97].CopyTo(to);
+            from[0x97..].CopyTo(to[0x9B..]);
+        }
+        p[0x77E..0x1140].CopyTo(output.AsSpan(0x7C6));
+        output[0x1188] = p[0x1140];
+        return output;
+    }
+
+    // 132 171 bytes -> 150 168: the team u32, flags byte and IsTargetableToTeam become one u16 (bits 0-8 team, 9 ignore collision,
+    // 10 ward, 12 behaviour-tree creation); targetability is replicated in 150.
+    private static byte[]? SpawnMinion(ReadOnlySpan<byte> p)
+    {
+        if (p.Length != 171) return p.ToArray();
+        var output = new byte[168];
+        p[..0x1E].CopyTo(output);
+        var team = BinaryPrimitives.ReadUInt32LittleEndian(p[0x1E..]) & 0x1FF;
+        var flags = p[0x22];
+        var bits = team | ((flags & 1u) << 9) | (((flags >> 1) & 1u) << 10) | (((flags >> 2) & 1u) << 12);
+        BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(0x1E), (ushort)bits);
+        p.Slice(0x27, 4).CopyTo(output.AsSpan(0x24));
+        p.Slice(0x2B, 128).CopyTo(output.AsSpan(0x28));
+        return output;
+    }
+
+    // 132 [netid][seconds u16][alive u8] -> 150 [netid][seconds:15 | alive:1].
+    private static byte[] Dampener(ReadOnlySpan<byte> p)
+    {
+        if (p.Length < 8) return p.ToArray();
+        var output = p[..7].ToArray();
+        var seconds = BinaryPrimitives.ReadUInt16LittleEndian(p[5..]) & 0x7FFF;
+        BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(5), (ushort)(seconds | ((p[7] & 1) << 15)));
+        return output;
+    }
+
+    // 150 sets the auto-attack slot and the critical one; it ignores -1, so a reset keeps the client's current slots.
+    private static byte[] SetAutocast(ReadOnlySpan<byte> p)
+    {
+        var output = Pad(p, 7);
+        output[6] = output[5];
+        return output;
+    }
+
+    // 132 [slot u8][item u32] -> 150 [item u32][slot u8]; BuyItemAns' use-on-buy byte becomes bit 6.
+    private static byte[] ItemAnswer(ReadOnlySpan<byte> p, bool buy)
+    {
+        if (p.Length < 12) return p.ToArray();
+        var output = p.ToArray();
+        p.Slice(6, 4).CopyTo(output.AsSpan(5));
+        output[9] = p[5];
+        if (buy) output[11] = (byte)(p[11] != 0 ? 0x40 : 0);
+        return output;
+    }
+
+    // ChangeSlotSpellData: [netid][slot: bits 0-5, bit 6 summoner][type][data]; 0 targeting type, 1 name, 3 icon, 4 offset target.
+    private static byte[] SlotSpellData(ReadOnlySpan<byte> p, byte opcode)
+    {
+        if (p.Length < 6) return p.ToArray();
+        var type = opcode switch { 0x1A => (byte)0, 0x35 => (byte)1, 0x36 => (byte)3, _ => (byte)4 };
+        var output = new byte[p.Length + 1];
+        p[..5].CopyTo(output);
+        output[5] = (byte)((p[5] & 0x3F) | ((p[5] & 0x80) != 0 ? 0x40 : 0));
+        output[6] = type;
+        p[6..].CopyTo(output.AsSpan(7));
+        return output;
+    }
+
+    // 132 26 bytes (position x, y, z) -> 150 22 bytes (x, z).
+    private static byte[] MapPingToClient(ReadOnlySpan<byte> p)
+    {
+        if (p.Length < 26) return p.ToArray();
+        var output = new byte[22];
+        p[..9].CopyTo(output);
+        p[13..26].CopyTo(output.AsSpan(9));
+        return output;
+    }
+
+    // 132 [status u32][yes u8][no u8][team u32] -> 150 [status u8][yes u8][no u8][team u32].
+    private static byte[] SurrenderStatus(ReadOnlySpan<byte> p)
+    {
+        if (p.Length < 15) return p.ToArray();
+        var output = new byte[12];
+        p[..5].CopyTo(output);
+        output[5] = p[5];
+        output[6] = p[9];
+        output[7] = p[10];
+        p.Slice(11, 4).CopyTo(output.AsSpan(8));
+        return output;
+    }
+
+    // 132 [count i16][ping u16][ready u8] -> 150 [count i16][ping:15 | ready:1].
+    private static byte[] PingLoadInfoToClient(ReadOnlySpan<byte> p)
+    {
+        if (p.Length < 30) return p.ToArray();
+        var output = p[..29].ToArray();
+        var ping = BinaryPrimitives.ReadUInt16LittleEndian(p[27..]) & 0x7FFF;
+        BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(27), (ushort)(ping | ((p[29] & 1) << 15)));
+        return output;
+    }
+
+    private static byte[] PingLoadInfoFromClient(ReadOnlySpan<byte> p)
+    {
+        var output = new byte[30];
+        p[..29].CopyTo(output);
+        var packed = BinaryPrimitives.ReadUInt16LittleEndian(p[27..]);
+        BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(27), (ushort)(packed & 0x7FFF));
+        output[29] = (byte)(packed >> 15);
+        return output;
+    }
+
+    // 150 26 bytes: [slot: bits 0-5, bit 6 summoner][x z][end x z][target] -> 132 34 bytes: [slot << 1 | summoner][x y z][end x y z][target].
+    private static byte[] CastRequest(ReadOnlySpan<byte> p)
+    {
+        var output = new byte[34];
+        p[..5].CopyTo(output);
+        output[5] = (byte)(((p[5] & 0x3F) << 1) | ((p[5] >> 6) & 1));
+        p.Slice(6, 4).CopyTo(output.AsSpan(6));
+        p.Slice(10, 4).CopyTo(output.AsSpan(14));
+        p.Slice(14, 4).CopyTo(output.AsSpan(18));
+        p.Slice(18, 4).CopyTo(output.AsSpan(26));
+        p.Slice(22, 4).CopyTo(output.AsSpan(30));
+        return output;
+    }
+
+    // ---- Replication (132 0xCD, 150 0xC1) ----
+
+    internal enum UnitKind : byte { Other, Hero, Minion, Turret }
+
+    /// <summary>The 150 (set, bit) of a 132 replicated field, or null when 150 has no such field (PROTOCOL-150.md, Réplication).</summary>
+    private static (int Set, int Bit)? Field150(UnitKind kind, int set, int bit) => kind switch
+    {
+        UnitKind.Hero => set switch
+        {
+            0 => bit switch { <= 2 => (0, bit), <= 6 => (0, bit + 2), _ => null },
+            1 => bit <= 20 ? (1, bit) : (1, bit + 2),
+            2 => null,
+            3 => bit switch { <= 4 => (3, bit), <= 8 => (3, bit + 3), 9 => (3, 13), 10 => (3, 14), _ => null },
+            _ => (set, bit),
+        },
+        UnitKind.Minion => set == 1 ? (1, bit <= 3 ? bit : bit + 3) : (set, bit),
+        UnitKind.Turret => set == 1 ? (1, bit switch { <= 6 => bit + 6, 7 => 13, 8 => 0, 9 => 1, _ => bit - 8 }) : (set, bit),
+        _ => (set, bit),
+    };
+
+    // The 150 client reads the sets in the order of the bits 0x01, 0x02, 0x04, 0x08, 0x20, 0x10.
+    private static readonly int[] SetOrder150 = [0, 1, 2, 3, 5, 4];
+
+    private static byte[]? Replication(ReadOnlySpan<byte> p, Patch150Units units)
+    {
+        if (p.Length < 10) return null;
+        var output = new List<byte>(p.Length + 16);
+        output.AddRange(p[..10].ToArray());
+        output[0] = 0xC1;
+        var count = p[9];
+        var offset = 10;
+        for (var entry = 0; entry < count; entry++)
+        {
+            if (offset + 5 > p.Length) return null;
+            var setMaps = p[offset];
+            var netId = BinaryPrimitives.ReadUInt32LittleEndian(p[(offset + 1)..]);
+            offset += 5;
+            var kind = units.KindOf(netId);
+            var sets = new SortedDictionary<int, uint>[6];
+            for (var set = 0; set < 6; set++) sets[set] = new SortedDictionary<int, uint>();
+            for (var set = 0; set < 5; set++)
+            {
+                if ((setMaps & (1 << set)) == 0) continue;
+                if (offset + 4 > p.Length) return null;
+                var mask = BinaryPrimitives.ReadUInt32LittleEndian(p[offset..]);
+                offset += 4;
+                for (var bit = 0; bit < 32; bit++)
+                {
+                    if ((mask & (1u << bit)) == 0) continue;
+                    if (offset + 4 > p.Length) return null;
+                    var value = BinaryPrimitives.ReadUInt32LittleEndian(p[offset..]);
+                    offset += 4;
+                    if (Field150(kind, set, bit) is { } field && field.Bit < 32) sets[field.Set][field.Bit] = value;
+                }
+            }
+            WriteEntry(output, netId, sets);
+        }
+        return output.ToArray();
+    }
+
+    private static void WriteEntry(List<byte> output, uint netId, SortedDictionary<int, uint>[] sets)
+    {
+        byte setMaps = 0;
+        for (var set = 0; set < 6; set++)
+            if (sets[set].Count > 0) setMaps |= (byte)(1 << set);
+        output.Add(setMaps);
+        AddU32(output, netId);
+        foreach (var set in SetOrder150)
+        {
+            if (sets[set].Count == 0) continue;
+            uint mask = 0;
+            foreach (var bit in sets[set].Keys) mask |= 1u << bit;
+            AddU32(output, mask);
+            foreach (var value in sets[set].Values) AddU32(output, value);
+        }
+    }
+
+    private static void AddU32(List<byte> output, uint value)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+        output.AddRange(bytes.ToArray());
+    }
+
+    /// <summary>
+    /// 132 UnitTargetableStatusChanged ([netid][IsTargetable u8][IsTargetableToTeam u32]) is gone from 150, which replicates
+    /// mIsTargetable and mIsTargetableToTeamFlags again: hero map 3 bits 15-16, minion map 3 bits 4-5, turret map 5 bits 0-1. A unit
+    /// of another class registers neither, so the packet is dropped. Reconstruction: both are sent as 32-bit values (1/0 and the
+    /// sflags_e value), as the 126 server replicated them.
+    /// </summary>
+    private static byte[]? Targetable(ReadOnlySpan<byte> p, Patch150Units units)
+    {
+        if (p.Length < 10) return null;
+        var netId = BinaryPrimitives.ReadUInt32LittleEndian(p[1..]);
+        (int Set, int Bit)? first = units.KindOf(netId) switch
+        {
+            UnitKind.Hero => (3, 15),
+            UnitKind.Minion => (3, 4),
+            UnitKind.Turret => (5, 0),
+            _ => null,
+        };
+        if (first is not { } field) return null;
+        var sets = new SortedDictionary<int, uint>[6];
+        for (var set = 0; set < 6; set++) sets[set] = new SortedDictionary<int, uint>();
+        sets[field.Set][field.Bit] = p[5] != 0 ? 1u : 0u;
+        sets[field.Set][field.Bit + 1] = BinaryPrimitives.ReadUInt32LittleEndian(p[6..]);
+        var output = new List<byte> { 0xC1, 0, 0, 0, 0 };
+        AddU32(output, 1);
+        output.Add(1);
+        WriteEntry(output, netId, sets);
+        return output.ToArray();
+    }
+}
+
+/// <summary>
+/// The client class of each unit of one match, learnt from the creation packets the server sends (hero 0x50, turret 0xA6, minion
+/// 0x81, pet 0x3C, neutral 0x67), so that a replication block can be laid out in the 150 tables of that class. A unit with no creation
+/// packet (inhibitor, nexus) keeps the 132 tables, which 150 did not change for buildings. Net ids repeat from match to match, so each
+/// match network keeps its own instance.
+/// </summary>
+public sealed class Patch150Units
+{
+    internal static readonly Patch150Units Shared = new();
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Patch150Wire.UnitKind> _kinds = new();
+
+    internal void Remember(uint netId, Patch150Wire.UnitKind kind)
+    {
+        if (netId != 0) _kinds[netId] = kind;
+    }
+
+    internal Patch150Wire.UnitKind KindOf(uint netId) =>
+        _kinds.TryGetValue(netId, out var kind) ? kind : Patch150Wire.UnitKind.Other;
+}
