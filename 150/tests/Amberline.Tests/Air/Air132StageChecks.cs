@@ -162,4 +162,15 @@ public static class Air132StageChecks
         }
         finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }
+    [Check("server.air150-game-launch-line")]
+    public static void TheGameStartNamesItsExe()
+    {
+        // On the 150 line the layout line names 1.0.0.150, not 132.
+        TestAssert.True(CompanionLine.ManagedLayoutOff.Contains("(1.0.0.150:", StringComparison.Ordinal), CompanionLine.ManagedLayoutOff);
+        TestAssert.False(CompanionLine.ManagedLayoutOff.Contains("132", StringComparison.Ordinal), CompanionLine.ManagedLayoutOff);
+        // A missing or unreadable exe still gives its full path and version=unknown. (On Windows the 1.0.0.150 exe's version resource
+        // gives version=1.0.0.150: FileVersion "1.0.0.150", read from the exe with SHA-256 0F830C64...3BA1F0.)
+        var missing = Path.Combine(Path.GetTempPath(), "amberline-no-such-folder", "League of Legends.exe");
+        TestAssert.Equal($"game.exe path={Path.GetFullPath(missing)} version=unknown", CompanionProgram.GameLaunchLine(missing));
+    }
 }

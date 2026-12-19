@@ -124,7 +124,7 @@ internal static class CompanionLine
     internal static string GameWorkingDirectory(string folder) =>
         folder.Replace(@"projects\", @"PROJECTS\", StringComparison.Ordinal).Replace(@"solutions\", @"SOLUTIONS\", StringComparison.Ordinal);
 
-    internal const string ManagedLayoutOff = "managed-layout: off (1.0.0.132: the game runs loose from its own folder; rads.dll reads no layout under this line's RADS root)";
+    internal const string ManagedLayoutOff = "managed-layout: off (1.0.0.150: the game runs loose from its own folder; rads.dll reads no layout under this line's RADS root)";
 
     /// <summary>
     /// NOT RETAIL (batch 923; owner, 20 November 2026: "enforce the user to install the game on the C drive"; both lines since batch 926): a new player

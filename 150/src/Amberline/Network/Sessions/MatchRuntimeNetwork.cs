@@ -231,14 +231,16 @@ public sealed class MatchRuntimeNetwork : IDisposable
                         // or session. All other channels are silently dropped.
                         if (@event.Channel != 0)
                             break;
+                        // The 150 client's key check is 32 bytes; the checks below read the 132 one (Patch150Wire.KeyCheckFromClient).
+                        var keyCheck = Patch150Wire.KeyCheckFromClient(@event.Payload);
                         if (!SessionKeyCheck.TryReadPlayerId(
-                                @event.Payload, _runtime.Cipher, out _))
+                                keyCheck, _runtime.Cipher, out _))
                         {
                             RejectPendingAuthentication(receivePeer, "invalid");
                             break;
                         }
 
-                        RetirePreviousConnection(receivePeer.ConnectionId, @event.Payload);
+                        RetirePreviousConnection(receivePeer.ConnectionId, keyCheck);
                         var authOutputs = _runtime.Session.Receive(
                             receivePeer.ConnectionId, 0, @event.Payload,
                             _runtime.Dependencies.Gameplay);
@@ -270,7 +272,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
                         var participant = _runtime.Session.Participant(receivePeer.ConnectionId);
                         if (participant is null ||
                             !SessionKeyCheck.TryReadPlayerId(
-                                @event.Payload, _runtime.Cipher, out var playerId) ||
+                                Patch150Wire.KeyCheckFromClient(@event.Payload), _runtime.Cipher, out var playerId) ||
                             participant.PlayerId != playerId)
                             break;
                         Send(_runtime.Session.Receive(
