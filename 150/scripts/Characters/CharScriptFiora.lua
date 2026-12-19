@@ -21,6 +21,11 @@ CharOnHitUnitBuildingBlocks = {
           { Function = BBMath, Params = { Src1Var = "HotMax", Src1Value = 0, Src2Value = 1, MathOp = MO_MAX, DestVar = "HotMax" } },
         } },
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraDuelistHot", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 6, MaxStack = 0, MaxStackVar = "HotMax", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraDuelistHotParticle", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 6, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+        { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "FioraDuelistHot", DestVar = "HotCount" } },
+        { Function = BBIf, Params = { Src1Var = "HotCount", Value2 = 2, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+          { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraDuelistHotParticle2", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 6, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+        } },
         { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", BuffName = "FioraFlurry", AttackerVar = "Owner" }, SubBlocks = {
           { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "FlurryLevel" } },
           { Function = BBGetSpellEffect, Params = { DestVar = "MSDuration", Effect = 4, SpellName = "FioraFlurry", LevelVar = "FlurryLevel" } },
