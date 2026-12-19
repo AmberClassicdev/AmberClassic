@@ -42,7 +42,7 @@ public sealed partial class UtilityBrain : IBrain
     private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08, MobCostFor = 0.15;
     private const double WaveNear = 900.0, WaveStandoff = 800.0, WaveHome = 0.2;
     private const double LastHitSoon = 2.0, LastHitWalk = 400.0;
-    private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 800.0, IgniteAllin = 0.5, FlashChased = 0.35, FlashKill = 0.25;
+    private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 600.0, IgniteAllin = 0.5, FlashChased = 0.45, FlashKill = 0.25;
     private const double AimFloor = 300.0, TemperLow = 0.7, TemperHigh = 1.4, PressBelow = 0.5, PressLead = 0.2;
     private const double HuntHealth = 0.5, HuntNear = 1500.0, HuntSeconds = 5.0, HuntBeyond = 700.0;
     private const double PotionBelow = 0.6, PotionsUntil = 900.0, PotionsOpening = 100.0;
@@ -1147,7 +1147,15 @@ public sealed partial class UtilityBrain : IBrain
             }
         }
         // Amber Classic (game 610): the walk home of a hurt bot (Sustain) gives way to a hero it kills now under its own turret (TurnOn).
-        if ((me.Dead || TurnOn(o) is null) && Sustain(o, acts, withdraw)) return;
+        var sustainFrom = acts.Count;
+        if ((me.Dead || TurnOn(o) is null) && Sustain(o, acts, withdraw))
+        {
+            // Amber Classic (summoner spells review, 19 December 2026: Sustain left Think before CastSummoners, so a hurt bot walking
+            // home with an enemy on it never used Flash, Heal, Ghost nor Exhaust): on the walk home (not the Recall channel) its summoner
+            // spells are judged as on a retreat, and a cast goes before the walk's move.
+            if (!me.Dead && _rest == Rest.Returning && Task == "retreat" && !o.Self.Casting) SummonersOnTheWayHome(o, acts, sustainFrom);
+            return;
+        }
         if (me.Dead)
         {
             Task = "dead";
@@ -1265,25 +1273,28 @@ public sealed partial class UtilityBrain : IBrain
                 }
                 if (trip.Monster is { } boss)
                 {
-                    if (o.Self.Casting || o.Self.AttackWindup) return;
-                    // Sundial server.bot.utility.potions: a camp trip drinks before its ordinary drink decision.
-                    if (o.Jungler && Drink(o, acts)) return;
-                    _option = Option.Farm;
-                    _focus = 0;
                     // Sundial server.bot.utility.sr-roles: Smite secures a large monster (420 + 25 a level, kit.summoners.smite-131); an
                     // ordinary camp's is taken too when the jungler is in trouble (Amber Classic: below 35% of its health, not Sundial's 60%,
                     // which spent it at the start of a 1.0.0.132 buff fight that the Smite was then missing to finish); both above 500
-                    // maximum health.
+                    // maximum health. Amber Classic (19 December 2026, RiotZed review): judged before the attack windup's wait, as RiotZed
+                    // does; a Smite is instant and the swing's last moment is when a contested monster is lost.
                     foreach (var smite in o.Self.Summoners)
-                        if (smite.Name == "SummonerSmite" && smite.Ready && boss.MaxHealth > 500.0 &&
+                        if (smite.Name == "SummonerSmite" && smite.Ready && o.Time - _summonerTried[smite.Slot] >= 1.0 && !o.Self.Casting && boss.MaxHealth > 500.0 &&
                             Distance(me.Position, boss.Position) <= smite.Range + boss.Radius &&
                             (boss.Health <= 420.0 + 25.0 * me.Level ||
                              (boss.Lane != o.DragonCamp && boss.Lane != o.BaronCamp &&
                               me.HealthFraction < (BuffCamp(o, boss.Lane) ? 0.5 : 0.35))))
                         {
                             acts.Add(new BrainAction(BrainActionKind.Summoner, smite.Slot, boss.Id, boss.Position, boss.Position));
+                            _summonerTried[smite.Slot] = o.Time;
+                            _summonerNotes.Add($"SummonerSmite camp hp {boss.Health:0} of {boss.MaxHealth:0}");
                             return;
                         }
+                    if (o.Self.Casting || o.Self.AttackWindup) return;
+                    // Sundial server.bot.utility.potions: a camp trip drinks before its ordinary drink decision.
+                    if (o.Jungler && Drink(o, acts)) return;
+                    _option = Option.Farm;
+                    _focus = 0;
                     // Amber Classic (bots-report review, 17 December 2026: game 576, Sona, Veigar, Urgot and Kayle died at the Twisted
                     // Treeline's Dragon, from full health down to 27% and then on the way out): at a Dragon or Baron that is hitting it, a
                     // bot under 35% steps out of its reach until the boss turns to someone else, and under 20% gives the trip up.
@@ -1459,6 +1470,9 @@ public sealed partial class UtilityBrain : IBrain
 
     // --- skill points (Sundial's learn()) ---
 
+    /// <summary>Basic spells learnt and ranked before the others, whatever their data's flags say (see Learn).</summary>
+    private static readonly HashSet<string> LearnFirst = new(StringComparer.OrdinalIgnoreCase) { "SiphoningStrikeNew" };
+
     private void Learn(Observation o, List<BrainAction> acts)
     {
         if (o.Self.SkillPoints <= 0 || o.Time - _lastUpgrade < 0.2) return;
@@ -1471,6 +1485,11 @@ public sealed partial class UtilityBrain : IBrain
             var order = new[] { 0, 1, 2 }.OrderBy(s => (sp[s].Flags & AffectEnemies) != 0 ? 0 : 1).ThenBy(s => sp[s].Rank1Cooldown).ToArray();
             // Owner, 18 December 2026: a jungle Shaco takes Jack in the Box first, for the boxes he sets up at his first camp.
             if (o.Jungler && sp[1].Name == BoxSpell && sp[1].Rank == 0) order = [1, .. order.Where(s => s != 1)];
+            // Amber Classic (19 December 2026, game 6e5f8e0d: a jungle Nasus cast Siphoning Strike 0 times in 5 minutes; a headless match
+            // showed its rank still 0 at level 2): its data carries no enemies bit (0x50804, like a self buff), so the order above put it
+            // last, yet it is the spell the champion is built on. It is learnt first and ranked first.
+            if (Array.FindIndex(sp, x => x.Slot != Ultimate && LearnFirst.Contains(x.Name)) is var first and >= 0 and < Ultimate)
+                order = [first, .. order.Where(s => s != first)];
             foreach (var s in order)
                 if (slot is null && sp[s].Rank == 0 && sp[s].Upgradeable && !_upgradeRefused[s]) slot = s;
             foreach (var s in order)
@@ -3179,6 +3198,32 @@ public sealed partial class UtilityBrain : IBrain
         return PlanOn(o, target, reached: true).Dealt >= target.Health && FlashSure(o, target);
     }
 
+    /// <summary>
+    /// The walk home of <see cref="Sustain"/>: the summoner spells as on a retreat (the option is set back after), the cast put before the
+    /// walk's move so the move still follows it.
+    /// </summary>
+    private void SummonersOnTheWayHome(Observation o, List<BrainAction> acts, int at)
+    {
+        var keep = _option;
+        var task = Task;
+        _option = Option.Retreat;
+        var cast = new List<BrainAction>();
+        try
+        {
+            if (CastSummoners(o, cast)) acts.InsertRange(Math.Min(at, acts.Count), cast);
+            else Task = task;
+        }
+        finally { _option = keep; }
+    }
+
+    /// <summary>
+    /// Amber Classic (headless match, 19 December 2026: Sivir's Ignite reached the server with its target at 647-659 though the bot saw it
+    /// within 600; the server then walks to it, the next decision's order cancels the walk, and the bot counts a cast that never happened):
+    /// a hero is in a unit summoner's reach (Ignite, Exhaust) where it will stand a third of a second later, 25 inside the server's range.
+    /// </summary>
+    private static bool SummonerReach(Observation o, UnitView target, double range) =>
+        Distance(target.Path.Count > 0 ? Predict(target, 0.33) : target.Position, o.Self.Unit.Position) + 25.0 < range;
+
     private bool CastSummoners(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
@@ -3197,14 +3242,18 @@ public sealed partial class UtilityBrain : IBrain
             switch (s.Name)
             {
                 case "SummonerHeal" or "SummonerBarrier":
-                    if ((hp < HealSelf && near < 900.0) || (s.Name == "SummonerHeal" && o.Allies.Any(al => !al.Dead &&
+                    // Amber Classic (summoner spells review, 19 December 2026): HealReach is Heal's real area, 600 (SummonersRecall.cs), and
+                    // under half health the danger in reach that covers its health heals it before a burst (Taric died twice at 4-6% with Heal).
+                    if (((hp < HealSelf || (hp < 0.5 && Threat(o, me.Position, 0) >= me.Health)) && near < 900.0) ||
+                        (s.Name == "SummonerHeal" && o.Allies.Any(al => !al.Dead &&
                             al.Health < HealAlly * al.MaxHealth && Distance(al.Position, me.Position) < HealReach &&
                             o.Enemies.Any(e => !e.Dead && Distance(e.Position, al.Position) < 900.0))))
                         act = self;
                     break;
                 case "SummonerDot":
                     foreach (var e in o.Enemies)
-                        if (e.Targetable && !e.Dead && Distance(e.Position, me.Position) < 600.0 &&
+                        // Amber Classic (19 December 2026): not on a hero already burning from an Ignite (the buff SummonerDot).
+                        if (e.Targetable && !e.Dead && !e.Buffs.Contains("SummonerDot") && SummonerReach(o, e, 600.0) &&
                             (e.Health < 70.0 + 20.0 * me.Level || (e.Id == _focus && _option == Option.Allin && e.Health < IgniteAllin * e.MaxHealth)))
                         {
                             act = self with { Target = e.Id, Point = e.Position, End = e.Position };
@@ -3216,13 +3265,22 @@ public sealed partial class UtilityBrain : IBrain
                     // all-ins are frequent (f68126f). Exhaust goes on a hero of the all-in that gets away from it while half dead, or that
                     // is beating it or an ally (hitting it below 60%, or an ally below 50%).
                     if (target is not null && target.Targetable && target.Kind == UnitKind.Hero && _option == Option.Allin &&
-                        Distance(target.Position, me.Position) < 650.0 &&
+                        SummonerReach(o, target, s.Range) &&
                         ((target.Health < 0.5 * target.MaxHealth && Distance(target.Position, me.Position) > me.AttackRange + me.Radius + target.Radius + 50.0) ||
                          (target.AttackTarget == me.Id && hp < 0.6) ||
                          o.Allies.Any(al => !al.Dead && al.Id == target.AttackTarget && al.Health < 0.5 * al.MaxHealth)))
                         act = self with { Target = target.Id, Point = target.Position, End = target.Position };
-                    else if (_option == Option.Retreat && closest is not null && closest.Targetable && near < 450.0 && hp < 0.4)
+                    else if (_option == Option.Retreat && closest is not null && closest.Targetable && near < 450.0 && SummonerReach(o, closest, s.Range) && hp < 0.4)
                         act = self with { Target = closest.Id, Point = closest.Position, End = closest.Position };
+                    // Amber Classic (19 December 2026, RiotZed review: a support's Exhaust on its carry's attacker): an enemy hero in reach
+                    // that is hitting an allied hero under half health, out of a retreat.
+                    else if (_option != Option.Retreat && o.Enemies.FirstOrDefault(e => !e.Dead && e.Targetable && e.Kind == UnitKind.Hero &&
+                                 SummonerReach(o, e, s.Range) &&
+                                 o.Allies.Any(al => !al.Dead && al.Kind == UnitKind.Hero && al.Id == e.AttackTarget && al.HealthFraction < 0.5)) is { } attacker)
+                    {
+                        act = self with { Target = attacker.Id, Point = attacker.Position, End = attacker.Position };
+                        why = "peel";
+                    }
                     break;
                 case "SummonerHaste":
                     // Amber Classic (owner, 18 December 2026, game 625: "Urgot ghosts into nothing", at 2:16 on a Sona at full health): in an
@@ -3237,8 +3295,13 @@ public sealed partial class UtilityBrain : IBrain
                 case "SummonerFlash":
                     // Amber Classic (games d3577fd9 and 50ba6d62, 19 December 2026: Flash rarely used while bots died retreating): on a retreat,
                     // Flash goes out as soon as the danger in reach covers its remaining health (below 35% and within 600 before).
-                    var doomed = hp < 0.6 && near < 800.0 && Threat(o, me.Position, 0) >= me.Health;
-                    var chased = hp < FlashChased && closest is not null && near < 500.0 && closest.AttackTarget == me.Id;
+                    // Amber Classic (summoner spells review, 19 December 2026: 22 of 28 escape Flashes at 30-35% were followed by a death
+                    // within 10 s): doomed from 70% (was 60%), chased from 45% (was 35%) or by two heroes within 700 below 60%. Flash needs a
+                    // hero that can move (SummonerFlash.luaobj CanCast): none while held.
+                    var doomed = hp < 0.7 && near < 800.0 && Threat(o, me.Position, 0) >= me.Health;
+                    var chased = (hp < FlashChased && closest is not null && near < 500.0 && closest.AttackTarget == me.Id) ||
+                        (hp < 0.6 && o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 700.0) >= 2);
+                    if (me.Immobile) break;
                     if (_option == Option.Retreat && ((hp < 0.2 && near < 450.0) || doomed || chased))
                     {
                         var to = Toward(me.Position, o.OwnFountain, 400.0);
@@ -3275,7 +3338,24 @@ public sealed partial class UtilityBrain : IBrain
                     if (o.Self.UsesMana && me.MaxMana > 0.0 && me.Mana < 0.3 * me.MaxMana) act = self;
                     break;
                 case "SummonerBoost":
-                    if (me.Immobile && near < 900.0) act = self;
+                    // Amber Classic (summoner spells review, 19 December 2026: Immobile also counts suppressions and knock-ups, which Cleanse
+                    // does not take off): a hard control (stun, root, sleep, net, taunt, fear) with 0.75 s or more left and an enemy hero
+                    // within 1000; or, on a retreat below half health with a hero within 700, a slow, silence or blind with 1.5 s or more left.
+                    if ((o.Self.CleanseHard >= 0.75 && near < 1000.0) ||
+                        (_option == Option.Retreat && hp < 0.5 && near < 700.0 && o.Self.CleanseSoft >= 1.5))
+                        act = self;
+                    break;
+                case "SummonerSmite":
+                    // Amber Classic (summoner spells review, 19 December 2026: Smite was only in the camp trip, never in a contest): a Dragon
+                    // or a Baron in reach that Smite kills (420 + 25 a level, kit.summoners.smite-131) is taken, whatever the bot is doing.
+                    foreach (var m in o.Monsters)
+                        if (!m.Dead && m.Targetable && m.MaxHealth > 500.0 && (m.Lane == o.DragonCamp || m.Lane == o.BaronCamp) &&
+                            Distance(m.Position, me.Position) <= s.Range + m.Radius && m.Health <= 420.0 + 25.0 * me.Level)
+                        {
+                            act = self with { Target = m.Id, Point = m.Position, End = m.Position };
+                            why = m.Lane == o.BaronCamp ? "baron" : "dragon";
+                            break;
+                        }
                     break;
             }
             if (act is not BrainAction chosen) continue;

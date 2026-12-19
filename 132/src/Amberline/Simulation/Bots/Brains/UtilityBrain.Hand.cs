@@ -210,7 +210,10 @@ public sealed partial class UtilityBrain
                     acts.Add(a);
                     break;
                 case BrainActionKind.Cast or BrainActionKind.Summoner or BrainActionKind.Use:
-                    if (o.Time < _nextCast) break;
+                    // Amber Classic (summoner spells review, 19 December 2026): a summoner key is not held back by the gap after the last
+                    // key. CastSummoners has already counted it and waits a second before it tries again, so a key dropped here was a cast
+                    // the bot believed made (bots-report counts above the server's) and a Flash or Heal a second late.
+                    if (o.Time < _nextCast && a.Kind != BrainActionKind.Summoner) break;
                     acts.Add(a);
                     // Amber Classic (owner, 18 December 2026, game 625: Ryze cast Recall every 4 s while walking home, 1035-1048 s, and the
                     // Crystal Scar game's Jarvan did the same): a channel (Recall, a capture) ends the walk it was on, or the hand's next

@@ -4786,4 +4786,161 @@ public static class BrainChecks
         o.Self.Items[1] = 0;
         TestAssert.True(Run(new UtilityBrain(0, NoHand), o).Contains(BrainAction.Buy(2044)), "it buys one when it has none");
     }
+
+    // --- Amber Classic, 19 December 2026: summoner spells review ---
+
+    /// <summary>CastSummoners alone, on the option given (Group, Retreat, Allin, ...).</summary>
+    private static List<BrainAction> Summoners(Observation o, string option = "Group")
+    {
+        var brain = new UtilityBrain(0, NoHand);
+        var field = typeof(UtilityBrain).GetField("_option", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        field.SetValue(brain, Enum.Parse(field.FieldType, option));
+        var acts = new List<BrainAction>();
+        typeof(UtilityBrain).GetMethod("CastSummoners", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .Invoke(brain, [o, acts]);
+        return acts;
+    }
+
+    private static Observation WithSummoner(string name, double hp = 1.0, double range = 0.0)
+    {
+        var o = Lane(hp, at: 4500);
+        o.Self.Summoners[0].Name = name;
+        o.Self.Summoners[0].Ready = true;
+        o.Self.Summoners[0].Range = range;
+        return o;
+    }
+
+    [Check("brain.summoners-cleanse-what-it-removes")]
+    public static void CleanseOnlyOnWhatItRemoves()
+    {
+        static Observation Held(double hard, double soft, double hp = 0.8)
+        {
+            var o = WithSummoner("SummonerBoost", hp);
+            o.Enemies.Add(Hero(77, 4900, health: 600));
+            o.Self.CleanseHard = hard;
+            o.Self.CleanseSoft = soft;
+            return o;
+        }
+        var suppressed = Held(0.0, 0.0);
+        suppressed.Self.Unit.Immobile = true;
+        TestAssert.False(Summoners(suppressed).Any(), "held by what Cleanse does not remove (a suppression, a knock-up): no Cleanse");
+        TestAssert.True(Summoners(Held(1.0, 0.0)).Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 0 }), "a stun with a second left: Cleanse");
+        TestAssert.False(Summoners(Held(0.3, 0.0)).Any(), "a stun about to end: no Cleanse");
+        TestAssert.True(Summoners(Held(0.0, 2.0, hp: 0.4), "Retreat").Any(), "slowed on a retreat, below half health: Cleanse");
+        TestAssert.False(Summoners(Held(0.0, 2.0, hp: 0.4)).Any(), "slowed out of a retreat: no Cleanse");
+    }
+
+    [Check("brain.summoners-heal-reach-is-600")]
+    public static void HealReachesAnAllyWithinSixHundred()
+    {
+        static Observation At(double gap)
+        {
+            var o = WithSummoner("SummonerHeal");
+            o.Allies.Add(Ally(60, 4500 + gap, 0, health: 100));
+            o.Enemies.Add(Hero(77, 4500 + gap + 400, health: 600));
+            return o;
+        }
+        TestAssert.True(Summoners(At(500)).Any(a => a.Kind == BrainActionKind.Summoner), "an ally at 500 under a quarter of its health: Heal");
+        TestAssert.False(Summoners(At(700)).Any(), "an ally at 700 is out of Heal's 600");
+    }
+
+    [Check("brain.summoners-heal-before-a-burst")]
+    public static void HealBeforeABurstUnderHalfHealth()
+    {
+        var o = WithSummoner("SummonerHeal", hp: 0.45);
+        var e = Hero(77, 4800, health: 600);
+        e.AttackDamage = 400;
+        e.AttackTarget = Me;
+        o.Enemies.Add(e);
+        TestAssert.True(Summoners(o).Any(a => a.Kind == BrainActionKind.Summoner), "45% health, the danger in reach covers it: Heal");
+        var full = WithSummoner("SummonerHeal", hp: 0.9);
+        full.Enemies.Add(e);
+        TestAssert.False(Summoners(full).Any(), "90% health: no Heal");
+    }
+
+    [Check("brain.summoners-no-second-ignite")]
+    public static void NoIgniteOnABurningHero()
+    {
+        var o = WithSummoner("SummonerDot");
+        var e = Hero(77, 4900, health: 60);
+        o.Enemies.Add(e);
+        TestAssert.True(Summoners(o).Any(a => a is { Kind: BrainActionKind.Summoner, Target: 77 }), "a low hero: Ignite");
+        e.Buffs.Add("SummonerDot");
+        TestAssert.False(Summoners(o).Any(), "the same hero already burning: no second Ignite");
+    }
+
+    [Check("brain.summoners-exhaust-reach-and-peel")]
+    public static void ExhaustInItsReachOnTheAttackerOfAHurtAlly()
+    {
+        static Observation At(double gap)
+        {
+            var o = WithSummoner("SummonerExhaust", range: 550.0);
+            var ally = Ally(60, 4400, 0, health: 200);
+            o.Allies.Add(ally);
+            var e = Hero(77, 4500 + gap, health: 600);
+            e.AttackTarget = 60;
+            o.Enemies.Add(e);
+            return o;
+        }
+        TestAssert.True(Summoners(At(500)).Any(a => a is { Kind: BrainActionKind.Summoner, Target: 77 }), "the attacker of an ally at a third of its health, at 500: Exhaust");
+        TestAssert.False(Summoners(At(600)).Any(), "at 600: out of the server's 550");
+    }
+
+    [Check("brain.summoners-smite-steals-dragon")]
+    public static void SmiteTakesADragonItKills()
+    {
+        static Observation Dragon(double health)
+        {
+            var o = WithSummoner("SummonerSmite", range: 625.0);
+            o.Self.Unit.Level = 4;
+            o.DragonCamp = 6;
+            o.Monsters.Add(new UnitView
+            {
+                Id = 600, Kind = UnitKind.Monster, Team = Team.Neutral, Lane = 6, Position = new Position2(5000, 0), Health = health, MaxHealth = 3000,
+                HealthAtAttack = health, Radius = 100,
+            });
+            return o;
+        }
+        // In a fight on the pit (the trip's contest), not on its own camp trip: 420 + 25 x 4 = 520.
+        TestAssert.True(Summoners(Dragon(500), "Allin").Any(a => a is { Kind: BrainActionKind.Summoner, Target: 600 }), "Dragon at 500: Smite");
+        TestAssert.False(Summoners(Dragon(600), "Allin").Any(), "Dragon at 600: Smite does not kill it");
+    }
+
+    [Check("brain.summoners-on-the-walk-home")]
+    public static void SummonersOnTheWalkHome()
+    {
+        var o = WithSummoner("SummonerHeal", hp: 0.2);
+        var e = Hero(77, 4800, health: 600);
+        e.AttackTarget = Me;
+        o.Enemies.Add(e);
+        var brain = new UtilityBrain(0, NoHand);
+        var acts = Run(brain, o);
+        TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Summoner, Slot: 0 }), $"Heal on the walk home ({brain.Task}: {string.Join(" ", acts)})");
+        TestAssert.True(acts.FindIndex(a => a.Kind == BrainActionKind.Summoner) < Math.Max(0, acts.FindIndex(a => a.Kind == BrainActionKind.Move)) ||
+            !acts.Any(a => a.Kind == BrainActionKind.Move), "the cast before the walk's move");
+    }
+
+    [Check("brain.nasus-learns-siphoning-strike-first")]
+    public static void NasusLearnsSiphoningStrikeFirst()
+    {
+        var o = Lane(1.0, at: 4500);
+        o.Self.Champion = "Nasus";
+        o.Self.SkillPoints = 1;
+        var names = new[] { "SiphoningStrikeNew", "Wither", "SpiritFire", "GodofDeath" };
+        foreach (var sp in o.Self.Spells)
+        {
+            sp.Name = names[sp.Slot];
+            sp.Rank = 0;
+            sp.Upgradeable = sp.Slot != 3;
+            sp.Flags = sp.Slot == 0 ? 0x50804 : 0x400;
+            sp.Rank1Cooldown = sp.Slot == 0 ? 8 : 12;
+        }
+        var first = Run(new UtilityBrain(0, NoHand), o).FirstOrDefault(a => a.Kind == BrainActionKind.Upgrade);
+        TestAssert.Equal(0, first.Slot, "Siphoning Strike first");
+        o.Self.Spells[0].Rank = 1;
+        o.Self.Spells[1].Rank = 1;
+        o.Self.Spells[2].Rank = 1;
+        var next = Run(new UtilityBrain(0, NoHand), o).FirstOrDefault(a => a.Kind == BrainActionKind.Upgrade);
+        TestAssert.Equal(0, next.Slot, "and ranked first");
+    }
 }

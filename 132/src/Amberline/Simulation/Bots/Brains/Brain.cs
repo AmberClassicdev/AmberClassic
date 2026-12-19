@@ -198,6 +198,9 @@ public sealed class SelfView
     public int Deaths;
     /// <summary>A cast is winding up or channelling.</summary>
     public bool Casting;
+    /// <summary>Amber Classic: seconds left of the hostile controls Cleanse removes (BrainSeats.Cleansable): stun, root, sleep, net, taunt
+    /// and fear (hard); silence, blind and slow (soft). Zero when none.</summary>
+    public double CleanseHard, CleanseSoft;
     /// <summary>
     /// Amber Classic (owner, 17 December 2026: Galio's, Nunu's and Katarina's ultimates cancelled right after the cast): a channel is running
     /// (a script channel, or the cast's channel window still open); any order would end it.

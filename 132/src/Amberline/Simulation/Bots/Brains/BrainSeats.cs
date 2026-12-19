@@ -762,15 +762,32 @@ public sealed class BrainSeats
             var summoner = self.Summoners[slot];
             // Amber Classic (19 December 2026, games 1826a942 and 990bdce5): during a Teleport channel the slot is named "TeleportCancel",
             // which CanonicalFromDisplay refused; the exception stopped every bot's brain until the end of the game.
+            // Amber Classic (19 December 2026): an empty slot is no spell (TryCanonicalFromDisplay throws on an empty name).
+            if (string.IsNullOrEmpty(hero.SummonerSpells[slot]))
+            {
+                summoner.Name = "";
+                summoner.Ready = false;
+                continue;
+            }
             summoner.Name = SummonerLoadout.TryCanonicalFromDisplay(hero.SummonerSpells[slot]) ?? hero.SummonerSpells[slot];
             summoner.Cooldown = slot < hero.SummonerCooldowns.Count ? hero.SummonerCooldowns[slot] : 0.0;
-            summoner.Ready = summoner.Cooldown <= 0.0;
+            // Amber Classic (summoner spells review, 19 December 2026: bots retried refused casts every second): ready also needs the
+            // server's own gates (SpellSystem.HandleSummonerCast, SummonerCasterGate): no Zhonya's stasis, an unsealed slot, no suppression.
+            summoner.Ready = summoner.Cooldown <= 0.0 && !hero.SpellSeals.IsSealed(true, slot) &&
+                !hero.Buffs.Any(buff => buff.Name == "ZhonyasRingShield" || buff.Type == BuffType.Suppression);
+            // Flash's own gate (SummonerFlash.luaobj CanCast: an owner that can move and cast): a headless match showed Alistar's Flash
+            // refused three times in a row under a silence.
+            if (summoner.Name == "SummonerFlash" && hero.AnyBuffOrStatus(buff => buff.Type is BuffType.Silence or BuffType.Stun or BuffType.Snare or
+                    BuffType.Sleep or BuffType.Net or BuffType.Suppression || buff.Payload.MovementDisabled))
+                summoner.Ready = false;
             summoner.Range = summoner.Name switch
             {
-                "SummonerExhaust" => 650.0, "SummonerDot" => 600.0, "SummonerFlash" => 400.0, "SummonerSmite" => 625.0, _ => 0.0,
+                // SummonersRecall.cs: ExhaustRange 550 (SummonerExhaust.inibin CastRange).
+                "SummonerExhaust" => 550.0, "SummonerDot" => 600.0, "SummonerFlash" => 400.0, "SummonerSmite" => 625.0, _ => 0.0,
             };
         }
         foreach (var buff in hero.Buffs) self.Buffs.Add(buff.Name);
+        (self.CleanseHard, self.CleanseSoft) = Cleansable(hero, _combat.CurrentTime);
         self.SkillPoints = hero.SkillPoints;
         self.Gold = hero.Gold;
         for (var index = 0; index < self.Items.Length && index < hero.Inventory.Count; index++)
@@ -1303,6 +1320,27 @@ public sealed class BrainSeats
     private readonly Dictionary<(Team Viewer, uint Enemy), (double Cooldown, double Until, double Seen)> _flashes = new();
 
     /// <summary>The slot's script CanCast; a script that fails here leaves the gate open (the server's own gate still answers).</summary>
+    /// <summary>
+    /// Amber Classic (summoner spells review, 19 December 2026): what Cleanse would take off the hero now, in seconds left. Cleanse
+    /// (SummonerBoost.luaobj, check spells-summoners-core-cleanse-and-duration-window) removes the hostile controls of nine types that are
+    /// not NonDispellable; it never answers a suppression (the cast is refused) nor a damage over time (Ignite). Hard: a stun, root, sleep,
+    /// net, taunt or fear; soft: a silence, blind or slow.
+    /// </summary>
+    internal static (double Hard, double Soft) Cleansable(Entity hero, double now)
+    {
+        double hard = 0.0, soft = 0.0;
+        foreach (var buff in hero.Buffs)
+        {
+            if (buff.Payload.NonDispellable || buff.CasterNetId == hero.NetId) continue;
+            var left = Math.Max(0.0, buff.ExpiresAt - now);
+            if (buff.Type is BuffType.Stun or BuffType.Snare or BuffType.Sleep or BuffType.Net or BuffType.Taunt or BuffType.Fear)
+                hard = Math.Max(hard, left);
+            else if (buff.Type is BuffType.Silence or BuffType.Blind or BuffType.Slow)
+                soft = Math.Max(soft, left);
+        }
+        return (hard, soft);
+    }
+
     private bool GateOpen(Entity hero, int slot)
     {
         try { return _spells.ScriptCastGateOpen(hero, slot); }

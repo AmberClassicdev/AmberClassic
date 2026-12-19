@@ -87,6 +87,12 @@ public sealed record HeadlessMatchOptions(
     public string? OrderProfile { get; init; }
     public string? ChaosProfile { get; init; }
     public string? TuningFile { get; init; }
+
+    /// <summary>
+    /// DIAGNOSTICS (Amber Classic, 19 December 2026): the seats that jungle (<c>--junglers 2,7</c>), with Smite and Flash, attached as the
+    /// production composition attaches its bot jungler (the mid lane's route); empty for the ordinary five laners a side.
+    /// </summary>
+    public IReadOnlyList<int> Junglers { get; init; } = [];
 }
 
 /// <summary>What one team's five bots did; the check that both sides act reads these.</summary>
@@ -208,6 +214,7 @@ public static class HeadlessMatch
         "              [--reconnect-when any|fight|dead, default any] [--reconnect-prime]]\n" +
         "             (repeat the group for another seat)\n" +
         "             [--spectator-stream <dir> (records the spectator stream; chunk key in AMBERLINE_SPECTATOR_KEY)]\n" +
+        "             [--brain minimal|utility] [--junglers <seats, comma separated: Smite and Flash, the jungle>]\n" +
         "exit: 0 natural end, 1 usage error, 2 minute cap reached, 3 crash";
 
     public static int RunCli(string[] args)
@@ -318,6 +325,7 @@ public static class HeadlessMatch
         List<string>? roster = null;
         string? brain = null;
         List<int>? brainSeats = null;
+        List<int> junglers = [];
         var brainWire = false;
         string? orderProfile = null, chaosProfile = null, tuningFile = null;
         var plans = new List<PlanBuilder>();
@@ -403,6 +411,12 @@ public static class HeadlessMatch
                             ? number : throw new ArgumentException("--brain-seats takes seats from 0 to 9, comma separated"))
                         .Distinct().ToList();
                     break;
+                case "--junglers":
+                    junglers = Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Select(text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number is >= 0 and <= 9
+                            ? number : throw new ArgumentException("--junglers takes seats from 0 to 9, comma separated"))
+                        .Distinct().ToList();
+                    break;
                 case "--roster":
                     roster = [];
                     while (index + 1 < args.Count && !args[index + 1].StartsWith("--", StringComparison.Ordinal))
@@ -433,6 +447,7 @@ public static class HeadlessMatch
             OrderProfile = orderProfile,
             ChaosProfile = chaosProfile,
             TuningFile = tuningFile,
+            Junglers = junglers,
             Reconnects = plans.Select(plan => new ReconnectPlan(plan.Seat, plan.At!.Value, plan.Drop, plan.Load, plan.When, plan.Prime, plan.Fault)).ToArray(),
             SpectatorStream = spectator is null ? null : Path.GetFullPath(spectator),
             SpectatorKey = spectator is null ? null : Environment.GetEnvironmentVariable(Amberline.Network.Spectator.SpectatorRecording.KeyVariable)
@@ -875,7 +890,7 @@ public static class HeadlessMatch
             _checker = new(roster.Length) { SceneTurrets = PacketStreamChecker.SceneTurretNames(mapPaths) };
             _observers = new ReplicationObserver?[roster.Length];
             Runtime =MatchRuntime.CreateProduction(NavigationGrid.Load(mapPaths), Amberline.Data.GameData.Default,
-                sessionLog: log, random: random, roster: BuildRoster(roster), botsControlAllSeats: true, movementDiagnostics: _heroMotion,
+                sessionLog: log, random: random, roster: BuildRoster(roster, options.Junglers), botsControlAllSeats: true, movementDiagnostics: _heroMotion,
                 mapId: options.MapId);
             Runtime.World.Clock.SetVirtual(0.0);
             log.Clock = () => Runtime.World.Clock.Now();
@@ -923,6 +938,11 @@ public static class HeadlessMatch
         /// client sends it (the whole blocks of a channel-1 packet Blowfish-encrypted, the tail clear), as <see cref="PilotTutorial"/>
         /// does; the session's own gate (sight, ownership, locks) and handlers judge it.
         /// </summary>
+        /// <summary>The match's jungle scheduler, held by the simulation driver (no public accessor; read for this diagnostic only).</summary>
+        private static Amberline.Simulation.Neutral.JungleScheduler? JungleOf(MatchRuntime runtime) =>
+            runtime.Dependencies.Simulation.GetType().GetField("_jungle", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                ?.GetValue(runtime.Dependencies.Simulation) as Amberline.Simulation.Neutral.JungleScheduler;
+
         private BrainSeats AttachBrains(HeadlessMatchOptions options)
         {
             var gameplay = Runtime.Dependencies.Gameplay;
@@ -932,6 +952,12 @@ public static class HeadlessMatch
                 (seat, unit) => seat.View.Visible.Contains(unit.NetId))
             {
                 Height = point => navigation.HeightAt(point),
+                // DIAGNOSTICS (Amber Classic, 19 December 2026): what the live composition gives its brains (ProductionMatchComposition), so
+                // a jungler clears camps here as it does in a game: the match's jungle scheduler, the map, its brush and walkable cells.
+                Jungle = JungleOf(Runtime),
+                Map = options.MapId,
+                Brush = BrainSeats.BrushPatches(navigation),
+                Walkable = point => navigation.IsMovementWalkable(point),
                 ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, GameMaps.ModeOf(options.MapId))),
                 CanShop = hero => MapDefinitions.TeamSpawn(hero.Team) is var spawn &&
                     Math.Sqrt(Math.Pow(hero.Position.X - spawn.X, 2) + Math.Pow(hero.Position.Z - spawn.Z, 2)) < 1000.0 || !hero.Alive,
@@ -960,15 +986,18 @@ public static class HeadlessMatch
             foreach (var team in seats.GroupBy(index => participants[index].Team))
             {
                 var members = team.ToList();
-                var lanes = BrainSeats.AssignLanes(members.Select(index => participants[index].ChampionName).ToList());
+                var laners = members.Where(index => !options.Junglers.Contains(index)).ToList();
+                var lanes = BrainSeats.AssignLanes(laners.Select(index => participants[index].ChampionName).ToList());
                 for (var k = 0; k < members.Count; k++)
                 {
                     var index = members[k];
+                    var jungler = options.Junglers.Contains(index);
                     IBrain brain = options.Brain == "utility"
                         ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index)),
                             tuning[participants[index].Team == Team.Order ? options.OrderProfile : options.ChaosProfile])
                         : new MinimalBrain();
-                    brains.Attach(participants[index], brain, lanes[k]);
+                    if (jungler) brains.Attach(participants[index], brain, 1, jungler: true);
+                    else brains.Attach(participants[index], brain, lanes[laners.IndexOf(index)]);
                 }
             }
             return brains;
@@ -1015,7 +1044,7 @@ public static class HeadlessMatch
         public double GameSeconds => Runtime.Session.Started ? Runtime.Combat.CurrentTime - _startedAt : 0.0;
 
         /// <summary>Order seats 0-4, Chaos 5-9 (a 3v3: 0-2 and 3-5); PlayerId = connection id = seat + 1.</summary>
-        private static SessionParticipantDefinition[] BuildRoster(string[] roster) =>
+        private static SessionParticipantDefinition[] BuildRoster(string[] roster, IReadOnlyList<int>? junglers = null) =>
             roster.Select((champion, index) =>
             {
                 var loadout = BotLoadoutReader.Read(GameData.Default.Paths, champion, BotSkillLevel);
@@ -1025,6 +1054,7 @@ public static class HeadlessMatch
                 // Batch 580: the tutorial's player casts Heal from summoner slot 0 in its Heal lesson (Tutorial_Replenish's
                 // RegisterOnSpellAvatarCastCallback(0)); the platform's tutorial game seats it with Heal and Ghost (PlatformGames.Tutorial).
                 if (roster.Length == TutorialRoster.Count && index == 0) (first, second) = ("SummonerHeal", "SummonerHaste");
+                if (junglers?.Contains(index) == true) (first, second) = ("SummonerSmite", "SummonerFlash");
                 return new SessionParticipantDefinition(
                     (ulong)index + 1, (uint)index, GameData.Default.BotName(champion), champion,
                     index < OrderSeats(roster.Length) ? Team.Order : Team.Chaos, first, second, 0, 30,
