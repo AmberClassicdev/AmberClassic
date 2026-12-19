@@ -40,6 +40,8 @@ public sealed class BuiltinServerMatchFactory : IServerMatchFactory
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(logger);
+        // Map3's mode before its files are read (Program.Main sets it too, before the process default).
+        GameMaps.AramMatch = GameMaps.IsAram(options.MapId, options.GameMode);
         var paths = new GameDataPaths(options.GameDataRoot).ForMap(options.MapId);
         var data = new GameData(paths);
         var navigation = NavigationGrid.Load(paths);
@@ -71,6 +73,8 @@ public sealed class BuiltinServerMatchFactory : IServerMatchFactory
         ArgumentNullException.ThrowIfNull(logger);
         // NOT RETAIL: the gameplay methods compile on a background thread from server start, before any client connects (JitWarmup).
         JitWarmup.Start();
+        // Map3's mode before its files are read (Program.Main sets it too, before the process default).
+        GameMaps.AramMatch = GameMaps.IsAram(options.MapId, options.GameMode);
         var paths = new GameDataPaths(options.GameDataRoot).ForMap(options.MapId);
         var data = new GameData(paths);
         var navigation = NavigationGrid.Load(paths);
