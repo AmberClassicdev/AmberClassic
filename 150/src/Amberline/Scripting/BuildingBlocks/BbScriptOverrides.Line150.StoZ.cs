@@ -15,5 +15,13 @@ internal static partial class BbScriptOverridesLine
             "Shaco/Patch_history V1.0.0.136: \"Base damage increased to 50 / 90 / 130 / 170 / 210 from 40 / 80 / 120 / 160 / 200.\""),
         new("TwoShivPoison", "Src2Value", "AttackDamageMod", [0.5], [1.0],
             "Shaco/Patch_history V1.0.0.136: \"AD ratio changed to (+ 100% bonus AD) from (+ 50% AD)\""),
+
+        // Sivir. Boomerang Blade (SpiralBlade fires SpiralBladeMissile); its 1.1 bonus AD ratio went to 1.0 in 1.0.0.133 and back to 1.1 in 1.0.0.139.
+        new("SpiralBladeMissile", "DamageByLevel", null, [70, 115, 160, 205, 250], [60, 105, 150, 195, 240],
+            "Sivir/Patch_history V1.0.0.133: \"Base damage reduced to 60 / 105 / 150 / 195 / 240 from 70 / 115 / 160 / 205 / 250.\""),
+        new("OnTheHunt", "SrcValueByLevel", "MoveSpeedMod", [0.25, 0.25, 0.25], [0.2, 0.2, 0.2],
+            "Sivir/Patch_history V1.0.0.133: \"Bonus movement speed reduced to 20% from 25.\""),
+        new("OnTheHunt", "DurationByLevel", null, [15, 15, 15], [10, 10, 10],
+            "Sivir/Patch_history V1.0.0.133: \"Duration reduced to 10 seconds from 15.\""),
     ];
 }

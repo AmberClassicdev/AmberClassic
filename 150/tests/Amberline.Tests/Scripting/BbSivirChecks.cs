@@ -123,7 +123,8 @@ public static class BbSivirChecks
         var damage = Numbers(script.Param("DamageByLevel")!);
         // 132 SpiralBladeMissile.luaobj: DamageByLevel 70/115/160/205/250 (126: 80/125/170/215/260); the ability power ratio 0.5 is the
         // APDamage BBMath (its SpellDamageRatio parameter is 0; 126 applied 0.75 in the BBApplyDamage).
-        TestAssert.Equal([70.0, 115.0, 160.0, 205.0, 250.0], damage, "SpiralBladeMissile.luaobj DamageByLevel");
+        // 150: the row of BbScriptOverrides.Line150.StoZ.cs loads 60/105/150/195/240 (Sivir/Patch_history V1.0.0.133).
+        TestAssert.Equal([60.0, 105.0, 150.0, 195.0, 240.0], damage, "SpiralBladeMissile.luaobj DamageByLevel");
         TestAssert.Near(0.5, Blocks(Script("SpiralBladeMissile"), "TargetExecute").First(block => block.Function == "BBMath" && block.Text("DestVar") == "APDamage")
             .Number("Src1Value")!.Value, 1e-12, "SpiralBladeMissile.luaobj: 0.5 of ability power (APDamage)");
         var decay = Blocks(Script("SpiralBladeMissile"), "TargetExecute").Where(block => block.Function == "BBMath" && block.Text("DestVar") == "percentOfAttack").ToArray();
@@ -527,7 +528,8 @@ public static class BbSivirChecks
     public static void OnTheHuntGivesHerTheFullBuffAndAlliesTheAura()
     {
         var self = Blocks(Script("OnTheHunt"), "TargetExecute").Where(block => block.Function == "BBSetVarInTable").ToArray();
-        TestAssert.Equal([0.25, 0.25, 0.25], Numbers(self[0].Param("SrcValueByLevel")!), "OnTheHunt.luaobj MoveSpeedMod");
+        // 150: 20 percent and ten seconds (Sivir/Patch_history V1.0.0.133, rows of BbScriptOverrides.Line150.StoZ.cs).
+        TestAssert.Equal([0.2, 0.2, 0.2], Numbers(self[0].Param("SrcValueByLevel")!), "OnTheHunt.luaobj MoveSpeedMod");
         // 132 OnTheHunt.luaobj: her attack speed 0.3/0.45/0.6 (126: 0.3/0.6/0.9), the allies' 0.15/0.225/0.3 (126: 0.1/0.2/0.3).
         TestAssert.Equal([0.3, 0.45, 0.6], Numbers(self[1].Param("SrcValueByLevel")!), "OnTheHunt.luaobj her AttackSpeedMod");
         TestAssert.Equal([0.15, 0.225, 0.3], Numbers(self[2].Param("SrcValueByLevel")!), "OnTheHunt.luaobj allies' AttackSpeedMod");
@@ -554,16 +556,16 @@ public static class BbSivirChecks
         match.Advance(0.6);
         var hunt = Buff(match.Hero, "OnTheHunt");
         TestAssert.True(hunt is { Type: BuffType.Haste }, "her buff: " + Names(match.Hero));
-        TestAssert.Near(match.Now + 14.4, hunt!.ExpiresAt, 0.8, "fifteen seconds");
-        TestAssert.Near(0.25, hunt.Payload.MoveSpeedPercent, 1e-9, "25 percent faster");
+        TestAssert.Near(match.Now + 9.4, hunt!.ExpiresAt, 0.8, "ten seconds");
+        TestAssert.Near(0.2, hunt.Payload.MoveSpeedPercent, 1e-9, "20 percent faster");
         TestAssert.Near(0.45, hunt.Payload.AttackSpeedMod, 1e-9, "rank 2: 45 percent attack speed for her (132)");
-        TestAssert.True(match.Hero.Speed > speed * 1.2, "the speed shows");
+        TestAssert.True(match.Hero.Speed > speed * 1.15, "the speed shows");
         var aura = Buff(match.Ally, "OnTheHuntAuraBuff");
         // 132 OnTheHuntAuraBuff is BUFF_CombatEnchancer (126: BUFF_Haste); her own buff stays Haste.
         TestAssert.True(aura is { Type: BuffType.CombatEnhancer }, "an ally within 1000: " + Names(match.Ally));
-        TestAssert.Near(0.25, aura!.Payload.MoveSpeedPercent, 1e-9, "the same speed");
+        TestAssert.Near(0.2, aura!.Payload.MoveSpeedPercent, 1e-9, "the same speed");
         TestAssert.Near(0.225, aura.Payload.AttackSpeedMod, 1e-9, "rank 2: 22.5 percent attack speed for allies (132)");
-        TestAssert.True(match.Ally.Speed > allySpeed * 1.2, "ally speed shows");
+        TestAssert.True(match.Ally.Speed > allySpeed * 1.15, "ally speed shows");
         TestAssert.True(match.Ally.AttackSpeedMod > allyAttackSpeed, "ally attack speed shows");
         TestAssert.True(Buff(match.Foe, "OnTheHuntAuraBuff") is null && Buff(match.Foe, "OnTheHunt") is null, "enemies get nothing");
         TestAssert.True(match.Hero.AttackSpeedMod > attackSpeed, "her attack speed shows");
