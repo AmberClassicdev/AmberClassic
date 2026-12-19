@@ -1,7 +1,8 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- Pale Cascade: three orbs (DianaOrbsMissile, circle missiles round Diana like Ahri's Fox-Fire) and a shield (DianaShield). An orb that
 -- touches an enemy bursts for DianaOrbs' Effect2 (20/34/48/62/76) + Coefficient (0.2) ability power, magic damage, to the enemies
--- near it. The shield absorbs Effect3 (55/80/105/130/155 at ranks 1-5) + Coefficient2 (0.45) ability power for Effect1 (4) seconds.
+-- near it. The shield absorbs Effect3 (55/80/105/130/155 at ranks 1-5) + Coefficient2 (0.45) ability power for Effect1 (4) seconds; it is
+-- put back whole when the third orb bursts (the 150 tooltip: "This shield is refreshed if the third sphere detonates").
 SelfExecuteBuildingBlocks = {
   { Function = BBSpellEffectCreate, Params = { EffectName = "diana_w_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 1, DestVar = "Level" } },
@@ -14,7 +15,10 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetSpellCoefficient, Params = { DestVar = "ShieldRatio", Coefficient = 2 } },
   { Function = BBMath, Params = { Src1Var = "AbilityPower", Src1Value = 0, Src2Var = "ShieldRatio", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "ShieldBonus" } },
   { Function = BBMath, Params = { Src1Var = "Shield", Src1Value = 0, Src2Var = "ShieldBonus", Src2Value = 0, MathOp = MO_ADD, DestVarTable = "NextBuffVars", DestVar = "ShieldAmount" } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "OrbShield", SrcVar = "ShieldAmount", SrcVarTable = "NextBuffVars" } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "OrbsBurst", SrcValue = 0 } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 1 } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "OrbShieldDuration", SrcVar = "Duration" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DianaShield", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0, DurationVar = "Duration", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 150, OffsetAngle = 0, PositionVar = "Point1" } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 150, OffsetAngle = 120, PositionVar = "Point2" } },
