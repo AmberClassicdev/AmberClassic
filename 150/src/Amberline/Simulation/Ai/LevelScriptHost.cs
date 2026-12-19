@@ -401,7 +401,25 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
         Call("OnLevelInit");
         // Batch 563: the Basic Tutorial's own script joins the level's state (LevelScriptHost.Tutorial.cs).
         // NOT RETAIL (Amber Classic): an ARAM game on this map (GameMaps.IsAram) plays no tutorial.
-        if (_catalog.Paths.MapId == GameMaps.Tutorial && !GameMaps.AramMatch) LoadTutorial();
+        if (_catalog.Paths.MapId == GameMaps.Tutorial && !GameMaps.AramMatch)
+        {
+            // 1.0.0.150: DATA/BuildingBlocks/BBLuaConversionLibrary renames three of the natives its wrappers call (132 -> 150:
+            // BBTeleportToPosition -> BBTeleportToPositionHelper, BBModifyDebugCircleColor -> BBModifyDebugObjectColor, BBRemoveDebugCircle ->
+            // BBRemoveDebugObject). Reconstruction: the new names run the 132 blocks; their parameters are not checked against the 150 code.
+            foreach (var (renamed, block) in new[] { ("BBTeleportToPositionHelper", "BBTeleportToPosition"),
+                         ("BBModifyDebugObjectColor", "BBModifyDebugCircleColor"), ("BBRemoveDebugObject", "BBRemoveDebugCircle") })
+                _state.Register(renamed, (_, args) => BuildingBlock(block, args));
+            LoadTutorial();
+            // 1.0.0.150: the library's CreateItem passes the item as CreatedItemID (132: ItemID), with a new CheckRange. The grant reads the
+            // item from ItemID, so the 150 name is copied there; CheckRange is not read (what it gates is not in the shipped files).
+            _state.Register("BBCreateItem", (_, args) =>
+            {
+                if (args.Length > 1 && args[1].Type == LuaType.Table && args[1].AsTable is var block &&
+                    block.Get(LuaValue.Of("ItemID")).Type == LuaType.Nil)
+                    block.Set(LuaValue.Of("ItemID"), block.Get(LuaValue.Of("CreatedItemID")));
+                return BuildingBlock("BBCreateItem", args);
+            });
+        }
     }
 
     /// <summary>
@@ -867,11 +885,13 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
             return Array.Empty<LuaValue>();
         });
         // 1.0.0.150: the level scripts of every map load their own files (NeutralMinionSpawn.lua, CreateLevelProps.lua, EndOfGame.lua)
-        // with LoadLevelScriptIntoScript, where 132's called LoadScriptIntoScript; the catalog finds a leaf in DATA/Scripts or the map's own
-        // LEVELS/<map>/Scripts, so both names run the same body.
+        // with LoadLevelScriptIntoScript, where 132's called LoadScriptIntoScript, and name only the leaf: 132's tutorial loaded
+        // "Data\BuildingBlocks\BBLuaConversionLibrary.lua", 150's loads "BBLuaConversionLibrary.lua". The 150 executable keeps the
+        // folders it searches side by side in its strings ("Levels/Map" + "/Scripts", "Data/Scripts", "Data/BuildingBlocks", 0x718db0 to
+        // 0x7190cc); a leaf is taken from the first of them that has it, else from the catalog's own search.
         _state.Register("LoadLevelScriptIntoScript", (_, args) =>
         {
-            _catalog.RunIn(_state, Text(args, 0));
+            _catalog.RunIn(_state, LevelScriptLeaf(Text(args, 0)));
             return Array.Empty<LuaValue>();
         });
         // 1.0.0.150: Map3's level script serves the Basic Tutorial and the ARAM of the same map, and asks which with GetGameMode() == "TUTORIAL"
@@ -1335,6 +1355,19 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
 
     private static double Number(LuaTable table, string name) =>
         table.Get(LuaValue.Of(name)).ToNumber() ?? 0.0;
+
+    /// <summary>
+    /// The name <c>LoadLevelScriptIntoScript</c> hands the catalog for <paramref name="name"/>: its path under DATA when the leaf is in
+    /// DATA/BuildingBlocks and not in the map's own Scripts or DATA/Scripts (the 150 search order), else the name as given.
+    /// </summary>
+    private string LevelScriptLeaf(string name)
+    {
+        var leaf = Path.GetFileNameWithoutExtension(name.Replace('\\', '/'));
+        var paths = _catalog.Paths;
+        bool Has(string file) => File.Exists(file + ".luaobj") || File.Exists(file + ".lua");
+        if (Has(paths.Under("LEVELS", paths.MapName, "Scripts", leaf)) || Has(paths.Data(Path.Combine("Scripts", leaf)))) return name;
+        return Has(paths.Data(Path.Combine("BuildingBlocks", leaf))) ? "BuildingBlocks/" + leaf + ".luaobj" : name;
+    }
 
     private static string Text(LuaTable table, string name)
     {
