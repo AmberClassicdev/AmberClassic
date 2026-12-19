@@ -63,7 +63,7 @@ public static class BbLeeSinChecks
         TestAssert.Equal([50.0, 80.0, 110.0, 140.0, 170.0], ByLevel("BlindMonkQTwo", "SelfExecute", "BaseDamage"), "BlindMonkQTwo.luaobj BaseDamage");
         TestAssert.Equal([40.0, 80.0, 120.0, 160.0, 200.0], ByLevel("BlindMonkWOne", "TargetExecute", "ShieldAbsorb"), "BlindMonkWOne.luaobj ShieldAbsorb");
         TestAssert.Equal([10.0, 15.0, 20.0, 25.0, 30.0], ByLevel("BlindMonkWTwo", "SelfExecute", "TotalArmor"), "BlindMonkWTwo.luaobj TotalArmor");
-        TestAssert.Equal([0.05, 0.1, 0.15, 0.2, 0.25], ByLevel("BlindMonkWTwo", "SelfExecute", "LifestealPercent"), "BlindMonkWTwo.luaobj LifestealPercent");
+        TestAssert.Equal([0.05, 0.09, 0.13, 0.17, 0.21], ByLevel("BlindMonkWTwo", "SelfExecute", "LifestealPercent"), "BlindMonkWTwo LifestealPercent after the 150 row (V1.0.0.139)");
         TestAssert.Equal([60.0, 95.0, 130.0, 165.0, 200.0], ByLevel("BlindMonkEOne", "SelfExecute", "BaseDamage"), "BlindMonkEOne.luaobj BaseDamage");
         TestAssert.Equal([-0.3, -0.375, -0.45, -0.525, -0.6], ByLevel("BlindMonkETwoMissile", "TargetExecute", "PercentReduction"), "BlindMonkETwoMissile.luaobj PercentReduction");
         TestAssert.Equal([200.0, 400.0, 600.0, 600.0, 600.0], ByLevel("BlindMonkRKick", "TargetExecute", "BaseDamage"), "BlindMonkRKick.luaobj BaseDamage");
@@ -192,10 +192,10 @@ public static class BbLeeSinChecks
         var buff = Buff(match.Hero, "BlindMonkWTwo");
         TestAssert.True(buff is not null, "Iron Will: " + Names(match.Hero));
         TestAssert.Near(armor + 30.0, match.Hero.Armor, 0.5, "rank 5: +30 armor");
-        TestAssert.Near(0.25, match.Hero.LifeSteal, 1e-6, "rank 5: 25% life steal");
-        TestAssert.Near(0.25, match.Hero.SpellVamp, 1e-6, "rank 5: 25% spell vamp");
+        TestAssert.Near(0.21, match.Hero.LifeSteal, 1e-6, "rank 5: 21% life steal (150)");
+        TestAssert.Near(0.21, match.Hero.SpellVamp, 1e-6, "rank 5: 21% spell vamp (150)");
         TestAssert.Equal("BlindMonkWOne", match.Hero.ActiveSpellNames[1], "slot 1 is Safeguard again");
-        TestAssert.True(match.Hero.SpellCooldowns[1] > 5.0 && match.Hero.SpellCooldowns[1] < 8.0, "5 s plus the unused part of the window: " + match.Hero.SpellCooldowns[1]);
+        TestAssert.True(match.Hero.SpellCooldowns[1] > 6.0 && match.Hero.SpellCooldowns[1] < 9.0, "6 s (150 row, Safeguard cooldown 9) plus the unused part of the window: " + match.Hero.SpellCooldowns[1]);
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 

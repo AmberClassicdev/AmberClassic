@@ -14,6 +14,9 @@ public static class OldChampionsJtoRChecks
         "JaxEmpowerTwo", "JaxRelentlessAssault", "JaxRelentlessAssaultSpeed",
         "HowlingGaleSpell", "HowlingGaleSpell1", "HowlingGaleSpell3", "SowTheWind", "ReapTheWhirlwind",
         "RiftWalk", "JudicatorDivineBlessing", "JudicatorRighteousFuryAttack",
+        "BlindMonkWTwo", "BlindMonkWManager", "BlindMonkQTwoDash", "BlindMonkPassive", "Highlander",
+        "MissFortuneRShotExtra", "MissFortuneScatterAoE", "MissFortuneStrut", "MissFortuneStrutDebuff",
+        "NocturneUmbraBlades", "NocturneUmbraBladesAttack", "NocturneShroudofDarkness",
     ];
 
     private static bool HoldsNumbers(BbValue? value, double[] numbers) => value switch
