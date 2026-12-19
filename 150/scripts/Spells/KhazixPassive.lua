@@ -1,0 +1,43 @@
+-- NOT RETAIL. Unseen Threat, 1.0.0.150 (Kha'Zix released in 1.0.0.148). While no enemy unit's team sees Kha'Zix he gains KhazixPDamage;
+-- his next basic attack on an enemy champion spends it for bonus magic damage and a 2 s slow (KhazixPSlow).
+-- Numbers: the slow is KhazixPassive Effect2 (35 in the 150 data; the 1.0.0.154 notes: "Slow reduced to 25% from 35%"). The damage is
+-- "15-220" by level before 1.0.0.154 (same notes); no source gives the steps, so this file goes in a straight line from 15 at level 1 to
+-- 220 at level 18. The 50% ability power ratio is the RiotZed public source's (4.17, which it marks unknown). Both are this file's choice.
+BuffOnUpdateActionsBuildingBlocks = {
+  {Function = BBIf, Params = {Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "Seen", SrcValue = true}},
+    {Function = BBForNClosestUnitsInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "Owner", Range = 25000,
+      Flags = "AffectEnemies AffectMinions AffectHeroes AffectTurrets ", IteratorVar = "Viewer", MaximumUnitsToPick = 1,
+      InclusiveBuffFilter = true}, SubBlocks = {
+      {Function = BBCanSeeTarget, Params = {ViewerVar = "Viewer", TargetVar = "Owner", ResultVar = "Seen"}},
+    }},
+    {Function = BBIf, Params = {Src1Var = "Seen", Value2 = false, CompareOp = CO_EQUAL}, SubBlocks = {
+      {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
+        {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
+          StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+          TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      }},
+    }},
+  }},
+}
+BuffOnHitUnitBuildingBlocks = {
+  {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
+    {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
+      {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", ResetDuration = 0}},
+      {Function = BBGetLevel, Params = {TargetVar = "Owner", DestVar = "Level"}},
+      {Function = BBMath, Params = {Src1Var = "Level", Src1Value = 0, Src2Value = 1, DestVar = "Steps", MathOp = MO_SUBTRACT}},
+      {Function = BBMath, Params = {Src1Var = "Steps", Src1Value = 0, Src2Value = 205, DestVar = "Steps", MathOp = MO_MULTIPLY}},
+      {Function = BBMath, Params = {Src1Var = "Steps", Src1Value = 0, Src2Value = 17, DestVar = "Steps", MathOp = MO_DIVIDE}},
+      {Function = BBMath, Params = {Src1Var = "Steps", Src1Value = 0, Src2Value = 15, DestVar = "Damage", MathOp = MO_ADD}},
+      {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
+        DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0.5,
+        PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
+      {Function = BBGetSpellEffect, Params = {DestVar = "SlowPercent", Effect = 2, SpellName = "KhazixPassive"}},
+      {Function = BBMath, Params = {Src1Var = "SlowPercent", Src1Value = 0, Src2Value = -100, DestVar = "MoveSpeedMod", DestVarTable = "NextBuffVars",
+        MathOp = MO_DIVIDE}},
+      {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KhazixPSlow", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
+        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+    }},
+  }},
+}
