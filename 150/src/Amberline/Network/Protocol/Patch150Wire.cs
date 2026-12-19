@@ -256,6 +256,11 @@ public static class Patch150Wire
     // Data/Characters/<name>/Skins/Base and Skins/Skin<NN> Particles folders (0x769ff0) and falls back to the shared one (0x53f12a). So an
     // effect whose file is in a character's folder (Ahri, Elise and her spiders, Kha'Zix, Nidalee in release 0.0.0.133) needs that
     // character's key; every other effect is found with any key, and gets 0. Patch150Units.FxPackage picks the key.
+    //
+    // The effect name hash is not the 132 one either: the 150 client's map is keyed by the hash of the listed name with its ".troy"
+    // (0x4b6e90), the 132 one by the name cut at the dot (0x4eb6e0). Every effect sent with the 132 hash was unknown to the 150 client
+    // ("EffectHashMap::HashToName - Match not found", then nothing drawn). Patch150Units.FxNameHash gives the 150 hash; the package
+    // key is still looked up by the 132 hash, which is the one the server's tables hold.
     private static byte[]? FxCreateGroup(ReadOnlySpan<byte> p, Patch150Units units)
     {
         const int group132 = 15, fx132 = 52, group150 = 19, fx150 = 56;
@@ -274,8 +279,10 @@ public static class Patch150Wire
         int from = 6, to = 6;
         for (var g = 0; g < groups; g++)
         {
-            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to), units.FxPackage(BinaryPrimitives.ReadUInt32LittleEndian(p[from..])));
+            var name132 = BinaryPrimitives.ReadUInt32LittleEndian(p[from..]);
+            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to), units.FxPackage(name132));
             p.Slice(from, group132).CopyTo(output.AsSpan(to + 4));
+            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to + 4), units.FxNameHash?.Invoke(name132) ?? name132);
             var count = p[from + group132 - 1];
             from += group132;
             to += group150;
@@ -940,6 +947,12 @@ public sealed class Patch150Units
     /// (MatchRuntimeNetwork: GameDataPaths.SkinParticleOwners).
     /// </summary>
     public System.Func<uint, System.Collections.Generic.IReadOnlyList<(string Character, int Skin)>?>? FxOwners { get; set; }
+
+    /// <summary>
+    /// The 150 client's hash of an effect name by the hash the server's 132 layout carries, null for a name the client's lists do not
+    /// hold (MatchRuntimeNetwork: GameDataPaths.ParticleNameHashes150). Not set, the hash goes out as it is.
+    /// </summary>
+    public System.Func<uint, uint?>? FxNameHash { get; set; }
 
     /// <summary>
     /// Notes the character and skin number a packet gives the client for a unit (132 layouts: CreateHero 0x50, SpawnMinion 0x81,
