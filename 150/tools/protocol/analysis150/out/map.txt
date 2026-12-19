@@ -1,0 +1,247 @@
+00 -> 00  --     0.35 
+01 -> 01  --     0.35 
+02 -> 02  WW     0.84 
+03 -> 03  RW     0.02 Barrack_SpawnUnit
+04 -> 04  WW     0.65 
+05 -> 05  --     0.35 
+06 -> 06  WW     0.74 
+07 -> 07  anchor 1.00 UpdateGoldRedirectTarget
+08 -> 08  --     0.35 
+09 -> 09  --     0.35 
+0A -> 0A  WW     0.72 
+0B -> 0B  anchor 1.00 RemoveItemAns
+0C -> --  -      0.00 
+0D -> 0C  anchor 1.00 Basic_Attack
+0E -> 0D  WW     0.79 
+0F -> 0E  WW     1.09 
+10 -> 0F  WW     0.70 
+11 -> 10  WW     0.84 
+12 -> 11  WW     0.97 
+13 -> 12  WW     1.08 
+14 -> --  W      0.00 
+15 -> 13  anchor 1.00 S2C_BotAI
+16 -> --  W      0.00 
+17 -> 14  --     0.35 
+18 -> 15  anchor 1.00 NPC_UpgradeSpellAns
+19 -> 16  --     0.35 
+1A -> 17  RR     0.35 ChangeSlotSpellType
+1B -> 18  anchor 1.00 NPC_MessageToClient
+1C -> 19  WW     1.07 
+1D -> 1A  anchor 1.00 Basic_Attack_Pos
+1E -> 1B  anchor 1.00 NPC_ForceDead
+1F -> 1C  R-     0.02 NPC_BuffUpdateCount
+20 -> 1D  --     0.35 
+21 -> 1E  WW     0.95 
+22 -> 1F  R-     0.02 NPC_SetAutocast
+23 -> 20  --     0.35 
+24 -> 21  R-     0.02 NPC_Die_EventHistroy
+25 -> 22  WW     1.12 
+26 -> 23  WW     0.62 
+27 -> 24  anchor 1.00 S2C_MoveCameraToPoint
+28 -> 25  anchor 1.00 S2C_LineMissileHitList
+29 -> 26  WW     1.04 
+2A -> 27  WW     0.48 
+2B -> 28  anchor 1.00 S2C_StopAnimation
+2C -> 29  --     0.35 
+2D -> 2A  anchor 1.00 DampenerSwitchStates
+2E -> 2B  WW     1.30 
+2F -> 2C  WW     0.59 
+30 -> 2D  --     0.35 
+31 -> 2E  --     0.35 
+32 -> 2F  anchor 1.00 NPC_BuffReplace
+33 -> 30  anchor 1.00 Pause
+34 -> 31  anchor 1.00 SetFadeOut_Pop
+35 -> --  R      0.00 ChangeSlotSpellName
+36 -> --  R      0.00 ChangeSlotSpellIcon
+37 -> --  R      0.00 ChangeSlotSpellOffsetTarget
+38 -> 32  WW     0.84 
+39 -> 33  anchor 1.00 NPC_InstantStop_Attack
+3A -> 34  anchor 1.00 OnLeaveLocalVisiblityClient
+3B -> 35  WW     0.88 
+3C -> 36  RW     0.02 CHAR_SpawnPet
+3D -> 37  WW     0.60 
+3E -> 38  --     0.35 
+3F -> 39  --     0.35 
+40 -> --  -      0.00 
+41 -> 3A  anchor 1.00 MissileReplication
+42 -> 3B  anchor 1.00 MovementDriverReplication
+43 -> --  W      0.00 
+44 -> 3C  WW     0.44 
+45 -> 3D  anchor 1.00 SwapItemAns
+46 -> 3E  anchor 1.00 NPC_LevelUp
+47 -> 3F  WW     0.63 
+48 -> 40  WW     0.87 
+49 -> 41  anchor 1.00 S2C_PlayEmote
+4A -> 42  WR     0.02 
+4B -> 43  WW     0.77 
+4C -> 44  anchor 1.00 S2C_HeroStats
+4D -> 45  --     0.35 
+4E -> 47  anchor 1.00 HeroReincarnate
+4F -> 48  --     0.35 
+50 -> 49  WW     0.82 
+51 -> 4A  --     0.35 
+52 -> 4B  --     0.35 
+53 -> 4C  WW     0.72 
+54 -> 4D  anchor 1.00 S2C_FaceDirection
+55 -> 4E  R-     0.02 OnLeaveVisiblityClient
+56 -> 4F  --     0.35 
+57 -> 50  anchor 1.00 SetItem
+58 -> 51  WW     0.56 
+59 -> 52  anchor 1.00 S2C_HandleTipUpdate
+5A -> 53  --     0.35 
+5B -> 54  --     0.35 
+5C -> 55  WW     0.71 
+5D -> 56  WW     0.74 
+5E -> 57  anchor 1.00 S2C_DestroyClientMissile
+5F -> 58  anchor 1.00 S2C_LevelUpSpell
+60 -> 59  WW     0.86 
+61 -> 5A  --     0.35 
+62 -> 5B  anchor 1.00 NPC_Hero_Die
+63 -> 5C  WW     0.93 
+64 -> 5D  --     0.35 
+65 -> 5E  WW     0.83 
+66 -> 5F  WW     1.12 
+67 -> 60  WW     0.81 
+68 -> 61  WW     0.97 
+69 -> 62  anchor 1.00 UnitApplyDamage
+6A -> 63  anchor 1.00 ModifyShield
+6B -> 64  anchor 1.00 S2C_PopCharacterData
+6C -> 65  WW     0.90 
+6D -> 66  anchor 1.00 S2C_AI_TargetSelection
+6E -> 67  anchor 1.00 AI_TargetS2C
+6F -> 68  anchor 1.00 S2C_SetAnimStates
+70 -> 69  WW     0.86 
+71 -> 6A  --     0.35 
+72 -> 6B  --     0.35 
+73 -> 6C  anchor 1.00 BuyItemAns
+74 -> 6D  WW     1.10 
+75 -> 6E  anchor 1.00 S2C_PauseAnimation
+76 -> 6F  --     0.35 
+77 -> 70  anchor 1.00 S2C_CameraBehavior
+78 -> 71  WW     0.81 
+79 -> 72  --     0.35 
+7A -> 73  WW     0.32 
+7B -> 74  --     0.35 
+7C -> 75  WW     0.41 
+7D -> 76  WW     1.12 
+7E -> 77  WW     0.42 
+7F -> 78  --     0.35 
+80 -> 79  anchor 1.00 NPC_BuffRemove2
+81 -> 7A  WW     0.85 
+82 -> 7B  --     0.35 
+83 -> 7C  WW     0.90 
+84 -> 7D  WW     1.00 
+85 -> 7E  R-     0.02 UnitApplyHeal
+86 -> --  W      0.00 
+87 -> 7F  --     0.35 
+88 -> 80  --     0.35 
+89 -> 81  anchor 1.00 WaypointListWithSpeed
+8A -> 82  WW     1.08 
+8B -> 83  anchor 1.00 CHAR_SetCooldown
+8C -> 84  anchor 1.00 CHAR_CancelTargetingReticle
+8D -> 85  WW     0.96 
+8E -> 86  WW     0.30 
+8F -> 87  anchor 1.00 Building_Die
+90 -> 88  --     0.35 
+91 -> 89  WW     0.85 
+92 -> 8A  --     0.35 
+93 -> 8B  --     0.35 
+94 -> 8C  --     0.35 
+95 -> --  -      0.00 
+96 -> --  W      0.00 
+97 -> 8D  WW     0.61 
+98 -> 8E  --     0.35 
+99 -> 8F  WW     0.95 
+9A -> 90  anchor 1.00 ChangePARColorOverride
+9B -> --  -      0.00 
+9C -> 91  WW     0.79 
+9D -> --  -      0.00 
+9E -> 92  WW     0.58 
+9F -> 93  anchor 1.00 S2C_ChangeCharacterVoice
+A0 -> 94  anchor 1.00 S2C_ChangeCharacterData
+A1 -> 95  WW     0.37 
+A2 -> 96  --     0.35 
+A3 -> 97  --     0.35 
+A4 -> 98  WW     1.12 
+A5 -> 99  --     0.35 
+A6 -> 9A  WW     0.58 
+A7 -> 9B  anchor 1.00 NPC_Die
+A8 -> 9C  anchor 1.00 UseItemAns
+A9 -> 9D  WW     0.89 
+AA -> 9E  WW     0.98 
+AB -> 9F  WW     0.85 
+AC -> A0  --     0.35 
+AD -> A1  --     0.35 
+AE -> A2  WW     0.56 
+AF -> A3  --     0.35 
+B0 -> A4  WW     0.80 
+B1 -> A5  --     0.35 
+B2 -> --  -      0.00 
+B3 -> A6  anchor 1.00 S2C_SetGreyscaleEnabledWhenDead
+B4 -> A7  anchor 1.00 S2C_AI_State
+B5 -> A8  WW     1.00 
+B6 -> A9  R-     0.02 OnEnterLocalVisiblityClient
+B7 -> AB  WW     0.42 
+B8 -> AC  --     0.35 
+B9 -> AD  anchor 1.00 S2C_PlayAnimation
+BA -> AE  WW     0.87 
+BB -> AF  anchor 1.00 SetFadeOut_Push
+BC -> B0  WW     1.06 
+BD -> B1  WW     0.71 
+BE -> B2  anchor 1.00 NPC_CastSpellAns
+BF -> B3  --     0.35 
+C0 -> B4  anchor 1.00 NPC_BuffAdd2
+C1 -> B5  WW     1.12 
+C2 -> B6  anchor 1.00 WaypointList
+C3 -> B7  -W     0.02 
+C4 -> B8  WW     0.60 
+C5 -> B9  WW     0.97 
+C6 -> BA  --     0.35 
+C7 -> BB  --     0.35 
+C8 -> BC  WW     0.82 
+C9 -> BD  anchor 1.00 AI_TargetHeroS2C
+CA -> BE  WW     0.65 
+CB -> BF  WW     0.47 
+CC -> C0  WW     0.47 
+CD -> C1  WW     0.64 
+CE -> C2  WW     0.64 
+CF -> C3  WW     0.88 
+D0 -> C4  --     0.35 
+D1 -> C5  -R     0.02 
+D2 -> --  -      0.00 
+D3 -> C6  WW     0.75 
+D4 -> C7  WW     0.96 
+D5 -> C8  WW     0.46 
+D6 -> C9  --     0.35 
+D7 -> CA  --     0.35 
+D8 -> CB  anchor 1.00 S2C_ShowHealthBar
+D9 -> CC  WW     0.48 
+DA -> CD  WW     0.79 
+DB -> CE  WW     0.98 
+DC -> CF  WW     0.69 
+DD -> D0  WW     1.02 
+DE -> D1  WW     0.72 
+DF -> D2  WW     0.95 
+E0 -> D3  --     0.35 
+E1 -> D4  WW     1.01 
+E2 -> D5  WW     1.07 
+E3 -> D6  WW     1.10 
+E4 -> D7  WW     1.07 
+E5 -> D8  WW     1.13 
+E6 -> D9  anchor 1.00 S2C_MusicCueCommand
+E7 -> DA  --     0.35 
+E8 -> DB  -W     0.02 
+E9 -> DC  --     0.35 
+EA -> --  -      0.00 
+EB -> --  -      0.00 
+EC -> --  -      0.00 
+ED -> --  -      0.00 
+EE -> --  -      0.00 
+EF -> DD  anchor 1.00 S2C_OnEnterTeamVisiblity
+F0 -> DE  anchor 1.00 S2C_OnLeaveTeamVisiblity
+F1 -> DF  WW     0.30 
+F2 -> E0  WW     0.96 
+F3 -> E1  WW     1.09 
+F4 -> --  R      0.00 S2C_UnitTargetableStatusChanged
+F5 -> E2  WW     1.02 
+new in 150: 46- AA- EFR EER EDR ECW EBR EA- E9- E8- E7- E6W E5W E4W E3-
