@@ -317,12 +317,18 @@ public static class Map10TreelineChecks
             TestAssert.Equal(0, script.FirstSightState(order.NetId, new HashSet<uint> { west.Unit.NetId }).Count, "told once");
 
             // Locked until 2:00.
-            order.Position = TwistedTreelineScript.WestAltar;
+            // Owner decision, 19 December 2026: the whole platform counts (430 from the middle). Order stands at its edge, Chaos just off the
+            // East one.
+            order.Position = new Position2(TwistedTreelineScript.WestAltar.X + 420.0, TwistedTreelineScript.WestAltar.Z);
+            chaos.Position = new Position2(TwistedTreelineScript.EastAltar.X + 440.0, TwistedTreelineScript.EastAltar.Z);
             Run(119.0);
             TestAssert.Equal(Team.Neutral, west.Owner, "no capture before 2:00");
             TestAssert.Near(0.0, west.Progress, 1e-9, "no progress before 2:00");
             Run(124.0);
             TestAssert.True(west.Unlocked && west.LockFx == 0 && west.UnlockFx != 0, "the unlock ends the chains and plays the unlock effect");
+            TestAssert.True(west.Progress > 0.0, "a champion 420 from the middle is on the altar");
+            TestAssert.Near(0.0, east.Progress, 1e-9, "a champion 440 from the middle is not");
+            chaos.Position = chaosHome;
             TestAssert.False(Has(west.Unit, "TreelineLanternLock"), "the lock buff ends at the unlock");
             TestAssert.Equal(0, west.Unit.ScriptAnimationOverrides.Count, "the locked idle ends when the altar opens");
             TestAssert.True(west.Beams.ContainsKey(order.NetId) && west.CaptureSoundFx != 0, "the capturing champion carries the beam and the altar sounds");
