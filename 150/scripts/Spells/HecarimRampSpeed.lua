@@ -1,10 +1,45 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
--- Devastating Charge in progress (see HecarimRamp).
+-- Devastating Charge in progress (see HecarimRamp). While it lasts his attack is HecarimRampAttack (ExtraSpell2 of the 150 character record,
+-- the clip Spell3): he turns to the target and charges through the point where it stands, and the hit lands during the charge (RiotZed's
+-- 4.17 traffic notes, kit.hecarim.e-charge-traffic: about 800 units a second, ending about 130 past the target; the 150 stub of
+-- HecarimRampAttack preloads this buff, HecarimRampStunCheck and hecarim_e_tar.troy). Hecarim_E_speed_buf.troy, which the 150 stub of
+-- HecarimRamp preloads, shows once the charge has built up (1.3 s, the median of the same notes).
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Previous", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Travelled", SrcValue = 0 } },
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Start", SrcVar = "Now" } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },
+  { Function = BBIf, Params = { Src1Var = "SpeedShown", Src1VarTable = "InstanceVars", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SpeedParticle", EffectIDVarTable = "InstanceVars" } },
+  } },
+}
+BuffOnPreAttackBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVar = "Charges", SrcValue = false } },
+  { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_AI }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "Charges", SrcValue = true } },
+    } },
+  } },
+  { Function = BBIf, Params = { Src1Var = "Charges", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "Level" } },
+    { Function = BBOverrideAutoAttack, Params = { OwnerVar = "Owner", SlotType = ExtraSlots, SpellSlot = 1, CancelAttack = false, AutoAttackSpellLevel = 1, AutoAttackSpellLevelVar = "Level" } },
+    { Function = BBIf, Params = { Src1Var = "Charging", Src1VarTable = "InstanceVars", Value2 = true, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Charging", SrcValue = true } },
+      { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "Target" } },
+      { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "From" } },
+      { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "At" } },
+      { Function = BBDistanceBetweenPoints, Params = { Point1Var = "From", Point2Var = "At", DestVar = "Gap" } },
+      { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 130, MathOp = MO_ADD, DestVar = "Gap" } },
+      { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Gap", OffsetAngle = 0, PositionVar = "Through" } },
+      { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Through", Speed = 800, Gravity = 0, IdealDistance = 0, MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
+    } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },
+  } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
@@ -16,6 +51,14 @@ BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBIncStat, Params = { Stat = IncFlatAttackRangeMod, TargetVar = "Owner", Delta = 150 } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "SpeedShown", Src1VarTable = "InstanceVars", Value2 = true, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+    { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+    { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Var = "Start", Src2VarTable = "InstanceVars", Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "Elapsed" } },
+    { Function = BBIf, Params = { Src1Var = "Elapsed", Value2 = 1.3, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "SpeedShown", SrcValue = true } },
+      { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_E_speed_buf.troy", BindObjectVar = "Owner", BoneName = "C_BUFFBONE_GLB_CENTER_LOC", TargetBoneName = "C_BUFFBONE_GLB_CENTER_LOC", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "SpeedParticle", EffectIDVarTable = "InstanceVars" } },
+    } },
+  } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Here" } },
   { Function = BBDistanceBetweenPoints, Params = { Point1Var = "Here", Point2VarTable = "InstanceVars", Point2Var = "Previous", DestVar = "Step" } },
   { Function = BBMath, Params = { Src1Var = "Travelled", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Var = "Step", Src2Value = 0, MathOp = MO_ADD, DestVarTable = "InstanceVars", DestVar = "Travelled" } },
@@ -45,6 +88,7 @@ BuffOnHitUnitBuildingBlocks = {
         { Function = BBMath, Params = { Src1Var = "Bonus", Src1Value = 0, Src2Var = "RatioDamage", Src2Value = 0, MathOp = MO_ADD, DestVar = "Bonus" } },
         { Function = BBMath, Params = { Src1Var = "DamageAmount", Src1Value = 0, Src2Var = "Bonus", Src2Value = 0, MathOp = MO_ADD, DestVar = "DamageAmount" } },
         { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_E_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "HecarimRampStunCheck", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 0.3, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
         { Function = BBApplyStun, Params = { AttackerVar = "Owner", TargetVar = "Target", Duration = 0.3 } },
         { Function = BBDistanceBetweenObjects, Params = { ObjectVar1 = "Owner", ObjectVar2 = "Target", DestVar = "Gap" } },
         { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 300, MathOp = MO_ADD, DestVar = "Gap" } },

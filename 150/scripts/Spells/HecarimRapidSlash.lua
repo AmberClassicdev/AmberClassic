@@ -2,10 +2,12 @@
 -- Rampage: Effect1 (50/85/120/155/190) + 0.6 bonus attack damage physical damage to the enemies within 350 of Hecarim;
 -- minions and monsters take Effect5 (66)%. If at least one enemy is struck he gains a stack (HecarimRapidSlash2, up to Effect2 (2), 8 s)
 -- and the base cooldown is Effect3 (1) s shorter for each stack he held. Reconstruction: the 350 radius (wiki); the 8 s is the wiki's Hecarim page of 4 December 2012 (the October text says "a short duration").
+-- Hecarim_Q.troy sits on the root_b bone, and the second stack (not the first) lights the weapon with Hecarim_Q_buf.troy, which the 150
+-- stub of HecarimRapidSlash2 preloads (RiotZed's 4.17 traffic notes, kit.hecarim.q-traffic).
 -- The 0.6 bonus attack damage ratio is the wiki's (wiki.leagueoflegends.com/en-us/Hecarim/Patch_history: 60% until V8.16); the
 -- tooltip's @f1@ is script-computed and the 150 record's Coefficient (0.4) is not used.
 SelfExecuteBuildingBlocks = {
-  { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_Q.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_Q.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "root_b", TargetBoneName = "root_b", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", Effect = 1 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Ratio", SrcValue = 0.6 } },
   { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
@@ -38,5 +40,9 @@ SelfExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Struck", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBGetSpellEffect, Params = { DestVar = "MaxStacks", Effect = 2 } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimRapidSlash2", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 8, MaxStack = 0, MaxStackVar = "MaxStacks", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+    { Function = BBIf, Params = { Src1Var = "Stacks", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_Q_buf.troy", BindObjectVar = "Owner", BoneName = "WEAPON", TargetBoneName = "WEAPON", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "RampageGlow", EffectIDVarTable = "CharVars" } },
+      { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RampageGlowShown", SrcValue = true } },
+    } },
   } },
 }
