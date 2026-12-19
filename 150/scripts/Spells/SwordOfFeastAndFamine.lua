@@ -1,5 +1,5 @@
 -- NOT RETAIL. Blade of the Ruined King's active (1.0.0.150): 150 physical damage plus 50% of the attack damage to the target champion, a heal
--- of the same amount, and 30% of its movement speed stolen for 2 seconds; 60 second cooldown. Numbers: the item description of patch 1.0.0.150 (wiki item page of that patch). Range: the spell's CastRange.
+-- of the same amount, and 30% of its movement speed stolen for 2 seconds; 60 second cooldown. Numbers: the item's description in the 1.0.0.150 client text. Range: the spell's CastRange.
 -- The same script is the slow the target wears (this buff's stats hook); SwordOfFeastAndFamineSelf is the speed the wielder gains.
 TargetExecuteBuildingBlocks = {
   { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TotalAD" } },
