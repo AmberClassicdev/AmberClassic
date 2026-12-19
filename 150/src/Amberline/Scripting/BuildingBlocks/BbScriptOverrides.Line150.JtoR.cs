@@ -104,5 +104,8 @@ internal static partial class BbScriptOverridesLine
             "Kog'Maw/Patch_history V1.0.0.142, Living Artillery: \"Maximum stack count increased to 10 from 5.\""),
         new("KogMawLivingArtillery", "Src1Value", null, [160], [360],
             "Kog'Maw/Patch_history V1.0.0.142, Living Artillery: \"Max mana cost increased to 400 from 200.\" (40 + 360; 150 data Effect5 400)"),
+        // Karthus. Wall of Pain's debuff is the patch Patches/WallofPainExtra.lua (no armor, magic resist as a percentage).
+        new("WallOfPain", "SrcValueByLevel", "ArmorMod", [-15, -20, -25, -30, -35], [-0.15, -0.15, -0.15, -0.15, -0.15],
+            "Karthus/Patch_history V1.0.0.146, Wall of Pain: \"Magic resist reduction changed to 15% at all ranks from a flat 15 / 20 / 25 / 30 / 35.\" (150 data Effect1 15)"),
     ];
 }
