@@ -284,6 +284,8 @@ public static class ChampionCatalog
         ("Zyra", "support", 6300),
         // Rengar from the same scripts; 6300 IP is his release price (August 2012).
         ("Rengar", "jungle", 6300),
+        // Varus from the same scripts; 6300 IP is his release price (May 2012).
+        ("Varus", "adc", 6300),
         // 1.0.0.150 (19 December 2026): Diana from the scripts written for 150 (150/scripts). 6300 IP is her release price (August 2012); the
         // lane label is a judgement (the AIR tags say fighter, mage, melee).
         ("Diana", "mid", 6300),
