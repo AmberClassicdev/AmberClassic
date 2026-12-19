@@ -2,8 +2,9 @@
 -- SwainBeam* buffs in its preloads, longer range); the 150 client keeps only those preloads. This script casts what SwainBeam's cast did:
 -- a hidden raven (character SwainBeam) 100 in front of Swain, bound to the target by the 132 buff SwainBeam (the beam, its break range and
 -- its visibility), and the 132 damage buffs SwainBeamDamage (champions) or SwainBeamDamageMinion / SwainBeamDamageMinionNashor (others),
--- all of which still run from the 132 scripts. Damage and slow come from this spell's 150 data: Effect1 is the damage of each half second,
--- Effect2 the slow percent; 3 s as in 132.
+-- all of which still run from the 132 scripts. Damage and slow come from this spell's 150 data: Effect1 is the damage each second (the 132
+-- SwainBeamDamage ticks every second although its variable is named DamagePerHalfSecond; 150 tooltip: "per second"), Effect2 the slow
+-- percent; 3 s as in 132 and in the 150 tooltip.
 local Self = {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SwainBeamSelf", BuffAddType = BUFF_REPLACE_EXISTING,
   StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3.5, BuffVarsTable = "NextBuffVars", TickRate = 0,
   CanMitigateDuration = false}}
