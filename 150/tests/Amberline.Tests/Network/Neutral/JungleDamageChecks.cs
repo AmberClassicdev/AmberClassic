@@ -60,7 +60,8 @@ public static class JungleDamageChecks
     // the AD the scripts give them when they swing (Row).
     private static readonly (string Monster, bool Critical, double Armor, double Hit, string Video)[] Pins =
     [
-        ("Golem", false, 64.0, 32.93, "54 x 100/164; footage level 3: 5 hits 31, 28, 31, 31, 27 (ratio 0.6 gives 19.76)"),
+        // 1.0.0.150: the Golem record is 59 (132: 51, and its script's +3 gave the 54 of the footage).
+        ("Golem", false, 64.0, 35.98, "59 x 100/164 (1.0.0.150 record); footage level 3: 5 hits 31, 28, 31, 31, 27 at 54 (ratio 0.6 gives 19.76)"),
         ("SmallGolem", false, 64.0, 18.29, "30 x 100/164; footage level 3: 5 hits 15, 16, 13, 15, 17 (ratio 0.6 gives 10.98)"),
         ("GiantWolf", false, 57.0, 15.29, "24 x 100/157; footage level 1: 13 to 16 (ratio 0.6 gives 9.17)"),
         ("GiantWolf", true, 57.0, 45.86, "24 x 3 x 100/157; footage level 1: critical x3, 1 hit, 43 (ratio 0.6 gives 27.52)"),
@@ -80,8 +81,10 @@ public static class JungleDamageChecks
     private static readonly Dictionary<string, (double FlatAd, double PerMinute, bool Grows)> Scripted132 = new(StringComparer.Ordinal)
     {
         ["AncientGolem"] = (0.0, 1.825, true), ["LizardElder"] = (0.0, 1.825, true), ["YoungLizard"] = (0.0, 0.22, true),
-        ["Golem"] = (3.0, 1.05, false), ["SmallGolem"] = (-3.0, 0.84, false), ["GiantWolf"] = (2.0, 0.44, false),
-        ["wolf"] = (0.0, 0.286, false), ["Wraith"] = (1.0, 0.5, false), ["LesserWraith"] = (0.0, 0.2195, false),
+        // 1.0.0.150: the records hold the flat AD deltas and 150/scripts/Patches sets them to 0 in the scripts (132: Golem +3, SmallGolem -3,
+        // GiantWolf +2, Wraith +1).
+        ["Golem"] = (0.0, 1.05, false), ["SmallGolem"] = (0.0, 0.84, false), ["GiantWolf"] = (0.0, 0.44, false),
+        ["wolf"] = (0.0, 0.286, false), ["Wraith"] = (0.0, 0.5, false), ["LesserWraith"] = (0.0, 0.2195, false),
         ["TwistedTinyWraith"] = (0.0, 0.2195, false),
     };
 
