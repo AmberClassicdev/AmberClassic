@@ -121,6 +121,29 @@ public static class Patch150WireChecks
         TestAssert.Equal((byte)1, data[6], "type 1 = spell name");
     }
 
+    [Check("protocol.150-spawn-pet")]
+    public static void SpawnPetSwapsItsIdsAndFoldsTheMinimapFlag()
+    {
+        // 150 case 0x36 of the world switch: the pet's id at 1, the owner's at 5 (132: owner at 1, pet at 5); the minimap byte becomes
+        // bit 2 of the flags at 0x10E.
+        var units = new Patch150Units();
+        var pet = new byte[304];
+        pet[0] = 0x3C;
+        BinaryPrimitives.WriteUInt32LittleEndian(pet.AsSpan(1), Hero);
+        BinaryPrimitives.WriteUInt32LittleEndian(pet.AsSpan(5), Minion);
+        pet[9] = 0x40;
+        pet[0x10E] = 2;
+        pet[0x12F] = 1;
+        var wire = Patch150Wire.ToClient(3, pet, units)!;
+        TestAssert.Equal((byte)0x36, wire[0]);
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(1)), "pet @1");
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "owner @5");
+        TestAssert.Equal((byte)0x40, wire[9], "node @9");
+        TestAssert.Equal((byte)6, wire[0x10E], "clear focus kept, minimap bit 2");
+        pet[0x12F] = 0;
+        TestAssert.Equal((byte)2, Patch150Wire.ToClient(3, pet, units)![0x10E], "no minimap bit");
+    }
+
     [Check("protocol.150-attack-slots")]
     public static void AttackSlotsFollowThe150Spellbook()
     {
