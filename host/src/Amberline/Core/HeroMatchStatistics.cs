@@ -26,6 +26,14 @@ public sealed class HeroMatchStatistics
     public double TotalDamageDealt { get; private set; }
     public double PhysicalDamageDealt { get; private set; }
     public double MagicDamageDealt { get; private set; }
+
+    /// <summary>
+    /// The damage dealt to enemy champions (1.0.0.150's HeroStatList adds TOTAL_, PHYSICAL_ and MAGIC_DAMAGE_DEALT_TO_CHAMPIONS; the 132 and 126
+    /// lists have no such field, so their rows never read these).
+    /// </summary>
+    public double TotalDamageDealtToChampions { get; private set; }
+    public double PhysicalDamageDealtToChampions { get; private set; }
+    public double MagicDamageDealtToChampions { get; private set; }
     public double TotalDamageTaken { get; private set; }
     public double PhysicalDamageTaken { get; private set; }
     public double MagicDamageTaken { get; private set; }
@@ -171,12 +179,16 @@ public sealed class HeroMatchStatistics
         return _multiKillCount;
     }
 
-    internal void RecordDamageDealt(double amount, DamageType type, bool critical)
+    internal void RecordDamageDealt(double amount, DamageType type, bool critical, bool toChampion = false)
     {
         TotalDamageDealt += amount;
         if (type == DamageType.Physical) PhysicalDamageDealt += amount;
         if (type == DamageType.Magic) MagicDamageDealt += amount;
         if (critical) LargestCriticalStrike = Math.Max(LargestCriticalStrike, amount);
+        if (!toChampion) return;
+        TotalDamageDealtToChampions += amount;
+        if (type == DamageType.Physical) PhysicalDamageDealtToChampions += amount;
+        if (type == DamageType.Magic) MagicDamageDealtToChampions += amount;
     }
 
     internal void RecordDamageTaken(double amount, DamageType type)
@@ -209,7 +221,8 @@ public sealed class HeroMatchStatistics
         _completedDisconnectedSeconds + (_disconnectedSince is double lost ? Math.Max(0, now - lost) : 0),
         _lastDisconnectedAt is double last ? Math.Max(0, last - _matchStartedAt) : null,
         _lastDisconnectedAt is double disconnectedAt ? Math.Max(0, now - disconnectedAt) : 0.0,
-        _wasAfk, SuperMonsterKills);
+        _wasAfk, SuperMonsterKills,
+        TotalDamageDealtToChampions, PhysicalDamageDealtToChampions, MagicDamageDealtToChampions);
 }
 
 public sealed record HeroMatchStatisticsSnapshot(
@@ -222,4 +235,5 @@ public sealed record HeroMatchStatisticsSnapshot(
     double GoldEarned, int FriendlyTurretsLost, int FriendlyInhibitorsLost, int FriendlyNexusesLost,
     double TimePlayed, double TotalTimeSpentDead, double LongestTimeSpentLiving,
     double TimeSpentDisconnected, double? LastDisconnectedAt,
-    double TimeSinceLastDisconnect = 0.0, bool WasAfk = false, int SuperMonsterKills = 0);
+    double TimeSinceLastDisconnect = 0.0, bool WasAfk = false, int SuperMonsterKills = 0,
+    double TotalDamageDealtToChampions = 0.0, double PhysicalDamageDealtToChampions = 0.0, double MagicDamageDealtToChampions = 0.0);
