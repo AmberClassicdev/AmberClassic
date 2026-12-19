@@ -1,0 +1,26 @@
+-- Syndra, Dark Sphere (Q), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- A sphere lands at the target point (SyndraQSpell, Data*ExtraSpell1: extra slot 0, to a placemarker as the stubs preload; its fixed travel
+-- time is the 0.6 s delay) and deals Effect1 + Coefficient * AP magic damage within CastRadius; at rank 5 (Transcendent) champions take 15 %
+-- more (release notes). The sphere then stays Effect2 seconds for Force of Will, Scatter the Weak and Unleashed Power.
+SelfExecuteBuildingBlocks = {
+  { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+  { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "OwnerPos" } },
+  { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
+  { Function = BBDistanceBetweenPoints, Params = { DestVar = "Distance", Point1Var = "OwnerPos", Point2Var = "TargetPos" } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Range", DataField = "CastRange" } },
+  { Function = BBIf, Params = { Src1Var = "Distance", Src2Var = "Range", CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Range", OffsetAngle = 0,
+        PositionVar = "TargetPos" } },
+  } },
+  { Function = BBSpawnMinion, Params = { Name = "k", Skin = "TestCubeRender10Vision", AiScript = "idle.lua", PosVar = "TargetPos",
+      Team = TEAM_NEUTRAL, TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = false, Invulnerable = true, MagicImmune = true,
+      IgnoreCollision = true, Placemarker = true, VisibilitySize = 0, DestVar = "Landing", GoldRedirectTargetVar = "Attacker" } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Landing", AttackerVar = "Attacker", BuffName = "ExpirationTimer",
+      BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3,
+      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Landing", PosVar = "TargetPos", EndPosVar = "TargetPos",
+      OverrideCastPosition = false, SlotNumber = 0, SlotType = ExtraSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level",
+      OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false,
+      UpdateAutoAttackTimer = false } },
+}
