@@ -56,5 +56,11 @@ internal static partial class BbScriptOverridesLine
         // Udyr.
         new("UdyrTurtleStance", "SrcValueByLevel", "ShieldAmount", [60, 100, 140, 180, 220], [60, 95, 130, 165, 200],
             "Udyr/Patch_history V1.0.0.139: \"Shield health reduced to 60 / 95 / 130 / 165 / 200 from 60 / 100 / 140 / 180 / 220.\""),
+
+        // Urgot. Acid Hunter changed in 1.0.0.143 and went back in 1.0.0.144 to the 1.0.0.132 values, so it keeps its script.
+        new("UrgotTerrorCapacitorActive2", "SrcValueByLevel", "ShieldAmount", [80, 140, 200, 260, 320], [80, 130, 180, 230, 280],
+            "Urgot/Patch_history V1.0.0.140b: Terror Capacitor shield health reduced to 80 / 130 / 180 / 230 / 280 from 80 / 140 / 200 / 260 / 320."),
+        new("UrgotSwap2", "SrcValueByLevel", "DefInc", [80, 105, 130], [60, 90, 120],
+            "Urgot/Patch_history V1.0.0.140b: Hyper-Kinetic Position Reverser armor and magic resist bonus reduced to 60 / 90 / 120 from 80 / 105 / 130."),
     ];
 }
