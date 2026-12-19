@@ -373,7 +373,7 @@ public sealed partial class UtilityBrain
     }
 
     /// <summary>Summoner's Rift (three lanes) or the Twisted Treeline (two): the maps with lanes the new habits read; not the Crystal Scar.</summary>
-    private static bool Laned(Observation o) => o.Lanes.Count == 3 || (o.Map == TwistedTreeline && o.SideLanes.Count > 0);
+    private static bool Laned(Observation o) => o.Lanes.Count == 3 || (Tt(o) && o.SideLanes.Count > 0);
     private static List<List<Position2>> Routes(Observation o) => o.Lanes.Count == 3 ? o.Lanes : o.SideLanes.Values.ToList();
 
     private static double SegmentGap(Position2 p, Position2 a, Position2 b)
@@ -511,7 +511,7 @@ public sealed partial class UtilityBrain
     private bool CrashWanted(Observation o)
     {
         var me = o.Self.Unit;
-        if (o.Jungler || me.Dead || _rest != Rest.Lane || o.Time - _lastTrip < 35.0 || (o.Lanes.Count != 3 && o.Map != TwistedTreeline)) return false;
+        if (o.Jungler || me.Dead || _rest != Rest.Lane || o.Time - _lastTrip < 35.0 || (o.Lanes.Count != 3 && !Tt(o))) return false;
         var mana = o.Self.UsesMana && me.MaxMana > 0.0 ? me.Mana / me.MaxMana : 1.0;
         var buy = o.Shop is { } shop && o.Self.Gold >= 900.0 &&
             BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;

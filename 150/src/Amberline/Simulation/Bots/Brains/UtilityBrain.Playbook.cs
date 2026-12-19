@@ -320,7 +320,7 @@ public sealed partial class UtilityBrain
     {
         plan = Plan.None; lane = -1; why = "";
         if (o.Time < _orderUntil && _orderLane >= 0 && _orderKind is "group" or "def" &&
-            (o.Map != TwistedTreeline || _orderLane != 1))
+            (!Tt(o) || _orderLane != 1))
         {
             plan = _orderKind == "def" ? Plan.Defend : Plan.Group;
             lane = _orderLane;
