@@ -2429,9 +2429,11 @@ public sealed partial class UtilityBrain : IBrain
         // reach 85% of its health (room for one more hit while it backs off). Sundial's other case (struck by a hero, outnumbered and
         // outpowered by 1.2) is left to "outpowered-hurt" above. A kill it finishes is still finished, and an all-in under way is left to
         // the race and danger rules (this one is for trades and farming under fire).
-        if (!finishing && _option != Option.Allin && enemiesNear > 0 && hp < 0.6 && !o.Jungler && o.Lanes.Count == 3 &&
+        // Amber Classic (owner, 19 December 2026: "the bots play too passive, make them more aggressive"): Sundial's 60% and 85% made it
+        // leave trades it could hold; it now needs under 45% health and the hits to reach all of its health.
+        if (!finishing && _option != Option.Allin && enemiesNear > 0 && hp < 0.45 && !o.Jungler && o.Lanes.Count == 3 &&
             o.Map is not (TwistedTreeline or CrystalScar or Aram) && InLaningPhase(o) &&
-            danger + MinionsOn(o, null) * TradeSeconds > 0.85 * me.Health)
+            danger + MinionsOn(o, null) * TradeSeconds > me.Health)
             Up(0.8, "danger-wave");
         // Amber Classic (owner, 18 December 2026, review of 175 deaths: the retreat began at 37% health in median and death came 3.3 s later,
         // 47 of them after an all-in): the race. The enemies' burst on it against its health, its own (with the allies near) on the hero it

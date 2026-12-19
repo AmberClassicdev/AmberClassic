@@ -4771,10 +4771,10 @@ public static class BrainChecks
     [Check("brain.utility-danger-counts-the-wave")]
     public static void UtilityDangerCountsTheWave()
     {
-        // Sundial 0241f226 (lane-trade): under 60% health in its lane, the enemy minions' hits on it count with the heroes' danger.
+        // Sundial 0241f226 (lane-trade): under 45% health in its lane (60% in Sundial), the enemy minions' hits on it count with the heroes' danger.
         Observation Trade(bool underFire)
         {
-            var o = Rift(hp: 0.55, at: 4000);
+            var o = Rift(hp: 0.42, at: 4000);
             o.Time = 300.0;
             o.Self.Unit.Level = 3;
             var foe = Hero(77, 4700, health: 300);
