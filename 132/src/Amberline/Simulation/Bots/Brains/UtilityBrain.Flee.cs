@@ -13,7 +13,7 @@ namespace Amberline.Simulation.Bots.Brains;
 /// </summary>
 public sealed partial class UtilityBrain
 {
-    private const double FleeCell = 150.0, FleeWindow = 2700.0, FleeThreatReach = 1500.0, FleeBlocked = 1.6, FleeAhead = 1200.0, FleeArrived = 600.0;
+    private const double FleeCell = 150.0, FleeWindow = 2700.0, FleeThreatReach = 1500.0, FleeBlocked = 1.6, FleeAhead = 1200.0, FleeArrived = 600.0, FleeHealth = 0.5;
     private const double FleeDanger = 6.0, FleeHold = 1.5, FleeStep = 500.0;
 
     private Position2? _fleeGoal;
@@ -34,7 +34,9 @@ public sealed partial class UtilityBrain
     {
         var me = o.Self.Unit;
         FleeWhy = "";
-        if (o.Walkable is null || me.Dead || !o.Enemies.Any(e => Threatens(o, e, FleeThreatReach)))
+        // Owner, 19 December 2026: "when low" (bench of 19 December 2026: also fleeing at higher health, from a retreat outnumbered, drew more
+        // bots into fights on the Crystal Scar).
+        if (o.Walkable is null || me.Dead || me.HealthFraction >= FleeHealth || !o.Enemies.Any(e => Threatens(o, e, FleeThreatReach)))
         {
             _fleeRefuge = null;
             _fleeAt = -100;
@@ -177,11 +179,12 @@ public sealed partial class UtilityBrain
         var refuges = new List<(Position2 At, string Why)> { (o.OwnFountain, "fountain") };
         foreach (var t in o.Structures)
             if (!t.Dead && t.Team == me.Team && t.Kind == UnitKind.Turret) refuges.Add((t.Position, "turret"));
-        // The Crystal Scar: its team's captured points (their guardians shoot for it).
-        foreach (var p in o.Points)
-            if (!p.Dead && p.Team == me.Team) refuges.Add((p.Position, "point"));
+        // Not the Crystal Scar's captured points: their guardian (600, weak) stops no dive (bench of 19 December 2026: 21 of 31 bots under 25%
+        // that fled to one died within 8 s). Allies only healthy (50%) and not outnumbered where they stand (within 1000).
         foreach (var a in o.Allies)
-            if (!a.Dead && a.Id != me.Id && a.Kind == UnitKind.Hero && a.HealthFraction >= 0.4 && Distance(a.Position, me.Position) < FleeWindow)
+            if (!a.Dead && a.Id != me.Id && a.Kind == UnitKind.Hero && a.HealthFraction >= 0.5 && Distance(a.Position, me.Position) < FleeWindow &&
+                o.Allies.Count(f => !f.Dead && f.Id != me.Id && f.Kind == UnitKind.Hero && Distance(f.Position, a.Position) < 1000.0) >=
+                o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, a.Position) < 1000.0))
                 refuges.Add((a.Position, "allies"));
 
         var chosen = (At: home, Why: "", Cost: double.MaxValue, Cell: -1);

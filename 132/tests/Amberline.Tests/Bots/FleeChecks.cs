@@ -46,10 +46,10 @@ public static class FleeChecks
         AttackRange = 125, AttackDamage = 70, Radius = 65, Level = 6, MoveSpeed = 345,
     };
 
-    private static UnitView OwnPoint(uint id, double x, double z) => new()
+    private static UnitView Friend(uint id, double x, double z) => new()
     {
-        Id = id, Kind = UnitKind.Turret, Team = Team.Order, Position = new Position2(x, z), Guardian = true, AttackRange = 435, Radius = 100,
-        Health = 1000, MaxHealth = 1000, Targetable = false,
+        Id = id, Kind = UnitKind.Hero, Team = Team.Order, Position = new Position2(x, z), Health = 550, MaxHealth = 600, HealthAtAttack = 550,
+        AttackRange = 550, AttackDamage = 60, Radius = 65, Level = 6, MoveSpeed = 335,
     };
 
     private static BrainAction? FirstMove(UtilityBrain brain, Observation o)
@@ -62,53 +62,60 @@ public static class FleeChecks
     [Check("brain.flee-around-enemies-on-the-way-home")]
     public static void FleesAroundEnemiesOnTheWayHome()
     {
-        // A chaser 400 behind it (east) and two enemy heroes 1500 ahead on the way home (west); its own captured point to the north.
-        Observation Cut(bool blockers, bool point, bool walkable = true, double chaser = 4400)
+        // A chaser 400 behind it (east) and two enemy heroes 1500 ahead on the way home (west); a healthy ally to the north.
+        Observation Cut(bool blockers, bool ally, bool walkable = true, double chaser = 4400)
         {
             var o = Field(8, walkable);
             o.Enemies.Add(Enemy(77, chaser, 0));
             if (blockers) { o.Enemies.Add(Enemy(78, 2500, 0)); o.Enemies.Add(Enemy(79, 2500, 250)); }
-            if (point) o.Points.Add(OwnPoint(901, 4000, 3200));
+            if (ally) o.Allies.Add(Friend(901, 4000, 2400));
             return o;
         }
 
         // The way home is clear: it still walks west, as before, also with a faster chaser 250 behind it (bench, 19 December 2026: a chaser
         // close behind had made every way look cut).
         var clear = new UtilityBrain(0, NoHand);
-        var home = FirstMove(clear, Cut(blockers: false, point: true));
+        var home = FirstMove(clear, Cut(blockers: false, ally: true));
         TestAssert.True(home is not null, $"a move ({clear.Task})");
         TestAssert.True(home!.Value.Point.X < 4000 && Math.Abs(home.Value.Point.Z) < 400, $"clear way: home (to {home.Value.Point.X:0}, {home.Value.Point.Z:0})");
-        var close = Cut(blockers: false, point: true, chaser: 4250);
+        var close = Cut(blockers: false, ally: true, chaser: 4250);
         close.Enemies[0].MoveSpeed = 380;
         var behind = new UtilityBrain(0, NoHand);
         var still = FirstMove(behind, close);
         TestAssert.True(still is not null && still.Value.Point.X < 4000 && Math.Abs(still.Value.Point.Z) < 400 && behind.FleeWhy.Length == 0,
             $"a chaser close behind: home ({behind.FleeWhy})");
 
-        // Standing at its point already (within 600): the point is reached, it goes on to the next refuge.
-        var there = Cut(blockers: true, point: false);
-        there.Points.Add(OwnPoint(902, 4000, 400));
+        // Standing by its ally already (within 600): that refuge is reached, it goes on to the next one.
+        var there = Cut(blockers: true, ally: false);
+        there.Allies.Add(Friend(902, 4000, 400));
         var at = new UtilityBrain(0, NoHand);
         FirstMove(at, there);
-        TestAssert.True(at.FleeWhy != "point", $"the point it stands at is no refuge ({at.FleeWhy})");
+        TestAssert.True(at.FleeWhy != "allies", $"the ally it stands at is no refuge ({at.FleeWhy})");
 
-        // Enemies on the way home and its point to the north: it runs to the point, not into them.
+        // Enemies on the way home and a healthy ally to the north: it runs to the ally, not into them.
         var cut = new UtilityBrain(0, NoHand);
-        var north = FirstMove(cut, Cut(blockers: true, point: true));
+        var north = FirstMove(cut, Cut(blockers: true, ally: true));
         TestAssert.True(north is not null, $"a move ({cut.Task})");
-        TestAssert.True(north!.Value.Point.Z > 300, $"cut off: toward its point (to {north.Value.Point.X:0}, {north.Value.Point.Z:0}, {cut.FleeWhy})");
-        TestAssert.Equal("point", cut.FleeWhy, "the refuge");
+        TestAssert.True(north!.Value.Point.Z > 300, $"cut off: toward its ally (to {north.Value.Point.X:0}, {north.Value.Point.Z:0}, {cut.FleeWhy})");
+        TestAssert.Equal("allies", cut.FleeWhy, "the refuge");
 
         // No refuge but its fountain: it goes round the enemies (off the straight line), not through them.
         var round = new UtilityBrain(0, NoHand);
-        var detour = FirstMove(round, Cut(blockers: true, point: false));
+        var detour = FirstMove(round, Cut(blockers: true, ally: false));
         TestAssert.True(detour is not null, $"a move ({round.Task})");
         var gap = Math.Min(MinimalBrain.Distance(detour!.Value.Point, new Position2(2500, 0)), MinimalBrain.Distance(detour.Value.Point, new Position2(2500, 250)));
         TestAssert.True(Math.Abs(detour.Value.Point.Z) > 250 && gap > 900, $"a detour (to {detour.Value.Point.X:0}, {detour.Value.Point.Z:0}, {gap:0} from them)");
 
+        // At half health or more: the usual way (owner: "when low").
+        var healthy = Cut(blockers: true, ally: true);
+        healthy.Self.Unit.Health = 0.55 * 600;
+        var fine = new UtilityBrain(0, NoHand);
+        FirstMove(fine, healthy);
+        TestAssert.Equal("", fine.FleeWhy, "no flee at 55%");
+
         // The map's grid unknown: the old way (home).
         var blind = new UtilityBrain(0, NoHand);
-        var old = FirstMove(blind, Cut(blockers: true, point: true, walkable: false));
+        var old = FirstMove(blind, Cut(blockers: true, ally: true, walkable: false));
         TestAssert.True(old is not null && old.Value.Point.X < 4000 && Math.Abs(old.Value.Point.Z) < 400, "no grid: unchanged");
     }
 
@@ -123,7 +130,7 @@ public static class FleeChecks
         o.Enemies.Add(chaser);
         o.Enemies.Add(Enemy(78, 2500, 0));
         o.Enemies.Add(Enemy(79, 2500, 250));
-        o.Points.Add(OwnPoint(901, 4000, 3200));
+        o.Allies.Add(Friend(901, 4000, 2400));
         o.Self.Summoners[0].Name = "SummonerFlash";
         o.Self.Summoners[0].Ready = true;
         var brain = new UtilityBrain(0, NoHand);
@@ -133,6 +140,6 @@ public static class FleeChecks
         if (!acts.Any(a => a.Kind == BrainActionKind.Summoner)) { o.Time += 0.25; acts.Clear(); brain.Decide(o, acts); }
         var flash = acts.FirstOrDefault(a => a.Kind == BrainActionKind.Summoner);
         TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Summoner), "Flash: " + string.Join(", ", acts.Select(a => a.Kind)) + " " + brain.Task);
-        TestAssert.True(flash.Point.Z > 200, $"toward its point (to {flash.Point.X:0}, {flash.Point.Z:0})");
+        TestAssert.True(flash.Point.Z > 200, $"toward its ally (to {flash.Point.X:0}, {flash.Point.Z:0})");
     }
 }
