@@ -37,7 +37,7 @@ du chargement compare toujours 0x64..0x67 en 150).
 | PopCharacterFade | 34 | 31 | exact | inchangé |
 | InstantStopAttack | 39 | 33 | exact | inchangé |
 | LeaveLocalVisibility | 3A | 34 | exact | inchangé |
-| SpawnPet | 3C | 36 | switch | à vérifier |
+| SpawnPet | 3C | 36 | switch (case 0x36 de 0x8233b0), lu | `[op][pet @1][propriétaire @5][node @9]...` : les deux netid sont inversés par rapport au 132 ; l'icône de minicarte (132 : octet @0x12F) devient le bit 2 des drapeaux @0x10E ; le reste aux offsets 132 |
 | MissileReplication | 41 | 3A | exact + switch | voir plus bas |
 | SwapItemAns | 45 | 3D | exact | inchangé |
 | LevelUp | 46 | 3E | exact | inchangé |
@@ -54,7 +54,7 @@ du chargement compare toujours 0x64..0x67 en 150).
 | ModifyShield | 6A | 63 | exact | inchangé |
 | PopCharacterData | 6B | 64 | exact | inchangé |
 | AiSetTarget | 6E | 67 | exact | inchangé |
-| SetAnimStates | 6F | 68 | exact | à vérifier |
+| SetAnimStates | 6F | 68 | exact, lu | inchangé : `[op][netid][compte u8 @5]` puis paires de chaînes `{i32 taille, octets}` (handler 0x812b70) |
 | ChainMissileSync | 70 | 69 | exact | inchangé (ONR) |
 | BuyItemAns | 73 | 6C | exact | `[op][netid][itemId u32 @5][slot @9][count @10][flags @11 : 0x40 = utilisé à l'achat]` |
 | PauseAnimation | 75 | 6E | exact | inchangé |
@@ -187,7 +187,7 @@ CharSelected (5), C8->BC, D6->C9 (5), D7->CA quête (10), E0->D3 (7), B7->AB tri
 
 ## Reste à confirmer
 
-ENet MTU (996 trouvé à la même place), SpawnPet, SetAnimStates, SpawnLevelProp, DisplayFloatingText,
+ENet MTU (996 trouvé à la même place), SpawnLevelProp, DisplayFloatingText,
 DisplayLocalizedTutorialChatText, OnEvent (+u32 @6), le sens des nouveaux champs (CreateNeutral, CreateHero,
 MissileReplication, ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
 client) et le retour à l'attaque par défaut sans le -1 de SetAutocast.

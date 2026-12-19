@@ -81,6 +81,7 @@ public static class Patch150Wire
             0x99 => Pad(p, 0x2E),
             0x50 => Pad(p, p.Length + 9),
             0xA6 => Cut(p, 74),
+            0x3C => SpawnPet(p),
             0x81 => SpawnMinion(p),
             0x67 when p.Length == 323 => Pad(Cut(p, 0x142), 0x14A),
             0x7C => Cut(p, 41),
@@ -199,6 +200,20 @@ public static class Patch150Wire
         var output = p[..7].ToArray();
         var seconds = BinaryPrimitives.ReadUInt16LittleEndian(p[5..]) & 0x7FFF;
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(5), (ushort)(seconds | ((p[7] & 1) << 15)));
+        return output;
+    }
+
+    // SpawnPet (132 0x3C, 150 0x36, world packet switch 0x8233b0): the 150 case reads the pet's netid at 1 (it deletes any unit of that
+    // id, then the pet routine 0x91e6c0 gives the new pet that id and the node at 9) and finds the owner by the id at 5; 132 has them the
+    // other way round (owner at 1, pet at 5). The 132 minimap-icon byte at 0x12F is no longer read: 150 takes bit 2 of the flags at 0x10E
+    // (stored at the unit's 0x336F, 132's 0x311E). The rest of the 304 bytes is read at the 132 offsets.
+    private static byte[] SpawnPet(ReadOnlySpan<byte> p)
+    {
+        var output = p.ToArray();
+        if (p.Length < 9) return output;
+        p.Slice(1, 4).CopyTo(output.AsSpan(5));
+        p.Slice(5, 4).CopyTo(output.AsSpan(1));
+        if (p.Length > 0x12F && p[0x12F] != 0) output[0x10E] |= 4;
         return output;
     }
 
