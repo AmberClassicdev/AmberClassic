@@ -133,6 +133,9 @@ public static class Air132StageChecks
             TestAssert.True(lines.Contains(CompanionLine.ManagedLayoutOff), string.Join("\n", lines));
             TestAssert.False(lines.Any(line => line.StartsWith("managed-layout: ", StringComparison.Ordinal) && line != CompanionLine.ManagedLayoutOff), string.Join("\n", lines));
             TestAssert.False(Directory.Exists(rads), "nothing is built under the stage's RADS root");
+            // 19 December 2026: the host's own play readies the game as the player's start does (the practice panel of HudChat.gfx; this
+            // stage has no chat movie).
+            TestAssert.True(lines.Contains("game ready: hud: no DATA\\Menu\\HudChat.gfx"), string.Join("\n", lines));
         }
         finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }

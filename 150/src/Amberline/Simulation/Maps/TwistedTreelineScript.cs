@@ -29,7 +29,7 @@ namespace Amberline.Simulation.Maps;
 /// of that reach), that a capture counts champions only, and that the opening lock starts the altars neutral. A captured altar belongs to its
 /// team until the other team captures it after its lock.
 /// </summary>
-public sealed class TwistedTreelineScript
+public sealed partial class TwistedTreelineScript
 {
     /// <summary>Patch notes V1.0.0.151 ("unlock at 3:00 minutes instead of 2:00"): 2:00 in 1.0.0.150.</summary>
     public const double AltarUnlockSeconds = 120.0;
@@ -113,7 +113,11 @@ public sealed class TwistedTreelineScript
         {
             _started = true;
             _last = now;
-            foreach (var altar in Altars) altar.Unit = Spawn(altar.Character, altar.Position);
+            foreach (var altar in Altars)
+            {
+                altar.Unit = Spawn(altar.Character, altar.Position);
+                PresentCreated(altar);
+            }
             Shrine = Spawn("TT_SpeedShrine", SpeedShrine);
             _log?.Write("GAMEPLAY", "INFO", "treeline.start", new Dictionary<string, object?>
             {
@@ -127,7 +131,12 @@ public sealed class TwistedTreelineScript
         {
             if (hero.Team is not (Team.Order or Team.Chaos)) continue;
             // The aura persists through death (its stub's PersistsThroughDeath); the tier follows the team's altars, alive or dead.
-            if (!Has(hero, ChampionAura)) _unitScripts.AddShippedBuff(hero, ChampionAura, BuffType.Aura, Permanent);
+            // It is hidden on the client: the 1.0.0.150 client has neither its icon (BuffTextureName TwistedAura.dds is in no client file) nor
+            // a tooltip for it, and the stubs name it only as a preload of the altars' character scripts (CharScriptTT_Buffplat_L/R), so the
+            // client never drew it on a champion. Shown, it is a plain blue square in the buff bar (seen in game, 19 December 2026).
+            if (!Has(hero, ChampionAura))
+                _unitScripts.Buffs?.Add(new BbBuffRequest(hero, hero, ChampionAura, (int)Amberline.Scripting.BuildingBlocks.Runtime.BbBuffAddType.BUFF_REPLACE_EXISTING, (int)BuffType.Aura, 1,
+                    Permanent, 0.0, false, new Amberline.Scripting.BuildingBlocks.Runtime.BbTable(), HiddenOnClient: true));
             var tier = TierOf(hero.Team);
             foreach (var other in Tiers)
                 if (other != tier && Has(hero, other)) _unitScripts.Buffs?.Remove(hero, other, null);
@@ -141,12 +150,23 @@ public sealed class TwistedTreelineScript
 
     private void Step(AltarState altar, double now, double dt)
     {
+        PresentTimers(altar, now);
         if (now < AltarUnlockSeconds || now < altar.LockedUntil)
         {
             altar.Capturing = Team.Neutral;
             altar.Progress = 0.0;
+            PresentCapture(altar, []);
             return;
         }
+        StepCapture(altar, now, dt);
+        // The champions whose stand is building the capture carry its beam.
+        var building = altar.Capturing != Team.Neutral && OnAltar(altar, altar.Capturing) > 0 &&
+                       OnAltar(altar, altar.Capturing == Team.Order ? Team.Chaos : Team.Order) == 0;
+        PresentCapture(altar, building ? Standing(altar, altar.Capturing) : []);
+    }
+
+    private void StepCapture(AltarState altar, double now, double dt)
+    {
         var order = OnAltar(altar, Team.Order);
         var chaos = OnAltar(altar, Team.Chaos);
         if (altar.Capturing == Team.Neutral)
@@ -171,6 +191,7 @@ public sealed class TwistedTreelineScript
         // OnCaptureAltar to both teams, the capturing champion as its source (TreelineAnnouncements.AltarCaptured).
         var capturer = _world.Heroes().FirstOrDefault(hero => hero.Alive && hero.Team == altar.Capturing &&
             Math.Pow(hero.Position.X - altar.Position.X, 2) + Math.Pow(hero.Position.Z - altar.Position.Z, 2) <= CaptureRadius * CaptureRadius);
+        var before = altar.Owner;
         altar.Owner = altar.Capturing;
         altar.LockedUntil = now + AltarLockSeconds;
         altar.Captures++;
@@ -180,8 +201,13 @@ public sealed class TwistedTreelineScript
         {
             ["altar"] = altar.Name, ["team"] = altar.Owner.ToString(), ["at"] = now, ["locked_until"] = altar.LockedUntil,
         });
+        PresentCaptured(altar, before, capturer, now);
         if (Send is { } send && TreelineAnnouncements.AltarCaptured(altar, ReferenceEquals(altar, Altars[0]) ? 0 : 1, capturer) is { } announcement) send(announcement);
     }
+
+    private List<Entity> Standing(AltarState altar, Team team) => _world.Heroes().Where(hero => hero.Alive && hero.Team == team &&
+        Math.Sqrt((hero.Position.X - altar.Position.X) * (hero.Position.X - altar.Position.X) +
+                  (hero.Position.Z - altar.Position.Z) * (hero.Position.Z - altar.Position.Z)) <= CaptureRadius).ToList();
 
     private int OnAltar(AltarState altar, Team team) => _world.Heroes().Count(hero => hero.Alive && hero.Team == team &&
         Math.Sqrt((hero.Position.X - altar.Position.X) * (hero.Position.X - altar.Position.X) +
@@ -223,5 +249,17 @@ public sealed class TwistedTreelineScript
         public double Progress { get; internal set; }
 
         public int Captures { get; internal set; }
+
+        // What the clients are shown (TwistedTreelineScript.Presentation.cs).
+        /// <summary>The opening unlock has passed.</summary>
+        public bool Unlocked { get; internal set; }
+
+        /// <summary>A capture's 90 s lock is running.</summary>
+        public bool Locked { get; internal set; }
+
+        internal double LockEffectDue, OpenDue, SentMana;
+        internal uint LockFx, LockFlashFx, UnlockFx, UnlockSoundFx, OwnedFx, CaptureSoundFx, LanternFx;
+        internal int Lantern;
+        internal readonly Dictionary<uint, uint> Beams = [];
     }
 }
