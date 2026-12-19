@@ -18,7 +18,8 @@ public static class BbWarwickChecks
 {
     // Rank-five and rank-one figures of the shipped scripts and spell inibins (HungeringStrike, HuntersCall, BloodScent, InfiniteDuress).
     private const double HungerMinimumRankFive = 275.0;
-    private const double HungerMaxHealthRankFive = 0.2;
+    // 150: 16 percent at rank five (Warwick/Patch_history V1.0.0.139, row of BbScriptOverrides.Line150.StoZ.cs).
+    private const double HungerMaxHealthRankFive = 0.16;
     private const double HungerDrainShare = 0.8;
     private const double DuressTickCount = 5.0;
 
@@ -85,7 +86,7 @@ public static class BbWarwickChecks
         TestAssert.True(match.Cast(0, foe), "Hungering Strike casts on the enemy");
         match.Advance(1.0);
         var lost = before - foe.Health;
-        TestAssert.Near(Mitigated(raw, foe.SpellBlock), lost, 2.0, "the hit is the greater of 275 and 20 percent of the target's maximum health, after magic resistance");
+        TestAssert.Near(Mitigated(raw, foe.SpellBlock), lost, 2.0, "the hit is the greater of 275 and 16 percent of the target's maximum health, after magic resistance");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 

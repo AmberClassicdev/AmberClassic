@@ -53,7 +53,8 @@ public static class BbJaxChecks
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Jax");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
-        TestAssert.Equal(34, closure.ScriptNames.Count(), "the closure is 34 scripts (132 bb-coverage, batch 789; 126: 29)");
+        // 1.0.0.150 ships Spells/JaxEmpowerAttack.luaobj (ExtraSpell2), which the 132 files lack: 35 scripts (132: 34, batch 789; 126: 29).
+        TestAssert.Equal(35, closure.ScriptNames.Count(), $"the closure is 35 scripts (132: 34; 126: 29): {string.Join(" ", closure.ScriptNames)}");
 
         var hero = new Entity { ChampionName = "Jax" };
         // 132 Characters/Jax/Jax.inibin names JaxLeapStrike, JaxEmpowerTwo, JaxCounterStrike, JaxRelentlessAssault (126: LeapStrike, EmpowerTwo, ...).
@@ -150,80 +151,110 @@ public static class BbJaxChecks
     // Counter Strike (E): the dodge window, the stun, the damage
     // ------------------------------------------------------------------------------------------------------------
 
+    // 1.0.0.150 (150/scripts/Spells/JaxCounterStrike.lua, JaxCounterStrikeAttack.lua; Jax's patch history V1.0.0.133): a 2 s stance, a second
+    // press after 1 s, 25% less area damage, and a strike of Effect1 (50/75/100/125/150) + 0.5 bonus AD, 20% more per dodge up to 100% more.
+    private static double BonusAttackDamage(Match match) =>
+        match.Hero.AttackDamage - GameData.Default.StatsAtLevel(GameData.Default.Champion("Jax"), match.Hero.Level).AttackDamage;
+
     [Check("scripting.bb-jax-counter-strike-waits-for-a-dodge-then-stuns-for-a-second")]
     public static void CounterStrikeNeedsADodgeThenStunsAndHurts()
     {
         var match = Arena(1, 110.0);
         match.Advance(0.2);
-        // 132 JaxCounterStrike.luaobj has no gate: it is castable before any dodge (126: sealed until CounterStrikeCanCast opened on a dodge).
-        TestAssert.True(match.CanCast(2, match.Hero).Allowed, "132: Counter Strike is castable before any dodge");
         TestAssert.True(match.Cast(2, match.Hero), "Counter Strike is accepted");
         match.Advance(0.2);
-        // JaxCounterStrike.luaobj: TargetExecute adds the dodge buff for 1.5 s (DurationByLevel). The add has no BuffName, so the buff carries the
-        // script's name, JaxCounterStrike (the script's BuffName JaxEvasion is its display name). BuffOnUpdateStats adds IncFlatDodgeMod 100.
-        TestAssert.True(Buff(match.Hero, "JaxCounterStrike") is not null, $"the 132 dodge buff is on Jax (buffs: {Names(match.Hero)})");
-        TestAssert.Near(1.0, match.Hero.Dodge, 0.0001, "every basic attack is dodged while it runs (IncFlatDodgeMod 100)");
+        TestAssert.True(Buff(match.Hero, "JaxCounterStrike") is not null, $"the stance is on Jax (buffs: {Names(match.Hero)})");
+        TestAssert.Near(1.0, match.Hero.Dodge, 0.0001, "every basic attack is dodged while it runs");
 
-        // A forced dodge: the foe's attack is queued with a roll that dodges.
         TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Foe, match.Hero, new AttackRolls(1.0, 0.0, 1.0)), "the foe's attack is queued");
         match.Advance(0.6);
         TestAssert.True(HitsOn(match, "Hero").Count == 0, "the dodged attack deals nothing");
-        TestAssert.True(Buff(match.Foe, "Stun") is null, "no stun while the dodge window runs");
+        TestAssert.True(Buff(match.Foe, "Stun") is null, "no stun while the stance runs");
 
-        // The window closes at 1.5 s and JaxCounterStrikeAttack (cast from extra slot 3 by the buff's deactivation) stuns the attacker for one second.
         for (var step = 0; step < 90 && Buff(match.Foe, "Stun") is null; step++) match.Advance(1.0 / 30.0);
-        TestAssert.True(Buff(match.Foe, "Stun") is not null, "the enemy is stunned when the window closes");
+        TestAssert.True(Buff(match.Foe, "Stun") is not null, "the enemy is stunned when the stance ends");
         var hit = HitsOn(match, "Foe").First(item => item.Kind == "SpellAoe");
-        // JaxCounterStrikeAttack.luaobj: BaseDmg SrcValueByLevel 40 at rank one (126: 80 magic + 0.6 ability power), plus 0.8 of the bonus attack
-        // damage (BonusAD x 0.8, the 132 script's own), plus NumCounter: the one dodge added 10 at rank one (JaxCounterStrike BuffOnDodge).
-        var bonusAttackDamage = match.Hero.AttackDamage - GameData.Default.StatsAtLevel(GameData.Default.Champion("Jax"), match.Hero.Level).AttackDamage;
-        TestAssert.Near(40.0 + 0.8 * bonusAttackDamage + 10.0, hit.Raw, 0.01, "the counter is 40 + 0.8 bonus attack damage + 10 for the dodge, physical");
+        TestAssert.Near((50.0 + 0.5 * BonusAttackDamage(match)) * 1.2, hit.Raw, 0.01, "50 + 0.5 bonus attack damage, 20% more for the one dodge, physical");
         match.Advance(1.2);
         TestAssert.True(Buff(match.Foe, "Stun") is null, "the stun is over after its one second");
     }
 
-    [Check("scripting.bb-jax-counter-strike-window-closes-after-seven-seconds")]
-    public static void CounterStrikeWindowClosesAfterSevenSeconds()
+    [Check("scripting.bb-jax-counter-strike-window-closes-after-two-seconds")]
+    public static void CounterStrikeWindowClosesAfterTwoSeconds()
     {
         var match = Arena(1, 110.0);
         match.Advance(0.2);
         TestAssert.True(match.Cast(2, match.Hero), "Counter Strike is accepted");
-        // Poll for the window's appearance (the cast), then read its length from the moment it opens. BuffState.ExpiresAt is the time left,
-        // not a clock instant (batch 273 read it as a clock and restated it).
         for (var step = 0; step < 60 && Buff(match.Hero, "JaxCounterStrike") is null; step++) match.Advance(1.0 / 30.0);
         var window = Buff(match.Hero, "JaxCounterStrike");
-        TestAssert.True(window is not null, $"the cast opens the dodge window (buffs: {Names(match.Hero)})");
-        // 132 JaxCounterStrike.luaobj: DurationByLevel 1.5 at every rank, so 1.5 seconds are left when the window opens (126: CounterStrikeCanCast,
-        // a seven-second window that a dodge opened, CharScriptJax CharOnDodge).
-        TestAssert.Near(1.5, window!.ExpiresAt, 1.0 / 30.0 + 1e-6, $"1.5 seconds are left when the window opens (read {window.ExpiresAt:0.###})");
+        TestAssert.True(window is not null, $"the cast opens the stance (buffs: {Names(match.Hero)})");
+        TestAssert.Near(2.0, window!.ExpiresAt, 1.0 / 30.0 + 1e-6, $"2 seconds are left when the stance opens (read {window.ExpiresAt:0.###})");
         var opened = match.Now;
         for (var step = 0; step < 300 && Buff(match.Hero, "JaxCounterStrike") is not null; step++) match.Advance(1.0 / 30.0);
-        TestAssert.Near(1.5, match.Now - opened, 0.1, $"the window closes 1.5 seconds after it opens (open for {match.Now - opened:0.###} s)");
+        TestAssert.Near(2.0, match.Now - opened, 0.1, $"the stance ends 2 seconds after it opens (open for {match.Now - opened:0.###} s)");
+        TestAssert.Near(18.0, match.Hero.SpellCooldowns[2], 0.1, "the full cooldown (18 s at rank one) starts when it ends");
+    }
+
+    [Check("scripting.bb-jax-counter-strike-second-press-after-one-second-ends-it-early")]
+    public static void CounterStrikeSecondPress()
+    {
+        var match = Arena(1, 110.0);
+        match.Advance(0.2);
+        TestAssert.True(match.Cast(2, match.Hero), "Counter Strike is accepted");
+        match.Advance(0.5);
+        TestAssert.False(match.CanCast(2, match.Hero).Allowed, "no second press within the first second");
+        match.Advance(0.6);
+        var mana = match.Hero.Mana;
+        TestAssert.True(match.Cast(2, match.Hero), "the second press after one second is accepted");
+        match.Advance(0.2);
+        TestAssert.True(Buff(match.Hero, "JaxCounterStrike") is null, "the second press ends the stance");
+        TestAssert.True(Buff(match.Foe, "Stun") is not null, "and strikes at once");
+        TestAssert.Near(mana, match.Hero.Mana, 1.0, "the second press costs nothing");
+        TestAssert.Near(18.0, match.Hero.SpellCooldowns[2], 0.3, "the full cooldown starts");
     }
 
     [Check("scripting.bb-jax-counter-strike-dodge-is-flat-and-the-counter-grows-with-its-rank")]
     public static void CounterStrikeDodgeGrowsWithItsRank()
     {
-        // 132 (126: CounterStrikeDodgeUp added 10, 12, 14, 16, 18 percent dodge by rank). The 132 dodge is flat: JaxCounterStrike's BuffOnUpdateStats
-        // adds IncFlatDodgeMod 100 at every rank. What grows with the rank is the counter's base (JaxCounterStrikeAttack BaseDmg 40, 70, 100,
-        // 130, 160) and the step one dodge adds to NumCounter (JaxCounterStrike BuffOnDodge: MinionBonus and ChampionBonus 10, 15, 20, 25, 30).
-        var baseDamage = new[] { 40.0, 70.0, 100.0, 130.0, 160.0 };
-        var stepPerDodge = new[] { 10.0, 15.0, 20.0, 25.0, 30.0 };
+        // The dodge is flat at every rank; the strike's base grows (Effect1 50/75/100/125/150) and each dodge adds 20% (Effect5).
+        var baseDamage = new[] { 50.0, 75.0, 100.0, 125.0, 150.0 };
         for (var rank = 1; rank <= 5; rank++)
         {
             var match = Arena(rank, 110.0);
             match.Advance(0.2);
             TestAssert.True(match.Cast(2, match.Hero), $"rank {rank}: Counter Strike is accepted");
             match.Advance(0.2);
-            TestAssert.Near(1.0, match.Hero.Dodge, 0.0001, $"rank {rank} of Counter Strike dodges every basic attack (IncFlatDodgeMod 100, flat)");
+            TestAssert.Near(1.0, match.Hero.Dodge, 0.0001, $"rank {rank} of Counter Strike dodges every basic attack");
             TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Foe, match.Hero, new AttackRolls(1.0, 0.0, 1.0)),
                 $"rank {rank}: the foe's attack is queued");
             for (var step = 0; step < 150 && Buff(match.Foe, "Stun") is null; step++) match.Advance(1.0 / 30.0);
             var hit = HitsOn(match, "Foe").First(item => item.Kind == "SpellAoe");
-            var bonusAttackDamage = match.Hero.AttackDamage - GameData.Default.StatsAtLevel(GameData.Default.Champion("Jax"), match.Hero.Level).AttackDamage;
-            TestAssert.Near(baseDamage[rank - 1] + 0.8 * bonusAttackDamage + stepPerDodge[rank - 1], hit.Raw, 0.01,
-                $"rank {rank}: the counter is {baseDamage[rank - 1]} plus {stepPerDodge[rank - 1]} for one dodge");
+            TestAssert.Near((baseDamage[rank - 1] + 0.5 * BonusAttackDamage(match)) * 1.2, hit.Raw, 0.01,
+                $"rank {rank}: the strike is {baseDamage[rank - 1]} + 0.5 bonus AD, 20% more for one dodge");
         }
+    }
+
+    [Check("scripting.bb-jax-counter-strike-caps-at-double-damage-and-softens-area-spells")]
+    public static void CounterStrikeCapAndAreaReduction()
+    {
+        var match = Arena(1, 110.0);
+        match.Advance(0.2);
+        TestAssert.True(match.Cast(2, match.Hero), "Counter Strike is accepted");
+        match.Advance(0.2);
+        // Seven dodges would be 140% more; the cap (Effect4) is 100%.
+        var vars = match.Module.CharVars(match.Hero);
+        vars["NumCounter"] = 7.0;
+        double Taken(DamageSourceKind kind)
+        {
+            var health = match.Hero.Health;
+            match.Runtime.Combat.ApplyHit(match.Foe.NetId, match.Hero.NetId, 100.0, DamageType.True, kind);
+            return health - match.Hero.Health;
+        }
+        TestAssert.Near(75.0, Taken(DamageSourceKind.SpellAoe), 0.01, "an area spell deals 25% less");
+        TestAssert.Near(100.0, Taken(DamageSourceKind.Spell), 0.01, "a single-target spell deals all of it");
+        for (var step = 0; step < 90 && Buff(match.Foe, "Stun") is null; step++) match.Advance(1.0 / 30.0);
+        var hit = HitsOn(match, "Foe").First(item => item.Kind == "SpellAoe");
+        TestAssert.Near((50.0 + 0.5 * BonusAttackDamage(match)) * 2.0, hit.Raw, 0.01, "at most twice the damage");
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -266,29 +297,50 @@ public static class BbJaxChecks
         TestAssert.True(stacks >= 3, $"the attack-speed stacks grow with each hit (saw {stacks})");
     }
 
-    [Check("scripting.bb-jax-relentless-assault-adds-magic-resist-while-active")]
-    public static void RelentlessAssaultAddsMagicResistWhileActive()
+    [Check("scripting.bb-jax-relentless-assault-stacks-even-on-a-dodged-attack")]
+    public static void RelentlessAssaultStacksOnADodgedAttack()
     {
+        // Jax's patch history V1.0.0.138: "Jax gains stacks even if his attacks miss or are dodged" (150/scripts/Patches/CharScriptJax.lua).
+        var match = Arena(1, 110.0);
+        match.Advance(0.2);
+        match.Foe.Dodge = 1.0;
+        TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe, new AttackRolls(1.0, 0.0, 1.0)), "Jax's attack is queued");
+        for (var step = 0; step < 60 && match.Log.Hits.Count == 0 && Buff(match.Hero, "JaxRelentlessAssaultAS") is null; step++)
+        {
+            match.Foe.Dodge = 1.0;
+            match.Advance(1.0 / 30.0);
+        }
+        TestAssert.True(HitsOn(match, "Foe").All(hit => hit.Dealt < 1e-6), $"the attack is dodged ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.True(Buff(match.Hero, "JaxRelentlessAssaultAS") is not null, $"Jax gains an attack speed stack all the same (buffs: {Names(match.Hero)}; hits: {string.Join(" | ", match.Log.Hits)}; dodge {match.Foe.Dodge})");
+    }
+
+    [Check("scripting.bb-jax-relentless-assault-adds-armor-and-magic-resist-while-active")]
+    public static void RelentlessAssaultAddsArmorAndMagicResistWhileActive()
+    {
+        // 1.0.0.150 (Jax's patch history V1.0.0.133 and V1.0.0.136; 150/scripts/Patches/JaxRelentlessAssaultSpeed.lua and the JtoR rows):
+        // Grandmaster's Might's active gives 25/35/45 + 30% bonus AD armor and 25/35/45 + 20% AP magic resist for 8 s, no attack damage or
+        // ability power.
         var match = Arena(1, 110.0);
         match.Hero.Level = 6;
         match.Learn(1);
         match.Refill();
         match.Advance(0.2);
+        var armorBefore = match.Hero.Armor;
         var resistBefore = match.Hero.SpellBlock;
         var attackDamageBefore = match.Hero.AttackDamage;
         var abilityPowerBefore = match.Hero.AbilityPower;
-        TestAssert.True(match.Cast(3, match.Hero), "Relentless Assault is accepted at level six");
+        var bonusAttackDamage = BonusAttackDamage(match);
+        TestAssert.True(match.Cast(3, match.Hero), "Grandmaster's Might is accepted at level six");
         match.Advance(0.4);
-        // 132: no magic resist. 126 (ArmsmasterRelentlessMR) gave 20 plus the dodge percent; 132's Jax closure has no script that adds it.
-        var gainedResist = match.Hero.SpellBlock - resistBefore;
-        TestAssert.Near(0.0, gainedResist, 0.0001, $"132: Relentless Assault adds no magic resist (gained {gainedResist})");
-        // 132 JaxRelentlessAssaultSpeed.luaobj (BuffName RelentlessBarrier, 6 s): InstanceVars BonusAD = 0.2 x bonus attack damage + BonusADAP, and
-        // BonusAP = 0.2 x ability power + BonusADAP, with BonusADAP SrcValueByLevel 25, 45, 65 by the ultimate's rank. BuffOnUpdateStats adds them as
-        // IncFlatPhysicalDamageMod and IncFlatMagicDamageMod.
-        TestAssert.True(Buff(match.Hero, "JaxRelentlessAssaultSpeed") is not null, "the 132 ultimate buff, JaxRelentlessAssaultSpeed, is on Jax");
-        TestAssert.Near(25.0, match.Hero.AttackDamage - attackDamageBefore, 0.01, "rank one adds 25 attack damage (BonusADAP 25)");
-        TestAssert.Near(25.0 + 0.2 * abilityPowerBefore, match.Hero.AbilityPower - abilityPowerBefore, 0.01,
-            "and 25 plus 0.2 of ability power as magic damage");
+        TestAssert.True(Buff(match.Hero, "JaxRelentlessAssaultSpeed") is not null, "the active's buff is on Jax");
+        TestAssert.Near(25.0 + 0.3 * bonusAttackDamage, match.Hero.Armor - armorBefore, 0.01, "25 + 0.3 bonus attack damage armor at rank one");
+        TestAssert.Near(25.0 + 0.2 * abilityPowerBefore, match.Hero.SpellBlock - resistBefore, 0.01, "25 + 0.2 ability power magic resist");
+        TestAssert.Near(0.0, match.Hero.AttackDamage - attackDamageBefore, 0.01, "no attack damage");
+        TestAssert.Near(0.0, match.Hero.AbilityPower - abilityPowerBefore, 0.01, "no ability power");
+        match.Advance(7.2);
+        TestAssert.True(Buff(match.Hero, "JaxRelentlessAssaultSpeed") is not null, "still on after 7.6 s");
+        match.Advance(0.6);
+        TestAssert.True(Buff(match.Hero, "JaxRelentlessAssaultSpeed") is null, "gone after 8 s");
     }
 
     // ------------------------------------------------------------------------------------------------------------
