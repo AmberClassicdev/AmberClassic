@@ -187,8 +187,11 @@ $game = (Resolve-Path -LiteralPath $GameRoot -ErrorAction Stop).Path
 $air = (Resolve-Path -LiteralPath $AirRoot -ErrorAction Stop).Path
 $exe = Find-Child $game 'League of Legends.exe'
 if (-not $exe -or $exe.PSIsContainer) { throw "-GameRoot has no game executable: give $($facts.gameFolder)." }
-foreach ($folder in @(@('DATA'), @('DATA', 'Scripts'), @('DATA', 'BuildingBlocks'), @('LEVELS'), @('LEVELS', 'Map1'), @('LEVELS', 'Map2'),
-        @('LEVELS', 'Map3'), @('LEVELS', 'Map4'), @('LEVELS', 'Map8'))) {
+# The maps the server reads: patch.json "maps" when the line names them (1.0.0.150 has no Map2: the autumn rift is gone, Map10 is new),
+# else Map1, Map2, Map3, Map4 and Map8 as before.
+$maps = if ($facts.PSObject.Properties['maps']) { @($facts.maps) } else { @('Map1', 'Map2', 'Map3', 'Map4', 'Map8') }
+foreach ($path in @('DATA', 'DATA/Scripts', 'DATA/BuildingBlocks', 'LEVELS') + @($maps | ForEach-Object { "LEVELS/$_" })) {
+    $folder = [string[]]$path.Split('/')
     if (-not (Find-Under $game $folder)) { throw "-GameRoot has no $($folder -join '/') folder (the server reads it)." }
 }
 if ((Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash -ne (Get-ExpectedExeSha256)) {
