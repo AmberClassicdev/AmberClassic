@@ -6,6 +6,7 @@
   "home": { "name": "Amberline 150", "marker": "amberline-150-install.json" },
   "homeBefore637": false,
   "gameFolder": "the 1.0.0.150 game folder",
+  "maps": ["Map1", "Map3", "Map4", "Map8", "Map10"],
   "airSwf": { "name": "LolClient.swf", "size": 6284 },
   "airAddedEntries": ["lib", "mod"],
   "ports": { "web": 8590, "remote": 8591, "rtmp": 2299, "chat": 5232, "gameFirst": 5419, "gameLast": 5422 }
