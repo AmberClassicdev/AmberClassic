@@ -519,7 +519,8 @@ public static class CombatChecks
         TestAssert.Equal("2D770000FF2C0100", Convert.ToHexString(plain));
         TestAssert.Equal((ushort)300, BinaryPrimitives.ReadUInt16LittleEndian(plain.AsSpan(5)));
         TestAssert.Equal((byte)0, plain[7]);
-        TestAssert.Equal(plain, cipher.Decrypt(packet.ToWireBytes(cipher)));
+        // Patch 150: the wire carries the 150 layout (Patch150Wire), 7 bytes with the state in bit 15.
+        TestAssert.Equal(Patch150Wire.ToClient(packet.Channel, plain), cipher.Decrypt(packet.ToWireBytes(cipher)));
     }
 
     [Check("combat.inhibitor-retail-five-minute-recovery")]

@@ -853,7 +853,8 @@ public sealed partial class DuelSession
         var wire = wirePayload.ToArray();
         // The client Blowfish-encrypts channels 1 and 5 and its channel-2 clock reply (49 bytes: whole blocks, then the tail clear).
         var encrypted = channel is 1 or 2 or 5 && wire.Length >= LegacyBlowfishCipher.BlockSize;
-        var plaintext = encrypted ? _cipher.Decrypt(wire) : wire.ToArray();
+        // Patch 150: the rest of the session reads the 132 numbering and layouts (Patch150Wire).
+        var plaintext = Patch150Wire.FromClient(channel, encrypted ? _cipher.Decrypt(wire) : wire);
         var input = new SessionInput(connectionId, channel, wire, plaintext, encrypted);
         var output = new List<SessionOutboundPacket>();
         var now = World.Clock.Monotonic();
