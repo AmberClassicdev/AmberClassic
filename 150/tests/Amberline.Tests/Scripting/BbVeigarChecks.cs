@@ -233,6 +233,31 @@ public static class BbVeigarChecks
         TestAssert.True(Buff(edge, "Stun") is null, "the stun is over by 2.2 seconds");
     }
 
+    /// <summary>Event Horizon keeps stunning after Veigar dies (1.0.0.136, "Fixed a bug where Event Horizon stopped stunning units if Veigar died").</summary>
+    [Check("authored150.veigar-event-horizon-stuns-after-veigar-dies")]
+    public static void EventHorizonStunsAfterVeigarDies()
+    {
+        foreach (var dies in new[] { false, true })
+        {
+            using var match = Arena(1);
+            var point = new Position2(7500, 7000);
+            match.Foe.Position = new Position2(7000, 7600);
+            TestAssert.True(match.Cast(2, at: point), "Event Horizon is cast on the point");
+            match.Advance(0.3);
+            if (dies)
+            {
+                match.Hero.Health = 1.0;
+                match.Runtime.Combat.Kill(match.Hero, match.Foe.NetId);
+            }
+            match.Advance(0.1);
+            TestAssert.Equal(!dies, match.Hero.Alive, dies ? "Veigar is dead" : "Veigar lives");
+            match.Foe.Position = new Position2(7850, 7000);
+            match.Advance(0.3);
+            TestAssert.True(Buff(match.Foe, "Stun") is not null,
+                (dies ? "after Veigar's death" : "with Veigar alive") + ", the foe that reaches the ring's edge is stunned");
+        }
+    }
+
     [Check("scripting.bb-veigar-event-horizon-prevent-window-blocks-a-second-stun")]
     public static void EventHorizonPreventWindow()
     {
