@@ -32,6 +32,10 @@ TargetExecuteBuildingBlocks = {
         { Function = BBGetPAROrHealth, Params = { DestVar = "TargetMaxHealth", OwnerVar = "Target", Function = GetMaxHealth, PARType = PAR_MANA } },
         { Function = BBMath, Params = { Src1Var = "TargetMaxHealth", Src1Value = 0, Src2Var = "Percent", Src2Value = 0, DestVar = "BlightDamage", MathOp = MO_MULTIPLY } },
         { Function = BBMath, Params = { Src1Var = "BlightDamage", Src1Value = 0, Src2Value = 0.01, DestVar = "BlightDamage", MathOp = MO_MULTIPLY } },
+        { Function = BBGetTeamID, Params = { TargetVar = "Target", DestVar = "TargetTeam" } },
+        { Function = BBIf, Params = { Src1Var = "TargetTeam", Value2 = TEAM_NEUTRAL, CompareOp = CO_EQUAL }, SubBlocks = {
+          { Function = BBMath, Params = { Src1Var = "BlightDamage", Src1Value = 0, Src2Value = 360, DestVar = "BlightDamage", MathOp = MO_MIN } },
+        } },
         { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "VarusWDebuff", NumStacks = 10 } },
         { Function = BBApplyDamage, Params = { AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", TargetVar = "Target", Damage = 0,
             DamageVar = "BlightDamage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0,

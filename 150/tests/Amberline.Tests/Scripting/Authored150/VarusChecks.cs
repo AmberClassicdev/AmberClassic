@@ -27,7 +27,7 @@ public static partial class ChampionLiveRegressionChecks
     {
         var low = RawEffect150("VarusQ", 1, 1);
         var high = RawEffect150("VarusQ", 2, 1);
-        return low + (high - low) * charge + varus.AttackDamage * GameData.Default.Spell("VarusQ").Coefficient * (1.0 + 0.5 * charge);
+        return low + (high - low) * charge + varus.AttackDamage * GameData.Default.Spell("VarusQ").Coefficient * (1.0 + 0.65 * charge);
     }
 
     [Check("scripting.authored150-varus-q-charges-and-fires-on-the-150-release-packet")]
@@ -73,7 +73,7 @@ public static partial class ChampionLiveRegressionChecks
             Mitigated150(VarusQDamage(varus, 0.1) - VarusQDamage(varus, 0.0), annie.Armor), $"damage for a {charge:0.00} charge");
     }
 
-    [Check("scripting.authored150-varus-q-fires-by-itself-at-the-end-of-the-hold")]
+    [Check("scripting.authored150-varus-q-fails-after-the-hold-and-refunds-half-the-mana")]
     public static void VarusQTimeout()
     {
         using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
@@ -81,10 +81,29 @@ public static partial class ChampionLiveRegressionChecks
         var annie = match.Hero(1);
         annie.Position = new Position2(varus.Position.X + 800.0, varus.Position.Z);
         RealHealth150(match, annie);
+        var mana = varus.Mana;
         TestAssert.True(Cast150(match, varus, 0, annie.Position), "cast");
+        match.Runtime.Tick(0.3);
+        TestAssert.True(varus.Mana < mana - 1.0, "the cast costs mana");
+        var spent = varus.Mana;
         var drops = Drops150(match, annie, RawEffect150("VarusQ", 5, 1) + 1.0);
-        TestAssert.Equal(1, drops.Count, "one arrow: " + string.Join(", ", drops));
-        TestAssert.True(drops[0].T > RawEffect150("VarusQ", 5, 1) - 0.1, "at the end of the hold: " + drops[0].T);
+        TestAssert.Equal(0, drops.Count, "no arrow: " + string.Join(", ", drops));
+        TestAssert.False(HasBuff150(varus, "VarusQ"), "the charge is over");
+        var cost = mana - spent;
+        TestAssert.True(varus.Mana - spent >= cost * RawEffect150("VarusQ", 4, 1) * 0.01 - 0.5, $"half the mana back: {varus.Mana - spent:0.0} of {cost:0.0}");
+    }
+
+    [Check("scripting.authored150-varus-q-slows-varus-while-charging")]
+    public static void VarusQSlow()
+    {
+        using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
+        var varus = match.Hero(0);
+        match.Runtime.HeroStats.Refresh(varus);
+        var speed = varus.Speed;
+        TestAssert.True(Cast150(match, varus, 0, new Position2(varus.Position.X + 600.0, varus.Position.Z)), "cast");
+        match.Runtime.Tick(0.5);
+        match.Runtime.HeroStats.Refresh(varus);
+        TestAssert.Near(speed * 0.8, varus.Speed, 1.0, "20 % slower");
     }
 
     [Check("scripting.authored150-varus-w-blight-stacks-and-e-detonates-it")]
