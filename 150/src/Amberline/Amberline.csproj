@@ -7,5 +7,7 @@
     <!-- Batch 809: the files both patch lines share are in host/. -->
     <Compile Include="$(HostRoot)src\Amberline\**\*.cs" LinkBase="host" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <!-- NOT RETAIL: the scripts written for Amberline (150/scripts), copied beside the binaries as authored-scripts (GameDataPaths). -->
+    <None Include="..\..\scripts\**\*.lua" LinkBase="authored-scripts" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
