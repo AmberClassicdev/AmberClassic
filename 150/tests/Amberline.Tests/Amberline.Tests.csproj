@@ -43,6 +43,10 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Minions\HarrowingRiftMinionChecks.cs" />
     <!-- 1.0.0.150: no game on map 4 (the old Twisted Treeline); this line's copy keeps the checks that read LEVELS/Map4's files. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Core\Map4LaneChecks.cs" />
+    <!-- Port 150: the 150 copies of the pet follow checks; the 150 pet scripts measure distances edge to edge (DistanceBetweenObjectBounds). -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\PetRetailFollowChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\PetTeleportForcedMoveChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\YorickGhoulFollowHotfixChecks.cs" />
     <ProjectReference Include="../../src/Amberline/Amberline.csproj" />
     <ProjectReference Include="../../src/Amberline.Tools/Amberline.Tools.csproj" />
     <ProjectReference Include="../../src/Amberline.Server/Amberline.Server.csproj" />

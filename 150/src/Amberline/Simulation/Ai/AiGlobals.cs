@@ -70,6 +70,9 @@ public static class AiGlobals
         // distinct and stable; an unset global reads nil, and SetStateAndMoveInPos would store
         // 0 = AI_HALTED, so the entry must exist.
         ("AI_MOVE", 32),
+        // Port 150: the state the 1.0.0.150 scripts enter from OnFleeBegin (Leashed, Hero, Aggro, the pets, minionLib) and test in
+        // their damage and collision hooks. Reconstruction: distinct and stable, like the rest.
+        ("AI_FLEEING", 33),
         ("STOPREASON_IMMEDIATELY", 100), ("STOPREASON_MOVING", 101), ("STOPREASON_TARGET_LOST", 102),
         ("ORDER_ATTACKMOVE", 200), ("ORDER_ATTACKTO", 201), ("ORDER_MOVETO", 202), ("ORDER_STOP", 203),
         ("ORDER_HOLD", 204), ("ORDER_TAUNT", 205), ("ORDER_PETHARDATTACK", 206),
