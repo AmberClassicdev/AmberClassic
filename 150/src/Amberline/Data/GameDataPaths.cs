@@ -76,6 +76,7 @@ public sealed partial class GameDataPaths
         GameMaps.TwistedTreeline => "Map4",
         GameMaps.Winter => "Map6",
         GameMaps.CrystalScar => "Map8",
+        GameMaps.TwistedTreeline2012 => "Map10",
         _ => throw new ArgumentOutOfRangeException(nameof(mapId), $"Map id must be {GameMaps.SupportedText}."),
     };
 

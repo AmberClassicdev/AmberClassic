@@ -242,7 +242,7 @@ public sealed record ServerOptions(
           --roster <path.json>           1–10 players: Name, Champion, Team (Order/Chaos).
           --launcher-control             Signal readiness; stop on stdin 'stop' or EOF.
           --managed-status               Emit structured match status for the host manager.
-          --map-id <1|2|3|4|6|8>        1 Summoner's Rift; 2 the Harrowing rift (Autumn, LEVELS/Map2); 3 the Basic Tutorial (LEVELS/Map3); 4 Twisted Treeline (LEVELS/Map4); 6 the winter rift (LEVELS/Map6); 8 The Crystal Scar (Dominion, LEVELS/Map8).
+          --map-id <1|2|3|4|6|8|10>     1 Summoner's Rift; 2 the Harrowing rift (Autumn, LEVELS/Map2); 3 the Basic Tutorial (LEVELS/Map3); 4 Twisted Treeline (LEVELS/Map4); 6 the winter rift (LEVELS/Map6); 8 The Crystal Scar (Dominion, LEVELS/Map8); 10 the new Twisted Treeline (LEVELS/Map10).
           --game-mode <TUTORIAL>        Battle Training: Summoner's Rift (--map-id 1) in the TUTORIAL mode; otherwise each map plays its own.
           --speed <0.1..10>              Simulation speed multiplier.
           --visibility-baseline           Solo vision probe mode (DEV_VISIBILITY_BASELINE).
