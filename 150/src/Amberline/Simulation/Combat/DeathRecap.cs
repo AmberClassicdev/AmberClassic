@@ -152,6 +152,9 @@ public readonly record struct DeathRecapOrigin(
             _ => DeathRecapSourceType.Unknown,
         };
 
+    private static readonly HashSet<string> PetGuides = new(StringComparer.OrdinalIgnoreCase)
+        { "MordekaiserCotGGuide", "HallucinateGuide", "YorickReviveAllyGuide" };
+
     public static DeathRecapOrigin ChampionSpell(Entity caster, int slot, int rank)
     {
         if (slot is < 0 or > 3 || caster.Team is not (Team.Order or Team.Chaos))
@@ -160,8 +163,11 @@ public readonly record struct DeathRecapOrigin(
         if (slot >= names.Count || string.IsNullOrEmpty(names[slot])) return Unclassified;
         // The name the slot holds now: a character layer a script pushed with its spells (Nidalee's cougar) replaces the champion's own, and
         // the spell is then one of the form's (Takedown, Pounce, Swipe) with the level the slot's rank gives it.
+        // NOT RETAIL (1.0.0.150): while a pet lives, the 1.0.0.141 guides (MordekaiserCotGGuide, HallucinateGuide, YorickReviveAllyGuide) hold
+        // the R slot (150/scripts/Patches); the pet's hits stay the ultimate's that summoned it, not the guide's.
         if (slot < caster.ActiveSpellNames.Count && !string.IsNullOrEmpty(caster.ActiveSpellNames[slot]) &&
-            !string.Equals(caster.ActiveSpellNames[slot], names[slot], StringComparison.Ordinal))
+            !string.Equals(caster.ActiveSpellNames[slot], names[slot], StringComparison.Ordinal) &&
+            !PetGuides.Contains(caster.ActiveSpellNames[slot]))
             return ChampionFormSpell(caster, caster.ActiveSpellNames[slot], rank);
         var hash = ProtocolEncoding.HashString(names[slot]);
         if (!SpellOwners.Value.TryGetValue(hash, out var champion) || champion != caster.ChampionName ||
