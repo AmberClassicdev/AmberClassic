@@ -1,0 +1,195 @@
+# Protocole de jeu 1.0.0.132 -> 1.0.0.150
+
+Comparaison statique des deux `League of Legends.exe` (132 : md5 d00b5d31fd53f5a28ec2d7e8841e0122,
+150 : md5 36cc42353916738937185998666ca3ac). Scripts et sorties brutes : `analysis150/`.
+
+Niveaux de preuve utilisés ci-dessous :
+- **exact** : opcode lu dans le foncteur `OnNetworkRegister<PKT_X_s>` (nom du paquet dans le RTTI) ;
+- **switch** : case du switch des paquets « monde », appariée par alignement, chaînes et champs lus ;
+- **lu** : format relu dans le handler 150 ;
+- **à vérifier** : déduit sans preuve directe, à confirmer en jeu.
+
+## Canaux hors énumération
+
+Canal 0 (RegistryAdd 0x00, RegistryRemove 0x01, SetLocalClientId 0x78) et canal 6 (0x64-0x67 :
+RequestJoinTeam, RequestReskin, RequestRename, TeamRosterUpdate) gardent leurs numéros (le switch
+du chargement compare toujours 0x64..0x67 en 150).
+
+## Paquets serveur -> client utilisés par le serveur
+
+| Paquet | 132 | 150 | Preuve | Format 150 |
+|---|---|---|---|---|
+| BasicAttack | 0D | 0C | exact | inchangé |
+| BasicAttackPos | 1D | 1A | exact | inchangé |
+| RemoveItemAns | 0B | 0B | exact | inchangé |
+| UpgradeSpellAns | 18 | 15 | exact | inchangé |
+| ChangeSlotSpellType/Name/Icon/OffsetTarget | 1A/35/36/37 | 17 ChangeSlotSpellData | exact | voir plus bas |
+| ForceDead | 1E | 1B | exact | inchangé |
+| BuffUpdateCount | 1F | 1C | exact | inchangé |
+| SetAutocast | 22 | 1F | exact | voir plus bas |
+| DeathRecap | 24 | 21 | exact | non relu |
+| MoveCameraToPoint | 27 | 24 | exact | inchangé |
+| LineMissileHitList | 28 | 25 | exact | inchangé |
+| StopAnimation | 2B | 28 | exact | voir plus bas |
+| AvatarInfo | 2C | 29 | exact | 535 octets (1 octet ajouté à la fin) |
+| DampenerState | 2D | 2A | exact | voir plus bas |
+| BuffReplace | 32 | 2F | exact | inchangé |
+| PopCharacterFade | 34 | 31 | exact | inchangé |
+| InstantStopAttack | 39 | 33 | exact | inchangé |
+| LeaveLocalVisibility | 3A | 34 | exact | inchangé |
+| SpawnPet | 3C | 36 | switch | à vérifier |
+| MissileReplication | 41 | 3A | exact + switch | voir plus bas |
+| SwapItemAns | 45 | 3D | exact | inchangé |
+| LevelUp | 46 | 3E | exact | inchangé |
+| PlayEmote | 49 | 41 | exact | `[op][netid][emote u8]`, 6 octets |
+| ClassicHeroStats | 4C | 44 | exact | inchangé |
+| HeroReincarnate | 4E | 47 | exact | inchangé |
+| FaceDirection | 54 | 4D | exact | `[op][netid][dir vec3 @5][flags u8 @17][temps f32 @18]`, 22 octets |
+| LeaveVisibility | 55 | 4E | exact | inchangé |
+| SetItem | 57 | 50 | exact | `[op][netid][itemId u32 @5][slot @9][count @10][charges @11]` |
+| DestroyClientMissile | 5E | 57 | exact | inchangé |
+| LevelUpSpell | 5F | 58 | exact | inchangé |
+| NpcDie (héros) | 62 | 5B | exact | 17 octets (u32 @13 au lieu de u16+u8) |
+| ApplyDamage | 69 | 62 | exact | inchangé |
+| ModifyShield | 6A | 63 | exact | inchangé |
+| PopCharacterData | 6B | 64 | exact | inchangé |
+| AiSetTarget | 6E | 67 | exact | inchangé |
+| SetAnimStates | 6F | 68 | exact | à vérifier |
+| ChainMissileSync | 70 | 69 | exact | inchangé (ONR) |
+| BuyItemAns | 73 | 6C | exact | `[op][netid][itemId u32 @5][slot @9][count @10][flags @11 : 0x40 = utilisé à l'achat]` |
+| PauseAnimation | 75 | 6E | exact | inchangé |
+| SetCameraPosition | 77 | 70 | exact | inchangé |
+| BuffRemove2 | 80 | 79 | exact | `[op][netid][slot @5][nameHash @6][packageHash @10]`, 14 octets |
+| SetCooldown | 8B | 83 | exact | inchangé |
+| BuildingDie | 8F | 87 | exact | inchangé |
+| ChangePARColorOverride | 9A | 90 | exact | inchangé |
+| ChangeCharacterVoice | 9F | 93 | exact | inchangé |
+| ChangeCharacterData | A0 | 94 | exact | inchangé |
+| SetGreyscaleEnabledWhenDead | B3 | A6 | exact | inchangé |
+| NpcDie | A7 | 9B | exact | 17 octets (comme 5B) |
+| UseItemAns | A8 | 9C | exact | inchangé |
+| PlayAnimation | B9 | AD | exact | inchangé |
+| PushCharacterFade | BB | AF | exact | inchangé |
+| CastSpellAns | BE | B2 | exact | `[op][netid][syncId i32 @5][flags u8 @9][SpellCastInfo @10]` ; SpellCastInfo inchangé |
+| BuffAdd2 | C0 | B4 | exact | `... [nameHash @9][packageHash @13][running @17][duration @21][caster @25]`, 29 octets |
+| WaypointList | C2 | B6 | exact | inchangé |
+| AiSetTargetHero | C9 | BD | exact | inchangé |
+| ShowHealthBar | D8 | CB | exact | `[op][netid][flags @5 : bit0 show, bit1 change][u8 @6][u32 @7]`, 11 octets |
+| EnterTeamVisibility | EF | DD | exact | inchangé |
+| LeaveTeamVisibility | F0 | DE | exact | inchangé |
+| UnitApplyHeal | 85 | supprimé | exact | — |
+| UnitTargetableStatusChanged | F4 | supprimé | exact | remplacé par la réplication (voir plus bas) |
+| EnterVisibility | C3 | B7 | switch | voir plus bas |
+| EnterLocalVisibility | B6 | AB | switch | voir plus bas |
+
+Paquets du switch « monde » (même format sauf mention) : DisplayLocalizedTutorialChatText 02->02,
+SwitchNexusesToIdleParticles 04->04, Resume 0A->0A, ReconnectAck 10->0F, EndSpawn 12->11,
+DisplayFloatingText 1C->19, UnitAddGold 25->22, AddUnitPerceptionBubble 26->23 (format changé),
+RemovePerceptionBubble 38->32, FXKill 3D->37, MapPing 47->3F (format changé), OnEventWorld 4B->43,
+CreateHero 50->49 (format changé), SynchVersionS2C 58->51 (format changé), WaypointGroup 65->5E,
+StartSpawn 66->5F, CreateNeutral 67->60 (format changé), WaypointGroupWithSpeed 68->61, StartGame 60->59,
+FadeOutMainSfx 63->5C, SetSpellData 74->6D, SetNexusSkin 78->71, SyncSimTimeFinal 7A->73,
+AddPerceptionBubble 7C->75 (format changé), LockCamera 7D->76, SpawnMinion 81->7A (format changé),
+ToggleFoW 83->7C, ToolTipVars 84->7D, SetInputLockingFlag 8A->82, FXCreateGroup 8D->85,
+QueryStatusAns 8E->86, HandleQuestUpdate 91->89, WorldSendGameNumber 99->8F (format changé),
+PingLoadInfo 9E->92, PlayerExited A1->95, CreateTurret A6->9A (format changé), Pause AA->9E,
+OnEntityEvent AC->A0, SurrenderStatus AE->A2 (format changé), OpenAFKWarningMessage C1->B5,
+DisableHUDForEndOfGame C5->B9, GameClock CA->BE, SyncMissionStartTime CB->BF, NeutralCampEmpty CC->C0,
+OnReplication CD->C1 (6 ensembles), EndOfGameEvent CE->C2, EndGame CF->C3, SurrenderVote D3->C6,
+FadeMinions D5->C8, SpawnLevelProp DA->CD (à vérifier), CapturePropFlexValue DB->CE,
+CapturePointEvent DC->CF, CapturePointValue DD->D0, SetGameScore DE->D1, RespawnPointCommand DF->D2,
+UnitChangeTeam E1->D4, UnitSetMinimapIcon E2->D5, IncrementPlayerScore E3->D6, IncrementPlayerStat E4->D7,
+ColorRemapFX E5->D8, MusicCueCommand E6->D9.
+
+## Formats changés (lu)
+
+- **SynchVersionS2C** (0x51) : 4492 octets. [5] drapeaux (bit0 version OK), [6] map, [0xA] 12 joueurs de
+  165 octets (l'ancien bloc de 159 + 6 octets nuls ; le -1 de fin est à 0x9F au lieu de 0x9B),
+  version[256] @0x7C6 (« Version 1.0.0.150 [PUBLIC] »), mode[128] @0x8C6, noms/tags d'équipe
+  25,7,25,7 @0x946/0x95F/0x966/0x97F, 1024 @0x986, 1024 @0xD86, u16 @0x1186, 4 octets @0x1188.
+- **WorldSendGameNumber** (0x8F) : u64 @5, char[32] id de plateforme @0xD, chaîne @0x2D.
+- **CreateHero** (0x49) : 200 octets : les 191 de 132, puis f32 @0xBF, f32 @0xC3, u8 @0xC7 (bits 0-2 :
+  1 = drapeau, 2 = position avec les deux flottants ; 0 = rien).
+- **CreateTurret** (0x9A) : 74 octets : `[op][0][netid @5][node @9][nom char[64] @0xA]` ; le drapeau et
+  IsTargetableToTeam de 132 ne sont plus lus.
+- **SpawnMinion** (0x7A) : 168 octets : netid @5, node @9, pos @0xA, skinId @0x16, u32 @0x1A, u16 @0x1E
+  (bits 0-8 équipe, bit 9 ignore collision, bit 10 et bit 11 stockés sur l'unité, bit 12 création par
+  arbre de comportement), f32 taille de vision @0x24, nom @0x28, skin @0x68. Bit 10 = ward : à vérifier.
+- **CreateNeutral** (0x60) : 330 octets : celui de 132 + u32 @0x142 et u32 @0x146, passés à
+  l'enregistrement du camp (« monsterCamp_%d ») ; sens à vérifier, 0 envoyé.
+- **AddPerceptionBubble** (0x75) : 41 octets : type @5, clientNetId @9, rayon @13, pos @17, durée @29,
+  id @33, drapeaux u32 @37 (seul le bit 0 est lu). AddUnitPerceptionBubble (0x23) : 33 octets : type @5,
+  clientNetId @9, rayon @13, unité @17, durée @21, id @25, drapeaux @29.
+- **EnterVisibility / EnterLocalVisibility** (0xB7 / 0xAB) : `[op][netid][u16 bits 0-10 = L][L octets de
+  paquets imbriqués {u16 taille, octets}]` puis l'ancien corps ; avec L = 0, l'ancien corps décalé de 2.
+- **MissileReplication** (0x3A) : comme 132 jusqu'à lifePercentage @93, puis f32 @97 (nouveau), bounced @101,
+  SpellCastInfo @102.
+- **DampenerState** (0x2A) : 7 octets : `[op][netid][u16 : bits 0-14 secondes, bit 15 état]`.
+- **StopAnimation** (0x28) : `[op][netid][drapeaux @5][nom d'animation C @6]` ; nom vide = ancien comportement.
+- **SetAutocast** (0x1F) : `[op][netid][slot i8 @5][critSlot i8 @6]` ; le handler ignore toute valeur
+  hors 0..51 (le -1 de 132 n'est plus appliqué par ce paquet).
+- **ChangeSlotSpellData** (0x17) : `[op][netid][slot @5 : bits 0-5 slot, bit 6 sorts d'invocateur][type @6][données @7]` ;
+  type 0 = type de ciblage (u8), 1 = nom de sort (chaîne C), 2 = f32 (nouveau), 3 = icône (u8), 4 = cible
+  décalée (u32 netid).
+- **MapPing** (0x3F) : 22 octets, position 2D : `[op][émetteur][x,z @5][cible @13][src @17][drapeaux @21]`.
+  C2S 0x54 : 18 octets.
+- **SurrenderStatus** (0xA2) : `[op][netid][raison u8 @5][pour u8 @6][contre u8 @7][équipe u32 @8]`
+  (ordre pour/contre à vérifier).
+
+## Réplication (OnReplication 0xC1)
+
+En-tête inchangé (`[op][0][syncId u32 @5][compte u8 @9]`, puis par unité `[masque u8][netid u32]`,
+puis par ensemble `[u32 bits][valeurs]`). 150 a 6 ensembles (5 en 132) ; le client les lit dans l'ordre
+des bits 0x01, 0x02, 0x04, 0x08, **0x20, 0x10**. Un nom répété dans une table garde son premier index.
+
+- Héros : ensemble 0 = mGold, mCanCastBits1, mCanCastBits2, **mEvolvePoints, mEvolveFlag**, ManaCost_0-3,
+  **ManaCost_Ex0-7** ; ensemble 1 = ActionState, MagicImmune, IsInvulnerable, IsPhysicalImmune, mBaseAttackDamage,
+  mBaseAbilityDamage, mDodge, mCrit, mArmor, mSpellBlock, mHPRegenRate, mPARRegenRate, mAttackRange,
+  mFlatPhysicalDamageMod, mPercentPhysicalDamageMod, mFlatMagicDamageMod, mFlatMagicReduction,
+  mPercentMagicReduction, mAttackSpeedMod, mFlatCastRangeMod, mPercentCooldownMod, **mPassiveCooldownEndTime,
+  mPassiveCooldownTotalTime**, mFlatArmorPenetration, mPercentArmorPenetration, mFlatMagicPenetration,
+  mPercentMagicPenetration, mPercentLifeStealMod, mPercentSpellVampMod ; ensemble 2 vide (132 : IsPhysicalImmune,
+  IsMagicImmune) ; ensemble 3 = mHP, mMP, mMaxHP, mMaxMP, mExp, **mLifetime, mMaxLifetime, mLifetimeTicks**,
+  mFlatBubbleRadiusMod, mPercentBubbleRadiusMod, mMoveSpeed, mCrit (échelle du modèle), **mPathfindingRadiusMod**,
+  mLevelRef, mNumNeutralMinionsKilled, **mIsTargetable, mIsTargetableToTeamFlags**.
+- Sbire : ensemble 1 = mHP, mMP, mMaxHP, mMaxMP, **mLifetime, mMaxLifetime, mLifetimeTicks**, ActionState,
+  MagicImmune, IsInvulnerable, IsPhysicalImmune, puis les stats de 132 ; ensemble 3 = mFlatBubbleRadiusMod,
+  mPercentBubbleRadiusMod, mMoveSpeed, mCrit, **mIsTargetable, mIsTargetableToTeamFlags**.
+- Tourelle : ensemble 1 **réordonné** = mHP, mMaxHP, ActionState, MagicImmune, IsInvulnerable, IsPhysicalImmune,
+  mBaseAttackDamage, mArmor, mSpellBlock, mAttackSpeedMod, mFlatPhysicalDamageMod, mPercentPhysicalDamageMod,
+  mFlatMagicDamageMod, mHPRegenRate ; ensemble 3 = bulles, mMoveSpeed, mCrit ; **ensemble 5** = mIsTargetable,
+  mIsTargetableToTeamFlags.
+- Bâtiments (inhibiteur/nexus) : inchangés (mHP, mMaxHP, IsInvulnerable / mHP, IsInvulnerable).
+
+## Paquets client -> serveur (taille 132 -> 150)
+
+05->05 (9), 09->09 vente (6), 0A->0A, 17->14 QueryStatusReq (5), 19->16 (30->29), 20->1D (9),
+23->20 échange (7), 30->2D caméra (34), 3E->38 UpgradeSpell (6->7, slot @5), 3F->39 UseObject (9),
+4D->45 emote (9->6, emote u8 @5), 56->4F (5->17), 5A->53 (5), 5B->54 MapPing (22->18), 61->5A ouverture
+boutique (5), 71->6A (10), 76->6F déplacement, 7B->74 (10, canal 4), 82->7B (13), 87->7F (10),
+88->80 achat (9), 92->8A, 95->8C, A3->97 sort (34->26), A5->99 (5), AA->9E pause (14), AD->A1 reddition (6),
+B1->A5 accusé de réplication (9), B8->AC (13), C6->BA SynchVersion (269->265, version @9), C7->BB
+CharSelected (5), C8->BC, D6->C9 (5), D7->CA quête (10), E0->D3 (7), B7->AB triche (non vérifié).
+
+## Reste à confirmer
+
+ENet MTU (996 trouvé à la même place), SpawnPet, SetAnimStates, SpawnLevelProp, DisplayFloatingText,
+DisplayLocalizedTutorialChatText, OnEvent (+u32 @6), le sens des nouveaux champs (CreateNeutral, CreateHero,
+MissileReplication, ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
+client) et le retour à l'attaque par défaut sans le -1 de SetAutocast.
+
+## Dans le serveur : traduction au bord du réseau
+
+Le serveur 150 continue de construire les paquets 132 (numéros, formats, tables de réplication) ; la traduction
+se fait dans `src/Amberline/Network/Protocol/Patch150Wire.cs` :
+
+- sortie : `PlaintextPacket.ToWireBytes` passe le paquet par `Patch150Wire.ToClient` avant le chiffrement
+  (opcode 132 -> 150, formats changés ci-dessus, réplication réécrite dans les tables 150, 0xF4 converti en
+  réplication). Un paquet sans équivalent 150 n'est pas envoyé.
+- entrée : juste après le déchiffrement (`MatchRuntimeNetwork`, `DuelSession`), `Patch150Wire.FromClient` remet
+  le paquet du client au numéro et au format 132.
+- la classe de chaque unité (héros, sbire, tourelle) est notée à partir des paquets de création, une table par
+  partie (`Patch150Units`), pour choisir la table de réplication.
+
+Les tests, les journaux et les décodeurs de diagnostic restent donc en numérotation 132. Contrôles :
+`tests/Amberline.Tests/Network/Patch150WireChecks.cs` (`protocol.150-*`).
