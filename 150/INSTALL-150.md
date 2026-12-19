@@ -71,16 +71,19 @@ tourne.
 ## 2. Installer sur le VPS, à côté du 132
 
 1. Copie `Amberline-150-0.1.0-win-x64.zip` sur le VPS (Bureau à distance, copier-coller).
-2. Copie aussi les dossiers `jeu` et `air` du 150 sur le VPS, par exemple dans `C:\amber-lab\clients\1.0.0.150\`. Le jeu doit être
-   sur le disque C: (noms courts des fichiers).
+2. Copie aussi le client bundle du 150, `patch-1.0.0.150-client-bundle.zip` (à partir de la 0.1.6 : le jeu, le client AIR, les
+   scripts serveur et la langue anglaise), sur le VPS, sur le disque C: (noms courts des fichiers). Ne le décompresse pas.
 3. Décompresse tout le zip dans un nouveau dossier, par exemple `C:\amber-lab\150-setup`.
 4. Double-clique `START-HERE.cmd`. La fenêtre s'appelle **Amberline 150 setup**.
    - Étape 1 : tape `1` (**On this PC**).
-   - Étape 2 : choisis le dossier `jeu` du 150, puis le dossier `air` du 150. Ne choisis pas ceux du 132.
+   - Étape 2 : à la question du jeu, colle le chemin du client bundle (ou glisse le fichier dans la fenêtre). La question de l'AIR est
+     alors sautée. Avec les dossiers `jeu` et `air` choisis à la main, les scripts serveur et la langue ne viennent que s'ils sont
+     posés à côté du dossier du jeu (`projects\lol_game_client\releases\0.0.0.68`, `projects\lol_game_client_en_us`) : sans les
+     scripts, le journal écrit `Server scripts: NOT FOUND` et les anciens champions, les objets et les maîtrises n'ont pas de code.
    - Étape 3 : le dossier d'installation. Appuie sur Entrée pour `C:\Amberline 150`, ou tape `C:\amber-lab\150`. Ce dossier doit
      être nouveau ou vide : l'assistant refuse un dossier qui contient déjà d'autres fichiers, et celui du 132.
-   - **Delete the originals?** : réponds `N` pour garder tes dossiers d'origine.
-5. La fenêtre **Amberline** copie le programme, le jeu et le client AIR, met une icône **Amberline 150** sur le bureau et ouvre
+   - **Delete the originals?** (dossiers choisis à la main seulement) : réponds `N` pour garder tes dossiers d'origine.
+5. La fenêtre **Amberline** copie le programme, le jeu, le client AIR, les scripts serveur et la langue, met une icône **Amberline 150** sur le bureau et ouvre
    `http://127.0.0.1:8590` dans le navigateur du VPS.
 6. Page de configuration :
    - nom du serveur (celui que verront les joueurs) ;
@@ -92,7 +95,7 @@ tourne.
      **Amberline 150 games** (UDP 5419-5422). Les règles du 132 restent.
    - Pare-feu de l'hébergeur (panneau du VPS) : ouvre TCP 8591 et UDP 5419 à 5422, comme tu l'as fait pour 8491 et 5319-5322.
    - Laisse fermés sur Internet : TCP 8590, 2299, 5232 (ils ne servent qu'en local).
-8. Le 132 et le 150 peuvent tourner en même temps : aucun port en commun.
+8. Le 132 et le 150 peuvent tourner en même temps : aucun port en commun. Le 150 ne lit rien du 132 : seul le 150 est installé.
 
 Pour mettre à jour plus tard : nouveau zip, même `START-HERE.cmd`, il propose **Update this Amberline now?**.
 
