@@ -177,3 +177,19 @@ ENet MTU (996 trouvé à la même place), SpawnPet, SetAnimStates, SpawnLevelPro
 DisplayLocalizedTutorialChatText, OnEvent (+u32 @6), le sens des nouveaux champs (CreateNeutral, CreateHero,
 MissileReplication, ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
 client) et le retour à l'attaque par défaut sans le -1 de SetAutocast.
+
+## Dans le serveur : traduction au bord du réseau
+
+Le serveur 150 continue de construire les paquets 132 (numéros, formats, tables de réplication) ; la traduction
+se fait dans `src/Amberline/Network/Protocol/Patch150Wire.cs` :
+
+- sortie : `PlaintextPacket.ToWireBytes` passe le paquet par `Patch150Wire.ToClient` avant le chiffrement
+  (opcode 132 -> 150, formats changés ci-dessus, réplication réécrite dans les tables 150, 0xF4 converti en
+  réplication). Un paquet sans équivalent 150 n'est pas envoyé.
+- entrée : juste après le déchiffrement (`MatchRuntimeNetwork`, `DuelSession`), `Patch150Wire.FromClient` remet
+  le paquet du client au numéro et au format 132.
+- la classe de chaque unité (héros, sbire, tourelle) est notée à partir des paquets de création, une table par
+  partie (`Patch150Units`), pour choisir la table de réplication.
+
+Les tests, les journaux et les décodeurs de diagnostic restent donc en numérotation 132. Contrôles :
+`tests/Amberline.Tests/Network/Patch150WireChecks.cs` (`protocol.150-*`).
