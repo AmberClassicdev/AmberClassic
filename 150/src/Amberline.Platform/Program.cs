@@ -151,6 +151,19 @@ public static class Program
         var airRoot = Path.GetFullPath(settings.AirRoot ?? Path.Combine(AppContext.BaseDirectory, "..", "air"));
         // ChampionCatalog reads its rows from this AIR client (AirChampionData.ResolveSwf).
         Environment.SetEnvironmentVariable("AIR_CLIENT_ROOT", airRoot);
+        // 1.0.0.150 line: an AIR folder older than 1.70 (the 1.52 copy of the 132 line) lacks the champions released since, so the client
+        // and the store would never list them. Say so at start, naming the folder.
+        try
+        {
+            var missing = Amberline.Data.ChampionCatalog.PlayableNames.Except(Amberline.Data.ChampionCatalog.Playable.Select(c => c.Name)).ToArray();
+            if (missing.Length > 0)
+                Console.WriteLine($"WARNING: the AIR folder {airRoot} is not the AIR 1.70 client: its AirGeneratedContent.swf lacks " +
+                    $"{missing.Length} champions ({string.Join(", ", missing)}). Point the platform at the 1.0.0.150 AIR folder.");
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException)
+        {
+            Console.WriteLine($"WARNING: the champion list of the AIR folder {airRoot} could not be read: {error.Message}");
+        }
         using var accounts = new PlatformAccounts(home, airRoot);
         // Batch 861: 1.0.0.132 removed the dodge runes and refunded them (PlatformAccounts.RetireRunes; once, a later start finds nothing).
         accounts.RetireRunes(Console.Out);
