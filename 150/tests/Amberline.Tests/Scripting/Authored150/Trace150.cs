@@ -28,16 +28,29 @@ public static partial class ChampionLiveRegressionChecks
     }
 
     /// <summary>Every packet seat 0 received since the last Clear, one line each; 32-bit words that are a known name are named.</summary>
+    [ThreadStatic] private static Amberline.Network.Protocol.Patch150Units? _units150;
+    [ThreadStatic] private static Match? _unitsOf150;
+    private static Amberline.Network.Protocol.Patch150Units NewUnits150(Match match)
+    {
+        var units = new Amberline.Network.Protocol.Patch150Units();
+        Amberline.Network.Sessions.MatchRuntimeNetwork.Configure150(units, match.Runtime);
+        return units;
+    }
     private static List<string> Trace150(Match match, int seat = 0, bool clear = true)
     {
         var names = Names150();
         var ids = new Dictionary<uint, string>();
         foreach (var e in match.Runtime.World.Entities.Values) ids[e.NetId] = string.IsNullOrEmpty(e.ChampionName) ? e.Kind.ToString() : e.ChampionName;
         var lines = new List<string>();
+        if (!ReferenceEquals(_unitsOf150, match)) { _units150 = NewUnits150(match); _unitsOf150 = match; }
         foreach (var packet in match.Captures[seat].Packets)
         {
             var p = packet.Plaintext.ToArray();
             if (p.Length == 0) continue;
+            // The bytes the 1.0.0.150 client would get, in the format of `match --wire150`, for 150/tools/protocol/wirecheck.py.
+            var translated = Amberline.Network.Protocol.Patch150Wire.ToClient(packet.Channel, p, _units150);
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "trace150.wire"), FormattableString.Invariant(
+                $"{match.Runtime.Spells.CurrentTime:0.000} {seat} {packet.Channel} {p[0]:X2} {p.Length} {(translated is null ? "-" : Convert.ToHexString(translated))}\n"));
             var name = WirePacketDecoder.LogName(p[0], packet.Channel);
             if (name is "OnReplication" or "SyncSimTime" or "UpdateStats" or "UnitTargetableStatusChanged" or "ApplyDamage") continue;
             var found = new List<string>();
