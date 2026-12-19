@@ -153,6 +153,8 @@ public static class Program
         var airRoot = Path.GetFullPath(settings.AirRoot ?? Path.Combine(AppContext.BaseDirectory, "..", "air"));
         // ChampionCatalog reads its rows from this AIR client (AirChampionData.ResolveSwf).
         Environment.SetEnvironmentVariable("AIR_CLIENT_ROOT", airRoot);
+        if (AirGameDtos.ReloadChampionsIfTheAirFolderChanged())
+            Console.WriteLine($"The champion list is read again from the AIR folder {airRoot} (an earlier start of this process used another).");
         // 1.0.0.150 line: an AIR folder older than 1.70 (the 1.52 copy of the 132 line) lacks the champions released since, so the client
         // and the store would never list them. Say so at start, naming the folder.
         try
