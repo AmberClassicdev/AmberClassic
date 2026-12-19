@@ -146,4 +146,46 @@ public static class MasteryPresetChecks
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Check("companion.mastery-presets-new-summoner-first-session")]
+    public static void ANewSummonerHasThePresetsBeforeAirLogsIn()
+    {
+        // Owner, 19 December 2026: a new player has the presets from the first session. The file is AIR's own first-session file (its
+        // default settings) with an empty first page, selected, and the presets.
+        var bytes = MasteryPresetFiles.NewSummonerFile();
+        TestAssert.True(bytes is not null, "the template reads back");
+        var prefs = (Amf3.Obj)new Amf3.Reader(bytes!).Read();
+        TestAssert.True(prefs.ClassName.EndsWith("gameclient.domain.UserPrefs", StringComparison.Ordinal));
+        TestAssert.Equal(0, ((Amf3.Int)prefs.Get("currentMasteryPage")!).Number, "the first page stays selected");
+        TestAssert.Equal(3, ((Amf3.Int)prefs.Get("volume")!).Number, "AIR's default settings are kept");
+        var pages = Pages(bytes!);
+        TestAssert.Equal(1 + MasteryPresetFiles.Presets.Length, pages.Count);
+        TestAssert.Equal(MasteryPresetFiles.FirstPageName, pages[0].Name);
+        TestAssert.Equal(0, pages[0].Ranks.Count, "the first page is empty");
+        foreach (var (name, points) in MasteryPresetFiles.Presets)
+        {
+            var page = pages.Single(p => p.Name == name).Ranks;
+            TestAssert.True(page.Count == points.Length && points.All(p => page[p.Talent] == p.Rank), name);
+        }
+
+        var root = Path.Combine(Path.GetTempPath(), "amber-presets-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var line = MasteryPresetFiles.ApplyNewSummoner(root, "New Player");
+            TestAssert.True(line.Contains("preset pages written"), line);
+            var file = Path.Combine(root, "preferences", "New Player.properties");
+            TestAssert.True(File.Exists(file) && File.Exists(file + ".amber-presets"), "the file and its marker are written");
+            TestAssert.Equal("mastery-presets: nothing to do", MasteryPresetFiles.Apply(root), "the next start finds it done");
+            var written = File.ReadAllBytes(file);
+            TestAssert.True(MasteryPresetFiles.ApplyNewSummoner(root, "New Player").Contains("already there"), "an existing file is never replaced");
+            TestAssert.True(written.SequenceEqual(File.ReadAllBytes(file)));
+            foreach (var bad in new[] { "", "a/b", "..", " x", "shared_x", new string('x', 65) })
+                TestAssert.True(MasteryPresetFiles.ApplyNewSummoner(root, bad).Contains("not usable"), $"refused: '{bad}'");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

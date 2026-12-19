@@ -156,7 +156,9 @@ public static class AirRemoteTunnel
                 return Results.Json(new { error = "invalid_credentials" }, statusCode: StatusCodes.Status403Forbidden);
             }
             var (token, expires) = access.Issue(account.Id);
-            return Results.Json(new { token, expires });
+            // NOT RETAIL (Amber Classic, owner's request of 19 December 2026: a new player has the mastery presets from the first session): the
+            // account's own summoner name, which names its AIR preferences file; the player tool writes that file before AIR logs in.
+            return Results.Json(new { token, expires, summoner = account.Summoner });
         });
         if (stay is null) return;
         app.MapPost(StayPath, async (HttpContext context) =>

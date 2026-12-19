@@ -257,9 +257,12 @@ public static class AirRemoteChecks
             catch (HttpRequestException error) { refused = error.StatusCode; }
             TestAssert.Equal<HttpStatusCode?>(HttpStatusCode.Forbidden, refused, "a wrong login is refused by the platform");
             TestAssert.False(File.Exists(Path.Combine(connections, "remote-token.json")), "a refused login caches nothing");
+            string? summoner = null;
             var signedIn = await RemoteSignIn.SignInAsync(pinned, invitation, connections,
-                new RemoteSignIn.Credentials("friend_login", "correct-horse-1"), stop.Token);
+                new RemoteSignIn.Credentials("friend_login", "correct-horse-1"), stop.Token, name => summoner = name);
             TestAssert.True(access.Authorize(signedIn), "the signed-in token is live on the platform");
+            // NOT RETAIL (19 December 2026): the reply names the account's summoner, for the new summoner's mastery presets.
+            TestAssert.Equal("Friend", summoner, "the sign-in reply carries the summoner name");
             TestAssert.True(File.Exists(Path.Combine(connections, "remote-token.json")), "the token is cached in the stage");
             var reused = await RemoteSignIn.TryCachedTokenAsync(invitation, connections, stop.Token);
             TestAssert.Equal(signedIn, reused?.EffectiveToken, "the cached token is used without a login");

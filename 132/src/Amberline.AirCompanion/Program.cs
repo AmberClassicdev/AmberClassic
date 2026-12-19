@@ -155,6 +155,9 @@ public static class Program
                 var cached = await RemoteSignIn.TryCachedTokenAsync(invitation, connections, stop.Token);
                 invitation = cached ?? invitation with { Token64hex = "", Bearer = null };
                 remoteProxy = await AirRemoteProxy.StartWithPortsAsync(invitation, CompanionLine.PlatformHttpPort, CompanionLine.RtmpPort, CompanionLine.ChatPort, stop.Token, connections);
+                // NOT RETAIL (owner, 19 December 2026): a new player's first session has the mastery presets (MasteryPresetFiles.ApplyNewSummoner).
+                var airRoot = stage.AirRoot;
+                remoteProxy.SummonerSignedIn = name => Console.WriteLine(MasteryPresetFiles.ApplyNewSummoner(airRoot, name));
                 var proxyHealth = new Uri($"http://127.0.0.1:{remoteProxy.HttpPort}/health");
                 if (await WaitForHealthAsync(proxyHealth, stop.Token) is int answer) throw RemoteNotReady(answer);
                 Console.WriteLine(cached is null
