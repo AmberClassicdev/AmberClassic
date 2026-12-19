@@ -54,6 +54,9 @@ public sealed class NeutralAiService
         ArgumentNullException.ThrowIfNull(spellBuffs);
         _random = random ?? new SystemRandomSource();
         _jungle = new NeutralLuaAiEngine(world, movement, combat, wire, _random, targetVisible);
+        // Port 150: Leashed.luaobj's SetLeashOrientation turns a monster back to its camp facing when its walk home ends.
+        LuaAiHooks150.For(_jungle).FaceDirection = (unit, facing) =>
+            effects.SendFaceDirection(unit, new Position3(facing.X, 0.0, facing.Z));
         _host = new LuaAiService(world, _jungle);
     }
 

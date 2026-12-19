@@ -45,8 +45,10 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Near(clearance, runtime.Movement.BodyClearance(clone, owner), 0,
                 "owner/clone clearance is symmetric");
             // owner decision 28 Sept 2026: original game values.
-            var followDistance = 200.0;
-            TestAssert.True(movingMax > 200.0,
+            // Port 150: Pet.luaobj measures the owner distance edge to edge (DistanceBetweenObjectBounds), so the return radius of 200
+            // stands both gameplay radii further out, centre to centre.
+            var followDistance = 200.0 + owner.CombatRadius + clone.CombatRadius;
+            TestAssert.True(movingMax > followDistance,
                 $"{team}: moving owner crosses the idle return threshold; " +
                 $"maxGap={movingMax}, owner={owner.Position}, clone={clone.Position}");
             TestAssert.True(movingMin >= clearance - 2,
