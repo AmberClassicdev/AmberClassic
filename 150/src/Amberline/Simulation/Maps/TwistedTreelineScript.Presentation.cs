@@ -163,8 +163,12 @@ public sealed partial class TwistedTreelineScript
         var toward = altar.Capturing == Team.Order ? 1.0 : altar.Capturing == Team.Chaos ? -1.0 : 0.0;
         var mana = unit.MaxMana * (2.0 + toward * Math.Clamp(altar.Progress, 0.0, 1.0)) / 3.0;
         unit.Mana = mana;
-        // A step of the meter a client can see (a sixtieth of the capture's third), or its return to rest.
-        if (Math.Abs(mana - altar.SentMana) < unit.MaxMana / 180.0 && !(toward == 0.0 && mana != altar.SentMana)) return;
+        // Every server step the meter moves (30 a second), and nothing while it holds (contested, locked, at rest). The 1.0.0.150 client draws
+        // the flex from the unit's mana as it last arrived, with no smoothing of its own (the mode 1 flex value, vtable 0xaf7854, GetValue
+        // 0x98ced0, calls the unit's resource-share getter at every draw; Sundial map.tt.altar-meter, PARFlexValue::GetValue, the same in
+        // 4.17), so the meter is as smooth as its updates. Sent only past a sixtieth of the third (6 a second over an 8 s capture), it moved
+        // in visible jumps (Teddy, 0.1.15, 19 December 2026).
+        if (mana == altar.SentMana) return;
         altar.SentMana = mana;
         if (Send is { } send && SyncId is { } syncId) send(CombatPackets.ReplicationPar(unit.NetId, (float)mana, (float)unit.MaxMana, syncId(unit.NetId)));
     }
