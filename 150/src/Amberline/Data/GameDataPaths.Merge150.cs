@@ -135,10 +135,13 @@ public sealed partial class GameDataPaths
     }
 
     /// <summary>
-    /// A spell that runs its 1.0.0.132 script keeps the 1.0.0.132 record where the two releases give it another <c>CastType</c>: the cast
+    /// A spell that runs its 1.0.0.132 script keeps the 1.0.0.132 <c>CastType</c> where the two releases give it another one: the cast
     /// type decides how the engine flies the spell (2 is the chain the script's hops ride on), and a 132 script written for one does not
-    /// work on the other. Today that is Spell Flux alone (132 a chain, 150 a plain missile): with the 150 record Ryze's E hit one unit
-    /// and never bounced. The rest of that record's numbers are then 132's too. A spell with a written script keeps the 150 record.
+    /// work on the other. Today that is Spell Flux alone (132 a chain, 150 a plain missile SpellFluxMissile, whose 150 script is not
+    /// shipped): with the 150 cast type Ryze's E hit one unit and never bounced. The record itself stays the 1.0.0.150 one, so the rest of its
+    /// numbers are the release's (Spell Flux: mana 60 / 70 / 80 / 90 / 100, missile speed 1000, its cast time, its 1% mana Effect3; the 132
+    /// record charged 60 / 75 / 90 / 105 / 120 and flew at 1300); only the cast type is the 132 one (<see cref="ScriptCastType"/>, which
+    /// <c>BbChampionModule.CastType</c> reads). A spell with a written script keeps the 150 cast type.
     /// </summary>
     private void KeepCastTypeOfTheScript(IDictionary<string, string> spells, IReadOnlyDictionary<string, string> authored)
     {
@@ -156,7 +159,7 @@ public sealed partial class GameDataPaths
             {
                 var before = InibinReader.Load(old).TryGetValue(castType, out var a) ? a.AsClientInt() : 0;
                 var now = InibinReader.Load(source).TryGetValue(castType, out var b) ? b.AsClientInt() : 0;
-                if (before != now) spells[name] = old;
+                if (before != now) ScriptCastTypes[stem] = before;
             }
             catch (InibinException)
             {
@@ -164,6 +167,14 @@ public sealed partial class GameDataPaths
             }
         }
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> ScriptCastTypes = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The 1.0.0.132 <c>CastType</c> of a spell that runs its 1.0.0.132 script while the 1.0.0.150 record gives it another (Spell Flux: 2), or
+    /// null. Filled when the merged folder is planned, which every read of a spell record goes through first.
+    /// </summary>
+    public static int? ScriptCastType(string spellName) => ScriptCastTypes.TryGetValue(spellName, out var castType) ? castType : null;
 
     private const string Stamp = "merged.plan";
 

@@ -26,6 +26,8 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbGarenChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\BuffCapacityNextLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbTwitchChecks.cs" />
+    <!-- 1.0.0.150 line: Spell Flux's 1.0.0.150 missile speed (1000) needs a longer wait in the bounce case table; this project has its own copy. -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbB938BounceChecks.cs" />
     <ProjectReference Include="../../src/Amberline/Amberline.csproj" />
     <ProjectReference Include="../../src/Amberline.Tools/Amberline.Tools.csproj" />
     <ProjectReference Include="../../src/Amberline.Server/Amberline.Server.csproj" />
