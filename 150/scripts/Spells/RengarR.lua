@@ -1,0 +1,42 @@
+-- Rengar, Thrill of the Hunt (R), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- Rengar is stealthed for Effect2 seconds, moves Effect1 % faster, gains a Ferocity every 0.75 s, and sees the enemy champions within
+-- Effect3 for that time (RengarRTrack). The stealth ends when he attacks or uses Savagery, Battle Roar or Bola Strike.
+-- Reconstruction (a guide of October 2012): the 0.75 s Ferocity and the end on an attack; Effect4 and Effect5 are not used.
+SelfExecuteBuildingBlocks = {
+  { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+      OwnerVar = "Owner", Function = GetSlotSpellLevel } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 2, LevelVar = "Level" } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Speed", Effect = 1, LevelVar = "Level" } },
+  { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 0.01, DestVar = "Speed", DestVarTable = "NextBuffVars", MathOp = MO_MULTIPLY } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Invisibility, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Duration",
+      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Reach", Effect = 3, LevelVar = "Level" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Duration", DestVarTable = "NextBuffVars", SrcVar = "Duration" } },
+  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Reach",
+      Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "RengarRTrack", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Duration",
+        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  } },
+}
+OnBuffActivateBuildingBlocks = {
+  { Function = BBRequireVar, Params = { RequiredVar = "Speed", RequiredVarTable = "InstanceVars" } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetStealthed } },
+}
+BuffOnUpdateStatsBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetStealthed } },
+  { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", DeltaVar = "Speed", DeltaVarTable = "InstanceVars", Delta = 0 } },
+}
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.75, TrackTimeVar = "LastPoint", TrackTimeVarTable = "InstanceVars",
+      ExecuteImmediately = false }, SubBlocks = {
+    { Function = BBIncPAR, Params = { TargetVar = "Owner", Delta = 1, PARType = PAR_OTHER } },
+  } },
+}
+BuffOnLaunchAttackBuildingBlocks = {
+  { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetStealthed } },
+}

@@ -1,0 +1,34 @@
+-- Rengar, Unseen Predator (passive), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- From the brush or while stealthed, Rengar leaps at the target of his attack order when it is beyond his reach and within 600, and
+-- attacks on landing (the order stands). Reconstruction: the 600 leap range (release guides), the leap speed (1500) and the landing
+-- 100 short of the target; the target is read with BBGetAttackTarget (an Amberline native: the shipped scripts have no getter for it).
+-- The Bonetooth Necklace trophies are not here.
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "RengarNewPassiveBuffDash" }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Hidden", SrcValue = false } },
+    { Function = BBIsInBrush, Params = { UnitVar = "Owner", ResultVar = "Hidden" } },
+    { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR" }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "Hidden", SrcValue = true } },
+    } },
+    { Function = BBIf, Params = { Src1Var = "Hidden", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBGetAttackTarget, Params = { UnitVar = "Owner", DestVar = "Prey" } },
+      { Function = BBIf, Params = { Src1Var = "Prey", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
+        { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Prey", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
+          { Function = BBDistanceBetweenObjects, Params = { DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Prey" } },
+          { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 250, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+            { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 600, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+              { Function = BBGetUnitPosition, Params = { UnitVar = "Prey", PositionVar = "PreyPos" } },
+              { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "PreyPos" } },
+              { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 100, DestVar = "Leap", MathOp = MO_SUBTRACT } },
+              { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Leap", OffsetAngle = 0,
+                  PositionVar = "Landing", PositionVarTable = "NextBuffVars" } },
+              { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuffDash",
+                  BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
+                  Duration = 0.75, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+            } },
+          } },
+        } },
+      } },
+    } },
+  } },
+}
