@@ -83,7 +83,7 @@ public static class Patch150Wire
             0xA6 => Cut(p, 74),
             0x3C => SpawnPet(p),
             0x81 => SpawnMinion(p),
-            0x67 when p.Length == 323 => CreateNeutral(p),
+            0x67 when p.Length == 323 => CreateNeutral(p, units),
             0xDA => SpawnLevelProp(p),
             0x1C => FloatingText(p),
             0x4B or 0xAC => EventPacket(p),
@@ -91,7 +91,7 @@ public static class Patch150Wire
             0x7C => Cut(p, 41),
             0x26 => Cut(p, 33),
             0xC3 or 0xB6 => Insert(p, 5, 2),
-            0x41 when p.Length >= 98 => Insert(p, 97, 4),
+            0x41 when p.Length >= 98 => MissileReplication(p, units),
             0x2D => Dampener(p),
             0x2B => Pad(p, p.Length + 1),
             0x22 => SetAutocast(p),
@@ -152,6 +152,25 @@ public static class Patch150Wire
     }
 
     private static byte[] Cut(ReadOnlySpan<byte> p, int length) => p[..Math.Min(length, p.Length)].ToArray();
+
+    // MissileReplication (132 0x41, 150 0x3A). 132: speed f32 @0x59, lifePercentage f32 @0x5D, bounced u8 @0x61, cast info @0x62. The
+    // 132 shared handler (0x862c50) stores @0x5D in the field after the start point (+0x300) and never reads @0x59; only
+    // obj_SpellLineMissile's override (0x864750, its second vtable) stores @0x59 as the line's current speed (+0x38C) first.
+    // 150: timeFromCreation f32 @0x59 (new), speed @0x5D, lifePercentage @0x61, bitfield @0x65 (bit 0 bounced), cast info @0x66.
+    // The shared handler (0x8fd2c0, the line missile's slot jumps to it) stores @0x5D at +0x314 for every missile and @0x61 in the
+    // field after the start point (+0x30C). @0x59: the world switch (0x825878) creates the missile at the packet's position only when it
+    // is not 0, and the handler moves an existing missile there and runs its placement (vfunc +0xA0) only when it is above 0; the age
+    // also advances the missile's effect clock (0x850880) and comes off its lifetime (+0x378, 0x902e39). RiotZed 4.17 names the same
+    // three fields (layouts.hpp: timeFromCreation 89, speed 93, lifePercentage 97). The age is the delivery's (ReplicationDelivery.MissileAge),
+    // by the missile net ID of the cast info (@0x62 + 19).
+    private static byte[] MissileReplication(ReadOnlySpan<byte> p, Patch150Units units)
+    {
+        var output = Insert(p, 0x59, 4);
+        var missileNetId = p.Length >= 0x62 + 23 ? BinaryPrimitives.ReadUInt32LittleEndian(p[(0x62 + 19)..]) : 0u;
+        var age = missileNetId != 0 && units.MissileAge is { } ageOf ? ageOf(missileNetId) : 0f;
+        BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(0x59), float.IsFinite(age) && age > 0f ? age : 0f);
+        return output;
+    }
 
     private static byte[] Insert(ReadOnlySpan<byte> p, int offset, int count)
     {
@@ -328,18 +347,31 @@ public static class Patch150Wire
     // CreateNeutral (132 0x67, 150 0x60, case 0x823bb2): 330 bytes, the 132 packet up to the group number at 0x13E, then BuffSide i32 at
     // 0x142 and RevealEvent i32 at 0x146 (the 132 behaviour-tree byte at 0x142 is not read). Both go to the camp of that group number
     // (0x9286c0 -> 0x9285b0): a new camp stores them at +0x150 / +0x154; an existing camp takes BuffSide only when it is not 0 and
-    // RevealEvent only when it is not 0x42. 0x42 is the client's "no reveal event": the camp constructor (0x928540) and the 150 camp
-    // packet (0xE6, case 0x826e45) both use it. When the camp empties (NeutralCampEmpty, 0x865590), a RevealEvent other than 0x42 is
-    // fired as an event, so a 0 here would fire event 0. BuffSide stays 0 (the camp packet's value): the server does not know the
-    // GroupBuffSide of the 150 level script yet.
-    private static byte[] CreateNeutral(ReadOnlySpan<byte> p)
+    // RevealEvent only when it is not 0x42. When the camp empties (NeutralCampEmpty, 0x865590) and the local hero is near, the client
+    // plays the camp's RevealEvent if it is not 0x42; otherwise Interactive3DRevealEnemyBuffSteal (0x2C) when BuffSide is the local
+    // hero's team, or Interactive3DClearNeutralCamp (0x41) when BuffSide is 0. The ids are the client's Interactive VO table (registered
+    // at 0x4ff000-0x501500): 0x2A Interactive3DRevealEnemyWormKill, 0x2B Interactive3DRevealEnemyDragonKill; 0x42 is "none" (the camp
+    // constructor 0x928540 and the 150 camp packet 0xE6, case 0x826e45, use it). The values are the camp's in the 150 level script
+    // (NeutralMinionSpawn: GroupBuffSide of the buff camps, RevealEvent VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL / _NASHOR_KILL), given
+    // to the match's Patch150Units; Nashor is the Worm (Riot's 4.17 server sent 42 = 0x2A for the Baron camp, 43 = 0x2B for the Dragon).
+    private static byte[] CreateNeutral(ReadOnlySpan<byte> p, Patch150Units units)
     {
         var output = Pad(Cut(p, 0x142), 0x14A);
-        BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x146), NoRevealEvent);
+        var (buffSide, revealEvent) = units.CampOf(BinaryPrimitives.ReadInt32LittleEndian(p[0x13E..]));
+        BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x142), buffSide);
+        BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x146), revealEvent);
         return output;
     }
 
-    private const int NoRevealEvent = 0x42;
+    internal const int NoRevealEvent = 0x42;
+
+    /// <summary>The 150 client's Interactive VO id of a level script RevealEvent name; 0x42 (none) for an empty or unknown name.</summary>
+    public static int RevealEventId(string name) => name switch
+    {
+        "VO_INTERACTIVE_REVEAL_ENEMY_NASHOR_KILL" => 0x2A,
+        "VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL" => 0x2B,
+        _ => NoRevealEvent,
+    };
 
     // SpawnPet (132 0x3C, 150 0x36, world packet switch 0x8233b0): the 150 case reads the pet's netid at 1 (it deletes any unit of that
     // id, then the pet routine 0x91e6c0 gives the new pet that id and the node at 9) and finds the owner by the id at 5; 132 has them the
@@ -586,6 +618,19 @@ public sealed class Patch150Units
         if (netId != 0) _kinds[netId] = kind;
     }
 
+    /// <summary>The missile's age in seconds by its net ID (MatchRuntimeNetwork: ReplicationDelivery.MissileAge); none sends 0.</summary>
+    public System.Func<uint, float>? MissileAge { get; set; }
+
     internal Patch150Wire.UnitKind KindOf(uint netId) =>
         _kinds.TryGetValue(netId, out var kind) ? kind : Patch150Wire.UnitKind.Other;
+
+    private System.Collections.Generic.IReadOnlyDictionary<int, (int BuffSide, int RevealEvent)> _camps =
+        new System.Collections.Generic.Dictionary<int, (int, int)>();
+
+    /// <summary>The match's camps as its level script sets them: camp number, GroupBuffSide and the RevealEvent name.</summary>
+    public void UseCamps(System.Collections.Generic.IEnumerable<(int Number, int BuffSide, string RevealEvent)> camps) =>
+        _camps = camps.ToDictionary(camp => camp.Number, camp => (camp.BuffSide, Patch150Wire.RevealEventId(camp.RevealEvent)));
+
+    internal (int BuffSide, int RevealEvent) CampOf(int number) =>
+        _camps.TryGetValue(number, out var camp) ? camp : (0, Patch150Wire.NoRevealEvent);
 }
