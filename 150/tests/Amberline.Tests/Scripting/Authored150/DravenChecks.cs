@@ -163,4 +163,56 @@ public static class Authored150DravenChecks
         match.Advance(2.0);
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
     }
+    [Check("scripting.authored150-draven-clients-are-sent-the-returning-axe-and-its-marks")]
+    public static void ReturningAxeIsSent()
+    {
+        // The returning axe is DravenSpinningReturn, a missile that homes on a unit: it is launched at a placemarker on the landing point, so
+        // the clients get its missile packet (0x41 in the 132 numbering); the enemy's client is the one watched here, mark included.
+        using var match = Arena();
+        var foes = Observe(match, match.Foe.Team, match.Foe);
+        TestAssert.True(match.Cast(0, match.Hero), "Spinning Axe casts");
+        match.Advance(0.1);
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("spell1_spin_right", StringComparison.Ordinal)), "the axe spins in the right hand");
+        match.Hero.HeroAutoAcquire = true;
+        for (var i = 0; i < 40 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
+        match.Hero.HeroAutoAcquire = false;
+        match.Hero.Target = null;
+        match.Foe.Position = new Position2(7400, 7600);
+        var hitAt = match.Now;
+        match.Advance(0.1);
+        bool Sent(dynamic wire, byte opcode, double since) => ((IEnumerable<(double At, Amberline.Network.Protocol.PlaintextPacket Packet)>)wire.Packets)
+            .Any(entry => entry.At >= since - 0.05 && entry.Packet.Plaintext.Span[0] == opcode);
+        TestAssert.True(Sent(foes, 0x41, hitAt), "the enemy's client is sent the returning axe's missile");
+        TestAssert.True(Sent(foes, 0x8D, hitAt), "the enemy's client is sent the landing mark");
+        match.Advance(1.6);
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("spell1_Rarm_catch", StringComparison.Ordinal)), "the catch plays its clip");
+        TestAssert.True(Buff(match.Hero, "DravenSpinningAttack") is not null, "the axe is caught");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
+    }
+
+    [Check("scripting.authored150-draven-whirling-death-tells-the-clients-where-it-turns")]
+    public static void WhirlingDeathRetarget()
+    {
+        // The turn reaches the clients as ChangeMissileTarget (the server's 0xF7, 0xEB on the 150 wire): the new end of the line, ahead of
+        // the axes. The slot is DravenRDoublecast while they fly out, an instant cast, and DravenRCast again once they turn.
+        using var match = Arena(rank: 1);
+        match.Foe.Position = new Position2(7000, 9000);
+        var own = Observe(match, match.Hero.Team, match.Hero);
+        TestAssert.True(match.Cast(3, match.Foe, at: new Position2(9000, 7000)), "Whirling Death casts");
+        match.Advance(1.2);
+        TestAssert.Equal("DravenRDoublecast", match.Module.SpellName(match.Hero, 3), "the slot is the recast while the axes fly");
+        TestAssert.True(match.Cast(3, match.Hero), "the recast casts");
+        match.Advance(0.1);
+        TestAssert.Equal("DravenRCast", match.Module.SpellName(match.Hero, 3), "the slot is Whirling Death again at once");
+        var retarget = own.Packets.Where(entry => entry.Packet.Plaintext.Span[0] == Amberline.Network.Protocol.SpellPackets.ChangeMissileTargetOpcode).ToList();
+        TestAssert.Equal(1, retarget.Count, "one ChangeMissileTarget");
+        var bytes = retarget[0].Packet.Plaintext.ToArray();
+        TestAssert.Equal(21, bytes.Length, "21 bytes, as the 150 handler reads");
+        TestAssert.Equal(0u, BitConverter.ToUInt32(bytes, 5), "no target unit");
+        var x = BitConverter.ToSingle(bytes, 9);
+        TestAssert.True(x > match.Hero.Position.X + 1500, $"the new end is ahead of the axes on their line (x {x:0})");
+        var wire = Amberline.Network.Protocol.Patch150Wire.ToClient(3, bytes);
+        TestAssert.True(wire is { Length: 21 } && wire[0] == 0xEB, "the 150 client gets it as 0xEB");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
+    }
 }

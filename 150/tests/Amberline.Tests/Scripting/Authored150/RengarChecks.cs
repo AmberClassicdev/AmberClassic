@@ -26,7 +26,8 @@ public static partial class ChampionLiveRegressionChecks
         RealHealth150(match, annie);
         Attack150(match, 0, annie);
         var drops = Drops150(match, annie, 1.5);
-        var bonus = Mitigated150(RawEffect150("RengarQ", 1, 1) + rengar.AttackDamage, annie.Armor);
+        // 1.0.0.150 tooltip: the attack deals Effect1 more; the share of his attack damage is the Ferocity bonus.
+        var bonus = Mitigated150(RawEffect150("RengarQ", 1, 1), annie.Armor);
         // The bonus lands with the attack itself.
         var attack = Mitigated150(rengar.AttackDamage, annie.Armor);
         TestAssert.True(drops.Any(d => Math.Abs(d.Damage - bonus - attack) < 2.0), $"the attack and its bonus ({attack:0.0} + {bonus:0.0}): " + string.Join(", ", drops));
@@ -47,7 +48,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(Cast150(match, rengar, 1, rengar.Position), "Battle Roar is cast");
         Drops150(match, annie, 0.5);
         TestAssert.Near(Mitigated150(RawEffect150("RengarW", 5, 1) + Ap150(rengar, "RengarW"), annie.SpellBlock), before - annie.Health, 2.0, "the roar's damage");
-        TestAssert.True(HasBuff150(rengar, "RengarWBuff"), "armor and magic resist");
+        TestAssert.True(HasBuff150(rengar, "RengarWArmorMR"), "armor and magic resist");
         TestAssert.True(rengar.SpellCooldowns[1] > 10.0, "a cooldown: " + rengar.SpellCooldowns[1]);
         TestAssert.Near(1.0, rengar.Mana, 0.01, "one Ferocity");
 
@@ -79,14 +80,14 @@ public static partial class ChampionLiveRegressionChecks
         // The ratio is on bonus attack damage; without items there is none.
         TestAssert.Near(Mitigated150(RawEffect150("RengarE", 1, 1), annie.Armor),
             before - annie.Health, 2.0, "the bola's damage");
-        TestAssert.False(HasBuff150(annie, "RengarERoot"), "not rooted");
+        TestAssert.False(HasBuff150(annie, "RengarEFinalMAX"), "not rooted");
 
         Drops150(match, annie, 3.0);
         rengar.SpellCooldowns[2] = 0.0;
         rengar.Mana = 5.0;
         TestAssert.True(Cast150(match, rengar, 2, annie.Position, annie), "an empowered bola");
         var rooted = false;
-        for (var i = 0; i < 45 && !rooted; i++) { match.Runtime.Tick(1.0 / 30.0); rooted = HasBuff150(annie, "RengarERoot"); }
+        for (var i = 0; i < 45 && !rooted; i++) { match.Runtime.Tick(1.0 / 30.0); rooted = HasBuff150(annie, "RengarEFinalMAX"); }
         TestAssert.True(rooted, "rooted");
     }
 

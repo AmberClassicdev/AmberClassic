@@ -5,14 +5,10 @@
 -- the wiki's "landing 2 seconds later" first appears on 5 December 2012 with no patch change to the axe) where Draven will be by then if he
 -- keeps walking his path ("a location determined by Draven's current movement direction and speed", the same wiki text), or 75 units ahead
 -- of him when he stands, and lies there 1.2 s (DravenSpinningReturnCatch). Reconstruction: the 75 ahead of a standing Draven (RiotZed 4.17)
--- and the ground time are not from a 2012 source. The attack keeps the ordinary
--- attack missile (no DravenSpinningAttack missile override).
-OnBuffActivateBuildingBlocks = {
-  { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_buf.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "r_hand", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
-}
-OnBuffDeactivateBuildingBlocks = {
-  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
-}
+-- and the ground time are not from a 2012 source.
+-- The returning axe is DravenSpinningReturn (ExtraSpell4), a missile that homes on a unit (CastType 1): it flies from the unit struck to a
+-- placemarker spawned on the landing point, the TestCubeRender and ExpirationTimer that the 150 DravenSpinningReturn file preloads.
+-- The axes in hand are drawn by DravenPassive (spin clips, glow, attack missile).
 BuffOnHitUnitBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "HitResult", Value2 = HIT_Miss, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_AI }, SubBlocks = {
@@ -38,7 +34,10 @@ BuffOnHitUnitBuildingBlocks = {
         { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "LandPos", SrcVar = "LandPos" } },
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinningReturnCatch", BuffAddType = BUFF_STACKS_AND_OVERLAPS, BuffType = BUFF_Internal, Duration = 2.4, MaxStack = 10, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0.1, IsHiddenOnClient = true } },
         { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
-        { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "LandPos", EndPosVar = "LandPos", OverrideCastPosVar = "TargetPos", OverrideCastPosition = true, SlotType = ExtraSlots, SlotNumber = 3, OverrideForceLevel = 0, OverrideForceLevelVar = "Level", OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false } },
+        { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+        { Function = BBSpawnMinion, Params = { Name = "DravenAxeLanding", Skin = "TestCubeRender", AiScript = "idle.lua", PosVar = "LandPos", Team = TEAM_NEUTRAL, TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = false, Invulnerable = true, MagicImmune = true, IgnoreCollision = true, Placemarker = true, VisibilitySize = 0, DestVar = "Landing", GoldRedirectTargetVar = "Owner" } },
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Landing", AttackerVar = "Owner", BuffName = "ExpirationTimer", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 2.6, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+        { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Landing", PosVar = "LandPos", EndPosVar = "LandPos", OverrideCastPosVar = "TargetPos", OverrideCastPosition = true, SlotType = ExtraSlots, SlotNumber = 3, OverrideForceLevel = 0, OverrideForceLevelVar = "Level", OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false } },
         { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinningAttack", NumStacks = 1 } },
       } },
     } },

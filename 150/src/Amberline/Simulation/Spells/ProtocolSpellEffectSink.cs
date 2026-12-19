@@ -207,6 +207,11 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 SpellPackets.DestroyMissile(missileNetId), missileNetId, LateCopiesOnly: true));
     }
 
+    public void SendMissileRetarget(uint missileNetId, Position3 end)
+    {
+        if (missileNetId != 0) Enqueue(SpellPackets.ChangeMissileTarget(missileNetId, 0, end));
+    }
+
     public void SendDestroyMissile(uint missileNetId)
     {
         var packet = SpellPackets.DestroyMissile(missileNetId);

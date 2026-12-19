@@ -1,6 +1,7 @@
 -- Varus, Piercing Arrow: the arrow (see VarusQ.lua). NOT RETAIL: written for Amberline.
 -- It passes through every enemy on its line. The first takes CharVars.QDamage physical damage; each next one Effect3 % (of VarusQ) less,
--- never under 33 % (1.0.0.150 tooltip). A hit detonates Blight (VarusW).
+-- never under 33 % (1.0.0.150 tooltip). A hit detonates Blight (VarusWDetonate). Hit effects named by the 1.0.0.150 stub: VarusQHit on
+-- a champion, VarusQHitMinion on the rest.
 BuffName = nil
 TargetExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Attacker", Src2Var = "Target", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
@@ -16,31 +17,23 @@ TargetExecuteBuildingBlocks = {
         MathOp = MO_MULTIPLY } },
     { Function = BBMath, Params = { Src1Var = "QHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, DestVar = "QHits", DestVarTable = "CharVars",
         MathOp = MO_ADD } },
+    { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+    { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "VarusQHit.troy", Flags = 0, EffectIDVar = "Fx",
+          TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+    } },
+    { Function = BBElse, Params = {}, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "VarusQHitMinion.troy", Flags = 0, EffectIDVar = "Fx",
+          TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+    } },
     { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
     { Function = BBApplyDamage, Params = { AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", TargetVar = "Target", Damage = 0,
         DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
         PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
-    { Function = BBGetBuffCountFromCaster, Params = { DestVar = "Blight", TargetVar = "Target", CasterVar = "Attacker", BuffName = "VarusWDebuff" } },
-    { Function = BBIf, Params = { Src1Var = "Blight", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
-      { Function = BBGetSlotSpellInfo, Params = { DestVar = "WLevel", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
-            OwnerVar = "Attacker", Function = GetSlotSpellLevel } },
-      { Function = BBGetSpellEffect, Params = { DestVar = "PerStack", SpellName = "VarusW", Effect = 2, LevelVar = "WLevel" } },
-      { Function = BBGetSpellCoefficient, Params = { DestVar = "PerStackAP", Coefficient = 2, SpellName = "VarusW" } },
-      { Function = BBGetStat, Params = { Stat = GetFlatMagicDamageMod, TargetVar = "Attacker", DestVar = "AP" } },
-      { Function = BBMath, Params = { Src1Var = "AP", Src1Value = 0, Src2Var = "PerStackAP", Src2Value = 0, DestVar = "PerStackAP", MathOp = MO_MULTIPLY } },
-      { Function = BBMath, Params = { Src1Var = "PerStack", Src1Value = 0, Src2Var = "PerStackAP", Src2Value = 0, DestVar = "PerStack", MathOp = MO_ADD } },
-      { Function = BBMath, Params = { Src1Var = "PerStack", Src1Value = 0, Src2Var = "Blight", Src2Value = 0, DestVar = "Percent", MathOp = MO_MULTIPLY } },
-      { Function = BBGetPAROrHealth, Params = { DestVar = "TargetMaxHealth", OwnerVar = "Target", Function = GetMaxHealth, PARType = PAR_MANA } },
-      { Function = BBMath, Params = { Src1Var = "TargetMaxHealth", Src1Value = 0, Src2Var = "Percent", Src2Value = 0, DestVar = "BlightDamage", MathOp = MO_MULTIPLY } },
-      { Function = BBMath, Params = { Src1Var = "BlightDamage", Src1Value = 0, Src2Value = 0.01, DestVar = "BlightDamage", MathOp = MO_MULTIPLY } },
-      { Function = BBGetTeamID, Params = { TargetVar = "Target", DestVar = "TargetTeam" } },
-      { Function = BBIf, Params = { Src1Var = "TargetTeam", Value2 = TEAM_NEUTRAL, CompareOp = CO_EQUAL }, SubBlocks = {
-        { Function = BBMath, Params = { Src1Var = "BlightDamage", Src1Value = 0, Src2Value = 360, DestVar = "BlightDamage", MathOp = MO_MIN } },
-      } },
-      { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "VarusWDebuff", NumStacks = 10 } },
-      { Function = BBApplyDamage, Params = { AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", TargetVar = "Target", Damage = 0,
-          DamageVar = "BlightDamage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0,
-          PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
-    } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "VarusWDetonate", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.1, BuffVarsTable = "NextBuffVars", TickRate = 0,
+        CanMitigateDuration = false, IsHiddenOnClient = true } },
   } },
 }
