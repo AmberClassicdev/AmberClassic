@@ -20,6 +20,9 @@ SelfExecuteBuildingBlocks = {
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Range", OffsetAngle = 0,
         PositionVar = "TargetPos" } },
   } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_W_cas.troy", Flags = 0, EffectIDVar = "CastFx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   -- At most 4 seeds planted (1.0.0.150 tooltip): a fifth replaces the one with the least time left, the oldest.
   { Function = BBSetVarInTable, Params = { DestVar = "Planted", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "LeastLeft", SrcValue = 1000 } },
@@ -64,8 +67,14 @@ SelfExecuteBuildingBlocks = {
   } },
 }
 -- The seed itself.
+-- Effects: the names the 1.0.0.150 stub of this script preloads (base skin).
 OnBuffActivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
+  { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_seed_indicator_team_green.troy", EffectNameForOtherTeam = "Zyra_seed_indicator_team_red.troy",
+      Flags = 0, EffectIDVar = "Ring", EffectIDVarTable = "InstanceVars", EffectID2Var = "Ring2", EffectID2VarTable = "InstanceVars",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+      FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
@@ -80,12 +89,22 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Hero", AttackerVar = "Attacker", BuffName = "ZyraSeedTrapVision",
           BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1,
           Duration = 2, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+      { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_w_seedTrap_trigger.troy", Flags = 0, EffectIDVar = "TrapFx",
+          TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
       { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
     } },
   } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetTargetable } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Ring", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Ring2", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "zyra_seed_death_sound.troy", Flags = 0, EffectIDVar = "DeathFx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBApplyDamage, Params = { AttackerVar = "Owner", TargetVar = "Owner", Damage = 9999, DamageType = TRUE_DAMAGE,
       SourceDamageType = DAMAGESOURCE_INTERNALRAW, PercentOfAttack = 1, SpellDamageRatio = 1 } },
 }

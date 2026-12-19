@@ -21,6 +21,11 @@ SelfExecuteBuildingBlocks = {
   -- Ziggs's team sees where the bomb falls (Reconstruction: RiotZed's 4.17 bubble, 6 s over the blast).
   { Function = BBAddPosPerceptionBubble, Params = { TeamVar = "TeamID", Radius = 550, PosVar = "TargetPos", Duration = 6,
       SpecificUnitsClientOnlyVar = "Nothing", RevealSteath = false, BubbleIDVar = "Bubble" } },
+  -- ZiggsR_green_preindicator (the 1.0.0.150 stubs preload it; there is no red twin): the landing mark, drawn for Ziggs's team only.
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "TargetPos", EffectName = "ZiggsR_green_preindicator.troy",
+      Flags = 0, EffectIDVar = "Mark", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
+      SpecificTeamOnlyOverrideVar = "TeamID", UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+      FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "TargetPos", EffectName = "ZiggsR_flames_green_team.troy",
       EffectNameForOtherTeam = "ZiggsR_flames_red_team.troy", Flags = 0, EffectIDVar = "Flames1", EffectID2Var = "Flames2",
       TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
