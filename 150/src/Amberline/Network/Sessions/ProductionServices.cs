@@ -294,7 +294,9 @@ internal sealed class ProductionServices
     // progress mapped by the owner); a crystal's through this block, which every BBIncPAR pushes (BbNativeHandlers.IncPar).
     private static bool ReplicatesPar(Entity entity) =>
         entity.Kind is EntityKind.ShacoClone or EntityKind.YorickRevenant or EntityKind.ClonePet ||
-        entity.ChampionName is "OdinNeutralGuardian" || entity.ChampionName?.StartsWith("OdinCenterRelic", StringComparison.Ordinal) == true;
+        entity.ChampionName is "OdinNeutralGuardian" || entity.ChampionName?.StartsWith("OdinCenterRelic", StringComparison.Ordinal) == true ||
+        // 150: the Shadow Altars' mana is their capture meter (TwistedTreelineScript.Presentation).
+        entity.ChampionName is "TT_Buffplat_L" or "TT_Buffplat_R";
 
     // Batch 457: a turret replicated as a minion (Entity.ReplicatedAsMinion) is a minion object on the client and takes the minion blocks.
     private static bool IsGenericMinionStats(Entity entity) =>

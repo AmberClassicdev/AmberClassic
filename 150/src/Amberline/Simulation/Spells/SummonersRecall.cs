@@ -267,10 +267,20 @@ public sealed partial class SpellSystem
     /// AffectNeutral), so a neutral point is refused and an owned point's guardian is taken through AffectUseable. Its script refunds
     /// a cast on anything else (TargetExecute: no OdinGuardianBuff on the target, BBSetSlotSpellCooldownTime 1).
     /// </summary>
+    /// <summary>
+    /// NOT RETAIL, port 150: SpellData*Flags bit 0x40000000, which no 1.0.0.132 spell has. Of the 1.0.0.150 spells only SummonerDot carries it
+    /// (1073857540), and the inibin's own flag text ends with "| IgnoreLaneMinion". Patch notes V1.0.0.142: "Ignite: no longer usable on
+    /// minions. Still usable on jungle monsters." A lane minion is a unit the lane engine drives (a Rift lane minion or a Dominion wave unit);
+    /// a champion's pet and a neutral monster stay legal. (V1.0.0.151 narrows Ignite to enemy champions; that is after this client.)
+    /// </summary>
+    internal const uint IgnoreLaneMinionBit150 = 0x40000000;
+
     private bool ShippedFlagsAdmit(Entity hero, string spellName, Entity target)
     {
         var flags = BbSpellTargeting.Flags(_data.Spell(spellName));
         if (target.IsWard && ((long)flags & WardOptInFlag) == 0) return false;
+        if (((uint)flags & IgnoreLaneMinionBit150) != 0 && target.UnitType == UnitType.Minion &&
+            (target.MinionType is not null || Amberline.Simulation.Minions.OdinWaves.ScriptOf(target) is not null)) return false;
         var names = BbSpellTargeting.Names(flags);
         return BbSpellTargeting.Targetable(hero, target, names) && BbSpellTargeting.RejectTarget(hero, target, names) is null;
     }
