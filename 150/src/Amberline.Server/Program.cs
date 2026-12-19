@@ -30,6 +30,10 @@ internal static class Program
         // The process default reads the match's map files (one match per process), before any match code runs: map 8's turrets, nexuses,
         // spawns, recall point and shop, and map 2's camps, come from it. It used to be set for --validate-only alone, so a real game on
         // map 8 ran on Summoner's Rift's statics (the owner's native Dominion test, 28 October 2026).
+        // 1.0.0.150: Map3 is the Basic Tutorial or ARAM by the mode, and the files read from here on (the turrets stamped on the navigation
+        // grid, the layout) are the mode's: set it first. It used to be set by the match composition alone, after the grid was loaded, so
+        // a real ARAM game stood on the tutorial's structures (the owner's Proving Grounds game, 19 December 2026).
+        Amberline.Core.GameMaps.AramMatch = Amberline.Core.GameMaps.IsAram(options.MapId, options.GameMode);
         if (options.MapId != 1) Amberline.Data.GameData.ConfigureDefault(new Amberline.Data.GameDataPaths(options.GameDataRoot).ForMap(options.MapId));
 
         if (options.ValidateOnly)

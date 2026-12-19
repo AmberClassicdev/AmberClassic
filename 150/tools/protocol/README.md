@@ -31,3 +31,9 @@ canal, octets en hexadécimal, `{hero}` = net id du héros du siège) ; ils pass
 client, et `<fichier>.result` dit ce que la session a répondu. `humans150.inj` contient les paquets que seul un joueur envoie
 (montée de sort, emotes, pings, chat équipe et tous, achats jusqu'à inventaire plein, échange, vente, sorts, pause, reprise,
 reddition tôt puis vote à 21 minutes) ; avec `--reconnect-seat 5 --reconnect-at 200 --minutes 22`, leurs réponses passent dans `wirecheck.py`.
+
+`practice150.inj` : toutes les commandes du practice tool (PracticeTool, siège 0, de 100 s à 209 s : /help, or, niveau, objets, mannequins,
+/summoner, /champ, /tp, vision, tourelles, vagues, camps). `match --seed 1 --minutes 4 --inject150 practice150.inj --wire150 <fichier>`
+puis `wirecheck.py <fichier>` : 0 défaut le 19/12. Paquets que seules ces commandes produisent : SpawnPet 0x36, MapPing 0x3F,
+LevelUpSpell 0x58, ChangeCharacterData 0x94 ; ChangeSlotSpellData 0x17 (/summoner) et 0x94 (/champ) ont une règle de structure.
+
