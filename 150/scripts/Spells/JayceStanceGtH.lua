@@ -1,7 +1,8 @@
 -- NOT RETAIL. Transform: Mercury Hammer, 1.0.0.150. The globals are the 150 file's. The reverse of JayceStanceHtG: the hammer's spells come
 -- back with their kept cooldowns (HammerReady0-2), the cannon's are kept (GunReady0-2), Jayce gains JayceStanceHammer (armor and magic
--- resist), his next hammer attack is charged (JaycePassiveMeleeAttack) and he gets the same 1.25 s haste. The attack override ends.
+-- resist), his next hammer attack is charged (JaycePassiveMeleeAttack) and he gets the same 1.25 s haste. His attack slots go back to the hammer's (BBSetAttackSlots150).
 SelfExecuteBuildingBlocks = {
+  {Function = BBSetAttackSlots150, Params = {TargetVar = "Owner", Slot1 = 0, Slot2 = 1, CritSlot = 4}},
   {Function = BBGetGameTime, Params = {SecondsVar = "Now"}},
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "Left", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
     OwnerVar = "Owner", Function = GetSlotSpellCooldownTime}},
@@ -54,5 +55,4 @@ SelfExecuteBuildingBlocks = {
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jayce_model_swap.troy", Flags = 0, EffectIDVar = "Swap",
     TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
-  {Function = BBRemoveOverrideAutoAttack, Params = {OwnerVar = "Owner", CancelAttack = false}},
 }
