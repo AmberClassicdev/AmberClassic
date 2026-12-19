@@ -6,7 +6,9 @@ the shipped scripts use, and the server reads them in place of the shipped files
 
 - `Spells/<Name>.lua` stands for `DATA/Spells/<Name>.luaobj` (it enters the merged Spells folder, so the script index lists it).
 - `Characters/CharScript<Name>.lua` stands for `DATA/Characters/<any>/Scripts/CharScript<Name>.luaobj`.
-- A written script wins over every shipped file of the same name.
+- A written script wins over every shipped file of the same name. A written spell keeps the globals of the release's own stub of that
+  name (`BuffName`, `SpellToggleSlot`, `AutoBuffActivateEffect`, `NotSingleTargetSpell` ..., read from the player's files when the merged
+  folder is built); an assignment in the written file replaces the stub's.
 
 The build copies this folder beside the binaries as `authored-scripts`. `AMBERLINE_AUTHORED_SCRIPTS` points the server at another folder;
 a build run from the tree finds this one by walking up from its binaries.
@@ -29,5 +31,15 @@ TargetExecuteBuildingBlocks = {
 The check `scripting.authored-scripts-load-and-name-known-functions` loads every file here and fails on a syntax error, a function the
 engine does not define or a name it cannot resolve.
 
-Numbers come from the 1.0.0.150 inibin files where the script reads them there (`SrcValueByLevel`, `EffectAmount` ...); a number written
-in a script says where it comes from.
+## Numbers
+
+No number is copied out of the client's files into a script (CONTRIBUTING.md). A number the spell data holds is read at run time with the
+Amberline native `BBGetSpellEffect`: `DestVar` (in `DestVarTable`) = `SpellData*Effect<Effect>Level<level>Amount` of `SpellName` (default: the
+running script), at `Level`/`LevelVar` (default: the scope's level; past the last rank reads the last rank; a missing effect reads 0).
+
+```lua
+{ Function = BBGetSpellEffect, Params = { DestVar = "BaseDamage", Effect = 1, SpellName = "ZiggsQ" } },
+```
+
+Any other number (a ratio, a radius, a duration the data does not hold) comes from public sources such as the patch notes, and the
+script says which in a comment.
