@@ -160,4 +160,42 @@ public static partial class SummonerAdvancedChecks
         TestAssert.Near(13.75 * 1.15, improved.SpellBlock, 1e-6, "Summoner's Insight: magic resist bonus x 1.15");
         TestAssert.Near(plain.MaxHealth * 1.15, improved.MaxHealth, 1e-6, "Summoner's Insight: health bonus x 1.15");
     }
+
+    /// <summary>
+    /// Patch notes V1.0.0.134: "Heal and Clarity summoner spells will now restore health/mana to the caster even if they are untargetable when
+    /// the summoner spell is cast (Playful, Sanguine Pool, Zhonya's Hourglass)."
+    /// </summary>
+    [Check("spells-summoners-150-heal-and-clarity-reach-an-untargetable-caster")]
+    public static void HealAndClarityReachAnUntargetableCaster()
+    {
+        var runtime = CreateRuntime();
+        var hero = Hero(runtime, Team.Order, SpawnPoint(), ["SummonerHeal", "SummonerMana"], level: 5);
+        runtime.HeroStats.Refresh(hero);
+        hero.Health = hero.MaxHealth * 0.2;
+        hero.Mana = 0.0;
+        // What BBSetTargetable(false) leaves on a unit (Sanguine Pool, Playful): nobody may target it.
+        hero.NotTargetableToAlly = hero.NotTargetableToEnemy = true;
+        Tick(runtime, 0.1);
+        var health = hero.Health;
+        TestAssert.True(Cast(runtime, hero, 0, hero.Position), "Heal is cast while untargetable");
+        Tick(runtime, 0.25);
+        // Level 5: 75 + 5 x 25 = 200.
+        TestAssert.Near(200.0, hero.Health - health, 1.0, "the untargetable caster is healed");
+        TestAssert.True(Cast(runtime, hero, 1, hero.Position), "Clarity is cast while untargetable");
+        Tick(runtime, 0.25);
+        // Level 5: 160 + 5 x 30 = 310 (the cap is the pool).
+        TestAssert.True(hero.Mana >= Math.Min(hero.MaxMana, 310.0) - 5.0, $"the untargetable caster gets its mana back ({hero.Mana} of {hero.MaxMana})");
+
+        // A targetable caster still gets the full amount once, and an ally beside it half of it.
+        var caster = Hero(runtime, Team.Order, new Position2(hero.Position.X + 2000.0, hero.Position.Z), ["SummonerMana", "SummonerFlash"], level: 5);
+        var ally = Hero(runtime, Team.Order, new Position2(caster.Position.X + 300.0, caster.Position.Z), ["SummonerHeal", "SummonerHaste"], level: 5);
+        runtime.HeroStats.Refresh(caster);
+        runtime.HeroStats.Refresh(ally);
+        caster.MaxMana = ally.MaxMana = 1000.0;
+        caster.Mana = ally.Mana = 0.0;
+        TestAssert.True(Cast(runtime, caster, 0, caster.Position), "Clarity is cast by a targetable caster");
+        Tick(runtime, 0.25);
+        TestAssert.True(caster.Mana is >= 310.0 and < 325.0, $"the caster gets 310 once ({caster.Mana})");
+        TestAssert.True(ally.Mana is >= 155.0 and < 170.0, $"the ally gets 155 ({ally.Mana})");
+    }
 }
