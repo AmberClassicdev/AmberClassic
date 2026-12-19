@@ -1,12 +1,13 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only). The descriptions follow the English tooltips of the 150 client era (fontconfig_en_US 0.0.0.112).
--- Rampage: Effect1 (50/85/120/155/190) + Coefficient (0.4) bonus attack damage physical damage to the enemies within 350 of Hecarim;
+-- Rampage: Effect1 (50/85/120/155/190) + 0.6 bonus attack damage physical damage to the enemies within 350 of Hecarim;
 -- minions and monsters take Effect5 (66)%. If at least one enemy is struck he gains a stack (HecarimRapidSlash2, up to Effect2 (2), 6 s)
 -- and the base cooldown is Effect3 (1) s shorter for each stack he held. Reconstruction: the 350 radius (wiki), the 6 s (RiotZed 4.17)
--- and the bonus attack damage ratio (the tooltip's @f1@ is script-computed; the 150 record's Coefficient is used).
+-- The 0.6 bonus attack damage ratio is the wiki's (wiki.leagueoflegends.com/en-us/Hecarim/Patch_history: 60% until V8.16); the
+-- tooltip's @f1@ is script-computed and the 150 record's Coefficient (0.4) is not used.
 SelfExecuteBuildingBlocks = {
   { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_Q.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", Effect = 1 } },
-  { Function = BBGetSpellCoefficient, Params = { DestVar = "Ratio", Coefficient = 1 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Ratio", SrcValue = 0.6 } },
   { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
   { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Bonus" } },
   { Function = BBMath, Params = { Src1Var = "Damage", Src1Value = 0, Src2Var = "Bonus", Src2Value = 0, MathOp = MO_ADD, DestVar = "Damage" } },
