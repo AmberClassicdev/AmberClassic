@@ -149,8 +149,10 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.False(owner.SpellSeals.IsSealed(false, 3), "R acceptance does not seal the slot");
 
             runtime.Tick(.6);
-            TestAssert.True(owner.SpellCooldowns[3] is > 99.3 and <= 100.0,
-                $"normal R still owns its rank-one cooldown, from its cast frame ({owner.SpellCooldowns[3]:0.###})");
+            // 1.0.0.150 (patch notes V1.0.0.141; 150/scripts/Patches/HallucinateFull.lua): while the clone lives the R slot holds HallucinateGuide,
+            // which casts at once; R's own cooldown is kept and comes back with HallucinateFull when the clone ends.
+            TestAssert.Equal("HallucinateGuide", owner.ActiveSpellNames[3], "the clone's life puts the guide in the R slot");
+            TestAssert.Equal(0.0, owner.SpellCooldowns[3], "and the guide has no cooldown");
             var clone = runtime.World.Entities.Values.Single(unit =>
                 unit.Kind == EntityKind.ShacoClone && unit.Alive);
             match.Runtime.Session.Participants[0].View.Reset();
@@ -162,11 +164,14 @@ public static partial class ChampionLiveRegressionChecks
                 busy: false), "reconnect shows the R cast bit set while the clone lives");
             var second = runtime.Spells.CanCast(owner, 3, owner.NetId,
                 new Position3(owner.Position.X, 0.0, owner.Position.Z), runtime.Spells.CurrentTime);
-            TestAssert.Equal(SpellCastFailure.Cooldown, second.Failure, "the cooldown alone refuses a second Hallucinate");
+            TestAssert.True(second.Allowed, "the R slot casts the guide, not a second Hallucinate");
 
             match.Clear();
             runtime.Tick(18.1);
             TestAssert.False(clone.Alive, "the controller expiry removes the clone");
+            TestAssert.Equal("HallucinateFull", owner.ActiveSpellNames[3], "the clone's end puts Hallucinate back in the R slot");
+            TestAssert.True(owner.SpellCooldowns[3] is > 80.0 and < 82.0,
+                $"with its rank-one cooldown less the clone's 18 s ({owner.SpellCooldowns[3]:0.###})");
             match.Runtime.Session.Participants[0].View.Reset();
             match.Clear(); runtime.Delivery.Flush();
             var restoredSpellName = runtime.GameData.Champion(owner.ChampionName).SpellNames[3];
