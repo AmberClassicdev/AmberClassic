@@ -63,7 +63,8 @@ public static partial class ScriptedCampExperienceChecks
     /// <summary>
     /// Batch 771: the rewards a 132 camp monster carries at the first spawn, independent of the kill path: its record's ExpGivenOnDeath and
     /// GoldGivenOnDeath (the 132 DATA/Characters records) plus its CharOnActivate's BBIncPermanentExpReward / GoldReward deltas (Golem +24 / +8,
-    /// SmallGolem -12 / -8, GiantWolf +14 / +6, wolf -5 / -3, Wraith +33, LesserWraith -11). The small camps spawn at 100 s, before
+    /// SmallGolem -12 / -8, GiantWolf +14 / +6, wolf -5 / -3, Wraith +33, LesserWraith -11). 1.0.0.150 records hold those sums already
+    /// (LesserWraith excepted) and 150/scripts/Patches sets the deltas to 0, so the rewards are the same numbers. The small camps spawn at 100 s, before
     /// GlobalMonsterBuff's spawnTime of 101, so it adds nothing yet.
     /// </summary>
     [Check("neutral.camp-experience.p132-monster-rewards")]

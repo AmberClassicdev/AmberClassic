@@ -253,12 +253,20 @@ public static class BbPatch132Checks
     public static void CampMonstersGrowTheirRewards()
     {
         using var match = new Match("Annie");
-        var wolf = Monster(match, "GiantWolf", new Position2(3500, 6500));
+        // 1.0.0.150: the camp monsters whose records hold their script's deltas run with those deltas at 0 (150/scripts/Patches); the
+        // LesserWraith's record does not, so its CharScriptLesserWraith still lowers its experience by 11 and shows the native.
+        var wolf = Monster(match, "LesserWraith", new Position2(3500, 6500));
         wolf.GoldReward = 50.0;
         wolf.ExperienceReward = 100.0;
-        TestAssert.True(match.Runtime.Spells.UnitScripts!.BindUnit(wolf, "GiantWolf"), "the wolf binds its CharScriptGiantWolf");
-        TestAssert.Near(56.0, wolf.GoldReward, 1e-6, "CharOnActivate: BBIncPermanentGoldReward Delta 6");
-        TestAssert.Near(114.0, wolf.ExperienceReward, 1e-6, "CharOnActivate: BBIncPermanentExpReward Delta 14");
+        TestAssert.True(match.Runtime.Spells.UnitScripts!.BindUnit(wolf, "LesserWraith"), "the wraith binds its CharScriptLesserWraith");
+        TestAssert.Near(50.0, wolf.GoldReward, 1e-6, "CharOnActivate: no BBIncPermanentGoldReward");
+        TestAssert.Near(89.0, wolf.ExperienceReward, 1e-6, "CharOnActivate: BBIncPermanentExpReward Delta -11");
+        var giant = Monster(match, "GiantWolf", new Position2(3700, 6500));
+        giant.GoldReward = 50.0;
+        giant.ExperienceReward = 100.0;
+        TestAssert.True(match.Runtime.Spells.UnitScripts!.BindUnit(giant, "GiantWolf"), "the wolf binds its CharScriptGiantWolf");
+        TestAssert.Near(50.0, giant.GoldReward, 1e-6, "1.0.0.150: CharScriptGiantWolf's gold delta is patched to 0");
+        TestAssert.Near(100.0, giant.ExperienceReward, 1e-6, "1.0.0.150: CharScriptGiantWolf's experience delta is patched to 0");
         TestAssert.True(wolf.Buffs.Any(buff => buff.Name == "GlobalMonsterBuff"), "the growth buff is on the wolf");
         TestAssert.Equal(0, match.Runtime.Spells.UnitScripts.ScriptFailures.Count,
             "no script failure: " + string.Join("; ", match.Runtime.Spells.UnitScripts.ScriptFailures.Select(failure => $"{failure.Script}.{failure.Hook}: {failure.Message}")));
@@ -268,12 +276,13 @@ public static class BbPatch132Checks
         Run(match, wolf, vars,
             Block("BBIncPermanentExpReward", ("TargetVar", Txt("Owner")), ("DeltaVar", Txt("expPerMinute")), ("DeltaVarTable", Txt("InstanceVars")), ("Delta", Num(0))),
             Block("BBIncPermanentGoldReward", ("TargetVar", Txt("Owner")), ("DeltaVar", Txt("goldPerMinute")), ("DeltaVarTable", Txt("InstanceVars")), ("Delta", Num(0))));
-        NearF32(56.43, wolf.GoldReward, "gold per minute");
-        NearF32(115.5, wolf.ExperienceReward, "experience per minute");
+        NearF32(50.43, wolf.GoldReward, "gold per minute");
+        NearF32(90.5, wolf.ExperienceReward, "experience per minute");
 
         // The base the scripts raise or lower: the 132 Summoner's Rift NeutralMinionSpawn pays no experience (its column is 0) and the record carries
-        // it, so a camp member spawns with its ExpGivenOnDeath (wolf 15, which CharScriptwolf lowers by 5; SmallGolem 50, by 12).
-        foreach (var (name, record) in new[] { ("wolf", 15.0), ("SmallGolem", 50.0), ("Golem", 93.0), ("GiantWolf", 114.0) })
+        // it, so a camp member spawns with its ExpGivenOnDeath. 1.0.0.150 records (the 132 record plus the 132 script's delta): wolf 10
+        // (132: 15 - 5), SmallGolem 38 (50 - 12), Golem 117 (93 + 24), GiantWolf 128 (114 + 14).
+        foreach (var (name, record) in new[] { ("wolf", 10.0), ("SmallGolem", 38.0), ("Golem", 117.0), ("GiantWolf", 128.0) })
             TestAssert.Near(record, Amberline.Simulation.Neutral.NeutralStatsCalculator.Calculate(GameData.Default, name).ExperienceReward, 1e-9,
                 name + " spawns with its record's experience");
     }

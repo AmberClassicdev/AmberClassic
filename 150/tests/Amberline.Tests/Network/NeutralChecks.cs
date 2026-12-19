@@ -48,7 +48,9 @@ public static class NeutralChecks
                 // on a champion takes no class ratio in 132 (December 2011 footage; Map1 dr_UnitToHero 0.6 stays the lane minions'; 126: 0.7
                 // for both). The 132 character scripts have no CharOnHitUnit factor (126: x1.43 in CharScriptGolem and its nine siblings,
                 // 0039-0063, applied by the hook, never by this raw formula).
-                var damage = member.Name switch { "wolf" => 14.0, "GiantWolf" => 22.0, "SmallGolem" => 33.0, "Golem" => 51.0,
+                // 1.0.0.150 records: wolf 14, GiantWolf 24, SmallGolem 30, Golem 59 (the 132 script deltas are in the records, see
+                // 150/scripts/Patches/CharScriptGolem.lua).
+                var damage = member.Name switch { "wolf" => 14.0, "GiantWolf" => 24.0, "SmallGolem" => 30.0, "Golem" => 59.0,
                     _ => throw new InvalidOperationException($"unexpected camp member {member.Name}") };
                 TestAssert.Near(damage * (critical ? multiplier : 1), hit.Damage, 1e-8);
                 member.Entity.AttackCooldown = 0;
