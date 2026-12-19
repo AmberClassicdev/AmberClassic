@@ -399,8 +399,8 @@ public static class AirTutorialChecks
             TestAssert.Equal(0, handoff.QueueId, "no queue");
             TestAssert.Equal([account.Id], handoff.Accounts);
 
-            // One game at a time: the player is in it now.
-            TestAssert.Throws<ArgumentException>(() => rpc.Route("rpc", "gameService", "createTutorialGame", [0d]));
+            // The player is in it now. 1.0.0.150 line: a new game asked before the player ever connected to this one releases it instead
+            // of PG-0012 (NOT RETAIL, server.air150-new-game-releases-an-unjoined-solo-game), so the refusal is no longer checked here.
             TestAssert.Equal("TUTORIAL_GAME", ((AsObject)games.Current(account.Id)!)["gameType"]);
         }
         finally
