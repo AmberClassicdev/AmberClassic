@@ -275,16 +275,18 @@ public static class Program
         // NOT RETAIL (batch 808, moved to this line's block in batch 810): the home Platform's RTMP and chat are its settings' defaults, which on
         // this line are its own block (1.0.0.150 line: 2299 and 5232; 1.0.0.132 keeps 2199 and 5222). The stage names only the HTTP port
         // (HostPlay.WriteStage), so a platform.json that names other ports is not followed: open, the stage would have to carry them.
-        // Open on this line: 5232 reaches the home Platform's chat rooms (xmpp_muc_server_port), but the 1.70 client's main chat connection
-        // always dials 5222, which no 150 listener holds on the host PC (PlatformLine.XmppPort).
+        // 5232 reaches the home Platform's chat rooms (xmpp_muc_server_port). The 1.70 client's main chat connection always dials 5222, which
+        // the 1.0.0.132 line's Platform holds on 127.0.0.1, so it goes to this line's own loopback address instead, where the home Platform's
+        // HostChatRelay listens on 5222 and copies it to 5232 (19 December 2026).
         const int homeRtmpPort = 2299, homeChatPort = 5232;
+        const string homeChatHost = "127.0.0.150";
         if (!PlayerMode.AirCopyNeeded(stage.AirRoot, source, File.Exists(marker) ? File.ReadAllText(marker) : null))
         {
-            AirOverlay.Configure(stage.AirRoot, AirOverlay.ParsePlatformUrl(platform), stage.MaestroPort, homeRtmpPort, homeChatPort);
+            AirOverlay.Configure(stage.AirRoot, AirOverlay.ParsePlatformUrl(platform), stage.MaestroPort, homeRtmpPort, homeChatPort, homeChatHost);
             return false;
         }
         PlayerMode.PrepareAirCopy(source, stage.AirRoot, platform, stage.MaestroPort);
-        AirOverlay.Configure(stage.AirRoot, AirOverlay.ParsePlatformUrl(platform), stage.MaestroPort, homeRtmpPort, homeChatPort);
+        AirOverlay.Configure(stage.AirRoot, AirOverlay.ParsePlatformUrl(platform), stage.MaestroPort, homeRtmpPort, homeChatPort, homeChatHost);
         File.WriteAllText(marker, source);
         return true;
     }

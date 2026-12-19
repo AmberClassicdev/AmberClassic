@@ -361,6 +361,10 @@ public static class Program
         app.Lifetime.ApplicationStopping.Register(stop.Cancel);
         await rtmp.StartAsync(stop.Token);
         await chat.StartAsync(stop.Token);
+        // 1.0.0.150 line: the main chat of an AIR client started on this PC dials 127.0.0.150:5222 (HostChatRelay); 127.0.0.1:5222 stays the
+        // 1.0.0.132 line's.
+        await using var hostChat = new HostChatRelay(chat.Port);
+        hostChat.Start(Console.WriteLine);
         var ticking = TickAsync(games, stop.Token);
         Console.WriteLine($"AIR platform: loopback HTTP {settings.HttpPort}, RTMP {settings.RtmpPort}, XMPP {settings.XmppPort}; public HTTPS {settings.RemotePort}; game UDP {settings.FirstGamePort}–{settings.FirstGamePort + settings.MaxGames - 1}.");
         Console.WriteLine($"Host management: http://127.0.0.1:{settings.HttpPort}/manage");

@@ -41,8 +41,14 @@ public static class AirOverlay
     /// 5222 (CompanionLine, batch 808; the client fixes the main chat port). A stage with its own port block (the 1.0.0.132 install, <c>AIR132-PREVIEW\stage.json</c>) names its
     /// own Platform's ports instead, so its AIR copy never reaches the other line's Platform.
     /// </summary>
-    public static void Configure(string airRoot, Uri platform, int maestroPort, int rtmpPort = CompanionLine.RtmpPort, int chatPort = CompanionLine.ChatPort)
+    /// 1.0.0.150 line: <paramref name="chatHost"/> is the address of the main chat connection (<c>xmpp_server_url</c>; the client always dials
+    /// port 5222 there). A friend's copy keeps 127.0.0.1, where the friend's companion listens; the host's own copy names
+    /// <c>HostChatRelay.Address</c>, 127.0.0.150, because 127.0.0.1:5222 is the 1.0.0.132 line's Platform on a PC that runs both.
+    public static void Configure(string airRoot, Uri platform, int maestroPort, int rtmpPort = CompanionLine.RtmpPort, int chatPort = CompanionLine.ChatPort,
+        string chatHost = "127.0.0.1")
     {
+        if (!System.Net.IPAddress.TryParse(chatHost, out var chatAddress) || !System.Net.IPAddress.IsLoopback(chatAddress))
+            throw new ArgumentException("The chat host must be a loopback IPv4 address.", nameof(chatHost));
         var destination = Path.GetFullPath(airRoot);
         var properties = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -55,7 +61,7 @@ public static class AirOverlay
             ["startChat"] = "true",
             // Legacy chat stays local. Remote companions carry these bytes in
             // the pinned HTTPS bridge rather than exposing plaintext XMPP.
-            ["xmpp_server_url"] = "127.0.0.1",
+            ["xmpp_server_url"] = chatHost,
             ["xmpp_server_url_randomize"] = "false",
             ["xmpp_use_ssl"] = "false",
             ["xmpp_accept_self_signed_cert"] = "false",
