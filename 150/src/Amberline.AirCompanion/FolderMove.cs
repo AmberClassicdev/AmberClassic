@@ -32,6 +32,39 @@ internal static class FolderMove
     internal const string GameRelease = @"game\projects\lol_game_client\releases\0.0.0.51";
 
     /// <summary>
+    /// NOT RETAIL (1.0.0.150 line, 19 December 2026): where the server scripts go, beside the game's release in its own project. The 1.0.0.150
+    /// client ships its spell, item, talent and character scripts without their code; the server reads that code from the game project's release
+    /// 0.0.0.68 (1.0.0.132), laid out as RADS lays a release (GameDataPaths.FindServerScripts, GameDataPaths.ServerScriptsRelease). The client
+    /// bundle carries it at the same place below its game folder. Players never need it: only the host's install takes it.
+    /// </summary>
+    internal const string ServerScriptsRelease = @"game\projects\lol_game_client\releases\" + ServerScriptsVersion;
+
+    private const string ServerScriptsVersion = "0.0.0.68";
+
+    /// <summary>
+    /// The server scripts' release beside <paramref name="game"/>, as <see cref="LanguageProject"/> finds the language project: the sibling
+    /// release when the game is the project's release 0.0.0.51, else <c>&lt;parent&gt;\projects\lol_game_client\releases\0.0.0.68</c> or
+    /// <c>&lt;parent&gt;\lol_game_client\releases\0.0.0.68</c> beside a loose game folder, never inside it. It counts only when it, or its
+    /// <c>files</c> or <c>deploy</c> folder, holds <c>DATA\Spells</c>, as the server reads it. Null when there is none.
+    /// </summary>
+    internal static string? ServerScripts(string game)
+    {
+        const string release = ServerScriptsVersion;
+        var full = Path.GetFullPath(game);
+        var releases = Directory.GetParent(full);
+        if (releases is not null && releases.Name.Equals("releases", StringComparison.OrdinalIgnoreCase) &&
+            releases.Parent?.Name.Equals("lol_game_client", StringComparison.OrdinalIgnoreCase) == true)
+            return HasScripts(Path.Combine(releases.FullName, release));
+        if (releases is null) return null;
+        return HasScripts(Path.Combine(releases.FullName, "projects", "lol_game_client", "releases", release)) ??
+               HasScripts(Path.Combine(releases.FullName, "lol_game_client", "releases", release));
+
+        static string? HasScripts(string folder) =>
+            new[] { folder, Path.Combine(folder, "files"), Path.Combine(folder, "deploy") }.Any(data => Directory.Exists(Path.Combine(data, "DATA", "Spells")))
+                ? folder : null;
+    }
+
+    /// <summary>
     /// NOT RETAIL (batch 828): this line's home install, apart from the 1.0.0.126 line's on the same PC. Its name is the per-user folder
     /// (<c>%LOCALAPPDATA%\Amberline 132</c>: the pointer, and the data of a start outside an install), the default install folder
     /// (<c>C:\Amberline 132</c>), the desktop icon and the firewall rules' names. The 1.0.0.126 line keeps "Amberline" in its copy of this file.
