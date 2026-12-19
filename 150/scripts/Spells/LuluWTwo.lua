@@ -1,0 +1,34 @@
+-- Lulu, Whimsy on an enemy: the bolt and the polymorph (see LuluW.lua). NOT RETAIL: written for Amberline.
+-- The target shows as LuluSquill, is silenced and disarmed, and loses Effect4 movement speed for Effect3 seconds. Reconstruction (RiotZed
+-- 4.17, MIT): the polymorph is a silence that tenacity shortens.
+BuffName = nil
+TargetExecuteBuildingBlocks = {
+  { Function = BBGetSlotSpellInfo, Params = { DestVar = "WLevel", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+      OwnerVar = "Attacker", Function = GetSlotSpellLevel } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Duration", SpellName = "LuluW", Effect = 3, LevelVar = "WLevel" } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Slow", SpellName = "LuluW", Effect = 4, LevelVar = "WLevel" } },
+  { Function = BBMath, Params = { Src1Var = "Slow", Src1Value = 0, Src2Value = -1, DestVar = "Slow", DestVarTable = "NextBuffVars",
+      MathOp = MO_MULTIPLY } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "LuluWTwo", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Silence, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Duration",
+      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = true, IsHiddenOnClient = false } },
+}
+OnBuffActivateBuildingBlocks = {
+  { Function = BBRequireVar, Params = { RequiredVar = "Slow", RequiredVarTable = "InstanceVars" } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanCast } },
+  { Function = BBPushCharacterData, Params = { SkinName = "LuluSquill", TargetVar = "Owner", IDVar = "Model", IDVarTable = "InstanceVars",
+      OverrideSpells = false } },
+  { Function = BBApplyAssistMarker, Params = { Duration = 10, TargetVar = "Owner", SourceVar = "Attacker" } },
+}
+BuffOnUpdateStatsBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanCast } },
+  { Function = BBIncStat, Params = { Stat = IncFlatMovementSpeedMod, TargetVar = "Owner", DeltaVar = "Slow", DeltaVarTable = "InstanceVars",
+      Delta = 0 } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanAttack } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanCast } },
+  { Function = BBPopCharacterData, Params = { TargetVar = "Owner", IDVar = "Model", IDVarTable = "InstanceVars" } },
+}
