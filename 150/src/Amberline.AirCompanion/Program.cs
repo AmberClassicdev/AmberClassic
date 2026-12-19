@@ -207,6 +207,9 @@ public static class Program
         }
     }
 
+    /// <summary>1.0.0.150 line: whether the classic start (the 2011 launcher) may run; off, see <see cref="ClassicAsync"/>.</summary>
+    internal static readonly bool ClassicStartOnThisLine = false;
+
     /// <summary>
     /// NOT RETAIL: the classic start (ClassicStart; design 2026-11-12 §2, §5). Retail's 2011 launcher ran on Riot's update service and started
     /// AIR and the game itself; here the player's own launcher runs on our stand-in for that service, with no Maestro of ours. The exit code once
@@ -217,6 +220,10 @@ public static class Program
     private static async Task<int?> ClassicAsync(DesktopStage stage, int newsPort, AirRemoteProxyHandle? remote, Action? clientShown,
         Func<bool>? askClassic, Action<string>? notice, CancellationToken stop)
     {
+        // NOT RETAIL (owner, 19 December 2026: the 1.0.0.132 install stays untouched): the classic start shares the registry's RADS root
+        // between lines and removes the other line's layout first, and its 2011 launcher and layout are the 1.0.0.132 reconstruction. So the
+        // 1.0.0.150 line never takes it: the usual start runs, and the 1.0.0.132 line's classic layout is never touched from here.
+        if (!ClassicStartOnThisLine) return null;
         var root = RadsRegistry.Root();
         var plan = ClassicStart.Decide(stage, root, port => PlayerMode.BusyPort([port]) is null, ClassicStart.MutexFree);
         var reason = plan.Reason;

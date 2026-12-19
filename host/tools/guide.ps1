@@ -78,7 +78,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File host\tools\guide.ps1 -Patch 
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('126', '132')][string]$Patch,
+    [Parameter(Mandatory)][ValidateSet('126', '132', '150')][string]$Patch,
     [switch]$DryRun,
     [string]$Answers,
     [string]$StateFolder,

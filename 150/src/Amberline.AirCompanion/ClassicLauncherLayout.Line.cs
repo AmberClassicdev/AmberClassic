@@ -21,7 +21,7 @@ internal static partial class ClassicLauncherLayout
     /// <summary>This line's stamp, under <see cref="LauncherProject"/> (batch 814). The 1.0.0.126 line's is <see cref="OtherStampName"/>, the name
     /// every stamp written before batch 814 has: a classic start removes the other line's layout first. A separate name keeps a 1.0.0.126 build
     /// from before batch 814 off this layout: it reads only its own stamp, finds this line's system cfgs unstamped and refuses before writing.</summary>
-    internal const string StampName = "classic132.stamp";
+    internal const string StampName = "classic150.stamp";
     private const string OtherStampName = "classic.stamp";
 
     /// <summary>The release folders the stand-in answers (<see cref="RadsKernelStandIn"/>): this layout's own. In the shared root the launcher
