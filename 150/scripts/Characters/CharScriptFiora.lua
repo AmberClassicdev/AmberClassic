@@ -2,7 +2,7 @@
 -- Fiora. Duelist: every hit she lands with an attack or Lunge renews FioraDuelistHot (6 s); hits on champions stack it up to 4 times.
 -- Each stack restores 7 + level health over the 6 s (the numbers are the RiotZed 4.17 kit's, git.riotzed.com/RiotZed/server-public, MIT;
 -- the wiki's patch history lists no Duelist change between release and 1.0.0.152). Riposte's passive attack damage is FioraRiposteBuff.
--- A champion kill refreshes Burst of Speed (the release notes).
+-- A champion kill refreshes Burst of Speed; an assist takes half its base cooldown off (the 150 tooltip).
 CharOnActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "APBonusDamageToTowers", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
@@ -34,6 +34,19 @@ CharOnHitUnitBuildingBlocks = {
 CharOnKillUnitBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
     { Function = BBSetSlotSpellCooldownTimeVer2, Params = { OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SlotNumber = 2, Src = 0, BroadcastEvent = false } },
+  } },
+}
+CharOnAssistUnitBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+    { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "Level" } },
+    { Function = BBIf, Params = { Src1Var = "Level", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+      { Function = BBGetSpellEffect, Params = { DestVar = "Base", Effect = 0, DataField = "Cooldown", DataFieldByLevel = true, SpellName = "FioraFlurry", LevelVar = "Level" } },
+      { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellCooldownTime, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "Left" } },
+      { Function = BBMath, Params = { Src1Var = "Base", Src1Value = 0, Src2Value = 2, MathOp = MO_DIVIDE, DestVar = "Half" } },
+      { Function = BBMath, Params = { Src1Var = "Left", Src1Value = 0, Src2Var = "Half", Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "Left" } },
+      { Function = BBMath, Params = { Src1Var = "Left", Src1Value = 0, Src2Value = 0, MathOp = MO_MAX, DestVar = "Left" } },
+      { Function = BBSetSlotSpellCooldownTimeVer2, Params = { OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SlotNumber = 2, Src = 0, BroadcastEvent = false, SrcVar = "Left" } },
+    } },
   } },
 }
 PreLoadBuildingBlocks = {

@@ -120,4 +120,20 @@ public static class Authored150DariusChecks
         TestAssert.Near(last.Raw, last.Dealt, 0.5, "true damage: no mitigation");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
+
+    [Check("scripting.authored150-darius-crippling-strike-cooldown-shorter-per-bleed-stack")]
+    public static void CripplingStrikeRefund()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7100, 7000);
+        TestAssert.True(match.Cast(1, match.Hero), "Crippling Strike casts");
+        match.Hero.HeroAutoAcquire = true;
+        match.Advance(2.0);
+        match.Hero.HeroAutoAcquire = false;
+        var withStack = match.Hero.SpellCooldowns[1];
+        TestAssert.True(Buff(match.Hero, "DariusNoxianTacticsONH") is null, "the buff is spent");
+        TestAssert.True(withStack < 8 - 0.5, $"the 8 s base cooldown is at least 1 s shorter for the bleed on the target ({withStack:0.00})");
+        TestAssert.True(Buff(match.Foe, "DariusNoxianTacticsSlow") is not null, "the foe is slowed");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
 }
