@@ -9,7 +9,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150", "BBGetOrbitCenter150" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
@@ -23,8 +23,40 @@ internal sealed partial class BbNativeHandlers
             case "BBIsLargeMinion": IsLargeMinion(call); return true;
             case "BBGetAttackRange150": GetAttackRange150(call); return true;
             case "BBPredictUnitPosition": PredictUnitPosition(call); return true;
+            case "BBGetOrbitCenter150": GetOrbitCenter150(call); return true;
             default: return false;
         }
+    }
+
+    /// <summary>
+    /// <c>BBGetOrbitCenter150</c>: <c>PositionVar</c> = the centre of the circle of radius <c>Radius</c> (<c>RadiusVar</c>) that passes through
+    /// <c>UnitVar</c>'s position and the point <c>EndVar</c>, on the side from which a circle missile with a positive
+    /// <c>CircleMissileAngularVelocity</c> reaches the point along the shorter arc. A radius under half the distance is raised to it (the two
+    /// points are then opposite ends of the circle). NOT RETAIL. Diana's Crescent Strike (150/scripts): DianaArc's record gives the arc's
+    /// radius (480) and the building blocks have neither a square root nor an arc cosine to place its centre.
+    /// </summary>
+    private void GetOrbitCenter150(BbCall call)
+    {
+        var unit = Unit(call, "UnitVar");
+        if (unit is null) return;
+        var start = unit.Position;
+        var end = SpawnPosition(call, "EndVar");
+        var dx = end.X - start.X;
+        var dz = end.Z - start.Z;
+        var distance = Math.Sqrt(dx * dx + dz * dz);
+        if (distance < 1e-6)
+        {
+            StoreOut(call, "Position", _host.Point(start));
+            return;
+        }
+        var radius = Math.Max(Sum(call, "Radius"), distance / 2.0);
+        var height = Math.Sqrt(Math.Max(0.0, radius * radius - distance * distance / 4.0));
+        var middle = new Position2((start.X + end.X) / 2.0, (start.Z + end.Z) / 2.0);
+        var center = new Position2(middle.X - dz / distance * height, middle.Z + dx / distance * height);
+        // Counter-clockwise from the start to the end round this centre (the way a positive angular velocity turns)?
+        var turn = (start.X - center.X) * (end.Z - center.Z) - (start.Z - center.Z) * (end.X - center.X);
+        if (turn <= 0) center = new Position2(middle.X + dz / distance * height, middle.Z - dx / distance * height);
+        StoreOut(call, "Position", _host.Point(center));
     }
 
     /// <summary>

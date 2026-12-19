@@ -25,7 +25,7 @@ public static class AuthoredClientNameChecks
     private static HashSet<string> Clips(string characterFolder)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in Directory.EnumerateFiles(characterFolder, "*.blnd"))
+        foreach (var file in Directory.EnumerateFiles(characterFolder, "*.blnd", SearchOption.AllDirectories))
             foreach (Match word in Regex.Matches(System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(file)), "[A-Za-z0-9_]{3,}"))
                 names.Add(word.Value);
         return names;

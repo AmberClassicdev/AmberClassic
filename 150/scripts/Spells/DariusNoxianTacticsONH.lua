@@ -4,6 +4,8 @@
 -- cooldown (Cooldown, read at run time) starts when the buff ends, as Blitzcrank's PowerFist does, and its base is Effect2 (1) s shorter for
 -- each Hemorrhage stack the target bore (the 150 tooltip). Reconstruction: the stacks are counted when the attack lands, so the stack that
 -- attack applies may count; Effect5 (15-55) is not used.
+-- While the strike is held Darius stands and runs with the axe raised: Spell2_Idle and Spell2_Run of the 150 animation file replace
+-- Idle1, Idle2 and Run (the RiotZed 4.17 kit names the same three; there the stance ends about 0.3 s after the cast, here with the buff).
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "DamagePercent", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "SlowPercent", RequiredVarTable = "InstanceVars" } },
@@ -11,9 +13,15 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSealSpellSlot, Params = { State = true, SlotType = SpellSlots, SpellSlot = 1, TargetVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION } },
   { Function = BBCancelAutoAttack, Params = { TargetVar = "Owner", Reset = true } },
   { Function = BBOverrideAutoAttack, Params = { OwnerVar = "Owner", SlotType = ExtraSlots, SpellSlot = 0, CancelAttack = false, AutoAttackSpellLevel = 1 } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OverrideAnim = "Spell2_Idle", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle2", OverrideAnim = "Spell2_Idle", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Spell2_Run", OwnerVar = "Owner" } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OwnerVar = "Owner" } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle2", OwnerVar = "Owner" } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Run", OwnerVar = "Owner" } },
   { Function = BBGetStat, Params = { Stat = GetPercentCooldownMod, TargetVar = "Owner", DestVar = "CooldownStat" } },
   { Function = BBMath, Params = { Src1Value = 1, Src2Var = "CooldownStat", Src2Value = 0, MathOp = MO_ADD, DestVar = "Multiplier" } },
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 1, DestVar = "Level" } },

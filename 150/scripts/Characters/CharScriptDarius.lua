@@ -45,6 +45,7 @@ CharOnHitUnitBuildingBlocks = {
     } },
   } },
 }
+-- The 150 character script preloads dariusexecutecastsound.troy, but the client has no such particle file: it is not created.
 UpdateSelfBuffStatsBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Bleeding", SrcValue = 0 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 25000,
