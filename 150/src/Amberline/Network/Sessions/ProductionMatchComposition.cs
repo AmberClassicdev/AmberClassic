@@ -603,7 +603,7 @@ internal static class ProductionMatchComposition
             // written character script: the release keeps theirs outside Characters/<name>/Scripts, so their closure has none until then.
             new BbChampionModule("Darius", data), new BbChampionModule("Diana", data), new BbChampionModule("Draven", data),
             new BbChampionModule("Fiora", data), new BbChampionModule("Hecarim", data),
-            new BbChampionModule("Jayce", data), new BbChampionModule("Lulu", data),
+            new BbChampionModule("Jayce", data), new BbChampionModule("Khazix", data), new BbChampionModule("Lulu", data),
             new BbChampionModule("Nautilus", data), new BbChampionModule("Rengar", data), new BbChampionModule("Syndra", data),
             new BbChampionModule("Varus", data), new BbChampionModule("Ziggs", data), new BbChampionModule("Zyra", data)]);
         var spells = new SpellSystem(world, movement, spellCombat, effects,
