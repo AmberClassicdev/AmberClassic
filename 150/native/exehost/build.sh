@@ -24,7 +24,7 @@ done
 [ -n "$zig" ] || { echo "build.sh: Zig is required (set ZIG, put zig on PATH, or extract it into .tools/zig)" >&2; exit 1; }
 
 mkdir -p "$out"
-# - linked at 0xc000000, so the 1.0.0.132 client image's own range (0x400000 + 0xac1a000) stays free and it maps unrelocated
+# - linked at 0xc000000, so the 1.0.0.150 client image's own range (0x400000 + 0xac5c000; 132: + 0xac1a000) stays free and it maps unrelocated
 #   (batch 768; 0x8048000 lay inside it);
 # - the MSVC inline assembly and __declspec(naked) of exehost.c: -fms-extensions -fasm-blocks -fdeclspec;
 # - -mstackrealign and no sibling calls: the client calls in with a 4-byte aligned stack (exehost_linux.h);

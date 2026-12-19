@@ -1,12 +1,14 @@
 -- Varus, Piercing Arrow (Q), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- A charged shot. The cast starts the charge (the VarusQ buff, named after the release's stub: one file is the spell and its buff); the
--- 1.0.0.150 client then sends charge updates with its aim and, on release, a release flag (the server's ChargePackets: CharVars
--- ChargePosition and ChargeReleased). At the release, or when the charge has been held Effect5 seconds, the arrow (VarusQMissile, extra
--- slot 0) flies toward the aim. Charge = time held / the data's ChannelDuration, at most 1. The range grows from the data's CastRange by
--- 700 units at full charge; the damage goes from Effect1 to Effect2 and the attack damage ratio (Coefficient, of total attack damage)
--- grows by half at full charge. Each enemy after the first takes Effect3 % less, down to Effect4 % (VarusQMissile).
--- Reconstruction (patch notes of the release, May 2012; the release flag is read from the client executable, not seen in play):
--- the 1625 range at full charge, the ratio scaling with the charge, the automatic shot at the end of the hold time.
+-- A charged shot (1.0.0.150 tooltip: first cast readies the shot, second cast fires). The cast starts the charge (the VarusQ buff, named
+-- after the release's stub: one file is the spell and its buff) and Varus moves 20 % slower while he holds it. The 1.0.0.150 client
+-- sends charge updates with its aim and, on the second press, a release flag (the server's ChargePackets: CharVars ChargePosition and
+-- ChargeReleased). At the release the arrow (VarusQMissile, extra slot 0) flies toward the aim. Charge = time held / the data's
+-- ChannelDuration, at most 1. The range grows from the data's CastRange by 700 units at full charge; the damage goes from Effect1 to
+-- Effect2, and the total attack damage ratio from Coefficient (100 %) to 165 %. Each enemy after the first takes Effect3 % less, down to
+-- 33 % (VarusQMissile). Held Effect5 seconds without a release, the shot fails and Effect4 % of the mana cost comes back.
+-- Sources: the 1.0.0.150 tooltip (second cast, 20 % slow, 4 s, half the mana back, minimum 33 %); the wiki's patch history (165 % maximum
+-- ratio, unchanged from the release until V7.5). Reconstruction: the 1625 range at full charge (release guides), the linear growth.
+
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
         OwnerVar = "Owner", Function = GetSlotSpellLevel } },
@@ -25,15 +27,28 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Start", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Level", RequiredVarTable = "InstanceVars" } },
 }
+BuffOnUpdateStatsBuildingBlocks = {
+  { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", Delta = -0.2 } },
+}
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "ChargeReleased", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
   } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVar = "Released", SrcVar = "ChargeReleased", SrcVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "ChargeReleased", DestVarTable = "CharVars", SrcValue = 0 } },
-  { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
-    { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
+  { Function = BBIf, Params = { Src1Var = "Released", Value2 = 1, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
+      { Function = BBGetSpellEffect, Params = { DestVar = "Cost", SpellName = "VarusQ", DataField = "ManaCost", DataFieldByLevel = true, LevelVar = "Level" } },
+      { Function = BBGetSpellEffect, Params = { DestVar = "Refund", SpellName = "VarusQ", Effect = 4, LevelVar = "Level" } },
+      { Function = BBMath, Params = { Src1Var = "Cost", Src1Value = 0, Src2Var = "Refund", Src2Value = 0, DestVar = "Refund", MathOp = MO_MULTIPLY } },
+      { Function = BBMath, Params = { Src1Var = "Refund", Src1Value = 0, Src2Value = 0.01, DestVar = "Refund", MathOp = MO_MULTIPLY } },
+      { Function = BBIncPAR, Params = { TargetVar = "Owner", Delta = 0, DeltaVar = "Refund", PARType = PAR_MANA } },
+    } },
+  } },
+  { Function = BBIf, Params = { Src1Var = "Released", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
     { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Var = "Start", Src2VarTable = "InstanceVars", Src2Value = 0, DestVar = "Held",
         MathOp = MO_SUBTRACT } },
@@ -51,7 +66,7 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBMath, Params = { Src1Var = "Low", Src1Value = 0, Src2Var = "Gap", Src2Value = 0, DestVar = "Damage", MathOp = MO_ADD } },
     { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TotalAD" } },
     { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "VarusQ", DataField = "Coefficient" } },
-    { Function = BBMath, Params = { Src1Var = "Charge", Src1Value = 0, Src2Value = 0.5, DestVar = "Growth", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "Charge", Src1Value = 0, Src2Value = 0.65, DestVar = "Growth", MathOp = MO_MULTIPLY } },
     { Function = BBMath, Params = { Src1Var = "Growth", Src1Value = 0, Src2Value = 1, DestVar = "Growth", MathOp = MO_ADD } },
     { Function = BBMath, Params = { Src1Var = "Ratio", Src1Value = 0, Src2Var = "Growth", Src2Value = 0, DestVar = "Ratio", MathOp = MO_MULTIPLY } },
     { Function = BBMath, Params = { Src1Var = "TotalAD", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0, DestVar = "ADPart", MathOp = MO_MULTIPLY } },

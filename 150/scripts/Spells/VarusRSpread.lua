@@ -1,7 +1,7 @@
 -- Varus, Chain of Corruption: the spread from the rooted champion (see VarusR.lua). NOT RETAIL: written for Amberline.
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Varus", SrcVar = "Attacker" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Reach", SpellName = "VarusRSecondary", DataField = "CastRadius" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Reach", SrcValue = 550 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Varus", CenterVar = "Owner", Range = 0, RangeVar = "Reach",
       Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Unit", BuffNameFilter = "VarusRHit", InclusiveBuffFilter = false }, SubBlocks = {
     { Function = BBIfNotHasBuff, Params = { OwnerVar = "Unit", CasterVar = "Varus", BuffName = "VarusRTether" }, SubBlocks = {
