@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     # Batch 797: the patch line, 126 or 132. This script is in host/tools; the line's projects and natives are in <emu>/<Patch>.
-    [Parameter(Mandatory)][ValidateSet('126', '132')][string]$Patch,
+    [Parameter(Mandatory)][ValidateSet('126', '132', '150')][string]$Patch,
     [string]$OutputDirectory,
     [Parameter(Mandatory)][string]$GameDataRoot,
     [string]$BuildIdentity = ("patch$($Patch)-" +(Get-Date -Format 'yyyyMMdd-HHmmss')),

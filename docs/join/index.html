@@ -99,7 +99,8 @@ const NEWER = "This invite needs a newer Amberline Player. Download it from the 
 const OLD_LINUX = "This invite is from an Amberline version without Linux steps. Ask the host to update, then send you a new invite link.";
 const LINES = {
   "126": { scheme: "amberline-player", tag: /^v(\d+\.\d+\.\d+)$/, asset: "Amberline-Player-", app: "Amberline Player", button: "Download Amberline Player", mark: "AMBERLINE", linuxFirst: "0.1.35" },
-  "132": { scheme: "amberline-132-player", tag: /^p132-v(\d+\.\d+\.\d+)$/, asset: "Amberline-132-Player-", app: "Amberline 132 Player", button: "Download Amberline 132 Player", mark: "AMBERLINE 132", linuxFirst: "0.1.15" }
+  "132": { scheme: "amberline-132-player", tag: /^p132-v(\d+\.\d+\.\d+)$/, asset: "Amberline-132-Player-", app: "Amberline 132 Player", button: "Download Amberline 132 Player", mark: "AMBERLINE 132", linuxFirst: "0.1.15" },
+  "150": { scheme: "amberline-150-player", tag: /^p150-v(\d+\.\d+\.\d+)$/, asset: "Amberline-150-Player-", app: "Amberline 150 Player", button: "Download Amberline 150 Player", mark: "AMBERLINE 150", linuxFirst: "0.1.0" }
 };
 
 /* The bare base64url invite: what follows #, without a scheme, surrounding spaces and quotes. */
@@ -148,7 +149,7 @@ function decodeInvite(text) {
   if (!invite || typeof invite !== "object") return { error: DAMAGED };
   if (!["v", "line", "tag", "host", "port", "pin", "name"].every((key) => key in invite)) return { error: DAMAGED };
   if (invite.v !== 1) return { error: Number.isInteger(invite.v) && invite.v > 1 ? NEWER : DAMAGED };
-  const line = invite.line === "126" || invite.line === "132" ? LINES[invite.line] : null;
+  const line = invite.line === "126" || invite.line === "132" || invite.line === "150" ? LINES[invite.line] : null;
   const valid = line !== null && typeof invite.tag === "string" && line.tag.test(invite.tag) && isHost(invite.host) &&
     Number.isInteger(invite.port) && invite.port >= 1 && invite.port <= 65535 &&
     typeof invite.pin === "string" && /^[0-9A-Fa-f]{64}$/.test(invite.pin) && isName(invite.name);

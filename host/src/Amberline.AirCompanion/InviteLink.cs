@@ -84,7 +84,7 @@ internal static partial class InviteLink
         if (Field(root, "v") is not { ValueKind: JsonValueKind.Number } v || !v.TryGetInt32(out var format) || format < 1) return (null, Damaged);
         if (format > Format) return (null, Newer);
         string? Text(string name) => Field(root, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
-        if (Text("line") is not ("126" or "132") || Text("tag") is not { } tag || Text("host") is not { } host || Text("pin") is not { } pin ||
+        if (Text("line") is not ("126" or "132" or "150") || Text("tag") is not { } tag || Text("host") is not { } host || Text("pin") is not { } pin ||
             Text("name") is not { } name || Field(root, "port") is not { ValueKind: JsonValueKind.Number } number || !number.TryGetInt32(out var port))
             return (null, Damaged);
         var invite = new Invite(tag, host, port, pin.ToUpperInvariant(), name);

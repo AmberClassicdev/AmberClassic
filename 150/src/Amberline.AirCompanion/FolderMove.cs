@@ -36,13 +36,13 @@ internal static class FolderMove
     /// (<c>%LOCALAPPDATA%\Amberline 132</c>: the pointer, and the data of a start outside an install), the default install folder
     /// (<c>C:\Amberline 132</c>), the desktop icon and the firewall rules' names. The 1.0.0.126 line keeps "Amberline" in its copy of this file.
     /// </summary>
-    internal const string HostName = "Amberline 132";
+    internal const string HostName = "Amberline 150";
 
     /// <summary>
     /// The file at the root of a host's one-folder install; the installed program finds its data folder beside it. Batch 828: this line's own
     /// name, so neither line's installer takes the other line's install folder for its own (the 1.0.0.126 line's is amberline-install.json).
     /// </summary>
-    internal const string InstallMarker = "amberline-132-install.json";
+    internal const string InstallMarker = "amberline-150-install.json";
 
     /// <summary>
     /// The top-level files and folders of the stock 1.0.0.126 AIR client (the reference lol_air_client, its configured properties

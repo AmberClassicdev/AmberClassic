@@ -28,10 +28,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The one executable the addresses below belong to (League of Legends.exe, 1.0.0.132, 8,937,984 bytes, built 16 January 2012). */
+/* The 1.0.0.150 line's executable (League of Legends.exe, 1.0.0.150, lol_game_client release 0.0.0.133, 9,725,800 bytes). It is also the pin
+ * that host/tools/build-server.ps1 and the setup guide check a game folder against. The addresses below are still the 1.0.0.132 ones: until
+ * they are matched in this executable (ADDRESSES_PORTED_150), the helper refuses to map it and the server keeps its C# movement
+ * (ExeHostProcess.Unavailable says so first, so the helper is not even started). */
+#define ADDRESSES_PORTED_150 0
 static const uint8_t ExeSha256[32] = {
-    0xb2, 0xa1, 0xbf, 0x13, 0xff, 0x63, 0x3d, 0xaf, 0xda, 0xa1, 0xa7, 0xbf, 0x51, 0x01, 0x1b, 0x5d,
-    0x6b, 0x00, 0x23, 0x42, 0xf0, 0xf3, 0x1f, 0x13, 0xb4, 0x0a, 0x5e, 0x70, 0xa8, 0x3a, 0x5e, 0x18};
+    0x0f, 0x83, 0x0c, 0x64, 0x38, 0xf2, 0x42, 0x70, 0xfd, 0xfa, 0xea, 0x97, 0x02, 0xd2, 0x0e, 0x66,
+    0x92, 0xfc, 0x7a, 0xfe, 0xe9, 0x4b, 0xa0, 0x48, 0xad, 0x26, 0x4a, 0x2c, 0x2e, 0x3b, 0xa1, 0xf0};
 
 /* 1.0.0.132 addresses; the 1.0.0.126 one of each is in brackets. */
 #define PREFERRED_BASE 0x400000u
@@ -193,7 +197,10 @@ static int MapImage(const wchar_t *path)
     uint8_t *file = ReadAll(path, &size);
     uint8_t hash[32];
     if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, NULL, 0, file, size, hash, sizeof hash) != 0) Fail("SHA-256 failed", NULL);
-    if (memcmp(hash, ExeSha256, sizeof hash) != 0) Fail("not the 1.0.0.132 League of Legends.exe (SHA-256 differs)", NULL);
+    if (memcmp(hash, ExeSha256, sizeof hash) != 0) Fail("not the 1.0.0.150 League of Legends.exe (SHA-256 differs)", NULL);
+#if !ADDRESSES_PORTED_150
+    Fail("the movement addresses are 1.0.0.132's, not yet matched in the 1.0.0.150 executable", NULL);
+#endif
     IMAGE_DOS_HEADER *dos = (void *)file;
     IMAGE_NT_HEADERS32 *nt = (void *)(file + dos->e_lfanew);
     imageSize = nt->OptionalHeader.SizeOfImage;

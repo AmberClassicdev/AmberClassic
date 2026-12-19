@@ -36,9 +36,10 @@ public static class RadsLayout
     /// release lines on one PC need two, so master builds under its own root and never reads or writes <see cref="DefaultRoot"/> or the
     /// registry value, which belong to the 1.0.0.126 line (branch 126) and its launcher. rads.dll itself has no override (its root is that
     /// registry value, else c:\rads; the 1.0.0.132 rads.dll carries the same strings), so the stock client reads no layout built here; see
-    /// docs/air-platform.md, "The 1.0.0.132 install".
+    /// docs/air-platform.md, "The 1.0.0.132 install". The 1.0.0.150 line keeps the identifier but has its own root, C:\rads150, so it never
+    /// writes into the 1.0.0.132 line's C:\rads132 when both are installed on one PC (owner, 19 December 2026: the 132 stays untouched).
     /// </summary>
-    public const string Line132Root = @"C:\rads132";
+    public const string Line132Root = @"C:\rads150";
 
     /// <summary>Whether <paramref name="path"/> is the 1.0.0.126 line's root <see cref="DefaultRoot"/>, inside it or above it (C:\): this line never uses it.</summary>
     public static bool TouchesLine126Root(string path)
