@@ -6,8 +6,8 @@ TargetExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "BaseDamage", Effect = 1 } },
   { Function = BBGetSpellEffect, Params = { DestVar = "PerStack", Effect = 3 } },
   { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
-  -- 1.2: the record's Coefficient (the data holds no other figure for the ratio).
-  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 1.2, MathOp = MO_MULTIPLY, DestVar = "Ratio" } },
+  { Function = BBGetSpellCoefficient, Params = { DestVar = "RatioCoef", Coefficient = 1 } },
+  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Var = "RatioCoef", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Ratio" } },
   { Function = BBMath, Params = { Src1Var = "BaseDamage", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0, MathOp = MO_ADD, DestVar = "Damage" } },
   { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Target", BuffName = "DariusHemo", DestVar = "Count" } },
   { Function = BBMath, Params = { Src1Var = "Count", Src1Value = 0, Src2Var = "PerStack", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Bonus" } },
