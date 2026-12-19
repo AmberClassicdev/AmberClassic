@@ -669,9 +669,10 @@ public sealed partial class UtilityBrain : IBrain
     private double _seenAt = -100, _brushUntil = -100;
     private int _seenDead;
     private Position2 _brushPoint;
-    private const int TwistedTreeline = 4, CrystalScar = 8;
-    /// <summary>NOT RETAIL (Amber Classic): Map3 in CLASSIC, an ARAM game (GameMaps.IsAram): the brain plays it only then.</summary>
-    private const int Aram = 3;
+    // 1.0.0.150: the Twisted Treeline is map 10 (GameMaps.TwistedTreeline2012); the old one, map 4, is not played on this line.
+    private const int TwistedTreeline = GameMaps.TwistedTreeline2012, CrystalScar = GameMaps.CrystalScar;
+    /// <summary>Map3 in the mode ARAM (GameMaps.IsAram), the Proving Grounds' ARAM: the brain plays the map only then.</summary>
+    private const int Aram = GameMaps.Tutorial;
     // The 1.0.0.132 shop's jungle items: Cloth Armor, Madred's Razors (Cloth Armor + Long Sword), Wriggle's Lantern (Madred's + Vampiric Scepter).
     private const int ClothArmor = 1029, MadredsRazors = 3106, WrigglesLantern = 3154, JunglerPotions = 5;
     private static readonly int[] DoransItems = [1054, 1055, 1056];

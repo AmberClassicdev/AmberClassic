@@ -125,8 +125,10 @@ public static class Air132ChampionSelectChecks
     {
         static string Ids(IReadOnlyDictionary<int, string> spells) => string.Join(",", spells.Keys.Order());
         // The catalogue by mode: active spells whose gameModes hold the map's mode.
-        foreach (var map in new[] { GameMaps.Normal, GameMaps.Harrowing, GameMaps.TwistedTreeline })
+        foreach (var map in new[] { GameMaps.Normal, GameMaps.TwistedTreeline2012 })
             TestAssert.Equal("1,2,3,4,6,7,10,11,12,13,14,16,20", Ids(AirGameDtos.SpellNamesFor(map)), $"map {map} (CLASSIC)");
+        // 1.0.0.150: the Proving Grounds' ARAM (map 7) offers AIR 1.70's ARAM list: Barrier (21), no Clairvoyance, Revive, Smite or Teleport.
+        TestAssert.Equal("1,3,4,6,7,13,14,16,20,21", Ids(AirGameDtos.SpellNamesFor(GameMaps.ProvingGroundsAram)), "the Proving Grounds (ARAM)");
         TestAssert.Equal("1,2,3,4,6,7,10,11,13,14,16,17,20", Ids(AirGameDtos.SpellNamesFor(GameMaps.CrystalScar)), "the Crystal Scar (ODIN)");
         TestAssert.Equal("1,2,3,4,6,7,10,11,12,13,14,16", Ids(AirGameDtos.SpellNamesFor(GameMaps.Tutorial)), "the Basic Tutorial (TUTORIAL): no Promote");
         foreach (var (name, id, level) in new[] { ("SummonerBattleCry", 16, 1), ("SummonerPromoteSR", 20, 8), ("SummonerOdinGarrison", 17, 1),

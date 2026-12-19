@@ -155,6 +155,21 @@ public static partial class AirDtos
             ("maxAllowableBans", PlatformGames.DraftMaxBans),
             ("allowTrades", true),
             ("exclusivePick", true)),
+        // 1.0.0.150: All Random (AirGameDtos.AllRandomConfigId). From the stock client: the pick mode GameTypeConfig.PICK_MODE_ALL_RANDOM,
+        // named GAME_CFG_PICK_RANDOM; trades between teammates (the 1.0.0.138 hotfix notes: "Fixed a bug where swapping was unavailable for
+        // All Random custom games"), which the stock client offers in POST_CHAMP_SELECT of a config that allows them. Reconstruction: the
+        // champions are drawn when champion selection starts (PlatformGames.DrawAllRandom), so there is no pick turn and no ban; the trade
+        // phase is the draft's (PlatformGames.DraftPostPickServerSeconds). A champion is drawn once a game (exclusivePick).
+        AirWire.Object(GameTypeConfigAlias,
+            ("id", (double)AirGameDtos.AllRandomConfigId),
+            ("name", "GAME_CFG_PICK_RANDOM"),
+            ("pickMode", "AllRandomPickStrategy"),
+            ("mainPickTimerDuration", (double)PlatformGames.MainPickServerSeconds),
+            ("banTimerDuration", 0d),
+            ("postPickTimerDuration", (double)PlatformGames.DraftPostPickServerSeconds),
+            ("maxAllowableBans", 0),
+            ("allowTrades", true),
+            ("exclusivePick", true)),
         // Batch 669: Battle Training (AirGameDtos.BattleTrainingConfigId). From the stock client: its tour tells the player "in this training
         // mode you may take as much time as you need" (champion_tutorial_time_limit) and warns 60 seconds before the end
         // (tutorialChampionSelection_timeoutMessage). Reconstruction (the DTO is the server's): the name, a blind pick, and the length,
@@ -175,18 +190,15 @@ public static partial class AirDtos
     // gameMapEnabledDTOList, and asks for this list only when that one is missing).
     public static ArrayCollection Maps() => AirWire.List(new object[] { MapFor(PlatformStoreCalendar.NormalRiftMapId) });
 
-    // The stock client's map table (MapGeneratedData.as:30-33: name, displayName, totalPlayers) for every map a custom game may be
-    // created on. A lobby search names the lobby's own map through this (H14, PracticeGameSearchResult.gameMap).
+    // AIR 1.70's map table (AirGeneratedContent.swf MapGeneratedData.fillMapData: id, name, displayName, totalPlayers; the client takes the
+    // display name from its resources, map_displayname_<id>) for every map a custom game may be created on. A lobby search names the
+    // lobby's own map through this (PracticeGameSearchResult.gameMap).
     public static AsObject MapFor(int mapId) => mapId switch
     {
         1 => Map(1, "SummonersRift", "Summoner's Rift", "Summoner's Rift", PlatformStoreCalendar.MaxSlotsOf(1), 1),
-        2 => Map(2, "SummonersRiftWinter", "Summoner's Rift (Autumn)", "Summoner's Rift (Autumn)", PlatformStoreCalendar.MaxSlotsOf(2), 1),
-        // NOT RETAIL (Amber Classic): the one-lane map, as players called it (PlatformStoreCalendar.OpenMapIds).
-        3 => Map(3, "ProvingGrounds", "Proving Grounds", "Proving Grounds", PlatformStoreCalendar.MaxSlotsOf(3), 1),
-        4 => Map(4, "TwistedTreeline", "The Twisted Treeline", "The Twisted Treeline", PlatformStoreCalendar.MaxSlotsOf(4), 1),
-        // Batch 822: the winter rift, 1.52's own row (MapGeneratedData.as:33).
-        6 => Map(6, "SummonersRiftXmas", "Summoner's Rift (Winter)", "Summoner's Rift (Winter)", PlatformStoreCalendar.MaxSlotsOf(6), 1),
+        7 => Map(7, "ProvingGroundsARAM", "The Proving Grounds", "The Proving Grounds", PlatformStoreCalendar.MaxSlotsOf(7), 1),
         8 => Map(8, "CrystalScar", "The Crystal Scar", "The Crystal Scar", PlatformStoreCalendar.MaxSlotsOf(8), 1),
+        10 => Map(10, "TwistedTreeline", "The Twisted Treeline", "The Twisted Treeline", PlatformStoreCalendar.MaxSlotsOf(10), 1),
         _ => throw new ArgumentOutOfRangeException(nameof(mapId), mapId, "Not a map a custom game is created on."),
     };
 

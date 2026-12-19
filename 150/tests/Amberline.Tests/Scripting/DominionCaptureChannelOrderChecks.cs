@@ -295,7 +295,8 @@ public static class DominionCaptureChannelOrderChecks
     [Check("dominion.capture-channel-maps-one-and-two-order-unchanged")]
     public static void MapOneAndTwoDoNotStartACaptureChannel()
     {
-        foreach (var map in new[] { GameMaps.Normal, GameMaps.Harrowing })
+        // 1.0.0.150 has no Harrowing rift (map 2): Summoner's Rift alone.
+        foreach (var map in new[] { GameMaps.Normal })
         {
             var runtime = StartMatch(map);
             var hero = runtime.Session.Participants.Single().Hero!;
