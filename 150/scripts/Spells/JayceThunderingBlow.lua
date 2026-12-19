@@ -26,6 +26,10 @@ TargetExecuteBuildingBlocks = {
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "jayce_thunderingblow_tar.troy", Flags = 0, EffectIDVar = "Hit", BoneName = "C_BUFFBONE_GLB_CHEST_LOC",
     TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  -- jayce_thunderingblow_hit.troy (sparks) is the other effect the 150 file preloads: drawn on the hammer, aimed at the target (this file's choice).
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jayce_thunderingblow_hit.troy", Flags = 0, EffectIDVar = "Sparks", BoneName = "BUFFBONE_CSTM_WEAPON_1",
+    TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+    FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "JayceKnockedBuff", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
