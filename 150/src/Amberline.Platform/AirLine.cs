@@ -39,9 +39,17 @@ public static class AirLine
 
     /// <summary>
     /// 1.0.0.150 line: the mastery pages a summoner may keep on the server (ClientSystemStates.maxMasteryPagesOnServer; AIR 1.70's masteries
-    /// module keeps its pages with masteryBookService). Reconstruction: retail's value is not in the client; twenty, as the rune pages.
+    /// module keeps its pages with masteryBookService). Patch 1.0.0.147 (PVP.net 1.67): "Players may now create up to 20 mastery pages, up
+    /// from 10" (Leaguepedia, Patch 1.0.0.147); 1.0.0.138 had moved the pages to the server.
     /// </summary>
     public const int MaximumMasteryPages = 20;
+
+    /// <summary>
+    /// 1.0.0.150 line: Honor (the client's "kudos"; ClientSystemStates.kudosEnabled). Retail turned it on on 1 October 2012 (Engadget,
+    /// "League of Legends Honor system is now live"), before patch 1.0.0.150 (25 October 2012), whose notes already show the Honorable
+    /// Opponent crest in champion select. Served by <see cref="PlatformKudos"/>.
+    /// </summary>
+    public const bool KudosEnabled = true;
 
     /// <summary>
     /// 1.0.0.150 line: how long the players of a matched queue game have to accept it (<see cref="PlatformGames.PopAcceptTime"/>). AIR 1.70's

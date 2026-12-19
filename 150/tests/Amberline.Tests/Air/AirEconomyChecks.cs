@@ -470,11 +470,12 @@ public static class AirEconomyChecks
             var member = new PlatformGames.Member(accounts.Get(account.Id), Team.Order);
             var lobby = new PlatformGames.Lobby(1, "Quota", "", account.Id, 1) { Members = [member], Result = Match(360) };
             var dto = AirGameDtos.Results(lobby, member, null, accounts.EconomyRules, null, noon.AddMinutes(60));
-            TestAssert.Equal(0d, dto["practiceMinutesLeftToday"]);
+            TestAssert.Equal(0d, dto["customMinutesLeftToday"]); // 1.0.0.150 line: a custom game's count (AIR 1.70)
+            TestAssert.Equal(-1d, dto["coOpVsAiMinutesLeftToday"]);
             TestAssert.Equal(10d, dto["practiceMinutesPlayedToday"]);
-            TestAssert.Equal(14 * 3_600_000d, dto["practiceMsecsUntilReset"]);
+            TestAssert.Equal(14 * 3_600_000d, dto["customMsecsUntilReset"]);
             lobby.QueueId = 2;
-            TestAssert.Equal(-1d, AirGameDtos.Results(lobby, member, null, accounts.EconomyRules, null, noon)["practiceMinutesLeftToday"]);
+            TestAssert.Equal(-1d, AirGameDtos.Results(lobby, member, null, accounts.EconomyRules, null, noon)["customMinutesLeftToday"]);
 
             // After the reset hour the budget is whole again and the next game pays in full.
             var refilled = noon.AddHours(16);
