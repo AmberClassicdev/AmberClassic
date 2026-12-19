@@ -9,6 +9,8 @@
     <!-- 1.0.0.150 keeps its own copy of the tutorial host: without the 132 line's Amber additions (owner, 19 December 2026). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Ai\LevelScriptHost.Tutorial.cs" />
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\SpellOwnerGate.cs" />
+    <!-- 1.0.0.150 maps: this line's copy of GameMaps (maps 1, 3, 8 and 10; ARAM is Map3 in the mode ARAM; 2, 4 and 6 refused). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Core\GameMaps.cs" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <!-- NOT RETAIL: the scripts written for Amberline (150/scripts), copied beside the binaries as authored-scripts (GameDataPaths). -->
     <None Include="..\..\scripts\**\*.lua" LinkBase="authored-scripts" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

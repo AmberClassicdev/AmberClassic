@@ -217,7 +217,7 @@ public sealed class BrainSeats
     /// <summary>The match's map id (<see cref="Observation.Map"/>).</summary>
     public int Map { get; init; } = GameMaps.Normal;
 
-    private static bool RiftMap(int map) => map is GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter;
+    private static bool RiftMap(int map) => map == GameMaps.Normal;
 
     /// <summary>The match's jungle (camps and their monsters); none: no camps in the observation.</summary>
     public Amberline.Simulation.Neutral.JungleScheduler? Jungle { get; init; }
@@ -1184,7 +1184,7 @@ public sealed class BrainSeats
         // Amber Classic (owner, 18 December 2026: "on the Twisted Treeline the bots mix up TOP and BOT when they call 2 enemies here"):
         // a Twisted Treeline structure's lane is the lane route it stands on (0 for L, 2 for R, the routes the waves walk), not its map
         // name's letter, which this port never checked against the map.
-        if (Map == 4 && _waves is not null && MapDefinitions.Lanes.Contains("L") && MapDefinitions.Lanes.Contains("R"))
+        if (Map == GameMaps.TwistedTreeline2012 && _waves is not null && MapDefinitions.Lanes.Contains("L") && MapDefinitions.Lanes.Contains("R"))
         {
             static double Gap(IReadOnlyList<Position2> route, Position2 at)
             {
