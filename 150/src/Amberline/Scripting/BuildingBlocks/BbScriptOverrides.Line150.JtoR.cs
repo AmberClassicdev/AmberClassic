@@ -25,6 +25,10 @@ internal static partial class BbScriptOverridesLine
         new("HowlingGaleSpell1", "InnerRadius", null, [100], [90], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
         new("HowlingGaleSpell3", "Radius", null, [100], [110], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
         new("HowlingGaleSpell3", "InnerRadius", null, [100], [110], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
+        // The Move buff goes to the bounce point with IdealDistance 100 (FURTHEST_WITHIN_RANGE): it follows the radius, or the 110 bounce stops at 100.
+        new("HowlingGaleSpell", "SrcValue", "IdealDistance", [100], [80], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
+        new("HowlingGaleSpell1", "SrcValue", "IdealDistance", [100], [90], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
+        new("HowlingGaleSpell3", "SrcValue", "IdealDistance", [100], [110], "Janna/Patch_history V1.0.0.138, Howling Gale: knockup distance (80 + 10 per second channeling) from 100."),
         new("SowTheWind", "SrcValueByLevel", "MovementSpeedMod", [0.08, 0.10, 0.12, 0.14, 0.16], [0.04, 0.07, 0.10, 0.13, 0.16],
             "Janna/Patch_history V1.0.0.142, Zephyr: passive movement speed 4 / 7 / 10 / 13 / 16% from 8 / 10 / 12 / 14 / 16%."),
         new("SowTheWind", "Duration", null, [4], [3], "Janna/Patch_history V1.0.0.142, Zephyr: slow duration 3 seconds from 4."),
