@@ -33,5 +33,11 @@ internal static partial class BbScriptOverridesLine
             "Soraka/Patch_history V1.0.0.134: \"Ally mana restore increased to 40 / 80 / 120 / 160 / 200 mana from 25 / 50 / 75 / 100 / 125.\""),
         new("StarcallDamage", "Duration", null, [8], [5],
             "Soraka/Patch_history V1.0.0.139: \"Duration of magic resist reduction decreased to 5 seconds from 8.\""),
+
+        // Shyvana. Dragon's Descent passive; the dragon form's table is twice the human one ("Defensive bonuses are doubled in Dragon Form", 150 tooltip).
+        new("ShyvanaDragonScales", "SrcValueByLevel", "DefenseToAdd", [15, 20, 25], [10, 15, 20],
+            "Shyvana/Patch_history V1.0.0.136: \"Passive bonus resistances reduced to 10 / 15 / 20 from 15 / 20 / 25.\""),
+        new("ShyvanaDragonScales", "SrcValueByLevel", "DefenseToAdd", [30, 40, 50], [20, 30, 40],
+            "Shyvana/Patch_history V1.0.0.136 (passive 10 / 15 / 20 from 15 / 20 / 25), doubled in Dragon Form as the 1.0.0.150 tooltip says."),
     ];
 }
