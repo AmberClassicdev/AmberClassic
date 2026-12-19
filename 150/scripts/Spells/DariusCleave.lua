@@ -1,6 +1,6 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- Decimate: Darius swings his axe around him. Every enemy within 425 (CastRadiusSecondary) takes 70/105/140/175/210 (Effect2) + 0.7 bonus
--- attack damage (Coefficient2) physical damage; one beyond 270 (CastRange, the handle) is struck by the blade and takes 50% more (Effect1;
+-- attack damage (Coefficient2, read at run time) physical damage; one beyond 270 (CastRange, the handle) is struck by the blade and takes 50% more (Effect1;
 -- Coefficient 1.05 = 0.7 * 1.5 agrees). Every unit hit (not a structure) gets a Hemorrhage stack, as the 150 PreLoad (dariushemo,
 -- dariushemointernal) says. Reconstruction: the blade bonus applies to every unit, and no Fury/heal of later patches.
 SelfExecuteBuildingBlocks = {
@@ -9,8 +9,8 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "BaseDamage", Effect = 2 } },
   { Function = BBGetSpellEffect, Params = { DestVar = "BladeBonus", Effect = 1 } },
   { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
-  -- 0.7: the record's Coefficient2 (the data holds no other figure for the ratio).
-  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 0.7, MathOp = MO_MULTIPLY, DestVar = "Ratio" } },
+  { Function = BBGetSpellCoefficient, Params = { DestVar = "RatioCoef", Coefficient = 2 } },
+  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Var = "RatioCoef", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Ratio" } },
   { Function = BBMath, Params = { Src1Var = "BaseDamage", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0, MathOp = MO_ADD, DestVar = "InnerDamage" } },
   { Function = BBMath, Params = { Src1Var = "BladeBonus", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVar = "BladeMultiplier" } },
   { Function = BBMath, Params = { Src1Var = "BladeMultiplier", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVar = "BladeMultiplier" } },
