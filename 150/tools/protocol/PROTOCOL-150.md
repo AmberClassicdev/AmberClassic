@@ -143,11 +143,13 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
 - **CreateNeutral** (0x60) : 330 octets : celui de 132 jusqu'au numéro de groupe @0x13E, puis BuffSide i32 @0x142 et
   RevealEvent i32 @0x146 (l'octet d'arbre de comportement de 132 n'est plus lu). Les deux vont au camp du groupe
   (0x9286c0 -> 0x9285b0, camp +0x150 / +0x154). Un camp existant ne prend BuffSide que s'il est non nul et RevealEvent
-  que s'il est différent de 0x42. 0x42 = pas d'événement : valeur du constructeur (0x928540) et du paquet de camp 150
-  (0xE6, case 0x826e45). Quand le camp se vide (NeutralCampEmpty, 0x865590), un RevealEvent différent de 0x42 est
-  déclenché comme événement ; un 0 déclencherait l'événement 0. Envoyé : BuffSide 0, RevealEvent 0x42. Mêmes
-  champs et mêmes offsets que RiotZed 4.17 (BuffSide = GroupBuffSide du script de niveau, que le serveur ne lit pas
-  encore).
+  que s'il est différent de 0x42. Quand le camp se vide (NeutralCampEmpty, 0x865590), le client joue RevealEvent s'il
+  n'est pas 0x42, sinon Interactive3DRevealEnemyBuffSteal (0x2C) si BuffSide est l'équipe du héros local, sinon
+  Interactive3DClearNeutralCamp (0x41) si BuffSide vaut 0. Table des VO Interactive (0x4ff000-0x501500) : 0x2A
+  RevealEnemyWormKill, 0x2B RevealEnemyDragonKill, 0x42 = aucun (constructeur 0x928540, paquet de camp 0xE6).
+  Envoyé : les valeurs du script de niveau 150 Map1 (GroupBuffSide : camps 1 et 4 = 100, 7 et 10 = 200 ; RevealEvent :
+  camp 6 VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL -> 0x2B, camp 12 ..._NASHOR_KILL -> 0x2A ; le reste 0 / 0x42). Le
+  serveur 4.17 de Riot envoyait aussi 43 et 42 pour ces deux camps (RiotZed, maps.cpp).
 - **AddPerceptionBubble** (0x75) : 41 octets : type @5, clientNetId @9, rayon @13, pos @17, durée @29,
   id @33, drapeaux u32 @37 (seul le bit 0 est lu). AddUnitPerceptionBubble (0x23) : 33 octets : type @5,
   clientNetId @9, rayon @13, unité @17, durée @21, id @25, drapeaux @29.
