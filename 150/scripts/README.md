@@ -60,6 +60,11 @@ changes one of its numbers, without writing the script again: the file lists the
 the block and the parameters to set (GameDataPaths.Patches.cs). The server applies it to the player's own file when it reads it; a patch that
 does not find the expected number of blocks fails the load. Each file quotes the note it follows.
 
+Seven camp monsters (`CharScriptAncientGolem`, `GiantWolf`, `Golem`, `LizardElder`, `SmallGolem`, `Wolf`, `Wraith`) have a patch for another reason:
+their 1.0.0.150 records already hold the health, attack damage, gold and experience changes that the 132 character script makes on spawn
+(`BBIncPermanent*`), so those deltas are set to 0 instead of being added twice. The LesserWraith record does not hold its -11 experience and keeps
+its script as is.
+
 ## Items
 
 `Items/<id>.lua` stands for `DATA/Items/<id>.luaobj` the same way (merged Items folder, the release's stub globals first). An item with a

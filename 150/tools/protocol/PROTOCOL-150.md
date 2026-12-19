@@ -116,6 +116,28 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   (bits 0-8 équipe, bit 9 ignore collision, bit 10 et bit 11 stockés sur l'unité, bit 12 création par
   arbre de comportement), f32 taille de vision @0x24, nom @0x28, skin @0x68. Bit 10 : stocké à l'unité +0x336D (0x824d08), aucune lecture de ce champ dans l'exe 150 (seules
   des écritures : 0x9153f0, 0x914fcb) : sans effet visible côté client. Bit 11 -> +0x336E, lu en 0x80ecbf.
+- **Numéros d'événement** (OnEventWorld 0x43, OnEvent 0xA0, récap de mort 0x21) : la liste EventDetailsList a changé
+  (20 octets par id ; 132 0xadf7b0, 150 0xbbc4f8 lue par 0x97cc40). 150 ajoute OnDelete en tête (OnDie = 1), OnItemCallout
+  après OnItemPurchased, OnCapturePointFiveCap avant OnVictoryPointThreshold1, et retire OnSurrenderCountDown (132 : 79).
+  Donc 132 0-75 -> +1, 76-78 -> +2, 79 -> rien, 80-105 -> +1, 106-109 -> +2. Traduit par nom (table EventIds) ; le
+  format de OnEventWorld (événement @5, source @6, paramètres @0xA) et de OnEvent (événement @5, paramètres @6) est
+  inchangé. Tailles des paramètres : BaseParams 9 et ParamsDie 0x41 inchangés ; ParamsDamage 0x29 -> 0x24, ParamsHeal
+  0x29 -> 0x1C, ParamsBuff 0x25 -> 0x18, ParamsChampionKillPre 0xD -> 0xA (le serveur n'envoie que Base, Die et Damage).
+- **NPC_Die_EventHistory** (0x21, récap de mort) : type de source du tueur en octet @0xD (132 : u32), données @0xE
+  `[u32 octets][u32 nombre][enregistrements]`. Enregistrement `[f32][u16][id][source u32][ParamsDamage 31 octets]` :
+  autre u32 @0, physique @4, magique @8, brut @0xC, source d'événement u8 @0x10, hash de script @0x11, hash parent
+  @0x15, lanceur parent @0x19, champ de bits u16 @0x1D (lu par TryCombineAmount 0x456da0). Traduit.
+- **DisplayLocalizedTutorialChatText** (0x02) : inchangé, vérifié (clé localisée @5 dans les deux, 132 0x7fe163,
+  150 0x826a0e).
+- **DisplayFloatingText** (0x19) : mêmes offsets (cible @5, type @9, i32 @0xA, texte @0xE), mais l'énumération des
+  types a changé. Les deux clients chargent un réglage par type depuis une table de 25 noms (132 0xad9518, 150
+  0xbba1c0 = sections FLOATTEXT_ de GamePermanent.cfg). 132 : Damage, Heal, ManaHeal, ManaDamage, Dodge, Critical,
+  GoldKill, GoldOther, HealthLoss, Special, Experience, Gold, Level, Invulnerable, SpellImmune, PhysicalImmune, Disable,
+  SpellDamage, Damage2, Heal2, Critical2, Experience2, QuestReceived, QuestComplete, Score. 150 : Invulnerable, Special,
+  Heal, ManaHeal, ManaDamage, Dodge, Critical, Experience, Gold, Level, Disable, QuestReceived, QuestComplete, Score,
+  PhysicalDamage, MagicalDamage, TrueDamage, EnemyPhysicalDamage, EnemyMagicalDamage, EnemyTrueDamage, EnemyCritical,
+  Countdown, LegacyDamage, LegacyCritical, Debug. Traduit par nom (Score 24 -> 13) ; un type sans équivalent n'est pas
+  envoyé.
 - **SpawnLevelProp** (0xCD) : 179 octets : équipe u16 @0x2E (au lieu de u32), donc octet de création @0x31, branche
   @0x32, Name @0x33, PropName @0x73 (132 : 0x33, 0x34, 0x35, 0x75). L'animation de prop (DB->CE) lit les mêmes offsets.
 - **CreateNeutral** (0x60) : 330 octets : celui de 132 jusqu'au numéro de groupe @0x13E, puis BuffSide i32 @0x142 et
@@ -144,8 +166,8 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   C2S 0x54 : 18 octets.
 - **SurrenderStatus** (0xA2) : `[op][netid][raison u8 @5][pour u8 @6][contre u8 @7][équipe u32 @8]`
   : vérifié. Le case 132 (0x7fdf29) range @9, @10, équipe @11 aux mêmes places de l'événement que le case 150
-  (0x8267dc) range @6, @7, équipe @8. Raisons : mêmes valeurs 0-4 (événements 132 0x50/0x51/0x53/0x4E/0x52, 150
-  0x51/0x52/0x54/0x50/0x53). NeutralCampEmpty (0xC0) : format inchangé (@5 tueur, @9 camp, @0xD drapeau).
+  (0x8267dc) range @6, @7, équipe @8. Raisons : mêmes valeurs 0-4 (0 FailedVotes, 1 TooEarly, 2 Spam, 3 VoteAlready,
+  4 Agreed : mêmes noms d'événement des deux côtés, numéros 132 0x50/0x51/0x53/0x4E/0x52, 150 0x51/0x52/0x54/0x50/0x53). NeutralCampEmpty (0xC0) : format inchangé (@5 tueur, @9 camp, @0xD drapeau).
 
 ## Réplication (OnReplication 0xC1)
 
@@ -198,8 +220,8 @@ CharSelected (5), C8->BC, D6->C9 (5), D7->CA quête (10), E0->D3 (7), B7->AB tri
 
 ## Reste à confirmer
 
-ENet MTU (996 trouvé à la même place), DisplayFloatingText,
-DisplayLocalizedTutorialChatText, OnEvent (+u32 @6), le sens des nouveaux champs (CreateHero,
+ENet MTU (996 trouvé à la même place),
+le sens des nouveaux champs (CreateHero,
 MissileReplication, ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
 client) et le retour à l'attaque par défaut sans le -1 de SetAutocast.
 

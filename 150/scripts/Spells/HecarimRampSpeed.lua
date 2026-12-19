@@ -9,7 +9,7 @@ OnBuffActivateBuildingBlocks = {
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
   { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Var = "Start", Src2VarTable = "InstanceVars", Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "Elapsed" } },
-  { Function = BBMath, Params = { Src1Var = "Elapsed", Src1Value = 0, Src2Value = 0.2, MathOp = MO_MULTIPLY, DestVar = "Speed" } },
+  { Function = BBMath, Params = { Src1Var = "Elapsed", Src1Value = 0, Src2Value = 0.16666666666666666, MathOp = MO_MULTIPLY, DestVar = "Speed" } },
   { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 0.25, MathOp = MO_ADD, DestVar = "Speed" } },
   { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 0.75, MathOp = MO_MIN, DestVar = "Speed" } },
   { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", Delta = 0, DeltaVar = "Speed" } },

@@ -13,8 +13,9 @@ public static class MapItemRulesChecks
             "Map1 leaves explicit item inclusion disabled");
         TestAssert.Equal(21, rules.IncludedItemIds.Count,
             "Map1 indexed inclusion list preserves its unique IDs");
-        // 1.0.0.132 LEVELS/Map1/Items.inibin: 16 entries (126: 17).
-        TestAssert.Equal(16, rules.UnpurchasableItemIds.Count,
+        // 1.0.0.132 LEVELS/Map1/Items.inibin: 16 entries (126: 17). 1.0.0.150: 21, it drops 3175, 3176, 3177
+        // and 3179 and adds the Twisted Treeline items (3084, 3090, 3104, 3122, 3153, 3159, 3188 and the ichors 2040, 2048).
+        TestAssert.Equal(21, rules.UnpurchasableItemIds.Count,
             "Map1 indexed unpurchasable list preserves all entries");
         foreach (var itemId in new[] { 2047, 3180, 3184 })
             TestAssert.False(rules.AllowsPurchase(itemId),
@@ -41,7 +42,8 @@ public static class MapItemRulesChecks
         var rules = MapItemRules.Load(paths);
         TestAssert.False(rules.UseExplicitItemInclusion, "Map8 leaves explicit item inclusion disabled");
         TestAssert.Equal(0, rules.IncludedItemIds.Count, "Map8 ships no inclusion list");
-        TestAssert.Equal("1055,1056,2037,2038,2039,2042,2043,2044,3041,3072,3083,3102,3106,3126,3138,3141,3154",
+        // 1.0.0.150 adds the Twisted Treeline items (ichors 2040 and 2048, 3084, 3090, 3104, 3122, 3153, 3159, 3188).
+        TestAssert.Equal("1055,1056,2037,2038,2039,2040,2042,2043,2044,2048,3041,3072,3083,3084,3090,3102,3104,3106,3122,3126,3138,3141,3153,3154,3159,3188",
             string.Join(",", rules.UnpurchasableItemIds.Order()), "Map8 UnpurchasableItemList");
         var catalog = new ItemCatalog(paths);
         var empty = new Amberline.Simulation.InventorySlot?[Amberline.Simulation.Inventory.SlotCount];
@@ -49,7 +51,10 @@ public static class MapItemRulesChecks
             .Select(file => int.TryParse(Path.GetFileNameWithoutExtension(file), out var id) ? id : 0)
             .Where(id => id > 0 && Amberline.Simulation.Inventory.Buy(catalog, empty, 1e9, id, rules).Reason != "unavailable_item")
             .ToHashSet();
-        TestAssert.Equal(110, sold.Count, "the map 8 shop sells 110 items");
+        // 1.0.0.150: 114, the four new item files the list does not deny (3156, 3166, 3174, 3190) added to the 110 of 1.0.0.132.
+        TestAssert.Equal(114, sold.Count, "the map 8 shop sells 114 items");
+        foreach (var itemId in new[] { 3156, 3166, 3174, 3190 })
+            TestAssert.True(sold.Contains(itemId), $"map 8 sells the 1.0.0.150 item {itemId}");
         foreach (var itemId in new[] { 3178, 3180, 3181, 3184, 3185, 3186, 3187 })
             TestAssert.True(sold.Contains(itemId), $"map 8 sells Dominion item {itemId}");
         foreach (var itemId in new[] { 3083, 3183 })

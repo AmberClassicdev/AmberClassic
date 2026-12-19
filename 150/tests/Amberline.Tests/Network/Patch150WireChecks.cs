@@ -187,6 +187,73 @@ public static class Patch150WireChecks
         TestAssert.Equal((byte)'B', wire[0x73], "PropName");
     }
 
+    [Check("protocol.150-floating-text-types")]
+    public static void FloatingTextTypesFollowThe150Enum()
+    {
+        // 132 Score is 24, 150 Score is 13 (FLOATTEXT_ table order); a 132 type 150 no longer has (GoldKill 6) is not sent.
+        var units = new Patch150Units();
+        var text = DominionPackets.FloatingText(Hero, DominionPackets.ScoreFloatingText, 5, "+@IntParam1@").Plaintext.ToArray();
+        var wire = Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, text, units)!;
+        TestAssert.Equal((byte)0x19, wire[0]);
+        TestAssert.Equal((byte)13, wire[9], "Score");
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "target");
+        text[9] = 6;
+        TestAssert.True(Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, text, units) is null, "GoldKill dropped");
+    }
+
+    [Check("protocol.150-event-ids")]
+    public static void EventIdsFollowThe150EventList()
+    {
+        // 150 put OnDelete first, added OnItemCallout and OnCapturePointFiveCap and dropped OnSurrenderCountDown.
+        var units = new Patch150Units();
+        foreach (var (from, to) in new (byte, byte)[] { (2, 3), (7, 8), (14, 15), (78, 80), (80, 81), (86, 87), (96, 97), (105, 106), (106, 108), (109, 111) })
+        {
+            var world = CombatPackets.OnEventWorld(from, Hero, 0, 8).Plaintext.ToArray();
+            var wire = Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, world, units)!;
+            TestAssert.Equal((byte)0x43, wire[0]);
+            TestAssert.Equal(to, wire[5], $"world event {from}");
+            TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(6)), "source");
+        }
+        var multiKill = CombatPackets.HeroMultiKill(Hero, Minion, 2).Plaintext.ToArray();
+        var entity = Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, multiKill, units)!;
+        TestAssert.Equal((byte)0xA0, entity[0]);
+        TestAssert.Equal((byte)8, entity[5], "OnChampionDoubleKill");
+        var countDown = CombatPackets.OnEventWorld(79, Hero).Plaintext.ToArray();
+        TestAssert.True(Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, countDown, units) is null, "OnSurrenderCountDown dropped");
+    }
+
+    [Check("protocol.150-death-recap")]
+    public static void DeathRecapTakesThe150ParamsDamage()
+    {
+        // 150 0x21: source type byte at 0xD, data at 0xE; records of 6 + 0x24 bytes, ParamsDamage with a byte event source and a u16 bitfield.
+        var units = new Patch150Units();
+        var origin = Amberline.Simulation.Combat.DeathRecapOrigin.BasicAttack(0, Amberline.Simulation.Combat.DeathRecapSourceType.Minion);
+        var records = new[]
+        {
+            new Amberline.Simulation.Combat.DeathRecapRecord(1.0, Hero, Minion, 20.0, 5.0, 1.0, origin),
+            new Amberline.Simulation.Combat.DeathRecapRecord(2.0, Hero, Minion, 30.0, 0.0, 0.0, origin),
+        };
+        var recap = CombatPackets.DeathRecap(new Amberline.Simulation.Combat.DeathRecapSnapshot(1, Hero, Minion, 15.0,
+            Amberline.Simulation.Combat.DeathRecapSourceType.Minion, records), records).Plaintext.ToArray();
+        var wire = Patch150Wire.ToClient(3, recap, units)!;
+        TestAssert.Equal((byte)0x21, wire[0]);
+        TestAssert.Equal(0x16 + 2 * 0x2A, wire.Length);
+        TestAssert.Equal(recap[0xD], wire[0xD], "source type");
+        TestAssert.Equal(2 * 0x2A, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0xE)), "data bytes");
+        TestAssert.Equal(2, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x12)), "count");
+        for (var i = 0; i < 2; i++)
+        {
+            var from = recap.AsSpan(0x19 + i * 0x2F, 0x2F);
+            var to = wire.AsSpan(0x16 + i * 0x2A, 0x2A);
+            TestAssert.Equal((byte)15, to[6], "OnDamageGiven");
+            TestAssert.True(from[..6].SequenceEqual(to[..6]), "time and count");
+            TestAssert.True(from.Slice(7, 20).SequenceEqual(to.Slice(7, 20)), "source, other and the three amounts");
+            TestAssert.Equal(from[0x1B], to[0x1B], "event source");
+            TestAssert.True(from.Slice(0x1F, 12).SequenceEqual(to.Slice(0x1C, 12)), "hashes and parent caster");
+            TestAssert.Equal((ushort)BinaryPrimitives.ReadUInt32LittleEndian(from[0x2B..]), BinaryPrimitives.ReadUInt16LittleEndian(to[0x28..]), "bitfield");
+        }
+    }
+
     [Check("protocol.150-attack-slots")]
     public static void AttackSlotsFollowThe150Spellbook()
     {

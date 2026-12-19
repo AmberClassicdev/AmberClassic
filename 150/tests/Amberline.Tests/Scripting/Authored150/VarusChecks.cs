@@ -152,6 +152,8 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Near(Mitigated150(RawEffect150("VarusR", 1, 1) + Ap150(varus, "VarusR"), first.SpellBlock), before - first.Health, 2.0, "the tendril's damage");
         var spread = false;
         for (var i = 0; i < 45 && !spread; i++) { match.Runtime.Tick(1.0 / 30.0); spread = HasBuff150(second, "VarusRRoot"); }
+        TestAssert.False(spread, "the tether needs 2 s before the corruption spreads");
+        for (var i = 0; i < 45 && !spread; i++) { match.Runtime.Tick(1.0 / 30.0); spread = HasBuff150(second, "VarusRRoot"); }
         TestAssert.True(spread, "the corruption spreads to the second");
         TestAssert.True(second.Health < second.MaxHealth - 50.0, "and hurts it");
     }
