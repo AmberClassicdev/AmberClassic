@@ -240,11 +240,10 @@ public static class Patch150WireChecks
         var item = WithNetId(0x73, Hero, 12);
         item[5] = 3;
         BinaryPrimitives.WriteUInt32LittleEndian(item.AsSpan(6), 1001);
-        item[11] = 1;
         var bought = Patch150Wire.ToClient(3, item, units)!;
         TestAssert.Equal(1001u, BinaryPrimitives.ReadUInt32LittleEndian(bought.AsSpan(5)), "item id @5");
         TestAssert.Equal((byte)3, bought[9], "slot @9");
-        TestAssert.Equal((byte)0x40, bought[11], "use-on-buy bit 6");
+        TestAssert.Equal((byte)0x40, bought[11], "item callout bit 6 (Patch150ShopChecks)");
 
         var ping = new byte[26];
         ping[0] = 0x47;

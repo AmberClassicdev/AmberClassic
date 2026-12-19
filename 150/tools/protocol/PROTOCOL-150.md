@@ -56,7 +56,7 @@ du chargement compare toujours 0x64..0x67 en 150).
 | AiSetTarget | 6E | 67 | exact | inchangé |
 | SetAnimStates | 6F | 68 | exact, lu | inchangé : `[op][netid][compte u8 @5]` puis paires de chaînes `{i32 taille, octets}` (handler 0x812b70) |
 | ChainMissileSync | 70 | 69 | exact | inchangé (ONR) |
-| BuyItemAns | 73 | 6C | exact | `[op][netid][itemId u32 @5][slot @9][count @10][flags @11 : 0x40 = utilisé à l'achat]` |
+| BuyItemAns | 73 | 6C | exact, lu | `[op][netid][itemId u32 @5][slot @9][count @10][bits @11 : 0x40 = annonce ItemCallout]` (0x921510). Le 132 annonçait chaque achat (0x8802c0) : le serveur met 0x40 à chaque achat. Le 150 n'a plus d'usage à l'achat (132 : @11 non nul = sort de l'objet lancé et RemoveItemReq envoyé par le client) : un achat utilisé tout de suite (emplacement 7) n'est pas envoyé (Patch150Shop) |
 | PauseAnimation | 75 | 6E | exact | inchangé |
 | SetCameraPosition | 77 | 70 | exact | inchangé |
 | BuffRemove2 | 80 | 79 | exact | `[op][netid][slot @5][nameHash @6][packageHash @10]`, 14 octets |
@@ -192,6 +192,9 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   n'envoie pas un tel nom (Patch150Units.ClientLacksSpell) et l'écrit au journal.
 
 - **MapPing** (0x3F) : 22 octets, position 2D : `[op][émetteur][x,z @5][cible @13][src @17][drapeaux @21]`.
+  Catégorie (bits 0-3) renumérotée : 132 0 normal, 1 danger (0x7bc3e0 / 0x7bc3b0) ; 150 : fabrique 0x508fb0 (0 Command,
+  1 Charge, 2 Danger, 3 MIA, 4 OnMyWay, 5 GetBack, 6 ComeHere), touche normale 0 (0x83c4d0), touche danger 5 (0x83c390) ; sans
+  le drapeau +0x1FC du héros local, 0x89f1d0 ramène tout sauf 0 et 5 à 0 (2 à 5). Le serveur envoie 1 -> 5. Bit 7 (VO) nouveau, laissé à 0.
   C2S 0x54 : 18 octets.
 - **SurrenderStatus** (0xA2) : `[op][netid][raison u8 @5][pour u8 @6][contre u8 @7][équipe u32 @8]`
   : vérifié. Le case 132 (0x7fdf29) range @9, @10, équipe @11 aux mêmes places de l'événement que le case 150
