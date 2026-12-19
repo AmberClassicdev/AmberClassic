@@ -474,19 +474,13 @@ public static partial class BehaviorLeaves
     // Each goes out once per match.
     private static BehaviorStatus StartAnnouncement(BehaviorCall call)
     {
-        // NOT RETAIL (owner, 29 October 2026): the first message ("battle begins in 30 seconds") plays at OpeningCeremonyTiming.FirstAnnouncementSeconds,
-        // sent by the quest host's tick (SendOpeningAnnouncement). This shipped node only records that it ran.
-        if (call.Flag("FirstMessage"))
-        {
-            call.Note("announce:first-scheduled", "the first start message plays 30 s before the release (OpeningCeremonyTiming)");
-            return BehaviorStatus.Success;
-        }
-        var eventId = CombatPackets.StartGameMessage2;
+        // The 150 sends the first message when the shipped node runs (the 132 line's 30 s before its 80 s release is not 150).
+        var eventId = call.Flag("FirstMessage") ? CombatPackets.StartGameMessage1 : CombatPackets.StartGameMessage2;
         if (!call.Context.AnnouncedOnce.Add("start:" + eventId)) return BehaviorStatus.Success;
         return SendEvent(call, eventId, 0u);
     }
 
-    /// <summary>NOT RETAIL: the first start message, sent by the quest host at its scheduled time (see <see cref="StartAnnouncement"/>).</summary>
+    /// <summary>The 132 line's first start message from the quest host; in the 150 it never comes due (OpeningCeremonyTiming.FirstAnnouncementSeconds).</summary>
     internal static void SendOpeningAnnouncement(System.Action<PlaintextPacket> send, byte eventId)
         => send(CombatPackets.OnEventWorld(eventId, 0u, 0, DominionMapNumber));
 
