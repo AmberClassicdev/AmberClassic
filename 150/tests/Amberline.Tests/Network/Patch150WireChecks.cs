@@ -725,6 +725,60 @@ public static class Patch150WireChecks
         TestAssert.Equal(0x0A36DA49u, hashes[0x013612A1u], "darius_hemo_counter_01 (Data/Particles)");
         TestAssert.Equal(hashes[0x0E66CBACu], SpellPackets.BuffNameHash("TT_SpeedPlat_Well.troy"));
     }
+    [Check("protocol.150-set-spell-data-folder-spell-goes-by-name")]
+    public static void SetSpellDataOfAFolderSpellGoesByName()
+    {
+        // The 150 spell map (0x90bea0, filled by 0x90b7b0) holds Data/Spells/ini.filelist only: a spell kept in a character's Spells folder
+        // goes out as ChangeSlotSpellData type 1 (its name), the same setter 0x90d810 on the same book and slot.
+        var elise = SpellPackets.BuffNameHash("EliseHumanQ");
+        var units = new Patch150Units
+        {
+            CharacterFolderSpell = hash => hash == elise ? "EliseHumanQ" : null,
+            ClientHasSpell = _ => true,
+        };
+        var wire = Wire(SpellPackets.SetSpellData(0x40000001, elise, 2), units);
+        TestAssert.Equal(0x17, wire[0], "ChangeSlotSpellData");
+        TestAssert.Equal(0x40000001u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(1)), "the unit");
+        TestAssert.Equal(2, wire[5], "the slot, champion book");
+        TestAssert.Equal(1, wire[6], "type 1, the name");
+        TestAssert.Equal("EliseHumanQ\0", System.Text.Encoding.ASCII.GetString(wire.AsSpan(7)), "the name");
+        var flash = Wire(SpellPackets.SetSpellData(0x40000001, SpellPackets.BuffNameHash("SummonerFlash"), 4), units);
+        TestAssert.Equal(0x6D, flash[0], "a Data/Spells spell keeps SetSpellData");
+        TestAssert.Equal(14, flash.Length, "SetSpellData's 14 bytes");
+        TestAssert.Equal(0, Wire(SpellPackets.SetSpellData(0x40000001, elise, 64), units).Length, "a slot past the type 1 byte is not sent");
+
+        // The shipped lists: Elise, Kha'Zix, Ahri and Nidalee keep their spells in their own folders; the summoner spells do not.
+        var folder = Amberline.Data.GameData.Default.Paths.CharacterFolderSpells();
+        foreach (var name in new[] { "EliseHumanQ", "EliseSpiderW", "KhazixQ", "AhriOrbofDeception", "JavelinToss", "Takedown" })
+            TestAssert.Equal(name, folder.GetValueOrDefault(SpellPackets.BuffNameHash(name)), name);
+        TestAssert.True(!folder.ContainsKey(SpellPackets.BuffNameHash("SummonerFlash")), "SummonerFlash is in Data/Spells/ini.filelist");
+        TestAssert.True(Amberline.Data.GameData.Default.Paths.ClientSpellListHashes().Contains(SpellPackets.BuffNameHash("Recall")), "Recall listed");
+    }
+
+    [Check("protocol.150-buff-add-names-the-folder-package")]
+    public static void BuffAddNamesThePackageOfItsFolder()
+    {
+        // 0x4b57c0: the BuffAdd2 key at 13 picks the package the buff's script is loaded from (0x949d50, 0x90b6a0); 0 is the shared one.
+        var cocoon = SpellPackets.BuffNameHash("EliseHumanE");
+        var units = new Patch150Units
+        {
+            FxOwners = _ => null,
+            BuffOwners = hash => hash == cocoon ? ["Elise"] : null,
+        };
+        byte[] Sent(uint hash) => Wire(SpellPackets.AddBuff(new BuffAdd(0x40000002, 3, 5, hash, 0f, 0x40000001, 1, 0, 2f)), units);
+        TestAssert.Equal(29, Sent(cocoon).Length, "BuffAdd2's 29 bytes");
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("Elise", 0), BinaryPrimitives.ReadUInt32LittleEndian(Sent(cocoon).AsSpan(13)),
+            "a character that was not given: skin 0");
+        TestAssert.Equal(cocoon, BinaryPrimitives.ReadUInt32LittleEndian(Sent(cocoon).AsSpan(9)), "the name hash stays at 9");
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(Sent(SpellPackets.BuffNameHash("Recall")).AsSpan(13)), "a Data/Spells buff: 0");
+
+        // The shipped lists.
+        var owners = Amberline.Data.GameData.Default.Paths.CharacterFolderBuffOwners();
+        TestAssert.Equal("Elise", owners[SpellPackets.BuffNameHash("EliseSpiderlingFade")].Single(), "an Elise buff");
+        TestAssert.Equal("Khazix", owners[SpellPackets.BuffNameHash("KhazixPDamage")].Single(), "a Kha'Zix buff");
+        TestAssert.True(!owners.ContainsKey(SpellPackets.BuffNameHash("Recall")), "Recall is shared");
+    }
+
     [Check("protocol.150-slot-spell-name-known-to-the-client")]
     public static void ASlotSpellNameTheClientLacksIsNotSent()
     {

@@ -76,6 +76,271 @@ def effect_names(root):
 EFFECT_NAMES = effect_names(os.environ['GAME_DATA_ROOT']) if os.environ.get('GAME_DATA_ROOT') else None
 
 
+def find(path, parts):
+    for part in parts:
+        match = [n for n in os.listdir(path) if n.lower() == part.lower()] if path and os.path.isdir(path) else []
+        if not match:
+            return None
+        path = os.path.join(path, match[0])
+    return path
+
+
+def listed(folder, name):
+    # A NUL-separated list of a folder, each name cut at its first dot (0x90b7b0, 0x452980, 0x45eeb0 cut there).
+    path = find(folder, [name]) if folder else None
+    if not path:
+        return []
+    with open(path, 'rb') as stream:
+        return [entry.split('.')[0] for entry in stream.read().decode('latin-1').split('\0') if entry.split('.')[0]]
+
+
+def raw_list(folder, name):
+    path = find(folder, [name]) if folder else None
+    if not path:
+        return []
+    with open(path, 'rb') as stream:
+        return [entry for entry in stream.read().decode('latin-1').split('\0') if entry]
+
+
+def stems(folder, extension):
+    return [n[:-len(extension)] for n in os.listdir(folder) if n.lower().endswith(extension)] if folder else []
+
+
+def character_package(character, skin):
+    # Patch150Wire.CharacterPackageHash: "[Character]<name><skin %02d>" lower case, hash * 0x1003F + byte (0x76a7a0).
+    h = 0
+    for c in f"[Character]{character}{skin:02d}".lower().encode('latin-1'):
+        h = (h * 0x1003F + c) & 0xFFFFFFFF
+    return h
+
+
+class ClientNames:
+    """The names the 1.0.0.150 client turns back from a hash, by the lists it reads (read in the 150 exe, 19/12):
+    spells - SetSpellData, Spellbook::AvatarInit, the event system (0x90bea0, filled by 0x90b7b0): Data/Spells/ini.filelist only;
+             the characters' Spells folders are read only when that list is missing, and the release ships it.
+    buffs  - BuffHashMap (0x4526b0): Data/Spells/*.lua and Data/Characters/*/Spells/*.lua through their lua.filelist.
+    talents - TalentHashMap (0x45edf0): Data/Talents/*.lua.
+    buff data - 0x4b82e0: Data/Buffs/ini.filelist.
+    records - the spell records (.inibin) of Data/Spells and of the characters' Spells folders: what SpellManager can load by name
+             (0x90c620 -> 0x90e7e0) and what a cast or a missile names.
+    folder buffs - a buff of a character's Spells folder alone, by hash: the characters; its BuffAdd2 must name one's package."""
+
+    def __init__(self, root):
+        data = find(root, ['DATA'])
+        spells = find(data, ['Spells'])
+        h = client_hash
+        self.spells = {h(n) for n in listed(spells, 'ini.filelist')}
+        shared_buffs = {h(n) for n in listed(spells, 'lua.filelist')}
+        self.buffs = set(shared_buffs)
+        self.talents = {h(n) for n in listed(find(data, ['Talents']), 'lua.filelist')}
+        self.buff_data = {h(n) for n in listed(find(data, ['Buffs']), 'ini.filelist')}
+        self.records = {h(n) for n in stems(spells, '.inibin')}
+        self.record_names = {n.lower() for n in stems(spells, '.inibin')}
+        self.folder_buffs = defaultdict(set)
+        characters = find(data, ['Characters'])
+        for character in sorted(os.listdir(characters)) if characters else []:
+            folder = find(characters, [character, 'Spells'])
+            if not folder:
+                continue
+            lua = listed(folder, 'lua.filelist')
+            records = stems(folder, '.inibin')
+            self.buffs |= {h(n) for n in lua}
+            self.records |= {h(n) for n in records}
+            self.record_names |= {n.lower() for n in records}
+            for name in lua + records:
+                if h(name) not in shared_buffs and h(name) not in self.spells:
+                    self.folder_buffs[h(name)].add(character)
+        self.any = self.spells | self.buffs | self.talents | self.buff_data
+        # Items and runes (Data/Items/<id>.inibin; runes are the 5000s) and characters (a Data/Characters folder).
+        self.items = {int(n) for n in stems(find(data, ['Items']), '.inibin') if n.isdigit()}
+        self.item_hashes = {h(str(n)) for n in self.items}
+        self.characters = {n.lower() for n in os.listdir(characters)} if characters else set()
+        # Effects of a skin folder only (0x4b70f0 lists them; the package of Data/Particles does not hold them): by the 150 name hash,
+        # the characters and the folder's skin number (-1 for Base, which each skin's package lists, 0x769ff0).
+        shared = set()
+        particles = find(data, ['Particles'])
+        for list_name in ('troy.filelist', 'troybin.filelist'):
+            for entry in raw_list(particles, list_name):
+                shared.add(h(entry[:-3] if entry.lower().endswith('bin') else entry))
+        self.fx_owners = defaultdict(set)
+        for character in sorted(os.listdir(characters)) if characters else []:
+            skins = find(characters, [character, 'Skins'])
+            for skin in sorted(os.listdir(skins)) if skins else []:
+                number = -1 if skin.lower() == 'base' else int(skin[4:]) if skin.lower().startswith('skin') and skin[4:].isdigit() else None
+                inner = find(skins, [skin, 'Particles'])
+                if number is None or not inner:
+                    continue
+                for list_name in ('troy.filelist', 'troybin.filelist'):
+                    for entry in raw_list(inner, list_name):
+                        key = h(entry[:-3] if entry.lower().endswith('bin') else entry)
+                        if key not in shared:
+                            self.fx_owners[key].add((character, number))
+
+
+CLIENT = ClientNames(os.environ['GAME_DATA_ROOT']) if os.environ.get('GAME_DATA_ROOT') else None
+
+# Hash fields checked: (field) -> [count, unknown count, first unknown]
+HASHES = defaultdict(lambda: [0, 0, None])
+
+
+def known(field, value, names, allow_zero=False):
+    """Counts a hashed field; returns an error text when the client cannot turn it back."""
+    entry = HASHES[field]
+    entry[0] += 1
+    if (allow_zero and value == 0) or value in names:
+        return None
+    entry[1] += 1
+    entry[2] = entry[2] or f"0x{value:08X}"
+    return f"{field} 0x{value:08X} is not a name the client's list holds"
+
+
+def u32(b, at):
+    return struct.unpack_from('<I', b, at)[0]
+
+
+def known_value(field, value, values, shown=None):
+    entry = HASHES[field]
+    entry[0] += 1
+    if value in values:
+        return None
+    entry[1] += 1
+    entry[2] = entry[2] or (shown or str(value))
+    return f"{field} {shown or value} is not one the client has"
+
+
+def text_at(b, at, size=None):
+    end = b.find(0, at, at + size if size else len(b))
+    return b[at:end if end >= 0 else (at + size if size else len(b))].decode('latin-1')
+
+
+def item_packet(field):
+    # SetItem (0x9214a0 -> 0x921310) and BuyItemAns (0x921510): item id u32 at 5.
+    def rule(b):
+        if len(b) != 12:
+            return f"{len(b)} bytes, the reader needs 12"
+        return known_value(field, u32(b, 5), CLIENT.items) if CLIENT else None
+    return rule
+
+
+def create_hero(b):
+    # 0x80f760: the character (skin) name at 0x97, 40 bytes.
+    if len(b) != 200:
+        return f"{len(b)} bytes, the reader needs 200"
+    if not CLIENT:
+        return None
+    name = text_at(b, 0x97, 40)
+    return known_value("CreateHero character", name.lower(), CLIENT.characters, name)
+
+
+def spawn_minion(b):
+    # Case 0x824c1f: the character (skin) name at 0x68.
+    if len(b) != 168:
+        return f"{len(b)} bytes, the reader needs 168"
+    if not CLIENT:
+        return None
+    name = text_at(b, 0x68, 40)
+    return known_value("SpawnMinion character", name.lower(), CLIENT.characters, name)
+
+
+def set_spell_data(b):
+    # Case 0x8255ad -> 0x8eedb0: net id at 5, spell hash at 9 (unhashed by 0x90bea0), slot at 13.
+    if len(b) != 14:
+        return f"{len(b)} bytes, the reader needs 14"
+    return known("SetSpellData spell", u32(b, 9), CLIENT.spells) if CLIENT else None
+
+
+def buff_add(b):
+    # 0x4b57c0: name hash at 9 (BuffHashMap), package key at 13 (0x949d50: 0 or unknown = the shared package, Data/Spells).
+    if len(b) != 29:
+        return f"{len(b)} bytes, the reader needs 29"
+    if not CLIENT:
+        return None
+    name, package = u32(b, 9), u32(b, 13)
+    error = known("BuffAdd2 name", name, CLIENT.buffs)
+    if error:
+        return error
+    owners = CLIENT.folder_buffs.get(name)
+    entry = HASHES["BuffAdd2 package"]
+    entry[0] += 1
+    if owners and package not in {character_package(c, s) for c in owners for s in range(100)}:
+        entry[1] += 1
+        entry[2] = entry[2] or f"0x{name:08X}"
+        return f"buff 0x{name:08X} is kept in {sorted(owners)}'s folder, its package key 0x{package:08X} is not that character's"
+    return None
+
+
+def buff_remove(b):
+    # 0x4b5320: name hash at 6 (0x90b6a0, the holder's package), a float at 10.
+    if len(b) != 14:
+        return f"{len(b)} bytes, the reader needs 14"
+    return known("BuffRemove2 name", u32(b, 6), CLIENT.buffs) if CLIENT else None
+
+
+def avatar_info(b):
+    # 0x4b96d0: runes u32[30] at 5, summoner spell hashes at 0x7D and 0x81 (Spellbook::AvatarInit unhashes them, 0x911b23), talents
+    # {hash u32, rank u8}[80] at 0x85 (hash of the talent number, TalentHashMap).
+    if len(b) != 535:
+        return f"{len(b)} bytes, the reader needs 535"
+    if not CLIENT:
+        return None
+    for at in (0x7D, 0x81):
+        error = known("AvatarInfo summoner spell", u32(b, at), CLIENT.spells)
+        if error:
+            return error
+    for i in range(30):
+        rune = u32(b, 5 + 4 * i)
+        if rune:
+            error = known_value("AvatarInfo rune", rune, CLIENT.items)
+            if error:
+                return error
+    for i in range(80):
+        error = known("AvatarInfo talent", u32(b, 0x85 + 5 * i), CLIENT.talents, allow_zero=True)
+        if error:
+            return error
+    return None
+
+
+def cast_spell_ans(b):
+    # 0x8146c0 -> 0x97ceb0: cast info at 10, its spell hash at 2 (looked up in the loaded spells, 0x1eca038; a miss leaves no SData).
+    if len(b) < 10 + 0x30 + 0x26:
+        return f"{len(b)} bytes, the reader needs at least {10 + 0x30 + 0x26}"
+    return known("CastSpellAns spell", u32(b, 12), CLIENT.records) if CLIENT else None
+
+
+def missile_replication(b):
+    # 0x82581e, 0x8fd2c0: cast info at 0x66, its spell hash at 0x68.
+    if len(b) < 0x66:
+        return f"{len(b)} bytes, the reader needs at least {0x66}"
+    return known("MissileReplication spell", u32(b, 0x68), CLIENT.records) if CLIENT and len(b) >= 0x6C else None
+
+
+def death_recap(b):
+    # 0x819e00: [u32 bytes @0xE][u32 count @0x12], records of 0x2A bytes from 0x16: [f32][u16][event id][source u32][ParamsDamage 31]:
+    # the event source byte at 0x10 of the params, the script hash at 0x11, the parent script hash at 0x15, the bitfield u16 at 0x1D (bits
+    # 0-3 the parent's source). EventSystem ConvertSpellHashToString (0x459190, switch on the source, table 0x459518) turns a hash back
+    # by source: 0 spell (spell map 0x90bea0, talents 0x9c8680, buffs 0x9c1cd0, buff data 0x9c8530), 1 item (the item map 0x928760: the
+    # hash of the item number, 0x929080; then spells, buffs), 2 buff (buffs only); 3, 4, 5 are fixed texts (_Passive, _BasicAttack, _Cheat).
+    # For 0-2 a zero hash asserts "scriptNameHash != 0" and a miss "!scriptName.empty()".
+    if len(b) < 22:
+        return f"{len(b)} bytes, the reader needs at least 22"
+    if not CLIENT:
+        return None
+    maps = {0: CLIENT.any, 1: CLIENT.item_hashes | CLIENT.spells | CLIENT.buffs, 2: CLIENT.buffs}
+    names = {0: "spell", 1: "item", 2: "buff"}
+    for i in range(u32(b, 0x12)):
+        at = 0x16 + 0x2A * i + 11
+        if at + 0x1F > len(b):
+            return "record past the end"
+        for field, source, off in (("script", b[at + 0x10], 0x11),
+                                   ("parent script", struct.unpack_from('<H', b, at + 0x1D)[0] & 0xF, 0x15)):
+            if source not in maps:
+                continue
+            error = known(f"DeathRecap {field} ({names[source]})", u32(b, at + off), maps[source])
+            if error:
+                return error
+    return None
+
+
 def tooltip(b):
     # 0x826a2e: u16 count at 5, 17-byte entries.
     if len(b) < 7:
@@ -225,8 +490,20 @@ def fx_group(b):
         # 0x9a0960: the name hash at 4 is looked up in the EffectHashMap (0x98d670 -> 0x4b6de0); a miss logs "Match not found"
         # and the effect is made under the name "0x%08lx", which no package holds.
         name = struct.unpack_from('<I', b, at + 4)[0]
-        if EFFECT_NAMES is not None and name not in EFFECT_NAMES:
-            return f"effect name hash 0x{name:08X} is not in the client's EffectHashMap"
+        if EFFECT_NAMES is not None:
+            error = known("FXCreateGroup effect name", name, EFFECT_NAMES)
+            if error:
+                return error
+        if CLIENT:
+            # 0x98d842: the package key at 0 picks the package the file is looked up in; a skin folder's effect needs its character's.
+            package = struct.unpack_from('<I', b, at)[0]
+            owners = CLIENT.fx_owners.get(name)
+            entry = HASHES["FXCreateGroup package"]
+            entry[0] += 1
+            if owners and package not in {character_package(c, n) for c, s in owners for n in (range(100) if s < 0 else [s])}:
+                entry[1] += 1
+                entry[2] = entry[2] or f"0x{name:08X}"
+                return f"effect 0x{name:08X} is kept in {sorted(owners)}'s skin folder, its package key 0x{package:08X} is not one of theirs"
         at += 19 + 56 * effects
     return None if at == len(b) else f"groups end at {at}, packet is {len(b)}"
 
@@ -240,6 +517,15 @@ def slot_spell_data(b):
         return f"type {b[6]} has no case"
     if b[6] == 1 and 0 not in b[7:]:
         return "the spell name at 7 has no end"
+    if b[6] == 1 and CLIENT:
+        # 0x90d810 -> 0x90c620: a name with no spell record throws.
+        name = b[7:b.index(0, 7)].decode('latin-1')
+        entry = HASHES["ChangeSlotSpellData name"]
+        entry[0] += 1
+        if name.lower() not in CLIENT.record_names:
+            entry[1] += 1
+            entry[2] = entry[2] or name
+            return f"spell name {name} has no record in the client"
     return None
 
 
@@ -262,29 +548,29 @@ READERS = {
     (3, 0x19): ("DisplayFloatingText", ('min', 15), "text at 0xE"),
     (3, 0x1A): ("BasicAttackPos", 23, "0x81a2f0"),
     (3, 0x1C): ("BuffUpdateCount", 19, "0x4b5bb0"),
-    (3, 0x21): ("DeathRecap", ('min', 22), "0x819e00"),
+    (3, 0x21): ("DeathRecap", death_recap, "0x819e00"),
     (3, 0x22): ("UnitAddGold", 17, "case 0x8249c6"),
     (3, 0x23): ("AddUnitPerceptionBubble", 33, "case 0x8258d8"),
     (3, 0x24): ("MoveCameraToPoint", 34, "0x80f2b0 (132 0x77eb30): bit 0 of 5, target at 0x12, time at 0x1E"),
     (3, 0x25): ("LineMissileHitList", ('min', 7), "0x901180"),
     (3, 0x28): ("StopAnimation", ('min', 7), "flags at 5, name at 6"),
-    (3, 0x29): ("AvatarInfo", 535, "0x4b96d0"),
+    (3, 0x29): ("AvatarInfo", avatar_info, "0x4b96d0"),
     (3, 0x2F): ("BuffReplace", 18, "0x4b5590"),
     (3, 0x31): ("PopCharacterFade", 7, "combat notes"),
     (3, 0x32): ("RemovePerceptionBubble", 9, "case 0x8258bf"),
     (3, 0x33): ("InstantStopAttack", 6, "combat notes"),
     (3, 0x34): ("LeaveLocalVisibility", 5, "0x499d80, no field"),
     (3, 0x37): ("FXKill", 9, "combat notes"),
-    (3, 0x3A): ("MissileReplication", ('min', 0x66), "0x82581e, 0x8fd2c0"),
+    (3, 0x3A): ("MissileReplication", missile_replication, "0x82581e, 0x8fd2c0"),
     (3, 0x3E): ("LevelUp", 7, "combat notes"),
     (3, 0x3F): ("MapPing", 22, "case 0x824922: flags at 0x15"),
     (3, 0x43): ("OnEventWorld", ('min', 18), "event at 5, source at 6, parameters at 0xA"),
     (3, 0x44): ("ClassicHeroStats", ('min', 9), "ONR exact, relu (7d37285)"),
     (3, 0x47): ("HeroReincarnate", 21, "0x917370"),
-    (3, 0x49): ("CreateHero", 200, "0x80f760"),
+    (3, 0x49): ("CreateHero", create_hero, "0x80f760"),
     (3, 0x4D): ("FaceDirection", 22, "combat notes"),
     (3, 0x4E): ("LeaveVisibility", 5, "0x499d50, no field"),
-    (3, 0x50): ("SetItem", 12, "0x9214a0 -> 0x921310"),
+    (3, 0x50): ("SetItem", item_packet("SetItem item"), "0x9214a0 -> 0x921310"),
     (3, 0x51): ("SynchVersion", 4492, "PROTOCOL-150.md"),
     (3, 0x57): ("DestroyClientMissile", 5, "0x8fc270"),
     (3, 0xEB): ("ChangeMissileTarget", 21, "0x8fcc90"),
@@ -301,11 +587,11 @@ READERS = {
     (3, 0x64): ("PopCharacterData", 9, "combat notes"),
     (3, 0x67): ("AiSetTarget", 9, "combat notes"),
     (3, 0x68): ("SetAnimStates", ('min', 6), "0x812b70"),
-    (3, 0x6C): ("BuyItemAns", 12, "0x921510"),
-    (3, 0x6D): ("SetSpellData", 14, "case 0x8255ad"),
+    (3, 0x6C): ("BuyItemAns", item_packet("BuyItemAns item"), "0x921510"),
+    (3, 0x6D): ("SetSpellData", set_spell_data, "case 0x8255ad"),
     (3, 0x75): ("AddPerceptionBubble", 41, "case 0x825987"),
-    (3, 0x79): ("BuffRemove2", 14, "0x4b5320"),
-    (3, 0x7A): ("SpawnMinion", 168, "case 0x824c1f: name at 0x28, skin at 0x68"),
+    (3, 0x79): ("BuffRemove2", buff_remove, "0x4b5320"),
+    (3, 0x7A): ("SpawnMinion", spawn_minion, "case 0x824c1f: name at 0x28, skin at 0x68"),
     (3, 0x7C): ("ToggleFoW", 5, "case 0x826028, no field"),
     (3, 0x7D): ("ToolTipVars", tooltip, "case 0x826a2e"),
     (3, 0x82): ("SetInputLockingFlag", 10, "case 0x825fe9: flags at 5, bit at 9"),
@@ -321,8 +607,8 @@ READERS = {
     (3, 0xAB): ("EnterLocalVisibility", 15, "0x49a700 -> 0x811130"),
     (3, 0xAD): ("PlayAnimation", ('min', 19), "combat notes"),
     (3, 0xAF): ("PushCharacterFade", 15, "combat notes"),
-    (3, 0xB2): ("CastSpellAns", ('min', 10 + 0x30 + 0x26), "0x8146c0, 0x97ceb0"),
-    (3, 0xB4): ("BuffAdd2", 29, "0x4b57c0"),
+    (3, 0xB2): ("CastSpellAns", cast_spell_ans, "0x8146c0, 0x97ceb0"),
+    (3, 0xB4): ("BuffAdd2", buff_add, "0x4b57c0"),
     (3, 0xB7): ("EnterVisibility", enter_visibility, "0x49a600 -> 0x81b5f0"),
     (3, 0xBD): ("AiSetTargetHero", 9, "combat notes"),
     (3, 0xBE): ("GameClock", 9, "case 0x823672"),
@@ -445,6 +731,9 @@ def main(paths):
         print(f"FAIL ch{key[0]} 0x{key[1]:02X} {READERS[key][0]} [{READERS[key][2]}]: {count} packets, first: {first}")
     for key in sorted(unknown):
         print(f"NO PROVEN READER ch{key[0]} 0x{key[1]:02X}: {unknown[key]} packets")
+    for field in sorted(HASHES):
+        count, bad, first = HASHES[field]
+        print(f"hash {field}: {count} checked, {bad} unknown to the client" + (f" (first {first})" if bad else ""))
     if EFFECT_NAMES is None:
         print("GAME_DATA_ROOT not set: effect name hashes not checked against the client's lists")
     return 1 if errors or unknown else 0
