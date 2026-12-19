@@ -15,6 +15,8 @@
     <Compile Include="$(HostRoot)tests\Amberline.Tests\**\*.cs" LinkBase="host" />
     <!-- 1.0.0.150 line: AIR 1.70 sends createPracticeGame one PracticeGameConfig; this project has its own copy of the check. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirSpectatorLobbyChecks.cs" />
+    <!-- 1.0.0.150 copy: the R slot holds HallucinateGuide while the clone lives (patch notes V1.0.0.141). -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\ShacoCooldownLifecycleChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirResultChecks.cs" />
     <!-- 1.0.0.150 line: copies without the 132 line's Amber additions (owner, 19 December 2026: everything that is not 150 goes). -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Items\CopiedTorchChecks.cs" />
