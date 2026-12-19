@@ -720,7 +720,9 @@ public static class WirePacketDecoder
         {
             [(0, 0)] = ("mGold", true), [(0, 1)] = ("mCanCastBits1", false),
             [(0, 2)] = ("mCanCastBits2", false), [(0, 3)] = ("mCurManaCost0", true), [(0, 4)] = ("mCurManaCost1", true),
-            [(0, 5)] = ("mCurManaCost2", true), [(0, 6)] = ("mCurManaCost3", true), [(1, 0)] = ("ActionState", false),
+            [(0, 5)] = ("mCurManaCost2", true), [(0, 6)] = ("mCurManaCost3", true),
+            // Patch 150: mEvolvePoints and mEvolveFlag ride on the unused 132 bits 7 and 8 (CombatPackets.HeroEvolve, Patch150Wire).
+            [(0, 7)] = ("mEvolvePoints", false), [(0, 8)] = ("mEvolveFlag", false), [(1, 0)] = ("ActionState", false),
             [(1, 4)] = ("mBaseAttackDamage", true), [(1, 8)] = ("mArmor", true), [(1, 9)] = ("mSpellBlock", true),
             [(1, 10)] = ("mHPRegenRate", true), [(1, 11)] = ("mPARRegenRate", true), [(1, 12)] = ("mAttackRange", true),
             [(1, 13)] = ("mFlatPhysicalDamageMod", true), [(1, 14)] = ("mPercentPhysicalDamageMod", true),

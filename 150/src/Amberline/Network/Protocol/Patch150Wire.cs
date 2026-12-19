@@ -103,6 +103,7 @@ public static class Patch150Wire
             0x47 => MapPingToClient(p),
             0xAE => SurrenderStatus(p),
             0x9E => PingLoadInfoToClient(p),
+            0x0D or 0x1D when p.Length >= 15 => AttackSlot(p),
             _ => p.ToArray(),
         };
         if (output is null) return null;
@@ -121,7 +122,6 @@ public static class Patch150Wire
             0xA3 when p.Length >= 26 => CastRequest(p),
             0x5B when p.Length >= 18 => Insert(p, 9, 4),
             0x4D when p.Length >= 6 => Pad(p, 9),
-            0x3E when p.Length > 6 => Cut(p, 6),
             0x56 when p.Length > 5 => Cut(p, 5),
             0xC6 when p.Length >= 9 => Insert(p, 9, 4),
             0x19 when p.Length >= 29 => PingLoadInfoFromClient(p),
@@ -227,6 +227,17 @@ public static class Patch150Wire
         return output;
     }
 
+    // The attack slot byte at 14 (0 the base attack, else 0x40 + slot). 132: 0x41-0x43 the extra attacks, 0x44 the crit, 0x45 the
+    // miss (the server's dodge is 0x46). 150 (BasicAttackSlotToIniString 0x8dd950, the spell names 0x8dcc70): 0x41-0x43 ExtraAttack1-3,
+    // 0x44 CritAttack, 0x45-0x47 ExtraCritAttack1-3, no miss or dodge slot. The miss and dodge play the base attack; the server's slots
+    // 7-9 (0x47-0x49 in the 132 layout, past every 132 slot) are the 150 extra crits.
+    private static byte[] AttackSlot(ReadOnlySpan<byte> p)
+    {
+        var output = p.ToArray();
+        output[14] = p[14] switch { 0x45 or 0x46 => 0, >= 0x47 and <= 0x49 => (byte)(p[14] - 2), var slot => slot };
+        return output;
+    }
+
     // 132 26 bytes (position x, y, z) -> 150 22 bytes (x, z).
     private static byte[] MapPingToClient(ReadOnlySpan<byte> p)
     {
@@ -293,7 +304,7 @@ public static class Patch150Wire
     {
         UnitKind.Hero => set switch
         {
-            0 => bit switch { <= 2 => (0, bit), <= 6 => (0, bit + 2), _ => null },
+            0 => bit switch { <= 2 => (0, bit), <= 6 => (0, bit + 2), 7 => (0, 3), 8 => (0, 4), _ => null },
             1 => bit <= 20 ? (1, bit) : (1, bit + 2),
             2 => null,
             3 => bit switch { <= 4 => (3, bit), <= 8 => (3, bit + 3), 9 => (3, 13), 10 => (3, 14), _ => null },

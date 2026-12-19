@@ -472,6 +472,9 @@ internal sealed class ProductionGameplayDispatcher
             case DuelSession.UseObjectOpcode:
                 return payload.Length >= 9 && context.Target is { } useTarget && UseObject(context.Hero, useTarget);
             case 0x3E:
+                // Patch 150: byte 6 set is the evolve key (Kha'Zix), not a skill-up.
+                if (payload.Length >= 7 && payload[6] != 0)
+                    return !Locked(AbilitiesLock) && _spells.Evolve(context.Hero, payload[5]);
                 if (payload.Length < 6 || Locked(AbilitiesLock) || !_spells.RankUp(context.Hero, payload[5]))
                     return false;
                 _heroStats.Refresh(context.Hero, push: true);

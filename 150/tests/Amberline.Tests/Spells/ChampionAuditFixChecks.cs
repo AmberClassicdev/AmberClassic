@@ -1001,7 +1001,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(Encoding.ASCII.GetString(packet.Plaintext.Span[17..]) == "Run_Ult", "replacement string bytes");
         var padded = SpellPackets.SetAnimationStates(0x12345678, [("Run", "Run")]);
         var cipher = LegacyBlowfish.CreateDefault();
-        var decoded = Amberline.Network.Diagnostics.WirePacketDecoder.DecodeWire(cipher.Encrypt(padded.Plaintext.ToArray()), padded.Channel, cipher); // the decoder reads the 132 numbering, before Patch150Wire
+        var decoded = Amberline.Network.Diagnostics.WirePacketDecoder.DecodeWire(padded.ToWireBytes(cipher), padded.Channel, cipher);
         TestAssert.True(decoded.Fields.ContainsKey("states"), "animation decoder accepts transport padding");
     }
 }
