@@ -567,7 +567,8 @@ public sealed partial class CombatService : IEndOfGameEngine
         // A hit on a unit of the dealer's own team is no damage dealt either: Bushwhack's trap ends with a 4000-damage hit on itself, which would
         // otherwise be counted as its owner's damage (Nidalee's scoreboard read 38 943 after seven traps).
         if (statisticsOwner is not null && sourceKind != DamageSourceKind.InternalRaw && statisticsOwner.Team != target.Team)
-            statisticsOwner.MatchStatistics.RecordDamageDealt(amount, damageType, (typeByte & 0x7f) == 3);
+            statisticsOwner.MatchStatistics.RecordDamageDealt(amount, damageType, (typeByte & 0x7f) == 3,
+                toChampion: target.Kind == EntityKind.Hero && target.UnitType == UnitType.Hero);
         if (target.Kind == EntityKind.Hero && target.UnitType == UnitType.Hero)
             target.MatchStatistics.RecordDamageTaken(amount, damageType);
         RecordDamageCredit(source, spellOwner, target, amount);
