@@ -109,21 +109,24 @@ public static class BbTwitchChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
-    [Check("scripting.bb-twitch-venom-cask-slows-the-enemy-in-the-area-for-two-seconds")]
+    // 1.0.0.143: W is Venom Cask (150/scripts/Spells/TwitchVenomCask*.lua): the 150 tooltip's Effect2 percent slow for Effect3 seconds and
+    // Effect1 stacks of Deadly Venom, around the clicked point (132: Debilitating Poison, a self-cast 30 percent slow for two seconds).
+    [Check("scripting.bb-twitch-venom-cask-slows-the-enemy-around-the-point-for-three-seconds")]
     public static void VenomCaskSlowsTheEnemyForItsDuration()
     {
         using var match = Arena();
         var foe = match.Foe;
         foe.Position = new Position2(7400, 7000);
         var baseSpeed = foe.Speed;
-        TestAssert.True(match.Cast(1, match.Hero), "W casts");
-        match.Advance(0.5);
-        // Thirty percent off the move speed (no stacks), then the hero soft cap below 220.
-        TestAssert.Near(Soft(baseSpeed * 0.7), foe.Speed, 1.0, "30 percent of the move speed at rank one");
-        TestAssert.True(Of(foe, "DebilitatingPoison") is not null, "the slow is on the enemy");
-        match.Advance(2.0);
-        TestAssert.Near(baseSpeed, foe.Speed, 1.0, "the slow ends after two seconds at rank one");
-        TestAssert.True(Of(foe, "DebilitatingPoison") is null, "the buff is gone");
+        TestAssert.True(match.Cast(1, at: foe.Position), "W casts at the foe");
+        match.Advance(0.8);
+        TestAssert.True(Of(foe, "TwitchVenomCaskDebuff") is not null, "the slow is on the enemy");
+        TestAssert.Near(Soft(baseSpeed * 0.75), foe.Speed, 1.0, "25 percent of the move speed at rank one");
+        TestAssert.Equal(2, Stacks(foe), "two stacks of Deadly Venom");
+        match.Advance(2.5);
+        TestAssert.True(Of(foe, "TwitchVenomCaskDebuff") is not null, "still slowed before three seconds");
+        match.Advance(0.6);
+        TestAssert.Near(baseSpeed, foe.Speed, 1.0, "the slow ends after three seconds");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
