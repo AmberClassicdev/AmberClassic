@@ -99,7 +99,8 @@ public static class Map3TutorialChecks
         var skirmish = blocks.Count(block => block.Function == "BBSpawnMinion");
         TestAssert.Equal(14, skirmish, "EventInLoL spawns the opening skirmish");
         // 1.0.0.150: OnTutorialInit arms SetBotLevels on a timer ("Setting up timer to increase bot levels"), which runs before the welcome.
-        TestAssert.Equal("OnTutorialInit,SetBotLevels,EventWelcome,EventTheObject,EventInLoL",
+        // The level script's OnLevelInitServer arms PlaceTutorialSpawnRunes one second in (LevelScript proto 0.1 pc 0004-0008, TUTORIAL branch).
+        TestAssert.Equal("OnTutorialInit,PlaceTutorialSpawnRunes,SetBotLevels,EventWelcome,EventTheObject,EventInLoL",
             string.Join(",", host.TutorialSteps.Select(step => step.Step).Where(step => step != "AllowDamageOnBuildings")),
             "the opening lessons, in the script's order");
         TestAssert.Equal(0, errors.Count, "no lesson raises: " + string.Join("; ", errors));
