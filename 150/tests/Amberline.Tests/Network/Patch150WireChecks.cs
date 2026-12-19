@@ -46,6 +46,36 @@ public static class Patch150WireChecks
                 TestAssert.Equal((byte?)opcode, Patch150Wire.Opcode150(back), $"150 0x{opcode:X2} round trip");
     }
 
+    [Check("protocol.150-missile-replication-fields")]
+    public static void MissileReplicationCarriesAgeSpeedAndLife()
+    {
+        // 132: speed @0x59, lifePercentage @0x5D, bounced @0x61, cast info @0x62 (missile net ID at +19).
+        // 150: timeFromCreation @0x59, speed @0x5D, lifePercentage @0x61, bitfield @0x65, cast info @0x66.
+        const uint missile = 0x40000123;
+        var packet = new byte[0x62 + 0x40];
+        packet[0] = 0x41;
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(1), Hero);
+        BinaryPrimitives.WriteSingleLittleEndian(packet.AsSpan(0x59), 1200f);
+        BinaryPrimitives.WriteSingleLittleEndian(packet.AsSpan(0x5D), 0.25f);
+        packet[0x61] = 1;
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(0x62 + 19), missile);
+        packet[^1] = 0xEE;
+        var units = new Patch150Units { MissileAge = netId => netId == missile ? 0.5f : 0f };
+        var wire = Patch150Wire.ToClient(3, packet, units)!;
+        TestAssert.Equal(packet.Length + 4, wire.Length);
+        TestAssert.Equal((byte)0x3A, wire[0]);
+        TestAssert.Equal(0.5f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(0x59)), "timeFromCreation");
+        TestAssert.Equal(1200f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(0x5D)), "speed");
+        TestAssert.Equal(0.25f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(0x61)), "lifePercentage");
+        TestAssert.Equal((byte)1, wire[0x65], "bounced");
+        TestAssert.Equal(missile, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(0x66 + 19)), "cast info");
+        TestAssert.Equal((byte)0xEE, wire[^1]);
+        // A missile the delivery has not seen (or no delivery) is a fresh one: age 0, created at its launch point.
+        var fresh = Patch150Wire.ToClient(3, packet, new Patch150Units())!;
+        TestAssert.Equal(0f, BinaryPrimitives.ReadSingleLittleEndian(fresh.AsSpan(0x59)), "fresh age");
+        TestAssert.Equal(1200f, BinaryPrimitives.ReadSingleLittleEndian(fresh.AsSpan(0x5D)), "fresh speed");
+    }
+
     [Check("protocol.150-channels-outside-the-enum")]
     public static void ChannelZeroAndLoadingKeepTheirNumbers()
     {

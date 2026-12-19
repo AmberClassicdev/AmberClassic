@@ -451,6 +451,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
                 TrackMissile(observer.View, cast.Info.MissileNetId);
                 break;
             case MissileReplicationMessage missile:
+                NoteMissile(missile.Info.MissileNetId);
                 var projection = missile.CasterProjection;
                 if (projection is { } projectedCaster)
                 {
