@@ -1,7 +1,7 @@
 -- NOT RETAIL. Hyper Charge, 1.0.0.150 (Jayce released in 1.0.0.140). The globals are the 150 file's. Jayce's next Effect1 attacks have the
 -- highest attack speed (here +500% attack speed, which reaches the cap) and deal Effect4 percent of their damage (150 tooltip). The buff
--- lasts 3.6 s at most, the RiotZed public source's length (no 150 source gives one). While it lasts CharScriptJayce makes his attack
--- JayceHyperChargeRangedAttack.
+-- lasts 3.6 s at most, the RiotZed public source's length (no 150 source gives one). The shots play as plain cannon shots, not
+-- as JayceHyperChargeRangedAttack (CharScriptJayce.lua says why).
 SelfExecuteBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "Left", DestVarTable = "NextBuffVars", Effect = 1}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Percent", Effect = 4}},

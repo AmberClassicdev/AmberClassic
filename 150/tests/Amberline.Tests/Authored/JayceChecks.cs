@@ -26,6 +26,8 @@ public static class JayceChecks
 
     private static string[] Spells(Match match) => Enumerable.Range(0, 4).Select(slot => match.Module.SpellName(match.Hero, slot)).ToArray();
 
+    private static string Slots(Match match) => match.Hero.AttackSlots150 is { } slots ? $"{string.Join(",", slots.Normal)}/{slots.Critical}" : "none";
+
     private static void ToCannon(Match match)
     {
         TestAssert.True(match.Cast(3), "Transform casts");
@@ -38,6 +40,7 @@ public static class JayceChecks
         using var match = Arena();
         match.Advance(0.2);
         TestAssert.Equal("JayceToTheSkies,JayceStaticField,JayceThunderingBlow,JayceStanceHtG", string.Join(",", Spells(match)), "hammer spells");
+        TestAssert.Equal("0,1/4", Slots(match), "hammer swings from the start");
         TestAssert.True(Buff(match.Hero, "JayceStanceHammer") is not null, $"hammer stance buff ({Names(match.Hero)})");
         var meleeRange = match.Hero.AttackRange;
         ToCannon(match);
@@ -45,6 +48,10 @@ public static class JayceChecks
         TestAssert.True(Buff(match.Hero, "JayceStanceGun") is not null && Buff(match.Hero, "JayceStanceHammer") is null, "the stance buffs swap");
         TestAssert.Near(meleeRange + 375, match.Hero.AttackRange, 1, "the cannon adds 375 attack range");
         TestAssert.True(Buff(match.Hero, "JaycePassiveRangedAttack") is not null, "the next cannon attack is charged");
+        TestAssert.Equal("2,3/7", Slots(match), "cannon swings: ExtraAttack2/3, crits ExtraCritAttack1");
+        TestAssert.True(match.Hero.MissileSpeed > 0, $"cannon swings fly a missile ({match.Hero.MissileSpeed})");
+        TestAssert.Equal(2, Amberline.Simulation.Combat.AttackSlots150.Slot(match.Hero, Amberline.Simulation.Combat.BasicAttackOutcome.Normal, 0), "the 0x0D slot of a normal swing");
+        TestAssert.Equal(7, Amberline.Simulation.Combat.AttackSlots150.Slot(match.Hero, Amberline.Simulation.Combat.BasicAttackOutcome.Critical, 0), "and of a crit");
         TestAssert.True(match.Hero.SpellCooldowns[3] > 5, $"Transform has its cooldown ({match.Hero.SpellCooldowns[3]})");
         match.Advance(6.0);
         TestAssert.True(match.Cast(3), "Transform back");
@@ -52,6 +59,7 @@ public static class JayceChecks
         TestAssert.Equal("JayceToTheSkies,JayceStaticField,JayceThunderingBlow,JayceStanceHtG", string.Join(",", Spells(match)), "hammer spells again");
         TestAssert.True(Buff(match.Hero, "JaycePassiveMeleeAttack") is not null, "the next hammer attack is charged");
         TestAssert.Near(meleeRange, match.Hero.AttackRange, 1, "melee range again");
+        TestAssert.Equal("0,1/4", Slots(match), "hammer swings: base attacks and CritAttack");
     }
 
     [Check("authored150.jayce-keeps-each-forms-cooldowns-while-in-the-other-form")]
