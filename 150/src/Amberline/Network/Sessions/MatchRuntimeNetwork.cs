@@ -71,6 +71,15 @@ public sealed class MatchRuntimeNetwork : IDisposable
             .Select(camp => (camp.Number, camp.BuffSide, camp.RevealEvent)));
         // The 150 MissileReplication carries the missile's age (Patch150Wire.MissileReplication).
         _units150.MissileAge = _runtime.Delivery.MissileAge;
+        // The 150 CreateHero carries a dead or zombie hero's state (Patch150Wire.CreateHero).
+        _units150.HeroDeath = netId =>
+        {
+            if (_runtime.World.Get(netId) is not { UnitType: Amberline.Core.UnitType.Hero } hero) return null;
+            if (hero.IsZombie) return (1, 0f, 0f);
+            if (hero.Alive) return null;
+            var now = _runtime.Combat.CurrentTime;
+            return (2, (float)Math.Max(0.0, hero.RespawnAt - now), (float)Math.Max(0.0, now - (hero.DeathTime ?? now)));
+        };
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _ownsHost = ownsHost;
         _log = log;
