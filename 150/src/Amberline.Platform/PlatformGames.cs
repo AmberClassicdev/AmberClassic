@@ -226,8 +226,16 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         public List<BannedChampion> BannedChampions = [];
         /// <summary>Batch 844: a Ranked Teams game's two teams by side, as named when it was matched; null for every other game.</summary>
         public Dictionary<Team, PlatformTeamSide>? RankedTeams;
-        /// <summary>Batch 848: the create box's "Allow Spectators" (<c>ALL</c>), the GameDTO's spectatorsAllowed.</summary>
-        public bool SpectatorsAllowed;
+        /// <summary>
+        /// Batch 848: the create box's "Allow Spectators", the GameDTO's spectatorsAllowed. 1.0.0.150 line: AIR 1.70's box has four
+        /// choices (CreatePracticeGameView.initializeView; AllowSpectators: NONE, ALL, LOBBYONLY, DROPINONLY). The client lets a spectator
+        /// into the lobby for ALL and LOBBYONLY (PracticeGameSearchResult.canLobbySpectate); the drop-in from the friends list is the
+        /// other pair, ALL and DROPINONLY.
+        /// </summary>
+        public string SpectatorMode = "NONE";
+        public bool SpectatorsAllowed => SpectatorMode != "NONE";
+        public bool LobbySpectators => SpectatorMode is "ALL" or "LOBBYONLY";
+        public bool DropInSpectators => SpectatorMode is "ALL" or "DROPINONLY";
         /// <summary>
         /// Batch 848: the spectators, the GameDTO's <c>observers</c>, at most <see cref="SpectatorSlots"/>. Accounts only, never
         /// <see cref="Members"/>: the roster, the match handoff, rewards, results, leaver rules and draft turns stay the players'.
@@ -264,7 +272,13 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     private readonly Dictionary<long, (string InviteId, string Connection)> _invites = [];
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private long _queueSequence;
-    public Action<long, object> Push { get; set; } = (_, _) => { };
+    private Action<long, object> _push = (_, _) => { };
+    /// <summary>1.0.0.150 line: every push also goes past <see cref="AirWireAudit"/>.</summary>
+    public Action<long, object> Push
+    {
+        get => (account, body) => { AirWireAudit.Sent("push", body); _push(account, body); };
+        set => _push = value;
+    }
     public Action<long> PresenceChanged { get; set; } = _ => { };
     public Func<string, long?>? AccountForConnection { get; set; }
     public string? ActivePresenceChampion(long account)
@@ -639,7 +653,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         // Batch 848: the create box's "Allow Spectators" sends ALL, unticked NONE (CreatePracticeGameController.as:151-158, both AIR lines);
         // it shows while observerModeEnabled (AirDtos.ClientSystemStates) and is ticked by default (UserPrefs.allowSpectators). A Platform
         // without a spectator grid creates player-only rooms whatever the box said, as before batch 848.
-        if (spectators is not ("NONE" or "ALL")) throw AirFault.SpectatorsDisabled("Spectator setting refused.");
+        // 1.0.0.150 line: AIR 1.70's box sends one of four values (Lobby.SpectatorMode).
+        if (spectators is not ("NONE" or "ALL" or "LOBBYONLY" or "DROPINONLY")) throw AirFault.SpectatorsDisabled("Spectator setting refused.");
         lock (_gate)
         {
             RequireFree(account.Id, name.Trim(), joining: false);
@@ -653,7 +668,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             // Reconstruction: GameDTO.expiryTime is the milliseconds a lobby has left (PracticeGameManager counts it down and
             // the client has a 'Lobby Expired' dialog), but retail's lobby lifetime is not recoverable; 30 minutes is a guess.
             { Created = _clock.GetUtcNow(), Deadline = _clock.GetUtcNow().AddMinutes(30),
-              MapId = mapId, ConfigId = configId, SpectatorsAllowed = spectators == "ALL" && spectatorGrid is not null,
+              MapId = mapId, ConfigId = configId, SpectatorMode = spectatorGrid is null ? "NONE" : spectators,
               Mode = mode == Amberline.Core.GameMaps.ModeOf(mapId) ? null : mode };
             game.Members.Add(OfferedSeat(new(account, Team.Order) { Joined = _clock.GetUtcNow() }, mapId));
             _lobbies.Add(game.Id, game);
@@ -695,7 +710,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             if (game.State == "TEAM_SELECT" && game.Observers.Any(o => o.Id == account.Id)) return AirGameDtos.Game(game);
             RequireFree(account.Id, game.Name, joining: true);
             if (game.State != "TEAM_SELECT") throw AirFault.NotJoinable();
-            if (!game.SpectatorsAllowed) throw AirFault.SpectatorsDisabled();
+            if (!game.LobbySpectators) throw AirFault.SpectatorsDisabled();
             if (game.Banned.Contains(account.Id)) throw AirFault.Banned();
             if (game.Observers.Count >= SpectatorSlots) throw AirFault.IsFull(game.Name);
             if (!PlatformSessions.SecretEquals(game.Password, password)) throw AirFault.WrongPassword();
@@ -720,7 +735,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             var game = RequireMember(account, id);
             if (game.IsMatchmade) throw new ArgumentException("Queue games have no spectators.");
             if (game.State != "TEAM_SELECT") throw AirFault.TeamsLocked();
-            if (!game.SpectatorsAllowed) throw AirFault.SpectatorsDisabled();
+            if (!game.LobbySpectators) throw AirFault.SpectatorsDisabled();
             if (game.Members.Count == 1 || game.Observers.Count >= SpectatorSlots) return false;
             RequireGrid();
             var member = MemberFor(game, account);
@@ -848,7 +863,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         lock (_gate)
         {
             if (accounts.FindName(summonerName) is not { } friend || FindCurrent(friend.Id) is not
-                { IsMatchmade: false, SpectatorsAllowed: true, Result: null, ChunkKey: { } chunkKey, PlayingSince: { } playing } game ||
+                { IsMatchmade: false, DropInSpectators: true, Result: null, ChunkKey: { } chunkKey, PlayingSince: { } playing } game ||
                 game.Password.Length > 0)
                 throw AirFault.SpectatorsDisabled();
             if (!game.Observers.Any(o => o.Id == caller.Id))
@@ -2280,7 +2295,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         // and the handoff stay the players'. A game without a spectator records nothing (the brief: recording costs a view per tick and disk),
         // except where AIR drops in from the friends list (batch 854, AirLine.SpectatorDropIn, 1.0.0.132): there a custom game that allows
         // spectators records from the launch, so a friend can spectate it later.
-        var chunkKey = game.SpectatorsAllowed && (game.Observers.Count != 0 || AirLine.SpectatorDropIn) && spectatorGrid?.Listen() == true
+        var chunkKey = (game.Observers.Count != 0 || (game.DropInSpectators && AirLine.SpectatorDropIn)) && spectatorGrid?.Listen() == true
             ? SpectatorChunk.NewChunkKey() : null;
         var (launchMap, launchMode) = LaunchMap(game);
         var host = manager.CreateReserved(Guest(accounts.Get(game.Owner)), new(game.RequestId, players, launchMap, launchMode),

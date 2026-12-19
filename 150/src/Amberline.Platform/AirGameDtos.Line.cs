@@ -90,8 +90,12 @@ public static partial class AirGameDtos
     /// Reconstruction: no retail GameDTO is on disk. 1.52 reads championId 0 as no pick: no champion has id 0 (Random is -1, Inventory.as:595),
     /// and the rows, the champion grid and trades all need a champion (ChampionSelectPlayer.as:745-760, MasterGameController.as:452-458,
     /// ChampionTradeController.allowedToTrade and canInitiateTradeWithPlayer).
+    /// 1.0.0.150 line: AIR 1.70 reads the player's own row on every GameDTO its champion selection screen receives, whatever the state:
+    /// ChampionSelectionControllerNew.onGameUpdated passes currentGame.getSelectionForSummonerName(own name) to UpdateSpellsFromDTOCommand,
+    /// which reads its spell1Id without a test. A custom game sent back to TEAM_SELECT by a leaver clears every pick while the others are
+    /// still on that screen, so every seat is listed in every state.
     /// </summary>
-    private static bool SelectionBeforePick(string state) => state is "PRE_CHAMP_SELECT" or "CHAMP_SELECT" or "POST_CHAMP_SELECT";
+    private static bool SelectionBeforePick(string state) => true;
 
     /// <summary>
     /// The GameDTO's bans. 1.52 reads <c>bannedChampions</c>, a list of <c>BannedChampion</c> (championId, teamId, pickTurn, all int;

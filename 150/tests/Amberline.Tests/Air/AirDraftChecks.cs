@@ -198,7 +198,8 @@ public static class AirDraftChecks
             TestAssert.Equal("TEAM_SELECT", game["gameState"]);
             TestAssert.Equal(1, game["pickTurn"]);
             TestAssert.Equal(0, ((ArrayCollection)game["bannedChampions"]).Count, "the bans start over with the next selection");
-            TestAssert.Equal(0, ((ArrayCollection)game["playerChampionSelections"]).Count);
+            // 1.0.0.150 line: every seat keeps its row (AirGameDtos.SelectionBeforePick); the picks are cleared.
+            TestAssert.True(((ArrayCollection)game["playerChampionSelections"]).Cast<AsObject>().All(row => Convert.ToInt32(row["championId"]) == 0));
 
             // One human and a bot: no human captain on Chaos, so no ban phase. The bot has no turn and its champion is taken for
             // both teams (exclusivePick); blind pick allows that mirror.

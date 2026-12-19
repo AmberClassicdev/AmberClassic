@@ -218,15 +218,15 @@ public static partial class AirSocialChecks
         TestAssert.True(persisted.IsBlocked(alice.Id, bob.Id), "privacy deny state survives host restart");
     }
 
-    private static void Authenticate(PlatformAccounts accounts, PlatformSessions sessions, PlatformAccount account, string connection)
+    internal static void Authenticate(PlatformAccounts accounts, PlatformSessions sessions, PlatformAccount account, string connection)
     {
         var session = sessions.Login(connection, account.Username, sessions.IssueTicket(account), AirLine.ClientVersion);
         TestAssert.True(sessions.AuthenticateChannel(connection, account.Username, session.Token));
     }
 
-    private static string Jid(PlatformAccount account) => $"sum{account.SummonerId}@{AirXmppHost.ChatDomain}";
+    internal static string Jid(PlatformAccount account) => $"sum{account.SummonerId}@{AirXmppHost.ChatDomain}";
 
-    private sealed class SocialClient : IAsyncDisposable
+    internal sealed class SocialClient : IAsyncDisposable
     {
         private readonly TcpClient _client;
         private readonly NetworkStream _stream;
