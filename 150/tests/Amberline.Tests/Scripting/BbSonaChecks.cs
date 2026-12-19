@@ -107,8 +107,7 @@ public static class BbSonaChecks
             "Song of Discord: the haste of a minion in reach by rank");
         TestAssert.Equal([0.06, 0.08, 0.1, 0.12, 0.14], Numbers(Blocks(Script("SonaSongofDiscordMissile"), "TargetExecute")
             .First(block => block.Function == "BBSetVarInTable").Param("SrcValueByLevel")!), "Song of Discord's missile: the haste of an ally by rank");
-        TestAssert.Equal([50.0, 83.3, 116.6], Numbers(Blocks(Script("SonaCrescendo"), "TargetExecute")
-            .First(block => block.Function == "BBSetVarInTable").Param("SrcValueByLevel")!), "Crescendo: the damage of each of its three hits by rank");
+        // Crescendo's three hits by rank (132) are gone: 1.0.0.150's SonaCrescendo.lua reads its one hit from the spell data (Effect1).
         TestAssert.Equal([8.0, 11.0, 14.0, 17.0, 20.0], Numbers(Blocks(Script("SonaSongofDiscordAura"), "BuffOnUpdateActions")
             .First(block => block.Function == "BBSetVarInTable").Param("SrcValueByLevel")!), "the Song's aura: the movement speed of each ally by rank");
     }
@@ -157,8 +156,8 @@ public static class BbSonaChecks
         var abilityPower = match.Hero.AbilityPower;
         TestAssert.True(match.Cast(0), "Hymn of Valor is cast");
         TestAssert.Near(7.0, match.Hero.SpellCooldowns[0], 1e-6, "its own cooldown: seven seconds at every rank");
-        TestAssert.Near(2.0, match.Hero.SpellCooldowns[1], 1e-6, "Aria of Perseverance is put on a two-second cooldown (SelfExecute: twice one plus the cooldown modifier)");
-        TestAssert.Near(2.0, match.Hero.SpellCooldowns[2], 1e-6, "Song of Discord too");
+        TestAssert.Near(0.5, match.Hero.SpellCooldowns[1], 1e-6, "Aria of Perseverance is put on a half-second cooldown (1.0.0.150: 150/scripts/Patches, 0.5 x one plus the cooldown modifier)");
+        TestAssert.Near(0.5, match.Hero.SpellCooldowns[2], 1e-6, "Song of Discord too");
         TestAssert.Equal("SonaHymnofValorAttack", match.Hero.ScriptAttackOverride?.SpellName, "the basic attack is the Hymn attack (extra slot 4)");
         match.Advance(0.5);
         TestAssert.True(Buff(match.Hero, "SonaHymnofValor") is not null, "the song is on");
@@ -207,8 +206,8 @@ public static class BbSonaChecks
         var allySpeed = match.Ally.Speed;
         TestAssert.True(match.Cast(2), "Song of Discord is cast");
         TestAssert.Near(7.0, match.Hero.SpellCooldowns[2], 1e-6, "its own cooldown: seven seconds");
-        TestAssert.Near(2.0, match.Hero.SpellCooldowns[0], 1e-6, "Hymn of Valor is put on a two-second cooldown");
-        TestAssert.Near(2.0, match.Hero.SpellCooldowns[1], 1e-6, "Aria of Perseverance too");
+        TestAssert.Near(0.5, match.Hero.SpellCooldowns[0], 1e-6, "Hymn of Valor is put on a half-second cooldown (1.0.0.150: 150/scripts/Patches)");
+        TestAssert.Near(0.5, match.Hero.SpellCooldowns[1], 1e-6, "Aria of Perseverance too");
         match.Advance(0.5);
         TestAssert.True(Buff(match.Ally, "SonaSongofDiscordAuraB") is not null, "the ally in reach carries the aura's speed");
         TestAssert.True(Buff(match.Hero, "SonaSongofDiscordAuraB") is not null, "herself too: the aura reaches her");
@@ -221,8 +220,8 @@ public static class BbSonaChecks
     // Crescendo (R)
     // ------------------------------------------------------------------------------------------------------------
 
-    [Check("scripting.bb-sona-crescendo-stuns-the-champion-and-hits-it-three-times")]
-    public static void CrescendoStunsAndHitsThreeTimes()
+    [Check("scripting.bb-sona-crescendo-stuns-the-champion-and-hits-it-once")]
+    public static void CrescendoStunsAndHitsOnce()
     {
         var match = Arena();
         var start = match.Foe.Position;
@@ -230,13 +229,30 @@ public static class BbSonaChecks
         match.Advance(1.0);
         TestAssert.True(Buff(match.Foe, "SonaCrescendo") is not null, "the foe is stunned for 1.5 s");
         TestAssert.True(Distance(match.Foe.Position, start) < 1.0, "a stunned foe does not move");
+        var hits = HitsOn(match, "Foe");
+        TestAssert.Equal(1, hits.Count, "one hit, on arrival (1.0.0.150: 150/scripts/Spells/SonaCrescendo.lua, the 1.0.0.143 instant damage)");
+        var spell = GameData.Default.Spell("SonaCrescendo", 3);
+        TestAssert.Near(spell.EffectNumber(1, 1) + spell.Raw[InibinReader.KeyHash("SpellData*Coefficient")].AsDouble() * match.Hero.AbilityPower, hits[0].Raw, 1e-6, "rank one: Effect1 plus the AP ratio");
         match.Advance(1.5);
         TestAssert.True(Buff(match.Foe, "SonaCrescendo") is null, "the stun ends");
-        var hits = HitsOn(match, "Foe");
-        TestAssert.Equal(3, hits.Count, "three hits of 50 (on arrival, at 0.75 s and as the stun ends: the script's three damage steps)");
-        foreach (var hit in hits)
-            TestAssert.Near(50.0, hit.Raw, 1e-6, "rank one: 50 before resistances");
+        TestAssert.Equal(1, HitsOn(match, "Foe").Count, "and adds no damage");
         TestAssert.Equal("", Failures(match), "no script failure");
+    }
+
+    [Check("scripting.bb-sona-switching-songs-leaves-the-old-aura-at-most-one-second")]
+    public static void OldAuraLastsOneSecond()
+    {
+        var match = Arena();
+        TestAssert.True(Press(match, 0), "Hymn of Valor");
+        match.Advance(1.2);
+        TestAssert.True(Buff(match.Hero, "SonaHymnofValorAura") is not null, "Hymn's aura is on");
+        TestAssert.True(Press(match, 1), "Aria of Perseverance replaces it");
+        match.Advance(0.3);
+        TestAssert.True(Buff(match.Hero, "SonaHymnofValorAura") is not null, "the old aura lingers a moment");
+        match.Advance(0.9);
+        TestAssert.True(Buff(match.Hero, "SonaHymnofValorAura") is null,
+            "and is gone 1.2 s after the switch (1.0.0.143: persistence 1 s, it was 2 s; 150/scripts/Patches/CharScriptSona.lua)");
+        TestAssert.True(Buff(match.Hero, "SonaAriaofPerseveranceAura") is not null, "the new aura is on");
     }
 
     // ------------------------------------------------------------------------------------------------------------
