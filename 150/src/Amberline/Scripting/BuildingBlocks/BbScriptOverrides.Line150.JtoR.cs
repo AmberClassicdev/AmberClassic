@@ -107,5 +107,10 @@ internal static partial class BbScriptOverridesLine
         // Karthus. Wall of Pain's debuff is the patch Patches/WallofPainExtra.lua (no armor, magic resist as a percentage).
         new("WallOfPain", "SrcValueByLevel", "ArmorMod", [-15, -20, -25, -30, -35], [-0.15, -0.15, -0.15, -0.15, -0.15],
             "Karthus/Patch_history V1.0.0.146, Wall of Pain: \"Magic resist reduction changed to 15% at all ranks from a flat 15 / 20 / 25 / 30 / 35.\" (150 data Effect1 15)"),
+        // Malphite.
+        new("Landslide", "Src2Value", null, [0.5], [0.3], "Malphite/Patch_history V1.0.0.143, Ground Slam: \"Armor ratio reduced to 30% armor from 50% armor.\" (150 data Effect3 30)"),
+        new("Landslide", "SpellDamageRatio", null, [0], [0.2], "Malphite/Patch_history V1.0.0.143, Ground Slam: \"New Effect: Has a 20% AP ratio.\""),
+        new("Landslide", "Duration", null, [4], [3], "Malphite/Patch_history V1.0.0.143, Ground Slam: attack speed slow duration 3 seconds from 4 (150 data Effect4 3)."),
+        new("UFSlash", "Range", null, [300], [325], "Malphite/Patch_history V1.0.0.135, Unstoppable Force: \"Impact radius increased to 325 from 300.\""),
     ];
 }
