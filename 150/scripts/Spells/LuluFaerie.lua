@@ -1,0 +1,50 @@
+-- Lulu, Pix: the buff on Pix that makes it follow (see CharScriptLulu.lua). NOT RETAIL: written for Amberline.
+-- Its caster is Lulu, so CharVars are hers: PixTarget (the unit Pix is with), PixAway (1 while Help, Pix! holds it elsewhere) and PixUntil.
+OnBuffActivateBuildingBlocks = {
+  { Function = BBGetStat, Params = { Stat = GetMovementSpeed, TargetVar = "Owner", DestVar = "Base", DestVarTable = "InstanceVars" } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
+}
+BuffOnUpdateStatsBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Follow", SrcVar = "PixTarget", SrcVarTable = "CharVars" } },
+  { Function = BBGetStat, Params = { Stat = GetMovementSpeed, TargetVar = "Follow", DestVar = "Pace" } },
+  { Function = BBMath, Params = { Src1Var = "Pace", Src2Var = "Base", Src2VarTable = "InstanceVars", Src1Value = 0, Src2Value = 0, DestVar = "Bonus",
+      MathOp = MO_SUBTRACT } },
+  { Function = BBMath, Params = { Src1Var = "Bonus", Src1Value = 0, Src2Value = 25, DestVar = "Bonus", MathOp = MO_ADD } },
+  { Function = BBIf, Params = { Src1Var = "Bonus", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBIncStat, Params = { Stat = IncFlatMovementSpeedMod, TargetVar = "Owner", DeltaVar = "Bonus", Delta = 0 } },
+  } },
+}
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVar = "Follow", SrcVar = "PixTarget", SrcVarTable = "CharVars" } },
+  { Function = BBIf, Params = { Src1Var = "PixAway", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Back", SrcValue = 0 } },
+    { Function = BBIf, Params = { Src1Var = "Now", Src2Var = "PixUntil", Src2VarTable = "CharVars", CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "Back", SrcValue = 1 } },
+    } },
+    { Function = BBIf, Params = { Src1Var = "Follow", CompareOp = CO_IS_DEAD }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "Back", SrcValue = 1 } },
+    } },
+    { Function = BBIf, Params = { Src1Var = "Back", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSpellBuffRemove, Params = { TargetVar = "Follow", AttackerVar = "Attacker", BuffName = "LuluFaerieAttackAid" } },
+      { Function = BBSetVarInTable, Params = { DestVar = "PixAway", DestVarTable = "CharVars", SrcValue = 0 } },
+      { Function = BBSetVarInTable, Params = { DestVar = "PixTarget", DestVarTable = "CharVars", SrcVar = "Attacker" } },
+      { Function = BBSetVarInTable, Params = { DestVar = "Follow", SrcVar = "Attacker" } },
+    } },
+  } },
+  { Function = BBDistanceBetweenObjects, Params = { DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Follow" } },
+  { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 2000, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetUnitPosition, Params = { UnitVar = "Follow", PositionVar = "FollowPos" } },
+    { Function = BBTeleportToPosition, Params = { OwnerVar = "Owner", CastPositionName = "FollowPos" } },
+  } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Follow", Distance = 120, OffsetAngle = 90, PositionVar = "Ride" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Anchor", SrcVar = "PixAnchor", SrcVarTable = "CharVars" } },
+  { Function = BBTeleportToPosition, Params = { OwnerVar = "Anchor", CastPositionName = "Ride" } },
+  { Function = BBDistanceBetweenObjects, Params = { DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Anchor" } },
+  { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 40, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBIssueOrder, Params = { WhomToOrderVar = "Owner", TargetOfOrderVar = "Anchor", Order = AI_MOVETO } },
+  } },
+}

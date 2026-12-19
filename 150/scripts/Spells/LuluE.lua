@@ -1,0 +1,56 @@
+-- Lulu, Help, Pix! (E), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- Pix jumps to the target and stays with it for Effect1 seconds (CharVars PixTarget, PixAway, PixUntil; LuluFaerie walks it). An ally
+-- champion gets a shield of Effect2 + Coefficient * AP for that time (LuluFaerieShield), and Pix fires its bolts when that ally attacks
+-- (LuluFaerieAttackAid). An enemy takes Effect4 + Coefficient2 * AP magic damage and Pix follows it, which gives Lulu's team its sight.
+-- Effect3 (50) and Effect5 (25) are not used: no source of the time says what they are.
+TargetExecuteBuildingBlocks = {
+  { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+      OwnerVar = "Owner", Function = GetSlotSpellLevel } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 1, LevelVar = "Level" } },
+  -- An ally Pix leaves loses the bolts it carried.
+  { Function = BBSetVarInTable, Params = { DestVar = "Previous", SrcVar = "PixTarget", SrcVarTable = "CharVars" } },
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Previous", AttackerVar = "Owner", BuffName = "LuluFaerieAttackAid" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Pix", SrcVar = "Pix", SrcVarTable = "CharVars" } },
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
+  { Function = BBTeleportToPosition, Params = { OwnerVar = "Pix", CastPositionName = "TargetPos" } },
+  { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+  { Function = BBMath, Params = { Src1Var = "Now", Src2Var = "Duration", Src1Value = 0, Src2Value = 0, DestVar = "PixUntil",
+      DestVarTable = "CharVars", MathOp = MO_ADD } },
+  { Function = BBSetVarInTable, Params = { DestVar = "PixTarget", DestVarTable = "CharVars", SrcVar = "Target" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "PixAway", DestVarTable = "CharVars", SrcValue = 1 } },
+  { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Target", CompareOp = CO_SAME_TEAM }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+      { Function = BBGetSpellEffect, Params = { DestVar = "Shield", Effect = 2, LevelVar = "Level" } },
+      { Function = BBGetStat, Params = { Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "Power" } },
+      { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", DataField = "Coefficient" } },
+      { Function = BBMath, Params = { Src1Var = "Power", Src2Var = "Ratio", Src1Value = 0, Src2Value = 0, DestVar = "Power", MathOp = MO_MULTIPLY } },
+      { Function = BBMath, Params = { Src1Var = "Shield", Src2Var = "Power", Src1Value = 0, Src2Value = 0, DestVar = "ShieldAbsorb",
+          DestVarTable = "NextBuffVars", MathOp = MO_ADD } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "LuluFaerieShield",
+          BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1,
+          Duration = 0, DurationVar = "Duration", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false,
+          IsHiddenOnClient = false } },
+    } },
+    -- On Lulu herself Pix is simply home.
+    { Function = BBIf, Params = { Src1Var = "PixTarget", Src1VarTable = "CharVars", Src2Var = "Owner", CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "PixAway", DestVarTable = "CharVars", SrcValue = 0 } },
+    } },
+    { Function = BBElse, Params = {}, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "LuluFaerieAttackAid",
+          BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1,
+          Duration = 0, DurationVar = "Duration", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false,
+          IsHiddenOnClient = true } },
+    } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "Damage", Effect = 4, LevelVar = "Level" } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", DataField = "Coefficient2" } },
+    { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
+    { Function = BBApplyDamage, Params = { AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
+        DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0,
+        SpellDamageRatioVar = "Ratio", PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "LuluFaerieBurn", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Duration",
+        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  } },
+}
