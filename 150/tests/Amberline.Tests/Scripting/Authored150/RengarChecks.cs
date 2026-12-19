@@ -101,6 +101,9 @@ public static partial class ChampionLiveRegressionChecks
         rengar.Mana = 0.0;
         TestAssert.True(Cast150(match, rengar, 3, rengar.Position), "Thrill of the Hunt is cast");
         match.Runtime.Tick(0.3);
+        TestAssert.False(HasBuff150(rengar, "RengarR"), "not stealthed yet: the stealth comes about a second after the cast");
+        TestAssert.True(HasBuff150(rengar, "RengarR_Internal"), "the wait is running");
+        match.Runtime.Tick(1.0);
         TestAssert.True(HasBuff150(rengar, "RengarR"), "stealthed");
         TestAssert.True(HasBuff150(annie, "RengarRTrack"), "Annie is tracked");
         Drops150(match, annie, 2.0);
@@ -119,7 +122,7 @@ public static partial class ChampionLiveRegressionChecks
         var annie = match.Hero(1);
         annie.Position = new Position2(rengar.Position.X + 500.0, rengar.Position.Z);
         TestAssert.True(Cast150(match, rengar, 3, rengar.Position), "Thrill of the Hunt is cast");
-        match.Runtime.Tick(0.3);
+        match.Runtime.Tick(1.3);
         var start = rengar.Position;
         Attack150(match, 0, annie);
         var leapt = false;
