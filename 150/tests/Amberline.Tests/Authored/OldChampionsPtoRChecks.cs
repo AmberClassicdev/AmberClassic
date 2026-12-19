@@ -149,4 +149,51 @@ public static class OldChampionsPtoRChecks
         TestAssert.True(HitsOn(match, "Foe").Any(hit => Math.Abs(hit.Raw - 55.0 * 1.25) < 0.01), $"the harpoon deals 68.75 (hits {Hits(match)})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
+
+    /// <summary>A ground cast through the production packet path (an item slot: a ward), as ChampionLiveRegressionChecks' TryCastGround.</summary>
+    private static bool CastGround(Match match, int seat, Entity caster, int slot, Position2 point)
+    {
+        var request = new byte[34]; request[0] = 0xA3; request[5] = (byte)(slot << 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(1), caster.NetId);
+        foreach (var offset in new[] { 6, 18 })
+        {
+            System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(offset), (float)point.X);
+            System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(offset + 8), (float)point.Z);
+        }
+        var accepted = false;
+        match.Runtime.Session.Receive(seat + 1, 1, match.Runtime.Cipher.Encrypt(request), context => accepted = match.Runtime.Dependencies.Gameplay(context));
+        match.Runtime.Delivery.Flush();
+        return accepted;
+    }
+
+    /// <summary>
+    /// Devastating Blow's swing on an enemy sight ward takes one of its three points, as a plain swing does (1.0.0.150 notes: "Devastating Blow
+    /// now damages wards properly"; the 132 script zeroed the swing and the ward refused the spell hit), and still strikes a champion afterwards.
+    /// </summary>
+    [Check("authored150.poppy-devastating-blow-damages-a-ward")]
+    public static void PoppyDevastatingBlowWard()
+    {
+        using var match = Arena("Poppy");
+        match.Foe.Position = new Position2(7300, 7000);
+        match.Foe.Inventory = [new InventorySlot(2044), null, null, null, null, null];
+        match.Runtime.HeroStats.Refresh(match.Foe, push: false);
+        match.Advance(0.3);
+        TestAssert.True(CastGround(match, 2, match.Foe, 4, new Position2(7100, 7000)), "the foe places a sight ward");
+        match.Advance(0.6);
+        var ward = match.Runtime.World.Entities.Values.Single(unit => unit.IsWard);
+        TestAssert.True(Buff(ward, "SharedWardBuff") is not null, "the ward carries SharedWardBuff");
+        var before = ward.Health;
+        TestAssert.True(match.Cast(0), "Devastating Blow casts");
+        match.Advance(0.2);
+        var queued = false;
+        for (var step = 0; step < 60 && !queued; step++)
+        {
+            queued = match.Runtime.Combat.QueueBasicAttack(match.Hero, ward);
+            if (!queued) match.Advance(0.05);
+        }
+        TestAssert.True(queued, "Poppy swings at the ward");
+        match.Advance(1.5);
+        TestAssert.Near(before - 1.0, ward.Health, 1e-6, $"the ward loses one point ({before} -> {ward.Health})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
 }
