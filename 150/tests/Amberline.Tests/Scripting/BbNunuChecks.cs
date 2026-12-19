@@ -17,7 +17,7 @@ namespace Amberline.Tests;
 /// <c>S-nunu</c> shows the same facts on a headless match. Consume takes a minion or a monster, never a hero; Blood Boil adds movement and attack speed to its
 /// target and to himself for fifteen seconds; Ice Blast chills for four; Absolute Zero is a three-second channel that slows every enemy in 575 each quarter
 /// second and deals its nova in 650 when it ends, or a time-scaled share of it when a move ends it early; Visionary makes the next spell free after
-/// seven basic attacks, and its marker survives a death.
+/// five basic attacks (seven in 132), and its marker survives a death.
 /// </summary>
 public static class BbNunuChecks
 {
@@ -95,7 +95,7 @@ public static class BbNunuChecks
         using var match = Arena(5);
         var hero = match.Hero;
         var costs = new[] { 60.0, 50.0, 115.0, 150.0 }; // rank five: Consume 60, Blood Boil 50, Ice Blast 115 (75 at rank one), Absolute Zero 150 (rank three)
-        var cooldowns = new[] { 10.0, 15.0, 6.0, 90.0 };
+        var cooldowns = new[] { 8.0, 15.0, 6.0, 90.0 }; // Consume 8 at rank five in 150 (V1.0.0.142: 16 / 14 / 12 / 10 / 8)
         foreach (var slot in new[] { 0, 1, 2 })
         {
             var mana = hero.Mana;
@@ -143,10 +143,11 @@ public static class BbNunuChecks
         TestAssert.True(match.Module.ScriptFailures.Count == 0, "no script failed: " + Failures(match));
     }
 
-    [Check("scripting.bb-nunu-consume-deals-450-to-a-resistant-skin-target")]
+    [Check("scripting.bb-nunu-consume-deals-full-damage-to-a-resistant-skin-target")]
     public static void ConsumeDealsTheLowerFigureToAResistantSkinTarget()
     {
-        // Consume's TargetExecute: a target that carries ResistantSkin (Baron Nashor's buff) takes 200 to 450 true damage, anything else 400 to 900.
+        // Consume's TargetExecute: a target that carries ResistantSkin (Baron Nashor's buff) took 200 to 450 true damage in 132; in 150 it takes the
+        // full 500 to 900 (V1.0.0.142: damage to Dragon and Baron Nashor 100% from 50%, the 150 row).
         using var match = Arena(5);
         var hero = match.Hero;
         var monster = Monster(match, At(hero, 100.0));
@@ -155,7 +156,7 @@ public static class BbNunuChecks
         match.Advance(1.0);
         var hits = HitsOn(match, "Monster").Where(hit => hit.Dealt > 0.0).ToArray();
         TestAssert.Equal(1, hits.Length, "one bite");
-        TestAssert.Near(450.0, hits[0].Raw, 0.5, "rank five is 450 true damage against ResistantSkin (200 at rank one)");
+        TestAssert.Near(900.0, hits[0].Raw, 0.5, "rank five is 900 true damage against ResistantSkin in 150 (500 at rank one)");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
@@ -235,7 +236,7 @@ public static class BbNunuChecks
             waited += 0.1;
             if (Buff(foe, "IceBlast") is null) removed = waited;
         }
-        TestAssert.Near(4.0 + 0.7, removed, 0.3, "the chill lasts four seconds from the hit (the hit lands about 0.7 seconds after the press)");
+        TestAssert.Near(3.0 + 0.7, removed, 0.3, "the chill lasts three seconds from the hit in 150 (V1.0.0.146; the hit lands about 0.7 seconds after the press)");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
@@ -318,8 +319,8 @@ public static class BbNunuChecks
         var full = 1125.0 + 2.5 * hero.AbilityPower;
         var share = hits[0].Raw / full;
         // The ratio is 0.25 a second of the channel's own clock (LifeTime, the per-step time since it began), so it reads 0.25 x LifeTime.
-        TestAssert.True(share > 0.25 * 1.0 && share < 0.25 * 2.0, $"the share is 0.25 a second of the channel ({share:0.000})");
-        TestAssert.Near(0.25 * (endAt - 0.25), share, 0.12, "the share is the time channelled (about 0.25 a second, the cast frame aside)");
+        TestAssert.True(share > 0.125 + 0.25 * 1.0 && share < 0.125 + 0.25 * 2.0, $"the share is 12.5% plus 0.25 a second of the channel ({share:0.000})");
+        TestAssert.Near(0.125 + 0.25 * (endAt - 0.25), share, 0.12, "the share is 12.5% plus the time channelled (150 patch AbsoluteZero, V1.0.0.142)");
         TestAssert.True(hits[0].Raw < full, "an early cancel does less than the complete nova");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
@@ -328,7 +329,7 @@ public static class BbNunuChecks
     // Visionary
     // ------------------------------------------------------------------------------------------------------------
 
-    [Check("scripting.bb-nunu-visionary-makes-the-next-spell-free-after-seven-attacks")]
+    [Check("scripting.bb-nunu-visionary-makes-the-next-spell-free-after-five-attacks")]
     public static void VisionaryMakesTheNextSpellFree()
     {
         using var match = Arena(5);
@@ -337,18 +338,19 @@ public static class BbNunuChecks
         dummy.Position = new Position2(7100, 7000); // inside Nunu's attack range
         dummy.MaxHealth = dummy.Health = 50000.0;
         TestAssert.True(Buff(hero, "Visionary_marker") is not null, "the marker is up from the start");
-        for (var attack = 1; attack <= 6; attack++)
+        // 150: five attacks (V1.0.0.142, "Attacks reduced to 5 from 7", the Visionary_Counter row).
+        for (var attack = 1; attack <= 4; attack++)
         {
             hero.AttackCooldown = 0.0;
             TestAssert.True(match.Runtime.Combat.QueueBasicAttack(hero, dummy), $"attack {attack}");
             match.Advance(1.2);
             TestAssert.True(Buff(hero, "Visionary") is null, $"no free spell after attack {attack}");
         }
-        TestAssert.Near(6.0, Buff(hero, "Visionary_Counter")?.Stacks ?? 0, 0.0, "six hits are six stacks of the counter");
+        TestAssert.Near(4.0, Buff(hero, "Visionary_Counter")?.Stacks ?? 0, 0.0, "four hits are four stacks of the counter");
         hero.AttackCooldown = 0.0;
-        TestAssert.True(match.Runtime.Combat.QueueBasicAttack(hero, dummy), "the seventh attack");
+        TestAssert.True(match.Runtime.Combat.QueueBasicAttack(hero, dummy), "the fifth attack");
         match.Advance(1.2);
-        TestAssert.True(Buff(hero, "Visionary") is not null, "the seventh hit makes the next spell free");
+        TestAssert.True(Buff(hero, "Visionary") is not null, "the fifth hit makes the next spell free");
         TestAssert.True(Buff(hero, "Visionary_Counter") is null, "the counter is spent");
         var monster = Monster(match, At(hero, 80.0));
         var mana = hero.Mana;
