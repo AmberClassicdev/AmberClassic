@@ -859,6 +859,23 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
             _catalog.RunIn(_state, Text(args, 0));
             return Array.Empty<LuaValue>();
         });
+        // 1.0.0.150: the level scripts of every map load their own files (NeutralMinionSpawn.lua, CreateLevelProps.lua, EndOfGame.lua)
+        // with LoadLevelScriptIntoScript, where 132's called LoadScriptIntoScript; the catalog finds a leaf in DATA/Scripts or the map's own
+        // LEVELS/<map>/Scripts, so both names run the same body.
+        _state.Register("LoadLevelScriptIntoScript", (_, args) =>
+        {
+            _catalog.RunIn(_state, Text(args, 0));
+            return Array.Empty<LuaValue>();
+        });
+        // 1.0.0.150: Map3's level script serves the Basic Tutorial and the ARAM of the same map, and asks which with GetGameMode() == "TUTORIAL"
+        // (the client's mode strings CLASSIC, ODIN, TUTORIAL, ARAM). This engine plays its ARAM on map 3 as a CLASSIC match (GameMaps.AramMatch),
+        // so the answer is TUTORIAL for the tutorial, the map's own mode otherwise.
+        _state.Register("GetGameMode", (_, _) => new[]
+        {
+            LuaValue.Of(_catalog.Paths.MapId == GameMaps.Tutorial
+                ? GameMaps.AramMatch ? GameMaps.ClassicMode : GameMaps.TutorialMode
+                : GameMaps.ModeOf(_catalog.Paths.MapId)),
+        });
         _state.Register("LoadScript", (_, args) =>
         {
             var environment = new LuaTable();
