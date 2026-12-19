@@ -2,6 +2,8 @@
 -- From the brush or while stealthed, Rengar leaps at the target of his attack order when it is beyond his reach and within 600, and
 -- attacks on landing (the order stands). Reconstruction: the 600 leap range (release guides), the leap speed (1500) and the landing
 -- 100 short of the target; the target is read with BBGetAttackTarget (an Amberline native: the shipped scripts have no getter for it).
+-- Wiki of October 2012: "This bonus lasts for ~0.5 second upon exiting brush or stealth": the state is the buff RengarNewPassiveBuff
+-- (0.5 s, renewed while he is hidden), which also shows the player that the next attack leaps.
 -- The Bonetooth Necklace trophies are not here.
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "RengarNewPassiveBuffDash" }, SubBlocks = {
@@ -11,6 +13,11 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "Hidden", SrcValue = true } },
     } },
     { Function = BBIf, Params = { Src1Var = "Hidden", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuff",
+          BuffAddType = BUFF_RENEW_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1,
+          Duration = 0.5, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+    } },
+    { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuff" }, SubBlocks = {
       { Function = BBGetAttackTarget, Params = { UnitVar = "Owner", DestVar = "Prey" } },
       { Function = BBIf, Params = { Src1Var = "Prey", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
         { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Prey", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
