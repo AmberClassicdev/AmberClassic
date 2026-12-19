@@ -1,0 +1,45 @@
+using Amberline.Scripting.BuildingBlocks.Runtime;
+
+namespace Amberline.Simulation.Spells.Bb;
+
+/// <summary>
+/// NOT RETAIL: natives only the scripts written for Amberline call (150/scripts). The shipped scripts carry their numbers as literals; a script
+/// written for Amberline reads them from the player's own spell data at run time instead, so no number of the client's files is copied into it.
+/// </summary>
+internal sealed partial class BbNativeHandlers
+{
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect" };
+
+    private bool ExecuteAuthored150(BbCall call)
+    {
+        switch (call.Function)
+        {
+            case "BBGetSpellEffect": GetSpellEffect(call); return true;
+            default: return false;
+        }
+    }
+
+    /// <summary>
+    /// <c>BBGetSpellEffect</c>: <c>DestVar</c> (in <c>DestVarTable</c>) = <c>SpellData*Effect&lt;Effect&gt;Level&lt;level&gt;Amount</c> of the spell
+    /// <c>SpellName</c> (default: the running script's), at the level <c>Level</c> (the shared number getter: <c>Level</c>, <c>LevelVar</c>), else the
+    /// scope's level, else 1. A level past the spell's last rank reads the last rank; an effect the spell lacks reads 0.
+    /// </summary>
+    private void GetSpellEffect(BbCall call)
+    {
+        var name = call.Value("SpellName") as string ?? _host.Frame.ScriptName;
+        var effect = (int)Sum(call, "Effect");
+        var level = call.Has("Level") || call.Has("LevelVar") ? (int)Sum(call, "Level") : call.Scope.Level is { } scoped ? (int)scoped : 1;
+        var amount = 0.0;
+        if (Spells.Data.HasSpell(name))
+        {
+            var spell = Spells.Data.Spell(name);
+            if (spell.Effects.TryGetValue(effect, out var ranks) && ranks.Count > 0)
+            {
+                var rank = Math.Clamp(level, 1, ranks.Count);
+                try { amount = spell.EffectNumber(effect, rank); }
+                catch (InvalidDataException) { amount = 0.0; }
+            }
+        }
+        call.Table("DestVarTable", create: true)[call.Value("DestVar")] = amount;
+    }
+}
