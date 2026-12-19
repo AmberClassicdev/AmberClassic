@@ -187,6 +187,20 @@ public static class Patch150WireChecks
         TestAssert.Equal((byte)'B', wire[0x73], "PropName");
     }
 
+    [Check("protocol.150-floating-text-types")]
+    public static void FloatingTextTypesFollowThe150Enum()
+    {
+        // 132 Score is 24, 150 Score is 13 (FLOATTEXT_ table order); a 132 type 150 no longer has (GoldKill 6) is not sent.
+        var units = new Patch150Units();
+        var text = DominionPackets.FloatingText(Hero, DominionPackets.ScoreFloatingText, 5, "+@IntParam1@").Plaintext.ToArray();
+        var wire = Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, text, units)!;
+        TestAssert.Equal((byte)0x19, wire[0]);
+        TestAssert.Equal((byte)13, wire[9], "Score");
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "target");
+        text[9] = 6;
+        TestAssert.True(Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, text, units) is null, "GoldKill dropped");
+    }
+
     [Check("protocol.150-attack-slots")]
     public static void AttackSlotsFollowThe150Spellbook()
     {

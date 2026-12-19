@@ -116,6 +116,17 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   (bits 0-8 équipe, bit 9 ignore collision, bit 10 et bit 11 stockés sur l'unité, bit 12 création par
   arbre de comportement), f32 taille de vision @0x24, nom @0x28, skin @0x68. Bit 10 : stocké à l'unité +0x336D (0x824d08), aucune lecture de ce champ dans l'exe 150 (seules
   des écritures : 0x9153f0, 0x914fcb) : sans effet visible côté client. Bit 11 -> +0x336E, lu en 0x80ecbf.
+- **DisplayLocalizedTutorialChatText** (0x02) : inchangé, vérifié (clé localisée @5 dans les deux, 132 0x7fe163,
+  150 0x826a0e).
+- **DisplayFloatingText** (0x19) : mêmes offsets (cible @5, type @9, i32 @0xA, texte @0xE), mais l'énumération des
+  types a changé. Les deux clients chargent un réglage par type depuis une table de 25 noms (132 0xad9518, 150
+  0xbba1c0 = sections FLOATTEXT_ de GamePermanent.cfg). 132 : Damage, Heal, ManaHeal, ManaDamage, Dodge, Critical,
+  GoldKill, GoldOther, HealthLoss, Special, Experience, Gold, Level, Invulnerable, SpellImmune, PhysicalImmune, Disable,
+  SpellDamage, Damage2, Heal2, Critical2, Experience2, QuestReceived, QuestComplete, Score. 150 : Invulnerable, Special,
+  Heal, ManaHeal, ManaDamage, Dodge, Critical, Experience, Gold, Level, Disable, QuestReceived, QuestComplete, Score,
+  PhysicalDamage, MagicalDamage, TrueDamage, EnemyPhysicalDamage, EnemyMagicalDamage, EnemyTrueDamage, EnemyCritical,
+  Countdown, LegacyDamage, LegacyCritical, Debug. Traduit par nom (Score 24 -> 13) ; un type sans équivalent n'est pas
+  envoyé.
 - **SpawnLevelProp** (0xCD) : 179 octets : équipe u16 @0x2E (au lieu de u32), donc octet de création @0x31, branche
   @0x32, Name @0x33, PropName @0x73 (132 : 0x33, 0x34, 0x35, 0x75). L'animation de prop (DB->CE) lit les mêmes offsets.
 - **CreateNeutral** (0x60) : 330 octets : celui de 132 jusqu'au numéro de groupe @0x13E, puis BuffSide i32 @0x142 et
@@ -198,8 +209,8 @@ CharSelected (5), C8->BC, D6->C9 (5), D7->CA quête (10), E0->D3 (7), B7->AB tri
 
 ## Reste à confirmer
 
-ENet MTU (996 trouvé à la même place), DisplayFloatingText,
-DisplayLocalizedTutorialChatText, OnEvent (+u32 @6), le sens des nouveaux champs (CreateHero,
+ENet MTU (996 trouvé à la même place),
+OnEvent (+u32 @6), le sens des nouveaux champs (CreateHero,
 MissileReplication, ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
 client) et le retour à l'attaque par défaut sans le -1 de SetAutocast.
 
