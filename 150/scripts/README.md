@@ -58,7 +58,12 @@ script says which in a comment.
 `Patches/<Name>.lua` changes a shipped 1.0.0.132 script that still runs on 150 (`SonaHymnofValor`, `CharScriptSona`) where a later patch note
 changes one of its numbers, without writing the script again: the file lists the hook table, the block's function, the parameters that pick
 the block and the parameters to set (GameDataPaths.Patches.cs). The server applies it to the player's own file when it reads it; a patch that
-does not find the expected number of blocks fails the load. Each file quotes the note it follows.
+does not find the expected number of blocks fails the load. Each file quotes the note it follows. `Block` replaces the matched block,
+`Before` puts blocks ahead of it (a value the matched block then reads, such as a number of the player's 150 spell data). The old champions
+S to Z have their number changes as rows of `BbScriptOverrides.Line150.StoZ.cs` and the rest here (TwoShivPoison, InfiniteDuress, Infuse,
+VladimirTidesofBloodNuke, ToxicShotParticle).
+`Remove` takes parameters off the matched blocks, and `Append` (with `Global` only) adds blocks at the end of a hook, which it makes when the
+shipped script has none (Jax's stack on a missed attack goes in a `CharOnMiss` that CharScriptJax lacks).
 
 Seven camp monsters (`CharScriptAncientGolem`, `GiantWolf`, `Golem`, `LizardElder`, `SmallGolem`, `Wolf`, `Wraith`) have a patch for another reason:
 their 1.0.0.150 records already hold the health, attack damage, gold and experience changes that the 132 character script makes on spawn

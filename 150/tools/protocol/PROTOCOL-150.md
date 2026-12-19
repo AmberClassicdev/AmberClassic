@@ -70,11 +70,11 @@ du chargement compare toujours 0x64..0x67 en 150).
 | UseItemAns | A8 | 9C | exact | inchangé |
 | PlayAnimation | B9 | AD | exact | inchangé |
 | PushCharacterFade | BB | AF | exact | inchangé |
-| CastSpellAns | BE | B2 | exact | `[op][netid][syncId i32 @5][flags u8 @9][SpellCastInfo @10]` ; SpellCastInfo inchangé |
+| CastSpellAns | BE | B2 | exact | `[op][netid][syncId i32 @5][flags u8 @9][SpellCastInfo @10]` ; SpellCastInfo inchangé. @9 bit0 = isEndCharge (RiotZed 4.17) : 0x8146c0 n'applique alors la réponse que si le héros charge encore ce sort, sinon il l'ignore ; 0 = réponse toujours appliquée. Le serveur envoie 0 (aussi pour le tir de Varus Q, écart possible) |
 | BuffAdd2 | C0 | B4 | exact | `... [nameHash @9][packageHash @13][running @17][duration @21][caster @25]`, 29 octets |
 | WaypointList | C2 | B6 | exact | inchangé |
 | AiSetTargetHero | C9 | BD | exact | inchangé |
-| ShowHealthBar | D8 | CB | exact | `[op][netid][flags @5 : bit0 show, bit1 change][u8 @6][u32 @7]`, 11 octets |
+| ShowHealthBar | D8 | CB | exact | `[op][netid][flags @5 : bit0 show, bit1 change][u8 @6][u32 @7]`, 11 octets ; @6 (type de barre) et @7 (joueur visé, 0 = tous) ne sont lus que si bit1 (0x815700) : le serveur envoie bit1 = 0, donc zéro est exact |
 | EnterTeamVisibility | EF | DD | exact | inchangé |
 | LeaveTeamVisibility | F0 | DE | exact | inchangé |
 | UnitApplyHeal | 85 | supprimé | exact | — |
@@ -108,8 +108,12 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   version[256] @0x7C6 (« Version 1.0.0.150 [PUBLIC] »), mode[128] @0x8C6, noms/tags d'équipe
   25,7,25,7 @0x946/0x95F/0x966/0x97F, 1024 @0x986, 1024 @0xD86, u16 @0x1186, 4 octets @0x1188.
 - **WorldSendGameNumber** (0x8F) : u64 @5, char[32] id de plateforme @0xD, chaîne @0x2D.
-- **CreateHero** (0x49) : 200 octets : les 191 de 132, puis f32 @0xBF, f32 @0xC3, u8 @0xC7 (bits 0-2 :
-  1 = drapeau, 2 = position avec les deux flottants ; 0 = rien).
+- **CreateHero** (0x49) : 200 octets : les 191 de 132, puis deathDurationRemaining f32 @0xBF, timeSinceDeath f32 @0xC3,
+  bits @0xC7 (bits 0-2 état : 0 vivant, 1 zombie = octet +0x13 du héros, 2 mort : 0x80f760 met +0x2E9C = @0xBF,
+  +0x18C = heure du jeu - @0xC3 et joue l'animation « Death » ; bit 3 changeHero d'après RiotZed 4.17, non lu ici).
+  Le serveur envoie 0 (vivant). Écart connu avec l'original : un héros mort à la reconnexion est remis mort par le
+  paquet de mort comme en 132, pas par ces champs (RiotZed 4.17 les remplit à la reconnexion). À reprendre avec un
+  test de reconnexion en jeu.
 - **CreateTurret** (0x9A) : 74 octets : `[op][0][netid @5][node @9][nom char[64] @0xA]` ; le drapeau et
   IsTargetableToTeam de 132 ne sont plus lus.
 - **SpawnMinion** (0x7A) : 168 octets : netid @5, node @9, pos @0xA, skinId @0x16, u32 @0x1A, u16 @0x1E
@@ -121,7 +125,7 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   après OnItemPurchased, OnCapturePointFiveCap avant OnVictoryPointThreshold1, et retire OnSurrenderCountDown (132 : 79).
   Donc 132 0-75 -> +1, 76-78 -> +2, 79 -> rien, 80-105 -> +1, 106-109 -> +2. Traduit par nom (table EventIds) ; le
   format de OnEventWorld (événement @5, source @6, paramètres @0xA) et de OnEvent (événement @5, paramètres @6) est
-  inchangé. Tailles des paramètres : BaseParams 9 et ParamsDie 0x41 inchangés ; ParamsDamage 0x29 -> 0x24, ParamsHeal
+  inchangé. Tailles des paramètres : BaseParams 9 et ParamsDie 0x41 inchangés (champs de ParamsDie vérifiés dans la construction locale du 150, 0x91b100 : tueur @0, or @4, nombre d'aides @8, aides[12] @0xC, comme le 132) ; ParamsDamage 0x29 -> 0x24, ParamsHeal
   0x29 -> 0x1C, ParamsBuff 0x25 -> 0x18, ParamsChampionKillPre 0xD -> 0xA (le serveur n'envoie que Base, Die et Damage).
 - **NPC_Die_EventHistory** (0x21, récap de mort) : type de source du tueur en octet @0xD (132 : u32), données @0xE
   `[u32 octets][u32 nombre][enregistrements]`. Enregistrement `[f32][u16][id][source u32][ParamsDamage 31 octets]` :
@@ -143,18 +147,27 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
 - **CreateNeutral** (0x60) : 330 octets : celui de 132 jusqu'au numéro de groupe @0x13E, puis BuffSide i32 @0x142 et
   RevealEvent i32 @0x146 (l'octet d'arbre de comportement de 132 n'est plus lu). Les deux vont au camp du groupe
   (0x9286c0 -> 0x9285b0, camp +0x150 / +0x154). Un camp existant ne prend BuffSide que s'il est non nul et RevealEvent
-  que s'il est différent de 0x42. 0x42 = pas d'événement : valeur du constructeur (0x928540) et du paquet de camp 150
-  (0xE6, case 0x826e45). Quand le camp se vide (NeutralCampEmpty, 0x865590), un RevealEvent différent de 0x42 est
-  déclenché comme événement ; un 0 déclencherait l'événement 0. Envoyé : BuffSide 0, RevealEvent 0x42. Mêmes
-  champs et mêmes offsets que RiotZed 4.17 (BuffSide = GroupBuffSide du script de niveau, que le serveur ne lit pas
-  encore).
+  que s'il est différent de 0x42. Quand le camp se vide (NeutralCampEmpty, 0x865590), le client joue RevealEvent s'il
+  n'est pas 0x42, sinon Interactive3DRevealEnemyBuffSteal (0x2C) si BuffSide est l'équipe du héros local, sinon
+  Interactive3DClearNeutralCamp (0x41) si BuffSide vaut 0. Table des VO Interactive (0x4ff000-0x501500) : 0x2A
+  RevealEnemyWormKill, 0x2B RevealEnemyDragonKill, 0x42 = aucun (constructeur 0x928540, paquet de camp 0xE6).
+  Envoyé : les valeurs du script de niveau 150 Map1 (GroupBuffSide : camps 1 et 4 = 100, 7 et 10 = 200 ; RevealEvent :
+  camp 6 VO_INTERACTIVE_REVEAL_ENEMY_DRAGON_KILL -> 0x2B, camp 12 ..._NASHOR_KILL -> 0x2A ; le reste 0 / 0x42). Le
+  serveur 4.17 de Riot envoyait aussi 43 et 42 pour ces deux camps (RiotZed, maps.cpp).
 - **AddPerceptionBubble** (0x75) : 41 octets : type @5, clientNetId @9, rayon @13, pos @17, durée @29,
   id @33, drapeaux u32 @37 (seul le bit 0 est lu). AddUnitPerceptionBubble (0x23) : 33 octets : type @5,
   clientNetId @9, rayon @13, unité @17, durée @21, id @25, drapeaux @29.
 - **EnterVisibility / EnterLocalVisibility** (0xB7 / 0xAB) : `[op][netid][u16 bits 0-10 = L][L octets de
   paquets imbriqués {u16 taille, octets}]` puis l'ancien corps ; avec L = 0, l'ancien corps décalé de 2.
-- **MissileReplication** (0x3A) : comme 132 jusqu'à lifePercentage @93, puis f32 @97 (nouveau), bounced @101,
-  SpellCastInfo @102.
+- **MissileReplication** (0x3A) : vérifié dans les deux exe (19/12). 132 : vitesse @0x59 (lue seulement par
+  obj_SpellLineMissile, 0x864750 -> +0x38C), lifePercentage @0x5D (0x862c50 -> +0x300, juste après le point de départ),
+  bounced @0x61, SpellCastInfo @0x62. 150 : timeFromCreation @0x59 (nouveau), vitesse @0x5D (+0x314, tous les missiles),
+  lifePercentage @0x61 (+0x30C, juste après le point de départ), bits @0x65 (bit 0 bounced), SpellCastInfo @0x66. Avec
+  timeFromCreation = 0 le client crée le missile à sa position de lancement et ne le replace pas ; au-dessus de 0 il le place
+  à la position du paquet (comme le 132 le faisait toujours), avance l'horloge de son effet et retire l'âge de sa durée.
+  Mêmes noms et positions dans RiotZed 4.17. Le serveur insère l'âge à @0x59 (ReplicationDelivery.MissileAge, compté
+  depuis la première réplication du missile, donc à un pas de simulation près). Correction du 19/12 : l'ancienne
+  traduction insérait un zéro à @97, ce qui mettait la vitesse dans l'âge et un lifePercentage nul.
 - **DampenerState** (0x2A) : 7 octets : `[op][netid][u16 : bits 0-14 secondes, bit 15 état]`.
 - **StopAnimation** (0x28) : `[op][netid][drapeaux @5][nom d'animation C @6]` ; nom vide = ancien comportement.
 - **SetAutocast** (0x1F) : `[op][netid][slot i8 @5][critSlot i8 @6]` ; le handler ignore toute valeur
@@ -221,8 +234,7 @@ CharSelected (5), C8->BC, D6->C9 (5), D7->CA quête (10), E0->D3 (7), B7->AB tri
 ## Reste à confirmer
 
 ENet MTU (996 trouvé à la même place),
-le sens des nouveaux champs (CreateHero,
-MissileReplication, ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
+le hash de paquet des buffs (0 = paquet par défaut du
 client) et le retour à l'attaque par défaut sans le -1 de SetAutocast.
 
 ## Dans le serveur : traduction au bord du réseau

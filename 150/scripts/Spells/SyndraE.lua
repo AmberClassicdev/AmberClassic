@@ -2,8 +2,9 @@
 -- Enemies in the cone in front of Syndra (CastConeAngle either side, CastConeDistance long) take Effect1 + Coefficient * AP magic damage and
 -- are knocked back to 100 past its end. Dark Spheres in the cone are knocked forward (SyndraEMissile from the sphere, Data*ExtraSpell2:
 -- extra slot 1); enemies in their path take the damage if the cone did not already hit them, and are stunned for Effect2 seconds.
--- Reconstruction (RiotZed 4.17, MIT): the knockback speed (1600) and the sphere's push to 1250 units from Syndra; the rank-5 wider cone
--- (SyndraE5) is not swapped in.
+-- At rank 5 (Transcendent) the cone is SyndraE5's, 30 degrees either side instead of 20 (LoL Wikia, Syndra, rev 1042211 of 2012-09-30:
+-- "Spell width increased by 50%"). Reconstruction (RiotZed 4.17, MIT): the knockback speed (1600) and the sphere's push to 1250 units
+-- from Syndra.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
@@ -11,6 +12,9 @@ SelfExecuteBuildingBlocks = {
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "OwnerPos" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Half", DataField = "CastConeAngle" } },
+  { Function = BBIf, Params = { Src1Var = "Level", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "Half", SpellName = "SyndraE5", DataField = "CastConeAngle" } },
+  } },
   { Function = BBMath, Params = { Src1Var = "Half", Src1Value = 0, Src2Value = -1, DestVar = "MinusHalf", MathOp = MO_MULTIPLY } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Reach", DataField = "CastConeDistance" } },
   { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 100, DestVar = "Knock", MathOp = MO_ADD } },

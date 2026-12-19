@@ -29,8 +29,9 @@ public static class BbB839ShyvanaChecks
         var tables = ScalesTables();
         var dragon = tables[0][0];
         var human = tables[1][0];
-        TestAssert.Near(30.0, dragon, 0.0, "the shipped dragon-form armour at rank one is 30");
-        TestAssert.Near(15.0, human, 0.0, "the shipped human-form armour at rank one is 15");
+        // 150: 10 / 15 / 20 and twice that (Shyvana/Patch_history V1.0.0.136, rows of BbScriptOverrides.Line150.StoZ.cs).
+        TestAssert.Near(20.0, dragon, 0.0, "the dragon-form armour at rank one is 20");
+        TestAssert.Near(10.0, human, 0.0, "the human-form armour at rank one is 10");
 
         // Human form: the scales buff alone adds the 15 of the rank-one human table.
         using (var human32 = new Match("Shyvana"))

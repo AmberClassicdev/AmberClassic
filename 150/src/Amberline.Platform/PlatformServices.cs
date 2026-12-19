@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Amberline.Network.Sessions;
 using System.Collections;
 using System.Globalization;
 using Amberline.Host;
@@ -20,11 +22,13 @@ public sealed class PlatformServices
     private readonly PlatformGames games;
     private readonly string storeOrigin;
     private readonly PlatformMasteryBooks masteryBooks;
+    private readonly PlatformKudos kudos;
 
     /// <param name="masteryBooks">1.0.0.150 line: the mastery pages (Program keeps them beside the accounts); memory only when null.</param>
     public PlatformServices(PlatformAccounts accounts, PlatformSessions sessions, PlatformGames games,
-        int httpPort = PlatformLine.HttpPort, PlatformMasteryBooks? masteryBooks = null)
+        int httpPort = PlatformLine.HttpPort, PlatformMasteryBooks? masteryBooks = null, PlatformKudos? kudos = null)
     {
+        this.kudos = kudos ?? new PlatformKudos();
         this.accounts = accounts;
         this.sessions = sessions;
         this.games = games;
@@ -94,6 +98,16 @@ public sealed class PlatformServices
             try { id = N(0); } catch (ArgumentException) { id = 0; }
             return accounts.Find(id) ?? PlatformAccounts.Unknown(id);
         }
+        // The TeamId argument of 1.70's team statistics calls (TeamId.fullId, as summonerTeamService reads it).
+        PlatformTeam StatsTeam(int index) =>
+            Text(Field(Fields(A(index)), "fullId")) is { Length: > 0 and <= 64 } id && accounts.FindTeam(id) is { } found
+                ? found : throw new ArgumentException("The team could not be found.");
+        // Honor: the team of each human who played a game the session's account played (its result receipt), or null.
+        IReadOnlyDictionary<long, string>? KudosTeams(long gameId) =>
+            accounts.ResultsFor(account.Id).FirstOrDefault(receipt => receipt.GameId == gameId) is { } receipt &&
+            receipt.Result.Deserialize<MatchResult>() is { } played
+                ? played.Players.Where(p => !p.IsBot).GroupBy(p => (long)p.PlayerId).ToDictionary(g => g.Key, g => g.First().Team)
+                : null;
         void OwnSummoner(int index = 0)
         {
             if (N(index) != account.SummonerId) throw new ArgumentException("This summoner does not belong to your session.");
@@ -137,6 +151,8 @@ public sealed class PlatformServices
                     var loginData = AirDtos.LoginData(account, games.Reconnect(account.Id), accounts.EconomyRules, accounts.Controls.PaidContentOff,
                         accounts.Controls.DisabledChampions);
                     loginData["playerStatSummaries"] = AirProfileDtos.PlayerStatSummaries(account, accounts.ResultsFor(account.Id));
+                    // Honor received since the last login (PlatformKudos): shown once in the login's context alert, then cleared.
+                    loginData["pendingKudosDTO"] = kudos.PendingForLogin(account.SummonerId);
                     // Batch 587: a level above 0 makes the stock client show its leaver warning at this login (checkLeaverPenaltyPopup).
                     loginData["leaverPenaltyLevel"] = accounts.LeaverStatus(account.Id).Level;
                     loginData["broadcastNotification"] = Broadcast;
@@ -296,6 +312,11 @@ public sealed class PlatformServices
                     return AirProfileDtos.TopPlayedChampions(StatsAccount(), S(1), accounts.ResultsFor(StatsAccount().Id));
                 case ("playerStatsService", "getAggregatedStats"):
                     return AirProfileDtos.AggregatedStats(StatsAccount(), S(1), accounts.ResultsFor(StatsAccount().Id), S(2));
+                // 1.0.0.150 line: AIR 1.70's Ranked Teams statistics (AirGameDtos.TeamStats.cs); a team that does not exist is refused.
+                case ("playerStatsService", "getTeamAggregatedStats") when AirLine.RankedTeamQueues.Length > 0:
+                    return AirGameDtos.TeamAggregatedStats(accounts, StatsTeam(0));
+                case ("playerStatsService", "getTeamEndOfGameStats") when AirLine.RankedTeamQueues.Length > 0:
+                    return AirGameDtos.TeamEndOfGameStats(accounts, StatsTeam(0), Integer(A(1)), account);
                 case ("playerStatsService", "getRecentGames"):
                     return AirGameDtos.RecentGames(StatsAccount(), accounts.ResultsFor(StatsAccount().Id));
                 case ("gameService", "listAllPracticeGames"):
@@ -457,6 +478,9 @@ public sealed class PlatformServices
                 // NOT RETAIL: the end-of-game feedback question (SurveyDTO) is never asked here; an answer is dropped.
                 case ("clientFacadeService", "processMicroFeedbackSurveyResponse"):
                     return null;
+                // Honor (PlatformKudos): GIVE, TOTALS and POP_PENDING_KUDOS_COUNTS, one JSON string each (KudosServicePlatform).
+                case ("clientFacadeService", "callKudos"):
+                    return kudos.Call(account, S(0), KudosTeams);
                 case ("summonerTeamService", _) when AirLine.RankedTeamQueues.Length > 0:
                     return TeamService(account, operation, args);
                 default:

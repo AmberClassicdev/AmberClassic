@@ -9,7 +9,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
@@ -20,6 +20,8 @@ internal sealed partial class BbNativeHandlers
             case "BBTurnLineMissile": TurnLineMissile(call); return true;
             case "BBGetAttackTarget": GetAttackTarget(call); return true;
             case "BBGateCrossing150": GateCrossing150(call); return true;
+            case "BBIsLargeMinion": IsLargeMinion(call); return true;
+            case "BBPredictUnitPosition": PredictUnitPosition(call); return true;
             default: return false;
         }
     }
@@ -34,6 +36,49 @@ internal sealed partial class BbNativeHandlers
         var unit = Unit(call, "UnitVar");
         var target = unit?.AttackTarget is { } id ? Spells.World.Get(id) : null;
         StoreOut(call, "Dest", target is { Alive: true } ? target : BbScope.NothingUnit);
+    }
+
+    /// <summary>
+    /// <c>BBIsLargeMinion</c>: <c>DestVar</c> (in <c>DestVarTable</c>) = true when <c>UnitVar</c> is a lane siege or super minion, else false.
+    /// Fiora's Riposte (150 tooltip: "Works against champions, monsters, and large minions.") parries the large minions; the shipped compare
+    /// operations tell a minion from a champion but not a large minion from a small one.
+    /// </summary>
+    private void IsLargeMinion(BbCall call)
+    {
+        var unit = Unit(call, "UnitVar");
+        StoreOut(call, "Dest", unit?.MinionType is MinionType.Siege or MinionType.Super);
+    }
+
+    /// <summary>
+    /// <c>BBPredictUnitPosition</c>: <c>PositionVar</c> = where <c>UnitVar</c> will be after <c>Time</c> (<c>TimeVar</c>) seconds if it keeps walking its
+    /// current path at its current movement speed (the end of the path if it gets there first), and <c>MovingVar</c> = whether it has a path
+    /// to walk. Draven's Spinning Axe lands "at a location determined by Draven's current movement direction and speed" (wiki, December 2012).
+    /// </summary>
+    private void PredictUnitPosition(BbCall call)
+    {
+        var unit = Unit(call, "UnitVar");
+        if (unit is null) return;
+        var position = unit.Position;
+        var left = Math.Max(0, Sum(call, "Time")) * Math.Max(0, unit.Speed);
+        var moving = false;
+        foreach (var point in unit.Waypoints)
+        {
+            var dx = point.X - position.X;
+            var dz = point.Z - position.Z;
+            var length = Math.Sqrt(dx * dx + dz * dz);
+            if (length < 1e-6) continue;
+            moving = true;
+            if (length >= left)
+            {
+                position = new Position2(position.X + dx / length * left, position.Z + dz / length * left);
+                left = 0;
+                break;
+            }
+            position = point;
+            left -= length;
+        }
+        StoreOut(call, "Position", _host.Point(position));
+        StoreOut(call, "Moving", moving);
     }
 
     /// <summary>

@@ -65,7 +65,7 @@ public static partial class AirDtos
         IReadOnlySet<int>? disabled = null)
     {
         ArgumentNullException.ThrowIfNull(account);
-        return WithLineFields(AirWire.Object(LoginDataAlias,
+        return WithLineFields(account, AirWire.Object(LoginDataAlias,
             ("rpBalance", (double)ShownRp(PlatformEconomy.For(account), rpOff)),
             ("clientHeartBeatEnabled", true),
             ("playerStatSummaries", StatsSummary(account)),
@@ -194,7 +194,10 @@ public static partial class AirDtos
     // whose queue id this list holds (ChooseGameFlowViewController.refreshItem), and each queue plays its one map.
     public static ArrayCollection QueueCatalog() => AirWire.List(PlatformGames.Queues.Select(queue => (object)
         AirWire.Object(AirProtocolNames.GameQueueConfig,
-            ("id", (double)queue.Id), ("name", queue.Name), ("type", queue.Type), ("gameMode", Amberline.Core.GameMaps.ModeOf(queue.MapId)),
+            // 1.0.0.150 line: AIR 1.70's GameQueueConfig.name is a getter ("5x5" from numPlayersPerTeam), so it is not sent; its new
+            // disallowFreeChampions is the ranked solo/duo rule (PlatformGames.FreeRotationBarred, patch 1.0.0.141).
+            ("id", (double)queue.Id), ("type", queue.Type), ("gameMode", Amberline.Core.GameMaps.ModeOf(queue.MapId)),
+            ("disallowFreeChampions", PlatformGames.FreeRotationBarred(queue)),
             // Reconstruction (batch 579): a party fills at most one side. The stock client reads both sizes only for ranked queues, whose
             // sizes and level are the client's own (batch 586, PlatformGames.RankedQueues).
             ("gameTypeConfigId", queue.ConfigId), ("numPlayersPerTeam", (double)queue.TeamSize),

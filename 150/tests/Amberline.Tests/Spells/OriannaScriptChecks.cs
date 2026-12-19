@@ -195,7 +195,9 @@ public static partial class ChampionLiveRegressionChecks
         match.CastGround(0, hero.Position + new Position2(500, 0));
         // Batch 713: the Izuna line (Instacast) flies from the step after its creation 0x41, so the ball lands one 1/30 s step later and its
         // OrianaGhost updates come one step later too; one more step keeps every window below on the same updates as before.
-        match.Runtime.Tick(.6 + 1.0 / 30.0);
+        // 1.0.0.150: the Izuna missile flies at 1200 (1.0.0.132: 1275), so this 500-unit throw lands about 0.025 s later, across the next
+        // 1/30 s step; one more step keeps the windows on the same updates.
+        match.Runtime.Tick(.6 + 2.0 / 30.0);
         var ball = OriannaBall(match, Team.Order);
         var radii = hero.CombatRadius + ball.CombatRadius;
         void Stand(double centre)
@@ -537,7 +539,8 @@ public static partial class ChampionLiveRegressionChecks
         after.Runtime.Tick(.2);
         after.CastGround(0, afterHero.Position + new Position2(300, 0));
         after.Runtime.Tick(0.05);
-        TestAssert.True(afterHero.SpellCooldowns[0] > 3.0, "the cast slot runs its own cooldown");
+        // 1.0.0.150: Q's rank-5 cooldown is 3 s (1.0.0.132: 4), 2.95 s left here.
+        TestAssert.True(afterHero.SpellCooldowns[0] > 2.5, "the cast slot runs its own cooldown");
         TestAssert.True(afterHero.SpellCooldowns.Skip(1).All(cooldown => cooldown is > 0.15 and <= 0.25),
             "and OrianaGlobalCooldown's activation still raises every other learned slot to 0.24 s");
     }
@@ -649,12 +652,15 @@ public static partial class ChampionLiveRegressionChecks
     {
         // The data: the two commands are the line's only OffsetAOE spells, and neither script turns her: R's BBFaceDirection turns the units it
         // pulls, and its one BBGetPointByUnitFacingOffset of her has Distance 0 (her own position, whatever her facing).
+        // 1.0.0.150 ships them as Self (TargettingType 0; 1.0.0.132: OffsetAOE, 9, the line's only two) and no spell is OffsetAOE any more.
+        // The client turns the caster for neither, so what follows holds for both releases.
         var key = InibinReader.KeyHash("SpellData*TargettingType");
-        TestAssert.Equal(["OrianaDetonateCommand", "OrianaDissonanceCommand"],
-            Directory.EnumerateFiles(GameData.Default.Paths.Data("Spells"), "*.inibin")
-                .Where(path => InibinReader.Load(path).TryGetValue(key, out var type) && type.AsClientInt() == 9)
-                .Select(path => Path.GetFileNameWithoutExtension(path)).Order(StringComparer.OrdinalIgnoreCase).ToArray(),
-            "Orianna's W and R are the line's OffsetAOE spells");
+        TestAssert.Equal(0, Directory.EnumerateFiles(GameData.Default.Paths.Data("Spells"), "*.inibin")
+                .Count(path => InibinReader.Load(path).TryGetValue(key, out var type) && type.AsClientInt() == 9),
+            "1.0.0.150 ships no OffsetAOE spell");
+        foreach (var name in new[] { "OrianaDissonanceCommand", "OrianaDetonateCommand" })
+            TestAssert.Equal(0, InibinReader.Load(Path.Combine(GameData.Default.Paths.Data("Spells"), name + ".inibin"))[key].AsClientInt(),
+                name + " is a Self spell in 1.0.0.150");
         foreach (var name in new[] { "OrianaDissonanceCommand", "OrianaDetonateCommand" })
             TestAssert.False(BbM3.Script(name).Walk().Any(item =>
                     item.Block.Function == "BBFaceDirection" && item.Block.Text("TargetVar") == "Owner" ||
@@ -699,13 +705,15 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(hero.Facing.X < -0.99, "the walk faces her west");
         var faces = Faces();
         var trail = new Position2(hero.Position.X + 20, hero.Position.Z);
+        var seat = hero.Position;
         TestAssert.True(Press(1, trail), "W pressed while walking");
         TestAssert.True(hero.Facing.X < -0.99, $"W keeps the walk's facing: {hero.Facing}");
         match.Advance(0.1);
         TestAssert.Equal(faces, Faces(), "W sends no face packet");
-        // The cast answer keeps the request's point (Reconstruction: the retail server's choice is server code); no client turn reads it for type 9.
-        TestAssert.Near((float)trail.X, Announced().X, 1e-3, "W's cast answer names the point the client sent, not her server position");
-        TestAssert.Near((float)trail.Z, Announced().Z, 1e-3, "on both axes");
+        // 1.0.0.132 (OffsetAOE) kept the request's point in the cast answer. In 1.0.0.150 W is a Self spell, and a Self cast's answer names
+        // the caster's server position, as for every Self spell; no client turn reads it for a Self spell.
+        TestAssert.Near((float)seat.X, Announced().X, 1e-3, "1.0.0.150: W's cast answer names her server position");
+        TestAssert.Near((float)seat.Z, Announced().Z, 1e-3, "on both axes");
 
         // W standing, the ball on her: the point is her seat as the float wire carries it.
         match.Advance(2.0);

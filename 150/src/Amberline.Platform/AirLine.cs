@@ -39,17 +39,26 @@ public static class AirLine
 
     /// <summary>
     /// 1.0.0.150 line: the mastery pages a summoner may keep on the server (ClientSystemStates.maxMasteryPagesOnServer; AIR 1.70's masteries
-    /// module keeps its pages with masteryBookService). Reconstruction: retail's value is not in the client; twenty, as the rune pages.
+    /// module keeps its pages with masteryBookService). Patch 1.0.0.147 (PVP.net 1.67): "Players may now create up to 20 mastery pages, up
+    /// from 10" (Leaguepedia, Patch 1.0.0.147); 1.0.0.138 had moved the pages to the server.
     /// </summary>
     public const int MaximumMasteryPages = 20;
 
     /// <summary>
-    /// 1.0.0.150 line: how long the players of a matched queue game have to accept it (<see cref="PlatformGames.PopAcceptTime"/>). AIR 1.70's
-    /// window counts down from 9 seconds (EnterChampionSelectView.initializeView: voteTimeRemaining 9) and closes itself only after 40 s
-    /// (ConfirmStartChampionSelectView's cleanupTimer). Reconstruction: retail's server deadline is not in the client; 12 seconds leaves the
-    /// window's own 9 and the time an answer takes to arrive.
+    /// 1.0.0.150 line: Honor (the client's "kudos"; ClientSystemStates.kudosEnabled). Retail turned it on on 1 October 2012 (Engadget,
+    /// "League of Legends Honor system is now live"), before patch 1.0.0.150 (25 October 2012), whose notes already show the Honorable
+    /// Opponent crest in champion select. Served by <see cref="PlatformKudos"/>.
     /// </summary>
-    public static readonly TimeSpan PopAcceptTime = TimeSpan.FromSeconds(12);
+    public const bool KudosEnabled = true;
+
+    /// <summary>
+    /// 1.0.0.150 line: how long the players of a matched queue game have to accept it (<see cref="PlatformGames.PopAcceptTime"/>): the
+    /// window's own 10 seconds. AIR 1.70's window starts at 9 (EnterChampionSelectView.initializeView: voteTimeRemaining 9, its pie ending
+    /// at (9 + 1) * 1000 ms) and counts down once a second (voteTimer 1000 ms); the tick that finds 0, ten seconds in, disables Accept and
+    /// Decline, shows "Leaving game..." (ecsp_AFKLeavingGame) and sends nothing (onNoButtonClicked: respondedToPoppedGame false), so the
+    /// server's deadline is what ends the window. Reconstruction: retail's server value is not in the client; this is the client's own.
+    /// </summary>
+    public static readonly TimeSpan PopAcceptTime = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Batch 799: the champions a summoner must have available to join a ranked queue. 1.52's bundle says "must have at least 16
