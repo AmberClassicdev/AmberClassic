@@ -153,7 +153,8 @@ public static class Air132StoreDataChecks
         (string Name, int Category, int Type)[] catalogue =
         [
             ("FlatHPPoolMod", 1, 3), ("rFlatHPModPerLevel", 1, 3), ("FlatHPRegenMod", 1, 3), ("rFlatHPRegenModPerLevel", 1, 3),
-            ("FlatMPPoolMod", 1, 5), ("rFlatMPModPerLevel", 2, 5), ("FlatMPRegenMod", 2, 3), ("rFlatMPRegenModPerLevel", 2, 3),
+            // 1.0.0.150 line: the pairs of the 1.70 catalogue (RuneGeneratedData.fillRuneData); FlatMPPoolMod and PercentHPPoolMod differ from 1.52's.
+            ("FlatMPPoolMod", 2, 5), ("rFlatMPModPerLevel", 2, 5), ("FlatMPRegenMod", 2, 3), ("rFlatMPRegenModPerLevel", 2, 3),
             ("FlatPhysicalDamageMod", 3, 1), ("rFlatPhysicalDamageModPerLevel", 3, 1), ("PercentAttackSpeedMod", 3, 1),
             ("rPercentAttackSpeedModPerLevel", 3, 1), ("FlatCritChanceMod", 3, 1), ("rFlatCritChanceModPerLevel", 3, 1),
             ("FlatCritDamageMod", 3, 1), ("rFlatCritDamageModPerLevel", 3, 1), ("rFlatArmorPenetrationMod", 3, 1),
@@ -163,7 +164,7 @@ public static class Air132StoreDataChecks
             ("rFlatDodgeModPerLevel", 5, 3), ("PercentMovementSpeedMod", 6, 7), ("rPercentCooldownMod", 6, 5),
             ("rPercentCooldownModPerLevel", 6, 5), ("rFlatGoldPer10Mod", 6, 7), ("PercentEXPBonus", 6, 7), ("rPercentTimeDeadMod", 6, 7),
             ("FlatEnergyPoolMod", 2, 5), ("rFlatEnergyModPerLevel", 2, 5), ("FlatEnergyRegenMod", 2, 3), ("rFlatEnergyRegenModPerLevel", 2, 3),
-            ("PercentHPPoolMod", 2, 3), ("PercentLifeStealMod", 3, 1), ("PercentSpellVampMod", 4, 1),
+            ("PercentHPPoolMod", 1, 3), ("PercentLifeStealMod", 3, 1), ("PercentSpellVampMod", 4, 1),
         ];
         TestAssert.Equal(41, catalogue.Length, "the catalogue's effect names");
         var root = TemporaryDirectory("league-air132-rune-categories");
@@ -178,7 +179,7 @@ public static class Air132StoreDataChecks
             {
                 var name = (string)effect["name"];
                 var expected = catalogue.FirstOrDefault(row => row.Name == name);
-                TestAssert.True(expected.Name is not null, $"{name} is an effect of the 1.52 catalogue");
+                TestAssert.True(expected.Name is not null, $"{name} is an effect of the catalogue");
                 TestAssert.Equal((expected.Category, expected.Type), ((int)effect["effectCategory"], (int)effect["effectType"]),
                     $"{name}: categoryId and runeType");
             }

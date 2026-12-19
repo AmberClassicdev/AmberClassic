@@ -45,7 +45,8 @@ public static class AirChampionSelectSpellChecks
             var economy = rig.SignIn("spellbeforepickeconomy", maxed: false);
             SaveSpells(rig, host, "SummonerTeleport", "SummonerHeal");
             CreateAndJoin(rig, host, economy, GameMaps.Normal, 10, GameMaps.ClassicMode);
-            TestAssert.True(Selection(rig, host) is null, "team selection lists no seat");
+            // 1.0.0.150 line: AIR 1.70 reads the player's own row on every GameDTO of its selection screen, so team selection lists it too.
+            TestAssert.Equal((0, 12, 7), Selection(rig, host), "team selection lists the seat, without a champion");
             var created = (AsObject)rig.Games.Current(host.Id)!;
             rig.Games.Start(host.Id, Convert.ToInt32(created["id"]), Convert.ToInt64(created["optimisticLock"]));
             TestAssert.Equal((0, 12, 7), Selection(rig, host), "the host's saved Teleport and Heal, before a pick");

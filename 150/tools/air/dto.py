@@ -22,7 +22,7 @@ def load(root):
                     elif t['kind'] == 3:
                         m = a.methods[t['method']]; f[nm] = (f[nm].split('|')[0] if nm in f else (a.mn(m['params'][0]) if m['params'] else '*')) + '|rw'
                     elif t['kind'] == 1 and nm.endswith('readExternal'): ext = True
-                cls[name] = {'super': a.mn(ins['super']), 'fields': f, 'ext': ext, 'file': os.path.relpath(p, root)}
+                cls[name] = {'super': a.mn(ins['super']), 'ifaces': [a.mn(x) for x in ins['ifaces']], 'fields': f, 'ext': ext, 'file': os.path.relpath(p, root)}
     return cls
 def aliases(dis):
     res = {}; prev = []
@@ -33,11 +33,24 @@ def aliases(dis):
             cl = [x for x in prev if x.startswith('getproperty ') or x.startswith('getlex ')]
             if al and cl: res[al[-1][12:-1]] = cl[-1].split(' ',1)[1]
     return res
+def lineage(cls, name):
+    # The superclasses (nearest first) and every interface the class or a superclass implements, interfaces' own parents included.
+    supers, ifaces, n, seen = [], set(), name, 0
+    while n in cls and seen < 20:
+        todo = list(cls[n]['ifaces'])
+        while todo:
+            i = todo.pop()
+            if i not in ifaces: ifaces.add(i); todo += cls.get(i, {}).get('ifaces', [])
+        n = cls[n]['super']; seen += 1
+        if n and n != '*': supers.append(n)
+    return supers, sorted(ifaces)
 def allfields(cls, name):
     out = {}; n = name; seen = 0
     while n in cls and seen < 20:
         for k, v in cls[n]['fields'].items():
-            if k.split('::')[-1].startswith('_') or '::' in k and not k.startswith('mx.') and 'private' in k: continue
+            # Flex names the backing setter of a [Bindable] property _<digits><name>: not a field of the wire. Other public names that
+            # begin with an underscore are real fields (ActiveBoosts in 1.70).
+            if re.match(r'_\d', k.split('::')[-1]) or '::' in k and not k.startswith('mx.') and 'private' in k: continue
             out.setdefault(k.split('::')[-1], v)
         n = cls[n]['super']; seen += 1
     return out
@@ -53,6 +66,7 @@ for a, c in al.items():
     short = lambda t: t.split('|')[0].split('::')[-1].split(':')[-1]
     res[a] = {'class': c, 'externalizable': cls[c]['ext'],
               'fields': {k: short(v) for k, v in sorted(fields.items()) if v.endswith('|rw')},
-              'readOnly': sorted(k for k, v in fields.items() if v.endswith('|r'))}
+              'readOnly': sorted(k for k, v in fields.items() if v.endswith('|r')),
+              'supers': [short(x) for x in lineage(cls, c)[0]], 'interfaces': [short(x) for x in lineage(cls, c)[1]]}
 json.dump(res, open(outp, 'w'), indent=1, sort_keys=True)
 print(len(al), 'aliases,', len(res), 'written')

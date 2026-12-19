@@ -328,9 +328,9 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(runtime.Combat.ApplyHit(attacker.NetId, target.NetId, 50.0,
                 DamageType.Physical, DamageSourceKind.Basic));
             runtime.Delivery.Flush();
-            TestAssert.Near(2.0, internalSlow.ExpiresAt, 1e-9,
+            TestAssert.Near(2.5, internalSlow.ExpiresAt, 1e-9, // Frozen Mallet lasts 2.5 s in 1.0.0.150 (Patches/3022.lua)
                 $"{team}: existing internal slow renews at 64 slots");
-            TestAssert.Near(2.0, marker.ExpiresAt, 1e-9,
+            TestAssert.Near(2.5, marker.ExpiresAt, 1e-9,
                 $"{team}: existing ItemSlow marker renews without allocating Boots");
             TestAssert.False(target.Buffs.Any(buff => buff.Name == "BootsOfMobilityDebuff"));
             TestAssert.Equal(64, target.Buffs.Count);
