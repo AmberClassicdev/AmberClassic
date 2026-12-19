@@ -1,0 +1,59 @@
+-- Lulu, Wild Growth (R), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- An ally champion (or Lulu) grows for Effect4 seconds: Effect1 + Coefficient * AP more maximum health (given as health too), a model
+-- Effect5 % larger. Enemies within CastRadiusSecondary are knocked up when it starts (LuluRBoom) and slowed by Effect2 % while near it
+-- (LuluRSlow). Reconstruction (RiotZed 4.17, MIT): the knock-up lasts 0.5 s; Effect3 (1) is not used.
+TargetExecuteBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+    { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+        OwnerVar = "Owner", Function = GetSlotSpellLevel } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Health", Effect = 1, LevelVar = "Level" } },
+    { Function = BBGetStat, Params = { Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "Power" } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", DataField = "Coefficient" } },
+    { Function = BBMath, Params = { Src1Var = "Power", Src2Var = "Ratio", Src1Value = 0, Src2Value = 0, DestVar = "Power", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "Health", Src2Var = "Power", Src1Value = 0, Src2Value = 0, DestVar = "Health",
+        DestVarTable = "NextBuffVars", MathOp = MO_ADD } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 4, LevelVar = "Level" } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "LuluR", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Duration",
+        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  } },
+}
+OnBuffActivateBuildingBlocks = {
+  { Function = BBRequireVar, Params = { RequiredVar = "Health", RequiredVarTable = "InstanceVars" } },
+  { Function = BBRequireVar, Params = { RequiredVar = "Level", RequiredVarTable = "InstanceVars" } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Scale", SpellName = "LuluR", Effect = 5, LevelVar = "Level", LevelVarTable = "InstanceVars" } },
+  { Function = BBMath, Params = { Src1Var = "Scale", Src1Value = 0, Src2Value = 0.01, DestVar = "Scale", DestVarTable = "InstanceVars",
+      MathOp = MO_MULTIPLY } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Slow", SpellName = "LuluR", Effect = 2, LevelVar = "Level", LevelVarTable = "InstanceVars" } },
+  { Function = BBMath, Params = { Src1Var = "Slow", Src1Value = 0, Src2Value = -0.01, DestVar = "Slow", DestVarTable = "InstanceVars",
+      MathOp = MO_MULTIPLY } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Radius", DestVarTable = "InstanceVars", SpellName = "LuluR", DataField = "CastRadiusSecondary" } },
+  { Function = BBIncHealth, Params = { TargetVar = "Owner", Delta = 0, DeltaVar = "Health", DeltaVarTable = "InstanceVars", HealerVar = "Owner" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Lifted", DestVarTable = "InstanceVars", SrcValue = 0 } },
+}
+BuffOnUpdateStatsBuildingBlocks = {
+  { Function = BBIncStat, Params = { Stat = IncFlatHPPoolMod, TargetVar = "Owner", DeltaVar = "Health", DeltaVarTable = "InstanceVars", Delta = 0 } },
+  { Function = BBIncScaleSkinCoef, Params = { OwnerVar = "Owner", Scale = 0, ScaleVar = "Scale", ScaleVarTable = "InstanceVars" } },
+}
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Slow", DestVarTable = "NextBuffVars", SrcVar = "Slow", SrcVarTable = "InstanceVars" } },
+    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Radius",
+        RangeVarTable = "InstanceVars", Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit",
+        InclusiveBuffFilter = true }, SubBlocks = {
+      -- The first update lifts the enemies around (the growth's start).
+      { Function = BBIf, Params = { Src1Var = "Lifted", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+          { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "LuluRBoom",
+              BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5,
+              BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+        } },
+      } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "LuluRSlow", BuffAddType = BUFF_REPLACE_EXISTING,
+          StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars",
+          TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+    } },
+  } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Lifted", DestVarTable = "InstanceVars", SrcValue = 1 } },
+}

@@ -1,0 +1,30 @@
+-- Lulu, as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- Pix, Faerie Companion: Pix is a LuluFaerie unit of Lulu's team that nothing can target (LuluFaerie on it). It follows Lulu, or the unit
+-- Help, Pix! sent it to, and when the unit it is with attacks, it fires three LuluPassiveMissile bolts at the target (LuluPassive,
+-- LuluFaerieAttackAid, LuluPassiveVolley).
+-- Reconstruction (RiotZed 4.17, MIT, content/kits/authored/lulu.lua): Pix walks to a point 120 units to the side of the unit it follows
+-- (here a placemarker it is ordered to), at that unit's speed, and is put back beside it when it is more than 2000 away.
+CharOnActivateBuildingBlocks = {
+  { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "OwnerPos" } },
+  { Function = BBSpawnMinion, Params = { Name = "Pix", Skin = "LuluFaerie", AiScript = "idle.lua", PosVar = "OwnerPos", Team = TEAM_NEUTRAL,
+      TeamVar = "TeamID", Stunned = false, Rooted = false, Silenced = true, Invulnerable = true, MagicImmune = true, IgnoreCollision = true,
+      Placemarker = false, VisibilitySize = 0, DestVar = "Pix", GoldRedirectTargetVar = "Owner" } },
+  { Function = BBSpawnMinion, Params = { Name = "k", Skin = "TestCubeRender10Vision", AiScript = "idle.lua", PosVar = "OwnerPos",
+      Team = TEAM_NEUTRAL, TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = false, Invulnerable = true, MagicImmune = true,
+      IgnoreCollision = true, Placemarker = true, VisibilitySize = 0, DestVar = "Anchor", GoldRedirectTargetVar = "Owner" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Pix", DestVarTable = "CharVars", SrcVar = "Pix" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "PixAnchor", DestVarTable = "CharVars", SrcVar = "Anchor" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "PixTarget", DestVarTable = "CharVars", SrcVar = "Owner" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "PixAway", DestVarTable = "CharVars", SrcValue = 0 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "PixUntil", DestVarTable = "CharVars", SrcValue = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Pix", AttackerVar = "Owner", BuffName = "LuluFaerie", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "LuluPassive", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta",
+      BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
+      Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+}
