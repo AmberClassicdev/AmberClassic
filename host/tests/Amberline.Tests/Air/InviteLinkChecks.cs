@@ -21,9 +21,15 @@ public static class InviteLinkChecks
             "eyJ2IjoxLCJsaW5lIjoiMTI2IiwidGFnIjoidjAuMS4zMSIsImhvc3QiOiIyMDMuMC4xMTMuMTAiLCJwb3J0Ijo4MzkxLCJwaW4iOiIwMTIzNDU2Nzg5QUJDREVGMDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUYwMTIzNDU2Nzg5QUJDREVGIiwibmFtZSI6Ik15IFNlcnZlciJ9"),
         ["132"] = ("""{"v":1,"line":"132","tag":"p132-v0.1.11","host":"203.0.113.10","port":8391,"pin":"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF","name":"My Server"}""",
             "eyJ2IjoxLCJsaW5lIjoiMTMyIiwidGFnIjoicDEzMi12MC4xLjExIiwiaG9zdCI6IjIwMy4wLjExMy4xMCIsInBvcnQiOjgzOTEsInBpbiI6IjAxMjM0NTY3ODlBQkNERUYwMTIzNDU2Nzg5QUJDREVGMDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUYiLCJuYW1lIjoiTXkgU2VydmVyIn0"),
+        ["150"] = ("""{"v":1,"line":"150","tag":"p150-v0.1.0","host":"203.0.113.10","port":8391,"pin":"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF","name":"My Server"}""",
+            "eyJ2IjoxLCJsaW5lIjoiMTUwIiwidGFnIjoicDE1MC12MC4xLjAiLCJob3N0IjoiMjAzLjAuMTEzLjEwIiwicG9ydCI6ODM5MSwicGluIjoiMDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUYwMTIzNDU2Nzg5QUJDREVGMDEyMzQ1Njc4OUFCQ0RFRiIsIm5hbWUiOiJNeSBTZXJ2ZXIifQ"),
     };
 
     private static string Other => Codec.Line == "126" ? "132" : "126";
+
+    // The line's own scheme and first player-app release (126, 132, 150).
+    private static string SchemeOf(string line) => line switch { "126" => "amberline-player", "132" => "amberline-132-player", _ => "amberline-150-player" };
+    private static string FirstTag => Codec.Line switch { "126" => "v0.1.31", "132" => "p132-v0.1.11", _ => "p150-v0.1.0" };
 
     private static string Encode(string json) => Base64Url.EncodeToString(Encoding.UTF8.GetBytes(json));
 
@@ -32,11 +38,11 @@ public static class InviteLinkChecks
     {
         // The line's values: its tag prefix is the release tags' (PlatformLine, patch.json), its scheme the spec's.
         TestAssert.Equal(PlatformLine.ReleaseTagPrefix, Codec.TagPrefix, "the invite's tag prefix is the line's release tags'");
-        TestAssert.Equal(Codec.Line == "126" ? "amberline-player" : "amberline-132-player", Codec.Scheme, "the line's link scheme");
+        TestAssert.Equal(SchemeOf(Codec.Line), Codec.Scheme, "the line's link scheme");
         var (ownJson, ownEncoded) = Golden[Codec.Line];
 
         // The golden vector, both ways.
-        var invite = new Codec.Invite(Codec.Line == "126" ? "v0.1.31" : "p132-v0.1.11", "203.0.113.10", 8391, Pin, "My Server");
+        var invite = new Codec.Invite(FirstTag, "203.0.113.10", 8391, Pin, "My Server");
         TestAssert.Equal(ownEncoded, Codec.Encode(invite), "the spec's example encodes to the golden invite");
         TestAssert.Equal(ownEncoded, Encode(ownJson), "the golden invite is the spec's JSON in base64url");
         TestAssert.Equal(Codec.Page + "#" + ownEncoded, Codec.Link(invite), "the link is the Join page with the invite after #");
@@ -45,11 +51,11 @@ public static class InviteLinkChecks
         // Batch 917 follow-up: no release version (a development build), a guide build (0.0.N) or a release before the line's first player-app
         // release names that release; it and later releases keep their own. patch.json carries the same release for build-server.ps1.
         var first = Codec.TagPrefix + Codec.FirstPlayerRelease;
-        TestAssert.Equal(Codec.Line == "126" ? "v0.1.31" : "p132-v0.1.11", first, "the line's first player-app release");
+        TestAssert.Equal(FirstTag, first, "the line's first player-app release");
         TestAssert.Equal(Codec.FirstPlayerRelease, System.Text.Json.JsonDocument.Parse(File.ReadAllText(WorkspaceFiles.Find("patch.json")))
             .RootElement.GetProperty("firstPlayerRelease").GetString(), "patch.json's firstPlayerRelease");
         foreach (var (version, what) in new (Version?, string)[] { (null, "a development build"), (new(0, 0, 461520), "a guide build"),
-            (new(0, 1, Codec.Line == "126" ? 30 : 10), "the release before") })
+            (Codec.Line switch { "126" => new(0, 1, 30), "132" => new(0, 1, 10), _ => new(0, 0, 99) }, "the release before") })
             TestAssert.Equal(first, Codec.Tag(version), what);
         TestAssert.Equal(first, Codec.Tag(Version.Parse(Codec.FirstPlayerRelease)), "the first player-app release itself");
         TestAssert.Equal(Codec.TagPrefix + "1.4.0", Codec.Tag(new Version(1, 4, 0)), "a later release keeps its own tag");
@@ -73,7 +79,7 @@ public static class InviteLinkChecks
         TestAssert.Equal(Codec.Newer, "This invite needs a newer Amberline Player. Download it from the invite page.");
         var (otherJson, otherEncoded) = Golden[Other];
         var otherLine = $"This invite is for the 1.0.0.{Other} server. Download that line's player from the invite page.";
-        var otherScheme = Other == "126" ? "amberline-player" : "amberline-132-player";
+        var otherScheme = SchemeOf(Other);
         foreach (var form in new[] { otherEncoded, $"{otherScheme}:{otherEncoded}", "https://amberline-dev.github.io/Project-Amberline/join/#" + otherEncoded })
             TestAssert.Equal(otherLine, Codec.Decode(form).Refusal, $"the other line's invite ({form})");
         TestAssert.Equal(Codec.Newer, Codec.Decode(Encode("""{"v":2,"line":"x"}""")).Refusal, "a newer format, whatever its other keys");
