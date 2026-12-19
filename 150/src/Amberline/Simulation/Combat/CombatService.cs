@@ -306,8 +306,18 @@ public sealed partial class CombatService : IEndOfGameEngine
             if (attacker.ClientSwingDropped) _hooks.OnDroppedSwingReplaced(attacker);
             // A script's chain attack (Sivir's Ricochet) leaves as a cast instead (ICombatHooks.SendAttackAsCast); a miss or dodge keeps
             // the 0x0D, whose slot byte picks the character's own miss and dodge attacks.
-            if (attacker.UnitType != UnitType.Hero || result.Outcome is not (BasicAttackOutcome.Normal or BasicAttackOutcome.Critical) ||
-                !(sentAsCast = _hooks.SendAttackAsCast(attacker, target, missileNetId)))
+            // NOT RETAIL, patch 150: a critical swing of an overridden attack is cast as the override's crit spell where the script named
+            // one (Entity.CritAttackOverride150); the override itself is put back once the cast is sent.
+            var normalOverride = attacker.ScriptAttackOverride;
+            if (result.Outcome == BasicAttackOutcome.Critical && normalOverride is not null && attacker.CritAttackOverride150 is { } critOverride)
+                attacker.ScriptAttackOverride = critOverride;
+            try
+            {
+                sentAsCast = attacker.UnitType == UnitType.Hero && result.Outcome is BasicAttackOutcome.Normal or BasicAttackOutcome.Critical &&
+                             _hooks.SendAttackAsCast(attacker, target, missileNetId);
+            }
+            finally { attacker.ScriptAttackOverride = normalOverride; }
+            if (!sentAsCast)
                 _transport.SendBasicAttack(attacker, target, missileNetId,
                     // Batch 693: no extra time for any attacker, turrets included. The stock 0x0D handler times the cast frame
                     // at receipt + extra + its own attack cast delay, period x (0.3 + AttackDelayCastOffsetPercent), the AttackWindup the
