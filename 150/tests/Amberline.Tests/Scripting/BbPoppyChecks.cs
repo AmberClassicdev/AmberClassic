@@ -105,7 +105,8 @@ public static class BbPoppyChecks
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Poppy");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
-        TestAssert.Equal(34, closure.ScriptNames.Count(), "the closure is 34 scripts (bb-coverage): her spells, passive, buffs and the system buffs");
+        // 1.0.0.150: 35, the 132 closure's 34 and SharedWardBuff, which Patches/PoppyDevastatingBlow.lua asks a ward for (the ward fix of the 150 notes).
+        TestAssert.Equal(35, closure.ScriptNames.Count(), "the closure is 35 scripts (bb-coverage): her spells, passive, buffs, the system buffs and SharedWardBuff");
 
         var hero = new Entity { ChampionName = "Poppy" };
         TestAssert.Equal(new[] { "PoppyDevastatingBlow", "PoppyParagonOfDemacia", "PoppyHeroicCharge", "PoppyDiplomaticImmunity" },
