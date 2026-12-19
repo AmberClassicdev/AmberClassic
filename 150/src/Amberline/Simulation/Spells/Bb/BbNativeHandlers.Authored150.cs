@@ -21,9 +21,13 @@ internal sealed partial class BbNativeHandlers
     }
 
     /// <summary>
-    /// <c>BBGetSpellEffect</c>: <c>DestVar</c> (in <c>DestVarTable</c>) = <c>SpellData*Effect&lt;Effect&gt;Level&lt;level&gt;Amount</c> of the spell
+    /// <c>BBGetSpellEffect</c> with <c>DataField</c> (<c>CastRadius</c>, <c>CastRange</c>, <c>LineWidth</c>, <c>Coefficient</c> ...): that number of the
+    /// spell's <c>SpellData</c> section instead of an effect amount (0 when absent or not a number).
+    /// <para>
+    /// Without <c>DataField</c>, <c>DestVar</c> (in <c>DestVarTable</c>) = <c>SpellData*Effect&lt;Effect&gt;Level&lt;level&gt;Amount</c> of the spell
     /// <c>SpellName</c> (default: the running script's), at the level <c>Level</c> (the shared number getter: <c>Level</c>, <c>LevelVar</c>), else the
     /// scope's level, else 1. A level past the spell's last rank reads the last rank; an effect the spell lacks reads 0.
+    /// </para>
     /// </summary>
     private void GetSpellEffect(BbCall call)
     {
@@ -31,7 +35,13 @@ internal sealed partial class BbNativeHandlers
         var effect = (int)Sum(call, "Effect");
         var level = call.Has("Level") || call.Has("LevelVar") ? (int)Sum(call, "Level") : call.Scope.Level is { } scoped ? (int)scoped : 1;
         var amount = 0.0;
-        if (Spells.Data.HasSpell(name))
+        if (call.Value("DataField") is string field)
+        {
+            if (Spells.Data.HasSpell(name) &&
+                Spells.Data.Spell(name).Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*" + field), out var value) && value.IsNumeric)
+                amount = value.AsDouble();
+        }
+        else if (Spells.Data.HasSpell(name))
         {
             var spell = Spells.Data.Spell(name);
             if (spell.Effects.TryGetValue(effect, out var ranks) && ranks.Count > 0)

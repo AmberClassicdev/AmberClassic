@@ -597,7 +597,15 @@ internal static class ProductionMatchComposition
             new BbChampionModule("Shyvana", data),
             new BbChampionModule("Ahri", data),
             new BbChampionModule("Viktor", data),
-            new BbChampionModule("Sejuani", data)]);
+            new BbChampionModule("Sejuani", data),
+            // NOT RETAIL: the fifteen champions 1.0.0.150 adds have no shipped gameplay script; their kits are written for Amberline
+            // (150/scripts). Each joins ChampionCatalog's playable roster when its kit is written. Elise and Kha'Zix join this list with their
+            // written character script: the release keeps theirs outside Characters/<name>/Scripts, so their closure has none until then.
+            new BbChampionModule("Darius", data), new BbChampionModule("Diana", data), new BbChampionModule("Draven", data),
+            new BbChampionModule("Fiora", data), new BbChampionModule("Hecarim", data),
+            new BbChampionModule("Jayce", data), new BbChampionModule("Lulu", data),
+            new BbChampionModule("Nautilus", data), new BbChampionModule("Rengar", data), new BbChampionModule("Syndra", data),
+            new BbChampionModule("Varus", data), new BbChampionModule("Ziggs", data), new BbChampionModule("Zyra", data)]);
         var spells = new SpellSystem(world, movement, spellCombat, effects,
             spellBuffs, hooks, dispatcher, data, rng, HeroOrderVisible,
             heroStats: stats);
