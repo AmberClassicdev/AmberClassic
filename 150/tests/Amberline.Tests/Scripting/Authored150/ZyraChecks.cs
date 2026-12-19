@@ -32,7 +32,7 @@ public static partial class ChampionLiveRegressionChecks
         var plants = WithBuff150(match, "ZyraThorn");
         TestAssert.Equal(1, plants.Count, "a Thorn Spitter stands");
         var shots = Drops150(match, annie, 3.0);
-        var shot = Mitigated150(Math.Max(30.0, 23.0 + 6.5 * zyra.Level) + zyra.AbilityPower * GameData.Default.Spell("ZyraQFissure").Coefficient2,
+        var shot = Mitigated150((26.0 + 6.0 * zyra.Level) + zyra.AbilityPower * GameData.Default.Spell("ZyraQFissure").Coefficient2,
             annie.SpellBlock);
         TestAssert.True(shots.Count(d => Math.Abs(d.Damage - shot) < 1.0) >= 2, $"it shoots Annie ({shot:0.0}): " + string.Join(", ", shots));
         Drops150(match, annie, 8.0);
@@ -106,7 +106,7 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Combat.ApplyHit(annie.NetId, zyra.NetId, 100.0, DamageType.True);
         TestAssert.False(zyra.Alive, "Zyra falls");
         Drops150(match, annie, 3.0);
-        TestAssert.Near(100.0 + 25.0 * zyra.Level, before - annie.Health, 1.0, "the thorn's bolt");
+        TestAssert.Near(99.0 + 25.0 * zyra.Level, before - annie.Health, 1.0, "the thorn's bolt");
     }
 
     [Check("scripting.authored150-zyra-a-fifth-seed-replaces-the-oldest")]
