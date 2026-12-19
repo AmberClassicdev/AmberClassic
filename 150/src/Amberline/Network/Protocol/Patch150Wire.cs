@@ -83,7 +83,7 @@ public static class Patch150Wire
             0xA6 => Cut(p, 74),
             0x3C => SpawnPet(p),
             0x81 => SpawnMinion(p),
-            0x67 when p.Length == 323 => Pad(Cut(p, 0x142), 0x14A),
+            0x67 when p.Length == 323 => CreateNeutral(p),
             0x7C => Cut(p, 41),
             0x26 => Cut(p, 33),
             0xC3 or 0xB6 => Insert(p, 5, 2),
@@ -202,6 +202,22 @@ public static class Patch150Wire
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(5), (ushort)(seconds | ((p[7] & 1) << 15)));
         return output;
     }
+
+    // CreateNeutral (132 0x67, 150 0x60, case 0x823bb2): 330 bytes, the 132 packet up to the group number at 0x13E, then BuffSide i32 at
+    // 0x142 and RevealEvent i32 at 0x146 (the 132 behaviour-tree byte at 0x142 is not read). Both go to the camp of that group number
+    // (0x9286c0 -> 0x9285b0): a new camp stores them at +0x150 / +0x154; an existing camp takes BuffSide only when it is not 0 and
+    // RevealEvent only when it is not 0x42. 0x42 is the client's "no reveal event": the camp constructor (0x928540) and the 150 camp
+    // packet (0xE6, case 0x826e45) both use it. When the camp empties (NeutralCampEmpty, 0x865590), a RevealEvent other than 0x42 is
+    // fired as an event, so a 0 here would fire event 0. BuffSide stays 0 (the camp packet's value): the server does not know the
+    // GroupBuffSide of the 150 level script yet.
+    private static byte[] CreateNeutral(ReadOnlySpan<byte> p)
+    {
+        var output = Pad(Cut(p, 0x142), 0x14A);
+        BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x146), NoRevealEvent);
+        return output;
+    }
+
+    private const int NoRevealEvent = 0x42;
 
     // SpawnPet (132 0x3C, 150 0x36, world packet switch 0x8233b0): the 150 case reads the pet's netid at 1 (it deletes any unit of that
     // id, then the pet routine 0x91e6c0 gives the new pet that id and the node at 9) and finds the owner by the id at 5; 132 has them the

@@ -115,8 +115,14 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
 - **SpawnMinion** (0x7A) : 168 octets : netid @5, node @9, pos @0xA, skinId @0x16, u32 @0x1A, u16 @0x1E
   (bits 0-8 équipe, bit 9 ignore collision, bit 10 et bit 11 stockés sur l'unité, bit 12 création par
   arbre de comportement), f32 taille de vision @0x24, nom @0x28, skin @0x68. Bit 10 = ward : à vérifier.
-- **CreateNeutral** (0x60) : 330 octets : celui de 132 + u32 @0x142 et u32 @0x146, passés à
-  l'enregistrement du camp (« monsterCamp_%d ») ; sens à vérifier, 0 envoyé.
+- **CreateNeutral** (0x60) : 330 octets : celui de 132 jusqu'au numéro de groupe @0x13E, puis BuffSide i32 @0x142 et
+  RevealEvent i32 @0x146 (l'octet d'arbre de comportement de 132 n'est plus lu). Les deux vont au camp du groupe
+  (0x9286c0 -> 0x9285b0, camp +0x150 / +0x154). Un camp existant ne prend BuffSide que s'il est non nul et RevealEvent
+  que s'il est différent de 0x42. 0x42 = pas d'événement : valeur du constructeur (0x928540) et du paquet de camp 150
+  (0xE6, case 0x826e45). Quand le camp se vide (NeutralCampEmpty, 0x865590), un RevealEvent différent de 0x42 est
+  déclenché comme événement ; un 0 déclencherait l'événement 0. Envoyé : BuffSide 0, RevealEvent 0x42. Mêmes
+  champs et mêmes offsets que RiotZed 4.17 (BuffSide = GroupBuffSide du script de niveau, que le serveur ne lit pas
+  encore).
 - **AddPerceptionBubble** (0x75) : 41 octets : type @5, clientNetId @9, rayon @13, pos @17, durée @29,
   id @33, drapeaux u32 @37 (seul le bit 0 est lu). AddUnitPerceptionBubble (0x23) : 33 octets : type @5,
   clientNetId @9, rayon @13, unité @17, durée @21, id @25, drapeaux @29.
@@ -134,7 +140,9 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
 - **MapPing** (0x3F) : 22 octets, position 2D : `[op][émetteur][x,z @5][cible @13][src @17][drapeaux @21]`.
   C2S 0x54 : 18 octets.
 - **SurrenderStatus** (0xA2) : `[op][netid][raison u8 @5][pour u8 @6][contre u8 @7][équipe u32 @8]`
-  (ordre pour/contre à vérifier).
+  : vérifié. Le case 132 (0x7fdf29) range @9, @10, équipe @11 aux mêmes places de l'événement que le case 150
+  (0x8267dc) range @6, @7, équipe @8. Raisons : mêmes valeurs 0-4 (événements 132 0x50/0x51/0x53/0x4E/0x52, 150
+  0x51/0x52/0x54/0x50/0x53). NeutralCampEmpty (0xC0) : format inchangé (@5 tueur, @9 camp, @0xD drapeau).
 
 ## Réplication (OnReplication 0xC1)
 
@@ -188,7 +196,7 @@ CharSelected (5), C8->BC, D6->C9 (5), D7->CA quête (10), E0->D3 (7), B7->AB tri
 ## Reste à confirmer
 
 ENet MTU (996 trouvé à la même place), SpawnLevelProp, DisplayFloatingText,
-DisplayLocalizedTutorialChatText, OnEvent (+u32 @6), le sens des nouveaux champs (CreateNeutral, CreateHero,
+DisplayLocalizedTutorialChatText, OnEvent (+u32 @6), le sens des nouveaux champs (CreateHero,
 MissileReplication, ShowHealthBar, CastSpellAns @9), le hash de paquet des buffs (0 = paquet par défaut du
 client) et le retour à l'attaque par défaut sans le -1 de SetAutocast.
 

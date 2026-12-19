@@ -144,6 +144,25 @@ public static class Patch150WireChecks
         TestAssert.Equal((byte)2, Patch150Wire.ToClient(3, pet, units)![0x10E], "no minimap bit");
     }
 
+    [Check("protocol.150-create-neutral")]
+    public static void CreateNeutralSendsNoRevealEvent()
+    {
+        // 150 case 0x60: 330 bytes, BuffSide @0x142 and RevealEvent @0x146 in place of the 132 behaviour-tree byte. RevealEvent 0x42 is the
+        // client's "none"; 0 would be fired as event 0 when the camp empties.
+        var units = new Patch150Units();
+        var neutral = new byte[323];
+        neutral[0] = 0x67;
+        BinaryPrimitives.WriteUInt32LittleEndian(neutral.AsSpan(5), Minion);
+        BinaryPrimitives.WriteInt32LittleEndian(neutral.AsSpan(0x13E), 7);
+        neutral[0x142] = 1;
+        var wire = Patch150Wire.ToClient(3, neutral, units)!;
+        TestAssert.Equal(330, wire.Length);
+        TestAssert.Equal((byte)0x60, wire[0]);
+        TestAssert.Equal(7, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x13E)), "group number");
+        TestAssert.Equal(0, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x142)), "buff side");
+        TestAssert.Equal(0x42, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x146)), "reveal event");
+    }
+
     [Check("protocol.150-attack-slots")]
     public static void AttackSlotsFollowThe150Spellbook()
     {
