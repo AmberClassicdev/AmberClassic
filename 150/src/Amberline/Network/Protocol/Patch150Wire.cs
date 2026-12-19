@@ -132,6 +132,7 @@ public static class Patch150Wire
             0x67 when p.Length == 323 => CreateNeutral(p, units),
             0xDA => SpawnLevelProp(p),
             0xDF when p.Length == 11 && p[5] == 0 => RespawnPointCreate(p),
+            0x7E when p.Length == 138 => PlayVoAudioEvent(p),
             0x1C => FloatingText(p),
             0x4B or 0xAC => EventPacket(p),
             0x24 => DeathRecap(p),
@@ -363,6 +364,14 @@ public static class Patch150Wire
     // Reconstruction: no source gives the position the retail server sent, so it is sent as zero; the 16 bytes are there so that the
     // client reads the packet and nothing else.
     private static byte[] RespawnPointCreate(ReadOnlySpan<byte> p) => Pad(p, 27);
+
+    // PlayVOAudioEvent (132 0x7E, 150 0x77; the Basic Tutorial's voice lines). 132 (case 0x7fd93d): folder char[64] at 5, event char[64]
+    // at 0x45, callback type u8 at 0x85 (0x7fd9e7), the event's net id u32 at 0x86 (0x7fda09), 138 bytes. 150 (case 0x8260d8): a new
+    // byte at 0x86, the audio event type (0 plays the folder's event as 132 did, 0x8261f9; 1 is a new kind played on the unit named at
+    // 0x87, 0x826121; any other value is the hard assert "Unsupported audio event type sent from server"), and the net id at 0x87
+    // (0x8262a6), 139 bytes; RiotZed 4.17 has the same layout (PKT_S2C_PlayVOAudioEvent_s: audioEventType at 134, audioEventNetworkID at
+    // 135). Sent as 132 bytes the low byte of the event's id was read as the type. The type sent is 0, the 132 behaviour.
+    private static byte[] PlayVoAudioEvent(ReadOnlySpan<byte> p) => Insert(p, 0x86, 1);
 
     private static byte[] Insert(ReadOnlySpan<byte> p, int offset, int count)
     {
