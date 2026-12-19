@@ -4,9 +4,22 @@
 -- from GunReady0-2: each form's cooldowns run while the other is out (tooltips do not say; the RiotZed public source does the same). The
 -- transform's own cooldown is set from its data. Jayce gains JayceStanceGun (cannon range), his next cannon attack is charged
 -- (JaycePassiveRangedAttack), and he gets 40 movement speed and no unit collision for 1.25 s (JaycePassiveHaste; the 150 passive text).
--- His attacks play the cannon's attack slots (BBSetAttackSlots150; CharScriptJayce.lua).
+-- His attacks play the cannon's attack slots (BBSetAttackSlots150; CharScriptJayce.lua). His idle, run, attack and spell animations become the
+-- cannon's (ranged_*, all in the 150 model's blend file), the list and the unlock the RiotZed public source records from 4.16 traffic.
 SelfExecuteBuildingBlocks = {
   {Function = BBSetAttackSlots150, Params = {TargetVar = "Owner", Slot1 = 2, Slot2 = 3, CritSlot = 7, MissileSpellName = "JayceRangedAttack"}},
+  {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = true}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Idle1", OverrideAnim = "ranged_idle1", OwnerVar = "Owner"}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Idle2", OverrideAnim = "ranged_idle1", OwnerVar = "Owner"}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run", OverrideAnim = "ranged_run", OwnerVar = "Owner"}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run_fast", OverrideAnim = "ranged_run_fast", OwnerVar = "Owner"}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Attack1", OverrideAnim = "ranged_attack1", OwnerVar = "Owner"}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Attack2", OverrideAnim = "ranged_attack2", OwnerVar = "Owner"}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Crit", OverrideAnim = "ranged_crit", OwnerVar = "Owner"}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell1", OverrideAnim = "ranged_spell1", OwnerVar = "Owner"}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell2", OverrideAnim = "ranged_spell2", OwnerVar = "Owner"}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell3", OverrideAnim = "ranged_spell3", OwnerVar = "Owner"}},
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell4", OverrideAnim = "ranged_spell4", OwnerVar = "Owner"}},
   {Function = BBGetGameTime, Params = {SecondsVar = "Now"}},
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "Left", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
     OwnerVar = "Owner", Function = GetSlotSpellCooldownTime}},

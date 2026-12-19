@@ -1,9 +1,10 @@
 -- Nautilus, Titan's Wrath (W), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- A shield of Effect1 + 10 % of Nautilus's maximum health for Effect3 seconds (NautilusPiercingGazeShield). While it holds, his basic
+-- A shield of Effect1 + 10 % of Nautilus's bonus health for Effect3 seconds (NautilusPiercingGazeShield). While it holds, his basic
 -- attacks set their target and the enemies around it burning for Effect4 + Coefficient * AP magic damage over 2 s (NautilusWDoT).
--- The 10 % of maximum health, the 2 s and the 350-unit splash are from the wiki's description of the release kit (Reconstruction).
+-- The 10 % of bonus health and the 2 s are the 1.0.0.150 tooltip's; the 350-unit splash is from the wiki's description of the release
+-- kit (Reconstruction). Bonus health is GetFlatHPPoolMod (items and buffs, not the growth per level).
 SelfExecuteBuildingBlocks = {
-  { Function = BBGetPAROrHealth, Params = { DestVar = "MaxHealth", OwnerVar = "Owner", Function = GetMaxHealth, PARType = PAR_MANA } },
+  { Function = BBGetStat, Params = { Stat = GetFlatHPPoolMod, TargetVar = "Owner", DestVar = "MaxHealth" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Base", Effect = 1 } },
   { Function = BBMath, Params = { Src1Var = "MaxHealth", Src1Value = 0, Src2Value = 0.1, DestVar = "Bonus", MathOp = MO_MULTIPLY } },
   { Function = BBMath, Params = { Src1Var = "Base", Src2Var = "Bonus", Src1Value = 0, Src2Value = 0, DestVar = "ShieldAbsorb",

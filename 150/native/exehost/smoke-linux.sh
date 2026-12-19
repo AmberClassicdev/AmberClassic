@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # DIAGNOSTICS: batch 609. Smoke test of the Linux exehost for a VPS or CI: build it, start it on the player's League of Legends.exe
-# (1.0.0.132 on master, batch 768; the helper checks its SHA-256) and Map1's grid, then one ping and one A* search across the middle of the map.
+# (1.0.0.150 on port/150; the helper checks its SHA-256) and Map1's grid, then one ping and one A* search across the middle of the map.
 # Usage: smoke-linux.sh <League of Legends.exe> <LEVELS/Map1/AIPath.aimesh_ngrid> [helper]
 #   helper: an already built exehost to test instead of building one (any build speaks the same protocol, exehost.exe included).
 # Needs bash, dd, od, and a kernel that runs 32-bit programs (IA32 emulation). The full differential check is

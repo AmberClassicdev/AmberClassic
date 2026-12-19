@@ -2,10 +2,10 @@
 -- stance (JayceStanceHammer) with Transform at rank 1 (BBIncSpellLevel, as the 1.0.0.132 Karma script gives Mantra its first rank). His
 -- attacks play the attack slots of his character data, set by the non-retail BBSetAttackSlots150: the hammer's base attacks (0, 1) and
 -- CritAttack (4); the cannon's ExtraAttack2/3 (JayceRangedAttack, JayceRangedAttack2) and ExtraCritAttack1 (JayceRangedCritAttack), at
--- JayceRangedAttack's missile speed (the stance scripts). An auto-attack override is not used: the 150 client ignores SetAutocastSpellSlot
--- -1 (the protocol thread, from the 150 exe), so the hammer could not take it back. The charged shots (JaycePassiveRangedAttack,
--- JayceHyperChargeRangedAttack) therefore play as plain cannon shots; their effects are the buffs' (JaycePassiveRangedAttack.lua,
--- JayceHyperCharge.lua). Lightning Field's passive gives mana on each hammer hit (JayceStanceHammer).
+-- JayceRangedAttack's missile speed (the stance scripts). The charged shots (the transform's, JaycePassiveRangedAttack, and Hyper Charge's,
+-- JayceHyperChargeRangedAttack) are auto-attack overrides set and removed by their buffs, which the server sends as casts of those spells.
+-- Removing an override sends SetAutocastSpellSlot -1, which the 150 client refuses (the protocol thread, from the 150 exe); its attacks
+-- read the slot byte of each attack packet, not that field, so the hammer's swings should still show (to confirm in game). Lightning Field's passive gives mana on each hammer hit (JayceStanceHammer).
 CharOnActivateBuildingBlocks = {
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceStanceHammer", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",

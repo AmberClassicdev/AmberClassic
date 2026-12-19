@@ -75,6 +75,10 @@ internal sealed class BbMissileFlight
         CastPosition = castInfo.TargetPosition;
         CastEndPosition = castInfo.TargetPositionEnd;
         _interval = UpdateInterval(data);
+        // NOT RETAIL (150/scripts): a script written for Amberline may ask for update runs its spell data does not list
+        // (JayceShockBlastMis watches for the Acceleration Gate). The shipped scripts never set this global.
+        if (_interval <= 0.0 && script.Global("MissileUpdateDistanceInterval150") is Amberline.Scripting.BuildingBlocks.BbValue.Number asked &&
+            asked.Value > 1e-6) _interval = asked.Value;
     }
 
     public BbScript Script { get; }

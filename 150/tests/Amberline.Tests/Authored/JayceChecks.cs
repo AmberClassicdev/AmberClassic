@@ -7,7 +7,8 @@ namespace Amberline.Tests;
 
 /// <summary>
 /// NOT RETAIL. Jayce's 1.0.0.150 kit as written in 150/scripts. Expected numbers are read from the player's spell data, as the scripts read
-/// them; the cannon's +375 range and Hyper Charge's +500% attack speed are the scripts' own choices (RiotZed public source).
+/// them; the cannon's +375 range and Hyper Charge's +300% attack speed, the gate's 600-wide line and
+/// the stance animations are the scripts' own choices (RiotZed public source).
 /// </summary>
 public static class JayceChecks
 {
@@ -52,6 +53,9 @@ public static class JayceChecks
         TestAssert.True(match.Hero.MissileSpeed > 0, $"cannon swings fly a missile ({match.Hero.MissileSpeed})");
         TestAssert.Equal(2, Amberline.Simulation.Combat.AttackSlots150.Slot(match.Hero, Amberline.Simulation.Combat.BasicAttackOutcome.Normal, 0), "the 0x0D slot of a normal swing");
         TestAssert.Equal(7, Amberline.Simulation.Combat.AttackSlots150.Slot(match.Hero, Amberline.Simulation.Combat.BasicAttackOutcome.Critical, 0), "and of a crit");
+        TestAssert.Equal("JaycePassiveRangedAttack", match.Hero.ScriptAttackOverride?.SpellName, "the charged shot is an attack override");
+        TestAssert.Equal("ranged_run", match.Hero.ScriptAnimationOverrides.GetValueOrDefault("run"), "cannon run animation");
+        TestAssert.Equal("ranged_idle1", match.Hero.ScriptAnimationOverrides.GetValueOrDefault("idle1"), "cannon idle animation");
         TestAssert.True(match.Hero.SpellCooldowns[3] > 5, $"Transform has its cooldown ({match.Hero.SpellCooldowns[3]})");
         match.Advance(6.0);
         TestAssert.True(match.Cast(3), "Transform back");
@@ -60,6 +64,8 @@ public static class JayceChecks
         TestAssert.True(Buff(match.Hero, "JaycePassiveMeleeAttack") is not null, "the next hammer attack is charged");
         TestAssert.Near(meleeRange, match.Hero.AttackRange, 1, "melee range again");
         TestAssert.Equal("0,1/4", Slots(match), "hammer swings: base attacks and CritAttack");
+        TestAssert.True(match.Hero.ScriptAttackOverride is null, $"no attack override in hammer form ({match.Hero.ScriptAttackOverride?.SpellName})");
+        TestAssert.Equal(0, match.Hero.ScriptAnimationOverrides.Count, "the hammer's own animations");
     }
 
     [Check("authored150.jayce-keeps-each-forms-cooldowns-while-in-the-other-form")]
@@ -148,6 +154,7 @@ public static class JayceChecks
         TestAssert.True(match.Cast(1), "Hyper Charge casts");
         match.Advance(0.2);
         TestAssert.True(Buff(match.Hero, "JayceHyperCharge") is not null, "the buff is on");
+        TestAssert.Equal("JayceHyperChargeRangedAttack", match.Hero.ScriptAttackOverride?.SpellName, "Hyper Charge's shots are an attack override");
         // The test match runs one queued attack at a time: each shot is queued after the last one landed.
         for (var shot = 0; shot < 3; shot++)
         {
@@ -159,6 +166,42 @@ public static class JayceChecks
         var scale = Effect("JayceHyperCharge", 4, 1) / 100.0;
         TestAssert.Near(match.Hero.AttackDamage * scale, basics[0].Raw, 1.0, "a charged shot deals Effect4 percent of attack damage");
         TestAssert.True(Buff(match.Hero, "JayceHyperCharge") is null, "the buff ends after Effect1 shots");
+        TestAssert.True(match.Hero.ScriptAttackOverride is null, $"and the override with it ({match.Hero.ScriptAttackOverride?.SpellName})");
+    }
+
+    [Check("authored150.jayce-shock-blast-through-the-gate-flies-farther-and-hits-harder")]
+    public static void GateBoostedOrb()
+    {
+        using var match = Arena();
+        ToCannon(match);
+        match.Advance(0.5);
+        match.Refill();
+        match.Foe.Position = new Position2(8350, 7000);
+        TestAssert.True(match.Cast(2, at: new Position2(7400, 7000)), "the gate goes up ahead of him");
+        match.Advance(0.3);
+        TestAssert.True(match.Cast(0, at: new Position2(8500, 7000)), "Shock Blast through the gate");
+        match.Advance(2.0);
+        var hits = HitsOn(match, "Foe");
+        var boosted = Effect("JayceShockBlast", 2, 1) * (1.0 + Effect("JayceAccelerationGate", 4, 1) / 100.0);
+        TestAssert.Equal(1, hits.Count, $"one explosion, 1350 out, past the orb's own 1050 ({string.Join(", ", hits)})");
+        TestAssert.Near(boosted, hits[0].Raw, 0.05, "Effect2 raised by the gate's Effect4 percent");
+    }
+
+    [Check("authored150.jayce-shock-blast-beside-the-gate-is-not-boosted")]
+    public static void OrbBesideGate()
+    {
+        using var match = Arena();
+        ToCannon(match);
+        match.Advance(0.5);
+        match.Refill();
+        match.Foe.Position = new Position2(7600, 7700);
+        TestAssert.True(match.Cast(2, at: new Position2(7400, 7000)), "the gate goes up east of him");
+        match.Advance(0.3);
+        TestAssert.True(match.Cast(0, at: new Position2(7600, 7700)), "Shock Blast to the north-east, past the gate's end");
+        match.Advance(2.0);
+        var hits = HitsOn(match, "Foe");
+        TestAssert.Equal(1, hits.Count, $"one explosion ({string.Join(", ", hits)})");
+        TestAssert.Near(Effect("JayceShockBlast", 2, 1), hits[0].Raw, 0.05, "plain Effect2");
     }
 
     [Check("authored150.jayce-acceleration-gate-speeds-him-up")]
