@@ -116,11 +116,15 @@ public sealed partial class GameDataPaths
                     File.WriteAllText(Path.Combine(into, name), ComposeAuthored(stubs.GetValueOrDefault(name), source));
                 else if (folder == "Items" && composedItems.ContainsKey(name))
                     File.WriteAllText(Path.Combine(into, name), ComposeAuthored(itemStubs.GetValueOrDefault(name), source));
-                else if (folder is "Spells" or "Items" && PatchFor(name) is { } patch)
+                // A patch edits the 1.0.0.132 script; the release's own stub (no 1.0.0.132 folder, or none with this script) is copied as it is.
+                else if (folder is "Spells" or "Items" && PatchFor(name) is { } patch && !IsStub(folder, name, source))
                     File.WriteAllText(Path.Combine(into, name), ComposePatched(source, patch));
                 else File.Copy(source, Path.Combine(into, name));
         }
         File.WriteAllText(Path.Combine(building, Stamp), key.ToString());
+
+        bool IsStub(string folder, string name, string source) =>
+            (folder == "Spells" ? stubs : itemStubs).TryGetValue(name, out var stub) && string.Equals(stub, source, StringComparison.OrdinalIgnoreCase);
         try { Directory.Move(building, target); }
         catch (IOException) when (File.Exists(Path.Combine(target, Stamp)))
         {
