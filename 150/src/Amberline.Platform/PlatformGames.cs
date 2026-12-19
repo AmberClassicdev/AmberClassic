@@ -2014,8 +2014,10 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// (ConfirmStartChampionSelectView.onAcceptButtonClicked and onDeclineButtonClicked, GameServiceImpl.acceptOrDeclinePoppedGame). Once every
     /// human has accepted, champion select begins as it did without the window. With a decline the game is dissolved
     /// (<see cref="DissolvePopped"/>) once every other human has answered, or at the deadline: AIR 1.70 tells a player who never answered
-    /// "you did not accept" (respondedToPoppedGame false), so a decline does not cut the others' answers short. Reconstruction: when retail
-    /// closed a declined pop is not in the client. An answer that comes after the window closed (the game started or was dissolved) changes nothing.
+    /// "You have been removed from the matchmaking queue for failing to respond" (ecsp_wasAFKNotification, respondedToPoppedGame false), and its
+    /// window keeps Accept working after another player's '2' arrives (EnterChampionSelectView: a '2' shows "This match has been declined."
+    /// and sets matchDeclined, and onAcceptButtonClick still sends the accept, then shows showVoteResultsUpdate), so a decline does not cut
+    /// the others' answers short. An answer that comes after the window closed (the game started or was dissolved) changes nothing.
     /// </summary>
     public void AcceptPopped(long account, bool accepted)
     {
@@ -2060,7 +2062,10 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// join, and shows "the game was dissolved, you are back in the queue" (showGameDissolvedRequeueNotification) to a solo player who accepted,
     /// "you did not accept" (showWasAFKNotification) to one who did not answer, and to a party whose own member did not accept the names of
     /// those members (showTeammatesDidntAcceptDialogue) before it goes back to its lobby.
-    /// Reconstruction: no penalty for declining or missing a pop (LeaverBuster counts only champion-select dodges here); retail's is unknown.
+    /// The client's texts name no penalty beyond the queue: an accepting solo player reads "Your game was disbanded because a player declined or
+    /// was inactive. You have been automatically returned to the matchmaking queue." (ecsp_matchDeclinedNotification), one who never answered
+    /// "You have been removed from the matchmaking queue for failing to respond when a match was found." (ecsp_wasAFKNotification); a decliner
+    /// is told nothing more. So no dodge is recorded (LeaverBuster counts champion-select leaves only).
     /// terminatedCondition stays empty: the client's handling of this TERMINATED reads only the votes.
     /// </summary>
     private void DissolvePopped(Lobby game)
