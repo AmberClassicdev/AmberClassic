@@ -10,24 +10,19 @@ namespace Amberline.Tests;
 /// </summary>
 public static class BbB842JaxChecks
 {
-    // 132.28: the active lasts six seconds and adds 25/45/65 AD and AP by the ultimate's rank, plus 20 percent of the bonus AD and AP.
-    // The buff's shipped name is RelentlessBarrier. On 126 the ultimate has no JaxRelentlessAssault script, so this fails there too.
-    [Check("scripting.p132-jax-grandmasters-might-active-adds-25-45-65-ad-and-ap-for-six-seconds")]
-    public static void ActiveAddsAdAndApByRank()
+    // 1.0.0.150: the 132 shipped tables as the server loads them, with the JtoR rows (BbScriptOverrides.Line150.JtoR.cs: 25/35/45, 8 s;
+    // Jax's patch history V1.0.0.133 and V1.0.0.136). The stats become armor and magic resist in 150/scripts/Patches (checked by
+    // scripting.bb-jax-relentless-assault-adds-armor-and-magic-resist-while-active).
+    [Check("scripting.p150-jax-grandmasters-might-active-loads-25-35-45-for-eight-seconds")]
+    public static void ActiveLoadsTheLaterNumbers()
     {
         var speed = Script("JaxRelentlessAssaultSpeed");
-        TestAssert.True(LevelsAre(Sets(speed, "BonusADAP").Single(), "SrcValueByLevel", 25, 45, 65),
-            "BonusADAP is 25/45/65 by the ultimate's rank (shipped JaxRelentlessAssaultSpeed)");
-        TestAssert.True(LevelsAre(Sets(speed, "Multiplier").Single(), "SrcValueByLevel", 0.2, 0.2, 0.2),
-            "the bonus AD and AP scale 20 percent (shipped JaxRelentlessAssaultSpeed)");
-        TestAssert.True(Calls(speed, "BBIncStat").Any(block => Named(block, "Stat") == "IncFlatPhysicalDamageMod")
-            && Calls(speed, "BBIncStat").Any(block => Named(block, "Stat") == "IncFlatMagicDamageMod"),
-            "the buff adds flat AD and flat AP (IncFlatPhysicalDamageMod, IncFlatMagicDamageMod)");
-        // The add reads its duration from the Duration variable (SelfExecute sets it to 6 at every rank), not from a literal.
+        TestAssert.True(LevelsAre(Sets(speed, "BonusADAP").Single(), "SrcValueByLevel", 25, 35, 45),
+            "BonusADAP is 25/35/45 by the ultimate's rank (132: 25/45/65)");
         var ultimate = Script("JaxRelentlessAssault");
-        TestAssert.True(Sets(ultimate, "Duration").Any(block => LevelsAre(block, "SrcValueByLevel", 6, 6, 6)),
-            "the buff lasts six seconds at every rank (shipped JaxRelentlessAssault SelfExecute)");
+        TestAssert.True(Sets(ultimate, "Duration").Any(block => LevelsAre(block, "SrcValueByLevel", 8, 8, 8)),
+            "the buff lasts eight seconds at every rank (132: six)");
         TestAssert.True(Calls(ultimate, "BBSpellBuffAdd").Any(block => Named(block, "BuffName") == "JaxRelentlessAssaultSpeed"),
-            "the ultimate adds the buff (shipped JaxRelentlessAssault)");
+            "the ultimate adds the buff");
     }
 }

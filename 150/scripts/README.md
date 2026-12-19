@@ -62,6 +62,8 @@ does not find the expected number of blocks fails the load. Each file quotes the
 `Before` puts blocks ahead of it (a value the matched block then reads, such as a number of the player's 150 spell data). The old champions
 S to Z have their number changes as rows of `BbScriptOverrides.Line150.StoZ.cs` and the rest here (TwoShivPoison, InfiniteDuress, Infuse,
 VladimirTidesofBloodNuke, ToxicShotParticle).
+`Remove` takes parameters off the matched blocks, and `Append` (with `Global` only) adds blocks at the end of a hook, which it makes when the
+shipped script has none (Jax's stack on a missed attack goes in a `CharOnMiss` that CharScriptJax lacks).
 
 Seven camp monsters (`CharScriptAncientGolem`, `GiantWolf`, `Golem`, `LizardElder`, `SmallGolem`, `Wolf`, `Wraith`) have a patch for another reason:
 their 1.0.0.150 records already hold the health, attack damage, gold and experience changes that the 132 character script makes on spawn
