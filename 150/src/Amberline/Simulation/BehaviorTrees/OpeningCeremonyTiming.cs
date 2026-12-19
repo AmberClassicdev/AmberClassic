@@ -3,11 +3,10 @@ namespace Amberline.Simulation.BehaviorTrees;
 /// <summary>
 /// The opening ceremony's release time (the Dominion game start).
 /// <para>
-/// NOT RETAIL: the shipped ceremony releases the champions when the game time passes <see cref="ShippedReleaseSeconds"/>
+/// The shipped ceremony releases the champions when the game time passes <see cref="ShippedReleaseSeconds"/>
 /// (<c>LEVELS/Map8/Scripts/OdinScriptBehaviorTrees.xml</c>, tree <c>OdinOpeningCeremony</c>, the <c>GreaterFloat</c> node on
-/// <c>CurrentTime</c> with <c>RightHandSide</c> 45, line 4746). The owner's correction of 29 October 2026, "game should start at 1:20
-/// not 0:45", moves the release to <see cref="ReleaseSeconds"/>. The shipped file on disk is not edited: the loader applies the
-/// threshold when it reads the map's tree (<see cref="ReleaseOverride"/>).
+/// <c>CurrentTime</c> with <c>RightHandSide</c> 45, line 4746). The 132 line moved it to 80 s (owner, 29 October 2026, NOT RETAIL); the 150 keeps
+/// the shipped 45 (owner decision of 19 December 2026: everything that is not 150 goes), so <see cref="ReleaseOverride"/> changes nothing.
 /// </para>
 /// </summary>
 public static class OpeningCeremonyTiming
@@ -15,17 +14,15 @@ public static class OpeningCeremonyTiming
     /// <summary>The shipped release, as the tree states it (OdinScriptBehaviorTrees.xml:4746).</summary>
     public const double ShippedReleaseSeconds = 45.0;
 
-    /// <summary>NOT RETAIL: the release (and the game start) of this server, by the owner's decision of 29 October 2026.</summary>
-    public const double ReleaseSeconds = 80.0;
+    /// <summary>The release (and the game start): the shipped 45 s.</summary>
+    public const double ReleaseSeconds = ShippedReleaseSeconds;
 
     /// <summary>
-    /// NOT RETAIL: the first start announcement ("the battle begins in 30 seconds", OnStartGameMessage1, the shipped
-    /// <c>Announcement_OnStartGame</c> with <c>FirstMessage</c> true at OdinScriptBehaviorTrees.xml:3169) plays 30 seconds before the
-    /// release, not at the start. The owner, 29 October 2026, on bundle 30: "I get an announcement that the battle will begin in 30 seconds
-    /// on the start of the game, which should play around 0:50 if game starts at 1:20". The second message (OnStartGameMessage2, at
-    /// the release, :4759) keeps its place after the release.
+    /// The 132 line sent the first start announcement (OnStartGameMessage1) from the quest host 30 s before its moved release (NOT
+    /// RETAIL). In the 150 the shipped <c>Announcement_OnStartGame</c> node with <c>FirstMessage</c> true sends it when it runs
+    /// (BehaviorLeaves.StartAnnouncement), so the quest host's own send never comes due.
     /// </summary>
-    public const double FirstAnnouncementSeconds = ReleaseSeconds - 30.0;
+    public const double FirstAnnouncementSeconds = double.PositiveInfinity;
 
     private const string ShippedFile = "OdinScriptBehaviorTrees.xml";
     private const string CeremonyTree = "OdinOpeningCeremony";
