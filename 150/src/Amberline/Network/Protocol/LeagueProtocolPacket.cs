@@ -65,12 +65,16 @@ public sealed class PlaintextPacket
     /// Blowfish block remain plaintext. Use the retained cipher context directly
     /// when raw padded encryption is required.
     /// </summary>
-    public byte[] ToWireBytes(LegacyBlowfishCipher cipher)
+    /// Patch 150: the 132-layout plaintext is translated for the 1.0.0.150 client first (<see cref="Patch150Wire.ToClient"/>); a
+    /// packet the 150 client does not have yields an empty array, which the sender drops.
+    public byte[] ToWireBytes(LegacyBlowfishCipher cipher, Patch150Units? units = null)
     {
-        if (!Encrypt || _plaintext.Length < LegacyBlowfish.BlockSize)
-            return _plaintext.ToArray();
+        var plaintext = Patch150Wire.ToClient(Channel, _plaintext, units);
+        if (plaintext is null) return Array.Empty<byte>();
+        if (!Encrypt || plaintext.Length < LegacyBlowfish.BlockSize)
+            return plaintext;
         ArgumentNullException.ThrowIfNull(cipher);
-        return cipher.Encrypt(_plaintext);
+        return cipher.Encrypt(plaintext);
     }
 }
 
@@ -82,10 +86,9 @@ public static class LeagueProtocolConstants
     public const byte LoadingChannel = 6;
     public const uint VariantNetId = 0;
     public const ulong DefaultPlayerId = 1;
-    // The 132 client builds "Version 1.0.0.132 [PUBLIC]" in its startup and sends it in C2S 0xC6; it compares no string itself,
-    // it checks the isVersionOk byte at byte 5 of S2C 0x58 and prints this
-    // server string (byte 0x77E). The server echoes the client's.
-    public const string VersionString = "Version 1.0.0.132 [PUBLIC]";
+    // The 150 client builds "Version 1.0.0.150 [PUBLIC]" ("Version %s [%s]") and sends it in C2S 0xBA (132 0xC6); it checks the
+    // isVersionOk byte at byte 5 of S2C 0x51 (132 0x58) and prints this server string (byte 0x7C6 in 150).
+    public const string VersionString = "Version 1.0.0.150 [PUBLIC]";
 }
 
 internal static class ProtocolEncoding

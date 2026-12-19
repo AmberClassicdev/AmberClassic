@@ -1,0 +1,187 @@
+using System.Buffers.Binary;
+using Amberline.Network.Protocol;
+
+namespace Amberline.Tests.Network;
+
+/// <summary>
+/// The 1.0.0.150 client (150/tools/protocol/PROTOCOL-150.md): the server keeps building the 132 packets and Patch150Wire rewrites them
+/// on the wire, opcodes and the layouts that changed, and rewrites what the 150 client sends back into the 132 layout.
+/// </summary>
+public static class Patch150WireChecks
+{
+    private const uint Hero = 0x40000001, Minion = 0x40000010, Turret = 0xFF000001;
+
+    private static byte[] Wire(PlaintextPacket packet, Patch150Units units) =>
+        Patch150Wire.ToClient(packet.Channel, packet.Plaintext.Span, units) ?? [];
+
+    private static byte[] Bytes(params byte[] bytes) => bytes;
+
+    private static byte[] WithNetId(byte opcode, uint netId, int length)
+    {
+        var bytes = new byte[length];
+        bytes[0] = opcode;
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1), netId);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(5), netId);
+        return bytes;
+    }
+
+    [Check("protocol.150-opcode-table")]
+    public static void OpcodesFollowThe150Enum()
+    {
+        (byte From, byte To)[] rows =
+        [
+            (0x00, 0x00), (0x0B, 0x0B), (0x0D, 0x0C), (0x15, 0x13), (0x17, 0x14), (0x38, 0x32), (0x41, 0x3A), (0x44, 0x3C),
+            (0x50, 0x49), (0x58, 0x51), (0x81, 0x7A), (0x87, 0x7F), (0x9C, 0x91), (0xA6, 0x9A), (0xB6, 0xAB), (0xC3, 0xB7),
+            (0xCD, 0xC1), (0xD3, 0xC6), (0xEF, 0xDD), (0xF5, 0xE2),
+        ];
+        foreach (var (from, to) in rows)
+            TestAssert.Equal((byte?)to, Patch150Wire.Opcode150(from), $"132 0x{from:X2}");
+        foreach (var gone in new byte[] { 0x0C, 0x14, 0x16, 0x43, 0x85, 0x86, 0x93, 0x96, 0x9B, 0x9D, 0xB2, 0xB7, 0xD2, 0xEA, 0xEE, 0xF4 })
+            TestAssert.Equal((byte?)null, Patch150Wire.Opcode150(gone), $"132 0x{gone:X2} has no 150 packet");
+        // The three ChangeSlot packets 0x35-0x37 become the one ChangeSlotSpellData (0x17), which reads back as 0x1A.
+        TestAssert.Equal((byte?)0x17, Patch150Wire.Opcode150(0x35));
+        TestAssert.Equal((byte?)0x1A, Patch150Wire.Opcode132(0x17));
+        for (var opcode = 0; opcode < 256; opcode++)
+            if (Patch150Wire.Opcode132((byte)opcode) is { } back && back is not 0x1A)
+                TestAssert.Equal((byte?)opcode, Patch150Wire.Opcode150(back), $"150 0x{opcode:X2} round trip");
+    }
+
+    [Check("protocol.150-channels-outside-the-enum")]
+    public static void ChannelZeroAndLoadingKeepTheirNumbers()
+    {
+        var units = new Patch150Units();
+        TestAssert.Equal((byte)0x78, Patch150Wire.ToClient(0, Bytes(0x78, 1, 0, 0, 0), units)![0], "channel 0");
+        TestAssert.Equal((byte)0x67, Patch150Wire.ToClient(LeagueProtocolConstants.LoadingChannel, Bytes(0x67, 1, 2), units)![0]);
+        TestAssert.Equal((byte)0x64, Patch150Wire.FromClient(LeagueProtocolConstants.LoadingChannel, Bytes(0x64, 1, 2))[0]);
+    }
+
+    [Check("protocol.150-loading-packets")]
+    public static void LoadingPacketsTakeThe150Layout()
+    {
+        var units = new Patch150Units();
+        var synch = Wire(LoadingPackets.SynchVersionS2C(), units);
+        TestAssert.Equal(4492, synch.Length, "SynchVersion 4417 -> 4492");
+        TestAssert.Equal((byte)0x51, synch[0]);
+
+        var ping = Wire(LoadingPackets.PingLoadInfo(1, 2, ping: 0x123, ready: true), units);
+        TestAssert.Equal(29, ping.Length, "PingLoadInfo 30 -> 29");
+        TestAssert.Equal((ushort)(0x123 | 0x8000), BinaryPrimitives.ReadUInt16LittleEndian(ping.AsSpan(27)));
+        ping[0] = 0x16; // the client's PingLoadInfo (132 0x19) has the same layout
+        var back = Patch150Wire.FromClient(4, ping);
+        TestAssert.Equal((byte)0x19, back[0]);
+        TestAssert.Equal(30, back.Length);
+        TestAssert.Equal((ushort)0x123, BinaryPrimitives.ReadUInt16LittleEndian(back.AsSpan(27)));
+        TestAssert.Equal((byte)1, back[29]);
+    }
+
+    [Check("protocol.150-changed-layouts")]
+    public static void ChangedServerPacketsTakeThe150Layout()
+    {
+        var units = new Patch150Units();
+        var dampener = Wire(CombatPackets.DampenerState(Turret, 42f, dead: false), units);
+        TestAssert.Equal(7, dampener.Length, "Dampener 8 -> 7");
+        TestAssert.Equal((ushort)(42 | 0x8000), BinaryPrimitives.ReadUInt16LittleEndian(dampener.AsSpan(5)));
+
+        var minion = WithNetId(0x81, Minion, 171);
+        BinaryPrimitives.WriteUInt32LittleEndian(minion.AsSpan(0x1E), 200);
+        minion[0x22] = 0b011;
+        minion[0x2B] = (byte)'M';
+        var spawned = Patch150Wire.ToClient(3, minion, units)!;
+        TestAssert.Equal(168, spawned.Length, "SpawnMinion 171 -> 168");
+        TestAssert.Equal((ushort)(200 | 1 << 9 | 1 << 10), BinaryPrimitives.ReadUInt16LittleEndian(spawned.AsSpan(0x1E)));
+        TestAssert.Equal((byte)'M', spawned[0x28], "name @0x28");
+
+        var turret = WithNetId(0xA6, Turret, 120);
+        TestAssert.Equal(74, Patch150Wire.ToClient(3, turret, units)!.Length, "CreateTurret -> 74");
+
+        var item = WithNetId(0x73, Hero, 12);
+        item[5] = 3;
+        BinaryPrimitives.WriteUInt32LittleEndian(item.AsSpan(6), 1001);
+        item[11] = 1;
+        var bought = Patch150Wire.ToClient(3, item, units)!;
+        TestAssert.Equal(1001u, BinaryPrimitives.ReadUInt32LittleEndian(bought.AsSpan(5)), "item id @5");
+        TestAssert.Equal((byte)3, bought[9], "slot @9");
+        TestAssert.Equal((byte)0x40, bought[11], "use-on-buy bit 6");
+
+        var ping = new byte[26];
+        ping[0] = 0x47;
+        BinaryPrimitives.WriteSingleLittleEndian(ping.AsSpan(5), 1f);
+        BinaryPrimitives.WriteSingleLittleEndian(ping.AsSpan(9), 2f);
+        BinaryPrimitives.WriteSingleLittleEndian(ping.AsSpan(13), 3f);
+        var mapPing = Patch150Wire.ToClient(3, ping, units)!;
+        TestAssert.Equal(22, mapPing.Length, "MapPing 26 -> 22");
+        TestAssert.Equal(3f, BinaryPrimitives.ReadSingleLittleEndian(mapPing.AsSpan(9)), "z follows x");
+
+        var slot = WithNetId(0x35, Hero, 10);
+        slot[5] = 0x80 | 2;
+        var data = Patch150Wire.ToClient(3, slot, units)!;
+        TestAssert.Equal(11, data.Length);
+        TestAssert.Equal((byte)0x17, data[0]);
+        TestAssert.Equal((byte)(2 | 0x40), data[5], "summoner slot bit 6");
+        TestAssert.Equal((byte)1, data[6], "type 1 = spell name");
+    }
+
+    [Check("protocol.150-client-requests")]
+    public static void ClientRequestsTakeThe132Layout()
+    {
+        var cast = new byte[26];
+        cast[0] = 0x97;
+        cast[5] = 0x40 | 5;
+        BinaryPrimitives.WriteSingleLittleEndian(cast.AsSpan(6), 10f);
+        BinaryPrimitives.WriteSingleLittleEndian(cast.AsSpan(10), 20f);
+        BinaryPrimitives.WriteUInt32LittleEndian(cast.AsSpan(22), Minion);
+        var request = Patch150Wire.FromClient(1, cast);
+        TestAssert.Equal(34, request.Length, "cast 26 -> 34");
+        TestAssert.Equal((byte)0xA3, request[0]);
+        TestAssert.Equal((byte)(5 << 1 | 1), request[5]);
+        TestAssert.Equal(10f, BinaryPrimitives.ReadSingleLittleEndian(request.AsSpan(6)));
+        TestAssert.Equal(0f, BinaryPrimitives.ReadSingleLittleEndian(request.AsSpan(10)), "y is 0");
+        TestAssert.Equal(20f, BinaryPrimitives.ReadSingleLittleEndian(request.AsSpan(14)));
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(request.AsSpan(30)));
+
+        var emote = Patch150Wire.FromClient(1, Bytes(0x45, 1, 0, 0, 0x40, 3));
+        TestAssert.Equal(9, emote.Length, "emote 6 -> 9");
+        TestAssert.Equal((byte)0x4D, emote[0]);
+        TestAssert.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(emote.AsSpan(5)));
+    }
+
+    [Check("protocol.150-replication-tables")]
+    public static void ReplicationFollowsThe150Tables()
+    {
+        var units = new Patch150Units();
+        Patch150Wire.ToClient(3, WithNetId(0x50, Hero, 200), units);
+        Patch150Wire.ToClient(3, WithNetId(0x81, Minion, 171), units);
+        Patch150Wire.ToClient(3, WithNetId(0xA6, Turret, 120), units);
+
+        // Hero mHP (map 3 bit 0) keeps its place.
+        var heroHp = Wire(CombatPackets.ReplicationHp(Hero, 500f, isHero: true), units);
+        TestAssert.Equal((byte)0xC1, heroHp[0]);
+        TestAssert.Equal((byte)0x08, heroHp[10]);
+        TestAssert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(heroHp.AsSpan(15)));
+        TestAssert.Equal(500f, BinaryPrimitives.ReadSingleLittleEndian(heroHp.AsSpan(19)));
+
+        // Turret mHP: 132 map 1 bit 8 -> 150 map 1 bit 0.
+        var turretHp = Wire(CombatPackets.ReplicationHp(Turret, 900f, isTurret: true), units);
+        TestAssert.Equal((byte)0x02, turretHp[10]);
+        TestAssert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(turretHp.AsSpan(15)));
+
+        // Minion mMaxMP stays at bit 3; a stat at 132 bit 4 moves to bit 7 behind the three lifetime fields.
+        var minion = new byte[10 + 5 + 4 + 8];
+        minion[0] = 0xCD;
+        minion[9] = 1;
+        minion[10] = 0x02;
+        BinaryPrimitives.WriteUInt32LittleEndian(minion.AsSpan(11), Minion);
+        BinaryPrimitives.WriteUInt32LittleEndian(minion.AsSpan(15), 1u << 3 | 1u << 4);
+        var replicated = Patch150Wire.ToClient(3, minion, units)!;
+        TestAssert.Equal(1u << 3 | 1u << 7, BinaryPrimitives.ReadUInt32LittleEndian(replicated.AsSpan(15)));
+
+        // 0xF4 does not exist in 150: targetability is replicated (hero map 3 bits 15-16, turret map 5 bits 0-1).
+        var targetable = Wire(CombatPackets.UnitTargetableStatus(Hero, true, 0x30), units);
+        TestAssert.Equal((byte)0xC1, targetable[0]);
+        TestAssert.Equal((byte)0x08, targetable[10]);
+        TestAssert.Equal(1u << 15 | 1u << 16, BinaryPrimitives.ReadUInt32LittleEndian(targetable.AsSpan(15)));
+        TestAssert.Equal(0x30u, BinaryPrimitives.ReadUInt32LittleEndian(targetable.AsSpan(23)));
+        TestAssert.Equal((byte)0x20, Wire(CombatPackets.UnitTargetableStatus(Turret, false, 0), units)[10]);
+        TestAssert.Equal(0, Wire(CombatPackets.UnitTargetableStatus(0xFF000099, false, 0), units).Length, "unknown class: dropped");
+    }
+}
