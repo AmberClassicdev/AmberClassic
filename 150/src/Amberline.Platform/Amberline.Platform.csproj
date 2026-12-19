@@ -20,6 +20,8 @@
     <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformStore.Style.cs" />
     <!-- 1.0.0.150 line: AIR 1.70 subscribes its message consumers before the channel login; this line's copy holds them until the login. -->
     <Compile Remove="$(HostRoot)src\Amberline.Platform\AirRtmpHost.cs" />
+    <!-- 1.0.0.150 line: the install also brings in the server scripts beside the game (ClientPlan.Make in this line's copy). -->
+    <Compile Remove="$(HostRoot)src\Amberline.Platform\HostInstall.cs" />
     <!-- The setup page's folder checks (HostFolders.cs) use the companion's own client pins, AIR layout, folder hazards and language
          lookup. These dependency-free files are compiled in as source; AMBERLINE_HOST_FOLDERS gives them their own namespace here, so
          the test assembly, which sees both projects, never meets one type name twice. -->
@@ -36,7 +38,7 @@
     <!-- Batch 761, task 8: the host's optional 2011 launcher folder (HostFolders' row) and its file sharing (HostFileShare) use the launcher's accepted files. -->
     <Compile Include="..\Amberline.AirCompanion\ClassicLauncherFiles.cs" Link="Folders\ClassicLauncherFiles.cs" />
     <!-- Batch 765: the host's "Use the client zip" button and its command-line option unpack the client zip with the player installer's code. -->
-    <Compile Include="$(HostRoot)src\Amberline.AirCompanion\ClientZip.cs" Link="Folders\ClientZip.cs" />
+    <!-- Port 1.0.0.150: Folders\ClientZip.cs is this line's copy (it also unpacks the server scripts). -->
     <!-- Batch 857: the host's install and its start lock the install folder with the player installer's lock (InstallLock.cs). -->
     <Compile Include="$(HostRoot)src\Amberline.AirCompanion\InstallLock.cs" Link="Folders\InstallLock.cs" />
     <!-- Batch 917: Users, Add a user and the sign-up page give the invite link the player app reads, with the app's own codec and this line's values. -->
