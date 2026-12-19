@@ -91,7 +91,7 @@ public static class Patch150Wire
             0x7C => Cut(p, 41),
             0x26 => Cut(p, 33),
             0xC3 or 0xB6 => Insert(p, 5, 2),
-            0x41 when p.Length >= 98 => Insert(p, 97, 4),
+            0x41 when p.Length >= 98 => MissileReplication(p, units),
             0x2D => Dampener(p),
             0x2B => Pad(p, p.Length + 1),
             0x22 => SetAutocast(p),
@@ -152,6 +152,25 @@ public static class Patch150Wire
     }
 
     private static byte[] Cut(ReadOnlySpan<byte> p, int length) => p[..Math.Min(length, p.Length)].ToArray();
+
+    // MissileReplication (132 0x41, 150 0x3A). 132: speed f32 @0x59, lifePercentage f32 @0x5D, bounced u8 @0x61, cast info @0x62. The
+    // 132 shared handler (0x862c50) stores @0x5D in the field after the start point (+0x300) and never reads @0x59; only
+    // obj_SpellLineMissile's override (0x864750, its second vtable) stores @0x59 as the line's current speed (+0x38C) first.
+    // 150: timeFromCreation f32 @0x59 (new), speed @0x5D, lifePercentage @0x61, bitfield @0x65 (bit 0 bounced), cast info @0x66.
+    // The shared handler (0x8fd2c0, the line missile's slot jumps to it) stores @0x5D at +0x314 for every missile and @0x61 in the
+    // field after the start point (+0x30C). @0x59: the world switch (0x825878) creates the missile at the packet's position only when it
+    // is not 0, and the handler moves an existing missile there and runs its placement (vfunc +0xA0) only when it is above 0; the age
+    // also advances the missile's effect clock (0x850880) and comes off its lifetime (+0x378, 0x902e39). RiotZed 4.17 names the same
+    // three fields (layouts.hpp: timeFromCreation 89, speed 93, lifePercentage 97). The age is the delivery's (ReplicationDelivery.MissileAge),
+    // by the missile net ID of the cast info (@0x62 + 19).
+    private static byte[] MissileReplication(ReadOnlySpan<byte> p, Patch150Units units)
+    {
+        var output = Insert(p, 0x59, 4);
+        var missileNetId = p.Length >= 0x62 + 23 ? BinaryPrimitives.ReadUInt32LittleEndian(p[(0x62 + 19)..]) : 0u;
+        var age = missileNetId != 0 && units.MissileAge is { } ageOf ? ageOf(missileNetId) : 0f;
+        BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(0x59), float.IsFinite(age) && age > 0f ? age : 0f);
+        return output;
+    }
 
     private static byte[] Insert(ReadOnlySpan<byte> p, int offset, int count)
     {
@@ -598,6 +617,9 @@ public sealed class Patch150Units
     {
         if (netId != 0) _kinds[netId] = kind;
     }
+
+    /// <summary>The missile's age in seconds by its net ID (MatchRuntimeNetwork: ReplicationDelivery.MissileAge); none sends 0.</summary>
+    public System.Func<uint, float>? MissileAge { get; set; }
 
     internal Patch150Wire.UnitKind KindOf(uint netId) =>
         _kinds.TryGetValue(netId, out var kind) ? kind : Patch150Wire.UnitKind.Other;
