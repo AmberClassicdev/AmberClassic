@@ -89,7 +89,7 @@ pwsh -NoProfile -File ./host/tools/build-server.ps1 -Patch 126 -Layout Home -Ver
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('126', '132')][string]$Patch,
+    [Parameter(Mandatory)][ValidateSet('126', '132', '150')][string]$Patch,
     [Parameter(Mandatory)][string]$GameRoot,
     [Parameter(Mandatory)][string]$AirRoot,
     [ValidateSet('Server', 'Home')][string]$Layout = 'Server',

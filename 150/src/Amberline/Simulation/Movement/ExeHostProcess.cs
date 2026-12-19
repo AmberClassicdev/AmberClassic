@@ -17,10 +17,14 @@ internal sealed class ExeHostException(string message) : Exception(message);
 internal sealed class ExeHostProcess : IDisposable
 {
     /// <summary>
-    /// The one executable the helper's addresses belong to: <c>League of Legends.exe</c> 1.0.0.132 (8,937,984 bytes; batch 768, the
-    /// master line; branch 126 pins the 1.0.0.126 one, AD8FFDFA...1539).
+    /// The executable of this line: <c>League of Legends.exe</c> 1.0.0.150 (9,725,800 bytes; the 1.0.0.132 line pins B2A1BF13...5E18). The
+    /// helper's addresses are still the 1.0.0.132 ones (native/exehost/exehost.c, ADDRESSES_PORTED_150), so <see cref="Unavailable"/> keeps
+    /// every match on the C# movement until <see cref="AddressesPorted"/> is set with them.
     /// </summary>
-    internal const string GameExecutableSha256 = "B2A1BF13FF633DAFDAA1A7BF51011B5D6B002342F0F31F13B40A5E70A83A5E18";
+    internal const string GameExecutableSha256 = "0F830C6438F24270FDFAEA9702D20E6692FC7AFEE94BA048AD264A2C2E3BA1F0";
+
+    /// <summary>Whether native/exehost/exehost.c holds 1.0.0.150 addresses (its ADDRESSES_PORTED_150). Not yet.</summary>
+    internal static readonly bool AddressesPorted = false;
 
     // A frame takes well under a millisecond and the longest plan a few; a reply this late means the process hangs.
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(2);
@@ -55,7 +59,8 @@ internal sealed class ExeHostProcess : IDisposable
         if (RuntimeInformation.OSArchitecture != Architecture.X64) return $"the host is {RuntimeInformation.OSArchitecture}; the helper needs x86-64";
         if (helper is null || !File.Exists(helper)) return "exehost is not installed beside the server";
         if (!File.Exists(exe)) return "League of Legends.exe is missing from the game data root";
-        if (!IsTheGameExecutable(exe)) return "League of Legends.exe is not the 1.0.0.132 executable (SHA-256 differs)";
+        if (!AddressesPorted) return "the helper's movement addresses are not ported to 1.0.0.150 yet";
+        if (!IsTheGameExecutable(exe)) return "League of Legends.exe is not the 1.0.0.150 executable (SHA-256 differs)";
         if (!File.Exists(grid)) return "the map's navigation grid is missing";
         return null;
     }
