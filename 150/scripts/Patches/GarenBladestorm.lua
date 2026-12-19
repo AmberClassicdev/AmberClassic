@@ -3,6 +3,9 @@
 -- units other than champions (132: 50%); no slow removal on activation and no slow reduction while spinning. The script deals half of the
 -- second each 0.5 s: the base half is a BbScriptOverridesLine row (10/22.5/35/47.5/60), and the patch takes (0.3 + 0.05 x rank) of total
 -- attack damage per tick in place of 0.7 of bonus attack damage. The crit part (the ratio part times the crit damage) is kept as shipped.
+-- Same notes: "Ignores unit collision during Judgment but takes a 20% movement speed penalty when spinning through minions". The 132 script
+-- already ghosts him; the penalty is added: while an enemy minion stands within 100 of him (a choice: the notes give no distance; 100 is
+-- about the sum of the two collision radii, so "through" a minion), his movement speed is 20% lower.
 Patches = {
   { Global = "BuffOnUpdateActionsBuildingBlocks", Function = "BBMath", Where = { DestVar = "RatioDamage" },
     Blocks = {
@@ -16,4 +19,16 @@ Patches = {
     Set = { MathOp = MO_MULTIPLY, Src2Value = 0.75 } },
   { Global = "BuffOnAllowAddBuildingBlocks", Function = "BBIf", Where = { Src1Var = "Owner", Src2Var = "Attacker" }, Blocks = {} },
   { Global = "SelfExecuteBuildingBlocks", Function = "BBSpellBuffRemoveType", Where = { Type = "BUFF_Slow" }, Blocks = {} },
+  { Global = "BuffOnUpdateActionsBuildingBlocks", Append = {
+    { Function = BBSetVarInTable, Params = { DestVar = "ThroughMinions", DestVarTable = "InstanceVars", SrcValue = false } },
+    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 100,
+      Flags = "AffectEnemies AffectMinions ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "ThroughMinions", DestVarTable = "InstanceVars", SrcValue = true } },
+    } },
+  } },
+  { Global = "BuffOnUpdateStatsBuildingBlocks", Append = {
+    { Function = BBIf, Params = { Src1Var = "ThroughMinions", Src1VarTable = "InstanceVars", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", Delta = -0.2 } },
+    } },
+  } },
 }
