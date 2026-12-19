@@ -118,4 +118,37 @@ public sealed partial class GameDataPaths
     }
 
     private const string Stamp = "merged.plan";
+
+    private HashSet<string>? _clientScripts;
+
+    /// <summary>
+    /// Whether the client of this release has a script of this name, the test the stock client's buff hash map makes (the names of the
+    /// <c>.luaobj</c> files of Spells and Items, here with the seven characters' Characters/&lt;name&gt;/Spells). Null when the release needs no
+    /// merged folder: then <see cref="GameData.HasClientBuff"/>'s listing is the client's. On a merged release the listing also holds the 132
+    /// scripts the 150 client dropped and the hand-written ones, which the 150 client does not know; this answers from the 150 files alone.
+    /// </summary>
+    public bool? ClientHasScript(string name)
+    {
+        if (MergedData is null) return null;
+        if (_clientScripts is null)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var folder in new[] { "Spells", "Items" })
+            {
+                var own = CaseInsensitivePaths.Resolve(Path.Combine(Root, "DATA", folder));
+                if (Directory.Exists(own))
+                    foreach (var file in Directory.EnumerateFiles(own, "*.luaobj")) names.Add(Path.GetFileNameWithoutExtension(file));
+            }
+            foreach (var folder in CharacterSpellFolders())
+                foreach (var file in Directory.EnumerateFiles(folder, "*.luaobj")) names.Add(Path.GetFileNameWithoutExtension(file));
+            _clientScripts = names;
+        }
+        return _clientScripts.Contains(name);
+    }
+}
+
+/// <summary>Port 1.0.0.150: the client's buff names (<see cref="GameDataPaths.ClientHasScript"/>), the 132 listing when the release needs no merge.</summary>
+public static class ClientBuffNames
+{
+    public static bool ClientKnowsBuff(this GameData data, string name) => data.Paths.ClientHasScript(name) ?? data.HasClientBuff(name);
 }

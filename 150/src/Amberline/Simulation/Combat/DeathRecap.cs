@@ -122,7 +122,7 @@ public readonly record struct DeathRecapOrigin(
         new[] { "WormAttack", "SweepingBlow", "WrathDamage", "Propel", "Burning", "DragonBurning", "SummonerFortify" }
             // Batch 192: a shipped spell with no client buff (SweepingBlow) is a known origin too. The client-buff gate alone left its
             // damage Unclassified, so the Sweep dropped out of the death recap; its name is the script's own, as for WormAttack.
-            .Where(name => GameData.Default.HasClientBuff(name) || GameData.Default.HasSpell(name))
+            .Where(name => GameData.Default.ClientKnowsBuff(name) || GameData.Default.HasSpell(name))
             .ToDictionary(ProtocolEncoding.HashString, name => (name,
                 name is "WormAttack" or "SweepingBlow"
                     ? DeathRecapEventSource.Spell : DeathRecapEventSource.Buff)));
