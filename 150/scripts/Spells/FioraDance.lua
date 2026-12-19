@@ -1,7 +1,7 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- Blade Waltz: Fiora strikes Effect1 (5) times, a strike every 0.4 s (FioraDanceStrike's OverrideCastTime 0.3 + 0.1, the RiotZed 4.17
 -- kit's spacing), untargetable and unable to move, attack or cast meanwhile (FioraDanceStatus). The first strike is on the target;
--- the next on a random enemy within 400 (CastRange) of her; the last returns to the first target when it lives within 800. Each strike
+-- the next on a random enemy champion within 400 (CastRange) of her (the tooltip: "striking random champions"); the last returns to the first target when it lives within 800. Each strike
 -- deals Effect2 (160/330/500) + Coefficient (0.75, read at run time) bonus attack damage physical damage; a unit struck before takes
 -- Effect3 (25)%. Reconstruction: the ratio is the 150 record's (2012 guides give 1.2, RiotZed 4.17 has 1.15), the 800 is a judgement.
 TargetExecuteBuildingBlocks = {

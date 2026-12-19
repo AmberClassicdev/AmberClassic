@@ -1,8 +1,8 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- Decimate: Darius swings his axe around him. Every enemy within 425 (CastRadiusSecondary) takes 70/105/140/175/210 (Effect2) + 0.7 bonus
--- attack damage (Coefficient2, read at run time) physical damage; one beyond 270 (CastRange, the handle) is struck by the blade and takes 50% more (Effect1;
+-- attack damage (Coefficient2, read at run time) physical damage; a champion beyond 270 (CastRange, the handle) is struck by the blade and takes 50% more (Effect1;
 -- Coefficient 1.05 = 0.7 * 1.5 agrees). Every unit hit (not a structure) gets a Hemorrhage stack, as the 150 PreLoad (dariushemo,
--- dariushemointernal) says. Reconstruction: the blade bonus applies to every unit, and no Fury/heal of later patches.
+-- dariushemointernal) says. The tooltip: only champions take the blade bonus. No Fury/heal of later patches.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_aoe_cast.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
@@ -19,7 +19,13 @@ SelfExecuteBuildingBlocks = {
     { Function = BBGetUnitPosition, Params = { UnitVar = "Unit", PositionVar = "UnitPos" } },
     { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "UnitPos", DestVar = "Distance" } },
     { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Blade", SrcValue = false } },
     { Function = BBIf, Params = { Src1Var = "Distance", Value2 = 270, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+      { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Blade", SrcValue = true } },
+      } },
+    } },
+    { Function = BBIf, Params = { Src1Var = "Blade", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBApplyDamage, Params = { TargetVar = "Unit", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "OuterDamage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
       { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_tar.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
     } },

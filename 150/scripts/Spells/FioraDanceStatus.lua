@@ -75,7 +75,7 @@ BuffOnUpdateActionsBuildingBlocks = {
         } },
       } },
       { Function = BBIf, Params = { Src1Var = "Struck", Value2 = false, CompareOp = CO_EQUAL }, SubBlocks = {
-        { Function = BBForEachUnitInTargetAreaRandom, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Range", RangeVarTable = "InstanceVars", Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Victim", MaximumUnitsToPick = 1 }, SubBlocks = {
+        { Function = BBForEachUnitInTargetAreaRandom, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Range", RangeVarTable = "InstanceVars", Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Victim", MaximumUnitsToPick = 1 }, SubBlocks = {
           { Function = BBGetUnitPosition, Params = { UnitVar = "Victim", PositionVar = "VictimPos" } },
           { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "VictimPos" } },
           { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "VictimPos", DestVar = "Reach" } },
