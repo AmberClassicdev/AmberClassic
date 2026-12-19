@@ -43,5 +43,37 @@ internal static partial class BbScriptOverridesLine
         new("JudicatorDivineBlessing", "Duration", null, [2.5], [3], "Kayle/Patch_history V1.0.0.138, Divine Blessing: movement speed duration 3 seconds from 2.5."),
         new("JudicatorRighteousFuryAttack", "Src1Value", null, [0.2], [0.4],
             "Kayle/Patch_history V1.0.0.145, Righteous Fury: active ability power ratio 40% AP from 20% AP."),
+        // Lee Sin (patch history on the League of Legends wiki; the 150 data agrees: BlindMonkWOne/WTwo Effect2 5 / 9 / 13 / 17 / 21, cooldown 9).
+        new("BlindMonkWTwo", "SrcValueByLevel", "LifestealPercent", [0.05, 0.10, 0.15, 0.20, 0.25], [0.05, 0.09, 0.13, 0.17, 0.21],
+            "Lee_Sin/Patch_history V1.0.0.139, Iron Will: \"Bonus sustain reduced to 5 / 9 / 13 / 17 / 21% from 5 / 10 / 15 / 20 / 25%.\""),
+        // The manager puts Safeguard on cooldown itself: CD + what is left of the 3 s window for the second cast. 132: 5 + 3 = the data's 8;
+        // 150 data says 9, so CD 6 (deduction from the data, the script for 150 is not available).
+        new("BlindMonkWManager", "SrcValueByLevel", "CD", [5, 5, 5, 5, 5], [6, 6, 6, 6, 6],
+            "Lee_Sin/Patch_history V1.0.0.139, Safeguard: cooldown 9 seconds from 8 (150 data: Cooldown 9)."),
+        new("BlindMonkQTwoDash", "Src1Value", null, [0.1], [0.08],
+            "Lee_Sin/Patch_history V1.0.0.133, Resonating Strike: bonus damage 8% of the target's missing health from 10%."),
+        new("BlindMonkPassive", "Delta", null, [0.5], [0.4],
+            "Lee_Sin/Patch_history V1.0.0.133, Flurry: attack speed 40% from 50%."),
+        // Master Yi.
+        new("Highlander", "DurationByLevel", null, [6, 9, 12], [8, 10, 12],
+            "Master_Yi/Patch_history V1.0.0.139, Highlander: duration 8 / 10 / 12 seconds from 6 / 9 / 12 (150 data Effect1 8 / 10 / 12)."),
+        // Miss Fortune.
+        new("MissFortuneRShotExtra", "Src2Value", null, [1.15], [1.2],
+            "Miss_Fortune/Patch_history V1.0.0.139, Double Up: bounce damage 120% from 115%."),
+        new("MissFortuneScatterAoE", "SrcValueByLevel", "MoveSpeedMod", [-0.2, -0.25, -0.3, -0.35, -0.4], [-0.2, -0.28, -0.36, -0.44, -0.52],
+            "Miss_Fortune/Patch_history V1.0.0.142, Make It Rain: slow 20 / 28 / 36 / 44 / 52% from 20 / 25 / 30 / 35 / 40%."),
+        // Strut: 25 movement speed once she has not been hurt for the debuff's duration, then +N per second up to 70. 150 tooltip
+        // (game_character_passiveDescription_MissFortune): "After 5 seconds ... 25 Movement Speed. This bonus increases by 9 each second up to ... 70."
+        new("MissFortuneStrut", "Src2Value", null, [3.93], [9], "Miss_Fortune/Patch_history V1.0.0.147b, Strut: +9 movement speed per second (150 tooltip)."),
+        new("MissFortuneStrut", "Duration", null, [7], [5], "Miss_Fortune/Patch_history V1.0.0.147b, Strut: active after 5 seconds without damage from 7 (150 tooltip)."),
+        new("MissFortuneStrutDebuff", "Duration", null, [7], [5], "Miss_Fortune/Patch_history V1.0.0.147b, Strut: active after 5 seconds without damage from 7 (150 tooltip)."),
+        // Nocturne.
+        new("NocturneUmbraBlades", "SrcValueByLevel", "Heal", [15, 15, 15, 15, 15, 15, 20, 20, 20, 20, 20, 20, 25, 25, 25, 25, 25, 25],
+            [10, 10, 10, 10, 10, 10, 18, 18, 18, 18, 18, 18, 26, 26, 26, 26, 26, 26],
+            "Nocturne/Patch_history V1.0.0.140b, Umbra Blades: heal per hit 10 / 18 / 26 (levels 1 / 7 / 13) from 15 / 20 / 25."),
+        new("NocturneUmbraBladesAttack", "SrcValueByLevel", "Heal", [15, 15, 15, 15, 15, 15, 20, 20, 20, 20, 20, 20, 25, 25, 25, 25, 25, 25],
+            [10, 10, 10, 10, 10, 10, 18, 18, 18, 18, 18, 18, 26, 26, 26, 26, 26, 26],
+            "Nocturne/Patch_history V1.0.0.140b, Umbra Blades: heal per hit 10 / 18 / 26 (levels 1 / 7 / 13) from 15 / 20 / 25."),
+        new("NocturneShroudofDarkness", "Duration", null, [2], [1.5], "Nocturne/Patch_history V1.0.0.143, Shroud of Darkness: spell shield 1.5 seconds from 2."),
     ];
 }
