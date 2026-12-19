@@ -250,6 +250,20 @@ si le bit diffère de « même équipe que le joueur local » ; 132 lisait l'id 
 (« flash_itemshop_outofrange » si le bit 0 est mis, « flash_itemshop_disabled » sinon) et garde le bit ; aucun autre code ne lit ce
 bit. La boutique marche sans ce paquet ; le serveur ne l'envoie pas.
 
+## Début de partie : lecteurs relus (19/12)
+
+Relus dans l'exe 150 et comparés aux octets d'une partie sans client (`match --wire150`, contrôle `wirecheck.py`) :
+StartSpawn 0x5F (case 0x82408d : octets 5 et 6), SpawnMinion 0x7A (case 0x824c1f : équipe et drapeaux u16 @0x1E, taille de vision
+@0x24, nom @0x28, skin @0x68), CreateNeutral 0x60 (case 0x823bb2), WorldSendGameNumber 0x8F (case 0x825cda : chaîne @0x2D),
+MoveCameraToPoint 0x24 (case 0x827074 : cible @0x12, durée @0x1E), SpawnLevelProp 0xCD (case 0x824d7a), UpdateLevelProp 0xCE
+(case 0x8251ca : nom @5, début @0x45, durée @0x49, net id @0x4D, drapeaux @0x51, commande @0x55), CapturePointEvent 0xCF (case
+0x825088 : net id @5, @9, @0xA, commande @0xB), CapturePointValue 0xD0 (case 0x825614 : index @5, net id @6, type @0xA, commande
+@0xF). EnterLocalVisibility 0xAB : même lecteur (0x811130) pour héros, sbire et tourelle (tables 0xacd988, 0xace568, 0xac9828).
+
+**RespawnPointCommand** (0xD2, 132 0xDF), commande 0 : les deux clients lisent trois flottants @0xF (132 0x7c51d4 -> 0x8d5af0, 150
+0x89c4ab -> 0x967b10), donc 27 octets ; le serveur (code commun au 132) en construit 11. Ce n'est pas un changement 132 -> 150.
+Côté 150 le paquet est complété à 27 octets avec une position nulle (pas de source pour la position envoyée par Riot).
+
 ## Reste à confirmer
 
 ENet MTU (996 trouvé à la même place),

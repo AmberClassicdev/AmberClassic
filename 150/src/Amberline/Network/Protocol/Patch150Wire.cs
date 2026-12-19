@@ -116,6 +116,7 @@ public static class Patch150Wire
             0x81 => SpawnMinion(p),
             0x67 when p.Length == 323 => CreateNeutral(p, units),
             0xDA => SpawnLevelProp(p),
+            0xDF when p.Length == 11 && p[5] == 0 => RespawnPointCreate(p),
             0x1C => FloatingText(p),
             0x4B or 0xAC => EventPacket(p),
             0x24 => DeathRecap(p),
@@ -254,6 +255,14 @@ public static class Patch150Wire
         p[stack..].CopyTo(output.AsSpan(stack + 2 + 4));
         return output;
     }
+
+    // RespawnPointCommand (132 0xDF, 150 0xD2), command 0. Both clients read three floats at 0xF after the index at 6 and the u32 at 7
+    // (132 0x7c51d4: lea esi, [ebx+0xf] then 0x8d5af0; 150 0x89c4ab then 0x967b10, which stores them at the start of the point's
+    // record), so the packet is 27 bytes; RiotZed 4.17 names the field pos (PKT_S2C_HandleRespawnPointUpdate_s, 27 bytes). The server's
+    // builder (DominionPackets.CreateRespawnPoint, shared with the 132 server) stops at 11 bytes and the client reads past the packet.
+    // Reconstruction: no source gives the position the retail server sent, so it is sent as zero; the 16 bytes are there so that the
+    // client reads the packet and nothing else.
+    private static byte[] RespawnPointCreate(ReadOnlySpan<byte> p) => Pad(p, 27);
 
     private static byte[] Insert(ReadOnlySpan<byte> p, int offset, int count)
     {
