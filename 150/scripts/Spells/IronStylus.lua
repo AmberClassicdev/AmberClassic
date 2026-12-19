@@ -1,5 +1,5 @@
 -- NOT RETAIL. Locket of the Iron Solari's active (1.0.0.150): the holder and allied champions within the spell's CastRadius get
--- IronStylusBuff, a 5 second shield of 50 + 10 per holder level; 60 second cooldown. Numbers: the item description of patch 1.0.0.150 (wiki item page of that patch).
+-- IronStylusBuff, a 5 second shield of 50 + 10 per holder level; 60 second cooldown. Numbers: the item's description in the 1.0.0.150 client text.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Radius", SpellName = "IronStylus", DataField = "CastRadius" } },
   { Function = BBGetLevel, Params = { TargetVar = "Owner", DestVar = "Level" } },

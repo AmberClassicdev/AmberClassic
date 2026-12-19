@@ -1,6 +1,6 @@
 -- NOT RETAIL. Blade of the Ruined King (1.0.0.150). UNIQUE Passive: attacks deal 4% of the target's current Health as magic damage and
 -- heal for half of it, at most 120 against minions. The active is the release's SwordOfFeastAndFamine (Spells/SwordOfFeastAndFamine.lua).
--- Numbers: the item description of patch 1.0.0.150 (wiki item page of that patch). The cap is read as a cap on the damage against any unit that is not a champion; the heal is half the damage before resistances.
+-- Numbers: the item's description in the 1.0.0.150 client text. The cap is read as a cap on the damage against any unit that is not a champion; the heal is half the damage before resistances.
 ItemOnHitUnitBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
     { Function = BBGetPAROrHealth, Params = { DestVar = "Health", OwnerVar = "Target", Function = GetHealth, PARType = PAR_MANA } },
