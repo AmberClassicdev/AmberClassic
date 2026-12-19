@@ -62,7 +62,7 @@ public static class BbAmumuChecks
     // Cursed Touch
     // ------------------------------------------------------------------------------------------------------------
 
-    [Check("scripting.bb-amumu-cursed-touch-takes-15-25-or-35-magic-resist-for-four-seconds")]
+    [Check("scripting.bb-amumu-cursed-touch-takes-15-25-or-35-magic-resist-for-three-seconds")]
     public static void CursedTouchFollowsTheLevelTable()
     {
         using var match = Duel();
@@ -86,7 +86,7 @@ public static class BbAmumuChecks
             var touch = Buff(foe, "CursedTouch") ?? throw new InvalidOperationException($"level {level}: the hit left no Cursed Touch ({Names(foe)})");
             // 132: CharScriptAmumu's CursedTouch is BUFF_Shred (126: CombatDehancer; see BbBuffRuntime.NegativeTypes).
             TestAssert.Equal(BuffType.Shred, touch.Type, "a Shred debuff (132)");
-            TestAssert.Near(4.0, touch.ExpiresAt, 0.9, "four seconds");
+            TestAssert.Near(3.0, touch.ExpiresAt, 0.9, "three seconds (1.0.0.144: 4 s -> 3 s)");
             match.Advance(0.2);
             TestAssert.Near(30.0 - reduction, foe.SpellBlock, 1e-6, $"level {level}: {reduction} off the magic resistance");
         }
@@ -239,7 +239,7 @@ public static class BbAmumuChecks
         match.Advance(0.5);
         // Batch 340: the cast frame pays, CastFrameOf after the press.
         TestAssert.Near(10.0, hero.SpellCooldowns[2] + 0.5 - match.CastFrameOf(2), 0.1, "10 s at rank one");
-        TestAssert.Near(50.0, mana - hero.Mana, 0.5, "50 mana");
+        TestAssert.Near(35.0, mana - hero.Mana, 0.5, "35 mana (1.0.0.144 notes: 50 -> 35)");
         TestAssert.Equal(1, HitsOn(match, "Foe").Count, "the unit at 300 is hit");
         TestAssert.Near(75.0, HitsOn(match, "Foe")[0].Raw, 1e-4, "75 magic damage at rank one");
         TestAssert.Equal(0, HitsOn(match, "FarFoe").Count, "the unit at 380 is outside the 350 ring");
@@ -284,7 +284,7 @@ public static class BbAmumuChecks
         TestAssert.True(match.Cast(3, hero), "R accepted");
         match.Advance(0.5);
         // Batch 340: the cast frame pays, CastFrameOf after the press.
-        TestAssert.Near(170.0, hero.SpellCooldowns[3] + 0.5 - match.CastFrameOf(3), 0.1, "170 s at rank one");
+        TestAssert.Near(150.0, hero.SpellCooldowns[3] + 0.5 - match.CastFrameOf(3), 0.1, "150 s at rank one (1.0.0.150 spell data; 132: 170)");
         TestAssert.Near(100.0, mana - hero.Mana, 0.5, "100 mana at rank one");
         TestAssert.Equal(1, HitsOn(match, "Foe").Count, "the unit at 300 is struck once");
         TestAssert.Near(150.0, HitsOn(match, "Foe")[0].Raw, 1e-4, "150 magic damage at rank one");

@@ -249,13 +249,15 @@ public static class DominionPropsChecks
         return (names[index], point);
     }
 
-    [Check("dominion.opening-announcement-plays-thirty-seconds-before-the-release")]
-    public static void TheFirstStartMessageIsThirtySecondsBeforeTheRelease()
+    [Check("dominion.opening-release-is-the-shipped-45-seconds")]
+    public static void TheReleaseIsTheShipped45Seconds()
     {
-        TestAssert.Near(50.0, OpeningCeremonyTiming.FirstAnnouncementSeconds, 1e-9,
-            "the battle-begins-in-30-seconds message plays at 50 s, 30 s before the 80 s release (NOT RETAIL)");
-        TestAssert.Near(OpeningCeremonyTiming.ReleaseSeconds - 30.0, OpeningCeremonyTiming.FirstAnnouncementSeconds, 1e-9,
-            "the first message is 30 s before the release");
+        // The 132 line's 80 s release and its first message 30 s before it are not 150 (owner decision 19 December 2026).
+        TestAssert.Near(45.0, OpeningCeremonyTiming.ReleaseSeconds, 1e-9, "the ceremony releases at the shipped 45 s");
+        TestAssert.True(double.IsPositiveInfinity(OpeningCeremonyTiming.FirstAnnouncementSeconds),
+            "the quest host never sends the first message itself; the shipped node does");
+        TestAssert.Equal("45", OpeningCeremonyTiming.ReleaseOverride("x/OdinScriptBehaviorTrees.xml", "OdinOpeningCeremony", "GreaterFloat", "RightHandSide", "45"),
+            "the loader keeps the shipped threshold");
     }
 
     private static string Ascii(ReadOnlySpan<byte> bytes, int offset, int length)

@@ -56,7 +56,7 @@ public static class BbWarwickChecks
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Warwick");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
-        TestAssert.Equal(31, closure.ScriptNames.Count(), "the closure is 31 scripts: his own, the spells, the global Suppression and GlobalDrain, and the bot fortify and disconnect helpers");
+        TestAssert.Equal(32, closure.ScriptNames.Count(), "the closure is 32 scripts: his own, the spells, the global Suppression and GlobalDrain, the bot fortify and disconnect helpers, and the 1.0.0.150 EternalThirstBuff");
         // The passive's inibin name has a space ("Eternal Thirst"); the character script adds the buff EternalThirstIcon itself (the same as Zilean's passive).
         TestAssert.Equal(["Eternal Thirst"], closure.Dangling.Select(dangling => dangling.Name).ToArray(), "one dangling name: the passive's spaced inibin name");
 
