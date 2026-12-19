@@ -1,0 +1,179 @@
+using Amberline.Core;
+using Amberline.Simulation.Spells.Bb;
+using static Amberline.Tests.BbM3;
+
+namespace Amberline.Tests;
+
+/// <summary>
+/// 1.0.0.150: Elise plays from the scripts written for 150 (150/scripts; NOT RETAIL, the 150 client ships her scripts with their PreLoad only).
+/// The figures are the 150 inibin numbers the scripts read (EliseHumanQ, EliseHumanW, EliseR, EliseSpiderQCast, EliseSpiderEInitial).
+/// </summary>
+public static class Authored150EliseChecks
+{
+    private static Match Arena(int rank = 5)
+    {
+        var match = new Match("Elise", foeChampion: "Ezreal");
+        match.Learn(rank);
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7400, 7000);
+        match.Ally.Position = new Position2(3000, 3000);
+        match.Refill();
+        return match;
+    }
+
+    private static int Ready(Entity hero)
+    {
+        var buffs = hero.Buffs.Where(buff => buff.Name == "EliseSpiderlingsReady").ToList();
+        return buffs.Count == 0 ? 0 : Math.Max(buffs.Count, buffs.Max(buff => buff.Stacks));
+    }
+
+    private static List<Entity> Spiderlings(Match match) =>
+        match.Runtime.World.Entities.Values.Where(entity => entity.Alive && Buff(entity, "EliseSpiderling") is not null).ToList();
+
+    [Check("scripting.authored150-elise-closure-loads")]
+    public static void ClosureLoads()
+    {
+        var module = new BbChampionModule("Elise");
+        foreach (var name in new[] { "CharScriptElise", "ElisePassive", "EliseSpiderlingsReady", "EliseHumanQ", "EliseHumanW", "EliseHumanE", "EliseR",
+                     "EliseRSpider", "EliseSpiderling", "EliseSpiderQCast", "EliseSpiderQ", "EliseSpiderW", "EliseSpiderEInitial", "EliseSpiderE",
+                     "EliseSpiderEDescent" })
+            TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
+    }
+
+    [Check("scripting.authored150-elise-neurotoxin-takes-current-health-and-readies-a-spiderling")]
+    public static void Neurotoxin()
+    {
+        using var match = Arena();
+        var health = match.Foe.Health;
+        TestAssert.True(match.Cast(0, match.Foe), "Neurotoxin casts");
+        match.Advance(1.0);
+        var hits = HitsOn(match, "Foe");
+        TestAssert.True(hits.Count == 1, $"the foe is struck once ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Near(230 + 0.08 * health, hits[0].Raw, 1.0, "230 + 8% of current health at rank 5");
+        TestAssert.Equal(1, Ready(match.Hero), "a spiderling is readied");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-cocoon-stuns-the-first-enemy")]
+    public static void Cocoon()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(2, at: match.Foe.Position), "Cocoon casts");
+        match.Advance(1.0);
+        TestAssert.True(match.Foe.Buffs.Any(buff => buff.Name.Contains("Stun", StringComparison.OrdinalIgnoreCase)),
+            $"the foe is stunned ({Names(match.Foe)})");
+        TestAssert.Equal(1, Ready(match.Hero), "a spiderling is readied");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-volatile-spiderling-walks-and-explodes")]
+    public static void VolatileSpiderling()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(1, at: match.Foe.Position), "Volatile Spiderling casts");
+        match.Advance(2.0);
+        var hits = HitsOn(match, "Foe");
+        TestAssert.True(hits.Count == 1, $"the foe is struck once ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Near(275, hits[0].Raw, 1.0, "275 at rank 5, no ability power");
+        TestAssert.Equal(1, Ready(match.Hero), "a spiderling is readied");
+        TestAssert.False(match.Runtime.World.Entities.Values.Any(entity => entity.Alive && Buff(entity, "EliseHumanW") is not null), "the spiderling is gone");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-spider-form-summons-and-returns-the-spiderlings")]
+    public static void SpiderForm()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7500, 7000);
+        TestAssert.True(match.Cast(0, match.Foe), "Neurotoxin casts");
+        match.Advance(1.0);
+        match.Foe.Position = new Position2(9500, 9500);
+        TestAssert.Equal(1, Ready(match.Hero), "one spiderling is ready");
+        var armor = match.Hero.Armor;
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        TestAssert.True(match.Hero.ScriptCharacterData is { SkinName: "EliseSpider", OverrideSpells: true }, "Elise is the spider");
+        TestAssert.Equal("EliseSpiderQCast", match.Module.SpellName(match.Hero, 0), "the spider's Q");
+        TestAssert.Equal("EliseRSpider", match.Module.SpellName(match.Hero, 3), "the spider's R");
+        TestAssert.Equal(1, Spiderlings(match).Count, "one spiderling is summoned");
+        TestAssert.Equal(0, Ready(match.Hero), "none is left ready");
+        TestAssert.Near(armor + 20, match.Hero.Armor, 0.5, "+20 armor at R rank 3");
+        TestAssert.True(match.Hero.SpellCooldowns[3] > 3.0, $"R waits its 4 s ({match.Hero.SpellCooldowns[3]:0.00})");
+        TestAssert.True(match.Hero.SpellCooldowns[0] < 0.01, $"the spider's Q keeps its own cooldown, not Neurotoxin's ({match.Hero.SpellCooldowns[0]:0.00})");
+        match.Advance(4.0);
+        match.Refill();
+        TestAssert.True(match.Cast(3), "Human Form casts");
+        match.Advance(1.0);
+        TestAssert.True(match.Hero.ScriptCharacterData is null, "Elise is human again");
+        TestAssert.Equal("EliseHumanQ", match.Module.SpellName(match.Hero, 0), "the human Q");
+        TestAssert.Equal(0, Spiderlings(match).Count, "the spiderling is gone");
+        TestAssert.Equal(1, Ready(match.Hero), "the living spiderling is ready again");
+        TestAssert.Near(armor, match.Hero.Armor, 0.5, "the armor bonus is gone");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-spiderlings-fight-beside-her")]
+    public static void SpiderlingsFight()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(0, match.Foe), "Neurotoxin casts");
+        match.Advance(1.0);
+        match.Refill();
+        TestAssert.True(match.Cast(2, at: match.Foe.Position), "Cocoon casts");
+        match.Advance(1.0);
+        TestAssert.Equal(2, Ready(match.Hero), "two spiderlings are ready");
+        match.Refill();
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        var brood = Spiderlings(match);
+        TestAssert.Equal(2, brood.Count, "two spiderlings");
+        // 30 attack damage at R rank 3 (EliseR Effect1), no ability power.
+        TestAssert.Near(30, brood[0].AttackDamage, 0.5, $"a spiderling's attack damage ({brood[0].AttackDamage:0.0})");
+        match.Hero.HeroAutoAcquire = true;
+        match.Advance(4.0);
+        var bites = match.Log.Hits.Where(line => line.Contains("->Foe ", StringComparison.Ordinal) && !line.Contains("Elise->", StringComparison.Ordinal)).ToList();
+        TestAssert.True(bites.Count > 0, $"the spiderlings attack the foe ({string.Join(" | ", match.Log.Hits.TakeLast(8))})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-venomous-bite-takes-missing-health")]
+    public static void VenomousBite()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        match.Refill();
+        match.Foe.Health = match.Foe.MaxHealth - 400;
+        var missing = match.Foe.MaxHealth - match.Foe.Health;
+        TestAssert.True(match.Cast(0, match.Foe), "Venomous Bite casts");
+        match.Advance(1.0);
+        var bite = HitsOn(match, "Foe").Where(hit => Math.Abs(hit.Raw - (230 + 0.08 * missing)) < 1.0).ToList();
+        TestAssert.True(bite.Count == 1, $"230 + 8% of missing health at rank 5 ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 250, $"Elise lunged to the foe ({Dist(match.Hero.Position, match.Foe.Position):0})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-rappel-lifts-and-lands")]
+    public static void Rappel()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        match.Refill();
+        TestAssert.True(match.Cast(2, at: new Position2(6800, 7000)), "Rappel casts on the ground");
+        match.Advance(0.3);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is not null, "Elise is in the air");
+        TestAssert.False(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "she is untargetable");
+        TestAssert.Equal("EliseSpiderEDescent", match.Module.SpellName(match.Hero, 2), "the descent is offered");
+        TestAssert.True(match.Cast(2, match.Foe), "the descent casts on the foe");
+        match.Advance(1.0);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "she is down");
+        TestAssert.True(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "she is targetable again");
+        TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 100, $"she came down on the foe ({Dist(match.Hero.Position, match.Foe.Position):0})");
+        TestAssert.Equal("EliseSpiderEInitial", match.Module.SpellName(match.Hero, 2), "Rappel is back");
+        TestAssert.True(match.Hero.SpellCooldowns[2] > 15, $"its cooldown starts ({match.Hero.SpellCooldowns[2]:0.00})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    private static double Dist(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
+}
