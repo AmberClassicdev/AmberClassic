@@ -57,7 +57,7 @@ public static class Authored150JaycePresentationChecks
         TestAssert.True(shock.Bone == "C_BUFFBONE_GLB_CHEST_LOC", "on his chest buff bone");
         TestAssert.True(match.Cast(3, match.Hero), "Transform casts");
         match.Advance(0.2);
-        Shown(match, "jayce_model_swap_buff_range.troy");
+        Shown(match, "jayce_model_swap_buff_range.troy", "jayce_stance_range.troy", "jayce_stance_range_hammer.troy");
         var glow = match.Log.EffectCalls.First(e => e.Name.Equals("jayce_model_swap_buff_range.troy", StringComparison.OrdinalIgnoreCase));
         match.Hero.HeroAutoAcquire = true;
         match.Advance(2.5);

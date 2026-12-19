@@ -126,6 +126,24 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(HasBuff150(small, "SyndraW"), "the small monster " + small.Name + " is seized");
     }
 
+    [Check("scripting.authored150-syndra-orbiting-spheres-leave-with-r-and-come-back")]
+    public static void SyndraOrbit()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+        var syndra = match.Hero(0);
+        var annie = match.Hero(1);
+        match.Runtime.Tick(0.2);
+        TestAssert.True(HasBuff150(syndra, "SyndraRVisual"), "the orbit is on Syndra from the start");
+        annie.Position = new Position2(syndra.Position.X + 400.0, syndra.Position.Z);
+        RealHealth150(match, annie);
+        TestAssert.True(Cast150(match, syndra, 3, annie.Position, annie), "Unleashed Power is cast");
+        match.Runtime.Tick(0.5);
+        TestAssert.True(HasBuff150(syndra, "SyndraRTimer"), "the spheres are away");
+        match.Runtime.Tick(2.0);
+        TestAssert.False(HasBuff150(syndra, "SyndraRTimer"), "the spheres are back");
+        TestAssert.True(HasBuff150(syndra, "SyndraRVisual"), "the orbit is on Syndra again");
+    }
+
     [Check("scripting.authored150-syndra-e-knocks-back-and-stuns-with-a-sphere")]
     public static void SyndraE()
     {

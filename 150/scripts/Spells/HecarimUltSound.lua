@@ -1,5 +1,7 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
--- Onslaught of Shadows' charge (see HecarimUlt): the move, then the shockwave where it ends.
+-- Onslaught of Shadows' charge (see HecarimUlt): the move, then the shockwave where it ends. The shockwave adds Flee (BUFF_Flee, new in
+-- 1.0.0.150: "causing nearby enemies to flee from Hecarim", game_spell_tooltip_HecarimUlt; Flee.luaobj is the "Terrify" buff with
+-- globalterrify.troy), not the wandering Fear: the unit's AI script runs it straight away from Hecarim (OnFleeBegin, MakeFleePoint).
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Landing", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "WaveDamage", RequiredVarTable = "InstanceVars" } },
@@ -15,7 +17,7 @@ BuffOnMoveEndBuildingBlocks = {
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 300, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
     { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },
     { Function = BBApplyDamage, Params = { TargetVar = "Unit", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "WaveDamage", DamageVarTable = "InstanceVars", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
-    { Function = BBApplyFear, Params = { AttackerVar = "Owner", TargetVar = "Unit", Duration = 0, DurationVar = "FearDuration", DurationVarTable = "InstanceVars" } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "Flee", BuffAddType = BUFF_RENEW_EXISTING, StacksExclusive = true, BuffType = BUFF_Flee, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "FearDuration", DurationVarTable = "InstanceVars", TickRate = 0, CanMitigateDuration = true } },
   } },
   { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
 }
