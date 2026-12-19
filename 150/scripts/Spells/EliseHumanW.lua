@@ -1,8 +1,10 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only). The descriptions follow the English tooltips of the 150 client era (fontconfig_en_US 0.0.0.112).
 -- Volatile Spiderling: a spiderling (EliseSpiderling, idle, untargetable) walks to the target point, up to CastRange (950), at 460 (the
 -- spiderling record's speed), and explodes when an enemy comes within 100 of it or after Effect4 (3) s: Effect3 (75-275) + Coefficient
--- (0.8) ability power magic damage to the enemies within CastRadius (235). A hit readies a spiderling. Reconstruction: the 100 trigger
--- and the speed come from the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT). At the point, it chases an enemy champion within 500 (BuffOnMoveEnd).
+-- (0.8) ability power magic damage to the enemies within CastRadius (235). A hit readies a spiderling. Reconstruction, after the 4.14
+-- traffic the RiotZed 4.17 kit records (git.riotzed.com/RiotZed/server-public, MIT, content/kits/authored/elise.lua): it turns to the
+-- closest enemy within 500 as it goes, explodes within 100 of it, cannot be damaged, glows green for its team and red for the other.
+-- Its speed is the spiderling record's.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
@@ -28,21 +30,24 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Exploded", SrcValue = 0 } },
   { Function = BBSetStatus, Params = { Status = SetTargetable, TargetVar = "Owner", SrcValue = false } },
   { Function = BBSetStatus, Params = { Status = SetCanAttack, TargetVar = "Owner", SrcValue = false } },
-  { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_Human_Volatile_green.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSetStatus, Params = { Status = SetInvulnerable, TargetVar = "Owner", SrcValue = true } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_Human_Volatile_green.troy", EffectNameForOtherTeam = "Elise_Human_Volatile_red.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_OWNER, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
   { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 460, Gravity = 0, IdealDistance = 0, MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSetStatus, Params = { Status = SetInvulnerable, TargetVar = "Owner", SrcValue = false } },
   { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
     { Function = BBApplyDamage, Params = { TargetVar = "Owner", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 10000, DamageType = TRUE_DAMAGE, SourceDamageType = DAMAGESOURCE_INTERNALRAW, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
   } },
 }
-BuffOnMoveEndBuildingBlocks = {
+BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Exploded", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSetBuffCasterUnit, Params = { CasterVar = "Elise" } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Trigger", SrcValue = 0 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Closest", SrcValue = 501 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Found", SrcValue = 0 } },
-    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Elise", CenterVar = "Owner", Range = 500, Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
+    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Elise", CenterVar = "Owner", Range = 500, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
       { Function = BBDistanceBetweenObjects, Params = { ObjectVar1 = "Owner", ObjectVar2 = "Unit", DestVar = "Gap" } },
       { Function = BBIf, Params = { Src1Var = "Gap", Src2Var = "Closest", CompareOp = CO_LESS_THAN }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "Closest", SrcVar = "Gap" } },
@@ -51,16 +56,15 @@ BuffOnMoveEndBuildingBlocks = {
       } },
     } },
     { Function = BBIf, Params = { Src1Var = "Found", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBMoveToUnit, Params = { UnitVar = "Owner", TargetVar = "Prey", Speed = 460, Gravity = 0, MoveBackBy = 0, MaxTrackDistance = 1000, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER } },
-    } },
-  } },
-}
-BuffOnUpdateActionsBuildingBlocks = {
-  { Function = BBIf, Params = { Src1Var = "Exploded", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSetBuffCasterUnit, Params = { CasterVar = "Elise" } },
-    { Function = BBSetVarInTable, Params = { DestVar = "Trigger", SrcValue = 0 } },
-    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 100, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
-      { Function = BBSetVarInTable, Params = { DestVar = "Trigger", SrcValue = 1 } },
+      { Function = BBIf, Params = { Src1Var = "Closest", Value2 = 100, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Trigger", SrcValue = 1 } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBIf, Params = { Src1Var = "Prey", Src2Var = "Seeking", Src2VarTable = "InstanceVars", CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+          { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Seeking", SrcVar = "Prey" } },
+          { Function = BBMoveToUnit, Params = { UnitVar = "Owner", TargetVar = "Prey", Speed = 460, Gravity = 0, MoveBackBy = 0, MaxTrackDistance = 1000, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER } },
+        } },
+      } },
     } },
     { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
     { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Var = "Start", Src2VarTable = "InstanceVars", Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "Elapsed" } },

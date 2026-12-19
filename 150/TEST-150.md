@@ -20,8 +20,10 @@ jeu 0.0.0.68) et les textes et voix anglais (projet de langue 0.0.0.112) viennen
 
 1. Décompresse `server-scripts-1.0.0.132.zip` (5 Mo) dans le dossier `game` de l'installation, `C:\Amberline 150\game`. Il crée
    `projects\lol_game_client\releases\0.0.0.68`.
-2. Si ce n'est pas déjà fait : décompresse `langue-en_US-150.zip` au même endroit. Il crée
-   `projects\lol_game_client_en_us\releases\0.0.0.112`.
+2. Décompresse `langue-en_US-150.zip` (350 Mo, celui du dossier `150/langue`) au même endroit, même si un zip du même nom a déjà
+   été posé : le premier (310 Ko, versions 0.1.1 à 0.1.5) n'avait que les textes. Il crée
+   `projects\lol_game_client_en_us\releases\0.0.0.112` avec `DATA\Sounds`. Sans lui le jeu n'a aucune voix (annonceur, champions) ;
+   `r3dlog` écrit alors « Failed to load desired language locale: LoL_Audio_en_US.fev ».
 3. Lance le `START-HERE.cmd` de la 0.1.6 et réponds `Y` à **Update this Amberline now?**. Tes réglages restent.
 
 - [ ] Au démarrage, le journal `C:\Amberline 150\data\logs\amberline-<date>.log` écrit `Server scripts: <dossier>` (pas `NOT FOUND`).

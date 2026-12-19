@@ -127,14 +127,17 @@ public static class MapDefinitions
         get
         {
             // The turret rules ask per unit and tick: remember the last default's answer instead of building the cache key each time.
+            // 1.0.0.150: the answer is also the mode's (MapLayout.For keys Map3 by GameMaps.ScriptModeOf). The server read Map3 before the
+            // match composition set the ARAM match and kept the Basic Tutorial's layout for the ARAM game (19 December 2026).
             var paths = Data.GameData.Default.Paths;
+            var aram = GameMaps.AramMatch;
             var last = _layout;
-            if (last is null || !ReferenceEquals(last.Item1, paths)) _layout = last = Tuple.Create(paths, MapLayout.For(paths));
+            if (last is null || !ReferenceEquals(last.Item1, paths) || last.Item3 != aram) _layout = last = Tuple.Create(paths, MapLayout.For(paths), aram);
             return last.Item2;
         }
     }
 
-    private static Tuple<Data.GameDataPaths, MapLayout>? _layout;
+    private static Tuple<Data.GameDataPaths, MapLayout, bool>? _layout;
 
     public static (Position2 Position, Position2 Facing) InitialHeroSpawn(
         Team team, int teamSize, int spawnPositionIndex)

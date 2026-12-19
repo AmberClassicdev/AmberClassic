@@ -215,5 +215,49 @@ public static class Authored150EliseChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-elise-rappel-on-an-enemy-climbs-then-comes-down-on-it")]
+    public static void RappelOnEnemy()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        match.Refill();
+        TestAssert.True(match.Cast(2, match.Foe), "Rappel casts on the foe");
+        match.Advance(0.3);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is not null, "Elise climbs first");
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Elise Ult_C", StringComparison.Ordinal)),
+            "the climb clip plays: " + string.Join(" | ", match.Log.Animations));
+        TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) > 300, "she has not moved yet");
+        match.Advance(0.4);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "the climb is over after 0.5 s");
+        TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 100, $"she is on the foe ({Dist(match.Hero.Position, match.Foe.Position):0})");
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Elise Ult_E", StringComparison.Ordinal)), "the landing clip plays");
+        TestAssert.False(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "she is out of reach while she comes down");
+        match.Advance(0.6);
+        TestAssert.True(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "she is targetable once down");
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("stop Elise", StringComparison.Ordinal)), "the landing clip is released");
+        TestAssert.Equal("EliseSpiderEInitial", match.Module.SpellName(match.Hero, 2), "Rappel is back");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-rappel-left-alone-lands-where-she-rose")]
+    public static void RappelExpires()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        match.Refill();
+        var from = match.Hero.Position;
+        TestAssert.True(match.Cast(2, at: new Position2(6800, 7000)), "Rappel casts on the ground");
+        match.Advance(2.3);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is not null, "she is still up 2.3 s later");
+        match.Advance(0.4);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "she is down after 2.5 s");
+        TestAssert.True(Dist(match.Hero.Position, from) < 5, "where she rose");
+        TestAssert.True(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "targetable again");
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Elise Ult_E", StringComparison.Ordinal)), "the landing clip plays");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     private static double Dist(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 }

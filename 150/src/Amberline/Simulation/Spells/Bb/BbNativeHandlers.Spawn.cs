@@ -384,7 +384,8 @@ internal sealed partial class BbNativeHandlers
         // Heimerdinger, Malzahar, Jarvan, Maokai, Wukong, Olaf and Swain units have sections for their owners' skins. The Orianna ball, the pets
         // and the clones copy the variant as well. A record without the section keeps variant 0: the client's fallback is not recovered.
         var variantSource = redirect ?? owner;
-        unit.SkinId = variantSource is { SkinId: > 0 } && data.Raw.TryGetValue(InibinReader.KeyHash($"MeshSkin{variantSource.SkinId}*SimpleSkin"), out _)
+        // 1.0.0.150 line: the section may be the unit's Skins/Skin{NN} folder (Elise's spiderlings; GameData.HasSkinSection).
+        unit.SkinId = variantSource is { SkinId: > 0 } && Spells.Data.HasSkinSection(skin, variantSource.SkinId)
             ? variantSource.SkinId : 0;
         unit.MinionUse = MinionUseOf(data.Raw);
         // Batch 660: the stock CharacterData loader gives every character its record's attack timing, whatever AI it runs. Before this only a

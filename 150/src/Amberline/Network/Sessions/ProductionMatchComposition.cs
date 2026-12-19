@@ -1021,7 +1021,14 @@ internal static class ProductionMatchComposition
             treeline = new Amberline.Simulation.Maps.TwistedTreelineScript(world, unitScripts, sessionLog)
             {
                 Send = packet => delivery.Enqueue(packet, global: true),
+                Effects = effects,
+                SyncId = sync.Next,
             };
+            var altars = treeline;
+            var owedBefore = delivery.FirstSightStateProvider;
+            delivery.FirstSightStateProvider = observer => owedBefore is null
+                ? altars.FirstSightState(observer.HeroNetId, observer.View.Known)
+                : [.. owedBefore(observer), .. altars.FirstSightState(observer.HeroNetId, observer.View.Known)];
             var unitDied = combat.UnitDied;
             combat.UnitDied = (unit, killer) =>
             {
