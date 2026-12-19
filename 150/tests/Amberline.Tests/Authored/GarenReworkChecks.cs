@@ -86,4 +86,21 @@ public static class GarenReworkChecks
         // Each 0.5 s tick: half of 20 + 0.7 x total attack damage at rank one.
         TestAssert.Near((20.0 + 0.7 * match.Hero.AttackDamage) / 2.0, hits[0].Raw, 0.5, "half of 20 + 70% total attack damage per tick");
     }
+
+    [Check("authored150.garen-judgment-is-slower-through-minions")]
+    public static void JudgmentThroughMinions()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(9000, 7000);
+        TestAssert.True(match.Cast(2), "E accepted");
+        match.Advance(0.3);
+        var spinning = match.Hero.Speed;
+        var minion = LaneMinion(match, new Position2(7050, 7000));
+        match.Advance(0.2);
+        // 1.0.0.145: "takes a 20% movement speed penalty when spinning through minions" (within 100: a choice, see the patch).
+        TestAssert.Near(spinning * 0.8, match.Hero.Speed, spinning * 0.02, "20% slower with a minion inside him");
+        minion.Position = new Position2(7600, 7000);
+        match.Advance(0.2);
+        TestAssert.Near(spinning, match.Hero.Speed, spinning * 0.02, "full speed again once the minion is away");
+    }
 }
