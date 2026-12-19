@@ -215,4 +215,40 @@ public static class Authored150DravenChecks
         TestAssert.True(wire is { Length: 21 } && wire[0] == 0xEB, "the 150 client gets it as 0xEB");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
     }
+    [Check("scripting.authored150-draven-axe-attacks-are-cast-by-hand-and-crit")]
+    public static void AxeAttackSpells()
+    {
+        // The swing with an axe in hand leaves as a cast (0xBE in the 132 numbering) of the attack spell for the hand and the roll: the four
+        // spells of the 150 client, the left-hand pair named into the slots of the right-hand pair.
+        static bool Holds(ReadOnlySpan<byte> packet, string spell)
+        {
+            Span<byte> hash = stackalloc byte[4];
+            BitConverter.TryWriteBytes(hash, Amberline.Simulation.Spells.SpellSystem.ProtocolHash(spell));
+            return packet.IndexOf(hash) >= 0;
+        }
+        foreach (var (axes, crit, spell) in new[] { (1, false, "DravenSpinningAttack"), (1, true, "DravenSpinningAttackCrit"),
+                     (2, false, "DravenSpinningAttack2"), (2, true, "DravenSpinningAttack2Crit") })
+        {
+            using var match = Arena();
+            var foes = Observe(match, match.Foe.Team, match.Foe);
+            match.Hero.CritChance = crit ? 1.0 : 0.0;
+            for (var i = 0; i < axes; i++)
+            {
+                match.Hero.SpellCooldowns[0] = 0;
+                match.Refill();
+                TestAssert.True(match.Cast(0, match.Hero), $"Spinning Axe casts ({i + 1})");
+                match.Advance(0.1);
+            }
+            var since = match.Now;
+            match.Hero.HeroAutoAcquire = true;
+            for (var i = 0; i < 40 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
+            match.Hero.HeroAutoAcquire = false;
+            var casts = ((IEnumerable<(double At, Amberline.Network.Protocol.PlaintextPacket Packet)>)((dynamic)foes).Packets)
+                .Where(entry => entry.At >= since - 0.05 && entry.Packet.Plaintext.Span[0] == 0xBE).Select(entry => entry.Packet.Plaintext.ToArray()).ToList();
+            TestAssert.True(casts.Any(packet => Holds(packet, spell)), $"{axes} axe(s), crit {crit}: the swing is cast as {spell} ({casts.Count} casts)");
+            foreach (var other in new[] { "DravenSpinningAttack", "DravenSpinningAttackCrit", "DravenSpinningAttack2", "DravenSpinningAttack2Crit" })
+                if (other != spell) TestAssert.True(!casts.Any(packet => Holds(packet, other)), $"{axes} axe(s), crit {crit}: no cast of {other}");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
+        }
+    }
 }
