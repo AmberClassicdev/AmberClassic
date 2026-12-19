@@ -221,7 +221,18 @@ des bits 0x01, 0x02, 0x04, 0x08, **0x20, 0x10**. Un nom répété dans une table
   mBaseAttackDamage, mArmor, mSpellBlock, mAttackSpeedMod, mFlatPhysicalDamageMod, mPercentPhysicalDamageMod,
   mFlatMagicDamageMod, mHPRegenRate ; ensemble 3 = bulles, mMoveSpeed, mCrit ; **ensemble 5** = mIsTargetable,
   mIsTargetableToTeamFlags.
-- Bâtiments (inhibiteur/nexus) : inchangés (mHP, mMaxHP, IsInvulnerable / mHP, IsInvulnerable).
+- Bâtiments (obj_HQ 0x9396a0, obj_Barracks 0x93c5f0, obj_BarracksDampener 0x93f520) : ensemble 1 inchangé (mHP 0,
+  IsInvulnerable 1, 0x93b4c0 ; 132 0x874820) ; **ensemble 5** = mIsTargetable 0, mIsTargetableToTeamFlags 1 (0x925120 avec 0x20).
+  Pas de paquet de création : net id 0xFFxxxxxx.
+- LevelPropAI (SpawnLevelProp branche 0, 0x91f110) : ensemble 1 = mHP, mMaxHP, IsInvulnerable ; ensemble 3 = bulles, mMoveSpeed,
+  mCrit, **mIsTargetable 4, mIsTargetableToTeamFlags 5** (132 : les mêmes sans les deux derniers).
+- Lecture (relue le 19/12) : 4 octets bruts par bit (aucun codage par type, AddVar ne garde que nom et offset) ; le client saute
+  4 + 4 × popcount par ensemble (0x971890) et ignore les bits au-delà de sa table (0x922b60) et les ensembles qu'il n'a pas.
+  **syncId** : par unité et par ensemble, appliqué seulement s'il dépasse celui gardé (0x4bc9c0), remis à 0 à la création.
+  Patch150Units renumérote donc (`NextSync`) : le syncId du serveur, sauf s'il a déjà été pris, alors le suivant ; les 0xF4
+  convertis prennent le suivant (avant : syncId 1, ignoré par le client dès le premier bloc de stats).
+- Héros 132, ensemble 0 : ManaCost_42-49 aux bits 7-14 (mêmes emplacements de sorts 0x2A+ que ManaCost_Ex0-7 du 150, bits 9-16),
+  ManaCost_52-55 aux bits 15-18 (supprimés en 150). Le serveur n'envoie que ManaCost_0-3 et utilise 7-8 pour l'évolution.
 
 ## Évolution des sorts (Kha'Zix)
 
