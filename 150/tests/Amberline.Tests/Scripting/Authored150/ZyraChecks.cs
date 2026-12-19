@@ -106,6 +106,28 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Combat.ApplyHit(annie.NetId, zyra.NetId, 100.0, DamageType.True);
         TestAssert.False(zyra.Alive, "Zyra falls");
         Drops150(match, annie, 3.0);
-        TestAssert.Near(80.0 + 20.0 * zyra.Level, before - annie.Health, 1.0, "the thorn's bolt");
+        TestAssert.Near(100.0 + 25.0 * zyra.Level, before - annie.Health, 1.0, "the thorn's bolt");
+    }
+
+    [Check("scripting.authored150-zyra-a-fifth-seed-replaces-the-oldest")]
+    public static void ZyraSeedLimit()
+    {
+        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+        var zyra = match.Hero(0);
+        match.Hero(1).Position = new Position2(1000.0, 13000.0);
+        var vars = (match.Runtime.Dependencies.ChampionDispatcher.FindModule("Zyra") as Amberline.Simulation.Spells.Bb.BbChampionModule)!.CharVars(zyra);
+        Position2? first = null;
+        for (var i = 0; i < 5; i++)
+        {
+            vars["SeedCharges"] = 2.0;
+            zyra.SpellCooldowns[1] = 0.0;
+            var spot = new Position2(zyra.Position.X + 300.0, zyra.Position.Z - 400.0 + i * 200.0);
+            first ??= spot;
+            TestAssert.True(Cast150(match, zyra, 1, spot), $"seed {i + 1}");
+            match.Runtime.Tick(0.5);
+        }
+        var seeds = WithBuff150(match, "ZyraSeed");
+        TestAssert.Equal(4, seeds.Count, "four seeds at most");
+        TestAssert.False(seeds.Any(seed => Dist150(seed.Position, first!.Value) < 50.0), "the first seed gave way");
     }
 }
