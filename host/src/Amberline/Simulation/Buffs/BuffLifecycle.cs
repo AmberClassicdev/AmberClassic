@@ -70,11 +70,13 @@ public sealed partial class BuffLifecycle
     /// cascade, the marker-removal sweep and death retirement. The producers of the family are shipped scripts
     /// that add the rows by these names (<c>Items/3022</c>, <c>3044</c>, <c>3078</c>, <c>3116</c>, <c>3184</c> and
     /// <c>Spells/OdinEntropicClaymore</c>); no hand-written producer is left (batch 303 comment fix).
+    /// <c>Internal_25Slow</c> is the row 1.0.0.150 adds (Trinity Force from a ranged attack, patch notes V1.0.0.150); no 1.0.0.132 script
+    /// adds that name, so the row is inert there.
     /// </summary>
     public static readonly (string Name, double Percent)[] ItemSlowRows =
     [
         ("Internal_50Slow", 0.50), ("Internal_40Slow", 0.40), ("Internal_35Slow", 0.35),
-        ("Internal_30Slow", 0.30), ("Internal_20Slow", 0.20), ("Internal_15Slow", 0.15),
+        ("Internal_30Slow", 0.30), ("Internal_25Slow", 0.25), ("Internal_20Slow", 0.20), ("Internal_15Slow", 0.15),
     ];
 
     private readonly WorldState _world;

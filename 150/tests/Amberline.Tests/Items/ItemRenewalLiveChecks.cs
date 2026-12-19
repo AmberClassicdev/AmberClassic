@@ -31,9 +31,10 @@ public static class ItemRenewalLiveChecks
                 random: null);
             RunBindingProducer(team, 3022, DamageSourceKind.Basic, "Internal_30Slow",
                 random: null);
-            RunBindingProducer(team, 3044, DamageSourceKind.Basic, "Internal_30Slow",
+            // 1.0.0.150: the holder is Annie, a ranged champion, so Phage adds its 20% row and Trinity Force its 25% row (Patches/3044, 3078).
+            RunBindingProducer(team, 3044, DamageSourceKind.Basic, "Internal_20Slow",
                 random: new AnnieChecks.FixedRandomSource(0.1));
-            RunBindingProducer(team, 3078, DamageSourceKind.Basic, "Internal_35Slow",
+            RunBindingProducer(team, 3078, DamageSourceKind.Basic, "Internal_25Slow",
                 random: new AnnieChecks.FixedRandomSource(0.1));
         }
     }
@@ -256,7 +257,7 @@ public static class ItemRenewalLiveChecks
             "first item on-hit internal row keeps its authoritative slot on wire");
         TestAssert.Equal(target.NetId, firstWireCaster,
             "first item on-hit internal row publishes target caster on wire");
-        TestAssert.Near(2.0, onHit.ExpiresAt, 1e-9,
+        TestAssert.Near(2.5, onHit.ExpiresAt, 1e-9, // Frozen Mallet lasts 2.5 s in 1.0.0.150 (Patches/3022.lua)
             "first item on-hit slow uses its full duration");
         runtime.Buffs.TickBuffs(target, 0.5);
         capture.Clear();
@@ -277,7 +278,7 @@ public static class ItemRenewalLiveChecks
             "renewed item on-hit internal row keeps its authoritative slot on wire");
         TestAssert.Equal(target.NetId, renewedWireCaster,
             "renewed item on-hit internal row publishes target caster on wire");
-        TestAssert.Near(2.0, renewedOnHit.ExpiresAt, 1e-9,
+        TestAssert.Near(2.5, renewedOnHit.ExpiresAt, 1e-9,
             "same-item on-hit renewal restores the full duration");
         TestAssert.False(capture.Packets.Any(IsBuffRemove),
             "same-item on-hit renewal emits no remove/re-add churn");
