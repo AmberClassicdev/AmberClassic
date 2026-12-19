@@ -4,8 +4,9 @@
 -- from GunReady0-2: each form's cooldowns run while the other is out (tooltips do not say; the RiotZed public source does the same). The
 -- transform's own cooldown is set from its data. Jayce gains JayceStanceGun (cannon range), his next cannon attack is charged
 -- (JaycePassiveRangedAttack), and he gets 40 movement speed and no unit collision for 1.25 s (JaycePassiveHaste; the 150 passive text).
--- The cannon's basic attacks are set in CharScriptJayce's CharOnPreAttack.
+-- His attacks play the cannon's attack slots (BBSetAttackSlots150; CharScriptJayce.lua).
 SelfExecuteBuildingBlocks = {
+  {Function = BBSetAttackSlots150, Params = {TargetVar = "Owner", Slot1 = 2, Slot2 = 3, CritSlot = 7, MissileSpellName = "JayceRangedAttack"}},
   {Function = BBGetGameTime, Params = {SecondsVar = "Now"}},
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "Left", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
     OwnerVar = "Owner", Function = GetSlotSpellCooldownTime}},

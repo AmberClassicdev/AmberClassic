@@ -39,7 +39,7 @@ public sealed class ProtocolCombatTransport : ICombatTransport
     public void SendBasicAttack(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
         BasicAttackOutcome outcome, int animationIndex)
         => Enqueue(CombatPackets.BasicAttack(source.NetId, target.NetId, missileNetId,
-            slot: CombatRules.AttackSlot(outcome, animationIndex) is var slot && slot == 0 ? (byte)0 : checked((byte)(0x40 + slot)),
+            slot: AttackSlots150.Slot(source, outcome, animationIndex) is var slot && slot == 0 ? (byte)0 : checked((byte)(0x40 + slot)),
             extraTimeSeconds: extraTimeSeconds));
 
     public void SendTurretTarget(Entity turret, Entity? target)

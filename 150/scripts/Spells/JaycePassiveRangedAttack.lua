@@ -1,6 +1,6 @@
 -- NOT RETAIL. Transform: Mercury Cannon's charge, 1.0.0.150. As a buff: the first cannon hit after the transform lowers the target's armor and
 -- magic resist by JayceStanceHtG Effect2 percent for Effect3 seconds at Jayce's Transform rank (JaycePassiveDebuff; 150 tooltip), then
--- the charge ends. The same file is the charged attack's spell (ExtraSpell4), which CharScriptJayce makes his attack while the buff lasts.
+-- the charge ends. The charged shot plays as a plain cannon shot (CharScriptJayce.lua says why).
 BuffOnHitUnitBuildingBlocks = {
   {Function = BBSpellBuffRemoveCurrent, Params = {TargetVar = "Owner"}},
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "RLevel", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,

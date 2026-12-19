@@ -322,7 +322,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // Batch 803: the client times a 0x0D with the delay offsets of the attack slot its slot byte names (HeroAttackTimings.ForSwing). A swing
         // sent as a cast (Sivir's Ricochet) carries its own cast and total times in the cast packet (BbHookRouter), which keep the base attack's.
         var (period, windup) = sentAsCast ? (attacker.AttackPeriod, attacker.AttackWindup)
-            : HeroAttackTimings.ForSwing(attacker, _gameData, CombatRules.AttackSlot(result.Outcome, animation));
+            : HeroAttackTimings.ForSwing(attacker, _gameData, AttackSlots150.Slot(attacker, result.Outcome, animation));
         attacker.AttackCooldown = period;
         if (result.Damage <= 0.0 && !result.Missed && !result.Dodged)
         {
