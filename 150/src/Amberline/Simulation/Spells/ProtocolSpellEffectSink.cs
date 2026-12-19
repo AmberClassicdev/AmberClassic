@@ -817,6 +817,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void PauseAnimation(Entity unit, bool paused) =>
         Enqueue(SpellPackets.PauseAnimation(unit.NetId, paused));
 
+    public void SendEvolve(Entity unit) =>
+        Enqueue(CombatPackets.HeroEvolve(unit.NetId, unit.EvolvePoints, unit.EvolveFlags));
+
     public void SendLevelUpSpell(Entity unit, int slot) =>
         Enqueue(SpellPackets.LevelUpSpell(unit.NetId, slot));
 

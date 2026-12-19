@@ -212,6 +212,8 @@ public interface ISpellEffectSink
     void SendLevelUpSpell(Entity unit, int slot) =>
         throw new NotSupportedException("The spell effect sink does not implement spell level increments.");
     void SendUpgrade(Entity unit, int slot, int rank, int pointsLeft);
+    /// <summary>Patch 150: replicates the hero's <c>mEvolvePoints</c> and <c>mEvolveFlag</c> to its owner (a sink without a client does nothing).</summary>
+    void SendEvolve(Entity unit) { }
     void SendFaceDirection(Entity unit, Position3 direction);
     void PlayEmote(Entity unit, ChampionEmote emote) =>
         throw new NotSupportedException("The spell effect sink does not implement champion emotes.");

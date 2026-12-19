@@ -836,6 +836,13 @@ public sealed partial class DuelSession
     }
 
     /// <summary>
+    /// Patch 150: whether <see cref="Receive"/> gets the packets of a 1.0.0.150 client (true: <see cref="MatchRuntimeNetwork"/>, which
+    /// sets it) and turns them into the 132 numbering and layouts first (Patch150Wire). The tests and the headless tools drive the
+    /// session with 132 packets and leave it false.
+    /// </summary>
+    public bool ClientWire150 { get; set; }
+
+    /// <summary>
     /// Handles one native receive after ENet framing. Decryption is performed
     /// exactly once at this boundary: channel 1 and chat channel 5 use the
     /// legacy ECB stream rule, while short packets and all other channels stay
@@ -853,8 +860,9 @@ public sealed partial class DuelSession
         var wire = wirePayload.ToArray();
         // The client Blowfish-encrypts channels 1 and 5 and its channel-2 clock reply (49 bytes: whole blocks, then the tail clear).
         var encrypted = channel is 1 or 2 or 5 && wire.Length >= LegacyBlowfishCipher.BlockSize;
-        // Patch 150: the rest of the session reads the 132 numbering and layouts (Patch150Wire).
-        var plaintext = Patch150Wire.FromClient(channel, encrypted ? _cipher.Decrypt(wire) : wire);
+        // Patch 150: the rest of the session reads the 132 numbering and layouts (Patch150Wire), for the packets of a real client.
+        var decrypted = encrypted ? _cipher.Decrypt(wire) : wire;
+        var plaintext = ClientWire150 ? Patch150Wire.FromClient(channel, decrypted) : decrypted;
         var input = new SessionInput(connectionId, channel, wire, plaintext, encrypted);
         var output = new List<SessionOutboundPacket>();
         var now = World.Clock.Monotonic();

@@ -258,6 +258,31 @@ public sealed partial class SpellSystem
     }
 
     /// <summary>
+    /// Patch 150: evolves a champion slot (0-3) as the 150 client asks it (NPC_UpgradeSpellReq with the evolve byte): one evolution point
+    /// is spent and the slot's bit set in <see cref="Entity.EvolveFlags"/>. The client sends it only with a point left and the slot not
+    /// evolved yet; the server checks the same, and nothing else (the client does not test the spell's rank).
+    /// </summary>
+    public bool Evolve(Entity hero, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(hero);
+        if ((uint)slot >= ChampionSlotCount || hero.EvolvePoints <= 0 || hero.IsEvolved(slot)) return false;
+        hero.EvolvePoints--;
+        hero.EvolveFlags |= 1u << slot;
+        if (_effects.IsReferenceReady(hero)) _effects.SendEvolve(hero);
+        return true;
+    }
+
+    /// <summary>Patch 150: adds (or, negative, removes) evolution points, never below 0, and replicates them.</summary>
+    public void AddEvolvePoints(Entity hero, int delta)
+    {
+        ArgumentNullException.ThrowIfNull(hero);
+        var points = Math.Max(0, hero.EvolvePoints + delta);
+        if (points == hero.EvolvePoints) return;
+        hero.EvolvePoints = points;
+        if (_effects.IsReferenceReady(hero)) _effects.SendEvolve(hero);
+    }
+
+    /// <summary>
     /// The client's can-use check, the call the shipped bot scripts
     /// make as <c>CanUseSpell(slot) == 0</c>: no spell or rank 0 (1/2), cooldown (4), the cast-bit
     /// mask (3), then the owner's can-use callback (dead, hard control, silence,

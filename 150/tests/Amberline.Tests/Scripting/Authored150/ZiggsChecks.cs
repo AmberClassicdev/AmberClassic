@@ -72,7 +72,10 @@ public static partial class ChampionLiveRegressionChecks
         System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(6), (float)target.Position.X);
         System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(14), (float)target.Position.Z);
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(18), target.NetId);
-        match.Runtime.Session.Receive(seat + 1, 1, match.Runtime.Cipher.Encrypt(request), match.Runtime.Dependencies.Gameplay);
+        // The session reads 150 packets only when a 150 client is on the wire (MatchRuntimeNetwork sets it); this packet is one.
+        match.Runtime.Session.ClientWire150 = true;
+        try { match.Runtime.Session.Receive(seat + 1, 1, match.Runtime.Cipher.Encrypt(request), match.Runtime.Dependencies.Gameplay); }
+        finally { match.Runtime.Session.ClientWire150 = false; }
         match.Runtime.Delivery.Flush();
     }
 

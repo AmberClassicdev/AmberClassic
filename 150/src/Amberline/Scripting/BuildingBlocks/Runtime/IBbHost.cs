@@ -350,10 +350,11 @@ public static class BbNativeCatalog
         // NOT RETAIL: natives only the scripts written for Amberline call (BbNativeHandlers.Authored150.cs).
         ["BBGetSpellEffect"] = BbNativeOwner.Spells, ["BBGetAttackTarget"] = BbNativeOwner.Spells, ["BBGetSpellCoefficient"] = BbNativeOwner.Spells,
         ["BBTurnLineMissile"] = BbNativeOwner.Effects,
+        ["BBAddEvolvePoints"] = BbNativeOwner.Spells, ["BBIsSpellEvolved"] = BbNativeOwner.Spells,
     };
 
     /// <summary>NOT RETAIL: the natives of <see cref="Names"/> no shipped script calls, only the scripts written for Amberline (150/scripts).</summary>
-    public static IReadOnlyCollection<string> AuthoredOnly { get; } = ["BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget"];
+    public static IReadOnlyCollection<string> AuthoredOnly { get; } = ["BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBAddEvolvePoints", "BBIsSpellEvolved"];
 
     /// <summary>The owner of a native block function, or null when the name is not a native (or base) function of the shipped corpus.</summary>
     public static BbNativeOwner? OwnerOf(string function) => Owners.TryGetValue(function, out var owner) ? owner : null;
