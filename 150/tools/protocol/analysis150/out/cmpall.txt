@@ -1,0 +1,211 @@
+T_OnEvent_s@UBaseParams@EventSystem@@V?$PolicyBroadcast@VBasePolicy@@ DIFF  ext 26/26
+      132-only [] 
+      150-only [(6, 'dword')]
+AI_TargetHeroS2C                       SAME  ext 9/9
+AI_TargetS2C                           SAME  ext 9/9
+AvatarInfo_Server                      DIFF  ext 534/535
+      132-only [] 
+      150-only [(534, 'byte')]
+Basic_Attack_Pos                       SAME  ext 23/23
+Basic_Attack                           SAME  ext 15/15
+Building_Die                           SAME  ext 0/0
+BuyItemAns                             DIFF  ext 6/10
+      132-only [(5, 'byte')] 
+      150-only [(9, 'byte')]
+CHAR_CancelTargetingReticle            SAME  ext 6/6
+CHAR_SetCooldown                       SAME  ext 10/10
+ChangePARColorOverride                 SAME  ext 18/18
+DampenerSwitchStates                   DIFF  ext 8/7
+      132-only [(7, 'byte')] 
+      150-only [(5, 'word')]
+HeroReincarnateAlive                   SAME  ext 21/21
+HeroReincarnate                        DIFF  ext 21/21
+      132-only [(5, 'dword'), (9, 'dword'), (13, 'dword')] 
+      150-only []
+MissileReplication                     DIFF  ext 98/301
+      132-only [(97, 'byte')] 
+      150-only [(29, 'dword'), (33, 'dword'), (65, 'dword'), (69, 'dword'), (73, 'dword'), (97, 'dword'), (101, 'byte'), (293, 'dword'), (297, 'dword')]
+ModifyShield                           SAME  ext 10/10
+MovementDriverReplication              SAME  ext 0/0
+NPC_BuffAdd2                           DIFF  ext 13/17
+      132-only [] 
+      150-only [(13, 'dword')]
+NPC_BuffRemove2                        DIFF  ext 10/14
+      132-only [] 
+      150-only [(10, 'dword')]
+NPC_BuffReplace                        SAME  ext 6/6
+NPC_BuffUpdateCount                    DIFF  ext 19/19
+      132-only [(4, 'dword')] 
+      150-only []
+NPC_CastSpellAns                       DIFF  ext 38/29
+      132-only [(5, 'dword'), (9, 'dword'), (9, 'word'), (11, 'dword'), (13, 'dword'), (15, 'dword'), (17, 'dword'), (19, 'byte'), (20, 'dword'), (29, 'dword'), (33, 'dword'), (37, 'byte')] 
+      150-only [(9, 'byte'), (10, 'word'), (12, 'dword'), (16, 'dword'), (20, 'byte')]
+NPC_Die_EventHistroy                   SAME  ext 9/9
+NPC_Die                                SAME  ext 9/9
+NPC_ForceDead                          SAME  ext 9/9
+NPC_Hero_Die                           DIFF  ext 16/17
+      132-only [(13, 'word'), (15, 'byte')] 
+      150-only [(13, 'dword')]
+NPC_InstantStop_Attack                 SAME  ext 6/6
+NPC_LevelUp                            SAME  ext 7/7
+NPC_MessageToClient                    SAME  ext 18/18
+NPC_SetAutocast                        DIFF  ext 6/7
+      132-only [] 
+      150-only [(6, 'byte')]
+NPC_UpgradeSpellAns                    SAME  ext 8/8
+OnLeaveLocalVisiblityClient            SAME  ext 0/0
+OnLeaveVisiblityClient                 SAME  ext 0/0
+Pause                                  SAME  ext 0/0
+RemoveItemAns                          SAME  ext 6/6
+S2C_AI_State                           SAME  ext 0/0
+S2C_AI_TargetSelection                 SAME  ext 0/0
+S2C_BotAI                              SAME  ext 0/0
+S2C_CameraBehavior                     SAME  ext 17/17
+S2C_ChainMissileSync                   SAME  ext 17/17
+S2C_ChangeCharacterData                SAME  ext 10/10
+S2C_ChangeCharacterVoice               SAME  ext 6/6
+S2C_DestroyClientMissile               SAME  ext 0/0
+S2C_FaceDirection                      DIFF  ext 17/22
+      132-only [(5, 'dword'), (13, 'dword')] 
+      150-only [(17, 'byte'), (18, 'dword')]
+S2C_HandleTipUpdate                    SAME  ext 394/394
+S2C_HeroStats                          SAME  ext 17/17
+S2C_LevelUpSpell                       SAME  ext 9/9
+S2C_LineMissileHitList                 SAME  ext 7/7
+S2C_MoveCameraToPoint                  SAME  ext 34/34
+S2C_MusicCueCommand                    SAME  ext 10/10
+S2C_OnEnterTeamVisiblity               SAME  ext 6/6
+S2C_OnLeaveTeamVisiblity               SAME  ext 6/6
+S2C_PauseAnimation                     SAME  ext 6/6
+S2C_PlayAnimation                      SAME  ext 9/9
+S2C_PlayEmote                          DIFF  ext 9/6
+      132-only [(5, 'dword')] 
+      150-only [(5, 'byte')]
+S2C_PopAllCharacterData                SAME  ext 0/0
+S2C_PopCharacterData                   SAME  ext 9/9
+S2C_SetAnimStates                      DIFF  ext 0/10
+      132-only [] 
+      150-only [(5, 'byte'), (6, 'dword')]
+S2C_SetGreyscaleEnabledWhenDead        SAME  ext 6/6
+S2C_ShowHealthBar                      DIFF  ext 6/11
+      132-only [] 
+      150-only [(6, 'byte'), (7, 'dword')]
+S2C_StopAnimation                      DIFF  ext 6/7
+      132-only [] 
+      150-only [(6, 'byte')]
+SetFadeOut_Pop                         SAME  ext 7/7
+SetFadeOut_Push                        SAME  ext 15/15
+SetItem                                DIFF  ext 6/10
+      132-only [(5, 'byte')] 
+      150-only [(9, 'byte')]
+SwapItemAns                            SAME  ext 7/7
+UnitApplyDamage                        DIFF  ext 14/14
+      132-only [(5, 'byte')] 
+      150-only []
+UpdateGoldRedirectTarget               SAME  ext 9/9
+UseItemAns                             SAME  ext 6/6
+WaypointListWithSpeed                  SAME  ext 9/9
+WaypointList                           DIFF  ext 9/17
+      132-only [] 
+      150-only [(13, 'dword')]
+==== world switch
+78:71 SAME ext 6/6
+65:5E SAME ext 11/11
+66:5F SAME ext 7/7
+67:60 DIFF ext 322/330
+      132-only [] 
+      150-only [(322, 'dword'), (326, 'dword')]
+68:61 SAME ext 11/11
+65:5E SAME ext 11/11
+9E:92 SAME ext 0/0
+50:49 DIFF ext 23/200
+      132-only [] 
+      150-only [(191, 'dword'), (195, 'dword'), (199, 'byte')]
+A6:9A DIFF ext 12/12
+      132-only [] 
+      150-only [(5, 'dword')]
+81:7A DIFF ext 108/105
+      132-only [(30, 'dword'), (34, 'byte'), (107, 'byte')] 
+      150-only [(5, 'dword'), (30, 'word'), (104, 'byte')]
+67:60 DIFF ext 322/330
+      132-only [] 
+      150-only [(322, 'dword'), (326, 'dword')]
+E1:D4 SAME ext 13/13
+E2:D5 SAME ext 9/9
+7C:75 DIFF ext 49/41
+      132-only [(17, 'dword'), (21, 'dword'), (25, 'dword'), (41, 'dword'), (45, 'dword')] 
+      150-only [(9, 'dword')]
+26:23 DIFF ext 41/33
+      132-only [(33, 'dword'), (37, 'dword')] 
+      150-only [(9, 'dword')]
+38:32 SAME ext 9/9
+25:22 SAME ext 17/17
+4B:43 SAME ext 10/10
+CD:C1 DIFF ext 15/19
+      132-only [] 
+      150-only [(5, 'dword'), (15, 'dword')]
+70:69 DIFF ext 16/13
+      132-only [(4, 'dword'), (12, 'dword')] 
+      150-only []
+74:6D SAME ext 9/9
+84:7D SAME ext 24/24
+8D:85 SAME ext 6/6
+3D:37 SAME ext 9/9
+7D:76 SAME ext 6/6
+47:3F DIFF ext 26/22
+      132-only [(21, 'dword'), (25, 'byte')] 
+      150-only [(13, 'dword'), (21, 'byte')]
+D3:C6 DIFF ext 21/21
+      132-only [] 
+      150-only [(13, 'word')]
+AE:A2 DIFF ext 9/10
+      132-only [(5, 'dword')] 
+      150-only [(5, 'byte'), (6, 'byte'), (7, 'byte'), (8, 'word')]
+AA:9E SAME ext 14/14
+0A:0A SAME ext 10/10
+02:02 DIFF ext 6/0
+      132-only [(5, 'byte')] 
+      150-only []
+C1:B5 SAME ext 0/0
+66:5F SAME ext 7/7
+12:11 SAME ext 0/0
+60:59 SAME ext 0/0
+CA:BE SAME ext 9/9
+7A:73 SAME ext 13/13
+CB:BF SAME ext 9/9
+83:7C SAME ext 0/0
+04:04 SAME ext 0/0
+CC:C0 SAME ext 14/14
+78:71 SAME ext 6/6
+8A:82 SAME ext 10/10
+63:5C SAME ext 9/9
+E5:D8 SAME ext 14/14
+D5:C8 SAME ext 14/14
+C5:B9 SAME ext 0/0
+CE:C2 SAME ext 6/6
+CF:C3 DIFF ext 0/6
+      132-only [] 
+      150-only [(5, 'byte')]
+DA:CD DIFF ext 53/51
+      132-only [(46, 'dword'), (51, 'byte'), (52, 'byte')] 
+      150-only [(0, 'dword'), (4, 'dword'), (8, 'dword'), (46, 'word'), (49, 'byte'), (50, 'byte')]
+DB:CE DIFF ext 86/86
+      132-only [(4, 'dword')] 
+      150-only []
+DC:CF SAME ext 12/12
+DD:D0 SAME ext 6/6
+DE:D1 SAME ext 13/13
+DF:D2 SAME ext 6/6
+E3:D6 SAME ext 16/16
+E4:D7 SAME ext 10/10
+91:89 SAME ext 396/396
+1C:19 DIFF ext 15/14
+      132-only [(14, 'byte')] 
+      150-only []
+8E:86 SAME ext 6/6
+10:0F SAME ext 9/9
+A1:95 SAME ext 9/9
+58:51 DIFF ext 4417/4492
+      132-only [(165, 'dword'), (2366, 'byte'), (4414, 'word'), (4416, 'byte')] 
+      150-only [(169, 'dword'), (1990, 'byte'), (2438, 'byte'), (4486, 'word'), (4488, 'dword')]
+99:8F SAME ext 13/13
