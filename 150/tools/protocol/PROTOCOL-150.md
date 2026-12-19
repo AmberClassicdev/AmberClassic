@@ -70,7 +70,7 @@ du chargement compare toujours 0x64..0x67 en 150).
 | UseItemAns | A8 | 9C | exact | inchangé |
 | PlayAnimation | B9 | AD | exact | inchangé |
 | PushCharacterFade | BB | AF | exact | inchangé |
-| CastSpellAns | BE | B2 | exact | `[op][netid][syncId i32 @5][flags u8 @9][SpellCastInfo @10]` ; SpellCastInfo inchangé. @9 bit0 = isEndCharge (RiotZed 4.17) : 0x8146c0 n'applique alors la réponse que si le héros charge encore ce sort, sinon il l'ignore ; 0 = réponse toujours appliquée. Le serveur envoie 0 (aussi pour le tir de Varus Q, écart possible) |
+| CastSpellAns | BE | B2 | exact | `[op][netid][syncId i32 @5][flags u8 @9][SpellCastInfo @10]` ; SpellCastInfo inchangé. @9 bit0 = isEndCharge (RiotZed 4.17) : 0x8146c0 n'applique alors la réponse que si le héros charge encore ce sort, sinon il l'ignore ; 0 = réponse toujours appliquée. Le serveur envoie 0 (aussi pour le tir de Varus Q, écart possible : d'après le client, la réponse de fin de charge doit porter le sort qui charge, VarusQ ; pas de trafic retail pour le confirmer) |
 | BuffAdd2 | C0 | B4 | exact | `... [nameHash @9][packageHash @13][running @17][duration @21][caster @25]`, 29 octets |
 | WaypointList | C2 | B6 | exact | inchangé |
 | AiSetTargetHero | C9 | BD | exact | inchangé |
