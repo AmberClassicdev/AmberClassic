@@ -2,6 +2,9 @@
 -- Jayce for Effect2 seconds: enemies within JayceStaticField's cast range (as the RiotZed public source reads it) take Effect4
 -- (+ Coefficient x ability power) magic damage over the duration (150 tooltip), here in ticks every 0.5 s from the cast (the tick rate is
 -- this file's choice). The passive mana is in JayceStanceHammer.lua.
+-- jaycestaticstormshock.troy and jaycestaticstorm_aura.troy, which the 150 file preloads, are drawn on Jayce's chest buff bone at the cast
+-- and left to end by themselves (the RiotZed public source's notes of 4.16 traffic, kit.jayce.w-effects-416).
+-- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
 SelfExecuteBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "Duration", Effect = 2}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Total", Effect = 4}},
@@ -16,6 +19,17 @@ SelfExecuteBuildingBlocks = {
 OnBuffActivateBuildingBlocks = {
   {Function = BBRequireVar, Params = {RequiredVar = "TickDamage", RequiredVarTable = "InstanceVars"}},
   {Function = BBRequireVar, Params = {RequiredVar = "TickRatio", RequiredVarTable = "InstanceVars"}},
+  {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "JayceSkin"}},
+  {Function = BBIf, Params = {Src1Var = "JayceSkin", Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jaycestaticstormshock_skn1.troy", Flags = 0, EffectIDVar = "Shock", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+      UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  }},
+  {Function = BBElse, Params = {}, SubBlocks = {
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jaycestaticstormshock.troy", Flags = 0, EffectIDVar = "Shock", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+      UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  }},
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jaycestaticstorm_aura.troy", Flags = 0, EffectIDVar = "Aura", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+    UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
 }
 BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBExecutePeriodically, Params = {TimeBetweenExecutions = 0.5, TrackTimeVar = "LastTick", TrackTimeVarTable = "InstanceVars",

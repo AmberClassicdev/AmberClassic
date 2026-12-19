@@ -23,7 +23,7 @@ TargetExecuteBuildingBlocks = {
   {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
     DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0,
     PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "jayce_thunderingblow_tar.troy", Flags = 0, EffectIDVar = "Hit",
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "jayce_thunderingblow_tar.troy", Flags = 0, EffectIDVar = "Hit", BoneName = "C_BUFFBONE_GLB_CHEST_LOC",
     TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "JayceKnockedBuff", BuffAddType = BUFF_REPLACE_EXISTING,
