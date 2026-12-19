@@ -1,0 +1,123 @@
+using Amberline.Core;
+using Amberline.Simulation.Spells.Bb;
+using static Amberline.Tests.BbM3;
+
+namespace Amberline.Tests;
+
+/// <summary>
+/// 1.0.0.150: Darius plays from the scripts written for 150 (150/scripts; NOT RETAIL, the 150 client ships his scripts with their PreLoad only).
+/// The figures are the 150 inibin numbers the scripts carry (DariusCleave, DariusNoxianTacticsONH, DariusAxeGrabCone, DariusExecute).
+/// </summary>
+public static class Authored150DariusChecks
+{
+    private static Match Arena(int rank = 5)
+    {
+        var match = new Match("Darius", foeChampion: "Ezreal");
+        match.Learn(rank);
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7300, 7000);
+        match.Refill();
+        return match;
+    }
+
+    private static double Dist(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
+
+    [Check("scripting.authored150-darius-closure-loads")]
+    public static void ClosureLoads()
+    {
+        var module = new BbChampionModule("Darius");
+        foreach (var name in new[] { "CharScriptDarius", "DariusCleave", "DariusNoxianTacticsONH", "DariusNoxianTacticsONHAttack", "DariusAxeGrabCone",
+                     "DariusExecute", "DariusHemo", "DariusHemoInternal", "DariusNoxianTacticsSlow", "DariusAxeGrabArmorPen", "DariusExecuteReset" })
+            TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
+    }
+
+    [Check("scripting.authored150-darius-decimate-blade-hits-harder-and-bleeds")]
+    public static void DecimateBlade()
+    {
+        using var match = Arena();
+        var bonus = 0.0; // no item: no bonus attack damage
+        TestAssert.True(match.Cast(0, match.Foe), "Decimate casts");
+        match.Advance(1.0);
+        var hits = HitsOn(match, "Foe");
+        TestAssert.True(hits.Count >= 1, "the foe 300 away is hit");
+        TestAssert.Near((210 + 0.7 * bonus) * 1.5, hits[0].Raw, 1.0, "the blade (beyond 270) deals 150% of 210 + 0.7 bonus AD");
+        TestAssert.True(Buff(match.Foe, "DariusHemo") is not null, "the foe bleeds");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-darius-decimate-handle-hits-normal-damage")]
+    public static void DecimateHandle()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7150, 7000);
+        var bonus = 0.0; // no item: no bonus attack damage
+        TestAssert.True(match.Cast(0, match.Foe), "Decimate casts");
+        match.Advance(1.0);
+        var hits = HitsOn(match, "Foe");
+        TestAssert.True(hits.Count >= 1, "the foe 150 away is hit");
+        TestAssert.Near(210 + 0.7 * bonus, hits[0].Raw, 1.0, "the handle deals 210 + 0.7 bonus AD");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-darius-hemorrhage-stacks-and-ticks")]
+    public static void HemorrhageTicks()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7100, 7000);
+        match.Hero.HeroAutoAcquire = true;
+        match.Advance(6.0);
+        var bleed = match.Log.Hits.Where(line => line.Contains("->Foe ", StringComparison.Ordinal) && line.Contains("periodic=True", StringComparison.Ordinal)).ToList();
+        TestAssert.True(Buff(match.Foe, "DariusHemo") is not null, "the attacks leave Hemorrhage");
+        TestAssert.True(bleed.Count >= 3, $"the bleed ticks ({bleed.Count} periodic hits; all: {string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-darius-crippling-strike-empowers-and-slows")]
+    public static void CripplingStrike()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7100, 7000);
+        TestAssert.True(match.Cast(1, match.Hero), "Crippling Strike casts");
+        match.Advance(0.1);
+        TestAssert.True(Buff(match.Hero, "DariusNoxianTacticsONH") is not null, "the empowered attack waits");
+        match.Hero.HeroAutoAcquire = true;
+        match.Advance(2.0);
+        TestAssert.True(Buff(match.Foe, "DariusNoxianTacticsSlow") is not null, "the foe is slowed");
+        TestAssert.True(Buff(match.Hero, "DariusNoxianTacticsONH") is null, "the buff is spent");
+        var first = HitsOn(match, "Foe").First();
+        TestAssert.Near(2.0 * match.Hero.AttackDamage, first.Raw, 2.0, "the attack deals 200% attack damage at rank 5");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-darius-apprehend-pulls-the-cone")]
+    public static void Apprehend()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7500, 7000);
+        var before = Dist(match.Hero.Position, match.Foe.Position);
+        TestAssert.True(match.Cast(2, match.Foe), "Apprehend casts");
+        match.Advance(1.5);
+        var after = Dist(match.Hero.Position, match.Foe.Position);
+        TestAssert.True(after < before - 200, $"the foe is pulled in ({before:0} -> {after:0})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-darius-guillotine-true-damage-grows-with-stacks")]
+    public static void Guillotine()
+    {
+        using var match = Arena(rank: 3);
+        match.Foe.Position = new Position2(7200, 7000);
+        TestAssert.True(match.Cast(0, match.Foe), "Decimate casts, one stack");
+        match.Advance(1.0);
+        match.Refill();
+        var bonus = 0.0; // no item: no bonus attack damage
+        TestAssert.True(match.Cast(3, match.Foe), "Noxian Guillotine casts");
+        match.Advance(1.0);
+        var cut = HitsOn(match, "Foe").Where(hit => hit.Kind == "Spell").ToList();
+        TestAssert.True(cut.Count == 1, $"one guillotine hit ({string.Join(" | ", match.Log.Hits)}; casts {string.Join(",", match.Log.Casts.Select(c => c.ToString()))})");
+        var last = cut[0];
+        TestAssert.Near((340 + 1.2 * bonus) * 1.2, last.Raw, 1.0, $"340 + 1.2 bonus AD, 20% more for one stack ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Near(last.Raw, last.Dealt, 0.5, "true damage: no mitigation");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+}

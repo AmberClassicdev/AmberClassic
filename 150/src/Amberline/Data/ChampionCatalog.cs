@@ -269,6 +269,9 @@ public static class ChampionCatalog
         ("Ahri", "mid", 6300),
         ("Viktor", "mid", 6300),
         ("Sejuani", "jungle", 6300),
+        // 1.0.0.150 (19 December 2026): Darius from the scripts written for 150 (150/scripts). 6300 IP is his release price (May 2012); the
+        // lane label is a judgement (the AIR tags say fighter, melee).
+        ("Darius", "top", 6300),
     ];
 
     private sealed record Loaded(ChampionInfo[] All, ChampionInfo[] Playable,
