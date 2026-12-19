@@ -42,6 +42,8 @@ internal readonly record struct CharacterState(
                 case BuffType.Suppression: suppressed = true; attack = cast = move = false; break;
                 case BuffType.Sleep: asleep = true; attack = cast = move = false; break;
                 case BuffType.Fear: feared = true; attack = cast = false; break;
+                // Port 150, reconstruction: a fleeing unit "ignores all orders" (game_buff_tooltip_Flee); Flee.luaobj's code is not in the client.
+                case BuffType.Flee: attack = cast = false; break;
                 case BuffType.Taunt: taunted = true; break;
                 case BuffType.Silence or BuffType.Polymorph: cast = false; break;
                 case BuffType.Snare or BuffType.Net: move = false; break;
@@ -106,6 +108,8 @@ internal readonly record struct CharacterState(
                 case BuffType.Suppression: word = (word & ~(Attack | Cast | Move)) | Suppressed; break;
                 case BuffType.Sleep: word = (word & ~(Attack | Cast | Move)) | Asleep; break;
                 case BuffType.Fear: word = (word | Feared) & ~Cast; break;
+                // Port 150: the bit of the client's IsFleeing is not recovered, so a flee only clears CanCast here.
+                case BuffType.Flee: word &= ~Cast; break;
                 case BuffType.Taunt: word |= Taunted; break;
                 case BuffType.Silence or BuffType.Polymorph: word &= ~Cast; break;
                 case BuffType.Snare or BuffType.Net: word &= ~Move; break;
