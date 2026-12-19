@@ -19,10 +19,23 @@ internal static class MasteryPresetFiles
         ("Preset AP", [(262, 1), (213, 4), (223, 4), (233, 1), (234, 3), (243, 4), (253, 4), (412, 1), (413, 3), (422, 2), (423, 3)]),
         ("Preset Tank", [(311, 1), (312, 3), (313, 3), (314, 2), (322, 4), (323, 3), (331, 2), (332, 1), (334, 1), (341, 1), (342, 3), (352, 3),
             (362, 1), (211, 1), (212, 1)]),
-        ("Preset Jungle", [(211, 1), (212, 3), (214, 2), (222, 4), (231, 4), (232, 1), (241, 1), (242, 3), (252, 3), (262, 1), (311, 1), (312, 3),
-            (313, 3)]),
+        // Owner's page of 19 December 2026 (19/11/0), also every bot jungler's (Amberline.Platform PlatformGames.JungleMasteries).
+        ("Preset Jungle", [(212, 3), (214, 2), (222, 4), (232, 1), (234, 3), (242, 3), (252, 3), (313, 2), (314, 2), (322, 4), (331, 2), (332, 1)]),
         ("Preset Support", [(411, 1), (412, 3), (413, 3), (414, 1), (422, 4), (423, 3), (432, 4), (433, 3), (434, 1), (442, 2), (443, 4), (444, 1)]),
     ];
+
+    /// <summary>
+    /// Earlier versions of a preset, as the tool wrote them. A page with that name and exactly these points (the player never changed it)
+    /// is brought to the current version; a page the player changed keeps its points.
+    /// </summary>
+    internal static readonly (string Name, (int Talent, int Rank)[] Points)[] Earlier =
+    [
+        ("Preset Jungle", [(211, 1), (212, 3), (214, 2), (222, 4), (231, 4), (232, 1), (241, 1), (242, 3), (252, 3), (262, 1), (311, 1), (312, 3),
+            (313, 3)]),
+    ];
+
+    /// <summary>Written in the marker; a file marked by an earlier version gets its unchanged presets updated (no page added).</summary>
+    private const string MarkerVersion = "presets v2";
 
     /// <summary>At most this many pages in a book (the presets stop there).</summary>
     internal const int MaxPages = 20;
@@ -41,8 +54,11 @@ internal static class MasteryPresetFiles
             foreach (var file in Directory.EnumerateFiles(folder, "*.properties"))
             {
                 var name = Path.GetFileName(file);
-                if (name.StartsWith("shared_", StringComparison.OrdinalIgnoreCase) || File.Exists(file + MarkerSuffix)) continue;
-                var result = ApplyFile(file);
+                if (name.StartsWith("shared_", StringComparison.OrdinalIgnoreCase)) continue;
+                var marked = File.Exists(file + MarkerSuffix);
+                if (marked && File.ReadAllText(file + MarkerSuffix).Contains(MarkerVersion, StringComparison.Ordinal)) continue;
+                // A file the presets already went through gets no page back that the player deleted, only its unchanged presets updated.
+                var result = ApplyFile(file, addMissing: !marked);
                 if (result is not null) done.Add($"{Path.GetFileNameWithoutExtension(name)}: {result}");
             }
             return done.Count == 0 ? "mastery-presets: nothing to do" : "mastery-presets: " + string.Join("; ", done);
@@ -54,27 +70,32 @@ internal static class MasteryPresetFiles
     }
 
     /// <summary>One summoner's file: the presets added (or why not), the marker written once the file is settled; null when it was left alone.</summary>
-    internal static string? ApplyFile(string file)
+    internal static string? ApplyFile(string file, bool addMissing = true)
     {
         var bytes = File.ReadAllBytes(file);
-        var updated = AddPresets(bytes, out var added);
+        var updated = AddPresets(bytes, out var added, out var replaced, addMissing);
         if (updated is null) return "left as it is (not understood)";
-        if (added > 0)
+        if (added > 0 || replaced > 0)
         {
             var backup = file + ".before-presets";
             if (!File.Exists(backup)) File.Copy(file, backup);
             File.WriteAllBytes(file + ".tmp", updated);
             File.Move(file + ".tmp", file, overwrite: true);
         }
-        File.WriteAllText(file + MarkerSuffix, $"{added} preset pages added {DateTime.UtcNow:O}\n");
-        return added > 0 ? $"{added} preset pages added" : "presets already there";
+        File.WriteAllText(file + MarkerSuffix, $"{MarkerVersion}: {added} preset pages added, {replaced} updated {DateTime.UtcNow:O}\n");
+        return added > 0 || replaced > 0 ? $"{added} preset pages added, {replaced} updated" : "presets already there";
     }
 
     /// <summary>The file with the presets its book lacks (by name), up to <see cref="MaxPages"/>; null when the file is not the expected AMF3
     /// <c>UserPrefs</c> or does not read back as the original plus the new pages.</summary>
-    internal static byte[]? AddPresets(byte[] original, out int added)
+    internal static byte[]? AddPresets(byte[] original, out int added) => AddPresets(original, out added, out _, addMissing: true);
+
+    /// <summary>As above; also brings a preset page still at an earlier version (<see cref="Earlier"/>) to the current points
+    /// (<paramref name="replaced"/>), and adds no page when <paramref name="addMissing"/> is false.</summary>
+    internal static byte[]? AddPresets(byte[] original, out int added, out int replaced, bool addMissing)
     {
         added = 0;
+        replaced = 0;
         Amf3.Value root;
         try
         {
@@ -91,16 +112,23 @@ internal static class MasteryPresetFiles
             if (page is not Amf3.Obj p || p.Get("name") is not Amf3.Str n) return null;
             names.Add(n.Text);
         }
+        for (var i = 0; i < list.Dense.Count; i++)
+        {
+            var page = (Amf3.Obj)list.Dense[i];
+            var name = ((Amf3.Str)page.Get("name")!).Text;
+            var current = Presets.FirstOrDefault(preset => preset.Name == name);
+            if (current.Points is null || !Earlier.Any(old => old.Name == name && Ranks(page) is { } ranks && SameRanks(ranks, old.Points)))
+                continue;
+            list.Dense[i] = NewPage(name, current.Points);
+            replaced++;
+        }
         foreach (var (name, points) in Presets)
         {
-            if (names.Contains(name) || list.Dense.Count >= MaxPages) continue;
-            var entries = new Amf3.Arr();
-            foreach (var (talent, rank) in points)
-                entries.Dense.Add(new Amf3.Obj(EntryClass, ["rank", "talentId"], [new Amf3.Int(rank), new Amf3.Int(talent)]));
-            list.Dense.Add(new Amf3.Obj(PageClass, ["name", "points"], [new Amf3.Str(name), entries]));
+            if (!addMissing || names.Contains(name) || list.Dense.Count >= MaxPages) continue;
+            list.Dense.Add(NewPage(name, points));
             added++;
         }
-        if (added == 0) return original;
+        if (added == 0 && replaced == 0) return original;
         var written = Amf3.Writer.Write(root);
         // The written file must read back as the same tree (the original's values and the new pages).
         try
@@ -111,6 +139,30 @@ internal static class MasteryPresetFiles
         catch (Exception ex) when (ex is FormatException or IndexOutOfRangeException or ArgumentException or NotSupportedException) { return null; }
         return written;
     }
+
+    private static Amf3.Obj NewPage(string name, (int Talent, int Rank)[] points)
+    {
+        var entries = new Amf3.Arr();
+        foreach (var (talent, rank) in points)
+            entries.Dense.Add(new Amf3.Obj(EntryClass, ["rank", "talentId"], [new Amf3.Int(rank), new Amf3.Int(talent)]));
+        return new Amf3.Obj(PageClass, ["name", "points"], [new Amf3.Str(name), entries]);
+    }
+
+    /// <summary>A page's ranks above 0 by talent; null when its points are not the expected entries.</summary>
+    private static Dictionary<int, int>? Ranks(Amf3.Obj page)
+    {
+        if (page.Get("points") is not Amf3.Arr points) return null;
+        var ranks = new Dictionary<int, int>();
+        foreach (var entry in points.Dense)
+        {
+            if (entry is not Amf3.Obj e || e.Get("talentId") is not Amf3.Int talent || e.Get("rank") is not Amf3.Int rank) return null;
+            if (rank.Number > 0) ranks[talent.Number] = ranks.GetValueOrDefault(talent.Number) + rank.Number;
+        }
+        return ranks;
+    }
+
+    private static bool SameRanks(Dictionary<int, int> ranks, (int Talent, int Rank)[] points) =>
+        ranks.Count == points.Length && points.All(p => ranks.GetValueOrDefault(p.Talent) == p.Rank);
 
     /// <summary>A small AMF3 reader and writer: the types a UserPrefs file holds (no Date, XML, ByteArray or Vector: such a file is left alone).
     /// The writer writes every string, object and trait in full (no references), which every AMF3 reader takes.</summary>
