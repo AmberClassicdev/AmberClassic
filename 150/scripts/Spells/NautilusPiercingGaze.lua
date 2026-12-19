@@ -1,8 +1,9 @@
 -- Nautilus, Titan's Wrath (W), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- A shield of Effect1 + 10 % of Nautilus's bonus health for Effect3 seconds (NautilusPiercingGazeShield). While it holds, his basic
 -- attacks set their target and the enemies around it burning for Effect4 + Coefficient * AP magic damage over 2 s (NautilusWDoT).
--- The 10 % of bonus health and the 2 s are the 1.0.0.150 tooltip's; the 350-unit splash is from the wiki's description of the release
--- kit (Reconstruction). Bonus health is GetFlatHPPoolMod (items and buffs, not the growth per level).
+-- The 10 % of bonus health and the 2 s are the 1.0.0.150 tooltip's. The splash reaches the spell's CastRadius (225) around the target:
+-- the data's own radius; LoL Wikia, Nautilus, rev 1443242 (2012-11-02) says "within 175 range of his target" (no source given), and the
+-- 350 used before came from a later kit. Bonus health is GetFlatHPPoolMod (items and buffs, not the growth per level).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetStat, Params = { Stat = GetFlatHPPoolMod, TargetVar = "Owner", DestVar = "MaxHealth" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Base", Effect = 1 } },
