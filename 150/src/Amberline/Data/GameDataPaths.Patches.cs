@@ -11,6 +11,8 @@ namespace Amberline.Data;
 /// these values; a constant such as <c>MO_MULTIPLY</c> is written as a string), <c>Set</c> (the parameters to write) and <c>Count</c> (how many blocks
 /// must match; default 1). In place of <c>Set</c>, <c>Block</c> (a whole block: <c>Function</c> and <c>Params</c>) replaces each matched block, keeping
 /// its <c>SubBlocks</c>: a number the 132 script writes in a table can then be read from the player's 150 spell data instead (<c>BBGetSpellEffect</c>).
+/// <c>Before</c> (a list of blocks) puts those blocks ahead of each matched block in its list, alone or with <c>Set</c>/<c>Block</c>: a value the
+/// matched block then reads (a rank, a number of the 150 data).
 /// Blocks are found at any depth (<c>SubBlocks</c> included). A patch that matches another number of blocks, or a file
 /// the patch cannot be written back for, fails the load: the script then reads as an error, never as the unpatched script.
 /// </para>
@@ -52,11 +54,13 @@ public sealed partial class GameDataPaths
             var function = Text(map, "Function") ?? throw new InvalidDataException($"{patch}: an entry has no Function");
             var where = Field(map, "Where") as LuaValue.Map;
             var replacement = Field(map, "Block") as LuaValue.Map;
-            var set = Field(map, "Set") as LuaValue.Map ?? (replacement is null ? throw new InvalidDataException($"{patch}: an entry has no Set or Block") : null);
+            var before = Field(map, "Before") is { } inserted ? Items(inserted).ToArray() : null;
+            var set = Field(map, "Set") as LuaValue.Map ??
+                      (replacement is null && before is null ? throw new InvalidDataException($"{patch}: an entry has no Set, Block or Before") : null);
             var expected = Field(map, "Count") is LuaValue.Number count ? (int)count.Value : 1;
             if (!globals.TryGetValue(global, out var hook)) throw new InvalidDataException($"{patch}: {Path.GetFileName(shipped)} has no {global}");
             var matched = 0;
-            globals[global] = Rewrite(hook, function, where, set, replacement, ref matched);
+            globals[global] = Rewrite(hook, function, where, set, replacement, before, ref matched);
             if (matched != expected)
                 throw new InvalidDataException($"{patch}: {function} in {global} matched {matched} blocks, expected {expected}");
         }
@@ -116,20 +120,30 @@ public sealed partial class GameDataPaths
         _ => false,
     };
 
-    private static LuaValue Rewrite(LuaValue value, string function, LuaValue.Map? where, LuaValue.Map? set, LuaValue.Map? replacement, ref int matched)
+    private static bool Matches(LuaValue value, string function, LuaValue.Map? where) =>
+        value is LuaValue.Map map && Text(map, "Function") == function && Field(map, "Params") is LuaValue.Map block &&
+        (where is null || where.Values.All(pair => block.Values.TryGetValue(pair.Key, out var actual) && Same(pair.Value, actual)));
+
+    private static LuaValue Rewrite(LuaValue value, string function, LuaValue.Map? where, LuaValue.Map? set, LuaValue.Map? replacement,
+        LuaValue[]? before, ref int matched)
     {
         switch (value)
         {
             case LuaValue.Array array:
             {
                 var items = new List<LuaValue>(array.Values.Count);
-                foreach (var item in array.Values) items.Add(Rewrite(item, function, where, set, replacement, ref matched));
+                foreach (var item in array.Values)
+                {
+                    // Before: blocks run ahead of each matched block, in the same list (a value the matched block then reads).
+                    if (before is not null && Matches(item, function, where)) items.AddRange(before);
+                    items.Add(Rewrite(item, function, where, set, replacement, before, ref matched));
+                }
                 return new LuaValue.Array(items);
             }
             case LuaValue.Map map:
             {
                 var values = new Dictionary<LuaValue, LuaValue>();
-                foreach (var (key, child) in map.Values) values[key] = Rewrite(child, function, where, set, replacement, ref matched);
+                foreach (var (key, child) in map.Values) values[key] = Rewrite(child, function, where, set, replacement, before, ref matched);
                 var name = Text(map, "Function");
                 if (name == function && values.TryGetValue(new LuaValue.String("Params"), out var parameters) && parameters is LuaValue.Map block &&
                     (where is null || where.Values.All(pair => block.Values.TryGetValue(pair.Key, out var actual) && Same(pair.Value, actual))))
@@ -141,8 +155,9 @@ public sealed partial class GameDataPaths
                         if (values.TryGetValue(new LuaValue.String("SubBlocks"), out var kept)) whole[new LuaValue.String("SubBlocks")] = kept;
                         return new LuaValue.Map(whole);
                     }
+                    if (set is null) return new LuaValue.Map(values);
                     var changed = new Dictionary<LuaValue, LuaValue>(block.Values);
-                    foreach (var (key, written) in set!.Values) changed[key] = written;
+                    foreach (var (key, written) in set.Values) changed[key] = written;
                     values[new LuaValue.String("Params")] = new LuaValue.Map(changed);
                 }
                 return new LuaValue.Map(values);
