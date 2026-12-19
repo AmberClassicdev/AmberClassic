@@ -8,7 +8,7 @@ namespace Amberline.Tests;
 
 /// <summary>
 /// NOT RETAIL. Kha'Zix's 1.0.0.150 kit as written in 150/scripts, evolutions in KhazixEvolutionChecks. Expected numbers are read from the player's spell data,
-/// as the scripts read them; the isolation radius (500) and the passive's curve are the scripts' own choices.
+/// as the scripts read them; the isolation radius (350, before V4.7) and the passive's curve are the scripts' own choices.
 /// </summary>
 public static class KhazixChecks
 {
@@ -44,6 +44,24 @@ public static class KhazixChecks
         var normal = Effect("KhazixQ", 1, 1) + Ratio("KhazixQ") * BonusAD(match);
         TestAssert.Near(normal, HitsOn(match, "Foe").Where(hit => hit.Kind.StartsWith("Spell")).Last().Dealt, 0.05,
             "with a teammate 250 away: Effect1 + Coefficient x bonus AD");
+    }
+
+    [Check("authored150.khazix-isolated-enemies-are-marked-for-him-while-alone")]
+    public static void IsolationMark()
+    {
+        using var match = Arena();
+        match.Advance(0.5);
+        TestAssert.True(Buff(match.Foe, "KhazixQAlone") is { } mark && mark.CasterNetId == match.Hero.NetId, $"the lone champion is marked ({Names(match.Foe)})");
+        Enemy(match, "Friend", new Position2(7400, 7000));
+        match.Advance(1.0);
+        TestAssert.True(Buff(match.Foe, "KhazixQAlone") is null, $"with a teammate 250 away the mark goes ({Names(match.Foe)})");
+    }
+
+    [Check("authored150.khazix-skin-folder-particles-are-known-to-the-server")]
+    public static void SkinParticles()
+    {
+        foreach (var name in new[] { "khazix_q_tar.troy", "khazix_q_alone_buf.troy", "khazix_q_evolved_tar.troy" })
+            TestAssert.True(GameData.Default.HasClientParticle(name), $"{name} (Characters/Khazix/Skins/Base/Particles) is sent");
     }
 
     [Check("authored150.khazix-void-spike-explodes-on-the-first-enemy-and-heals-him-in-range")]
