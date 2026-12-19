@@ -269,6 +269,41 @@ public static class AirTransportChecks
     }
 
     /// <summary>
+    /// 1.0.0.150 line: AIR 1.70 subscribes its gn-, cn- and bc consumers before its channel login (the owner's platform log, 19 December 2026).
+    /// Those subscriptions are accepted, then kept at the login for the account that logs in, so its game pushes arrive; one naming
+    /// another account is dropped.
+    /// </summary>
+    [Check("server.air170-subscribe-before-login")]
+    public static void SubscriptionsSentBeforeTheLoginAreKeptForItsAccount()
+    {
+        using var fixture = HostFixture.Start();
+        var client = fixture.Connect();
+        try
+        {
+            Subscribe(client, "gn-1", "gn-1");
+            Subscribe(client, "cn-1", "cn-1");
+            Subscribe(client, "bc", "bc-1");
+            TestAssert.False(fixture.Host.Push(1, "early", "gn"), "nothing is delivered before the login");
+            TestAssert.True(client.LoginAsync("alice", ValidToken).GetAwaiter().GetResult());
+            AssertPush(fixture.Host, client, 1, null, "gn-1", "gn-1",
+                AirWire.Object("com.riotgames.platform.game.GameDTO", ("id", 7d)));
+            AssertPush(fixture.Host, client, 1, "cn", "cn-1", "cn-1", "cn-body");
+            AssertPush(fixture.Host, client, 1, "bc", "bc", "bc-1", "bc-body");
+        }
+        finally { client.Close(); }
+        // A subscription naming another account than the one that then logs in is dropped at the login.
+        var other = fixture.Connect();
+        try
+        {
+            Subscribe(other, "gn-2", "gn-2");
+            TestAssert.True(other.LoginAsync("alice", ValidToken).GetAwaiter().GetResult());
+            TestAssert.False(fixture.Host.Push(2, "other-account", "gn"), "the early gn-2 subscription was dropped at login");
+            Subscribe(other, "gn-1", "gn-1");
+        }
+        finally { other.Close(); }
+    }
+
+    /// <summary>
     /// Batch 549: the host's player notice is the stock BroadcastNotification (ticker key "generic", never the shutdown id 11), and
     /// Broadcast reaches every logged-in connection's bc subscription and nothing else.
     /// </summary>
