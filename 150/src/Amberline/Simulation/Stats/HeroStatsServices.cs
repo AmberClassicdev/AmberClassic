@@ -190,13 +190,11 @@ public sealed class HeroStatsService
         // The stock hero's main spellbook, registered as mCanCastBits1. A slot whose spell ships CanCastWhileDisabled
         // keeps its bit under every control: the base unit's spell-use check (shared client and server code) skips the cannot-cast
         // states for it and itself refuses the suppressed caster of a spell without CannotBeSuppressed, from the ActionState word
-        // (batch 314). Any other control clears the bit, as before. NOT RETAIL (owner, 26 October 2026, "Block in stasis"): the stasis
-        // clears every slot's bit, exempt or not, because SpellOwnerGate.InStasis refuses every spell there (retail keeps the exempt bit).
-        var stasis = SpellOwnerGate.InStasis(hero);
+        // (batch 314). Any other control clears the bit, as before (the stasis included, as shipped).
         for (var slot = 0; slot < 4; slot++)
         {
             var exempt = CastsWhileDisabled is { } exemptSpell && exemptSpell(hero, slot);
-            if (stasis || !exempt && (buffHardControl || silence)) castBits1 &= ~(1u << slot);
+            if (!exempt && (buffHardControl || silence)) castBits1 &= ~(1u << slot);
         }
         // BBSealSpellSlot: a sealed slot's bit is clear in its spellbook's word (mCanCastBits1 is the main book, mCanCastBits2 the second,
         // summoner one; the second book has its own castBit1). The hand-written special cases above are the same

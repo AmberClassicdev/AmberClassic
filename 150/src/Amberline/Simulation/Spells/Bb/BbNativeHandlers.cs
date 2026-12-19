@@ -924,21 +924,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     }
 
     /// <summary>
-    /// Batch 520 (NOT RETAIL; owner finding, 31 October 2026: the Autumn rift's Urf ghost "cuts off abruptly", the rise/vanish loop
-    /// itself). CharScriptUrf adds HalloweenUrfAppear for 6.25 s (pc 0147), and the buff's OnBuffDeactivate hides him at once (SetNoRender
-    /// true, BBUnlockAnimation, the eight ghostUrf.troy removed; HalloweenUrfAppear pc 0203-0273). Its OnBuffActivate plays Idle1
-    /// (Loop false, ScaleTime 0), which is <c>Urf_idle1.anm</c>: 199 frames at 30 fps, a rise from the grave, a bob, a swoop up to
-    /// root y 380 (frame 178) and a dive back under it (y -153 at frame 197, -10014 on the last frame 198, 6.6 s). The glow's own life
-    /// is 6.5 s (ghostUrf.troybin <c>glow*e-life</c>). So at 6.25 s the shipped buff hid him at frame ~187, about 280 units up in the
-    /// middle of the dive. Here the appear lasts until the clip's last, underground frame: 6.7 s, one 0.1 s margin past 6.6 s for the
-    /// server step and the delivery jitter (the clip is locked, so the client holds that frame until the hide). Every other buff keeps
-    /// its script's duration; HalloweenUrfCD (9 s) still spaces the reveals 10 s apart.
+    /// The duration a buff add asks for. The 132 line stretched HalloweenUrfAppear from 6.25 s to 6.7 s so the Urf ghost's clip ended
+    /// underground (batch 520, NOT RETAIL); the 150 keeps every script's duration (owner decision of 19 December 2026).
     /// </summary>
-    private static double BuffAddDuration(string name, double duration) =>
-        name == "HalloweenUrfAppear" ? Math.Max(duration, UrfAppearClipSeconds) : duration;
-
-    /// <summary>The last frame of <c>Urf_idle1.anm</c> (198 / 30 s) plus a 0.1 s margin (<see cref="BuffAddDuration"/>).</summary>
-    private const double UrfAppearClipSeconds = 6.7;
+    private static double BuffAddDuration(string name, double duration) => duration;
 
     /// <summary>
     /// The unit that owns a placemarker: the first unit that applied a buff to it (the owner rule in SpellBuffAdd; PropelTimer's
