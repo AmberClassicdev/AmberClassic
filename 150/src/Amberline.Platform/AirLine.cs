@@ -44,12 +44,13 @@ public static class AirLine
     public const int MaximumMasteryPages = 20;
 
     /// <summary>
-    /// 1.0.0.150 line: how long the players of a matched queue game have to accept it (<see cref="PlatformGames.PopAcceptTime"/>). AIR 1.70's
-    /// window counts down from 9 seconds (EnterChampionSelectView.initializeView: voteTimeRemaining 9) and closes itself only after 40 s
-    /// (ConfirmStartChampionSelectView's cleanupTimer). Reconstruction: retail's server deadline is not in the client; 12 seconds leaves the
-    /// window's own 9 and the time an answer takes to arrive.
+    /// 1.0.0.150 line: how long the players of a matched queue game have to accept it (<see cref="PlatformGames.PopAcceptTime"/>): the
+    /// window's own 10 seconds. AIR 1.70's window starts at 9 (EnterChampionSelectView.initializeView: voteTimeRemaining 9, its pie ending
+    /// at (9 + 1) * 1000 ms) and counts down once a second (voteTimer 1000 ms); the tick that finds 0, ten seconds in, disables Accept and
+    /// Decline, shows "Leaving game..." (ecsp_AFKLeavingGame) and sends nothing (onNoButtonClicked: respondedToPoppedGame false), so the
+    /// server's deadline is what ends the window. Reconstruction: retail's server value is not in the client; this is the client's own.
     /// </summary>
-    public static readonly TimeSpan PopAcceptTime = TimeSpan.FromSeconds(12);
+    public static readonly TimeSpan PopAcceptTime = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Batch 799: the champions a summoner must have available to join a ranked queue. 1.52's bundle says "must have at least 16
