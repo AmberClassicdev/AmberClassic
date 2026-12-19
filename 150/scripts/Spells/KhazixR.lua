@@ -3,7 +3,9 @@
 -- a window of Effect2 seconds (this script's buff, KhazixR) for one more cast, free of mana (150 tooltip: "can be cast a second time within
 -- Effect2 seconds"). Between the two casts the slot waits Effect1 + 2 s, the RiotZed public source's lockout from 4.17 traffic. When the
 -- window ends (second cast or time out) the slot gets its full cooldown with cooldown reduction, as the 1.0.0.132 AhriTumble does for its
--- recasts. The evolved Active Camouflage (three casts, damage reduction) and the evolution points of R's ranks are not written.
+-- recasts. Evolved Active Camouflage: three casts in the window instead of two, and Effect4 percent less damage taken while stealthed
+-- (150 tooltip; KhazixRStealth.lua). CharVars.KhazixRCasts counts the casts of the open window. The evolution points are in
+-- CharScriptKhazix.lua.
 SelfExecuteBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "StealthTime", Effect = 1}},
   {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixR"}, SubBlocks = {
@@ -11,6 +13,7 @@ SelfExecuteBuildingBlocks = {
     {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixR", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Window",
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+    {Function = BBSetVarInTable, Params = {DestVar = "KhazixRCasts", DestVarTable = "CharVars", SrcValue = 1}},
     {Function = BBMath, Params = {Src1Var = "StealthTime", Src1Value = 0, Src2Value = 2, DestVar = "Lockout", MathOp = MO_ADD}},
     {Function = BBSetSlotSpellCooldownTimeVer2, Params = {Src = 0, SrcVar = "Lockout", SlotNumber = 3, SlotType = SpellSlots,
       SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = true}},
@@ -20,7 +23,21 @@ SelfExecuteBuildingBlocks = {
       PARType = PAR_MANA}},
   }},
   {Function = BBElse, Params = {}, SubBlocks = {
-    {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixR", ResetDuration = 0}},
+    {Function = BBSetVarInTable, Params = {DestVar = "MaxCasts", SrcValue = 2}},
+    {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 3, DestVar = "Camouflage"}},
+    {Function = BBIf, Params = {Src1Var = "Camouflage", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+      {Function = BBSetVarInTable, Params = {DestVar = "MaxCasts", SrcValue = 3}},
+    }},
+    {Function = BBMath, Params = {Src1Var = "KhazixRCasts", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, DestVar = "KhazixRCasts",
+      DestVarTable = "CharVars", MathOp = MO_ADD}},
+    {Function = BBIf, Params = {Src1Var = "KhazixRCasts", Src1VarTable = "CharVars", Src2Var = "MaxCasts", CompareOp = CO_GREATER_THAN_OR_EQUAL}, SubBlocks = {
+      {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixR", ResetDuration = 0}},
+    }},
+    {Function = BBElse, Params = {}, SubBlocks = {
+      {Function = BBMath, Params = {Src1Var = "StealthTime", Src1Value = 0, Src2Value = 2, DestVar = "Lockout", MathOp = MO_ADD}},
+      {Function = BBSetSlotSpellCooldownTimeVer2, Params = {Src = 0, SrcVar = "Lockout", SlotNumber = 3, SlotType = SpellSlots,
+        SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = true}},
+    }},
   }},
   {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
     {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
