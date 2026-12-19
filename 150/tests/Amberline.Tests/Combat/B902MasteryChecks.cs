@@ -181,7 +181,7 @@ public static partial class ChampionLiveRegressionChecks
             ("213 Mental Force", new() { [211] = 1 }, 213, 4, "Annie", s => s.AbilityPower, 4.0),
             ("222 Alacrity", o1, 222, 4, "Annie", s => s.AttackSpeedMod, double.NaN),
             ("223 Sorcery", o1, 223, 4, "Annie", s => s.CooldownMod, -0.04),
-            ("231 Deadliness", o2, 231, 4, "Annie", s => s.CritChance, 0.04),
+            ("231 Deadliness", o2, 231, 4, "Annie", s => s.AttackDamage, 0.5 * 18), // 1.0.0.150 (V1.0.0.133): AD per level, no crit
             ("232 Weapon Expertise", o2, 232, 1, "Annie", s => s.ArmorPenPercent, 0.10),
             ("233 Arcane Knowledge", new(o2) { [223] = 4 }, 233, 1, "Annie", s => s.MagicPenPercent, 0.10),
             ("241 Lethality", new(o3) { [231] = 4 }, 241, 1, "Annie", s => s.CritMultiplier, 0.10),

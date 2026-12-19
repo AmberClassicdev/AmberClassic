@@ -166,8 +166,8 @@ public static class SummonerCoreChecks
 
         TestAssert.True(Cast(runtime, caster, 0, caster.Position),
             "Heal must cast while the caster is missing health");
-        // 1.0.0.132 (batch 772, wiki 129.47): SummonerHeal's TargetExecute adds OwnerLevel x 25 (126: x 20) to its 140.
-        var baseline = 140.0 + 25.0 * caster.Level;
+        // 1.0.0.150: 75 + 25 per level (client text "Restores 100-525 Health"; notes V1.0.0.136 and V1.0.0.139). 132: 140 + 25 per level.
+        var baseline = 75.0 + 25.0 * caster.Level;
         TestAssert.Near(100.0 + baseline, caster.Health, 1e-9,
             "caster receives the full Heal baseline");
         TestAssert.Near(100.0 + baseline * 0.5, ally.Health, 1e-9,
@@ -563,16 +563,18 @@ public static class SummonerCoreChecks
         TestAssert.False(RawVisibility(runtime, Team.Order).Contains(target.NetId),
             "expired Clairvoyance must stop revealing the enemy");
 
-        // SummonerClairvoyance.luaobj keeps the bubble in a buff on the caster that has no PersistsThroughDeath: the death
-        // retires it (the buff manager's removal of non-persistent buffs), and its OnBuffDeactivateBuildingBlocks drops the bubble and
-        // both eye particles. That is the real death path, not the hand-written summoner death hook.
+        // 1.0.0.150: the client's SummonerClairvoyance stub sets PersistsThroughDeath (132 script: absent), so the caster's death no
+        // longer retires the buff that holds the bubble; it ends at its own six seconds.
         caster.Alive = true;
         caster.SummonerCooldowns[0] = 0.0;
         TestAssert.True(Cast(runtime, caster, 0, point), "a fresh Clairvoyance is allowed");
         TestAssert.Equal(1, world.TimedVisionBubbles.Count, "the fresh Clairvoyance creates one bubble");
         TestAssert.True(runtime.Combat.Kill(caster), "the caster's death runs the production kill path");
+        TestAssert.Equal(1, world.TimedVisionBubbles.Count,
+            "the caster's death does not end Clairvoyance in 1.0.0.150");
+        runtime.Spells.Tick(6.0);
         TestAssert.Equal(0, world.TimedVisionBubbles.Count,
-            "the caster's death ends Clairvoyance (bubble and eye particles)");
+            "the bubble still expires after its six seconds");
     }
 
     /// <summary>
@@ -626,9 +628,9 @@ public static class SummonerCoreChecks
             if (resolve) caster.Masteries = MasteryPage.Create(new MasteryCatalog(), new Dictionary<int, int> { [311] = 1 });
             caster.Health = 100.0;
             TestAssert.True(Cast(runtime, caster, 0, caster.Position), $"Heal cast, Resolve {resolve}");
-            var heal = (140.0 + 25.0 * caster.Level) * (resolve ? 1.1 : 1.0);
+            var heal = (75.0 + 25.0 * caster.Level) * (resolve ? 1.1 : 1.0);
             TestAssert.Near(100.0 + heal, caster.Health, 1e-9,
-                resolve ? "Summoner's Resolve restores 10% more" : "the plain 132 Heal");
+                resolve ? "Summoner's Resolve restores 10% more" : "the plain 150 Heal");
         }
     }
 
