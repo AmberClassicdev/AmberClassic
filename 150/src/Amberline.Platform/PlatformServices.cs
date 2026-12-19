@@ -363,7 +363,13 @@ public sealed class PlatformServices
                     games.Start(account.Id, N(0), N(1));
                     return Object(AirProtocolNames.StartChampSelectDTO, ("invalidPlayers", List([])));
                 case ("gameService", "selectChampion"):
-                    return games.Pick(account.Id, N(0));
+                    // 1.0.0.150 line: AIR 1.70's SummonController.onSummonChampionSuccess sets a GameDTO result as the current game
+                    // (which runs updateChampionState through its CURRENT_GAME_CHANGED listener and clears pendingChamp) and then runs
+                    // updateChampionState once more, which finds no pending champion and shows "already taken". A result that is not a
+                    // GameDTO makes it wait for the GameDTO push instead (listener added in summonChampion). So the game goes by push
+                    // only. Reconstruction: read from the client code; retail's reply was not captured.
+                    games.Pick(account.Id, N(0));
+                    return null;
                 case ("gameService", "cancelSelectChampion"):
                     return games.ClearPick(account.Id);
                 case ("gameService", "selectChampionSkin"):

@@ -135,7 +135,9 @@ public static class AirTutorialChecks
 
             // The guided grid lists only the tutorial's three (AdvancedTutorialController.tutorialChampions), owned or not.
             TestAssert.Throws<ArgumentException>(() => rpc.Route("rpc", "gameService", "selectChampion", [(double)Id("Annie")]));
-            var picked = (AsObject)rpc.Route("rpc", "gameService", "selectChampion", [(double)Id("Ryze")])!;
+            TestAssert.Equal(null, rpc.Route("rpc", "gameService", "selectChampion", [(double)Id("Ryze")]),
+                "AIR 1.70 takes the pick from the GameDTO push, not from the reply");
+            var picked = (AsObject)games.Current(account.Id)!;
             TestAssert.Equal(Id("Ryze"), ((ArrayCollection)picked["playerChampionSelections"]).Cast<AsObject>()
                 .Single(s => !((string)s["summonerInternalName"]).StartsWith("bot_", StringComparison.Ordinal))["championId"]);
             rpc.Route("rpc", "gameService", "championSelectCompleted", []);

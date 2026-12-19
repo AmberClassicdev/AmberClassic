@@ -1215,7 +1215,13 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             // exclusivePick, so there both teams count (MasterGameController.updatePlayerRoster marks both teams' picks taken).
             if (game.Members.Any(m => m != member && (m.Team == member.Team || game.IsDraft) && m.Champion == champion) ||
                 game.Bots.Any(b => (b.Team == member.Team || game.IsDraft) && b.Champion == champion))
-                return AirGameDtos.Game(game);
+            {
+                // 1.0.0.150 line: AIR 1.70 learns the outcome from the GameDTO push (selectChampion answers null, PlatformServices),
+                // so the unchanged game is pushed to this player; SummonController then sees its pick missing and says so.
+                var unchanged = AirGameDtos.Game(game);
+                Push(account, unchanged);
+                return unchanged;
+            }
             member.Champion = champion;
             member.Skin = 0;
             Changed(game);
