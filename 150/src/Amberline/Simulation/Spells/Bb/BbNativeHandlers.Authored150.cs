@@ -8,7 +8,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
@@ -16,6 +16,7 @@ internal sealed partial class BbNativeHandlers
         {
             case "BBGetSpellEffect": GetSpellEffect(call); return true;
             case "BBGetSpellCoefficient": GetSpellCoefficient(call); return true;
+            case "BBTurnLineMissile": TurnLineMissile(call); return true;
             default: return false;
         }
     }
@@ -85,5 +86,17 @@ internal sealed partial class BbNativeHandlers
             amount = which == 2 ? spell.Coefficient2 : spell.Coefficient;
         }
         call.Table("DestVarTable", create: true)[call.Value("DestVar")] = amount;
+    }
+
+    /// <summary>
+    /// <c>BBTurnLineMissile</c> (<c>MissileID</c>/<c>MissileIDVar</c>, as <c>BBDestroyMissile</c>): a line missile whose spell has
+    /// <c>LineMissileBounces</c> turns back toward its caster at its next step, as it does at the end of its range (the hit list is emptied).
+    /// Draven's Whirling Death turns on the first champion it strikes or on the recast; the shipped scripts have no native for it (the
+    /// 1.0.0.150 client's DravenR and DravenRCast carry no code). A missile that is gone, already returning or not a line is left as it is.
+    /// </summary>
+    private void TurnLineMissile(BbCall call)
+    {
+        var id = IdParam(call, "MissileID");
+        if (id != 0 && _host.Router.Missiles.Find(id) is { } missile) missile.RequestTurn();
     }
 }

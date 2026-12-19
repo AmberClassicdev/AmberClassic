@@ -196,6 +196,18 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         // Reconstruction: a pass can turn and meet the first units of the next in one step; the loop keeps the step's leftover.
         for (var pass = 0; pass < 3 && remainingDistance > 1e-9; pass++)
         {
+            if (!_returning && _flight.TurnRequested)
+            {
+                // NOT RETAIL: BBTurnLineMissile (Draven's Whirling Death): the turn of the end of the range, here and now.
+                _flight.ClearTurnRequest();
+                if (_bounces > 0)
+                {
+                    _bounces--;
+                    _returning = true;
+                    _hit.Clear();
+                    continue;
+                }
+            }
             if (!_returning)
             {
                 var step = Math.Min(remainingDistance, _range - _traveled);

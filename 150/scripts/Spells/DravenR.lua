@@ -1,0 +1,23 @@
+-- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
+-- Whirling Death's axes. Each unit struck takes DravenRCast's Effect1 (175/275/375) + Coefficient (1.1) bonus attack damage physical
+-- damage, 8% less for each unit struck before it in the pass, down to Effect2 (40)%: the release guide's "8% less damage for each unit
+-- hit, down to a minimum of 40%". The first champion struck turns the axes back (BBTurnLineMissile, a native written for these scripts);
+-- the turn starts a new pass at full damage. On the way back the axes fly to Draven and end there.
+TargetExecuteBuildingBlocks = {
+  { Function = BBMath, Params = { Src1Var = "RHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = -0.08, MathOp = MO_MULTIPLY, DestVar = "Factor" } },
+  { Function = BBMath, Params = { Src1Var = "Factor", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVar = "Factor" } },
+  { Function = BBMath, Params = { Src1Var = "Factor", Src1Value = 0, Src2Var = "RFloor", Src2VarTable = "CharVars", Src2Value = 0, MathOp = MO_MAX, DestVar = "Factor" } },
+  { Function = BBMath, Params = { Src1Var = "RDamage", Src1VarTable = "CharVars", Src1Value = 0, Src2Var = "Factor", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Damage" } },
+  { Function = BBApplyDamage, Params = { TargetVar = "Target", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "draven_r_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  { Function = BBMath, Params = { Src1Var = "RHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVarTable = "CharVars", DestVar = "RHits" } },
+  { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+    { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "RTurned", Value2 = false, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBTurnLineMissile, Params = { MissileIDVar = "MissileNetworkID", MissileID = 0 } },
+      { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenRDoublecast", ResetDuration = 0 } },
+    } },
+  } },
+}
+SpellOnMissileEndBuildingBlocks = {
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenRDoublecast", ResetDuration = 0 } },
+}
