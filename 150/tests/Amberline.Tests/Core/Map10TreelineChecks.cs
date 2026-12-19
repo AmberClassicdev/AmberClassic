@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using Amberline.Core;
 using Amberline.Data;
 using Amberline.Network.Protocol;
+using Amberline.Network.Replication;
 using Amberline.Network.Sessions;
 using Amberline.Simulation.Ai;
 using Amberline.Simulation.Combat;
@@ -221,6 +223,13 @@ public static class Map10TreelineChecks
         TestAssert.Near(1200.0, boss.AttackRange, 1e-9, "Vilemaw range");
         TestAssert.Near(0.0, boss.MoveSpeed, 1e-9, "Vilemaw does not move");
         TestAssert.Near(190.0, boss.GlobalGoldGivenOnDeath, 1e-9, "Vilemaw's global gold");
+        // Its four spells (Data*Spell1-4) and the record numbers its scripts read (BBGetSpellEffect DataField).
+        TestAssert.Equal("TT_SpiderbossVortex,TT_SpiderbossAttack3,TT_SpiderbossAttack2,TT_SpiderbossAttack",
+            string.Join(",", Enumerable.Range(1, 4).Select(slot => boss.Raw[InibinReader.KeyHash($"Data*Spell{slot}")].ToString())), "Vilemaw's spell slots");
+        var vortex = data.Spell("TT_SpiderbossVortex").Raw;
+        TestAssert.Near(1.4, vortex[InibinReader.KeyHash("SpellData*ChannelDuration")].AsDouble(), 1e-6, "the Vortex's ChannelDuration");
+        TestAssert.Near(1500.0, vortex[InibinReader.KeyHash("SpellData*CastRange")].AsDouble(), 1e-6, "the Vortex's CastRange");
+        TestAssert.Near(45.0, vortex[InibinReader.KeyHash("SpellData*CastConeAngle")].AsDouble(), 1e-6, "the Vortex's CastConeAngle");
         var root = GameDataPaths.AuthoredRoot;
         TestAssert.True(root is not null, "the authored scripts root is located");
         foreach (var name in new[]
@@ -228,6 +237,9 @@ public static class Map10TreelineChecks
                      "Spells/TreelineMasterBuff.lua", "Spells/TreelineMasterBuffT1Left.lua", "Spells/TreelineMasterBuffT1Right.lua",
                      "Spells/TreelineMasterBuffT2.lua", "Spells/TT_BossBuff.lua", "Spells/TT_SpiderbossAttackDebuff.lua",
                      "Spells/TT_SpiderbossApplicator.lua", "Spells/TT_SpeedShrine_Aura.lua", "Spells/TT_SpeedShrine_Buff.lua",
+                     "Spells/TT_ActionTimer.lua", "Spells/TT_ActionTimer2.lua", "Spells/TT_SpiderbossAttack.lua", "Spells/TT_SpiderbossAttack2.lua",
+                     "Spells/TT_SpiderbossAttack3.lua", "Spells/TT_SpiderbossVortex.lua", "Spells/TT_SpiderbossVortexStun.lua",
+                     "Spells/TT_SpiderbossSmashSequence.lua", "Spells/TT_SpiderbossSmashCaster.lua",
                      "Characters/CharScriptTT_Spiderboss.lua", "Characters/CharScriptTT_SpeedShrine.lua",
                      "Characters/CharScriptTT_Buffplat_L.lua", "Characters/CharScriptTT_Buffplat_R.lua",
                  })
@@ -342,6 +354,140 @@ public static class Map10TreelineChecks
         {
             GameData.ConfigureDefault(GameDataPaths.Default);
         }
+    }
+
+    /// <summary>
+    /// The 1.0.0.150 client's ids and params for the map's two announcements (CombatPackets.OnCaptureAltar, OnKillSpiderBoss): 150 event
+    /// 122 OnCaptureAltar with ParamsCapturePoint (source, other, point: 0 LeftAltar, 1 RightAltar) in 18 bytes, 150 event 120
+    /// OnKillSpiderBoss with ParamsMinionKill (source, other, two u32) in 22 bytes, both as 0x43 on the 150 wire.
+    /// </summary>
+    [Check("map10.announcement-packets")]
+    public static void AnnouncementPacketsAreThe150Events()
+    {
+        const uint hero = 0x40000001, altar = 0x40000101, boss = 0x40000201;
+        var units = new Patch150Units();
+        foreach (var index in new[] { 0, 1 })
+        {
+            var capture = CombatPackets.OnCaptureAltar(hero, altar, index);
+            TestAssert.Equal(18, capture.Plaintext.Length, "0x4B, 0, event, source and ParamsCapturePoint's 8 bytes");
+            var wire = Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, capture.Plaintext.ToArray(), units)!;
+            TestAssert.Equal(18, wire.Length);
+            TestAssert.Equal((byte)0x43, wire[0], "OnEventWorld on the 150 wire");
+            TestAssert.Equal((byte)122, wire[5], "150 OnCaptureAltar");
+            TestAssert.Equal(hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(6)), "the capturer is the source");
+            TestAssert.Equal(altar, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(0xA)), "the altar is the other unit");
+            TestAssert.Equal(index, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0xE)), "the altar token: 0 LeftAltar, 1 RightAltar");
+        }
+        var kill = CombatPackets.OnKillSpiderBoss(hero, boss);
+        TestAssert.Equal(22, kill.Plaintext.Length, "0x4B, 0, event, source and ParamsMinionKill's 12 bytes");
+        var killWire = Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, kill.Plaintext.ToArray(), units)!;
+        TestAssert.Equal((byte)0x43, killWire[0]);
+        TestAssert.Equal((byte)120, killWire[5], "150 OnKillSpiderBoss");
+        TestAssert.Equal(hero, BinaryPrimitives.ReadUInt32LittleEndian(killWire.AsSpan(6)), "the killer is the source");
+        TestAssert.Equal(boss, BinaryPrimitives.ReadUInt32LittleEndian(killWire.AsSpan(0xA)), "Vilemaw is the other unit");
+        TestAssert.Equal(0UL, BinaryPrimitives.ReadUInt64LittleEndian(killWire.AsSpan(0xE)), "the two unread u32");
+        // The rest of the 150 tail: server 110 + n is 150 112 + n (OnReplayFastForwardStart to OnCaptureAltar_Spectator).
+        for (var n = 0; n < 12; n++)
+        {
+            var world = CombatPackets.OnEventWorld((byte)(110 + n), hero).Plaintext.ToArray();
+            TestAssert.Equal((byte)(112 + n), Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, world, units)![5], $"server event {110 + n}");
+        }
+
+        // Only Vilemaw's death, and only with a champion credited.
+        var champion = new Entity(hero, EntityKind.Hero, UnitType.Hero, Team.Chaos, new Position2(0.0, 0.0));
+        var vilemaw = new Entity(boss, EntityKind.Neutral, UnitType.Monster, Team.Neutral, new Position2(7711.0, 10080.0)) { Name = "TT_Spiderboss" };
+        var golem = new Entity(boss + 1, EntityKind.Neutral, UnitType.Monster, Team.Neutral, new Position2(0.0, 0.0)) { Name = "TT_NGolem" };
+        var minion = new Entity(boss + 2, EntityKind.Minion, UnitType.Minion, Team.Order, new Position2(0.0, 0.0));
+        TestAssert.True(TreelineAnnouncements.UnitDied(vilemaw, champion)?.Plaintext.ToArray().SequenceEqual(kill.Plaintext.ToArray()) == true,
+            "Vilemaw slain by a champion");
+        TestAssert.True(TreelineAnnouncements.UnitDied(golem, champion) is null, "another monster");
+        TestAssert.True(TreelineAnnouncements.UnitDied(vilemaw, null) is null, "no killer credited");
+        TestAssert.True(TreelineAnnouncements.UnitDied(vilemaw, minion) is null, "no champion credited");
+    }
+
+    /// <summary>
+    /// In a map 10 match an altar capture reaches both clients as OnCaptureAltar from the capturing champion, and Vilemaw's death as
+    /// OnKillSpiderBoss from the champion credited with it.
+    /// </summary>
+    [Check("map10.altar-and-vilemaw-announcements", Serial = true, TimeoutSeconds = 300)] // Serial: the match reads the process's map.
+    public static void AltarAndVilemawAnnouncementsReachBothTeams()
+    {
+        var map10 = GameDataPaths.Default.ForMap(GameMaps.TwistedTreeline2012);
+        GameData.ConfigureDefault(map10);
+        try
+        {
+            SessionParticipantDefinition[] roster =
+            [
+                new(1, 0, "Order", "Annie", Team.Order), new(2, 1, "Chaos", "Annie", Team.Chaos),
+            ];
+            using var runtime = MatchRuntime.CreateProduction(NavigationGrid.Load(map10), GameData.Default,
+                readySettleSeconds: 0.0, roster: roster, mapId: GameMaps.TwistedTreeline2012);
+            runtime.World.Clock.SetVirtual(0.0);
+            runtime.Session.CreateWorld();
+            for (var index = 0; index < roster.Length; index++)
+            {
+                var connection = 100L + index;
+                TestAssert.True(runtime.Session.Authenticate(connection, runtime.Session.BuildKeyCheck(roster[index].PlayerId)) is not null, "authenticate");
+                runtime.Session.Spawn(connection);
+                TestAssert.True(runtime.Session.MarkReady(connection), "ready");
+            }
+            runtime.Session.RunSchedulers();
+            var script = (runtime.Dependencies.Simulation as ProductionSimulationDriver)?.MapScript?.Target as TwistedTreelineScript;
+            TestAssert.True(script is not null, "map 10 runs TwistedTreelineScript");
+            var captures = runtime.Session.Participants.ToDictionary(participant => participant.Team, _ => new Capture());
+            foreach (var participant in runtime.Session.Participants)
+                runtime.Delivery.AddObserver(new ReplicationObserver(1000 + participant.PlayerId, participant.Team, participant.Hero!.NetId,
+                    captures[participant.Team], ready: true, view: participant.View));
+            var order = runtime.Session.Participants.Single(participant => participant.Team == Team.Order).Hero!;
+            var chaos = runtime.Session.Participants.Single(participant => participant.Team == Team.Chaos).Hero!;
+            var units = new Patch150Units();
+            List<byte[]> Announcements(Team team)
+            {
+                runtime.Delivery.Flush();
+                var found = captures[team].Packets.Select(packet => packet.Plaintext.ToArray()).Where(bytes => bytes[0] == 0x4B &&
+                    bytes[5] is CombatPackets.CaptureAltar or CombatPackets.KillSpiderBoss).ToList();
+                captures[team].Packets.Clear();
+                return found;
+            }
+
+            order.Position = TwistedTreelineScript.EastAltar;
+            for (var now = 1.0; now <= 130.0; now = Math.Round(now + 0.25, 6)) script!.Tick(now);
+            TestAssert.Equal(Team.Order, script!.Altars[1].Owner, "Order takes the East altar");
+            foreach (var team in new[] { Team.Order, Team.Chaos })
+            {
+                var sent = Announcements(team);
+                TestAssert.Equal(1, sent.Count, $"{team}'s client gets one OnCaptureAltar");
+                var wire = Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, sent[0], units)!;
+                TestAssert.Equal((byte)122, wire[5], "150 OnCaptureAltar");
+                TestAssert.Equal(order.NetId, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(6)), "from the capturer");
+                TestAssert.Equal(script.Altars[1].Unit!.NetId, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(0xA)), "the altar");
+                TestAssert.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0xE)), "RightAltar (East)");
+            }
+
+            var vilemaw = runtime.World.Register(new Entity(runtime.World.Allocate(UnitType.Monster), EntityKind.Neutral, UnitType.Monster,
+                Team.Neutral, new Position2(7711.0, 10080.0)) { Name = "TT_Spiderboss", Health = 1.0, MaxHealth = 3200.0 });
+            TestAssert.True(runtime.Combat.Kill(vilemaw, chaos.NetId), "Vilemaw dies");
+            foreach (var team in new[] { Team.Order, Team.Chaos })
+            {
+                var sent = Announcements(team);
+                TestAssert.Equal(1, sent.Count, $"{team}'s client gets one OnKillSpiderBoss");
+                var wire = Patch150Wire.ToClient(LeagueProtocolConstants.CombatChannel, sent[0], units)!;
+                TestAssert.Equal(22, wire.Length);
+                TestAssert.Equal((byte)120, wire[5], "150 OnKillSpiderBoss");
+                TestAssert.Equal(chaos.NetId, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(6)), "from the killer");
+                TestAssert.Equal(vilemaw.NetId, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(0xA)), "Vilemaw");
+            }
+        }
+        finally
+        {
+            GameData.ConfigureDefault(GameDataPaths.Default);
+        }
+    }
+
+    private sealed class Capture : IReplicationTransport
+    {
+        public List<PlaintextPacket> Packets { get; } = [];
+        public void Send(PlaintextPacket packet) => Packets.Add(packet);
     }
 
     private static int Alive(JungleScheduler scheduler, int camp) => scheduler.MembersForCamp(camp).Count(member => member.Entity.Alive);

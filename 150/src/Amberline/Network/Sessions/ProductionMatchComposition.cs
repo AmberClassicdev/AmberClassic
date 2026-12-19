@@ -1013,6 +1013,22 @@ internal static class ProductionMatchComposition
         // Batch 463 (NOT RETAIL, map 8 only): the bots take the capture points through the player's capture order (BotController.Dominion.cs).
         bots.Quests = quests;
         bots.CaptureOrder = gameplay.OrderCapture;
+        // The new Twisted Treeline's altars, speed shrine and champion aura (TwistedTreelineScript); its altar captures and Vilemaw's death
+        // are announced to every client (TreelineAnnouncements); its altars are also the bots'.
+        Amberline.Simulation.Maps.TwistedTreelineScript? treeline = null;
+        if (training is null && mapId == GameMaps.TwistedTreeline2012)
+        {
+            treeline = new Amberline.Simulation.Maps.TwistedTreelineScript(world, unitScripts, sessionLog)
+            {
+                Send = packet => delivery.Enqueue(packet, global: true),
+            };
+            var unitDied = combat.UnitDied;
+            combat.UnitDied = (unit, killer) =>
+            {
+                unitDied?.Invoke(unit, killer);
+                if (Amberline.Simulation.Maps.TreelineAnnouncements.UnitDied(unit, killer) is { } announcement) delivery.Enqueue(announcement, global: true);
+            };
+        }
         var simulation = new ProductionSimulationDriver(world, delivery, movement, combat,
             spells, buffs, neutral, scheduler, items, minions, waves, tibbers,
             pets, boxes, shopModel, passives, heroOrders, bots, fidelityTrace,
@@ -1021,9 +1037,7 @@ internal static class ProductionMatchComposition
             ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); },
             PlaytestDiagnostics = playtest,
             Quests = quests,
-            MapScript = training is not null ? training.Tick
-                // The new Twisted Treeline's altars, speed shrine and champion aura (TwistedTreelineScript).
-                : mapId == GameMaps.TwistedTreeline2012 ? new Amberline.Simulation.Maps.TwistedTreelineScript(world, unitScripts, sessionLog).Tick : null,
+            MapScript = training is not null ? training.Tick : treeline is not null ? treeline.Tick : null,
         };
         // NOT RETAIL (Sundial port): AMBERLINE_BOT_BRAIN=utility (or minimal) puts the Sundial brain on Summoner's Rift's bot seats in
         // place of Bot.luaobj. Each seat's acts go through the session's own gate as a client's would (DispatchSeatGameplay, the
@@ -1050,6 +1064,7 @@ internal static class ProductionMatchComposition
                 Height = point => navigation.HeightAt(point),
                 Jungle = scheduler,
                 Map = mapId,
+                Treeline = treeline,
                 Brush = Amberline.Simulation.Bots.Brains.BrainSeats.BrushPatches(navigation),
                 Walkable = point => navigation.IsMovementWalkable(point),
                 People = session.Participants.Where(seat => !seat.IsBot).ToList(),
