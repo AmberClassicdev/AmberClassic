@@ -66,7 +66,7 @@ public sealed class ProtocolCombatTransport : ICombatTransport
 
     public void SendApplyDamage(uint sourceNetId, Entity? source, Entity target,
         double damage, DamageType type, byte typeByte)
-        => Enqueue(CombatPackets.ApplyDamage(sourceNetId, target.NetId, Float(damage), typeByte));
+        => Enqueue(CombatPackets.ApplyDamage(sourceNetId, target.NetId, Float(damage), CombatPackets.WithDamageType(typeByte, type)));
 
     public void SendLineMissileHit(Entity attacker, uint attackTargetNetId, uint missileNetId, uint hitNetId)
     {

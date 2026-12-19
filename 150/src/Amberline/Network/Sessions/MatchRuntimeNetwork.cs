@@ -69,6 +69,13 @@ public sealed class MatchRuntimeNetwork : IDisposable
         // The 150 CreateNeutral carries each camp's GroupBuffSide and RevealEvent from the map's level script (Patch150Wire.CreateNeutral).
         _units150.UseCamps(Amberline.Simulation.Neutral.NeutralDefinitions.CampsFor(_runtime.GameData.Paths).Values
             .Select(camp => (camp.Number, camp.BuffSide, camp.RevealEvent)));
+        // The 150 FXCreateGroup names the resource package of a particle kept in a character's folder (Patch150Wire.FxCreateGroup).
+        var skinParticles = _runtime.GameData.Paths.SkinParticleOwners();
+        _units150.FxOwners = hash => skinParticles.TryGetValue(hash, out var owners) ? owners : null;
+        // The 150 client throws on a slot spell name it has no record for: such a name is not sent, and logged.
+        _units150.ClientHasSpell = _runtime.GameData.Paths.ClientHasSpellRecord;
+        _units150.SpellNameDropped = (netId, name) => log?.Write("NET", "WARN", "slot-spell-name.not-in-150-client",
+            new Dictionary<string, object?> { ["netId"] = netId, ["spell"] = name });
         // The 150 MissileReplication carries the missile's age (Patch150Wire.MissileReplication).
         _units150.MissileAge = _runtime.Delivery.MissileAge;
         // The 150 CreateHero carries a dead or zombie hero's state (Patch150Wire.CreateHero).
