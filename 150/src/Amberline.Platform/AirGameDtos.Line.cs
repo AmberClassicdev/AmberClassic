@@ -11,26 +11,27 @@ namespace Amberline.Platform;
 public static partial class AirGameDtos
 {
     /// <summary>
-    /// The 1.52 summoner catalogue, row by row as the client's generated <c>SpellGeneratedData.fillSpellData</c> lists it
-    /// (AirGeneratedContent.swf, SpellGeneratedData.as:32-47): id, script name, active, gameModes; the minimum levels are
-    /// <see cref="AirDtos.SpellMinimumLevel"/>. Patch 1.0.0.129 added Surge (16, SummonerBattleCry) and put Promote on Summoner's Rift (20,
-    /// SummonerPromoteSR, CLASSIC and ODIN; 1.45's Dominion-only Promote 18 is gone), and took Fortify (5) and Rally (9) out of the pool:
-    /// they stay listed, inactive (wiki V1.0.0.129, research <c>scratch/patch132/a-wiki</c> 129.40, 129.45, 129.48).
+    /// 1.0.0.150 line: AIR 1.70's summoner catalogue, row by row as its generated <c>SpellGeneratedData.fillSpellData</c> lists it
+    /// (AirGeneratedContent.swf of the 1.0.0.150 client bundle): id, script name, active, gameModes; the minimum levels are
+    /// <see cref="AirDtos.SpellMinimumLevel"/>. Against 1.52 it adds Barrier (21, SummonerBarrier, ARAM only: wiki Proving Grounds, "A
+    /// unique new summoner spell called Barrier is exclusive to this map") and the mode ARAM, which every spell but Clairvoyance, Fortify,
+    /// Garrison, Rally, Revive, Smite and Teleport lists. Fortify (5) and Rally (9) stay listed, inactive.
     /// </summary>
     private static readonly (int Id, string Name, bool Active, string[] Modes)[] Catalogue =
     [
-        (16, "SummonerBattleCry", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
-        (1, "SummonerBoost", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
+        (21, "SummonerBarrier", true, ["ARAM"]),
+        (16, "SummonerBattleCry", true, ["CLASSIC", "ARAM", "TUTORIAL", "ODIN"]),
+        (1, "SummonerBoost", true, ["CLASSIC", "ARAM", "TUTORIAL", "ODIN"]),
         (2, "SummonerClairvoyance", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
-        (14, "SummonerDot", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
-        (3, "SummonerExhaust", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
-        (4, "SummonerFlash", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
+        (14, "SummonerDot", true, ["CLASSIC", "ARAM", "TUTORIAL", "ODIN"]),
+        (3, "SummonerExhaust", true, ["CLASSIC", "ARAM", "TUTORIAL", "ODIN"]),
+        (4, "SummonerFlash", true, ["CLASSIC", "ARAM", "TUTORIAL", "ODIN"]),
         (5, "SummonerFortify", false, ["CLASSIC", "TUTORIAL"]),
-        (6, "SummonerHaste", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
-        (7, "SummonerHeal", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
-        (13, "SummonerMana", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
+        (6, "SummonerHaste", true, ["CLASSIC", "ARAM", "TUTORIAL", "ODIN"]),
+        (7, "SummonerHeal", true, ["CLASSIC", "ARAM", "TUTORIAL", "ODIN"]),
+        (13, "SummonerMana", true, ["CLASSIC", "ARAM", "TUTORIAL", "ODIN"]),
         (17, "SummonerOdinGarrison", true, ["ODIN"]),
-        (20, "SummonerPromoteSR", true, ["CLASSIC", "ODIN"]),
+        (20, "SummonerPromoteSR", true, ["CLASSIC", "ARAM", "ODIN"]),
         (9, "SummonerRally", false, ["CLASSIC", "TUTORIAL"]),
         (10, "SummonerRevive", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
         (11, "SummonerSmite", true, ["CLASSIC", "TUTORIAL", "ODIN"]),
@@ -51,13 +52,17 @@ public static partial class AirGameDtos
     /// (PlatformGames.OfferedSeat); 1.52 shows a seat's spells as the GameDTO names them (ChampionSelectionController.findAssignedItems,
     /// as:1694-1729) and has no handling of its own for an inactive one, and retail's server-side answer is not recovered.
     /// </summary>
-    public static readonly IReadOnlyDictionary<int, string> SpellNames = Catalogue.Where(row => row.Modes is not ["ODIN"])
+    public static readonly IReadOnlyDictionary<int, string> SpellNames = Catalogue
+        .Where(row => row.Modes.Contains(GameMaps.ClassicMode) || row.Modes.Contains(GameMaps.TutorialMode))
         .ToDictionary(row => row.Id, row => row.Name);
     /// <summary>The Dominion-only summoners (gameModes ODIN alone): Garrison. A Dominion pick of one is for that game only (PlatformGames.SelectSpells).</summary>
     public static readonly IReadOnlyDictionary<int, string> DominionSpellNames = Catalogue.Where(row => row.Modes is ["ODIN"])
         .ToDictionary(row => row.Id, row => row.Name);
+    /// <summary>The ARAM-only summoners (gameModes ARAM alone): Barrier. A pick of one is for that game only, as Dominion's (PlatformGames.SelectSpells).</summary>
+    public static readonly IReadOnlyDictionary<int, string> AramSpellNames = Catalogue.Where(row => row.Modes is [GameMaps.AramMode])
+        .ToDictionary(row => row.Id, row => row.Name);
     /// <summary>Every summoner spell id the platform knows, on any map.</summary>
-    public static readonly IReadOnlyDictionary<int, string> AllSpellNames = SpellNames.Concat(DominionSpellNames)
+    public static readonly IReadOnlyDictionary<int, string> AllSpellNames = SpellNames.Concat(DominionSpellNames).Concat(AramSpellNames)
         .ToDictionary(pair => pair.Key, pair => pair.Value);
 
     /// <summary>
@@ -70,8 +75,8 @@ public static partial class AirGameDtos
     /// </summary>
     public static IReadOnlyDictionary<int, string> SpellNamesFor(int mapId)
     {
-        // NOT RETAIL (Amber Classic): Proving Grounds (map 3) is played in CLASSIC (GameMaps.IsAram); its client lists the CLASSIC spells.
-        var mode = mapId == GameMaps.Tutorial ? GameMaps.ClassicMode : GameMaps.ModeOf(mapId);
+        // 1.0.0.150: the ARAM lobby is map 7, whose mode is ARAM (GameMaps.ModeOf).
+        var mode = GameMaps.ModeOf(mapId);
         return Catalogue.Where(row => row.Active && row.Modes.Contains(mode)).ToDictionary(row => row.Id, row => row.Name);
     }
 

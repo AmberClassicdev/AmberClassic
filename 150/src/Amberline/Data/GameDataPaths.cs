@@ -65,17 +65,18 @@ public sealed partial class GameDataPaths
     }
 
     /// <summary>
-    /// The LEVELS folder of a map id: Map1 for Summoner's Rift, Map2 for the Harrowing rift, Map3 for the Basic Tutorial, Map4 for Twisted
-    /// Treeline, Map6 for the winter rift (batch 822, 132 only), Map8 for The Crystal Scar.
+    /// The LEVELS folder of a map id: Map1 for Summoner's Rift, Map3 for the Proving Grounds (the Basic Tutorial and ARAM), Map8 for The
+    /// Crystal Scar, Map10 for the new Twisted Treeline, the maps this line plays (<see cref="GameMaps.IsSupported"/>). The 1.0.0.150 data
+    /// still ships LEVELS/Map4, the old Twisted Treeline's files, so map 4 names it for the checks that read those files; no game is played
+    /// on it (the game server and the platform refuse map 4). The data has no Map2 or Map6.
     /// </summary>
     public static string MapFolder(int mapId) => mapId switch
     {
         GameMaps.Normal => "Map1",
-        GameMaps.Harrowing => "Map2",
         GameMaps.Tutorial => "Map3",
-        GameMaps.TwistedTreeline => "Map4",
-        GameMaps.Winter => "Map6",
         GameMaps.CrystalScar => "Map8",
+        GameMaps.TwistedTreeline2012 => "Map10",
+        GameMaps.TwistedTreeline => "Map4",
         _ => throw new ArgumentOutOfRangeException(nameof(mapId), $"Map id must be {GameMaps.SupportedText}."),
     };
 

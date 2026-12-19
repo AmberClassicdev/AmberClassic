@@ -269,13 +269,11 @@ public static class Map4LayoutChecks
         // The red-buff camp (camp 8, TwistedLizardElder, whose script adds BlessingoftheLizardElder) faces south, to (6658, 4851).
         TestAssert.True(VisionPackets.FacingTowards(new Position2(6647, 5077.4984), new Position2(6658, 4851)).Z < -0.99, "the elder faces south");
 
-        // Batch 588 (owner, 1 November 2026: "Yes, all maps"): Summoner's Rift's and the Harrowing rift's camps stand on the terrain too.
-        // Baron Nashor (camp 12) was scripted at 24.39 over a pit floor of -72.2; the Harrowing rift's camp 11 golem 17.2 over its floor
-        // and its Urf (camp 13) 0.2.
+        // Batch 588 (owner, 1 November 2026: "Yes, all maps"): Summoner's Rift's camps stand on the terrain too. Baron Nashor (camp 12) was
+        // scripted at 24.39 over a pit floor of -72.2. (1.0.0.150 ships no Harrowing rift, whose camps the 132 line checks here too.)
         foreach (var (mapId, rows) in new (int, (int Camp, string Name, double ScriptedY)[])[]
         {
             (GameMaps.Normal, [(1, "AncientGolem", 42.270264), (12, "Worm", 24.390015)]),
-            (GameMaps.Harrowing, [(11, "Golem", 47.608), (12, "Worm", 24.390015), (13, "Urf", 0.0)]),
         })
         {
             var paths = GameDataPaths.Default.ForMap(mapId);
@@ -362,7 +360,7 @@ public static class Map4LayoutChecks
     [Check("map4.building-names-are-the-client-spelling-on-every-map")]
     public static void BuildingNamesAreTheClientSpellingOnEveryMap()
     {
-        foreach (var mapId in new[] { GameMaps.Normal, GameMaps.Harrowing, GameMaps.Tutorial, GameMaps.TwistedTreeline, GameMaps.CrystalScar })
+        foreach (var mapId in new[] { GameMaps.Normal, GameMaps.Tutorial, GameMaps.TwistedTreeline, GameMaps.CrystalScar })
         {
             var paths = GameDataPaths.Default.ForMap(mapId);
             var listed = File.ReadAllLines(paths.Under("LEVELS", paths.MapName, "Scene", "room.dsc"))

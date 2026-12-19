@@ -209,8 +209,9 @@ public static class MapEconomyChecks
     [Check("progression.map-1-and-2-tables-equal-the-summoners-rift-constants")]
     public static void MapOneAndTwoShipTheSummonersRiftProgressionTables()
     {
-        // Maps 1 and 2 ship the same DeathTimes, ExpCurve and Mission files, so reading their own files must give the constants.
-        foreach (var map in new[] { 1, 2 })
+        // Maps 1 and 2 ship the same DeathTimes, ExpCurve and Mission files, so reading their own files must give the constants (1.0.0.150
+        // ships no map 2: map 1 alone).
+        foreach (var map in new[] { 1 })
         {
             var rules = MapProgressionRules.Load(GameDataPaths.Default.ForMap(map));
             for (var level = 1; level <= 18; level++)
@@ -275,7 +276,7 @@ public static class MapEconomyChecks
             "SR: an even-level kill is 55% of the 830 the victim needs");
         TestAssert.Near(890.175, Kill(GameMaps.Normal, killerLevel: 3, victimLevel: 6).Killer, 1e-9,
             "SR: three levels up pays 1.95 x 456.5");
-        foreach (var map in new[] { GameMaps.Normal, GameMaps.Harrowing, GameMaps.Tutorial, GameMaps.TwistedTreeline, GameMaps.CrystalScar })
+        foreach (var map in new[] { GameMaps.Normal, GameMaps.Tutorial, GameMaps.TwistedTreeline, GameMaps.CrystalScar })
         {
             var rules = MapProgressionRules.Load(GameDataPaths.Default.ForMap(map));
             foreach (var (killerLevel, victimLevel) in new[] { (6, 6), (6, 5), (6, 4), (6, 3), (6, 1), (5, 6), (4, 6), (3, 6), (9, 6) })
