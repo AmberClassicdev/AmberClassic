@@ -2,7 +2,7 @@
 -- Characters/Khazix/ rather than Characters/Khazix/Scripts/. He carries KhazixPassive (Unseen Threat) and the two internal buffs every
 -- 1.0.0.132 champion script adds. Each rank of Void Assault gives one evolution point (150 tooltip: "Ranking up Void Assault allows Kha'Zix
 -- to evolve one of his abilities"; KhazixR Effect5 lists 1, 2, 3 evolutions available). The client spends a point with its evolve request
--- (SpellSystem.Evolve); KhazixPassive.lua swaps in the evolved spells. The extra point for killing Rengar (KhazixHunt) is not written.
+-- (SpellSystem.Evolve); KhazixPassive.lua swaps in the evolved spells. The extra point for winning The Hunt is On! against Rengar is KhazixHunt.lua's.
 CharOnActivateBuildingBlocks = {
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPassive", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
