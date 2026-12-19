@@ -399,6 +399,12 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
         _initialized = true;
         _now = now;
         Call("OnLevelInit");
+        // 1.0.0.150: the level scripts of LEVELS/Map1, Map3, Map4 and Map8 split their init in two. OnLevelInit keeps the preloads, the seed
+        // and the chained scripts; the timers (Map1: UpgradeMinionTimer, IncreaseCannonMinionSpawnRate, AllowDamageOnBuildings at 10 s; Map8:
+        // AllowDamageOnBuildings at 1 s; Map3: by GetGameMode) move to a new OnLevelInitServer (132: one OnLevelInit armed them all).
+        // Reconstruction: the client runs no such hook, so it is the server's half; it is run here, right after OnLevelInit, with the
+        // same clock. A map whose script has no such function (Map10) skips it.
+        Call("OnLevelInitServer");
         // Batch 563: the Basic Tutorial's own script joins the level's state (LevelScriptHost.Tutorial.cs).
         // NOT RETAIL (Amber Classic): an ARAM game on this map (GameMaps.IsAram) plays no tutorial.
         if (_catalog.Paths.MapId == GameMaps.Tutorial && !GameMaps.AramMatch)
