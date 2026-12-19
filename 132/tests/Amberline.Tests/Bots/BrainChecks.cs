@@ -4700,4 +4700,90 @@ public static class BrainChecks
         Id = id, Kind = UnitKind.Turret, Team = team, Position = new Position2(x, 0), Health = 1300, MaxHealth = 1300,
         AttackRange = 775, AttackDamage = 150, Radius = 88,
     };
+
+    // --- Amber Classic, 19 December 2026: the bugs of the games of that day ---
+
+    [Check("brain.vayne-tumbles-after-her-attack")]
+    public static void VayneTumblesAfterHerAttack()
+    {
+        // Game d3577fd9: Vayne cast Tumble 8 times in 28 minutes (it was kept as an escape).
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        List<BrainAction> Fight(bool windup, uint attacking)
+        {
+            var o = Lane(hp: 0.9, at: 3000);
+            o.Self.Spells[0] = new SpellView { Slot = 0, Name = "VayneTumble", Rank = 1, Ready = true, Targeting = 6, Range = 300, Flags = 0x400 };
+            o.Self.Unit.AttackTarget = attacking;
+            o.Self.AttackWindup = windup;
+            o.Enemies.Add(Hero(77, 3300, health: 500));
+            var brain = new UtilityBrain(0, NoHand);
+            var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+            option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+            typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+            typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+            return Run(brain, o);
+        }
+        var after = Fight(windup: false, attacking: 77);
+        var tumble = after.FirstOrDefault(a => a is { Kind: BrainActionKind.Cast, Slot: 0 });
+        TestAssert.True(tumble.Kind == BrainActionKind.Cast, "Tumble right after her attack on the hero: " + string.Join(",", after.Select(a => a.Kind + ":" + a.Slot)));
+        TestAssert.True(Math.Abs(tumble.Point.Z) > 250.0, $"sideways ({tumble.Point.X:0}, {tumble.Point.Z:0})");
+        TestAssert.False(Fight(windup: true, attacking: 77).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "not during the wind-up");
+        TestAssert.False(Fight(windup: false, attacking: 0).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "not before an attack on it");
+    }
+
+    [Check("brain.champion-only-spell-not-cast-at-monsters")]
+    public static void ChampionOnlySpellIsNotCastAtMonsters()
+    {
+        // Game d3577fd9: jungler Nasus's Wither refused 111 times, "cannot target that unit".
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var cast = typeof(UtilityBrain).GetMethod("CastSpells", Hidden)!;
+        UnitView Monster(uint id) => new()
+        {
+            Id = id, Kind = UnitKind.Monster, Team = Team.Neutral, Position = new Position2(3200, 0), Health = 800, MaxHealth = 800,
+            HealthAtAttack = 800, Radius = 80, Targetable = true,
+        };
+        bool Casts(UtilityBrain brain, SpellView spell, UnitView monster, double time = 600.0)
+        {
+            var o = Lane(hp: 0.9, at: 3000);
+            o.Time = time;
+            o.Self.Spells[1] = spell;
+            var acts = new List<BrainAction>();
+            cast.Invoke(brain, [o, acts, monster]);
+            return acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 });
+        }
+        var wither = new SpellView { Slot = 1, Name = "Wither", Rank = 1, Ready = true, Targeting = 1, Range = 600, Flags = 0x400 | 0x10000 };
+        TestAssert.False(Casts(new UtilityBrain(0, NoHand), wither, Monster(500)), "a spell for champions only is not cast at a monster");
+        var nuke = new SpellView { Slot = 1, Name = "TestNuke", Rank = 1, Ready = true, Targeting = 1, Range = 600, Flags = 0x400 | 0x8000 | 0x10000,
+                                   Facts = new SpellFacts { Damage = 100 } };
+        TestAssert.True(Casts(new UtilityBrain(0, NoHand), nuke, Monster(500)), "a spell that reaches monsters is");
+        // Refused three times on monsters (its data said otherwise): the brain keeps it for champions for the rest of the game.
+        var brain = new UtilityBrain(0, NoHand);
+        for (var k = 0; k < 3; k++)
+        {
+            var o = Lane(hp: 0.9, at: 3000);
+            o.Time = 600.0 + 3.0 * k;
+            o.Self.Spells[1] = nuke;
+            o.Results.Add(new BrainActionResult(BrainAction.Cast(1, new Position2(3200, 0), 500u + (uint)k), false));
+            Run(brain, o);
+        }
+        TestAssert.False(Casts(brain, nuke, Monster(600), time: 700.0), "after three refusals on monsters, not at a new one");
+    }
+
+    [Check("brain.one-sight-ward-in-the-bag")]
+    public static void OneSightWardInTheBag()
+    {
+        // Game d3577fd9: Karma and Soraka kept two Sight Wards each (two slots of six).
+        var shop = new FakeShop(); shop.Items[2044] = (75, []);
+        var o = Rift(hp: 1.0, at: 0);
+        o.Time = 400.0;
+        o.Self.Unit.Position = o.OwnFountain;
+        o.Self.CanShop = true;
+        o.Self.Gold = 200;
+        o.Self.Class = ChampionClass.Support;
+        o.Shop = shop;
+        o.Brush = [[new Position2(5000, 500), new Position2(5050, 550)]];
+        o.Self.Items[1] = 2044;
+        TestAssert.False(Run(new UtilityBrain(0, NoHand), o).Contains(BrainAction.Buy(2044)), "a support with a ward in its bag buys no second one");
+        o.Self.Items[1] = 0;
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), o).Contains(BrainAction.Buy(2044)), "it buys one when it has none");
+    }
 }

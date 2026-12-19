@@ -27,7 +27,9 @@ public interface IServerLogger : ISessionLogSink, IDisposable
 public sealed class ServerLogger : IServerLogger
 {
     private const int PacketDetailRatePerSecond = 100;
-    private const int DefaultPacketBudgetBytes = 64 * 1024 * 1024;
+    // Amber Classic (games 1826a942 and d3577fd9, 19 December 2026): 64 MiB ran out at about 26 minutes of play (packet.detail.cutoff);
+    // 256 MiB covers about 100 minutes at that rate.
+    private const int DefaultPacketBudgetBytes = 256 * 1024 * 1024;
     private const int FullTracePacketBudgetBytes = 256 * 1024 * 1024;
     private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
         { "t", "cat", "lvl", "msg", "mono_ns", "session_id" };
@@ -126,8 +128,11 @@ public sealed class ServerLogger : IServerLogger
             ["commit"] = ResolveGitCommit(),
             ["platform"] = Environment.OSVersion.ToString(),
             ["session_id"] = sessionId,
-            ["build"] = typeof(ServerLogger).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-                .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion,
+            // Amber Classic (meta.json of 19 December 2026: "bots-3746de9" while Amberline.dll 62c108e ran): the installs replace the game's
+            // Amberline.dll alone, so "build" is that assembly's version and its SHA-256; the host's own version is kept as server_build.
+            ["build"] = BuildOf(typeof(MatchResult).Assembly),
+            ["game_dll_sha256"] = Sha256Of(typeof(MatchResult).Assembly.Location),
+            ["server_build"] = BuildOf(typeof(ServerLogger).Assembly),
             ["process_id"] = Environment.ProcessId,
             ["mono_ns"] = monoStart,
             ["t0_mono_ns"] = monoStart,
@@ -578,6 +583,21 @@ public sealed class ServerLogger : IServerLogger
         "ERROR" => 40,
         _ => 20,
     };
+
+    private static string? BuildOf(System.Reflection.Assembly assembly) =>
+        assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion;
+
+    private static string? Sha256Of(string path)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+            using var stream = File.OpenRead(path);
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
 
     private static string ResolveGitCommit()
     {

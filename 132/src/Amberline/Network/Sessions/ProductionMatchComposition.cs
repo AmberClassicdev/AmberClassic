@@ -1084,7 +1084,13 @@ internal static class ProductionMatchComposition
                     else brainSeats.Attach(members[k], brain, laneOf[laners.IndexOf(members[k])]);
                 }
             }
-            // A brain that throws never ends the game: its seats go back to the scripts for the rest of the match.
+            // One seat's error is caught by BrainSeats itself (that seat alone goes back to the scripts after repeated errors).
+            brainSeats.SeatFailed = (seat, ex, released) =>
+                sessionLog?.Write("GAMEPLAY", "ERROR", "bots.brain.seat-failed", new Dictionary<string, object?>
+                {
+                    ["player"] = seat.PlayerId, ["champion"] = seat.ChampionName, ["released"] = released, ["error"] = ex.ToString(),
+                });
+            // A brain that throws outside a seat never ends the game: its seats go back to the scripts for the rest of the match.
             bots.BrainTick = () =>
             {
                 try { brainSeats.Tick(); }

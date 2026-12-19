@@ -101,6 +101,31 @@ public static class AirResultRecoveryChecks
         TestAssert.Throws<ArgumentException>(() => accounts.PrepareMatch(pending[3]), "a match cannot receive a second handoff");
     }
 
+    // Amber Classic (games 617 to 626, 18 December 2026): the practice tool's /champ puts the skin back to 0 and its /summoner changes a
+    // slot; those results were rejected as "does not match the frozen match seat". A seat is still matched on name, team, champion and bot.
+    [Check("server.air-result-recovery-accepts-practice-changes")]
+    public static void RecoveryAcceptsAChangedSkinAndSummoners() => PracticeChangesAsync().GetAwaiter().GetResult();
+
+    private static async Task PracticeChangesAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "league-air-result-practice-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var games = Path.Combine(root, "games");
+        using var accounts = new PlatformAccounts(root);
+        var alice = accounts.RegisterPublic("practiceresult", "testing-password", "Practice Result");
+        var pending = Pending(accounts, alice);
+        accounts.PrepareMatch(pending);
+        var other = alice.Loadout.SummonerSpell1 == "SummonerHeal" ? "SummonerBoost" : "SummonerHeal";
+        var changed = Result(alice) with
+        {
+            Players = [Player(alice) with { SkinId = alice.Loadout.SkinId + 1, SummonerSpells = [other, alice.Loadout.SummonerSpell2] }],
+        };
+        WriteResult(games, pending, changed, DateTimeOffset.UtcNow);
+        await using var manager = new GameManager(new HostSettings(root, Environment.ProcessPath!, BindAddress: "127.0.0.1"), games);
+        using var log = new StringWriter();
+        TestAssert.Equal(1, accounts.RecoverResults(manager, log), "a changed skin and summoner spell are accepted: " + log);
+    }
+
     private static PlatformPendingMatch Pending(PlatformAccounts accounts, PlatformAccount account) => new(
         accounts.AllocateGameId(), Guid.NewGuid(), 0, [account.Id],
         [account.Loadout with { PlayerId = (int)account.SummonerId }]);

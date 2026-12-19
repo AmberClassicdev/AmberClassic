@@ -21,6 +21,9 @@ public sealed partial class UtilityBrain : IBrain
 
     private enum Rest { Lane, Returning, Healing }
 
+    /// <summary>The distance at which a laner sees its lane's enemy wave as farm in the laning phase.</summary>
+    private const double LaningFarmReach = 2200.0;
+
     // Spell::Enums::TargetingType and SpellFlags.
     private const int Self = 0, Unit = 1, Area = 2, Cone = 3, SelfAoe = 4, UnitOrLocation = 5, Location = 6, Direction = 7, DragLine = 8,
         OffsetAoe = 9;
@@ -1048,7 +1051,19 @@ public sealed partial class UtilityBrain : IBrain
             switch (r.Action.Kind)
             {
                 case BrainActionKind.Buy: _itemRefused[r.Action.Item] = o.Time; break;
-                case BrainActionKind.Cast when r.Action.Slot < 4: _slotRefused[r.Action.Slot] = o.Time; break;
+                case BrainActionKind.Cast when r.Action.Slot < 4:
+                    _slotRefused[r.Action.Slot] = o.Time;
+                    // Amber Classic (game d3577fd9, 19 December 2026: jungler Nasus's Wither refused 111 times, "cannot target that unit"):
+                    // a spell refused on a unit is not cast at that unit for 30 s, and after three refusals on units that are not
+                    // champions it is kept for champions for the rest of the game.
+                    if (r.Action.Target != 0 && r.Action.Target != o.Self.Unit.Id)
+                    {
+                        _castRefusedOn[(r.Action.Slot, r.Action.Target)] = o.Time;
+                        if (!o.Enemies.Any(e => e.Id == r.Action.Target && e.Kind == UnitKind.Hero) &&
+                            !o.Allies.Any(a => a.Id == r.Action.Target) && ++_refusedOffHeroes[r.Action.Slot] >= 3)
+                            _heroesOnly[r.Action.Slot] = true;
+                    }
+                    break;
                 case BrainActionKind.Upgrade: _upgradeRefused[r.Action.Slot & 3] = true; break;
                 case BrainActionKind.Move or BrainActionKind.Attack: _goal = null; _attacking = 0; break;
             }
@@ -1502,7 +1517,10 @@ public sealed partial class UtilityBrain : IBrain
             for (var slot = 0; slot < 6; slot++)
             {
                 var item = owned[slot];
+                // Amber Classic (game 634, 19 December 2026: Karma and Soraka ended with two unplaced Sight Wards, two slots of six): a ward
+                // is sold too when the bag is full and the build waits (not from 25 minutes: it would be bought again at the next visit).
                 var spare = item is BrainSeats.HealthPotion or ManaPotion ? (full || o.Time >= 1500.0)
+                    : item == BrainSeats.SightWard ? full
                     : (DoransItems.Contains(item) || (_build?.Contains(item) == true && BrainBuilds.IsStarter(item, seller))) && (full || o.Time >= 1500.0);
                 if (!spare || (_soldTried.TryGetValue(slot, out var tried) && o.Time - tried < 30.0)) continue;
                 _soldTried[slot] = o.Time;
@@ -1523,10 +1541,11 @@ public sealed partial class UtilityBrain : IBrain
             }
         }
         // Amber Classic (owner, 18 December 2026: "wards"): a Sight Ward (2044, 75 gold) a visit on Summoner's Rift once its build item of the
-        // visit is bought or out of reach (two for a support), while a slot is free.
+        // visit is bought or out of reach, while a slot is free. Game 634 (19 December 2026): Karma and Soraka bought two a visit and kept
+        // both (two of six slots, no stacking): one in the bag at most, a support included.
         if (Laned(o) && o.Brush.Count > 0 && o.Time > 60.0 && o.Shop is { } wardShop && wardShop.Cost(BrainSeats.SightWard) is double wardCost &&
-            o.Self.Gold >= wardCost && owned.Take(6).Count(i => i == BrainSeats.SightWard) < (PlaysSupport(o) ? 2 : 1) &&
-            (slotsFree >= 1 || owned.Take(6).Contains(BrainSeats.SightWard)) && _wardsBought < (PlaysSupport(o) ? 2 : 1) &&
+            o.Self.Gold >= wardCost && !owned.Take(6).Contains(BrainSeats.SightWard) &&
+            slotsFree >= 1 && _wardsBought < 1 &&
             !(_itemRefused.TryGetValue(BrainSeats.SightWard, out var wardRefused) && o.Time - wardRefused < 30.0))
         {
             acts.Add(BrainAction.Buy(BrainSeats.SightWard));
@@ -2380,7 +2399,9 @@ public sealed partial class UtilityBrain : IBrain
         // keep it 300 further, so one step does not end it (as Sundial's 1400 / 1800).
         var soft = _option == Option.Retreat ? 300.0 : 0.0;
         var danger = Threat(o, me.Position, 0, 1100.0 + soft);
-        if (danger >= 1.3 * me.Health && hp < Tuning.ThreatHealth) Up(0.8, "danger");
+        // Amber Classic (games d3577fd9 and 50ba6d62, 19 December 2026: most bot deaths came during a retreat begun too late): the danger
+        // sends it back once it reaches its health (1.3 times before), unless it is finishing a kill (Finishing keeps its own 1.3 bound).
+        if (!finishing && danger >= 1.0 * me.Health && hp < Tuning.ThreatHealth) Up(0.8, "danger");
         // Amber Classic (owner, 18 December 2026, review of 175 deaths: the retreat began at 37% health in median and death came 3.3 s later,
         // 47 of them after an all-in): the race. The enemies' burst on it against its health, its own (with the allies near) on the hero it
         // fights: when they take it down sooner by a sixth, and their burst nearly covers its health, it leaves now rather than at a threshold.
@@ -2701,9 +2722,13 @@ public sealed partial class UtilityBrain : IBrain
             RetreatWhy = "";
         }
         Sacrifice(o);
+        // Amber Classic (game d3577fd9, 19 December 2026: about 1.9 lane minions a minute and 34% of the time grouping): in the laning phase
+        // a laner sees its wave from 2200 (1600 after), and grouping scores 0.15 there (0.3 after), so the wave comes first.
+        var laning = !o.Jungler && o.Lanes.Count == 3 && InLaningPhase(o);
+        var farmReach = laning ? LaningFarmReach : 1600.0;
         _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
-            Distance(m.Position, me.Position) < 1600.0 && (_crushWave || !BehindTheirTurret(o, m))) ? (_crushWave ? 0.7 : 0.45) : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
-        _scores[(int)Option.Group] = 0.3;
+            Distance(m.Position, me.Position) < farmReach && (_crushWave || !BehindTheirTurret(o, m))) ? (_crushWave ? 0.7 : 0.45) : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
+        _scores[(int)Option.Group] = laning ? 0.15 : 0.3;
     }
 
     private bool Resting(Observation o) => o.Time >= _tradeUntil && o.Time < _tradeRest;
@@ -3210,7 +3235,9 @@ public sealed partial class UtilityBrain : IBrain
                         act = self;
                     break;
                 case "SummonerFlash":
-                    var doomed = hp < 0.35 && near < 600.0 && Threat(o, me.Position, 0) >= me.Health;
+                    // Amber Classic (games d3577fd9 and 50ba6d62, 19 December 2026: Flash rarely used while bots died retreating): on a retreat,
+                    // Flash goes out as soon as the danger in reach covers its remaining health (below 35% and within 600 before).
+                    var doomed = hp < 0.6 && near < 800.0 && Threat(o, me.Position, 0) >= me.Health;
                     var chased = hp < FlashChased && closest is not null && near < 500.0 && closest.AttackTarget == me.Id;
                     if (_option == Option.Retreat && ((hp < 0.2 && near < 450.0) || doomed || chased))
                     {
@@ -3483,6 +3510,11 @@ public sealed partial class UtilityBrain : IBrain
                 if (target is null) continue;
                 var hero = target.Kind == UnitKind.Hero;
                 if (!hero && slot == Ultimate) continue;
+                // Amber Classic (game d3577fd9, 19 December 2026: Wither refused 111 times): a unit spell whose data reaches champions but no
+                // minion or monster is not cast at one; nor at a unit that refused it within 30 s, nor off champions once learned.
+                if (!hero && s.Targeting == Unit && (s.Flags & AffectHeroes) != 0 && (s.Flags & (AffectMinions | AffectNeutral)) == 0) continue;
+                if (!hero && _heroesOnly[slot]) continue;
+                if (_castRefusedOn.TryGetValue((slot, target.Id), out var refusedOn) && o.Time - refusedOn < 30.0) continue;
                 // Sundial server.bot.utility.combo: a hero that cannot move is cast at whatever the rest between trades says, and
                 // while its opener is on its way to a hero the spells that have to be aimed wait for it to land.
                 var pinned = hero && target.Immobile;
@@ -3501,6 +3533,15 @@ public sealed partial class UtilityBrain : IBrain
                     continue;
                 if (hero && slot == Ultimate && _option != Option.Allin && target.HealthFraction >= Tuning.UltBelow &&
                     o.Enemies.Count(e => !e.Dead && Distance(e.Position, target.Position) < 500.0) < 2) continue;
+                // Amber Classic (game d3577fd9, 19 December 2026: Vayne cast Tumble 8 times in 28 minutes, kept as an escape): in a trade or
+                // an all in on a hero, Tumble goes out right after her attack on it, sideways, as the attack reset it is.
+                if (s.Name.Equals("VayneTumble", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!hero || _option is not (Option.Allin or Option.Trade) || o.Self.AttackWindup || me.AttackTarget != target.Id ||
+                        TumbleSpot(o, target) is not { } tumble) continue;
+                    act = BrainAction.Cast(slot, tumble);
+                    goto aimed;
+                }
                 if (dash && !(hero && _option == Option.Allin && (target.HealthFraction < 0.5 || s.Effect.Hold >= OpenerHold) &&
                         !UnderEnemyTurret(o, target.Position, 0.0))) continue;
                 if (s.Name.Equals("Expunge", StringComparison.OrdinalIgnoreCase) && !ExpungeNow(o, s)) continue;
@@ -3606,7 +3647,31 @@ public sealed partial class UtilityBrain : IBrain
             1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, marked.Position) < 1000.0);
     }
 
+    private readonly Dictionary<(int Slot, uint Target), double> _castRefusedOn = new();
+    private readonly int[] _refusedOffHeroes = new int[4];
+    private readonly bool[] _heroesOnly = new bool[4];
+
     private static readonly string[] SonicWaveMarks = ["BlindMonkQOne", "BlindMonkQOneChaos"];
+
+    /// <summary>
+    /// Vayne's Tumble after an attack: 300 to the side of the line to her target, the side nearer her fountain, still in her attack reach of
+    /// it and out of an enemy turret's; null when neither side fits.
+    /// </summary>
+    private static Position2? TumbleSpot(Observation o, UnitView target)
+    {
+        var me = o.Self.Unit;
+        var dx = target.Position.X - me.Position.X;
+        var dz = target.Position.Z - me.Position.Z;
+        var length = Math.Sqrt(dx * dx + dz * dz);
+        if (length < 1.0) return null;
+        var reach = me.AttackRange + me.Radius + target.Radius;
+        if (length > reach + 100.0) return null;
+        var (px, pz) = (-dz / length * 300.0, dx / length * 300.0);
+        var sides = new[] { new Position2(me.Position.X + px, me.Position.Z + pz), new Position2(me.Position.X - px, me.Position.Z - pz) };
+        foreach (var spot in sides.OrderBy(p => Distance(p, o.OwnFountain)))
+            if (Distance(spot, target.Position) <= reach - 25.0 && !UnderEnemyTurret(o, spot, TurretMargin)) return spot;
+        return null;
+    }
 
     /// <summary>
     /// Amber Classic (the spells-of-that-kind check): the walk home under 30% health (Sustain) used no spell at all. Below 40% with an enemy
@@ -4614,7 +4679,7 @@ public sealed partial class UtilityBrain : IBrain
                 // grouping, 22 to 55 minions died within their reach untaken): grouping by its lane's wave is farming it. Only a defender at
                 // its turret post holds.
                 if (o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
-                        Distance(m.Position, me.Position) < 1600.0))
+                        Distance(m.Position, me.Position) < (!o.Jungler && o.Lanes.Count == 3 && InLaningPhase(o) ? LaningFarmReach : 1600.0)))
                 {
                     Farm(o, stand, acts);
                     Task = "farm";

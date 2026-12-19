@@ -335,15 +335,17 @@ public sealed class BrainSeats
         if (seat.Participant.Hero is { } hero)
         {
             learned["AttackFactor"] = _hits.TryGetValue(hero.NetId, out var hits) && hits.Samples >= 3
-                ? $"{hits.Factor:0.00} (this game, {hits.Samples} attacks)"
+                ? FormattableString.Invariant($"{hits.Factor:0.00} (this game, {hits.Samples} attacks)")
                 : Memory.Get(BotMemory.Key(hero.ChampionName, hero.Inventory.Select(item => item?.ItemId ?? 0))) is { } kept
-                    ? $"{kept.Factor:0.00} (memory, {kept.Samples} attacks)" : "1.00 (nothing learned)";
-            learned["DeathMapHere"] = $"{Memory.Danger(Map, hero.Team.ToString(), hero.Position.X, hero.Position.Z):0.00}";
+                    ? FormattableString.Invariant($"{kept.Factor:0.00} (memory, {kept.Samples} attacks)") : "1.00 (nothing learned)";
+            // Amber Classic (bots-report of game 634, 19 December 2026: "1,42" beside "1.00" on a French Windows): the report's numbers
+            // do not follow the machine's language.
+            learned["DeathMapHere"] = FormattableString.Invariant($"{Memory.Danger(Map, hero.Team.ToString(), hero.Position.X, hero.Position.Z):0.00}");
         }
         if (seat.Brain is UtilityBrain brain)
         {
             learned["Engagements"] = $"{brain.JudgedGood} good, {brain.JudgedBad} bad this game";
-            learned["LastEngageFactor"] = $"{brain.LastEngageFactor:0.00}";
+            learned["LastEngageFactor"] = FormattableString.Invariant($"{brain.LastEngageFactor:0.00}");
         }
         return learned;
     }
@@ -537,80 +539,110 @@ public sealed class BrainSeats
         WatchPings(now);
         TrackPositions(now);
         FlushReplies(now, all: false);
+        List<ulong>? failed = null;
         foreach (var seat in _seats.Values)
         {
             if (now + 1e-9 < seat.NextDecision || seat.Participant.Hero is not { } hero) continue;
             var period = seat.Brain is UtilityBrain tuned ? DecisionSeconds * Math.Clamp(tuned.Tuning.ThinkEvery, 0.5, 10.0) : DecisionSeconds;
             seat.NextDecision = Math.Max(seat.NextDecision + period, now);
-            seat.Stats.Sample(hero, now);
-            var observation = Observe(seat, hero, now);
-            seat.Kit = observation.Self.Spells;
-            _acts.Clear();
-            seat.Brain.Decide(observation, _acts);
-            seat.Stats.Decisions++;
-            seat.Stats.Count(seat.Brain.Task, period);
-            seat.Stats.Trace(now, seat.Brain.Task, hero);
-            seat.Stats.Watch(observation, seat.Brain.Task, hero.Alive);
-            seat.Stats.WatchFarm(observation, hero, seat.Brain.Task);
-            Learn(seat, hero, observation, period, now);
-            if (seat.Brain is UtilityBrain shooter) seat.Stats.Shots = new BrainShots(shooter.ShotsThreatening, shooter.DodgesSent, shooter.ShotsTaken);
-            foreach (var spell in observation.Self.Spells)
-                if (spell.Rank > 0 && spell.Effect != default) seat.Stats.Effects.Add(spell.Name);
-            if (seat.Brain is UtilityBrain teller)
-                foreach (var ev in teller.Events)
-                    foreach (var mate in _seats.Values)
-                        if (!ReferenceEquals(mate, seat) && mate.Participant.Team == seat.Participant.Team && mate.Brain is UtilityBrain listener)
-                            listener.Hear(ev, hero.NetId, now);
-            if (seat.Brain is UtilityBrain scout)
-                foreach (var (camp, until) in scout.Marks)
-                    foreach (var mate in _seats.Values)
-                        if (!ReferenceEquals(mate, seat) && mate.Participant.Team == seat.Participant.Team && mate.Brain is UtilityBrain other)
-                            other.LearnSite(camp, until);
-            if (seat.Brain is UtilityBrain caster)
-                foreach (var note in caster.SummonerNotes) seat.Stats.Note(now, note.StartsWith("why ", StringComparison.Ordinal) ? note : "summoner: " + note, hero);
-            if (seat.Brain is UtilityBrain talker)
-                for (var index = 0; index < talker.Said.Count; index++)
-                {
-                    var line = talker.Said[index];
-                    // One teammate's call is enough: the same line from the same team waits 20 s.
-                    var key = (seat.Participant.Team, line);
-                    if (_teamSaid.TryGetValue(key, out var said) && now - said < 20.0) continue;
-                    // Amber Classic (owner, 18 December 2026: "only the essentials"; the refusal bench had about two lines a minute a team):
-                    // a team says one line every 10 s at most; answers to a player, focus calls and a defence call are not held back.
-                    var urgent = index < talker.SaidUrgent.Count && talker.SaidUrgent[index];
-                    if (!urgent && _teamLine.TryGetValue(seat.Participant.Team, out var last) && now - last < TeamLineGap) continue;
-                    _teamLine[seat.Participant.Team] = now;
-                    _teamSaid[key] = now;
-                    seat.Stats.Note(now, "say: " + line, hero);
-                    Say?.Invoke(seat.Participant, line, false);
-                }
-            seat.Results.Clear();
-            foreach (var act in _acts)
+            try
             {
-                var payload = BrainPackets.Encode(hero.NetId, act, Height);
-                var accepted = payload is not null && Send(seat.Participant, payload);
-                seat.Results.Add(new BrainActionResult(act, accepted));
-                seat.Stats.Acts[(int)act.Kind]++;
-                if (!accepted) seat.Stats.Refused[(int)act.Kind]++;
-                // Amber Classic (champions bench, 18 December 2026: Shen, Sejuani and Karma had refused casts with no reason in the report):
-                // a refused champion spell is checked again against the server's cast gate (CanCast) right away, and its reason counted.
-                if (!accepted && act.Kind == BrainActionKind.Cast && act.Slot is >= 0 and < 4)
-                {
-                    string why;
-                    try
-                    {
-                        var at = new Position3(act.Point.X, Height(act.Point), act.Point.Z);
-                        var end = new Position3(act.End.X, Height(act.End), act.End.Z);
-                        var check = _spells.CanCast(hero, act.Slot, act.Target, at, now, end);
-                        why = check.Allowed ? "allowed by CanCast (refused at the seat's entry)" : $"{check.Failure}: {check.Reason}";
-                    }
-                    catch (Exception ex) { why = "check failed: " + ex.GetType().Name; }
-                    var key = $"{"QWER"[act.Slot]} {(why.Length > 80 ? why[..80] : why)}";
-                    seat.Stats.RefusedWhy[key] = seat.Stats.RefusedWhy.GetValueOrDefault(key) + 1;
-                }
-                else if (act.Kind == BrainActionKind.Cast && act.Slot is >= 0 and < 4) seat.Stats.Casts[act.Slot]++;
-                else if (act.Kind == BrainActionKind.Summoner && act.Slot is 0 or 1) seat.Stats.Summoners[act.Slot]++;
+                Decide(seat, hero, now, period);
+                seat.Failures = 0;
             }
+            catch (Exception ex)
+            {
+                // Amber Classic (19 December 2026, games 1826a942 and 990bdce5): one seat's error no longer stops every brain. The seat
+                // skips this decision; after FailuresBeforeRelease errors in a row it alone goes back to the bot scripts.
+                seat.Failures++;
+                SeatFailed?.Invoke(seat.Participant, ex, seat.Failures >= FailuresBeforeRelease);
+                if (seat.Failures >= FailuresBeforeRelease) (failed ??= new()).Add(seat.Participant.PlayerId);
+            }
+        }
+        if (failed is not null)
+            foreach (var playerId in failed)
+            {
+                _seats.Remove(playerId);
+                _bots?.SetSeatScripted(playerId, false);
+            }
+    }
+
+    /// <summary>Consecutive errors after which a seat goes back to the bot scripts.</summary>
+    internal const int FailuresBeforeRelease = 5;
+
+    /// <summary>A seat's decision threw: the seat, the error, and whether the seat was given back to the scripts.</summary>
+    public Action<SessionParticipant, Exception, bool>? SeatFailed { get; set; }
+
+    private void Decide(Seat seat, Entity hero, double now, double period)
+    {
+        seat.Stats.Sample(hero, now);
+        var observation = Observe(seat, hero, now);
+        seat.Kit = observation.Self.Spells;
+        _acts.Clear();
+        seat.Brain.Decide(observation, _acts);
+        seat.Stats.Decisions++;
+        seat.Stats.Count(seat.Brain.Task, period);
+        seat.Stats.Trace(now, seat.Brain.Task, hero);
+        seat.Stats.Watch(observation, seat.Brain.Task, hero.Alive);
+        seat.Stats.WatchFarm(observation, hero, seat.Brain.Task);
+        Learn(seat, hero, observation, period, now);
+        if (seat.Brain is UtilityBrain shooter) seat.Stats.Shots = new BrainShots(shooter.ShotsThreatening, shooter.DodgesSent, shooter.ShotsTaken);
+        foreach (var spell in observation.Self.Spells)
+            if (spell.Rank > 0 && spell.Effect != default) seat.Stats.Effects.Add(spell.Name);
+        if (seat.Brain is UtilityBrain teller)
+            foreach (var ev in teller.Events)
+                foreach (var mate in _seats.Values)
+                    if (!ReferenceEquals(mate, seat) && mate.Participant.Team == seat.Participant.Team && mate.Brain is UtilityBrain listener)
+                        listener.Hear(ev, hero.NetId, now);
+        if (seat.Brain is UtilityBrain scout)
+            foreach (var (camp, until) in scout.Marks)
+                foreach (var mate in _seats.Values)
+                    if (!ReferenceEquals(mate, seat) && mate.Participant.Team == seat.Participant.Team && mate.Brain is UtilityBrain other)
+                        other.LearnSite(camp, until);
+        if (seat.Brain is UtilityBrain caster)
+            foreach (var note in caster.SummonerNotes) seat.Stats.Note(now, note.StartsWith("why ", StringComparison.Ordinal) ? note : "summoner: " + note, hero);
+        if (seat.Brain is UtilityBrain talker)
+            for (var index = 0; index < talker.Said.Count; index++)
+            {
+                var line = talker.Said[index];
+                // One teammate's call is enough: the same line from the same team waits 20 s.
+                var key = (seat.Participant.Team, line);
+                if (_teamSaid.TryGetValue(key, out var said) && now - said < 20.0) continue;
+                // Amber Classic (owner, 18 December 2026: "only the essentials"; the refusal bench had about two lines a minute a team):
+                // a team says one line every 10 s at most; answers to a player, focus calls and a defence call are not held back.
+                var urgent = index < talker.SaidUrgent.Count && talker.SaidUrgent[index];
+                if (!urgent && _teamLine.TryGetValue(seat.Participant.Team, out var last) && now - last < TeamLineGap) continue;
+                _teamLine[seat.Participant.Team] = now;
+                _teamSaid[key] = now;
+                seat.Stats.Note(now, "say: " + line, hero);
+                Say?.Invoke(seat.Participant, line, false);
+            }
+        seat.Results.Clear();
+        foreach (var act in _acts)
+        {
+            var payload = BrainPackets.Encode(hero.NetId, act, Height);
+            var accepted = payload is not null && Send(seat.Participant, payload);
+            seat.Results.Add(new BrainActionResult(act, accepted));
+            seat.Stats.Acts[(int)act.Kind]++;
+            if (!accepted) seat.Stats.Refused[(int)act.Kind]++;
+            // Amber Classic (champions bench, 18 December 2026: Shen, Sejuani and Karma had refused casts with no reason in the report):
+            // a refused champion spell is checked again against the server's cast gate (CanCast) right away, and its reason counted.
+            if (!accepted && act.Kind == BrainActionKind.Cast && act.Slot is >= 0 and < 4)
+            {
+                string why;
+                try
+                {
+                    var at = new Position3(act.Point.X, Height(act.Point), act.Point.Z);
+                    var end = new Position3(act.End.X, Height(act.End), act.End.Z);
+                    var check = _spells.CanCast(hero, act.Slot, act.Target, at, now, end);
+                    why = check.Allowed ? "allowed by CanCast (refused at the seat's entry)" : $"{check.Failure}: {check.Reason}";
+                }
+                catch (Exception ex) { why = "check failed: " + ex.GetType().Name; }
+                var key = $"{"QWER"[act.Slot]} {(why.Length > 80 ? why[..80] : why)}";
+                seat.Stats.RefusedWhy[key] = seat.Stats.RefusedWhy.GetValueOrDefault(key) + 1;
+            }
+            else if (act.Kind == BrainActionKind.Cast && act.Slot is >= 0 and < 4) seat.Stats.Casts[act.Slot]++;
+            else if (act.Kind == BrainActionKind.Summoner && act.Slot is 0 or 1) seat.Stats.Summoners[act.Slot]++;
         }
     }
 
@@ -728,7 +760,9 @@ public sealed class BrainSeats
         for (var slot = 0; slot < 2 && slot < hero.SummonerSpells.Count; slot++)
         {
             var summoner = self.Summoners[slot];
-            summoner.Name = SummonerLoadout.CanonicalFromDisplay(hero.SummonerSpells[slot]);
+            // Amber Classic (19 December 2026, games 1826a942 and 990bdce5): during a Teleport channel the slot is named "TeleportCancel",
+            // which CanonicalFromDisplay refused; the exception stopped every bot's brain until the end of the game.
+            summoner.Name = SummonerLoadout.TryCanonicalFromDisplay(hero.SummonerSpells[slot]) ?? hero.SummonerSpells[slot];
             summoner.Cooldown = slot < hero.SummonerCooldowns.Count ? hero.SummonerCooldowns[slot] : 0.0;
             summoner.Ready = summoner.Cooldown <= 0.0;
             summoner.Range = summoner.Name switch
@@ -998,7 +1032,7 @@ public sealed class BrainSeats
         view.Melee = unit.AttackRange <= 300.0;
         view.AttackTarget = unit.AttackTarget ?? 0;
         view.Recalling = unit.Kind == EntityKind.Hero && unit.Buffs.Any(buff => buff.Name.StartsWith("Recall", StringComparison.Ordinal));
-        view.Smite = unit.Kind == EntityKind.Hero && unit.SummonerSpells.Any(name => SummonerLoadout.CanonicalFromDisplay(name) == "SummonerSmite");
+        view.Smite = unit.Kind == EntityKind.Hero && unit.SummonerSpells.Any(name => (SummonerLoadout.TryCanonicalFromDisplay(name) ?? name) == "SummonerSmite");
         view.Channeling = unit.Kind == EntityKind.Hero && !view.Recalling && (unit.ActiveScriptChannels > 0 || unit.CastChannelEndsIn is > 0.0);
         // Amber Classic (owner, 18 December 2026: "the bots must know their spells"): Immobile was never filled, so every rule that waits for or
         // follows up a stun or root (the combo hold, pinned targets, skill shots on a held hero) never saw one. The test the summoner spells use
@@ -1279,7 +1313,7 @@ public sealed class BrainSeats
     {
         var slot = -1;
         for (var k = 0; k < enemy.SummonerSpells.Count && k < enemy.SummonerCooldowns.Count; k++)
-            if (SummonerLoadout.CanonicalFromDisplay(enemy.SummonerSpells[k]) == "SummonerFlash") slot = k;
+            if ((SummonerLoadout.TryCanonicalFromDisplay(enemy.SummonerSpells[k]) ?? enemy.SummonerSpells[k]) == "SummonerFlash") slot = k;
         if (slot < 0) return 0.0;
         var key = (viewer, enemy.NetId);
         var cooldown = enemy.SummonerCooldowns[slot];
@@ -1314,6 +1348,8 @@ public sealed class BrainSeats
         public bool WasAlive { get; set; } = true;
         public Position2 LastPlace { get; set; }
         public bool Avoidable { get; set; }
+        /// <summary>Decisions in a row that threw.</summary>
+        public int Failures { get; set; }
     }
 }
 

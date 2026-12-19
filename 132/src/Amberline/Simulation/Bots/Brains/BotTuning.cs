@@ -15,7 +15,8 @@ public sealed record BotTuning
     public string Name { get; init; } = "normal";
 
     /// <summary>Health fraction below which a big threat sends it home.</summary>
-    public double ThreatHealth { get; init; } = 0.45;
+    /// Amber Classic (game d3577fd9, 19 December 2026: 25 of 33 bot deaths during a retreat; 50ba6d62: 34 of 37): normal 0.45 -> 0.65.
+    public double ThreatHealth { get; init; } = 0.65;
     /// <summary>
     /// Health fraction below which it does not go all in for a kill. Amber Classic (owner, 18 December 2026: "a bit more all-in, it's
     /// dull"): normal 0.3 -> 0.25, burst share 0.8 -> 0.75, fight odds 1.1 -> 1.2; hard 0.25 -> 0.2, 0.7 -> 0.65, 1.25 -> 1.35.
@@ -39,7 +40,8 @@ public sealed record BotTuning
     public double ManaReserve { get; init; } = 0.1;
     public double UltBelow { get; init; } = 0.6;
     /// <summary>Health below which an enemy close sends it back; health below which being outnumbered does; health it needs to poke from afar.</summary>
-    public double RetreatLow { get; init; } = 0.25;
+    /// Amber Classic (same games, 19 December 2026): normal RetreatLow 0.25 -> 0.40, the retreat starts before the enemies can finish it.
+    public double RetreatLow { get; init; } = 0.40;
     public double OutnumberedHealth { get; init; } = 0.6;
     public double PokeHealth { get; init; } = 0.35;
     /// <summary>Its decisions come this many times the base period apart (slower reactions above 1).</summary>

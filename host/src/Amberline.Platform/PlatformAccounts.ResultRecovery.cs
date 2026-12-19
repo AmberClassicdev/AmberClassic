@@ -128,9 +128,12 @@ public sealed partial class PlatformAccounts
         {
             // Bot seats carry no explicit player ID; the server numbers them by roster index + 1.
             var seat = pending.Players.Where((p, index) => (ulong)(p.PlayerId ?? index + 1) == player.PlayerId).SingleOrDefault();
+            // Amber Classic (games 617 to 626, 18 December 2026: six practice games rejected as TERMINATED_IN_ERROR): the skin and the summoner
+            // spells change during a game (the practice tool's /champ puts the skin back to 0, its /summoner sets a slot), so they are no
+            // longer compared with the frozen seat; the seat is still matched on its name, team, champion and bot flag.
             if (seat is null || player.Name != seat.Name || player.Team != seat.Team.ToString() ||
-                player.Champion != seat.Champion || player.SkinId != seat.SkinId || player.IsBot != seat.IsBot ||
-                player.SummonerSpells is null || !player.SummonerSpells.SequenceEqual([seat.SummonerSpell1, seat.SummonerSpell2]))
+                player.Champion != seat.Champion || player.IsBot != seat.IsBot ||
+                player.SummonerSpells is not { Count: 2 })
                 throw new InvalidDataException("Result player does not match the frozen match seat.");
         }
     }

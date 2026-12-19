@@ -53,6 +53,8 @@ internal sealed class PlaytestDiagnostics
         public Sample Movement, Client, Stack;
         public bool HasMovement, HasClient, Stacked;
         public double FirstSeen = double.NaN, LastMovedAt = double.NaN;
+        /// <summary>A lane minion has stood on a walkable cell once (it left its barracks marker).</summary>
+        public bool LeftSpawn;
         public Position2 LastPosition;
     }
 
@@ -185,9 +187,14 @@ internal sealed class PlaytestDiagnostics
             }
             if (double.IsNaN(state.FirstSeen)) state.FirstSeen = now;
             var cell = _navigation.WorldToCell(unit.Position);
-            var blocked = unit.ForcedMove is null && _navigation.IsInBounds(cell) &&
-                !_navigation.IsMovementWalkable(cell) && !ClipsOwnRoute(unit) &&
-                !(unit.MinionType is not null && now - state.FirstSeen < SpawnGraceSeconds);
+            var onFloor = !_navigation.IsInBounds(cell) || _navigation.IsMovementWalkable(cell);
+            if (onFloor) state.LeftSpawn = true;
+            // Amber Classic (games 25158332, 301be373, b388cdc8 and 6b5247a6: up to 470 blocked-cell lines a game on map 3): the map's barracks
+            // markers lie deeper in their stamp, and a wave takes longer than SpawnGraceSeconds to walk out. A lane minion is checked once
+            // it has stood on a walkable cell; the grace stays for one that never reaches one.
+            var blocked = unit.ForcedMove is null && !onFloor && !ClipsOwnRoute(unit) &&
+                !(unit.MinionType is not null && (now - state.FirstSeen < SpawnGraceSeconds ||
+                    !state.LeftSpawn && now - state.FirstSeen < SpawnGraceSeconds * 5.0));
             Evaluate(state, 0, blocked, new Sample { Value = blocked ? 1 : 0, Limit = 0,
                 Position = unit.Position }, now);
             if (state.HasMovement)

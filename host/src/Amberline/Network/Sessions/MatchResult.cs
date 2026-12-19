@@ -31,7 +31,8 @@ public sealed record MatchResult(
                 hero.TurretsKilled, hero.InhibitorsKilled, hero.NexusesKilled,
                 hero.LaneMinionsKilled, hero.OtherMinionsKilled, hero.NeutralMinionsKilled, hero.Gold, hero.Experience,
                 statistics,
-                Array.AsReadOnly(hero.SummonerSpells.ToArray()),
+                // A game that ends during Teleport's channel has the slot named "TeleportCancel": the result keeps the spell's own name.
+                Array.AsReadOnly(hero.SummonerSpells.Select(name => name == "TeleportCancel" ? "SummonerTeleport" : name).ToArray()),
                 Array.AsReadOnly(hero.SpellRanks.ToArray()),
                 Array.AsReadOnly(hero.Inventory.Select(item => item is null ? null :
                     new MatchResultItem(item.ItemId, item.Count, item.Charges)).ToArray()),
