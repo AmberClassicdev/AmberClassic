@@ -4,7 +4,8 @@
 -- steps on a seed destroys it and is marked for 2 s (ZyraSeedTrapVision). Passive: Effect2 % cooldown reduction (ZyraSeedCharge).
 -- Deadly Bloom turns a seed into a Thorn Spitter, Grasping Roots into a Vine Lasher. The spell is also the seed's own buff.
 -- Reconstruction (release notes and RiotZed 4.17, MIT): two charges, 30 s seeds, the 100-unit step and 0.25 s before a seed can be
--- stepped on. Effect3 and Effect4 are not used: no source of the time says what they are.
+-- stepped on. Effect3 and Effect4 are not used: no source of the time says what they are. Not done: the tooltip's limit of 4 seeds
+-- planted at once (which seed gives way is not known).
 BuffName = nil
 BuffTextureName = nil
 ChainMissileParameters = nil
