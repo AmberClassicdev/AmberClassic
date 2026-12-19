@@ -1,24 +1,20 @@
 -- Syndra, Unleashed Power (R), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- Syndra gathers three spheres plus every Dark Sphere within CastRadius of her (seven at most; the Dark Spheres are spent) and fires them at
--- an enemy champion: each deals Effect1 + Coefficient * AP magic damage. Reconstruction: the shots land together when a sphere fired at
--- MissileSpeed would reach the target from Syndra (SyndraRSpell on the target counts them); rank 3's longer reach is not applied.
+-- Syndra fires the three spheres that orbit her, then every Dark Sphere within CastRadius of her (seven shots at most), at an enemy
+-- champion: each is a SyndraRSpell missile (Data*ExtraSpell4, Syndra_R_Missile) that deals Effect1 + Coefficient * AP magic damage and
+-- then drops beside the target as a Dark Sphere (SyndraRBounce, Data*ExtraSpell5): "All Dark Spheres remain on the ground for 6 seconds
+-- after Unleashed Power is used" (LoL Wikia, Syndra, revision of 2012-09-30). The shots are fired one by one by SyndraRWillFire on her.
+-- Reconstruction (RiotZed 4.17, MIT, read for the sequence): the clip Spell4_cast at the cast; her own three leave from 200 behind her
+-- (120, 180 and 240 degrees from her aim), then the ground spheres from where they lie, one shot every 0.13 s.
+-- Not done: the three orbiting spheres flying to those points first (SyndraRSpread1-3 are in no extra slot of the 1.0.0.150 character),
+-- and rank 3's longer reach.
 TargetExecuteBuildingBlocks = {
-  { Function = BBGetSpellEffect, Params = { DestVar = "Gather", DataField = "CastRadius" } },
-  { Function = BBSetVarInTable, Params = { DestVar = "Count", DestVarTable = "NextBuffVars", SrcValue = 3 } },
-  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Gather",
-      Flags = "AffectFriends AffectMinions AffectUntargetable ", IteratorVar = "Sphere", BuffNameFilter = "SyndraQSpell",
-      InclusiveBuffFilter = true }, SubBlocks = {
-    { Function = BBIf, Params = { Src1Var = "Count", Src1VarTable = "NextBuffVars", Value2 = 7, CompareOp = CO_LESS_THAN }, SubBlocks = {
-      { Function = BBMath, Params = { Src1Var = "Count", Src1VarTable = "NextBuffVars", Src1Value = 0, Src2Value = 1, DestVar = "Count",
-          DestVarTable = "NextBuffVars", MathOp = MO_ADD } },
-      { Function = BBSpellBuffRemove, Params = { TargetVar = "Sphere", AttackerVar = "Owner", BuffName = "SyndraQSpell" } },
-    } },
-  } },
-  { Function = BBDistanceBetweenObjects, Params = { DestVar = "Reach", ObjectVar1 = "Owner", ObjectVar2 = "Target" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Speed", DataField = "MissileSpeed" } },
-  { Function = BBMath, Params = { Src1Var = "Reach", Src2Var = "Speed", Src1Value = 0, Src2Value = 0, DestVar = "Flight", MathOp = MO_DIVIDE } },
-  { Function = BBMath, Params = { Src1Var = "Flight", Src1Value = 0, Src2Value = 0.05, DestVar = "Flight", MathOp = MO_ADD } },
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "SyndraRSpell",
-      BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
-      DurationVar = "Flight", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
+  { Function = BBGetSlotSpellInfo, Params = { DestVar = "RLevel", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+      OwnerVar = "Owner", Function = GetSlotSpellLevel } },
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell4_cast", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Victim", DestVarTable = "NextBuffVars", SrcVar = "Target" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "RLevel", DestVarTable = "NextBuffVars", SrcVar = "RLevel" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Fired", DestVarTable = "NextBuffVars", SrcValue = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraRWillFire",
+      BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3,
+      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
