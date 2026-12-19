@@ -66,13 +66,46 @@ public static class Authored150FioraChecks
         match.Foe.HeroAutoAcquire = true;
         match.Advance(1.4);
         match.Foe.HeroAutoAcquire = false;
-        var parried = HitsOn(match, "Hero");
+        var parried = HitsOn(match, "Fiora").Where(hit => hit.Kind == "Basic").ToList();
         var reflected = HitsOn(match, "Foe");
         TestAssert.True(Buff(match.Hero, "FioraRiposte") is null, $"the parry is spent (on Fiora: {string.Join(" | ", match.Log.Hits)})");
         TestAssert.True(reflected.Count == 1, $"the attacker is struck back ({string.Join(" | ", match.Log.Hits)})");
         TestAssert.Near(260, reflected[0].Raw, 1.0, "260 + 1.0 ability power (none) at rank 5");
         TestAssert.True(parried.Count == 0 || parried[0].Dealt < 1e-6, "the parried attack deals nothing");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-fiora-riposte-parries-large-minions-only")]
+    public static void RiposteLargeMinions()
+    {
+        // 150 tooltip: "Works against champions, monsters, and large minions." A cannon (siege) minion's attack is parried and struck back;
+        // a melee minion's attack is not parried and the parry stays up.
+        foreach (var (type, parries) in new[] { (MinionType.Siege, true), (MinionType.Melee, false) })
+        {
+            using var match = Arena();
+            match.Foe.Position = new Position2(3000, 3000);
+            match.Ally.Position = new Position2(3200, 3000);
+            var minion = match.Runtime.Waves!.SpawnFixture(Team.Chaos, type, 0, "C", 0, 0);
+            minion.Position = match.Hero.Position + new Position2(150, 0);
+            match.Log.Name(minion, "Minion");
+            match.Runtime.Delivery.Flush();
+            TestAssert.True(match.Cast(1, match.Hero), "Riposte casts");
+            match.Advance(1.4);
+            var struck = HitsOn(match, "Minion").Where(hit => hit.Kind == "Spell").ToList();
+            var landed = HitsOn(match, "Fiora").Where(hit => hit.Dealt > 1e-6).ToList();
+            if (parries)
+            {
+                TestAssert.True(struck.Count == 1, $"the cannon minion is struck back ({string.Join(" | ", match.Log.Hits)})");
+                TestAssert.True(landed.Count == 0, $"its attack is parried ({string.Join(" | ", match.Log.Hits)})");
+            }
+            else
+            {
+                TestAssert.True(struck.Count == 0, $"the melee minion is not struck back ({string.Join(" | ", match.Log.Hits)})");
+                TestAssert.True(landed.Count > 0, $"its attack lands ({string.Join(" | ", match.Log.Hits)})");
+                TestAssert.True(Buff(match.Hero, "FioraRiposte") is not null, "the parry is still up");
+            }
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+        }
     }
 
     [Check("scripting.authored150-fiora-riposte-passive-attack-damage")]
