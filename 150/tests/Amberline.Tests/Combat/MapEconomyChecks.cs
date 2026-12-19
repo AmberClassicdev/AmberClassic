@@ -45,30 +45,30 @@ public static class MapEconomyChecks
     }
 
     /// <summary>
-    /// Batch 592: the Basic Tutorial's experience is map 3's own curve (LEVELS/Map3/ExpCurve.inibin). 1.0.0.132's was steep (level 2 at 100,
-    /// 3 at 6200, 4 at 20000, 5 at 70000, 6 at 80000, 7 at 90000). 1.0.0.150's is the Proving Grounds curve that starts a champion at
-    /// level 3 (level 2 at 1, 3 at 2, 4 at 1300, 5 at 1875, 6 at 2525, 7 at 3250, ... 18 at 19245), so the opening kills' 300 XP leave Ashe
-    /// at level 3, EventLevelUp's <c>IncExp(playerID, 2000)</c> takes her to 2300 XP and level 5, and OnTutorialInit's 90000 and 30000 make
-    /// Nunu and Master Yi level 18.
+    /// The Basic Tutorial's experience is map 3's tutorial curve: 1.0.0.150's LEVELS/Map3/ExpCurve.inibin keeps the Proving Grounds curve in
+    /// [EXP] and ships the tutorial's own in [EXPTutorial] (level 2 at 100, 3 at 6200, 4 at 20000, 5 at 70000, 6 at 80000, 7 at 90000, then
+    /// +10000 a level to 18 at 200000), which the client reads in tutorial mode. The opening kills' 300 XP leave Ashe at level 2,
+    /// EventLevelUp's <c>IncExp(playerID, 2000)</c> takes her to 2300 XP, still level 2, and OnTutorialInit's 90000 and 30000 make Nunu
+    /// level 7 and Master Yi level 4.
     /// </summary>
     [Check("map3.tutorial-experience-follows-its-shipped-curve")]
     public static void TutorialLevelsFromMapThreesOwnCurve()
     {
         var rules = MapProgressionRules.Load(GameDataPaths.Default.ForMap(GameMaps.Tutorial));
-        TestAssert.Equal("0,1,2,1300,1875,2525,3250",
+        TestAssert.Equal("0,100,6200,20000,70000,80000,90000",
             string.Join(",", Enumerable.Range(1, 7).Select(level => rules.ExperienceThreshold(level).ToString(System.Globalization.CultureInfo.InvariantCulture))),
-            "map 3's thresholds for levels 1 to 7 (1.0.0.150)");
+            "map 3's [EXPTutorial] thresholds for levels 1 to 7 (1.0.0.150)");
         var (combat, _, ashe) = CreateMatch(GameMaps.Tutorial);
         combat.AwardHeroProgress(ashe, experience: 300.0);
-        TestAssert.Equal(3, ashe.Level, "the opening kills' 300 XP: level 3 (level 4 needs 1300)");
+        TestAssert.Equal(2, ashe.Level, "the opening kills' 300 XP: level 2 (level 3 needs 6200)");
         combat.AwardHeroProgress(ashe, experience: 2000.0);
-        TestAssert.Equal(5, ashe.Level, "IncExp(playerID, 2000): 2300 XP is level 5 (1875 to 2525)");
-        foreach (var (experience, level) in new[] { (90000.0, 18), (30000.0, 18) })
+        TestAssert.Equal(2, ashe.Level, "IncExp(playerID, 2000): 2300 XP is still level 2");
+        foreach (var (experience, level) in new[] { (90000.0, 7), (30000.0, 4) })
         {
             var (bots, _, bot) = CreateMatch(GameMaps.Tutorial);
             var points = bot.SkillPoints;
             bots.AwardHeroProgress(bot, experience: experience);
-            TestAssert.Equal(level, bot.Level, $"{experience} XP is level {level} on map 3");
+            TestAssert.Equal(level, bot.Level, $"{experience} XP is level {level} on map 3's tutorial curve");
             TestAssert.Equal(points + level - 1, bot.SkillPoints, "one skill point for each level gained");
         }
     }
