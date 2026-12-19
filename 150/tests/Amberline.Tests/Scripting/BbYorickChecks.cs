@@ -230,10 +230,17 @@ public static class BbYorickChecks
             TestAssert.Equal(1, basic.Count, "one swing of Yorick himself (the ghouls' swings are PROC hits)");
             NearF32(attack * (1.0 + 0.05 * count), basic[0].Raw, $"his swing is x(1 + 0.05 x {count})");
 
+            // 1.0.0.143 (150/scripts/Patches/YorickUnholySymbiosis.lua): the reduction no longer applies to true damage. A magic hit with no
+            // magic resistance shows the reduction; a true hit is taken in full.
+            hero.SpellBlock = 0.0;
             var before = HitsOn(match, "Yorick").Count;
-            TestAssert.True(match.Runtime.Combat.ApplyHit(match.Foe.NetId, hero.NetId, 100.0, DamageType.True, DamageSourceKind.Raw), "a true hit on Yorick");
+            TestAssert.True(match.Runtime.Combat.ApplyHit(match.Foe.NetId, hero.NetId, 100.0, DamageType.Magic, DamageSourceKind.Raw), "a magic hit on Yorick");
             var taken = HitsOn(match, "Yorick").Skip(before).Last();
-            NearF32(100.0 * (1.0 - 0.05 * count), taken.Dealt, $"100 true damage becomes x(1 - 0.05 x {count})");
+            NearF32(100.0 * (1.0 - 0.05 * count), taken.Dealt, $"100 magic damage with no resistance becomes x(1 - 0.05 x {count})");
+            before = HitsOn(match, "Yorick").Count;
+            TestAssert.True(match.Runtime.Combat.ApplyHit(match.Foe.NetId, hero.NetId, 100.0, DamageType.True, DamageSourceKind.Raw), "a true hit on Yorick");
+            taken = HitsOn(match, "Yorick").Skip(before).Last();
+            NearF32(100.0, taken.Dealt, "100 true damage is taken in full (1.0.0.143)");
         }
     }
 
@@ -377,11 +384,12 @@ public static class BbYorickChecks
             "attack damage: the record + max(10, 0.35 of his attack damage - 10) + the Omen's bonus");
         TestAssert.Near(data.BaseHp + Math.Max(60.0, 0.35 * maxHealth - 60.0), ghoul.MaxHealth, 0.01, "health: the record + max(60, 0.35 of his maximum health - 60)");
         TestAssert.Near(ghoul.MaxHealth, ghoul.Health, 0.01, "born at full health");
-        var flatSpeed = data.MoveSpeed + (level >= 3 ? 30.0 : 0.0) + (level >= 6 ? 30.0 : 0.0) + (level >= 11 ? 40.0 : 0.0);
+        // 1.0.0.147b (150/scripts/Patches/YorickSpectralLogic.lua): the steps are +40/+50/+60 on the 150 record's 300.
+        var flatSpeed = data.MoveSpeed + (level >= 3 ? 40.0 : 0.0) + (level >= 6 ? 50.0 : 0.0) + (level >= 11 ? 60.0 : 0.0);
         // Batch 910: the ghoul takes the movement soft caps every moving unit takes; 562.5 raw is above 490, so 562.5 * 0.5 + 230.
         TestAssert.Near(Amberline.Simulation.Stats.HeroStatCalculator.ApplyMovementSoftCaps(flatSpeed * (1.0 + speedPercent[rank - 1])), ghoul.Speed, 0.6,
-            "speed: +30/+30/+40 at levels 3/6/11, then the Omen's percent, then the soft caps");
-        TestAssert.Near(511.25, ghoul.Speed, 0.6, "level 11, rank 3: 450 x 1.25 = 562.5 raw (the measured ghoul), capped");
+            "speed: +40/+50/+60 at levels 3/6/11, then the Omen's percent, then the soft caps");
+        TestAssert.Near(511.25, ghoul.Speed, 0.6, "level 11, rank 3: 300 + 150 = 450, x 1.25 = 562.5 raw, capped");
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -503,6 +511,54 @@ public static class BbYorickChecks
             TestAssert.Near(after[^1].Raw, hero.Health - healthBefore, 1.0, "the ghoul's hit heals Yorick by 100 percent of its damage");
         }
         TestAssert.True(landed, "the ghoul swings at the foe within 8 s");
+        NoScriptFailed(match);
+    }
+
+    /// <summary>
+    /// 1.0.0.144 (150/scripts/Patches/YorickRavenousLogic.lua): the Ravenous Ghoul heals Yorick for half of what it deals to a minion. The minion
+    /// is given a large health pool so the ghoul swings at it more than once.
+    /// </summary>
+    [Check("authored150.yorick-ravenous-ghoul-heals-half-of-its-hit-on-a-minion")]
+    public static void TheRavenousGhoulHealsHalfOnAMinion()
+    {
+        using var match = Open();
+        var hero = match.Hero;
+        var minion = LaneMinion(match, new Position2(7100, 7000));
+        minion.MaxHealth = 20000.0;
+        minion.Health = 20000.0;
+        match.Foe.Position = new Position2(9000, 9000);
+        hero.Health = hero.MaxHealth * 0.3;
+        TestAssert.True(match.Cast(2, minion), "Omen of Famine on the minion");
+        AwaitGhouls(match, 1);
+        match.Advance(3 * Step);
+        var landed = false;
+        for (var tick = 0; tick < 240 && !landed; tick++)
+        {
+            var healthBefore = hero.Health;
+            var procs = HitsOn(match, "Minion").Count(item => item.Kind == "Proc");
+            match.Advance(Step);
+            var after = HitsOn(match, "Minion").Where(item => item.Kind == "Proc").ToList();
+            if (after.Count <= procs) continue;
+            landed = true;
+            TestAssert.Near(0.5 * after[^1].Raw, hero.Health - healthBefore, 1.0, $"half of the ghoul's {after[^1].Raw:0.#} comes back to Yorick");
+        }
+        TestAssert.True(landed, "the ghoul swings at the minion within 8 s");
+        NoScriptFailed(match);
+    }
+
+    /// <summary>1.0.0.147b (150/scripts/Patches/YorickDecayedLogic.lua): a Decaying Ghoul raised at level 6 moves at 300 + 40 + 50 = 390.</summary>
+    [Check("authored150.yorick-decaying-ghoul-moves-at-390-at-level-six")]
+    public static void TheDecayingGhoulMovesAt390AtLevelSix()
+    {
+        using var match = new Match("Yorick");
+        match.Hero.Level = 6;
+        match.Learn(1);
+        match.Refill();
+        TestAssert.True(match.Cast(1, at: new Position2(match.Hero.Position.X + 300.0, match.Hero.Position.Z)), "Omen of Pestilence");
+        var ghoul = AwaitGhouls(match, 1)[0];
+        match.Advance(3 * Step);
+        TestAssert.Near(300.0, GameData.Default.Champion("YorickDecayedGhoul").MoveSpeed, 1e-6, "the 150 record's base speed");
+        TestAssert.Near(390.0, ghoul.Speed, 0.6, "300 + 40 + 50 at level 6");
         NoScriptFailed(match);
     }
 
