@@ -79,6 +79,7 @@ public sealed partial class GameDataPaths
         // The release's own spell scripts (its stubs), before the 132 scripts replace them: a written script keeps the stub's globals.
         var stubs = new Dictionary<string, string>(plan["Spells"], StringComparer.OrdinalIgnoreCase);
         var itemStubs = new Dictionary<string, string>(plan["Items"], StringComparer.OrdinalIgnoreCase);
+        var talentStubs = new Dictionary<string, string>(plan["Talents"], StringComparer.OrdinalIgnoreCase);
         if (ScriptsRoot is not null)
             foreach (var folder in MergedFolders)
             {
@@ -117,14 +118,15 @@ public sealed partial class GameDataPaths
                 else if (folder == "Items" && composedItems.ContainsKey(name))
                     File.WriteAllText(Path.Combine(into, name), ComposeAuthored(itemStubs.GetValueOrDefault(name), source));
                 // A patch edits the 1.0.0.132 script; the release's own stub (no 1.0.0.132 folder, or none with this script) is copied as it is.
-                else if (folder is "Spells" or "Items" && PatchFor(name) is { } patch && !IsStub(folder, name, source))
+                // Talents/<id> takes a patch too (Patches/231.lua, Deadliness): mastery ids (100 to 463) and item ids (1001 and up) do not overlap.
+                else if (folder is "Spells" or "Items" or "Talents" && PatchFor(name) is { } patch && !IsStub(folder, name, source))
                     File.WriteAllText(Path.Combine(into, name), ComposePatched(source, patch));
                 else File.Copy(source, Path.Combine(into, name));
         }
         File.WriteAllText(Path.Combine(building, Stamp), key.ToString());
 
         bool IsStub(string folder, string name, string source) =>
-            (folder == "Spells" ? stubs : itemStubs).TryGetValue(name, out var stub) && string.Equals(stub, source, StringComparison.OrdinalIgnoreCase);
+            (folder == "Spells" ? stubs : folder == "Items" ? itemStubs : talentStubs).TryGetValue(name, out var stub) && string.Equals(stub, source, StringComparison.OrdinalIgnoreCase);
         try { Directory.Move(building, target); }
         catch (IOException) when (File.Exists(Path.Combine(target, Stamp)))
         {

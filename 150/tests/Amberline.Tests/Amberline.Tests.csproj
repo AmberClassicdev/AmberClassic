@@ -20,6 +20,11 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirResultChecks.cs" />
     <!-- 1.0.0.150 line: copies without the 132 line's Amber additions (owner, 19 December 2026: everything that is not 150 goes). -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Items\CopiedTorchChecks.cs" />
+    <!-- 1.0.0.150 item figures (150/scripts/Patches): copies with the 150 values in Items/*150.cs -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Items\ItemCapacityPassiveChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Items\PeriodicRecipientLifeChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Items\AuraScriptStatsLiveChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Items\PurchaseScriptStatsLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\VfxDeliveryLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbSpawnChecks.cs" />
     <!-- 1.0.0.150 line: 1.0.0.133-150 champion values (Annie, Garen, Ezreal W, Twitch); this project has its own copies. -->

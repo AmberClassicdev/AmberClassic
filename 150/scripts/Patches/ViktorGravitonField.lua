@@ -10,4 +10,6 @@ Patches = {
     { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Value = 0.25, DestVar = "DamageManaTimer", DestVarTable = "InstanceVars",
       MathOp = MO_SUBTRACT } },
   } },
+  -- The 1.0.0.150 release's own stub of this script sets NonDispellable = true; the 1.0.0.132 script has no such global.
+  { Global = "NonDispellable", Value = true, New = true },
 }

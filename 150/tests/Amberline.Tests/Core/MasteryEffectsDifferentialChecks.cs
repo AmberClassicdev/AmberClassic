@@ -36,7 +36,7 @@ public static class MasteryEffectsDifferentialChecks
             Add(modifiers, "FlatMagicDamageMod", rank(213));                            // Mental Force +1..4 AP
             Add(modifiers, "PercentAttackSpeedMod", rank(222) * 0.01);                  // Alacrity +1..4%
             Add(modifiers, "PercentCooldownMod", rank(223) * -0.01);                    // Sorcery 1..4% CDR
-            Add(modifiers, "FlatCritChanceMod", rank(231) * 0.01);                      // Deadliness 1..4%
+            Add(modifiers, "FlatPhysicalDamageMod", rank(231) * 0.125 * championLevel); // Deadliness 0.125..0.5 AD per level (1.0.0.150)
             Add(modifiers, "PercentArmorPenetrationMod", Of(232, 0.10));               // Weapon Expertise 10%
             Add(modifiers, "PercentMagicPenetrationMod", Of(233, 0.10));               // Arcane Knowledge 10%
             Add(modifiers, "FlatCritDamageMod", Of(241, 0.10));                        // Lethality +10%
