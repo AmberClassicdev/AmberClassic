@@ -84,6 +84,15 @@ public sealed record HeadlessMatchOptions(
     public string? Wire150 { get; init; }
 
     /// <summary>
+    /// DIAGNOSTICS (patch 150): a file of client packets in the 1.0.0.150 layout that the seats send during the match
+    /// (<c>--inject150</c>), for the packets only a person's client sends (pause, surrender, pings, chat, emotes, item moves). One line
+    /// per packet: game seconds, seat, channel, plaintext in hex; <c>{hero}</c> stands for the seat's hero net id. Each goes through the
+    /// seat's wire boundary with <c>Patch150Wire.FromClient</c>, as from a real 150 client; what the session answered is written to
+    /// the file's <c>.result</c>.
+    /// </summary>
+    public string? Inject150 { get; init; }
+
+    /// <summary>
     /// NOT RETAIL (Sundial port, step 1): the brain that plays <see cref="BrainSeats"/> instead of Bot.luaobj (<c>--brain minimal</c>);
     /// null leaves every seat to the scripts.
     /// </summary>
@@ -222,6 +231,7 @@ public static class HeadlessMatch
         "             (repeat the group for another seat)\n" +
         "             [--spectator-stream <dir> (records the spectator stream; chunk key in AMBERLINE_SPECTATOR_KEY)]\n" +
         "             [--wire150 <file> (writes every packet sent, as the 1.0.0.150 client reads it)]\n" +
+        "             [--inject150 <file> (client packets in the 150 layout: '<seconds> <seat> <channel> <hex>', {hero} = the seat's hero)]\n" +
         "exit: 0 natural end, 1 usage error, 2 minute cap reached, 3 crash";
 
     public static int RunCli(string[] args)
@@ -331,6 +341,7 @@ public static class HeadlessMatch
         string? output = null;
         string? spectator = null;
         string? wire150 = null;
+        string? inject150 = null;
         List<string>? roster = null;
         string? brain = null;
         List<int>? brainSeats = null;
@@ -360,6 +371,7 @@ public static class HeadlessMatch
                 case "--out": output = Value(); break;
                 case "--spectator-stream": spectator = Value(); break;
                 case "--wire150": wire150 = Value(); break;
+                case "--inject150": inject150 = Value(); break;
                 case "--game-mode":
                     gameMode = Value().ToUpperInvariant();
                     break;
@@ -457,6 +469,7 @@ public static class HeadlessMatch
             Reconnects = plans.Select(plan => new ReconnectPlan(plan.Seat, plan.At!.Value, plan.Drop, plan.Load, plan.When, plan.Prime, plan.Fault)).ToArray(),
             SpectatorStream = spectator is null ? null : Path.GetFullPath(spectator),
             Wire150 = wire150 is null ? null : Path.GetFullPath(wire150),
+            Inject150 = inject150 is null ? null : Path.GetFullPath(inject150),
             SpectatorKey = spectator is null ? null : Environment.GetEnvironmentVariable(Amberline.Network.Spectator.SpectatorRecording.KeyVariable)
                 ?? throw new ArgumentException($"--spectator-stream needs the chunk key in {Amberline.Network.Spectator.SpectatorRecording.KeyVariable}"),
         };
@@ -873,6 +886,8 @@ public static class HeadlessMatch
     {
         private readonly Amberline.Network.Protocol.Patch150Units _units150 = new();
         private readonly StreamWriter? _wire150;
+        private readonly Queue<(double At, int Seat, byte Channel, string Hex)> _inject150 = new();
+        private readonly StreamWriter? _inject150Result;
         private readonly HeadlessMatchOptions _options;
         private readonly MatchLog _log;
         private readonly PacketStreamChecker _checker;
@@ -909,6 +924,16 @@ public static class HeadlessMatch
             {
                 Amberline.Network.Sessions.MatchRuntimeNetwork.Configure150(_units150, Runtime);
                 _wire150 = new StreamWriter(wire150) { AutoFlush = true };
+            }
+            if (options.Inject150 is { } inject150)
+            {
+                foreach (var line in File.ReadLines(inject150)
+                    .Select(line => line.Split('#')[0].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    .Where(parts => parts.Length == 4)
+                    .OrderBy(parts => double.Parse(parts[0], CultureInfo.InvariantCulture)))
+                    _inject150.Enqueue((double.Parse(line[0], CultureInfo.InvariantCulture), int.Parse(line[1], CultureInfo.InvariantCulture),
+                        byte.Parse(line[2], CultureInfo.InvariantCulture), line[3]));
+                _inject150Result = new StreamWriter(inject150 + ".result") { AutoFlush = true };
             }
             // Batch 847: the production recorder, as the server attaches it for --spectator-stream (its chunk cadence runs on the virtual clock).
             if (options.SpectatorStream is { } stream)
@@ -1237,6 +1262,7 @@ public static class HeadlessMatch
             Runtime.Tick(Step);
             if (_options.Tutorial) PilotTutorial();
             Brains?.Tick();
+            Inject150();
             // MatchRuntimeNetwork.Tick: the returning seat's state burst follows the simulation step and its delivery flush.
             // MatchRuntimeNetwork.SendReconnectStates takes the ready returning seats once; each goes to the director of its seat.
             if (_reconnects.Count != 0)
@@ -1289,6 +1315,35 @@ public static class HeadlessMatch
             for (var entry = 7; entry < bytes.Length; entry += 17)
                 if (BinaryPrimitives.ReadUInt32LittleEndian(bytes[entry..]) != unit || bytes[entry + 4] < 60) return null;
             return unit;
+        }
+
+        /// <summary>
+        /// DIAGNOSTICS (patch 150): sends the due lines of <c>--inject150</c> as the seat's 1.0.0.150 client would: Blowfish over the
+        /// whole blocks, and the session translating from the 150 layout for this packet only (the headless seats otherwise speak 132).
+        /// </summary>
+        private void Inject150()
+        {
+            var session = Runtime.Session;
+            while (_inject150.Count != 0 && _inject150.Peek().At <= Runtime.Combat.CurrentTime - _startedAt)
+            {
+                var (at, seat, channel, hex) = _inject150.Dequeue();
+                var participant = session.Participants[seat];
+                if (participant.ConnectionId is not long connection || participant.Hero is not { } hero) continue;
+                var id = new byte[4];
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(id, hero.NetId);
+                var payload = Convert.FromHexString(hex.Replace("{hero}", Convert.ToHexString(id), StringComparison.Ordinal));
+                var blocks = channel is 1 or 2 or 5 ? payload.Length - payload.Length % LegacyBlowfishCipher.BlockSize : 0;
+                byte[] wire = [.. blocks == 0 ? [] : Runtime.Cipher.Encrypt(payload.AsSpan(0, blocks)), .. payload[blocks..]];
+                var before = PacketsChecked;
+                session.ClientWire150 = true;
+                IReadOnlyList<SessionOutboundPacket> answers;
+                try { answers = [.. session.Receive(connection, channel, wire, Runtime.Dependencies.Gameplay)]; }
+                finally { session.ClientWire150 = false; }
+                Send(answers);
+                Runtime.Delivery.Flush();
+                _inject150Result!.WriteLine(FormattableString.Invariant(
+                    $"{at:0.000} seat={seat} ch={channel} {Convert.ToHexString(payload)} accepted={session.LastGameplayAccepted} answers={answers.Count} sent={PacketsChecked - before}"));
+            }
         }
 
         /// <summary>One server-to-peer packet, as ENet would carry it: counted, checked and, for two opcodes, traced.</summary>
