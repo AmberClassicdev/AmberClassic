@@ -303,7 +303,7 @@ internal static class ProductionMatchComposition
         if (laneWaves) waves.WarmAllRoutes();
         var neutralSink = new ProtocolNeutralPacketSink(packet => delivery.Enqueue(packet), sync,
             world.Allocate, bounds,
-            (x, z) => navigation.HeightAt(new Position2(x, z)), data.ClientBuffName, data.HasClientBuff);
+            (x, z) => navigation.HeightAt(new Position2(x, z)), data.ClientBuffName, data.ClientKnowsBuff);
         var scheduler = new JungleScheduler(world, data, neutralSink, navigation: navigation, levelScript: level);
         // Empty-camp observation is resolved by ReplicationDelivery, which
         // owns ready peers and team LOS.  Keep the scheduler state authoritative
