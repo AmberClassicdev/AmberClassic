@@ -99,4 +99,31 @@ public static class Authored150DianaChecks
         TestAssert.True(HitsOn(match, "Foe").Any(hit => hit.Kind == "Proc" || Math.Abs(hit.Raw - 20) < 0.5), $"a third strike cleaves for 20 at level 1 ({Hits(match)})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
+
+    [Check("scripting.authored150-diana-crescent-strike-flies-the-aimed-arc-with-its-two-trails")]
+    public static void CrescentStrikeArc()
+    {
+        // The bolt and its two trails are three circle missiles (0x41 in the 132 numbering); the trails' names are put in the two extra
+        // slots for the cast and the slots are named back (four 0x35). At 600 the pair is DianaArcThrowInner3 / DianaArcThrowOuter3. The
+        // bolt's circle has the record's radius, 480: it reaches the point after 2 asin(600 / 960) / 3.5 = 0.386 s of flight.
+        using var match = Arena();
+        var wire = Observe(match, match.Hero.Team, match.Hero);
+        match.Advance(0.5);
+        var castAt = match.Now;
+        TestAssert.True(match.Cast(0, match.Foe), "Crescent Strike casts at the foe 600 away");
+        match.Advance(2.0);
+        var packets = ((IEnumerable<(double At, Amberline.Network.Protocol.PlaintextPacket Packet)>)wire.Packets).Where(entry => entry.At >= castAt).ToList();
+        int Count(byte opcode) => packets.Count(entry => entry.Packet.Plaintext.Span[0] == opcode);
+        string Names() => string.Join(",", packets.Where(entry => entry.Packet.Plaintext.Span[0] == 0x35)
+            .Select(entry => System.Text.Encoding.ASCII.GetString(entry.Packet.Plaintext.Span[6..]).TrimEnd((char)0)));
+        TestAssert.Equal("DianaArcThrowInner3,DianaArcThrowOuter3,DianaArcThrow,DianaArcThrowOuter", Names(), "the trail pair is named for the cast, then the slots' own spells");
+        TestAssert.Equal(3, Count(0x41), "the bolt and two trails are sent");
+        TestAssert.Equal(3, Count(0x5E), "the three missiles end at the explosion");
+        var launched = packets.First(entry => entry.Packet.Plaintext.Span[0] == 0x41).At;
+        var hit = HitsOn(match, "Foe");
+        TestAssert.Equal(1, hit.Count, $"the foe is struck once ({Hits(match)})");
+        TestAssert.Near(0.386, hit[0].At - launched, 0.07, "the bolt flies the arc of radius 480");
+        TestAssert.True(Count(0x8D) >= 4, $"hit, explosion and the two Moonlight effects are sent ({Count(0x8D)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
+    }
 }
