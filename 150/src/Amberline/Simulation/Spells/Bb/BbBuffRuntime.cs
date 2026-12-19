@@ -509,13 +509,12 @@ internal sealed class BbBuffRuntime
     /// Volibear and on every unit the roar hit. The script draws its own Volibear-named cast and hit effects, and the 2011 spotlight shows violet
     /// rings and white lightning with no swirl. NOT RETAIL: the shipped inibin names it; owner decision, 27 October 2026.
     /// </summary>
+    // 1.0.0.150: the list is empty. The 132 line withheld these three copies (NOT RETAIL, owner decisions of 27 October and 19 November
+    // 2026); the 150 sends every create the shipped scripts and inibins ask for (owner decision of 19 December 2026: everything that is not
+    // 150 goes). The 132 entries were Meditate_eff.troy (HungeringStrike), infernalguardian_tar.troy (Pantheon_GrandSkyfall_Jump,
+    // Pantheon_GrandSkyfall_Fall, Pantheon_GrandSkyfall) and HuntersCall_eff2.troy (VolibearE).
     private static readonly IReadOnlyDictionary<string, string[]> CopiedEffectCreates =
-        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Meditate_eff.troy"] = ["HungeringStrike"],
-            ["infernalguardian_tar.troy"] = ["Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall", "Pantheon_GrandSkyfall"],
-            ["HuntersCall_eff2.troy"] = ["VolibearE"],
-        };
+        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Whether <paramref name="script"/>'s BBSpellEffectCreate of <paramref name="effect"/> is one of the copies in
@@ -1126,11 +1125,8 @@ internal sealed class BbBuffRuntime
         if (script is not null && IsNonDispellable(script)) payload.NonDispellable = true;
         // The add's IsHiddenOnClient is the isHidden byte of its 0xBF: the client keeps the buff and its sound and never draws it on the HUD buff bar.
         // Brand's CharScript adds BrandPassiveSound (an empty script: no BuffTextureName) with it; without the byte the bar drew a blank square for it.
-        // NOT RETAIL (batch 958, owner decision 4 December 2026: hide it): CharScriptEzreal adds EzrealFastRunAnim above 390 speed as
-        // BUFF_CombatEnchancer with IsHiddenOnClient false, and its script names no BuffTextureName, so retail's client drew a buff-bar slot
-        // with no image (Ezreal with Boots of Mobility, out of combat). The payload flag feeds the live add and the replay snapshot alike
-        // (BuffState.HiddenOnClientByte). Only this buff: the other icon-less shipped adds stay as shipped.
-        if (request.HiddenOnClient || string.Equals(request.Name, "EzrealFastRunAnim", StringComparison.OrdinalIgnoreCase))
+        // The 132 line also hid EzrealFastRunAnim (batch 958, NOT RETAIL); the 150 sends it as its script asks (owner decision of 19 December 2026).
+        if (request.HiddenOnClient)
             payload.HiddenOnClient = true;
         if (perCaster) payload.PerCaster = true;
         // BUFF_STACKS_AND_OVERLAPS: every application is its own instance with its own timer (Reckoning's slow); see
