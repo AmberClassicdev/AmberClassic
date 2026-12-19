@@ -4716,6 +4716,251 @@ public static class BrainChecks
         AttackRange = 775, AttackDamage = 150, Radius = 88,
     };
 
+    // --- Sundial 0241f226 (RiotZed, 19 December 2026): camp marks, condemned minions, the wave in the danger ---
+
+    [Check("brain.utility-camp-marks-keep-the-respawn")]
+    public static void UtilityCampMarksKeepTheRespawn()
+    {
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        double Until(UtilityBrain b, int camp) =>
+            ((Dictionary<int, double>)typeof(UtilityBrain).GetField("_checkedUntil", Hidden)!.GetValue(b)!).TryGetValue(camp, out var t) ? t : 0.0;
+        // A mark only moves later; 0 (seen alive) clears it.
+        var learner = new UtilityBrain(0, NoHand);
+        learner.LearnSite(4, 600);
+        learner.LearnSite(4, 345);
+        TestAssert.Equal(600.0, Until(learner, 4), "a teammate's 45 s mark does not shorten a known respawn");
+        learner.LearnSite(4, 0);
+        TestAssert.Equal(0.0, Until(learner, 4), "seen alive clears the mark");
+
+        Observation AtRed(double time, bool alive, Func<Position2, bool>? walkable = null)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Champion = "Jax";
+            o.Self.UsesMana = false;
+            o.Self.Unit.Position = new Position2(1300, -1200);
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 1500;
+            o.Walkable = walkable;
+            o.Camps.Add(new CampView { Index = 4, Position = new Position2(1200, -1200), Own = true, RespawnDelay = 300 });  // red, 100 away
+            o.Camps.Add(new CampView { Index = 5, Position = new Position2(1300, -800), Own = true, RespawnDelay = 60 });    // golems, 400 away
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(1300, -1800), Own = true, RespawnDelay = 60 });   // wolves, 600 away
+            if (alive)
+                o.Monsters.Add(new UnitView { Id = 600, Kind = UnitKind.Monster, Team = Team.Neutral, Lane = 4, Position = new Position2(1200, -1200),
+                    Health = 100, MaxHealth = 1500, HealthAtAttack = 100, Radius = 100, Targetable = true });
+            return o;
+        }
+        // The red it saw die stays down for its respawn delay while the bot stands by it (it was taken for empty for 45 s a tick later).
+        var jungler = new UtilityBrain(0, NoHand);
+        Run(jungler, AtRed(400.0, alive: true));
+        Run(jungler, AtRed(400.1, alive: false));
+        Run(jungler, AtRed(400.2, alive: false));
+        TestAssert.True(Until(jungler, 4) >= 699.0, $"red down until its respawn ({Until(jungler, 4):0.0})");
+        // The golems at 400 are not scouted from there any more (250, as the buffs); the wolves at 600 still are, in sight.
+        TestAssert.Equal(0.0, Until(jungler, 5), "golems not marked empty from 400");
+        TestAssert.True(Until(jungler, 2) >= 445.0, $"wolves in sight marked empty ({Until(jungler, 2):0.0})");
+        // A wall between the bot and the wolves (the line crosses z -1500): no empty mark, the camp may be there.
+        var walled = new UtilityBrain(0, NoHand);
+        Run(walled, AtRed(400.0, alive: true, walkable: p => Math.Abs(p.Z + 1500) > 30));
+        Run(walled, AtRed(400.1, alive: false, walkable: p => Math.Abs(p.Z + 1500) > 30));
+        TestAssert.Equal(0.0, Until(walled, 2), "wolves behind a wall not marked empty");
+    }
+
+    [Check("brain.utility-farm-skips-condemned-minions")]
+    public static void UtilityFarmSkipsCondemnedMinions()
+    {
+        // Sundial 0241f226 (lane-execution): a minion the hits on their way kill first is not waited for nor hit; the next one is.
+        var o = Lane(hp: 1.0, at: 4000);
+        o.Time = 200.0;
+        var doomed = Minion(20, Team.Chaos, 4300, health: 30);
+        doomed.HealthAtAttack = -5;
+        o.Minions.Add(doomed);
+        o.Minions.Add(Minion(21, Team.Chaos, 4350, health: 200));
+        o.Minions.Add(Minion(10, Team.Order, 4400));
+        var brain = new UtilityBrain(0, NoHand);
+        var acts = Run(brain, o);
+        TestAssert.False(acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 20 }), $"no swing at a condemned minion ({brain.Task})");
+        TestAssert.True(acts.Any(a => a is { Kind: BrainActionKind.Attack, Target: 21 }), $"hits the next one ({brain.Task}: {string.Join(" ", acts)})");
+    }
+
+    [Check("brain.utility-danger-counts-the-wave")]
+    public static void UtilityDangerCountsTheWave()
+    {
+        // Sundial 0241f226 (lane-trade): under 45% health in its lane (60% in Sundial), the enemy minions' hits on it count with the heroes' danger.
+        Observation Trade(bool underFire)
+        {
+            var o = Rift(hp: 0.42, at: 4000);
+            o.Time = 300.0;
+            o.Self.Unit.Level = 3;
+            var foe = Hero(77, 4700, health: 300);
+            foe.AttackDamage = 20; foe.Level = 1;
+            o.Enemies.Add(foe);
+            if (underFire)
+                for (uint i = 0; i < 3; i++)
+                {
+                    var m = Minion(30 + i, Team.Chaos, 4150 + 20 * i);
+                    m.AttackDamage = 40;
+                    m.AttackTarget = o.Self.Unit.Id;
+                    o.Minions.Add(m);
+                }
+            return o;
+        }
+        var fired = new UtilityBrain(0, NoHand);
+        Run(fired, Trade(underFire: true));
+        TestAssert.Equal("danger-wave", fired.RetreatWhy, $"the wave's hits with the hero's danger send it back ({fired.Task})");
+        var calm = new UtilityBrain(0, NoHand);
+        Run(calm, Trade(underFire: false));
+        TestAssert.False(calm.RetreatWhy == "danger-wave", $"the hero alone does not ({calm.RetreatWhy})");
+        // The rule leaves an all-in to the race and danger rules.
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var hunter = new UtilityBrain(0, NoHand);
+        var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+        option.SetValue(hunter, Enum.ToObject(option.FieldType, 3));
+        typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(hunter, 77u);
+        Run(hunter, Trade(underFire: true));
+        TestAssert.False(hunter.RetreatWhy == "danger-wave", $"not during an all-in ({hunter.RetreatWhy})");
+    }
+
+    // --- Amber Classic, 19 December 2026 (jungler analysis of the A/B bench): the failed camp, the camp estimate, Udyr's fourth stance ---
+
+    [Check("brain.utility-failed-camp-waits-for-a-level")]
+    public static void UtilityFailedCampWaitsForALevel()
+    {
+        // Bench of 19 December 2026: Amumu went home three times from the same camp, a minute apart, at the same level.
+        var fountain = Rift(hp: 1.0, at: 1000).OwnFountain;
+        var wolves = new Position2(fountain.X + 1500, fountain.Z);
+        var wraiths = new Position2(fountain.X + 4500, fountain.Z);
+        Observation Jungle(double time, double hp, Position2 at, int level)
+        {
+            var o = Rift(hp: hp, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Champion = "Amumu";
+            o.Self.UsesMana = false;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Self.Unit.Level = level;
+            o.Self.Unit.Position = at;
+            o.Camps.Add(new CampView { Index = 2, Position = wolves, Own = true });
+            o.Camps.Add(new CampView { Index = 3, Position = wraiths, Own = true });
+            return o;
+        }
+        bool GoesTo(List<BrainAction> acts, Position2 p) =>
+            acts.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - p.X) < 400 && Math.Abs(a.Point.Z - p.Z) < 400);
+        UnitView Wolf(Observation o)
+        {
+            var w = Camp(302, 2, wolves.X, wolves.Z);
+            w.Health = 0.9 * w.MaxHealth;
+            w.AttackTarget = o.Self.Unit.Id;
+            return w;
+        }
+        var near = new Position2(wolves.X + 100, wolves.Z);
+        var brain = new UtilityBrain(0, NoHand);
+        var fighting = Jungle(699, 0.8, near, 4);
+        fighting.Monsters.Add(Wolf(fighting));
+        Run(brain, fighting);
+        var losing = Jungle(700, 0.28, near, 4);
+        losing.Monsters.Add(Wolf(losing));
+        Run(brain, losing);
+        TestAssert.True(brain.Task is "recall" or "retreat", $"too low to finish its wolves: it goes home ({brain.Task})");
+        Run(brain, Jungle(760, 1.0, fountain, 4));
+        // Seventy seconds later, the minute of the trip is over: same level, the wolves wait; the wraiths beyond them are its camp.
+        var same = Run(brain, Jungle(770, 1.0, fountain, 4));
+        TestAssert.False(GoesTo(same, wolves), $"not back to its wolves at the same level ({brain.Task})");
+        TestAssert.True(GoesTo(same, wraiths), $"on to its wraiths ({brain.Task})");
+        // A level later the wolves are its nearest camp again.
+        var brain2 = new UtilityBrain(0, NoHand);
+        var f2 = Jungle(699, 0.8, near, 4);
+        f2.Monsters.Add(Wolf(f2));
+        Run(brain2, f2);
+        var l2 = Jungle(700, 0.28, near, 4);
+        l2.Monsters.Add(Wolf(l2));
+        Run(brain2, l2);
+        Run(brain2, Jungle(760, 1.0, fountain, 5));
+        TestAssert.True(GoesTo(Run(brain2, Jungle(770, 1.0, fountain, 5)), wolves), $"a level later, its wolves ({brain2.Task})");
+        // The bench's case (Amumu, seed 5): the retreat clears its camp and takes it out of the wolves' sight before it asks for its trip home.
+        var brain3 = new UtilityBrain(0, NoHand);
+        var f3 = Jungle(699, 0.8, near, 4);
+        f3.Monsters.Add(Wolf(f3));
+        Run(brain3, f3);
+        var f3b = Jungle(700, 0.7, near, 4);
+        f3b.Monsters.Add(Wolf(f3b));
+        Run(brain3, f3b);
+        typeof(UtilityBrain).GetField("_camp", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(brain3, 0);
+        Run(brain3, Jungle(705, 0.25, new Position2(wolves.X, wolves.Z + 1000), 4));
+        TestAssert.True(brain3.Task is "recall" or "retreat", $"out of sight and low: it goes home ({brain3.Task})");
+        Run(brain3, Jungle(760, 1.0, fountain, 4));
+        var again = Run(brain3, Jungle(775, 1.0, fountain, 4));
+        TestAssert.False(GoesTo(again, wolves), $"backed off out of sight first: still not back to its wolves at the same level ({brain3.Task})");
+    }
+
+    [Check("brain.utility-camp-damage-counts-cast-spells")]
+    public static void UtilityCampDamageCountsOnlySpellsCastAtMonsters()
+    {
+        // Jungler analysis, 19 December 2026: the camp estimate counted a toggle, a spell that reaches champions only and an ultimate
+        // among the damage of the opening; CastSpells never casts those at a monster.
+        var damage = typeof(UtilityBrain).GetMethod("CampDamage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        Observation Jungler()
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Jungler = true;
+            o.Self.Unit.MaxHealth = o.Self.Unit.Health = 700;
+            o.Self.Unit.Armor = 25;
+            o.Self.Unit.AttackDamage = 60;
+            foreach (var sp in o.Self.Spells) { sp.Rank = 0; sp.Ready = false; }
+            return o;
+        }
+        double Cost(Observation o) => (double)damage.Invoke(null, [o, 1])!;
+        void Give(Observation o, int slot, string name, int targeting, int flags)
+        {
+            var sp = o.Self.Spells[slot];
+            sp.Name = name; sp.Rank = 1; sp.Ready = true; sp.Targeting = targeting; sp.Flags = flags;
+            sp.Facts = sp.Facts with { Damage = 300 };
+        }
+        var bare = Cost(Jungler());
+        var toggle = Jungler();
+        Give(toggle, 0, "Defile", 0, 0x400 | 0x8000);
+        TestAssert.Equal(bare, Cost(toggle), "a toggle is not counted");
+        var heroesOnly = Jungler();
+        Give(heroesOnly, 1, "HeroOnlyBolt", 1, 0x400 | 0x10000);
+        TestAssert.Equal(bare, Cost(heroesOnly), "a unit spell that reaches champions only is not counted");
+        var ultimate = Jungler();
+        Give(ultimate, 3, "SomeUltimate", 2, 0x400 | 0x8000);
+        TestAssert.Equal(bare, Cost(ultimate), "an ultimate is not counted");
+        var phoenix = Jungler();
+        Give(phoenix, 3, "UdyrPhoenixStance", 0, 0x1C404);
+        TestAssert.True(Cost(phoenix) < bare, $"Udyr's fourth stance is ({Cost(phoenix):0} < {bare:0})");
+        var bolt = Jungler();
+        Give(bolt, 0, "SomeBolt", 1, 0x400 | 0x8000);
+        TestAssert.True(Cost(bolt) < bare, "a damaging basic spell is");
+    }
+
+    [Check("brain.utility-udyr-phoenix-at-monsters")]
+    public static void UtilityUdyrCastsHisFourthStanceAtMonsters()
+    {
+        // Jungler analysis, 19 December 2026: Udyr learned Phoenix Stance first and never cast it in the jungle (slot 3 only at champions).
+        var cast = typeof(UtilityBrain).GetMethod("CastSpells", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        List<BrainAction> At(string name)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = 200.0;
+            o.Jungler = true;
+            o.Self.Champion = "Udyr";
+            o.Self.UsesMana = true;
+            o.Self.Unit.MaxMana = o.Self.Unit.Mana = 300;
+            foreach (var sp in o.Self.Spells) { sp.Rank = 0; sp.Ready = false; }
+            var r = o.Self.Spells[3];
+            r.Name = name; r.Rank = 1; r.Ready = true; r.Targeting = 0; r.Flags = 0x1C404; r.Range = 600; r.ManaCost = 50;
+            var monster = Camp(301, 2, o.Self.Unit.Position.X + 150, o.Self.Unit.Position.Z);
+            monster.Targetable = true;
+            o.Monsters.Add(monster);
+            var acts = new List<BrainAction>();
+            cast.Invoke(new UtilityBrain(0, NoHand), [o, acts, monster]);
+            return acts;
+        }
+        TestAssert.True(At("UdyrPhoenixStance").Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "Phoenix Stance at a monster");
+        TestAssert.False(At("SomeUltimate").Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 }), "another ultimate still kept for champions");
+    }
+
     // --- Amber Classic, 19 December 2026: the bugs of the games of that day ---
 
     [Check("brain.vayne-tumbles-after-her-attack")]
