@@ -1,0 +1,124 @@
+using Amberline.Core;
+using Amberline.Data;
+using Amberline.Network.Replication;
+using Amberline.Simulation;
+using static Amberline.Tests.BbM3;
+
+namespace Amberline.Tests;
+
+/// <summary>
+/// NOT RETAIL. Evelynn's 1.0.0.150 kit as written in 150/scripts (the 150 client ships no gameplay script for her remade kit). Expected
+/// numbers are read from the player's spell data, as the scripts read them; the 40% attack damage ratios are the 1.0.0.143 notes'.
+/// </summary>
+public static class EvelynnChecks
+{
+    private static double Effect(string spell, int effect, int rank) => GameData.Default.Spell(spell, 3).EffectNumber(effect, rank);
+    private static double Ratio(string spell) => GameData.Default.Spell(spell, 5).Coefficient;
+
+    private static Match Arena(int rank = 1)
+    {
+        var match = new Match("Evelynn", foeChampion: "Orianna");
+        match.Learn(rank);
+        match.GiveAbilityPower();
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7300, 7000);
+        match.Foe.SpellBlock = 0.0;
+        return match;
+    }
+
+    [Check("authored150.evelynn-shadow-walk-stealths-after-six-quiet-seconds-and-breaks-on-attack")]
+    public static void ShadowWalk()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(9000, 7000);
+        match.Advance(5.0);
+        TestAssert.True(Buff(match.Hero, "ShadowWalk") is null, "still revealed 5 s in");
+        match.Advance(1.5);
+        TestAssert.True(Buff(match.Hero, "ShadowWalk") is not null, $"stealthed after 6 s ({Names(match.Hero)})");
+        TestAssert.True(VisibilityRules.IsStealthed(match.Hero), "the stealth status is set");
+        match.Hero.Mana = 0;
+        match.Advance(3.0);
+        TestAssert.True(match.Hero.Mana >= 0.029 * match.Hero.MaxMana, $"1% of max mana a second in stealth ({match.Hero.Mana} of {match.Hero.MaxMana})");
+        match.Foe.Position = new Position2(7150, 7000);
+        TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "attack queued");
+        match.Advance(1.0);
+        TestAssert.True(Buff(match.Hero, "ShadowWalk") is null && !VisibilityRules.IsStealthed(match.Hero), "the attack reveals her");
+        TestAssert.True(Buff(match.Hero, "ShadowWalkRevealedDebuff") is not null, "for 6 s");
+        TestAssert.True(Buff(match.Foe, "EvelynnHateSpikeMarker") is not null, "and marks the target for Hate Spike");
+    }
+
+    [Check("authored150.evelynn-hate-spike-hits-the-line-toward-the-closest-enemy-and-stacks-dark-frenzy")]
+    public static void HateSpike()
+    {
+        using var match = Arena();
+        var behind = Enemy(match, "Behind", new Position2(7550, 7000));
+        behind.SpellBlock = 0;
+        var aside = Enemy(match, "Aside", new Position2(7000, 7350));
+        aside.SpellBlock = 0;
+        var expected = Effect("EvelynnQ", 1, 1) + Ratio("EvelynnQ") * match.Hero.AbilityPower + 0.4 * match.Hero.AttackDamage;
+        TestAssert.True(match.Cast(0), "Q casts with an enemy near");
+        match.Advance(1.5);
+        TestAssert.Near(expected, HitsOn(match, "Foe").Single().Dealt, 0.05, "the closest enemy takes Effect1 + Coefficient x AP + 40% AD");
+        TestAssert.Equal(1, HitsOn(match, "Behind").Count, "the line goes on through the unit behind it");
+        TestAssert.Equal(0, HitsOn(match, "Aside").Count, "and misses a unit off the line");
+        TestAssert.True(Buff(match.Hero, "EvelynnWPassive") is not null, "a champion hit gives a Dark Frenzy stack");
+    }
+
+    [Check("authored150.evelynn-hate-spike-prefers-the-unit-she-attacked")]
+    public static void HateSpikePrefersAttacked()
+    {
+        using var match = Arena();
+        var aside = Enemy(match, "Aside", new Position2(7000, 7120));
+        aside.SpellBlock = 0;
+        match.Foe.Position = new Position2(7000, 6750);
+        TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, aside), "attack on the farther unit");
+        match.Advance(1.5);
+        TestAssert.True(Buff(aside, "EvelynnHateSpikeMarker") is not null, "the attacked unit is marked");
+        aside.Position = new Position2(7000, 7350);
+        match.Refill();
+        TestAssert.True(match.Cast(0), "Q casts");
+        match.Advance(1.5);
+        TestAssert.True(HitsOn(match, "Aside").Any(hit => hit.Kind == "SpellAoe"), "the spike goes to the marked unit, 350 away");
+        TestAssert.Equal(0, HitsOn(match, "Foe").Count, "not to the closer one, 250 away");
+    }
+
+    [Check("authored150.evelynn-dark-frenzy-hastes")]
+    public static void DarkFrenzy()
+    {
+        using var match = Arena();
+        match.Advance(0.5);
+        var before = match.Hero.Speed;
+        TestAssert.True(match.Cast(1), "W casts");
+        match.Advance(0.8);
+        var haste = Effect("EvelynnW", 3, 1) / 100.0;
+        TestAssert.True(Buff(match.Hero, "EvelynnW") is not null, $"the haste buff is on ({Names(match.Hero)})");
+        TestAssert.Near(before * (1 + haste), match.Hero.Speed, 1.0, $"Effect3 percent movement speed ({before} -> {match.Hero.Speed})");
+    }
+
+    [Check("authored150.evelynn-ravage-strikes-twice-and-gives-attack-speed")]
+    public static void Ravage()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7150, 7000);
+        var strike = Effect("EvelynnE", 1, 1) + Ratio("EvelynnE") * match.Hero.AbilityPower;
+        TestAssert.True(match.Cast(2, match.Foe), "E casts");
+        match.Advance(1.0);
+        var spells = HitsOn(match, "Foe").Where(hit => hit.Kind == "Spell").ToList();
+        TestAssert.Equal(2, spells.Count, "two strikes");
+        TestAssert.Near(strike, spells[0].Dealt, 0.05, "each Effect1 + Coefficient x AP (no bonus AD here)");
+        TestAssert.True(Buff(match.Hero, "EvelynnE") is not null, "the attack speed buff is on");
+    }
+
+    [Check("authored150.evelynn-agonys-embrace-takes-max-health-percent-slows-and-shields")]
+    public static void AgonysEmbrace()
+    {
+        using var match = Arena(1);
+        var fraction = (Effect("EvelynnR", 1, 1) + Ratio("EvelynnR") * match.Hero.AbilityPower) / 100.0;
+        var expected = fraction * match.Foe.MaxHealth;
+        TestAssert.True(match.Cast(3, at: match.Foe.Position), "R casts at the champion");
+        match.Advance(1.0);
+        TestAssert.Near(expected, HitsOn(match, "Foe").Single().Dealt, 0.05, "(Effect1 + 1% per 100 AP) of maximum health");
+        TestAssert.True(Buff(match.Foe, "EvelynnRSlow") is not null, "the champion is slowed");
+        TestAssert.True(Buff(match.Hero, "EvelynnRShield") is not null, "Evelynn is shielded for the champion hit");
+    }
+}
