@@ -97,7 +97,7 @@ public static class BaronBuffLiveChecks
             "OrianaHaste", "OrianaSlow", "RegenerationPotion", "FlaskOfCrystalWater", "CatalystHeal",
             "OracleElixirSight", "OracleExtractSight", "SpectralFury", "Haste", "ZhonyasRingShield",
             "LightstrikerBuff", "OdinEntropicClaymore", "Sheen", "LichBane", "SheenDelay", "Rageblade",
-            "WitsEndCounter", "OdinBloodbursterBuff", "Hexdrinker", "BansheesVeil", "BansheesVeilTimer",
+            "WitsEndCounter", "OdinBloodbursterBuff", "Hexdrinker", "BansheesVeil",
             "BootsOfMobilityDebuff", "BurningEmbers", "SummonerHealCheck", "FortifyBuff", "Tailwind",
             "AbyssalScepterAuraSelf", "ManaManipulatorAuraSelf", "ManaManipulatorAuraFriend",
             "RallyingBannerAuraSelf", "RallyingBannerAuraFriend", "EmblemOfValor", "EmblemOfValorParticle",
@@ -107,7 +107,9 @@ public static class BaronBuffLiveChecks
             "Root", "Silence", "Fear", "CantAttack", "BlindMonkETwoMissile", "BlindMonkRRoot", "BlindMonkRMarker",
         ];
         string[] retained = ["PotionOfGiantStrength", "PotionOfElusiveness", "PotionOfBrilliance",
-            "HexdrinkerTimer", "Backstab", "VayneSilveredBolts", "ManaBarrierIcon", "TailwindSelf"];
+            "HexdrinkerTimer", "Backstab", "VayneSilveredBolts", "ManaBarrierIcon", "TailwindSelf",
+            // 1.0.0.150: the release's own stub of BansheesVeilTimer sets PersistsThroughDeath (Patches/BansheesVeilTimer.lua).
+            "BansheesVeilTimer"];
         var fixture = StartProduction();
         using var runtime = fixture.Runtime;
         var hero = fixture.Hero(0);

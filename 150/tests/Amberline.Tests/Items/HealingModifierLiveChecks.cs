@@ -126,8 +126,8 @@ public static partial class ChampionLiveRegressionChecks
             ally.Health = 1000;
             // 1.0.0.132 Spells/SummonerHeal.luaobj: TotalHeal = 140 + 25 per level (BonusHeal = level x 25, K16/K20), so 165 at level one
             // (126: 140 + 20 per level, 160); the ally's share is half of it (K33 0.5), 82.5 (126: 80).
-            Gain(165 * stage, () => match.Cast(0, 0, hero, summoner: true));
-            TestAssert.Near(1082.5, ally.Health, 1e-8, "the caster's modifiers do not change healing received by an ally");
+            Gain(100 * stage, () => match.Cast(0, 0, hero, summoner: true)); // 1.0.0.150: 75 + 25 per level
+            TestAssert.Near(1050, ally.Health, 1e-8, "the caster's modifiers do not change healing received by an ally");
 
             hero.AbilityPower = 40; // Hextech Revolver; refresh during Primal Surge retains it.
             Gain(78 * stage, () =>
