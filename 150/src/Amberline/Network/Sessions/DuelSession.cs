@@ -617,7 +617,10 @@ public sealed partial class DuelSession
         var actorNetId = payload.Length >= 5
             ? BinaryPrimitives.ReadUInt32LittleEndian(payload[1..5])
             : 0u;
-        var actor = ControlledActorOf(participant, actorNetId);
+        // Patch 150: the charged-cast update's builder leaves its net id 0, the sender's own hero (ChargePackets).
+        var actor = payload[0] == ChargePackets.ClientOpcode && actorNetId == 0
+            ? hero
+            : ControlledActorOf(participant, actorNetId);
         if (actor is null || (payload[0] != 0x76 && actor.NetId != hero.NetId))
             return false;
         // The client mirrors ordinary hero orders onto its owned pet with
@@ -660,7 +663,7 @@ public sealed partial class DuelSession
         // authoritative hero record (StatsUpdateReq, 0x59).  It is a
         // five-byte actor-only request and follows the same ownership gate as
         // the other hero commands.
-        if (payload[0] is not (0x5A or 0x76 or 0x3E or 0xA3 or UseObjectOpcode or EmotePackets.ClientOpcode))
+        if (payload[0] is not (0x5A or 0x76 or 0x3E or 0xA3 or UseObjectOpcode or EmotePackets.ClientOpcode or ChargePackets.ClientOpcode))
             return false;
 
         LastGameplayAccepted = handler(new SessionGameplayContext(

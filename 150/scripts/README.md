@@ -46,6 +46,10 @@ With `DataField` (`CastRange`, `CastRadius`, `Coefficient` ...) the native reads
 
 `BBGetAttackTarget` (`UnitVar`, `DestVar`) gives the live unit that `UnitVar` is ordered to attack, else `Nothing` (Rengar's leap).
 
+A charged spell (Varus's Piercing Arrow) reads the 1.0.0.150 client's charge updates from `CharVars`: `ChargePosition` (the aim, an
+x, y, z table), `ChargeSlot`, and `ChargeReleased` (1 once the player lets go; the spell sets it back to 0). The server writes them
+(`SpellSystem.UpdateCharge`, from `ChargePackets`).
+
 Any other number (a ratio, a radius, a duration the data does not hold) comes from public sources such as the patch notes, and the
 script says which in a comment.
 

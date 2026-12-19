@@ -469,6 +469,9 @@ internal sealed class ProductionGameplayDispatcher
                     _emoteHold[context.Hero.NetId] = (context.Hero.Position, _world.Clock.Monotonic());
                 }
                 return true;
+            case ChargePackets.ClientOpcode:
+                // Patch 150: a charged cast's aim and release (Varus Q), handed to the hero's scripts.
+                return ChargePackets.Parse(payload) is { } charge && _spells.UpdateCharge(context.Hero, charge);
             case DuelSession.UseObjectOpcode:
                 return payload.Length >= 9 && context.Target is { } useTarget && UseObject(context.Hero, useTarget);
             case 0x3E:

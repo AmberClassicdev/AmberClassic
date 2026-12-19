@@ -208,3 +208,17 @@ se fait dans `src/Amberline/Network/Protocol/Patch150Wire.cs` :
 
 Les tests, les journaux et les décodeurs de diagnostic restent donc en numérotation 132. Contrôles :
 `tests/Amberline.Tests/Network/Patch150WireChecks.cs` (`protocol.150-*`).
+
+## Mise à jour de charge (0xE3, Varus Q)
+
+Paquet C2S nouveau en 150, sans équivalent 132 : 0xE3 (un après 0xE2, dernier opcode de l'énumération commune), 18 octets,
+envoyé par l'enveloppe de jeu (0x8c24b0) depuis trois fonctions de l'exe : 0x9c0f70 (position de visée, bit 7 à 0),
+0x837300 (contrôle de charge de l'interface, bit 7 toujours à 1) et 0x910e00 (bit 7 selon son argument).
+Format : `[0] opcode, [1..5] net id (0 : le héros de l'envoyeur), [5] bits 0-5 emplacement, bit 6 livre d'invocateur,
+bit 7 relâche, [6..18] x, y, z`. Lire le bit 7 comme la relâche est une déduction (quelle fonction le met), pas une
+observation en jeu.
+
+Côté serveur : `Patch150Wire.FromClient` le renomme 0xF6 (numéro propre au serveur, `ChargePackets`), `DuelSession`
+l'accepte (net id 0 = héros), `ProductionGameplayDispatcher` le passe à `SpellSystem.UpdateCharge`, qui écrit
+`CharVars.ChargePosition`, `ChargeSlot` et `ChargeReleased` pour les scripts. Contrôle :
+`scripting.authored150-varus-q-charges-and-fires-on-the-150-release-packet`.
