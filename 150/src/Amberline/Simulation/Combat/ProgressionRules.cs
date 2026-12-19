@@ -7,47 +7,67 @@ namespace Amberline.Simulation.Combat;
 public static class ProgressionRules
 {
     public const double HeroBaseBounty = 300.0;
-    public const double KillStreakBonus = 0.10;
+    // The 1.0.0.150 DATA/Globals/bounty.inibin [Global] section (MapProgressionRules reads the match's own file; these mirror it for the
+    // static helpers). V1.0.0.138: "Maximum bounty for killing a champion on a long killing streak increased to 600 from 500": the 150 file
+    // has KillStreakBonus .1042 and MaxKillStreakBonus 2 (132: .1 and 1.667), so 300 x 1.1042^7 reaches the 600 cap.
+    public const double KillStreakBonus = 0.1042;
     public const int MinKillsForStreak = 2;
-    // These three values are Float32 entries in bounty.inibin. Keep their
+    // These values are Float32 entries in bounty.inibin. Keep their
     // promoted values so the x87 bounty path sees the same constants as the
     // native client rather than rounded source literals.
-    public const double MaxKillStreakBonus = 1.6670000553131104;
+    public const double MaxKillStreakBonus = 2.0;
     public const double DeathStreakPenalty = 0.20999999344348907;
     public const int MinDeathsForStreak = 2;
     public const double MinDeathStreakPenalty = 0.05000000074505806;
     public const double FirstBloodBonus = 100.0;
     public const double GoldPoolForAssist = 0.5834;
-    // The pool the 1.0.0.132 Mission.inibin shares split (2 x 0.58, 4 x 0.29, 5 x 0.232; 126: 1.10), for more than five recipients.
-    public const double SharedUnitExperiencePool = 1.16;
+    // The pool the 1.0.0.150 Mission.inibin shares split (2 x 0.6, 3 x 0.4, 4 x 0.3, 5 x 0.24; 132: 1.16, 126: 1.10), for more than five
+    // recipients. V1.0.0.138: "situations with two or more champions splitting experience will now earn 30.4% more total experience than
+    // solo, up from 26.1%" (1.2 / 0.92 = 1.304; 1.16 / 0.92 = 1.261).
+    public const double SharedUnitExperiencePool = 1.2;
     // V1.0.0.104: "Solo minion kill experience reduced to 92%". Applies to a
     // single lane-unit recipient only; shared kills keep the pool split (116% in 132) and
     // neutral monsters keep their full solo reward.
     public const double SoloLaneUnitExperience = 0.92;
     // Patch notes (League wiki, Experience (champion) history and the V1.0.0.x pages): V1.0.0.96 "Base champion kill experience
     // reduced to 55% from 60% of level up experience"; V1.0.0.120 (22 June 2011) "Experience granted for kills is now determined by
-    // the dying champion's level". The level delta scales it per recipient (batch 688, ChampionKillLevelDeltaFactor): V1.0.0.75
-    // (24 February 2010) reworked kill experience "on a per-champion basis, with the rewards scaling based on the delta of champion
-    // levels" on an S curve; V1.0.0.79 states its base as "Equal level champion kills now provide 50% of the XP needed to level", and
-    // V1.0.0.120's "Killing champions higher level than you will now grant more experience ... lower level ... less ... equal level
-    // champions is unaffected" holds only with the curve still in place (without it a kill three levels up would drop from almost
-    // twice to the ratio of two level increments). V1.0.0.138 (18 April 2012) replaced the curve with 8% per level of difference.
-    // Batch 552 read V1.0.0.138 as the first modifier and paid every recipient the bare share. No shipped key holds a champion XP
-    // value (ExpCurve, Mission, bounty.inibin, Constants.var, the champion records' ExpGivenOnDeath) and the client's award path is a
-    // stub. V1.0.0.113 (General, Experience): "When more than 1 champion is sharing experience, 10% extra experience is split among
-    // all targets"; the wiki's Experience history files that line under minion kills, the patch note itself names no unit type.
+    // the dying champion's level"; V1.0.0.138 (18 April 2012) "Champions gain more experience for killing higher level champions
+    // (especially 2 or more levels) but less experience for killing lower levels". The 1.0.0.150 ExpCurve.inibin of every map carries the
+    // values (section ExpGrantedOnDeath, new since 1.0.0.132): BaseExpMultiple .55, LevelDifferenceExpMultiple .08, MinimumExpMultiple .15
+    // (Map10 .12); MapProgressionRules reads the match's own, these mirror Summoner's Rift for the static helpers. V1.0.0.113 (General,
+    // Experience): "When more than 1 champion is sharing experience, 10% extra experience is split among all targets"; the wiki's
+    // Experience history files that line under minion kills, the patch note itself names no unit type.
     public const double ChampionKillExperienceFraction = 0.55;
+    public const double ChampionKillLevelDifferenceFraction = 0.08;
+    public const double ChampionKillMinimumFraction = 0.15;
     public const double SharedChampionExperiencePool = 1.10;
 
+    /// <summary>The three ExpCurve.inibin [ExpGrantedOnDeath] values.</summary>
+    public readonly record struct KillExperienceValues(double BaseExpMultiple, double LevelDifferenceExpMultiple, double MinimumExpMultiple);
+
+    /// <summary>Summoner's Rift's (LEVELS/Map1/ExpCurve.inibin, 1.0.0.150).</summary>
+    public static readonly KillExperienceValues SummonersRiftKillExperience =
+        new(ChampionKillExperienceFraction, ChampionKillLevelDifferenceFraction, ChampionKillMinimumFraction);
+
     /// <summary>
-    /// The V1.0.0.75 S curve on the level delta <c>d = victimLevel - recipientLevel</c>, a multiplier of the recipient's share:
-    /// "killing champions three levels and below provide negligible rewards, and kills three levels and above provide almost twice
-    /// the experience of even level kills". Reconstruction: the curve's formula is not in the shipped files or the notes; this is the
-    /// logistic from 0 to 2 through 1 at an even level whose two anchors are the note's words, 5% at three levels below and 195% at
-    /// three above: <c>2 / (1 + 39^(-d/3))</c> (1.54 one level up, 0.46 one level down).
+    /// The champion-kill XP owed to one recipient before the split: <paramref name="givenLevelIncrement"/> (the curve's increment into level
+    /// min(victim + 1, 18)) times max(BaseExpMultiple + LevelDifferenceExpMultiple x (victim level - recipient level), MinimumExpMultiple).
+    /// Reconstruction: the 150 files give the three values and the client reads them (its strings ExpGrantedOnDeath, BaseExpMultiple,
+    /// LevelDifferenceExpMultiple, MinimumExpMultiple), not the arithmetic; the arithmetic is the one decompiled from a later client that
+    /// reads the same keys (RiotZed's claim client.stats.kill-exp, structure only). It replaces the S curve of V1.0.0.75 that stood here for
+    /// the 132 line (V1.0.0.138 moved to the per-level difference); a level-18 victim gives the 17-to-18 increment (132 line: +110 past it).
     /// </summary>
-    public static double ChampionKillLevelDeltaFactor(int victimLevel, int recipientLevel) =>
-        2.0 / (1.0 + Math.Pow(39.0, -(victimLevel - recipientLevel) / 3.0));
+    public static double KillExperience(KillExperienceValues values, double givenLevelIncrement, int victimLevel, int recipientLevel) =>
+        givenLevelIncrement * Math.Max(values.BaseExpMultiple + values.LevelDifferenceExpMultiple * (victimLevel - recipientLevel),
+            values.MinimumExpMultiple);
+
+    /// <summary><see cref="KillExperience(KillExperienceValues, double, int, int)"/> on the Summoner's Rift curve and values.</summary>
+    public static double ChampionKillExperience(int victimLevel, int recipientLevel)
+    {
+        var given = Math.Min(Math.Clamp(victimLevel, 1, 18) + 1, 18);
+        return KillExperience(SummonersRiftKillExperience, ExperienceThreshold(given) - ExperienceThreshold(given - 1), victimLevel,
+            recipientLevel);
+    }
 
     // Map1/DeathTimes.inibin, TimeDeadPerLevel*Level01..Level18.
     private static readonly double[] DeathTimesByLevel =
@@ -127,7 +147,7 @@ public static class ProgressionRules
     // unrecovered): 0.92, 0.58, 0.3867, 0.29, 0.232 in 1.0.0.132. They are the 92% solo rule and the 116% pool split over two, three, four
     // and five recipients; the file writes the three-way share as 0.3867 where 1.16 / 3 is 0.38667. 1.0.0.126 shipped 0.55, 0.367, 0.275,
     // 0.22, the 110% pool (A10 audit, 18 October 2026; batch 781 restated the table to the 132 file). Index = recipients - 1.
-    public static readonly double[] SharedUnitExperienceShares = [0.92, 0.58, 0.3867, 0.29, 0.232];
+    public static readonly double[] SharedUnitExperienceShares = [0.92, 0.6, 0.4, 0.3, 0.24];
 
     /// <summary>
     /// Patch 1.0.0.113's shared-unit XP rule: one recipient receives the base
@@ -147,14 +167,8 @@ public static class ProgressionRules
             : SharedUnitExperiencePool / recipients);
     }
 
-    /// <summary>
-    /// Returns the champion-kill XP base for the victim's current level:
-    /// 55% of the victim's next-level requirement (V1.0.0.96, V1.0.0.120).
-    /// Reconstruction: a level-18 victim has no next level in ExpCurve; it keeps
-    /// the curve's +110 step past the last threshold.
-    /// </summary>
-    public static double ChampionKillExperienceBase(int victimLevel) =>
-        ExperienceToNextLevel(victimLevel) * ChampionKillExperienceFraction;
+    /// <summary>The champion-kill XP at an even level on Summoner's Rift (<see cref="ChampionKillExperience"/>).</summary>
+    public static double ChampionKillExperienceBase(int victimLevel) => ChampionKillExperience(victimLevel, victimLevel);
 
     /// <summary>Returns the cumulative Map1 XP threshold for a champion level.</summary>
     public static double ExperienceThreshold(int level) =>
@@ -171,7 +185,7 @@ public static class ProgressionRules
 
     /// <summary>
     /// Splits a champion-kill XP pool over a snapshotted recipient set: one recipient takes the base, two or more split 110% evenly
-    /// (V1.0.0.113). Each recipient's share is then scaled by its own level delta (<see cref="ChampionKillLevelDeltaFactor"/>).
+    /// (V1.0.0.113). Each recipient's pool is its own (<see cref="ChampionKillExperience"/>, on its level difference to the victim).
     /// </summary>
     public static double SharedChampionKillExperience(double baseExperience, int recipients)
     {
