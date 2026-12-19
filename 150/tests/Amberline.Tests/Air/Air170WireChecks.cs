@@ -196,6 +196,8 @@ public static class Air170WireChecks
             var lobby = new PlatformGames.Lobby(9, "End of game", "", alice.Id, 2) { MapId = platformMap, Members = [.. members], Result = result };
             var dto = AirGameDtos.Results(lobby, members[0]);
             RequireClientShapes(dto, $"EndOfGameStats(map {platformMap})");
+            // The report dialog and the Honor buttons take the game id from reportGameId (EndOfGameTeamMemberRenderer.getGameId).
+            TestAssert.Equal(Convert.ToDouble(dto["gameId"]), Convert.ToDouble(dto["reportGameId"]), "reportGameId is the game id");
             var row = ((ArrayCollection)((AsObject)((ArrayCollection)dto["teamPlayerParticipantStats"])[0])["statistics"]).Cast<AsObject>()
                 .ToDictionary(stat => (string)stat["statTypeName"], stat => (double)stat["value"]);
             TestAssert.Equal(812d, row["TOTAL_DAMAGE_DEALT_TO_CHAMPIONS"], $"map {platformMap}");
