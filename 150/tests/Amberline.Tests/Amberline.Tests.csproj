@@ -20,6 +20,8 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Items\CopiedTorchChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\VfxDeliveryLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbSpawnChecks.cs" />
+    <!-- 1.0.0.150 line: the 150 LEVELS/Map3 is a new scene (the Proving Grounds); this project has its own copy of the check. -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Core\Map3LayoutChecks.cs" />
     <ProjectReference Include="../../src/Amberline/Amberline.csproj" />
     <ProjectReference Include="../../src/Amberline.Tools/Amberline.Tools.csproj" />
     <ProjectReference Include="../../src/Amberline.Server/Amberline.Server.csproj" />
