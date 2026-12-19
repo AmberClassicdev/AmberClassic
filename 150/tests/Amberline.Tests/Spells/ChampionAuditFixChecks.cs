@@ -734,7 +734,7 @@ public static partial class ChampionLiveRegressionChecks
     public static void JannaRankAndPersistentZephyr()
     {
         using var match = new Match("Janna", Team.Order);
-        // Zephyr's passive is the buff SowTheWind that the character script adds while W is learned and ready (UpdateSelfBuffActions): +8/10/12/14/16 %
+        // Zephyr's passive is the buff SowTheWind that the character script adds while W is learned and ready (UpdateSelfBuffActions): +4/7/10/13/16 % in 150 (row V1.0.0.142, 150 data Effect1)
         // movement speed and Ghosted (BuffOnUpdateStats), removed when the cast's missile leaves (BuffOnLaunchMissile).
         var hero = match.Hero(0); SpellStep(match, 0); match.Runtime.Delivery.Flush();
         var buff = hero.Buffs.Single(buff => buff.Name == "SowTheWind");
@@ -742,14 +742,14 @@ public static partial class ChampionLiveRegressionChecks
         var effectId = BinaryPrimitives.ReadUInt32LittleEndian(match.Captures[0].Packets.First(packet =>
             Opcode(packet) == FxPackets.CreateGroupOpcode &&
             BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == SpellPackets.BuffNameHash("SowTheWind_buf")).Plaintext.Span[25..]);
-        TestAssert.Near(.08, buff.Payload.MoveSpeedPercent, .0001, "rank one passive speed");
+        TestAssert.Near(.04, buff.Payload.MoveSpeedPercent, .0001, "rank one passive speed");
         hero.Level = 6; hero.SkillPoints = 1;
         // SowTheWind writes the speed in BuffOnUpdateStats, which batch 150 part 2a samples on the 0.25 s stats grid
         // (BbBuffRuntime.StatsUpdateInterval), not every update: the rank-two value is in the payload only after the
         // next sample of the buff, so the wait has to cross one (0.3 s here).
         TestAssert.True(match.Runtime.Spells.RankUp(hero, 1), "rank two accepted"); Advance(match, .3);
         TestAssert.True(ReferenceEquals(buff, hero.Buffs.Single(buff => buff.Name == "SowTheWind")), "same passive buff retained");
-        TestAssert.Near(.10, buff.Payload.MoveSpeedPercent, .0001, "passive updates with W rank");
+        TestAssert.Near(.07, buff.Payload.MoveSpeedPercent, .0001, "passive updates with W rank");
         var slot = buff.Slot; var duration = buff.ExpiresAt;
         match.Runtime.Delivery.Flush(); match.Clear();
         match.Cast(0, 1, match.Hero(1));
