@@ -121,7 +121,7 @@ public static class BbOlafChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
-    [Check("scripting.bb-olaf-undertow-pickup-lowers-q-by-six-seconds")]
+    [Check("scripting.bb-olaf-undertow-pickup-lowers-q-by-four-and-a-half-seconds")]
     public static void PickingTheAxeUpLowersUndertowByAndRemovesIt()
     {
         using var match = Arena();
@@ -131,11 +131,12 @@ public static class BbOlafChecks
         var axe = Axes(match).FirstOrDefault();
         TestAssert.True(axe is not null, "the axe is on the ground after it lands");
         var before = match.Hero.SpellCooldowns[0];
-        // The caster within 250 of the axe takes it up (BuffOnUpdateActions: the Attacker, with the passive): Q's cooldown drops by six seconds.
+        // The caster within 250 of the axe takes it up (BuffOnUpdateActions: the Attacker, with the passive): Q's cooldown drops by 4.5 seconds
+        // (1.0.0.135, Patches/OlafAxeExpirationTimer.lua; 132: six). The 0.3 s step runs off the cooldown too.
         match.Hero.Position = axe!.Position;
         match.Advance(0.3);
-        TestAssert.Near(Math.Max(0.0, before - 6.0), match.Hero.SpellCooldowns[0], 0.5,
-            $"the pick-up takes six seconds off Undertow (before {before:0.##}, after {match.Hero.SpellCooldowns[0]:0.##})");
+        TestAssert.Near(Math.Max(0.0, before - 4.5 - 0.3), match.Hero.SpellCooldowns[0], 0.2,
+            $"the pick-up takes 4.5 seconds off Undertow (before {before:0.##}, after {match.Hero.SpellCooldowns[0]:0.##})");
         TestAssert.False(axe.Alive && Has(axe, "OlafAxeExpirationTimer"), "the axe is gone after the pick-up");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
