@@ -1054,8 +1054,8 @@ public static partial class ChampionLiveRegressionChecks
                 "renewal is not a re-add");
             var renewal = capture.Packets.Single(packet => Opcode(packet) == 0x32 &&
                 ReadUInt32(packet, 1) == hero.NetId && packet.Plaintext.Span[5] == (byte)buff.Slot);
-            // Reconstruction (wire grace): the renewal's wire duration carries the copy's margin (one step for a script renewal).
-            TestAssert.Near(buff.ExpiresAt + buff.Payload.WireDurationMargin,
+            // 1.0.0.150: the renewal's wire duration is the time left, with no margin (ProtocolSpellEffectSink.WireDuration).
+            TestAssert.Near(buff.ExpiresAt,
                 BinaryPrimitives.ReadSingleLittleEndian(renewal.Plaintext.Span[10..]), 1e-5, "HUD duration renews");
             TestAssert.Equal(hero.NetId, ReadUInt32(renewal, 14), "renewal caster");
         }

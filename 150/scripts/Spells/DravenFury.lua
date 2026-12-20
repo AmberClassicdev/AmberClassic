@@ -13,7 +13,9 @@ BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "MoveSpeed", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Var = "Fraction", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Speed" } },
   { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", Delta = 0, DeltaVar = "Speed" } },
 }
+-- Riot's 1.0.0.151 server played Spell2 on Draven at each cast (268 of 268, flags 0x80: no blending, no loop; Draven unchanged in 151).
 SelfExecuteBuildingBlocks = {
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
   { Function = BBGetSpellEffect, Params = { DestVar = "MS", Effect = 2 } },
   { Function = BBMath, Params = { Src1Var = "MS", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVarTable = "NextBuffVars", DestVar = "MoveSpeed" } },
   { Function = BBGetSpellEffect, Params = { DestVarTable = "NextBuffVars", DestVar = "Duration", Effect = 3 } },

@@ -60,8 +60,9 @@ public static class Authored150EliseChecks
         using var match = Arena();
         TestAssert.True(match.Cast(2, at: match.Foe.Position), "Cocoon casts");
         match.Advance(1.0);
-        TestAssert.True(match.Foe.Buffs.Any(buff => buff.Name.Contains("Stun", StringComparison.OrdinalIgnoreCase)),
-            $"the foe is stunned ({Names(match.Foe)})");
+        // Riot's 150 server stunned with a buff of the spell's own name (EliseHumanE, type Stun), not the global Stun.
+        TestAssert.True(match.Foe.Buffs.Any(buff => buff.Name == "EliseHumanE" && buff.Type == Amberline.Core.Buffs.BuffType.Stun),
+            $"the foe is stunned by EliseHumanE ({Names(match.Foe)})");
         TestAssert.Equal(1, Ready(match.Hero), "a spiderling is readied");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
