@@ -31,6 +31,8 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(0, WithBuff150(match, "ZyraSeed").Count, "the seed grew");
         var plants = WithBuff150(match, "ZyraThorn");
         TestAssert.Equal(1, plants.Count, "a Thorn Spitter stands");
+        match.Runtime.Delivery.Flush();
+        TestAssert.True(PlantCameUp150(Trace150(match), "ZyraThornPlant"), "it comes up out of the seed (up, as Riot's 152 server played it)");
         var shots = Drops150(match, annie, 3.0);
         var shot = Mitigated150((26.0 + 6.0 * zyra.Level) + zyra.AbilityPower * GameData.Default.Spell("ZyraQFissure").Coefficient2,
             annie.SpellBlock);
@@ -57,7 +59,13 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Near(Mitigated150(Effect150("ZyraGraspingRoots", 1, 1) + Ap150(zyra, "ZyraGraspingRoots"), annie.SpellBlock), before - annie.Health,
             2.0, "Grasping Roots' damage");
         TestAssert.Equal(1, WithBuff150(match, "ZyraGraspingPlant").Count, "a Vine Lasher stands");
+        match.Runtime.Delivery.Flush();
+        TestAssert.True(PlantCameUp150(Trace150(match), "ZyraGraspingPlant"), "it comes up out of the seed (up, as Riot's 152 server played it)");
     }
+
+    // The trace prints names of 4 letters or more: the 2-letter "up" is known by its PlayAnimation's length (14 + 2).
+    private static bool PlantCameUp150(List<string> lines, string plant) =>
+        lines.Any(l => l.Contains("PlayAnimation") && l.Contains($"[{plant}]") && l.Contains("len 16 "));
 
     [Check("scripting.authored150-zyra-w-has-two-charges")]
     public static void ZyraWCharges()
@@ -246,25 +254,48 @@ public static partial class ChampionLiveRegressionChecks
     [Check("scripting.authored150-zyra-passive-plant-form-shows-a-seed-then-a-plant")]
     public static void ZyraPassiveModel()
     {
+        // Riot's 1.0.0.152 server (replay 73f62efa, two deaths): the seed plays Death2 (the bud opening) as it is made, the Vengeful Plant
+        // comes up ~1.55 s after the death with its "up" clip, plays Attack1 as the thorn fires and Death as the form ends, and stays until
+        // she respawns.
         var (match, zyra, annie) = ZyraFalls150();
         using var _ = match;
+        match.Runtime.Delivery.Flush();
+        var lines = new List<string>(Trace150(match));
+        void Run(double seconds)
+        {
+            for (var t = 0.0; t < seconds - 1e-9; t += 1.0 / 30.0) { match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush(); lines.AddRange(Trace150(match)); }
+        }
+        // A clip played on the seed or the plant (the trace prints names of 4 letters or more; a shorter one is known by the packet's length).
+        bool PlayedOn(string who, string clip) => lines.Any(l => l.Contains("PlayAnimation") && l.Contains($"[{who}]") &&
+            (clip.Length >= 4 ? l.Contains($"'{clip}'") : l.Contains($"len {14 + clip.Length} ")));
         TestAssert.True(zyra.ScriptFades.Any(f => f.Opacity == 0.0f), "her body fades out");
         var seeds = WithBuff150(match, "ZyraPQueenOfThornsSpawn");
         TestAssert.Equal(1, seeds.Count, "a seed where she fell");
         TestAssert.True(Dist150(seeds[0].Position, zyra.Position) < 50.0, $"on her spot ({Dist150(seeds[0].Position, zyra.Position):0.0})");
         TestAssert.False(match.Runtime.Combat.IsTargetable(seeds[0], annie), "the seed is out of reach");
+        TestAssert.True(PlayedOn("ZyraSeed", "Death2"), "the seed opens (Death2):\n" + string.Join("\n", lines));
         TestAssert.Equal(0, WithBuff150(match, "ZyraVengefulPlant").Count, "no plant yet");
-        Drops150(match, annie, 2.0);
+        Run(1.4);
+        TestAssert.Equal(0, WithBuff150(match, "ZyraVengefulPlant").Count, "no plant at 1.4 s");
+        Run(0.5);
         var plants = WithBuff150(match, "ZyraVengefulPlant");
         TestAssert.Equal(1, plants.Count, "the Vengeful Plant grows");
+        TestAssert.True(PlayedOn("ZyraThornPlant", "up"), "the plant comes up (up):\n" + string.Join("\n", lines));
         TestAssert.False(match.Runtime.Combat.IsTargetable(plants[0], annie), "the plant is out of reach");
-        Drops150(match, annie, 6.5);
+        Run(0.3);
+        TestAssert.True(Cast150(match, zyra, 1, annie.Position), "the thorn fires");
+        Run(1.0);
+        TestAssert.True(PlayedOn("ZyraThornPlant", "Attack1"), "the plant fires (Attack1)");
+        Run(1.0);
         TestAssert.False(zyra.Alive, "the form is over");
-        TestAssert.Equal(0, WithBuff150(match, "ZyraVengefulPlant").Count, "the plant withers with the form");
+        TestAssert.True(PlayedOn("ZyraThornPlant", "Death"), "the plant withers (Death)");
+        TestAssert.Equal(1, WithBuff150(match, "ZyraVengefulPlant").Count, "the plant stays while she is dead");
+        Run(7.0);
         TestAssert.Equal(0, WithBuff150(match, "ZyraPQueenOfThornsSpawn").Count, "the seed is gone");
         for (var i = 0; i < 120 && !zyra.Alive; i++) match.Runtime.Tick(0.5);
         TestAssert.True(zyra.Alive, "she respawns");
         match.Runtime.Tick(0.5);
+        TestAssert.Equal(0, WithBuff150(match, "ZyraVengefulPlant").Count, "the plant goes at her respawn");
         TestAssert.Equal(0, zyra.ScriptFades.Count, "seen again");
     }
 }
