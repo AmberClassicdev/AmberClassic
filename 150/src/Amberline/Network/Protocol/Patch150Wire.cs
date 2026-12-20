@@ -343,7 +343,13 @@ public static class Patch150Wire
             for (var i = 0; i < count; i++)
             {
                 p.Slice(from, 12).CopyTo(output.AsSpan(to));
+                if (units.FxFourthOfEffect?.Invoke(BinaryPrimitives.ReadUInt32LittleEndian(p[(from + 4)..])) is { } fourth and not 0)
+                    BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to + 12), fourth);
                 p.Slice(from + 12, fx132 - 12).CopyTo(output.AsSpan(to + 16));
+                // The server's create carries 0.01 s spent (FxPackets.CreateGroup's default); Riot's 150 replays send 0 on 10 826 of the
+                // 11 069 first creates (the rest are effects already running when the spectator stream joined).
+                if (BinaryPrimitives.ReadSingleLittleEndian(output.AsSpan(to + 0x34)) == 0.01f)
+                    BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(to + 0x34), 0f);
                 from += fx132;
                 to += fx150;
             }
@@ -1068,6 +1074,12 @@ public sealed class Patch150Units
     /// 0 when unknown. Used for a particle of Data/Particles, as Riot's server does.
     /// </summary>
     public System.Func<uint, uint>? FxPackageOfEffect { get; set; }
+
+    /// <summary>
+    /// The fourth net id (@0xC) of an effect by its assigned net ID (MatchRuntimeNetwork: ProtocolSpellEffectSink.FourthOf); 0 sends none.
+    /// Riot's 150 server names the attacker there on a spell's hit effect.
+    /// </summary>
+    public System.Func<uint, uint>? FxFourthOfEffect { get; set; }
 
     /// <summary>
     /// Notes the character and skin number a packet gives the client for a unit (132 layouts: CreateHero 0x50, SpawnMinion 0x81,
