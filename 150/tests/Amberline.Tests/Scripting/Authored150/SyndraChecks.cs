@@ -45,7 +45,7 @@ public static partial class ChampionLiveRegressionChecks
         Drops150(match, annie, 1.0);
         TestAssert.Equal(1, Spheres150(match).Count, "a sphere to grab");
         TestAssert.True(Cast150(match, syndra, 1, spot), "Force of Will grabs");
-        match.Runtime.Tick(0.1);
+        match.Runtime.Tick(0.3);
         TestAssert.True(HasBuff150(syndra, "SyndraWTooltip"), "Syndra holds it");
         TestAssert.True(Dist150(Spheres150(match)[0].Position, syndra.Position) < 200.0, "the sphere rides with her");
         annie.Position = new Position2(syndra.Position.X + 600.0, syndra.Position.Z);
@@ -209,5 +209,32 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(drops.Count >= 3, "the spheres land one after the other: " + string.Join(", ", drops));
         // Each sphere drops beside the target and lies there as a Dark Sphere.
         TestAssert.Equal(5, Spheres150(match).Count, "five spheres lie beside the target");
+    }
+
+    // V1.0.0.150: "Grab time reduced to 0.25 seconds from 0.33. Throw commands given during the grab time now execute immediately after the
+    // grab finishes." A throw pressed 0.05 s into the grab waits for its end, then flies.
+    [Check("scripting.authored150-syndra-w-throw-during-the-grab-waits-for-its-end")]
+    public static void SyndraWEarlyThrow()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+        var syndra = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(syndra.Position.X - 2000.0, syndra.Position.Z);
+        var spot = new Position2(syndra.Position.X + 400.0, syndra.Position.Z + 200.0);
+        TestAssert.True(Cast150(match, syndra, 0, spot), "Dark Sphere is cast");
+        Drops150(match, annie, 1.0);
+        TestAssert.True(Cast150(match, syndra, 1, spot), "Force of Will grabs");
+        match.Runtime.Tick(0.05);
+        annie.Position = new Position2(syndra.Position.X + 600.0, syndra.Position.Z);
+        RealHealth150(match, annie);
+        TestAssert.True(Cast150(match, syndra, 1, annie.Position), "the throw is accepted during the grab");
+        match.Runtime.Tick(0.1);
+        TestAssert.True(HasBuff150(syndra, "SyndraWTooltip"), "still grabbing at 0.15 s: the throw waits");
+        var drops = Drops150(match, annie, 1.5);
+        TestAssert.Equal(1, drops.Count, "the waiting throw lands: " + string.Join(", ", drops));
+        TestAssert.False(HasBuff150(syndra, "SyndraWTooltip"), "the hold is over");
+        var spheres = Spheres150(match);
+        TestAssert.Equal(1, spheres.Count, "the sphere lies at the landing");
+        TestAssert.True(Dist150(spheres[0].Position, annie.Position) < 60.0, "under Annie");
     }
 }

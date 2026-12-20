@@ -7,6 +7,11 @@
 -- Effects (all preloaded by the 150 file of LuluR; when and where is RiotZed's 4.17 notes, kit.lulu.traffic-417 and kit.lulu.effects-417):
 -- with the growth's first update lulu_r_cas.troy on the grown ally, ended with the growth, and lulu_r_forward.troy left to finish;
 -- lulu_r_knock_up_impact.troy on each enemy lifted; lulu_r_expire.troy when the growth ends.
+-- The LuluR record is an instant cast (SpellData Flags bit 2): the client does not play its AnimationName (Spell4) by itself, so the
+-- script plays it at the cast, unlocked and blended (RiotZed 4.17 traffic: Riot's server played the record's clip in the cast's frame).
+SelfExecuteBuildingBlocks = {
+  {Function = BBPlayAnimation, Params = {AnimationName = "Spell4", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
+}
 TargetExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
     { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
