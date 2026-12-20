@@ -6,7 +6,7 @@
 -- fit length / 2072 - 0.042 s within 5 ms (the same rule gives RiotZed's 4.17 range, 2040-3771). The speed sent is length / that time,
 -- the time kept at 0.05 s or more. The constants are a fit to these six dashes, not a figure from Riot's data.
 TargetExecuteBuildingBlocks = {
-  { Function = BBSpellEffectCreate, Params = { EffectName = "diana_r_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "diana_r_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Nothing", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSpellEffect, Params = { DestVarTable = "NextBuffVars", DestVar = "Damage", Effect = 2 } },
   { Function = BBGetSpellCoefficient, Params = { DestVar = "Ratio", Coefficient = 1 } },
   { Function = BBGetStat, Params = { Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "AbilityPower" } },

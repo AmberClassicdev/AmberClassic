@@ -157,7 +157,7 @@ public static class Authored150DravenChecks
         using var match = Arena(rank: 1);
         match.Foe.Position = new Position2(7000, 9000);
         TestAssert.True(match.Cast(3, match.Foe, at: new Position2(9000, 7000)), "Whirling Death casts");
-        match.Advance(1.2);
+        match.Advance(1.3); // the recast is ready 0.75 s after the throw (0.5 s cast), as Riot's 151 server
         TestAssert.True(match.Cast(3, match.Hero, at: new Position2(9000, 7000)), $"the recast is allowed (cooldown {match.Hero.SpellCooldowns[3]:0.00})");
         match.Advance(0.7);
         TestAssert.True(Buff(match.Hero, "DravenRDoublecast") is null, "the recast closes the window");
@@ -201,7 +201,7 @@ public static class Authored150DravenChecks
         match.Foe.Position = new Position2(7000, 9000);
         var own = Observe(match, match.Hero.Team, match.Hero);
         TestAssert.True(match.Cast(3, match.Foe, at: new Position2(9000, 7000)), "Whirling Death casts");
-        match.Advance(1.2);
+        match.Advance(1.3);
         TestAssert.Equal("DravenRDoublecast", match.Module.SpellName(match.Hero, 3), "the slot is the recast while the axes fly");
         TestAssert.True(match.Cast(3, match.Hero), "the recast casts");
         match.Advance(0.1);
