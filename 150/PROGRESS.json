@@ -1,6 +1,6 @@
 {
   "title": "Patch .150 progress",
-  "updated": "2026-12-20 18:55 UTC",
+  "updated": "2026-12-20 19:06 UTC",
   "note": "The patch is ready when this reaches 100%.",
   "items": [
     {"name": "Champions A-F", "percent": 100, "state": "done"},
@@ -11,6 +11,6 @@
     {"name": "Jumps", "percent": 100, "state": "done"},
     {"name": "Items", "percent": 100, "state": "done"},
     {"name": "Bots", "percent": 100, "state": "done"},
-    {"name": "Version 0.1.20 build + VPS install", "percent": 95, "state": "in progress"}
+    {"name": "Version 0.1.20 build + VPS install", "percent": 97, "state": "build done, VPS install in progress"}
   ]
 }
