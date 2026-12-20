@@ -120,6 +120,16 @@ public static class Patch150Wire
             all[0] = 0xC5;
             return all;
         }
+        // NeutralCampEmpty (132 0xCC, 150 0xC0, 0x865590): Riot's 150 server named at 5 the champion that cleared the camp, a net id (any team's;
+        // replays of October 2012), and the client looks that hero up (0x984960) to play its "camp cleared" voice. The server's packet carries the
+        // recipient's client id there, which names no hero.
+        if (opcode == 0xCC && p.Length == 14 && units.CampKiller is { } campKiller)
+        {
+            var empty = p.ToArray();
+            BinaryPrimitives.WriteUInt32LittleEndian(empty.AsSpan(5), campKiller(BinaryPrimitives.ReadInt32LittleEndian(p[9..])));
+            empty[0] = 0xC0;
+            return empty;
+        }
         // The monster camp packet has no 132 packet either: the server's number becomes the 150 opcode 0xE6 (SpawnPackets.CreateMonsterCamp).
         if (opcode == SpawnPackets.CreateMonsterCampOpcode && p.Length == 84)
         {
@@ -1223,6 +1233,9 @@ public sealed class Patch150Units
     /// <summary>The match's camps as its level script sets them: camp number, GroupBuffSide and the RevealEvent name.</summary>
     public void UseCamps(System.Collections.Generic.IEnumerable<(int Number, int BuffSide, string RevealEvent)> camps) =>
         _camps = camps.ToDictionary(camp => camp.Number, camp => (camp.BuffSide, Patch150Wire.RevealEventId(camp.RevealEvent)));
+
+    /// <summary>The champion that cleared a camp (NeutralCampState.LastKillerNetId), 0 for none; null leaves NeutralCampEmpty as it is.</summary>
+    public Func<int, uint>? CampKiller { get; set; }
 
     internal (int BuffSide, int RevealEvent) CampOf(int number) =>
         _camps.TryGetValue(number, out var camp) ? camp : (0, Patch150Wire.NoRevealEvent);
