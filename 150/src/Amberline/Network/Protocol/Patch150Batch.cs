@@ -30,7 +30,7 @@ public static class Patch150Batch
     public static List<byte[]> Build(IReadOnlyList<byte[]> packets)
     {
         ArgumentNullException.ThrowIfNull(packets);
-        packets = GroupEffects(packets);
+        packets = NestSpawns(GroupEffects(packets));
         var output = new List<byte[]>();
         var batch = new List<byte>(MaxBytes);
         var count = 0;
@@ -89,6 +89,51 @@ public static class Patch150Batch
         }
         Close();
         return output;
+    }
+
+    private const byte SpawnMinion150 = 0x7A;
+    private const byte EnterVisibility150 = 0xB7;
+    private const byte Replication150 = 0xC1;
+
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): a script unit's creation (SpawnMinion 0x7A) followed by its EnterVisibility (0xB7) goes inside it, as Riot's
+    /// server sent it: the 0xB7's u16 at 5 (bits 0-10) is the size of the nested block at 7, the block holds the 0x7A as {u16 size, packet}, then
+    /// the 0xB7's own body follows. Riot 1.0.0.150 replays: 747 creations so (Elise's spiderlings, Yorick's ghouls, wards, TestCubeRender, Olaf's
+    /// axe...), 296 alone (a unit the view does not see yet: no 0xB7 with it). The client's 0xB7 handler (0x49a600) reads the nested packets
+    /// first, so it is the same creation then the same visibility. Ours sent the 0x7A, then a 0xB7 with an empty block (the new unit's
+    /// replication 0xC1 between them, which now follows the 0xB7). A pair that would pass 255 bytes (a batch member) stays as it was.
+    /// </summary>
+    internal static IReadOnlyList<byte[]> NestSpawns(IReadOnlyList<byte[]> packets)
+    {
+        List<byte[]>? output = null;
+        HashSet<int>? taken = null;
+        for (var index = 0; index < packets.Count; index++)
+        {
+            if (taken?.Contains(index) == true) continue;
+            var spawn = packets[index];
+            var at = index + 1;
+            // Our replication of the new unit (0xC1) sat between the two; Riot's nested 0xB7 follows nothing of the kind, the 0xC1 comes after.
+            if (spawn.Length >= 5 && spawn[0] == SpawnMinion150)
+                while (at < packets.Count && packets[at] is { Length: > 0 } between && between[0] == Replication150) at++;
+            if (spawn.Length >= 5 && spawn[0] == SpawnMinion150 && at < packets.Count && packets[at] is { Length: >= 7 } visibility &&
+                visibility[0] == EnterVisibility150 && visibility.AsSpan(1, 4).SequenceEqual(spawn.AsSpan(1, 4)) &&
+                (BinaryPrimitives.ReadUInt16LittleEndian(visibility.AsSpan(5)) & 0x7FF) == 0 && visibility.Length + 2 + spawn.Length <= byte.MaxValue)
+            {
+                output ??= packets.Take(index).ToList();
+                var nested = new byte[visibility.Length + 2 + spawn.Length];
+                visibility.AsSpan(0, 5).CopyTo(nested);
+                var flags = BinaryPrimitives.ReadUInt16LittleEndian(visibility.AsSpan(5));
+                BinaryPrimitives.WriteUInt16LittleEndian(nested.AsSpan(5), (ushort)((flags & ~0x7FF) | (2 + spawn.Length)));
+                BinaryPrimitives.WriteUInt16LittleEndian(nested.AsSpan(7), (ushort)spawn.Length);
+                spawn.CopyTo(nested, 9);
+                visibility.AsSpan(7).CopyTo(nested.AsSpan(9 + spawn.Length));
+                output.Add(nested);
+                (taken ??= []).Add(at);
+                continue;
+            }
+            output?.Add(spawn);
+        }
+        return output ?? packets;
     }
 
     private const byte FxCreateGroup150 = 0x85;
