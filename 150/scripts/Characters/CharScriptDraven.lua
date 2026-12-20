@@ -20,6 +20,15 @@ CharOnHitUnitBuildingBlocks = {
     } },
   } },
 }
+-- Blood Rush (DravenFury) is Instacast in the 150 record (Flags 0x58804), and the client plays no clip of its own for an instant cast: the
+-- server plays the record's AnimationName (Spell2) as the cast starts. Reconstruction: the RiotZed 4.17 kit (git.riotzed.com/RiotZed/
+-- server-public, MIT) plays it so from the 4.14 traffic (A.castAnimation, blended, not locked); no 2012 source.
+CharOnSpellCastBuildingBlocks = {
+  { Function = BBGetCastInfo, Params = { DestVar = "SpellName", Info = GetSpellName } },
+  { Function = BBIf, Params = { Src1Var = "SpellName", Value2 = "DravenFury", CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
+  } },
+}
 PreLoadBuildingBlocks = {
   { Function = BBPreloadSpell, Params = { Name = "cantattack" } },
   { Function = BBPreloadSpell, Params = { Name = "apbonusdamagetotowers" } },
