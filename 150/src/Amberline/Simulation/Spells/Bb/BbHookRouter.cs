@@ -610,6 +610,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // Pantheon's Heartseeker Strike (E): the record names Cho'Gath's feast_tar.troy and globalhit_physical.troy; Riot's server sent neither (1.0.0.152:
         // 0 of 198 casts; no 1.0.0.150/151 replay has a Pantheon), only the channel's globalhit_orange_tar on the unit hit.
         "Pantheon_Heartseeker",
+        // Heimerdinger's CH-1 Concussion Grenade: the record's heimerdinger_CH1_grenade__temp_tar.troy on no unit hit (151: 0 of 99 casts); the
+        // script's own effects and the TestCubeRender went out.
+        "CH1ConcussionGrenade",
     };
 
     /// <param name="world">
