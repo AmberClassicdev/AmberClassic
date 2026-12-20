@@ -1157,6 +1157,8 @@ internal sealed class BbBuffRuntime
             ReferenceEquals(request.Target, request.Caster) && _host.Spells.Effects.IsReferenceReady(request.Target))
             _host.Spells.Effects.SendItemUse(request.Target, RecallItemSlot150, items: 1, charges: 0);
         BuffState? state = null;
+        // 1.0.0.150: the stacks of one add reach the client as one add with their count (ProtocolSpellEffectSink.BeginStackedAdd).
+        using var stackedAdd = applications > 1 ? (_host.Spells.Effects as ProtocolSpellEffectSink)?.BeginStackedAdd() : null;
         for (var index = 0; index < applications; index++)
         {
             var present = request.Target.Buffs.FirstOrDefault(buff => string.Equals(buff.Name, request.Name, StringComparison.Ordinal) &&

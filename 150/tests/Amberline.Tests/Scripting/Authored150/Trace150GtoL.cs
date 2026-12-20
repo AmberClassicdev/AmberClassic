@@ -59,7 +59,29 @@ public static partial class ChampionLiveRegressionChecks
     [Check("trace150.gragas")] public static void TraceGragas() => Kit150("Gragas", 450.0, "Qp10 Qp Ws30 A Ep Rp");
     [Check("trace150.graves")] public static void TraceGraves() => Kit150("Graves", 450.0, "Qp Wp30 Eb A Rp");
     [Check("trace150.heimerdinger")] public static void TraceHeimerdinger() => Kit150("Heimerdinger", 450.0, "Qb30 Ws Ep Rs Qb A");
-    [Check("trace150.irelia")] public static void TraceIrelia() => Kit150("Irelia", 450.0, "Qa Ws A Ea Rp10 Rp10 Rp A");
+    [Check("trace150.irelia")] public static void TraceIrelia() => Kit150("Irelia", 450.0, "Qa Ws A Ea Rp8 Rp8 Rp8 Rp A");
+    // Irelia's E on an Annie at a lower health share than hers (the slow, irelia_equilibriumStrike_tar_02), then her Q on an Annie it kills
+    // (the cooldown reset's irelia_gotasu_ability_indicator and irelia_gotasu_mana_refresh): the casts trace150.irelia never shows.
+    [Check("trace150.irelia-slow-and-kill")]
+    public static void TraceIreliaSlowAndKill()
+    {
+        using var match = new Match("Irelia", Team.Order, enemyChampion: "Annie", ally: true, allyChampion: "Ashe");
+        var hero = match.Hero(0); var annie = match.Hero(1); var ally = match.Hero(2);
+        for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
+        annie.Position = new Position2(hero.Position.X + 300.0, hero.Position.Z);
+        ally.Position = new Position2(hero.Position.X, hero.Position.Z + 400.0);
+        match.Runtime.Tick(0.2); match.Clear();
+        File.AppendAllText(Path.Combine(Path.GetTempPath(), "trace150.wire"), FormattableString.Invariant(
+            $"#viewer {(TraceSeat150 == 1 ? "chaos" : "order")}\n#hero {hero.NetId} Irelia order {hero.SkinId}\n#hero {annie.NetId} Annie chaos 0\n#hero {ally.NetId} Ashe order 0\n"));
+        annie.MaxHealth = 20000; annie.Health = 5000;
+        Cast150(match, hero, 2, annie.Position, annie);
+        Run150(match, 2.5, "Irelia E (slow)");
+        annie.Health = 10;
+        hero.Mana = 100;
+        Cast150(match, hero, 0, annie.Position, annie);
+        Run150(match, 1.5, "Irelia Q (kill)");
+    }
+
     [Check("trace150.janna")] public static void TraceJanna() => Kit150("Janna", 500.0, "Qp10 Qp Wa Es El A Rs30");
     [Check("trace150.jarvaniv")] public static void TraceJarvanIV() => Kit150("JarvanIV", 500.0, "Qp Ws Ep Qp A Ra30 Rs");
     [Check("trace150.jax")] public static void TraceJax() => Kit150("Jax", 150.0, "Qa Ws A Es10 Es A Rs A A");

@@ -108,6 +108,8 @@ public static class BbIreliaChecks
         TestAssert.True(Buff(foe, "Slow") is not null && Buff(foe, "Stun") is null, "the slow comes when her percentage is the higher");
     }
 
+    // 1.0.0.150: the first press flings a blade too (Patches/IreliaTranscendentBlades.lua; replay 150 5f6e: 8 ults, 32 casts, 32 blades): four
+    // presses per ult, the last ends it, and the cooldown is R's 150 Cooldown (70 at rank one, the replay's SetCooldown), not the 132 script's 60.
     [Check("scripting.bb-irelia-transcendent-blades-four-charges-then-one-blade-a-press-and-a-cooldown-when-spent")]
     public static void TranscendentBladesSpendsItsCharges()
     {
@@ -118,18 +120,20 @@ public static class BbIreliaChecks
         foe.Position = new Position2(hero.Position.X + 600.0, hero.Position.Z);
         match.Refill();
         var mana = hero.Mana;
-        TestAssert.True(match.Cast(3), "the first press is accepted");
-        match.Advance(0.5);
-        TestAssert.Equal(4, Stacks(hero, "IreliaTranscendentBladesSpell"), "four charges from the first press, and no blade is thrown");
+        var aim = new Position2(hero.Position.X + 600.0, hero.Position.Z);
+        var health = foe.Health;
+        TestAssert.True(match.Cast(3, at: aim), "the first press is accepted");
+        match.Advance(1.2);
+        TestAssert.Equal(3, Stacks(hero, "IreliaTranscendentBladesSpell"), "four charges from the first press, and its blade takes one");
+        TestAssert.True(foe.Health < health, "the first press's blade hits the foe in its line");
         TestAssert.Near(mana - 100.0, hero.Mana, 3.0, "100 mana at rank one");
 
-        var aim = new Position2(hero.Position.X + 600.0, hero.Position.Z);
-        for (var press = 0; press < 4; press++)
+        for (var press = 0; press < 3; press++)
         {
-            TestAssert.True(match.Cast(3, at: aim), $"blade {press + 1} is accepted");
+            TestAssert.True(match.Cast(3, at: aim), $"blade {press + 2} is accepted");
             match.Advance(1.2);
         }
-        TestAssert.True(Buff(hero, "IreliaTranscendentBlades") is null, "the spent charges end the buff");
-        TestAssert.True(hero.SpellCooldowns[3] > 55.0 && hero.SpellCooldowns[3] <= 60.0, "the cooldown is 60 seconds at rank one, less the time since the last blade");
+        TestAssert.True(Buff(hero, "IreliaTranscendentBlades") is null, "the fourth blade ends the buff");
+        TestAssert.True(hero.SpellCooldowns[3] > 65.0 && hero.SpellCooldowns[3] <= 70.0, "the cooldown is 70 seconds at rank one, less the time since the last blade");
     }
 }

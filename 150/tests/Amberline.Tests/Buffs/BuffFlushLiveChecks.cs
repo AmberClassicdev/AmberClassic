@@ -318,6 +318,25 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(beat.First().Opcode == 0x80 && beat.Last().Opcode == SpellPackets.BuffAddOpcode, "the remove goes first, then the add");
     }
 
+    // 1.0.0.150 (20 December 2026): one add of several stacks is one add that carries the count, as Riot's server sent it (replay 150 5f6e:
+    // IreliaTranscendentBladesSpell added with count 4 at each first cast of the ult, 8 of 8, with no count update in that frame). Irelia's first
+    // cast then flings a blade, which takes a stack: the count update to 3 follows the add (Riot sent it 0.2 s later).
+    [Check("buffs.same-flush.150-stacked-add-is-one-add-with-its-count")]
+    public static void StackedAddIsOneAddWithItsCount()
+    {
+        using var match = new Match("Irelia", Team.Order);
+        var hero = match.Hero(0);
+        var blades = SpellPackets.BuffNameHash("IreliaTranscendentBladesSpell");
+        var steps = AfterCast(match, () => match.CastGround(0, match.Hero(1).Position, slot: 3), 0.5).Where(packet => packet.Observer == 0).ToList();
+        var adds = steps.Where(packet => packet.Opcode == SpellPackets.BuffAddOpcode && IsAddOrRemoveOf(packet, hero.NetId, blades)).ToList();
+        TestAssert.Equal(1, adds.Count, "one add for the four stacks");
+        TestAssert.True(SpellPackets.TryReadBuffAdd(adds[0].Packet.Plaintext.Span, out var add), "the add reads");
+        TestAssert.Equal(4, (int)add.Count, "the add carries the four stacks");
+        var counts = steps.Where(packet => packet.Opcode == SpellPackets.BuffUpdateCountOpcode && HashAt(packet.Packet, 1) == hero.NetId &&
+                                           packet.Packet.Plaintext.Span[5] == add.Slot).Select(packet => (int)packet.Packet.Plaintext.Span[6]).ToList();
+        TestAssert.Equal([3], counts, "the first blade takes one stack, and no update raises the count 2, 3, 4");
+    }
+
     // The guard for everything else: an ordinary buff adds in one flush and expires in a later one (the charge lasts six seconds).
     [Check("buffs.same-flush.ordinary-add-and-expiry-stay-apart")]
     public static void OrdinaryAddAndExpiryStayApart()
