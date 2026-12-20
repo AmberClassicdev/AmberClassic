@@ -309,6 +309,33 @@ public static class Authored150EliseChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-elise-rappel-holds-her-other-spells")]
+    public static void RappelHoldsHerOtherSpells()
+    {
+        // Riot 150/151 replays: during 50 Rappels Elise cast nothing but the descent. Ours took Human Form in the air, and Rappel's end then put
+        // the spider E back in her human book (report of 20/12 on 0.1.20: "kit humain en araignée", "le E change quand même").
+        using var match = Arena();
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        match.Refill();
+        TestAssert.True(match.Cast(2, at: new Position2(6800, 7000)), "Rappel casts on the ground");
+        match.Advance(0.3);
+        match.Hero.SpellCooldowns[0] = match.Hero.SpellCooldowns[1] = match.Hero.SpellCooldowns[3] = 0;
+        TestAssert.False(match.Cast(3), "no Human Form in the air");
+        TestAssert.False(match.Cast(0, match.Foe), "no Venomous Bite in the air");
+        TestAssert.False(match.Cast(1), "no Skittering Frenzy in the air");
+        TestAssert.True(match.Cast(2, match.Foe), "the descent still casts");
+        match.Advance(1.0 + HolderPass150.Lag);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "she is down");
+        TestAssert.Equal("EliseSpiderEInitial", match.Module.SpellName(match.Hero, 2), "Rappel is back");
+        match.Hero.SpellCooldowns[3] = 0;
+        TestAssert.True(match.Cast(3), "Human Form casts once she is down");
+        match.Advance(0.5);
+        TestAssert.True(match.Hero.ScriptCharacterData is null, "she is human");
+        TestAssert.Equal("EliseHumanE", match.Module.SpellName(match.Hero, 2), "with her human E");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-elise-spiderlings-have-the-150-health")]
     public static void SpiderlingHealth()
     {
