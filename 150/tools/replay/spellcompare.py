@@ -82,14 +82,22 @@ def animation_name(b):
 
 
 def read_events(paths, tables, base_character):
-    """Yields (time, champion, kind, name) per file; casts have kind 'cast'."""
+    """Yields (path, events, conditions) per file. Events: (time, champion, kind, name), casts have kind 'cast'.
+    Conditions: champion -> set of (seen as, skin), 'seen as' = 'allié' / 'ennemi' of the viewer, or 'spectateur'.
+
+    Header lines a wire file may carry (towire.py, Trace150.cs):
+      #viewer order|chaos|spectator   the recording client's team (a replay of a player) or a spectator stream
+      #hero <net id> <Champion> [team order|chaos] [skin]   a unit the trace knows (our traces start after CreateHero)
+    Without #viewer, the file is taken as seen by the team of its first #hero (our traces: the traced champion's seat)."""
     spells, buffs, effects, packages, owners = tables
     for path in paths:
-        units = {}
+        units, heroes = {}, {}
         events = []
+        viewer = None
+        default_owner = None  # our traces: effects and buffs sent with package key 0 go to the traced champion
         lines = open(path).read().splitlines()
-        # A trace of our server may start after CreateHero: a unit that casts a spell of a character's Spells folder is that
-        # character (first pass), unless CreateHero says otherwise.
+        # A unit that casts a spell of a character's Spells folder is that character (first pass), unless CreateHero
+        # or a #hero line says otherwise.
         for line in lines:
             parts = line.split()
             if len(parts) == 6 and parts[2] == '3' and parts[5].startswith(('B2', 'b2')) and len(parts[5]) >= 32:
@@ -99,6 +107,19 @@ def read_events(paths, tables, base_character):
                     units.setdefault(struct.unpack_from('<I', b, 1)[0], base_character(owner))
         for line in lines:
             parts = line.split()
+            if len(parts) >= 2 and parts[0] == '#viewer':
+                viewer = parts[1]
+                continue
+            if len(parts) >= 3 and parts[0] == '#hero':
+                netid = int(parts[1], 0)
+                units[netid] = base_character(parts[2])
+                default_owner = default_owner or units[netid]
+                team = parts[3] if len(parts) > 3 else None
+                skin = int(parts[4]) if len(parts) > 4 else None
+                heroes[netid] = (units[netid], team, skin)
+                if viewer is None and team:
+                    viewer = team
+                continue
             if len(parts) != 6 or parts[5] == '-' or parts[2] != '3':
                 continue
             try:
@@ -111,28 +132,34 @@ def read_events(paths, tables, base_character):
             op = b[0]
             try:
                 if op == 0x49 and len(b) == 200:
-                    units[struct.unpack_from('<I', b, 5)[0]] = base_character(cstring_at(b, 0x97))
+                    # CreateHero: unit @5, team u8 @15 (1 order, 0 chaos), skin u32 @19, summoner @23, character @0x97.
+                    netid = struct.unpack_from('<I', b, 5)[0]
+                    units[netid] = base_character(cstring_at(b, 0x97))
+                    heroes[netid] = (units[netid], 'order' if b[15] == 1 else 'chaos', struct.unpack_from('<I', b, 19)[0])
                 elif op == 0xB2 and len(b) >= 16:
                     who = units.get(struct.unpack_from('<I', b, 1)[0])
                     if who:
                         sh = struct.unpack_from('<I', b, 12)[0]
                         events.append((t, who, 'cast', spells.get(sh, f'0x{sh:08X}')))
                 elif op == 0x3A and len(b) >= 0x6C:
+                    # MissileReplication: cast info @0x66, spell hash @0x68, caster net id @0x75 (checked on Riot traffic).
                     sh = struct.unpack_from('<I', b, 0x68)[0]
-                    caster = units.get(struct.unpack_from('<I', b, 0x66 + 0x0A)[0]) if len(b) >= 0x66 + 0x0E else None
+                    caster = units.get(struct.unpack_from('<I', b, 0x75)[0]) if len(b) >= 0x79 else None
                     events.append((t, caster, 'missile', spells.get(sh, f'0x{sh:08X}')))
                 elif op == 0x85 and len(b) >= 6:
                     at = 6
                     for _ in range(b[5]):
                         pkg, eh = struct.unpack_from('<II', b, at)
                         owner = packages.get(pkg)
-                        events.append((t, base_character(owner[0]) if owner else None, 'effect', effects.get(eh, f'0x{eh:08X}')))
+                        who = base_character(owner[0]) if owner else (default_owner if pkg == 0 else None)
+                        events.append((t, who, 'effect', effects.get(eh, f'0x{eh:08X}')))
                         at += 19 + 56 * b[at + 18]
                 elif op == 0xB4 and len(b) == 29:
                     nh, pkg = struct.unpack_from('<II', b, 9)
                     owner = packages.get(pkg)
                     caster = units.get(struct.unpack_from('<I', b, 25)[0])
-                    events.append((t, caster or (base_character(owner[0]) if owner else None), 'buff', buffs.get(nh, f'0x{nh:08X}')))
+                    who = caster or (base_character(owner[0]) if owner else (default_owner if pkg == 0 else None))
+                    events.append((t, who, 'buff', buffs.get(nh, f'0x{nh:08X}')))
                 elif op == 0xAD:
                     who = units.get(struct.unpack_from('<I', b, 1)[0])
                     name = animation_name(b)
@@ -140,16 +167,38 @@ def read_events(paths, tables, base_character):
                         events.append((t, who, 'anim', name))
             except (struct.error, IndexError):
                 continue
-        yield path, events
+        conditions = defaultdict(set)
+        for champion, team, skin in heroes.values():
+            if viewer == 'spectator':
+                seen = 'spectateur'
+            elif viewer and team:
+                seen = 'allié' if team == viewer else 'ennemi'
+            else:
+                seen = '?'
+            conditions[champion].add((seen, skin))
+        yield path, events, conditions
 
 
-def profile(paths, tables, champions, window, base_character):
-    """champion -> spell -> {'casts': n, 'names': {(kind, name): [delays]}}"""
+def profile(paths, tables, champions, window, base_character, seen_as=None, skin=None, games=None):
+    """champion -> spell -> {'casts': n, 'names': {(kind, name): [delays]}}. With seen_as / skin, a champion counts in a file
+    only when it is there once, seen that way, with that skin. games (dict) collects champion -> condition -> files."""
     out = defaultdict(lambda: defaultdict(lambda: {'casts': 0, 'names': defaultdict(list)}))
-    for path, events in read_events(paths, tables, base_character):
+    for path, events, conditions in read_events(paths, tables, base_character):
+        for champion, conds in conditions.items():
+            if games is not None:
+                for cond in conds:
+                    games.setdefault(champion, defaultdict(int))[cond] += 1
+        def kept(who):
+            if seen_as is None and skin is None:
+                return True
+            conds = conditions.get(who)
+            if not conds or len(conds) != 1:
+                return False
+            s, k = next(iter(conds))
+            return (seen_as is None or s == seen_as) and (skin is None or k == skin)
         last = {}
         for t, who, kind, name in sorted(events, key=lambda e: e[0]):
-            if not who or (champions and who not in champions):
+            if not who or (champions and who not in champions) or not kept(who):
                 continue
             if kind == 'cast':
                 # Casts of one champion within 50 ms are one group (EliseSpiderEInitial + EliseSpiderE): what follows goes to each.
@@ -222,7 +271,7 @@ def lines_for(who, riot, riot151, ours, min_share, min_show, notes):
             rc, oc = casts.get('Riot 150', 0), casts.get('nous', 0)
             flag = ''
             if r151 and not r150:
-                flag += '  *151 seulement*'
+                flag += '  *vu seulement en 151*'
             if ours is not None and spell != '(no cast)' and oc:
                 if rc and r150 and not o and len(r150) >= min_share * rc:
                     flag += '  **MANQUE chez nous**'
@@ -245,6 +294,10 @@ def main():
                     help='wiki dump of the patch notes; the 1.0.0.151 lines of each champion are printed with it')
     ap.add_argument('--ours', nargs='*')
     ap.add_argument('--champion', action='append')
+    ap.add_argument('--seen-as', choices=['allié', 'ennemi', 'spectateur'],
+                    help='Riot files: keep a champion only where it is seen this way (ally / enemy of the recording player, or the '
+                         'spectator stream); team-coloured effects (_red, _green, _enemy) depend on it')
+    ap.add_argument('--skin', type=int, help='Riot files: keep a champion only where it wears this skin (CreateHero)')
     ap.add_argument('--window', type=float, default=4.0)
     ap.add_argument('--min-share', type=float, default=0.5)
     ap.add_argument('--min-show', type=float, default=0.1, help='hide names seen in fewer casts than this share on both sides')
@@ -259,18 +312,27 @@ def main():
              'ZyraThornPlant': 'Zyra', 'ZyraGraspingPlant': 'Zyra', 'MalzaharVoidling': 'Malzahar'}
     base = lambda n: forms.get(n, n)
     champions = set(a.champion) if a.champion else None
-    riot = profile(a.riot, tables, champions, a.window, base)
-    riot151 = profile(a.riot151, tables, champions, a.window, base) if a.riot151 else None
+    games = {}
+    riot = profile(a.riot, tables, champions, a.window, base, a.seen_as, a.skin, games)
+    riot151 = profile(a.riot151, tables, champions, a.window, base, a.seen_as, a.skin, games) if a.riot151 else None
     ours = profile(a.ours, tables, champions, a.window, base) if a.ours else None
     notes = patch151(a.patch_notes)
     who_list = sorted(champions or set(riot) | set(riot151 or {}) | set(ours or {}))
     lines = ['# Sorts : serveur Riot contre notre serveur', '',
              f'Riot 150 : {len(a.riot)} fichier(s). Riot 151 : {len(a.riot151)} fichier(s). Nous : {len(a.ours) if a.ours else 0} fichier(s). '
              f'Fenêtre {a.window} s après un lancement.', '',
-             'Le 151 a changé le jeu (Zed, équilibrage, objets) : ce qui est marqué « 151 seulement » ne vaut pas pour le 150 sans autre preuve.',
+             'Le 151 a changé le jeu (Zed, équilibrage, objets, skins) : ce qui est marqué « vu seulement en 151 » ne vaut pas pour le 150 sans autre preuve '
+             '(cela peut aussi venir du peu de parties 150 : 4 replays, dont 3 vus par un joueur).',
+             'Un missile (MissileReplication) n\'est pas envoyé au client du lanceur : dans un replay joueur, ses propres missiles manquent.',
              'MANQUE / EN TROP ne se jugent que sur le 150.', '']
     for who in who_list:
-        lines += lines_for(who, riot, riot151, ours, a.min_share, a.min_show, notes)
+        block = lines_for(who, riot, riot151, ours, a.min_share, a.min_show, notes)
+        seen = games.get(who, {})
+        if seen:
+            block[2:2] = ['Parties Riot (vu comme, skin) : ' + ', '.join(
+                f'{s} skin {k} : {n}' for (s, k), n in sorted(seen.items(), key=lambda x: (str(x[0][0]), str(x[0][1])))) +
+                f'. Filtre : vu comme {a.seen_as or "tous"}, skin {a.skin if a.skin is not None else "tous"}.', '']
+        lines += block
     text = '\n'.join(lines) + '\n'
     if a.out:
         open(a.out, 'w').write(text)
