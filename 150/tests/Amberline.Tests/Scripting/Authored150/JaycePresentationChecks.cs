@@ -92,4 +92,57 @@ public static class Authored150JaycePresentationChecks
         TestAssert.True(Buff(match.Hero, "JayceHyperChargeVFX") is null, $"and its VFX buff with it ({Names(match.Hero)})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
+    // Riot's 1.0.0.151 server, read from replays of 151 games (150/replays, spellcompare.py; Jayce has no change in 151): Thundering Blow's target
+    // effect on the victim's "chest" and "top" bones and its hit effect bound to Jayce on "top"; the stance effects on R_ShoudlerPad (the
+    // range hammer's on the weapon); the leap's reticle and landing on no unit; the stance buffs at 250000 s from a transform; the haste 1.5 s
+    // to the hammer and 1.25 s to the cannon; the hidden JayceShockBlastWallSound / WallSoundHit of an orb through the gate; and a gate whose
+    // detector row spans 712.5 across the aim.
+    [Check("scripting.authored150-jayce-effects-buffs-and-gate-width-follow-riot-151-traffic")]
+    public static void RiotTraffic()
+    {
+        using var match = Arena(150);
+        TestAssert.True(match.Cast(2, match.Foe), "Thundering Blow casts");
+        match.Advance(0.5);
+        var calls = match.Log.EffectCalls;
+        string Calls() => string.Join(", ", calls.Select(e => $"{e.Name}@{e.Bone} bind={e.Bind}"));
+        TestAssert.True(calls.Any(e => e.Name == "jayce_thunderingblow_tar.troy" && e.Bone == "chest" && e.Bind == match.Foe.NetId) &&
+                        calls.Any(e => e.Name == "jayce_thunderingblow_tar.troy" && e.Bone == "top" && e.Bind == match.Foe.NetId),
+            $"the target effect on the victim's chest and top ({Calls()})");
+        TestAssert.True(calls.Any(e => e.Name == "jayce_thunderingblow_hit.troy" && e.Bone == "top" && e.Bind == match.Hero.NetId &&
+                                       e.Target == match.Foe.NetId), $"the hit effect on Jayce's top, aimed at the victim ({Calls()})");
+        match.Hero.SpellCooldowns[0] = 0;
+        match.Foe.Position = new Position2(7400, 7000);
+        TestAssert.True(match.Cast(0, match.Foe), "To the Skies! casts");
+        match.Advance(0.6);
+        TestAssert.True(calls.Any(e => e.Name == "jayce_jump_reticle.troy" && e.Bind == 0 && e.Target == 0), $"the reticle on no unit ({Calls()})");
+        TestAssert.True(calls.Any(e => e.Name == "jayce_jump_land.troy" && e.Bind == 0 && e.Target == 0), $"the landing on no unit ({Calls()})");
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7600, 7000);
+        TestAssert.True(match.Cast(3, match.Hero), "Transform to the cannon casts");
+        match.Advance(0.2);
+        TestAssert.True(calls.Any(e => e.Name == "jayce_stance_range.troy" && e.Bone == "R_ShoudlerPad") &&
+                        calls.Any(e => e.Name == "jayce_stance_range_hammer.troy" && e.Bone == "Buffbone_Cstm_Weapon_1"), $"the cannon stance bones ({Calls()})");
+        string Buffs() => string.Join(" | ", match.Log.Buffs);
+        TestAssert.True(match.Log.Buffs.Any(b => b.Contains(" JayceStanceGun ") && b.Contains("dur=250000")), $"the cannon stance for 250000 s ({Buffs()})");
+        TestAssert.True(match.Log.Buffs.Any(b => b.Contains(" JaycePassiveHaste ") && b.Contains("dur=1.25")), $"the haste 1.25 s to the cannon ({Buffs()})");
+        // The gate at 7200: a line along Z. An ally 420 up the line is 63.75 past a 712.5-wide gate's end (within the 100 of the test), 120
+        // past a 600-wide one.
+        TestAssert.True(match.Cast(2, at: new Position2(7200, 7000)), "the gate casts");
+        match.Ally.Position = new Position2(7200, 7420);
+        match.Advance(0.3);
+        TestAssert.True(Buff(match.Ally, "JayceAcceleratorChampionBuff") is not null, $"the gate reaches 356.25 each side ({Names(match.Ally)})");
+        match.Hero.SpellCooldowns[0] = 0;
+        match.Hero.Mana = match.Hero.MaxMana;
+        TestAssert.True(match.Cast(0, at: match.Foe.Position), "Shock Blast casts through the gate");
+        match.Advance(1.5);
+        TestAssert.True(match.Log.Buffs.Any(b => b.Contains(" JayceShockBlastWallSound ")), $"the crossing adds JayceShockBlastWallSound ({Buffs()})");
+        TestAssert.True(match.Log.Buffs.Any(b => b.Contains(" JayceShockBlastWallSoundHit ")), $"the blast adds JayceShockBlastWallSoundHit ({Buffs()})");
+        match.Hero.SpellCooldowns[3] = 0;
+        TestAssert.True(match.Cast(3, match.Hero), "Transform to the hammer casts");
+        match.Advance(0.2);
+        TestAssert.True(calls.Any(e => e.Name == "jayce_stance_melee.troy" && e.Bone == "R_ShoudlerPad"), $"the hammer stance bone ({Calls()})");
+        TestAssert.True(match.Log.Buffs.Any(b => b.Contains(" JayceStanceHammer ") && b.Contains("dur=250000")), $"the hammer stance for 250000 s ({Buffs()})");
+        TestAssert.True(match.Log.Buffs.Any(b => b.Contains(" JaycePassiveHaste ") && b.Contains("dur=1.5")), $"the haste 1.5 s to the hammer ({Buffs()})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
 }

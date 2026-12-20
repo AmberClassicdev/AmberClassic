@@ -156,7 +156,7 @@ public sealed class JungleScheduler
     /// all false (proto 0.4). <paramref name="beneficiary"/> is the team the script pays the death
     /// reward to.
     /// </summary>
-    public bool OnDeath(Entity monster, double now, Team beneficiary = Team.Neutral)
+    public bool OnDeath(Entity monster, double now, Team beneficiary = Team.Neutral, uint killerHeroNetId = 0)
     {
         ArgumentNullException.ThrowIfNull(monster);
         if (!double.IsFinite(now) || monster.UnitType != UnitType.Monster ||
@@ -170,6 +170,7 @@ public sealed class JungleScheduler
         state.Active = false;
         state.NextSpawnAt = now + state.Definition.RespawnDelay;
         state.PendingEmpty = true;
+        state.LastKillerNetId = killerHeroNetId;
         state.BeginEmptyGeneration();
         return true;
     }

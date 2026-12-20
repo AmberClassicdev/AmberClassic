@@ -518,6 +518,12 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // the cast sent (Hecarim_Defile, Hecarim_W_cas, Hecarim_W_debuff, hecarim_w_heal_buf) and no HuntersCall_eff2 (kit.hecarim.w-traffic), so the
         // pass does not draw it on the units in the area at the cast.
         if (string.Equals(script.Name, "HecarimW", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Sona's three songs: their records (132 and 150 alike) name globalhit_blue_tar.troy and BloodSlash.troy as hit and after effects, and
+        // the songs are self casts whose only unit is Sona. Riot's 1.0.0.151 traffic (150/replays/151, the 150 protocol) sends neither on any of
+        // 253 Hymn of Valor, 314 Aria of Perseverance and 172 Song of Celerity casts (spellcompare, 20 December 2026), so the pass skips them.
+        if (script.Name is { } song && (song.Equals("SonaHymnofValor", StringComparison.OrdinalIgnoreCase) ||
+            song.Equals("SonaAriaofPerseverance", StringComparison.OrdinalIgnoreCase) || song.Equals("SonaSongofDiscord", StringComparison.OrdinalIgnoreCase)))
+            return;
         // 1.0.0.150, Nautilus's Riptide: the NautilusSplashZone record names globalhit_orange_tar.troy as its hit effect, and Riot's server never sent
         // it (1.0.0.151 spectator replay 079770ba: 76 casts, every one with Nautilus_E_impact and Nautilus_E_impact_unit_tar, no globalhit_orange_tar).
         if (string.Equals(script.Name, "NautilusSplashZone", StringComparison.OrdinalIgnoreCase)) return;
@@ -525,8 +531,35 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // have no hit effect in their record), with katarina_bouncingblades_tar_sand.troy for Sandstorm Katarina. The record's
         // katarina_bouncingBlades_tar.troy from this pass would sit beside the skin's own impact on the first unit.
         if (string.Equals(script.Name, "KatarinaQ", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Dr. Mundo's Sadism: the record names Warwick's HuntersCall_eff.troy as its hit effect, and Riot's server never sent it (1.0.0.150
+        // and 1.0.0.151 replays of 150/replays: 25 casts, each with dr_mundo_sadism_cas and _cas_02, no HuntersCall_eff in any of the 77 games).
+        if (string.Equals(script.Name, "Sadism", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Wukong's Decoy: the MonkeyKingDecoy record names monkeyKing_decoy_tar.troy as its hit effect, and the spell is a self cast, so the
+        // pass drew it on Wukong at the cast. Riot's traffic (150 spectator replay 97b41d48 and 1.0.0.151 replays: 38 casts) sends it only when the
+        // decoy bursts, on the units MonkeyKingDecoySwipe hits (that record names it too), never at the cast.
+        if (string.Equals(script.Name, "MonkeyKingDecoy", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Ryze's Spell Flux bounces: the SpellFluxMissile record is a copy of Fiddlesticks's Dark Wind (DarkWind_tar.troy as its hit
+        // effect, SpellFXOverrideSkins SurprisePartyFiddlesticks). Riot's 1.0.0.151 traffic sends no DarkWind_tar in the five games with Ryze and no
+        // Fiddlesticks (hundreds of bounces); the bounce's impact is SpellFlux_tar2, which the script draws.
+        if (string.Equals(script.Name, "SpellFluxMissile", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Renekton's Cull the Meek: the RenektonCleave record (132 and 150) names Akali's akali_shadowSwipe_tar.troy as its hit effect and
+        // AnnieBasicAttack_mis.troy as its after effect. Riot's 1.0.0.151 traffic (3 games with Renekton and no Akali, 174 casts) sends neither; the
+        // impact on each unit hit is RenektonSliceDice_tar (169 of 174 casts), which the script draws.
+        if (string.Equals(script.Name, "RenektonCleave", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Volibear's Majestic Roar: the VolibearE record (132 and 150 alike) names Warwick's HuntersCall_eff2.troy as its hit effect. Riot's
+        // 1.0.0.151 traffic (150/replays/151: 401 casts, no 151 note on the roar's visuals) sends volibear_E_cas, _cas_blast, both aoe indicators and
+        // volibear_E_tar on the units hit, and never HuntersCall_eff2, so the pass skips the roar (the 132 line withheld the same copy, batch 912).
+        if (string.Equals(script.Name, "VolibearE", StringComparison.OrdinalIgnoreCase)) return;
+        if (RecordHitNotSentByRiot.Contains(script.Name)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
+        // 1.0.0.150: the pass draws on the units the spell affects, and the caster is one of them only when the record's SpellData*Flags has
+        // AffectFriends (0x800) without NotAffectSelf (0x2000). A self cast runs TargetExecute on the caster (CastSelf), so without this the pass
+        // drew the record's hit effect on the caster of every self area spell. Riot's 1.0.0.150/151 traffic (4 + 73 replays): spells with
+        // AffectFriends draw it on their caster (Bloodlust 72/72, Obduracy 166/174, Nidalee's AspectOfTheCougar 2 per cast, Imbue, Wish, PickACard),
+        // spells without never do (Landslide 0/450 globalhit_orange_tar, MonkeyKingDecoy 0/44, Overload 0/449, OlafAxeThrowCast 0/463,
+        // NocturneDuskbringer 0/95, MaokaiTrunkLine 0/262: 0 in 80 such spells).
+        if (ReferenceEquals(target, frame.Caster) && !CasterIsAffected(script.Name)) return;
         // Batch 410 (finding 85): Annie's InfernalGuardian torch in Pantheon's Grand Skyfall inibins is a copy from another champion, so the
         // pass withholds it the way Warwick's Meditate copy is withheld (BbBuffRuntime.CopiedEffectCreates). NOT RETAIL: the shipped inibins
         // name it as the hit effect; owner decision, 27 October 2026: a foreign torch copied from another champion is a bug.
@@ -534,6 +567,24 @@ internal sealed partial class BbHookRouter : IBbHookSink
             DrawDefaultEffect(hit.Effect, hit.Bone, target, frame, world: true);
         if (data.After is { } after && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, after)) DrawDefaultEffect(after, null, target, frame);
     }
+
+    /// <summary>
+    /// 1.0.0.150: spells whose record names a hit effect that Riot's server never sent for them, in the replays of its 1.0.0.150 and 1.0.0.151
+    /// servers (150/tools/replay/spellcompare.py; the counts are casts of the spell, the effect sent on none): Galio's Righteous Gust
+    /// missile, galio_rightiousGust_tar.troy (150, spectator replay 97b41d48: 0 of 31, while its galio_windTunnel_unit_tar went out on the units
+    /// hit); Garen's Courage, Warwick's HuntersCall_eff2.troy as for HecarimW above (151: 0 of 49); Lee Sin's Tempest, Cripple and Iron Will,
+    /// globalhit_orange_tar.troy, HungeringStrike_tar.troy and BlindShot_tar.troy (151: 0 of 444, 0 of 284, 0 of 224; no 1.0.0.151 note
+    /// for Lee Sin). The same pass on Lee Sin's Dragon's Rage and Garen's Decisive Strike is sent by Riot (53 of 55, 132 of 138) and stays.
+    /// Pantheon's Grand Skyfall (Jump, Fall and the root record) names Annie's infernalguardian_tar.troy: Riot's 1.0.0.152 spectator replays
+    /// (150/replays/152, the 150 protocol; no 150 replay has Pantheon and the three 1.0.0.151 ones that list him hold no game data) send it on none of 15 jumps and 13 falls,
+    /// while pantheon_grandskyfall_cas, _tar_green, _up and _land go out (owner, 20 December 2026: an effect of another champion copied into a
+    /// record and never sent by Riot is removed).
+    /// </summary>
+    private static readonly HashSet<string> RecordHitNotSentByRiot = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "GalioRighteousGustMissile", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
+        "Pantheon_GrandSkyfall", "Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall",
+    };
 
     /// <param name="world">
     /// Batch 582 (owner finding 124, "Veigar R post-hit VFX weird placement"): the hit effect is placed the way the stock client places one in its
@@ -558,16 +609,53 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // and the log shows each of those killing blows sent as Die, then the bound effect. A dying target gets the effect at its
         // position instead, bound to nothing. Retail draws the pair on the client (the cast routine).
         var dying = !target.Alive || target.Health <= 0.0;
-        if (world)
+        var effects = _host.Spells.Effects;
+        // 1.0.0.150 (Riot's LoLReplay replays of October 2012, AlphaStrike_tar, BlindShot_tar, corki_gatlin_impact_buf, Dazzle_tar,
+        // permission_shadowbolt_tar, permission_mana_flare_tar): the hit effect names the attacker's package, is bound to the unit hit at the
+        // spell's hit bone (root for Veigar's Primordial Burst), has no target object, flags 0, the attacker as the fourth net id (@0xC) and
+        // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height) on a living target.
+        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World);
+        effects.EffectFourthNetId = (frame.Caster ?? frame.Owner)?.NetId ?? 0;
+        try
         {
-            var character = target.ScriptCharacterData?.SkinName ?? (target.UnitType == UnitType.Hero ? target.ChampionName : target.BoundCharacter ?? target.Name);
-            var height = bone is null ? 0.0 : (_host.Spells.Data.JointHeight(character, target.SkinId, bone) ?? 0.0) * Amberline.Simulation.Buffs.ModelScale.Of(target);
-            _host.Spells.Effects.CreateHitEffect(effect, target.Position, dying ? 0u : target.NetId, height);
+            if (world && dying)
+            {
+                var character = target.ScriptCharacterData?.SkinName ?? (target.UnitType == UnitType.Hero ? target.ChampionName : target.BoundCharacter ?? target.Name);
+                var height = bone is null ? 0.0 : (_host.Spells.Data.JointHeight(character, target.SkinId, bone) ?? 0.0) * Amberline.Simulation.Buffs.ModelScale.Of(target);
+                effects.CreateHitEffect(effect, target.Position, 0u, height);
+            }
+            else if (world)
+                effects.CreateEffect(effect, default, target: default, bindNetId: target.NetId, ownerPosition: default, boneName: bone);
+            else
+                effects.CreateEffect(effect, target.Position, targetNetId: dying ? 0u : target.NetId,
+                    bindNetId: dying ? 0u : target.NetId, boneName: dying ? null : bone);
         }
-        else
-            _host.Spells.Effects.CreateEffect(effect, target.Position, targetNetId: dying ? 0u : target.NetId,
-                bindNetId: dying ? 0u : target.NetId, boneName: dying ? null : bone);
+        finally
+        {
+            effects.EffectPackage = 0;
+            effects.EffectFourthNetId = 0;
+        }
         frame.Effects.Add((effect, target.NetId));
+    }
+
+    private readonly Dictionary<string, bool> _casterAffected = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a spell's own units include its caster: AffectFriends and not NotAffectSelf in its record's flags (DrawDefaultHitEffects).</summary>
+    private bool CasterIsAffected(string spellName)
+    {
+        if (_casterAffected.TryGetValue(spellName, out var known)) return known;
+        var affected = true;
+        try
+        {
+            var raw = _host.Spells.Data.Spell(spellName, 5).Raw;
+            if (raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*Flags"), out var value) && value.IsNumeric)
+            {
+                var flags = (long)value.AsDouble();
+                affected = (flags & (long)BbSpellFlags.SPELL_AffectFriends) != 0 && (flags & (long)BbSpellFlags.SPELL_NotAffectSelf) == 0;
+            }
+        }
+        catch (Amberline.Data.InibinException) { }
+        return _casterAffected[spellName] = affected;
     }
 
     private sealed record DefaultEffectData((string Effect, string? Bone)? Hit, string? After);

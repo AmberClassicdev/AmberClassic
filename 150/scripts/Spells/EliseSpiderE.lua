@@ -1,5 +1,9 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
--- Rappel in the air (see EliseSpiderEInitial for the sources).
+-- Rappel in the air (see EliseSpiderEInitial for the sources). The buff ticks every 0.25 s, as Riot's 1.0.0.150 traffic shows (replays
+-- 14aa14e8 and 97b41d48, see 150/replays): 1st tick, EliseSpiderEIndicator (0.5 s) on the enemies around her; 2nd tick, the peak's
+-- sound (and, cast on the ground, she vanishes); from the 3rd tick on, the first tick after a target is known brings her down on it,
+-- with EliseSpiderEIndicator again. Cast on an enemy she came down 0.80 to 1.04 s after the cast in those games; an EliseSpiderEDescent
+-- cast before the 3rd tick waited for it.
 OnBuffActivateBuildingBlocks = {
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Start", SrcVar = "Now" } },
@@ -18,6 +22,8 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "ELevel", SrcVar = "ELevel" } },
   { Function = BBSetSpell, Params = { TargetVar = "Owner", SlotBook = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SlotNumber = 2, SpellName = "EliseSpiderEDescent" } },
   { Function = BBSetSlotSpellCooldownTimeVer2, Params = { OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SlotNumber = 2, Src = 0, BroadcastEvent = false } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Tick", SrcValue = 0 } },
+  { Function = BBPlayAnimation, Params = { AnimationName = "Ult_D", ScaleTime = 5, TargetVar = "Owner", Loop = true, Blend = false, Lock = false } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Ult_C", ScaleTime = 0.55, TargetVar = "Owner", Loop = false, Blend = false, Lock = true } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_spider_E_dragline.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "Tail3", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Dragline", EffectIDVarTable = "InstanceVars", EffectID2Var = "Dragline2", EffectID2VarTable = "InstanceVars" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Ground" } },
@@ -27,19 +33,26 @@ OnBuffActivateBuildingBlocks = {
 }
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Descending", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-  { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
-  { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Var = "Start", Src2VarTable = "InstanceVars", Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "Elapsed" } },
-  { Function = BBSetVarInTable, Params = { DestVar = "Go", SrcValue = 0 } },
-  { Function = BBIf, Params = { Src1Var = "RappelSet", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBIf, Params = { Src1Var = "RappelClimb", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBSetVarInTable, Params = { DestVar = "Go", SrcValue = 1 } },
-    } },
-    { Function = BBIf, Params = { Src1Var = "Elapsed", Value2 = 0.5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-      { Function = BBSetVarInTable, Params = { DestVar = "Go", SrcValue = 1 } },
+  { Function = BBMath, Params = { Src1Var = "Tick", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVar = "Tick", DestVarTable = "InstanceVars" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Tick", SrcVar = "Tick", SrcVarTable = "InstanceVars" } },
+  { Function = BBIf, Params = { Src1Var = "Tick", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 750, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Marked" }, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Marked", AttackerVar = "Owner", BuffName = "EliseSpiderEIndicator", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
     } },
   } },
-  { Function = BBIf, Params = { Src1Var = "Go", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Tick", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_spider_E_peak_sound.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", BoneName = "", Flags = 0, PosVar = "Ground", PosVarTable = "InstanceVars", FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Peak", EffectIDVarTable = "InstanceVars", EffectID2Var = "Peak2", EffectID2VarTable = "InstanceVars" } },
+    { Function = BBIf, Params = { Src1Var = "RappelSet", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Hidden", SrcValue = 1 } },
+      { Function = BBSetStatus, Params = { Status = SetNoRender, TargetVar = "Owner", SrcValue = true } },
+    } },
+  } },
+  { Function = BBIf, Params = { Src1Var = "Tick", Value2 = 3, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBIf, Params = { Src1Var = "RappelSet", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Descending", SrcValue = 1 } },
+    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 750, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Marked" }, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Marked", AttackerVar = "Owner", BuffName = "EliseSpiderEIndicator", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+    } },
     { Function = BBSetVarInTable, Params = { DestVar = "Prey", SrcVar = "RappelTarget", SrcVarTable = "CharVars" } },
     { Function = BBIf, Params = { Src1Var = "Prey", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
       { Function = BBDistanceBetweenObjects, Params = { ObjectVar1 = "Owner", ObjectVar2 = "Prey", DestVar = "Gap" } },
@@ -50,16 +63,6 @@ BuffOnUpdateActionsBuildingBlocks = {
     } },
     { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
   } },
-  { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBIf, Params = { Src1Var = "Hidden", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBIf, Params = { Src1Var = "RappelSet", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-        { Function = BBIf, Params = { Src1Var = "Elapsed", Value2 = 0.5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-          { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Hidden", SrcValue = 1 } },
-          { Function = BBSetStatus, Params = { Status = SetNoRender, TargetVar = "Owner", SrcValue = true } },
-          { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_spider_E_peak_sound.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", BoneName = "", Flags = 0, PosVar = "Ground", PosVarTable = "InstanceVars", FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Peak", EffectIDVarTable = "InstanceVars", EffectID2Var = "Peak2", EffectID2VarTable = "InstanceVars" } },
-        } },
-      } },
-    } },
   } },
   } },
 }
@@ -67,7 +70,7 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Dragline", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Indicator", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SpiderIndicator", EffectIDVarTable = "InstanceVars" } },
-  { Function = BBIf, Params = { Src1Var = "Hidden", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Tick", Src1VarTable = "InstanceVars", Value2 = 2, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
     { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Peak", EffectIDVarTable = "InstanceVars" } },
   } },
   { Function = BBSetStatus, Params = { Status = SetNoRender, TargetVar = "Owner", SrcValue = false } },
@@ -102,7 +105,12 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_spider_E_land_sound.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "Spine", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
     { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_spider_E_dragline_drop.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "Tail3", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
     { Function = BBIf, Params = { Src1Var = "Descending", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "EliseSpiderEDescentTrigger", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+      { Function = BBIf, Params = { Src1Var = "HasPrey", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Prey", BuffName = "EliseSpiderEDescentTrigger", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "EliseSpiderEDescentTrigger", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+      } },
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
       { Function = BBSetStatus, Params = { Status = SetTargetable, TargetVar = "Owner", SrcValue = true } },

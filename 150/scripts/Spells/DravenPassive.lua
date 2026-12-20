@@ -5,7 +5,8 @@
 -- (spell1_spin_right), a second in the left (spell1_spin_left, ended by spell1_spin_left_stop), each with draven_q_buf.troy on the hand,
 -- and Draven runs and stands with one arm or both arms out (run_Rarm_out, idle1_Rarm_out, run_BothArms, idle1_BothArms). All these clips
 -- are in the 150 Draven_Base.blnd; when each is played follows the RiotZed 4.17 kit's captured traffic (the 150 server's own calls are
--- not in the client).
+-- not in the client). Flags as in Riot's traffic (1.0.0.151 replays, Draven unchanged in 151): the spin clips loop (0x01). The left axe
+-- also carries DravenSpinningLeft (CombatEnchancer, 5.75 s, added with spell1_spin_left in that traffic, 72 of 72).
 -- While an axe is in hand the attack is one of the four Spinning Axe attack spells of the 150 client, each with its clip and its hand in
 -- its own record: DravenSpinningAttack (Attack1, R_hand) and DravenSpinningAttackCrit (Crit, R_hand) with one axe, DravenSpinningAttack2
 -- (Attack2, L_hand) and DravenSpinningAttack2Crit (Crit_Left, L_hand) with two. Draven's record has slots for the right-hand pair only
@@ -18,20 +19,23 @@ BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBGetBuffCountFromCaster, Params = { DestVar = "Count", TargetVar = "Owner", CasterVar = "Owner", BuffName = "DravenSpinningAttack" } },
   { Function = BBIf, Params = { Src1Var = "Count", Src2VarTable = "CharVars", Src2Var = "ShownAxes", CompareOp = CO_GREATER_THAN }, SubBlocks = {
     { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "ShownAxes", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBPlayAnimation, Params = { AnimationName = "spell1_spin_right", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
+      { Function = BBPlayAnimation, Params = { AnimationName = "spell1_spin_right", ScaleTime = 0, TargetVar = "Owner", Loop = true, Blend = true, Lock = false } },
       { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_buf.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "R_Hand", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "AxeRight", EffectIDVarTable = "CharVars" } },
     } },
     { Function = BBIf, Params = { Src1Var = "Count", Value2 = 2, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-      { Function = BBPlayAnimation, Params = { AnimationName = "spell1_spin_left", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinningLeft", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 5.75, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+      { Function = BBPlayAnimation, Params = { AnimationName = "spell1_spin_left", ScaleTime = 0, TargetVar = "Owner", Loop = true, Blend = true, Lock = false } },
       { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_buf.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "L_Hand", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "AxeLeft", EffectIDVarTable = "CharVars" } },
     } },
   } },
   { Function = BBIf, Params = { Src1Var = "Count", Src2VarTable = "CharVars", Src2Var = "ShownAxes", CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "ShownAxes", Value2 = 2, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-      { Function = BBPlayAnimation, Params = { AnimationName = "spell1_spin_left_stop", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
+      { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinningLeft", ResetDuration = 0 } },
+      { Function = BBPlayAnimation, Params = { AnimationName = "spell1_spin_left_stop", ScaleTime = 0, TargetVar = "Owner", Loop = true, Blend = true, Lock = false } },
       { Function = BBSpellEffectRemove, Params = { EffectIDVar = "AxeLeft", EffectIDVarTable = "CharVars" } },
     } },
     { Function = BBIf, Params = { Src1Var = "Count", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinning", ResetDuration = 0 } },
       { Function = BBStopCurrentOverrideAnimation, Params = { AnimationName = "spell1_spin_right", TargetVar = "Owner", Blend = true } },
       { Function = BBSpellEffectRemove, Params = { EffectIDVar = "AxeRight", EffectIDVarTable = "CharVars" } },
       { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },

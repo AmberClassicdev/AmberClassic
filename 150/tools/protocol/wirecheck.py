@@ -19,6 +19,7 @@ import os
 import struct
 import sys
 from collections import defaultdict
+from replaycap import unbatch
 
 
 def client_hash(text):
@@ -669,6 +670,7 @@ READERS = {
     (3, 0x50): ("SetItem", item_packet("SetItem item"), "0x9214a0 -> 0x921310"),
     (3, 0x51): ("SynchVersion", 4492, "PROTOCOL-150.md"),
     (3, 0x57): ("DestroyClientMissile", 5, "0x8fc270"),
+    (3, 0xE6): ("CreateMonsterCamp", 84, "case 0x826e45: position at 5, icon at 0x11, camp number at 0x51; Riot replays: 84 bytes"),
     (3, 0xEB): ("ChangeMissileTarget", 21, "0x8fcc90"),
     (3, 0x59): ("StartGame", 6, "case 0x82425d"),
     (3, 0x5B): ("NpcDie (hero)", 17, "0x91b6a0"),
@@ -709,6 +711,8 @@ READERS = {
     (3, 0xBD): ("AiSetTargetHero", 9, "combat notes"),
     (3, 0xBE): ("GameClock", 9, "case 0x823672"),
     (3, 0xC1): ("OnReplication", replication, "case 0x823661 -> 0x971980"),
+    (3, 0x69): ("ChainMissileSync", lambda d: None if len(d) >= 13 and len(d) == 13 + 4 * struct.unpack_from('<I', d, 5)[0] else f"{len(d)} bytes, Riot replays send 13 + 4 x count", "Riot replays: Sivir W 37 bytes (6), Master Yi Q 29 (4)"),
+    (4, 0xC1): ("OnReplication", replication, "same reader; Riot replays send it on channel 4, unsequenced"),
     (3, 0xC5): ("PopAllCharacterData", 5, "0x814a20"),
     (3, 0xCB): ("ShowHealthBar", show_health_bar, "0x815700"),
     (3, 0xCD): ("SpawnLevelProp", 179, "case 0x824d7a: prop name at 0x73"),
@@ -789,6 +793,7 @@ def main(paths):
     errors = defaultdict(lambda: [0, None])
     unknown = defaultdict(int)
     dropped = defaultdict(int)
+    batches = defaultdict(int)
     for path in paths:
         with open(path) as lines:
             for line in lines:
@@ -802,29 +807,44 @@ def main(paths):
                 data = bytes.fromhex(parts[5])
                 if not data:
                     continue
-                # Channel 5 is the chat envelope: it starts with a client id, not an opcode.
-                key = (channel, data[0]) if channel != 5 else (5, 0)
-                entry = seen[key]
-                entry[0] += 1
-                entry[1] = min(entry[1], len(data))
-                entry[2] = max(entry[2], len(data))
-                if key in READERS:
-                    error = check(READERS[key][1], data)
-                    if error:
-                        errors[key][0] += 1
-                        errors[key][1] = errors[key][1] or f"{error} (at {parts[0]} s: {parts[5][:48]})"
-                elif key not in ELSEWHERE and channel != 5:
-                    unknown[key] += 1
+                packets = [data]
+                if channel in (3, 4) and data[0] == 0xFF:
+                    # A batch (Patch150Batch, Riot's layout in replaycap.py): each packet in it is checked as if it came alone.
+                    batches[channel] += 1
+                    try:
+                        packets = unbatch(data)
+                    except (ValueError, IndexError, struct.error) as error:
+                        errors[(channel, 0xFF)][0] += 1
+                        errors[(channel, 0xFF)][1] = errors[(channel, 0xFF)][1] or f"{error} (at {parts[0]} s: {parts[5][:48]})"
+                        continue
+                for data in packets:
+                    # Channel 5 is the chat envelope: it starts with a client id, not an opcode.
+                    key = (channel, data[0]) if channel != 5 else (5, 0)
+                    entry = seen[key]
+                    entry[0] += 1
+                    entry[1] = min(entry[1], len(data))
+                    entry[2] = max(entry[2], len(data))
+                    if key in READERS:
+                        error = check(READERS[key][1], data)
+                        if error:
+                            errors[key][0] += 1
+                            errors[key][1] = errors[key][1] or f"{error} (at {parts[0]} s: {data.hex()[:48]})"
+                    elif key not in ELSEWHERE and channel != 5:
+                        unknown[key] += 1
     for key in sorted(seen):
         count, low, high = seen[key]
         name = READERS[key][0] if key in READERS else ELSEWHERE.get(key, "chat" if key[0] == 5 else "?")
         state = "FAIL" if key in errors else "no proven reader" if key in unknown else "ok"
         print(f"ch{key[0]} 0x{key[1]:02X} {name}: {count} packets, {low}-{high} bytes, {state}")
+    for channel in sorted(batches):
+        print(f"ch{channel} 0xFF batches: {batches[channel]}, every packet in them checked above")
     for key in sorted(dropped):
         print(f"ch{key[0]} 132 opcode 0x{key[1]}: {dropped[key]} packets not sent (150 has no such packet)")
     for key in sorted(errors):
         count, first = errors[key]
-        print(f"FAIL ch{key[0]} 0x{key[1]:02X} {READERS[key][0]} [{READERS[key][2]}]: {count} packets, first: {first}")
+        name = READERS[key][0] if key in READERS else "batch"
+        where = READERS[key][2] if key in READERS else "replaycap.py layout"
+        print(f"FAIL ch{key[0]} 0x{key[1]:02X} {name} [{where}]: {count} packets, first: {first}")
     for key in sorted(unknown):
         print(f"NO PROVEN READER ch{key[0]} 0x{key[1]:02X}: {unknown[key]} packets")
     for field in sorted(HASHES):

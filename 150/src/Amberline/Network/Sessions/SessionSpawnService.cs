@@ -1,6 +1,7 @@
 using Amberline.Core;
 using Amberline.Data;
 using Amberline.Network.Protocol;
+using Amberline.Simulation.Maps;
 using Amberline.Network.Replication;
 using Amberline.Simulation.BehaviorTrees;
 using Amberline.Simulation.Combat;
@@ -394,6 +395,8 @@ public sealed class SessionSpawnService
                 Float32(turret.MaxHealth), Float32(turret.Health)));
         }
 
+        // 1.0.0.150 replays: Riot's server creates the map's level props (shopkeepers, braziers, chains, gears) here, after the turrets.
+        packets.AddRange(MapLevelProps.SpawnPackets(_gameData.Paths.MapId));
         packets.Add(SpawnPackets.EndSpawn());
         packets.Add(SpawnPackets.StartGame());
         // Native camera interpolation divides distance by travel time. A tiny

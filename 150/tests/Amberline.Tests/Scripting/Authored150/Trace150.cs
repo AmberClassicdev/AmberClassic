@@ -83,7 +83,7 @@ public static partial class ChampionLiveRegressionChecks
     private static void Run150(Match match, double seconds, string title)
     {
         var all = new List<string>();
-        for (var t = 0.0; t < seconds; t += 1.0 / 30.0) { match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush(); all.AddRange(Trace150(match)); }
+        for (var t = 0.0; t < seconds; t += 1.0 / 30.0) { match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush(); all.AddRange(Trace150(match, TraceSeat150)); }
         var failures = (match.Runtime.Dependencies.ChampionDispatcher.FindModule(match.Hero(0).ChampionName) as
             Amberline.Simulation.Spells.Bb.BbChampionModule)?.ScriptFailures ?? [];
         foreach (var f in failures.Skip(_seenFailures)) all.Add("  SCRIPT FAILURE " + f);
@@ -91,6 +91,9 @@ public static partial class ChampionLiveRegressionChecks
         Dump150(title, all);
     }
     [ThreadStatic] private static int _seenFailures;
+    // TRACE150_SEAT=<n>: record what the client of seat n receives instead of the champion's own (seat 0): 1 is the enemy (Annie), 2 the ally
+    // of the traces that have one (Trace150GtoL.cs). Riot's spectator stream is seen from Order, as an ally's client and not the caster's.
+    private static int TraceSeat150 => int.TryParse(Environment.GetEnvironmentVariable("TRACE150_SEAT"), out var seat) ? seat : 0;
     // TRACE150_SKIN=<n>: the traced champion wears that skin, to read which skin effects the scripts send.
     private static int TraceSkin150 => int.TryParse(Environment.GetEnvironmentVariable("TRACE150_SKIN"), out var skin) ? skin : 0;
 
@@ -241,7 +244,8 @@ public static partial class ChampionLiveRegressionChecks
         hero.SkinId = TraceSkin150;
         for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
         annie.Position = new Position2(hero.Position.X + gap, hero.Position.Z);
-        match.Runtime.Tick(0.2); match.Clear();
+        // The spawn packets go to trace150.wire too (CreateHero names the units for 150/replays tools such as spellcompare.py).
+        match.Runtime.Tick(0.2); match.Runtime.Delivery.Flush(); Trace150(match);
         return (match, hero, annie);
     }
 
@@ -289,6 +293,41 @@ public static partial class ChampionLiveRegressionChecks
         Attack150(match, 0, annie); Run150(match, 1.5, "Khazix attack from stealth");
     }
 
+    [Check("trace150.jayce")]
+    public static void TraceJayce()
+    {
+        // Not Setup150: the spawn packets (0x4C CreateHero) stay in the trace, so spellcompare.py knows which unit is Jayce.
+        // Everything happens along the middle lane (Ahead: a point that far up the lane from Jayce), so no effect point falls behind a wall
+        // the team does not see (an effect on no unit reaches the teams that see its point).
+        using var match = new Match("Jayce", Team.Order, enemyChampion: "Annie");
+        var jayce = match.Hero(0); var annie = match.Hero(1);
+        jayce.SkinId = TraceSkin150;
+        for (var slot = 0; slot < 4; slot++) jayce.SpellRanks[slot] = Math.Max(1, jayce.SpellRanks[slot]);
+        jayce.Position = new Position2(5000.0, 5000.0);
+        Position2 Ahead(double distance) => new(jayce.Position.X + distance / Math.Sqrt(2.0), jayce.Position.Z + distance / Math.Sqrt(2.0));
+        annie.Position = Ahead(150.0);
+        Run150(match, 0.2, "Jayce spawn");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Jayce hammer attack");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Jayce hammer attack 2");
+        jayce.Mana = jayce.MaxMana; Cast150(match, jayce, 1, jayce.Position); Run150(match, 1.5, "Jayce W Lightning Field");
+        Cast150(match, jayce, 2, annie.Position, annie); Run150(match, 1.5, "Jayce E Thundering Blow");
+        annie.Position = Ahead(450.0);
+        jayce.Mana = jayce.MaxMana; Cast150(match, jayce, 0, annie.Position, annie); Run150(match, 1.5, "Jayce Q To the Skies");
+        Cast150(match, jayce, 3, jayce.Position); Run150(match, 1.5, "Jayce R to cannon");
+        annie.Position = Ahead(400.0);
+        Attack150(match, 0, annie); Run150(match, 1.5, "Jayce cannon charged attack");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Jayce cannon attack");
+        jayce.Mana = jayce.MaxMana; Cast150(match, jayce, 1, jayce.Position); Run150(match, 0.5, "Jayce W Hyper Charge");
+        Attack150(match, 0, annie); Run150(match, 2.5, "Jayce Hyper Charge attacks");
+        jayce.Mana = jayce.MaxMana; Cast150(match, jayce, 2, Ahead(150.0)); Run150(match, 0.5, "Jayce E Acceleration Gate");
+        jayce.Mana = jayce.MaxMana; jayce.SpellCooldowns[0] = 0; Cast150(match, jayce, 0, annie.Position); Run150(match, 2.0, "Jayce Q Shock Blast through the gate");
+        Run150(match, 4.0, "Jayce gate closes");
+        jayce.Mana = jayce.MaxMana; jayce.SpellCooldowns[0] = 0; Cast150(match, jayce, 0, annie.Position); Run150(match, 1.5, "Jayce Q Shock Blast");
+        jayce.SpellCooldowns[3] = 0; Cast150(match, jayce, 3, jayce.Position); Run150(match, 1.0, "Jayce R to hammer");
+        annie.Position = Ahead(150.0);
+        Attack150(match, 0, annie); Run150(match, 1.5, "Jayce hammer charged attack");
+    }
+
     [Check("trace150.katarina")]
     public static void TraceKatarina()
     {
@@ -320,5 +359,54 @@ public static partial class ChampionLiveRegressionChecks
                 log.Add(FormattableString.Invariant($"        seeker at {seeker.Position.X - nautilus.Position.X:0} / {seeker.Position.Z - nautilus.Position.Z:0}, Annie {annie.Position.X - nautilus.Position.X:0}"));
         }
         Dump150("Nautilus R on Annie at 750, Ashe on the way", log);
+    }
+    // Soraka, Sona, Xerath, Kog'Maw: compared with Riot's 1.0.0.151 traffic by
+    // 150/replays/spellcompare.py (old champions, 132 scripts + 150 patches).
+    [Check("trace150.soraka")]
+    public static void TraceSoraka()
+    {
+        var (match, soraka, annie) = Setup150("Soraka", 500.0);
+        using var _ = match;
+        Cast150(match, soraka, 0, soraka.Position); Run150(match, 1.0, "Soraka Q");
+        Cast150(match, soraka, 1, soraka.Position, soraka); Run150(match, 1.0, "Soraka W on herself");
+        Cast150(match, soraka, 2, annie.Position, annie); Run150(match, 1.0, "Soraka E on Annie");
+        for (var i = 0; i < 3; i++) { Attack150(match, 0, annie); Run150(match, 1.0, "Soraka attack"); }
+        soraka.Mana = soraka.MaxMana; Cast150(match, soraka, 3, soraka.Position); Run150(match, 1.5, "Soraka R");
+    }
+
+    [Check("trace150.sona")]
+    public static void TraceSona()
+    {
+        var (match, sona, annie) = Setup150("Sona", 500.0);
+        using var _ = match;
+        Cast150(match, sona, 0, sona.Position); Run150(match, 1.0, "Sona Q");
+        for (var i = 0; i < 2; i++) { Attack150(match, 0, annie); Run150(match, 1.0, "Sona attack"); }
+        Cast150(match, sona, 1, sona.Position); Run150(match, 1.0, "Sona W");
+        Cast150(match, sona, 2, sona.Position); Run150(match, 1.0, "Sona E");
+        sona.Mana = sona.MaxMana; Cast150(match, sona, 3, annie.Position); Run150(match, 1.5, "Sona R");
+    }
+
+    [Check("trace150.xerath")]
+    public static void TraceXerath()
+    {
+        var (match, xerath, annie) = Setup150("Xerath", 600.0);
+        using var _ = match;
+        Cast150(match, xerath, 0, annie.Position); Run150(match, 1.5, "Xerath Q");
+        Cast150(match, xerath, 2, annie.Position, annie); Run150(match, 2.0, "Xerath E");
+        Cast150(match, xerath, 1, xerath.Position); Run150(match, 1.0, "Xerath W");
+        for (var i = 0; i < 3; i++) { Attack150(match, 0, annie); Run150(match, 1.0, "Xerath attack"); }
+        xerath.Mana = xerath.MaxMana; Cast150(match, xerath, 3, annie.Position); Run150(match, 1.5, "Xerath R");
+    }
+
+    [Check("trace150.kogmaw")]
+    public static void TraceKogMaw()
+    {
+        var (match, kog, annie) = Setup150("KogMaw", 500.0);
+        using var _ = match;
+        Cast150(match, kog, 0, annie.Position, annie); Run150(match, 1.5, "KogMaw Q");
+        Cast150(match, kog, 1, kog.Position); Run150(match, 0.5, "KogMaw W");
+        for (var i = 0; i < 3; i++) { Attack150(match, 0, annie); Run150(match, 1.0, "KogMaw attack"); }
+        Cast150(match, kog, 2, annie.Position); Run150(match, 1.5, "KogMaw E");
+        kog.Mana = kog.MaxMana; Cast150(match, kog, 3, annie.Position); Run150(match, 1.5, "KogMaw R");
     }
 }

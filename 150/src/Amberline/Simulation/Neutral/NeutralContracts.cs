@@ -97,6 +97,12 @@ public sealed class NeutralCampState
     public bool Active { get; internal set; }
     public int SpawnCycles { get; internal set; }
     public bool PendingEmpty { get; internal set; }
+
+    /// <summary>
+    /// The champion that killed the generation's last member (a pet's owner), 0 for none: the unit Riot's 150 server names at 5 of the camp's
+    /// NeutralCampEmpty (replays of October 2012), whose client plays its "camp cleared" voice (0x865590, Interactive3DClearNeutralCamp).
+    /// </summary>
+    public uint LastKillerNetId { get; internal set; }
     /// <summary>
     /// Teams that have learned this generation is empty.  This is deliberately
     /// separate from each observer's delivery cursor: every eligible teammate
@@ -211,12 +217,17 @@ public static class NeutralDefinitions
         $"{monsterName}{camp}.{group}.{member}";
 
     /// <summary>
-    /// Reconstruction: the minimap icon is client presentation and NeutralMinionSpawn names none, so it follows the monster. Dragon
-    /// (Summoner's Rift camp 6), Worm (Baron Nashor, camp 12) and blueDragon (The Twisted Treeline camp 7) take the Epic icon; the other
-    /// monsters keep the camp icon. The tooltips also call AncientGolem and LizardElder "Epic Monster" (fontconfig_en_US.txt:1847, 1894),
-    /// and they stay Camp as they always have. The two icons are minimap.ini's [Epic] and [Camp] (DATA/Menu/HUD/minimap.ini:166-183).
+    /// The minimap icon follows the monster, as in the 1.0.0.150 replays (Riot's CreateNeutral @0xEE and the camp packet 0xE6): the
+    /// Dragon is a "Camp", the Worm and Vilemaw (TT_Spiderboss) are "Epic" (the old Twisted Treeline's
+    /// blueDragon, map 4, keeps its "Epic"); the shrine (TT_SpeedShrine) is "Shrine". The icons are
+    /// minimap.ini's sections (DATA/Menu/HUD/minimap.ini).
     /// </summary>
-    public static string MinimapIcon(string monsterName) => monsterName is "Dragon" or "Worm" or "blueDragon" ? "Epic" : "Camp";
+    public static string MinimapIcon(string monsterName) => monsterName switch
+    {
+        "Worm" or "TT_Spiderboss" or "blueDragon" => "Epic",
+        "TT_SpeedShrine" => "Shrine",
+        _ => "Camp",
+    };
 
     private static IReadOnlyDictionary<int, CampDefinition> BuildCamps(IReadOnlyList<LevelNeutralCamp> neutralCamps)
     {

@@ -1269,6 +1269,7 @@ public static class HeadlessMatch
                 foreach (var participant in session.ConsumeReconnects())
                     _reconnects.FirstOrDefault(director => director.Owns(participant))?.Burst(participant);
             foreach (var director in _reconnects) director.AfterTick();
+            DeliverReplicationBatches();
             // DIAGNOSTICS (diagnostic, batch 219): remember each owned non-hero unit's name when it is first seen, so pets that die before the end count too.
             foreach (var unit in Runtime.World.Entities.Values)
                 if (unit.UnitType != UnitType.Hero && unit.OwnerNetId != 0) _petNames[unit.NetId] = unit.Name;
@@ -1361,15 +1362,56 @@ public static class HeadlessMatch
             var receiver = Runtime.Session.Participants[peer];
             var processed = receiver.View.Store.Process(packet, receiver.Hero?.NetId ?? 0);
             if (processed is null) return;
-            packet = processed;
+            // MatchRuntimeNetwork.Send: replication blocks wait for the client's next batch while it plays.
+            var grid = Runtime.Navigation;
+            receiver.View.Store.RouteBounds ??= new NavigationBounds(grid.MinX, grid.MaxX, grid.MinZ, grid.MaxZ);
+            foreach (var due in receiver.View.Store.Batch(processed, hold: receiver.Ready)) DeliverWire(peer, now, due);
+        }
+
+        /// <summary>MatchRuntimeNetwork.SendReplicationBatches and SendBatches, after each step.</summary>
+        private void DeliverReplicationBatches()
+        {
+            var now = Runtime.World.Clock.Now();
+            var seats = Runtime.Session.Participants;
+            for (var peer = 0; peer < seats.Count; peer++)
+                foreach (var due in seats[peer].View.Store.TakeBatch(now)) DeliverWire(peer, now, due);
+            foreach (var peer in _heldWire.Keys.ToArray()) WriteHeldWire(peer, now);
+        }
+
+        // Per peer: the channel-3 packets (150 layout) held for the step's batch, as MatchRuntimeNetwork holds them.
+        private readonly Dictionary<int, List<byte[]>> _heldWire = new();
+
+        private void WriteHeldWire(int peer, double now)
+        {
+            if (_wire150 is null || !_heldWire.TryGetValue(peer, out var held) || held.Count == 0) return;
+            foreach (var bytes in Amberline.Network.Protocol.Patch150Batch.Build(held))
+                _wire150.WriteLine(FormattableString.Invariant(
+                    $"{now:0.000} {peer} 3 {(bytes[0] == 0xFF ? "FF" : "--")} {bytes.Length} {Convert.ToHexString(bytes)}"));
+            held.Clear();
+        }
+
+        private void DeliverWire(int peer, double now, PlaintextPacket packet)
+        {
             PacketTap?.Invoke(peer, now, packet);
             if (_wire150 is not null)
             {
                 // The same call MatchRuntimeNetwork.Send makes before the cipher (PlaintextPacket.ToWireBytes), with the same unit table.
                 var translated = Amberline.Network.Protocol.Patch150Wire.ToClient(packet.Channel, packet.Plaintext.Span, _units150);
                 var source = packet.Plaintext.Span;
-                _wire150.WriteLine(FormattableString.Invariant(
-                    $"{now:0.000} {peer} {packet.Channel} {(source.Length == 0 ? "--" : source[0].ToString("X2", CultureInfo.InvariantCulture))} {source.Length} {(translated is null ? "-" : Convert.ToHexString(translated))}"));
+                // MatchRuntimeNetwork.SendWire: a channel-3 reliable packet waits for the step's batch (Patch150Batch).
+                if (translated is not null && packet.Channel == LeagueProtocolConstants.CombatChannel &&
+                    packet.Reliability == LeaguePacketReliability.Reliable && packet.Encrypt &&
+                    Amberline.Network.Protocol.Patch150Batch.Fits(translated))
+                {
+                    if (!_heldWire.TryGetValue(peer, out var held)) _heldWire[peer] = held = new List<byte[]>();
+                    held.Add(translated);
+                }
+                else
+                {
+                    if (packet.Channel == LeagueProtocolConstants.CombatChannel) WriteHeldWire(peer, now);
+                    _wire150.WriteLine(FormattableString.Invariant(
+                        $"{now:0.000} {peer} {packet.Channel} {(source.Length == 0 ? "--" : source[0].ToString("X2", CultureInfo.InvariantCulture))} {source.Length} {(translated is null ? "-" : Convert.ToHexString(translated))}"));
+                }
             }
             _options.PacketSink?.Invoke(peer, packet);
             var plaintext = packet.Plaintext.Span;

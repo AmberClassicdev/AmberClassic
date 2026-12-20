@@ -106,8 +106,8 @@ public static class BbVfxChecks
             TestAssert.Equal(2, stars.Count, "one star per enemy unit in range (Foe and the minion)");
             TestAssert.Equal(new[] { match.Foe.NetId, minion.NetId }.OrderBy(id => id).ToArray(),
                 stars.Select(call => call.Bind).OrderBy(id => id).ToArray(), "bound to each victim");
-            // Batch 582: the pass places its hit effect as the client's own hit pass does (flags 8: the victim as bind, not attached, no target, no bone).
-            TestAssert.True(stars.All(call => call.Target == 0 && call.Bone is null && call.Height == 0.0), "no target object, no bone, on the ground");
+            // 1.0.0.150 (Riot's replays): the hit effect is bound to the victim, no target object, no bone (HitBoneName empty), at the origin.
+            TestAssert.True(stars.All(call => call.Target == 0 && call.Bone is null && call.Source == default(Position2)), "no target object, no bone, at the origin");
             TestAssert.Equal(0, Calls(match, "Starcall_tar2.troy").Count, "the switched-off after effect is not drawn");
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
         }
@@ -161,11 +161,8 @@ public static class BbVfxChecks
             var reckoning = Calls(match, "Reckoning_tar.troy");
             TestAssert.Equal(1, reckoning.Count, "Reckoning_tar once");
             TestAssert.Equal(match.Foe.NetId, reckoning[0].Bind, "on the target");
-            // Batch 582: at the head bone's height (HitBoneName), placed in the world as the client's own hit pass places it, not bound to the joint.
-            TestAssert.True(reckoning[0].Bone is null, "no bone on the wire");
-            TestAssert.Near(GameData.Default.JointHeight("Orianna", 0, "head") ?? double.NaN, reckoning[0].Height ?? double.NaN, 1e-6,
-                "at Orianna's head height (her bind pose)");
-            TestAssert.True(reckoning[0].Height > 100.0, $"well above her feet (got {reckoning[0].Height:0.#})");
+            // 1.0.0.150 (Riot's replays: permission_mana_flare_tar bound at Veigar's HitBoneName root): bound at the record's hit bone (head).
+            TestAssert.Equal("head", reckoning[0].Bone, "bound at the head bone");
             match.Refill();
             TestAssert.True(match.Cast(1, match.Ally), "Divine Blessing");
             match.Advance(0.5);
@@ -215,6 +212,49 @@ public static class BbVfxChecks
             var bursts = Calls(match, "soraka_infuse_ally_tar.troy");
             TestAssert.Equal(1, bursts.Count(call => call.Bind == match.Ally.NetId), "the burst on the ally");
             TestAssert.Equal(0, bursts.Count(call => call.Bind == match.Hero.NetId), "none on Soraka");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+    }
+
+    /// <summary>
+    /// Port 1.0.0.150: buff particles the 150 templates no longer hand the client (AutoBuffActivateEffect gone from the 150 stub, which preloads
+    /// the particle) are created by the server on the holder for the life of the buff (GameDataPaths.ServerTorchesOfTheScript), as Riot's 1.0.0.151
+    /// traffic shows; and the Sona and Xerath effects spellcompare found missing or extra against that traffic.
+    /// </summary>
+    [Check("scripting.bb-vfx-150-buff-particles-the-server-draws-and-sona-xerath-effects")]
+    public static void BuffParticlesTheServerDraws150()
+    {
+        using (var match = new Match("Soraka"))
+        {
+            match.Learn(1);
+            match.Refill();
+            TestAssert.True(match.Cast(1, match.Hero), "Astral Blessing on Soraka");
+            match.Advance(0.5);
+            var shield = Calls(match, "soraka_astralBless_buf.troy");
+            TestAssert.Equal(1, shield.Count, "the shield particle the 150 template dropped is sent once");
+            TestAssert.Equal(match.Hero.NetId, shield[0].Bind, "bound to the holder");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+        using (var match = new Match("Sona"))
+        {
+            match.Learn(1);
+            match.Refill();
+            TestAssert.True(match.Cast(1), "Aria of Perseverance");
+            match.Advance(0.5);
+            TestAssert.Equal(1, Calls(match, "Sona_AriaHeal_tar.troy").Count(call => call.Bind == match.Hero.NetId), "the 150 heal particle on Sona");
+            TestAssert.Equal(0, Calls(match, "Global_Heal.troy").Count, "not the 132 one");
+            TestAssert.True(Calls(match, "SonaRotShield_buf.troy").Count >= 1, "the shield particle of SonaAriaShield");
+            TestAssert.Equal(0, Calls(match, "BloodSlash.troy").Count + Calls(match, "globalhit_blue_tar.troy").Count, "no default hit pass on the song");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+        using (var match = new Match("Xerath"))
+        {
+            match.Learn(1);
+            match.Refill();
+            TestAssert.True(match.Cast(1), "Locus of Power");
+            match.Advance(0.5);
+            var drips = Calls(match, "Xerath_DarkIron_MagmaDrip.troy");
+            TestAssert.Equal("L_Foot,R_Foot", string.Join(",", drips.Select(call => call.Bone).OrderBy(bone => bone)), "two drips, on the feet, on skin 0 too");
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
         }
     }
@@ -271,9 +311,9 @@ public static class BbVfxChecks
         Run(match, wire, 1.0);
         var stars = Packets(wire, 0x8D).Select(Fx).Where(fx => fx.Hash == SpellPackets.BuffNameHash("Starcall_tar")).ToList();
         TestAssert.Equal(1, stars.Count, "one 0x8C Starcall_tar for the one enemy in range");
-        // Batch 582: flags 8 (the client's own hit pass places a hit effect that way: not attached to the bind unit, no target).
-        TestAssert.Equal((match.Foe.NetId, 0u, 0u, (ushort)8), (stars[0].Bind, stars[0].Target, stars[0].Bone, stars[0].Flags),
-            "the enemy as its bind, no target, no bone (HitBoneName is empty), flags 8");
+        // 1.0.0.150 (Riot's replays: AlphaStrike_tar, BlindShot_tar, Dazzle_tar): flags 0, bound to the unit hit, no target, Soraka as the fourth id.
+        TestAssert.Equal((match.Foe.NetId, 0u, 0u, (ushort)0), (stars[0].Bind, stars[0].Target, stars[0].Bone, stars[0].Flags),
+            "the enemy as its bind, no target, no bone (HitBoneName is empty), flags 0");
     }
 
     [Check("scripting.bb-vfx-kayle-e-attacks-hit-at-the-cast-frame-and-show-the-nova")]
@@ -337,8 +377,8 @@ public static class BbVfxChecks
         // The 0x8C packets: the aura names its holder as bind and target object, Radiance's own effect is Taric's, no HammerInternal hash.
         var creates = Packets(wire, 0x8D).Select(Fx).ToList();
         var auraFx = creates.Single(fx => fx.Hash == SpellPackets.BuffNameHash("Taric_GemStorm_Aura"));
-        TestAssert.Equal((match.Ally.NetId, match.Ally.NetId, 0u, (ushort)0), (auraFx.Bind, auraFx.Target, auraFx.Bone, auraFx.Flags),
-            "0x8C Taric_GemStorm_Aura: bind and target object are the ally, no bone, no flags");
+        TestAssert.Equal((match.Ally.NetId, match.Ally.NetId, 0u, (ushort)0x20), (auraFx.Bind, auraFx.Target, auraFx.Bone, auraFx.Flags),
+            "0x8C Taric_GemStorm_Aura: bind and target object are the ally, no bone, flag 0x20 (Riot's 150 replays: 0x20 on this effect)");
         var gemFx = creates.Single(fx => fx.Hash == SpellPackets.BuffNameHash("taricgemstorm"));
         TestAssert.Equal((match.Hero.NetId, match.Hero.NetId), (gemFx.Bind, gemFx.Target), "0x8C taricgemstorm: Taric binds and targets himself");
         TestAssert.False(creates.Any(fx => fx.Hash == SpellPackets.BuffNameHash("Taric_HammerInternal")),
@@ -415,13 +455,11 @@ public static class BbVfxChecks
             BitConverter.ToUInt32(packet.Plaintext.Span[1..5]) == match.Foe.NetId).Select(packet => packet.Plaintext.ToArray()).ToList();
         var removes = wire.Packets.Where(packet => packet.Plaintext.Span[0] == 0x80 &&
             BitConverter.ToUInt32(packet.Plaintext.Span[1..5]) == match.Foe.NetId).Select(packet => packet.Plaintext.ToArray()).ToList();
-        var starcall = adds.Single(packet => BitConverter.ToUInt32(packet, 9) == starcallHash);
-        var damageRemoval = removes.Single(packet => BitConverter.ToUInt32(packet, 6) == damageHash);
-        TestAssert.True(starcall[5] != damageRemoval[5],
-            $"the client removes the buff in the slot of a RemoveBuff whatever its name: Starcall in slot {starcall[5]}, StarcallDamage removed from slot {damageRemoval[5]}");
-        // The removal still names the slot the damage buff held (it was added first, slot 0).
-        var damageAdd = adds.Single(packet => BitConverter.ToUInt32(packet, 9) == damageHash);
-        TestAssert.Equal(damageAdd[5], damageRemoval[5], "the removal names the slot StarcallDamage was added in");
+        TestAssert.Equal(1, adds.Count(packet => BitConverter.ToUInt32(packet, 9) == starcallHash), "Starcall's add reaches the client");
+        // 1.0.0.150: StarcallDamage is BUFF_Internal and never reaches the client (Riot sent no type-0 BuffAdd2, and no StarcallDamage, in the
+        // 150/151 replays), so its add and its removal never take a slot the client could mix with Starcall's.
+        TestAssert.False(adds.Any(packet => BitConverter.ToUInt32(packet, 9) == damageHash), "no StarcallDamage add on the wire");
+        TestAssert.False(removes.Any(packet => BitConverter.ToUInt32(packet, 6) == damageHash), "no StarcallDamage removal on the wire");
         TestAssert.True(Buff(match.Foe, "Starcall") is { Stacks: 1 }, "one Starcall stack on the unit");
     }
 
@@ -498,23 +536,26 @@ public static class BbVfxChecks
     // Effect names the client cannot resolve
     // ------------------------------------------------------------------------------------------------------------
 
-    [Check("scripting.bb-vfx-soraka-r-draws-wish-only-on-an-ally-the-heal-leaves-hurt")]
-    public static void WishEffectFollowsTheScriptsHealthGate()
+    [Check("scripting.bb-vfx-soraka-r-draws-wish-on-every-allied-champion-like-riot")]
+    public static void WishEffectOnEveryAlliedChampion()
     {
-        // Wish.luaobj: BBIncHealth, then BBGetPAROrHealth(GetHealthPercent) < 1 gates BBSpellEffectCreate Wish_tar on the target. The percent is the
-        // client's health / max health, so an ally the heal tops up (or one already full) gets no effect: retail's own script.
+        // Wish.luaobj (132) gates Wish_tar on the healed ally being still hurt (BBGetPAROrHealth GetHealthPercent < 1). Riot's 1.0.0.151 traffic
+        // sends Wish_tar on every living allied champion at each cast (5 per cast in three replays), bound to the ally with no target object, so
+        // Patches/Wish.lua moves the create out of the gate and drops its target object. The full-health heroes get it too.
         var gate = Blocks(Script("Wish"), "TargetExecute").First(block => block.Function == "BBIf");
-        TestAssert.Equal("CO_LESS_THAN", (gate.Param("CompareOp") as BbValue.Reference)?.Name, "Wish.luaobj gate is health percent < 1");
+        TestAssert.Equal("CO_LESS_THAN", (gate.Param("CompareOp") as BbValue.Reference)?.Name, "the assist marker keeps the 132 gate");
         TestAssert.False(GameData.Default.Spell("Wish", 3).RawFlag("SpellData*HaveHitEffect"), "Wish.inibin HaveHitEffect is 0: the script owns Wish_tar");
         using var match = new Match("Soraka");
         match.Learn(1);
         match.Refill();
-        match.Ally.Health = 100;                      // rank 1 heals 200 + 0.7 AP: still short of 5000
+        match.Ally.Health = 100;
         TestAssert.True(match.Cast(3), "Wish");
         match.Advance(1.0);
         var wish = Calls(match, "Wish_tar.troy");
-        TestAssert.Equal(1, wish.Count, "one Wish_tar: the hurt ally; the full-health heroes show none");
-        TestAssert.Equal((match.Ally.NetId, match.Ally.NetId), (wish[0].Bind, wish[0].Target), "bound to and targeting the healed ally");
+        var binds = wish.Select(call => call.Bind).OrderBy(id => id).ToArray();
+        TestAssert.Equal(string.Join(",", new[] { match.Hero.NetId, match.Ally.NetId }.OrderBy(id => id)), string.Join(",", binds),
+            "one Wish_tar on Soraka and one on her ally, hurt or not");
+        TestAssert.True(wish.All(call => call.Target == 0), "no target object, as Riot's (target 0)");
     }
 
     [Check("scripting.bb-vfx-casts-that-play-an-fx-track-are-not-instant-and-their-particles-exist")]

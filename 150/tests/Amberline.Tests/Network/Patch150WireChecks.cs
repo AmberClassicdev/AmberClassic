@@ -106,6 +106,22 @@ public static class Patch150WireChecks
         TestAssert.Equal(1200f, BinaryPrimitives.ReadSingleLittleEndian(fresh.AsSpan(0x5D)), "fresh speed");
     }
 
+    [Check("protocol.150-neutral-camp-empty-names-the-clearer")]
+    public static void NeutralCampEmptyNamesTheChampionThatClearedTheCamp()
+    {
+        // Riot's 150 server (replays of October 2012): 0xC0, 14 bytes, the clearing champion's net id at 5, the camp at 9, the flag at 13.
+        var packet = SpawnPackets.NeutralCampEmpty(7, 11);
+        var units = new Patch150Units { CampKiller = camp => camp == 11 ? Hero : 0 };
+        var wire = Wire(packet, units);
+        TestAssert.Equal(14, wire.Length);
+        TestAssert.Equal((byte)0xC0, wire[0]);
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "the champion that cleared camp 11");
+        TestAssert.Equal(11, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(9)), "camp");
+        TestAssert.Equal((byte)0, wire[13], "flag");
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(Wire(SpawnPackets.NeutralCampEmpty(7, 12), units).AsSpan(5)),
+            "a camp nobody cleared names no champion");
+    }
+
     [Check("protocol.150-channels-outside-the-enum")]
     public static void ChannelZeroAndLoadingKeepTheirNumbers()
     {
@@ -702,6 +718,51 @@ public static class Patch150WireChecks
     }
 
 
+    [Check("protocol.150-fx-script-origin-package")]
+    public static void FxCreateGroupNamesTheScriptOriginPackage()
+    {
+        // Riot's 150 replays: every effect names a package, the one of what made it ([Item]3003 = 0x7ccd13af, [Shared] = 0xd553ffbd,
+        // [Mastery]414 = 0xbc837ef6). A particle of Data/Particles takes the key the server noted for the effect; a character-folder
+        // particle keeps its folder's key.
+        TestAssert.Equal(0x7ccd13afu, Patch150Wire.PackageHash("[Item]3003"));
+        TestAssert.Equal(0xd553ffbdu, Patch150Wire.PackageHash("[Shared]"));
+        TestAssert.Equal(0xbc837ef6u, Patch150Wire.PackageHash("[Mastery]414"));
+        const uint shared = 0x1111, ahriBase = 0x2222, noted = 0x40000900, unnoted = 0x40000901;
+        var units = new Patch150Units
+        {
+            FxOwners = hash => hash == ahriBase ? [("Ahri", -1)] : null,
+            FxPackageOfEffect = id => id == noted ? 0xd553ffbdu : 0,
+        };
+        uint Package(uint effectHash, uint effect) =>
+            BinaryPrimitives.ReadUInt32LittleEndian(Wire(FxPackets.CreateGroup(effectHash, effect, new(100, 200),
+                new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), units).AsSpan(6));
+        TestAssert.Equal(0xd553ffbdu, Package(shared, noted));
+        TestAssert.Equal(0u, Package(shared, unnoted));
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("Ahri", 0), Package(ahriBase, noted), "the folder's package wins");
+
+        // A spell's hit effect names the attacker as its fourth net id (@0xC of the effect); the 0.01 s the server's create carries goes out as 0.
+        const uint attacker = 0x40000021;
+        units.FxFourthOfEffect = id => id == noted ? attacker : 0;
+        var hit = Wire(FxPackets.CreateGroup(shared, noted, new(100, 200), new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), units);
+        TestAssert.Equal(attacker, BinaryPrimitives.ReadUInt32LittleEndian(hit.AsSpan(6 + 19 + 12)));
+        TestAssert.Equal(0f, BinaryPrimitives.ReadSingleLittleEndian(hit.AsSpan(6 + 19 + 0x34)));
+        var plainHit = Wire(FxPackets.CreateGroup(shared, unnoted, new(100, 200), new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), units);
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(plainHit.AsSpan(6 + 19 + 12)));
+
+        // The sink notes the key set around a create and forgets it with the kill.
+        uint next = 0x40000A00;
+        var sink = new Amberline.Simulation.Spells.ProtocolSpellEffectSink(new NullCombatQueue(), new Amberline.Simulation.Combat.ReplicationSyncCounter(),
+            new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0.0, _ => next++, _ => { });
+        sink.EffectPackage = 0xd553ffbdu;
+        var made = sink.CreateEffect("Summoner_Cast.troy", new(100, 200));
+        sink.EffectPackage = 0;
+        var plain = sink.CreateEffect("Summoner_Cast.troy", new(100, 200));
+        TestAssert.Equal(0xd553ffbdu, sink.PackageOf(made));
+        TestAssert.Equal(0u, sink.PackageOf(plain));
+        sink.KillEffect(made);
+        TestAssert.Equal(0u, sink.PackageOf(made), "forgotten with the kill");
+    }
+
     [Check("protocol.150-fx-name-hash-keeps-the-troy-extension")]
     public static void FxCreateGroupHashesTheListedName()
     {
@@ -798,5 +859,180 @@ public static class Patch150WireChecks
         TestAssert.Equal("NotIn150", string.Join(",", dropped));
         // Without the client's list (tests, tools) every name is sent.
         TestAssert.Equal((byte)0x17, Wire(SpellPackets.ChangeSlotSpellName(Hero, 1, "NotIn150", isSummoner: false), new Patch150Units())[0]);
+    }
+
+    [Check("protocol.150-apply-damage-only-to-its-two-heroes")]
+    public static void ApplyDamageReachesOnlyTheHeroesItNames()
+    {
+        // Riot's 150 replays: every ApplyDamage a player client got named its hero as source or target (3 228 of 3 228).
+        var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false);
+        TestAssert.True(store.Process(CombatPackets.ApplyDamage(Hero, Minion, 10f), Hero) is not null, "own hero hits");
+        TestAssert.True(store.Process(CombatPackets.ApplyDamage(Minion, Hero, 10f), Hero) is not null, "own hero is hit");
+        TestAssert.True(store.Process(CombatPackets.ApplyDamage(Minion, Turret, 10f), Hero) is null, "another unit's hit");
+        TestAssert.True(store.Process(CombatPackets.ApplyDamage(Minion, Turret, 10f), 0) is not null, "a spectator gets every hit");
+    }
+
+    [Check("protocol.150-replication-batches")]
+    public static void ReplicationBlocksGoOutAsOnePacketPerPeriod()
+    {
+        // Riot's 150 replays: one OnReplication about every 0.13 s naming every changed unit, not one per unit and change.
+        var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false);
+        TestAssert.Equal(0, store.TakeBatch(0.0).Count, "nothing held, nothing sent");
+        foreach (var block in new[]
+                 {
+                     CombatPackets.HeroGold(Hero, 100f, syncId: 3),
+                     CombatPackets.HeroGoldExp(Hero + 1, 50f, 20f, syncId: 9),
+                     CombatPackets.HeroGoldExp(Hero, 120f, 30f, syncId: 4),
+                 })
+        {
+            var processed = store.Process(block, Hero);
+            TestAssert.True(processed is not null);
+            TestAssert.Equal(0, store.Batch(processed!).Count, "a block is held while the client plays");
+        }
+        TestAssert.Equal(0, store.TakeBatch(0.1).Count, "the period has not passed");
+        var sent = store.TakeBatch(0.13);
+        TestAssert.Equal(1, sent.Count);
+        var bytes = sent[0].Plaintext.Span;
+        TestAssert.Equal((byte)0xCD, bytes[0]);
+        TestAssert.Equal(9u, BinaryPrimitives.ReadUInt32LittleEndian(bytes[5..]), "the highest sync id of the blocks");
+        TestAssert.Equal((byte)2, bytes[9], "two units, the hero's two blocks merged");
+        // Hero: CLIENT_ONLY gold 120 (the later value) and MAP mExp 30; the other hero: its gold is the owner's only, mExp 20.
+        TestAssert.Equal((byte)0x09, bytes[10]);
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(bytes[11..]));
+        TestAssert.Equal(120f, BinaryPrimitives.ReadSingleLittleEndian(bytes[19..]));
+        TestAssert.Equal(30f, BinaryPrimitives.ReadSingleLittleEndian(bytes[27..]));
+        TestAssert.Equal((byte)0x08, bytes[31]);
+        TestAssert.Equal(Hero + 1, BinaryPrimitives.ReadUInt32LittleEndian(bytes[32..]));
+        TestAssert.Equal(20f, BinaryPrimitives.ReadSingleLittleEndian(bytes[40..]));
+        TestAssert.Equal(44, bytes.Length);
+        TestAssert.Equal(LeaguePacketReliability.Unsequenced, sent[0].Reliability, "Riot: unsequenced");
+        TestAssert.Equal(LeagueProtocolConstants.LowPriorityChannel, sent[0].Channel, "Riot: channel 4");
+        // A client that is not playing yet gets the held blocks, then the packet, at once.
+        var held = store.Process(CombatPackets.HeroGold(Hero, 140f, syncId: 10), Hero)!;
+        TestAssert.Equal(0, store.Batch(held).Count);
+        var other = SpawnPackets.GameClock(1f);
+        var now = store.Batch(other, hold: false);
+        TestAssert.Equal(2, now.Count);
+        TestAssert.Equal((byte)0xCD, now[0].Plaintext.Span[0]);
+        TestAssert.True(ReferenceEquals(other, now[1]));
+    }
+
+    [Check("protocol.150-buff-tooltips-on-change")]
+    public static void BuffTooltipValuesGoOutWhenTheyChange()
+    {
+        // Riot's 150 replays: a buff's tooltip values go out when they change, or again after a buff packet for that slot.
+        var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false);
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 3f), Hero) is not null, "first values");
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 3f), Hero) is null, "the same values");
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 4, 1f, 2f, 3f), Hero) is not null, "another slot");
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 4f), Hero) is not null, "a changed value");
+        store.Process(SpellPackets.RenewBuff(Hero, 3, 5f, 0), Hero);
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 4f), Hero) is not null, "after a buff packet");
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 4f), Hero) is null);
+        store.Clear();
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 4f), Hero) is not null, "a new connection");
+    }
+
+    [Check("protocol.150-ai-target-hero-only-for-the-own-hero")]
+    public static void AiSetTargetHeroReachesOnlyTheTargetedHero()
+    {
+        // Riot's 150 replays: a player client got AiSetTargetHero only with its own hero as the target, or 0 when the unit let it go.
+        var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false);
+        TestAssert.True(store.Process(CombatPackets.AiSetTargetHero(Minion, Minion + 1), Hero) is null, "another target");
+        TestAssert.True(store.Process(CombatPackets.AiSetTargetHero(Minion, Hero), Hero) is not null, "the own hero");
+        var cleared = store.Process(CombatPackets.AiSetTargetHero(Minion, Minion + 1), Hero);
+        TestAssert.True(cleared is not null, "the unit turns away: a clear");
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(cleared!.Plaintext.Span[5..]));
+        TestAssert.True(store.Process(CombatPackets.AiSetTargetHero(Minion, 0), Hero) is null, "already cleared");
+        TestAssert.True(store.Process(CombatPackets.AiSetTargetHero(Minion, Minion + 1), 0) is not null, "a spectator gets every one");
+    }
+
+    [Check("protocol.150-routes-as-waypoint-groups")]
+    public static void RoutesInARowGoOutAsOneWaypointGroup()
+    {
+        // Riot's 150 replays: no WaypointList at all; routes come as WaypointGroup entries on channel 4, unsequenced.
+        var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false)
+        {
+            RouteBounds = new NavigationBounds(0, 14000, 0, 14000),
+        };
+        PlaintextPacket Route(uint unit, uint sync, double x) =>
+            VisionPackets.WaypointList(unit, [new Position2(x, 1000), new Position2(x + 300, 1200)], sync);
+        TestAssert.Equal(0, store.Batch(Route(Hero, 10, 1000)).Count);
+        TestAssert.Equal(0, store.Batch(Route(Minion, 12, 2000)).Count);
+        TestAssert.Equal(0, store.Batch(Route(Hero, 13, 3000)).Count, "the hero's later route replaces its first");
+        var clock = SpawnPackets.GameClock(1f);
+        var sent = store.Batch(clock);
+        TestAssert.Equal(2, sent.Count, "the group, then the packet that ended the run");
+        TestAssert.True(ReferenceEquals(clock, sent[1]));
+        var group = sent[0];
+        TestAssert.Equal(LeagueProtocolConstants.LowPriorityChannel, group.Channel);
+        TestAssert.Equal(LeaguePacketReliability.Unsequenced, group.Reliability);
+        var bytes = group.Plaintext.Span;
+        TestAssert.Equal(VisionPackets.TeleportOpcode, bytes[0]);
+        TestAssert.Equal(13u, BinaryPrimitives.ReadUInt32LittleEndian(bytes[5..]), "the highest sync id");
+        TestAssert.Equal((short)2, BinaryPrimitives.ReadInt16LittleEndian(bytes[9..]));
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(bytes[15..]), "first entry: the minion");
+        var wire = Wire(group, new Patch150Units());
+        TestAssert.Equal((byte)0x5E, wire[0]);
+        // A route the group cannot carry (sync id 1) goes out as it was built; nothing is held after a step.
+        TestAssert.Equal(1, store.Batch(Route(Hero, 1, 1000)).Count);
+        TestAssert.Equal(0, store.Batch(Route(Hero, 20, 1000)).Count);
+        TestAssert.Equal(1, store.TakeBatch(5.0).Count, "the step ends: the group goes");
+    }
+
+    [Check("protocol.150-batches-walk-back-to-their-packets")]
+    public static void BatchesHoldTheirPacketsInOrder()
+    {
+        // Riot's layout (150/tools/protocol/replaycap.py): a batch reads back to the same packets, in order.
+        byte[] Packet(byte opcode, uint netId, int body)
+        {
+            var bytes = new byte[5 + body];
+            bytes[0] = opcode;
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1), netId);
+            for (var index = 5; index < bytes.Length; index++) bytes[index] = (byte)(index * 7 + opcode);
+            return bytes;
+        }
+        var packets = new List<byte[]>
+        {
+            Packet(0x85, Hero, 60), Packet(0x85, Hero + 3, 10), Packet(0x33, Hero - 100, 1), Packet(0x33, 0xFF000001, 0),
+            Packet(0xC1, Minion, 63), Packet(0xC1, Minion + 1, 250),
+        };
+        for (var index = 0; index < 40; index++) packets.Add(Packet(0x1C, Minion + (uint)index, 14));
+        var sent = Patch150Batch.Build(packets);
+        TestAssert.True(sent.Count > 1, "more than 512 bytes: several batches");
+        var read = new List<byte[]>();
+        foreach (var bytes in sent)
+        {
+            TestAssert.True(bytes.Length <= Patch150Batch.MaxBytes || bytes[0] != Patch150Batch.Opcode);
+            if (bytes[0] != Patch150Batch.Opcode) { read.Add(bytes); continue; }
+            var split = Patch150Batch.Split(bytes);
+            TestAssert.True(split is not null, "the batch walks to its exact end");
+            read.AddRange(split!);
+        }
+        TestAssert.Equal(packets.Count, read.Count);
+        for (var index = 0; index < packets.Count; index++)
+            TestAssert.True(packets[index].AsSpan().SequenceEqual(read[index]), $"packet {index}");
+        // One packet stays as it is.
+        var alone = Patch150Batch.Build([packets[0]]);
+        TestAssert.True(ReferenceEquals(packets[0], alone[0]));
+        TestAssert.False(Patch150Batch.Fits(new byte[256]), "a size byte holds 255 at most");
+    }
+
+    [Check("protocol.150-chain-missile-sync-as-riot")]
+    public static void ChainMissileSyncCarriesItsTargetsOnly()
+    {
+        // Riot's 150 replays: 0x69 is 13 + 4 x count bytes (Sivir's Ricochet 37 with 6, Master Yi's Alpha Strike 29 with 4).
+        var wire = Wire(SpellPackets.ChainMissileSync(0x40003000, Hero, [Minion, Minion + 1, Minion + 2]), new Patch150Units());
+        TestAssert.Equal((byte)0x69, wire[0]);
+        TestAssert.Equal(25, wire.Length);
+        TestAssert.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)));
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(9)));
+        TestAssert.Equal(Minion + 2, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(21)));
+    }
+
+    private sealed class NullCombatQueue : Amberline.Simulation.Combat.ICombatPacketQueue
+    {
+        public void Enqueue(PlaintextPacket packet, bool global = false) { }
+        public void EnqueueLifecycle(uint victimNetId, uint killerNetId, Func<uint, PlaintextPacket> buildPacket) { }
     }
 }

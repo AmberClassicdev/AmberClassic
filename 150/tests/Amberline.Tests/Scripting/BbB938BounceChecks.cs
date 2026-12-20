@@ -9,7 +9,7 @@ namespace Amberline.Tests;
 /// doesn't deal damage"; Katarina's Bouncing Blades "bounces after the 1st don't deal damage"). The case table of the chain missile
 /// (<c>BbSpellProjectile</c> with <c>BbChainParameters</c>): for each layout the units the server hits in order, and whether the client's
 /// missile, which follows the list it was sent, is told the chain ended before that list did (a destroy). Ryze stands at (7000, 7000), 400 from
-/// the first unit, outside Spell Flux's 375 unless a row says otherwise.
+/// the first unit (port 150: just outside Spell Flux's 400 bounce reach from Ryze, see the Ryze table).
 /// </summary>
 public static class BbB938BounceChecks
 {
@@ -101,34 +101,35 @@ public static class BbB938BounceChecks
     ]);
 
     /// <summary>
-    /// Spell Flux (CanHitSameTarget 1, not consecutively, CanHitCaster 1, five hits, BounceRadius 375). Reconstruction (batch 938): the next hop
-    /// is the nearest unit the orb has not hit yet, then Ryze, then the nearest it has hit. Before the batch it was the nearest allowed unit, which
-    /// with CanHitSameTarget is almost always the unit it just came from, so every layout gave A,B,A,B,A ("hits only 2 enemies in most cases").
+    /// Port 150: Spell Flux is no longer a chain. Its 1.0.0.150 record is a homing missile and each bounce is its own SpellFluxMissile, sent from
+    /// the unit hit to the closest other enemy unit within 400, or to Ryze (within 710) when there is none; five hops in all, Ryze's included
+    /// (Spells/SpellFlux.lua). Riot's 1.0.0.151 traffic goes back and forth (ABABA in 18 of 162 casts, ABCBC 10) where batch 938's planner
+    /// preferred a unit not hit yet. Whether Riot picked the closest unit is not known (choice). No chain list, so nothing is ever destroyed early.
     /// </summary>
     [Check("scripting.b938-ryze-e-case-table")]
     public static void RyzeSpellFluxCaseTable() => Table("Ryze", 2,
     [
         new("2 in a line", [("A", 7400, 7000, Big), ("B", 7700, 7000, Big)], "A,B,A,B,A"),
-        new("3 in a line", [("A", 7400, 7000, Big), ("B", 7700, 7000, Big), ("C", 8000, 7000, Big)], "A,B,C,B,A"),
-        new("4 in a line", [("A", 7400, 7000, Big), ("B", 7700, 7000, Big), ("C", 8000, 7000, Big), ("D", 8300, 7000, Big)], "A,B,C,D,C"),
-        new("3 spread 350 around the first", [("A", 7400, 7000, Big), ("B", 7400, 7350, Big), ("C", 7400, 6650, Big)], "A,B,A,C,A"),
+        new("3 in a line", [("A", 7400, 7000, Big), ("B", 7700, 7000, Big), ("C", 8000, 7000, Big)], "A,B,A,B,A"),
+        new("4 in a line", [("A", 7400, 7000, Big), ("B", 7700, 7000, Big), ("C", 8000, 7000, Big), ("D", 8300, 7000, Big)], "A,B,A,B,A"),
+        new("3 spread 350 around the first", [("A", 7400, 7000, Big), ("B", 7400, 7350, Big), ("C", 7400, 6650, Big)], "A,B,A,B,A"),
         new("5 clustered", [("A", 7400, 7000, Big), ("B", 7500, 7000, Big), ("C", 7400, 7100, Big), ("D", 7500, 7100, Big), ("E", 7450, 6900, Big)],
-            "A,B,D,C,E"),
-        new("a champion first, two minions", [("Foe", 7400, 7000, Big), ("B", 7650, 7000, Big), ("C", 7400, 7250, Big)], "Foe,B,C,Foe,B"),
-        new("3 in a line, each dies to its hit", [("A", 7400, 7000, 1), ("B", 7700, 7000, 1), ("C", 8000, 7000, 1)], "A,B,C", Destroyed: 1),
-        new("4 clustered, each dies to its hit", [("A", 7400, 7000, 1), ("B", 7500, 7000, 1), ("C", 7400, 7100, 1), ("D", 7500, 7100, 1)], "A,B,D,C",
-            Destroyed: 1),
-        new("3 clustered, the second dies to its hit", [("A", 7400, 7000, Big), ("B", 7500, 7000, 1), ("C", 7400, 7300, Big)], "A,B,C,A,C"),
-        new("2, the second dies before the orb leaves", [("A", 7400, 7000, Big), ("B", 7650, 7000, Big)], "A", Destroyed: 1,
+            "A,B,A,B,A"),
+        new("a champion first, two minions", [("Foe", 7400, 7000, Big), ("B", 7650, 7000, Big), ("C", 7400, 7250, Big)], "Foe,B,Foe,B,Foe"),
+        new("3 in a line, each dies to its hit", [("A", 7400, 7000, 1), ("B", 7700, 7000, 1), ("C", 8000, 7000, 1)], "A,B,C"),
+        new("4 clustered, each dies to its hit", [("A", 7400, 7000, 1), ("B", 7500, 7000, 1), ("C", 7400, 7100, 1), ("D", 7500, 7100, 1)], "A,B,D,C"),
+        new("3 clustered, the second dies to its hit", [("A", 7400, 7000, Big), ("B", 7500, 7000, 1), ("C", 7400, 7300, Big)], "A,B,A,C,A"),
+        new("2, the second dies before the orb leaves", [("A", 7400, 7000, Big), ("B", 7650, 7000, Big)], "A",
             AfterCast: (match, units) => Kill(match, units["B"])),
-        new("3 in a line, the second walks 500 away", [("A", 7400, 7000, Big), ("B", 7700, 7000, Big), ("C", 8000, 7000, Big)], "A,B,C,B,A",
+        // B walks out of reach of A (583) and C is 600 away: the bounce goes to Ryze, 400 from A, and A is not within 400 of him.
+        new("3 in a line, the second walks 500 away", [("A", 7400, 7000, Big), ("B", 7700, 7000, Big), ("C", 8000, 7000, Big)], "A",
             AfterCast: (_, units) => units["B"].Position = new Position2(7700, 7500)),
-        new("2, 370 apart", [("A", 7400, 7000, Big), ("B", 7770, 7000, Big)], "A,B,A,B,A"),
-        new("2, 380 apart", [("A", 7400, 7000, Big), ("B", 7780, 7000, Big)], "A"),
-        new("rank 1, 4 clustered", Cluster4, "A,B,D,C,A", Rank: 1),
-        // Ryze 300 from the first unit: he takes a hop once no new enemy is in reach, before an enemy is hit again (V1.0.0.139 was the patch
-        // that put enemy champions before him), and his own hop deals nothing (TargetExecute skips the Owner).
-        new("2, Ryze 300 from the first", [("A", 7300, 7000, Big), ("B", 7500, 7000, Big)], "A,B,A,A"),
+        new("2, 380 apart", [("A", 7400, 7000, Big), ("B", 7780, 7000, Big)], "A,B,A,B,A"),
+        new("2, 420 apart", [("A", 7400, 7000, Big), ("B", 7820, 7000, Big)], "A"),
+        new("rank 1, 4 clustered", Cluster4, "A,B,A,B,A", Rank: 1),
+        new("2, Ryze 300 from the first", [("A", 7300, 7000, Big), ("B", 7500, 7000, Big)], "A,B,A,B,A"),
+        // A lone enemy 300 from Ryze: A, Ryze, A, Ryze, A (Riot's ARARA); his own hops deal nothing.
+        new("1, Ryze 300 away", [("A", 7300, 7000, Big)], "A,A,A"),
     ]);
 
     /// <summary>

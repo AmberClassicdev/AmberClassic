@@ -5,6 +5,9 @@
 --   collision branch gave 50, and the script refunded one champion per dash; it now refunds every champion (five at most), 40 each.
 --   "New Effect: 50 / 85 / 120 / 155 / 190 (+50% AP) damage to enemy champions": Effect4 + Coefficient x AP, magic, to each taunted champion.
 -- The damage reduction from taunted units is in the written ShenShadowDashCooldown.lua (the buff the dash puts on each taunted unit).
+-- Riot's 1.0.0.151 traffic (replays, 184 casts; 151 changed nothing of Shen): each cast puts ShenShadowDashPassive on Shen (combat
+-- enchancer, 4.00 s, the 150 buff with the Shadow Dash icon that the 150 stub preloads). Added as Riot sends it; it carries no code here
+-- (Spells/ShenShadowDashPassive.lua), the reduction stays on the taunted units (ShenShadowDashCooldown.lua). Its 4 s is Riot's number.
 -- Left as in 132: minions and monsters are still taunted (the 150 tooltip names champions, the wiki page says "taunting them"; neither says
 -- that minions stopped being taunted).
 Patches = {
@@ -45,5 +48,10 @@ Patches = {
           DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0, SpellDamageRatioVar = "DashRatio",
           PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
       } },
+    } },
+  { Global = "SelfExecuteBuildingBlocks", Append = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenShadowDashPassive", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 4, BuffVarsTable = "NextBuffVars", TickRate = 0,
+        CanMitigateDuration = false, IsHiddenOnClient = false } },
     } },
 }
