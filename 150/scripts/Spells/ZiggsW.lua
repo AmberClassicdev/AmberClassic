@@ -36,6 +36,7 @@ OnBuffActivateBuildingBlocks = {
       State = false } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Position", SrcVar = "Position", SrcVarTable = "InstanceVars" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "ZiggsWPosition", DestVarTable = "CharVars", SrcVar = "Position", SrcVarTable = "InstanceVars" } },
   { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "ZiggsSkin" } },
   { Function = BBIf, Params = { Src1Var = "ZiggsSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Position", EffectName = "ZiggsW_mis_ground_pool.troy", Flags = 0,
