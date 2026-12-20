@@ -56,7 +56,7 @@ public static class BbStopAttackChecks
                 BinaryPrimitives.ReadUInt32LittleEndian(item.Packet.Plaintext.Span[1..]) == match.Hero.NetId)
             .Select(item => item.Packet.Plaintext.Span[5]).ToArray();
         TestAssert.Equal(2, stops.Length, "the cast stops the auto and the S key stops the hero");
-        TestAssert.False(stops.Any(flags => (flags & CombatPackets.CancelWindupFlags) != 0),
+        TestAssert.False(stops.Any(flags => (flags & CombatPackets.DestroyMissileFlag) != 0),
             "no stop carries DestroyMissile: the server dropped no swing, and the SpellCaster of the cast owns the orb");
         var order = wire.Packets.Where(item => item.Packet.Plaintext.Span[0] is StopAttackOpcode or 0xBE &&
                 BinaryPrimitives.ReadUInt32LittleEndian(item.Packet.Plaintext.Span[1..]) == match.Hero.NetId)

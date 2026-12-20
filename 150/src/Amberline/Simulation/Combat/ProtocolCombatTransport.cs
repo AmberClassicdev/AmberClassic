@@ -38,12 +38,19 @@ public sealed class ProtocolCombatTransport : ICombatTransport
 
     public void SendBasicAttack(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
         BasicAttackOutcome outcome, int animationIndex)
-        => Enqueue(CombatPackets.BasicAttack(source.NetId, target.NetId, missileNetId,
+        // Patch 150: tagged with its attack sequence; ReplicationDelivery picks the form each client gets (AttackWire150).
+        => Enqueue(AttackWire150.Tag(CombatPackets.BasicAttack(source.NetId, target.NetId, missileNetId,
             slot: AttackSlots150.Slot(source, outcome, animationIndex) is var slot && slot == 0 ? (byte)0 : checked((byte)(0x40 + slot)),
-            extraTimeSeconds: extraTimeSeconds));
+            extraTimeSeconds: extraTimeSeconds), source, AttackWire150.Begin(source, target)));
 
     public void SendTurretTarget(Entity turret, Entity? target)
-        => Enqueue(CombatPackets.AiSetTarget(turret.NetId, target?.NetId ?? 0));
+    {
+        Enqueue(CombatPackets.AiSetTarget(turret.NetId, target?.NetId ?? 0));
+        // Patch 150: a turret that lets its target go ends its attack on the clients, after the target packet (spectator replay 97b41d48:
+        // 273 turret stops, every one a 0x03 in the step of its AiSetTarget; RiotZed 4.17 wire.combat.turret-laser). Without it the
+        // turret's next attack continued the last sequence (AttackWire150).
+        if (turret.ClientAttackArmed && CombatPackets.StopAttack(turret) is { } stop) Enqueue(stop);
+    }
 
     public void SendTurretTargetHero(Entity turret, Entity? target)
         => Enqueue(CombatPackets.AiSetTargetHero(turret.NetId, target?.NetId ?? 0));
