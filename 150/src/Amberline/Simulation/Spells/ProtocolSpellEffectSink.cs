@@ -163,13 +163,20 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     {
         if ((info.Flags & 0x01) != 0) return info;
         _spellNamesByHash ??= SpellNamesByHash();
-        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name) || _data.SpellChannelDuration(name) > 0.0) return info;
+        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name)) return info;
+        var channel = _data.SpellChannelDuration(name);
+        // A channel whose sender wrote its times (BbChampionModule.Channelled, SummonersRecall) keeps them. An Instacast spell with a
+        // ChannelDuration of its own has no such sender and left 0: Fiddlesticks' Drain (Instacast, ChannelDuration 6, casts DrainChannel)
+        // went out as 0 / 0.25. Riot's answers for it are 0.25 / 6.25 (44 of 44 in the 150/151 replays), the same record cast time and
+        // cast + ChannelDuration total as its other channels (Crowstorm 0.25/1.75, AbsoluteZero 0.25/3.25, DrainChannel 0.25/5.25).
+        if (channel > 0.0 && info.DesignerCastTime != 0f) return info;
         SpellData spell;
         try { spell = _data.Spell(name); }
         catch (InibinException) { return info; }
         double Number(string key) => spell.Raw.TryGetValue(InibinReader.KeyHash(key), out var value) && value.IsNumeric ? value.AsDouble() : 0.0;
         var overrideCast = Number("SpellData*OverrideCastTime");
         var cast = overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent"));
+        if (channel > 0.0) return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)(cast + channel) };
         return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)_data.DesignerTotalTime(spell) };
     }
 
@@ -206,6 +213,18 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         return _spellNamesByHash.TryGetValue(info.SpellHash, out var name) && _data.Spell(name).IsInstant;
     }
 
+    // Riot's 1.0.0.150/151 server wrote 0 in the speed field of a circle missile's replication (CastType 4): every one of the 13 such
+    // spells of the LoLReplay replays (AhriFoxFireMissile 1038 packets, DianaOrbsMissile 1506, DianaArcThrow and its Inner/Outer arcs
+    // 3166), while the 353 missile and line-missile spells (CastType 1 and 3) carry the record's MissileSpeed. Ours wrote the length of
+    // the launch velocity (300, 390, 1680).
+    private bool IsCircleMissile(SpellCastInfo info)
+    {
+        _spellNamesByHash ??= SpellNamesByHash();
+        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name)) return false;
+        try { return Bb.BbChampionModule.CastType(_data.Spell(name)) == 4; }
+        catch (InibinException) { return false; }
+    }
+
     private Dictionary<uint, string> SpellNamesByHash()
     {
         var names = new Dictionary<uint, string>();
@@ -218,7 +237,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Position3? unitPosition = null, Position3? casterPosition = null, bool needsCastAnnouncement = false)
     {
         var speed = Math.Sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y + velocity.Z * velocity.Z);
-        var wireSpeed = Float(speed);
+        var wireSpeed = IsCircleMissile(info) ? 0f : Float(speed);
         var wireCasterPosition = casterPosition ?? position;
         if (_queue is IReplicationIntentQueue typed)
         {
@@ -241,7 +260,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         {
             typed.EnqueueMissile(new MissileReplicationMessage(
                 caster.NetId, position, casterPosition, direction, velocity,
-                startPoint, endPoint, unitPosition, speed, lifePercentage, 0, info,
+                startPoint, endPoint, unitPosition, IsCircleMissile(info) ? 0f : speed, lifePercentage, 0, info,
                 RefreshOnly: true));
         }
     }
