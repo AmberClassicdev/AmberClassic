@@ -538,6 +538,12 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // effect, SpellFXOverrideSkins SurprisePartyFiddlesticks). Riot's 1.0.0.151 traffic sends no DarkWind_tar in the five games with Ryze and no
         // Fiddlesticks (hundreds of bounces); the bounce's impact is SpellFlux_tar2, which the script draws.
         if (string.Equals(script.Name, "SpellFluxMissile", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Vilemaw's Vile Stings: the TT_SpiderbossAttack2 and TT_SpiderbossAttack3 records name globalhit_bloodslash.troy as their hit
+        // effect, and Riot's server never sent it (1.0.0.151 spectator replay 0b45a6be: two pairs of stings on Galio and Ryze, each with only the
+        // TT_Spider_Hit_Ground.troy its script draws at the struck point).
+        if (script.Name is { } sting && (sting.Equals("TT_SpiderbossAttack2", StringComparison.OrdinalIgnoreCase) ||
+            sting.Equals("TT_SpiderbossAttack3", StringComparison.OrdinalIgnoreCase)))
+            return;
         // 1.0.0.150, Renekton's Cull the Meek: the RenektonCleave record (132 and 150) names Akali's akali_shadowSwipe_tar.troy as its hit effect and
         // AnnieBasicAttack_mis.troy as its after effect. Riot's 1.0.0.151 traffic (3 games with Renekton and no Akali, 174 casts) sends neither; the
         // impact on each unit hit is RenektonSliceDice_tar (169 of 174 casts), which the script draws.
