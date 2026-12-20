@@ -443,7 +443,7 @@ public sealed partial class SpellSystem
             if (!validation.Allowed && validation.Failure != SpellCastFailure.Range) return false;
             var point = PendingCastPoint(hero, req);
             if (point is null) return false;
-            OnSpellRequestAccepted(hero);
+            if (!KeepsChannel(hero, req.Slot)) OnSpellRequestAccepted(hero);
             StopCastGesture(hero);
             var pending = new PendingCastState(req, now + PendingCastTimeoutSeconds)
                 { LastMovePoint = point, NextMoveRetryAt = now + HeroAttackOrderSystem.ScanSeconds };
@@ -451,7 +451,7 @@ public sealed partial class SpellSystem
             ApproachCastPoint(hero, req, point.Value);
             return true;
         }
-        OnSpellRequestAccepted(hero);
+        if (!KeepsChannel(hero, req.Slot)) OnSpellRequestAccepted(hero);
         StopCastGesture(hero);
         // Batch 929: a press that replaces a cast walking into range finds that approach as the hero's route, which is not a walk to hand back.
         ExecuteCastEndingApproach(hero, req, now, queued is not null);
@@ -504,6 +504,17 @@ public sealed partial class SpellSystem
     /// shipped spell carries CantCancelWhileChanneling). A refused one leaves it running. Recall's own request (slot 10) never reaches this.
     /// </summary>
     private void OnSpellRequestAccepted(Entity hero) => _championHooks.CancelChannel(hero, "spell request");
+
+    /// <summary>
+    /// 1.0.0.150: the spell in the slot carries <c>SpellData*DoesntBreakChannels</c>, so its cast leaves a running channel alone. Eight
+    /// 150 records set it: GalioBulwark (Bulwark during Idol of Durand), EliseSpiderEDescent, the four pet orders HallucinateGuide,
+    /// InfernalGuardianGuide, MordekaiserCotGGuide and YorickReviveAllyGuide, and the two potions (item casts, which never came here).
+    /// </summary>
+    private bool KeepsChannel(Entity hero, int slot)
+    {
+        try { return CastSpellData(hero, slot).RawFlag("SpellData*DoesntBreakChannels"); }
+        catch (InibinException) { return false; }
+    }
 
     /// <summary>
     /// <c>BBStopChanneling</c>: the unit stops whatever it is channelling. The channel the unit runs ends through the hooks

@@ -84,7 +84,8 @@ public static class EvelynnChecks
     {
         using var match = Arena();
         match.Foe.Position = new Position2(9000, 7000);
-        match.Advance(6.5);
+        // The marker's update hook, which sends the ring, runs on her quarter-second pass (Riot 150 replays, BbBuffRuntime.OnTick).
+        match.Advance(6.8);
         var ring = Vars(match, match.Hero, "EvelynnStealthMarker");
         TestAssert.True(ring["RingOn"] is true && ring["Ring"] is double id && id > 0, "evelynn_ring_green.troy is sent while she is hidden");
         match.Foe.Position = new Position2(7500, 7000);
