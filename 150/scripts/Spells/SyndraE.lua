@@ -276,7 +276,7 @@ SelfExecuteBuildingBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "TeamID", DestVarTable = "NextBuffVars", SrcVar = "TeamID" } },
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Sphere", AttackerVar = "Owner", BuffName = "SyndraEMarker",
             BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
-            DurationVar = "PushTime", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+            DurationVar = "PushTime", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
       } },
     } },
   } },
