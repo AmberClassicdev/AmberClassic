@@ -190,13 +190,13 @@ public static class VisionPackets
     /// <summary>Type 1: a dash as one 0x67 entry, the same bytes <see cref="Dash"/> sends, with the teleport flag and id when given.</summary>
     public static byte[] DashMovementData(uint netId, Position2 start, Position2 destination, float speed, NavigationBounds bounds,
         uint syncId, uint followNetId = 0, float followDistance = 0.0f, float gravity = 0.0f, float followBackDistance = 0.0f,
-        byte? teleportId = null)
+        byte? teleportId = null, bool keepFacing = false)
     {
         using var writer = ProtocolEncoding.Writer(56, out var stream);
         writer.Write(MovementDataRouteWithSpeed);
         writer.Write(syncId);
         WriteDashEntry(writer, netId, start, destination, speed, bounds, followNetId, followDistance, gravity, followBackDistance,
-            teleportId);
+            teleportId, keepFacing);
         writer.Flush();
         return ProtocolEncoding.Finish(stream);
     }
@@ -356,14 +356,16 @@ public static class VisionPackets
         uint followNetId = 0,
         float followDistance = 0.0f,
         float gravity = 0.0f,
-        float followBackDistance = 0.0f)
+        float followBackDistance = 0.0f,
+        bool keepFacing = false)
     {
         using var writer = ProtocolEncoding.Writer(61, out var stream);
         writer.Write(DashOpcode);
         writer.Write(0u);
         writer.Write(syncId);
         writer.Write((short)1);
-        WriteDashEntry(writer, netId, start, destination, speed, bounds, followNetId, followDistance, gravity, followBackDistance, null);
+        WriteDashEntry(writer, netId, start, destination, speed, bounds, followNetId, followDistance, gravity, followBackDistance, null,
+            keepFacing);
         writer.Flush();
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId), channel: LeagueProtocolConstants.LowPriorityChannel);
     }
@@ -371,8 +373,13 @@ public static class VisionPackets
     // One 0x67 entry: a two-point header (bit 0: the teleport flag), net id, the teleport id when flagged, the 0x21 bytes
     // of speed data, then the two points as the path encoder writes them (WritePath; the entry reader uses the same decoder), so a
     // hop under 256 units on an axis is a delta byte (batch 315; the packet is 57 to 61 bytes).
+    // The byte after the start point is the facing byte. Recorded 1.0.0.132 games (264 games, 70,678 forced moves): it is 1 for the moves whose
+    // script passes MovementOrdersFacing = KEEP_CURRENT_FACING (Broken Wings 2,792 of 2,804, Valor 1,090 of 1,097, 90 Caliber Net 500 of 506,
+    // Condemn's push 689 of 701, Headbutt's push 509 of 529, Impale 258 of 258) and 0 for the others (FACE_MOVEMENT_DIRECTION or no key:
+    // Tumble 2 of 3,569, Leap Strike 2 of 2,519, Fling 1 of 356).
     private static void WriteDashEntry(BinaryWriter writer, uint netId, Position2 start, Position2 destination, float speed,
-        NavigationBounds bounds, uint followNetId, float followDistance, float gravity, float followBackDistance, byte? teleportId)
+        NavigationBounds bounds, uint followNetId, float followDistance, float gravity, float followBackDistance, byte? teleportId,
+        bool keepFacing = false)
     {
         if (!float.IsFinite(speed) || speed <= 0.0f)
             throw new ArgumentOutOfRangeException(nameof(speed));
@@ -384,7 +391,7 @@ public static class VisionPackets
         writer.Write(gravity);
         writer.Write(ProtocolEncoding.Float32(start.X, nameof(start)));
         writer.Write(ProtocolEncoding.Float32(start.Z, nameof(start)));
-        writer.Write((byte)0);
+        writer.Write((byte)(keepFacing ? 1 : 0));
         writer.Write(followNetId);
         writer.Write(followDistance);
         writer.Write(followBackDistance);

@@ -134,6 +134,11 @@ public sealed class ForcedMoveState
     public double DashGravity { get; set; }
     public double DashFollowDistance { get; set; }
     public double DashFollowBackDistance { get; set; }
+    /// <summary>
+    /// The script move asked for <c>KEEP_CURRENT_FACING</c> (<c>MovementOrdersFacing</c>): the unit keeps its facing while it is displaced.
+    /// The 1.0.0.132 line writes it in the dash packet's facing byte (<c>VisionPackets.WriteDashEntry</c>).
+    /// </summary>
+    public bool KeepFacing { get; set; }
     public bool Completed { get; set; }
     public bool Succeeded { get; set; }
 
