@@ -179,7 +179,7 @@ public static class PolishChecks
         var second = m.Runtime.Buffs.AddBuff(enemy, "YorickDecayedAuraSlow", BuffType.Slow, 2,
             enemy.NetId, new BuffPayload { PerCaster = true });
         TestAssert.True(first is not null && second is not null && first.Slot != second.Slot);
-        m.Runtime.Buffs.TickBuffs(enemy, 1.1);
+        m.Runtime.Tick(1.1 + HolderPass150.Lag); // 1.0.0.150: a buff that ran out ends on its holder's pass
         TestAssert.True(enemy.Buffs.Contains(second!));
         TestAssert.False(enemy.Buffs.Contains(first!));
     }
