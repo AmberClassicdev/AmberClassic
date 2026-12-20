@@ -77,10 +77,11 @@ public static class BbCastKindChecks
     [Check("scripting.bb-spell-cast-child-of-cast-type-2-sends-the-chain-and-hits-in-order")]
     public static void AChainChildAnnouncesOneUnitAndListsTheHops()
     {
-        using var probe = new Probe("Ryze");
+        // Port 150: Fiddlesticks's Dark Wind (Spell Flux is a plain missile in the 1.0.0.150 record, its bounces SpellFluxMissile casts).
+        using var probe = new Probe("FiddleSticks");
         var match = probe.Match;
-        TestAssert.Equal(2, BbChampionModule.CastType(GameData.Default.Spell("SpellFlux", 5)), "Spell Flux is CastType 2");
-        probe.Run(null, SetSpell("SpellFlux", 0, slotType: 2));
+        TestAssert.Equal(2, BbChampionModule.CastType(GameData.Default.Spell("DarkWind", 5)), "Dark Wind is CastType 2");
+        probe.Run(null, SetSpell("DarkWind", 0, slotType: 2));
         var casts = match.Log.Casts.Count;
         var health = match.Foe.Health;
         probe.Run(match.Foe, Child(0, "Target"));

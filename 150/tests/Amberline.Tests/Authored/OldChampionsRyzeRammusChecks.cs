@@ -59,18 +59,21 @@ public static class OldChampionsRyzeRammusChecks
     /// Spell Flux reads its 1.0.0.150 record (V1.0.0.139: mana, projectile speed, the 1% mana ratio) and keeps the chain cast type of its 1.0.0.132
     /// script; Desperate Power gives no maximum mana by rank any more and the 150 tooltip numbers of the three spells are filled.
     /// </summary>
-    [Check("authored150.ryze-spell-flux-reads-its-150-record-as-a-chain")]
-    public static void SpellFluxReadsIts150RecordAsAChain()
+    [Check("authored150.ryze-spell-flux-reads-its-150-record-and-bounces-with-spell-flux-missile")]
+    public static void SpellFluxReadsIts150RecordAndBouncesWithSpellFluxMissile()
     {
         var flux = GameData.Default.Spell("SpellFlux", 5);
-        TestAssert.Equal(2, BbChampionModule.CastType(flux), "the 132 chain cast type");
-        TestAssert.Equal(1, BbChampionModule.RawCount(flux, "SpellData*CastType"), "the record is the 1.0.0.150 one (a plain missile there)");
+        // Port 150 (Spells/SpellFlux.lua): the 1.0.0.150 cast type, a plain missile; the bounces are SpellFluxMissile casts, Ryze's ExtraSpell2.
+        TestAssert.Equal(1, BbChampionModule.CastType(flux), "the 1.0.0.150 cast type (a plain missile)");
+        TestAssert.Equal(1, BbChampionModule.CastType(GameData.Default.Spell("SpellFluxMissile", 5)), "SpellFluxMissile is a plain missile too");
+        TestAssert.True(Script("SpellFluxMissile").Walk().Any(item => item.Block.Function == "BBSpellCast" && item.Block.Number("SlotNumber") == 1),
+            "a bounce casts the next bounce (ExtraSlots 1)");
         TestAssert.Equal([60.0, 70.0, 80.0, 90.0, 100.0], flux.ManaCosts.ToArray(), "the 1.0.0.150 mana costs");
         TestAssert.Near(1000.0, flux.MissileSpeed, 1e-6, "the 1.0.0.150 projectile speed");
         TestAssert.Near(1.0, flux.EffectNumber(3, 1), 1e-9, "Effect3: 1% of maximum mana");
         var blocks = Script("SpellFlux").Walk().Select(item => item.Block).ToList();
         TestAssert.True(blocks.Any(block => block.Function == "BBMath" && block.Text("DestVar") == "ManaDamage" && block.Number("Src2Value") == 0.01),
-            "Patches/SpellFlux.lua: 1% of maximum mana");
+            "Spells/SpellFlux.lua: 1% of maximum mana");
         var character = CharScript("Ryze").Walk().Select(item => item.Block).ToList();
         TestAssert.False(character.Any(block => block.Function == "BBIncPermanentFlatPARPoolMod"), "no mana by ultimate rank");
     }
