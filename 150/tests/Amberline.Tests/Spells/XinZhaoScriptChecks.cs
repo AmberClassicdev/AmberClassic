@@ -419,7 +419,7 @@ public static partial class ChampionLiveRegressionChecks
             // Batch 340: the cooldown starts at the cast frame, not at the press.
             TestAssert.Near(100.0, xin.SpellCooldowns[3] + 0.6 - GameData.Default.Spell("XenZhaoParry", 3).CastDelay, 0.2,
                 $"{team}: rank 1 cooldown 100 s (1.0.0.150 data)");
-            match.Runtime.Tick(5.8);
+            match.Runtime.Tick(5.8 + HolderPass150.Lag); // 1.0.0.150: the buff ends on his pass
             TestAssert.Near(xinArmor, xin.Armor, 0.01, $"{team}: the armor is gone after six seconds");
             TestAssert.Near(xinBlock, xin.SpellBlock, 0.01, $"{team}: and the magic resistance");
         }
