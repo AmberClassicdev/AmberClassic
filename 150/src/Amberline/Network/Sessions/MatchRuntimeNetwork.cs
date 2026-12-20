@@ -152,6 +152,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         // MatchRuntime.Flushes Delivery once per source simulation step. Keep
         // this boundary to the native flush so an oversized wall step does
         // not cause an extra visibility/lifecycle pass.
+        SendBatches();
         _host.Flush();
     }
 
@@ -166,6 +167,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         _runtime.Delivery.Flush();
         SendReconnectStates();
         SendReplicationBatches(force: true);
+        SendBatches();
         _host.Flush();
     }
 
@@ -382,6 +384,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
             _runtime.Delivery.Flush();
             SendReconnectStates();
         }
+        SendBatches();
         _host.Flush();
         return handled;
     }
@@ -783,6 +786,36 @@ public sealed class MatchRuntimeNetwork : IDisposable
         SendWire(peer, packet);
     }
 
+    // Per connection: the peer and its channel-3 packets (150 layout, not yet encrypted) held for the next batch.
+    private readonly Dictionary<long, (LeagueEnetPeer Peer, List<byte[]> Packets)> _batches = new();
+
+    private byte[] Encrypted(byte[] plaintext) =>
+        plaintext.Length < LegacyBlowfish.BlockSize ? plaintext : _runtime.Cipher.Encrypt(plaintext);
+
+    /// <summary>The held channel-3 packets of one connection, as batches (a packet left alone as it was).</summary>
+    private void SendBatch(long connectionId)
+    {
+        if (!_batches.TryGetValue(connectionId, out var held) || held.Packets.Count == 0) return;
+        var packets = Patch150Batch.Build(held.Packets);
+        held.Packets.Clear();
+        foreach (var packet in packets)
+            held.Peer.TrySend(LeagueProtocolConstants.CombatChannel, Encrypted(packet), LeagueEnetPacketFlags.Reliable);
+    }
+
+    /// <summary>Every connection's held channel-3 packets, before the native flush.</summary>
+    private void SendBatches()
+    {
+        foreach (var connectionId in _batches.Keys.ToArray())
+        {
+            if (!_peers.ContainsKey(connectionId))
+            {
+                _batches.Remove(connectionId);
+                continue;
+            }
+            SendBatch(connectionId);
+        }
+    }
+
     /// <summary>The held replication blocks of every playing client whose period has passed (all of them with <paramref name="force"/>).</summary>
     private void SendReplicationBatches(bool force)
     {
@@ -802,7 +835,24 @@ public sealed class MatchRuntimeNetwork : IDisposable
             LeaguePacketReliability.Unsequenced => LeagueEnetPacketFlags.Unsequenced,
             _ => LeagueEnetPacketFlags.None,
         };
-        var wire = packet.ToWireBytes(_runtime.Cipher, _units150);
+        byte[] wire;
+        if (packet.Channel == LeagueProtocolConstants.CombatChannel && packet.Reliability == LeaguePacketReliability.Reliable &&
+            packet.Encrypt && packet.Plaintext.Length != 0)
+        {
+            // 1.0.0.150: channel-3 reliable packets wait for the next flush and go out in batches (Patch150Batch), as Riot's did.
+            var plaintext = Patch150Wire.ToClient(packet.Channel, packet.Plaintext.Span, _units150);
+            if (plaintext is null) return;
+            if (Patch150Batch.Fits(plaintext))
+            {
+                if (!_batches.TryGetValue(peer.ConnectionId, out var held)) _batches[peer.ConnectionId] = held = (peer, new List<byte[]>());
+                held.Packets.Add(plaintext);
+                TryEnqueueObserved(packet, peer.ConnectionId, static () => true);
+                return;
+            }
+            SendBatch(peer.ConnectionId);
+            wire = Encrypted(plaintext);
+        }
+        else wire = packet.ToWireBytes(_runtime.Cipher, _units150);
         // Patch 150: a packet the 150 client does not have (Patch150Wire) is not sent.
         if (wire.Length == 0 && packet.Plaintext.Length != 0) return;
         if (_log is not null && packet.Channel != 0 && _log.Admit("PKT", "DEBUG"))

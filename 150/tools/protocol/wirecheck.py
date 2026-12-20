@@ -19,6 +19,7 @@ import os
 import struct
 import sys
 from collections import defaultdict
+from replaycap import unbatch
 
 
 def client_hash(text):
@@ -790,6 +791,7 @@ def main(paths):
     errors = defaultdict(lambda: [0, None])
     unknown = defaultdict(int)
     dropped = defaultdict(int)
+    batches = defaultdict(int)
     for path in paths:
         with open(path) as lines:
             for line in lines:
@@ -803,29 +805,44 @@ def main(paths):
                 data = bytes.fromhex(parts[5])
                 if not data:
                     continue
-                # Channel 5 is the chat envelope: it starts with a client id, not an opcode.
-                key = (channel, data[0]) if channel != 5 else (5, 0)
-                entry = seen[key]
-                entry[0] += 1
-                entry[1] = min(entry[1], len(data))
-                entry[2] = max(entry[2], len(data))
-                if key in READERS:
-                    error = check(READERS[key][1], data)
-                    if error:
-                        errors[key][0] += 1
-                        errors[key][1] = errors[key][1] or f"{error} (at {parts[0]} s: {parts[5][:48]})"
-                elif key not in ELSEWHERE and channel != 5:
-                    unknown[key] += 1
+                packets = [data]
+                if channel in (3, 4) and data[0] == 0xFF:
+                    # A batch (Patch150Batch, Riot's layout in replaycap.py): each packet in it is checked as if it came alone.
+                    batches[channel] += 1
+                    try:
+                        packets = unbatch(data)
+                    except (ValueError, IndexError, struct.error) as error:
+                        errors[(channel, 0xFF)][0] += 1
+                        errors[(channel, 0xFF)][1] = errors[(channel, 0xFF)][1] or f"{error} (at {parts[0]} s: {parts[5][:48]})"
+                        continue
+                for data in packets:
+                    # Channel 5 is the chat envelope: it starts with a client id, not an opcode.
+                    key = (channel, data[0]) if channel != 5 else (5, 0)
+                    entry = seen[key]
+                    entry[0] += 1
+                    entry[1] = min(entry[1], len(data))
+                    entry[2] = max(entry[2], len(data))
+                    if key in READERS:
+                        error = check(READERS[key][1], data)
+                        if error:
+                            errors[key][0] += 1
+                            errors[key][1] = errors[key][1] or f"{error} (at {parts[0]} s: {data.hex()[:48]})"
+                    elif key not in ELSEWHERE and channel != 5:
+                        unknown[key] += 1
     for key in sorted(seen):
         count, low, high = seen[key]
         name = READERS[key][0] if key in READERS else ELSEWHERE.get(key, "chat" if key[0] == 5 else "?")
         state = "FAIL" if key in errors else "no proven reader" if key in unknown else "ok"
         print(f"ch{key[0]} 0x{key[1]:02X} {name}: {count} packets, {low}-{high} bytes, {state}")
+    for channel in sorted(batches):
+        print(f"ch{channel} 0xFF batches: {batches[channel]}, every packet in them checked above")
     for key in sorted(dropped):
         print(f"ch{key[0]} 132 opcode 0x{key[1]}: {dropped[key]} packets not sent (150 has no such packet)")
     for key in sorted(errors):
         count, first = errors[key]
-        print(f"FAIL ch{key[0]} 0x{key[1]:02X} {READERS[key][0]} [{READERS[key][2]}]: {count} packets, first: {first}")
+        name = READERS[key][0] if key in READERS else "batch"
+        where = READERS[key][2] if key in READERS else "replaycap.py layout"
+        print(f"FAIL ch{key[0]} 0x{key[1]:02X} {name} [{where}]: {count} packets, first: {first}")
     for key in sorted(unknown):
         print(f"NO PROVEN READER ch{key[0]} 0x{key[1]:02X}: {unknown[key]} packets")
     for field in sorted(HASHES):
