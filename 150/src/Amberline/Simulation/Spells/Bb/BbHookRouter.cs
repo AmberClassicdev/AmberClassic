@@ -599,6 +599,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // Malzahar's Nether Grasp: the record's AlzaharNetherGrasp_tar.troy on no target (151: 0 of 18 casts, 152: 0 of 33); the script's
         // AlzaharNetherGrasp_beam went out.
         "AlZaharNetherGrasp",
+        // Amumu's Tantrum: the 132 record's Tantrum_tar.troy is drawn by its patch (Patches/Tantrum.lua) as Riot's server drew it (bound to
+        // the unit hit on its spine, no target unit: 151, 1113 effects), with Sad Robot Amumu's variant; the pass would add the base beside it.
+        "Tantrum",
     };
 
     /// <param name="world">
