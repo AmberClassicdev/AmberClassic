@@ -41,10 +41,10 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
         ReplicationDelivery delivery, ReplicationSyncCounter sync,
         FidelityTrace? fidelityTrace = null, CollisionDiagnosticSink? movementTrace = null,
         Func<double>? clock = null, Func<Entity, ForcedMoveState, Position2>? dashDestination = null,
-        Func<IEnumerable<Entity>>? minions = null)
+        Func<IEnumerable<Entity>>? minions = null, Func<long>? routeSync = null)
     { _navigation = navigation; _delivery = delivery; _sync = sync;
       _fidelityTrace = fidelityTrace; _movementTrace = movementTrace; _clock = clock;
-      _minions = minions; }
+      _minions = minions; _routeSync = routeSync; }
 
     public bool IsReferenceReady(Entity minion) => minion.Created;
     public bool TryGetClientPosition(Entity minion, out Position2 position)
@@ -104,6 +104,7 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
 
     private void SendNow(Entity minion, IReadOnlyList<Position2> waypoints, long syncId, string reason)
     {
+        NoteRoute(minion, waypoints);
         _delivery.Enqueue(VisionPackets.WaypointList(
             minion.NetId, waypoints, checked((uint)syncId)));
         _fidelityTrace?.NoteOrder(minion.NetId, "waypoint",
@@ -149,6 +150,7 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
     public void FlushHeldOrders()
     {
         SightDashes();
+        RefreshLaneRoutes();
         if (_held.Count == 0) return;
         var now = _clock?.Invoke() ?? double.PositiveInfinity;
         var due = new List<HeldOrder>();
@@ -167,6 +169,56 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
             SendNow(order.Minion, route, order.SyncId, order.Reason);
         }
     }
+
+    // 1.0.0.150: Riot's server sent a marching lane minion its route again, to the same destination from where it stood, when the last
+    // route it had sent that minion was 2 s old and the minion still walked it. LoLReplay player replay 5f6e (30 October 2012): of 28 997
+    // pairs of consecutive WaypointGroup entries of a lane minion, 4 874 keep the destination, most of them 2.0 s apart (1 804; then
+    // 0.5 s 856, 2.5 s 318, 1.5 s 250, the AI's half-second steps); the repeat starts at the minion and holds the rest of the route.
+    // Our minion AI (host/, shared with the 132 server) sends a route only when it decides one, so the repeat is made here.
+    private const double LaneRouteRefreshSeconds = 2.0;
+    private readonly Func<long>? _routeSync;
+    private readonly Dictionary<uint, (Entity Minion, double At, Position2 Destination)> _laneRoutes = new();
+
+    /// <summary>Lane routes sent again because they were 2 s old (diagnostics).</summary>
+    public long RefreshedLaneRoutes { get; private set; }
+
+    private void NoteRoute(Entity minion, IReadOnlyList<Position2> waypoints)
+    {
+        if (minion.Kind != EntityKind.Minion || _clock is null || _routeSync is null) return;
+        if (waypoints.Count < 2) _laneRoutes.Remove(minion.NetId);
+        else _laneRoutes[minion.NetId] = (minion, _clock(), waypoints[^1]);
+    }
+
+    private void RefreshLaneRoutes()
+    {
+        if (_clock is null || _routeSync is null || _laneRoutes.Count == 0) return;
+        var now = _clock();
+        List<Entity>? due = null;
+        List<uint>? gone = null;
+        foreach (var (netId, (minion, at, destination)) in _laneRoutes)
+        {
+            if (!minion.Alive || minion.Waypoints.Count == 0 || !SamePoint(minion.Waypoints[^1], destination))
+            {
+                (gone ??= new()).Add(netId);
+                continue;
+            }
+            if (now + 1e-9 < at + LaneRouteRefreshSeconds || minion.ForcedMove is not null || !minion.Created ||
+                _held.Any(order => ReferenceEquals(order.Minion, minion))) continue;
+            (due ??= new()).Add(minion);
+        }
+        if (gone is not null) foreach (var netId in gone) _laneRoutes.Remove(netId);
+        if (due is null) return;
+        foreach (var minion in due)
+        {
+            var route = new List<Position2>(minion.Waypoints.Count + 1) { minion.Position };
+            route.AddRange(minion.Waypoints);
+            SendNow(minion, route, _routeSync(), "lane-route-refresh");
+            RefreshedLaneRoutes++;
+        }
+    }
+
+    private static bool SamePoint(Position2 a, Position2 b) =>
+        Math.Abs(a.X - b.X) <= 2.0 && Math.Abs(a.Z - b.Z) <= 2.0;
 
     public void SendStop(Entity minion, long syncId, string reason) => SendWaypoints(
         minion, [minion.Position], syncId, reason);
