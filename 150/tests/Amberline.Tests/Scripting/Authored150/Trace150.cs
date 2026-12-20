@@ -197,4 +197,25 @@ public static partial class ChampionLiveRegressionChecks
         Dump150("can cast descent on Annie: " + match.Runtime.Spells.CanCast(elise, 2, annie.NetId, new Position3(annie.Position.X, 0, annie.Position.Z), match.Runtime.Spells.CurrentTime), []);
         Cast150(match, elise, 2, annie.Position, annie); Run150(match, 1.5, "Elise spider E descent on Annie");
     }
+    [Check("trace150.nautilus-r")]
+    public static void TraceNautilusR()
+    {
+        using var match = new Match("Nautilus", Team.Order, enemyChampion: "Annie", extraEnemy: true, extraEnemyChampion: "Ashe");
+        var nautilus = match.Hero(0); var annie = match.Hero(1); var ashe = match.Hero(2);
+        nautilus.SkinId = TraceSkin150;
+        nautilus.SpellRanks[3] = Math.Max(1, nautilus.SpellRanks[3]);
+        annie.Position = new Position2(nautilus.Position.X + 750.0, nautilus.Position.Z);
+        ashe.Position = new Position2(nautilus.Position.X + 350.0, nautilus.Position.Z + 50.0);
+        match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, nautilus, 3, annie.Position, annie);
+        var log = new List<string>();
+        for (var t = 0.0; t < 2.5; t += 1.0 / 30.0)
+        {
+            match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush(); log.AddRange(Trace150(match));
+            var seeker = match.Runtime.World.Entities.Values.FirstOrDefault(u => u.Placemarker && u.Alive);
+            if (seeker is not null)
+                log.Add(FormattableString.Invariant($"        seeker at {seeker.Position.X - nautilus.Position.X:0} / {seeker.Position.Z - nautilus.Position.Z:0}, Annie {annie.Position.X - nautilus.Position.X:0}"));
+        }
+        Dump150("Nautilus R on Annie at 750, Ashe on the way", log);
+    }
 }

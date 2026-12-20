@@ -113,6 +113,8 @@ public static class Authored150DravenChecks
         TestAssert.True(match.Hero.AttackSpeedMod > baseAttack + 0.3, $"attack speed +40% ({baseAttack:0.00} -> {match.Hero.AttackSpeedMod:0.00})");
         match.Advance(2.0);
         TestAssert.Near(baseSpeed, match.Hero.Speed, 1.0, "movement speed back to normal");
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Draven Spell2", StringComparison.Ordinal)),
+            "the instant cast's clip is played by the server: " + string.Join(" | ", match.Log.Animations));
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 

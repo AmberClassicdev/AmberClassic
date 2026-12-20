@@ -7,6 +7,8 @@
 -- NautilusBackswingAttack (ExtraSpell5, Attack_back) in turn; their 150 stubs preload the passive's and the wrath's effects and buffs.
 -- The order of the two wrath swings is a choice (the wide swing's stub preloads a NautilusBackswing mark, read here as "the back swing
 -- comes next"). Nautilus_passive_impact.troy is the stagger's impact (preloaded by the 150 stub of NautilusRavageStrikeAttack).
+-- Skins: the 1.0.0.150 stub preloads a variant of these effects per skin; the server picks it by BBGetSkinID (index of the character file:
+-- 1 nautilus_Submarine = _submarine, 2 nautilus_Subterranean = _terranian, 3 nautilus_astronaut = _Astro). A skin without a variant keeps the base name.
 BuffOnPreAttackBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Slot", SrcValue = -1 } },
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_AI }, SubBlocks = {
@@ -54,7 +56,13 @@ BuffOnHitUnitBuildingBlocks = {
               DamageVar = "Bonus", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0,
               PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
           { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "At" } },
-          { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_passive_impact.troy", BindObjectVar = "Nothing", PosVar = "At", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+          { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "NautilusSkin" } },
+          { Function = BBIf, Params = { Src1Var = "NautilusSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+            { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Astro_passive_impact.troy", BindObjectVar = "Nothing", PosVar = "At", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+          } },
+          { Function = BBElse, Params = {}, SubBlocks = {
+            { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_passive_impact.troy", BindObjectVar = "Nothing", PosVar = "At", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+          } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "NautilusPassiveRoot",
               BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Snare, MaxStack = 1, NumberOfStacks = 1,
               Duration = 0, DurationVar = "Root", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = true,
