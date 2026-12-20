@@ -22,6 +22,11 @@
     <Using Remove="System.Drawing" />
     <!-- Batch 797: the files both patch lines share are in host/ (included here, before the installer's Compile Remove below). -->
     <Compile Include="$(HostRoot)src\Amberline.AirCompanion\**\*.cs" LinkBase="host" />
+    <!-- 1.0.0.150 line (owner's asks, 19 and 20 December 2026): a new install takes the published client bundle first
+         (ClientBundleDownload.cs, PlayerInstallWindow.Bundle.cs), and the install ends with the Windows runtimes the game needs
+         (CompanionLine.AfterInstall). This line keeps its own copies of the two files that call them; host/'s stay as they are for 1.0.0.126 and 1.0.0.132. -->
+    <Compile Remove="$(HostRoot)src\Amberline.AirCompanion\PlayerInstall.cs" />
+    <Compile Remove="$(HostRoot)src\Amberline.AirCompanion\PlayerInstallWindow.cs" />
   </ItemGroup>
   <!-- NOT RETAIL: the client-files installer (the install-files mode, the friend launcher's setup) can be removed from a public build. While
        ClientFilesInstaller.cs (in host/, batch 797) exists it defines AMBERLINE_ARCHIVE_INSTALLER (Program.cs and the tests compile that
