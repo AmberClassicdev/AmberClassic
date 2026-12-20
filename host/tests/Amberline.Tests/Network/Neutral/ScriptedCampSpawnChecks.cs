@@ -52,10 +52,11 @@ public static class ScriptedCampSpawnChecks
             for (var index = 0; index < members.Count; index++)
             {
                 var point = new Position2(scripted[index].X, scripted[index].Z);
-                if (TestLine.Patch132)
+                if (TestLine.Patch132 && grid.IsMovementWalkable(point))
                 {
-                    // The 132 line (recorded 1.0.0.132 games, owner's choice of 20 December 2026): every member keeps its scripted point,
-                    // its height included, even where the script's point is blocked (the wolf 8.1.2, the small golem 11.1.1).
+                    // The 132 line (recorded 1.0.0.132 games, owner's choice of 20 December 2026): a member keeps its scripted point, its
+                    // height included. The two on blocked points (the wolf 8.1.2, the small golem 11.1.1) still move below: on its point the
+                    // wolf cannot finish its walk home (fc71271).
                     TestAssert.True(members[index].Home == scripted[index],
                         $"{label} camp {camp} member {index + 1} spawns at its scripted point {scripted[index]}, not {members[index].Home}");
                     TestAssert.True(members[index].Entity.Position == point,
