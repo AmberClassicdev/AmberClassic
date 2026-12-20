@@ -15,7 +15,7 @@ SelfExecuteBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Wave", DestVarTable = "NextBuffVars", SrcValue = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "NautilusSplashZone",
       BuffAddType = BUFF_STACKS_AND_OVERLAPS, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 3, NumberOfStacks = 1,
-      Duration = 0.6, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
+      Duration = 0.6, BuffVarsTable = "NextBuffVars", TickRate = 0.28, CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
 local Wave = {
   { Function = BBMath, Params = { Src1Var = "Wave", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, DestVar = "Wave",
@@ -82,9 +82,9 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Center", RequiredVarTable = "InstanceVars" } },
   { Function = BBIf, Params = { Value1 = 1, Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = Wave },
 }
+-- The further waves run on the buff's own TickRate (0.28 s), not on a BBExecutePeriodically: a periodic is only tested on the holder's
+-- quarter-second pass (Riot 150 replays), and Riot's waves are not on that pass (150/151 spectator replays: Nautilus_E_Impact.troy
+-- 0.29 s and 0.58 s after the first ring, every cast).
 BuffOnUpdateActionsBuildingBlocks = {
-  { Function = BBIf, Params = { Src1Var = "Wave", Src1VarTable = "InstanceVars", Value2 = 3, CompareOp = CO_LESS_THAN }, SubBlocks = {
-    { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.28, TrackTimeVar = "LastWave", TrackTimeVarTable = "InstanceVars",
-        ExecuteImmediately = false }, SubBlocks = Wave },
-  } },
+  { Function = BBIf, Params = { Src1Var = "Wave", Src1VarTable = "InstanceVars", Value2 = 3, CompareOp = CO_LESS_THAN }, SubBlocks = Wave },
 }

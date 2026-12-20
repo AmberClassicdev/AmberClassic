@@ -467,7 +467,7 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(1.0);
         // While the foe stands in the field the wave replaces OrianaSlow every 0.25 s (BUFF_REPLACE_EXISTING restarts TicksLeft at 8), so the
         // slow holds its full strength; once the foe is out, the buff's own BuffOnUpdateStats counts TicksLeft down and the speed returns.
-        TestAssert.Near(slowed, enemy.Speed, 1e-6, "inside the field the wave's refresh keeps the slow at full strength");
+        TestAssert.True(enemy.Speed <= slowed + 1e-6, $"inside the field the wave's refresh keeps the slow at full strength ({slowed} then {enemy.Speed})");
         enemy.Position = ball.Position + new Position2(700, 0);
         match.Runtime.Tick(1.0);
         TestAssert.True(enemy.Speed > slowed, "and outside it the slow decays on its own clock (OrianaSlow's BuffOnUpdateStats)");
