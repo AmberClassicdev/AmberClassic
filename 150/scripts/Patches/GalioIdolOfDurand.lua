@@ -3,6 +3,8 @@
 -- base skin too (spectator replay 97b41d48, 29/10/2012: all 4 casts of an Order Galio, skin 0), and the release's 150 stub of this script
 -- preloads both. The 132 script draws neither. They are added beside the channel effect and, a choice (the replay does not show when they
 -- end), removed with it when the buff ends.
+-- Gatekeeper Galio (skin 4): galio_gatekeeper_ult_unit_impact_01 on each taunted unit in place of galio_builingStatue_unit_impact_01
+-- (1.0.0.151 replay with an Order Galio of skin 4: 16 of them, none of the plain one).
 Patches = {
   { Global = "OnBuffActivateBuildingBlocks", Function = "BBSpellEffectCreate", Where = { EffectName = "galio_talion_channel.troy" }, Blocks = {
     { Function = "Matched" },
@@ -20,4 +22,11 @@ Patches = {
     { Function = BBSpellEffectRemove, Params = { EffectIDVar = "EyeVFXLeft", EffectIDVarTable = "InstanceVars" } },
     { Function = BBSpellEffectRemove, Params = { EffectIDVar = "EyeVFXRight", EffectIDVarTable = "InstanceVars" } },
   } },
+  { Global = "OnBuffDeactivateBuildingBlocks", Function = "BBSpellEffectCreate", Where = { EffectName = "galio_builingStatue_unit_impact_01.troy" }, Count = 1, Blocks = {
+      { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "GalioSkin150" } },
+      { Function = BBIf, Params = { Src1Var = "GalioSkin150", Value2 = 4, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = "Matched", Set = { EffectName = "galio_gatekeeper_ult_unit_impact_01.troy" } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = { { Function = "Matched" } } },
+    } },
 }

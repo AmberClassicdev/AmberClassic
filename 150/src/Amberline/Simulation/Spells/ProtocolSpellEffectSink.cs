@@ -54,6 +54,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         _data = data ?? GameData.Default;
     }
 
+    /// <inheritdoc/>
+    public int CastHooksMark() => _queue is Amberline.Network.Replication.ReplicationDelivery delivery ? delivery.CastHooksMark() : -1;
+
+    /// <inheritdoc/>
+    public void HoldCastHooks(Entity caster, int mark)
+    {
+        if (mark >= 0 && _queue is Amberline.Network.Replication.ReplicationDelivery delivery) delivery.HoldCastHooks(caster.NetId, mark);
+    }
+
     public bool IsReferenceReady(Entity unit) => unit.UnitType is not (UnitType.Minion or UnitType.Monster) || unit.Created;
 
     public void SendCast(Entity caster, SpellCastInfo info, long casterPositionSyncId = 0, bool missileOnlyForCaster = false)
@@ -72,7 +81,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // (the caster's stop routine), so that send opens no windup and no channel on the server
         // either. Reconstruction (batch 400): follows the batch 393 choice that the caster's client gets the missile alone.
         if (!missileOnlyForCaster) NoteCastWindup(caster, info);
-        info = WithSelfTarget150(caster, WithDesignerTimes150(info));
+        info = WithSpellNetId150(WithSelfTarget150(caster, WithDesignerTimes150(info)), answer: true);
         if (caster.UnitType == UnitType.Hero && info.Slot < ChampionSlots) _lastSlotCasts[(caster.NetId, info.Slot)] = info;
         if (_queue is IReplicationIntentQueue typed)
         {
@@ -115,6 +124,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void SendInstantMissileCast(Entity caster, SpellCastInfo info)
     {
         // No cast answer replaces the client's current SpellCaster (the 0x41 builds none), so a dropped swing needs no stop here (SendCast).
+        info = WithSpellNetId150(info);
+        info = WithDesignerTimes150(info);
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueCast(new SpellCastReplicationMessage(caster.NetId, info, MissileOnly: true));
@@ -170,19 +181,26 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     {
         if ((info.Flags & 0x01) != 0) return info;
         _spellNamesByHash ??= SpellNamesByHash();
-        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name) || _data.SpellChannelDuration(name) > 0.0) return info;
+        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name)) return info;
+        var channel = _data.SpellChannelDuration(name);
+        // A channel whose sender wrote its times (BbChampionModule.Channelled, SummonersRecall) keeps them. An Instacast spell with a
+        // ChannelDuration of its own has no such sender and left 0: Fiddlesticks' Drain (Instacast, ChannelDuration 6, casts DrainChannel)
+        // went out as 0 / 0.25. Riot's answers for it are 0.25 / 6.25 (44 of 44 in the 150/151 replays), the same record cast time and
+        // cast + ChannelDuration total as its other channels (Crowstorm 0.25/1.75, AbsoluteZero 0.25/3.25, DrainChannel 0.25/5.25).
+        if (channel > 0.0 && info.DesignerCastTime != 0f) return info;
         SpellData spell;
         try { spell = _data.Spell(name); }
         catch (InibinException) { return info; }
         double Number(string key) => spell.Raw.TryGetValue(InibinReader.KeyHash(key), out var value) && value.IsNumeric ? value.AsDouble() : 0.0;
         var overrideCast = Number("SpellData*OverrideCastTime");
         var cast = overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent"));
+        if (channel > 0.0) return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)(cast + channel) };
         return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)_data.DesignerTotalTime(spell) };
     }
 
     /// <summary>
     /// Riot's 1.0.0.150/151 server listed the caster as the one target of a self-targeted spell's cast answer (TargettingType 0), at the
-    /// launch position, hit result 0: 1648 of the 1649 self-targeted cast answers of the three 1.0.0.150 replays, 24640 of 24684 with the 73
+    /// launch position, hit result 0 (also a TargettingType 4 spell with AlwaysSelf, see HasAlwaysSelf): 1648 of the 1649 self-targeted cast answers of the three 1.0.0.150 replays, 24640 of 24684 with the 73
     /// 1.0.0.151 ones (Recall, potions, RengarQ, Pounce, PickACard, DianaOrbs, EliseR, Fiora's FioraDanceStrike child...); none had an empty
     /// list, the rest named another unit. Ours left the list empty. An attack (flags bit 0) keeps its own list.
     /// </summary>
@@ -194,15 +212,57 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         SpellData spell;
         try { spell = _data.Spell(name); }
         catch (InibinException) { return info; }
-        if (Bb.BbChampionModule.Targeting(spell) != Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_Self) return info;
+        var targeting = Bb.BbChampionModule.Targeting(spell);
+        if (targeting != Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_Self &&
+            !(targeting == Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_SelfAOE && HasAlwaysSelf(spell))) return info;
         return info with { Targets = [new SpellCastTarget(caster.NetId, info.LaunchPosition, 0)] };
     }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _spellNetIdsByMissile = new();
+
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): Riot's server gave every cast its own spell net id, allocated from the object ids right after the cast's
+    /// missile id: 5 754 of the 6 601 cast answers of the three 150 replays carry missile id + 1, the other 847 carry 0 (attacks sent as
+    /// spells, BbHookRouter.RunAttackCast); the missile replications (0x3A) carry the same id as the cast answer of their missile (123 of
+    /// 123, and missile id + 1 for the 2 134 missiles with no answer). Ours wrote the caster's net id. The senders still fill the caster's id
+    /// (or 0 for an attack); it is replaced here by an id taken from the missile range, one per cast and kept for its missile's packets.
+    /// Riot also allocated a missile id for a cast with no missile (its answers carry one); ours keeps 0 there (Reconstruction: the client's
+    /// use of a missile id that names no object is not read).
+    /// </summary>
+    private SpellCastInfo WithSpellNetId150(SpellCastInfo info, bool answer = false)
+    {
+        if (info.SpellNetId == 0 || info.SpellNetId != info.CasterNetId) return info;
+        if (info.MissileNetId == 0) return info with { SpellNetId = _allocate(UnitType.Missile) };
+        // A cast answer always takes a fresh id (a missile id handed out again after the range wrapped must not inherit an old cast's).
+        var id = answer
+            ? _spellNetIdsByMissile[info.MissileNetId] = _allocate(UnitType.Missile)
+            : _spellNetIdsByMissile.GetOrAdd(info.MissileNetId, _ => _allocate(UnitType.Missile));
+        return info with { SpellNetId = id };
+    }
+
+    // SpellData*Flags 0x40000 (AlwaysSelf). A self-centred area spell with it (TargettingType 4: RengarR, OlafRagnarok, NocturneShroudofDarkness,
+    // Highlander, Meditate, Tremors2, RivenMartyr...) never had an empty list on Riot's server either: 7375 such answers in the 1.0.0.150/151
+    // replays, none empty, the caster alone when no one else was listed (4834); without the flag 2794 of 7516 were empty (RengarW, Swipe...).
+    private static bool HasAlwaysSelf(SpellData spell) =>
+        spell.Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*Flags"), out var flags) && (flags.AsClientInt() & 0x40000) != 0;
 
     // The cast packet's spell carries the Instacast bit (SpellData*Flags 4), the bit Client_DoCastSpell tests.
     private bool IsInstacast(SpellCastInfo info)
     {
         _spellNamesByHash ??= SpellNamesByHash();
         return _spellNamesByHash.TryGetValue(info.SpellHash, out var name) && _data.Spell(name).IsInstant;
+    }
+
+    // Riot's 1.0.0.150/151 server wrote 0 in the speed field of a circle missile's replication (CastType 4): every one of the 13 such
+    // spells of the LoLReplay replays (AhriFoxFireMissile 1038 packets, DianaOrbsMissile 1506, DianaArcThrow and its Inner/Outer arcs
+    // 3166), while the 353 missile and line-missile spells (CastType 1 and 3) carry the record's MissileSpeed. Ours wrote the length of
+    // the launch velocity (300, 390, 1680).
+    private bool IsCircleMissile(SpellCastInfo info)
+    {
+        _spellNamesByHash ??= SpellNamesByHash();
+        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name)) return false;
+        try { return Bb.BbChampionModule.CastType(_data.Spell(name)) == 4; }
+        catch (InibinException) { return false; }
     }
 
     private Dictionary<uint, string> SpellNamesByHash()
@@ -216,8 +276,10 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Position3 direction, Position3 velocity, Position3 startPoint, Position3 endPoint,
         Position3? unitPosition = null, Position3? casterPosition = null, bool needsCastAnnouncement = false)
     {
+        info = WithSpellNetId150(info);
+        info = WithDesignerTimes150(info);
         var speed = Math.Sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y + velocity.Z * velocity.Z);
-        var wireSpeed = Float(speed);
+        var wireSpeed = IsCircleMissile(info) ? 0f : Float(speed);
         var wireCasterPosition = casterPosition ?? position;
         if (_queue is IReplicationIntentQueue typed)
         {
@@ -236,11 +298,13 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Position3 direction, Position3 velocity, Position3 startPoint, Position3 endPoint,
         Position3 unitPosition, Position3 casterPosition, float speed, float lifePercentage)
     {
+        info = WithSpellNetId150(info);
+        info = WithDesignerTimes150(info);
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueMissile(new MissileReplicationMessage(
                 caster.NetId, position, casterPosition, direction, velocity,
-                startPoint, endPoint, unitPosition, speed, lifePercentage, 0, info,
+                startPoint, endPoint, unitPosition, IsCircleMissile(info) ? 0f : speed, lifePercentage, 0, info,
                 RefreshOnly: true));
         }
     }
@@ -338,6 +402,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         _queue.EnqueueLifecycle(unit.NetId, 0, _ => CombatPackets.ForceDead(unit.NetId, duration));
     }
 
+    public void SendSay(Entity unit, string text, int floatTextType) =>
+        Enqueue(CombatPackets.MessageToClient(unit.NetId, text, floatTextType));
+
     public void SendShowHealthBar(Entity unit, bool show) =>
         Enqueue(CombatPackets.ShowHealthBar(unit.NetId, show));
 
@@ -412,6 +479,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Position3 startPoint, Position3 endPoint, Position3 unitPosition,
         Position3 casterPosition)
     {
+        info = WithSpellNetId150(info);
+        info = WithDesignerTimes150(info);
         var speed = Math.Sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y + velocity.Z * velocity.Z);
         if (_queue is IReplicationIntentQueue typed)
             typed.EnqueueMissile(new MissileReplicationMessage(projection.NetId,
@@ -436,6 +505,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Position3 startPoint, Position3 endPoint, Position3 unitPosition,
         Position3 casterPosition, float speed, float lifePercentage)
     {
+        info = WithSpellNetId150(info);
+        info = WithDesignerTimes150(info);
         if (_queue is IReplicationIntentQueue typed)
             typed.EnqueueMissile(new MissileReplicationMessage(projection.NetId,
                 position, casterPosition, direction, velocity, startPoint, endPoint,
@@ -670,6 +741,22 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _fourths = new();
 
+    // 1.0.0.150 (20 December 2026): the unit an effect was bound to, for the header of its FXKill. Riot's 150 server put the bound unit in
+    // the kill's header: 4 519 of the 5 503 kills of a bound effect in the three 150 replays (Landslide_buf, armsmaster_empower_buf,
+    // Elise_spider_Q_tar, TeleportHome...), 0 for every kill of an unbound effect (719). Unexplained: the other 984 bound kills carried 0
+    // (vayne_W_ring1/2, galio_windTunnel_speed_buf, olaf_waterLog_debuf and taricgemstorm always did); neither the creation's flags, package,
+    // fourth id nor a buff removal in the same frame separates them. Ours always wrote 0.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _binds = new();
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, uint> _buffPackages = new();
+
+    /// <summary>
+    /// The 150 package key of the last buff add sent for this holder's slot, 0 for none (Patch150Units.BuffPackageOfAdd). Riot's 150 server
+    /// fills it on every BuffAdd2: of the 15 642 adds in the 1.0.0.150 replays none carries 0; 7 446 name the caster's character and skin
+    /// ([Character]MissFortune00 on MissFortunePassiveStack), the others an item ([Item]3022), [Shared] or a monster's character.
+    /// </summary>
+    public uint BuffPackageOf(uint holderNetId, byte slot) => _buffPackages.TryGetValue(((ulong)holderNetId << 8) | slot, out var key) ? key : 0;
+
     /// <inheritdoc />
     public uint EffectFourthNetId { get; set; }
 
@@ -694,6 +781,17 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public uint CreateHitEffect(string effectName, Position2 position, uint bindNetId, double height) =>
         CreateEffectAt(effectName, position, bindNetId: bindNetId, flags: 0x08, heightProvider: (x, z) => _height(x, z) + height);
 
+    /// <summary>
+    /// 1.0.0.150: the particles of the shared Taunt buff (DATA/Spells/Taunt.luaobj, which picks one by the taunter's mark), drawn natively
+    /// (BbNativeHandlers.DrawTauntEffects). Riot's server sent them under the [Shared] package with flags 0x20 (EFFCREATE_SIMULATE_WHILE_OFF_SCREEN),
+    /// as a script's effects: replays 150 (26 galio_taunt_unit_indicator) and 151 (62 of it, 100 Global_Taunt_multi_unit, 35 Global_Taunt,
+    /// 86 shen_shadowDash_unit_impact), none under another key. Without it they went out under key 0 with flags 0.
+    /// </summary>
+    private static readonly HashSet<string> TauntParticles150 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "galio_taunt_unit_indicator", "Global_Taunt_multi_unit", "global_taunt", "shen_shadowDash_unit_impact",
+    };
+
     private uint CreateEffectAt(string effectName, Position2 position, Position2? target = null,
         uint targetNetId = 0, uint bindNetId = 0, Position3 direction = default,
         Position2? ownerPosition = null, Team? alliedTeam = null, string? enemyEffectName = null,
@@ -711,7 +809,13 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         }
         var effect = _allocate(UnitType.Missile);
         if (EffectPackage != 0) _packages[effect] = EffectPackage;
+        else if (TauntParticles150.Contains(GameData.ParticleStem(effectName)))
+        {
+            _packages[effect] = Amberline.Network.Protocol.Patch150Wire.PackageHash("[Shared]");
+            flags |= 0x20;
+        }
         if (EffectFourthNetId != 0) _fourths[effect] = EffectFourthNetId;
+        if (bindNetId != 0) _binds[effect] = bindNetId;
         // A spell's hit effect (BbHookRouter.DrawDefaultEffect) goes out at the origin with height 0, as Riot's 150 server sent it.
         var atOrigin = EffectFourthNetId != 0 && position.Equals(default(Position2));
         // Native 0x8C uses its third position to refresh targetNetId. Keep an
@@ -784,7 +888,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         if (effectNetId == 0) return;
         _packages.TryRemove(effectNetId, out _);
         _fourths.TryRemove(effectNetId, out _);
-        var packet = FxPackets.Kill(effectNetId);
+        _binds.TryRemove(effectNetId, out var bound);
+        var packet = FxPackets.Kill(effectNetId, bound);
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueEffectDestroy(new EffectDestroyReplicationMessage(packet, effectNetId));
@@ -796,7 +901,10 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void RetireEffect(uint effectNetId)
     {
         if (effectNetId != 0 && _queue is IReplicationIntentQueue typed)
-            typed.EnqueueEffectDestroy(new EffectDestroyReplicationMessage(FxPackets.Kill(effectNetId), effectNetId, LateCopiesOnly: true));
+        {
+            _binds.TryRemove(effectNetId, out var bound);
+            typed.EnqueueEffectDestroy(new EffectDestroyReplicationMessage(FxPackets.Kill(effectNetId, bound), effectNetId, LateCopiesOnly: true));
+        }
     }
 
     // Batch 947: the seconds by which an endless system of single particles has shown everything (both variants'), null when either keeps showing.
@@ -822,12 +930,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         !buff.Payload.ServerOnlyMarker && buff.Type != BuffType.Internal && _data.ClientKnowsBuff(buff.Name);
 
     /// <summary>
-    /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time plus the
-    /// margin a periodically re-added buff is given so its client copy cannot run out before the next re-add reaches it
-    /// (<see cref="BuffPayload.WireDurationMargin"/>). The server's timer still ends where the script's Duration says.
+    /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time, as the script set it.
+    /// 1.0.0.150 (20 December 2026): Riot's server sent the script's duration exactly, with no margin for a periodically re-added buff
+    /// (replays 150/151: SonaHymnofValorAuraB 0.25, AegisoftheLegionAuraFriend and WillOfTheAncientsFriendly 1.0, HeightenedLearning 5.0;
+    /// we sent 0.283, 1.033 and 5.25). Where the client's copy runs out before the re-add, Riot sends the remove and a fresh add in the same
+    /// frame (ReplicationDelivery.LapsedCopyRemove); <see cref="BuffPayload.WireDurationMargin"/> now only marks the server-side hold of the
+    /// expiry for that re-add (BuffLifecycle.TickBuffs), never the wire.
     /// </summary>
     private static float WireDuration(BuffState buff) =>
-        Float(buff.ExpiresAt + buff.Payload.WireDurationMargin);
+        Float(buff.ExpiresAt);
 
     /// <summary>
     /// Batch 909 (owner, 19 November 2026: True Grit's ring "restarts at every +1"). The running time an add carries: how long the buff's timer has
@@ -872,6 +983,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 return;
             }
             var lead = members.OrderByDescending(member => member.ExpiresAt).First();
+            if (lead.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.WireSlot] = lead.Payload.WirePackage150;
             Enqueue(SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.WireSlot),
                 (byte)lead.Type, nameHash,
                 WireDuration(lead), lead.CasterNetId, checked((byte)members.Count),
@@ -879,6 +991,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             if (added) SendBuffTooltip(unit, buff);
             return;
         }
+        if (added && buff.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.Slot] = buff.Payload.WirePackage150;
         var packet = added
             ? SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.Slot),
                 (byte)buff.Type, nameHash,

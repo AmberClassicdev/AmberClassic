@@ -1,14 +1,16 @@
 -- NOT RETAIL. Bouncing Blade, 1.0.0.150 (kit remade in 1.0.0.145). The globals are the 150 file's (kept by the loader). The blade
 -- hits its target for KatarinaQ Effect2 (+ Coefficient x ability power) magic damage, then bounces to the closest enemy within 375 not yet
 -- hit, up to 4 bounces (5 units), each bounce dealing 10% less (1.0.0.145 notes: four bounces at 10% less each; 375 is the wiki's bounce
--- range). Each unit hit is marked for 4 s (KatarinaQMark). The bounce is KatarinaQMis (ExtraSpell3, extra slot 2),
+-- range). Each unit hit is marked for 4.25 s (KatarinaQMark; 4 s in the notes, 4.25 in Riot's 151 traffic). The bounce is KatarinaQMis (ExtraSpell3, extra slot 2),
 -- fired from the unit just hit, as the 1.0.0.132 Brand Pyroclasm script fires its bounces. The bounce count is CharVars.KatarinaQBounces,
 -- reset by each cast.
 SelfExecuteBuildingBlocks = {
   {Function = BBSetVarInTable, Params = {DestVar = "KatarinaQBounces", DestVarTable = "CharVars", SrcValue = 0}},
 }
 -- Each unit hit shows katarina_bouncingBlades_tar bound to it (the 150 file preloads it; RiotZed 4.17 traffic: every victim, bounces
--- included). KatarinaQMis has no hit effect in its record, so without this the bounces showed nothing.
+-- included). Riot's 1.0.0.151 traffic (283 casts) also sends the record's own hit effect (the same particle, at head, from the hit pass) on each
+-- unit, blade and bounces alike, so both go out (BbHookRouter.RecordHitBesideScript). The mark (KatarinaQMark, 4.25 s) and the 0.25 s
+-- KatarinaQMarkSpellShieldCheck are sent as BUFF_Damage and shown, as Riot's server sent them (151: types 12, durations 4.25 and 0.25 on every hit).
 -- Sandstorm Katarina (skin 6: DesertKatarina, the seventh skin mesh of Katarina.inibin) gets the _sand variants the 150 file preloads.
 TargetExecuteBuildingBlocks = {
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
@@ -22,13 +24,13 @@ TargetExecuteBuildingBlocks = {
     StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KatarinaQMarkSpellShieldCheck",
-    BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.25,
-    BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
+    BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Damage, MaxStack = 1, NumberOfStacks = 1, Duration = 0.25,
+    BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
     DamageVar = "BladeDamage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 0, PercentOfAttackVar = "Scale",
     SpellDamageRatio = 0, SpellDamageRatioVar = "APRatio", PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KatarinaQMark", BuffAddType = BUFF_REPLACE_EXISTING,
-    StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 4, BuffVarsTable = "NextBuffVars",
+    StacksExclusive = true, BuffType = BUFF_Damage, MaxStack = 1, NumberOfStacks = 1, Duration = 4.25, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "KatarinaSkin"}},
   {Function = BBIf, Params = {Src1Var = "KatarinaSkin", Value2 = 6, CompareOp = CO_EQUAL}, SubBlocks = {

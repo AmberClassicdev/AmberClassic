@@ -211,6 +211,7 @@ public sealed class PacketCatalog
         c.Row(0xA7, "NpcDie", refs: two);
         c.Row(0x24, "DeathRecap", refs: two);
         c.Row(0x1E, "ForceDead", refs: one);
+        c.Row(0x1B, "MessageToClient", refs: one); // BBSay: CombatPackets.MessageToClient
         c.Row(0xD8, "ShowHealthBar", refs: one);
         c.Row(0x8F, "BuildingDie", refs: two);
         c.Row(0xAC, "OnEntityEvent", refs: [1, 6]);

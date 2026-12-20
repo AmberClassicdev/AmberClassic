@@ -103,5 +103,11 @@ internal static partial class BbScriptOverridesLine
             "V1.0.0.145 notes: Courage duration 3 s -> 2/3/4/5/6 s."),
         new("GarenBladestorm", "SrcValueByLevel", "baseDamage", [25.0, 45.0, 65.0, 85.0, 105.0], [10.0, 22.5, 35.0, 47.5, 60.0],
             "V1.0.0.145 notes: Judgment 20/45/70/95/120 per second (132: 50-210); the script deals half each 0.5 s, as its 132 table (25-105) is half of 50-210."),
+        new("GalioIdolOfDurand", "Range", null, [575.0], [600.0],
+            "Galio/Patch_history V1.0.0.135, Idol of Durand: \"damage range increased to 600 from 575\" (the three damage loops; the taunt marker's 550 is not in the note and stays)."),
+        new("RaiseMorale", "Range", null, [1500.0], [1300.0],
+            "V1.0.0.134 notes: Raise Morale range reduced from 1500 (the note says 1200; the 150 data has CastRadius and CastRangeDisplayOverride 1300, and the data wins)."),
+        new("GravesSmokeGrenade", "SrcValue", "SightReduction", [-800.0], [-675.0],
+            "Graves/Patch_history V1.0.0.143, Smoke Screen: \"sight reduction range reduced to 675 from 800\" (the flat sight modifier the cloud gives the heroes inside)."),
     ];
 }
