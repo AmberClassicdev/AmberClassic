@@ -959,10 +959,6 @@ public sealed class BbChampionModule : IChampionSpellModule
         // extra slot the force-casting bit is also what makes the client build a SpellCaster at all (the client's cast routine).
         // The launch position of the cast packet and the origin of a missile: the caster, or the point the script's OverrideCastPosition names.
         var launchFrom = child.CastPosition ?? hero.Position;
-        // A swing replacement keeps the child's own cast frame (the server lands its effect at CastDelay) but lives for the hero's
-        // attack period, as the 0x0D's SpellCastInfo does (the attack-delay routine). The child's 0.175 s would end the
-        // client's SpellCaster before the swing's own clip and hit at the end of the attack period.
-        var attackTotal = swingReplacement ? Math.Max(hero.AttackPeriod, data.CastDelay) : data.TotalTime;
         SpellCastInfo Announce(uint missileId, Position3 at, Position3 end, IReadOnlyList<SpellCastTarget> targets)
         {
             // the reveal routine runs at the cast on the list the packet carries (the instant-cast call site serves the child
@@ -971,16 +967,17 @@ public sealed class BbChampionModule : IChampionSpellModule
             if (targets.Count > 0) system.RevealCaster(hero, data, targets);
             // Batch 713: an overriding cast's CasterPos is the 3D point the client launches the missile from (DoCast_ClientAndServer), so it keeps
             // the point's height (a raised marker's).
-            // A child that is not a swing carries the retail designer times (SpellSystem.RetailCastTimes) and its own cast ids.
-            var (designerCast, designerTotal) = swingReplacement
-                ? ((float)data.CastDelay, (float)attackTotal)
-                : system.RetailCastTimes(data);
+            // Every child carries the retail designer times (SpellSystem.RetailCastTimes) and its own cast ids, a swing replacement too: the
+            // recorded 1.0.0.132 games (20 December 2026) show GarenSlash2 with flags 0, 0.39 s and 1.56 s (1 266 casts) and Xin Zhao's three
+            // XenZhaoThrust casts with flags 0, 0.175 s and 0.7 s (3 258 casts), where the server sent the auto-attack bit, the child's cast
+            // delay and the attack period (owner findings 23 and 26, Three Talon Strike's cast bar). Whether the client now shows a cast
+            // bar on these swings is not checked in play.
+            var (designerCast, designerTotal) = system.RetailCastTimes(data);
             return system.WithRetailCastIds(Channelled(script, new(SpellSystem.ProtocolHash(name), hero.NetId, rank, hero.NetId, missileId, at, end, targets, 0.0f, 0.0f, extraSlot,
                 ChampionSpellSupport.Raised(Ground(system, launchFrom), child.CastHeight), 1.0f, designerCast, 0.0f, designerTotal, 0.0f)
                 {
                     Flags = (byte)((child.ForceCastingOrChannelling ? ChannellingFlag : (byte)0) |
-                                   (child.OverrideCastPosition ? OverrideCastPositionFlag : (byte)0) |
-                                   (swingReplacement ? AutoAttackFlag : (byte)0)),
+                                   (child.OverrideCastPosition ? OverrideCastPositionFlag : (byte)0)),
                 }));
         }
 
