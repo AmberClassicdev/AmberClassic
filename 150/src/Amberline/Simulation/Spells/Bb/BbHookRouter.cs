@@ -527,10 +527,6 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // 1.0.0.150, Nautilus's Riptide: the NautilusSplashZone record names globalhit_orange_tar.troy as its hit effect, and Riot's server never sent
         // it (1.0.0.151 spectator replay 079770ba: 76 casts, every one with Nautilus_E_impact and Nautilus_E_impact_unit_tar, no globalhit_orange_tar).
         if (string.Equals(script.Name, "NautilusSplashZone", StringComparison.OrdinalIgnoreCase)) return;
-        // 1.0.0.150, Katarina's Bouncing Blade: KatarinaQ's TargetExecute draws the impact itself on every unit the blade hits (its bounces, KatarinaQMis,
-        // have no hit effect in their record), with katarina_bouncingblades_tar_sand.troy for Sandstorm Katarina. The record's
-        // katarina_bouncingBlades_tar.troy from this pass would sit beside the skin's own impact on the first unit.
-        if (string.Equals(script.Name, "KatarinaQ", StringComparison.OrdinalIgnoreCase)) return;
         // 1.0.0.150, Dr. Mundo's Sadism: the record names Warwick's HuntersCall_eff.troy as its hit effect, and Riot's server never sent it (1.0.0.150
         // and 1.0.0.151 replays of 150/replays: 25 casts, each with dr_mundo_sadism_cas and _cas_02, no HuntersCall_eff in any of the 77 games).
         if (string.Equals(script.Name, "Sadism", StringComparison.OrdinalIgnoreCase)) return;
@@ -564,9 +560,17 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // pass withholds it the way Warwick's Meditate copy is withheld (BbBuffRuntime.CopiedEffectCreates). NOT RETAIL: the shipped inibins
         // name it as the hit effect; owner decision, 27 October 2026: a foreign torch copied from another champion is a bug.
         if (data.Hit is { } hit && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, hit.Effect))
-            DrawDefaultEffect(hit.Effect, hit.Bone, target, frame, world: true);
+            DrawDefaultEffect(hit.Effect, hit.Bone, target, frame, world: true, besideScript: RecordHitBesideScript.Contains(script.Name));
         if (data.After is { } after && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, after)) DrawDefaultEffect(after, null, target, frame);
     }
+
+    /// <summary>
+    /// 1.0.0.150: spells whose script draws the same effect as the record's hit effect on the unit hit, and Riot's server sent both. Katarina's
+    /// Bouncing Blade and its bounces (KatarinaQ, KatarinaQMis: katarina_bouncingBlades_tar.troy at head in both records): Riot's 1.0.0.151
+    /// traffic (150/replays/151, 283 casts) sends on every unit hit the script's create (flags 0x20, target and bind the unit) and the hit pass's
+    /// (flags 0, bound at head, Katarina as the fourth net id), in the same frame.
+    /// </summary>
+    private static readonly HashSet<string> RecordHitBesideScript = new(StringComparer.OrdinalIgnoreCase) { "KatarinaQ", "KatarinaQMis" };
 
     /// <summary>
     /// 1.0.0.150: spells whose record names a hit effect that Riot's server never sent for them, in the replays of its 1.0.0.150 and 1.0.0.151
@@ -596,11 +600,11 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// Reconstruction: the server has no animated skeleton, so the bone's point is its bind-pose height above the unit (GameData.JointHeight) times
     /// the unit's model scale; the after effect stays attached to the unit, as the client's second create (flags 0) is.
     /// </param>
-    private void DrawDefaultEffect(string effect, string? bone, Entity target, BbHookFrame frame, bool world = false)
+    private void DrawDefaultEffect(string effect, string? bone, Entity target, BbHookFrame frame, bool world = false, bool besideScript = false)
     {
         if (!_host.Spells.Data.HasClientParticle(effect)) return;
         var stem = effect.Contains('.') ? effect[..effect.LastIndexOf('.')] : effect;
-        if (frame.Effects.Any(done => done.Unit == target.NetId &&
+        if (!besideScript && frame.Effects.Any(done => done.Unit == target.NetId &&
                                       string.Equals(done.Name.Contains('.') ? done.Name[..done.Name.LastIndexOf('.')] : done.Name, stem,
                                           StringComparison.OrdinalIgnoreCase))) return;
         // Reconstruction: the server's order of a lethal hit and its death/effect delivery is not recovered; a lethal hit has taken the target's health before this pass runs, and the replication layer delivers the
