@@ -14,7 +14,7 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { Status = SetCanMove, TargetVar = "Owner", SrcValue = false } },
   { Function = BBSetStatus, Params = { Status = SetCanAttack, TargetVar = "Owner", SrcValue = false } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 2500, Flags = "AffectFriends AffectMinions NotAffectSelf ", IteratorVar = "Pet" }, SubBlocks = {
-    { Function = BBIfHasBuff, Params = { OwnerVar = "Pet", BuffName = "EliseSpiderling", AttackerVar = "Owner" }, SubBlocks = {
+    { Function = BBIfHasBuff, Params = { OwnerVar = "Pet", BuffName = "EliseSpiderlingStats", AttackerVar = "Owner" }, SubBlocks = {
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Pet", AttackerVar = "Owner", BuffName = "EliseSpiderESpiderling", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 4, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0.1 } },
     } },
   } },

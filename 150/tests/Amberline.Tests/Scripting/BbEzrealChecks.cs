@@ -109,7 +109,7 @@ public static class BbEzrealChecks
         var mana = match.Hero.Mana;
         var started = match.Now;
         TestAssert.True(match.Cast(0, at: new Position2(7600, 7000)), "Mystic Shot at the ground");
-        TestAssert.Near(mana - 40.0, match.Hero.Mana, 1.0, "40 mana at rank 3");
+        TestAssert.Near(mana - 34.0, match.Hero.Mana, 1.0, "34 mana at rank 3 (EzrealMysticShot.inibin 1.0.0.150: 28/31/34/37/40; 132: 30-50)");
         TestAssert.Near(5.0, match.Hero.SpellCooldowns[0], 0.1, "rank 3 cooldown 5 s");
         match.Advance(1.0);
         var hit = HitsOn(match, "Foe").Single(item => item.Kind == "Basic");
@@ -327,7 +327,7 @@ public static class BbEzrealChecks
         TestAssert.Equal(0, HitsOn(match, "Foe").Count, "nothing is hit inside the one second windup");
         match.Advance(2.0);
         TestAssert.True(Of(match.Hero, "CantAttack") is null, "the lock lasts one second");
-        TestAssert.Near(mana - 150.0, match.Hero.Mana, 3.5, "150 mana, spent at the cast frame (regeneration allowed)");
+        TestAssert.Near(mana - 100.0, match.Hero.Mana, 3.5, "100 mana (EzrealTrueshotBarrage.inibin 1.0.0.150; 132: 150), spent at the cast frame (regeneration allowed)");
         TestAssert.Near(80.0, match.Hero.SpellCooldowns[3] + 2.6 - match.CastFrameOf(3), 0.1, "80 s from the cast frame");
         var first = HitsOn(match, "Foe").Single(item => item.Kind == "SpellAoe");
         var second = HitsOn(match, "M1").Single(item => item.Kind == "SpellAoe");

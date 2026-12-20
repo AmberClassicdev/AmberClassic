@@ -1,0 +1,2 @@
+-- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
+-- The Volatile Spiderling's fuse (hidden, 2.5 s, Elise its caster): it bursts when this ends (see EliseHumanW).
