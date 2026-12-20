@@ -122,6 +122,46 @@ public static class Authored150DariusChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    // Riot's 1.0.0.150/151 servers (276 pulls): the pull lands 50 from Darius, then a bump hops the unit away from him, keeping its facing:
+    // a champion 30 units in 0.375 s (gravity 21), any other unit 120 in 0.5 s (gravity 15). The stun (the buff) ends when the bump lands.
+    [Check("scripting.authored150-darius-apprehend-bumps-a-champion-away-after-the-pull")]
+    public static void ApprehendBumpsChampion()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(2, match.Foe), "Apprehend casts");
+        var closest = double.MaxValue;
+        var stunnedAtClosest = false;
+        var released = -1.0;
+        for (var step = 0; step < 45; step++)
+        {
+            match.Advance(1.0 / 30);
+            var d = Dist(match.Hero.Position, match.Foe.Position);
+            if (d < closest) { closest = d; stunnedAtClosest = Buff(match.Foe, "DariusAxeGrabCone") is not null; }
+            if (released < 0 && closest < 100 && Buff(match.Foe, "DariusAxeGrabCone") is null) released = step / 30.0;
+        }
+        var after = Dist(match.Hero.Position, match.Foe.Position);
+        TestAssert.Near(50, closest, 6, "the pull lands 50 from Darius");
+        TestAssert.True(stunnedAtClosest, "still held when the pull lands");
+        TestAssert.Near(80, after, 6, $"the bump hops the champion 30 further ({after:0})");
+        TestAssert.True(released > 0.6 && released < 1.0, $"released when the bump lands, not at the pull's end ({released:0.00} s)");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-darius-apprehend-bumps-a-minion-further")]
+    public static void ApprehendBumpsMinion()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(6500, 7000);
+        var minion = LaneMinion(match, new Position2(7350, 7000));
+        minion.MaxHealth = minion.Health = 5000;
+        TestAssert.True(match.Cast(2, minion, at: minion.Position), "Apprehend casts");
+        match.Advance(1.5);
+        var after = Dist(match.Hero.Position, minion.Position);
+        TestAssert.Near(170, after, 8, $"the bump hops the minion 120 beyond the pull's 50 ({after:0})");
+        TestAssert.True(Buff(minion, "DariusAxeGrabCone") is null, "released");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-darius-guillotine-true-damage-grows-with-stacks")]
     public static void Guillotine()
     {
