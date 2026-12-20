@@ -42,13 +42,14 @@ public static partial class ChampionLiveRegressionChecks
         {
             var darius = match.Hero(0); var annie = match.Hero(1);
             darius.SkinId = TraceSkin150;
-            for (var slot = 0; slot < 3; slot++) darius.SpellRanks[slot] = Math.Max(1, darius.SpellRanks[slot]);
+            for (var slot = 0; slot < 4; slot++) darius.SpellRanks[slot] = Math.Max(1, darius.SpellRanks[slot]);
             annie.Position = new Position2(darius.Position.X + 350.0, darius.Position.Z);
             match.Runtime.Tick(0.2); match.Clear();
             Cast150(match, darius, 0, darius.Position); Run150(match, 1.0, "Darius Q");
             Cast150(match, darius, 2, annie.Position); Run150(match, 1.5, "Darius E");
             Cast150(match, darius, 1, darius.Position); Run150(match, 0.5, "Darius W");
             Attack150(match, 0, annie); Run150(match, 1.5, "Darius W attack");
+            Cast150(match, darius, 3, annie.Position, annie); Run150(match, 1.0, "Darius R");
         }
     }
 
