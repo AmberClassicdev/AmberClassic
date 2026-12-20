@@ -103,6 +103,10 @@ public sealed partial class CombatService : IEndOfGameEngine
     private readonly HashSet<uint> _routedHeroes = new();
     // Hero -> target of a swing planted in range for the next combat step.
     private readonly Dictionary<uint, uint> _plantedHeroSwings = new();
+    // Patch 150: heroes planted while their client was still walking a route (planted in the previous step / due in this one). Riot's
+    // server stopped that walk on the clients right after the swing (HeroSwingStopPath150).
+    private readonly HashSet<uint> _plantedFromWalk = new();
+    private readonly HashSet<uint> _walkStopDue = new();
     private long _deathRecapGeneration;
     private double _lastHeroStatsSend;
     private double _time;
@@ -219,6 +223,15 @@ public sealed partial class CombatService : IEndOfGameEngine
     /// a second implementation of <see cref="IAiHost"/> to run one side of a differential.
     /// </summary>
     public IAiHost AiHost { get; set; }
+
+    /// <summary>
+    /// Patch 150: publishes a hero's stop path (a one-point route). A hero that comes in range while its client still walks a route is
+    /// planted silently and swings in the next step; Riot's 1.0.0.150 server then stopped the walk on the clients: in the spectator
+    /// replay 97b41d48, 850 of 917 hero attacks that cut a live route are followed by the hero's one-point 0x5E within 0-2 frames
+    /// (275 in the attack's frame, 428 one frame later, 147 two), after the 0x1A. Without it the client went on along its last
+    /// route through the swing, and the next route of the chase started from wherever the client had walked to.
+    /// </summary>
+    public Action<Entity>? HeroSwingStopPath150 { get; set; }
 
     /// <summary>
     /// Restores the authoritative combat clock when a match snapshot or a
@@ -339,6 +352,7 @@ public sealed partial class CombatService : IEndOfGameEngine
             attacker.ClientSwingAnimationSerial = attacker.AnimationSerial;
         }
         if (attacker.UnitType == UnitType.Hero) _hooks.OnBasicAttackSent(attacker, target, missileNetId);
+        if (_walkStopDue.Remove(attacker.NetId)) HeroSwingStopPath150?.Invoke(attacker);
         // Batch 803: the client times a 0x0D with the delay offsets of the attack slot its slot byte names (HeroAttackTimings.ForSwing). A swing
         // sent as a cast (Sivir's Ricochet) carries its own cast and total times in the cast packet (BbHookRouter), which keep the base attack's.
         var (period, windup) = sentAsCast ? (attacker.AttackPeriod, attacker.AttackWindup)
@@ -1191,6 +1205,7 @@ public sealed partial class CombatService : IEndOfGameEngine
             else if (isHero) heroRouteEnded = _routedHeroes.Remove(attacker.NetId);
             // A planted swing is valid for exactly the next step.
             var plantedTarget = _plantedHeroSwings.Remove(attacker.NetId, out var planted) ? planted : 0u;
+            if (_plantedFromWalk.Remove(attacker.NetId)) _walkStopDue.Add(attacker.NetId);
             if (attacker.Kind.IsAttackingPet())
             {
                 // The pet services own target choice and swings (QueueBasicAttack); only the aggro outline is
@@ -1297,6 +1312,7 @@ public sealed partial class CombatService : IEndOfGameEngine
                 // start range against a target that walked on for one step.
                 if (isHero && (heroRouteEnded || attacker.Waypoints.Count > 0 || attacker.Target is not null))
                 {
+                    if (attacker.Waypoints.Count > 0 || attacker.Target is not null) _plantedFromWalk.Add(attacker.NetId);
                     attacker.Waypoints.Clear();
                     attacker.Target = null;
                     _routedHeroes.Remove(attacker.NetId);
@@ -1305,6 +1321,11 @@ public sealed partial class CombatService : IEndOfGameEngine
                 else QueueBasicAttack(attacker, target, null, committed);
             }
         }
+        // A planted swing that did not go out (its target died or left, a cast took the step) still ends the walk the server dropped.
+        foreach (var netId in _walkStopDue)
+            if (_world.Get(netId) is { Alive: true } hero) HeroSwingStopPath150?.Invoke(hero);
+        _walkStopDue.Clear();
+        _plantedFromWalk.RemoveWhere(netId => _world.Get(netId) is not { Alive: true });
         var deathsAfter = _world.Entities.Values.Count(entity => !entity.Alive);
         var sent = _endGameSent;
         return new CombatTickResult(resolved, Math.Max(0, deathsAfter - deathsBefore), sent);
