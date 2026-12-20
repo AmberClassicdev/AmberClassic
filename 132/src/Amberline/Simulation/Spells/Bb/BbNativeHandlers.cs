@@ -1471,13 +1471,25 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var instance = _host.Frame.Buff ?? throw new BbRuntimeException("BBSetBuffToolTipVar runs outside a buff hook");
         var value = Sum(call, "Value");
         var payload = instance.State.Payload;
-        switch ((int)Sum(call, "Index"))
+        var index = (int)Sum(call, "Index");
+        var held = index switch
+        {
+            1 => payload.TooltipValue1,
+            2 => payload.TooltipValue2,
+            3 => payload.TooltipValue3,
+            _ => throw new BbRuntimeException("BBSetBuffToolTipVar: tooltip index is outside 1..3"),
+        };
+        switch (index)
         {
             case 1: payload.TooltipValue1 = value; break;
             case 2: payload.TooltipValue2 = value; break;
-            case 3: payload.TooltipValue3 = value; break;
-            default: throw new BbRuntimeException("BBSetBuffToolTipVar: tooltip index is outside 1..3");
+            default: payload.TooltipValue3 = value; break;
         }
+        // Scripts set their tooltip variables in hooks that run several times a second (OnUpdateStats, OnUpdateActions) with the same
+        // value. The client keeps the buff's values until the next 0x84, so an unchanged value is not sent again: the 132 recordings carry about
+        // 0.65 0x84 a second per client, buff and spellbook rows together (analyses/replays-132). The add (SendBuffTooltip after the
+        // add) and the reconnect replay still send the values the buff holds.
+        if (held.Equals(value)) return;
         if (instance.Owner.Buffs.Contains(instance.State)) Spells.Effects.SendBuffTooltip(instance.Owner, instance.State);
     }
 
