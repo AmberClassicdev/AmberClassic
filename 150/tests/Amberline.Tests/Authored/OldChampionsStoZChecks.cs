@@ -123,7 +123,7 @@ public static class OldChampionsStoZChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 
-    /// <summary>Warwick's Eternal Thirst at 1.0.0.150 (Patches/CharScriptWarwick.lua): 3 magic damage and 3 health per stack at level 1, up to 3 stacks of EternalThirstBuff on the struck unit.</summary>
+    /// <summary>Warwick's Eternal Thirst at 1.0.0.150 (Patches/CharScriptWarwick.lua): 3 magic damage and 3 health per stack at level 1, up to 3 stacks of EternalThirstBuff on Warwick, cast by the struck unit (Riot's 1.0.0.150 and 151 traffic: the BuffAdd2 is on Warwick).</summary>
     [Check("authored150.warwick-eternal-thirst-deals-and-heals-three-per-stack-at-level-one")]
     public static void EternalThirstDealsAndHeals()
     {
@@ -144,10 +144,48 @@ public static class OldChampionsStoZChecks
             for (var step = 0; step < 40 && HitsOn(match, "Foe").Count == count; step++) match.Advance(0.05);
             match.Advance(0.05);
         }
-        TestAssert.Equal(3, match.Foe.Buffs.Where(buff => buff.Name == "EternalThirstBuff").Sum(buff => buff.Stacks), "three stacks of EternalThirstBuff on the foe");
+        TestAssert.Equal(0, match.Foe.Buffs.Count(buff => buff.Name == "EternalThirstBuff"), "no EternalThirstBuff on the foe");
+        var held = match.Hero.Buffs.Where(buff => buff.Name == "EternalThirstBuff").ToList();
+        TestAssert.Equal(3, held.Sum(buff => buff.Stacks), "three stacks of EternalThirstBuff on Warwick");
+        TestAssert.True(held.All(buff => buff.CasterNetId == match.Foe.NetId), "the struck unit is the buff's caster");
         var procs = HitsOn(match, "Foe").Where(hit => hit.Kind == "Proc").Select(hit => hit.Raw).ToList();
         TestAssert.Equal(3, procs.Count, $"one magic hit per attack ({string.Join(", ", HitsOn(match, "Foe").Select(hit => $"{hit.Kind} {hit.Raw}"))})");
         TestAssert.True(procs.Zip(new[] { 3.0, 6.0, 9.0 }).All(pair => Math.Abs(pair.First - pair.Second) < 0.01), $"3, 6 then 9 magic ({string.Join(", ", procs)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+    /// <summary>
+    /// Eternal Thirst holds one EternalThirstBuff at a time (Riot's 1.0.0.151 replay 9a983d45: a hit on another unit sends BuffRemove2 then BuffAdd2 at
+    /// one stack in the same frame): two hits on the foe, then one on a second unit, leave one stack cast by that unit and 3 magic damage on it.
+    /// </summary>
+    [Check("authored150.warwick-eternal-thirst-starts-again-on-another-target")]
+    public static void EternalThirstStartsAgainOnAnotherTarget()
+    {
+        using var match = Arena("Warwick");
+        match.Foe.Position = new Position2(7120, 7000);
+        match.FarFoe.Position = new Position2(7000, 7120);
+        match.FarFoe.SpellBlock = 0.0;
+        match.Advance(0.5);
+        void Attack(Entity target, string label)
+        {
+            var queued = false;
+            for (var step = 0; step < 80 && !queued; step++)
+            {
+                queued = match.Runtime.Combat.QueueBasicAttack(match.Hero, target);
+                if (!queued) match.Advance(0.05);
+            }
+            TestAssert.True(queued, $"Warwick attacks the {label}");
+            var health = target.Health;
+            for (var step = 0; step < 40 && target.Health >= health; step++) match.Advance(0.05);
+            match.Advance(0.05);
+        }
+        Attack(match.Foe, "foe");
+        Attack(match.Foe, "foe");
+        var before = match.Hero.Buffs.Where(buff => buff.Name == "EternalThirstBuff").ToList();
+        TestAssert.True(before.Count == 1 && before[0].Stacks == 2 && before[0].CasterNetId == match.Foe.NetId, "two stacks from the foe");
+        Attack(match.FarFoe, "second unit");
+        var after = match.Hero.Buffs.Where(buff => buff.Name == "EternalThirstBuff").ToList();
+        TestAssert.True(after.Count == 1 && after[0].Stacks == 1 && after[0].CasterNetId == match.FarFoe.NetId,
+            $"one stack from the second unit ({string.Join(", ", after.Select(buff => $"{buff.Stacks} from {buff.CasterNetId:X}"))})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
     /// <summary>

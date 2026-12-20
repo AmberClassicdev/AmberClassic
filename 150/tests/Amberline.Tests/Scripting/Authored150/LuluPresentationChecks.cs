@@ -82,4 +82,70 @@ public static class Authored150LuluPresentationChecks
         TestAssert.Equal(4, Effects(match).Count(e => e == "lulu_faerie_blink.troy"), "two more when Pix comes back to Lulu");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
+    [Check("scripting.authored150-lulu-pix-stops-its-attack-clip-when-it-moves-off-within-a-second")]
+    public static void PixStopsItsClip()
+    {
+        // Riot's 1.0.0.150/151 replays: within 1 s of Pix's Attack1 each new path of Pix follows a StopAnimation 0x28 "03 00"; none later.
+        using var match = Arena(1500);
+        TestAssert.True(match.Cast(0, null, at: new Position2(7000, 7600)), "Glitterlance casts");
+        match.Advance(0.05);
+        var play = match.Log.Animations.LastOrDefault(a => a.Contains(" play ") && a.EndsWith(" Attack1", StringComparison.Ordinal));
+        TestAssert.True(play is not null, $"Pix plays Attack1 ({string.Join(" | ", match.Log.Animations)})");
+        var pix = play!.Split(' ')[2];
+        var at = double.Parse(play.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
+        match.Runtime.Spells.HeroOrders?.StartMove(match.Hero, new Position2(5600, 7000));
+        match.Advance(3.0);
+        var stops = match.Log.Animations.Where(a => a.Contains(" stop " + pix, StringComparison.Ordinal))
+            .Select(a => double.Parse(a.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture) - at).ToList();
+        TestAssert.True(stops.Count >= 1 && stops.All(d => d is > 0.0 and <= 1.05),
+            $"Pix's clip is stopped as it moves off, only within 1 s of it ({string.Join(", ", stops)}; {string.Join(" | ", match.Log.Animations)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+    [Check("scripting.authored150-lulu-pix-is-riots-robotbuddy-pet-run-by-lulufairyai")]
+    public static void PixIsRiotsPet()
+    {
+        // Riot's 1.0.0.150/151 replays: SpawnPet 0x36 "RobotBuddy", skin LuluFaerie, rank 1, 25000 s, buff LuluBuddyPassive, AI LuluFairyAI.lua.
+        var aiFailures = new List<string>();
+        using var match = Arena(1500);
+        match.Runtime.Tibbers.Host.OnError = failure => aiFailures.Add($"{failure.Script}.{failure.Hook}: {failure.Message}");
+        var pix = match.Runtime.World.Entities.Values.Single(unit => unit.OwnerNetId == match.Hero.NetId && unit.Name == "LuluFaerie");
+        TestAssert.True(pix.PetState is { Kind: Amberline.Simulation.Pets.CloneKind.SpawnedPet } state && state.SpawnName == "RobotBuddy" &&
+            state.SpawnBuffName == "LuluBuddyPassive" && state.SpawnAiScript == "LuluFairyAI.lua" && state.SpawnDuration == 25000.0 && state.Rank == 1,
+            "a BBSpawnPet pet as Riot's");
+        TestAssert.Equal("LuluFairyAI", Amberline.Simulation.Pets.SpawnedUnitAi.HostScript(pix.AiScript), "the spawned-unit host runs LuluFairyAI.luaobj");
+        TestAssert.Equal(match.Hero.Team, pix.Team, "Lulu's team");
+        match.Runtime.Spells.HeroOrders?.StartMove(match.Hero, new Position2(5600, 7000));
+        match.Advance(3.0);
+        TestAssert.True(Math.Abs(pix.Position.X - match.Hero.Position.X) < 250.0, $"Pix follows Lulu ({pix.Position.X:0} / {match.Hero.Position.X:0})");
+        TestAssert.Equal(0, aiFailures.Count, "no AI script failure: " + string.Join("; ", aiFailures));
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+    [Check("scripting.authored150-lulu-pix-gets-an-npcdie-each-update-while-lulu-is-dead")]
+    public static void PixNpcDieWhileLuluDead()
+    {
+        // Riot's 1.0.0.150/151 replays: while Lulu is dead Pix gets an NpcDie (0x9B, 132 0xA7) on each update, killer 0, @10 1, and lives on.
+        // LuluFairyAI's OnOrder: owner = GetOwner(); if owner == nil then Die(me, DAMAGESOURCE_INTERNALRAW); return false end.
+        var aiFailures = new List<string>();
+        using var match = Arena(1500);
+        match.Runtime.Tibbers.Host.OnError = failure => aiFailures.Add($"{failure.Script}.{failure.Hook}: {failure.Message}");
+        var pix = match.Runtime.World.Entities.Values.Single(unit => unit.OwnerNetId == match.Hero.NetId && unit.Name == "LuluFaerie");
+        var wire = Observe(match, match.Hero.Team, match.Hero);
+        match.Advance(1.0);
+        int Dies() => ((IEnumerable<(double At, Amberline.Network.Protocol.PlaintextPacket Packet)>)wire.Packets)
+            .Count(entry => entry.Packet.Plaintext.Span[0] == 0xA7 &&
+                System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(entry.Packet.Plaintext.Span[1..]) == pix.NetId);
+        TestAssert.Equal(0, Dies(), "no NpcDie on Pix while Lulu lives");
+        match.Runtime.Combat.Kill(match.Hero, match.Foe.NetId);
+        match.Advance(2.0);
+        var dies = ((IEnumerable<(double At, Amberline.Network.Protocol.PlaintextPacket Packet)>)wire.Packets)
+            .Where(entry => entry.Packet.Plaintext.Span[0] == 0xA7 &&
+                System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(entry.Packet.Plaintext.Span[1..]) == pix.NetId)
+            .Select(entry => entry.Packet.Plaintext.ToArray()).ToList();
+        TestAssert.True(dies.Count >= 6, $"an NpcDie on Pix on each update of the 2 s ({dies.Count})");
+        TestAssert.True(dies.All(d => System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(5)) == 0 && d[9] == 0 && d[10] == 1),
+            "killer 0, damage source 1 (" + string.Join(" ", dies.Select(Convert.ToHexString)) + ")");
+        TestAssert.True(pix.Alive, "Pix lives on");
+        TestAssert.Equal(0, aiFailures.Count, "no AI script failure: " + string.Join("; ", aiFailures));
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
 }

@@ -568,9 +568,11 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// 1.0.0.150: spells whose script draws the same effect as the record's hit effect on the unit hit, and Riot's server sent both. Katarina's
     /// Bouncing Blade and its bounces (KatarinaQ, KatarinaQMis: katarina_bouncingBlades_tar.troy at head in both records): Riot's 1.0.0.151
     /// traffic (150/replays/151, 283 casts) sends on every unit hit the script's create (flags 0x20, target and bind the unit) and the hit pass's
-    /// (flags 0, bound at head, Katarina as the fourth net id), in the same frame.
+    /// (flags 0, bound at head, Katarina as the fourth net id), in the same frame. Evelynn's Ravage (EvelynnE: Evelynn_E_tar.troy at spine in the
+    /// 150 record, the script's own create on the unit): the same pair on every unit hit, 172 of 172 casts in the 1.0.0.151 traffic (12 games,
+    /// no 151 change to Evelynn).
     /// </summary>
-    private static readonly HashSet<string> RecordHitBesideScript = new(StringComparer.OrdinalIgnoreCase) { "KatarinaQ", "KatarinaQMis" };
+    private static readonly HashSet<string> RecordHitBesideScript = new(StringComparer.OrdinalIgnoreCase) { "KatarinaQ", "KatarinaQMis", "EvelynnE" };
 
     /// <summary>
     /// 1.0.0.150: spells whose record names a hit effect that Riot's server never sent for them, in the replays of its 1.0.0.150 and 1.0.0.151
@@ -596,9 +598,17 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // Malphite's Ground Slam: globalhit_orange_tar.troy on no unit hit (150: 0 of 97 casts, 151: 0 of 353), Landslide_nova and the
         // script's own effects went out.
         "Landslide",
+        // Diana's Moonfall: the DianaVortex record names globalhit_orange_tar.troy as its hit effect; Riot's server sent it on no unit pulled
+        // (150: 0 of 9 casts, 151: 0 of 96), Diana_E_tar and the script's own effects went out.
+        "DianaVortex",
         // Malzahar's Nether Grasp: the record's AlzaharNetherGrasp_tar.troy on no target (151: 0 of 18 casts, 152: 0 of 33); the script's
         // AlzaharNetherGrasp_beam went out.
         "AlZaharNetherGrasp",
+        // Warwick's Infinite Duress: both records (InfiniteDuress, InfiniteDuressChannel) name InfiniteDuress_tar.troy, which the channel's script
+        // already draws once as its buff starts and once per bite. Riot's 1.0.0.151 spectator replays (9a983d45, 8078324e, 0f18ca49, 650691ba:
+        // 18 casts) send one more InfiniteDuress_tar than bites in 16 of them, each with the script's flags (0x20, bound to the target), and
+        // none with the pass's (flags 0); the pass added a seventh 0.23 s after the cast.
+        "InfiniteDuress", "InfiniteDuressChannel",
         // Vladimir's Tides of Blood: the VladimirTidesofBlood record (132 and 150 alike) names VladTidesofBlood_tar.troy as its hit effect and the
         // spell is a self area cast, so the pass drew it at the cast on Vladimir and on every hero around him, allies included. Riot's 1.0.0.151
         // traffic (4 games, 465 casts) sends it only where a VladimirTidesofBloodNuke missile lands (never more creates than missiles, none before
@@ -610,6 +620,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // Pantheon's Heartseeker Strike (E): the record names Cho'Gath's feast_tar.troy and globalhit_physical.troy; Riot's server sent neither (1.0.0.152:
         // 0 of 198 casts; no 1.0.0.150/151 replay has a Pantheon), only the channel's globalhit_orange_tar on the unit hit.
         "Pantheon_Heartseeker",
+        // Jax's Counter Strike stun (the sub-spell JaxCounterStrikeAttack): the record names Counterstrike_tar.troy as its hit effect; Riot's server
+        // sent it on none of the stuns (1.0.0.150: 0 of 67 Counter Strike casts, 1.0.0.151: 0 of 240), only Counterstrike_cas on Jax and the Stun.
+        "JaxCounterStrikeAttack",
         // Heimerdinger's CH-1 Concussion Grenade: the record's heimerdinger_CH1_grenade__temp_tar.troy on no unit hit (151: 0 of 99 casts); the
         // script's own effects and the TestCubeRender went out.
         "CH1ConcussionGrenade",

@@ -15,15 +15,23 @@
     <Compile Include="$(HostRoot)tests\Amberline.Tests\**\*.cs" LinkBase="host" />
     <!-- 1.0.0.150 line: AIR 1.70 sends createPracticeGame one PracticeGameConfig; this project has its own copy of the check. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirSpectatorLobbyChecks.cs" />
+    <!-- 1.0.0.150 copy: a dash that lands on its announced end sends no landing stop (20 December 2026). -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbB916Checks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\EzrealForeignDashWireChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\JannaForeignDisplacementWireChecks.cs" />
     <!-- 1.0.0.150 copy: the R slot holds HallucinateGuide while the clone lives (patch notes V1.0.0.141). -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\ShacoCooldownLifecycleChecks.cs" />
+    <!-- 1.0.0.150 copies: a champion's FireWithoutCasting CastType 0 child is announced to nobody (Riot's 150/151 replays); BbSlotChecks150.cs
+         also lets a model-only character layer go on one that carries spells (150 copy of BbNativeHandlers.Slots.cs). -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbSlotChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbLineRuleChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\B937PantheonStrikeChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirResultChecks.cs" />
     <!-- 1.0.0.150 line: buffs update and end on their holder's pass (Riot replays, 20 December 2026); this project has its own copy. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\AiFullSightProposalChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\NeutralOldLifePendingChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbApBonusTowerChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbBuffActionsScheduleChecks.cs" />
-    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\B937PantheonStrikeChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbNasusChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbNocturneChecks.cs" />
     <!-- 1.0.0.150 runes: this line's catalog also counts the records 5400-5418 and 8035; copy with the 150 counts in Core/RuneChecks.cs. -->
@@ -66,6 +74,8 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\B931EffectSightChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\PetControlLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Minions\MinionChecks.cs" />
+    <!-- 1.0.0.150 line: the Co-op queues draw their bots from every bot champion (owner, 20 December 2026); copy with that pool. -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirDisabledChampionChecks.cs" />
     <ProjectReference Include="../../src/Amberline/Amberline.csproj" />
     <ProjectReference Include="../../src/Amberline.Tools/Amberline.Tools.csproj" />
     <ProjectReference Include="../../src/Amberline.Server/Amberline.Server.csproj" />

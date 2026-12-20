@@ -30,7 +30,14 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
         { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
         { Function = BBSetVarInTable, Params = { DestVar = "LandPos", SrcVar = "LandPos", SrcVarTable = "InstanceVars" } },
-        { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_reticlecatchsuccess.troy", BindObjectVar = "Nothing", PosVar = "LandPos", TargetObjectVar = "Nothing", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        -- Soul Reaper Draven (skin 1): the 150 client ships Draven_Q_ReticleCatchSuccess_reaper; no replay shows the skin, the variant is a choice.
+        { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "DravenSkin" } },
+        { Function = BBIf, Params = { Src1Var = "DravenSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+          { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_reticlecatchsuccess_reaper.troy", BindObjectVar = "Nothing", PosVar = "LandPos", TargetObjectVar = "Nothing", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        } },
+        { Function = BBElse, Params = {}, SubBlocks = {
+          { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_reticlecatchsuccess.troy", BindObjectVar = "Nothing", PosVar = "LandPos", TargetObjectVar = "Nothing", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        } },
         { Function = BBSpellEffectCreate, Params = { EffectName = "draven_qcatch_indicator.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "R_Hand", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
         { Function = BBGetBuffCountFromCaster, Params = { DestVar = "Held", TargetVar = "Owner", CasterVar = "Owner", BuffName = "DravenSpinningAttack" } },
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinning", IsHiddenOnClient = true, BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 5.75, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },

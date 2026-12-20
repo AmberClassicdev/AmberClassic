@@ -217,4 +217,49 @@ public static partial class ChampionLiveRegressionChecks
         Drops150(match, annie, 0.6);
         TestAssert.True(HasBuff150(varus, "VarusQ"), "the second charge holds until its own release");
     }
+
+    // owner, 20 December 2026: "Piercing arrow reste lock après l'utilisation" (the bow stays drawn and the cast bar up after the shot).
+    // Riot's 1.0.0.151 servers sent VarusQ's cast answer a second time at the release, flagged isEndCharge (@9 bit 0 on the 150 wire), with
+    // the charge's own cast info: the client ends the charge only on it (SpellPackets.CastSpellAnswerEndCharge).
+    [Check("scripting.authored150-varus-q-release-sends-the-end-of-charge-cast-answer")]
+    public static void VarusQEndChargeAnswer()
+    {
+        using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
+        var varus = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(varus.Position.X + 700.0, varus.Position.Z);
+        RealHealth150(match, annie);
+        match.Clear();
+        TestAssert.True(Cast150(match, varus, 0, annie.Position), "press");
+        Drops150(match, annie, 0.8);
+        var own = match.Captures[0].Packets;
+        TestAssert.Equal(0, own.Count(packet => packet.Plaintext.Span[0] == SpellPackets.EndChargeCastAnswerOpcode), "no end of charge while the bow is drawn");
+        var press = own.Where(packet => packet.Plaintext.Span[0] == SpellPackets.CastSpellAnswerOpcode &&
+            BitConverter.ToUInt32(packet.Plaintext.Span[(9 + 2)..]) == ProtocolEncoding.HashString("VarusQ")).ToList();
+        TestAssert.Equal(1, press.Count, "one cast answer for the press");
+        var aim = new Position2(varus.Position.X + 500.0, varus.Position.Z + 300.0);
+        Charge150(match, 0, 0, aim, released: true);
+        Drops150(match, annie, 0.5);
+        var ends = own.Where(packet => packet.Plaintext.Span[0] == SpellPackets.EndChargeCastAnswerOpcode).ToList();
+        TestAssert.Equal(1, ends.Count, "one end-of-charge answer at the release");
+        TestAssert.False(HasBuff150(varus, "VarusQ"), "the charge ended");
+        var first = press[0].Plaintext.ToArray();
+        var end = ends[0].Plaintext.ToArray();
+        TestAssert.Equal(first.Length, end.Length, "same cast info size");
+        // Same caster, sync id, spell, cast net id, level, missile; TargetPosition (cast info @0x17) is the release aim; TargetPositionEnd
+        // and the times are the press's; LaunchPosition (the last 12 bytes) is where Varus stands.
+        TestAssert.True(first.AsSpan(1, 9 + 0x17 - 1).SequenceEqual(end.AsSpan(1, 9 + 0x17 - 1)), "the press's cast header");
+        TestAssert.Near(aim.X, BitConverter.ToSingle(end, 9 + 0x17), 0.5, "aim x");
+        TestAssert.Near(aim.Z, BitConverter.ToSingle(end, 9 + 0x17 + 8), 0.5, "aim z");
+        TestAssert.True(first.AsSpan(9 + 0x23, first.Length - 12 - (9 + 0x23)).SequenceEqual(end.AsSpan(9 + 0x23, end.Length - 12 - (9 + 0x23))),
+            "the rest of the press's cast info");
+        TestAssert.Near(varus.Position.X, BitConverter.ToSingle(end, end.Length - 12), 0.5, "launch x");
+        // On the 150 wire: CastSpellAns 0xB2 with isEndCharge set, as Riot's.
+        var wire = Patch150Wire.ToClient(ends[0].Channel, ends[0].Plaintext.Span)!;
+        TestAssert.Equal(0xB2, (int)wire[0], "150 CastSpellAns");
+        TestAssert.Equal(1, (int)wire[9], "isEndCharge");
+        TestAssert.Equal(end.Length + 1, wire.Length, "the flag byte inserted");
+        var pressWire = Patch150Wire.ToClient(press[0].Channel, press[0].Plaintext.Span)!;
+        TestAssert.Equal(0, (int)pressWire[9], "the press's answer is not an end of charge");
+    }
 }

@@ -612,10 +612,36 @@ public sealed class BrainSeats
                     var key = $"{"QWER"[act.Slot]} {(why.Length > 80 ? why[..80] : why)}";
                     seat.Stats.RefusedWhy[key] = seat.Stats.RefusedWhy.GetValueOrDefault(key) + 1;
                 }
-                else if (act.Kind == BrainActionKind.Cast && act.Slot is >= 0 and < 4) seat.Stats.Casts[act.Slot]++;
+                else if (act.Kind == BrainActionKind.Cast && act.Slot is >= 0 and < 4)
+                {
+                    seat.Stats.Casts[act.Slot]++;
+                    // Amber Classic (owner, 20 December 2026: no impossible casts): what each accepted spell was cast at, by its name.
+                    if (seat.Kit is { } kit && act.Slot < kit.Length)
+                    {
+                        var key = $"{"QWER"[act.Slot]} {kit[act.Slot].Name} at {CastAtKind(hero, act.Target)}";
+                        seat.Stats.CastAt[key] = seat.Stats.CastAt.GetValueOrDefault(key) + 1;
+                    }
+                }
                 else if (act.Kind == BrainActionKind.Summoner && act.Slot is 0 or 1) seat.Stats.Summoners[act.Slot]++;
             }
         }
+    }
+
+    /// <summary>What a cast went at, for the report: ground, self, ally hero, enemy hero, minion, neutral, turret or other.</summary>
+    private string CastAtKind(Entity hero, uint target)
+    {
+        if (target == 0) return "ground";
+        if (target == hero.NetId) return "self";
+        if (!_world.Entities.TryGetValue(target, out var unit)) return "unknown";
+        var side = unit.Team == hero.Team ? "ally" : "enemy";
+        return unit.Kind switch
+        {
+            EntityKind.Hero => $"{side} hero",
+            EntityKind.Minion => $"{side} minion",
+            EntityKind.Monster or EntityKind.Neutral => "neutral",
+            EntityKind.Turret => $"{side} turret",
+            _ => $"{side} {unit.Kind}",
+        };
     }
 
     // --- the observation (Sundial's GameState::observe), from the seat's team view only ---
@@ -638,6 +664,16 @@ public sealed class BrainSeats
         foreach (var projectile in _spells.SharedProjectiles)
         {
             var shot = projectile.Snapshot;
+            // 1.0.0.150: Draven's own Spinning Axe flying back to the placemarker on its landing point (CharScriptDraven.lua).
+            if (shot.CasterNetId == hero.NetId && string.Equals(shot.SpellName, "DravenSpinningReturn", StringComparison.OrdinalIgnoreCase) &&
+                _world.Get(shot.TargetNetId) is { } landing)
+            {
+                var point = new Position2(landing.Position.X, landing.Position.Z);
+                var from = shot.Launched ? shot.Position : point;
+                var left = shot.Speed is > 0.0 and < 10000.0 ? MinimalBrain.Distance(from, point) / shot.Speed : 0.0;
+                o.Axes.Add((shot.MissileNetId, point, left + Math.Max(0.0, shot.CastWindupRemaining)));
+                continue;
+            }
             if (_world.Get(shot.CasterNetId) is not { } caster || caster.Team == hero.Team) continue;
             if (shot.Width > 0.0)
             {
@@ -755,6 +791,8 @@ public sealed class BrainSeats
         }
         foreach (var buff in hero.Buffs) self.Buffs.Add(buff.Name);
         self.SkillPoints = hero.SkillPoints;
+        self.EvolvePoints = hero.EvolvePoints;
+        self.EvolveFlags = hero.EvolveFlags;
         self.Gold = hero.Gold;
         for (var index = 0; index < self.Items.Length && index < hero.Inventory.Count; index++)
         {
@@ -1029,6 +1067,8 @@ public sealed class BrainSeats
         view.Venom = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "DeadlyVenom", StringComparison.OrdinalIgnoreCase))
             .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
         view.StormMarks = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "KennenMarkofStorm", StringComparison.OrdinalIgnoreCase))
+            .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
+        view.Hemorrhage = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "DariusHemo", StringComparison.OrdinalIgnoreCase))
             .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
         if (unit.Kind == EntityKind.Hero)
         {
@@ -1344,6 +1384,8 @@ public sealed class BrainSeatStats
     public int[] Refused { get; } = new int[Enum.GetValues<BrainActionKind>().Length];
     /// <summary>Refused champion spells by slot and the server's reason (CanCast checked again at once).</summary>
     public SortedDictionary<string, int> RefusedWhy { get; } = new(StringComparer.Ordinal);
+    /// <summary>Amber Classic: accepted champion spells by slot, name and what they were cast at ("Q SyndraQ at ground").</summary>
+    public SortedDictionary<string, int> CastAt { get; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, double> TaskSeconds { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Seconds alive, and alive standing with no attack away from its fountain (BotController's idle rule).</summary>
@@ -1428,7 +1470,7 @@ public sealed class BrainSeatStats
         TaskSeconds.ToDictionary(p => p.Key, p => Math.Round(p.Value, 1)),
         Casts.ToArray(), Summoners.ToArray(), Acts.Sum(), Refused.Sum(), Deaths.ToList(), Fights.ToList(), Effects.ToList(), Steps.ToList(),
         LaneMinions, NeutralMinions, MissedNear, MissedByTask.ToDictionary(p => p.Key, p => p.Value), Shots,
-        RefusedWhy.ToDictionary(p => p.Key, p => p.Value));
+        RefusedWhy.ToDictionary(p => p.Key, p => p.Value)) { CastAt = CastAt.ToDictionary(p => p.Key, p => p.Value) };
 
     /// <summary>Amber Classic: shots that would have hit it, side steps sent, shots taken (estimate); set from the brain at each decision.</summary>
     public BrainShots? Shots { get; set; }
@@ -1509,6 +1551,9 @@ public sealed record BrainSeatRow(string Champion, string Team, int Lane, bool J
     IReadOnlyList<BrainStep> Steps, int LaneMinions = 0, int NeutralMinions = 0, int MissedNear = 0,
     IReadOnlyDictionary<string, int>? MissedByTask = null, BrainShots? Shots = null, IReadOnlyDictionary<string, int>? RefusedWhy = null)
 {
+    /// <summary>Amber Classic: accepted champion spells by slot, name and what they were cast at (owner, 20 December 2026).</summary>
+    public IReadOnlyDictionary<string, int>? CastAt { get; init; }
+
     /// <summary>Amber Classic: what it used from bots-memory.json and what this game added to it (owner, 18 December 2026).</summary>
     public IReadOnlyDictionary<string, string>? Learned { get; init; }
 }

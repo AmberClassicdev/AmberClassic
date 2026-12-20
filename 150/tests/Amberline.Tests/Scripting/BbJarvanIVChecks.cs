@@ -214,13 +214,13 @@ public static class BbJarvanIVChecks
     public static void DemacianStandardPastItsRangeLandsAtMaximumRange()
     {
         // 150 (Jarvan_IV/Patch_history V1.0.0.146; patch Patches/JarvanIVDemacianStandard.lua): the 150 record's cast range is 25000, and a point
-        // past the range plants the standard at the maximum range (800, the record's key fd2d4142) toward that point.
+        // past the range plants the standard at the maximum range (830, where Riot's 1.0.0.151 server planted it) toward that point.
         var match = Arena();
         TestAssert.True(match.Cast(2, at: new Position2(9000, 7000)), "the standard is cast two thousand units ahead");
         match.Advance(1.0);
         var standard = match.Runtime.World.Entities.Values.FirstOrDefault(entity => entity.Name == "JarvanIVStandard");
         TestAssert.True(standard is not null, "the standard stands after its delay");
-        TestAssert.Near(7800.0, standard!.Position.X, 5.0, "the standard stands 800 ahead");
+        TestAssert.Near(7830.0, standard!.Position.X, 5.0, "the standard stands 830 ahead");
         TestAssert.Near(7000.0, standard.Position.Z, 5.0, "on the line toward the clicked point");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }

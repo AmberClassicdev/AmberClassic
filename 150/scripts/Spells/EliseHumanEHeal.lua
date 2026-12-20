@@ -1,0 +1,2 @@
+-- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
+-- Hidden, 1 s, on Elise each time Skittering Frenzy heals her (see EliseR and EliseSpiderlingStats); Riot's server sent it so.

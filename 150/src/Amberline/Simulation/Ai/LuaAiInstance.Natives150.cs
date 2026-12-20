@@ -18,6 +18,18 @@ public sealed class LuaAiHooks150
     /// <summary>Sends the unit's facing to the clients (<c>SetLeashOrientation</c>). Null: the facing is only stored.</summary>
     public Action<Entity, Position2>? FaceDirection { get; set; }
 
+    /// <summary>
+    /// <c>AIScriptSpellBuffAdd</c>: adds the named buff to <c>holder</c> with <c>caster</c> as its caster, the wire type byte and the
+    /// duration the script gave. Null: the mark is only remembered.
+    /// </summary>
+    public Action<Entity, Entity, string, byte, double>? AddScriptBuff { get; set; }
+
+    /// <summary>A pet's <c>SpellBuffRemoveType</c>: removes from the unit the marks <see cref="AddScriptBuff"/> added with that type byte.</summary>
+    public Action<Entity, byte>? RemoveScriptBuffs { get; set; }
+
+    /// <summary><c>Die(unit, damageSource)</c> on a spawned unit's host (LuluFairyAI). Null: the native does nothing.</summary>
+    public Action<Entity, double>? Die { get; set; }
+
     /// <summary>The hooks of one engine, created on first use.</summary>
     public static LuaAiHooks150 For(ILuaAiEngine engine) => Attached.GetValue(engine, _ => new LuaAiHooks150());
 }
@@ -43,7 +55,7 @@ public sealed partial class LuaAiInstance
     private bool _fleeing;
     private readonly HashSet<(uint Target, string Name)> _scriptBuffs = new();
 
-    /// <summary>The buffs <c>AIScriptSpellBuffAdd</c> named and nothing removed yet, for the checks.</summary>
+    /// <summary>The marks <c>AIScriptSpellBuffAdd</c> put on a unit (its net id) and nothing removed yet, for the checks.</summary>
     public IReadOnlyCollection<(uint Target, string Name)> ScriptBuffs => _scriptBuffs;
 
     /// <summary>The facing <c>SetMyLeashedOrientation</c> took, for the checks.</summary>
@@ -146,24 +158,52 @@ public sealed partial class LuaAiInstance
             });
         }
 
-        // AIScriptSpellBuffAdd(target, caster, "PetCommandParticle", 21, 45): Pet.luaobj's mark on what a pet was ordered to (its
-        // target, itself or its owner). Reconstruction: 150's PetCommandParticle.luaobj has no code left (preloads only), so nothing
-        // is added to the unit and nothing is sent; the mark is only remembered. Its fourth argument reads as a buff type and 21 is
-        // BUFF_Fear, so adding a buff of that type here would fear the target.
+        // AIScriptSpellBuffAdd(target, me, "PetCommandParticle", 21, 45): Pet.luaobj's mark on a pet that took a hard order. The first
+        // argument is what the pet was sent to (the unit to attack, the pet itself for a walk, its owner for a return). Riot's 150
+        // server sent it as a buff add on the pet (the second argument) whose caster field is the first argument, type 21, 45 s:
+        // 106 adds in the 150/151 replays, 39 of them a pet naming itself, the others naming the unit that the guide recast's
+        // target list has within 150 of the cast point. The client draws the order marker from that buff (PetCommandParticle.luaobj
+        // preloads generic_pet_indicator*.troy; the server sends no effect). While the pet carries the mark a second add sends
+        // nothing (every add in the replays follows a removal). Type 21 is BUFF_Fear and the pet is not feared: the hook adds
+        // it as a mark with that wire byte. Not reproduced: Riot's duration is cut by the pet's tenacity when the named unit is an
+        // enemy (19 and 29 s on clones carrying one or two 35 % items); ours is always the script's 45 s.
         _state.Register("AIScriptSpellBuffAdd", (_, args) =>
         {
-            if (UnitOf(args, 0) is { } target && Text(args, 2) is { Length: > 0 } name) _scriptBuffs.Add((target.NetId, name));
+            if (UnitOf(args, 0) is not { } named || Text(args, 2) is not { Length: > 0 } name) return Array.Empty<LuaValue>();
+            var holder = args.Length > 1 && UnitOf(args, 1) is { } second ? second : _unit;
+            _scriptBuffs.Add((holder.NetId, name));
+            LuaAiHooks150.For(_engine).AddScriptBuff?.Invoke(holder, named, name, checked((byte)Number(args, 3)), Number(args, 4));
             return Array.Empty<LuaValue>();
         });
 
-        // SpellBuffRemoveType(me, 21): Pet.luaobj clears the mark before each order. A hero's engine binds the real native
-        // (Hero.luaobj's BUFF_Taunt); for the others this clears the marks above and removes no buff: 21 is BUFF_Fear, and whether
-        // Riot's native ended a pet's fear on an order is not known.
+        // SpellBuffRemoveType(me, 21): Pet.luaobj clears the mark on every plain order and when its timers find nothing to do (109
+        // removals, 0x79, for the 106 adds in the replays). A hero's engine binds the real native (Hero.luaobj's BUFF_Taunt); for
+        // the others this removes the marks above and no other buff: 21 is BUFF_Fear, and whether Riot's native also ended a
+        // pet's fear is not known (Pet.luaobj's OnOrder returns before this call while the pet is feared).
         if (_engine is not ILuaAiHeroEngine)
         {
             _state.Register("SpellBuffRemoveType", (_, args) =>
             {
-                if (UnitOf(args, 0) is { } target) _scriptBuffs.RemoveWhere(mark => mark.Target == target.NetId);
+                if (UnitOf(args, 0) is not { } target) return Array.Empty<LuaValue>();
+                _scriptBuffs.RemoveWhere(mark => mark.Target == target.NetId);
+                LuaAiHooks150.For(_engine).RemoveScriptBuffs?.Invoke(target, checked((byte)Number(args, 1)));
+                return Array.Empty<LuaValue>();
+            });
+        }
+
+        // LuluFairyAI.luaobj (new in 150, Pix) is the only chunk of the spawned units' host that names GetOwner and Die: its OnOrder runs
+        // owner = GetOwner(); if owner == nil then Die(me, DAMAGESOURCE_INTERNALRAW); return false end. Riot's 150 server answered nil
+        // while Lulu was dead and sent Pix an NpcDie on each order (one or two per 0.26 s update, killer 0, for her whole death, 1.0.0.150/151
+        // replays); Pix stayed alive. Reconstruction: the dead owner reads as nil on this host only (the pets' and camps' hosts keep theirs).
+        if (_engine is ILuaAiSpawnedEngine spawned)
+        {
+            _state.Register("GetOwner", (_, args) => new[]
+            {
+                ObjectOf(spawned.GetOwner(args.Length > 0 ? NetIdOf(args, 0) : _unit.NetId) is { Alive: true } owner ? owner : null),
+            });
+            _state.Register("Die", (_, args) =>
+            {
+                hooks.Die?.Invoke(args.Length > 0 ? UnitOf(args, 0) ?? _unit : _unit, Number(args, 1));
                 return Array.Empty<LuaValue>();
             });
         }

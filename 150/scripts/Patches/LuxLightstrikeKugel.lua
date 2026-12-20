@@ -3,7 +3,11 @@
 -- 150 data Cooldown 10). In 132 the slot's cooldown was set at the detonation to the full LSCooldown x (1 + cooldown reduction). Here the cast
 -- time is kept (a SelfExecute hook, which the 132 script lacks) and the detonation sets what is left of that cooldown counted from the cast,
 -- at least 0. Not done: "Grants vision while in flight" (no source for the bubble's size).
+-- The 132 script adds its own buff (no BuffName) as BUFF_Internal; Riot's 1.0.0.150 server sent LuxLightstrikeKugel as BUFF_CombatEnchancer (type 2,
+-- hidden byte clear, 5 s: 543 adds in Riot's 1.0.0.151 replays). A BUFF_Internal buff never reaches the 150 client, so the add carries Riot's type.
 Patches = {
+  { Global = "SpellOnMissileEndBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffType = "BUFF_Internal" },
+    Set = { BuffType = BUFF_CombatEnchancer, BuffName = "LuxLightstrikeKugel" } },
   { Global = "SelfExecuteBuildingBlocks", Append = {
       { Function = BBGetTime, Params = { DestVar = "LuxECastAt", DestVarTable = "CharVars" } },
     } },

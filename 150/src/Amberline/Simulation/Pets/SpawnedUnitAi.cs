@@ -28,6 +28,19 @@ public static class SpawnedUnitAi
     /// </summary>
     public const string StormIdle = "StormIdle.lua";
 
+    /// <summary>
+    /// <c>LuluFairyAI.luaobj</c> (new in 1.0.0.150), the <c>AiScript</c> of Lulu's Pix: Riot's 150 server spawned Pix by <c>BBSpawnPet</c>
+    /// (SpawnPet 0x36 "RobotBuddy", skin LuluFaerie, buff LuluBuddyPassive, AI LuluFairyAI.lua; replays of October 2012). It takes no target of
+    /// its own; Pix walks where its follow buff's <c>BBIssueOrder</c> sends it. The spawned-unit host runs the shipped chunk.
+    /// </summary>
+    public const string LuluFairyAI = "LuluFairyAI.lua";
+
+    /// <summary>
+    /// Whether the script answers orders: of the spawned-unit host's chunks (Idle, StormIdle, Aggro, Minion, LuluFairyAI) only
+    /// LuluFairyAI.luaobj defines <c>OnOrder</c>.
+    /// </summary>
+    public static bool AnswersOrders(string? script) => string.Equals(script, LuluFairyAI, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Whether the engine runs a controller for the AI script of a spawned unit.</summary>
     public static bool Runs(string? script) => Fights(script) || IsIdle(script);
 
@@ -40,7 +53,8 @@ public static class SpawnedUnitAi
 
     /// <summary>Whether the script is one that stands where the unit was put (Idle.luaobj, StormIdle.luaobj).</summary>
     public static bool IsIdle(string? script) =>
-        string.Equals(script, Idle, StringComparison.OrdinalIgnoreCase) || string.Equals(script, StormIdle, StringComparison.OrdinalIgnoreCase);
+        string.Equals(script, Idle, StringComparison.OrdinalIgnoreCase) || string.Equals(script, StormIdle, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(script, LuluFairyAI, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The pet family of a unit a <c>BBSpawnMinion</c> gives one of the two pet scripts the engine runs a pet host for
@@ -65,6 +79,7 @@ public static class SpawnedUnitAi
     /// </summary>
     public static string? HostScript(string? script) =>
         string.Equals(script, StormIdle, StringComparison.OrdinalIgnoreCase) ? "StormIdle" :
+        string.Equals(script, LuluFairyAI, StringComparison.OrdinalIgnoreCase) ? "LuluFairyAI" :
         IsIdle(script) ? "Idle" :
         string.Equals(script, Aggro, StringComparison.OrdinalIgnoreCase) ? "Aggro" :
         string.Equals(script, Minion, StringComparison.OrdinalIgnoreCase) ? "Minion" : null;
@@ -75,7 +90,8 @@ public static class SpawnedUnitAi
         string.Equals(script, Minion, StringComparison.OrdinalIgnoreCase) ? Minion :
         string.Equals(script, Aggro, StringComparison.OrdinalIgnoreCase) ? Aggro :
         string.Equals(script, Idle, StringComparison.OrdinalIgnoreCase) ? Idle :
-        string.Equals(script, StormIdle, StringComparison.OrdinalIgnoreCase) ? StormIdle : null;
+        string.Equals(script, StormIdle, StringComparison.OrdinalIgnoreCase) ? StormIdle :
+        string.Equals(script, LuluFairyAI, StringComparison.OrdinalIgnoreCase) ? LuluFairyAI : null;
 
     /// <summary>
     /// The shipped pet script of a pet unit, as the AI host loads it (the file stem of

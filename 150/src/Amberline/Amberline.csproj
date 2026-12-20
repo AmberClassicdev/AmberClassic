@@ -36,8 +36,13 @@
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbSpellProjectile.cs" />
     <!-- 1.0.0.150 copy: the capture guardian shoots OdinGuardianSpellAttack; the team attacks it took in 132 are not in the 150 client. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\BehaviorTrees\OdinGuardianShot.cs" />
+    <!-- 1.0.0.150 copy: a spell whose shipped script sets a CastTime global casts in that time, as Riot's 150 server did (Jarvan IV's
+         Dragon Strike 0.4 s, Demacian Standard 0.115 s and Cataclysm's attack 0.4 s in the replays; see GameData.ScriptCastTime.cs). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Data\GameData.cs" />
     <!-- 1.0.0.150 copy: an item active sends one 0x83 per use and its UseItemAns right after the cast answer (Riot's 150/151 replays). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Items\ItemService.cs" />
+    <!-- 1.0.0.150 copy: a model-only layer (Lulu's polymorph) may go on a layer that carries spells (Elise's spider form, Jayce's hammer). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbNativeHandlers.Slots.cs" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <!-- NOT RETAIL: the scripts written for Amberline (150/scripts), copied beside the binaries as authored-scripts (GameDataPaths). -->
     <None Include="..\..\scripts\**\*.lua" LinkBase="authored-scripts" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

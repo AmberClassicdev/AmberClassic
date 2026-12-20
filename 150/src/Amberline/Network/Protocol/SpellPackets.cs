@@ -180,12 +180,25 @@ public static class SpellPackets
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId));
     }
 
-    public static PlaintextPacket FaceDirection(uint netId, Position3 direction)
+    public static PlaintextPacket FaceDirection(uint netId, Position3 direction) => FaceDirection(netId, direction, false, 0f);
+
+    /// <summary>
+    /// FaceDirection with the 150 tail: flags u8 @17 (bit 0 doLerp; the client's handler calls FaceDirection(facing, lerpTime, flags &amp; 1),
+    /// RiotZed 4.17 sundial/src/core/combat_cast.cpp) and the lerp time f32 @18. Without doLerp the 132 form (17 bytes) is written and
+    /// Patch150Wire pads it with zeros, as before.
+    /// </summary>
+    public static PlaintextPacket FaceDirection(uint netId, Position3 direction, bool doLerp, float lerpTime)
     {
-        using var writer = ProtocolEncoding.Writer(17, out var stream);
+        if (!float.IsFinite(lerpTime) || lerpTime < 0) throw new ArgumentOutOfRangeException(nameof(lerpTime));
+        using var writer = ProtocolEncoding.Writer(doLerp ? 22 : 17, out var stream);
         writer.Write((byte)0x54);
         writer.Write(netId);
         WritePosition(writer, direction);
+        if (doLerp)
+        {
+            writer.Write((byte)1);
+            writer.Write(lerpTime);
+        }
         writer.Flush();
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId));
     }
@@ -352,8 +365,15 @@ public static class SpellPackets
     // script parameter.
     public const uint PlayLoop = 0x01, PlayLock = 0x20, PlayNoBlend = 0x80;
 
+    /// <summary>
+    /// A PlayAnimation flag only Riot's 1.0.0.150/151 servers are seen to send, and only for Kha'Zix's landing clips (Spell3_standup and
+    /// spell3_evo_standup, 293 of 293 plays, word 0x280; no other clip of the 81 replays carries it). What the 150 client does with the bit
+    /// is not read from the exe: it is sent because Riot sent it.
+    /// </summary>
+    public const uint PlayRiot150Standup = 0x200;
+
     public static PlaintextPacket PlayAnimation(uint netId, string name,
-        bool loop = false, bool lockAnimation = false, bool blend = true, float duration = 0)
+        bool loop = false, bool lockAnimation = false, bool blend = true, float duration = 0, uint extraFlags = 0)
     {
         ProtocolEncoding.RequireAsciiLength(name, 63, nameof(name));
         if (name.Length == 0 || name.Contains('\0')) throw new ArgumentException("Animation name is empty or contains NUL.", nameof(name));
@@ -361,7 +381,7 @@ public static class SpellPackets
         using var writer = ProtocolEncoding.Writer(14 + name.Length, out var stream);
         writer.Write((byte)0xB9);
         writer.Write(netId);
-        writer.Write((loop ? PlayLoop : 0u) | (lockAnimation ? PlayLock : 0u) | (blend ? 0u : PlayNoBlend));
+        writer.Write((loop ? PlayLoop : 0u) | (lockAnimation ? PlayLock : 0u) | (blend ? 0u : PlayNoBlend) | extraFlags);
         writer.Write(duration);
         writer.Write(Encoding.ASCII.GetBytes(name));
         writer.Write((byte)0);
@@ -377,13 +397,22 @@ public static class SpellPackets
     /// stopped flag 8) over the track's own stop.
     /// Reconstruction: the mapping of the 126 flags is read from those routines, not from a 132 server: the 126 server always cleared the
     /// lock (0x40), so bit 1 is always set, and bit 0 stands for 126's no-blend (0x200).
+    /// <para>
+    /// Patch 150: the packet (150 opcode 0x28) carries a NUL-terminated clip name after the flags byte. Riot's 150/151 servers leave it
+    /// empty for an unlock and name the clip for a stop of one clip (replays of October and November 2012: Garen "Spell3", Warwick "Run",
+    /// Draven "spell1_spin_right", Kha'Zix "Spell3" and "Spell3_landing" at his landing, beside the standup clip that goes on playing).
+    /// <paramref name="name"/> is written here without its NUL; Patch150Wire appends it.
+    /// </para>
     /// </summary>
-    public static PlaintextPacket StopAnimation(uint netId, bool blend = true)
+    public static PlaintextPacket StopAnimation(uint netId, bool blend = true, string name = "")
     {
-        using var writer = ProtocolEncoding.Writer(6, out var stream);
+        ProtocolEncoding.RequireAsciiLength(name, 63, nameof(name));
+        if (name.Contains('\0')) throw new ArgumentException("Animation name contains NUL.", nameof(name));
+        using var writer = ProtocolEncoding.Writer(6 + name.Length, out var stream);
         writer.Write((byte)0x2B);
         writer.Write(netId);
         writer.Write((byte)(0x02 | (blend ? 0 : 0x01)));
+        writer.Write(Encoding.ASCII.GetBytes(name));
         writer.Flush();
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId));
     }
@@ -453,6 +482,30 @@ public static class SpellPackets
         foreach (var target in info.Targets)
             if (target.NetId != 0) references.Add(Target(target.NetId));
         return Packet(stream, LeaguePacketReliability.Reliable, references.ToArray());
+    }
+
+    /// <summary>The server's own number for <see cref="CastSpellAnswerEndCharge"/>, past the 132 enum (the 132 client has no such packet).</summary>
+    public const byte EndChargeCastAnswerOpcode = 0xFA;
+
+    /// <summary>
+    /// The end of a charged cast (Varus's Piercing Arrow), sent when the charge is let go: a CastSpellAns whose 1.0.0.150 flag byte @9 has
+    /// bit 0 (isEndCharge) set; Patch150Wire gives it the 150 opcode 0xB2 and writes that byte. Riot's 1.0.0.151 servers (same protocol;
+    /// 2 replays with Varus, all 160 released shots of VarusQ) sent it at the release, after the arrow's missile: the cast info of the charge's own
+    /// answer again (same cast net id, missile net id, level and times), with the release aim as TargetPosition, TargetPositionEnd
+    /// unchanged and the caster's position at the release as LaunchPosition. The 1.0.0.150 client (0x8146c0) applies it only while the hero
+    /// still charges that spell, and it is what ends the charge there: without it the bow stays drawn and the cast bar stays up
+    /// (owner, 20 December 2026: "Piercing arrow reste lock après l'utilisation"). A charge cut short (stun) got none.
+    /// </summary>
+    public static PlaintextPacket CastSpellAnswerEndCharge(uint casterNetId, SpellCastInfo info)
+    {
+        var cast = BuildCastInfo(info);
+        using var writer = ProtocolEncoding.Writer(9 + cast.Length, out var stream);
+        writer.Write(EndChargeCastAnswerOpcode);
+        writer.Write(casterNetId);
+        writer.Write(0);
+        writer.Write(cast);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable, Hero(casterNetId));
     }
 
     public static PlaintextPacket CastSpellAnswer(
