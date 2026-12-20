@@ -535,20 +535,22 @@ public static class Patch150Wire
         return output;
     }
 
-    // 132 171 bytes -> 150 168: the team u32 and flags byte become one u16 (bits 0-8 team, 9 ignore collision, 10 ward, 12 behaviour-tree
-    // creation, 13 IsTargetable: 132 flags bit 3), IsTargetableToTeam (132 @0x23) moves to @0x20. Riot's 150/151 replays (about 20 000
-    // SpawnMinion: TestCubeRender, SightWard, traps, clones, orbs...): bit 13 set and @0x20 = 0x02000000 (SFlagTargetableToAll) on every one;
-    // ours left both 0 (lettre C, 20 December 2026).
+    // 132 171 bytes -> 150 168: the team u32, flags byte and IsTargetableToTeam become one u16 (bits 0-8 team, 9 ignore collision,
+    // 10 ward, 12 behaviour-tree creation); targetability is replicated in 150.
+    // Riot's 1.0.0.150/151 traffic (150/replays: 1 860 spawns of 22 characters, wards, traps, pets, cubes, alone or inside EnterVisibility):
+    // the packet's sender id is the unit's own net id (132: 0), bit 13 of the u16 is always set, and the u32 at 0x20 is always 0x02000000
+    // (TargetableToAll, the cubes and traps included); the rest is the 132 layout.
     private static byte[]? SpawnMinion(ReadOnlySpan<byte> p)
     {
         if (p.Length != 171) return p.ToArray();
         var output = new byte[168];
         p[..0x1E].CopyTo(output);
+        p.Slice(5, 4).CopyTo(output.AsSpan(1));
         var team = BinaryPrimitives.ReadUInt32LittleEndian(p[0x1E..]) & 0x1FF;
         var flags = p[0x22];
-        var bits = team | ((flags & 1u) << 9) | (((flags >> 1) & 1u) << 10) | (((flags >> 2) & 1u) << 12) | (((flags >> 3) & 1u) << 13);
+        var bits = team | ((flags & 1u) << 9) | (((flags >> 1) & 1u) << 10) | (((flags >> 2) & 1u) << 12) | (1u << 13);
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(0x1E), (ushort)bits);
-        p.Slice(0x23, 4).CopyTo(output.AsSpan(0x20));
+        BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(0x20), CombatPackets.SFlagTargetableToAll);
         p.Slice(0x27, 4).CopyTo(output.AsSpan(0x24));
         p.Slice(0x2B, 128).CopyTo(output.AsSpan(0x28));
         return output;
