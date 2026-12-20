@@ -568,9 +568,11 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// 1.0.0.150: spells whose script draws the same effect as the record's hit effect on the unit hit, and Riot's server sent both. Katarina's
     /// Bouncing Blade and its bounces (KatarinaQ, KatarinaQMis: katarina_bouncingBlades_tar.troy at head in both records): Riot's 1.0.0.151
     /// traffic (150/replays/151, 283 casts) sends on every unit hit the script's create (flags 0x20, target and bind the unit) and the hit pass's
-    /// (flags 0, bound at head, Katarina as the fourth net id), in the same frame.
+    /// (flags 0, bound at head, Katarina as the fourth net id), in the same frame. Evelynn's Ravage (EvelynnE: Evelynn_E_tar.troy at spine in the
+    /// 150 record, the script's own create on the unit): the same pair on every unit hit, 172 of 172 casts in the 1.0.0.151 traffic (12 games,
+    /// no 151 change to Evelynn).
     /// </summary>
-    private static readonly HashSet<string> RecordHitBesideScript = new(StringComparer.OrdinalIgnoreCase) { "KatarinaQ", "KatarinaQMis" };
+    private static readonly HashSet<string> RecordHitBesideScript = new(StringComparer.OrdinalIgnoreCase) { "KatarinaQ", "KatarinaQMis", "EvelynnE" };
 
     /// <summary>
     /// 1.0.0.150: spells whose record names a hit effect that Riot's server never sent for them, in the replays of its 1.0.0.150 and 1.0.0.151
