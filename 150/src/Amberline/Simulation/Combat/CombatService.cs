@@ -417,6 +417,9 @@ public sealed partial class CombatService : IEndOfGameEngine
     // of 75, Volibear's Rolling Thunder 160 of 171...) and not for the others (Hecarim's Devastating Charge 88 of 89 without, Wukong's
     // Crushing Blow 58 of 58, Blitzcrank's Power Fist 295 of 298, Shyvana's Twin Bite, Jarvan's Martial Cadence, Leona, Talon, Darius,
     // Garen, Xin Zhao, Renekton, Ziggs, Kennen, Sivir...). No field of the spell data tells the two groups apart, so the list is Riot's.
+    // Udyr's four stance attacks are in it from the 1.0.0.152 replay 93c230fb (Udyr is in no 1.0.0.150/151 replay; the 151 and 152 notes
+    // change nothing on him): every physical hit right after UdyrTigerAttack, UdyrTurtleAttack, UdyrBearAttack or UdyrPhoenixAttack is
+    // 0x0C (331 of 331), none 0x04.
     private static readonly HashSet<string> RiotAttackBitOverrides = new(StringComparer.OrdinalIgnoreCase)
     {
         "ToxicShotAttack", "FrostArrow", "JaxRelentlessAttack", "ShenKiAttack", "CaitlynHeadshotMissile", "JudicatorRighteousFuryAttack",
@@ -424,18 +427,8 @@ public sealed partial class CombatService : IEndOfGameEngine
         "Nidalee_CougarTakedownAttack", "VolibearQAttack", "SonaSongofDiscordAttack", "SonaHymnofValorAttack",
         "SonaAriaofPerseveranceAttack", "TrundleQ", "VayneUltAttack", "VayneTumbleUltAttack", "NocturneUmbraBladesAttack",
         "JayceHyperChargeRangedAttack", "JaycePassiveMeleeAttack", "JaycePassiveRangedAttack", "NautilusRavageStrikeAttack",
-        "NautilusWideswingAttack",
+        "NautilusWideswingAttack", "UdyrTigerAttack", "UdyrTurtleAttack", "UdyrBearAttack", "UdyrPhoenixAttack",
     };
-
-    /// <summary>
-    /// 150: set by <c>BbNativeHandlers.ApplyDamage</c> around a script's DAMAGESOURCE_ATTACK physical hit made outside an attack override by a spell
-    /// of <see cref="RiotAttackBitOverrides"/>. Trundle's Rabid Bite is no override: TrundleTrollSmash's BuffOnPreAttack skips the swing and casts
-    /// TrundleQ from his extra slots, whose TargetExecute deals the bite as DAMAGESOURCE_ATTACK. Riot's 1.0.0.150/151 replays send that hit as 0x0C
-    /// (156 of 166, the rest magic or true procs), where Parley, Xin Zhao's thrusts and Garen's Decisive Strike, cast the same way, send 0x04.
-    /// </summary>
-    [ThreadStatic] internal static bool ScriptHitCarriesAttackBit;
-
-    internal static bool CastHitCarriesAttackBit(string? spellName) => spellName is not null && RiotAttackBitOverrides.Contains(spellName);
 
     private static bool SwingCarriesAttackBit(Entity? source, bool? attackOverride)
     {
@@ -466,9 +459,6 @@ public sealed partial class CombatService : IEndOfGameEngine
         bool ignoreDamageCrit = false,
         bool sendDamagePacket = true)
     {
-        // Taken by this hit alone: a hook it runs (an on-hit item, a shield) deals its own hits without the bit.
-        var scriptBit = ScriptHitCarriesAttackBit;
-        ScriptHitCarriesAttackBit = false;
         if (!double.IsFinite(amount))
             throw new ArgumentOutOfRangeException(nameof(amount));
         // Reconstruction: a hit below zero deals nothing. RapidReload's true damage is health minus one, which is -1 on a unit at zero health (the
@@ -492,7 +482,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // champion under Kayle's Intervention. Reconstruction: the shipped files show the immunity for the shrine alone, so every other InternalRaw
         // use keeps its pre-227 handling, and a unit's own self kill (Bushwhack's trap, a ward's expiry) still passes its own invulnerability.
         var shrineHit = sourceKind == DamageSourceKind.InternalRaw && _world.Get(sourceNetId) is { } shrine && TurretRules.IsShrineTurret(shrine);
-        var swing = sourceKind == DamageSourceKind.Basic && (scriptBit || recapOrigin is null && SwingCarriesAttackBit(_world.Get(sourceNetId), attackOverride));
+        var swing = sourceKind == DamageSourceKind.Basic && recapOrigin is null && SwingCarriesAttackBit(_world.Get(sourceNetId), attackOverride);
         if (IsInvulnerable(target) && !shrineHit && !ownKill || _hooks.IsGodMode(target))
         {
             // The client shows "Invulnerable" for a 0x68 whose result type is DAMAGEFLOW_INVULNERABLE (0; 1 is the same
@@ -530,7 +520,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         }
         // The swing's own roll (or a scripted attack hit's result, BbNativeHandlers.ApplyDamage): the attack script that runs after the hit
         // (OnBasicAttackHit) is chosen by it and starts from it, even when the script's HitResult changes the hit below.
-        var swingOutcome = (typeByte & 0x7f) == 3 ? BasicAttackOutcome.Critical : BasicAttackOutcome.Normal;
+        var swingOutcome = (typeByte & 0x07) == 3 ? BasicAttackOutcome.Critical : BasicAttackOutcome.Normal;
         if (!bypassSpellShield && _hooks.ConsumeSpellShield(source, target, sourceKind)) return false;
         if (!shrineHit && damageType == DamageType.Magic && target.AnyBuffOrStatus(buff => buff.Payload.MagicImmune)) return false;
         if (!shrineHit && damageType == DamageType.Physical && target.AnyBuffOrStatus(buff => buff.Payload.PhysicalImmune)) return false;
@@ -565,7 +555,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // CharOnBeingHit / BuffOnBeingHit of the script engine: the target's scripts see (and may change) a landed basic attack before the raw damage is kept.
         if (sourceKind == DamageSourceKind.Basic && source is not null)
             amount = _hooks.ModifyDamageOnBeingHit(target, source, amount, damageType,
-                (typeByte & 0x7f) == 3 ? BasicAttackOutcome.Critical : BasicAttackOutcome.Normal);
+                (typeByte & 0x07) == 3 ? BasicAttackOutcome.Critical : BasicAttackOutcome.Normal);
         var rawDamage = amount;
         // Batch 227 (narrowed in batch 230): the fountain shrine's hit skips the target's prevention stages (this pre-mitigation hook, armor and
         // resistance, the pre-damage hooks and the shields below), so Undying Rage and Chrono Shift neither clamp nor revive the unit it kills.
@@ -635,7 +625,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // A hit on a unit of the dealer's own team is no damage dealt either: Bushwhack's trap ends with a 4000-damage hit on itself, which would
         // otherwise be counted as its owner's damage (Nidalee's scoreboard read 38 943 after seven traps).
         if (statisticsOwner is not null && sourceKind != DamageSourceKind.InternalRaw && statisticsOwner.Team != target.Team)
-            statisticsOwner.MatchStatistics.RecordDamageDealt(amount, damageType, (typeByte & 0x7f) == 3,
+            statisticsOwner.MatchStatistics.RecordDamageDealt(amount, damageType, (typeByte & 0x07) == 3,
                 toChampion: target.Kind == EntityKind.Hero && target.UnitType == UnitType.Hero);
         if (target.Kind == EntityKind.Hero && target.UnitType == UnitType.Hero)
             target.MatchStatistics.RecordDamageTaken(amount, damageType);
@@ -866,7 +856,10 @@ public sealed partial class CombatService : IEndOfGameEngine
                     AwardHeroProgress(assistant, assistGold);
                     if (_transport.IsWireReady(unit))
                         _transport.SendGold(unit, assistant, assistGold);
-                    _hooks.OnItemAssist(assistant, unit);
+                    // 1.0.0.150: the item scripts' assist hook sees the killer as Attacker (Riot's replays, 151: Overlord's Bloodmail
+                    // on an assist is cast by the unit that took the kill).
+                    if (_hooks is IItemAssistHooks150 hooks150) hooks150.OnItemAssist(assistant, unit, killer);
+                    else _hooks.OnItemAssist(assistant, unit);
                     _hooks.OnAssist(assistant, unit);
                 }
                 DominionPlayerScore?.OnChampionKill(killer, unit, assistants, multiKillCount, firstBlood);
