@@ -17,6 +17,7 @@ public static class InternalBuffTypes150Checks
         ("MalphiteShieldEffect", "MalphiteShieldBeenHit", 1),
         ("MissFortuneStrut", "MissFortuneStrutDebuff", 10),
         ("MissFortuneStrutDebuff", "MissFortuneStrutDebuff", 10),
+        ("LuxLightstrikeKugel", "LuxLightstrikeKugel", 1),
     ];
 
     private static string TypeOf(BbBlock block) => block.Param("BuffType") switch
