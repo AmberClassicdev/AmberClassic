@@ -1174,8 +1174,9 @@ public sealed partial class MovementSystem
             // hero route obstacles. Chasing a center point leaves the caster
             // overlapping the target, after which the next ordinary order
             // correctly (but visibly) routes around the whole ally/enemy.
-            var arrivalDistance = Math.Max(0.0, entity.Radius) +
-                Math.Max(0.0, target.Radius) + _settings.Collision.SkinHighCollider;
+            var arrivalDistance = _settings.FollowDashEndsInContact
+                ? Math.Max(0.0, entity.Radius) + Math.Max(0.0, target.Radius) + _settings.Collision.SkinHighCollider
+                : Math.Max(0.0, move.DashFollowBackDistance);
             if (targetDistance <= arrivalDistance + 1e-9)
             {
                 entity.Position = FollowingLanding(entity, entity.Position);
