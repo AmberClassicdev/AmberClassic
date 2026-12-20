@@ -11,37 +11,7 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Spot" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Spent", DestVarTable = "InstanceVars", SrcValue = 0 } },
-  { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "ZiggsSkin" } },
-  { Function = BBIf, Params = { Src1Var = "ZiggsSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_mis_small_pool.troy", Flags = 0,
-        EffectIDVar = "Body", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
-        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
-        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
-  } },
-  { Function = BBElseIf, Params = { Src1Var = "ZiggsSkin", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_Mis_Small_general.troy", Flags = 0,
-        EffectIDVar = "Body", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
-        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
-        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
-  } },
-  { Function = BBElseIf, Params = { Src1Var = "ZiggsSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_Mis_Small_scientist.troy",
-        EffectNameForOtherTeam = "ZiggsE_Mis_Small_scientist_red.troy", EffectID2Var = "Body2", EffectID2VarTable = "InstanceVars", Flags = 0,
-        EffectIDVar = "Body", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
-        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
-        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
-  } },
-  { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_Mis_Small.troy", Flags = 0,
-        EffectIDVar = "Body", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
-        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
-        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
-  } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_green.troy",
-      EffectNameForOtherTeam = "ZiggsE_red.troy", Flags = 0, EffectIDVar = "Mark1", EffectIDVarTable = "InstanceVars", EffectID2Var = "Mark2",
-      EffectID2VarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
-      UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
-      SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Shown", DestVarTable = "InstanceVars", SrcValue = 0 } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Body", EffectIDVarTable = "InstanceVars" } },
@@ -88,9 +58,47 @@ local Burst = {
       BuffAddType = BUFF_RENEW_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
       DurationVar = "Window", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
+-- Riot's 151 traffic (118 fields): the lying mine's body and its ring appear 0 to 0.24 s after the mine lands (0.30 to 0.54 s after the
+-- ZiggsE3 missile), the ring 0 to 0.03 s after the body, on the server's quarter-second pass; ZiggsE2's end is 0.52, 0.78 or 1.04 s after
+-- the body. So they are drawn by the mine buff's first update, not at its add.
+local Body = {
+  { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "ZiggsSkin" } },
+  { Function = BBIf, Params = { Src1Var = "ZiggsSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_mis_small_pool.troy", Flags = 0,
+        EffectIDVar = "Body", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
+        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "ZiggsSkin", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_Mis_Small_general.troy", Flags = 0,
+        EffectIDVar = "Body", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
+        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "ZiggsSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_Mis_Small_scientist.troy",
+        EffectNameForOtherTeam = "ZiggsE_Mis_Small_scientist_red.troy", EffectID2Var = "Body2", EffectID2VarTable = "InstanceVars", Flags = 0,
+        EffectIDVar = "Body", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
+        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_Mis_Small.troy", Flags = 0,
+        EffectIDVar = "Body", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
+        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Spot", EffectName = "ZiggsE_green.troy",
+      EffectNameForOtherTeam = "ZiggsE_red.troy", Flags = 0, EffectIDVar = "Mark1", EffectIDVarTable = "InstanceVars", EffectID2Var = "Mark2",
+      EffectID2VarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
+      UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
+      SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Shown", DestVarTable = "InstanceVars", SrcValue = 1 } },
+}
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Spot" } },
+  { Function = BBIf, Params = { Src1Var = "Shown", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = Body },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "Spot", Range = 75,
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
