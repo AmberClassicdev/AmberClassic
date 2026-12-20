@@ -2136,6 +2136,9 @@ internal sealed class BbBuffRuntime
                 // simulation step until the debt was gone, which turned Twisted Fate's deck at the step rate (owner finding, 24 October 2026).
                 var now = _host.Spells.CurrentTime;
                 var nextPass = _host.Spells.SelfUpdateNextAt(unit);
+                // A unit no step has met yet has no line (+infinity): its buff waits for the unit's first pass rather than taking that
+                // infinity as its next run, which stopped the hook for good after one run (a buff added to a unit in the step it appeared).
+                if (!double.IsFinite(nextPass)) nextPass = now;
                 due = _host.Spells.SelfUpdateDue(unit) && now + 1e-9 >= instance.ActionsNextAt;
                 // A buff that ends before the holder's next pass takes that one run at its first update instead (see
                 // ActionsFirstLinePending): the shipped applicators live a tenth of a second. The run stands for that pass, so the next
