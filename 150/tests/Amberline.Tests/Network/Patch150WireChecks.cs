@@ -834,6 +834,15 @@ public static class Patch150WireChecks
             "a character that was not given: skin 0");
         TestAssert.Equal(cocoon, BinaryPrimitives.ReadUInt32LittleEndian(Sent(cocoon).AsSpan(9)), "the name hash stays at 9");
         TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(Sent(SpellPackets.BuffNameHash("Recall")).AsSpan(13)), "a Data/Spells buff: 0");
+        // Riot's 150 server names, on a Data/Spells buff, the package of the script run that added it (MissFortunePassiveStack under
+        // [Character]MissFortune00 in the replays): the sink's key for the holder's slot.
+        var stack = SpellPackets.BuffNameHash("MissFortunePassiveStack");
+        var missFortune = Patch150Wire.CharacterPackageHash("MissFortune", 0);
+        units.BuffPackageOfAdd = (holder, slot) => holder == 0x40000002 && slot == 3 ? missFortune : 0;
+        TestAssert.Equal(missFortune, BinaryPrimitives.ReadUInt32LittleEndian(Sent(stack).AsSpan(13)), "the adding script's package");
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("Elise", 0), BinaryPrimitives.ReadUInt32LittleEndian(Sent(cocoon).AsSpan(13)),
+            "a folder buff keeps its folder's package");
+        units.BuffPackageOfAdd = null;
 
         // The shipped lists.
         var owners = Amberline.Data.GameData.Default.Paths.CharacterFolderBuffOwners();
