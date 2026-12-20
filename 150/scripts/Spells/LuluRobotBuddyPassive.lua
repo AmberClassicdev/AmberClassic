@@ -11,10 +11,16 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBGetStat, Params = { Stat = GetMovementSpeed, TargetVar = "Owner", DestVar = "Base", DestVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetInvulnerable } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetMagicImmune } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetSilenced } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetInvulnerable } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetMagicImmune } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetSilenced } },
   { Function = BBSetVarInTable, Params = { DestVar = "Follow", SrcVar = "PixTarget", SrcVarTable = "CharVars" } },
   { Function = BBGetStat, Params = { Stat = GetMovementSpeed, TargetVar = "Follow", DestVar = "Pace" } },
   { Function = BBMath, Params = { Src1Var = "Pace", Src2Var = "Base", Src2VarTable = "InstanceVars", Src1Value = 0, Src2Value = 0, DestVar = "Bonus",

@@ -638,7 +638,7 @@ internal sealed class ProductionGameplayDispatcher
         foreach (var unit in _world.Entities.Values)
         {
             if (unit.OwnerNetId != hero.NetId || !unit.Alive ||
-                !string.Equals(unit.ChampionName, "LuluFaerie", StringComparison.OrdinalIgnoreCase) || !_effects.IsReferenceReady(unit))
+                !string.Equals(unit.Name, "LuluFaerie", StringComparison.OrdinalIgnoreCase) || !_effects.IsReferenceReady(unit))
                 continue;
             _effects.PlayAnimation(unit, emote switch
             {

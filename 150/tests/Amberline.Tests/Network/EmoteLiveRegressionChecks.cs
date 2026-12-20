@@ -458,7 +458,7 @@ public static partial class ChampionLiveRegressionChecks
         var hero = match.Hero(0);
         match.Runtime.Tick(0.5);
         var pix = match.Runtime.World.Entities.Values.Single(unit =>
-            unit.OwnerNetId == hero.NetId && unit.ChampionName == "LuluFaerie");
+            unit.OwnerNetId == hero.NetId && unit.Name == "LuluFaerie");
         foreach (var (emote, clip, flags) in new[] { (0u, "Dance", 1u), (2u, "Laugh", 0u), (3u, "Joke", 0u) })
         {
             match.Clear();
