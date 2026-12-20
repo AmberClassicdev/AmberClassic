@@ -53,7 +53,7 @@ public static class BbB897ShyvanaFuryChecks
         Steps(60);
         var full = Colours();
         Console.WriteLine($"shyvana: {full} 0x9A in 2.0 s at {hero.Mana:0} Fury");
-        TestAssert.Equal(8, full, "at 100 Fury: one set per 0.25 s run, 8 in 2.0 s (was 60 on the step cadence)");
+        TestAssert.True(full is 7 or 8, $"at 100 Fury: one set per self-update pass (0.26 s at Riot, 0.267 here), 7 or 8 in 2.0 s (was 60 on the step cadence): {full}");
         TestAssert.True(hero.ParColorOverride is not null, "at 100 Fury the bar keeps its red override");
         TestAssert.Equal("", string.Join(" | ", match.Module.ScriptFailures.Select(failure => failure.Message)), "no script failure");
     }

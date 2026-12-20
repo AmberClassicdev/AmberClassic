@@ -140,7 +140,8 @@ public static class OldChampionsOriannaChecks
         void Stand(double gap)
         {
             match.Hero.Position = new Position2(match.Ally.Position.X - radii - gap, match.Ally.Position.Z);
-            match.Advance(0.1);
+            // 1.0.0.150: the leash is OrianaGhost's update, which runs on its holder's pass (0.26 s at Riot).
+            match.Advance(0.1 + HolderPass150.Lag);
         }
         Stand(1200.0);
         TestAssert.True(match.Ally.Buffs.Any(buff => buff.Name == "OrianaGhost"), "a gap of 1200 (past the ground ball's 1125) keeps the ball on the ally");

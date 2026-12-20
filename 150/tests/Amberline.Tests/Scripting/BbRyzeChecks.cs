@@ -381,8 +381,10 @@ public static class BbRyzeChecks
             walks.Add(!match.Foe.AnyBuffOrStatus(held => held.Payload.MovementDisabled));
         }
         TestAssert.Equal(string.Join(' ', Enumerable.Repeat(castFrame, 5)), string.Join(' ', lands), "ranks 1-5: the root lands at the cast frame (steps)");
-        TestAssert.Equal(string.Join(' ', duration.Select(seconds => (int)Math.Ceiling(seconds / Step - 1e-9))), string.Join(' ', holds),
-            "ranks 1-5: steps the root holds, to the first step at or past 0.75, 1, 1.25, 1.5 and 1.75 s");
+        // 1.0.0.150: the root ends on the foe's pass, the first one at or past its end (up to 8 steps later, Riot replays).
+        var firstSteps = duration.Select(seconds => (int)Math.Ceiling(seconds / Step - 1e-9)).ToArray();
+        TestAssert.True(holds.Zip(firstSteps).All(pair => pair.First >= pair.Second && pair.First <= pair.Second + 8),
+            $"ranks 1-5: steps the root holds, to the foe's first pass at or past 0.75, 1, 1.25, 1.5 and 1.75 s ({string.Join(' ', firstSteps)} + up to 8): {string.Join(' ', holds)}");
         TestAssert.True(walks.All(free => free), "the enemy can move in the step each root ends");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }

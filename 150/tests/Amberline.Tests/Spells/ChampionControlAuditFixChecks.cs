@@ -589,16 +589,20 @@ public static partial class ChampionLiveRegressionChecks
         match.Cast(0, 1, shaco, summoner: true);
         TestAssert.True(shaco.Buffs.Any(buff => buff.Name == "SummonerDot"),
             "real Ignite damage-over-time buff is attached before Hallucinate");
+        // 1.0.0.150 (Riot replays): Ignite pulses on Shaco's passes, the first one 0 to one pass after the add, then the first pass a second
+        // after the last (1.067 s here). Hallucinate is cast so that its untargetable window (after the 0.25 s windup) covers the second pulse.
+        var start = shaco.Health;
+        for (var step = 0; step < 9 && shaco.Health >= start; step++) runtime.Tick(1.0 / 30.0);
+        TestAssert.True(shaco.Health < start, "Ignite's first pulse lands on Shaco's next pass");
+        var firstPulse = runtime.Combat.CurrentTime;
+        while (runtime.Combat.CurrentTime < firstPulse + 0.6) runtime.Tick(1.0 / 30.0);
         match.Cast(1, 3, shaco);
-        // The scripted R's 0.25 s windup runs in the spell system's tick, then the 0.25 s applicator follows.
-        runtime.Spells.Tick(.3);
-        runtime.Spells.TickLateChampions(.3);
-        TestAssert.True(shaco.Buffs.Any(buff => buff.Name == "HallucinateApplicator" &&
-            buff.Payload.Untargetable), "real Hallucinate untargetable window is active");
+        bool Untargetable() => shaco.Buffs.Any(buff => buff.Name == "HallucinateApplicator" && buff.Payload.Untargetable);
+        for (var step = 0; step < 15 && !Untargetable(); step++) runtime.Tick(1.0 / 30.0);
+        TestAssert.True(Untargetable(), "real Hallucinate untargetable window is active");
         var health = shaco.Health;
-        runtime.Tick(.01);
-        TestAssert.True(shaco.Buffs.Any(buff => buff.Name == "HallucinateApplicator" &&
-            buff.Payload.Untargetable), "Hallucinate remains active during the periodic tick");
+        for (var step = 0; step < 15 && Untargetable() && shaco.Health >= health; step++) runtime.Tick(1.0 / 30.0);
+        TestAssert.True(Untargetable(), "Hallucinate remains active during the periodic tick");
         TestAssert.True(shaco.Health < health,
             "an already attached Ignite tick continues through untargetability");
     }

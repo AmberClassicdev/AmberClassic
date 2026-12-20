@@ -51,7 +51,8 @@ public static class BbB905GravesGritChecks
         TestAssert.Near(hits[0].At, rises[0].At, 1e-6, "Grit starts on the first hit");
         for (var i = 1; i < rises.Count; i++)
         {
-            TestAssert.Near(1.0, rises[i].At - rises[i - 1].At, Step + 1e-6, $"rise {i} comes a second after the one before");
+            // On his quarter-second pass (Riot 150/151 spectator replays: one rise every 1.037 s).
+            TestAssert.Near(1.0, rises[i].At - rises[i - 1].At, 0.27, $"rise {i} comes a second after the one before, on his pass");
             TestAssert.Equal(rises[i - 1].Count + 1, rises[i].Count, $"rise {i} adds one stack");
         }
         TestAssert.True(hits.Count > rises.Count, $"more hits ({hits.Count}) than rises ({rises.Count}): the hits only refresh");
