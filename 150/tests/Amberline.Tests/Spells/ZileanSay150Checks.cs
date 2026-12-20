@@ -32,7 +32,10 @@ public static partial class ChampionLiveRegressionChecks
             {
                 var expected = new List<byte> { 0x1B };
                 expected.AddRange(BitConverter.GetBytes(enemy.NetId));
-                expected.AddRange(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0, 0, 0, 0, 21, 0, 0, 0 });
+                var first = (ushort)((enemy.NetId & 0xFFFF) + 117);
+                expected.AddRange(BitConverter.GetBytes(first));
+                expected.AddRange(BitConverter.GetBytes((ushort)(first + 1)));
+                expected.AddRange(new byte[] { 0, 0, 0, 0x40, 0, 0, 0, 0, 0, 0, 21, 0, 0, 0 });
                 expected.AddRange(Encoding.ASCII.GetBytes(" " + (4 - tick)));
                 expected.Add(0);
                 TestAssert.Equal(Convert.ToHexString(expected.ToArray()), Convert.ToHexString(said[tick]), $"viewer {viewer}: text {tick + 1}");
