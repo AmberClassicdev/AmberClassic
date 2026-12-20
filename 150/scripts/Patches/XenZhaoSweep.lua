@@ -22,7 +22,8 @@ Patches = {
     { Function = BBIf, Params = { Src1Var = "Caster", CompareOp = CO_IS_TYPE_AI }, SubBlocks = {
       { Function = BBIf, Params = { Src1Var = "Caster", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
         { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Caster", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
-          -- One challenged unit at a time: the last one's challenge ends.
+          -- One challenged unit at a time: the last one's challenge ends. BUFF_Shred: Riot's BuffAdd2 of XenZhaoIntimidate carries type 27, 3 s, not
+            -- hidden (150/151 replays, 1 623 adds); a new hit on the challenged unit renews it (removal 3 s after the last hit).
           { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 25000,
             Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Challenged", BuffNameFilter = "XenZhaoIntimidate",
             InclusiveBuffFilter = true }, SubBlocks = {
@@ -31,7 +32,7 @@ Patches = {
             } },
           } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Caster", AttackerVar = "Owner", BuffName = "XenZhaoIntimidate", BuffAddType = BUFF_RENEW_EXISTING,
-            StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
+            StacksExclusive = true, BuffType = BUFF_Shred, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
             TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
         } },
       } },

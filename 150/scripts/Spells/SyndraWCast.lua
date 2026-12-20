@@ -42,36 +42,39 @@ local Throw = {
   { Function = BBSetVarInTable, Params = { DestVar = "Thrown", DestVarTable = "NextBuffVars", SrcVar = "SyndraHeld", SrcVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Kind", DestVarTable = "NextBuffVars", SrcVar = "SyndraHeldKind", SrcVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Thrown", DestVarTable = "CharVars", SrcValue = 1 } },
-  -- Riot (replay 1.0.0.1501 ac137bec, 62 throws): Syndra_W_tar1 and Syndra_W_tar2 on the thrown object aimed at Syndra (W5 at rank 5).
+  -- Riot (replay 1.0.0.1501 ac137bec, 62 throws): Syndra_W_tar1 and Syndra_W_tar2 on the thrown object aimed at Syndra (W5 at rank 5);
+  -- they and Syndra_W_cas are killed when the object lands (three FXKill at the landing). Left alive they stayed drawn on a living object.
   { Function = BBIf, Params = { Src1Var = "Level", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W5_tar1.troy", Flags = 0,
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W5_tar1.troy", Flags = 0, EffectIDVar = "ThrowFx1", EffectIDVarTable = "NextBuffVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W5_tar2.troy", Flags = 0,
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W5_tar2.troy", Flags = 0, EffectIDVar = "ThrowFx2", EffectIDVarTable = "NextBuffVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W_tar1.troy", Flags = 0,
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W_tar1.troy", Flags = 0, EffectIDVar = "ThrowFx1", EffectIDVarTable = "NextBuffVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W_tar2.troy", Flags = 0,
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W_tar2.troy", Flags = 0, EffectIDVar = "ThrowFx2", EffectIDVarTable = "NextBuffVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   } },
   { Function = BBIf, Params = { Src1Var = "Level", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", BoneName = "root", EffectName = "Syndra_W5_cas.troy", Flags = 0, EffectIDVar = "CasFx",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", BoneName = "root", EffectName = "Syndra_W5_cas.troy", Flags = 0, EffectIDVar = "CasFx", EffectIDVarTable = "NextBuffVars",
         TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", BoneName = "root", EffectName = "Syndra_W_cas.troy", Flags = 0, EffectIDVar = "CasFx",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", BoneName = "root", EffectName = "Syndra_W_cas.troy", Flags = 0, EffectIDVar = "CasFx", EffectIDVarTable = "NextBuffVars",
         TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   } },
   { Function = BBMove, Params = { UnitVar = "Held", TargetVar = "TargetPos", Speed = 0, SpeedVar = "Speed", Gravity = 0, GravityVar = "Gravity",
       MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING,
       IdealDistance = 0 } },
+  -- The blast waits one server step (1/30 s) past the flight, so the dash has set the object down on the point when it goes off.
+  { Function = BBMath, Params = { Src1Var = "Flight", Src1Value = 0, Src2Value = 0.034, DestVar = "BlastAt", MathOp = MO_ADD } },
   { Function = BBSpawnMinion, Params = { Name = "k", Skin = "TestCubeRender10Vision", AiScript = "idle.lua", PosVar = "TargetPos",
       Team = TEAM_NEUTRAL, TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = false, Invulnerable = true, MagicImmune = true,
       IgnoreCollision = true, Placemarker = true, VisibilitySize = 0, DestVar = "Landing", GoldRedirectTargetVar = "Attacker" } },
@@ -80,7 +83,7 @@ local Throw = {
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Landing", AttackerVar = "Owner", BuffName = "SyndraWCast",
       BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
-      DurationVar = "Flight", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
+      DurationVar = "BlastAt", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraWTooltip" } },
 }
 SelfExecuteBuildingBlocks = {
@@ -100,11 +103,19 @@ SelfExecuteBuildingBlocks = {
   { Function = BBElse, Params = {}, SubBlocks = Throw },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "ThrowFx1", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "ThrowFx2", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "CasFx", EffectIDVarTable = "InstanceVars" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "LandPos" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Thrown", SrcVar = "Thrown", SrcVarTable = "InstanceVars" } },
-  { Function = BBTeleportToPosition, Params = { OwnerVar = "Thrown", CastPositionName = "LandPos" } },
+  -- Riot sent no teleport at the landing (its throw dash ends there). Only an object its dash did not bring to the point (a wall on the way)
+  -- is put on it, so the client is not made to jump the object it already drew landing.
+  { Function = BBDistanceBetweenObjectAndPoint, Params = { DestVar = "Miss", ObjectVar = "Thrown", PointVar = "LandPos" } },
+  { Function = BBIf, Params = { Src1Var = "Miss", Value2 = 10, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBTeleportToPosition, Params = { OwnerVar = "Thrown", CastPositionName = "LandPos" } },
+  } },
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Thrown", AttackerVar = "Attacker", BuffName = "SyndraWBuff" } },
   { Function = BBIf, Params = { Src1Var = "Kind", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBGetSpellEffect, Params = { DestVar = "Life", SpellName = "SyndraQ", Effect = 2 } },

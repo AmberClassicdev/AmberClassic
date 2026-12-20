@@ -1203,7 +1203,7 @@ public sealed class BrainSeats
         // Amber Classic (owner, 18 December 2026: "on the Twisted Treeline the bots mix up TOP and BOT when they call 2 enemies here"):
         // a Twisted Treeline structure's lane is the lane route it stands on (0 for L, 2 for R, the routes the waves walk), not its map
         // name's letter, which this port never checked against the map.
-        if (Map == GameMaps.TwistedTreeline2012 && _waves is not null && MapDefinitions.Lanes.Contains("L") && MapDefinitions.Lanes.Contains("R"))
+        if (GameMaps.IsTreeline(Map) && _waves is not null && MapDefinitions.Lanes.Contains("L") && MapDefinitions.Lanes.Contains("R"))
         {
             static double Gap(IReadOnlyList<Position2> route, Position2 at)
             {
