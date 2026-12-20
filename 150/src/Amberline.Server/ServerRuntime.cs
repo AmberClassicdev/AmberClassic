@@ -146,6 +146,9 @@ public sealed class BuiltinServerMatchFactory : IServerMatchFactory
 public sealed class ServerRuntimeHost
 {
     private const double FixedStepSeconds = 1.0 / 30.0;
+
+    /// <summary>Most owed steps run in one iteration (one send) after a slow step.</summary>
+    internal const int CatchUpSteps = 8;
     private readonly MatchRuntimeNetwork _network;
     private readonly ServerOptions _options;
     private readonly IServerLogger _logger;
@@ -244,6 +247,20 @@ public sealed class ServerRuntimeHost
         }
     }
 
+    /// <summary>
+    /// How long the network pump may wait for a packet before the next step is due: 0 when it is due, else the time left to it (whole
+    /// milliseconds, rounded down), at most 16. The pump used to wait a flat 16 ms whenever a step was not yet due, so a step could start
+    /// up to 16 ms late when no packet came in meanwhile, and the sends could fall 17 to 49 ms apart instead of 33 (a bound, not measured on the
+    /// VPS); each late send is a
+    /// unit the clients walk a little too far, then pull back at the next route (RouteDrift).
+    /// </summary>
+    internal static int WaitMilliseconds(double accumulator, double simulationSpeed)
+    {
+        if (accumulator >= FixedStepSeconds) return 0;
+        var left = (FixedStepSeconds - accumulator) / Math.Max(simulationSpeed, 0.1) * 1000.0;
+        return (int)Math.Clamp(Math.Floor(left), 0.0, 16.0);
+    }
+
     /// <summary>Runs one production host iteration with an injected elapsed interval for checks.</summary>
     internal void RunIteration(double elapsed)
     {
@@ -255,12 +272,13 @@ public sealed class ServerRuntimeHost
                 _network.Runtime.SimulationSpeed, out var accumulated))
             _logger.Warning("server.simulation-accumulator-reset");
         _simulationAccumulator = accumulated;
-        var timeout = _simulationAccumulator >= FixedStepSeconds ? 0 : 16;
+        var due = _simulationAccumulator >= FixedStepSeconds;
+        var timeout = WaitMilliseconds(_simulationAccumulator, _network.Runtime.SimulationSpeed);
         var pumpStarted = Stopwatch.GetTimestamp();
         _network.Pump(timeout, _options.MaxEvents, flushDelivery: false,
             drainBudgetMilliseconds: MatchRuntimeNetwork.DefaultDrainBudgetMilliseconds);
-        // A pump that waited for packets (timeout 16) is idle time, not work: only the pumps with no wait count.
-        if (timeout == 0) _health.Pump(Stopwatch.GetElapsedTime(pumpStarted).TotalMilliseconds);
+        // A pump that waited for packets is idle time, not work: only the pumps of a step already due count.
+        if (due) _health.Pump(Stopwatch.GetElapsedTime(pumpStarted).TotalMilliseconds);
         if (_options.ManagedStatus && Stopwatch.GetTimestamp() >= _nextStatus)
         {
             var session = _network.Runtime.Session;
@@ -319,11 +337,18 @@ public sealed class ServerRuntimeHost
         if (_started && _simulationAccumulator >= FixedStepSeconds)
         {
             BeforeTick?.Invoke(_network.Runtime);
+            // After a slow step or a collector pause the steps owed run together and go out in one send (RiotZed server.loop.measured-dt:
+            // Riot's server ran one frame of the measured time). One step per iteration sent each owed step on its own, 10-20 ms apart,
+            // so the clients got the server's state late by the whole debt and in a stutter. At most CatchUpSteps at once; the rest waits
+            // for the next iteration. BeforeTick (tools) keeps one step per call.
+            var steps = BeforeTick is null
+                ? Math.Clamp((int)Math.Floor(_simulationAccumulator / FixedStepSeconds + 1e-9), 1, CatchUpSteps)
+                : 1;
             var tickStarted = Stopwatch.GetTimestamp();
-            _network.Tick(FixedStepSeconds);
-            _simulationAccumulator -= FixedStepSeconds;
+            _network.Tick(FixedStepSeconds * steps);
+            _simulationAccumulator -= FixedStepSeconds * steps;
             var tickMilliseconds = Stopwatch.GetElapsedTime(tickStarted).TotalMilliseconds;
-            _health.Step(tickMilliseconds);
+            _health.Step(tickMilliseconds, steps);
             if (_health.WallSeconds >= HealthSeconds) LogHealth();
             // DIAGNOSTICS: owner playtest diagnostic. Retail logs no server step times.
             if (tickMilliseconds > SlowTickMilliseconds)
@@ -376,6 +401,9 @@ public sealed class ServerRuntimeHost
             ["send_ms"] = Math.Round(StepPhaseTiming.Milliseconds(StepPhaseTiming.Phase.Send) - window.PhaseMs[3], 1),
             ["exehost_ms"] = Math.Round(Amberline.Simulation.Movement.ExeHostTiming.Milliseconds - window.ExeHostMs, 1),
             ["exehost_calls"] = Amberline.Simulation.Movement.ExeHostTiming.Calls - window.ExeHostCalls,
+            // RouteDrift: routes sent again because a unit had left the clients' drawing by 40 units, and those found 100 or more off.
+            ["route_resyncs"] = Amberline.Network.Replication.RouteDrift.Resyncs - window.RouteResyncs,
+            ["route_gaps_100"] = Amberline.Network.Replication.RouteDrift.LargeGaps - window.RouteLargeGaps,
             ["alloc_mb"] = Math.Round((GC.GetTotalAllocatedBytes(precise: true) - window.Allocated) / 1048576.0, 1),
             ["heap_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1),
             ["units"] = world.Count,
@@ -392,7 +420,7 @@ public sealed class ServerRuntimeHost
         public int Steps, StepsOverBudget, Gc0, Gc1, Gc2;
         public double StepMs, StepMaxMs, PumpMs, PumpMaxMs;
         public TimeSpan GcPause;
-        public long Allocated, ExeHostCalls;
+        public long Allocated, ExeHostCalls, RouteResyncs, RouteLargeGaps;
         public double ExeHostMs;
         public double[] PhaseMs = new double[4];
 
@@ -402,17 +430,18 @@ public sealed class ServerRuntimeHost
             Gc0 = GC.CollectionCount(0), Gc1 = GC.CollectionCount(1), Gc2 = GC.CollectionCount(2),
             GcPause = GC.GetTotalPauseDuration(), Allocated = GC.GetTotalAllocatedBytes(precise: true),
             ExeHostMs = Amberline.Simulation.Movement.ExeHostTiming.Milliseconds, ExeHostCalls = Amberline.Simulation.Movement.ExeHostTiming.Calls,
+            RouteResyncs = Amberline.Network.Replication.RouteDrift.Resyncs, RouteLargeGaps = Amberline.Network.Replication.RouteDrift.LargeGaps,
             PhaseMs = [.. Enum.GetValues<StepPhaseTiming.Phase>().Select(StepPhaseTiming.Milliseconds)],
         };
 
         public double WallSeconds => Stopwatch.GetElapsedTime(_started).TotalSeconds;
 
-        public void Step(double ms)
+        public void Step(double ms, int steps = 1)
         {
-            Steps++;
+            Steps += steps;
             StepMs += ms;
-            if (ms > StepMaxMs) StepMaxMs = ms;
-            if (ms > FixedStepSeconds * 1000.0) StepsOverBudget++;
+            if (ms / steps > StepMaxMs) StepMaxMs = ms / steps;
+            if (ms > steps * FixedStepSeconds * 1000.0) StepsOverBudget += steps;
         }
 
         public void Pump(double ms)

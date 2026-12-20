@@ -69,6 +69,8 @@ public sealed partial class DuelSession
     private double? _firstHumanConnectionAt;
     private readonly double _readySettleSeconds;
     private double? _clockAt;
+    private double? _nextClockSync;
+    private const double ClockSyncPeriod = 10.0;
     private double? _protectAt;
     // Reconstruction: per-seat structure-protection resend after a reconnect (see BuildReconnectReadyPackets); retail's reconnect resend is not recovered.
     private readonly Dictionary<ulong, double> _reconnectProtectAt = new();
@@ -1335,6 +1337,24 @@ public sealed partial class DuelSession
         if (_hudOrigin is double hudOrigin)
         {
             var hudNow = _combatClock() - hudOrigin;
+            // 1.0.0.150: Riot's server sent its game clock (150 0xBE, 132 0xCA) again every 10 s of game time, on channel 3; the client answers
+            // each with its 0x08 and gets 0x73 (SyncSimTimeFinal) back (HandleClockSync). Four player replays and two spectator replays of
+            // October 2012 (14aa14e8, 5f6e5c45, d08d13ae, f71e8496, 97b41d48, ef6436cb): 158 to 304 per game, the values 10.006-10.010 s apart
+            // at the median. The client sets its clock to the packet's time plus its latency estimate at each one (RiotZed
+            // client.clock.sim-clock-hard-sync), so a server that ran behind or ahead of the clients' clocks is pulled back within 10 s;
+            // this server sent it once, at the start. Its values on the 1/30 s grid are this server's fixed step (Riot's fell between steps).
+            if (_nextClockSync is null) _nextClockSync = ClockSyncPeriod;
+            if (!_combatGameOver() && hudNow + 1e-9 >= _nextClockSync)
+            {
+                _nextClockSync += ClockSyncPeriod * (Math.Floor((hudNow - _nextClockSync.Value + 1e-9) / ClockSyncPeriod) + 1);
+                var clock = SpawnPackets.GameClock(ProtocolEncoding.Float32(Math.Max(0.0, hudNow), nameof(hudNow)));
+                foreach (var participant in _participants)
+                {
+                    if (participant.Spawned && participant.Ready && participant.ConnectionId is long connectionId)
+                        output.Add(new SessionOutboundPacket(connectionId, clock));
+                }
+                Spectator?.Record(clock);
+            }
             // The waves stop at game over, so their announcement stops with them.
             if (_combatGameOver()) _announcements.Clear();
             while (_announcements.Count != 0 && hudNow + 1e-9 >= _announcements[0].HudTime)
