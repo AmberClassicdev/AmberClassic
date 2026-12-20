@@ -518,6 +518,12 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // the cast sent (Hecarim_Defile, Hecarim_W_cas, Hecarim_W_debuff, hecarim_w_heal_buf) and no HuntersCall_eff2 (kit.hecarim.w-traffic), so the
         // pass does not draw it on the units in the area at the cast.
         if (string.Equals(script.Name, "HecarimW", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Sona's three songs: their records (132 and 150 alike) name globalhit_blue_tar.troy and BloodSlash.troy as hit and after effects, and
+        // the songs are self casts whose only unit is Sona. Riot's 1.0.0.151 traffic (150/replays/151, the 150 protocol) sends neither on any of
+        // 253 Hymn of Valor, 314 Aria of Perseverance and 172 Song of Celerity casts (spellcompare, 20 December 2026), so the pass skips them.
+        if (script.Name is { } song && (song.Equals("SonaHymnofValor", StringComparison.OrdinalIgnoreCase) ||
+            song.Equals("SonaAriaofPerseverance", StringComparison.OrdinalIgnoreCase) || song.Equals("SonaSongofDiscord", StringComparison.OrdinalIgnoreCase)))
+            return;
         // 1.0.0.150, Nautilus's Riptide: the NautilusSplashZone record names globalhit_orange_tar.troy as its hit effect, and Riot's server never sent
         // it (1.0.0.151 spectator replay 079770ba: 76 casts, every one with Nautilus_E_impact and Nautilus_E_impact_unit_tar, no globalhit_orange_tar).
         if (string.Equals(script.Name, "NautilusSplashZone", StringComparison.OrdinalIgnoreCase)) return;

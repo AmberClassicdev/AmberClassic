@@ -5,7 +5,7 @@
 -- The cast's sound is lulu_w_cast_ally-audio.troy or lulu_w_cast_enemy-audio.troy on Lulu (preloaded by the 150 file; RiotZed's 4.17 kit
 -- binds them to her).
 -- The LuluW record is an instant cast (SpellData Flags bit 2): the client does not play its AnimationName (Spell2) by itself, so the
--- script plays it at the cast, unlocked and blended (RiotZed 4.17 traffic: Riot's server played the record's clip in the cast's frame).
+-- script plays it at the cast, unlocked and blended (Riot's own 1.0.0.150/151 replays: PlayAnimation of the record's clip in the CastSpellAns's frame; RiotZed 4.17 traffic too).
 SelfExecuteBuildingBlocks = {
   {Function = BBPlayAnimation, Params = {AnimationName = "Spell2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
 }

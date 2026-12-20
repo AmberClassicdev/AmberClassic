@@ -4,7 +4,7 @@
 -- RiotZed public source's numbers for a full-range leap in 4.17 traffic. While he flies he carries this script's buff, KhazixE; its
 -- BuffOnMoveEnd is the landing. The evolved Wings is KhazixELong.lua.
 -- What the client is shown: the script plays Spell3 at the cast; khazix_e_cas.troy trails from the bone "root" (the effect and the
--- bone name the 150 file preloads); a quarter second before the landing Spell3_landing blends in, and the landing plays Spell3_standup
+-- bone name the 150 file preloads); 0.2 s before the landing Spell3_landing blends in (also once evolved), and the landing plays Spell3_standup
 -- (clips of the 150 animation file, with their _evo twins once Wings is evolved; the order and the quarter second are the RiotZed public
 -- source's, from 4.17 traffic).
 -- The KhazixE record is an instant cast (SpellData Flags bit 2): the client does not play the take-off clip by itself, so the script
@@ -22,7 +22,7 @@ SelfExecuteBuildingBlocks = {
     SlotType = SpellSlots, OwnerVar = "Owner", Function = GetSlotSpellLevel}},
   {Function = BBGetGameTime, Params = {SecondsVar = "Now"}},
   {Function = BBMath, Params = {Src1Var = "Distance", Src1Value = 0, Src2Value = 1210, DestVar = "Travel", MathOp = MO_DIVIDE}},
-  {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.25, DestVar = "Travel", MathOp = MO_SUBTRACT}},
+  {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.2, DestVar = "Travel", MathOp = MO_SUBTRACT}},
   {Function = BBMath, Params = {Src1Var = "Now", Src2Var = "Travel", Src1Value = 0, Src2Value = 0, DestVar = "LandingClip", DestVarTable = "NextBuffVars",
     MathOp = MO_ADD}},
   {Function = BBPlayAnimation, Params = {AnimationName = "Spell3", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
@@ -42,7 +42,7 @@ BuffOnUpdateActionsBuildingBlocks = {
       {Function = BBSetVarInTable, Params = {DestVar = "LandingPlayed", DestVarTable = "InstanceVars", SrcValue = true}},
       {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 2, DestVar = "Wings"}},
       {Function = BBIf, Params = {Src1Var = "Wings", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
-        {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_evo_landing", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
+        {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_landing", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
       }},
       {Function = BBElse, Params = {}, SubBlocks = {
         {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_landing", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
