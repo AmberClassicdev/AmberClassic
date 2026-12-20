@@ -232,4 +232,69 @@ public static partial class ChampionLiveRegressionChecks
         var after = ziggs.Buffs.First(b => b.Name.Equals("ZiggsShortFuseCooldown", StringComparison.OrdinalIgnoreCase)).ExpiresAt;
         TestAssert.Near(before - 4.1, after, 0.2, "a cast takes 4 s off");
     }
+
+    // Riot's 151 traffic (118 fields): three mines 70 from the centre, eight 200 out, the inner ring turned by 120 r degrees and the outer
+    // by 45 r from north toward east, one random r per field.
+    [Check("scripting.authored150-ziggs-e-field-is-turned-by-one-random-fraction-of-each-ring-step")]
+    public static void ZiggsEFieldTurn()
+    {
+        using var match = new Match("Ziggs", Team.Order, enemyChampion: "Annie");
+        var ziggs = match.Hero(0);
+        var annie = match.Hero(1);
+        ziggs.Position = new Position2(6800.0, 7300.0);
+        var center = new Position2(ziggs.Position.X + 700.0, ziggs.Position.Z);
+        annie.Position = new Position2(center.X + 1500.0, center.Z);
+        TestAssert.True(Cast150(match, ziggs, 2, center), "Hexplosive Minefield is cast");
+        Drops150(match, annie, 2.0);
+        var mines = match.Runtime.World.Entities.Values
+            .Where(u => u.Placemarker && u.Buffs.Any(b => b.Name.Equals("ZiggsEMine", StringComparison.OrdinalIgnoreCase))).ToList();
+        var inner = mines.Where(m => Dist150(m.Position, center) < 100.0).ToList();
+        var outer = mines.Where(m => Dist150(m.Position, center) >= 100.0).ToList();
+        TestAssert.Equal(3, inner.Count, "three inner mines");
+        TestAssert.Equal(8, outer.Count, "eight outer mines");
+        TestAssert.True(inner.All(m => Math.Abs(Dist150(m.Position, center) - 70.0) < 1.0), "70 from the centre");
+        TestAssert.True(outer.All(m => Math.Abs(Dist150(m.Position, center) - 200.0) < 1.0), "200 from the centre");
+        // Degrees from north toward east, as a fraction of the ring's step.
+        double Fraction(Entity mine, double step)
+        {
+            var bearing = Math.Atan2(mine.Position.X - center.X, mine.Position.Z - center.Z) * 180.0 / Math.PI;
+            return ((bearing % step) + step) % step / step;
+        }
+        var r = Fraction(inner[0], 120.0);
+        foreach (var mine in inner.Concat(outer))
+        {
+            var own = Fraction(mine, mine == inner[0] || inner.Contains(mine) ? 120.0 : 45.0);
+            var apart = Math.Abs(own - r);
+            TestAssert.True(Math.Min(apart, 1.0 - apart) < 0.01, $"every mine shares the turn {r:F3}: {own:F3}");
+        }
+    }
+
+    // Riot's 151 traffic: past ZiggsRBoom's reach the bomb is ZiggsRBoomMedium / Long at 1550 units/s (3746 units: blast 2.43 s after
+    // the launch), and ZiggsRImpactSound goes on a unit at the target about 1.4 s before the blast.
+    [Check("scripting.authored150-ziggs-r-long-throw-warns-before-the-blast")]
+    public static void ZiggsRLongThrow()
+    {
+        using var match = new Match("Ziggs", Team.Order, enemyChampion: "Annie");
+        var ziggs = match.Hero(0);
+        var annie = match.Hero(1);
+        ziggs.SpellRanks[3] = 1;
+        ziggs.Position = new Position2(3000.0, 3000.0);
+        var center = new Position2(ziggs.Position.X + 2500.0, ziggs.Position.Z + 2500.0);
+        annie.Position = center;
+        TestAssert.True(Cast150(match, ziggs, 3, center), "Mega Inferno Bomb is cast");
+        bool Warned() => match.Runtime.World.Entities.Values.Any(u => HasBuff150(u, "ZiggsRImpactSound"));
+        double? warnedAt = null, blastAt = null;
+        var health = annie.Health;
+        for (var t = 1.0 / 30.0; t < 5.0; t += 1.0 / 30.0)
+        {
+            match.Runtime.Tick(1.0 / 30.0);
+            if (warnedAt is null && Warned()) warnedAt = t;
+            // The harness brings Annie from its 5000 health to her own maximum in the first second: not the blast.
+            if (t < 1.5) health = annie.Health;
+            else if (blastAt is null && annie.Health < health - 1.0) blastAt = t;
+        }
+        TestAssert.True(blastAt is not null && warnedAt is not null, "the bomb warns and lands");
+        // OPEN: this throw (3536 units) blasts 2.20 s after the cast here, 1.83 s of flight; Riot's 1550 units/s gives 2.28 s. Not asserted.
+        TestAssert.True(blastAt > warnedAt, $"the warning comes first: {warnedAt:F2} then {blastAt:F2}");
+    }
 }
