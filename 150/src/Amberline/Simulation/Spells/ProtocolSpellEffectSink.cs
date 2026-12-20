@@ -695,6 +695,17 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public uint CreateHitEffect(string effectName, Position2 position, uint bindNetId, double height) =>
         CreateEffectAt(effectName, position, bindNetId: bindNetId, flags: 0x08, heightProvider: (x, z) => _height(x, z) + height);
 
+    /// <summary>
+    /// 1.0.0.150: the particles of the shared Taunt buff (DATA/Spells/Taunt.luaobj, which picks one by the taunter's mark), drawn natively
+    /// (BbNativeHandlers.DrawTauntEffects). Riot's server sent them under the [Shared] package with flags 0x20 (EFFCREATE_SIMULATE_WHILE_OFF_SCREEN),
+    /// as a script's effects: replays 150 (26 galio_taunt_unit_indicator) and 151 (62 of it, 100 Global_Taunt_multi_unit, 35 Global_Taunt,
+    /// 86 shen_shadowDash_unit_impact), none under another key. Without it they went out under key 0 with flags 0.
+    /// </summary>
+    private static readonly HashSet<string> TauntParticles150 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "galio_taunt_unit_indicator", "Global_Taunt_multi_unit", "global_taunt", "shen_shadowDash_unit_impact",
+    };
+
     private uint CreateEffectAt(string effectName, Position2 position, Position2? target = null,
         uint targetNetId = 0, uint bindNetId = 0, Position3 direction = default,
         Position2? ownerPosition = null, Team? alliedTeam = null, string? enemyEffectName = null,
@@ -712,6 +723,11 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         }
         var effect = _allocate(UnitType.Missile);
         if (EffectPackage != 0) _packages[effect] = EffectPackage;
+        else if (TauntParticles150.Contains(GameData.ParticleStem(effectName)))
+        {
+            _packages[effect] = Amberline.Network.Protocol.Patch150Wire.PackageHash("[Shared]");
+            flags |= 0x20;
+        }
         if (EffectFourthNetId != 0) _fourths[effect] = EffectFourthNetId;
         // A spell's hit effect (BbHookRouter.DrawDefaultEffect) goes out at the origin with height 0, as Riot's 150 server sent it.
         var atOrigin = EffectFourthNetId != 0 && position.Equals(default(Position2));
