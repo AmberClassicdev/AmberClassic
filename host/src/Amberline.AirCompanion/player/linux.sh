@@ -23,6 +23,7 @@ UMU_URL="https://github.com/Open-Wine-Components/umu-launcher/releases/download/
 PROTON=GE-Proton11-12
 PROTON_SHA256=0595159e417c3dbbfb7cc3ae0d3ed15a617cc607aa23ef756ea79029d7af5d70
 PROTON_URL="https://github.com/GloriousEggroll/proton-ge-custom/releases/download/$PROTON/$PROTON-x86_64.tar.gz"
+PROTON_SIZE=566859228
 
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 KIT="$DATA/amberline-$LINE"
@@ -86,10 +87,48 @@ print(len(files))
 
 # DIAGNOSTICS: KIT_DRY_RUN=1 prints the Wine commands instead of running them; KIT_CACHE=<dir> takes the downloads from there (checks only).
 # KIT_DXVK=1 is a tester switch: it runs with Proton's DXVK instead of wined3d (never the default).
+# KIT_GUI=1 (set by the AppImage): the output is zenity --progress input (a number is the bar's percent, a "# " line its text).
+GUI="${KIT_GUI:-0}"
 
 say() {
-  printf '%s\n' "$*"
+  if [ "$GUI" = 1 ]; then printf '# %s\n' "$*"; else printf '%s\n' "$*"; fi
   if [ -d "$KIT" ]; then printf '%s\n' "$*" >> "$KIT/kit.log"; fi
+}
+
+bar() { # bar <percent>: the AppImage's progress bar (nothing in a terminal)
+  if [ "$GUI" = 1 ]; then printf '%s\n' "$1"; fi
+}
+
+minutes() { # minutes <seconds>: "about 3 min" or "less than a minute"
+  if [ "$1" -lt 60 ]; then printf 'less than a minute'; else printf 'about %s min' $((($1 + 30) / 60)); fi
+}
+
+watch_download() { # watch_download <pid> <file> <size> <bar from> <bar to> <label>: the bar, the MB and the time left while it runs
+  start=$(date +%s)
+  while kill -0 "$1" 2> /dev/null; do
+    sleep 1
+    [ "$GUI" = 1 ] || continue
+    got=$(stat -c %s "$2" 2> /dev/null || echo 0)
+    if [ "$got" -gt "$3" ]; then got=$3; fi
+    bar $(($4 + ($5 - $4) * (got / 1048576) / ($3 / 1048576 + 1)))
+    spent=$(($(date +%s) - start))
+    left=""
+    if [ "$got" -gt 1048576 ] && [ "$spent" -ge 3 ]; then left=", $(minutes $(((($3 - got) / 1024) * spent / (got / 1024))) left)"; fi
+    printf '# %s: %s of %s MB%s\n' "$6" $((got / 1048576)) $(($3 / 1048576)) "$left"
+  done
+}
+
+watch_step() { # watch_step <pid> <bar from> <bar to> <expected seconds> <text>: a step with no size to count; the bar moves with the time
+  start=$(date +%s)
+  while kill -0 "$1" 2> /dev/null; do
+    sleep 1
+    [ "$GUI" = 1 ] || continue
+    spent=$(($(date +%s) - start))
+    step=$((($3 - $2) * spent / $4))
+    if [ "$step" -ge $(($3 - $2)) ]; then step=$(($3 - $2 - 1)); fi
+    bar $(($2 + step))
+    printf '# %s (%s s)\n' "$5" "$spent"
+  done
 }
 
 fail() {
@@ -97,12 +136,23 @@ fail() {
   exit 1
 }
 
-fetch() { # fetch <url> <file name in dl> <sha256>
+fetch() { # fetch <url> <file name in dl> <sha256> [<size> <bar from> <bar to> <label>]
   if [ -n "${KIT_CACHE:-}" ] && [ -f "$KIT_CACHE/$2" ]; then
     cp -L "$KIT_CACHE/$2" "$KIT/dl/$2"
-  elif ! curl -fsSL -o "$KIT/dl/$2" "$1"; then
-    rm -f "$KIT/dl/$2"
-    fail "The download did not finish. Check your internet connection, then run this command again."
+  else
+    if command -v curl > /dev/null 2>&1; then
+      curl -fsSL -o "$KIT/dl/$2" "$1" &
+    elif command -v wget > /dev/null 2>&1; then
+      wget -q -O "$KIT/dl/$2" "$1" &
+    else
+      fail "Neither curl nor wget is installed. Install curl from your software center, then try again."
+    fi
+    pid=$!
+    if [ -n "${4:-}" ]; then watch_download "$pid" "$KIT/dl/$2" "$4" "$5" "$6" "$7"; fi
+    if ! wait "$pid"; then
+      rm -f "$KIT/dl/$2"
+      fail "The download did not finish. Check your internet connection, then try again."
+    fi
   fi
   if ! printf '%s  %s\n' "$3" "$KIT/dl/$2" | sha256sum -c --status -; then
     rm -f "$KIT/dl/$2"
@@ -186,7 +236,7 @@ need_app() {
 }
 
 install() {
-  command -v python3 > /dev/null 2>&1 || fail "Python 3 is not installed. Install it from your software center, then run this command again."
+  command -v python3 > /dev/null 2>&1 || fail "Python 3 is not installed. Install it from your software center, then try again."
   avail=$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')
   if [ "${avail:-0}" -lt 8388608 ]; then
     fail "There is not enough free space. $NAME needs about 8 GB free in your home folder."
@@ -196,6 +246,7 @@ install() {
   mkdir -p "$KIT/dl" "$APPS"
   if [ ! -f "$0" ]; then fail "Run this file with sh from its own location."; fi
   if [ "$0" != "$KIT/kit.sh" ]; then cp "$0" "$KIT/kit.sh"; fi
+  bar 1
   if [ ! -x "$KIT/umu/umu-run" ]; then
     say "Downloading the files that run Windows programs (about 1 GB). This takes several minutes."
     fetch "$UMU_URL" umu.tar "$UMU_SHA256"
@@ -203,13 +254,24 @@ install() {
     rm -f "$KIT/dl/umu.tar"
   fi
   if [ ! -d "$KIT/$PROTON" ]; then
-    fetch "$PROTON_URL" proton.tar.gz "$PROTON_SHA256"
+    fetch "$PROTON_URL" proton.tar.gz "$PROTON_SHA256" "$PROTON_SIZE" 2 55 "Downloading the files that run Windows programs"
+    say "Unpacking the files that run Windows programs."
+    bar 56
     tar -xzf "$KIT/dl/proton.tar.gz" -C "$KIT"
     if [ -d "$KIT/$PROTON-x86_64" ]; then mv "$KIT/$PROTON-x86_64" "$KIT/$PROTON"; fi
     rm -f "$KIT/dl/proton.tar.gz"
   fi
+  bar 60
   fetch "$APP_URL" "$APP_FILE" "$APP_SHA256"
-  wine_run 'C:\windows\system32\cmd.exe' /c ver > /dev/null
+  say "Preparing Windows compatibility. The first time, this downloads the Steam Linux Runtime and takes a few minutes."
+  wine_run 'C:\windows\system32\cmd.exe' /c ver > /dev/null &
+  pid=$!
+  watch_step "$pid" 61 85 240 "Preparing Windows compatibility"
+  wait "$pid"
+  # umu-run can end without an error when it could not set itself up (no Steam Linux Runtime): a ready prefix has system.reg.
+  if [ "${KIT_DRY_RUN:-0}" != 1 ] && [ ! -f "$PREFIX/system.reg" ]; then
+    fail "Windows compatibility could not be prepared (the Steam Linux Runtime did not download). Check your internet connection, then try again."
+  fi
   mkdir -p "$PREFIX/drive_c/amberline"
   cp "$KIT/dl/$APP_FILE" "$PREFIX/drive_c/amberline/$APP_FILE"
   rm -f "$KIT/dl/$APP_FILE"
@@ -218,21 +280,28 @@ install() {
   dll="$PREFIX/drive_c/windows/syswow64/d3dx9_39.dll"
   if [ ! -f "$dll" ] || grep -q 'Wine builtin DLL' "$dll"; then
     say "Adding a runtime file the game needs. This is downloaded from its maker."
-    wine_run winetricks -q d3dx9_39 > /dev/null || true
+    wine_run winetricks -q d3dx9_39 > /dev/null &
+    pid=$!
+    watch_step "$pid" 86 97 120 "Adding a runtime file the game needs (downloaded from Microsoft)"
+    wait "$pid" || true
     if [ ! -f "$dll" ] || grep -q 'Wine builtin DLL' "$dll"; then
-      fail "The download did not finish. Check your internet connection, then run this command again."
+      fail "The download did not finish. Check your internet connection, then try again."
     fi
   fi
   # The player's windows ask for Segoe UI, which the compatibility layer does not ship; Arial is shipped and fits.
+  bar 98
   wine_run 'C:\windows\system32\reg.exe' add 'HKCU\Software\Wine\Fonts\Replacements' /v 'Segoe UI' /d Arial /f > /dev/null
   write_handler
   sync_entries
   if [ "${KIT_DRY_RUN:-0}" != 1 ]; then
     # The player's first window (its paste box is the fallback when the browser cannot open the link); it runs beside this script
     # and stays open when the terminal is closed (an ignored hang-up stays ignored in the programs it starts).
-    (trap '' HUP; wine_run "C:\\amberline\\$APP_FILE") &
+    # Nothing of it keeps this script's output open (the AppImage's window closes when the output ends).
+    (trap '' HUP; wine_run "C:\\amberline\\$APP_FILE") < /dev/null > /dev/null 2>&1 &
   fi
-  say "Done. Go back to your browser and choose Join on the invite page."
+  say "Done. The player's window opens in a few seconds. Go back to your browser and choose Join on the invite page."
+  if [ "$GUI" = 1 ]; then sleep 5; fi
+  bar 100
 }
 
 uninstall() {
