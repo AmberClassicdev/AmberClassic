@@ -1705,6 +1705,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
                 throw new ArgumentException("That team already has this champion.");
             game.Bots.Add(new(champion, team, skillLevel,
                 OfferedBotSeat(PlatformBots.Seat(champion, team, skillLevel), game.MapId), skillLevelName));
+            // DIAGNOSTICS (20 December 2026): which bot each lobby call added or removed; the call's own log line names no champion.
+            Console.WriteLine($"AIR game={game.Id} bot added champion={champion} ({AirGameDtos.ChampionNames[champion]}) team={team} level={skillLevel}");
             Changed(game);
         }
     }
@@ -1718,6 +1720,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             var bot = game.Bots.FirstOrDefault(b => b.Team == team && b.Champion == champion)
                 ?? throw new ArgumentException("That bot is not in the game.");
             game.Bots.Remove(bot);
+            Console.WriteLine($"AIR game={game.Id} bot removed champion={champion} ({AirGameDtos.ChampionNames[champion]}) team={team}");
             Changed(game);
         }
     }
