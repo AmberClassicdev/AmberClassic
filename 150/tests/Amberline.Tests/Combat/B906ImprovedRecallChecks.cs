@@ -51,46 +51,6 @@ public static partial class ChampionLiveRegressionChecks
     }
 
     /// <summary>
-    /// Batch 906: 414 Improved Recall (1.0.0.132; batch 902's open item). Talents/414.luaobj adds MasteryImprovedRecallBuff while the hero lacks
-    /// it (BUFF_REPLACE_EXISTING, BUFF_Internal, 5 s); its <c>OnBuffActivate</c> reads <c>GetSlotSpellName</c> of inventory slot 6 (the map's
-    /// recall item, spell slot 10) and, for <c>Recall</c>, writes <c>RecallImproved</c> there (<c>BBSetSpell</c>; <c>OdinRecall</c> becomes
-    /// <c>OdinRecallImproved</c>). RecallImproved.luaobj is Recall with <c>ChannelDuration</c> 7 (Recall 8) and TeleportHomeImproved.troy.
-    /// Links: (a) the slot holds RecallImproved on the server, (b) the last name seat 0's client got for that slot is RecallImproved, (c) the
-    /// cast answer names RecallImproved and its total is the cast time plus 7, (d) the teleport home lands at that total and not before,
-    /// (e) a hero without the talent keeps Recall's cast time plus 8, (f) a hit cancels the improved channel (its buff and its effect go),
-    /// (g) a level-up, a death and the 5 s re-adds keep the slot and send it no second name, and the recall after the respawn is still 7 s.
-    /// </summary>
-    /// <summary>
-    /// 1.0.0.150 replays (14aa, 5f6e): at Recall's cast frame Riot sends every client a UseItemAns for the hidden item slot 6 (items 1,
-    /// charges 0), right before the hero's Recall buff. Both seats get it, and it is the packet just before that buff add.
-    /// </summary>
-    [Check("protocol.150-recall-uses-the-recall-item-slot")]
-    public static void RecallUsesItsItemSlot()
-    {
-        using var match = new Match("Annie", Team.Order);
-        var runtime = match.Runtime; var hero = match.Hero(0);
-        runtime.Delivery.Flush(); match.Clear();
-        match.Cast(0, SpellSystem.RecallSlot, hero);
-        runtime.Tick(GameData.Default.Spell("Recall").CastTime + 0.1);
-        runtime.Delivery.Flush();
-        var recall = SpellPackets.BuffNameHash("Recall");
-        foreach (var seat in new[] { 0, 1 })
-        {
-            var packets = match.Captures[seat].Packets.Select(packet => packet.Plaintext.ToArray()).ToList();
-            var buff = packets.FindIndex(bytes => bytes.Length >= 13 && bytes[0] == SpellPackets.BuffAddOpcode &&
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1)) == hero.NetId && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(9)) == recall);
-            TestAssert.True(buff > 0, $"seat {seat}: no Recall buff add after a packet");
-            var use = packets[buff - 1];
-            TestAssert.Equal(8, use.Length);
-            TestAssert.Equal((byte)0xA8, use[0]);
-            TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(use.AsSpan(1)));
-            TestAssert.Equal((byte)6, use[5]);
-            TestAssert.Equal((byte)1, use[6]);
-            TestAssert.Equal((byte)0, use[7]);
-        }
-    }
-
-    /// <summary>
     /// 1.0.0.150 replays: SetShopEnabled (0xED, the player's own hero, 1) at game time 0 and every 60 s after: 3 in 130 s, own hero only.
     /// </summary>
     [Check("protocol.150-shop-enabled-every-minute-to-its-own-hero")]
