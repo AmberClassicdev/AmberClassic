@@ -19,7 +19,7 @@ SelfExecuteBuildingBlocks = {
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Range", OffsetAngle = 0, PositionVar = "TargetPos" } },
   } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
-  { Function = BBSpawnMinion, Params = { PosVar = "Start", Invulnerable = false, MagicImmune = false, AiScript = "idle.lua", Placemarker = false, DestVar = "Volatile", TeamVar = "TeamID", GoldRedirectTargetVar = "Owner", VisibilitySize = 0, IgnoreCollision = true, Name = "VolatileSpiderling", Skin = "EliseSpiderling", Team = TEAM_CASTER, Silenced = true, Rooted = false, Stunned = false } },
+  { Function = BBSpawnMinion, Params = { PosVar = "Start", Invulnerable = false, MagicImmune = false, AiScript = "idle.lua", Placemarker = false, DestVar = "Volatile", TeamVar = "TeamID", GoldRedirectTargetVar = "Owner", VisibilitySize = 0, IgnoreCollision = false, Name = "VolatileSpiderling", Skin = "EliseSpiderling", Team = TEAM_CASTER, Silenced = true, Rooted = false, Stunned = false } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "TargetPos", SrcVar = "TargetPos" } },
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 1, DestVar = "Rank" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Rank", SrcVar = "Rank" } },
