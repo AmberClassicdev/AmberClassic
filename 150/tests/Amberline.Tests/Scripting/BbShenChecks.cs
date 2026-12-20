@@ -23,12 +23,12 @@ public static class BbShenChecks
                  {
                      "CharScriptShen", "ShenVorpalStar", "ShenVorpalStarHeal", "ShenFeint", "ShenShadowDash", "ShenShadowDashCooldown",
                      "ShenStandUnited", "ShenStandUnitedShield", "ShenStandUnitedTarget", "ShenKiAttack", "ShenWayOfTheNinjaMarker",
-                     "ShenWayOfTheNinjaAura", "IsNinja", "ShenDestabilize", "ShenWayOfTheNinjaCooldown",
+                     "ShenWayOfTheNinjaAura", "IsNinja", "ShenWayOfTheNinjaCooldown",
                  })
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Shen");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
-        TestAssert.Equal(34, closure.ScriptNames.Count(), "the closure is 34 scripts (his four spells and their helpers, Ki Strike's marker, aura and timer, Vorpal Blade's mark, the system buffs)");
+        TestAssert.Equal(35, closure.ScriptNames.Count(), "the closure is 35 scripts (his four spells and their helpers, Ki Strike's marker, aura and timer, Vorpal Blade's mark, Shadow Dash's ShenShadowDashPassive, the system buffs)");
 
         var hero = new Entity { ChampionName = "Shen" };
         TestAssert.Equal(["ShenVorpalStar", "ShenFeint", "ShenShadowDash", "ShenStandUnited"],
@@ -41,7 +41,7 @@ public static class BbShenChecks
         TestAssert.Equal(1, ChampionCatalog.PlayableNames.Count(name => name == "Shen"), "listed once");
     }
 
-    /// <summary>Vorpal Blade (Q) at 1.0.0.150: 60 magic at rank one (V1.0.0.136), a five-second mark (ShenDestabilize, Effect4), and a 6-second cooldown (V1.0.0.136).</summary>
+    /// <summary>Vorpal Blade (Q) at 1.0.0.150: 60 magic at rank one (V1.0.0.136), a five-second mark (ShenVorpalStar, Effect4, as Riot sends it), and a 6-second cooldown (V1.0.0.136).</summary>
     [Check("scripting.bb-shen-vorpal-blade-marks-its-target-for-five-seconds")]
     public static void VorpalBladeHitsAndLifeTapsItsTarget()
     {
@@ -58,8 +58,8 @@ public static class BbShenChecks
         // Batch 340: the cooldown starts at the cast frame (DoCast_ClientAndServer -> ApplyCostsOfSpell), not the press.
         match.Advance(match.CastFrameOf(0));
         TestAssert.Near(6.0, match.Hero.SpellCooldowns[0], 0.05, "rank one's 6-second cooldown starts at the cast frame");
-        var tapSeen = Appears(match, victim, "ShenDestabilize", 1.0);
-        TestAssert.Near(5.0, Vanishes(match, victim, "ShenDestabilize", 7.0) - tapSeen, 0.15, "the mark runs five seconds");
+        var tapSeen = Appears(match, victim, "ShenVorpalStar", 1.0);
+        TestAssert.Near(5.0, Vanishes(match, victim, "ShenVorpalStar", 7.0) - tapSeen, 0.15, "the mark runs five seconds");
         match.Advance(1.0);
         // Rank one deals 60 magic (Effect1 of the 150 data). The headless harness's victim takes less than that through its own stats (62.7 at zero
         // resistance); the production scenario S-Shen measures the same hit at 54.5 through Ezreal's resistance. The band pins the rank, not the mitigation.
