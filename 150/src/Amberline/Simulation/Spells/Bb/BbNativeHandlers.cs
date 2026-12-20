@@ -1142,6 +1142,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // FacesTarget: wire flag 0x0080, the emitter's per-frame target-facing branch, recorded in docs/maintenance/2026-09-24-orianna-native-retest.md; the
         // effect keeps following its source and target, so a replay for a late observer reads their positions at delivery.
         var faces = Flag(call, "FacesTarget", false) && targetObject is not null;
+        // Riot's 150 server also set 0x0080 on a create with FacesTarget, no target object and a direction (OrientTowardsVar): Battlecast
+        // Cho'Gath's Chogath_Mecha_Scream_cas.troy goes out bound to nothing, target 0, flags 0xA0, with the cast's direction (18 of 18 in
+        // the 1.0.0.151 replays with the skin), and Riven's exile_Q_01/02_detonate creates of the shipped RivenTriCleaveDamage go out the same way. Only the wire flag: the live source and target positions below still need a target object.
+        var facesOrientation = Flag(call, "FacesTarget", false) && targetObject is null && call.Value("OrientTowardsVar") is not null;
         // Batch 479b (proven in the client: the flags word's 0x100 binds a PARFlexValue to the effect):
         // BindFlexToOwnerPAR (Odin_Prism_Red/Green, the centre crystals' shards) sets it on the wire. The shipped scripts that set it bind the
         // flex to their owner's PAR, which the wire carries for the unit (ProductionMatchComposition.ReplicatesPar).
@@ -1192,7 +1196,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 // 0x20 (EFFCREATE_SIMULATE_WHILE_OFF_SCREEN; 150 exe 0x9a03fc sets the emitter's render bit 2): Riot's 150 server set it on the
                 // script-made effects (LoLReplay replays of October 2012: 0x20 or 0xA0 with FacesTarget on 97% of them; 0 mostly on the engine's
                 // own hit effects). The 132 scripts pass no Flags of their own (0 in every SpellEffectCreate of release 0.0.0.68).
-                flags: (ushort)(0x0020 | (faces ? 0x0080 : 0) | (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
+                flags: (ushort)(0x0020 | (faces || facesOrientation ? 0x0080 : 0) | (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
                 fowTeam: EffectTeam(call, "FOWTeam", "FOWTeamOverrideVar") ?? placemarker?.Team,
                 fowRadius: call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
             Spells.Effects.EffectPackage = 0;
