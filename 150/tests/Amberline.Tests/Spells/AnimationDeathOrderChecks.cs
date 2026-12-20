@@ -262,8 +262,9 @@ public static partial class ChampionLiveRegressionChecks
     private static bool IsDeath(PlaintextPacket packet, uint actor) =>
         IsActorPacket(packet, 0x62, actor);
 
+    // Patch 150: a swing that opens an attack sequence goes out as 0x1D; asking for 0x0D matches both.
     private static bool IsActorPacket(PlaintextPacket packet, byte opcode, uint actor) =>
-        packet.Plaintext.Span.Length >= 5 && packet.Plaintext.Span[0] == opcode &&
+        packet.Plaintext.Span.Length >= 5 && (packet.Plaintext.Span[0] == opcode || opcode == 0x0D && packet.Plaintext.Span[0] == 0x1D) &&
         BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == actor;
 
     private static bool IsGesture(PlaintextPacket packet, uint actor, string name)
