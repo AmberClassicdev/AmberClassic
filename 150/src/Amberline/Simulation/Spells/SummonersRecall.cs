@@ -386,7 +386,8 @@ public sealed partial class SpellSystem
                 AttackSpeedModifier: 1.0f, DesignerCastTime: (float)data.CastTime,
                 ExtraCastTime: 0.0f,
                 DesignerTotalTime: (float)(data.CastTime + BbScriptChannels.DurationOf(binding.Script)),
-                StartCastTime: 0.0f, Flags: 0x04);
+                // 1.0.0.150: flags 0, as Riot's replays carry Recall and RecallImproved (the force-casting bit only matters for an extra slot).
+                StartCastTime: 0.0f, Flags: 0);
             _effects.SendCast(hero, cast, _world.Clock.SyncId());
             _effects.SendWaypoints(hero, [anchor], _world.Clock.SyncId());
         }

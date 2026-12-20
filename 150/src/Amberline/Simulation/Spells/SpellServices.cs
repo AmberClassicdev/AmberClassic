@@ -327,6 +327,9 @@ public interface ISpellEffectSink
     /// <summary>The 150 package key the next <see cref="CreateEffect"/> records for its effect (0: none; BbNativeHandlers sets it around a
     /// script's create, ProtocolSpellEffectSink.PackageOf gives it to Patch150Wire).</summary>
     uint EffectPackage { get => 0; set { } }
+    /// <summary>The 150 FXCreateGroup fourth net id (@0xC of an effect) the next <see cref="CreateEffect"/> records (0: none); Riot's 150
+    /// server names the attacker there on a spell's hit effect (BbHookRouter.DrawDefaultEffect).</summary>
+    uint EffectFourthNetId { get => 0; set { } }
     void KillEffect(uint effectNetId);
     /// <summary>Batch 726: a persistent effect whose owner ended without removing it stops replaying on late sight; only a copy a late sight
     /// replayed is killed (<c>BbSpellHost.RetireOwnedEffects</c>). Capture-only sinks have no views.</summary>
