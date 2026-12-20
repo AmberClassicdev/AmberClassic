@@ -81,7 +81,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // (the caster's stop routine), so that send opens no windup and no channel on the server
         // either. Reconstruction (batch 400): follows the batch 393 choice that the caster's client gets the missile alone.
         if (!missileOnlyForCaster) NoteCastWindup(caster, info);
-        info = WithSelfTarget150(caster, WithDesignerTimes150(info));
+        info = WithSpellNetId150(WithSelfTarget150(caster, WithDesignerTimes150(info)), answer: true);
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueCast(new SpellCastReplicationMessage(
@@ -108,6 +108,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void SendInstantMissileCast(Entity caster, SpellCastInfo info)
     {
         // No cast answer replaces the client's current SpellCaster (the 0x41 builds none), so a dropped swing needs no stop here (SendCast).
+        info = WithSpellNetId150(info);
+        info = WithDesignerTimes150(info);
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueCast(new SpellCastReplicationMessage(caster.NetId, info, MissileOnly: true));
@@ -201,6 +203,28 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         return info with { Targets = [new SpellCastTarget(caster.NetId, info.LaunchPosition, 0)] };
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _spellNetIdsByMissile = new();
+
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): Riot's server gave every cast its own spell net id, allocated from the object ids right after the cast's
+    /// missile id: 5 754 of the 6 601 cast answers of the three 150 replays carry missile id + 1, the other 847 carry 0 (attacks sent as
+    /// spells, BbHookRouter.RunAttackCast); the missile replications (0x3A) carry the same id as the cast answer of their missile (123 of
+    /// 123, and missile id + 1 for the 2 134 missiles with no answer). Ours wrote the caster's net id. The senders still fill the caster's id
+    /// (or 0 for an attack); it is replaced here by an id taken from the missile range, one per cast and kept for its missile's packets.
+    /// Riot also allocated a missile id for a cast with no missile (its answers carry one); ours keeps 0 there (Reconstruction: the client's
+    /// use of a missile id that names no object is not read).
+    /// </summary>
+    private SpellCastInfo WithSpellNetId150(SpellCastInfo info, bool answer = false)
+    {
+        if (info.SpellNetId == 0 || info.SpellNetId != info.CasterNetId) return info;
+        if (info.MissileNetId == 0) return info with { SpellNetId = _allocate(UnitType.Missile) };
+        // A cast answer always takes a fresh id (a missile id handed out again after the range wrapped must not inherit an old cast's).
+        var id = answer
+            ? _spellNetIdsByMissile[info.MissileNetId] = _allocate(UnitType.Missile)
+            : _spellNetIdsByMissile.GetOrAdd(info.MissileNetId, _ => _allocate(UnitType.Missile));
+        return info with { SpellNetId = id };
+    }
+
     // SpellData*Flags 0x40000 (AlwaysSelf). A self-centred area spell with it (TargettingType 4: RengarR, OlafRagnarok, NocturneShroudofDarkness,
     // Highlander, Meditate, Tremors2, RivenMartyr...) never had an empty list on Riot's server either: 7375 such answers in the 1.0.0.150/151
     // replays, none empty, the caster alone when no one else was listed (4834); without the flag 2794 of 7516 were empty (RengarW, Swipe...).
@@ -237,6 +261,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Position3 direction, Position3 velocity, Position3 startPoint, Position3 endPoint,
         Position3? unitPosition = null, Position3? casterPosition = null, bool needsCastAnnouncement = false)
     {
+        info = WithSpellNetId150(info);
+        info = WithDesignerTimes150(info);
         var speed = Math.Sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y + velocity.Z * velocity.Z);
         var wireSpeed = IsCircleMissile(info) ? 0f : Float(speed);
         var wireCasterPosition = casterPosition ?? position;
@@ -257,6 +283,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Position3 direction, Position3 velocity, Position3 startPoint, Position3 endPoint,
         Position3 unitPosition, Position3 casterPosition, float speed, float lifePercentage)
     {
+        info = WithSpellNetId150(info);
+        info = WithDesignerTimes150(info);
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueMissile(new MissileReplicationMessage(
@@ -436,6 +464,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Position3 startPoint, Position3 endPoint, Position3 unitPosition,
         Position3 casterPosition)
     {
+        info = WithSpellNetId150(info);
+        info = WithDesignerTimes150(info);
         var speed = Math.Sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y + velocity.Z * velocity.Z);
         if (_queue is IReplicationIntentQueue typed)
             typed.EnqueueMissile(new MissileReplicationMessage(projection.NetId,
@@ -460,6 +490,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Position3 startPoint, Position3 endPoint, Position3 unitPosition,
         Position3 casterPosition, float speed, float lifePercentage)
     {
+        info = WithSpellNetId150(info);
+        info = WithDesignerTimes150(info);
         if (_queue is IReplicationIntentQueue typed)
             typed.EnqueueMissile(new MissileReplicationMessage(projection.NetId,
                 position, casterPosition, direction, velocity, startPoint, endPoint,
@@ -694,6 +726,13 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _fourths = new();
 
+    // 1.0.0.150 (20 December 2026): the unit an effect was bound to, for the header of its FXKill. Riot's 150 server put the bound unit in
+    // the kill's header: 4 519 of the 5 503 kills of a bound effect in the three 150 replays (Landslide_buf, armsmaster_empower_buf,
+    // Elise_spider_Q_tar, TeleportHome...), 0 for every kill of an unbound effect (719). Unexplained: the other 984 bound kills carried 0
+    // (vayne_W_ring1/2, galio_windTunnel_speed_buf, olaf_waterLog_debuf and taricgemstorm always did); neither the creation's flags, package,
+    // fourth id nor a buff removal in the same frame separates them. Ours always wrote 0.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _binds = new();
+
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, uint> _buffPackages = new();
 
     /// <summary>
@@ -761,6 +800,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             flags |= 0x20;
         }
         if (EffectFourthNetId != 0) _fourths[effect] = EffectFourthNetId;
+        if (bindNetId != 0) _binds[effect] = bindNetId;
         // A spell's hit effect (BbHookRouter.DrawDefaultEffect) goes out at the origin with height 0, as Riot's 150 server sent it.
         var atOrigin = EffectFourthNetId != 0 && position.Equals(default(Position2));
         // Native 0x8C uses its third position to refresh targetNetId. Keep an
@@ -833,7 +873,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         if (effectNetId == 0) return;
         _packages.TryRemove(effectNetId, out _);
         _fourths.TryRemove(effectNetId, out _);
-        var packet = FxPackets.Kill(effectNetId);
+        _binds.TryRemove(effectNetId, out var bound);
+        var packet = FxPackets.Kill(effectNetId, bound);
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueEffectDestroy(new EffectDestroyReplicationMessage(packet, effectNetId));
@@ -845,7 +886,10 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void RetireEffect(uint effectNetId)
     {
         if (effectNetId != 0 && _queue is IReplicationIntentQueue typed)
-            typed.EnqueueEffectDestroy(new EffectDestroyReplicationMessage(FxPackets.Kill(effectNetId), effectNetId, LateCopiesOnly: true));
+        {
+            _binds.TryRemove(effectNetId, out var bound);
+            typed.EnqueueEffectDestroy(new EffectDestroyReplicationMessage(FxPackets.Kill(effectNetId, bound), effectNetId, LateCopiesOnly: true));
+        }
     }
 
     // Batch 947: the seconds by which an endless system of single particles has shown everything (both variants'), null when either keeps showing.
