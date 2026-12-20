@@ -3,6 +3,9 @@
 -- orb, on the first enemy it hits or at the end of its path, and deals Effect4 percent more damage at the gate's rank (150 tooltip:
 -- "its damage will increase by 40%"; CharVars.JayceGateLevel, set by the gate). The explosion is jayce_range_q_xp_gate.troy, which this
 -- spell's 150 file preloads. CharVars.JayceWallDone keeps an end that follows an explosion on a unit from exploding again.
+-- Just before the explosion Jayce gets the hidden JayceShockBlastWallSoundHit for 2 s (type Aura), as Riot's 1.0.0.151 server did (replays of 151 games;
+-- Jayce has no change in 151): a 150 buff (this spell's 150 file preloads it) whose own file holds only a VO skin override, so its role is
+-- the client's sound.
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
 TargetExecuteBuildingBlocks = {
   {Function = BBIf, Params = {Src1Var = "Target", Src2Var = "Owner", CompareOp = CO_DIFFERENT_TEAM}, SubBlocks = {
@@ -24,6 +27,9 @@ TargetExecuteBuildingBlocks = {
     {Function = BBMath, Params = {Src1Var = "Boost", Src1Value = 0, Src2Value = 100, DestVar = "Boost", MathOp = MO_DIVIDE}},
     {Function = BBMath, Params = {Src2Var = "Boost", Src1Value = 1, Src2Value = 0, DestVar = "Boost", MathOp = MO_ADD}},
     {Function = BBMath, Params = {Src1Var = "Damage", Src2Var = "Boost", Src1Value = 0, Src2Value = 0, DestVar = "Damage", MathOp = MO_MULTIPLY}},
+    {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceShockBlastWallSoundHit", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
     {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "JayceSkin"}},
     {Function = BBIf, Params = {Src1Var = "JayceSkin", Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {
       {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "BlastPos", EffectName = "jayce_range_q_xp_gate_skn1.troy", Flags = 0,
@@ -61,6 +67,9 @@ SpellOnMissileEndBuildingBlocks = {
     {Function = BBMath, Params = {Src1Var = "Boost", Src1Value = 0, Src2Value = 100, DestVar = "Boost", MathOp = MO_DIVIDE}},
     {Function = BBMath, Params = {Src2Var = "Boost", Src1Value = 1, Src2Value = 0, DestVar = "Boost", MathOp = MO_ADD}},
     {Function = BBMath, Params = {Src1Var = "Damage", Src2Var = "Boost", Src1Value = 0, Src2Value = 0, DestVar = "Damage", MathOp = MO_MULTIPLY}},
+    {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceShockBlastWallSoundHit", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
     {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "JayceSkin"}},
     {Function = BBIf, Params = {Src1Var = "JayceSkin", Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {
       {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "MissileEndPosition", EffectName = "jayce_range_q_xp_gate_skn1.troy", Flags = 0,

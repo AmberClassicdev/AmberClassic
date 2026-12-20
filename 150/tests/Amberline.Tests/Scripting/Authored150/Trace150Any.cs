@@ -6,34 +6,70 @@ namespace Amberline.Tests;
 /// <summary>DIAGNOSTICS: a plain run of any champion for the comparison with Riot's replays (150/tools/replay/spellcompare.py).</summary>
 public static partial class ChampionLiveRegressionChecks
 {
-    // TRACE150_CHAMPION=<name> (character folder name, e.g. MonkeyKing), TRACE150_GAP=<distance to Annie, default 450>.
-    // Attacks, then each slot cast twice on Annie (cooldown and mana refilled), then each slot cast on the champion itself.
+    // TRACE150_CHAMPION=<name> (character folder name, e.g. MonkeyKing), TRACE150_GAP=<distance to Annie, default 350>,
+    // TRACE150_SLOTS=<slots, e.g. 02> (default 0123), TRACE150_SKIN=<n>. An allied LeeSin stands behind the champion.
+    // Attacks, then each slot cast twice (cooldown and mana refilled) on the first target it accepts among Annie, the ally and itself,
+    // then each slot cast on the champion itself, then attacks again.
     [Check("trace150.any")]
     public static void TraceAny()
     {
         var champion = Environment.GetEnvironmentVariable("TRACE150_CHAMPION");
         if (string.IsNullOrEmpty(champion)) { Console.WriteLine("TRACE150_CHAMPION is not set"); return; }
-        var gap = double.TryParse(Environment.GetEnvironmentVariable("TRACE150_GAP"), System.Globalization.CultureInfo.InvariantCulture, out var g) ? g : 450.0;
-        var (match, hero, annie) = Setup150(champion, gap);
-        using var _ = match;
+        var gap = double.TryParse(Environment.GetEnvironmentVariable("TRACE150_GAP"), System.Globalization.CultureInfo.InvariantCulture, out var g) ? g : 350.0;
+        using var match = new Match(champion, Team.Order, ally: true, enemyChampion: "Annie");
+        var hero = match.Hero(0); var annie = match.Hero(1); var ally = match.Hero(2);
+        hero.SkinId = TraceSkin150;
+        for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
+        match.Runtime.Tick(0.2); match.Clear();
         // Who is who for spellcompare.py (a trace starts after CreateHero).
-        File.AppendAllText(Path.Combine(Path.GetTempPath(), "trace150.wire"), $"#hero {hero.NetId} {champion}\n#hero {annie.NetId} Annie\n");
-        void Place() { annie.Health = annie.MaxHealth; annie.Position = new Position2(hero.Position.X + gap, hero.Position.Z); }
+        File.AppendAllText(Path.Combine(Path.GetTempPath(), "trace150.wire"),
+            $"#hero {hero.NetId} {champion} order {hero.SkinId}\n#hero {annie.NetId} Annie chaos\n#hero {ally.NetId} LeeSin order\n");
+        void Place()
+        {
+            annie.Health = annie.MaxHealth; ally.Health = ally.MaxHealth;
+            annie.Position = new Position2(hero.Position.X + gap, hero.Position.Z);
+            ally.Position = new Position2(hero.Position.X - 200.0, hero.Position.Z + 100.0);
+        }
         void Refill() { hero.Mana = hero.MaxMana; for (var s = 0; s < 4; s++) hero.SpellCooldowns[s] = 0; }
+        bool Allowed(int slot, Entity target)
+        {
+            var at = new Position3(target.Position.X, 0.0, target.Position.Z);
+            return match.Runtime.Spells.CanCast(hero, slot, target.NetId, at, match.Runtime.Spells.CurrentTime, at).Allowed;
+        }
+        void Try(int slot, params Entity[] targets)
+        {
+            // A step first, so a moved Annie is seen again (a target out of sight is not targetable).
+            match.Runtime.Tick(0.1); match.Runtime.Delivery.Flush(); Trace150(match);
+            var target = targets.FirstOrDefault(t => Allowed(slot, t));
+            if (target is null && targets[0] == annie)
+            {
+                // Out of range (a melee spell such as Fling): Annie steps next to the champion.
+                annie.Position = new Position2(hero.Position.X + 100.0, hero.Position.Z);
+                match.Runtime.Tick(0.1); match.Runtime.Delivery.Flush(); Trace150(match);
+                if (Allowed(slot, annie)) target = annie;
+            }
+            if (target is null)
+            {
+                var at = new Position3(targets[0].Position.X, 0.0, targets[0].Position.Z);
+                Dump150($"cast of slot {slot} refused: {match.Runtime.Spells.CanCast(hero, slot, targets[0].NetId, at, match.Runtime.Spells.CurrentTime, at)}", []);
+                return;
+            }
+            Dump150($"cast of slot {slot} on {(target == annie ? "Annie" : target == ally ? "the ally" : "itself")}", []);
+            Cast150(match, hero, slot, target.Position, target);
+        }
+        var slots = Environment.GetEnvironmentVariable("TRACE150_SLOTS") is { Length: > 0 } only ? only.Select(c => c - '0').ToArray() : new[] { 0, 1, 2, 3 };
         Place();
         Attack150(match, 0, annie); Run150(match, 3.0, champion + " attacks");
-        for (var slot = 0; slot < 4; slot++)
-        {
+        foreach (var slot in slots)
             for (var round = 1; round <= 2; round++)
             {
                 Place(); Refill();
-                Cast150(match, hero, slot, annie.Position, annie); Run150(match, 3.0, $"{champion} slot {slot} on Annie ({round})");
+                Try(slot, annie, ally, hero); Run150(match, 3.0, $"{champion} slot {slot} ({round})");
             }
-        }
-        for (var slot = 0; slot < 4; slot++)
+        foreach (var slot in slots)
         {
             Place(); Refill();
-            Cast150(match, hero, slot, hero.Position, hero); Run150(match, 3.0, $"{champion} slot {slot} on itself");
+            Try(slot, hero); Run150(match, 3.0, $"{champion} slot {slot} on itself");
         }
         Place(); Attack150(match, 0, annie); Run150(match, 3.0, champion + " attacks after the spells");
     }

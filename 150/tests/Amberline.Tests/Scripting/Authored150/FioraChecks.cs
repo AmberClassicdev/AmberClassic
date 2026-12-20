@@ -163,7 +163,7 @@ public static class Authored150FioraChecks
         using var match = Arena();
         TestAssert.True(match.Cast(0, match.Foe), "Lunge casts");
         match.Advance(1.0);
-        TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Fiora Spell1", StringComparison.Ordinal)), "the dash plays Spell1");
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Fiora spell1", StringComparison.Ordinal)), "the dash plays spell1 (Riot spelling, 1.0.0.150 replays)");
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("stop Fiora", StringComparison.Ordinal)), "the clip is released when the dash ends");
         TestAssert.True(Buff(match.Hero, "FioraDuelistHotParticle") is not null, "Duelist's heal shows on Fiora");
         match.Refill();
