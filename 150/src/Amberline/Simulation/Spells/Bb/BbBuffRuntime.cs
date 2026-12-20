@@ -1538,7 +1538,13 @@ internal sealed class BbBuffRuntime
             instance.StatsSignature = taken.Signature;
             ApplyForeign(instance, taken.Foreign);
         }
-        if (!_host.Spells.Buffs.DropScriptStack(target, buff, sample?.Payload ?? new BuffPayload(), count)) return;
+        // 1.0.0.150: the lower count goes out on the holder's next pass (ProtocolSpellEffectSink.BeginStackDrop), the server's count now.
+        var holdsCount = _host.Spells.Buffs.ExpiresOnHolderPass && double.IsFinite(_host.Spells.SelfUpdateNextAt(target));
+        if (holdsCount) _host.Spells.Effects.BeginStackDrop(target, buff);
+        bool dropped;
+        try { dropped = _host.Spells.Buffs.DropScriptStack(target, buff, sample?.Payload ?? new BuffPayload(), count); }
+        finally { if (holdsCount) _host.Spells.Effects.EndStackDrop(); }
+        if (!dropped) return;
         foreach (var stack in ended)
         {
             RunStackHook(instance, stack, "OnBuffDeactivate", scope => scope.Vars["Expired"] = false);
