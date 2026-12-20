@@ -883,6 +883,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void SendEvolve(Entity unit) =>
         Enqueue(CombatPackets.HeroEvolve(unit.NetId, unit.EvolvePoints, unit.EvolveFlags));
 
+    public void SendItemUse(Entity unit, int slot, int items, int charges) =>
+        Enqueue(ItemsPackets.UseItem(unit.NetId, slot, items, charges));
+
     public void SendLevelUpSpell(Entity unit, int slot) =>
         Enqueue(SpellPackets.LevelUpSpell(unit.NetId, slot));
 
