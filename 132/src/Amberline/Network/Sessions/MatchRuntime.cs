@@ -281,9 +281,12 @@ public sealed class MatchRuntime : IDisposable
         // lifecycle monitor so each fixed/remaining step gets one observer
         // refresh, one fidelity publication, and one lifecycle scan. The
         // network shell only flushes ENet after the complete call.
+        TickPhases.Start();
         Delivery.Flush();
+        TickPhases.Mark(TickPhases.Delivery);
         if (Lifecycle.ShouldScan)
             Lifecycle.Check(Combat.CurrentTime);
+        TickPhases.Mark(TickPhases.Lifecycle);
     }
 }
 

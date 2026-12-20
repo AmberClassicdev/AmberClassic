@@ -156,62 +156,81 @@ internal sealed class ProductionSimulationDriver : IMatchSimulationDriver
         _movement.OpeningHoldWindow = Quests is not null && !_combat.GameOver && _combat.CurrentTime < OpeningCeremonyTiming.ReleaseSeconds;
         // Amber Classic (17 December 2026: no bots-report.json was ever written with Final true): a finished match still gives the bot
         // controller its tick, which then runs only the brain host's final report (BotController.Tick sends no order once the game is over).
+        TickPhases.Start();
         if (!_runtime.Session.Paused) _bots.Tick(dt);
+        TickPhases.Mark(TickPhases.Bots);
         if (!_combat.GameOver) _heroOrders.Tick(dt);
+        TickPhases.Mark(TickPhases.HeroOrders);
         _heroMovementAccumulator += dt;
         while (_heroMovementAccumulator + 1e-12 >= MovementSystem.HeroTickSeconds)
         {
             _movement.TickHeroes();
             _heroMovementAccumulator -= MovementSystem.HeroTickSeconds;
         }
+        TickPhases.Mark(TickPhases.HeroMovement);
         _movementAccumulator += dt;
         while (_movementAccumulator + 1e-12 >= MovementSystem.FixedTickSeconds)
         {
             _movement.TickNonHeroes();
             _movementAccumulator -= MovementSystem.FixedTickSeconds;
         }
+        TickPhases.Mark(TickPhases.UnitMovement);
         if (!_combat.GameOver && !_visibilityBaseline)
         {
             _minions.Tick(dt);
+            TickPhases.Mark(TickPhases.Minions);
             _neutral.Tick(dt);
         }
+        TickPhases.Mark(TickPhases.Neutral);
         // Dominion's quests run once per step, after the minions and camps they may read.
         if (!_combat.GameOver && !_visibilityBaseline) Quests?.Tick(_combat.CurrentTime, dt);
         // Past the game over too, so the step that fells the nexus can still complete its quest.
         if (!_visibilityBaseline) MapScript?.Invoke(_combat.CurrentTime);
+        TickPhases.Mark(TickPhases.MapScript);
         // The source pre-combat turret-vision phase reveals a shrine from
         // provider LOS or an existing valid target, and clears its team bit
         // before a hidden TargetLaser can be emitted.
         _delivery.PrepareShrineVisibility(_combat.CanAttack);
+        TickPhases.Mark(TickPhases.Shrines);
         _combat.CombatTick(dt);
         // Batch 497: map 8's nexus fall (the crystal prop's shatter) runs after the combat that may fell the nexus, and past the game over.
         if (!_visibilityBaseline) Quests?.TickNexusFall(_combat.CurrentTime);
+        TickPhases.Mark(TickPhases.Combat);
         // The pet phase is the shipped scripts' step: each pet's 0.15 s timers, then the native
         // state's own walk and swing. The lane-less spawned units (Minion.lua, Aggro.lua) are not
         // pets and keep their own controller.
         _tibbers.Tick(_combat.CurrentTime, dt);
         _pets.Tick(_combat.CurrentTime, dt);
         _boxes.Tick(_combat.CurrentTime, dt);
+        TickPhases.Mark(TickPhases.Pets);
         // Shop range follows pet/combat movement in the source phase, before
         // new spell work is resolved.
         foreach (var hero in _world.Entities.Values.Where(entity => entity.UnitType == UnitType.Hero).ToArray())
             _shop.UpdateAccess(hero);
+        TickPhases.Mark(TickPhases.Shop);
         _spells.Tick(dt);
+        TickPhases.Mark(TickPhases.Spells);
         // Batch 149 step 5: the hand-written item aura membership is gone with the twins it held (the Guardian
         // Angel self-row among them); the aura loops an item still needs are its own script's
         // UpdateSelfBuffStats, which the copy poll samples (BbItemModule.Poll).
         foreach (var entity in _world.Entities.Values.ToArray())
             _buffs.TickBuffs(entity, dt);
+        TickPhases.Mark(TickPhases.Buffs);
         // Ward, bubble and item-side timed effects follow buff ticking. Spell
         // cooldowns remain owned by SpellSystem, so ItemService does not
         // decrement those slots a second time.
         _items.Tick(dt, advanceCooldowns: false);
+        TickPhases.Mark(TickPhases.Items);
         _spells.TickLateChampions(dt);
+        TickPhases.Mark(TickPhases.LateChampions);
         // The wire grace of the buff lifecycle: the removes held for this tick's re-adds go out now, the ones no re-add took (BuffLifecycle.EndTick).
         _buffs.EndTick();
+        TickPhases.Mark(TickPhases.BuffEnd);
         foreach (var hero in _world.Entities.Values.Where(entity => entity.UnitType == UnitType.Hero).ToArray())
             _runtime.HeroStats.TickSpellTooltips(hero, dt);
+        TickPhases.Mark(TickPhases.Tooltips);
         _combat.ProcessRespawns();
+        TickPhases.Mark(TickPhases.Respawns);
         // SetBarracksSpawnEnabled(false) is EndOfGame.luaobj's own (proto 0.0 pc 0076-0077); the
         // match is over by then, but a script can switch the waves off before that too.
         if (!_combat.GameOver && _combat.BarracksSpawnEnabled && !_visibilityBaseline)
@@ -221,7 +240,10 @@ internal sealed class ProductionSimulationDriver : IMatchSimulationDriver
             _jungle.Tick(_combat.CurrentTime);
             _waves.Tick(_combat.CurrentTime);
         }
+        TickPhases.Mark(TickPhases.JungleWaves);
         ApplyDeferredOrders?.Invoke();
+        TickPhases.Mark(TickPhases.DeferredOrders);
         PlaytestDiagnostics?.Tick();
+        TickPhases.Mark(TickPhases.Diagnostics);
     }
 }

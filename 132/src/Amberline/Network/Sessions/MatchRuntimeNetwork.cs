@@ -107,12 +107,14 @@ public sealed class MatchRuntimeNetwork : IDisposable
     {
         EnsureUsable();
         _runtime.Tick(dt);
+        Amberline.Simulation.Runtime.TickPhases.Start();
         if (dt > 1e-12) SendReconnectStates();
         // MatchRuntime.Flushes Delivery once per source simulation step. Keep
         // this boundary to the native flush so an oversized wall step does
         // not cause an extra visibility/lifecycle pass.
         FlushBatches();
         _host.Flush();
+        Amberline.Simulation.Runtime.TickPhases.Mark(Amberline.Simulation.Runtime.TickPhases.Network);
     }
 
     /// <summary>

@@ -4,6 +4,7 @@ using Amberline.Data;
 using Amberline.Network.Protocol;
 using Amberline.Network.Sessions;
 using Amberline.Network.Transport;
+using Amberline.Simulation.Runtime;
 
 namespace Amberline.Server;
 
@@ -319,17 +320,24 @@ public sealed class ServerRuntimeHost
         {
             BeforeTick?.Invoke(_network.Runtime);
             var tickStarted = Stopwatch.GetTimestamp();
+            var tickGcPause = GC.GetTotalPauseDuration();
+            TickPhases.BeginStep();
             _network.Tick(FixedStepSeconds);
             _simulationAccumulator -= FixedStepSeconds;
             var tickMilliseconds = Stopwatch.GetElapsedTime(tickStarted).TotalMilliseconds;
+            var slow = tickMilliseconds > SlowTickMilliseconds;
+            var phases = TickPhases.EndStep(slow);
             NoteTick(tickMilliseconds);
-            // DIAGNOSTICS: owner playtest diagnostic. Retail logs no server step times.
-            if (tickMilliseconds > SlowTickMilliseconds)
+            // DIAGNOSTICS: owner playtest diagnostic. Retail logs no server step times. The phases (TickPhases, over 1 ms) and the
+            // garbage collector's pause inside the step say where a slow step's time went.
+            if (slow)
                 _logger.Warning("GAMEPLAY", "tick.slow", new Dictionary<string, object?>
                 {
                     ["ms"] = Math.Round(tickMilliseconds, 1),
                     ["debt_ms"] = Math.Round(_simulationAccumulator * 1000.0, 1),
                     ["hud"] = _network.Runtime.Session.HudTime,
+                    ["gc_ms"] = Math.Round((GC.GetTotalPauseDuration() - tickGcPause).TotalMilliseconds, 1),
+                    ["phases"] = phases,
                 });
         }
     }
@@ -354,6 +362,7 @@ public sealed class ServerRuntimeHost
         if (_healthStarted == 0)
         {
             ResetHealth(now);
+            TickPhases.TakeWindow();
             return;
         }
         if (now - _healthStarted < HealthIntervalSeconds * Stopwatch.Frequency) return;
@@ -361,6 +370,7 @@ public sealed class ServerRuntimeHost
         var gen1 = GC.CollectionCount(1);
         var gen2 = GC.CollectionCount(2);
         var pause = GC.GetTotalPauseDuration();
+        var window = TickPhases.TakeWindow();
         _logger.Information("GAMEPLAY", "net.health", new Dictionary<string, object?>
         {
             ["seconds"] = Math.Round((now - _healthStarted) / (double)Stopwatch.Frequency, 1),
@@ -381,6 +391,8 @@ public sealed class ServerRuntimeHost
             ["gc_pause_ms"] = Math.Round((pause - _healthGcPause).TotalMilliseconds, 1),
             ["heap_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1),
             ["peers"] = _network.PeerHealth(),
+            ["phase_ms"] = window.Total,
+            ["phase_max_ms"] = window.Max,
         });
         ResetHealth(now);
     }
