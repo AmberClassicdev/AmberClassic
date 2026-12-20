@@ -5,6 +5,8 @@
 -- them. Unseen Predator is RengarNewPassive.
 CharOnActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Empowered", DestVarTable = "CharVars", SrcValue = 0 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "BasicSaved", DestVarTable = "CharVars", SrcValue = 0 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "RestoreBasic", DestVarTable = "CharVars", SrcValue = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassive", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
       TickRate = 0.1, CanMitigateDuration = false, IsHiddenOnClient = false } },
@@ -40,6 +42,12 @@ CharOnSpellCastBuildingBlocks = {
             IconIndex = 1 } },
         { Function = BBSetSlotSpellIcon, Params = { OwnerVar = "Owner", SlotType = SpellSlots, SlotNumber = 2, SpellbookType = SPELLBOOK_CHAMPION,
             IconIndex = 1 } },
+        -- The empowered cast has no cooldown of its own: the spell gives each basic ability back what was left of its cooldown when
+        -- Ferocity reached five, at its cast frame, after the engine charged the cast (RengarManager.lua saved the times).
+        { Function = BBIf, Params = { Src1Var = "BasicSaved", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+          { Function = BBSetVarInTable, Params = { DestVar = "BasicSaved", DestVarTable = "CharVars", SrcValue = 0 } },
+          { Function = BBSetVarInTable, Params = { DestVar = "RestoreBasic", DestVarTable = "CharVars", SrcValue = 1 } },
+        } },
       } },
       { Function = BBIf, Params = { Src1Var = "TrophyFerocity", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
         { Function = BBIncPAR, Params = { TargetVar = "Owner", Delta = 1, PARType = PAR_OTHER } },
