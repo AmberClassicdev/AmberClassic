@@ -31,11 +31,12 @@ CharOnHitUnitBuildingBlocks = {
           { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 0.3, MathOp = MO_MULTIPLY, DestVar = "Ratio" } },
           { Function = BBMath, Params = { Src1VarTable = "CharVars", Src1Var = "HemoBase", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0,
             MathOp = MO_ADD, DestVar = "PerStack" } },
-          -- One tick a second for five seconds: a fifth of the stack's damage each.
-          { Function = BBMath, Params = { Src1Var = "PerStack", Src1Value = 0, Src2Value = 0.2, MathOp = MO_MULTIPLY,
+          -- Four ticks per application in Riot's 150 replays (three 1.25 s apart and one at the end): a quarter of the stack's damage each.
+          { Function = BBMath, Params = { Src1Var = "PerStack", Src1Value = 0, Src2Value = 0.25, MathOp = MO_MULTIPLY,
             DestVarTable = "NextBuffVars", DestVar = "DamageAmount" } },
+          -- Type: Riot sent the stacks of an attack as Poison (23: 1 486 of 1 487 adds) and those of Decimate as DamageOverTime (12: 2 281 of 2 282).
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusHemo",
-            BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Damage, Duration = 5.1, MaxStack = 5, NumberOfStacks = 1,
+            BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Poison, Duration = 5.1, MaxStack = 5, NumberOfStacks = 1,
             StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
           -- Hidden: Riot's 1.0.0.150 server never sent DariusHemoInternal to a client (CN 1.0.0.1501 replay ac137bec, two Darius, 22 min).
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusHemoInternal",
@@ -50,6 +51,12 @@ CharOnHitUnitBuildingBlocks = {
 -- at each DariusAxeGrabCone cast, before the pull (38 casts of 38 in the CN 1.0.0.1501 replay ac137bec; 158 of 158 in the 1.0.0.151 ones).
 CharOnSpellCastBuildingBlocks = {
   { Function = BBGetCastInfo, Params = { DestVar = "Slot", Info = GetSpellSlot } },
+  -- Noxian Guillotine turns Darius to his target at the cast: Riot sent a FaceDirection (150 0x4D) with every R cast answer (123 of 123,
+  -- 1.0.0.1501/151 replays), as the shipped scripts that call BBFaceDirection at the cast (Infected Cleaver 457 of 457).
+  { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
+    { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
+  } },
   { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBApplyRoot, Params = { AttackerVar = "Owner", TargetVar = "Owner", Duration = 0.35 } },
   } },
