@@ -19,7 +19,7 @@ public static partial class AirSocialChecks
         Authenticate(accounts, sessions, alice, "alice");
         Authenticate(accounts, sessions, bob, "bob");
         var social = Path.Combine(directory, "social");
-        await using (var host = new AirXmppHost(accounts, sessions, social, 0))
+        await using (var host = new AirXmppHost(accounts, sessions, social, 0) { AutoFriends = false })
         {
             await host.StartAsync();
             await using var a = await SocialClient.ConnectAsync(host.Port, alice, sessions, "alice");
@@ -47,7 +47,7 @@ public static partial class AirSocialChecks
             await a.SendAsync($"<presence to='{Jid(bob)}' type='subscribe'/>");
             await a.RosterAsync("pending-before-restart");
         }
-        await using (var host = new AirXmppHost(accounts, sessions, social, 0))
+        await using (var host = new AirXmppHost(accounts, sessions, social, 0) { AutoFriends = false })
         {
             await host.StartAsync();
             await using var b = await SocialClient.ConnectAsync(host.Port, bob, sessions, "bob");
@@ -78,7 +78,7 @@ public static partial class AirSocialChecks
         Authenticate(accounts, sessions, alice, "alice");
         Authenticate(accounts, sessions, bob, "bob");
         var bobToken = sessions.Require("bob").Token;
-        await using var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0);
+        await using var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0) { AutoFriends = false };
         await host.StartAsync();
         await using var a = await SocialClient.ConnectAsync(host.Port, alice, sessions, "alice");
         await using var b = await SocialClient.ConnectAsync(host.Port, bob, sessions, "bob");
@@ -107,7 +107,7 @@ public static partial class AirSocialChecks
         var bob = accounts.RegisterPublic("parkedtokenbob", "testing-password", "Bob");
         Authenticate(accounts, sessions, bob, "bob");
         var parkedChat = sessions.Require("bob").ChatToken;
-        await using var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0);
+        await using var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0) { AutoFriends = false };
         await host.StartAsync();
         await using var b = await SocialClient.ConnectAsync(host.Port, bob, sessions, "bob");
         sessions.Suspend("bob");
@@ -134,7 +134,7 @@ public static partial class AirSocialChecks
         Authenticate(accounts, sessions, alice, "alice");
         Authenticate(accounts, sessions, bob, "bob");
 
-        await using (var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0))
+        await using (var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0) { AutoFriends = false })
         {
             await host.StartAsync();
             await using (var unauthenticated = await SocialClient.OpenAsync(host.Port))
