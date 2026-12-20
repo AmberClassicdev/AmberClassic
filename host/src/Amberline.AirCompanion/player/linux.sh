@@ -176,8 +176,21 @@ wine_run() { # wine_run <program> [arguments]: a Windows path, never a Unix path
   cd "$HOME"
   wined3d=1
   if [ "${KIT_DXVK:-0}" = 1 ]; then wined3d=0; fi
-  WINEPREFIX="$PREFIX" GAMEID=umu-default PROTONPATH="$KIT/$PROTON" PROTON_VERB=$verb PROTON_USE_WINED3D=$wined3d PROTON_USE_XALIA=0 \
-    WINEDLLOVERRIDES="winemenubuilder.exe=d;d3dx9_39=n,b" python3 "$KIT/umu/umu-run" "$@" >> "$KIT/umu.log" 2>&1
+  (clean_env WINEPREFIX="$PREFIX" GAMEID=umu-default PROTONPATH="$KIT/$PROTON" PROTON_VERB=$verb PROTON_USE_WINED3D=$wined3d PROTON_USE_XALIA=0 \
+    WINEDLLOVERRIDES="winemenubuilder.exe=d;d3dx9_39=n,b" python3 "$KIT/umu/umu-run" "$@") >> "$KIT/umu.log" 2>&1
+}
+
+clean_env() { # clean_env <NAME=value...> <program> [arguments]: the program gets only the session's own variables. A browser's Join
+  # starts this script with the browser's environment (its libraries, font settings, sandbox variables), which made the player
+  # close at once on a Linux Mint desktop (20 December 2026).
+  for name in PATH HOME USER LOGNAME SHELL LANG LANGUAGE LC_ALL LC_CTYPE LC_MESSAGES DISPLAY WAYLAND_DISPLAY XAUTHORITY \
+    XDG_RUNTIME_DIR XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_DIRS XDG_CONFIG_DIRS XDG_SESSION_TYPE XDG_CURRENT_DESKTOP \
+    DBUS_SESSION_BUS_ADDRESS PULSE_SERVER PIPEWIRE_RUNTIME_DIR http_proxy https_proxy HTTP_PROXY HTTPS_PROXY no_proxy NO_PROXY \
+    SSL_CERT_FILE SSL_CERT_DIR PROTON_LOG PROTON_LOG_DIR WINEDEBUG UMU_LOG; do
+    eval "value=\${$name-}"
+    if [ -n "$value" ]; then set -- "$name=$value" "$@"; fi
+  done
+  exec env -i "$@"
 }
 
 user_dir() { # user_dir <XDG name> <folder name>: xdg-user-dir answers HOME itself when the user has no setting for it
