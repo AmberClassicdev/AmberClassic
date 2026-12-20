@@ -1,7 +1,7 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- Moonfall: Diana pulls every enemy within 450 (CastRadius) towards her, then slows them by Effect1 (35/40/45/50/55)% for Effect2 (2)
--- seconds. The pull is DianaVortexStun on the unit (BuffName "Stun"), the slow DianaArcSlow. Reconstruction: the pull speed (1500)
--- and the stop 100 short of Diana.
+-- seconds. The pull is DianaVortexStun on the unit (BuffName "Stun"), the slow DianaArcSlow. The pull's length, speed and arc are those
+-- of Riot's server in RiotZed's captures (DianaVortexStun.lua).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "DianaSkin" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
@@ -23,7 +23,7 @@ SelfExecuteBuildingBlocks = {
       { Function = BBElse, Params = {}, SubBlocks = {
         { Function = BBSpellEffectCreate, Params = { EffectName = "diana_e_tar.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
       } },
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "DianaVortexStun", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Stun, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "DianaVortexStun", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Stun, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
     } },
   } },
 }

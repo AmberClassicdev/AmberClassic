@@ -32,6 +32,7 @@ SpellOnMissileUpdateBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "ShieldAmount", SrcVar = "OrbShield", SrcVarTable = "CharVars" } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DianaShield", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0, DurationVar = "OrbShieldDuration", DurationVarTable = "CharVars", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
       { Function = BBSpellEffectCreate, Params = { EffectName = "diana_w_shield_refreshed.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
+      { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DianaOrbs", ResetDuration = 0 } },
     } },
     { Function = BBDestroyMissile, Params = { MissileIDVar = "MissileNetworkID" } },
   } },
