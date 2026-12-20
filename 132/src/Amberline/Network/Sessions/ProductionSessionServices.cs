@@ -160,12 +160,15 @@ internal sealed class ProductionChatService : ISessionChatService
             var words = System.Text.Encoding.ASCII.GetString(text).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (allowCommands && Practice is { } practice && words.Length > 0 && PracticeTool.Handles(words[0]) &&
                 participant.CanCheat && !_combat.GameOver)
-                return participant.ConnectionId is long practiceConnection
-                    ? practice.Run(participant, words[0], words[1..])
-                        .Select(line => new SessionOutboundPacket(practiceConnection,
-                            ChatPackets.Envelope(participant.ClientId, teamChat, System.Text.Encoding.ASCII.GetBytes(PracticeTool.Fit(line)))))
-                        .ToArray()
-                    : Array.Empty<SessionOutboundPacket>();
+            {
+                if (participant.ConnectionId is not long practiceConnection) return Array.Empty<SessionOutboundPacket>();
+                var answer = practice.Run(participant, words[0], words[1..])
+                    .Select(line => new SessionOutboundPacket(practiceConnection,
+                        ChatPackets.Envelope(participant.ClientId, teamChat, System.Text.Encoding.ASCII.GetBytes(PracticeTool.Fit(line)))))
+                    .ToList();
+                answer.AddRange(PracticeFogToggles(participants));
+                return answer;
+            }
             var reply = allowCommands ? HandleCommand(participant, text) : "The match is paused."u8.ToArray();
             return participant.ConnectionId is long connectionId
                 ? [new SessionOutboundPacket(connectionId,
@@ -191,6 +194,28 @@ internal sealed class ProductionChatService : ISessionChatService
         }
         return outputs;
     }
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic practice tool, /vision on|off, owner's report of 19 December 2026: the switch did nothing): the client draws its fog
+    /// from its own team's sight, so a team that sees the whole map has its fog switched off. 0x83 (<see cref="SpawnPackets.ToggleFow"/>, the
+    /// tutorial's <c>ToggleFogOfWar</c>) flips the client's fog flag, so it is sent only to a connection whose flag differs from its team's
+    /// setting. A client that reconnects starts with its fog on; the next practice command of any seat sends it the flip again. Not verified in the
+    /// 1.0.0.132 client outside the tutorial.
+    /// </summary>
+    private IEnumerable<SessionOutboundPacket> PracticeFogToggles(IReadOnlyList<SessionParticipant> participants)
+    {
+        foreach (var recipient in participants)
+        {
+            if (recipient.IsBot || recipient.ConnectionId is not long connection) continue;
+            var wanted = _world.PracticeRevealAll.Contains(recipient.Team);
+            if (wanted == _practiceFogOff.Contains(connection)) continue;
+            if (wanted) _practiceFogOff.Add(connection);
+            else _practiceFogOff.Remove(connection);
+            yield return new SessionOutboundPacket(connection, SpawnPackets.ToggleFow());
+        }
+    }
+
+    private readonly HashSet<long> _practiceFogOff = new();
 
     private byte[] HandleCommand(SessionParticipant participant, byte[] text)
     {
