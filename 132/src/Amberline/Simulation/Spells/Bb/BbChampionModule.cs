@@ -990,7 +990,13 @@ public sealed class BbChampionModule : IChampionSpellModule
         // answer: the client completes the container's cast on the child's own SpellCaster (the 0x39 of the Ezreal Q and W and Blitzcrank Q checks),
         // which the missile alone would leave without one. The other viewers always keep the cast answer.
         var parentOfChild = parentSlot is >= 0 and < 4 ? Current(child.Frame.Caster ?? hero, parentSlot).Data : null;
-        var missileOnlyForCaster = !data.IsInstant && !(parentOfChild is { IsInstant: true } && !child.FireWithoutCasting);
+        // Recorded 1.0.0.132 games (20 December 2026, the E-K pass): a child cast without FireWithoutCasting reached every client as a cast answer, its
+        // caster's too (GravesSmokeGrenadeBoom: 108 answers on Graves' own client; EzrealMysticShotMissile, GragasBarrelRollMissile, DrainChannel,
+        // GarenSlash2, JarvanIVCataclysmAttack, KogMawVoidOozeMissile). The caster-only 0x41 of batch 393 stays for the FireWithoutCasting children.
+        // The bar of findings 16, 58 and 84 came from a parent SpellCaster the client had already ended: with the parent's designer total on the wire
+        // (SpellSystem.RetailCastTimes, 1 s where it was the 0.25 s cast time) it is still current when the child's answer arrives. Not checked in play.
+        var missileOnlyForCaster = child.FireWithoutCasting && !data.IsInstant &&
+                                   !(parentOfChild is { IsInstant: true } && !child.FireWithoutCasting);
         // Batch 582 (owner finding 25, Gragas R's second barrel): an Instacast child that launches a missile reaches no view as a cast answer, only as
         // its missile's creation 0x41 (ProtocolSpellEffectSink.SendInstantMissileCast has the client evidence). The answer built a second missile on
         // the client whenever the parent's SpellCaster was still current there. The instacast container's child keeps its answer (above).
