@@ -21,7 +21,7 @@ public static class Map10AltarGoldChecks
     /// Owner finding of 20 December 2026 ("or x2" on the Twisted Treeline): a minion killed while the team holds the altars pays its own gold and
     /// the altar's +4 (TreelineMasterBuffT2's BuffOnKill), each with its UnitAddGold, as Riot's server sent them in the three map 10 replays
     /// (1.0.0.151, where the bonus is +3): the kill's gold from the minion first, then the bonus from no unit (source 0). Before, the bonus went
-    /// first and from the minion, so the client drew both texts over the minion. A practice /champ in between changes nothing.
+    /// first and from the minion, so the client drew both texts over the minion. A second kill pays the same way.
     /// </summary>
     [Check("map10.altar-gold-follows-the-kill-from-no-unit", Serial = true, TimeoutSeconds = 300)] // Serial: the match reads the process's map.
     public static void AltarGoldFollowsTheKillFromNoUnit()
@@ -69,11 +69,7 @@ public static class Map10AltarGoldChecks
             hero.Position = new Position2(7700, 6700);
 
             KillAMinion("with both altars");
-            var line = ChatPackets.Envelope(0, false, Encoding.ASCII.GetBytes("/champ Darius"));
-            session.Receive(1, ChatPackets.Channel, line.ToWireBytes(runtime.Cipher));
-            Run(1.0);
-            TestAssert.Equal("Darius", hero.ChampionName, "the practice tool swaps the champion");
-            KillAMinion("after /champ Darius");
+            KillAMinion("a second time");
 
             void KillAMinion(string when)
             {

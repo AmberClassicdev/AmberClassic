@@ -269,8 +269,8 @@ public static class AirBotLobbyChecks
                     var offered = AirGameDtos.SkinIds(ids[p.Champion], skinsOff: false).Select(skin => skin % 1000).ToArray();
                     return offered.Length == 0 ? p.SkinId == 0 : offered.Contains(p.SkinId);
                 }), "every bot plays one of its champion's offered skins: " + string.Join(", ", roster.Skip(1).Select(p => $"{p.Champion} {p.SkinId}")));
-            // Owner, 20 December 2026: the practice tool only in a game named with "[practice]"; this one is not, so no seat may cheat.
-            TestAssert.False(roster[0].CanCheat, "a human seat of an untagged game may not cheat");
+            // Owner, 20 December 2026: no practice tool and no cheat commands in the 150 line's AIR games.
+            TestAssert.False(roster[0].CanCheat, "a human seat may not cheat");
             TestAssert.False(roster.Skip(1).Any(p => p.CanCheat), "no bot seat may cheat");
             TestAssert.Equal(10, roster.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count(), "roster names are unique");
             TestAssert.True(roster.Any(p => p.Name == "Annie Bot") && roster.Any(p => p.Name == "Annie Bot 2"),
@@ -318,24 +318,18 @@ public static class AirBotLobbyChecks
     }
 
     /// <summary>
-    /// 1.0.0.150 line (owner, 20 December 2026: "Désactive le practice tool partout (hormis avec tag)"): only a custom game named with
-    /// "[practice]" gives the practice and cheat commands, to every human seat; any other game gives them to nobody, whatever Settings'
-    /// Cheat commands list ticks (batch 680's rule is no longer read by the 150 platform). Bots never cheat.
+    /// 1.0.0.150 line (owner, 20 December 2026: "Retire le practice tool du build, totalement"): no AIR game gives the practice or cheat
+    /// commands, whatever its name ("[practice]" no longer counts) and whatever Settings' Cheat commands list ticks. Bots never cheat.
     /// </summary>
     [Check("server.host-cheats-off-by-default")]
     public static void HomeGamesGiveCheatsOnlyToTheLoginsSettingsTicks() => HomeCheatsAsync().GetAwaiter().GetResult();
 
     private static async Task HomeCheatsAsync()
     {
-        // Owner, 20 December 2026: "Désactive le practice tool partout (hormis avec tag)". Only a custom game named with "[practice]"
-        // gives its human seats the practice and cheat commands; Settings' Cheat commands list and the operator's start no longer do.
-        TestAssert.Equal((false, false), await CheatSeatsAsync(null), "the operator's start, untagged: nobody");
+        TestAssert.Equal((false, false), await CheatSeatsAsync(null), "the operator's start: nobody");
         TestAssert.Equal((false, false), await CheatSeatsAsync((host, friend) => new { hostAccount = host, cheatAccounts = new[] { friend, host } }),
-            "both ticked in Settings, untagged: nobody");
-        TestAssert.Equal((false, false), await CheatSeatsAsync((host, _) => new { hostAccount = host, allowCheats = true }), "the old switch on, untagged: nobody");
-        TestAssert.Equal((true, true), await CheatSeatsAsync(null, "Training [practice]"), "the operator's start, tagged: every human seat");
-        TestAssert.Equal((true, true), await CheatSeatsAsync((host, _) => new { hostAccount = host, cheatAccounts = Array.Empty<long>() }, "[Practice] solo"),
-            "nobody ticked in Settings, tagged: every human seat");
+            "both ticked in Settings: nobody");
+        TestAssert.Equal((false, false), await CheatSeatsAsync(null, "Training [practice]"), "a game named with [practice]: nobody");
     }
 
     /// <summary>
