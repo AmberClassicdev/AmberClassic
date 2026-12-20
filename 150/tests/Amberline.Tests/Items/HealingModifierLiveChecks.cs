@@ -18,7 +18,7 @@ public static partial class ChampionLiveRegressionChecks
             var enemy = match.Hero(1);
             var ally = match.Hero(2);
             hero.Inventory = [new(1053), new(3145), null, null, null, null];
-            // Batch 144: 3145's 15 percent spell vamp is the HextechRevolver buff its own script keeps alive now, not an
+            // Batch 144: 3145's spell vamp (12 percent in 1.0.0.150) is the HextechRevolver buff its own script keeps alive now, not an
             // inventory modifier, so the purchase poll has to run before the baseline is read — otherwise this fixture
             // silently measures zero vamp and loses the coverage it was written for.
             Advance(match, .12);
