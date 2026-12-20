@@ -65,6 +65,7 @@ public sealed partial class ClientReplicationStore
         _withoutManager.Clear();
         _healthHidden.Clear();
         _targetable.Clear();
+        _buffTooltips.Clear();
         ClearBatch();
     }
 
@@ -110,6 +111,9 @@ public sealed partial class ClientReplicationStore
             BinaryPrimitives.ReadUInt32LittleEndian(bytes[10..]) != ownerNetId &&
             BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]) != ownerNetId)
             return null;
+        if (bytes[0] == ToolTipVarsOpcode && packet.Channel == LeagueProtocolConstants.CombatChannel) return WithoutRepeatedBuffTooltips(packet, bytes);
+        if (bytes[0] is SpellPackets.BuffAddOpcode or SpellPackets.BuffReplaceOpcode or SpellPackets.BuffUpdateCountOpcode or 0x80)
+            NoteBuffPacket(bytes);
         if (bytes[0] == ReplicationOpcode)
         {
             if (bytes.Length >= HeaderLength + 4 && bytes[9] == 1 &&

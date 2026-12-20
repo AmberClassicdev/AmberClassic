@@ -900,6 +900,22 @@ public static class Patch150WireChecks
         TestAssert.True(ReferenceEquals(other, now[1]));
     }
 
+    [Check("protocol.150-buff-tooltips-on-change")]
+    public static void BuffTooltipValuesGoOutWhenTheyChange()
+    {
+        // Riot's 150 replays: a buff's tooltip values go out when they change, or again after a buff packet for that slot.
+        var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false);
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 3f), Hero) is not null, "first values");
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 3f), Hero) is null, "the same values");
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 4, 1f, 2f, 3f), Hero) is not null, "another slot");
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 4f), Hero) is not null, "a changed value");
+        store.Process(SpellPackets.RenewBuff(Hero, 3, 5f, 0), Hero);
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 4f), Hero) is not null, "after a buff packet");
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 4f), Hero) is null);
+        store.Clear();
+        TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 4f), Hero) is not null, "a new connection");
+    }
+
     private sealed class NullCombatQueue : Amberline.Simulation.Combat.ICombatPacketQueue
     {
         public void Enqueue(PlaintextPacket packet, bool global = false) { }
