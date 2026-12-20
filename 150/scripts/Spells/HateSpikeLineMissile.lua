@@ -4,6 +4,18 @@
 -- Wikia, Evelynn, rev 1458247 (2012-11-11): "(+ 40% Bonus AD)"; the 150 data has no field for it (the tooltip computes it, @f1@). A
 -- champion hit adds a Dark Frenzy stack.
 -- Dark Frenzy's passive (EvelynnWPassive.lua): a champion hit adds a stack once W is learned.
+-- CHOICE, no source: the spikes. The 150 record's MissileEffect is a sound only (fizz_seastoneactive_hit_sound.troy) and this file
+-- preloads evelynn_q_mis.troy (Evelynn_QSpike.sco spikes over red and dark ground pools that last 1.5 s), so the script drew the spikes.
+-- Where it drew them is not known; here one is raised under the spike every 130 units it flies ("a line of spikes", 1.0.0.143 notes),
+-- through the engine's update runs for scripts written for Amberline (MissileUpdateDistanceInterval150, as JayceShockBlastMis).
+MissileUpdateDistanceInterval150 = 130
+SpellOnMissileUpdateBuildingBlocks = {
+  {Function = BBGetTeamID, Params = {TargetVar = "Owner", DestVar = "TeamID"}},
+  {Function = BBSpellEffectCreate, Params = {EffectName = "evelynn_q_mis.troy", BindObjectVar = "Nothing", PosVar = "MissilePosition",
+    TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN,
+    FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false,
+    SpecificUnitOnlyVar = "Nothing"}},
+}
 local Frenzy = {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "WLevel", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
     OwnerVar = "Owner", Function = GetSlotSpellLevel}},

@@ -62,6 +62,8 @@ public static class EvelynnChecks
         TestAssert.Near(expected, HitsOn(match, "Foe").Single().Dealt, 0.05, "the closest enemy takes Effect1 + Coefficient x AP + 40% bonus AD");
         TestAssert.Equal(1, HitsOn(match, "Behind").Count, "the line goes on through the unit behind it");
         TestAssert.Equal(0, HitsOn(match, "Aside").Count, "and misses a unit off the line");
+        var spikes = match.Log.Effects.Count(line => line.Contains("evelynn_q_mis.troy", StringComparison.OrdinalIgnoreCase));
+        TestAssert.True(spikes >= 4, $"spikes are raised along the line ({spikes})");
         TestAssert.True(Buff(match.Hero, "EvelynnWPassive") is not null, "a champion hit gives a Dark Frenzy stack");
         match.Advance(0.3);
         var frenzy = Vars(match, match.Hero, "EvelynnWPassive");
