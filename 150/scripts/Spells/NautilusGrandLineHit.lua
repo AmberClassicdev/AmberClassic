@@ -13,6 +13,6 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Attacker", BuffName = "NautilusMinorKnockUp",
         BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5,
-        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = true, IsHiddenOnClient = false } },
   } },
 }

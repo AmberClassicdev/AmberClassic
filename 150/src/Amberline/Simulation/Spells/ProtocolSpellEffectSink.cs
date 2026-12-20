@@ -72,7 +72,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // (the caster's stop routine), so that send opens no windup and no channel on the server
         // either. Reconstruction (batch 400): follows the batch 393 choice that the caster's client gets the missile alone.
         if (!missileOnlyForCaster) NoteCastWindup(caster, info);
-        info = WithDesignerTimes150(info);
+        info = WithSelfTarget150(caster, WithDesignerTimes150(info));
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueCast(new SpellCastReplicationMessage(
@@ -163,6 +163,32 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         var cast = overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent"));
         return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)_data.DesignerTotalTime(spell) };
     }
+
+    /// <summary>
+    /// Riot's 1.0.0.150/151 server listed the caster as the one target of a self-targeted spell's cast answer (TargettingType 0), at the
+    /// launch position, hit result 0 (also a TargettingType 4 spell with AlwaysSelf, see HasAlwaysSelf): 1648 of the 1649 self-targeted cast answers of the three 1.0.0.150 replays, 24640 of 24684 with the 73
+    /// 1.0.0.151 ones (Recall, potions, RengarQ, Pounce, PickACard, DianaOrbs, EliseR, Fiora's FioraDanceStrike child...); none had an empty
+    /// list, the rest named another unit. Ours left the list empty. An attack (flags bit 0) keeps its own list.
+    /// </summary>
+    private SpellCastInfo WithSelfTarget150(Entity caster, SpellCastInfo info)
+    {
+        if (info.Targets.Count != 0 || (info.Flags & 0x01) != 0) return info;
+        _spellNamesByHash ??= SpellNamesByHash();
+        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name)) return info;
+        SpellData spell;
+        try { spell = _data.Spell(name); }
+        catch (InibinException) { return info; }
+        var targeting = Bb.BbChampionModule.Targeting(spell);
+        if (targeting != Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_Self &&
+            !(targeting == Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_SelfAOE && HasAlwaysSelf(spell))) return info;
+        return info with { Targets = [new SpellCastTarget(caster.NetId, info.LaunchPosition, 0)] };
+    }
+
+    // SpellData*Flags 0x40000 (AlwaysSelf). A self-centred area spell with it (TargettingType 4: RengarR, OlafRagnarok, NocturneShroudofDarkness,
+    // Highlander, Meditate, Tremors2, RivenMartyr...) never had an empty list on Riot's server either: 7375 such answers in the 1.0.0.150/151
+    // replays, none empty, the caster alone when no one else was listed (4834); without the flag 2794 of 7516 were empty (RengarW, Swipe...).
+    private static bool HasAlwaysSelf(SpellData spell) =>
+        spell.Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*Flags"), out var flags) && (flags.AsClientInt() & 0x40000) != 0;
 
     // The cast packet's spell carries the Instacast bit (SpellData*Flags 4), the bit Client_DoCastSpell tests.
     private bool IsInstacast(SpellCastInfo info)
