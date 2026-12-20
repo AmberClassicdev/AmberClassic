@@ -98,7 +98,6 @@ public static class RetailNetworkChecks
         var moved = RetailNetwork.Shape(gold);
         TestAssert.Equal(LeagueProtocolConstants.LowPriorityChannel, moved.Channel, "0xCD goes on channel 4, as retail");
         TestAssert.Equal(LeaguePacketReliability.Unsequenced, moved.Reliability);
-        TestAssert.True(ReferenceEquals(gold, RetailNetwork.Shape(gold, firstReplication: true)), "a unit's first block stays reliable");
 
         var swing = new PlaintextPacket(LeagueProtocolConstants.CombatChannel, [0x1D, 1, 0, 0, 0x40, 2, 0, 0, 0x40], true,
             LeaguePacketReliability.Unreliable);
@@ -108,21 +107,6 @@ public static class RetailNetworkChecks
 
         var other = CombatPackets.HeroNeutralKills(0x40000020, 1, 4);
         TestAssert.Equal(LeaguePacketReliability.Unsequenced, RetailNetwork.Shape(other).Reliability);
-    }
-
-    [Check("network.retail-store-resends-whole-blocks-after-forget-all")]
-    public static void ForgetAllValuesResendsEveryField()
-    {
-        var store = new ClientReplicationStore();
-        var first = CombatPackets.HeroGoldExp(0x40000020, 500f, 100f, 1);
-        TestAssert.True(!store.HoldsReplicationOf(first.Plaintext.Span), "a unit the client never got a block for");
-        TestAssert.True(store.Process(first, 0x40000020) is not null);
-        TestAssert.True(store.HoldsReplicationOf(first.Plaintext.Span));
-        TestAssert.True(store.Process(CombatPackets.HeroGoldExp(0x40000020, 500f, 100f, 2), 0x40000020) is null, "nothing new");
-        store.ForgetAllValues();
-        var again = store.Process(CombatPackets.HeroGoldExp(0x40000020, 500f, 100f, 3), 0x40000020);
-        TestAssert.True(again is not null && again.Plaintext.Length == first.Plaintext.Length, "every field again after ForgetAllValues");
-        TestAssert.True(store.HoldsReplicationOf(first.Plaintext.Span), "the unit stays held (sync ids kept)");
     }
 
     // A grouped 0xCD as retail sent it (replay 00ced157): three units, the MAP registry (bit 3) of each, sync id 0x0113F5.

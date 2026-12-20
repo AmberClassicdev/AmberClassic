@@ -44,7 +44,8 @@ internal static class ClientWire
             if (offset > packet.Length) return null;
             output.Add([.. packet.AsSpan(0, 9), 1, .. packet.AsSpan(start, offset - start)]);
         }
-        return offset == packet.Length ? output : null;
+        // The server pads a lone packet to whole Blowfish blocks (LegacyBlowfishCipher.Encrypt): up to 7 trailing bytes the client never reads.
+        return offset <= packet.Length && packet.Length - offset < LegacyBlowfish.BlockSize ? output : null;
     }
 
     /// <summary>A channel-3 payload as the client reads it, or each packet of a batch.</summary>

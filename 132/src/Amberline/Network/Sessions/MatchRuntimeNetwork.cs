@@ -795,15 +795,13 @@ public sealed class MatchRuntimeNetwork : IDisposable
     private void Send(LeagueEnetPeer peer, PlaintextPacket packet)
     {
         // The one place every packet to a client passes: a 0xCC block carries only what this client's replication store lacks.
-        var firstReplication = true;
         if (_runtime.Session.Participant(peer.ConnectionId) is { } receiver)
         {
-            firstReplication = !receiver.View.Store.HoldsReplicationOf(packet.Plaintext.Span);
             var processed = receiver.View.Store.Process(packet, receiver.Hero?.NetId ?? 0);
             if (processed is null) return;
             packet = processed;
         }
-        packet = RetailNetwork.Shape(packet, firstReplication);
+        packet = RetailNetwork.Shape(packet);
         if (RetailNetwork.Enabled && packet.Plaintext.Length > 0)
         {
             var opcode = packet.Plaintext.Span[0];

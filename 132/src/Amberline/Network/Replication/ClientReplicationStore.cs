@@ -80,23 +80,6 @@ public sealed class ClientReplicationStore
         Array.Clear(unit.Applied);
     }
 
-    /// <summary>
-    /// Every value of every unit, as <see cref="ForgetValues"/>: the next block of each unit carries all its fields again. With 0xCD sent
-    /// unsequenced (<see cref="Amberline.Network.Protocol.RetailNetwork"/>), a lost block is otherwise never repaired while the value holds.
-    /// </summary>
-    public void ForgetAllValues()
-    {
-        foreach (var unit in _units.Values) Array.Clear(unit.Applied);
-    }
-
-    /// <summary>
-    /// Whether <paramref name="packet"/> is a one-unit 0xCD for a unit this client already got a block for. False for anything else,
-    /// so a unit's first block (its values right after creation) can be kept reliable.
-    /// </summary>
-    public bool HoldsReplicationOf(ReadOnlySpan<byte> packet) =>
-        packet.Length >= HeaderLength + 4 && packet[0] == ReplicationOpcode && packet[9] == 1 &&
-        _units.ContainsKey(BinaryPrimitives.ReadUInt32LittleEndian(packet[11..]));
-
     /// <summary>One field of a unit the client wrote itself: the registry (0..4) and the bits in it.</summary>
     private readonly record struct Field(int Registry, uint Bits);
 
