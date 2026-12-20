@@ -140,9 +140,10 @@ public static class RecastChainChecks
     /// <summary>
     /// Batch 720 (owner decision, 8 November 2026): the reset after a kill is <c>IreliaGatotsu</c>'s first <c>BuffOnUpdateActions</c>, which
     /// runs on Irelia's next 0.25 s pass (0 to 0.25 s after the kill), not one interval after the add (batch 717: kill + 0.25 and up to a
-    /// step, at every phase). The landing's hit kills inside the spell tick (the dash moves in the champions' shared phase), before her line
-    /// is stepped and her buffs update, so a pass on the kill's own step resets the slot in that step. Nine kills, each started one step
-    /// later than the last, walk across her line. Reconstruction (batch 718: no source gives the phase).
+    /// step, at every phase). Nine kills, each started one step later than the last, walk across her line. Reconstruction (batch 718: no
+    /// source gives the phase). 1.0.0.150 (Riot 150/151 replays, cadence 6077f86): a buff's first update is its holder's first pass in a step
+    /// after the add, so a pass on the kill's own step (already run when the landing kills) leaves the reset to the next one: 1 to 8 steps
+    /// (0.03 to 0.27 s, Riot's 0 to 0.26 s).
     /// </summary>
     [Check("spells-live-irelia-bladesurge-reset-lands-on-her-next-pass-at-every-phase")]
     public static void BladesurgeResetLandsOnHerNextPass()
@@ -185,13 +186,13 @@ public static class RecastChainChecks
                 Advance();
                 if (hero.SpellCooldowns[0] == 0.0) reset = step;
             }
-            TestAssert.Equal(passes.First(at => at >= killed), reset ?? -1,
-                $"kill {kill} at step {killed}: the slot resets on her first pass at or after the kill (passes " +
+            TestAssert.Equal(passes.First(at => at > killed), reset ?? -1,
+                $"kill {kill} at step {killed}: the slot resets on her first pass after the kill (passes " +
                 $"{string.Join(" ", passes.Where(at => at >= killed - 8 && at <= killed + 16))})");
             offsets.Add(reset!.Value - killed);
         }
-        TestAssert.True(offsets.Max() <= 7 && offsets.Distinct().Count() >= 4,
-            $"from the kill to the reset: 0 to 7 steps by the phase, never the old fixed 8: {string.Join(" ", offsets)}");
+        TestAssert.True(offsets.Min() >= 1 && offsets.Max() <= 8 && offsets.Distinct().Count() >= 4,
+            $"from the kill to the reset: 1 to 8 steps by the phase: {string.Join(" ", offsets)}");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count,
             "no script failed: " + string.Join(" | ", match.Module.ScriptFailures.Select(failure => failure.Message)));
     }
