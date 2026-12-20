@@ -31,8 +31,8 @@ CharOnHitUnitBuildingBlocks = {
           { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 0.3, MathOp = MO_MULTIPLY, DestVar = "Ratio" } },
           { Function = BBMath, Params = { Src1VarTable = "CharVars", Src1Var = "HemoBase", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0,
             MathOp = MO_ADD, DestVar = "PerStack" } },
-          -- One tick a second for five seconds: a fifth of the stack's damage each.
-          { Function = BBMath, Params = { Src1Var = "PerStack", Src1Value = 0, Src2Value = 0.2, MathOp = MO_MULTIPLY,
+          -- Four ticks per application in Riot's 150 replays (three 1.25 s apart and one at the end): a quarter of the stack's damage each.
+          { Function = BBMath, Params = { Src1Var = "PerStack", Src1Value = 0, Src2Value = 0.25, MathOp = MO_MULTIPLY,
             DestVarTable = "NextBuffVars", DestVar = "DamageAmount" } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusHemo",
             BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Damage, Duration = 5.1, MaxStack = 5, NumberOfStacks = 1,
