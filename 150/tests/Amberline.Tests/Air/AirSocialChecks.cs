@@ -199,6 +199,11 @@ public static partial class AirSocialChecks
             TestAssert.True(roomInfo.Contains("muc#roominfo_occupants", StringComparison.Ordinal) && roomInfo.Contains("><value>2</value>", StringComparison.Ordinal), "MUC disco reports the bounded occupant count");
             await a.SendAsync($"<message to='{room}' type='groupchat'><body>room hello</body></message>", split: true);
             TestAssert.True((await b.ReadUntilAsync("room hello")).Contains("groupchat", StringComparison.Ordinal), "MUC relays bounded group messages");
+            // 1.70 ChatRoom.sendHiddenMessage: lobby state (the <invitelist> of InviteController.broadcastInviteStatus) goes out as a
+            // groupchat with a CDATA body and an "hm_" stanza id; room_groupMessageHandler hides it only if the id comes back.
+            await a.SendAsync($"<message to='{room}' id='hm_42' type='groupchat'><body><![CDATA[<body><invitelist><invitee name=\"Bob\" status=\"ACCEPTED\" /></invitelist></body>]]></body></message>", split: true);
+            var hidden = await b.ReadUntilAsync("invitelist");
+            TestAssert.True(hidden.Contains("id='hm_42'", StringComparison.Ordinal), "MUC keeps the sender's stanza id so 1.70 hidden lobby messages stay hidden");
 
             await a.SendAsync($"<iq type='set' id='block'><query xmlns='{AirXmppHost.PrivacyNamespace}'><list name='LOL'><item type='jid' value='{bobJid}' action='deny' order='1'/></list></query></iq>");
             await a.ReadUntilAsync("id='block'");
