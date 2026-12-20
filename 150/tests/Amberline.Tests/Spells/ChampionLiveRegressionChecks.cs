@@ -625,7 +625,11 @@ public static partial class ChampionLiveRegressionChecks
                 var fields = Decode(dash);
                 TestAssert.Equal(lee.NetId, fields.GetProperty("unit_netid").GetUInt32(), "dash actor");
                 TestAssert.Equal(enemy.NetId, fields.GetProperty("follow_netid").GetUInt32(), "dash follows mark");
-                TestAssert.Near(1675, fields.GetProperty("speed").GetDouble(), 1e-6, "Q2 shipped speed");
+                // 1.0.0.150 (20 December 2026, Riot's replays): Resonating Strike's 1350 + move speed is sent x (distance + both radii) / distance,
+                // its ideal distance being the gap between the bodies (BbNativeHandlers.IdealSpeed through BBMoveToUnit).
+                var centre = Math.Sqrt(Math.Pow(enemy.Position.X - position.X, 2) + Math.Pow(enemy.Position.Z - position.Z, 2));
+                var radii = lee.CombatRadius + enemy.CombatRadius;
+                TestAssert.Near((float)(1675.0 * (centre + radii) / centre), fields.GetProperty("speed").GetDouble(), 0.5, "Q2 speed");
                 TestAssert.True(capture.Packets.FindIndex(packet => Opcode(packet) == 0xBE) <
                     capture.Packets.IndexOf(dash), "cast acknowledgement precedes immediate dash");
             }
