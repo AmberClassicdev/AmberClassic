@@ -633,11 +633,13 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// cast frame and its length is the script's <c>ChannelDuration</c>, which the client reads from the shipped script. So the total time is the
     /// cast time plus the channel (the earlier <c>ChannelDuration</c> alone ended the client's SpellCaster, its bar and its winddown clip one cast
     /// time early). The force-casting bit (0x04) is read in one place, the client's cast routine: an extra-slot cast without it runs
-    /// at once with no SpellCaster, so a channelling child (Drain, Infinite Duress) needs it; for slots 0 to 3 it changes nothing and it is kept.
+    /// at once with no SpellCaster, so a channelling child (Drain, Infinite Duress) needs it; for slots 0 to 3 it changes nothing, and 1.0.0.150
+    /// Riot's replays carry it on none of them (GalioIdolOfDurand, Meditate, BurningAgony: flags 0; InfiniteDuressChannel, a child: 4), so it is set
+    /// for an extra slot (above 41) only.
     /// </summary>
     internal static SpellCastInfo Channelled(BbScript script, SpellCastInfo info) =>
         BbScriptChannels.DurationOf(script) is > 0.0 and var length
-            ? info with { DesignerTotalTime = (float)(info.DesignerCastTime + length), Flags = (byte)(info.Flags | ChannellingFlag) } : info;
+            ? info with { DesignerTotalTime = (float)(info.DesignerCastTime + length), Flags = info.Slot > 41 ? (byte)(info.Flags | ChannellingFlag) : info.Flags } : info;
 
     /// <summary>The <c>isForceCastingOrChannelling</c> bit of <see cref="SpellCastInfo.Flags"/> (0x04).</summary>
     private const byte ChannellingFlag = 0x04;

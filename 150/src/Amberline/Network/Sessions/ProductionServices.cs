@@ -56,17 +56,23 @@ internal sealed class ProductionServices
             Scheduler.TryGetMember(entity.NetId, out var member))
         {
             var stats = member.Stats;
-            return CreationWithStats(entity, SpawnPackets.CreateNeutral(new NeutralSpawnSnapshot(
+            // 1.0.0.150 replays: Riot's server sends the camp packet 0xE6 (the camp's point, its icon and number) just before each monster's
+            // CreateNeutral; the client gets or creates the camp from it.
+            return [SpawnPackets.CreateMonsterCamp(new Position2(member.GroupPosition.X, member.GroupPosition.Z),
+                    NeutralDefinitions.MinimapIcon(member.Name), member.CampId),
+                .. CreationWithStats(entity, SpawnPackets.CreateNeutral(new NeutralSpawnSnapshot(
                 entity.NetId, NeutralDefinitions.NeutralNodeId,
                 // Camp discovery is map-wide. Create at the public home point;
                 // the visibility snapshot supplies the live position later.
                 member.Home,
-                member.GroupPosition, member.FacePosition, member.Name, member.Name,
+                member.GroupPosition, member.FacePosition,
+                // 1.0.0.150 replays: the name field carries the unique name (TT_NWraith21.1.2), the skin field the monster.
+                NeutralDefinitions.UniqueName(member.Name, member.CampId, 1, member.Member), member.Name,
                 NeutralDefinitions.UniqueName(member.Name, member.CampId, 1, member.Member),
                 NeutralDefinitions.MinimapIcon(member.Name),
                 NeutralDefinitions.NeutralWireTeam,
                 checked((int)Math.Round(stats.DamageBonus)), checked((int)Math.Round(stats.HealthBonus)),
-                0, member.CampId)));
+                0, member.CampId)))];
         }
         // Reconstruction (batch 482): the shrine guardian goes out through the neutral creation (0x66), not the minion packet (0x80); retail's
         // packet for it is not recovered. Batch 495: both packets make a minion (the 0x66 case calls the minion create routine), so
@@ -94,11 +100,14 @@ internal sealed class ProductionServices
         {
             var at = new Position3(entity.Position.X, _navigation.HeightAt(entity.Position), entity.Position.Z);
             var camp = entity.MinimapCamp;
-            var creation = CreationWithStats(entity, SpawnPackets.CreateNeutral(new NeutralSpawnSnapshot(
+            // 1.0.0.150 replays: the Twisted Treeline's shrine (camp 102, "Shrine") also comes behind its camp packet 0xE6.
+            IEnumerable<PlaintextPacket> creation = CreationWithStats(entity, SpawnPackets.CreateNeutral(new NeutralSpawnSnapshot(
                 entity.NetId, NeutralDefinitions.NeutralNodeId, at, at, at,
                 entity.ChampionName, entity.ChampionName, entity.ChampionName, camp != 0 ? entity.MinimapIcon : "",
                 TeamMapping.ToNative(entity.Team), 0, 0, 0, camp)));
-            return camp != 0 ? creation : [.. creation, SpawnPackets.UnitSetMinimapIcon(entity.NetId, entity.MinimapIcon)];
+            return camp != 0
+                ? [SpawnPackets.CreateMonsterCamp(entity.Position, entity.MinimapIcon, camp), .. creation]
+                : [.. creation, SpawnPackets.UnitSetMinimapIcon(entity.NetId, entity.MinimapIcon)];
         }
         if (entity.PetState is { Kind: CloneKind.Tibbers } tibbers)
         {
@@ -369,7 +378,8 @@ internal sealed class ProductionServices
             // A server-only marker is a buff the client must never hold (BuffPayload.ServerOnlyMarker: a name whose
             // shipped script carries another spell's buff template would draw that spell's troy here too), so a first
             // sight or a reconnect sends nothing for it, as the live wire does (ProtocolSpellEffectSink.ReachesClient).
-            if (!buff.Payload.ServerOnlyMarker && _data.ClientKnowsBuff(buff.Name))
+            // 1.0.0.150: nor for a BUFF_Internal buff, which Riot's server never sent (ProtocolSpellEffectSink.ReachesClient).
+            if (!buff.Payload.ServerOnlyMarker && buff.Type != Amberline.Core.Buffs.BuffType.Internal && _data.ClientKnowsBuff(buff.Name))
             {
                 var slot = checked((byte)buff.Slot);
                 var hash = SpellPackets.BuffNameHash(_data.ClientBuffName(buff.Name));

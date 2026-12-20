@@ -15,7 +15,7 @@ namespace Amberline.Network.Replication;
 /// native object starts with zero sync ids and zero values) and everything on a new connection (<see cref="Clear"/>).
 /// </para>
 /// </summary>
-public sealed class ClientReplicationStore
+public sealed partial class ClientReplicationStore
 {
     private const byte ReplicationOpcode = 0xCD;
     private const int Registries = 5;
@@ -65,6 +65,9 @@ public sealed class ClientReplicationStore
         _withoutManager.Clear();
         _healthHidden.Clear();
         _targetable.Clear();
+        _buffTooltips.Clear();
+        _aggroOnOwner.Clear();
+        ClearBatch();
     }
 
     /// <summary>The client created this unit anew (or lost its store): the next block must carry every field.</summary>
@@ -101,6 +104,22 @@ public sealed class ClientReplicationStore
         ArgumentNullException.ThrowIfNull(packet);
         var bytes = packet.Plaintext.Span;
         if (bytes.Length == 0) return packet;
+        // 1.0.0.150: Riot's server sent ApplyDamage (132 0x69, 150 0x62: source @1, target @6, source @10) only to the client whose hero
+        // dealt or took the hit (all 3 228 of one LoLReplay player replay of October 2012 name that hero). A spectator (no hero) keeps
+        // every one.
+        if (bytes[0] == 0x69 && bytes.Length >= 14 && ownerNetId != 0 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[6..]) != ownerNetId &&
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[10..]) != ownerNetId &&
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]) != ownerNetId)
+            return null;
+        // 1.0.0.150: Riot's server sent AiSetTargetHero (132 0xC9, 150 0xBD: unit @1, target @5) to a player client only when the target was
+        // its own hero, and a target 0 when the unit let it go: every one of the 463 and 446 of two LoLReplay player replays names that hero
+        // or 0 (sets and clears in equal numbers). A spectator keeps every one.
+        if (bytes[0] == 0xC9 && bytes.Length == 9 && ownerNetId != 0 && packet.Channel == LeagueProtocolConstants.CombatChannel)
+            return OwnHeroAggro(packet, bytes, ownerNetId);
+        if (bytes[0] == ToolTipVarsOpcode && packet.Channel == LeagueProtocolConstants.CombatChannel) return WithoutRepeatedBuffTooltips(packet, bytes);
+        if (bytes[0] is SpellPackets.BuffAddOpcode or SpellPackets.BuffReplaceOpcode or SpellPackets.BuffUpdateCountOpcode or 0x80)
+            NoteBuffPacket(bytes);
         if (bytes[0] == ReplicationOpcode)
         {
             if (bytes.Length >= HeaderLength + 4 && bytes[9] == 1 &&
@@ -147,6 +166,7 @@ public sealed class ClientReplicationStore
             var count = spec.ReadCreations(bytes, ids);
             for (var index = 0; index < count; index++)
             {
+                NoteCreation(ids[index]);
                 Forget(ids[index]);
                 _withoutManager.Remove(ids[index]);
                 _healthHidden.Remove(ids[index]);
@@ -161,6 +181,26 @@ public sealed class ClientReplicationStore
             }
         }
         return packet;
+    }
+
+    // Units whose AiSetTargetHero this client was last sent with its own hero as the target.
+    private readonly HashSet<uint> _aggroOnOwner = new();
+
+    private PlaintextPacket? OwnHeroAggro(PlaintextPacket packet, ReadOnlySpan<byte> bytes, uint ownerNetId)
+    {
+        var unit = BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]);
+        var target = BinaryPrimitives.ReadUInt32LittleEndian(bytes[5..]);
+        if (target == ownerNetId)
+        {
+            _aggroOnOwner.Add(unit);
+            return packet;
+        }
+        if (!_aggroOnOwner.Remove(unit)) return null;
+        if (target == 0) return packet;
+        var output = bytes.ToArray();
+        output.AsSpan(5, 4).Clear();
+        return ProtocolEncoding.Packet(packet.Channel, output, packet.Encrypt, packet.Reliability,
+            [.. packet.EntityReferences.Where(reference => reference.NetId != target)]);
     }
 
     // Where a minion creation names the character it loads: opcode 0x81 has it at byte 0x6B (132; 126's 0x80 had it at byte 0x67),

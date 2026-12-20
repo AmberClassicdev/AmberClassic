@@ -110,6 +110,18 @@ public static class Patch150Wire
         // SpawnLevelProp branch 0 (132 byte 0x34, 150 0x32) creates a LevelPropAI (150 case 0x824d7a -> 0x81b8b0), whose tables differ.
         if (opcode == 0xDA && p.Length > 0x34 && p[0x34] == 0)
             units.Remember(BinaryPrimitives.ReadUInt32LittleEndian(p[5..]), UnitKind.LevelProp);
+        // ChainMissileSync (132 0x70 -> 150 0x69): Riot's 150 replays send it as [op][missile][count u32 @5][owner @9][count net ids @13],
+        // 13 + 4 x count bytes (Sivir's Ricochet 37 bytes with 6, Master Yi's Alpha Strike 29 with 4), not padded to the 32 slots built here.
+        if (opcode == SpellPackets.ChainMissileSyncOpcode && p.Length == 13 + 4 * SpellPackets.ChainMissileTargetSlots)
+        {
+            var targets = BinaryPrimitives.ReadInt32LittleEndian(p[5..]);
+            if (targets is >= 0 and <= SpellPackets.ChainMissileTargetSlots)
+            {
+                var chain = p[..(13 + 4 * targets)].ToArray();
+                chain[0] = 0x69;
+                return chain;
+            }
+        }
         if (opcode == 0xCD) return Replication(p, units);
         if (opcode == 0xF4) return Targetable(p, units);
         // PopAllCharacterData: 132 sends it as the 5-byte 0x6B; 150 registers it on its own opcode 0xC5 (PKT_S2C_PopAllCharacterData_s,
@@ -119,6 +131,23 @@ public static class Patch150Wire
             var all = p.ToArray();
             all[0] = 0xC5;
             return all;
+        }
+        // NeutralCampEmpty (132 0xCC, 150 0xC0, 0x865590): Riot's 150 server named at 5 the champion that cleared the camp, a net id (any team's;
+        // replays of October 2012), and the client looks that hero up (0x984960) to play its "camp cleared" voice. The server's packet carries the
+        // recipient's client id there, which names no hero.
+        if (opcode == 0xCC && p.Length == 14 && units.CampKiller is { } campKiller)
+        {
+            var empty = p.ToArray();
+            BinaryPrimitives.WriteUInt32LittleEndian(empty.AsSpan(5), campKiller(BinaryPrimitives.ReadInt32LittleEndian(p[9..])));
+            empty[0] = 0xC0;
+            return empty;
+        }
+        // The monster camp packet has no 132 packet either: the server's number becomes the 150 opcode 0xE6 (SpawnPackets.CreateMonsterCamp).
+        if (opcode == SpawnPackets.CreateMonsterCampOpcode && p.Length == 84)
+        {
+            var camp = p.ToArray();
+            camp[0] = 0xE6;
+            return camp;
         }
         // ChangeMissileTarget has no 132 packet: the server's own number becomes the 150 opcode 0xEB (SpellPackets.ChangeMissileTarget).
         if (opcode == SpellPackets.ChangeMissileTargetOpcode && p.Length == 21)
@@ -282,10 +311,13 @@ public static class Patch150Wire
     /// ends with it, 0x76a7a0: 0x7f4030 over "[Character]", 0x7f3ff0 over the name and over the "%02d" skin number; both run each
     /// byte through tolower). The package manager keeps its packages by this key (0x53f15e).
     /// </summary>
-    public static uint CharacterPackageHash(string character, int skin)
+    public static uint CharacterPackageHash(string character, int skin) => PackageHash($"[Character]{character}{skin:00}");
+
+    /// <summary>The 150 client's key of a resource package by its name (0x76a7a0), e.g. "[Item]3003", "[Shared]", "[Mastery]414".</summary>
+    public static uint PackageHash(string name)
     {
         uint hash = 0;
-        foreach (var letter in $"[Character]{character}{skin:00}")
+        foreach (var letter in name)
             hash = unchecked(hash * 0x1003Fu + char.ToLowerInvariant(letter));
         return hash;
     }
@@ -302,7 +334,9 @@ public static class Patch150Wire
     // unknown key gives the shared package at +0x50). The shared package lists Data/Particles (0x76ae30); a character's package lists its
     // Data/Characters/<name>/Skins/Base and Skins/Skin<NN> Particles folders (0x769ff0) and falls back to the shared one (0x53f12a). So an
     // effect whose file is in a character's folder (Ahri, Elise and her spiders, Kha'Zix, Nidalee in release 0.0.0.133) needs that
-    // character's key; every other effect is found with any key, and gets 0. Patch150Units.FxPackage picks the key.
+    // character's key; every other effect is found with any key. Riot's replays of 1.0.0.150 never send 0: the key is the package of
+    // what created the effect ([Character]<caster><skin>, [Item]<id>, [Shared] for summoner spells, [Mastery]<id>), which the server
+    // notes per effect (ProtocolSpellEffectSink.PackageOf). Patch150Units.FxPackage picks the key.
     //
     // The effect name hash is not the 132 one either: the 150 client's map is keyed by the hash of the listed name with its ".troy"
     // (0x4b6e90), the 132 one by the name cut at the dot (0x4eb6e0). Every effect sent with the 132 hash was unknown to the 150 client
@@ -327,7 +361,9 @@ public static class Patch150Wire
         for (var g = 0; g < groups; g++)
         {
             var name132 = BinaryPrimitives.ReadUInt32LittleEndian(p[from..]);
-            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to), units.FxPackage(name132));
+            var count0 = p[from + group132 - 1];
+            var assigned = count0 > 0 ? BinaryPrimitives.ReadUInt32LittleEndian(p[(from + group132 + 4)..]) : 0;
+            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to), units.FxPackage(name132, assigned));
             p.Slice(from, group132).CopyTo(output.AsSpan(to + 4));
             BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to + 4), units.FxNameHash?.Invoke(name132) ?? name132);
             var count = p[from + group132 - 1];
@@ -336,7 +372,13 @@ public static class Patch150Wire
             for (var i = 0; i < count; i++)
             {
                 p.Slice(from, 12).CopyTo(output.AsSpan(to));
+                if (units.FxFourthOfEffect?.Invoke(BinaryPrimitives.ReadUInt32LittleEndian(p[(from + 4)..])) is { } fourth and not 0)
+                    BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to + 12), fourth);
                 p.Slice(from + 12, fx132 - 12).CopyTo(output.AsSpan(to + 16));
+                // The server's create carries 0.01 s spent (FxPackets.CreateGroup's default); Riot's 150 replays send 0 on 10 826 of the
+                // 11 069 first creates (the rest are effects already running when the spectator stream joined).
+                if (BinaryPrimitives.ReadSingleLittleEndian(output.AsSpan(to + 0x34)) == 0.01f)
+                    BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(to + 0x34), 0f);
                 from += fx132;
                 to += fx150;
             }
@@ -393,6 +435,10 @@ public static class Patch150Wire
         var missileNetId = p.Length >= 0x62 + 23 ? BinaryPrimitives.ReadUInt32LittleEndian(p[(0x62 + 19)..]) : 0u;
         var age = missileNetId != 0 && units.MissileAge is { } ageOf ? ageOf(missileNetId) : 0f;
         BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(0x59), float.IsFinite(age) && age > 0f ? age : 0f);
+        // Riot's 150 replays name the missile in the packet's net id (716 of 721 packets; the server names the caster). The world switch
+        // case (0x82581e) reads the packet from @5 on. Not changed: the cast info's spell net id (@0x6C), which Riot's server allocated
+        // as the missile's id + 1 on every cast; what the client does with it (cast struct +0x290) is not read yet.
+        if (missileNetId != 0) BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(1), missileNetId);
         return output;
     }
 
@@ -1057,6 +1103,18 @@ public sealed class Patch150Units
     public System.Func<uint, uint?>? FxNameHash { get; set; }
 
     /// <summary>
+    /// The package key of what created an effect, by the effect's assigned net ID (MatchRuntimeNetwork: ProtocolSpellEffectSink.PackageOf);
+    /// 0 when unknown. Used for a particle of Data/Particles, as Riot's server does.
+    /// </summary>
+    public System.Func<uint, uint>? FxPackageOfEffect { get; set; }
+
+    /// <summary>
+    /// The fourth net id (@0xC) of an effect by its assigned net ID (MatchRuntimeNetwork: ProtocolSpellEffectSink.FourthOf); 0 sends none.
+    /// Riot's 150 server names the attacker there on a spell's hit effect.
+    /// </summary>
+    public System.Func<uint, uint>? FxFourthOfEffect { get; set; }
+
+    /// <summary>
     /// Notes the character and skin number a packet gives the client for a unit (132 layouts: CreateHero 0x50, SpawnMinion 0x81,
     /// SpawnPet 0x3C, and the character a PushCharacterData 0xA0 puts on a unit, with that unit's skin number). The client makes a
     /// character's package when it loads the character (0x53ed40 from the character loaders), so these are the packages it holds.
@@ -1143,9 +1201,10 @@ public sealed class Patch150Units
     /// particle of a character's folder, the key of that character with the skin number the client was given for it. A particle of
     /// a Skin&lt;NN&gt; folder takes that number. A character the client was never given takes skin 0.
     /// </summary>
-    internal uint FxPackage(uint effectHash)
+    internal uint FxPackage(uint effectHash, uint assignedNetId = 0)
     {
-        if (FxOwners?.Invoke(effectHash) is not { Count: > 0 } owners) return 0;
+        if (FxOwners?.Invoke(effectHash) is not { Count: > 0 } owners)
+            return assignedNetId != 0 && FxPackageOfEffect is { } of ? of(assignedNetId) : 0;
         foreach (var (character, skin) in owners)
             if (_characterSkins.TryGetValue(character, out var given) && (skin < 0 || skin == given))
                 return Patch150Wire.CharacterPackageHash(character, given);
@@ -1186,6 +1245,9 @@ public sealed class Patch150Units
     /// <summary>The match's camps as its level script sets them: camp number, GroupBuffSide and the RevealEvent name.</summary>
     public void UseCamps(System.Collections.Generic.IEnumerable<(int Number, int BuffSide, string RevealEvent)> camps) =>
         _camps = camps.ToDictionary(camp => camp.Number, camp => (camp.BuffSide, Patch150Wire.RevealEventId(camp.RevealEvent)));
+
+    /// <summary>The champion that cleared a camp (NeutralCampState.LastKillerNetId), 0 for none; null leaves NeutralCampEmpty as it is.</summary>
+    public Func<int, uint>? CampKiller { get; set; }
 
     internal (int BuffSide, int RevealEvent) CampOf(int number) =>
         _camps.TryGetValue(number, out var camp) ? camp : (0, Patch150Wire.NoRevealEvent);
