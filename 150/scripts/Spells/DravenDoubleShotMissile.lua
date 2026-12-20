@@ -3,6 +3,8 @@
 -- axes' path, over 0.25 s. The path is Draven's facing line (he faces the throw); the unit moves away from its foot on that line.
 -- Reconstruction: the 150 distance and the time are the RiotZed 4.17 kit's; the release text says only "knocking aside"; a Draven who
 -- turned before the axes struck pushes along his new facing.
+-- During the push the unit holds DravenDoubleShot as a stun for 0.25 s: Riot's traffic (1.0.0.151 replays, Draven unchanged in 151) adds
+-- it (type 5, 0.22 to 0.30 s, 235 of 235 hits) with each DravenDoubleShotMissile slow.
 TargetExecuteBuildingBlocks = {
   { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
   { Function = BBApplyDamage, Params = { TargetVar = "Target", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "EDamage", DamageVarTable = "CharVars", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
@@ -10,6 +12,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "MoveSpeedMod", SrcVar = "ESlow", SrcVarTable = "CharVars" } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DravenDoubleShotMissile", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Slow, Duration = 0, DurationVar = "ESlowDuration", DurationVarTable = "CharVars", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DravenDoubleShot", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Stun, Duration = 0.25, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
     { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
     { Function = BBGetOffsetAngle, Params = { UnitVar = "Owner", OffsetPointVar = "TargetPos", OutputAngleVar = "Angle" } },
     { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "TargetPos", DestVar = "Reach" } },
