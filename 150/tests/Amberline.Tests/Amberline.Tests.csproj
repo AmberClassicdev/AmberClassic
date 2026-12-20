@@ -35,6 +35,8 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbGarenChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\BuffCapacityNextLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbTwitchChecks.cs" />
+    <!-- 1.0.0.150 line: Wild Cards are thrown by Twisted Fate himself (no TestCubeRender cube, as in the 150 replays); this project has its own copy. -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbTwistedFateChecks.cs" />
     <!-- 1.0.0.150 line: Spell Flux's 1.0.0.150 missile speed (1000) needs a longer wait in the bounce case table; this project has its own copy. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbB938BounceChecks.cs" />
     <!-- 1.0.0.150 line: the 150 LEVELS/Map3 is a new scene (the Proving Grounds); this project has its own copy of the check. -->
