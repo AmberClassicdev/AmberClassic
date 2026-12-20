@@ -306,7 +306,8 @@ internal static class PlayerInstall
             notes.Add("Game client: " + HostUsesFolder + " A copy is made in the install folder, where the game can start.");
             NotThere(gameRun, "game client");
             moves.Add(new("game client", game, gameRun, KeepSource: true));
-            if (LanguageProject(game) is { } language)
+            // 1.0.0.150 line: every language project beside the game (FolderMove.LanguageProjects), not only the game's own.
+            foreach (var language in LanguageProjects(game))
             {
                 var target = Path.Combine(install, "game", "projects", Path.GetFileName(language));
                 NotThere(target, "game's language files");
@@ -321,7 +322,8 @@ internal static class PlayerInstall
             // renamed: a rename keeps files without short names, and only files made on the system drive get them (StartsInPlace).
             moves.Add(new("game client", game, gameRun, Copy: CompanionLine.SystemDriveInstall && !StartsInPlace(profile, game)));
             // The voice-over and UI text project beside the game (GameLanguagePack reads it from any ancestor of the game folder).
-            if (LanguageProject(game) is { } language && !host.Any(folder => Overlaps(folder, language)))
+            // 1.0.0.150 line: every language project beside the game (FolderMove.LanguageProjects), not only the game's own.
+            foreach (var language in LanguageProjects(game).Where(language => !host.Any(folder => Overlaps(folder, language))))
             {
                 var target = Path.Combine(install, "game", "projects", Path.GetFileName(language));
                 CheckMovable(language, install, "game's language files", running);
@@ -402,7 +404,7 @@ internal static class PlayerInstall
 
     /// <summary>NOT RETAIL (batch 923): what <see cref="MoveGame"/> copies: the game and its language files.</summary>
     internal static long GameBytes(string game) =>
-        TreeBytes(game, "game client") + (LanguageProject(game) is { } language ? TreeBytes(language, "game's language files") : 0);
+        TreeBytes(game, "game client") + LanguageProjects(game).Sum(language => TreeBytes(language, "game's language files"));
 
     /// <summary>
     /// NOT RETAIL (batch 923): the shortcut's repair of an install whose game cannot start where it is (<see cref="PlayerMode"/>): the game and its language
@@ -417,7 +419,7 @@ internal static class PlayerInstall
         if (Directory.Exists(home) && Directory.EnumerateFiles(home, "*", SearchOption.AllDirectories).Any())
             throw new InstallRefusedException($"{home} already contains files. Delete that folder, then start again.");
         List<Move> moves = [new("game client", record.Game, target, Copy: true)];
-        if (LanguageProject(record.Game) is { } language) moves.Add(new("game's language files", language, Path.Combine(home, "projects", Path.GetFileName(language)), Copy: true));
+        foreach (var language in LanguageProjects(record.Game)) moves.Add(new("game's language files", language, Path.Combine(home, "projects", Path.GetFileName(language)), Copy: true));
         Log(profile, $"repair: the game moves from {record.Game} to {target}");
         var leftovers = FolderMove.Execute(moves, deleteOriginals: true, progress, options);
         var moved = record with { Game = target };

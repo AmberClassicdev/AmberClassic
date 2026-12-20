@@ -1765,7 +1765,8 @@ public static class ClassicLauncherChecks
     /// AIR's locale.properties (added when missing; the endpoint lines stay); ResetLocaleCfg writes [General] LanguageLocaleRegion=en_US into the
     /// game's DATA\CFG\defaults\locale.cfg where that file exists and never creates it. The usual start's reset does both for a player's stage (an
     /// invitation) and the host app's stage (an AIR source); START-AIR's stage has neither and keeps its files (bytes and write time). A read-only
-    /// file is logged and the other reset still runs.
+    /// file is logged and the other reset still runs. 1.0.0.150 line (owner, 20 December 2026): the start's language step (ApplyLanguage) asks the
+    /// language; with no other language on the PC it is this same English reset, and Locale.cfg is written too (the file the 1.0.0.150 game reads).
     /// </summary>
     [Check("server.classic-launcher-english-reset")]
     public static void TheUsualStartPutsTheLanguageBackToEnglish()
@@ -1804,13 +1805,13 @@ public static class ClassicLauncherChecks
                 RemoteInvitation: new AirRemoteInvitation("one.example.test", 8391, "", new string('A', 64)));
             File.WriteAllText(properties, "host=127.0.0.1\r\nlocale=pl_PL\r\n");
             File.WriteAllText(cfg, launcherCfg);
-            Amberline.AirCompanion.Program.ResetLanguageToEnglish(playerStage);
+            Amberline.AirCompanion.Program.ApplyLanguage(playerStage);
             TestAssert.Equal("host=127.0.0.1\r\nlocale=en_US\r\n", File.ReadAllText(properties), "a player's usual start: AIR's locale is English");
             TestAssert.Equal("[General]\r\nLanguageLocaleRegion=en_US\r\n", File.ReadAllText(cfg), "a player's usual start: the game's locale.cfg is English");
             var hostStage = new Amberline.AirCompanion.Program.DesktopStage(temp, air, exe, "", "", 8390, 8393, AirSource: Path.Combine(temp, "host-air"));
             File.WriteAllText(properties, "host=127.0.0.1\r\nlocale=pl_PL\r\n");
             File.WriteAllText(cfg, launcherCfg);
-            Amberline.AirCompanion.Program.ResetLanguageToEnglish(hostStage);
+            Amberline.AirCompanion.Program.ApplyLanguage(hostStage);
             TestAssert.Equal("host=127.0.0.1\r\nlocale=en_US\r\n", File.ReadAllText(properties), "the host's own Play: AIR's locale is English");
             TestAssert.Equal("[General]\r\nLanguageLocaleRegion=en_US\r\n", File.ReadAllText(cfg), "the host's own Play: the game's locale.cfg is English");
 
@@ -1821,7 +1822,7 @@ public static class ClassicLauncherChecks
             File.WriteAllText(cfg, launcherCfg);
             File.SetLastWriteTimeUtc(properties, stamp);
             File.SetLastWriteTimeUtc(cfg, stamp);
-            Amberline.AirCompanion.Program.ResetLanguageToEnglish(operatorStage);
+            Amberline.AirCompanion.Program.ApplyLanguage(operatorStage);
             TestAssert.Equal("host=127.0.0.1\r\nlocale=pl_PL\r\n", File.ReadAllText(properties), "START-AIR: AIR's locale is left as it is");
             TestAssert.Equal(launcherCfg, File.ReadAllText(cfg), "START-AIR: the game's locale.cfg is left as it is");
             TestAssert.Equal(stamp, File.GetLastWriteTimeUtc(properties), "START-AIR: locale.properties is not written");
@@ -1831,7 +1832,7 @@ public static class ClassicLauncherChecks
             File.WriteAllText(cfg, launcherCfg);
             File.WriteAllText(properties, "host=127.0.0.1\r\nlocale=pl_PL\r\n");
             File.SetAttributes(properties, FileAttributes.ReadOnly);
-            Amberline.AirCompanion.Program.ResetLanguageToEnglish(playerStage);
+            Amberline.AirCompanion.Program.ApplyLanguage(playerStage);
             TestAssert.Equal("host=127.0.0.1\r\nlocale=pl_PL\r\n", File.ReadAllText(properties), "a read-only locale.properties is left as it is");
             TestAssert.Equal("[General]\r\nLanguageLocaleRegion=en_US\r\n", File.ReadAllText(cfg), "and the game's locale.cfg is still reset");
         }
