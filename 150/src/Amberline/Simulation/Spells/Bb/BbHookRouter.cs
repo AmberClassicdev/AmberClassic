@@ -599,6 +599,11 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // Malzahar's Nether Grasp: the record's AlzaharNetherGrasp_tar.troy on no target (151: 0 of 18 casts, 152: 0 of 33); the script's
         // AlzaharNetherGrasp_beam went out.
         "AlZaharNetherGrasp",
+        // Warwick's Infinite Duress: both records (InfiniteDuress, InfiniteDuressChannel) name InfiniteDuress_tar.troy, which the channel's script
+        // already draws once as its buff starts and once per bite. Riot's 1.0.0.151 spectator replays (9a983d45, 8078324e, 0f18ca49, 650691ba:
+        // 18 casts) send one more InfiniteDuress_tar than bites in 16 of them, each with the script's flags (0x20, bound to the target), and
+        // none with the pass's (flags 0); the pass added a seventh 0.23 s after the cast.
+        "InfiniteDuress", "InfiniteDuressChannel",
         // Vladimir's Tides of Blood: the VladimirTidesofBlood record (132 and 150 alike) names VladTidesofBlood_tar.troy as its hit effect and the
         // spell is a self area cast, so the pass drew it at the cast on Vladimir and on every hero around him, allies included. Riot's 1.0.0.151
         // traffic (4 games, 465 casts) sends it only where a VladimirTidesofBloodNuke missile lands (never more creates than missiles, none before
