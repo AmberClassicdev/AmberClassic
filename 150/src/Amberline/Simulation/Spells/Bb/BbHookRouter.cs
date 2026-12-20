@@ -596,6 +596,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // Malphite's Ground Slam: globalhit_orange_tar.troy on no unit hit (150: 0 of 97 casts, 151: 0 of 353), Landslide_nova and the
         // script's own effects went out.
         "Landslide",
+        // Malzahar's Nether Grasp: the record's AlzaharNetherGrasp_tar.troy on no target (151: 0 of 18 casts, 152: 0 of 33); the script's
+        // AlzaharNetherGrasp_beam went out.
+        "AlZaharNetherGrasp",
     };
 
     /// <param name="world">
