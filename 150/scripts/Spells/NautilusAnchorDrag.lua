@@ -48,7 +48,8 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanMove } },
   { Function = BBRequireVar, Params = { RequiredVar = "PullSpeed", RequiredVarTable = "InstanceVars" } },
-  { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_dash", TargetVar = "Owner", ScaleTime = 1.5, Lock = true, Blend = false, Loop = false } },
+  -- Unlocked, no blend: Riot's 1.0.0.150/151 servers send Spell1_dash with flags 0x80 only (34 of 34), then one stop at the end.
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_dash", TargetVar = "Owner", ScaleTime = 1.5, Lock = false, Blend = false, Loop = false } },
   { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Destination", Speed = 0, SpeedVar = "PullSpeed", SpeedVarTable = "InstanceVars", Gravity = 0, MoveBackBy = 0,
       MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION,
       IdealDistance = 0 } },
