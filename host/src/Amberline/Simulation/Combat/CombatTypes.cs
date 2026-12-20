@@ -272,6 +272,10 @@ public interface ICombatTransport
     bool IsWireReady(Entity unit);
     void SendBasicAttack(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
         BasicAttackOutcome outcome, int animationIndex);
+    /// <summary>The swing as BasicAttackPos (0x1D): the attack with its attacker's position. A transport without it sends the plain attack.</summary>
+    void SendBasicAttackAt(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
+        BasicAttackOutcome outcome, int animationIndex) =>
+        SendBasicAttack(source, target, missileNetId, extraTimeSeconds, outcome, animationIndex);
     void SendTurretTarget(Entity turret, Entity? target);
     void SendTurretTargetHero(Entity turret, Entity? target);
     void SendAggroOutline(Entity unit, uint targetNetId);
@@ -289,6 +293,9 @@ public interface ICombatTransport
     void SendStructureDestroyed(Entity structure, uint killerNetId);
     void SendInhibitorState(Entity inhibitor, bool dead, double respawnSeconds, uint killerNetId = 0);
     void SendGold(Entity killed, Entity hero, double gold);
+    /// <summary>The kill credit of a destroyed turret for its killer, a gold grant of 0 that names the turret (the 132 line sends it before
+    /// the team's turret gold). Offline transports and the 126 line send nothing.</summary>
+    void SendTurretKillCredit(Entity turret, Entity killer) { }
     void SendLevelUp(Entity hero);
     /// <summary>The owner's gold alone: the delta a change of the whole value the HUD draws goes out as.</summary>
     void SendHeroGold(Entity hero);

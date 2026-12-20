@@ -18,6 +18,38 @@ internal sealed partial class BbNativeHandlers
         "BBCreateItem", "BBForEachVisibleUnitInTargetAreaRandom", "BBUpdateCanCast",
     };
 
+    /// <summary>
+    /// The 1.0.0.132 line's own reading of a native the shared movement family also binds, tried before it (the 1.0.0.126 line keeps the shared one).
+    /// </summary>
+    private bool ExecutePatch132Movement(BbCall call)
+    {
+        if (call.Function != "BBMoveToUnit") return false;
+        MoveToUnitIdeal(call);
+        return true;
+    }
+
+    /// <summary>
+    /// <c>BBMoveToUnit</c> with its <c>IdealDistance</c> read as <c>BBMove</c> reads it (<see cref="IdealSpeed"/>): the speed is given for the ideal
+    /// distance, and a move of another length scales it by length / ideal. The one shipped call that sets it, Lee Sin's
+    /// <c>BlindMonkQTwoDash</c>, passes the gap to the target at the call (<c>BBDistanceBetweenObjects</c>, bodies edge to edge) with move speed
+    /// + 1350, and the length is the centre distance less <c>MoveBackBy</c>, as for <c>BBMove</c> to a unit. Evidence: the recorded 1.0.0.132 games
+    /// (20 December 2026, 1 075 Resonating Strike dashes) carry 1 900 to 3 300 in 971 of them, above any move speed + 1350, the fastest on the
+    /// shortest dashes; the shared reading kept move speed + 1350. Reconstruction: the exact retail formula is not in the client (the native is a bare
+    /// return there); this is the rule the same games confirm for <c>BBMove</c> (Zenith Blade, Lee Sin's own Safeguard), not checked dash by dash.
+    /// </summary>
+    private void MoveToUnitIdeal(BbCall call)
+    {
+        var unit = Unit(call, "UnitVar") ?? throw new BbRuntimeException("BBMoveToUnit has no unit");
+        if (Unit(call, "TargetVar") is not { } target) return;
+        var postpone = call.Value("MovementOrdersType") is double order && (BbOrderMode)(int)order == BbOrderMode.POSTPONE_CURRENT_ORDER;
+        var dx = target.Position.X - unit.Position.X;
+        var dz = target.Position.Z - unit.Position.Z;
+        var moveBackBy = Sum(call, "MoveBackBy");
+        var travel = Math.Max(0.0, Math.Sqrt(dx * dx + dz * dz) - Math.Max(0.0, moveBackBy));
+        _host.Moves.StartFollow(unit, target, IdealSpeed(Sum(call, "Speed"), travel, Sum(call, "IdealDistance")), Sum(call, "Gravity"),
+            Sum(call, "MaxTrackDistance"), moveBackBy, Sum(call, "TimeOverride"), postpone, faceMovement: true);
+    }
+
     private bool ExecutePatch132(BbCall call)
     {
         switch (call.Function)

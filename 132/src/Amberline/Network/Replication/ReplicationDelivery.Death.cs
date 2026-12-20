@@ -67,7 +67,7 @@ public sealed partial class ReplicationDelivery
     private static bool IsPreDeathNpcStart(PlaintextPacket packet, IReadOnlySet<uint> laterDeaths)
     {
         var bytes = packet.Plaintext.Span;
-        if (bytes.Length == 0 || bytes[0] is not (0x0D or SpellPackets.CastSpellAnswerOpcode))
+        if (bytes.Length == 0 || bytes[0] is not (CombatPackets.BasicAttackOpcode or CombatPackets.BasicAttackPositionedOpcode or SpellPackets.CastSpellAnswerOpcode))
             return false;
         // Hero is the protocol's caster/attacker role even for NPCs. Targets
         // and launched missile/impact messages must survive (playtest B4 #2).

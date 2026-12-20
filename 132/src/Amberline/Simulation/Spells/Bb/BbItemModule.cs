@@ -419,13 +419,15 @@ public sealed class BbItemModule
         // The child's own cast time, or none when the call fires without casting (every item child does).
         var wait = child.FireWithoutCasting ? 0.0 : data.CastDelay;
         var context = new ChampionCastContext(data, rank, 0.0, 0.0);
+        // The retail designer times and cast ids (SpellSystem.RetailCastTimes and WithRetailCastIds).
+        var (designerCast, designerTotal) = system.RetailCastTimes(data);
         SpellCastInfo Announce(uint missileId, Position3 at, Position3 end, IReadOnlyList<SpellCastTarget> targets) =>
-            new(SpellSystem.ProtocolHash(name), caster.NetId, rank, caster.NetId, missileId, at, end, targets, 0.0f, 0.0f,
-                checked((byte)child.Slot), launch, 1.0f, (float)data.CastDelay, 0.0f, (float)data.TotalTime, 0.0f,
+            system.WithRetailCastIds(new(SpellSystem.ProtocolHash(name), caster.NetId, rank, caster.NetId, missileId, at, end, targets, 0.0f, 0.0f,
+                checked((byte)child.Slot), launch, 1.0f, designerCast, 0.0f, designerTotal, 0.0f,
                 // The native mShouldOverrideCastPosition bit (0x08) when the child leaves from a point other than its caster: without it the
                 // client snaps the caster to the packet's launch point (>400 units away) and starts the missile at the caster's joint. See
                 // BbChampionModule.OverrideCastPositionFlag for the native evidence.
-                Flags: child.OverrideCastPosition ? BbChampionModule.OverrideCastPositionFlag : (byte)0);
+                Flags: child.OverrideCastPosition ? BbChampionModule.OverrideCastPositionFlag : (byte)0));
         if (castType == 3)
         {
             var missileId = system.World.Allocate(UnitType.Missile);

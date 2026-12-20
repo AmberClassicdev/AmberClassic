@@ -151,7 +151,13 @@ public static class CombatPackets
     /// </summary>
     public const byte ForceStopFlags = 0x04;
     public const byte StandingSwingFlags = 0x02;
+    /// <summary>KeepAnimating (0x01): the recorded 1.0.0.132 games set it on the stop of a swing still in progress (<see cref="StopAttack"/>).</summary>
+    public const byte KeepAnimatingFlag = 0x01;
     public const byte LandedAttackFlags = 0x00;
+    /// <summary>The whole flag byte <see cref="StopAttack"/> sends for a swing the server dropped before its hit.</summary>
+    public const byte DroppedSwingStop = CancelWindupFlags | KeepAnimatingFlag;
+    /// <summary>The whole flag byte <see cref="StopAttack"/> sends for a standing swing whose hit the server applies.</summary>
+    public const byte StandingSwingStop = StandingSwingFlags | KeepAnimatingFlag;
 
     public static PlaintextPacket NpcInstantStopAttack(uint attackerNetId, byte flags)
     {
@@ -193,9 +199,11 @@ public static class CombatPackets
     {
         ArgumentNullException.ThrowIfNull(unit);
         var send = unit.ClientAttackArmed || unit.UnitType == UnitType.Hero;
+        // Recorded 1.0.0.132 games (48 Summoner's Rift games): the low bits follow the swing's phase as here, 0x11 before the cast frame, 0x03
+        // between it and the period's end, 0x00 after, so KeepAnimating rides on the two stops of a swing still in progress.
         var flags = forceStop ? ForceStopFlags
-            : unit.ClientSwingDropped ? CancelWindupFlags
-            : unit.ClientSwingMissileNetId != 0 ? StandingSwingFlags : LandedAttackFlags;
+            : unit.ClientSwingDropped ? DroppedSwingStop
+            : unit.ClientSwingMissileNetId != 0 ? StandingSwingStop : LandedAttackFlags;
         unit.ClientAttackArmed = false;
         unit.ClientSwingDropped = false;
         unit.ClientSwingMissileNetId = 0;
@@ -205,9 +213,10 @@ public static class CombatPackets
     public static PlaintextPacket ApplyDamage(
         uint sourceNetId, uint targetNetId, float damage, byte typeByte = 0x84)
     {
+        // The recorded 1.0.0.132 games address the packet to the unit hit: the target in the header, the source at byte 10.
         using var writer = ProtocolEncoding.Writer(18, out var stream);
         writer.Write((byte)0x69);
-        writer.Write(sourceNetId);
+        writer.Write(targetNetId);
         writer.Write(typeByte);
         writer.Write(targetNetId);
         writer.Write(sourceNetId);
@@ -219,9 +228,10 @@ public static class CombatPackets
     public static PlaintextPacket UnitAddGold(
         uint killedNetId, uint heroNetId, float gold)
     {
+        // The recorded 1.0.0.132 games leave the header at 0 for every gold grant (lane minions, camps, turrets).
         using var writer = ProtocolEncoding.Writer(17, out var stream);
         writer.Write((byte)0x25);
-        writer.Write(killedNetId);
+        writer.Write(0u);
         writer.Write(heroNetId);
         writer.Write(killedNetId);
         writer.Write(gold);

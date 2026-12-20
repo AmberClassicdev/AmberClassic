@@ -182,6 +182,28 @@ public sealed partial class ReplicationDelivery
     private static bool IsOwnerClientOnly(PlaintextPacket packet) =>
         packet.Plaintext.Length >= 5 && packet.Plaintext.Span[0] is 0x8B or 0x36 or 0x37;
 
+    private const byte AggroTargetOpcode = 0xC9;
+
+    /// <summary>
+    /// The 0xC9 (AI_TargetHero) a client gets, or null for none. Recorded 1.0.0.132 games (20 December 2026, every Summoner's Rift replay):
+    /// a client receives 0xC9 only from units that target its own hero (turrets, lane minions, monsters) and a 0 when such a unit lets
+    /// that hero go; it never receives one naming another unit. A unit that leaves this client's hero for another target sends it the 0.
+    /// </summary>
+    private PlaintextPacket? AggroTargetForObserver(ReplicationObserver observer, PlaintextPacket packet)
+    {
+        if (observer.HeroNetId == 0) return null;
+        var bytes = packet.Plaintext.Span;
+        var unit = BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]);
+        var target = BinaryPrimitives.ReadUInt32LittleEndian(bytes[5..]);
+        if (target == observer.HeroNetId)
+        {
+            _aggroOnHero.Add((observer, unit));
+            return packet;
+        }
+        if (!_aggroOnHero.Remove((observer, unit))) return null;
+        return target == 0 ? packet : CombatPackets.AiSetTargetHero(unit, 0);
+    }
+
     // The unit's client: a hero's player, or a pet's owner (the pet's spawn gives the pet its owner's NetVisibilityObject client id).
     // Reconstruction: a unit with no client (a lane minion, a camp monster) is filtered to nobody.
     private bool IsOwnerClient(ReplicationObserver observer, ReadOnlySpan<byte> bytes)

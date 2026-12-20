@@ -236,6 +236,14 @@ public static partial class WaveRetargetResyncChecks
         // Far from its anchor and long past the old 6 s and 30 s cadences, as the old rule needed.
         fixture.Entity.Position = new Position2(start.X + 300.0, start.Z);
         for (var second = 1; second <= 125; second++) fixture.Ai.Tick(1.0);
+        if (TestLine.Patch132)
+        {
+            // Recorded 1.0.0.132 games: a marching lane minion gets a short order every 2.5 s whatever its anchor (MinionAiSystem.ResendMarchOrder),
+            // here one per 2.5 s of the 1 s ticks, so a tick in two or three.
+            TestAssert.True(fixture.Packets.Orders.Count is >= 40 and <= 51,
+                $"a marching unit gets a march order every 2.5 s ({fixture.Packets.Orders.Count} in 125 s)");
+            return;
+        }
         TestAssert.Equal(0, fixture.Packets.Orders.Count,
             "a marching unit gets no route from the AI just because its last anchor is old");
         TestAssert.Equal(goal, fixture.Entity.AnchorPath[^1], "the client's route is untouched");

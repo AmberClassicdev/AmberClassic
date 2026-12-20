@@ -77,6 +77,10 @@ public static class CooldownSyncChecks
         }
     }
 
+    /// <summary>The cast time the 132 line announces for an instacast (GameData.DesignerCastTime); the 126 line announces none.</summary>
+    private static double AnnouncedInstacastFrame(string spell) =>
+        TestLine.Patch132 ? Amberline.Data.GameData.Default.DesignerCastTime(Amberline.Data.GameData.Default.Spell(spell)) : 0.0;
+
     private static string F(double value) => value.ToString("0.000", CultureInfo.InvariantCulture);
 
     private static string Failures(Match match) => string.Join(" | ", match.Module.ScriptFailures.Select(failure => failure.Message));
@@ -99,14 +103,17 @@ public static class CooldownSyncChecks
     /// frame up to that far apart (the answer goes out with the step's flush, the server's windup ends on a step and its cooldown is counted
     /// down in that same step).
     /// </summary>
-    private static void Agree(Match match, ClientCooldowns client, WireCapture wire, string label)
+    /// <param name="lateBy">How much later than the server the client may start a cooldown: the 132 line announces an instacast with its designer
+    /// cast time (recorded 1.0.0.132 games), and the client starts the slot's cooldown at that cast frame, after the server. A client that is
+    /// late never shows a slot ready the server refuses.</param>
+    private static void Agree(Match match, ClientCooldowns client, WireCapture wire, string label, double lateBy = 0.0)
     {
         client.Feed(wire);
         for (var slot = 0; slot < 4; slot++)
         {
             var server = match.Hero.SpellCooldowns[slot];
             var seen = client.Remaining(slot, match.Now);
-            TestAssert.True(Math.Abs(server - seen) <= 2 * Step + 1e-6,
+            TestAssert.True(server - seen <= 2 * Step + 1e-6 && seen - server <= 2 * Step + lateBy + 1e-6,
                 $"{label}: slot {slot} has {F(server)} s left on the server and {F(seen)} s on the client");
         }
     }
@@ -134,8 +141,10 @@ public static class CooldownSyncChecks
             TestAssert.True(match.Cast(0, match.Foe), $"k={k}: Time Bomb casts");
             match.Advance(k * Step);
             TestAssert.True(match.Cast(1, hero), $"k={k}: Rewind casts {F(k * Step)} s after Time Bomb");
-            match.Advance(0.3);
-            Agree(match, client, wire, $"k={k}");
+            // Past Rewind's announced cast frame, where the client starts Rewind's own cooldown (lateBy).
+            var rewindFrame = AnnouncedInstacastFrame("Rewind");
+            match.Advance(0.3 + rewindFrame);
+            Agree(match, client, wire, $"k={k}", lateBy: rewindFrame);
             TestAssert.Near(0.0, hero.SpellCooldowns[0], 1e-6, $"k={k}: Time Bomb is ready on the server (10 s less 10)");
             TestAssert.True(Buff(match.Foe, "TimeBomb") is not null, $"k={k}: the first bomb is on the foe");
             TestAssert.True(match.Cast(0, match.Foe), $"k={k}: the second Time Bomb is accepted");
@@ -166,7 +175,7 @@ public static class CooldownSyncChecks
             match.Advance(k * Step);
             TestAssert.True(match.Cast(3, hero), $"k={k}: Highlander casts {F(k * Step)} s after Alpha Strike");
             match.Advance(1.0);
-            Agree(match, client, wire, $"k={k}");
+            Agree(match, client, wire, $"k={k}", lateBy: AnnouncedInstacastFrame("Highlander"));
             TestAssert.True(hero.SpellCooldowns[0] > 1.0, $"k={k}: Alpha Strike is on cooldown");
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"k={k}: no script failed: " + Failures(match));
         }

@@ -51,7 +51,8 @@ public static class B937PantheonStrikeChecks
         var step = 1.0 / 30.0 + 1e-6;
         TestAssert.True(Math.Abs(hits[1] - hits[0] - 0.25) <= step, "the second strike lands 0.25 s after the first: " + report);
         TestAssert.True(Math.Abs(hits[2] - hits[0] - 0.5) <= step, "the third strike lands 0.5 s after the first: " + report);
-        TestAssert.Equal(3, casts.Length, "each strike's cast reaches the caster's client in its own step: " + report);
+        // 132: the recorded 1.0.0.132 games send no packet for a child cast with FireWithoutCasting and no missile (the strike is CastType 0).
+        TestAssert.Equal(TestLine.Patch132 ? 0 : 3, casts.Length, "each strike's cast reaches the caster's client in its own step (none on 132): " + report);
         Console.WriteLine("b937 Heartseeker: " + report);
     }
 

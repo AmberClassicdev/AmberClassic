@@ -156,6 +156,10 @@ public static class CombatPackets
     public const byte ForceStopFlags = 0x04;
     public const byte StandingSwingFlags = 0x02;
     public const byte LandedAttackFlags = 0x00;
+    /// <summary>The whole flag byte <see cref="StopAttack"/> sends for a swing the server dropped before its hit.</summary>
+    public const byte DroppedSwingStop = CancelWindupFlags;
+    /// <summary>The whole flag byte <see cref="StopAttack"/> sends for a standing swing whose hit the server applies.</summary>
+    public const byte StandingSwingStop = StandingSwingFlags;
 
     public static PlaintextPacket NpcInstantStopAttack(uint attackerNetId, byte flags)
     {

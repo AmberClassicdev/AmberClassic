@@ -80,6 +80,10 @@ public static partial class ChampionLiveRegressionChecks
                             }
                             else outgoingSeen++;
                         }
+                    // 132: the outgoing blades (a child cast without FireWithoutCasting) reach Talon's own client as their cast answer (0xBE), as in the
+                    // recorded 1.0.0.132 games; the client builds the blade from it.
+                    if (TestLine.Patch132)
+                        outgoingSeen += match.Captures[0].Packets.Count(packet => Opcode(packet) == 0xBE && ChildSpellHash(packet) == outHash);
                     match.Clear();
                     match.Runtime.Tick(0.05);
                     match.Runtime.Delivery.Flush();

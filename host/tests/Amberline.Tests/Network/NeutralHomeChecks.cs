@@ -182,7 +182,8 @@ public static class NeutralHomeChecks
         foreach (var member in members)
         {
             TestAssert.Equal("idle", member.NeutralState,
-                $"camp {campId} pull {pull} member {member.NeutralMember} completes return");
+                $"camp {campId} pull {pull} member {member.NeutralMember} completes return (at {member.Position}, home {homes[member.NetId]}, " +
+                $"{member.Waypoints.Count} waypoints left)");
             TestAssert.Equal(0, member.Waypoints.Count,
                 $"camp {campId} pull {pull} member {member.NeutralMember} has one final stop");
             var home = homes[member.NetId];

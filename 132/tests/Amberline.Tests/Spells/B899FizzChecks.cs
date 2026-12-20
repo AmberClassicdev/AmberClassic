@@ -68,7 +68,7 @@ public static class B899FizzChecks
     {
         var before = own.Packets.Count;
         Attack(match, target);
-        for (var step = 0; step < 90 && !own.Packets.Skip(before).Any(entry => entry.Packet.Plaintext.Span[0] == 0x0D && About(entry.Packet) == match.Hero.NetId); step++)
+        for (var step = 0; step < 90 && !own.Packets.Skip(before).Any(entry => entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D && About(entry.Packet) == match.Hero.NetId); step++)
             match.Advance(Step);
         match.Advance(Step);
         TestAssert.True(match.Runtime.Combat.IsWindingUpOn(match.Hero, target), "Fizz's swing is in its windup");

@@ -40,7 +40,8 @@ public static partial class ChampionLiveRegressionChecks
             var payload = new BuffPayload();
 
             match.Clear();
-            var buff = match.Runtime.Buffs.AddBuff(hero, binding, BuffType.Internal, 30.0, hero.NetId, payload)
+            // Aura, not Internal: the recorded 1.0.0.132 games send no Internal buff live, and this check is about the name on the wire.
+            var buff = match.Runtime.Buffs.AddBuff(hero, binding, BuffType.Aura, 30.0, hero.NetId, payload)
                 ?? throw new InvalidOperationException($"{binding} was refused");
             match.Runtime.Delivery.Flush();
             var adds = match.Captures[0].Packets.Where(packet => BuffPacketAt(packet, SpellPackets.BuffAddOpcode, hero.NetId, buff.Slot)).ToList();
@@ -48,7 +49,7 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Equal(hash, BinaryPrimitives.ReadUInt32LittleEndian(adds[0].Plaintext.Span[9..]), $"{binding}: the add carries {wire}");
 
             match.Clear();
-            match.Runtime.Buffs.AddStackingBuff(hero, binding, BuffType.Internal, 30.0, hero.NetId, 2, payload);
+            match.Runtime.Buffs.AddStackingBuff(hero, binding, BuffType.Aura, 30.0, hero.NetId, 2, payload);
             match.Runtime.Delivery.Flush();
             var counts = match.Captures[0].Packets.Where(packet => BuffPacketAt(packet, 0x1F, hero.NetId, buff.Slot)).ToList();
             TestAssert.Equal(1, counts.Count, $"{binding}: the count update names the same slot");
@@ -62,7 +63,7 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Equal(1, removes.Count, $"{binding}: one remove for the holder's slot");
             TestAssert.Equal(hash, BinaryPrimitives.ReadUInt32LittleEndian(removes[0].Plaintext.Span[6..]), $"{binding}: the remove carries {wire}");
 
-            var again = match.Runtime.Buffs.AddBuff(hero, binding, BuffType.Internal, 30.0, hero.NetId, payload)
+            var again = match.Runtime.Buffs.AddBuff(hero, binding, BuffType.Aura, 30.0, hero.NetId, payload)
                 ?? throw new InvalidOperationException($"{binding} was refused on the second add");
             var late = new Capture();
             match.Captures.Add(late);

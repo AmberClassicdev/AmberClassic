@@ -146,8 +146,9 @@ public static partial class ChampionLiveRegressionChecks
         for (var seat = 0; seat < 2; seat++)
             TestAssert.Equal(1, WireBuffCount(match, seat, SpellPackets.BuffAddOpcode, foe, debuffSlot, "BushwhackDebuff", 9),
                 $"seat {seat}: one add of BushwhackDebuff on the enemy at slot {debuffSlot}");
-        TestAssert.Equal(1, WireBuffCount(match, 0, 0x80, trap, trapSlot, "Bushwhack", 6),
-            "the trapper's seat is sent the removal of the trap's Bushwhack buff once");
+        // Recorded 1.0.0.132 games: the trap's Bushwhack buff (Internal) never reached a client, nor any Internal buff live.
+        TestAssert.Equal(0, WireBuffCount(match, 0, 0x80, trap, trapSlot, "Bushwhack", 6),
+            "the trapper's seat is sent no removal of the trap's Internal Bushwhack buff");
     }
 
     // A plaintext packet that carries the unit's net id as a field (a spawn, a visibility, a buff, a death or an effect's target or bind).

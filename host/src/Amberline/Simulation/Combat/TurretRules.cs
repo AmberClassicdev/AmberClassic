@@ -25,7 +25,7 @@ public readonly record struct TurretStaticStats(
 }
 
 /// <summary>Static, innate and timed Map1 turret rules from the shipped character scripts.</summary>
-public static class TurretRules
+public static partial class TurretRules
 {
     // Spells/TurretBonus.luaobj BuffOnUpdateStats, one line per constant (the growth a turret's own buff stacks).
     public const double BonusDamage = 6.0;
@@ -69,14 +69,6 @@ public static class TurretRules
     /// Map1 turret character carries both keys, so the default is never read with the shipped inibins
     /// (combat.turret-range-keys-shipped).
     /// </summary>
-    /// <summary>
-    /// Owner decision (17 December 2026, game 584 ".mark" on the bottom lane): lane turrets reach 800, not the inibins' 750. Ezreal stood
-    /// 823 from the Chaos outer turret's centre, inside the circle the client draws and 5 units past the 818 the 750 gave, and the turret
-    /// held its fire. The owner first chose 775, then 800 the same evening (a blind spot remained at that turret). The shipped data's 750 is
-    /// kept for every other reader. The fountain keeps its 2250.
-    /// </summary>
-    public const double LaneTurretRange = 800.0;
-
     private static double LaneRange(TurretTier tier, double shipped) =>
         tier != TurretTier.Fountain && shipped == 750.0 ? LaneTurretRange : shipped;
 

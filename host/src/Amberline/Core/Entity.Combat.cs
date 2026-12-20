@@ -26,6 +26,15 @@ public sealed partial class Entity
     /// </summary>
     public bool ClientAttackArmed { get; set; }
 
+    /// <summary>The unit the last basic attack sent to the clients aimed at (the 132 line opens a new series, 0x1D, on another unit).</summary>
+    public uint ClientSwingTargetNetId { get; set; }
+
+    /// <summary>
+    /// How long the unit's attack timer had already been run out when this step began its swing: the part of the step past the timer's end, 0
+    /// when the timer ended on a step's edge or before this step. The 132 line sends it as the attack's negative extra time.
+    /// </summary>
+    public double AttackLateSeconds { get; set; }
+
     /// <summary>
     /// <c>BBSkipNextAutoAttack</c>: the unit's next basic attack is not made, because a script cast a spell
     /// in its place (<c>BuffOnPreAttack</c> of Xin Zhao's Three Talon Strike, Garen's Decisive Strike, Leona's Shield of Daybreak, Trundle's Troll Smash).

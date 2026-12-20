@@ -699,7 +699,7 @@ public static partial class ChampionLiveRegressionChecks
             foreach (var capture in match.Captures)
             {
                 var hits = capture.Packets.Where(p => Opcode(p) == 0x69 &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(p.Plaintext.Span[1..]) == hero.NetId &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(p.Plaintext.Span[10..]) == hero.NetId &&
                     BinaryPrimitives.ReadUInt32LittleEndian(p.Plaintext.Span[6..]) == enemy.NetId).ToArray();
                 TestAssert.Equal(launched ? 1 : 0, hits.Length, "only a launched bolt hits after death");
                 if (launched) TestAssert.Near(60, BinaryPrimitives.ReadSingleLittleEndian(hits[0].Plaintext.Span[14..]), .001);

@@ -303,7 +303,7 @@ public static partial class ChampionLiveRegressionChecks
             }
             TestAssert.True(lee.ForcedMove is null, "Q2 lands");
             if (!RCast()) runtime.Tick(1.0 / 30.0);
-            bool LeePacket(PlaintextPacket packet, byte opcode) => Opcode(packet) == opcode &&
+            bool LeePacket(PlaintextPacket packet, byte opcode) => (Opcode(packet) == opcode || opcode == 0x0D && Opcode(packet) == 0x1D) &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == lee.NetId;
             var packets = match.Captures[0].Packets;
             var unlock = packets.FindIndex(packet => LeePacket(packet, 0x2B));
@@ -584,8 +584,11 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.False(match.Hero(0).ChampionState?.BlocksActions == true, "no leftover instant cast lock");
             var cast = match.Captures[0].Packets.First(packet => Opcode(packet) == 0xBE).Plaintext.Span;
             var timingOffset = 9 + 0x30 + 17 * cast[9 + 0x2F];
-            TestAssert.Near(0, BinaryPrimitives.ReadSingleLittleEndian(cast[timingOffset..]), 0,
-                "instant acknowledgement carries zero cast duration");
+            // Recorded 1.0.0.132 games: an instant cast still announces its designer cast time (SpellSystem.RetailCastTimes); the server
+            // applies it at once all the same (the buff check above).
+            var data = GameData.Default.Spell(GameData.Default.Champion(champion).SpellNames[slot], 5);
+            TestAssert.Near(match.Runtime.Spells.RetailCastTimes(data).Cast, BinaryPrimitives.ReadSingleLittleEndian(cast[timingOffset..]), 1e-6,
+                "instant acknowledgement carries retail's designer cast time");
         }
     }
 
@@ -625,7 +628,10 @@ public static partial class ChampionLiveRegressionChecks
                 var fields = Decode(dash);
                 TestAssert.Equal(lee.NetId, fields.GetProperty("unit_netid").GetUInt32(), "dash actor");
                 TestAssert.Equal(enemy.NetId, fields.GetProperty("follow_netid").GetUInt32(), "dash follows mark");
-                TestAssert.Near(1675, fields.GetProperty("speed").GetDouble(), 1e-6, "Q2 shipped speed");
+                // Recorded 1.0.0.132 games: Resonating Strike's dash speed is scaled by its IdealDistance (1 900 to 3 300 on the wire, above
+                // move speed + 1350 = 1675); BbNativeHandlers.MoveToUnitIdeal.
+                var speed = fields.GetProperty("speed").GetDouble();
+                TestAssert.True(speed > 1675 && speed < 3400, $"Q2 speed {speed} is scaled by its ideal distance");
                 TestAssert.True(capture.Packets.FindIndex(packet => Opcode(packet) == 0xBE) <
                     capture.Packets.IndexOf(dash), "cast acknowledgement precedes immediate dash");
             }

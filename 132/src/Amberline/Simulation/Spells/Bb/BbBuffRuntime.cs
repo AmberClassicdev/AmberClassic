@@ -165,6 +165,20 @@ internal sealed class BbBuffRuntime
     /// </summary>
     public static BuffType ServerBuffType(double scriptType) => (BuffType)(int)scriptType;
 
+    /// <summary>
+    /// The two buffs whose type the recorded 1.0.0.132 games (20 December 2026, 1.23 million buff adds over 264 games) show different from the
+    /// type their shipped script passes: <c>OrianaGhostMinion</c>, the ball's buff, arrived as Aura (311 of 311; the five scripts that add it
+    /// say Internal), and <c>UrAniumRoundsHit</c>, the debuff of Heimerdinger's level-3 turret shots, as Shred (2 695 of 2 695; its script,
+    /// H28GEvolutionTurretLvl3BasicAttack, says CombatDehancer). Every other type matched its script. The buff holds the retail type, so
+    /// the wire, the type sweeps and the dispels all read it.
+    /// </summary>
+    internal static BuffType RetailBuffType(string name, BuffType scriptType) => name switch
+    {
+        _ when string.Equals(name, "OrianaGhostMinion", StringComparison.OrdinalIgnoreCase) && scriptType == BuffType.Internal => BuffType.Aura,
+        _ when string.Equals(name, "UrAniumRoundsHit", StringComparison.OrdinalIgnoreCase) && scriptType == BuffType.CombatDehancer => BuffType.Shred,
+        _ => scriptType,
+    };
+
     // ------------------------------------------------------------------------------------------------------------
     // Adding and removing
     // ------------------------------------------------------------------------------------------------------------
@@ -902,7 +916,7 @@ internal sealed class BbBuffRuntime
         // that are not members of their closure (GrievousWound, FortifyBuff, Teleport_Target ...), and their hooks have
         // to run the same way a champion's closure buffs' do.
         var script = _scripts.FindOrShipped(request.Name);
-        var type = ServerBuffType(request.ScriptBuffType);
+        var type = RetailBuffType(request.Name, ServerBuffType(request.ScriptBuffType));
         // The periodic re-add hooks are one root for the whole family: the character script's UpdateSelfBuffStats and
         // UpdateSelfBuffActions (Vayne's Night Hunter, Nidalee's Prowl in brush, and the eight aura items' one-second
         // BBExecutePeriodically), and an ammo buff's own BuffOnUpdateAmmo (E14: the timer of Corki's Missile Barrage,

@@ -95,17 +95,14 @@ public static partial class ChampionLiveRegressionChecks
             // slot @5, duration @10, caster @14) instead of a second 0xBF that would replay the activation sound.
             // The first cast is still the 0xBF add (the slot is new), and its Duration 1.0 + BuffDuration is pinned
             // in AssertDestealthDuration below.
-            var renewal = match.Captures[0].Packets.Last(packet =>
+            // Recorded 1.0.0.132 games: Destealth is Internal, and no Internal buff goes out live, so neither the add nor its renewal reaches the client.
+            TestAssert.False(match.Captures[0].Packets.Any(packet =>
             {
                 var bytes = packet.Plaintext.Span;
-                return bytes.Length >= 18 && bytes[0] == SpellPackets.BuffReplaceOpcode &&
+                return bytes.Length >= 18 && bytes[0] is SpellPackets.BuffReplaceOpcode or SpellPackets.BuffAddOpcode &&
                     BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]) == ward.NetId &&
                     bytes[5] == ward.Buffs.Single(buff => buff.Name == "Destealth").Slot;
-            });
-            // Batch 365 (wire grace): the replace is a renewal-type add, so the renewal's duration carries one step of margin.
-            TestAssert.Near(4.5 + Amberline.Simulation.Spells.Bb.BbBuffRuntime.WireGraceStep,
-                BinaryPrimitives.ReadSingleLittleEndian(renewal.Plaintext.Span[10..]), 1e-5,
-                "the silent renewal publishes the replaced 1.0 + BuffDuration plus its wire margin");
+            }), "the Internal Destealth marker stays off the wire");
 
             if (cancelSecond)
             {
@@ -278,23 +275,15 @@ public static partial class ChampionLiveRegressionChecks
                 // AutoBuffActivateEffect, so ReplicationDelivery.AsHeldBuffUpdate sends the silent
                 // NpcBuffReplace (0x32: slot @5, duration @10) instead of a second 0xBF that would replay the
                 // activation sound (batch 157 part 3, named by batch 162). Both publish the same deadline.
+                // Recorded 1.0.0.132 games: Destealth is Internal, and no Internal buff goes out live.
                 var destealthHash = SpellPackets.BuffNameHash("Destealth");
-                var packet = match.Captures[0].Packets.Last(candidate =>
+                TestAssert.False(match.Captures[0].Packets.Any(candidate =>
                 {
                     var bytes = candidate.Plaintext.Span;
-                    if (bytes.Length < 18 ||
-                        BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]) != ward.NetId)
-                        return false;
-                    return bytes[0] == SpellPackets.BuffAddOpcode &&
-                            bytes.Length >= 25 &&
-                            BinaryPrimitives.ReadUInt32LittleEndian(bytes[9..]) == destealthHash ||
-                        bytes[0] == SpellPackets.BuffReplaceOpcode && bytes[5] == buff.Slot;
-                });
-                var durationOffset = packet.Plaintext.Span[0] == SpellPackets.BuffAddOpcode ? 17 : 10;
-                // Batch 365 (wire grace): the marker is a BUFF_REPLACE_EXISTING add (renewal-type), so its wire duration carries one step of margin.
-                TestAssert.Near(expected + Amberline.Simulation.Spells.Bb.BbBuffRuntime.WireGraceStep,
-                    BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[durationOffset..]), 1e-6,
-                    $"{team} mastered={mastered}: {phase} publishes native buff duration plus its wire margin");
+                    return bytes.Length >= 25 && bytes[0] == SpellPackets.BuffAddOpcode &&
+                        BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]) == ward.NetId &&
+                        BinaryPrimitives.ReadUInt32LittleEndian(bytes[9..]) == destealthHash;
+                }), $"{team} mastered={mastered}: {phase} sends no add of the Internal Destealth marker");
             }
         }
     }

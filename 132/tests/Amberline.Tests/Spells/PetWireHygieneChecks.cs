@@ -41,7 +41,7 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Equal((uint?)null, pet.AttackTarget, scenario + ": the pet loses the protected hero");
             runtime.Tick(0.3);
             TestAssert.Equal(new[] { enemy.NetId, 0u }, PetAggroOutlines(match, pet.NetId),
-                scenario + ": the outline is cleared once on target loss");
+                scenario + ": the outline is cleared once on target loss: " + string.Join(",", PetAggroOutlines(match, pet.NetId)));
         }
     }
 
@@ -202,7 +202,8 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
-    private static uint[] PetAggroOutlines(Match match, uint petNetId) => match.Captures[0].Packets
+    // Recorded 1.0.0.132 games: the 0xC9 reaches only the client of the hero it names, so the outline is read on the enemy hero's client (seat 1).
+    private static uint[] PetAggroOutlines(Match match, uint petNetId) => match.Captures[1].Packets
         .Where(packet => packet.Plaintext.Length >= 9 && packet.Plaintext.Span[0] == 0xC9 &&
             BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == petNetId)
         .Select(packet => BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..])).ToArray();

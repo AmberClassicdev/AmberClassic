@@ -86,14 +86,11 @@ public static class ItemRenewalLiveChecks
         var percent = BuffLifecycle.ItemSlowRows.Single(row => row.Name == internalName).Percent;
         TestAssert.Equal(target.NetId, first.CasterNetId,
             $"{attackingTeam} {itemId} first internal row binds target");
-        TestAssert.True(TryBuffAdd(capture.Packets, target.NetId,
-                SpellPackets.BuffNameHash(internalName), out var firstWireSlot,
-                out var firstWireCaster),
-            $"{attackingTeam} {itemId} first internal row has a decoded 0xBF add");
-        TestAssert.Equal((byte)slot, firstWireSlot,
-            $"{attackingTeam} {itemId} first internal row preserves its slot");
-        TestAssert.Equal(target.NetId, firstWireCaster,
-            $"{attackingTeam} {itemId} first internal row publishes target caster");
+        // Recorded 1.0.0.132 games: no Internal buff goes out live (add, renewal, removal), so the internal row stays off the wire.
+        TestAssert.False(TryBuffAdd(capture.Packets, target.NetId,
+                SpellPackets.BuffNameHash(internalName), out _, out _),
+            $"{attackingTeam} {itemId} first internal row has no 0xBF add");
+        TestAssert.True(slot >= 0, $"{attackingTeam} {itemId} first internal row holds a slot");
         var marker = target.Buffs.Single(buff => buff.Name == "ItemSlow");
         TestAssert.Equal(source.NetId, marker.CasterNetId,
             $"{attackingTeam} {itemId} marker remains source-bound");
@@ -129,13 +126,8 @@ public static class ItemRenewalLiveChecks
             $"{attackingTeam} {itemId} renewal keeps the internal slot");
         TestAssert.Equal(target.NetId, renewed.CasterNetId,
             $"{attackingTeam} {itemId} renewal keeps target caster binding");
-        TestAssert.True(TryBuffRenewal(capture.Packets, target.NetId, (byte)slot, out var renewedWireSlot,
-                out var renewedWireCaster),
-            $"{attackingTeam} {itemId} renewal has a decoded renewal packet");
-        TestAssert.Equal((byte)slot, renewedWireSlot,
-            $"{attackingTeam} {itemId} renewal preserves its wire slot");
-        TestAssert.Equal(target.NetId, renewedWireCaster,
-            $"{attackingTeam} {itemId} renewal publishes target caster");
+        TestAssert.False(TryBuffRenewal(capture.Packets, target.NetId, (byte)slot, out _, out _),
+            $"{attackingTeam} {itemId} the internal row's renewal stays off the wire (no Internal buff goes out live)");
         var expectedMarkerOwner = markerFollowsAttacker ? secondSource.NetId : source.NetId;
         TestAssert.Equal(expectedMarkerOwner,
             target.Buffs.Single(buff => buff.Name == "ItemSlow").CasterNetId,
@@ -248,14 +240,10 @@ public static class ItemRenewalLiveChecks
         var onHitSlot = onHit.Slot;
         TestAssert.Equal(target.NetId, onHit.CasterNetId,
             "first item on-hit internal row binds its target");
-        TestAssert.True(TryBuffAdd(capture.Packets, target.NetId,
-                SpellPackets.BuffNameHash("Internal_30Slow"), out var firstWireSlot,
-                out var firstWireCaster),
-            "first item on-hit internal row has a decoded 0xBF add");
-        TestAssert.Equal((byte)onHitSlot, firstWireSlot,
-            "first item on-hit internal row keeps its authoritative slot on wire");
-        TestAssert.Equal(target.NetId, firstWireCaster,
-            "first item on-hit internal row publishes target caster on wire");
+        // Recorded 1.0.0.132 games: no Internal buff goes out live (add, renewal, removal), so the internal row stays off the wire.
+        TestAssert.False(TryBuffAdd(capture.Packets, target.NetId,
+                SpellPackets.BuffNameHash("Internal_30Slow"), out _, out _),
+            "first item on-hit internal row has no 0xBF add");
         TestAssert.Near(2.0, onHit.ExpiresAt, 1e-9,
             "first item on-hit slow uses its full duration");
         runtime.Buffs.TickBuffs(target, 0.5);
@@ -270,13 +258,8 @@ public static class ItemRenewalLiveChecks
             "same-item on-hit slow keeps its native slot");
         TestAssert.Equal(target.NetId, renewedOnHit.CasterNetId,
             "same-item on-hit renewal keeps target caster binding");
-        TestAssert.True(TryBuffRenewal(capture.Packets, target.NetId, (byte)onHitSlot, out var renewedWireSlot,
-                out var renewedWireCaster),
-            "renewed item on-hit internal row has a decoded 0x32 renewal");
-        TestAssert.Equal((byte)onHitSlot, renewedWireSlot,
-            "renewed item on-hit internal row keeps its authoritative slot on wire");
-        TestAssert.Equal(target.NetId, renewedWireCaster,
-            "renewed item on-hit internal row publishes target caster on wire");
+        TestAssert.False(TryBuffRenewal(capture.Packets, target.NetId, (byte)onHitSlot, out _, out _),
+            "renewed item on-hit internal row has no 0x32 renewal (no Internal buff goes out live)");
         TestAssert.Near(2.0, renewedOnHit.ExpiresAt, 1e-9,
             "same-item on-hit renewal restores the full duration");
         TestAssert.False(capture.Packets.Any(IsBuffRemove),

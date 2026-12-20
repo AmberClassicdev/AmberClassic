@@ -269,9 +269,13 @@ public static class BbEngineW9Checks
 
         match.Foe.Position = clone.Position + new Position2(150, 0);
         match.Advance(0.1);
-        match.Runtime.Combat.ApplyHit(match.Foe.NetId, hero.NetId, 10.0, DamageType.Magic, DamageSourceKind.Spell);
-        match.Advance(0.2);
-        TestAssert.Equal((uint?)null, clone.AttackTarget, "a single-target spell calls nobody");
+        // The 132 line: a single-target spell calls for help as a basic attack does (recorded 1.0.0.132 games), so only 126 checks it calls nobody.
+        if (!TestLine.Patch132)
+        {
+            match.Runtime.Combat.ApplyHit(match.Foe.NetId, hero.NetId, 10.0, DamageType.Magic, DamageSourceKind.Spell);
+            match.Advance(0.2);
+            TestAssert.Equal((uint?)null, clone.AttackTarget, "a single-target spell calls nobody");
+        }
 
         TestAssert.True(match.Runtime.Combat.ApplyHit(match.Foe.NetId, hero.NetId, 10.0, DamageType.Physical, DamageSourceKind.Basic),
             "the foe's basic attack lands on the clone's hero");

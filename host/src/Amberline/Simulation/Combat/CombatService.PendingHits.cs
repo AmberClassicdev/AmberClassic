@@ -341,7 +341,7 @@ public sealed partial class CombatService
             var source = _world.Get(hit.SourceNetId);
             if (_transport.IsWireReady(target) && (source is null || _transport.IsWireReady(source)))
                 _transport.SendApplyDamage(hit.SourceNetId, source, target, 0, hit.DamageType,
-                    hit.Outcome == BasicAttackOutcome.Dodge ? (byte)2 : (byte)5);
+                    hit.Outcome == BasicAttackOutcome.Dodge ? CombatRules.DodgedAttackResult : CombatRules.MissedAttackResult);
             if (source is not null && hit.SourceKind == DamageSourceKind.Basic) _hooks.OnBasicAttackAvoided(source, target, hit.Outcome);
             return false;
         }

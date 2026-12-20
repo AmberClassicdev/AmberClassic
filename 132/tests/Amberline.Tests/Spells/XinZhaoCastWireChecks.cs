@@ -67,10 +67,12 @@ public static class XinZhaoCastWireChecks
                 var replacement = CastAnswers(wire, xin.NetId).Skip(seen).FirstOrDefault(answer => answer.Slot >= 42);
                 if (replacement.Hash == 0) continue;
                 seen++;
-                TestAssert.Equal(0x01, replacement.Flags & 0x01,
-                    $"hit {attack + 1}: the swing's replacement is flagged isAutoAttack (no HUD cast bar, and the client builds a SpellCaster that plays the spell's AnimationName)");
-                TestAssert.Near(period, replacement.Total, 0.02,
-                    $"hit {attack + 1}: the cast lasts the hero's attack period, like the swing it replaces");
+                // Recorded 1.0.0.132 games (3 258 XenZhaoThrust casts): flags 0 and the designer times 0.175/0.7 s, not the attack bit and the
+                // attack period these findings had set; whether the client shows a cast bar on them is not checked in play.
+                TestAssert.Equal(0x00, replacement.Flags & 0x01,
+                    $"hit {attack + 1}: the swing's replacement carries retail's flags (no isAutoAttack)");
+                TestAssert.Near(0.7, replacement.Total, 0.02,
+                    $"hit {attack + 1}: the cast carries retail's designer total");
                 break;
             }
             TestAssert.True(seen == attack + 1, $"hit {attack + 1}: a Thrust child answered the swing ({seen} seen)");

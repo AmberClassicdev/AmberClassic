@@ -113,7 +113,8 @@ public static class B931EffectSightChecks
                 System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == attacker;
             var mine = own.Packets.First(entry => entry.At >= start && Attack(entry.Packet, match.Hero.NetId)).Packet;
             var theirs = enemy.Packets.First(entry => entry.At >= start && Attack(entry.Packet, match.Hero.NetId)).Packet;
-            TestAssert.Equal((byte)0x0D, mine.Plaintext.Span[0], "Ashe's own client gets the 0x0D");
+            // 132: the first swing of a hero's series is positioned (0x1D) for every client, as in the recorded games.
+            TestAssert.Equal(TestLine.Patch132 ? (byte)0x1D : (byte)0x0D, mine.Plaintext.Span[0], "Ashe's own client gets the 0x0D");
             TestAssert.Equal((byte)0x1D, theirs.Plaintext.Span[0], "the foe's client, which does not see her, gets the positioned attack (0x1D)");
             TestAssert.Equal(23, theirs.Plaintext.Length, "0x1D: the 0x0D's 15 bytes, then x and z");
             TestAssert.True(mine.Plaintext.Span[1..15].SequenceEqual(theirs.Plaintext.Span[1..15]), "the same attacker, target, time, missile and slot");

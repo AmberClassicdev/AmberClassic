@@ -31,7 +31,7 @@ public static partial class ChampionLiveRegressionChecks
         .Select(packet => packet.Plaintext.Span[5]).ToList();
 
     private static int N2Swings(Match match, int seat, Entity unit) => match.Captures[seat].Packets.Count(packet =>
-        Opcode(packet) == N2BasicAttackOpcode &&
+        Opcode(packet) is N2BasicAttackOpcode or 0x1D &&
         BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == unit.NetId);
 
     [Check("movement.n2-hero-stop-attack-says-what-the-server-did-with-the-hit")]
@@ -74,7 +74,7 @@ public static partial class ChampionLiveRegressionChecks
                     break;
             }
             TestAssert.Equal(1, stops.Count, label + ": one stop-attack");
-            TestAssert.Equal(launched ? CombatPackets.StandingSwingFlags : CombatPackets.CancelWindupFlags, stops[0],
+            TestAssert.Equal(launched ? CombatPackets.StandingSwingStop : CombatPackets.DroppedSwingStop, stops[0],
                 label + (launched
                     ? ": the hit stands: a client still in the swing's windup shows it, and the shot in flight is not destroyed"
                     : ": the dropped swing is not played and its shot never exists"));
@@ -111,7 +111,7 @@ public static partial class ChampionLiveRegressionChecks
         var order = match.Captures[0].Packets.Select(Opcode).ToList();
         var stops = N2Stops(match, 0, hero);
         TestAssert.Equal(1, stops.Count, "the cast announced the dropped swing once");
-        TestAssert.Equal(CombatPackets.CancelWindupFlags, stops[0], "DestroyMissile alone: nothing of the swing is played");
+        TestAssert.Equal(CombatPackets.DroppedSwingStop, stops[0], "DestroyMissile alone: nothing of the swing is played");
         TestAssert.True(order.IndexOf(N2StopAttackOpcode) >= 0 && order.IndexOf(N2StopAttackOpcode) < order.IndexOf(N2CastOpcode),
             "the stop comes before the cast, which would otherwise force the swing's cast frame");
     }
@@ -201,7 +201,7 @@ public static partial class ChampionLiveRegressionChecks
             Command(spawnAt + new Position2(0, -300));
             var stops = N2Stops(match, 0, pet);
             TestAssert.Equal(1, stops.Count, label + ": one stop-attack for the attack");
-            TestAssert.Equal(launched ? CombatPackets.StandingSwingFlags : CombatPackets.CancelWindupFlags, stops[0],
+            TestAssert.Equal(launched ? CombatPackets.StandingSwingStop : CombatPackets.DroppedSwingStop, stops[0],
                 label + (launched ? ": the hit stands: its cast frame is forced and its shot is not destroyed" : ": the dropped swing is not played"));
             TestAssert.False(pet.ClientAttackArmed, label + ": the client's attack state ended");
             TestAssert.Equal(launched && flies ? 1 : 0, runtime.Combat.PendingHits.Count(hit => hit.SourceNetId == pet.NetId),
@@ -253,7 +253,7 @@ public static partial class ChampionLiveRegressionChecks
             var stops = N2Stops(match, 0, hero);
             TestAssert.True(stops.Count >= 1, current + ": the S key stops the hero");
             if (current == "swing")
-                TestAssert.Equal([CombatPackets.StandingSwingFlags], stops.ToArray(),
+                TestAssert.Equal([CombatPackets.StandingSwingStop], stops.ToArray(),
                     "the launched swing is the current SpellCaster: its cast frame is forced if the client has not reached it");
             else
                 TestAssert.False(stops.Any(flags => (flags & (CombatPackets.StandingSwingFlags | CombatPackets.CancelWindupFlags)) != 0),

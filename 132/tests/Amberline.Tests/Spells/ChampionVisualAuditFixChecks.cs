@@ -59,18 +59,14 @@ public static partial class ChampionLiveRegressionChecks
             runtime.Combat.CombatTick(2, regenerate: false);
             match.Clear(); match.Cast(0, 2, lee);
             var buff = lee.Buffs.Single(candidate => candidate.Name == "BlindMonkETwo");
+            // Recorded 1.0.0.132 games (46 games, 1 786 Tempest casts): the Internal BlindMonkETwo self buff never reached a client, nor
+            // any Internal buff live; the buff stays on the server.
+            TestAssert.Equal(BuffType.Internal, buff.Type, "BlindMonkETwo is Internal");
             foreach (var capture in match.Captures)
             {
-                // BlindMonkETwo.luaobj SelfExecute[5] adds the buff under its binding name, and the add carries that name (Batch 357: binding stem; the script's BuffName
-                // RaiseMorale is Gangplank's script, so it is never sent.
-                var added = capture.Packets.Single(packet => Opcode(packet) == 0xC0 &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) == SpellPackets.BuffNameHash("BlindMonkETwo"));
-                var bytes = added.Plaintext.Span;
-                TestAssert.Equal(lee.NetId, BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]));
-                TestAssert.Equal(lee.NetId, BinaryPrimitives.ReadUInt32LittleEndian(bytes[21..]));
-                TestAssert.Equal((byte)BuffType.Internal, bytes[6]);
-                // Batch 365 (wire grace): the second cast renews the live copy, and a renewal-type add (BUFF_RENEW/REPLACE/STACKS_AND_RENEWS) carries one step of margin on its wire duration.
-                TestAssert.Near((float)(.5 + Amberline.Simulation.Spells.Bb.BbBuffRuntime.WireGraceStep), BinaryPrimitives.ReadSingleLittleEndian(bytes[17..]), 0);
+                TestAssert.False(capture.Packets.Any(packet => Opcode(packet) == 0xC0 &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) == SpellPackets.BuffNameHash("BlindMonkETwo")),
+                    "no add of BlindMonkETwo");
                 TestAssert.False(capture.Packets.Any(packet => Opcode(packet) == 0x8D &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == 0x0DA97A01u),
                     "native hand slots must not gain explicit copies");
@@ -89,10 +85,9 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.False(lee.Buffs.Contains(buff), ending + " retires E2 self buff");
             foreach (var capture in match.Captures)
             {
-                var removed = capture.Packets.Single(packet => Opcode(packet) == 0x80 &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == SpellPackets.BuffNameHash("BlindMonkETwo"));
-                TestAssert.Equal(lee.NetId, BinaryPrimitives.ReadUInt32LittleEndian(removed.Plaintext.Span[1..]));
-                TestAssert.Equal((byte)buff.Slot, removed.Plaintext.Span[5]);
+                TestAssert.False(capture.Packets.Any(packet => Opcode(packet) == 0x80 &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == SpellPackets.BuffNameHash("BlindMonkETwo")),
+                    "and no removal");
                 TestAssert.False(capture.Packets.Any(packet => Opcode(packet) == 0x8D &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == 0x0DA97A01u));
             }

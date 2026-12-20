@@ -603,7 +603,7 @@ public static class SummonerCoreChecks
         TestAssert.Near(gold + 10.0, caster.Gold, 1e-9, "Summoner's Resolve pays its 10");
         var texts = capture.Packets.Where(packet => packet.Plaintext.Length >= 17 && packet.Plaintext.Span[0] == 0x25 &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]) == caster.NetId)
-            .Select(packet => (From: BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]),
+            .Select(packet => (From: BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]),
                 Gold: BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[13..])))
             .ToArray();
         TestAssert.True(texts.Any(text => text.From == monster.NetId && Math.Abs(text.Gold - 10.0f) < 1e-6),

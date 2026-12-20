@@ -62,7 +62,7 @@ public static class BbStopAttackChecks
                 BinaryPrimitives.ReadUInt32LittleEndian(item.Packet.Plaintext.Span[1..]) == match.Hero.NetId)
             .Select(item => item.Packet.Plaintext.Span[0]).ToArray();
         TestAssert.Equal([StopAttackOpcode, (byte)0xBE, StopAttackOpcode], order, "the cast's stop comes before the cast, the S key after");
-        TestAssert.Equal(CombatPackets.StandingSwingFlags, stops[0],
+        TestAssert.Equal(CombatPackets.StandingSwingStop, stops[0],
             "in front of the cast the launched auto is the current SpellCaster: its cast frame is forced if the client has not reached it");
         TestAssert.Equal(CombatPackets.LandedAttackFlags, stops[1],
             "the S key while the orb flies: Spell Flux is the current SpellCaster, so nothing is forced and nothing destroyed");
@@ -106,7 +106,7 @@ public static class BbStopAttackChecks
                 BinaryPrimitives.ReadUInt32LittleEndian(item.Packet.Plaintext.Span[1..]) == match.Hero.NetId)
             .Select(item => item.Packet.Plaintext.Span[5]).ToArray();
         TestAssert.Equal(1, stops.Length, "one stop for the move order");
-        TestAssert.Equal(CombatPackets.CancelWindupFlags, stops[0],
+        TestAssert.Equal(CombatPackets.DroppedSwingStop, stops[0],
             "DestroyMissile and no ForceSpellCast: the dropped swing is still the hero's current SpellCaster under the instant W");
     }
 

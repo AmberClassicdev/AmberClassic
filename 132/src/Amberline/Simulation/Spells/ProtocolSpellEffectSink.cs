@@ -115,6 +115,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     private void NoteCastWindup(Entity caster, SpellCastInfo info)
     {
         if (caster.UnitType != UnitType.Hero) return;
+        // An Instacast cast carries the retail designer cast time (SpellSystem.RetailCastTimes, 0.5 s for Flash) but runs at once on the server,
+        // as it always did here when its packet carried 0: no windup and no channel gate are opened for it.
+        if ((info.Flags & 0x01) == 0 && IsInstacast(info)) return;
         var castFrame = (double)info.DesignerCastTime + info.ExtraCastTime;
         if (!(castFrame > 0.0)) return;
         _spellNamesByHash ??= SpellNamesByHash();
@@ -725,6 +728,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     private bool ReachesClient(BuffState buff) => !buff.Payload.ServerOnlyMarker && _data.HasClientBuff(buff.Name);
 
     /// <summary>
+    /// Whether a change of this buff goes out live: <see cref="ReachesClient"/>, and not an Internal buff. Recorded 1.0.0.132 games (20 December
+    /// 2026): retail sent no Internal add during play, 0 of 1 232 779 adds in 246 games; Internal buffs reached a client only in the state a
+    /// client joining mid-game is sent, which keeps them (ProductionServices). A toggle carrier keeps its add whatever its type: the client's
+    /// slot toggle reads it. Its removals, renewals and tooltips follow the add.
+    /// </summary>
+    private bool ReachesLiveWire(BuffState buff) =>
+        ReachesClient(buff) && (buff.Type != BuffType.Internal || buff.Payload.ToggleSlot is not null);
+
+    /// <summary>
     /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time plus the
     /// margin a periodically re-added buff is given so its client copy cannot run out before the next re-add reaches it
     /// (<see cref="BuffPayload.WireDurationMargin"/>). The server's timer still ends where the script's Duration says.
@@ -744,7 +756,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     public void RenewBuff(Entity unit, BuffState buff)
     {
-        if (IsReferenceReady(unit) && ReachesClient(buff))
+        if (IsReferenceReady(unit) && ReachesLiveWire(buff))
             Enqueue(SpellPackets.RenewBuff(unit.NetId, checked((byte)buff.WireSlot), WireDuration(buff), buff.CasterNetId));
     }
 
@@ -754,11 +766,11 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// </summary>
     private List<BuffState> OverlapGroup(Entity unit, BuffState buff) =>
         unit.Buffs.Where(member => !ReferenceEquals(member, buff) && member.Overlapping && member.WireSlot == buff.WireSlot &&
-            member.HasName(buff.Name) && member.CasterNetId == buff.CasterNetId && ReachesClient(member)).ToList();
+            member.HasName(buff.Name) && member.CasterNetId == buff.CasterNetId && ReachesLiveWire(member)).ToList();
 
     public void SendBuffDelta(Entity unit, BuffState buff, bool added, int count = 1)
     {
-        if (!ReachesClient(buff)) return;
+        if (!ReachesLiveWire(buff)) return;
         // Batch 181: the add and the remove carry the name the client holds data for (GameData.ClientBuffName), never two hashes.
         var nameHash = SpellPackets.BuffNameHash(_data.ClientBuffName(buff.Name));
         if (buff.Overlapping)
@@ -796,7 +808,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     public void SendBuffTooltip(Entity unit, BuffState buff)
     {
-        if (ReachesClient(buff) &&
+        if (ReachesLiveWire(buff) &&
             buff.WireSlot is >= 0 and < SpellPackets.MaxBuffTooltipSlots &&
             BuffEffectService.TryGetBuffTooltipValues(buff,
                 out var value0, out var value1, out var value2))

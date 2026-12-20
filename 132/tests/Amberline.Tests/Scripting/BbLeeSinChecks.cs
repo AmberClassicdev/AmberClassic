@@ -118,8 +118,10 @@ public static class BbLeeSinChecks
         var energy = match.Hero.Mana;
         TestAssert.True(match.Cast(0, null), "Resonating Strike is accepted with a marked unit in range");
         TestAssert.Near(energy - 30.0, match.Hero.Mana, 1.0, "30 energy");
+        // Checked at the cast: scaled by its ideal distance (recorded 1.0.0.132 games), a dash this short is over within 0.05 s.
+        TestAssert.True(match.Hero.ForcedMove is { Effect: "BlindMonkQTwoDash" },
+            $"the dash is the script's buff move (move {match.Hero.ForcedMove?.Effect ?? "none"}, {WorldDistance(match.Hero.Position, match.Foe.Position):0} from the mark)");
         match.Advance(0.05);
-        TestAssert.True(match.Hero.ForcedMove is { Effect: "BlindMonkQTwoDash" }, "the dash is the script's buff move");
         match.Advance(1.0);
         TestAssert.Equal("BlindMonkQOne", match.Hero.ActiveSpellNames[0], "slot 0 is Sonic Wave again");
         TestAssert.True(Buff(match.Foe, "BlindMonkQOne") is null, "the mark is spent");

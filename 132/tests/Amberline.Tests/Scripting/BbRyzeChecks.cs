@@ -291,13 +291,17 @@ public static class BbRyzeChecks
             TestAssert.Near(expectedCost[slot], cast.ManaCost, 1e-6, $"{spells[slot]} mana cost");
             TestAssert.Near(expectedCooldown[slot], cast.Cooldown, 1e-6, $"{spells[slot]} cooldown");
             TestAssert.True(cast.DesignerTotalTime > 0.0, $"{spells[slot]} designer total time {cast.DesignerTotalTime}");
-            TestAssert.Near(data.CastDelay, cast.DesignerCastTime, 1e-6, $"{spells[slot]} designer cast time is the data's");
-            TestAssert.Near(data.TotalTime, cast.DesignerTotalTime, 1e-6, $"{spells[slot]} designer total time is the data's");
+            // Recorded 1.0.0.132 games: the designer times retail announced (SpellSystem.RetailCastTimes), an instacast's cast time and 1 s totals included.
+            var retail = match.Runtime.Spells.RetailCastTimes(data);
+            TestAssert.Near(retail.Cast, cast.DesignerCastTime, 1e-6, $"{spells[slot]} designer cast time is retail's");
+            TestAssert.Near(retail.Total, cast.DesignerTotalTime, 1e-6, $"{spells[slot]} designer total time is retail's");
             // The cast names one target even for a chain (the client's chain missile asserts getNumTargets() <= 1); the hops
             // (Foe, Ryze, Foe, Ryze, Foe: Ryze stands 300 from the only enemy) follow in the chain-sync packet, which goes out in the
             // missile's name once the client has the missile (one windup after the cast), not with the cast.
-            TestAssert.Equal(targets[slot] is null ? 0 : 1, cast.Targets.Count, $"{spells[slot]} target list");
-            if (targets[slot] is { } target) TestAssert.Equal(target.NetId, cast.Targets[0].NetId, $"{spells[slot]} names its target");
+            // Recorded 1.0.0.132 games: a spell cast on itself names its caster as the one target.
+            var named = slot == 3 ? match.Hero : targets[slot];
+            TestAssert.Equal(named is null ? 0 : 1, cast.Targets.Count, $"{spells[slot]} target list");
+            if (named is { } target) TestAssert.Equal(target.NetId, cast.Targets[0].NetId, $"{spells[slot]} names its target");
             TestAssert.Equal(0, match.Log.ChainSyncs.Count(item => item.Missile == cast.MissileNetId), $"{spells[slot]}: no list with the cast");
             TestAssert.Equal(missile[slot], cast.MissileNetId != 0u, $"{spells[slot]} missile");
             match.Advance(1.0);

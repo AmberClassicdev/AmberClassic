@@ -85,15 +85,18 @@ public static class BbSivirChecks
             TestAssert.Equal(match.Hero.NetId, cast.CasterNetId, $"{spells[slot]} caster");
             TestAssert.Near(expectedCost[slot], cast.ManaCost, 1e-6, $"{spells[slot]} mana cost");
             TestAssert.Near(expectedCooldown[slot], cast.Cooldown, 1e-6, $"{spells[slot]} cooldown");
-            TestAssert.Near(data.CastDelay, cast.DesignerCastTime, 1e-6, $"{spells[slot]} designer cast time is the data's");
-            TestAssert.Near(data.TotalTime, cast.DesignerTotalTime, 1e-6, $"{spells[slot]} designer total time is the data's");
+            // Recorded 1.0.0.132 games: the designer times retail announced (SpellSystem.RetailCastTimes), an instacast's cast time and 1 s totals included.
+            var retail = match.Runtime.Spells.RetailCastTimes(data);
+            TestAssert.Near(retail.Cast, cast.DesignerCastTime, 1e-6, $"{spells[slot]} designer cast time is retail's");
+            TestAssert.Near(retail.Total, cast.DesignerTotalTime, 1e-6, $"{spells[slot]} designer total time is retail's");
             TestAssert.True(cast.DesignerTotalTime > 0.0, $"{spells[slot]} designer total time {cast.DesignerTotalTime}");
             // A self-centred area cast lists the enemies its area holds (SpellSystem.AreaCastTargets, batch 111, the reveal rule): On the Hunt's
             // radius holds the foe 300 away and not the far one; the aimed and the self casts list nothing.
-            var listed = slot == 3 ? new[] { match.Foe } : Array.Empty<Entity>();
+            var listed = slot == 3 ? new[] { match.Foe } : slot is 1 or 2 ? new[] { match.Hero } : Array.Empty<Entity>();
+            // Recorded 1.0.0.132 games: a spell cast on itself names its caster as the one target.
             TestAssert.True(slot != 3 || data.CastRadius is >= 300.0 and < 10000.0, $"{spells[slot]} radius {data.CastRadius} holds the foe, not the far one");
             TestAssert.Equal(listed.Length, cast.Targets.Count, $"{spells[slot]} target list");
-            if (listed.Length > 0) TestAssert.Equal(listed[0].NetId, cast.Targets[0].NetId, $"{spells[slot]} lists the foe in its area");
+            if (listed.Length > 0) TestAssert.Equal(listed[0].NetId, cast.Targets[0].NetId, $"{spells[slot]} lists the foe in its area, or Sivir herself");
             TestAssert.Equal(0u, cast.MissileNetId, $"{spells[slot]} itself has no missile");
             if (slot == 0)
             {
@@ -264,7 +267,7 @@ public static class BbSivirChecks
         TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "attack");
         match.Advance(1.2);
         // A chain attack leaves as a cast of the override spell flagged as an auto attack (extra slot 42), not as a 0x0D.
-        TestAssert.True(wire.Packets.All(item => item.Packet.Plaintext.Span[0] != 0x0D), "no 0x0D for a chain attack");
+        TestAssert.True(wire.Packets.All(item => item.Packet.Plaintext.Span[0] is not (0x0D or 0x1D)), "no 0x0D for a chain attack");
         var attack = wire.Packets.First(item => item.Packet.Plaintext.Span[0] == 0xBE);
         var swing = match.Log.Casts.Last(item => item.Slot == SpellSystem.ExtraSpellSlotStart);
         TestAssert.Equal((byte)1, swing.Flags, "the cast is flagged as an auto attack");
