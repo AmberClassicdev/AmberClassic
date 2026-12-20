@@ -33,9 +33,9 @@ BuffOnHitUnitBuildingBlocks = {
       { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "AttackDamage" } },
       { Function = BBMath, Params = { Src1Var = "AttackDamage", Src2Var = "Ratio", Src1Value = 0, Src2Value = 0, DestVar = "Extra", MathOp = MO_MULTIPLY } },
       { Function = BBMath, Params = { Src1Var = "Extra", Src2Var = "Bonus", Src1Value = 0, Src2Value = 0, DestVar = "Extra", MathOp = MO_ADD } },
-      { Function = BBApplyDamage, Params = { AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
-          DamageVar = "Extra", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0,
-          PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+      -- Riot's 1.0.0.151 server sends Savagery's hit as one basic-attack damage packet (887 casts read: one ApplyDamage of the attack
+      -- type per hit, no second packet): the bonus is part of the attack's own damage.
+      { Function = BBMath, Params = { Src1Var = "DamageAmount", Src2Var = "Extra", Src1Value = 0, Src2Value = 0, DestVar = "DamageAmount", MathOp = MO_ADD } },
       { Function = BBIf, Params = { Src1Var = "Empowered", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarQBuffBonusMAX", BuffAddType = BUFF_REPLACE_EXISTING,
             StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
