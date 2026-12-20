@@ -383,10 +383,12 @@ internal sealed partial class BbNativeHandlers
         // picks that section. TeemoMushroom.inibin has MeshSkin4..6 (the astronaut, easter bunny and super traps) for Teemo's skins 4..6, and the
         // Heimerdinger, Malzahar, Jarvan, Maokai, Wukong, Olaf and Swain units have sections for their owners' skins. The Orianna ball, the pets
         // and the clones copy the variant as well. A record without the section keeps variant 0: the client's fallback is not recovered.
-        var variantSource = redirect ?? owner;
-        // 1.0.0.150 line: the section may be the unit's Skins/Skin{NN} folder (Elise's spiderlings; GameData.HasSkinSection).
-        unit.SkinId = variantSource is { SkinId: > 0 } && Spells.Data.HasSkinSection(skin, variantSource.SkinId)
-            ? variantSource.SkinId : 0;
+        // 1.0.0.150 (Riot's 1.0.0.150/151 replays, SpawnMinion 0x7A @0x16 against the CreateHero skins of the same game): the unit wears the
+        // skin of its GoldRedirectTargetVar unit whether or not its record has a section for it, and 0 when the call redirects to Nothing.
+        // CaitlynTrap 0/2/4/5 with Caitlyn's 0/2/4/5 (no MeshSkin section), Nidalee_Spear 3/4, TeemoMushroom 4/6, Yorick's ghouls and
+        // Maokai's sproutling 2, the TestCubeRender of Attacker-redirected calls 1 to 5 and the wards their placer's; TrundleWall
+        // (TrundleCircle, redirect Nothing) 0 under a Trundle in skin 1, AniviaIceblock (Crystallize, Nothing) 0.
+        unit.SkinId = redirect is { SkinId: > 0 } ? redirect.SkinId : 0;
         unit.MinionUse = MinionUseOf(data.Raw);
         // Batch 660: the stock CharacterData loader gives every character its record's attack timing, whatever AI it runs. Before this only a
         // unit with a fighting or pet script took it, so the encounter units (ai null: the Crystal Scar's wave minions) kept period 0 and windup
