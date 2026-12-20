@@ -3,8 +3,10 @@
 -- preloads of PetCommandParticle and cursor_moveto.troy; the code is not in the client. YorickRAPetBuff2 puts this spell in the R slot while the
 -- ghoul lives and keeps it in CharVars.GuidedPet (150/scripts/Patches/YorickRAPetBuff2.lua). Same rule as MordekaiserCotGGuide.lua (the rule of
 -- ViktorChaosStormGuide, 1.0.0.132): the enemy nearest the point within 150 is attacked (ORDER_PETHARDATTACK), else the ghoul walks to
--- an invisible TestCube marker at the point (ORDER_PETHARDMOVE). Taking any enemy unit, not only champions, is this file's choice. The owner
--- alone sees cursor_moveto.troy at the point or cursor_moveto.troy on the enemy (the only particle the 150 file preloads).
+-- an invisible TestCube marker at the point (ORDER_PETHARDMOVE). Riot's 150/151 traffic agrees (70 recasts of this spell, HallucinateGuide
+-- and MordekaiserCotGGuide whose order shows): the pet attacked the listed unit nearest the cast point whenever one stood within 148 of
+-- it, champion or not, and walked whenever the nearest stood 150 or farther. Riot's server sends no effect for the recast (cursor_moveto.troy
+-- never appears in a replay): the marker the owner sees is the PetCommandParticle buff Pet.luaobj puts on the ghoul with the order.
 NotSingleTargetSpell = true
 DoesntBreakShields = true
 DoesntTriggerSpellCasts = true
@@ -16,9 +18,6 @@ SelfExecuteBuildingBlocks = {
   {Function = BBForNClosestUnitsInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "TargetPos", Range = 150,
     Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes AffectTurrets ", IteratorVar = "Unit", MaximumUnitsToPick = 1}, SubBlocks = {
     {Function = BBIssueOrder, Params = {WhomToOrderVar = "Ghost", TargetOfOrderVar = "Unit", Order = AI_PETHARDATTACK}},
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Unit", EffectName = "cursor_moveto.troy", Flags = 0,
-      EffectIDVar = "Marker", TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
-      UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     {Function = BBSetVarInTable, Params = {DestVar = "HasTarget", SrcValue = true}},
   }},
   {Function = BBIf, Params = {Src1Var = "HasTarget", Value2 = false, CompareOp = CO_EQUAL}, SubBlocks = {
@@ -30,9 +29,6 @@ SelfExecuteBuildingBlocks = {
       StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 1, TickRate = 0, CanMitigateDuration = false,
       IsHiddenOnClient = true}},
     {Function = BBIssueOrder, Params = {WhomToOrderVar = "Ghost", TargetOfOrderVar = "Marker", Order = AI_PETHARDMOVE}},
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "TargetPos", EffectName = "cursor_moveto.troy", Flags = 0,
-      EffectIDVar = "Cursor", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
-      UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},
 }
 PreLoadBuildingBlocks = {
