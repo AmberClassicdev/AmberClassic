@@ -30,6 +30,11 @@ public static partial class ChampionLiveRegressionChecks
         for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
         match.Runtime.Tick(0.2); match.Clear();
         // Who is who for spellcompare.py (a trace starts after CreateHero).
+        // The ranks are set, not learned: run the character script's level-up hook too (Miss Fortune's Impure Shots passive and other
+        // CharOnLevelUpSpell buffs come from it).
+        if (match.Runtime.Dependencies.ChampionDispatcher.FindModule(hero.ChampionName) is Amberline.Simulation.Spells.Bb.BbChampionModule module)
+            for (var slot = 0; slot < 4; slot++) module.OnRankUp(match.Runtime.Spells, hero, slot, hero.SpellRanks[slot]);
+        match.Runtime.Tick(0.1); match.Clear();
         File.AppendAllText(Path.Combine(Path.GetTempPath(), "trace150.wire"),
             $"#hero {hero.NetId} {champion} order {hero.SkinId}\n#hero {annie.NetId} Annie chaos\n#hero {ally.NetId} LeeSin order\n");
         void Place()
