@@ -191,7 +191,7 @@ public static class BbJaxChecks
         TestAssert.Near(2.0, window!.ExpiresAt, 1.0 / 30.0 + 1e-6, $"2 seconds are left when the stance opens (read {window.ExpiresAt:0.###})");
         var opened = match.Now;
         for (var step = 0; step < 300 && Buff(match.Hero, "JaxCounterStrike") is not null; step++) match.Advance(1.0 / 30.0);
-        TestAssert.Near(2.0, match.Now - opened, 0.1, $"the stance ends 2 seconds after it opens (open for {match.Now - opened:0.###} s)");
+        HolderPass150.Ends(2.0, match.Now - opened, $"the stance ends 2 seconds after it opens, on Jax's pass (open for {match.Now - opened:0.###} s)");
         TestAssert.Near(18.0, match.Hero.SpellCooldowns[2], 0.1, "the full cooldown (18 s at rank one) starts when it ends");
     }
 

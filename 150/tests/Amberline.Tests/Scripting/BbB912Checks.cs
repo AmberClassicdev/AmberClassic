@@ -104,9 +104,10 @@ public static class BbB912Checks
         own.Packets.Clear();
         TestAssert.True(match.Cast(1), "W is cast walking: " + match.CanCast(1).Reason);
         var cast = match.Now;
-        match.Advance(0.4);
+        // 1.0.0.150: the timed unlock is a buff's end, which comes on Ahri's pass at or past its duration (0 to 0.26 s later at Riot).
+        match.Advance(0.4 + HolderPass150.Lag);
         var stops = Stops(own, match.Hero).Select(at => at - cast).ToArray();
-        TestAssert.True(stops.Length == 1 && stops[0] < 0.34, "walking, the timed unlock stops the clip at once: 0x2B at " +
+        TestAssert.True(stops.Length == 1 && stops[0] < 0.34 + HolderPass150.Lag, "walking, the timed unlock stops the clip at once: 0x2B at " +
             string.Join(",", stops.Select(R)) + " s");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
