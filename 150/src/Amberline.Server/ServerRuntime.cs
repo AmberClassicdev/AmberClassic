@@ -146,6 +146,9 @@ public sealed class BuiltinServerMatchFactory : IServerMatchFactory
 public sealed class ServerRuntimeHost
 {
     private const double FixedStepSeconds = 1.0 / 30.0;
+
+    /// <summary>Most owed steps run in one iteration (one send) after a slow step.</summary>
+    internal const int CatchUpSteps = 8;
     private readonly MatchRuntimeNetwork _network;
     private readonly ServerOptions _options;
     private readonly IServerLogger _logger;
@@ -334,11 +337,18 @@ public sealed class ServerRuntimeHost
         if (_started && _simulationAccumulator >= FixedStepSeconds)
         {
             BeforeTick?.Invoke(_network.Runtime);
+            // After a slow step or a collector pause the steps owed run together and go out in one send (RiotZed server.loop.measured-dt:
+            // Riot's server ran one frame of the measured time). One step per iteration sent each owed step on its own, 10-20 ms apart,
+            // so the clients got the server's state late by the whole debt and in a stutter. At most CatchUpSteps at once; the rest waits
+            // for the next iteration. BeforeTick (tools) keeps one step per call.
+            var steps = BeforeTick is null
+                ? Math.Clamp((int)Math.Floor(_simulationAccumulator / FixedStepSeconds + 1e-9), 1, CatchUpSteps)
+                : 1;
             var tickStarted = Stopwatch.GetTimestamp();
-            _network.Tick(FixedStepSeconds);
-            _simulationAccumulator -= FixedStepSeconds;
+            _network.Tick(FixedStepSeconds * steps);
+            _simulationAccumulator -= FixedStepSeconds * steps;
             var tickMilliseconds = Stopwatch.GetElapsedTime(tickStarted).TotalMilliseconds;
-            _health.Step(tickMilliseconds);
+            _health.Step(tickMilliseconds, steps);
             if (_health.WallSeconds >= HealthSeconds) LogHealth();
             // DIAGNOSTICS: owner playtest diagnostic. Retail logs no server step times.
             if (tickMilliseconds > SlowTickMilliseconds)
@@ -426,12 +436,12 @@ public sealed class ServerRuntimeHost
 
         public double WallSeconds => Stopwatch.GetElapsedTime(_started).TotalSeconds;
 
-        public void Step(double ms)
+        public void Step(double ms, int steps = 1)
         {
-            Steps++;
+            Steps += steps;
             StepMs += ms;
-            if (ms > StepMaxMs) StepMaxMs = ms;
-            if (ms > FixedStepSeconds * 1000.0) StepsOverBudget++;
+            if (ms / steps > StepMaxMs) StepMaxMs = ms / steps;
+            if (ms > steps * FixedStepSeconds * 1000.0) StepsOverBudget += steps;
         }
 
         public void Pump(double ms)
