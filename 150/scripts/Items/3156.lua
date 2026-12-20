@@ -3,6 +3,8 @@
 -- Health missing. Numbers: the item's description in the 1.0.0.150 client text. The shield is the 1.0.0.132 Hexdrinker buff and HexdrinkerTimer its cooldown (the release's stub preloads both,
 -- read from the 132 scripts), armed as the 132 Hexdrinker arms it with this item's amount and duration; the Attack Damage is the
 -- release's hidden buff PhaseBladeBuff (Spells/PhaseBladeBuff.lua).
+-- Riot's replays (151, Hexdrinker and Maw): the shield's birth sends hexTech_dmg_shield_birth with onHit_01/02 (the 132 Hexdrinker item does
+-- the same) and a 60 s SetCooldown on the item's slot, the cooldown shown on the item (patch notes V1.0.0.146) instead of HexdrinkerTimerCD.
 UpdateSelfBuffActionsBuildingBlocks = {
   { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 9, TrackTimeVar = "LastWindow", TrackTimeVarTable = "InstanceVars", ExecuteImmediately = true }, SubBlocks = {
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "PhaseBladeBuff", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 10, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
@@ -28,8 +30,11 @@ ItemOnPreDamageBuildingBlocks = {
               { Function = BBSetVarInTable, Params = { DestVar = "ShieldHealth", DestVarTable = "NextBuffVars", SrcValue = 0 } },
             } },
             { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "Hexdrinker", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 5, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+            { Function = BBSetSlotSpellCooldownTimeVer2, Params = { OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = InventorySlots, SlotNumber = 0, SlotNumberVar = "Slot", Src = 60, BroadcastEvent = false } },
             { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HexdrinkerTimer", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 60, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
             { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "hexTech_dmg_shield_birth.troy", Flags = 0, EffectIDVar = "Birth", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true } },
+            { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "hexTech_dmg_shield_onHit_01.troy", Flags = 0, EffectIDVar = "Hit1", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true } },
+            { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "hexTech_dmg_shield_onHit_02.troy", Flags = 0, EffectIDVar = "Hit2", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true } },
           } },
         } },
       } },

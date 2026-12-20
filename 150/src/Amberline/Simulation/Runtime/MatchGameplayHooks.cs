@@ -19,7 +19,7 @@ namespace Amberline.Simulation.Runtime;
 /// callback cycle.  <see cref="Attach"/> is the only place that closes that
 /// cycle and it rejects incomplete compositions before the first tick.
 /// </summary>
-public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, IChampionSpellHooks
+public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, IChampionSpellHooks, IItemAssistHooks150
 {
     // Audited nonpersistent aliases only; form, pet and revival controllers
     // keep their existing death policies. Removal must run their callbacks.
@@ -841,6 +841,8 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
     public void OnItemDeath(Entity hero) => Spells.ItemScripts?.OnItemDeath(hero);
 
     public void OnItemAssist(Entity hero, Entity victim) => Spells.ItemScripts?.OnItemAssist(hero, victim);
+
+    public void OnItemAssist(Entity hero, Entity victim, Entity? killer) => Spells.ItemScripts?.OnItemAssist(hero, victim, killer);
 
     // BuffOnKill / CharOnKillUnit and BuffOnAssist / CharOnAssistUnit of the script engine (E06), after the rewards and the item callbacks.
     public void OnKill(Entity? killer, Entity victim)
