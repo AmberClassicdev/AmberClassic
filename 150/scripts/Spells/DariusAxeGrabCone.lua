@@ -3,8 +3,12 @@
 -- himself. A pulled unit cannot move, attack or cast while it flies (1800 units/s, as Rocket Grab's pull) and is released when it lands.
 -- The pulled unit's buff is this script (BuffName "Stun" in the 150 record), 1 s at most: the duration Riot's 150/151 servers put in its BuffAdd2
 -- (222 of 251; the rest shorter, tenacity).
--- The pull ends 50 units from Darius (Riot's 4.17 server: 32-56 units from his cast position, at 1800 with gravity 5, RiotZed
--- kit.darius.e-traffic; no 2012 source). The record's MissileSpeed (1500) is not the pull: the spell launches no missile.
+-- The pull ends 50 units from Darius at 1800 with gravity 5 (Riot's 1.0.0.150/151 servers, 276 pulls: start 0.32-0.41 s after the cast
+-- answer, end 48-52 units from Darius's centre). The record's MissileSpeed (1500) is not the pull: the spell launches no missile.
+-- The bump: 0.05 s after landing, Riot sends a second dash of the same unit straight away from Darius, keeping its facing
+-- (165 of 175 pulled champions, 110 of 113 other units): a champion hops 30 units in 0.375 s with gravity 21, any other unit 120 in
+-- 0.5 s with gravity 15. The buff (the stun) leaves when the bump lands (median 0.05 s after). Riot's bump is longer when units crowd
+-- (champions up to ~120, minions up to ~290); that spreading is not reproduced: each unit takes the lone distance (choice, no rule found).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
@@ -37,11 +41,28 @@ OnBuffDeactivateBuildingBlocks = {
 }
 -- The pulled unit lands: darius_axegrab_collision.troy (preloaded by the 1.0.0.150 stub: a flash with the DariusAxeGrabConeBump sound).
 -- Choice: the stub does not say when it plays; the bump of a pulled unit is its landing at Darius's feet.
+-- First move end = the pull: play the bump flash and hop away from Darius. Second move end = the hop: release the unit.
 BuffOnMoveEndBuildingBlocks = {
-  { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "darius_axegrab_collision.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner",
-        BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true,
-        FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  { Function = BBIf, Params = { Src1Var = "Bumped", Src1VarTable = "InstanceVars", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
   } },
-  { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Bumped", DestVarTable = "InstanceVars", SrcValue = true } },
+    { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { EffectName = "darius_axegrab_collision.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner",
+          BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true,
+          FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      -- Distance + the gap between the two bodies: the hop is the literal distance whatever the gap (BBMoveAway tops the gap up).
+      { Function = BBDistanceBetweenObjects, Params = { ObjectVar1 = "Owner", ObjectVar2 = "Attacker", DestVar = "Gap" } },
+      { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+        { Function = BBMoveAway, Params = { UnitVar = "Owner", AwayFromVar = "Attacker", Distance = 30, DistanceVar = "Gap", Speed = 80, Gravity = 21, IdealDistance = 0, DistanceInner = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBMoveAway, Params = { UnitVar = "Owner", AwayFromVar = "Attacker", Distance = 120, DistanceVar = "Gap", Speed = 240, Gravity = 15, IdealDistance = 0, DistanceInner = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING } },
+      } },
+    } },
+    { Function = BBElse, Params = {}, SubBlocks = {
+      { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
+    } },
+  } },
 }
