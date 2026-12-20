@@ -320,3 +320,25 @@ local Wings = {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_
 }}
 BuffOnKillBuildingBlocks = {Wings}
 BuffOnAssistBuildingBlocks = {Wings}
+-- Unseen Threat's attack clip, as Riot's 1.0.0.151 server played it (6 spectator games, 114 times): Attack1 and Attack2 take
+-- Attack1_Passive in the frame where Kha'Zix starts an attack on an enemy champion while Unseen Threat is ready, and the next attack he
+-- starts, on any target, takes the clips back (113 of 113). None of his ~1 300 attacks on a minion or a monster played it, so the ready
+-- buff alone does not change the clip (Discord report of 20 December 2026: "Basic attacks uses the crit animation").
+BuffOnPreAttackBuildingBlocks = {
+  {Function = BBSetVarInTable, Params = {DestVar = "ThreatSwing", SrcValue = false}},
+  {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
+    {Function = BBIf, Params = {Src1Var = "Owner", Src2Var = "Target", CompareOp = CO_DIFFERENT_TEAM}, SubBlocks = {
+      {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
+        {Function = BBSetVarInTable, Params = {DestVar = "ThreatSwing", SrcValue = true}},
+      }},
+    }},
+  }},
+  {Function = BBIf, Params = {Src1Var = "ThreatSwing", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Attack1", OverrideAnim = "Attack1_Passive", OwnerVar = "Owner"}},
+    {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Attack2", OverrideAnim = "Attack1_Passive", OwnerVar = "Owner"}},
+  }},
+  {Function = BBElse, Params = {}, SubBlocks = {
+    {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Attack1", OwnerVar = "Owner"}},
+    {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Attack2", OwnerVar = "Owner"}},
+  }},
+}
