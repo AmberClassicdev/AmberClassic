@@ -98,7 +98,10 @@ public static class Authored150HecarimChecks
         for (var i = 0; i < 60 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
         match.Advance(0.6);
         var hit = HitsOn(match, "Foe").First();
-        TestAssert.True(hit.Raw > match.Hero.AttackDamage + 180 - 1, $"the charged attack adds at least 180 at rank 5 ({hit.Raw:0}, AD {match.Hero.AttackDamage:0})");
+        // Riot's 1.0.0.151 traffic: one damage packet, the charge's damage alone (no basic attack's damage beside it).
+        TestAssert.True(HitsOn(match, "Foe").Count == 1, $"one hit ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.True(hit.Raw > 180 - 1 && hit.Raw < 360 + 1, $"the charged attack deals the charge's 180 to 360 at rank 5 alone ({hit.Raw:0}, AD {match.Hero.AttackDamage:0})");
+        TestAssert.True(match.Foe.Buffs.All(b => b.Name != "HecarimRampStunCheck"), "the 0.01 s stun mark is gone");
         TestAssert.True(Buff(match.Hero, "HecarimRampSpeed") is null, "the charge is spent");
         // The charged attack is the client's HecarimRampAttack (ExtraSpell2), and Hecarim charges through the point where the target stood.
         TestAssert.True(match.Log.AttackSlots.Count >= 2, $"the attack is swapped for HecarimRampAttack and restored ({string.Join(" | ", match.Log.AttackSlots)})");
@@ -124,7 +127,8 @@ public static class Authored150HecarimChecks
             fled |= match.Foe.Buffs.Any(buff => buff.Name == "Flee" && buff.Type == BuffType.Flee);
             minionFled |= minion.Buffs.Any(buff => buff.Type == BuffType.Flee);
         }
-        TestAssert.True(Dist(match.Hero.Position, new Position2(7400, 7000)) < 60, $"Hecarim charges to the point ({match.Hero.Position})");
+        // Riot's 1.0.0.151 traffic: the charge stops 55 short of the point.
+        TestAssert.True(Dist(match.Hero.Position, new Position2(7345, 7000)) < 30, $"Hecarim charges to 55 short of the point ({match.Hero.Position})");
         // 1.0.0.150: the shockwave makes the enemies flee from Hecarim (Flee, BUFF_Flee), where a Fear wanders at random.
         TestAssert.True(fled, "the shockwave adds Flee to the enemy");
         TestAssert.True(!match.Foe.Buffs.Any(buff => buff.Name is "Flee" or "Fear"), "the flee has ended after its second, and no Fear was added");
