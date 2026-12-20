@@ -81,6 +81,28 @@ public static partial class ChampionLiveRegressionChecks
             $"Annie's torch does not reach the foe (creates: {foeCreates})");
     }
 
+    [Check("spells-150-vladimir-tides-of-blood-draws-its-impact-only-where-a-nuke-lands")]
+    public static void VladimirTidesOfBloodDrawsItsImpactOnlyWhereANukeLands()
+    {
+        // The VladimirTidesofBlood record names VladTidesofBlood_tar.troy as its hit effect; the default hit pass drew it at the cast on Vladimir and
+        // on the heroes around him. Riot's 1.0.0.151 replays (465 casts): one create per VladimirTidesofBloodNuke that lands, none at the cast
+        // (BbHookRouter.RecordHitNotSentByRiot).
+        Learn("VladimirTidesofBlood", "VladimirTidesofBloodNuke", "VladimirTidesofBloodCost", "VladTidesofBlood_tar", "VladTidesofBlood_BloodKing_tar");
+        using var match = new Match("Vladimir", Team.Order);
+        var vladimir = match.Hero(0);
+        var enemy = match.Hero(1);
+        vladimir.Position = new Position2(7000, 7000);
+        enemy.Position = new Position2(7300, 7000);
+        match.Clear();
+        TestAssert.True(match.TryCast(0, 2, vladimir), "Tides of Blood is accepted");
+        var (caster, foe) = RecordBoth(match, 1.5);
+        var casterCreates = string.Join(", ", caster.Creates.Select(create => create.Name));
+        TestAssert.Equal(1, caster.Creates.Count(create => create.Name == "VladTidesofBlood_tar"),
+            $"one impact for the one nuke, on the caster's seat (creates: {casterCreates})");
+        TestAssert.Equal(1, foe.Creates.Count(create => create.Name == "VladTidesofBlood_tar"),
+            $"one impact for the one nuke, on the foe's seat (creates: {string.Join(", ", foe.Creates.Select(create => create.Name))})");
+    }
+
     /// <summary>The seat-0 and seat-1 packets of one run, read with the same 0.1 s step as the shared Record helper.</summary>
     private static (WireLog Caster, WireLog Foe) RecordBoth(Match match, double seconds)
     {

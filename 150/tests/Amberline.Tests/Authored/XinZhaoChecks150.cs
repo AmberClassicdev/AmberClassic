@@ -157,4 +157,32 @@ public static class XinZhaoChecks150
         TestAssert.Near(armor + perChampion, match.Hero.Armor, 0.5, $"+{perChampion} armor for one champion hit");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
+
+    // Riot's server (1.0.0.151 replays, 9 games): Battle Cry's passive buff is added at Battle Cry's first rank, replaced at each rank of another
+    // spell while Battle Cry is at rank 1, and left alone from Battle Cry's rank 2 on (Patches/CharScriptXinZhao.lua).
+    [Check("authored150.xin-zhao-battle-cry-passive-is-replaced-at-rank-ups-while-battle-cry-is-rank-one")]
+    public static void BattleCryPassiveAtRankUps()
+    {
+        using var match = Arena();
+        match.Advance(0.5);
+        void Rank(int slot, int rank)
+        {
+            match.Hero.SpellRanks[slot] = rank;
+            match.Module.OnRankUp(match.Runtime.Spells, match.Hero, slot, rank);
+            match.Advance(0.1);
+        }
+        Rank(0, 1);
+        TestAssert.True(Buff(match.Hero, "XenZhaoBattleCryPassive") is null, "no passive before Battle Cry is learned");
+        Rank(1, 1);
+        var first = Buff(match.Hero, "XenZhaoBattleCryPassive");
+        TestAssert.True(first is not null, "Battle Cry's first rank adds the passive");
+        Rank(2, 1);
+        var second = Buff(match.Hero, "XenZhaoBattleCryPassive");
+        TestAssert.True(second is not null && !ReferenceEquals(first, second), "a rank of another spell replaces it while Battle Cry is at rank 1");
+        Rank(1, 2);
+        TestAssert.True(ReferenceEquals(second, Buff(match.Hero, "XenZhaoBattleCryPassive")), "Battle Cry's second rank leaves it");
+        Rank(0, 2);
+        TestAssert.True(ReferenceEquals(second, Buff(match.Hero, "XenZhaoBattleCryPassive")), "so does a rank of another spell after that");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
 }
