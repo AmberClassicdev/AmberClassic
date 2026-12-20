@@ -993,7 +993,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             var lead = members.OrderByDescending(member => member.ExpiresAt).First();
             if (lead.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.WireSlot] = lead.Payload.WirePackage150;
             Enqueue(SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.WireSlot),
-                (byte)lead.Type, nameHash,
+                lead.Payload.WireBuffType ?? (byte)lead.Type, nameHash,
                 WireDuration(lead), lead.CasterNetId, checked((byte)members.Count),
                 IsHidden: lead.HiddenOnClientByte)));
             if (added) SendBuffTooltip(unit, buff);
@@ -1002,7 +1002,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         if (added && buff.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.Slot] = buff.Payload.WirePackage150;
         var packet = added
             ? SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.Slot),
-                (byte)buff.Type, nameHash,
+                buff.Payload.WireBuffType ?? (byte)buff.Type, nameHash,
                 WireDuration(buff), buff.CasterNetId, checked((byte)Math.Max(0, count)),
                 IsHidden: buff.HiddenOnClientByte, RunningTime: WireRunning(buff)))
             : SpellPackets.RemoveBuff(unit.NetId, checked((byte)buff.Slot), nameHash);

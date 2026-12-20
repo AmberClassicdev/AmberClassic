@@ -420,7 +420,7 @@ internal sealed class ProductionServices
                     held.Hash != hash || held.Count != count ||
                     Math.Abs(held.EndsAt - (Delivery.SimulationTime() + duration)) > 0.1)
                     packets.Add(SpellPackets.AddBuff(new BuffAdd(
-                        entity.NetId, slot, (byte)buff.Type, hash, duration, buff.CasterNetId, count,
+                        entity.NetId, slot, buff.Payload.WireBuffType ?? (byte)buff.Type, hash, duration, buff.CasterNetId, count,
                         IsHidden: buff.HiddenOnClientByte, RunningTime: Float(Math.Max(0.0, buff.TimerSpan - buff.ExpiresAt)))));
                 if (buff.Slot is >= 0 and < SpellPackets.MaxBuffTooltipSlots &&
                     BuffEffectService.TryGetBuffTooltipValues(buff,
