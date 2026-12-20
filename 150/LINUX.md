@@ -12,7 +12,7 @@ them from the host, as on Windows.
 
 - An x86-64 Linux desktop, or a Steam Deck in Desktop Mode.
 - Python 3.
-- About 12 GB of free disk space.
+- About 18 GB of free disk space.
 - An internet connection.
 
 Do not run the setup as root. It installs for your user only and asks for no administrator password.
