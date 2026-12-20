@@ -104,6 +104,49 @@ public static class AirBotLobbyChecks
         finally { DeleteDirectory(root); }
     }
 
+    /// <summary>
+    /// 1.0.0.150 line (20 December 2026, owner's report "can't pick the new champions in the bots' drop-down"): the stock lobby changes a bot's
+    /// champion as removeBotChampion then selectBotChampion (TeamSelectionController.removeAndAddBot). The platform takes that change to each of
+    /// the 15 champions new in 1.0.0.150, on every custom map, and pushes the new bot under the internal name the client looks its champion up by.
+    /// </summary>
+    [Check("server.air170-bot-change-to-each-new-champion")]
+    public static void ABotCanBeChangedToEachChampionNewIn150() => ChangeToNewChampionsAsync().GetAwaiter().GetResult();
+
+    private static readonly string[] NewIn150 =
+        ["Darius", "Diana", "Draven", "Elise", "Fiora", "Hecarim", "Jayce", "Khazix", "Lulu", "Nautilus", "Rengar", "Syndra", "Varus", "Ziggs", "Zyra"];
+
+    private static async Task ChangeToNewChampionsAsync()
+    {
+        var root = TemporaryDirectory("league-air-bot-new150");
+        try
+        {
+            using var accounts = new PlatformAccounts(Path.Combine(root, "accounts"));
+            await using var manager = NonLaunchingManager(root);
+            var games = new PlatformGames(accounts, manager, "127.0.0.1");
+            var pushed = new List<(long Account, AsObject Body)>();
+            games.Push = (account, body) => pushed.Add((account, (AsObject)body));
+            var owner = accounts.RegisterPublic("botowner", "testing-password", "Bot Owner");
+            var sessions = new PlatformSessions(accounts);
+            var rpc = new PlatformServices(accounts, sessions, games);
+            Login(sessions, "owner", owner);
+            foreach (var (map, mode, size) in new[] { (1, "CLASSIC", 10), (10, "CLASSIC", 6), (7, "ARAM", 10), (8, "ODIN", 10) })
+                foreach (var name in NewIn150)
+                {
+                    var champion = ChampionCatalog.ByName(name)!.Id;
+                    TestAssert.True(PlatformBots.IsBotEnabled(champion), $"{name} is offered in the add-bot list");
+                    games.Create(owner, $"Bots {map} {name}", "", map, size, AirGameDtos.BlindPickConfigId, mode, "NONE");
+                    TestAssert.True(rpc.Route("owner", "gameService", "selectBotChampion", [1d, ClientBot(1, "200")]) is null);
+                    TestAssert.True(rpc.Route("owner", "gameService", "removeBotChampion", [1d, ClientBot(1, "200")]) is null);
+                    TestAssert.True(rpc.Route("owner", "gameService", "selectBotChampion", [(double)champion, ClientBot(champion, "200")]) is null,
+                        $"map {map}: the bot becomes {name}");
+                    var bot = ((ArrayCollection)LastGame(pushed, owner.Id)["teamTwo"]).Cast<AsObject>().Single(p => p.TypeName == BotAlias);
+                    TestAssert.Equal($"bot_{name}_200", bot["summonerInternalName"], "the client finds the champion by this name");
+                    games.Quit(owner.Id);
+                }
+        }
+        finally { DeleteDirectory(root); }
+    }
+
     [Check("server.air-bot-lobby-bots-tag")]
     public static void TaggedCustomGamesFillTheirSeatsWithBots() => BotsTagAsync().GetAwaiter().GetResult();
 
