@@ -4428,6 +4428,39 @@ public static class BrainChecks
         TestAssert.False(quiet.Said.Any(l => l.Contains("Dragon")) || quiet.Task == "objective", $"a person in the team: the people call it ({quiet.Task} | {string.Join(" | ", quiet.Said)})");
     }
 
+    [Check("brain.tt-retreat-off-lane-walks-home")]
+    public static void TwistedTreelineRetreatOffLaneWalksHome()
+    {
+        // Owner's game f70c57a3 (20 December 2026, 6:05): Master Yi, laning top, fought by the enemy's altar, off both lanes; his retreat
+        // took the top route's nearest point (its far end, in the enemy base) for his place on the lane and walked on toward their base.
+        var o = Lane(hp: 0.3, at: 0);
+        o.Time = 365.0;
+        o.Map = GameMaps.TwistedTreeline2012;
+        o.OwnFountain = new Position2(-6000, 0);
+        o.EnemyFountain = new Position2(26000, 0);
+        o.SideLanes[0] = [new Position2(0, 3000), new Position2(20000, 3000), new Position2(21000, 500)];
+        o.SideLanes[2] = [new Position2(0, -3000), new Position2(20000, -3000), new Position2(21000, -500)];
+        o.LaneId = 0;
+        o.Lane.Clear();
+        o.Lane.AddRange(o.SideLanes[0]);
+        o.Minions.Clear();
+        var me = o.Self.Unit;
+        me.Position = new Position2(18000, -1500);
+        foreach (var (id, x) in new[] { (77u, 18300.0), (78u, 18500.0), (79u, 18700.0) })
+        {
+            var e = Hero(id, x, health: 600);
+            e.Position = new Position2(x, -1500);
+            e.Level = 8;
+            o.Enemies.Add(e);
+        }
+        var b = new UtilityBrain(0, NoHand);
+        var acts = Run(b, o);
+        TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move), $"it moves ({b.Task}: {string.Join(" ", acts.Select(a => $"{a.Kind}({a.Point.X:0},{a.Point.Z:0})"))})");
+        var move = acts.First(a => a.Kind == BrainActionKind.Move);
+        TestAssert.True(move.Point.X < me.Position.X - 100.0,
+            $"it walks home, not on toward the route's far end in the enemy base ({b.Task}: {string.Join(" ", acts.Select(a => $"{a.Kind}({a.Point.X:0},{a.Point.Z:0})"))})");
+    }
+
     [Check("brain.tt-altars")]
     public static void TwistedTreelineAltars()
     {
