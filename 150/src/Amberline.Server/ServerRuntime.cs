@@ -153,6 +153,7 @@ public sealed class ServerRuntimeHost
     private long _lastTimestamp;
     private bool _started;
     private long _nextStatus;
+    private HealthWindow _health = HealthWindow.Start();
 
     public ServerRuntimeHost(MatchRuntimeNetwork network, ServerOptions options,
         IServerLogger logger)
@@ -182,6 +183,9 @@ public sealed class ServerRuntimeHost
     /// 0.4 s hero-planner steps froze all units). The budget is 33.3 ms; checks lower this to force the line.
     /// </summary>
     internal double SlowTickMilliseconds { get; set; } = 100.0;
+
+    /// <summary>Wall seconds between two <c>server.health</c> lines (see LogHealth); checks lower it to force the line.</summary>
+    internal double HealthSeconds { get; set; } = 10.0;
 
     /// <summary>Current accumulated wall-to-simulation debt for the owning loop.</summary>
     internal double SimulationAccumulator => _simulationAccumulator;
@@ -250,8 +254,11 @@ public sealed class ServerRuntimeHost
             _logger.Warning("server.simulation-accumulator-reset");
         _simulationAccumulator = accumulated;
         var timeout = _simulationAccumulator >= FixedStepSeconds ? 0 : 16;
+        var pumpStarted = Stopwatch.GetTimestamp();
         _network.Pump(timeout, _options.MaxEvents, flushDelivery: false,
             drainBudgetMilliseconds: MatchRuntimeNetwork.DefaultDrainBudgetMilliseconds);
+        // A pump that waited for packets (timeout 16) is idle time, not work: only the pumps with no wait count.
+        if (timeout == 0) _health.Pump(Stopwatch.GetElapsedTime(pumpStarted).TotalMilliseconds);
         if (_options.ManagedStatus && Stopwatch.GetTimestamp() >= _nextStatus)
         {
             var session = _network.Runtime.Session;
@@ -314,6 +321,8 @@ public sealed class ServerRuntimeHost
             _network.Tick(FixedStepSeconds);
             _simulationAccumulator -= FixedStepSeconds;
             var tickMilliseconds = Stopwatch.GetElapsedTime(tickStarted).TotalMilliseconds;
+            _health.Step(tickMilliseconds);
+            if (_health.WallSeconds >= HealthSeconds) LogHealth();
             // DIAGNOSTICS: owner playtest diagnostic. Retail logs no server step times.
             if (tickMilliseconds > SlowTickMilliseconds)
                 _logger.Warning("GAMEPLAY", "tick.slow", new Dictionary<string, object?>
@@ -322,6 +331,86 @@ public sealed class ServerRuntimeHost
                     ["debt_ms"] = Math.Round(_simulationAccumulator * 1000.0, 1),
                     ["hud"] = _network.Runtime.Session.HudTime,
                 });
+        }
+    }
+
+    /// <summary>
+    /// DIAGNOSTICS (owner playtest diagnostic, not retail): one <c>server.health</c> line every 10 s of wall time while the match runs. The
+    /// Crystal Scar game of 20 December (7cecd02b) fell to half speed for its last minute with no <c>tick.slow</c> line: its steps were
+    /// over the 33 ms budget but under the 100 ms mark, and nothing said whether the time went to the simulation step, the network pump,
+    /// or the garbage collector. This line says it: steps run and their mean/max ms, network pump ms (pumps with no wait only), the .NET
+    /// collections and their pause, the time spent waiting on the exehost movement helper, the bytes allocated, the live units, and the debt.
+    /// </summary>
+    private void LogHealth()
+    {
+        var window = _health;
+        _health = HealthWindow.Start();
+        var world = _network.Runtime.World.Entities.Values;
+        var alive = 0;
+        var minions = 0;
+        foreach (var unit in world)
+        {
+            if (!unit.Alive) continue;
+            alive++;
+            if (unit.UnitType == UnitType.Minion) minions++;
+        }
+        _logger.Information("GAMEPLAY", "server.health", new Dictionary<string, object?>
+        {
+            ["hud"] = _network.Runtime.Session.HudTime,
+            ["wall_s"] = Math.Round(window.WallSeconds, 2),
+            ["steps"] = window.Steps,
+            ["step_mean_ms"] = window.Steps == 0 ? 0.0 : Math.Round(window.StepMs / window.Steps, 2),
+            ["step_max_ms"] = Math.Round(window.StepMaxMs, 1),
+            ["steps_over_33ms"] = window.StepsOverBudget,
+            ["pump_ms"] = Math.Round(window.PumpMs, 1),
+            ["pump_max_ms"] = Math.Round(window.PumpMaxMs, 1),
+            ["gc0"] = GC.CollectionCount(0) - window.Gc0,
+            ["gc1"] = GC.CollectionCount(1) - window.Gc1,
+            ["gc2"] = GC.CollectionCount(2) - window.Gc2,
+            ["gc_pause_ms"] = Math.Round((GC.GetTotalPauseDuration() - window.GcPause).TotalMilliseconds, 1),
+            ["exehost_ms"] = Math.Round(Amberline.Simulation.Movement.ExeHostTiming.Milliseconds - window.ExeHostMs, 1),
+            ["exehost_calls"] = Amberline.Simulation.Movement.ExeHostTiming.Calls - window.ExeHostCalls,
+            ["alloc_mb"] = Math.Round((GC.GetTotalAllocatedBytes() - window.Allocated) / 1048576.0, 1),
+            ["heap_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1),
+            ["units"] = world.Count,
+            ["alive"] = alive,
+            ["minions"] = minions,
+            ["debt_ms"] = Math.Round(_simulationAccumulator * 1000.0, 1),
+        });
+    }
+
+    /// <summary>The counters of one <c>server.health</c> window.</summary>
+    private sealed class HealthWindow
+    {
+        private long _started;
+        public int Steps, StepsOverBudget, Gc0, Gc1, Gc2;
+        public double StepMs, StepMaxMs, PumpMs, PumpMaxMs;
+        public TimeSpan GcPause;
+        public long Allocated, ExeHostCalls;
+        public double ExeHostMs;
+
+        public static HealthWindow Start() => new()
+        {
+            _started = Stopwatch.GetTimestamp(),
+            Gc0 = GC.CollectionCount(0), Gc1 = GC.CollectionCount(1), Gc2 = GC.CollectionCount(2),
+            GcPause = GC.GetTotalPauseDuration(), Allocated = GC.GetTotalAllocatedBytes(),
+            ExeHostMs = Amberline.Simulation.Movement.ExeHostTiming.Milliseconds, ExeHostCalls = Amberline.Simulation.Movement.ExeHostTiming.Calls,
+        };
+
+        public double WallSeconds => Stopwatch.GetElapsedTime(_started).TotalSeconds;
+
+        public void Step(double ms)
+        {
+            Steps++;
+            StepMs += ms;
+            if (ms > StepMaxMs) StepMaxMs = ms;
+            if (ms > FixedStepSeconds * 1000.0) StepsOverBudget++;
+        }
+
+        public void Pump(double ms)
+        {
+            PumpMs += ms;
+            if (ms > PumpMaxMs) PumpMaxMs = ms;
         }
     }
 
