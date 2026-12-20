@@ -1,6 +1,7 @@
 -- Varus, Hail of Arrows: the volley, and the corrupted ground it leaves (see VarusE.lua). NOT RETAIL: written for Amberline
 -- (150/scripts/README.md). When the volley reaches its marker, the marker carries the ground for Effect3 seconds as this script's own
--- buff (the 1.0.0.150 stub is a spell and a buff, and names every effect used here: VarusEAOE and VarusEHit_Sound at the landing,
+-- buff (the 1.0.0.150 stub is a spell and a buff, and names every effect used here: VarusEAOE at the landing, VarusEHit_Sound and
+-- globalhit_orange_tar on each unit the volley hits (where Riot's 4.14-4.16 servers put them, RiotZed kit.varus.traffic-416),
 -- VarusECircleGreen for his team and VarusECircleRed for the other while the ground lasts; the buffs Slow, Internal_50MS and
 -- GrievousWound on the enemies standing in it). The first pass deals the damage and detonates Blight (VarusWDetonate); every pass
 -- (0.25 s) slows and cuts the healing of the enemies inside for 0.5 s.
@@ -19,9 +20,6 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Struck", DestVarTable = "InstanceVars", SrcValue = 0 } },
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusEAOE.troy", Flags = 0, EffectIDVar = "Fx",
-      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
-        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusEHit_Sound.troy", Flags = 0, EffectIDVar = "SoundFx",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusECircleGreen.troy", EffectNameForOtherTeam = "VarusECircleRed.troy",
@@ -65,6 +63,13 @@ BuffOnUpdateActionsBuildingBlocks = {
           Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Target", InclusiveBuffFilter = true }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "Attacker", SrcVar = "Varus" } },
         { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
+        { Function = BBGetTeamID, Params = { TargetVar = "Varus", DestVar = "TeamID" } },
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "VarusEHit_Sound.troy", Flags = 0, EffectIDVar = "SoundFx",
+            TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "globalhit_orange_tar.troy", Flags = 0, EffectIDVar = "HitFx",
+            TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
         { Function = BBApplyDamage, Params = { AttackerVar = "Varus", CallForHelpAttackerVar = "Varus", TargetVar = "Target", Damage = 0,
             DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
             PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },

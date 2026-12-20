@@ -108,7 +108,7 @@ SelfExecuteBuildingBlocks = {
     } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraWTooltip", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 5, BuffVarsTable = "NextBuffVars",
-        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+        TickRate = 0.05, CanMitigateDuration = false, IsHiddenOnClient = false } },
   } },
 }
 -- The buff on a held minion or monster: it can do nothing in her grip.

@@ -92,7 +92,11 @@ public sealed partial class GameDataPaths
         foreach (var (name, source) in authoredItems) plan["Items"][name] = source;
         var composed = authored.ToDictionary(item => item.Name, item => item.Source, StringComparer.OrdinalIgnoreCase);
         var composedItems = authoredItems.ToDictionary(item => item.Name, item => item.Source, StringComparer.OrdinalIgnoreCase);
-        if (ScriptsRoot is not null) KeepCastTypeOfTheScript(plan["Spells"], composed);
+        if (ScriptsRoot is not null)
+        {
+            KeepCastTypeOfTheScript(plan["Spells"], composed);
+            KeepDefaultEffectsOfTheScript(plan["Spells"], composed, stubs);
+        }
 
         var key = new StringBuilder();
         foreach (var (folder, files) in plan)
@@ -177,6 +181,74 @@ public sealed partial class GameDataPaths
     /// null. Filled when the merged folder is planned, which every read of a spell record goes through first.
     /// </summary>
     public static int? ScriptCastType(string spellName) => ScriptCastTypes.TryGetValue(spellName, out var castType) ? castType : null;
+
+    /// <summary>
+    /// A spell that runs its 1.0.0.132 script keeps the 1.0.0.132 default hit effects (<c>HaveHitEffect</c>/<c>HitEffectName</c>/<c>HaveHitBone</c>/
+    /// <c>HitBoneName</c> and <c>HaveAfterEffect</c>/<c>AfterEffectName</c>, which the server's default hit pass draws on each unit the spell hits)
+    /// where 1.0.0.150 switched one off and the 1.0.0.150 stub of the spell preloads that very particle. Evidence: Riot moved these effects
+    /// out of the records into the scripts between the two releases (Starcall: 132 HaveHitEffect 1 Starcall_tar.troy, 150 HaveHitEffect 0
+    /// and the stub preloads starcall_tar.troy; the same for Pick a Card's Roulette_hit, Skarner's Impale, Sona's power chords, Swain's
+    /// Ravenous Flock, Amumu's Tantrum). The 150 script that draws the particle is not shipped, the 132 script never draws it (its record did),
+    /// so with the 150 record the effect was lost. A particle the 150 stub does not preload was dropped by Riot (Astral Blessing's
+    /// Global_Heal, Rumble's flamethrower impact) and stays off. A spell with a written script keeps the 150 record: the script draws its own.
+    /// </summary>
+    private void KeepDefaultEffectsOfTheScript(IDictionary<string, string> spells, IReadOnlyDictionary<string, string> authored,
+        IReadOnlyDictionary<string, string> stubs)
+    {
+        var scripts = CaseInsensitivePaths.Resolve(Path.Combine(ScriptsRoot!, "DATA", "Spells"));
+        if (!Directory.Exists(scripts)) return;
+        foreach (var (name, source) in spells.ToArray())
+        {
+            if (!name.EndsWith(".inibin", StringComparison.OrdinalIgnoreCase)) continue;
+            var stem = name[..^".inibin".Length];
+            if (authored.ContainsKey(stem + ".luaobj")) continue;
+            var old = Path.Combine(scripts, name);
+            if (!File.Exists(old) || !File.Exists(Path.Combine(scripts, stem + ".luaobj")) || source == old) continue;
+            if (!stubs.TryGetValue(stem + ".luaobj", out var stub) || !File.Exists(stub)) continue;
+            try
+            {
+                var before = InibinReader.Load(old);
+                var now = InibinReader.Load(source);
+                var preloads = StubText(stub);
+                var hit = DefaultHit(before) is { } h && DefaultHit(now) is null && preloads.Contains(h.Effect.ToLowerInvariant(), StringComparison.Ordinal) ? h : ((string, string?)?)null;
+                var after = DefaultAfter(before) is { } a && DefaultAfter(now) is null && preloads.Contains(a.ToLowerInvariant(), StringComparison.Ordinal) ? a : null;
+                if (hit is not null || after is not null) ScriptDefaultEffectsByName[stem] = (hit, after);
+            }
+            catch (InibinException)
+            {
+                // An unreadable record stays as the release has it.
+            }
+        }
+    }
+
+    private static string StubText(string path) => System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path)).ToLowerInvariant();
+
+    private static bool RecordFlag(InibinData raw, string key) => raw.TryGetValue(InibinReader.KeyHash(key), out var value) &&
+        (value.Kind == InibinValueKind.Boolean ? value.Boolean
+            : value.Kind == InibinValueKind.String ? double.TryParse(value.AsString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed != 0.0
+            : value.IsNumeric && value.AsDouble() != 0.0);
+
+    private static string RecordText(InibinData raw, string key) =>
+        raw.TryGetValue(InibinReader.KeyHash(key), out var value) && value.Kind == InibinValueKind.String ? value.AsString() : "";
+
+    // The same reading as SpellData.DefaultHitEffect / DefaultAfterEffect (host GameData).
+    private static (string Effect, string? Bone)? DefaultHit(InibinData raw) =>
+        RecordFlag(raw, "SpellData*HaveHitEffect") && RecordText(raw, "SpellData*HitEffectName") is { Length: > 0 } effect
+            ? (effect, RecordFlag(raw, "SpellData*HaveHitBone") && RecordText(raw, "SpellData*HitBoneName") is { Length: > 0 } bone ? bone : null)
+            : null;
+
+    private static string? DefaultAfter(InibinData raw) =>
+        RecordFlag(raw, "SpellData*HaveAfterEffect") && RecordText(raw, "SpellData*AfterEffectName") is { Length: > 0 } effect ? effect : null;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ((string Effect, string? Bone)? Hit, string? After)> ScriptDefaultEffectsByName =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The 1.0.0.132 default hit and after effects a spell running its 1.0.0.132 script keeps (<see cref="KeepDefaultEffectsOfTheScript"/>), or
+    /// null when the 1.0.0.150 record's own are used. Filled when the merged folder is planned.
+    /// </summary>
+    public static ((string Effect, string? Bone)? Hit, string? After)? ScriptDefaultEffects(string spellName) =>
+        ScriptDefaultEffectsByName.TryGetValue(spellName, out var effects) ? effects : null;
 
     private const string Stamp = "merged.plan";
 
