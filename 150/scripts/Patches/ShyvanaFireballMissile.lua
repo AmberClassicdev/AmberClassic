@@ -31,4 +31,7 @@ Patches = {
       } },
       { Function = BBElse, Params = {}, SubBlocks = { { Function = "Matched" } } },
     } },
+  -- Riot's BuffAdd2 of ShyvanaFireballMissile (the armor reduction of Flame Breath) carries BUFF_Shred, 27 (150/151 replays, 231 adds).
+  { Global = "TargetExecuteBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffName = "ShyvanaFireballMissile" }, Count = 3,
+    Set = { BuffType = BUFF_Shred } },
 }

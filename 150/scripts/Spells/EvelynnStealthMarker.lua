@@ -15,16 +15,19 @@
 -- Every enemy champion within 1000 carries EvelynnWarning from her, which draws the yellow or red eye above him for her client and the
 -- "!" over her (EvelynnWarning.lua). The 1000 is this file's choice: the wiki gives no distance for the yellow eye.
 OnBuffActivateBuildingBlocks = {
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "evelyn_invis_cas.troy", Flags = 0, EffectIDVar = "In",
-    TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+  -- Unbound, at her feet, aimed at nothing, as Riot's 1.0.0.151 traffic sends it (182 of 182; evelyn_invis_exit_cas.troy the same, 183 of 183).
+  {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "InPos"}},
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "InPos", EffectName = "evelyn_invis_cas.troy", Flags = 0, EffectIDVar = "In",
+    TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBPushCharacterFade, Params = {TargetVar = "Owner", FadeAmount = 0.3, fadeTime = 0.5, IDVar = "ID", IDVarTable = "InstanceVars"}},
   {Function = BBSetStatus, Params = {TargetVar = "Owner", SrcValue = true, Status = SetStealthed}},
   {Function = BBSetVarInTable, Params = {DestVar = "RingOn", DestVarTable = "InstanceVars", SrcValue = false}},
 }
 OnBuffDeactivateBuildingBlocks = {
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "evelyn_invis_exit_cas.troy", Flags = 0, EffectIDVar = "Out",
-    TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+  {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "OutPos"}},
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "OutPos", EffectName = "evelyn_invis_exit_cas.troy", Flags = 0, EffectIDVar = "Out",
+    TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSetStatus, Params = {TargetVar = "Owner", SrcValue = false, Status = SetStealthed}},
   {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Ring", EffectIDVarTable = "InstanceVars"}},

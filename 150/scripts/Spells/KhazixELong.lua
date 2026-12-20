@@ -15,7 +15,39 @@ SelfExecuteBuildingBlocks = {
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "Level", DestVarTable = "NextBuffVars", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION,
     SlotType = SpellSlots, OwnerVar = "Owner", Function = GetSlotSpellLevel}},
   {Function = BBGetGameTime, Params = {SecondsVar = "Now"}},
-  {Function = BBMath, Params = {Src1Var = "Distance", Src1Value = 0, Src2Value = 1210, DestVar = "Travel", MathOp = MO_DIVIDE}},
+  -- Riot's 1.0.0.150/151 server (278 leaps of KhazixE and KhazixELong in the replays, WaypointGroupWithSpeed 0x61) picks the speed and the
+  -- gravity by the leap's length: under 100 400/480, under 150 800/240, under 245 975/125, under 350 1025/100, under 445 1100/80,
+  -- under 525 1200/65, else 1200/40 (the edges are the middles between the shortest and longest leaps of each band; 525 is a choice
+  -- between 519 and 533). Before: always 1210/40, so a short leap had almost no arc.
+  {Function = BBIf, Params = {Src1Var = "Distance", Value2 = 100, CompareOp = CO_LESS_THAN}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapSpeed", SrcValue = 400}},
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapGravity", SrcValue = 480}},
+  }},
+  {Function = BBElseIf, Params = {Src1Var = "Distance", Value2 = 150, CompareOp = CO_LESS_THAN}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapSpeed", SrcValue = 800}},
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapGravity", SrcValue = 240}},
+  }},
+  {Function = BBElseIf, Params = {Src1Var = "Distance", Value2 = 245, CompareOp = CO_LESS_THAN}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapSpeed", SrcValue = 975}},
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapGravity", SrcValue = 125}},
+  }},
+  {Function = BBElseIf, Params = {Src1Var = "Distance", Value2 = 350, CompareOp = CO_LESS_THAN}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapSpeed", SrcValue = 1025}},
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapGravity", SrcValue = 100}},
+  }},
+  {Function = BBElseIf, Params = {Src1Var = "Distance", Value2 = 445, CompareOp = CO_LESS_THAN}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapSpeed", SrcValue = 1100}},
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapGravity", SrcValue = 80}},
+  }},
+  {Function = BBElseIf, Params = {Src1Var = "Distance", Value2 = 525, CompareOp = CO_LESS_THAN}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapSpeed", SrcValue = 1200}},
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapGravity", SrcValue = 65}},
+  }},
+  {Function = BBElse, Params = {}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapSpeed", SrcValue = 1200}},
+    {Function = BBSetVarInTable, Params = {DestVar = "LeapGravity", SrcValue = 40}},
+  }},
+  {Function = BBMath, Params = {Src1Var = "Distance", Src2Var = "LeapSpeed", Src1Value = 0, Src2Value = 0, DestVar = "Travel", MathOp = MO_DIVIDE}},
   {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.2, DestVar = "Travel", MathOp = MO_SUBTRACT}},
   {Function = BBMath, Params = {Src1Var = "Now", Src2Var = "Travel", Src1Value = 0, Src2Value = 0, DestVar = "LandingClip", DestVarTable = "NextBuffVars",
     MathOp = MO_ADD}},
@@ -25,7 +57,7 @@ SelfExecuteBuildingBlocks = {
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixE", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
-  {Function = BBMove, Params = {UnitVar = "Owner", TargetVar = "TargetPos", Speed = 1210, Gravity = 40, MoveBackBy = 0,
+  {Function = BBMove, Params = {UnitVar = "Owner", TargetVar = "TargetPos", Speed = 0, SpeedVar = "LeapSpeed", Gravity = 0, GravityVar = "LeapGravity", MoveBackBy = 0,
     MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0,
     IdealDistanceVar = "Distance"}},
 }

@@ -57,8 +57,9 @@ public static partial class AirDtos
             .Select(id => AirWire.Object(AirProtocolNames.GameMapEnabledDTO, ("gameMapId", id), ("minPlayers", 1))))),
         // The custom-game form offers these, in the order of gameTypeConfigs, blind pick first (CreatePracticeGameView.initializeView).
         // 1.0.0.150: blind pick, Draft Mode and All Random (the Proving Grounds wiki page of the period: "Blind Pick, Draft, and All Random").
+        // NOT RETAIL (Amber Classic, 20 December 2026): then the old Twisted Treeline (AirGameDtos.OldTreelineConfigId), last.
         ("practiceGameTypeConfigIdList", AirWire.List(new object[] { (double)AirGameDtos.BlindPickConfigId, (double)AirGameDtos.DraftConfigId,
-            (double)AirGameDtos.AllRandomConfigId })),
+            (double)AirGameDtos.AllRandomConfigId, (double)AirGameDtos.OldTreelineConfigId })),
         ("enabledQueueIdsList", AirWire.List(PlatformGames.Queues.Select(queue => (object)(double)queue.Id))),
         ("freeToPlayChampionIdList", AirWire.List((rules ?? new PlatformEconomyRules()).FreeChampionIds
             .Where(AirGameDtos.ChampionNames.ContainsKey).Select(id => (object)id))),

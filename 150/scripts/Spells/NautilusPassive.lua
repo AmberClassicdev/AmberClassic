@@ -1,4 +1,5 @@
 -- Nautilus, Staggering Blow (see CharScriptNautilus.lua). NOT RETAIL: written for Amberline.
+-- NautilusPassiveRoot is a BUFF_Net (22), as Riot's 1.0.0.151 server sent it (58 of 58) and as Riot's own roots are typed.
 -- The blow deals 2 + 6 x Nautilus's level bonus physical damage and roots for 0.5 / 0.75 / 1 s from levels 1 / 7 / 13 (LoL Wikia,
 -- Nautilus, rev 1443242 of 2012-11-02, text unchanged since rev 607995 of 2012-02-15; the 1.0.0.150 tooltip has the damage, @f1@, and the
 -- root, @f2@; V3.14 patch notes give the same earlier root). Once per target every 12 s (V1.0.0.134 notes). Towers are not rooted.
@@ -64,7 +65,7 @@ BuffOnHitUnitBuildingBlocks = {
             { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_passive_impact.troy", BindObjectVar = "Nothing", PosVar = "At", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
           } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "NautilusPassiveRoot",
-              BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Snare, MaxStack = 1, NumberOfStacks = 1,
+              BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Net, MaxStack = 1, NumberOfStacks = 1,
               Duration = 0, DurationVar = "Root", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = true,
               IsHiddenOnClient = false } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "NautilusPassiveCheck",
