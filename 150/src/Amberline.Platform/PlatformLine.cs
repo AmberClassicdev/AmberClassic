@@ -28,7 +28,7 @@ public static class PlatformLine
     /// releases are tagged p132-v0.1.x and are never the project's latest release (that is the 126 line's, owner, 16 November 2026), so
     /// the check lists the releases (one page of 100, newest first) and takes the highest p132-v tag that is not a draft. The 1.0.0.150 line's releases are tagged p150-v0.x.y in the same list.
     /// </summary>
-    public const string ReleaseQuery = "https://api.github.com/repos/Amberline-Dev/Project-Amberline/releases?per_page=100";
+    public const string ReleaseQuery = "https://api.github.com/repos/AmberClassicdev/amberclassic-150/releases?per_page=100";
     public const string ReleaseTagPrefix = "p150-v";
 
     /// <summary>

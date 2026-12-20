@@ -88,7 +88,7 @@ public static partial class AirPlayerInstallChecks
 
             // Refused: nothing is asked, nothing written.
             var ui = new FakeInvite(profile, yes: true);
-            TestAssert.Equal(1, await PlayerInvite.RunAsync("https://amberline-dev.github.io/Project-Amberline/join/#bm90IGFuIGludml0ZQ", ui.Seam));
+            TestAssert.Equal(1, await PlayerInvite.RunAsync(InviteLink.Page + "#bm90IGFuIGludml0ZQ", ui.Seam));
             var other = InviteLink.Line == "126" ? "132" : "126";
             var otherInvite = System.Buffers.Text.Base64Url.EncodeToString(System.Text.Encoding.UTF8.GetBytes(
                 $$"""{"v":1,"line":"{{other}}","tag":"v1.4.0","host":"localhost","port":{{port}},"pin":"{{pin}}","name":"Alpha"}"""));
