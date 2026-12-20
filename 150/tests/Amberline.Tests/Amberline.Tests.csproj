@@ -45,6 +45,8 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Items\PurchaseScriptStatsLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\VfxDeliveryLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbSpawnChecks.cs" />
+    <!-- 1.0.0.150: BBMove's ideal-distance speed follows Riot's 150 server (BbNativeHandlers.IdealSpeed, 20 December 2026). -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbMoveChecks.cs" />
     <!-- 1.0.0.150 line: 1.0.0.133-150 champion values (Annie, Garen, Ezreal W, Twitch); this project has its own copies. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbAnnieDifferentialChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\AnnieChecks.cs" />
