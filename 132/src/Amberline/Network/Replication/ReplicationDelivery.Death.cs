@@ -22,7 +22,8 @@ public sealed partial class ReplicationDelivery
             {
                 // Builders have stable opcodes and no side effects. Respawn
                 // also uses this queue; only actual deaths retire earlier starts.
-                var bytes = death.BuildPacket(death.VictimNetId).Plaintext.Span;
+                if (TryBuildLifecycle(death, death.VictimNetId) is not { } built) continue;
+                var bytes = built.Plaintext.Span;
                 if (bytes.Length == 0) continue;
                 if (bytes[0] == 0xA7)
                     laterNpcDeaths.Add(death.VictimNetId);
@@ -37,6 +38,29 @@ public sealed partial class ReplicationDelivery
                      (IsPreDeathGesture(packet.Packet, laterDeaths) ||
                       IsPreDeathNpcStart(packet.Packet, laterNpcDeaths)))
                 _pending.RemoveAt(index);
+        }
+    }
+
+    /// <summary>
+    /// Amber Classic (game dcd6bd3c, 19 December 2026: a death packet that threw while it was built ended the match for every player): a death,
+    /// respawn or other lifecycle packet that cannot be built is skipped and reported once (<see cref="LifecyclePacketFailed"/>); the match goes on.
+    /// </summary>
+    public event Action<uint, Exception>? LifecyclePacketFailed;
+
+    private readonly HashSet<LifecycleReplicationMessage> _failedLifecycles = new(ReferenceEqualityComparer.Instance);
+
+    private PlaintextPacket? TryBuildLifecycle(LifecycleReplicationMessage lifecycle, uint killerNetId)
+    {
+        if (_failedLifecycles.Contains(lifecycle)) return null;
+        try
+        {
+            return lifecycle.BuildPacket(killerNetId);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _failedLifecycles.Add(lifecycle);
+            LifecyclePacketFailed?.Invoke(lifecycle.VictimNetId, ex);
+            return null;
         }
     }
 

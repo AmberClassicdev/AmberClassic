@@ -226,7 +226,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
                     var killer = lifecycle.KillerNetId;
                     if (killer == 0 || !known.Contains(killer))
                         killer = lifecycle.VictimNetId;
-                    Send(observer, lifecycle.BuildPacket(killer));
+                    if (TryBuildLifecycle(lifecycle, killer) is { } packet) Send(observer, packet);
                 }
                 continue;
             }
@@ -332,6 +332,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
             }
         }
         _pending.Clear();
+        _failedLifecycles.Clear();
         _buffPartners.Clear();
         _queuedTemplateIds.Clear();
         _freshReplication.Clear();
