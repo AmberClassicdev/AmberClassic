@@ -408,6 +408,12 @@ public sealed partial class CombatService : IEndOfGameEngine
         return 0; // The stock code falls back to the base attack without normalization.
     }
 
+    // 1.0.0.150: Riot's server set bit 3 of the ApplyDamage type byte on the physical hit of a basic attack (0x0C normal, 0x0B critical,
+    // 0x08 invulnerable): 52 000 of the 125 000 damage packets of the 1.0.0.150/151 replays, never with a magic or true type (no 0x1C, 0x2C).
+    // The 150 client's handler (0x925900) does not read it; it is sent for the same bytes as Riot's.
+    private static byte BasicAttackBit(byte typeByte, DamageSourceKind? sourceKind, DamageType damageType) =>
+        sourceKind == DamageSourceKind.Basic && damageType == DamageType.Physical ? (byte)(typeByte | 0x08) : typeByte;
+
     public bool ApplyHit(
         uint sourceNetId,
         uint targetNetId,
@@ -458,7 +464,7 @@ public sealed partial class CombatService : IEndOfGameEngine
             if (amount > 0.0 && !sourceIsPeriodic && !isReflect && IsInvulnerable(target) &&
                 target.UnitType is not (UnitType.Turret or UnitType.Structure) &&
                 _transport.IsWireReady(target) && _world.Get(sourceNetId) is { } hitSource && _transport.IsWireReady(hitSource))
-                _transport.SendApplyDamage(sourceNetId, hitSource, target, 0.0, damageType, 0);
+                _transport.SendApplyDamage(sourceNetId, hitSource, target, 0.0, damageType, BasicAttackBit(0, sourceKind, damageType));
             return false;
         }
         var source = _world.Get(sourceNetId);
@@ -576,7 +582,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // the attack and deals its damage as magic: Riot shows the magic hit alone (481 casts), the server also sent a physical 0.
         var zeroHit = amount <= 0.0 && (typeByte & 0x07) is 3 or 4;
         if (sendDamagePacket && !shieldEaten && !zeroHit && _transport.IsWireReady(target) && (source is null || _transport.IsWireReady(source)))
-            _transport.SendApplyDamage(sourceNetId, source, target, amount, damageType, typeByte);
+            _transport.SendApplyDamage(sourceNetId, source, target, amount, damageType, BasicAttackBit(typeByte, sourceKind, damageType));
         if (amount > 0.0) target.LastDamageAt = _time;
 
         // Health is replicated again by buff/stat refreshes after the hit.
