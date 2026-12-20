@@ -22,6 +22,19 @@ internal sealed class ProductionServices
     public CombatService? Combat { get; set; }
     public BuffEffectService? BuffEffects { get; set; }
     public ItemVisionService ItemVision { get; set; } = null!;
+    /// <summary>The match's spell system, once made: the missiles in flight are read from it (<see cref="TeamSightAdditions"/>).</summary>
+    public Amberline.Simulation.Spells.SpellSystem? Spells { get; set; }
+    private Amberline.Simulation.Spells.MissileSight150? _missileSight;
+
+    /// <summary>
+    /// The team sight that is no unit's own: the item vision (wards, timed bubbles) and, 1.0.0.150, the missiles in flight whose record
+    /// carries MissilePerceptionBubbleRadius (<see cref="Amberline.Simulation.Spells.MissileSight150"/>).
+    /// </summary>
+    public IEnumerable<VisionProvider> TeamSightAdditions(Team team)
+    {
+        _missileSight ??= new Amberline.Simulation.Spells.MissileSight150(_world, _data);
+        return ItemVision.Providers(team).Concat(_missileSight.Providers(Spells, team));
+    }
     public JungleScheduler? Scheduler { get; set; }
     public DuelSession? Session { get; set; }
     public ReplicationDelivery Delivery { get; set; } = null!;
