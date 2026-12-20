@@ -1,6 +1,7 @@
 -- Rengar, as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- Ferocity (his PAR_OTHER pool, five points): Savagery, Battle Roar and Bola Strike each give one when they touch an enemy; at five, the
--- next of the three is empowered and spends them all (CharVars.Empowered, read by the spell). Thrill of the Hunt ends when he uses one of
+-- next of the three is empowered and spends them all (CharVars.Empowered, read by the spell), and its icons go back to normal in the
+-- same frame (RengarManager.lua sets the empowered ones). Thrill of the Hunt ends when he uses one of
 -- them. Unseen Predator is RengarNewPassive.
 CharOnActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Empowered", DestVarTable = "CharVars", SrcValue = 0 } },
@@ -33,6 +34,12 @@ CharOnSpellCastBuildingBlocks = {
       { Function = BBIf, Params = { Src1Var = "Ferocity", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "Empowered", DestVarTable = "CharVars", SrcValue = 1 } },
         { Function = BBIncPAR, Params = { TargetVar = "Owner", Delta = -5, PARType = PAR_OTHER } },
+        { Function = BBSetSlotSpellIcon, Params = { OwnerVar = "Owner", SlotType = SpellSlots, SlotNumber = 0, SpellbookType = SPELLBOOK_CHAMPION,
+            IconIndex = 1 } },
+        { Function = BBSetSlotSpellIcon, Params = { OwnerVar = "Owner", SlotType = SpellSlots, SlotNumber = 1, SpellbookType = SPELLBOOK_CHAMPION,
+            IconIndex = 1 } },
+        { Function = BBSetSlotSpellIcon, Params = { OwnerVar = "Owner", SlotType = SpellSlots, SlotNumber = 2, SpellbookType = SPELLBOOK_CHAMPION,
+            IconIndex = 1 } },
       } },
       { Function = BBIf, Params = { Src1Var = "TrophyFerocity", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
         { Function = BBIncPAR, Params = { TargetVar = "Owner", Delta = 1, PARType = PAR_OTHER } },
