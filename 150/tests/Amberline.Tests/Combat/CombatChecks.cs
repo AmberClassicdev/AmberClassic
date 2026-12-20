@@ -1760,7 +1760,8 @@ public static class CombatChecks
                 TestAssert.Near(expected, 10000 - target.Health, 1e-5, $"{champion} {hero.Team} level {level} {kind}");
                 var packet = queue.Packets.Single(p => p.Plaintext.Span[0] == 0x69).Plaintext.Span;
                 TestAssert.Near(expected, System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(packet[14..]), 1e-5);
-                TestAssert.Equal((byte)0x8C, packet[5], "the native result remains an ordinary hit (bit 3: a basic attack's physical hit)");
+                // Bit 3 (a basic attack's physical hit) is off for a swing made with most attack overrides (CombatService.SwingCarriesAttackBit).
+                TestAssert.Equal((byte)0x84, (byte)(packet[5] & 0xF7), "the native result remains an ordinary hit");
                 var before = target.Health;
                 TestAssert.True(combat.ApplyHit(hero.NetId, target.NetId, 100, DamageType.Physical, DamageSourceKind.Spell));
                 TestAssert.Near(50, before - target.Health, 1e-8, "spells do not receive this attack bonus");

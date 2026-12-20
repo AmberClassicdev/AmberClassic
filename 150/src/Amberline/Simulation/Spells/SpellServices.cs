@@ -74,6 +74,18 @@ public interface ISpellCombatService
             isReflect, sourceIsPeriodic, spellOwnerNetId, recapOrigin,
             ignoreDamageIncreaseMods, ignoreDamageCrit, callForHelpSource);
 
+    /// <summary>
+    /// The same with Riot's attack bit (bit 3 of the 0x62 type byte) forced on: a script's DAMAGESOURCE_ATTACK hit that Riot's 150 server sent
+    /// as an attack's (see BbNativeHandlers.RiotAttackBitScriptHits). Implementations that do not own the combat service drop it.
+    /// </summary>
+    bool ApplyDamage(Entity source, Entity target, double amount, DamageType type,
+        DamageSourceKind? sourceKind, double vampScale, bool isReflect,
+        bool sourceIsPeriodic, uint? spellOwnerNetId, DeathRecapOrigin? recapOrigin,
+        bool ignoreDamageIncreaseMods, bool ignoreDamageCrit, Entity? callForHelpSource, bool critical, bool attackBit) =>
+        ApplyDamage(source, target, amount, type, sourceKind, vampScale,
+            isReflect, sourceIsPeriodic, spellOwnerNetId, recapOrigin,
+            ignoreDamageIncreaseMods, ignoreDamageCrit, callForHelpSource, critical);
+
     bool ApplyDamage(Entity source, Entity target, double amount, DamageType type,
         DamageSourceKind? sourceKind, DeathRecapOrigin recapOrigin) =>
         ApplyDamage(source, target, amount, type, sourceKind, 1.0,
@@ -196,6 +208,11 @@ public interface ISpellEffectSink
     /// </summary>
     void SendForceDead(Entity unit, double deathDuration) =>
         throw new NotSupportedException("The spell effect sink does not implement force-dead replication.");
+    /// <summary>
+    /// Shows a script's <c>BBSay</c> text over the unit (NPC_MessageToClient) to the clients that see it; <paramref name="floatTextType"/>
+    /// is the 150 client's floating text type. A sink with no wire shows nothing.
+    /// </summary>
+    void SendSay(Entity unit, string text, int floatTextType) { }
     /// <summary>Replicates native ShowHealthBar (0xD7): hides or shows the unit's health bar on every client.</summary>
     void SendShowHealthBar(Entity unit, bool show) =>
         throw new NotSupportedException("The spell effect sink does not implement health bar replication.");

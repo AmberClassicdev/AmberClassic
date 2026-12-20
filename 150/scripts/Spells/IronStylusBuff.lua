@@ -1,11 +1,14 @@
 -- NOT RETAIL. Locket of the Iron Solari's shield (1.0.0.150): InstanceVars.Shield, set by IronStylus, absorbs damage of any type for its
--- 5 seconds or until spent, the way the written Agony's Embrace shield does.
+-- 5 seconds or until spent, the way the written Agony's Embrace shield does. The shield effect goes on the allies only: the holder has
+-- the cast's IronStylus_cas (Riot's replays, 151: IronStylus_buf never on the caster).
 OnPreDamagePriority = 3
 DoOnPreDamageInExpirationOrder = true
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Shield", RequiredVarTable = "InstanceVars" } },
   { Function = BBIncreaseShield, Params = { UnitVar = "Owner", AmountVar = "Shield", AmountVarTable = "InstanceVars", Amount = 0, MagicShield = true, PhysicalShield = true } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "ironstylus_buf.troy", Flags = 0, EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
+  { Function = BBIf, Params = { Src1Var = "Attacker", Src2Var = "Owner", CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "ironstylus_buf.troy", Flags = 0, EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
+  } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },

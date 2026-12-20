@@ -328,8 +328,13 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // are such scripts, while every item and talent one passes 0, so the AP term counts for those two sources as well.
         var spellSource = sourceNumber is (int)BbDamageSource.DAMAGESOURCE_SPELL or (int)BbDamageSource.DAMAGESOURCE_SPELLAOE
             or (int)BbDamageSource.DAMAGESOURCE_SPELLPERSIST;
+        // 150 (Riot 1.0.0.150/151 replays, 20 December 2026): a magic DAMAGESOURCE_PERIODIC call takes its coefficient as well. Teemo's Toxic
+        // Shot is the live one (ToxicShotParticle: impact and tick, both PERIODIC): Riot's pairs on one target are 10 and 6 without ability
+        // power, 26 and 10 at about 40, 159 and 61 at about 270, the tooltip's (+40% AP) and (+10% AP). Flat, the poison ignored ability
+        // power altogether. The other shipped magic PERIODIC calls with a coefficient are scripts nothing adds (LayWasteAoE, CannonBarrageAoE,
+        // SmiteMarker, ToxicShot_Internal) and SonaCrescendo's old tick, which the 150 line replaces; every item periodic passes 0.
         if (type == BbDamageType.MAGIC_DAMAGE && (spellSource || sourceNumber is (int)BbDamageSource.DAMAGESOURCE_PROC
-                or (int)BbDamageSource.DAMAGESOURCE_ATTACK))
+                or (int)BbDamageSource.DAMAGESOURCE_ATTACK or (int)BbDamageSource.DAMAGESOURCE_PERIODIC))
             amount += Sum(call, "SpellDamageRatio") * attacker.AbilityPower;
         else if (type == BbDamageType.TRUE_DAMAGE && spellSource)
             // Amber Classic (player report, 18 December 2026: "the true damage portion of Ahri Q doesn't scale with AP"): a spell's true
@@ -364,8 +369,15 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             ignoreDamageCrit: ignoreCrit,
             // CallForHelpAttackerVar: the unit idle camps wake on (ShacoBoxSpell credits Shaco and names the box); absent, the attacker.
             callForHelpSource: Unit(call, "CallForHelpAttackerVar"),
-            critical: critical);
+            critical: critical,
+            attackBit: sourceNumber == (int)BbDamageSource.DAMAGESOURCE_ATTACK && type == BbDamageType.PHYSICAL_DAMAGE &&
+                       RiotAttackBitScriptHits.Contains(_host.Frame.ScriptName));
     }
+
+    // 1.0.0.150: a script's DAMAGESOURCE_ATTACK hit goes out without the attack bit (0x04, Parley 315 of 362), except where Riot's server sent it
+    // as an attack's (0x0C): Trundle's Chomp, cast in the swing's place by TrundleTrollSmash's BBSkipNextAutoAttack (160 of 166 in the
+    // 1.0.0.150/151 replays). The swings made with an attack override are in CombatService.RiotAttackBitOverrides.
+    private static readonly HashSet<string> RiotAttackBitScriptHits = new(StringComparer.OrdinalIgnoreCase) { "TrundleQ" };
 
     /// <summary>
     /// Whether the hit's <c>HitResult</c> is <c>HIT_Critical</c> (batch 301). The damage native reads it with the integer getter
