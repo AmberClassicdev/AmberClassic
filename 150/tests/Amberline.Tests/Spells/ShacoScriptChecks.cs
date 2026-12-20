@@ -99,10 +99,12 @@ public static partial class ChampionLiveRegressionChecks
             var hero = match.Hero(0);
             hero.CooldownsDisabled = cheat;
             match.CastGround(0, hero.Position + new Position2(300, 0));
-            Advance(match, 3.8);
+            // 1.0.0.150: the stealth ends on Shaco's pass at or past its duration (0 to 0.26 s later at Riot); stepped to that pass.
+            Advance(match, 3.4);
+            for (var step = 0; step < 20 && hero.Buffs.Any(buff => buff.Name == "Deceive"); step++) Advance(match, 1.0 / 30.0);
             TestAssert.False(hero.Buffs.Any(buff => buff.Name == "Deceive"), "the stealth is over");
             if (cheat) TestAssert.Near(0.0, hero.SpellCooldowns[0], 1e-9, "no cooldown with the cheat on");
-            else TestAssert.Near(11.0 - 0.2, hero.SpellCooldowns[0], 0.3, "the 11 s cooldown starts when the stealth ends");
+            else TestAssert.Near(11.0, hero.SpellCooldowns[0], 0.1, "the 11 s cooldown starts when the stealth ends");
         }
     }
 
@@ -146,7 +148,7 @@ public static partial class ChampionLiveRegressionChecks
         match.CastGround(0, hero.Position + new Position2(300, 0));
         Advance(match, 0.3);
         TestAssert.True(hero.ScriptFades.Any(layer => layer.Opacity < 1.0f), "Deceive's translucent layer is on the ledger while the stealth runs");
-        Advance(match, 3.6);
+        Advance(match, 3.6 + HolderPass150.Lag); // 1.0.0.150: the stealth ends on Shaco's pass
         TestAssert.True(hero.ScriptFades.Count > 0 && hero.ScriptFades.All(layer => layer.Opacity >= 1.0f),
             "the push of full opacity at the end of the stealth supersedes it: nothing translucent is left to replay");
     }

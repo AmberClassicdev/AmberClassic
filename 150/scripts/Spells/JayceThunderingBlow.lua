@@ -2,6 +2,8 @@
 -- of its maximum health (+ Coefficient x bonus attack damage) as magic damage, at most Effect1 against monsters (150 tooltip), and is knocked
 -- back: it ends 600 from Jayce after 0.35 s with gravity 10 (Riot's 151 traffic, below; the tooltip says "a short distance"), unable to act (JayceKnockedBuff, 0.5 s, as RiotZed).
 TargetExecuteBuildingBlocks = {
+  -- 1.0.0.150: Riot's server turned the caster here (0x4D in the cast's frame, 18 of 18 of the 150/151 replays).
+  { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "Target" } },
   {Function = BBGetSpellEffect, Params = {DestVar = "Percent", Effect = 4}},
   {Function = BBGetPAROrHealth, Params = {DestVar = "MaxHealth", OwnerVar = "Target", Function = GetMaxHealth, PARType = PAR_MANA}},
   {Function = BBMath, Params = {Src1Var = "MaxHealth", Src2Var = "Percent", Src1Value = 0, Src2Value = 0, DestVar = "Damage", MathOp = MO_MULTIPLY}},

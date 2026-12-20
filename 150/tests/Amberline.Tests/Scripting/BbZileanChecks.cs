@@ -137,7 +137,8 @@ public static class BbZileanChecks
         // 1.0.0.150 (TimeBomb patch, Riot's 151 traffic): the countdown is Countdown text, not 3, 2, 1 damage; the blast is the only hit.
         TestAssert.Equal(1, hits.Count, "the blast is the only hit");
         TestAssert.Near(Blast(match, 5, match.Foe), hits[0].Dealt, 0.05, "320 + 0.9 x 80 magic after 30 resistance");
-        TestAssert.Near(4.25, hits[0].At, 0.2, "four seconds after the landing (the cast lands at about 0.3 s)");
+        // 1.0.0.150: the blast is the bomb's end, on the holder's first pass at or past four seconds from the landing (up to one pass late).
+        TestAssert.True(hits[0].At >= 4.25 - 0.2 && hits[0].At <= 4.25 + 0.2 + HolderPass150.Lag, "four seconds after the landing (the cast lands at about 0.3 s), on the pass");
         TestAssert.Equal(0, HitsOn(match, "FarFoe").Count, "nobody out of the 350 is hurt");
         TestAssert.Equal(0, HitsOn(match, "Ally").Count, "nor a friend");
         TestAssert.True(Of(match.Foe, "TimeBomb") is null && Of(match.Foe, "TimeBombCountdown") is null, "both buffs are gone");

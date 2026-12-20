@@ -214,7 +214,7 @@ public static class BbTwistedFateChecks
                 firedAt = step * Step;
                 distanceAtFire = Dist(match.Hero.Position, target);
             }
-            if (firedAt >= 0 && step * Step >= firedAt + 1.6) break;
+            if (firedAt >= 0 && step * Step >= firedAt + 1.6 + HolderPass150.Lag) break;
         }
         TestAssert.True(firedAt >= 0, "the Gate cast fires once the hero is in range");
         // Batch 279: the cast is taken inside its range; its stop then seats the hero on its two-unit lattice anchor, at most

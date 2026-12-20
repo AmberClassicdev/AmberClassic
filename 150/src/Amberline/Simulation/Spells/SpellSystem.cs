@@ -176,19 +176,27 @@ public sealed partial class SpellSystem
     /// </summary>
     internal double SelfUpdateNextAt(Entity unit) => _updateLines.TryGetValue(unit, out var line) ? line.NextAt : double.PositiveInfinity;
 
-    // The line advances by whole intervals from the last one, so it keeps the first poll's phase; a passed line is skipped, never
-    // repaid (the BuffOnUpdateActions rule, BbBuffRuntime.ActionsUpdateInterval). The holder's first poll runs at once.
+    // Riot 150 replays (spectator 150/151 wire, 20 December 2026): the pass restarts from the instant it ran, not from its theoretical line.
+    // Between two runs of the same buff's update hook (Sona's 0.25 s auras re-added on every pass of their holder, ~16 000 intervals) Riot
+    // shows 0.252 to 0.269 s, mean 0.260, never under 0.25; a 0.5 s periodic comes every 0.512 to 0.527 s and a 1 s one every 1.03 to
+    // 1.05 s (Talon's bleed, Shyvana's W). Riot's frame is about 30 Hz too, so the pass is the first frame at least 0.25 s after the last
+    // one: 8 frames. On our 1/30 s step that is 8 steps (0.267 s). The shipped BBExecutePeriodically (DATA/BuildingBlocks/
+    // BuildingBlocksBase.luaobj of 1.0.0.150, function 92: track = track + period, one run per call) has no drift of its own: the
+    // drift of the periodics is the pass's. The old line advanced by whole intervals from the last one and alternated 7 and 8 steps
+    // (0.233/0.267 s): a 0.25 s buff re-added on it was still alive one time in two.
+    // Riot also gives a unit made during the game its first pass one interval after its creation (~0.26 s), not at once.
     // Batch 256: a bound non-champion unit (Bb.BbUnitCharacterModule) steps its own line here too, and forgets it when unbound.
     internal bool StepSelfUpdate(Entity unit)
     {
-        if (!_updateLines.TryGetValue(unit, out var line)) _updateLines.Add(unit, line = new UpdateLine { NextAt = _time });
+        // A hero is there from the game's start and takes its first pass at once; a unit made during the game (a minion, a ward, a
+        // placemarker cube, a pet) one interval after its first step (Cassiopeia's Noxious Blast and Miasma poisons from their cubes come
+        // 0.12 to 0.16 s later at Riot than at its 0.5/0.43 s delay).
+        if (!_updateLines.TryGetValue(unit, out var line))
+            _updateLines.Add(unit, line = new UpdateLine
+                { NextAt = unit.UnitType == UnitType.Hero ? _time : _time + Bb.BbSelfUpdate.Interval });
         line.SteppedAt = _time;
         line.Due = _time + 1e-9 >= line.NextAt;
-        if (line.Due)
-        {
-            var missed = Math.Floor((_time - line.NextAt) / Bb.BbSelfUpdate.Interval + 1e-9);
-            line.NextAt += Math.Max(1.0, missed + 1.0) * Bb.BbSelfUpdate.Interval;
-        }
+        if (line.Due) line.NextAt = _time + Bb.BbSelfUpdate.Interval;
         return line.Due;
     }
 

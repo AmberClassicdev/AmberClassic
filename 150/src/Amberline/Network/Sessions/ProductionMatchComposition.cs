@@ -604,6 +604,7 @@ internal static class ProductionMatchComposition
             spellBuffs, hooks, dispatcher, data, rng, HeroOrderVisible,
             heroStats: stats);
         holder.Spells = spells; // 1.0.0.150: the missiles in flight give their team sight (MissilePerceptionBubbleRadius)
+        buffs.ExpiryPassDue = spells.SelfUpdateDue; // 1.0.0.150: a buff that ran out ends on its holder's pass (Riot 150 replays)
         spells.ScriptPets = new BbPetServices(clones, boxes); // the spawn natives of the BuildingBlocks engine
         // NOT RETAIL (BBSpotSeenByTeam150): the team sight of a unit's spot without its stealth, the rule RevealsEntity applies before stealth.
         spells.TeamSpotSight = (team, unit) => unit.Team == team ||
