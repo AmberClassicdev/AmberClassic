@@ -1,6 +1,6 @@
 -- Syndra, Scatter the Weak: a line of the wave (see SyndraE.lua). NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- The first ray to reach an enemy strikes it (once a cast: SyndraEMissile): Syndra_E_hit, the damage, SyndraEMissile and SyndraEDebuff for
--- 2 s (Riot's 1.0.0.1501 traffic: both at the moment the wave reaches the unit, as a stun-type buff), and a knockback of 338 straight
+-- 2 s (Riot's 1.0.0.1501 traffic: both at the moment the wave reaches the unit, stun-type, hidden), and a knockback of 338 straight
 -- away from Syndra at 1600/s (SyndraEBump; Riot's minions: 9 of 13 knockbacks 335 to 338 long). Choice: the knockback length does not
 -- depend on where the unit stood (the shorter ones in the replay are not explained).
 TargetExecuteBuildingBlocks = {
@@ -23,10 +23,10 @@ TargetExecuteBuildingBlocks = {
     } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "SyndraEMissile",
         BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 2,
-        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "SyndraEDebuff",
         BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 2,
-        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
     { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
       { Function = BBGetUnitPosition, Params = { UnitVar = "Attacker", PositionVar = "From" } },
       { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "At" } },

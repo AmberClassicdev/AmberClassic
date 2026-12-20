@@ -27,6 +27,15 @@ SelfExecuteBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Start", DestVarTable = "NextBuffVars", SrcVar = "Start" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Hold", Effect = 5, LevelVar = "Level" } },
+  -- Riot's 1.0.0.151 servers (Varus unchanged by 151's notes; 163 casts in 73 replays): the clip Spell1 at the cast, VarusQ (hidden),
+  -- VarusQLaunch (shown, 4 s, taken off at the release) and VarusQLaunchSound (hidden, 4 s, left to run out).
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell1", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "VarusQLaunch", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 4, BuffVarsTable = "NextBuffVars", TickRate = 0,
+      CanMitigateDuration = false, IsHiddenOnClient = false } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "VarusQLaunchSound", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 4, BuffVarsTable = "NextBuffVars", TickRate = 0,
+      CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "VarusQ", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Hold", BuffVarsTable = "NextBuffVars", TickRate = 0.05,
       CanMitigateDuration = false, IsHiddenOnClient = true } },
@@ -54,6 +63,7 @@ BuffOnUpdateActionsBuildingBlocks = {
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Channel", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "VarusQLaunch" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Channel2", EffectIDVarTable = "InstanceVars" } },
   { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OwnerVar = "Owner" } },
   { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Run", OwnerVar = "Owner" } },
