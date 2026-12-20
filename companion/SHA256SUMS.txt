@@ -1,0 +1,2 @@
+4f26eeba70e2951ce10a3c5d481a936feb647e8252428b556f07c159f12777ef  Amberline.AirCompanion.dll
+2c41d4923773e88cea5d2b54dd6b05ce20e137cbbdc88999df66c37939f475b7  Amberline.AirCompanion.pdb
