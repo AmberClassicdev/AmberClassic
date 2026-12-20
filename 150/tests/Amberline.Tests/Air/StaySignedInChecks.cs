@@ -182,9 +182,10 @@ public static class StaySignedInChecks
     public static void LoginLabel()
     {
         var root = NewRoot();
-        var folder = Path.Combine(root, "assets", "locale");
+        // 1.0.0.150 line: AIR 1.70's login bundles (assets\locale\login\login-<locale>.swf).
+        var folder = Path.Combine(root, "assets", "locale", "login");
         Directory.CreateDirectory(folder);
-        var (file, stock, label) = AirLoginLabel.Labels.Single(entry => entry.File == "resources-fr_FR.swf");
+        var (file, stock, label) = AirLoginLabel.Labels.Single(entry => entry.File == "login-fr_FR.swf");
         var original = Bundle(stock);
         File.WriteAllBytes(Path.Combine(folder, file), original);
         TestAssert.Equal("login label: 1 changed, 0 ready, 0 left as they are", AirLoginLabel.Apply(root), "the stock text changes");
@@ -194,6 +195,24 @@ public static class StaySignedInChecks
         TestAssert.Equal("login label: 0 changed, 1 ready, 0 left as they are", AirLoginLabel.Apply(root), "a second start changes nothing");
         File.WriteAllBytes(Path.Combine(folder, file), Bundle("Another text"));
         TestAssert.Equal("login label: 0 changed, 0 ready, 1 left as they are", AirLoginLabel.Apply(root), "another text is left as it is");
+    }
+
+    /// <summary>
+    /// 1.0.0.150 line (owner, 20 December 2026): with AIR_CLIENT_ROOT set to a stock 1.70 client, each of its eleven login bundles is a
+    /// copy that the label table knows: the stock text changes to the label and reads back, and a second start finds it ready.
+    /// </summary>
+    [Check("server.air170-login-label-stock-bundles")]
+    public static void LoginLabelStockBundles()
+    {
+        var air = Environment.GetEnvironmentVariable("AIR_CLIENT_ROOT");
+        var stock = string.IsNullOrEmpty(air) ? "" : Path.Combine(air, "assets", "locale", "login");
+        if (!Directory.Exists(stock)) return;
+        var root = NewRoot();
+        var folder = Path.Combine(root, "assets", "locale", "login");
+        Directory.CreateDirectory(folder);
+        foreach (var (file, _, _) in AirLoginLabel.Labels) File.Copy(Path.Combine(stock, file), Path.Combine(folder, file));
+        TestAssert.Equal($"login label: {AirLoginLabel.Labels.Length} changed, 0 ready, 0 left as they are", AirLoginLabel.Apply(root), "every stock 1.70 bundle changes");
+        TestAssert.Equal($"login label: 0 changed, {AirLoginLabel.Labels.Length} ready, 0 left as they are", AirLoginLabel.Apply(root), "a second start changes nothing");
     }
 
     /// <summary>A minimal compressed SWF: one DoABC whose pool is the key and <paramref name="value"/>, and code that pushes them in turn.</summary>

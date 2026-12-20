@@ -5,33 +5,39 @@ namespace Amberline.AirCompanion;
 
 /// <summary>
 /// NOT RETAIL (Amber Classic, owner's request of 18 December 2026): the login form's "Remember Username" box is the "stay signed in"
-/// switch (<see cref="StaySignedInFile"/>), so before each start the player tool renames it in the client's locale bundles
-/// (assets/locale/resources-&lt;locale&gt;.swf, the same files as <see cref="AirMapNames"/>). The text is the value of
-/// <c>login_checkbox_rememberUsername</c>, a string of the bundle's ABC pool pushed right after its key, used nowhere else; it is
-/// rewritten in place (the pool keeps its count and order, so no index moves) and the DoABC tag's and the file's lengths follow.
-/// Only a bundle whose value is still the stock 1.52 text of its locale changes; one that already has the new text is left as it is,
-/// and anything else too. It never stops a start: what it did is one line of the start's log.
+/// switch (<see cref="StaySignedInFile"/>), so before each start the player tool renames it in the client's login bundles. 1.0.0.150 line
+/// (owner, 20 December 2026: "le .150 ne retient pas les mdp"): AIR 1.70 keeps the login form's texts in its own bundles,
+/// assets/locale/login/login-&lt;locale&gt;.swf (eleven locales; 1.52 had them in assets/locale/resources-&lt;locale&gt;.swf), read by
+/// mod/lgn's LoginView. The text is the value of <c>login_checkbox_rememberUsername</c>, a string of the bundle's ABC pool pushed right
+/// after its key, used nowhere else; it is rewritten in place (the pool keeps its count and order, so no index moves) and the DoABC tag's
+/// and the file's lengths follow. Only a bundle whose value is still the stock 1.70 text of its locale changes; one that already has the
+/// new text is left as it is, and anything else too. It never stops a start: what it did is one line of the start's log.
 /// </summary>
 internal static class AirLoginLabel
 {
     private const string Key = "login_checkbox_rememberUsername";
 
-    /// <summary>Per bundle: the stock 1.52 text and the new one.</summary>
+    /// <summary>Per bundle: the stock 1.70 text (read from the shipped 1.70.12_10_25_23_35 bundles) and the new one. The seven locales 1.52
+    /// also had keep 1.52's texts; the Greek, Brazilian Portuguese, Romanian and Turkish labels are Reconstruction (no Amber text existed).</summary>
     internal static readonly (string File, string Stock, string Label)[] Labels =
     [
-        ("resources-de_DE.swf", "Benutzernamen merken", "Angemeldet bleiben"),
-        ("resources-en_GB.swf", "Remember Username", "Stay signed in"),
-        ("resources-en_US.swf", "Remember Username", "Stay signed in"),
-        ("resources-es_ES.swf", "Recordar nombre de usuario", "Mantener sesión iniciada"),
-        ("resources-fr_FR.swf", "Mémoriser nom d'utilisateur", "Rester connecté"),
-        ("resources-ko_KR.swf", "계정 이름 기억하기", "로그인 상태 유지"),
-        ("resources-pl_PL.swf", "Zapamiętaj nazwę użytkownika", "Nie wylogowuj mnie"),
+        ("login-de_DE.swf", "Benutzernamen merken", "Angemeldet bleiben"),
+        ("login-el_GR.swf", "Απομνημόνευση χρήστη", "Παραμονή σύνδεσης"),
+        ("login-en_GB.swf", "Remember Username", "Stay signed in"),
+        ("login-en_US.swf", "Remember Username", "Stay signed in"),
+        ("login-es_ES.swf", "Recordar nombre de usuario", "Mantener sesión iniciada"),
+        ("login-fr_FR.swf", "Mémoriser nom d'utilisateur", "Rester connecté"),
+        ("login-ko_KR.swf", "계정 이름 기억하기", "로그인 상태 유지"),
+        ("login-pl_PL.swf", "Zapamiętaj nazwę użytkownika", "Nie wylogowuj mnie"),
+        ("login-pt_BR.swf", "Lembrar Nome de Usuário", "Manter conectado"),
+        ("login-ro_RO.swf", "Reține utilizator", "Rămâi conectat"),
+        ("login-tr_TR.swf", "Kullanıcı Adını Hatırla", "Oturumu açık tut"),
     ];
 
     internal static string Apply(string airRoot)
     {
-        var folder = Path.Combine(airRoot, "assets", "locale");
-        if (!Directory.Exists(folder)) return "login label: no assets\\locale";
+        var folder = Path.Combine(airRoot, "assets", "locale", "login");
+        if (!Directory.Exists(folder)) return "login label: no assets\\locale\\login";
         int changed = 0, ready = 0, other = 0;
         foreach (var (file, stock, label) in Labels)
         {
