@@ -109,8 +109,9 @@ public static partial class ChampionLiveRegressionChecks
     public static void WarwickQMeditateHealCopyStaysOffTheWire()
     {
         // Batch 401 (finding 127): Hungering Strike's TargetExecute creates Master Yi's Meditate_eff.troy on Warwick (bind Attacker,
-        // SpecificUnitOnlyVar Owner), a copy of another champion's torch; the owner ruled on 27 October that such copies are bugs. The
-        // create is withheld (BbBuffRuntime.IsCopiedEffectCreate); the Q's own HungeringStrike_tar.troy still goes out.
+        // SpecificUnitOnlyVar Owner), a copy of another champion's torch. Each patch line decides in its own BbBuffRuntime.IsCopiedEffectCreate
+        // whether the create is withheld (the owner's ruling of 27 October) or sent as shipped (1.0.0.132: the replays show Riot sending it);
+        // this check holds the wire to that line's rule. The Q's own HungeringStrike_tar.troy goes out either way.
         Learn("Meditate_eff", "HungeringStrike_tar");
         using var match = new Match("Warwick", Team.Order);
         var warwick = match.Hero(0);
@@ -123,8 +124,9 @@ public static partial class ChampionLiveRegressionChecks
         var creates = string.Join(", ", log.Creates.Select(create => create.Name));
         TestAssert.True(log.Creates.Any(create => create.Name == "HungeringStrike_tar"),
             $"the Q's own target particle reaches the client (creates: {creates})");
-        TestAssert.False(log.Creates.Any(create => create.Name == "Meditate_eff"),
-            $"the Meditate heal copy stays off the wire (creates: {creates})");
+        var withheld = BbBuffRuntime.IsCopiedEffectCreate("HungeringStrike", "Meditate_eff.troy");
+        TestAssert.Equal(!withheld, log.Creates.Any(create => create.Name == "Meditate_eff"),
+            $"the Meditate heal copy is {(withheld ? "off" : "on")} the wire, as this line's rule says (creates: {creates})");
     }
 
     private static BbScript RequireScript(string name) =>

@@ -1031,9 +1031,9 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // creates, has no particle file). Sending the packet only fills the client log, so the name is dropped here; the script's
         // effect id stays 0 and BBSpellEffectRemove of it is a no-op.
         var known = Spells.Data.HasClientParticle(effect);
-        // Batch 401 (finding 127): a copied torch (BbBuffRuntime.IsCopiedEffectCreate, Warwick's Meditate_eff) is sent like an unknown name is
-        // dropped: no packet, the id stays 0, no frame entry. `known` stays the shipped-list fact for the sweep's tap. Owner decision, 27 October 2026:
-        // foreign torches copied from another champion are bugs.
+        // Batch 401 (finding 127): a copied torch the server withholds (BbBuffRuntime.IsCopiedEffectCreate) is sent like an unknown name is
+        // dropped: no packet, the id stays 0, no frame entry. `known` stays the shipped-list fact for the sweep's tap. Warwick's Meditate_eff
+        // create in Hungering Strike is no longer one of them: the 1.0.0.132 replays show Riot's server sending it (see CopiedEffectCreates).
         var copied = known && BbBuffRuntime.IsCopiedEffectCreate(_host.HasFrame ? _host.Frame.ScriptName : null, effect);
         var sent = known && !copied;
         // Who sees it: the other-team name, the team and single-client filters (BbNativeHandlers.Effects.cs).
