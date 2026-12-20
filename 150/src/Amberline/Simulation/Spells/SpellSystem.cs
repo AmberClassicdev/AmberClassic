@@ -197,6 +197,8 @@ public sealed partial class SpellSystem
         line.SteppedAt = _time;
         line.Due = _time + 1e-9 >= line.NextAt;
         if (line.Due) line.NextAt = _time + Bb.BbSelfUpdate.Interval;
+        // 1.0.0.150: the stack count drops held for this holder's pass go out on it (ProtocolSpellEffectSink.BeginStackDrop).
+        if (line.Due) _effects.OnHolderPass(unit);
         return line.Due;
     }
 
@@ -637,6 +639,8 @@ public sealed partial class SpellSystem
     {
         if (!double.IsFinite(dt) || dt < 0.0) throw new ArgumentOutOfRangeException(nameof(dt));
         _time += dt;
+        // The projectile phase's own queued lines (a windup's cast frame runs SelfExecute there) wait for the next phase too.
+        LineLaunchWindowOpen = true;
         // Missiles and delayed impacts share one insertion-ordered phase. This
         // keeps Annie, Shaco, and pet projectiles in the same source order.
         TickSharedProjectiles(dt);
@@ -735,7 +739,16 @@ public sealed partial class SpellSystem
         if (!double.IsFinite(dt) || dt < 0.0) throw new ArgumentOutOfRangeException(nameof(dt));
         RunLateLandings();
         _championDispatcher.TickLate(this, dt);
+        LineLaunchWindowOpen = false;
     }
+
+    /// <summary>
+    /// 1.0.0.150: open from the start of <see cref="Tick"/> to the end of <see cref="TickLateChampions"/>: a line with no windup queued then
+    /// waits for the next step's projectile phase, so it leaves at once instead, its creation in this step's flush
+    /// (<see cref="Bb.BbLineMissile.AnnounceLaunch"/>). Shut before (the orders and combat of the step), where a queued line is launched by this
+    /// step's projectile phase.
+    /// </summary>
+    internal bool LineLaunchWindowOpen { get; private set; }
 
     /// <summary>
     /// Batch 659 (community report of 3 November 2026, "E > R > W cancel not possible?"): a cast pressed during the hero's own locked dash

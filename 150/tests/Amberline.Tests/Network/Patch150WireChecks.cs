@@ -1044,6 +1044,47 @@ public static class Patch150WireChecks
         TestAssert.False(Patch150Batch.Fits(new byte[256]), "a size byte holds 255 at most");
     }
 
+    [Check("protocol.150-spawn-minion-nested-in-its-enter-visibility")]
+    public static void SpawnMinionGoesInsideItsEnterVisibility()
+    {
+        // Riot's 150 replays: 0xB7 {u16 nested size} {u16 size, 0x7A ...} then the 0xB7 body (an EliseSpiderling: 204 = 5 + 2 + 170 + 27).
+        byte[] Packet(byte opcode, uint netId, int body)
+        {
+            var bytes = new byte[5 + body];
+            bytes[0] = opcode;
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1), netId);
+            for (var index = 5; index < bytes.Length; index++) bytes[index] = (byte)(index * 3 + opcode);
+            return bytes;
+        }
+        byte[] Visibility(uint netId)
+        {
+            var bytes = Packet(0xB7, netId, 29);
+            bytes[5] = 0; bytes[6] = 0;
+            return bytes;
+        }
+        var spawn = Packet(0x7A, 0x40030002, 163);
+        var visibility = Visibility(0x40030002);
+        var unseen = Packet(0x7A, 0x40030003, 163);
+        var other = Visibility(0x40030004);
+        var replication = Packet(0xC1, 0, 22);
+        var packets = new List<byte[]> { spawn, replication, visibility, Packet(0xAB, 0x40030002, 10), unseen, other };
+        var read = new List<byte[]>();
+        foreach (var bytes in Patch150Batch.Build(packets))
+            read.AddRange(bytes[0] == Patch150Batch.Opcode ? Patch150Batch.Split(bytes)! : [bytes]);
+        TestAssert.Equal(5, read.Count, "the creation went inside its visibility");
+        var nested = read[0];
+        TestAssert.Equal((byte)0xB7, nested[0]);
+        TestAssert.Equal(visibility.Length + 2 + spawn.Length, nested.Length);
+        TestAssert.Equal(2 + spawn.Length, BinaryPrimitives.ReadUInt16LittleEndian(nested.AsSpan(5)) & 0x7FF, "the nested block's size");
+        TestAssert.Equal(spawn.Length, (int)BinaryPrimitives.ReadUInt16LittleEndian(nested.AsSpan(7)));
+        TestAssert.True(nested.AsSpan(9, spawn.Length).SequenceEqual(spawn), "the 0x7A whole");
+        TestAssert.True(nested.AsSpan(9 + spawn.Length).SequenceEqual(visibility.AsSpan(7)), "then the 0xB7's own body");
+        TestAssert.True(read[1].AsSpan().SequenceEqual(replication), "the replication between them follows");
+        TestAssert.Equal((byte)0xAB, read[2][0]);
+        TestAssert.True(read[3].AsSpan().SequenceEqual(unseen), "a creation with no visibility after it stays alone");
+        TestAssert.True(read[4].AsSpan().SequenceEqual(other), "another unit's visibility stays as it is");
+    }
+
     [Check("protocol.150-chain-missile-sync-as-riot")]
     public static void ChainMissileSyncCarriesItsTargetsOnly()
     {

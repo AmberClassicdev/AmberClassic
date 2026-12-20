@@ -140,6 +140,15 @@ public readonly record struct UnboundEffectFallback(Position2 Position, Position
 /// </summary>
 public interface ISpellEffectSink
 {
+    /// <summary>
+    /// 1.0.0.150: the count update of a stack <paramref name="buff"/> loses in the scope these open (<see cref="Bb.BbBuffRuntime"/>) waits for
+    /// its holder's next pass (<see cref="OnHolderPass"/>), as Riot's did. The default sends it at once.
+    /// </summary>
+    void BeginStackDrop(Entity unit, BuffState buff) { }
+    void EndStackDrop() { }
+    /// <summary>1.0.0.150: <paramref name="unit"/>'s update pass (<c>SpellSystem.StepSelfUpdate</c>): the count updates held for it go out.</summary>
+    void OnHolderPass(Entity unit) { }
+
     bool IsReferenceReady(Entity unit);
     void SendCast(Entity caster, SpellCastInfo info, long casterPositionSyncId = 0, bool missileOnlyForCaster = false);
     /// <summary>
