@@ -8,4 +8,10 @@ internal static class BbMoveRules
     /// The 1.0.0.132 line measures the centres (its recorded games).
     /// </summary>
     public const bool MoveAwayMeasuresCentres = false;
+
+    /// <summary>
+    /// False: <c>BBMoveAway</c>'s <c>IdealDistance</c> above 0 caps the way travelled and leaves the speed. The 1.0.0.132 line sizes
+    /// the speed instead (its recorded games).
+    /// </summary>
+    public const bool MoveAwayIdealDistanceScalesSpeed = false;
 }

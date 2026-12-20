@@ -160,13 +160,19 @@ internal sealed partial class BbNativeHandlers
 #pragma warning restore CS0162
         var travel = Sum(call, "Distance") - away;
         var ideal = Sum(call, "IdealDistance");
-        if (ideal > 0.0) travel = Math.Min(travel, ideal);
+        var speed = Sum(call, "Speed");
+        // IdealDistance above 0 caps the way, except on a line whose recorded games show it sizing the speed as BBMove's does
+        // (BbMoveRules.MoveAwayIdealDistanceScalesSpeed: the 1.0.0.132 line).
+#pragma warning disable CS0162 // one of the two branches is unreachable on each line
+        if (BbMoveRules.MoveAwayIdealDistanceScalesSpeed) speed = IdealSpeed(speed, travel, ideal);
+        else if (ideal > 0.0) travel = Math.Min(travel, ideal);
+#pragma warning restore CS0162
         if (travel <= 1e-9) return;
         // Reconstruction: a unit standing on the centre is pushed along its own facing.
         var (ux, uz) = current > 1e-6 ? (dx / current, dz / current) : (unit.Facing.X, unit.Facing.Z);
         var requested = new Position2(unit.Position.X + ux * travel, unit.Position.Z + uz * travel);
         var (type, postpone, face) = MoveOptions(call);
-        _host.Moves.Start(unit, requested, Sum(call, "Speed"), Sum(call, "Gravity"), type, postpone, face);
+        _host.Moves.Start(unit, requested, speed, Sum(call, "Gravity"), type, postpone, face);
     }
 
     /// <summary>

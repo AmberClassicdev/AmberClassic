@@ -65,7 +65,9 @@ public static partial class ScriptedCampExperienceChecks
             TestAssert.True(UseGroundItem(runtime, 1, hero, 0, point), $"a Sight Ward is placed at {point}");
             return runtime.World.Entities.Values.Single(unit => unit.IsWard && unit.Alive && Distance(unit.Position, point) < 1.0);
         }
-        double Pushed(Entity ward, Entity from) => 300.0 + ward.CombatRadius + from.CombatRadius;
+        // ResistantSkin / SharedWardBuff: BBMoveAway to Distance 300. On the 1.0.0.132 line the native counts from the centres
+        // (BbMoveRules, read from the recorded pushes of other spells; no ward push is in the recorded games).
+        double Pushed(Entity ward, Entity from) => 300.0;
 
         // A ward in the pit before the spawn (the 180 s Sight Ward is placed 40 s before it).
         var pit = runtime.Waves!.LevelScript.NeutralCamps.Single(camp => camp.Number == 12).Positions[0];

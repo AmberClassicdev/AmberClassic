@@ -154,6 +154,14 @@ public static class BbMoveChecks
             "DistanceInner", 0, "MovementType", BbTest.Ref("FURTHEST_WITHIN_RANGE"), "MovementOrdersType", BbTest.Ref("CANCEL_ORDER"),
             "IdealDistance", 100]);
         Activate(match, foe, match.Hero, Script([away], hooks: false));
+        if (TestLine.Patch132)
+        {
+            // The 1.0.0.132 line follows its recorded games (BbMoveRules): the push keeps its length (225 from the centre, 125 from 100
+            // away) and IdealDistance sizes the speed, 200 x 125 / 100, so it lasts the 0.5 s of its stun.
+            TestAssert.Near(125.0, BbSpellHostDistance(foe.ForcedMove!.Destination, origin), 4.0, "the push ends 225 from the centre");
+            TestAssert.Near(250.0, foe.ForcedMove!.Speed, 0.5, "IdealDistance 100 sizes the speed: 200 x 125 / 100");
+            return;
+        }
         TestAssert.Near(100.0, BbSpellHostDistance(foe.ForcedMove!.Destination, origin), 4.0, "the push from a unit is capped at its IdealDistance 100");
     }
 
