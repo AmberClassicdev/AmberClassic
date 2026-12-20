@@ -127,6 +127,8 @@ public interface IBbGameHost
     /// <summary>Lua's <c>math.random()</c> in [0, 1).</summary>
     double Random();
     void Say(object? unit, string? text);
+    /// <summary>BBSay with the floating text type of the 1.0.0.150 client (the Amberline parameter <c>FloatTextType150</c>; 0 when absent).</summary>
+    void Say(object? unit, string? text, int floatTextType) => Say(unit, text);
     /// <summary>Lua's <c>_ALERT</c>.</summary>
     void Alert(string? text);
 }
