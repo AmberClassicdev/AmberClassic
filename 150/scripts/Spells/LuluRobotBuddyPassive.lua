@@ -78,4 +78,9 @@ BuffOnUpdateActionsBuildingBlocks = {
     } },
     { Function = BBIssueOrder, Params = { WhomToOrderVar = "Owner", TargetOfOrderVar = "Anchor", Order = AI_MOVETO } },
   } },
+  -- Riot's 1.0.0.150/151 replays: while Lulu is dead Pix gets an NpcDie 0x9B on every update (0.26 s, one or two), the answer of its
+  -- LuluFairyAI OnOrder to an order with no living owner. So the order goes out on each update while the one it follows is dead.
+  { Function = BBIf, Params = { Src1Var = "Follow", CompareOp = CO_IS_DEAD }, SubBlocks = {
+    { Function = BBIssueOrder, Params = { WhomToOrderVar = "Owner", TargetOfOrderVar = "Anchor", Order = AI_MOVETO } },
+  } },
 }
