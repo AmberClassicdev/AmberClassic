@@ -15,12 +15,21 @@ namespace Amberline.Network.Replication;
 /// store cannot put in an entry (more than 127 points, off the grid, sync id 0 or 1) goes out as it was built.
 /// </para>
 /// <para>
-/// Known risk, Riot's too: an entry naming a unit the client lacks returns without reading its points, so the rest of that group is
-/// misread. Every route here was routed to a client that knows its unit, and the group leaves before any other packet.
+/// An entry naming a unit the client does not have yet is not lost: MovementHelper::HandleWaypoint (0x4c0c90) reads its points first,
+/// then keeps them for that net id (0x4c0f35) and goes on with the next entry. The sync id is checked per unit (the unit's movement
+/// component, vfunc +0x14), so a group whose sync id is lower than the one before is still applied to units it is new for.
 /// </para>
 /// </summary>
 public sealed partial class ClientReplicationStore
 {
+    /// <summary>
+    /// NOT RETAIL (owner's test switch, 20 December 2026; off by default): the WaypointGroups go out reliable on channel 4 instead of
+    /// unsequenced. Riot's 150 server sent them unsequenced, so a lost group is never sent again: the client keeps the unit on its old route
+    /// until the next one (a lane minion's refresh 2 s later, a hero's next order), then sets it on the new one, which can show as a small
+    /// teleport. With AMBERLINE_RELIABLE_ROUTES=1 in the server's environment, ENet sends a lost group again instead. For an A/B test only.
+    /// </summary>
+    public static bool ReliableRoutes { get; set; } = Environment.GetEnvironmentVariable("AMBERLINE_RELIABLE_ROUTES") == "1";
+
     /// <summary>The match's navigation bounds (the grid of the group's points); routes are not grouped without them.</summary>
     public NavigationBounds? RouteBounds { get; set; }
 
@@ -79,6 +88,6 @@ public sealed partial class ClientReplicationStore
         _routeSync = 0;
         RouteGroups++;
         return ProtocolEncoding.Packet(LeagueProtocolConstants.LowPriorityChannel, ProtocolEncoding.Finish(stream), _routeEncrypt,
-            LeaguePacketReliability.Unsequenced, [.. references]);
+            ReliableRoutes ? LeaguePacketReliability.Reliable : LeaguePacketReliability.Unsequenced, [.. references]);
     }
 }
