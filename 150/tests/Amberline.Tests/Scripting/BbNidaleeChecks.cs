@@ -264,10 +264,12 @@ public static class BbNidaleeChecks
         match.Foe.Position = new Position2(7650, 7000);
         match.Advance(0.3);
         TestAssert.True(Of(match.Foe, "BushwhackDebuff") is null && trap.Alive, "before 0.9 s the trap is not armed");
-        match.Advance(0.5);
+        // The 0.9 s arming period is tested on the trap's quarter-second pass, and so is the scan once it is armed (Riot 150/151 spectator
+        // replays: nidalee_trap_team_id_green.troy 1.3 to 1.5 s after the trap is placed, never 0.9).
+        match.Advance(1.3);
         var debuff = Of(match.Foe, "BushwhackDebuff");
         TestAssert.True(debuff is not null && debuff.CasterNetId == match.Hero.NetId, "the armed trap puts her debuff on the enemy within 150");
-        TestAssert.Near(12.0, debuff!.ExpiresAt, 0.6, "for twelve seconds");
+        TestAssert.Near(12.0, debuff!.ExpiresAt, 1.0, "for twelve seconds");
         TestAssert.False(trap.Alive, "the trap is spent: its buff ends and its 4000-damage hit on itself kills it");
         NearF32(armor * 0.7, match.Foe.Armor, "rank 3: 30 percent less armor");
         NearF32(resistance * 0.7, match.Foe.SpellBlock, "and 30 percent less magic resistance");
@@ -298,7 +300,7 @@ public static class BbNidaleeChecks
         match.Learn(3);
         match.Refill();
         TestAssert.True(match.Cast(1, at: new Position2(7600, 7000)), "Bushwhack");
-        match.Advance(1.5);
+        match.Advance(1.5 + HolderPass150.Lag); // 1.0.0.150: the marker is the trap's update, on its pass (armed 1.3-1.5 s after the cast at Riot)
         var marker = match.Log.EffectCalls.Single(call => call.Name.Equals("nidalee_trap_team_id_green.troy", StringComparison.OrdinalIgnoreCase));
         TestAssert.Equal("empty.troy", marker.EnemyName, "the effect carries its enemy variant");
         var trap = match.Runtime.World.Entities.Values.Single(unit => unit.Kind == EntityKind.NidaleeTrap);
@@ -341,7 +343,7 @@ public static class BbNidaleeChecks
         TestAssert.True(match.Runtime.Spells.CanSeeTarget(match.Foe, trap), "an enemy 300 units away sees it");
         TestAssert.True(Of(match.Foe, "BushwhackDebuff") is null && trap.Alive, "nobody stepped on it");
         match.Foe.Position = trap.Position;
-        match.Advance(0.5);
+        match.Advance(1.0); // armed and scanned on the trap's quarter-second pass (see the Bushwhack check above)
         TestAssert.True(Of(match.Foe, "BushwhackDebuff") is not null && !trap.Alive, "stepping on it springs it");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, Failures(match));
     }

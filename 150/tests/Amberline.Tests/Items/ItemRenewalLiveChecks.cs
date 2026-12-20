@@ -367,10 +367,13 @@ public static class ItemRenewalLiveChecks
             runtime.Buffs.TickBuffs(target, dt);
         }
 
+        // 1.0.0.150 (Riot replays): the first update of a buff is its holder's first pass in a later step than the add, 0 to one pass
+        // (8 steps here, 0.26 s at Riot) after it.
         var beforeImmediate = target.Health;
-        Step(0.01);
+        var waited = 0;
+        while (target.Health == beforeImmediate && waited < 9) { Step(1.0 / 30.0); waited++; }
         TestAssert.Near(beforeImmediate - 4.0, target.Health, 1e-9,
-            "Mourning pulses once on its first update");
+            "Mourning pulses once on its first update, the target's next pass");
 
         var beforeHalf = target.Health;
         Step(0.4);
@@ -424,7 +427,8 @@ public static class ItemRenewalLiveChecks
         TestAssert.False(capture.Packets.Any(IsBuffRemove),
             "backlogged Mourning renewal emits no remove/re-add churn");
         beforeCoarse = target.Health;
-        runtime.Buffs.TickBuffs(target, 0.1);
+        // 1.0.0.150: the next update is the target's next pass.
+        for (var step = 0; step < 9 && target.Health == beforeCoarse; step++) Step(1.0 / 30.0);
         TestAssert.Near(beforeCoarse - 4.0, target.Health, 1e-9,
             "Mourning drains one retained backlog pulse per update");
 
@@ -465,7 +469,12 @@ public static class ItemRenewalLiveChecks
             DamageType.Physical, DamageSourceKind.Basic),
             "reverse-team Mourning hit lands");
         var reverseBeforePulse = reverseTarget.Health;
-        reverseRuntime.Buffs.TickBuffs(reverseTarget, 0.01);
+        // 1.0.0.150: the first update is the holder's first pass in a later step (see above).
+        for (var waitedReverse = 0; reverseTarget.Health == reverseBeforePulse && waitedReverse < 9; waitedReverse++)
+        {
+            reverseRuntime.Spells.Tick(1.0 / 30.0);
+            reverseRuntime.Buffs.TickBuffs(reverseTarget, 1.0 / 30.0);
+        }
         TestAssert.Near(reverseBeforePulse - 4.0, reverseTarget.Health, 1e-9,
             "reverse-team Mourning pulses on its first update");
     }

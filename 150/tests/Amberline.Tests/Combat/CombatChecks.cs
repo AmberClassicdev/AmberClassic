@@ -1175,18 +1175,25 @@ public static class CombatChecks
         }
         // The add step's own buff update runs on the hit's clock (production takes it in the same step as the swing,
         // after the spell phase has counted that step): that sample is what stamps LastTimeExecuted.
-        runtime.Buffs.TickBuffs(target, 0.0);
+        // The hook runs on the holder's quarter-second pass (Riot 150 replays, BbBuffRuntime.OnTick), and that line is stepped by the spell
+        // phase: the sample takes both, as a production step does.
+        // 1.0.0.150 (Riot replays): the first update is the holder's first pass in a later step (0 to 0.26 s after the add), and the body
+        // runs on the first pass at or past one period after it; the check steps at 30 Hz like a production match.
+        Step(0.0);
         var beforeTick = target.Health;
-        Step(0.99);
-        TestAssert.Equal(beforeTick, target.Health,
-            "Burning does not deal an immediate or early periodic tick");
-        TestAssert.Near(3.01, burning.ExpiresAt, 1e-8);
-        Step(0.01);
+        var waited = 0.0;
+        while (target.Health == beforeTick && waited < 1.0 + 2 * HolderPass150.Lag + 0.05)
+        {
+            Step(1.0 / 30.0);
+            waited += 1.0 / 30.0;
+        }
+        TestAssert.True(waited >= 1.0 - 1e-6 && waited <= 1.0 + 2 * HolderPass150.Lag + 1e-6,
+            $"Burning does not deal an immediate or early periodic tick ({waited:0.000} s)");
         TestAssert.Near(beforeTick - 15.0, target.Health, 1e-8,
             "Burning deals one delayed true-damage proc despite armor");
-        TestAssert.Near(3.0, burning.ExpiresAt, 1e-8);
-        Step(0.25);
-        TestAssert.Near(2.75, burning.ExpiresAt, 1e-8);
+        TestAssert.Near(4.0 - waited, burning.ExpiresAt, 1e-6);
+        for (var quarter = 0; quarter < 8; quarter++) Step(1.0 / 30.0);
+        TestAssert.Near(4.0 - waited - 8.0 / 30.0, burning.ExpiresAt, 1e-6);
 
         capture.Packets.Clear();
         dragon.AttackCooldown = 0.0;
@@ -1217,10 +1224,15 @@ public static class CombatChecks
         TestAssert.True(renewed.Payload.ScriptSchedulesPeriodic,
             "a same-instance Dragon renewal keeps the script's own periodic");
         var beforeRenewedTick = target.Health;
-        Step(0.74);
-        TestAssert.Equal(beforeRenewedTick, target.Health,
-            "a fractional renewal does not tick immediately");
-        Step(0.01);
+        var sinceRenewal = 0.0;
+        while (target.Health == beforeRenewedTick && sinceRenewal < 1.0 + HolderPass150.Lag)
+        {
+            Step(1.0 / 30.0);
+            sinceRenewal += 1.0 / 30.0;
+        }
+        // The script's clock survives the renewal: the next tick is one period after the last one (8 steps before the renewal), on the pass.
+        TestAssert.True(sinceRenewal + 8.0 / 30.0 >= 1.0 - 1e-6 && sinceRenewal + 8.0 / 30.0 <= 1.0 + HolderPass150.Lag + 1e-6,
+            $"a fractional renewal does not tick immediately and keeps the one-second clock ({sinceRenewal:0.000} s after it)");
         TestAssert.Near(beforeRenewedTick - 15.0, target.Health, 1e-8,
             "the renewed Dragon burn keeps the script's one-second clock");
         Step(3.25);
@@ -1591,9 +1603,20 @@ public static class CombatChecks
         TestAssert.Equal(3, Marks(firstHero, source), "and the victim's");
         TestAssert.Near(150, Hit(source, nextHero), 1e-8, "a fresh victim has none of its own (3 + 0)");
         runtime.Buffs.TickBuffs(firstHero, 1.01);
+        // 1.0.0.150 (Riot replays): a lapsed buff ends on its holder's next pass (0 to 0.26 s later), which the spell phase steps.
+        for (var step = 0; step < 9 && Marks(firstHero, source) > 0; step++)
+        {
+            runtime.Spells.Tick(1.0 / 30.0);
+            runtime.Buffs.TickBuffs(firstHero, 1.0 / 30.0);
+        }
         TestAssert.Equal(0, Marks(firstHero, source), "three seconds expire the victim's marker");
         TestAssert.Equal(3, Marks(source, source), "the turret's own was renewed by the swing on the other hero");
         runtime.Buffs.TickBuffs(source, 3.01);
+        for (var step = 0; step < 9 && Marks(source, source) > 0; step++)
+        {
+            runtime.Spells.Tick(1.0 / 30.0);
+            runtime.Buffs.TickBuffs(source, 1.0 / 30.0);
+        }
         TestAssert.Equal(0, Marks(source, source), "three quiet seconds expire the turret's own marker too");
         TestAssert.Near(90, Hit(source, firstHero), 1e-8, "the ramp starts over from a clean history");
 
@@ -2585,22 +2608,25 @@ public static class CombatChecks
             }
         }
 
-        Advance(0.8);
-        TestAssert.Equal(rest, turret.Armor, "no search before the first TickRate period elapses");
-        Advance(1.2);
-        TestAssert.Equal(open, turret.Armor, "the 1.0 s search finds the enemy lane minion");
-        Advance(1.4);
+        // 1.0.0.150 (Riot replays: a TickRate buff's update runs on its holder's first pass after the add, 0 to 0.26 s, then on the first
+        // pass at or past each TickRate; Tristana's E, Fizz's and Zilean's bombs): the first search is the turret's first pass.
+        double Until(Func<bool> done, double limit)
+        {
+            while (!done() && clock < limit) Advance(clock + 0.1);
+            return clock;
+        }
+        var first = Until(() => turret.Armor == open, 2.0);
+        TestAssert.Equal(open, turret.Armor, "the first search finds the enemy lane minion");
+        TestAssert.True(first <= HolderPass150.Lag + 0.1 + 1e-9, $"the first search is the turret's first pass ({first:0.0} s)");
+        Advance(first + 0.4);
         minion.Position = far; // leaves between searches
-        Advance(8.8);
-        TestAssert.Equal(open, turret.Armor, "the buff lasts eight seconds from the 1.0 s search");
-        Advance(9.2);
-        TestAssert.Equal(rest, turret.Armor,
-            "it ends 8 s after the last search that saw the minion (1.0 s), not after the last step that did (1.4 s)");
+        var ends = Until(() => turret.Armor == rest, first + 10.0);
+        TestAssert.True(ends >= first + 8.0 - 1e-9 && ends <= first + 8.0 + HolderPass150.Lag + 0.1 + 1e-9,
+            $"it ends 8 s after the last search that saw the minion ({first:0.0} s), on the pass: {ends:0.0} s");
         minion.Position = near; // returns between searches
-        Advance(9.8);
-        TestAssert.Equal(rest, turret.Armor, "a minion arriving between searches waits for the next whole second");
-        Advance(10.3);
-        TestAssert.Equal(open, turret.Armor, "the 10.0 s search picks it up");
+        var back = Until(() => turret.Armor == open, ends + 3.0);
+        TestAssert.True(back > ends + 1e-9 && back <= ends + 1.0 + HolderPass150.Lag + 0.1 + 1e-9,
+            $"a minion arriving between searches waits for the next search ({ends:0.0} to {back:0.0} s)");
     }
 
     [Check("combat.turret-champion-delta")]

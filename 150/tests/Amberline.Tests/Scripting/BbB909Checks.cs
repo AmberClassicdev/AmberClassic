@@ -56,7 +56,9 @@ public static class BbB909Checks
         for (var i = 0; i < 2; i++)
         {
             var raise = raises[i];
-            TestAssert.Near(i + 1.0, raise.At - hitAt, 2 * Step + 1e-6, $"raise {i + 1} comes {i + 1} s after the hit: " + text);
+            // The counter's one-second period is tested on his quarter-second pass (Riot 150/151 spectator replays: first raise 1.11 to 1.27 s
+            // after the hit, then one every 1.037 s).
+            TestAssert.True(raise.At - hitAt >= i + 1.0 - 1e-6 && raise.At - hitAt <= i + 1.3, $"raise {i + 1} comes on his first pass {i + 1} s after the hit: " + text);
             TestAssert.Near(raise.At - hitAt, raise.Running, 2 * Step + 1e-4, $"raise {i + 1} tells the client the timer has run since the hit: " + text);
             TestAssert.Near(4.0 + margin, raise.Duration + raise.Running, 1e-3, $"raise {i + 1} keeps the ring's 4 s total: " + text);
         }

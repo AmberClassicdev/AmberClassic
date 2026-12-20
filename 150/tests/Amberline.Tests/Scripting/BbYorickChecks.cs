@@ -420,14 +420,17 @@ public static class BbYorickChecks
         TestAssert.Equal(1, burst.Count, "one burst hit on the foe at the ghoul");
         NearF32(baseDamage[2] + hero.AbilityPower, burst[0].Raw, "130 + 1.0 ability power at rank 3, magic area damage");
         TestAssert.True(Buff(foe, "YorickDecayedSlow") is { Type: BuffType.Slow } slow && slow.ExpiresAt is > 1.2 and <= 1.5, $"the burst slows for 1.5 s: {Names(foe)}");
+        // 1.0.0.150: the cloud's first update is on the ghoul's first pass, one interval after it was made.
+        match.Advance(HolderPass150.Lag);
         TestAssert.True(Buff(foe, "YorickDecayedAuraSlow") is not null, "the cloud already slows the foe");
         TestAssert.True(Buff(ghoul, "YorickDecayedDiseaseCloud") is not null && Buff(ghoul, "YorickDecayedLogic") is not null, $"the cloud and the Logic buff are on the ghoul: {Names(ghoul)}");
         TestAssert.True(Buff(hero, "YorickSummonDecayed") is { } marker && marker.ExpiresAt is > 4.5 and <= 5.0, $"the summon marker is on Yorick: {Names(hero)}");
 
         // The ghoul rots: 20 percent of its maximum health per 0.9 s.
-        match.Advance(born + 1.0 - match.Now);
+        // 1.0.0.150: the decay runs on the ghoul's pass (its first one ~0.26 s after it appears, then the first pass at or past each 0.9 s).
+        match.Advance(born + 1.0 + 2 * HolderPass150.Lag - match.Now);
         TestAssert.Near(0.8 * ghoul.MaxHealth, ghoul.Health, 1.0, "one decay tick after a second");
-        match.Advance(born + 2.0 - match.Now);
+        match.Advance(born + 2.0 + 2 * HolderPass150.Lag - match.Now);
         TestAssert.Near(0.6 * ghoul.MaxHealth, ghoul.Health, 1.0, "two after two seconds");
         TestAssert.True(Buff(foe, "YorickDecayedSlow") is null, "the burst slow is over");
         TestAssert.True(Buff(foe, "YorickDecayedAuraSlow") is not null, "the cloud keeps slowing whoever stands within 275 of the ghoul");
@@ -435,7 +438,7 @@ public static class BbYorickChecks
         TestAssert.Near(4.75, match.Now - born, 0.55, "the ghoul dies by itself at about 4.5 s (the summon marker ends it at 5 s)");
         match.Advance(0.1);
         TestAssert.True(Ghouls(match).Length == 0 && Buff(hero, "YorickSummonDecayed") is null, "the marker is gone with it");
-        match.Advance(1.2);
+        match.Advance(1.2 + HolderPass150.Lag);
         TestAssert.True(Buff(foe, "YorickDecayedAuraSlow") is null, "the cloud left with the ghoul and its slow runs out");
 
         // A second ghoul takes half of the damage of an area spell (YorickDecayedLogic.BuffOnPreMitigationDamage), not of a single-target one.
@@ -822,7 +825,8 @@ public static class BbYorickChecks
         TestAssert.True(match.Cast(1, at: new Position2(6700, 6700)), "Omen of Pestilence at an empty spot");
         var ghoul = AwaitGhouls(match, 1)[0];
         var born = match.Now;
-        match.Advance(1.0);
+        // 1.0.0.150: a new unit's first pass is one interval after its creation, and the decay's periodic is seeded there.
+        match.Advance(1.0 + 2 * HolderPass150.Lag);
         TestAssert.True(ghoul.Health < ghoul.MaxHealth, "the ghoul rots");
         while (ghoul.Alive && match.Now - born < 8.0) match.Advance(Step);
         TestAssert.False(ghoul.Alive, "and dies by itself");

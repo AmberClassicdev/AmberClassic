@@ -65,7 +65,7 @@ public static class BbMaokaiChecks
         var stunned = Appears(match, foe, "MaokaiTrunkLineStun", 1.0);
         TestAssert.True(!double.IsNaN(stunned), $"the knock-away stun lands (foe buffs {Names(foe)}, foe hits {Hits(match)})");
         TestAssert.True(!double.IsNaN(Appears(match, foe, "Slow", 1.0)), "the slow lands");
-        TestAssert.Near(0.5, Vanishes(match, foe, "MaokaiTrunkLineStun", 2.0) - stunned, 0.15, "the stun lasts half a second");
+        HolderPass150.Ends(0.5, Vanishes(match, foe, "MaokaiTrunkLineStun", 2.0) - stunned, "the stun lasts half a second, to the foe's pass", before: 0.15);
         match.Advance(1.0);
         // Batch 252 (open item c of batch 249): MaokaiTrunkLineStun's BBMoveAway asks for the body gap + 225 at speed 200 with IdealDistance 100, and the
         // engine reads IdealDistance as the cap of the way (BbNativeHandlers.MoveAway, W26): 100 units in the 0.5 s of the stun. The same call shape is

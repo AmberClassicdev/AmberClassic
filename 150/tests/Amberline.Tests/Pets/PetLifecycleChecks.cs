@@ -33,6 +33,8 @@ public static class PetLifecycleChecks
             var deadline = victim.RespawnAt;
             var gold = killer.Gold; var deaths = victim.ChampionDeaths;
             runtime.Tick(1);
+            // 1.0.0.150: YorickRADelay ends on the holder's pass at or past its duration (0 to 0.26 s later), and its end adds the zombie buff.
+            for (var step = 0; step < 9 && !victim.Buffs.Any(buff => buff.Name == "YorickRAZombie"); step++) runtime.Tick(1.0 / 30.0);
             TestAssert.True(victim.YorickRevival is not null && victim.Alive);
             var capture = new PacketCapture();
             runtime.Delivery.AddObserver(new ReplicationObserver(0x93000110, Team.Order, victim.NetId, capture));
@@ -46,7 +48,13 @@ public static class PetLifecycleChecks
                 runtime.Tick(.94 - lived);
                 TestAssert.True(victim.Alive, "no early scan before .95 seconds");
                 TestAssert.Near(victim.MaxHealth * .1 + 1, victim.Health, 0, "scan does not decay health");
-                runtime.Tick(.06);
+                // 1.0.0.150: the periodic is seeded on the buff's first update (its holder's first pass after the add) and the scan comes on
+                // the first pass at or past its due time, so it lands up to two passes later than the bare 0.95 s.
+                for (var step = 0; step < 18 && victim.Alive; step++)
+                {
+                    victim.Health = victim.MaxHealth * .1 + 1; // the scan's threshold, whatever the regeneration of the extra steps
+                    runtime.Tick(1.0 / 30.0);
+                }
             }
             else
             {
@@ -56,7 +64,7 @@ public static class PetLifecycleChecks
                 runtime.Combat.ApplyHit(killer.NetId, victim.NetId, 200, DamageType.Physical, DamageSourceKind.Spell);
             }
             runtime.Delivery.Flush();
-            TestAssert.False(victim.Alive, "YOR-02 callback force-ends temporary life");
+            TestAssert.False(victim.Alive, "YOR-02 callback force-ends temporary life (periodic " + periodic + ")");
             TestAssert.True(victim.YorickRevival is null);
             TestAssert.Near(deadline, victim.RespawnAt, 0, "original respawn deadline survives");
             TestAssert.Near(gold, killer.Gold, 0, "no second kill reward");
