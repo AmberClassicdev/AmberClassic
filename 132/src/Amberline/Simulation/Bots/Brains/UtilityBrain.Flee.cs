@@ -34,9 +34,10 @@ public sealed partial class UtilityBrain
     {
         var me = o.Self.Unit;
         FleeWhy = "";
+        // The Crystal Scar only (owner's case; on Summoner's Rift the bench showed no gain: 25 deaths against 22 in 6 games).
         // Owner, 19 December 2026: "when low" (bench of 19 December 2026: also fleeing at higher health, from a retreat outnumbered, drew more
         // bots into fights on the Crystal Scar).
-        if (o.Walkable is null || me.Dead || me.HealthFraction >= FleeHealth || !o.Enemies.Any(e => Threatens(o, e, FleeThreatReach)))
+        if (o.Map != CrystalScar || o.Walkable is null || me.Dead || me.HealthFraction >= FleeHealth || !o.Enemies.Any(e => Threatens(o, e, FleeThreatReach)))
         {
             _fleeRefuge = null;
             _fleeAt = -100;

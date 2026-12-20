@@ -63,9 +63,9 @@ public static class FleeChecks
     public static void FleesAroundEnemiesOnTheWayHome()
     {
         // A chaser 400 behind it (east) and two enemy heroes 1500 ahead on the way home (west); a healthy ally to the north.
-        Observation Cut(bool blockers, bool ally, bool walkable = true, double chaser = 4400)
+        Observation Cut(bool blockers, bool ally, bool walkable = true, double chaser = 4400, int map = 8)
         {
-            var o = Field(8, walkable);
+            var o = Field(map, walkable);
             o.Enemies.Add(Enemy(77, chaser, 0));
             if (blockers) { o.Enemies.Add(Enemy(78, 2500, 0)); o.Enemies.Add(Enemy(79, 2500, 250)); }
             if (ally) o.Allies.Add(Friend(901, 4000, 2400));
@@ -112,6 +112,11 @@ public static class FleeChecks
         var fine = new UtilityBrain(0, NoHand);
         FirstMove(fine, healthy);
         TestAssert.Equal("", fine.FleeWhy, "no flee at 55%");
+
+        // Summoner's Rift: the usual retreat (the flee is the Crystal Scar's).
+        var rift = new UtilityBrain(0, NoHand);
+        FirstMove(rift, Cut(blockers: true, ally: true, map: 1));
+        TestAssert.Equal("", rift.FleeWhy, "no flee on the Rift");
 
         // The map's grid unknown: the old way (home).
         var blind = new UtilityBrain(0, NoHand);
