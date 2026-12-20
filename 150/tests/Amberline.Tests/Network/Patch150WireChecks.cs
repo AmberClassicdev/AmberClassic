@@ -657,8 +657,11 @@ public static class Patch150WireChecks
         var wire = Wire(CombatPackets.ApplyDamage(Hero, Minion, 42f, CombatPackets.WithDamageType(0x84, DamageType.Magic)), new Patch150Units());
         TestAssert.Equal(18, wire.Length);
         TestAssert.Equal((byte)0x62, wire[0]);
-        TestAssert.Equal((byte)0x94, wire[5]);
+        // Riot's 150 server: the target in the header, bit 7 of the type byte never set (replays 1.0.0.150/151).
+        TestAssert.Equal((byte)0x14, wire[5]);
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(1)));
         TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(6)));
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(10)));
         TestAssert.Equal(42f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(14)));
     }
 
