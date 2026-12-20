@@ -1071,10 +1071,12 @@ internal sealed class BbBuffRuntime
         // (the buff instance's torch restart), and the aura items re-add their aura every second. The claim rides the add so the
         // held-buff rewrite can pick the silent renewal for it.
         if (script is not null) payload.ClientActivationFx = ClientTorch(script);
-        // The copy of a buff the polls re-add every period must outlive the interval to the next re-add.
-        if (fromPoll) payload.WireDurationMargin = PollWireMargin;
-        if (ReplicatesWithGraceMargin(addType))
-            payload.WireDurationMargin = Math.Max(payload.WireDurationMargin, WireGraceStep);
+        // Recorded 1.0.0.132 games (264 games, 20 December 2026): every buff add, renewal (0x1F) and replace (0x32) carries the script's own
+        // duration: 806 327 adds of the 700 buffs whose duration is a script constant, none with +1/30 s, none with +0.25 s (Sheen 10.0, Ghost
+        // 10.0, Will of the Ancients' aura 1.0, Frozen Heart's 1.0, Prowl 2.0). The margins this line added (PollWireMargin for the polls'
+        // re-adds, WireGraceStep for the renewing add types) are no longer set, so no wire copy outlives the script's duration and no expiry is
+        // held a step for a re-add (BuffLifecycle.TickBuffs). Retail let such auras lapse and come back: Will of the Ancients' aura was removed
+        // 3 969 times for 4 575 adds in 25 recorded games. Owner's choice: "corrige tout".
         // A buff whose shipped template is a copy-paste of another spell's stays on the server (see
         // CarriesForeignBuffTemplate and BuffPayload.ServerOnlyMarker). The script keeps the add it asked for — the
         // ward's placement marker is what ItemPlacementMissile's TargetExecute tests with BBIfHasBuff before it
