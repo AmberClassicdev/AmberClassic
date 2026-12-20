@@ -176,4 +176,25 @@ public static partial class ChampionLiveRegressionChecks
         annie.Position = new Position2(ziggs.Position.X + 400.0, ziggs.Position.Z);
         Attack150(match, 0, annie); Run150(match, 1.5, "Ziggs attack");
     }
+
+    [Check("trace150.elise")]
+    public static void TraceElise()
+    {
+        using var match = new Match("Elise", Team.Order, enemyChampion: "Annie");
+        var elise = match.Hero(0); var annie = match.Hero(1);
+        elise.SkinId = TraceSkin150;
+        for (var slot = 0; slot < 4; slot++) elise.SpellRanks[slot] = Math.Max(1, elise.SpellRanks[slot]);
+        annie.Position = new Position2(elise.Position.X + 450.0, elise.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, elise, 3, elise.Position); Run150(match, 1.0, "Elise R (spider form)");
+        Cast150(match, elise, 0, annie.Position, annie); Run150(match, 1.5, "Elise spider Q on Annie");
+        annie.Position = new Position2(elise.Position.X + 600.0, elise.Position.Z);
+        Dump150("can cast E on Annie: " + match.Runtime.Spells.CanCast(elise, 2, annie.NetId, new Position3(annie.Position.X, 0, annie.Position.Z), match.Runtime.Spells.CurrentTime), []);
+        Cast150(match, elise, 2, annie.Position, annie); Run150(match, 3.0, "Elise spider E on Annie");
+        annie.Position = new Position2(elise.Position.X + 600.0, elise.Position.Z);
+        elise.SpellCooldowns[2] = 0;
+        Cast150(match, elise, 2, elise.Position); Run150(match, 0.8, "Elise spider E on the ground");
+        Dump150("can cast descent on Annie: " + match.Runtime.Spells.CanCast(elise, 2, annie.NetId, new Position3(annie.Position.X, 0, annie.Position.Z), match.Runtime.Spells.CurrentTime), []);
+        Cast150(match, elise, 2, annie.Position, annie); Run150(match, 1.5, "Elise spider E descent on Annie");
+    }
 }

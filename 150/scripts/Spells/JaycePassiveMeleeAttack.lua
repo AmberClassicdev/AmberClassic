@@ -4,10 +4,10 @@
 -- it ends, the hit shows jayce_charged_hit.troy (which this buff's 150 file preloads), and a structure takes neither (that source's rule).
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
 OnBuffActivateBuildingBlocks = {
-  {Function = BBPlayAnimation, Params = {AnimationName = "Melee_Passive", TargetVar = "Owner", Blend = false}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Melee_Passive", TargetVar = "Owner", Blend = false, Lock = false}},
 }
 OnBuffDeactivateBuildingBlocks = {
-  {Function = BBPlayAnimation, Params = {AnimationName = "Melee_Passive", TargetVar = "Owner", Blend = false}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Melee_Passive", TargetVar = "Owner", Blend = false, Lock = false}},
 }
 BuffOnHitUnitBuildingBlocks = {
   {Function = BBSpellBuffRemoveCurrent, Params = {TargetVar = "Owner"}},

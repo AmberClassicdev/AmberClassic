@@ -89,24 +89,98 @@ public static partial class ChampionLiveRegressionChecks
             "the thicket's damage");
         var lifted = -1.0;
         for (var i = 0; i < 90 && lifted < 0; i++) { match.Runtime.Tick(1.0 / 30.0); if (HasBuff150(annie, "ZyraBrambleZoneKnockUp")) lifted = i / 30.0; }
-        TestAssert.True(lifted > 1.8, "the knock-up comes 2 s later: " + lifted);
+        TestAssert.True(lifted > 1.5 && lifted < 2.0, "the vines snap as the carrier ends, 1170 / 650 = 1.8 s after the cast: " + lifted);
     }
 
-    [Check("scripting.authored150-zyra-passive-fires-after-her-death")]
-    public static void ZyraPassive()
+    private static string ZyraSlot150(Match match, Entity zyra, int slot) =>
+        ((Amberline.Simulation.Spells.Bb.BbChampionModule)match.Runtime.Dependencies.ChampionDispatcher.FindModule("Zyra")!).SpellName(zyra, slot);
+
+    private static (Match Match, Entity Zyra, Entity Annie) ZyraFalls150(int skin = 0)
     {
-        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+        var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
         var zyra = match.Hero(0);
         var annie = match.Hero(1);
+        zyra.SkinId = skin;
+        for (var slot = 0; slot < 4; slot++) zyra.SpellRanks[slot] = Math.Max(1, zyra.SpellRanks[slot]);
         annie.Position = new Position2(zyra.Position.X + 600.0, zyra.Position.Z);
         match.Runtime.Tick(0.2);
         RealHealth150(match, annie);
-        var before = annie.Health;
+        zyra.SpellCooldowns[0] = 5.0;
         zyra.Health = 1.0;
         match.Runtime.Combat.ApplyHit(annie.NetId, zyra.NetId, 100.0, DamageType.True);
-        TestAssert.False(zyra.Alive, "Zyra falls");
-        Drops150(match, annie, 3.0);
-        TestAssert.Near(99.0 + 25.0 * zyra.Level, before - annie.Health, 1.0, "the thorn's bolt");
+        match.Runtime.Tick(1.0 / 30.0);
+        return (match, zyra, annie);
+    }
+
+    [Check("scripting.authored150-zyra-r-thicket-grows-outward")]
+    public static void ZyraRGrows()
+    {
+        // The thicket grows with its carrier (ZyraBrambleZoneSplash, 650 a second, a step every 145): an enemy 400 from the centre is hit
+        // about half a second after one standing on it, and each only once.
+        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie", extraEnemy: true, extraEnemyChampion: "Ashe");
+        var zyra = match.Hero(0);
+        var annie = match.Hero(1);
+        var ashe = match.Runtime.World.Heroes().First(hero => hero.ChampionName == "Ashe");
+        var center = new Position2(zyra.Position.X + 500.0, zyra.Position.Z);
+        annie.Position = center;
+        ashe.Position = new Position2(center.X + 400.0, center.Z);
+        RealHealth150(match, annie);
+        RealHealth150(match, ashe);
+        TestAssert.True(Cast150(match, zyra, 3, center), "Stranglethorns is cast");
+        double? annieAt = null, asheAt = null;
+        var annieHits = 0; var asheHits = 0;
+        var (annieLast, asheLast) = (annie.Health, ashe.Health);
+        for (var i = 0; i < 75; i++)
+        {
+            match.Runtime.Tick(1.0 / 30.0);
+            if (annie.Health < annieLast - 1.0) { annieHits++; annieAt ??= i / 30.0; }
+            if (ashe.Health < asheLast - 1.0) { asheHits++; asheAt ??= i / 30.0; }
+            (annieLast, asheLast) = (annie.Health, ashe.Health);
+        }
+        TestAssert.True(annieAt is not null && asheAt is not null, $"both are hit ({annieAt}, {asheAt})");
+        TestAssert.True(asheAt - annieAt > 0.4 && asheAt - annieAt < 0.8, $"the edge later ({annieAt:0.00} then {asheAt:0.00})");
+        TestAssert.Equal(1, annieHits, "one hit on Annie");
+        TestAssert.Equal(1, asheHits, "one hit on Ashe");
+    }
+
+    [Check("scripting.authored150-zyra-passive-plant-form-fires-one-thorn-at-the-cursor")]
+    public static void ZyraPassive()
+    {
+        // 150 tooltip: "Upon death, Zyra returns to her plant form. After 2 seconds, she can press any ability to fire a Vengeful Thorn,
+        // dealing @f1@ true damage to each enemy it strikes. Lasts 8 seconds."
+        var (match, zyra, annie) = ZyraFalls150();
+        using var _ = match;
+        TestAssert.True(HasBuff150(zyra, "ZyraPQueenOfThorns"), "her death becomes the plant form");
+        TestAssert.True(zyra.Alive, "the plant stands (a zombie life)");
+        TestAssert.False(match.Runtime.Combat.IsTargetable(zyra, annie), "out of reach");
+        for (var slot = 0; slot < 4; slot++)
+            TestAssert.Equal("ZyraPassiveDeathManager", ZyraSlot150(match, zyra, slot), $"slot {slot} holds the thorn");
+        var before = annie.Health;
+        TestAssert.False(Cast150(match, zyra, 1, annie.Position), "not before 2 s");
+        Drops150(match, annie, 2.0);
+        TestAssert.True(Cast150(match, zyra, 1, annie.Position), "the thorn fires after 2 s");
+        Drops150(match, annie, 0.9);
+        TestAssert.Near(99.0 + 25.0 * zyra.Level, before - annie.Health, 1.0, "true damage 99 + 25 per level");
+        TestAssert.False(Cast150(match, zyra, 2, annie.Position), "one thorn only");
+        Drops150(match, annie, 1.0);
+        TestAssert.False(zyra.Alive, "the plant form ends after the thorn");
+        TestAssert.Equal("ZyraQFissure", ZyraSlot150(match, zyra, 0), "her spells are back");
+        TestAssert.Equal("ZyraBrambleZone", ZyraSlot150(match, zyra, 3), "her spells are back");
+        TestAssert.True(zyra.SpellCooldowns[0] > 1.0 && zyra.SpellCooldowns[0] < 3.0, $"what was left of a cooldown is kept ({zyra.SpellCooldowns[0]:0.00})");
+        TestAssert.True(zyra.RespawnAt > match.Runtime.Spells.CurrentTime, "her respawn timer runs");
+    }
+
+    [Check("scripting.authored150-zyra-passive-plant-form-ends-after-8-s-unfired")]
+    public static void ZyraPassiveUnfired()
+    {
+        var (match, zyra, annie) = ZyraFalls150(skin: 1);
+        using var _ = match;
+        TestAssert.Equal("ZyraPassiveDeathManagerFire", ZyraSlot150(match, zyra, 0), "Wildfire Zyra's thorn");
+        Drops150(match, annie, 7.5);
+        TestAssert.True(zyra.Alive, "still a plant at 7.5 s");
+        Drops150(match, annie, 1.0);
+        TestAssert.False(zyra.Alive, "dead after 8 s");
+        TestAssert.Equal("ZyraSeed", ZyraSlot150(match, zyra, 1), "her spells are back");
     }
 
     [Check("scripting.authored150-zyra-a-fifth-seed-replaces-the-oldest")]

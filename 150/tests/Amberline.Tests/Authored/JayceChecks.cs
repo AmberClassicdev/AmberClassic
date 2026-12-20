@@ -228,4 +228,40 @@ public static class JayceChecks
         TestAssert.Equal(1, HitsOn(match, "Foe").Count(hit => Math.Abs(hit.Dealt - bonus) < 0.05), $"GtH Effect5 bonus magic damage ({string.Join(", ", HitsOn(match, "Foe"))})");
         TestAssert.True(Buff(match.Hero, "JaycePassiveMeleeAttack") is null, "the charge is spent");
     }
+    // Teddy, 20 December 2026 (0.1.17, "Jayce ne veut pas AA après une auto, range et melee"): the charged shot's buff played its _Passive clip
+    // locked in OnBuffDeactivate, which holds the owner's CanAttack until an unlock no script sends (BbNativeHandlers.PlayAnimation, batch 911),
+    // so Jayce never swung again after the first hit of either form. The clips play unlocked (RiotZed kit.jayce.animation-traffic-416: flags 4).
+    private static int SwingsAgainst(Match match, double seconds)
+    {
+        match.Hero.AttackTarget = match.Foe.NetId;
+        var swings = 0;
+        var cooldown = match.Hero.AttackCooldown;
+        for (var tick = 0; tick < (int)Math.Round(seconds / Step); tick++)
+        {
+            match.Advance(Step);
+            if (match.Hero.AttackCooldown > cooldown + 1e-9) swings++;
+            cooldown = match.Hero.AttackCooldown;
+        }
+        match.Hero.AttackTarget = null;
+        return swings;
+    }
+
+    [Check("authored150.jayce-keeps-attacking-after-the-charged-hit-in-both-forms")]
+    public static void KeepsAttackingAfterChargedHit()
+    {
+        using var match = Arena();
+        match.Foe.MaxHealth = match.Foe.Health = 1e6;
+        ToCannon(match);
+        match.Foe.Position = new Position2(7400, 7000);
+        var cannon = SwingsAgainst(match, 6.0);
+        TestAssert.True(Buff(match.Hero, "JaycePassiveRangedAttack") is null, "the cannon charge is spent");
+        TestAssert.True(cannon >= 3, $"the cannon keeps swinging after its charged shot ({cannon} swings in 6 s)");
+        match.Advance(2.0);
+        TestAssert.True(match.Cast(3), "Transform back");
+        match.Advance(0.5);
+        match.Foe.Position = new Position2(7150, 7000);
+        var hammer = SwingsAgainst(match, 6.0);
+        TestAssert.True(Buff(match.Hero, "JaycePassiveMeleeAttack") is null, "the hammer charge is spent");
+        TestAssert.True(hammer >= 3, $"the hammer keeps swinging after its charged hit ({hammer} swings in 6 s)");
+    }
 }
