@@ -9,7 +9,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150", "BBGetOrbitCenter150", "BBSpotSeenByTeam150" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150", "BBGetOrbitCenter150", "BBSpotSeenByTeam150", "BBEndChargeCast150" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
@@ -25,8 +25,23 @@ internal sealed partial class BbNativeHandlers
             case "BBPredictUnitPosition": PredictUnitPosition(call); return true;
             case "BBGetOrbitCenter150": GetOrbitCenter150(call); return true;
             case "BBSpotSeenByTeam150": SpotSeenByTeam150(call); return true;
+            case "BBEndChargeCast150": EndChargeCast150(call); return true;
             default: return false;
         }
+    }
+
+    /// <summary>
+    /// NOT RETAIL <c>BBEndChargeCast150</c> (<c>OwnerVar</c>, <c>SlotNumber</c>, <c>AimVar</c>): tells the clients that the charged cast of that champion slot
+    /// ends here, aimed at <c>AimVar</c> (the cast answer flagged isEndCharge, <see cref="Network.Protocol.SpellPackets.CastSpellAnswerEndCharge"/>).
+    /// Varus's Piercing Arrow (150/scripts) calls it at the release, after the arrow: Riot's 1.0.0.151 servers sent it there, and the 1.0.0.150
+    /// client keeps the bow drawn and its cast bar up until it comes. The shipped scripts have no charged spell and no such block.
+    /// </summary>
+    private void EndChargeCast150(BbCall call)
+    {
+        var owner = Unit(call, "OwnerVar");
+        var aim = PositionOf(PositionOperand(call, "AimVar"));
+        if (owner is null || aim is null) return;
+        Spells.Effects.SendEndChargeCast(owner, (int)Sum(call, "SlotNumber"), aim.Value);
     }
 
     /// <summary>
