@@ -85,6 +85,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
         // The 150 CreateNeutral carries each camp's GroupBuffSide and RevealEvent from the map's level script (Patch150Wire.CreateNeutral).
         units.UseCamps(Amberline.Simulation.Neutral.NeutralDefinitions.CampsFor(runtime.GameData.Paths).Values
             .Select(camp => (camp.Number, camp.BuffSide, camp.RevealEvent)));
+        // The 150 NeutralCampEmpty names the champion that cleared the camp (Patch150Wire.ToClient).
+        units.CampKiller = camp => runtime.Delivery.NeutralCamps is { } camps && camps.TryGetValue(camp, out var state) ? state.LastKillerNetId : 0;
         // The 150 FXCreateGroup names the resource package of a particle kept in a character's folder (Patch150Wire.FxCreateGroup).
         var skinParticles = runtime.GameData.Paths.SkinParticleOwners();
         units.FxOwners = hash => skinParticles.TryGetValue(hash, out var owners) ? owners : null;

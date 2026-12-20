@@ -97,6 +97,12 @@ public sealed class NeutralCampState
     public bool Active { get; internal set; }
     public int SpawnCycles { get; internal set; }
     public bool PendingEmpty { get; internal set; }
+
+    /// <summary>
+    /// The champion that killed the generation's last member (a pet's owner), 0 for none: the unit Riot's 150 server names at 5 of the camp's
+    /// NeutralCampEmpty (replays of October 2012), whose client plays its "camp cleared" voice (0x865590, Interactive3DClearNeutralCamp).
+    /// </summary>
+    public uint LastKillerNetId { get; internal set; }
     /// <summary>
     /// Teams that have learned this generation is empty.  This is deliberately
     /// separate from each observer's delivery cursor: every eligible teammate
