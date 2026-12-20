@@ -32,7 +32,8 @@ public static partial class ChampionLiveRegressionChecks
                 var child = capture.Packets.Single(packet => IsB6Child(packet, 0x00DD4395));
                 var missileId = BinaryPrimitives.ReadUInt32LittleEndian(child.Plaintext.Span[28..]);
                 TestAssert.True(missileId != 0, "the child uses the allocated gameplay missile");
-                AssertB6ChildCast(child, hero, 0x00DD4395, 42, .25, missileId);
+                // Total time 1.0: Riot's server sent 0.25 / 0 / 1.0 in every RocketGrabMissile cast of the 1.0.0.150 and 1.0.0.151 replays (269 casts).
+                AssertB6ChildCast(child, hero, 0x00DD4395, 42, .25, missileId, totalTime: 1.0);
                 TestAssert.False(capture.Packets.Any(packet => Opcode(packet) is 0x41 or 0xB9), "the cast alone owns the initial missile and animation");
             }
             match.Runtime.Tick(.1);
