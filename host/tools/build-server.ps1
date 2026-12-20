@@ -237,7 +237,7 @@ if ($Layout -eq 'Server') {
     $release = if ($Version -and [version]$Version -ge [version]$first) { $Version } else { $first }
     $json = '{"v":1,"line":"' + $Patch + '","tag":"' + $facts.releaseTagPrefix + $release + '","host":"' + $PublicHost + '","port":' + $RemotePort +
         ',"pin":"' + $pin.ToUpperInvariant() + '","name":"' + $ServerName + '"}'
-    $invite = 'https://amberline-dev.github.io/Project-Amberline/join/#' +
+    $invite = 'https://amberclassicdev.github.io/AmberClassic/join/#' +
         [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)).TrimEnd('=').Replace('+', '-').Replace('/', '_')
     [IO.File]::WriteAllText((Join-Path $destination 'INVITE-LINK.txt'), "$invite`r`n", [Text.Encoding]::ASCII)
 }
