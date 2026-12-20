@@ -11,7 +11,7 @@ namespace Amberline.Tests.Bots;
 /// NOT RETAIL (Sundial port, step 1): the minimal brain on hand-built observations, and its acts as the packets the 132 client sends,
 /// read back by the server's own parsers. No game data: a straight lane from (0, 0) to (10000, 0), Order's fountain at (-500, 0).
 /// </summary>
-public static class BrainChecks
+public static partial class BrainChecks
 {
     private const uint Me = 0x40000001;
     /// <summary>The utility brain alone: its decisions as acts, without the human brain's hand (checked on its own below).</summary>
