@@ -488,6 +488,8 @@ internal sealed class CombatSpellAdapter : ISpellCombatService
 
     public bool GameOver => _combat.GameOver;
 
+    public bool LeapAttack150(Entity attacker, Entity target) => _combat.LeapAttack150(attacker, target);
+
     public bool IsTargetable(Entity target, Entity? observer = null) =>
         _combat.IsTargetable(target, observer);
 
