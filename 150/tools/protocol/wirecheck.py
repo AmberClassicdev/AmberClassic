@@ -713,6 +713,7 @@ READERS = {
     (3, 0xC1): ("OnReplication", replication, "case 0x823661 -> 0x971980"),
     (3, 0x69): ("ChainMissileSync", lambda d: None if len(d) >= 13 and len(d) == 13 + 4 * struct.unpack_from('<I', d, 5)[0] else f"{len(d)} bytes, Riot replays send 13 + 4 x count", "Riot replays: Sivir W 37 bytes (6), Master Yi Q 29 (4)"),
     (3, 0x9C): ("UseItemAns", 8, "PKT_S2C_UseItemAns by OnNetworkRegister RTTI; Riot replays: 8 bytes, Recall item slot 6 at the cast frame"),
+    (3, 0xED): ("SetShopEnabled", 6, "PKT_S2C_SetShopEnabled by OnNetworkRegister RTTI; Riot replays: own hero, 1, game time 0 then every 60 s"),
     (4, 0xC1): ("OnReplication", replication, "same reader; Riot replays send it on channel 4, unsequenced"),
     (3, 0xC5): ("PopAllCharacterData", 5, "0x814a20"),
     (3, 0xCB): ("ShowHealthBar", show_health_bar, "0x815700"),

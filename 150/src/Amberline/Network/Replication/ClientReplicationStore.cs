@@ -112,6 +112,10 @@ public sealed partial class ClientReplicationStore
             BinaryPrimitives.ReadUInt32LittleEndian(bytes[10..]) != ownerNetId &&
             BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]) != ownerNetId)
             return null;
+        // 1.0.0.150: SetShopEnabled names the player's own hero in every player replay; a spectator keeps every hero's (97b4).
+        if (bytes[0] == ItemsPackets.SetShopEnabledOpcode && bytes.Length == 6 && ownerNetId != 0 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]) != ownerNetId)
+            return null;
         // 1.0.0.150: Riot's server sent AiSetTargetHero (132 0xC9, 150 0xBD: unit @1, target @5) to a player client only when the target was
         // its own hero, and a target 0 when the unit let it go: every one of the 463 and 446 of two LoLReplay player replays names that hero
         // or 0 (sets and clears in equal numbers). A spectator keeps every one.
