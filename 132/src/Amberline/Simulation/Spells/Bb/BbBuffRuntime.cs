@@ -512,20 +512,13 @@ internal sealed class BbBuffRuntime
     /// Master Yi's Meditate_eff.troy bound to Warwick with the unit he hits as target object, and the 1.0.0.132 replays show Riot's server sending
     /// it (effect packet 0x8D, name hash of "Meditate_eff", flags 0x20, target-object netid the Q's target, bind netid Warwick) within 1 s of
     /// 2207 of Warwick's 2284 Hungering Strike casts in 45 games. The create goes out as shipped.
-    /// Batch 410 (finding 85): Pantheon's Grand Skyfall inibins (Jump, Fall and the root spell) name Annie's InfernalGuardian torch,
-    /// infernalguardian_tar.troy, as their hit effect; the stock default hit pass draws it on each unit the spell hits
-    /// (BbHookRouter.DrawDefaultHitEffects, which asks this table too). Pantheon's other hit effects and his R creates are
-    /// Pantheon-named, so this one is a copy. NOT RETAIL: the shipped inibins name it; owner decision, 27 October 2026.
-    /// Batch 912 (owner, 19 November 2026: "Volibear E has a weird red tornado VFX"): VolibearE's inibin carries Warwick's HuntersCall hit fields
-    /// (HaveHitEffect, HitEffectName HuntersCall_eff2.troy, the same values as HuntersCall's), so the default hit pass drew Warwick's red swirl on
-    /// Volibear and on every unit the roar hit. The script draws its own Volibear-named cast and hit effects, and the 2011 spotlight shows violet
-    /// rings and white lightning with no swirl. NOT RETAIL: the shipped inibin names it; owner decision, 27 October 2026.
+    /// Pantheon's Grand Skyfall inibins (infernalguardian_tar.troy, Annie's) and VolibearE's (HuntersCall_eff2.troy, Warwick's) are not here
+    /// either (they were, batches 410 and 912): those are inibin hit effects, and the replays show the default hit pass never runs for a script
+    /// without TargetExecute (BbHookRouter.RunTargetExecute), so neither effect is drawn and nothing has to be withheld. No entry is left.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string[]> CopiedEffectCreates =
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["infernalguardian_tar.troy"] = ["Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall", "Pantheon_GrandSkyfall"],
-            ["HuntersCall_eff2.troy"] = ["VolibearE"],
         };
 
     /// <summary>
