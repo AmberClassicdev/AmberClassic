@@ -50,6 +50,25 @@ public sealed partial class ReplicationDelivery
     }
 
     /// <summary>
+    /// 1.0.0.150 (20 December 2026): an add for a slot whose copy of the same buff this client still holds but whose time has run out goes out
+    /// after a remove of that copy, as Riot's server sent it. The wire carries the script's exact duration (ProtocolSpellEffectSink.WireDuration),
+    /// so a buff re-added on the period of its own duration lapses on the client just before the re-add; Riot then sent the remove (0x79) and
+    /// the fresh add (0xB4) in the same frame, and the renewal (0x1C) only while the copy was alive: replays 150/151, 15 815 removes and
+    /// 15 863 adds against 47 061 renewals for Sona's three auras, the same pattern for AegisoftheLegionAuraFriend and WillOfTheAncientsFriendly.
+    /// The held expiry (BuffLifecycle.TickBuffs) let the re-add take the slot and swallow that remove.
+    /// </summary>
+    private PlaintextPacket? LapsedCopyRemove(ReplicationView view, PlaintextPacket packet)
+    {
+        var bytes = packet.Plaintext.Span;
+        if (bytes.Length < 21 || bytes[0] != SpellPackets.BuffAddOpcode ||
+            !view.Buffs.TryGetValue((BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]), bytes[5]), out var held))
+            return null;
+        var hash = BinaryPrimitives.ReadUInt32LittleEndian(bytes[9..]);
+        if (held.Hash != hash || SimulationTime() < held.EndsAt) return null;
+        return SpellPackets.RemoveBuff(BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]), bytes[5], hash);
+    }
+
+    /// <summary>
     /// The renewal test of <see cref="AsHeldBuffUpdate"/>, shared with the buff pair rule (<see cref="CoalescesBuffPair"/>): the add carries a
     /// live count and finite times, and the view holds a copy of the same name in its slot that has not run out. A copy that has already run out is
     /// not a live instance to renew: both silent handlers return at once when the slot's stack list is empty, so the add stays an add and re-presents

@@ -45,7 +45,8 @@ public static class TwitchReworkChecks
         TestAssert.True(Buff(match.Hero, "HideInShadows") is null, "seen again after Effect2 seconds");
         var after = Buff(match.Hero, "HideInShadowsBuff");
         TestAssert.True(after is not null, "the attack speed buff follows");
-        TestAssert.Near(5.0, after!.ExpiresAt, 0.4, "for 5 seconds");
+        // 5 s in all, as Riot's BuffAdd2 of HideInShadowsBuff carries (151 replays, 111 of 111); the add summed 0.5 + 5 before.
+        TestAssert.Near(5.0, after!.TimerSpan, 0.05, "for 5 seconds");
         TestAssert.Near(16.0, match.Hero.SpellCooldowns[0], 0.5, "the cooldown is 16 s from then");
     }
 

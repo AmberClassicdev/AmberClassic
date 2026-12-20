@@ -11,7 +11,7 @@ SelfExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 14, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
     { Function = BBMath, Params = { Src1Var = "Duration", Src1Value = 0, Src2Value = 3, DestVar = "Duration", MathOp = MO_ADD } },
   } },
-  -- Named by the 1.0.0.150 stub: RengarR_cast at the cast, RengarRVanish as he disappears (RengarR_Internal.lua).
+  -- Named by the 1.0.0.150 stub: RengarR_cast at the cast, RengarRVanish as he disappears (OnBuffActivate below).
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarR_cast.troy", Flags = 0, EffectIDVar = "CastFx",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
@@ -42,12 +42,19 @@ SelfExecuteBuildingBlocks = {
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Speed", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetStealthed } },
-  -- RengarREffect (stealth swirls, preloaded by the 1.0.0.150 stub with its Hunter variant inside) on Rengar while he is stealthed. Choice:
-  -- drawn for his own team only, so the effect never shows where an enemy cannot see him.
+  -- As he disappears, as Riot's server (1.0.0.151 replays, 68 stealths): RengarRVanish on the ground where he stands (target Rengar, bound to
+  -- nothing), then RengarREffect (stealth swirls, preloaded by the 1.0.0.150 stub with its Hunter variant inside) on him while he is
+  -- stealthed. Riot sent RengarREffect to both teams (a Chaos Rengar's reached the spectator stream, which is Order's); it was ours
+  -- for his team only.
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Here" } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Here", EffectName = "RengarRVanish.troy", Flags = 0, EffectIDVar = "VanishFx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+      FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
+      FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarREffect.troy", Flags = 0, EffectIDVar = "StealthFx",
       EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
-      SpecificTeamOnlyOverrideVar = "TeamID", UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+      UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
       FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
   -- RengarRSkin (black and red veins, a heart, the RengarR heartbeat sound: Rengar's hunting screen; Hunter Rengar, skin 1, RengarRSkin_skn1)
   -- on Rengar, for him alone, while he is stealthed. Named by the 1.0.0.150 stubs RengarRTrackSkin and RengarRTrackSkin1 (copies of Destiny,

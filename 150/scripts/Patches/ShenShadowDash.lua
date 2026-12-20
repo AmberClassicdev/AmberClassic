@@ -49,6 +49,11 @@ Patches = {
           PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
       } },
     } },
+  -- Riot hides the dash's own buff on Shen (BuffAdd2 ShenShadowDash, combat enchancer, hidden byte 1: 150/151 replays, 200 of 200 adds).
+  -- Its duration is 1.0 s in all 200 (1.5 in the 1.0.0.132 script). It comes before the ShenShadowDashPassive add below, so only the dash's
+  -- buff matches.
+  { Global = "SelfExecuteBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffType = "BUFF_CombatEnchancer" },
+    Set = { IsHiddenOnClient = true, Duration = 1 } },
   { Global = "SelfExecuteBuildingBlocks", Append = {
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenShadowDashPassive", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 4, BuffVarsTable = "NextBuffVars", TickRate = 0,

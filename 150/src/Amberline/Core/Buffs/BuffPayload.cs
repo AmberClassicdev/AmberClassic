@@ -325,8 +325,16 @@ public sealed class BuffPayload
     /// half-duration the poll's renewal throttle allows.
     /// Reconstruction: how much transport retail's server budgets for is not in the client or the shipped data; the
     /// margin is not part of the script's duration (the server's own timer still ends where the script says).
+    /// 1.0.0.150 (20 December 2026): no longer added to the wire. Riot's server sent the script's exact duration and a remove plus a fresh add
+    /// where the copy had lapsed (ProtocolSpellEffectSink.WireDuration, ReplicationDelivery.LapsedCopyRemove). A positive value now only
+    /// marks the expiry that BuffLifecycle.TickBuffs holds one step for the periodic re-add, so the remove and the add share a frame as Riot's.
     /// </summary>
     public double WireDurationMargin { get; set; }
+    /// <summary>
+    /// 1.0.0.150: the package key of the script run that added the buff (BbNativeHandlers.EffectPackage150: "[Character]" with the
+    /// caster's character and skin, "[Item]&lt;id&gt;", "[Shared]"), which BuffAdd2 carries (Patch150Wire.BuffAdd); 0 for an add no script made.
+    /// </summary>
+    public uint WirePackage150 { get; set; }
     /// <summary>
     /// The add is server-side bookkeeping only: its script's logic needs the buff (<c>BBIfHasBuff</c> names it and its
     /// duration is the marker's) but no packet may carry it to the stock client. Its script's buff template is Riot's
