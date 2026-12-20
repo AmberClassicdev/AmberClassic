@@ -12,6 +12,18 @@
        Batch 611: the runtime is selectable. A Release build that names none builds $(AmberlineRuntime), win-x64 as before, so a plain
        `dotnet build -c Release` is unchanged. A named runtime (`-r linux-x64`, tools/build-server.ps1, tools/package-remote.ps1) gets the
        same precompilation and output layout for that runtime. -->
+  <!-- 1.0.0.150, 20 December 2026 (owner: lane minions jump while walking and when they start to attack, with a little lag, on the
+       132 and the 150 servers alike): the slow steps of the VPS matches (tick.slow) fall in the .NET garbage collector's pauses. A 132
+       match of that afternoon logged up to 771 ms of pause per 10 s (net.health gc_pause_ms, 6.5 gen0 collections a second), and its
+       three worst steps (325 to 472 ms) are its three worst pause windows; the simulation then runs the missed steps back to back and
+       the clients correct the units they had kept walking. The workstation collector (the default) stops the simulation thread for the
+       whole collection on one core; the server collector marks on every core, and in .NET 10 it sizes its heaps to the load (DATAS).
+       Headless Twisted Treeline, 8 min, seed 1: longest collector pause in a step 86.8 ms -> 2.5 ms, steps over 33 ms 21 -> 9, same
+       match. Concurrent (background) gen2 collection stays on. -->
+  <PropertyGroup>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
   <PropertyGroup>
     <AmberlineRuntime Condition="'$(AmberlineRuntime)' == ''">win-x64</AmberlineRuntime>
   </PropertyGroup>
