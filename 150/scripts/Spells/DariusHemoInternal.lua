@@ -1,6 +1,9 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
--- Hemorrhage's bleed on the target: one tick a second while the target bears DariusHemo from the attacker, InstanceVars.DamageAmount
--- (a fifth of a stack's damage, set by CharScriptDarius and DariusCleave) times the stack count, magic damage. The stack counter over the
+-- Hemorrhage's bleed on the target: a tick every 1.25 s while the target bears DariusHemo from the attacker and a last one when the
+-- bleed ends, InstanceVars.DamageAmount (a quarter of a stack's damage, set by CharScriptDarius and DariusCleave) times the stack
+-- count, magic damage. Riot's 1.0.0.150/151 replays: 4 equal ticks for one application (about 1.6-1.8, 2.9-3.1 and 4.2-4.4 s after the
+-- BuffAdd, the fourth when the 5.1 s buff ends, 5.2-5.3 s), 1.3 s apart on the wire; a stack added later raises the next ticks and
+-- does not move the clock. The clock runs from the first application (BUFF_RENEW_EXISTING keeps the InstanceVars). The stack counter over the
 -- target follows the count (darius_hemo_counter_0N, the minion variant on a non-champion), as Twitch's DeadlyVenom_Internal does.
 -- The effects are the ones the 150 script DariusHemoVisual preloads. On a champion: the counter on the chest bone and the bleed trail
 -- of the count (darius_hemo_bleed_trail_only1..4, only6 at five stacks: the client has no only5); five stacks add
@@ -9,8 +12,19 @@
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "DamageAmount", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "LastCount", SrcValue = 0 } },
+  -- Choice without a source for the mechanism: Riot's first tick comes 1.6-1.8 s after the BuffAdd (not 1.25-1.3), so the clock starts
+  -- 0.4 s after the activation; with it one application gives three ticks in the 5.1 s and the last at the end, as Riot.
+  { Function = BBGetTime, Params = { DestVar = "Now" } },
+  { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Value = 0.4, MathOp = MO_ADD, DestVarTable = "InstanceVars", DestVar = "LastTimeExecuted" } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  -- The tick at the end: the count of the last update (the DariusHemo stacks may be gone already).
+  { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "LastCount", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+      { Function = BBMath, Params = { Src1Var = "DamageAmount", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Var = "LastCount", Src2VarTable = "InstanceVars", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "DamageToDeal" } },
+      { Function = BBApplyDamage, Params = { TargetVar = "Owner", AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", Damage = 0, DamageVar = "DamageToDeal", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PERIODIC, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+    } },
+  } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Trail", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Indicator", EffectIDVarTable = "InstanceVars" } },
@@ -74,7 +88,7 @@ BuffOnUpdateActionsBuildingBlocks = {
       } },
       { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "LastCount", SrcVar = "Count" } },
     } },
-    { Function = BBExecutePeriodically, Params = { TrackTimeVarTable = "InstanceVars", TrackTimeVar = "LastTimeExecuted", ExecuteImmediately = false, TimeBetweenExecutions = 1 }, SubBlocks = {
+    { Function = BBExecutePeriodically, Params = { TrackTimeVarTable = "InstanceVars", TrackTimeVar = "LastTimeExecuted", ExecuteImmediately = false, TimeBetweenExecutions = 1.25 }, SubBlocks = {
       { Function = BBMath, Params = { Src1Var = "DamageAmount", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Var = "Count", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "DamageToDeal" } },
       { Function = BBApplyDamage, Params = { TargetVar = "Owner", AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", Damage = 0, DamageVar = "DamageToDeal", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PERIODIC, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
     } },
