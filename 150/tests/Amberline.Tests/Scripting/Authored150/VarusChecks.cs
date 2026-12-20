@@ -193,4 +193,28 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, drops.Count, "one arrow: " + string.Join(", ", drops));
         TestAssert.False(HasBuff150(varus, "VarusQ"), "over");
     }
+
+    // owner, 0.1.17: "le Q de Varus reste bloqué parfois même après relâchement". A key let go within the cast's windup sends its release
+    // before the charge buff exists; the press, not the cast, clears an earlier release (SpellSystem.NoteChargePress), so it still fires.
+    [Check("scripting.authored150-varus-q-a-release-during-the-windup-still-fires")]
+    public static void VarusQEarlyRelease()
+    {
+        using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
+        var varus = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(varus.Position.X + 700.0, varus.Position.Z);
+        RealHealth150(match, annie);
+        TestAssert.True(Cast150(match, varus, 0, annie.Position), "press");
+        TestAssert.False(HasBuff150(varus, "VarusQ"), "the charge has not started yet (windup)");
+        Charge150(match, 0, 0, annie.Position, released: true);
+        var drops = Drops150(match, annie, 1.5);
+        TestAssert.Equal(1, drops.Count, "the early release fires the arrow: " + string.Join(", ", drops));
+        TestAssert.False(HasBuff150(varus, "VarusQ"), "the bow is not left drawn");
+        // The next press starts a fresh charge: the old release does not fire it at once.
+        varus.SpellCooldowns[0] = 0;
+        varus.Mana = varus.MaxMana;
+        TestAssert.True(Cast150(match, varus, 0, annie.Position), "second press");
+        Drops150(match, annie, 0.6);
+        TestAssert.True(HasBuff150(varus, "VarusQ"), "the second charge holds until its own release");
+    }
 }

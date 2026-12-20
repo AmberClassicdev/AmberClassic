@@ -1,5 +1,7 @@
 -- Nautilus, Titan's Wrath: the shield and the burning attacks (see NautilusPiercingGaze.lua). NOT RETAIL: written for Amberline.
 -- The shield follows the shipped BlindMonkWOneShield.
+-- Skins: the 1.0.0.150 stub preloads a variant of these effects per skin; the server picks it by BBGetSkinID (index of the character file:
+-- 1 nautilus_Submarine = _submarine, 2 nautilus_Subterranean = _terranian, 3 nautilus_astronaut = _Astro). A skin without a variant keeps the base name.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "ShieldAbsorb", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "ShieldAbsorb", ValueVarTable = "InstanceVars", Index = 1 } },
@@ -42,7 +44,13 @@ BuffOnHitUnitBuildingBlocks = {
       { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
         { Function = BBGetSpellEffect, Params = { DestVar = "Splash", SpellName = "NautilusPiercingGaze", DataField = "CastRadius" } },
         { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "At" } },
-        { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_W_aoe_dot_impact.troy", BindObjectVar = "Nothing", PosVar = "At", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "NautilusSkin" } },
+        { Function = BBIf, Params = { Src1Var = "NautilusSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+          { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Astro_W_aoe_dot_impact.troy", BindObjectVar = "Nothing", PosVar = "At", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        } },
+        { Function = BBElse, Params = {}, SubBlocks = {
+          { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_W_aoe_dot_impact.troy", BindObjectVar = "Nothing", PosVar = "At", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        } },
         { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Target", Range = 0, RangeVar = "Splash",
             Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "NautilusWDoT",
