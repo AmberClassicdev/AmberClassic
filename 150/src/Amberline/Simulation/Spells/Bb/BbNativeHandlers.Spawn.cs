@@ -436,6 +436,7 @@ internal sealed partial class BbNativeHandlers
         Spells.World.Register(unit);
         ApplyFlags(unit, flags);
         unit.SpawnIgnoreCollision = flags.IgnoreCollision;
+        Amberline.Network.Protocol.SpawnNames150.Set(unit, name);
         if (skin == BallSkin) AnnounceBall(unit, owner ?? unit);
         else
         {
