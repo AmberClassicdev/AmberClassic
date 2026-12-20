@@ -339,7 +339,7 @@ public sealed class ServerRuntimeHost
     /// Crystal Scar game of 20 December (7cecd02b) fell to half speed for its last minute with no <c>tick.slow</c> line: its steps were
     /// over the 33 ms budget but under the 100 ms mark, and nothing said whether the time went to the simulation step, the network pump,
     /// or the garbage collector. This line says it: steps run and their mean/max ms, network pump ms (pumps with no wait only), the .NET
-    /// collections and their pause, the bytes allocated, the live units, and the debt.
+    /// collections and their pause, the time spent waiting on the exehost movement helper, the bytes allocated, the live units, and the debt.
     /// </summary>
     private void LogHealth()
     {
@@ -368,6 +368,8 @@ public sealed class ServerRuntimeHost
             ["gc1"] = GC.CollectionCount(1) - window.Gc1,
             ["gc2"] = GC.CollectionCount(2) - window.Gc2,
             ["gc_pause_ms"] = Math.Round((GC.GetTotalPauseDuration() - window.GcPause).TotalMilliseconds, 1),
+            ["exehost_ms"] = Math.Round(Amberline.Simulation.Movement.ExeHostTiming.Milliseconds - window.ExeHostMs, 1),
+            ["exehost_calls"] = Amberline.Simulation.Movement.ExeHostTiming.Calls - window.ExeHostCalls,
             ["alloc_mb"] = Math.Round((GC.GetTotalAllocatedBytes() - window.Allocated) / 1048576.0, 1),
             ["heap_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1),
             ["units"] = world.Count,
@@ -384,13 +386,15 @@ public sealed class ServerRuntimeHost
         public int Steps, StepsOverBudget, Gc0, Gc1, Gc2;
         public double StepMs, StepMaxMs, PumpMs, PumpMaxMs;
         public TimeSpan GcPause;
-        public long Allocated;
+        public long Allocated, ExeHostCalls;
+        public double ExeHostMs;
 
         public static HealthWindow Start() => new()
         {
             _started = Stopwatch.GetTimestamp(),
             Gc0 = GC.CollectionCount(0), Gc1 = GC.CollectionCount(1), Gc2 = GC.CollectionCount(2),
             GcPause = GC.GetTotalPauseDuration(), Allocated = GC.GetTotalAllocatedBytes(),
+            ExeHostMs = Amberline.Simulation.Movement.ExeHostTiming.Milliseconds, ExeHostCalls = Amberline.Simulation.Movement.ExeHostTiming.Calls,
         };
 
         public double WallSeconds => Stopwatch.GetElapsedTime(_started).TotalSeconds;
