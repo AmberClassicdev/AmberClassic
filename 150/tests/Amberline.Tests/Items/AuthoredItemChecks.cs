@@ -61,7 +61,7 @@ public static class AuthoredItemChecks
     [Check("items.authored150.unique-passive-windows")]
     public static void UniquePassivesOpenTheirBuffs()
     {
-        foreach (var (item, buff) in new[] { (3090, "Witchcap"), (3104, "Pulverizer"), (3156, "PhaseBladeBuff"), (3174, "ChaliceOfDiscord"), (3159, "MadredsRazors"), (3190, "IronStylusAura") })
+        foreach (var (item, buff) in new[] { (3090, "Witchcap"), (3104, "Pulverizer"), (3156, "PhaseBladeBuff"), (3174, "ChaliceOfDiscord"), (3159, "MadredsRazors"), (3190, "IronStylusParticle") })
         {
             var (fixture, holder, _) = Duel(item);
             using var production = fixture.Runtime;

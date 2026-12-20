@@ -34,6 +34,8 @@
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbSpellProjectile.cs" />
     <!-- 1.0.0.150 copy: the capture guardian shoots OdinGuardianSpellAttack; the team attacks it took in 132 are not in the 150 client. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\BehaviorTrees\OdinGuardianShot.cs" />
+    <!-- 1.0.0.150 copy: an item active sends one 0x83 per use and its UseItemAns right after the cast answer (Riot's 150/151 replays). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Items\ItemService.cs" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <!-- NOT RETAIL: the scripts written for Amberline (150/scripts), copied beside the binaries as authored-scripts (GameDataPaths). -->
     <None Include="..\..\scripts\**\*.lua" LinkBase="authored-scripts" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

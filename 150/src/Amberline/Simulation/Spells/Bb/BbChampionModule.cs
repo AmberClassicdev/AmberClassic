@@ -871,14 +871,17 @@ public sealed class BbChampionModule : IChampionSpellModule
         // PlayAnimation, ExecuteCastFrame). So she keeps her facing and no face packet goes out; the cast info keeps the request's point, which
         // no client turn reads for this kind (Reconstruction: the retail server's cast code is not shipped). Every aimed kind turns to its point.
         var aimed = type != OffsetAOE;
-        var facing = aimed ? Geometry.FaceTowards(hero, point) : hero.Facing;
+        if (aimed) Geometry.FaceTowards(hero, point);
         var line = IsLineSkillshot(spell, type);
         var missileId = line ? system.World.Allocate(UnitType.Missile) : 0u;
         var castInfo = system.BuildChampionCastInfo(hero, cast, slot, at, Array.Empty<SpellCastTarget>(), missileId, end);
         castInfo = Channelled(script, castInfo);
         if (system.Effects.IsReferenceReady(hero))
         {
-            if (aimed) system.Effects.SendFaceDirection(hero, new Position3(facing.X, 0.0, facing.Z));
+            // 1.0.0.150 (20 December 2026): no face packet before the cast answer. Riot's server sent none for a slot spell aimed at the
+            // ground (0 of 6 060 hero cast answers of the three 150 replays; the 477 that had one in the same frame are script children
+            // turned by their own BBFaceDirection: EzrealMysticShotMissile, SpiralBladeMissile...). The client turns the caster itself toward
+            // the cast info's target (InitSpell); the server's facing is still set above.
             system.Effects.SendCast(hero, castInfo);
         }
         IReadOnlyList<Entity> Units(SpellSystem sys) => type == BbTargetType.TTYPE_Area
@@ -920,6 +923,12 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// itself for Self, <c>TargetVar</c> for Target, the units around the caster or around the cast point for SelfAOE and Area, the units in the cone toward the point for a Cone, none for a
     /// location (Yorick's ghoul summons act in <c>SelfExecute</c>).
     /// </summary>
+    /// <summary>Children whose cast answer Riot's 1.0.0.150 server never sent (see CastChild); a missile child still sends its missile.</summary>
+    private static readonly HashSet<string> RiotSendsNoChildCastAnswer = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "GravesChargeShotShot", "GravesChargeShotXplode", "CannonBarrageBall",
+    };
+
     private void CastChild(BbChildCast child)
     {
         try { CastChampionChild(child); }
@@ -992,7 +1001,11 @@ public sealed class BbChampionModule : IChampionSpellModule
             if (targets.Count > 0) system.RevealCaster(hero, data, targets);
             // Batch 713: an overriding cast's CasterPos is the 3D point the client launches the missile from (DoCast_ClientAndServer), so it keeps
             // the point's height (a raised marker's).
-            return Channelled(script, new(SpellSystem.ProtocolHash(name), hero.NetId, rank, hero.NetId, missileId, at, end, targets, 0.0f, 0.0f, extraSlot,
+            // 1.0.0.150 (20 December 2026): the child's answer carries its own record's cooldown at its rank, cut by the caster's cooldown
+            // reduction, as Riot's server sent it (RocketGrabMissile 22 / 18 beside RocketGrab's 20 / 16, LeonaZenithBladeMissile 11.52 = 12 x 0.96
+            // beside LeonaZenithBlade's 12.48 = 13 x 0.96, LuluQMissile 0: 150/151 replays). Ours wrote 0.
+            return Channelled(script, new(SpellSystem.ProtocolHash(name), hero.NetId, rank, hero.NetId, missileId, at, end, targets,
+                (float)ChildRecordCooldown(hero, data, rank), 0.0f, extraSlot,
                 ChampionSpellSupport.Raised(Ground(system, launchFrom), child.CastHeight), 1.0f, (float)data.CastDelay, 0.0f, (float)attackTotal, 0.0f)
                 {
                     Flags = (byte)((child.ForceCastingOrChannelling ? ChannellingFlag : (byte)0) |
@@ -1023,10 +1036,14 @@ public sealed class BbChampionModule : IChampionSpellModule
         // AhriOrbReturn and AhriSeduceMissile; and the Instacast ones already here. Reconstruction: what retail's server sent for them is not in the client.
         var instantMissile = (data.IsInstant || child.FireWithoutCasting && castType == 3) &&
                              !(parentOfChild is { IsInstant: true } && !child.FireWithoutCasting);
+        // 1.0.0.150: Riot's server sent no cast answer for these children to any view (1.0.0.150/151 replays): Graves' GravesChargeShotShot reached
+        // allies and spectators as its missile alone (76 missiles, 0 answers) and GravesChargeShotXplode (CastType 0) as nothing but its effects
+        // (0 of 43 shots); Gangplank's CannonBarrageBall (CastType 0, cast by the barrage's TestCube) likewise (0 answers in 10 barrages).
+        var noAnswer = RiotSendsNoChildCastAnswer.Contains(name);
         void SendChildCast(SpellCastInfo cast)
         {
             if (!system.Effects.IsReferenceReady(hero)) return;
-            if (instantMissile) system.Effects.SendInstantMissileCast(hero, cast);
+            if (instantMissile || noAnswer) system.Effects.SendInstantMissileCast(hero, cast);
             else system.Effects.SendCast(hero, cast, missileOnlyForCaster: missileOnlyForCaster);
         }
         if (castType == 3)
@@ -1166,7 +1183,7 @@ public sealed class BbChampionModule : IChampionSpellModule
         // LoL_Audio.fev): inferred, not traced in the client. A child without the bit (Pantheon's Heartseeker) keeps the batch 394 route: no Riot
         // traffic shows what its caster got.
         var casterOnly = missileOnlyForCaster && !child.ForceCastingOrChannelling && _data.SpellChannelDuration(name) <= 0.0;
-        if (system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
+        if (!noAnswer && system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
         IReadOnlyList<Entity> Victims(SpellSystem sys) => type switch
         {
             BbTargetType.TTYPE_Self => [hero],
@@ -1217,6 +1234,11 @@ public sealed class BbChampionModule : IChampionSpellModule
         caster.UnitType == UnitType.Hero && slot < caster.SpellCooldowns.Count
             ? caster.SpellCooldowns[slot] > 1e-9
             : caster.ScriptSlotReadyAt.TryGetValue(slot, out var readyAt) && readyAt > system.CurrentTime + 1e-9;
+
+    private static double ChildRecordCooldown(Entity caster, SpellData data, int rank) =>
+        caster.CooldownsDisabled || data.Cooldowns.Count == 0 ? 0.0
+            : Math.Max(0.0, data.Cooldowns[Math.Clamp(rank, 1, data.Cooldowns.Count) - 1] *
+                (1.0 + Math.Max(Amberline.Simulation.Stats.HeroStatCalculator.MinimumCooldownMod, caster.CooldownMod)));
 
     private static void StartChildCooldown(SpellSystem system, Entity caster, int slot, int parentSlot, SpellData data, int rank)
     {
@@ -1270,7 +1292,6 @@ public sealed class BbChampionModule : IChampionSpellModule
     {
         var origin = hero.Position;
         var direction = new Position2(request.EndPosition.X - origin.X, request.EndPosition.Z - origin.Z);
-        var length = Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z);
         var aim = request.EndPosition;
         var victims = Cone.Units(system, cast.Data, origin, direction, hero);
         // Reconstruction (batch 362, owner findings 2 and 111): the cone's SelfExecute aims by the caster's facing (Volley's and Rake's
@@ -1287,8 +1308,7 @@ public sealed class BbChampionModule : IChampionSpellModule
         castInfo = Channelled(script, castInfo);
         if (system.Effects.IsReferenceReady(hero))
         {
-            if (length > 1e-9)
-                system.Effects.SendFaceDirection(hero, new Position3(direction.X / length, 0.0, direction.Z / length));
+            // 1.0.0.150: no face packet before the cast answer, as CastLocation (Riot's server sent none for the slot spell itself).
             system.Effects.SendCast(hero, castInfo);
         }
         // SelfExecute runs at the cast frame, when the windup ends, before the units of the cone are taken (RunSelfExecute).
