@@ -577,8 +577,13 @@ internal sealed partial class BbHookRouter : IBbHookSink
         try
         {
             var data = _host.Spells.Data.Spell(spellName, 5);
-            if (data.DefaultHitEffect is not null || data.DefaultAfterEffect is not null)
-                result = new DefaultEffectData(data.DefaultHitEffect, data.DefaultAfterEffect);
+            // Port 1.0.0.150: a spell running its 1.0.0.132 script whose effect 150 moved from the record into its (unshipped) script
+            // keeps the 132 record's effect (GameDataPaths.KeepDefaultEffectsOfTheScript: Starcall's falling star).
+            var kept = Amberline.Data.GameDataPaths.ScriptDefaultEffects(spellName);
+            var hit = data.DefaultHitEffect ?? kept?.Hit;
+            var after = data.DefaultAfterEffect ?? kept?.After;
+            if (hit is not null || after is not null)
+                result = new DefaultEffectData(hit, after);
         }
         catch (Amberline.Data.InibinException) { }
         return _defaultEffects[spellName] = result;
