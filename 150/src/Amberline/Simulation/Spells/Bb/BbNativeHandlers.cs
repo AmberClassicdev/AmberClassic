@@ -953,6 +953,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         if (frame.ScriptName.StartsWith("Summoner", StringComparison.OrdinalIgnoreCase)) return Patch150Wire.PackageHash("[Shared]");
         var caster = frame.Caster ?? (frame.Buff is { CasterNetId: not 0 } buff ? world.Get(buff.CasterNetId) : null) ?? frame.Owner;
         if (caster is null) return 0;
+        caster = CubeChampion150(caster, world);
         // 1.0.0.150: the character that loaded the script first in the chain of the caster's hero (ScriptPackages150): Wukong's R under
         // MonkeyKingClone, Shyvana's R and dragon-form W and E under Shyvana. A spell record's own hit effect (BbHookRouter.DrawDefaultEffect)
         // keeps the caster's character: MonkeyKingDecoySwipe's monkeyKing_decoy_tar is keyed MonkeyKing in Riot's traffic (24 of 24), though
@@ -960,6 +961,26 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         if (scriptLoadOrder && ScriptPackages150.PackageOf(frame.ScriptName, caster, world, paths) is not 0 and var loaded) return loaded;
         var character = caster.ScriptCharacterData?.SkinName ?? (caster.UnitType == UnitType.Hero ? caster.ChampionName : caster.BoundCharacter ?? caster.Name);
         return string.IsNullOrEmpty(character) ? 0 : Patch150Wire.CharacterPackageHash(character, caster.SkinId);
+    }
+
+    /// <summary>
+    /// 1.0.0.150: the unit whose package an effect made by a script's helper cube goes under. Riot's server keyed the effects that scripts
+    /// ran on a TestCube under the champion who put the cube down, with that champion's skin: Gangplank's Cannon Barrage (its cube and the
+    /// cube of each ball: pirate_cannonBarrage_aoe_indicator, _point and _tar, GangPlank_SpecialForces_R_* under Gangplank05, 1.0.0.151 replays
+    /// 14aa…, 59…, 5b…, 6d…: 1 400 effects, none under TestCube) and Galio's Resolute Smite runes. A placemarker's owner is the first unit
+    /// that applied a buff to it (PlacemarkerApplier): the barrage cube's is Gangplank, a ball cube's the barrage cube. Up to three steps.
+    /// </summary>
+    private static Entity CubeChampion150(Entity unit, WorldState world)
+    {
+        var current = unit;
+        for (var step = 0; step < 3 && current.UnitType != UnitType.Hero; step++)
+        {
+            var character = current.ScriptCharacterData?.SkinName ?? current.BoundCharacter ?? current.Name;
+            if (character is null || !character.StartsWith("TestCube", StringComparison.OrdinalIgnoreCase) || current.OwnerNetId == 0) break;
+            if (world.Get(current.OwnerNetId) is not { } owner) break;
+            current = owner;
+        }
+        return current.UnitType == UnitType.Hero ? current : unit;
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BbBuffInstance, System.Runtime.CompilerServices.StrongBox<uint>> BuffPackages150 = new();
