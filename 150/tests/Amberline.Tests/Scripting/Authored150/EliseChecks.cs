@@ -309,6 +309,30 @@ public static class Authored150EliseChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-elise-spiderlings-have-the-150-health")]
+    public static void SpiderlingHealth()
+    {
+        // 1.0.0.150: a spiderling has 125 to 550 health, 100 (its record's BaseHP) + 25 per level of Elise's (V3.10 notes: "Spiderling health
+        // reduced to 90 - 260 from 125 - 550"); Riot's 150 spiderlings took up to 444 damage. The server gave them a flat 100, so a turret's
+        // shot killed one at once ("spiderlings ne tank pas").
+        using var match = Arena();
+        match.Hero.Level = 10;
+        TestAssert.True(match.Cast(0, match.Foe), "Neurotoxin casts");
+        match.Advance(1.0);
+        match.Foe.Position = new Position2(9500, 9500);
+        match.Refill();
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        var spiderling = Spiderlings(match).Single();
+        TestAssert.Near(350, spiderling.MaxHealth, 0.5, $"100 + 25 x 10 ({spiderling.MaxHealth:0})");
+        TestAssert.Near(350, spiderling.Health, 0.5, $"summoned at full health ({spiderling.Health:0})");
+        TestAssert.Near(30, spiderling.Armor, 0.5, "armor 30 (the record's, flat in 150)");
+        match.Hero.Level = 18;
+        match.Advance(0.5);
+        TestAssert.Near(550, spiderling.MaxHealth, 0.5, $"Elise's level 18 ({spiderling.MaxHealth:0})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-elise-spider-form-is-learnt-at-level-one")]
     public static void SpiderFormIsLearntAtLevelOne()
     {
