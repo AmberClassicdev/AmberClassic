@@ -284,17 +284,19 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(Cast150(match, ziggs, 3, center), "Mega Inferno Bomb is cast");
         bool Warned() => match.Runtime.World.Entities.Values.Any(u => HasBuff150(u, "ZiggsRImpactSound"));
         double? warnedAt = null, blastAt = null;
+        // Annie takes other hits out there (a drop every second or so, not the bomb's): the blast is the drop of the R's own damage.
+        var blast = Mitigated150(Effect150("ZiggsR", 1, 1) + ziggs.AbilityPower * GameData.Default.Spell("ZiggsR").Coefficient, annie.SpellBlock);
         var health = annie.Health;
         for (var t = 1.0 / 30.0; t < 5.0; t += 1.0 / 30.0)
         {
             match.Runtime.Tick(1.0 / 30.0);
             if (warnedAt is null && Warned()) warnedAt = t;
-            // The harness brings Annie from its 5000 health to her own maximum in the first second: not the blast.
-            if (t < 1.5) health = annie.Health;
-            else if (blastAt is null && annie.Health < health - 1.0) blastAt = t;
+            if (blastAt is null && Math.Abs(health - annie.Health - blast) < 3.0) blastAt = t;
+            health = annie.Health;
         }
         TestAssert.True(blastAt is not null && warnedAt is not null, "the bomb warns and lands");
-        // OPEN: this throw (3536 units) blasts 2.20 s after the cast here, 1.83 s of flight; Riot's 1550 units/s gives 2.28 s. Not asserted.
+        // 3536 units at 1550 units/s after the 0.43 s windup (Riot: the missile 0.36 to 0.39 s after the cast answer, then length / 1550).
+        TestAssert.Near(0.43 + 3536.0 / 1550.0, blastAt!.Value, 0.1, "the long bomb flies at 1550 units/s");
         TestAssert.True(blastAt > warnedAt, $"the warning comes first: {warnedAt:F2} then {blastAt:F2}");
     }
 }
