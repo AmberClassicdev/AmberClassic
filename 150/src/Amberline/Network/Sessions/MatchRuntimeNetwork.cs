@@ -775,6 +775,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
             if (processed is null) return;
             // 1.0.0.150: replication blocks go out as one packet per period, as Riot's did (ClientReplicationStore.Batches); a client
             // still loading gets them as they come.
+            var grid = _runtime.Navigation;
+            receiver.View.Store.RouteBounds ??= new NavigationBounds(grid.MinX, grid.MaxX, grid.MinZ, grid.MaxZ);
             foreach (var due in receiver.View.Store.Batch(processed, hold: receiver.Ready)) SendWire(peer, due);
             return;
         }
