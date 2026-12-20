@@ -164,7 +164,7 @@ public sealed partial class TwistedTreelineScript
             var tier = TierOf(hero.Team);
             foreach (var other in Tiers)
                 if (other != tier && Has(hero, other)) _unitScripts.Buffs?.Remove(hero, other, null);
-            if (!Has(hero, tier)) _unitScripts.AddShippedBuff(hero, tier, BuffType.Aura, Permanent);
+            if (!Has(hero, tier)) AddAltarBuff(hero, tier, Permanent);
         }
         // "Altars also give vision of themselves to both teams": a bubble over each platform for each team, renewed every step.
         foreach (var altar in Altars)
