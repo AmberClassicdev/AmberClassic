@@ -197,6 +197,9 @@ public static class Patch150Wire
             0x2D => Dampener(p),
             0x2B => Pad(p, p.Length + 1),
             0x22 => SetAutocast(p),
+            // ChangeCharacterData (132 0xA0, 150 0x94): Riot's 150 server ends the packet at the character name's NUL (Udyr's stances 20 to
+            // 22 bytes, EliseSpider 22, ZedShadow 20: 1 763 of 1 763 in the 1.0.0.151 replays); the server's 132 form pads the name to 64.
+            0xA0 when p.Length > 11 && p[10..].IndexOf((byte)0) is >= 0 and var nameEnd => Cut(p, 11 + nameEnd),
             0x49 => Cut(p, 6),
             0x54 => Pad(p, 22),
             0x57 => ItemAnswer(p),
@@ -1092,6 +1095,9 @@ public sealed class Patch150Units
 {
     internal static readonly Patch150Units Shared = new();
 
+    /// <summary>The key of the client's shared package (Data/Spells, Data/Particles), "[Shared]".</summary>
+    internal static readonly uint SharedPackage = Patch150Wire.PackageHash("[Shared]");
+
     private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Patch150Wire.UnitKind> _kinds = new();
 
     internal void Remember(uint netId, Patch150Wire.UnitKind kind)
@@ -1207,12 +1213,14 @@ public sealed class Patch150Units
     /// The package key BuffAdd2 carries for a buff (Patch150Wire.BuffAdd). For a buff of a character's Spells folder, that character's key
     /// with the skin number the client was given for it (skin 0 when it was never given that character, whose package it then does not
     /// hold either). For a buff of Data/Spells, the package of the script run that added it (<see cref="BuffPackageOfAdd"/>, as Riot's
-    /// server: no add of the 1.0.0.150 replays carries 0), else 0 (the shared package).
+    /// server: no add of the 1.0.0.150 replays carries 0), else the shared package by its own key, "[Shared]" (0xd553ffbd), as Riot's server
+    /// names it on an add no script run made: Stun, Taunt, Fear, Silence, Root of a native (BBApplyStun ...), 7 047 adds of 88 197 in 29
+    /// replays of 1.0.0.150/151, none with 0. The client reads 0 and an unknown key as that same package (0x949d50).
     /// </summary>
     internal uint BuffPackage(uint buffHash, uint holderNetId = 0, byte slot = 0)
     {
         if (BuffOwners?.Invoke(buffHash) is not { Count: > 0 } owners)
-            return holderNetId != 0 && BuffPackageOfAdd is { } of ? of(holderNetId, slot) : 0;
+            return holderNetId != 0 && BuffPackageOfAdd is { } of && of(holderNetId, slot) is var added and not 0 ? added : SharedPackage;
         foreach (var character in owners)
             if (_characterSkins.TryGetValue(character, out var given))
                 return Patch150Wire.CharacterPackageHash(character, given);
