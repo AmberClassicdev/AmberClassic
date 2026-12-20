@@ -154,7 +154,10 @@ internal static class CompanionLine
     /// </summary>
     internal static string PrepareGame(string gameRelease)
     {
-        var hud = "hud: " + HudPracticePanel.Apply(gameRelease);
+        // Owner, 20 December 2026: no practice tool on this line; a chat movie an earlier build changed gets its stock file back.
+        string hud;
+        try { hud = "hud: " + HudChatRestore.Apply(gameRelease); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { hud = "hud: HudChat.gfx not restored (" + exception.Message + ")"; }
         // NOT RETAIL (owner, 20 December 2026): softer stereo, the sound listener raised (AudioListenerFile). Never stops a start.
         string audio;
         try { audio = "audio: " + AudioListenerFile.Apply(gameRelease); }

@@ -974,15 +974,6 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// <summary>Whether a custom game is the Proving Grounds' ARAM (AIR's map 7, played on LEVELS/Map3 in the mode ARAM, <see cref="LaunchMap"/>).</summary>
     public static bool IsAram(Lobby game) => LaunchMap(game) is (GameMaps.Tutorial, GameMaps.AramMode);
 
-    private static readonly System.Text.RegularExpressions.Regex PracticeTag =
-        new(@"\[\s*practice\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
-    /// <summary>
-    /// NOT RETAIL (Amber Classic, owner's request of 18 December 2026): a custom game named with "[practice]" (any map, with the other tags)
-    /// gives every human seat the practice and cheat commands (type /help in the game's chat). A queue game never does.
-    /// </summary>
-    internal static bool IsPractice(Lobby game) => !game.IsMatchmade && PracticeTag.IsMatch(game.Name);
-
     /// <summary>
     /// The game map and mode a lobby is played on (<see cref="GameMaps.GameMapOf"/>): AIR's map 7 is LEVELS/Map3 in ARAM, every other map its
     /// own id. The mode is null when it is the game map's own (<see cref="GameMaps.ModeOf"/>), so the game server plays its default.
@@ -2270,10 +2261,9 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             Champion = AirGameDtos.ChampionNames[m.Champion], Team = m.Team, SkinId = m.Skin,
             SummonerSpell1 = offered[m.Spell1], SummonerSpell2 = offered[m.Spell2],
             PlayerId = checked((int)m.Account.SummonerId),
-            // NOT RETAIL (Amber Classic practice tool, owner's request of 18 December 2026): every human seat of a custom game named with
-            // "[practice]" may use the practice and cheat commands (PracticeTool). Owner, 20 December 2026: "Désactive le practice tool
-            // partout (hormis avec tag)": no other game gives them, whoever plays, and Settings' Cheat commands list no longer adds a seat.
-            CanCheat = IsPractice(game)
+            // Owner, 20 December 2026: "Retire le practice tool du build, totalement": the 150 line has no practice tool, and no seat of an
+            // AIR game gets the playtest cheat commands, whatever the game's name or Settings' Cheat commands list.
+            CanCheat = false
         }).ToArray();
         // Bot seats follow the humans, so member index + 1 stays each human's seat number.
         // NOT RETAIL: roster names must be unique here, so the same champion on both teams gets a
