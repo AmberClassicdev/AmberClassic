@@ -75,8 +75,11 @@ public static partial class ChampionLiveRegressionChecks
         Attack150(match, 0, annie);
         var drops = Drops150(match, annie, 3.0);
         TestAssert.True(HasBuff150(annie, "NautilusPassiveRoot") || drops.Count > 0, "the attack lands");
-        var burn = Mitigated150(Effect150("NautilusPiercingGaze", 4, 1) + Ap150(nautilus, "NautilusPiercingGaze"), annie.SpellBlock) / 4.0;
-        TestAssert.True(drops.Count(d => Math.Abs(d.Damage - burn) < 1.5) >= 3, $"the burn ticks ({burn:0.0}): " + string.Join(", ", drops));
+        var burn = Mitigated150(Effect150("NautilusPiercingGaze", 4, 1) + Ap150(nautilus, "NautilusPiercingGaze"), annie.SpellBlock) / 2.0;
+        // The first half lands with the attack itself (one drop with the attack's damage); the second is the buff's tick a second later.
+        TestAssert.True(drops.Count > 0 && drops[0].Damage > burn + 1.5, "the hit carries the first half: " + string.Join(", ", drops));
+        TestAssert.True(drops.Any(d => Math.Abs(d.Damage - burn) < 1.5 && Math.Abs(d.T - drops[0].T - 1.0) < 0.1),
+            $"the second half ({burn:0.0}) a second after the hit: " + string.Join(", ", drops));
     }
 
     [Check("scripting.authored150-nautilus-e-three-waves-full-then-half")]
