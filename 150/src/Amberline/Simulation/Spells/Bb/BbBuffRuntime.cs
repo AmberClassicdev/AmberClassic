@@ -1061,7 +1061,7 @@ internal sealed class BbBuffRuntime
         if (script is not null) payload.ClientActivationFx = ClientTorch(script);
         // The copy of a buff the polls re-add every period must outlive the interval to the next re-add.
         // Riot's 150 server names, on every buff add, the package of the script run that made it (ProtocolSpellEffectSink.BuffPackageOf).
-        if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World);
+        if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
         if (fromPoll) payload.WireDurationMargin = PollWireMargin;
         if (ReplicatesWithGraceMargin(addType))
             payload.WireDurationMargin = Math.Max(payload.WireDurationMargin, WireGraceStep);
@@ -1231,7 +1231,7 @@ internal sealed class BbBuffRuntime
             {
                 instance = new BbBuffInstance { Script = script, Name = request.Name, Owner = request.Target, State = state };
                 _instances[state] = instance;
-                if (_host.HasFrame) BbNativeHandlers.NoteBuffPackage150(instance, _host.Frame, _host.Spells.World);
+                if (_host.HasFrame) BbNativeHandlers.NoteBuffPackage150(instance, _host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
                 NoteHandOverAdd(instance);
                 instance.StartTime = _host.Spells.CurrentTime;
                 instance.Shortened = state.ExpiresAt < request.Duration - 1e-9;
