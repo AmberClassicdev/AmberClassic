@@ -1013,7 +1013,11 @@ public sealed partial class SpellSystem
             hero.HeldManaCosts = null;
             hero.HeldManaCosts = _heroStats.Snapshot(hero).ManaCosts;
         }
-        if (invokeChampionHook) _championHooks.OnSpellCast(hero, slot, now);
+        if (invokeChampionHook)
+        {
+            _effects.BeginCastHooks(hero, ProtocolHash(data.Name));
+            _championHooks.OnSpellCast(hero, slot, now);
+        }
         return new ChampionCastContext(data, rank, manaCost, cooldown, atCastFrame, free ? price : null);
     }
 
