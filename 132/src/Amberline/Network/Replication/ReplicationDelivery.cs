@@ -310,6 +310,9 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
             foreach (var packet in _deferredLeaves[observer])
                 Send(observer, packet);
 
+        // Retail's resend of what may have been lost unsequenced (RetailNetwork), after this step's own routes and blocks.
+        ResendForUnsequencedLoss(active);
+
         // Batch 847: the seats' views alone decide whether a unit is on the wire. The spectator's view knows every unit of both teams, so
         // counting it would change what gameplay queues for the players of a game with a bot team (Created steers a script's cast through a
         // temporary caster, BbChampionModule, and the status pushes); a recording never changes the game its players get.

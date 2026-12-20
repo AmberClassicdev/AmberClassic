@@ -51,6 +51,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
     private readonly bool _ownsHost;
     private readonly ISessionLogSink? _log;
     private readonly Dictionary<long, LeagueEnetPeer> _peers = new();
+    // Retail 1.0.0.132 network shape (PacketBatch, RetailNetwork): the reliable channel-3 packets of one tick, per connection.
+    private readonly Dictionary<long, PendingBatch> _batches = new();
     private readonly Dictionary<long, long> _lastReceiveAt = new();
     private readonly Dictionary<long, (long At, LeagueEnetPeerStats Stats)> _peerSamples = new();
     private readonly Dictionary<long, ReplicationObserver> _observers = new();
@@ -103,6 +105,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         // MatchRuntime.Flushes Delivery once per source simulation step. Keep
         // this boundary to the native flush so an oversized wall step does
         // not cause an extra visibility/lifecycle pass.
+        FlushBatches();
         _host.Flush();
     }
 
@@ -116,6 +119,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         EnsureUsable();
         _runtime.Delivery.Flush();
         SendReconnectStates();
+        FlushBatches();
         _host.Flush();
     }
 
@@ -342,6 +346,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
             _runtime.Delivery.Flush();
             SendReconnectStates();
         }
+        FlushBatches();
         _host.Flush();
         return handled;
     }
@@ -449,6 +454,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         Send(DetachSeat(_runtime, connectionId));
         if (_observers.Remove(connectionId, out var observer))
             _runtime.Delivery.RemoveObserver(observer.ObserverId);
+        _batches.Remove(connectionId);
         _peers.Remove(connectionId);
         _runtime.MovementTrace?.ForgetConnection(connectionId);
     }
@@ -599,6 +605,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         foreach (var observer in _observers.Values)
             _runtime.Delivery.RemoveObserver(observer.ObserverId);
         _observers.Clear();
+        _batches.Clear();
         _peers.Clear();
         _lastReceiveAt.Clear();
         _peerSamples.Clear();
@@ -774,19 +781,15 @@ public sealed class MatchRuntimeNetwork : IDisposable
     private void Send(LeagueEnetPeer peer, PlaintextPacket packet)
     {
         // The one place every packet to a client passes: a 0xCC block carries only what this client's replication store lacks.
+        var firstReplication = true;
         if (_runtime.Session.Participant(peer.ConnectionId) is { } receiver)
         {
+            firstReplication = !receiver.View.Store.HoldsReplicationOf(packet.Plaintext.Span);
             var processed = receiver.View.Store.Process(packet, receiver.Hero?.NetId ?? 0);
             if (processed is null) return;
             packet = processed;
         }
-        var flags = packet.Reliability switch
-        {
-            LeaguePacketReliability.Reliable => LeagueEnetPacketFlags.Reliable,
-            LeaguePacketReliability.Unsequenced => LeagueEnetPacketFlags.Unsequenced,
-            _ => LeagueEnetPacketFlags.None,
-        };
-        var wire = packet.ToWireBytes(_runtime.Cipher);
+        packet = RetailNetwork.Shape(packet, firstReplication);
         if (_log is not null && packet.Channel != 0 && _log.Admit("PKT", "DEBUG"))
         {
             try
@@ -831,8 +834,92 @@ public sealed class MatchRuntimeNetwork : IDisposable
                     });
             }
         }
+        if (RetailNetwork.Enabled)
+        {
+            // Retail batches the reliable channel-3 packets of a tick. Any other packet first sends what is pending, so the packets
+            // leave in the order the server queued them (a route on channel 4 is not queued ahead of the creation of its unit on channel 3).
+            if (packet.Channel == PacketBatch.Channel && packet.Reliability == LeaguePacketReliability.Reliable &&
+                packet.Encrypt && PacketBatch.CanCarry(packet.Plaintext.Span))
+            {
+                AddToBatch(peer, packet.Plaintext.ToArray());
+                return;
+            }
+            FlushBatch(peer.ConnectionId);
+        }
+        var flags = packet.Reliability switch
+        {
+            LeaguePacketReliability.Reliable => LeagueEnetPacketFlags.Reliable,
+            LeaguePacketReliability.Unsequenced => LeagueEnetPacketFlags.Unsequenced,
+            _ => LeagueEnetPacketFlags.None,
+        };
+        var wire = packet.ToWireBytes(_runtime.Cipher);
         TryEnqueueObserved(packet, peer.ConnectionId,
             () => peer.TrySend(packet.Channel, wire, flags));
+    }
+
+    private sealed class PendingBatch(LeagueEnetPeer peer)
+    {
+        public LeagueEnetPeer Peer { get; } = peer;
+        public List<byte[]> Packets { get; } = new();
+        public int Bytes { get; set; } = 2;
+    }
+
+    /// <summary>DIAGNOSTICS: 0xFF batches sent and the packets they carried.</summary>
+    public long BatchesSent { get; private set; }
+    public long BatchedPackets { get; private set; }
+
+    private void AddToBatch(LeagueEnetPeer peer, byte[] plaintext)
+    {
+        if (_batches.TryGetValue(peer.ConnectionId, out var pending) && !ReferenceEquals(pending.Peer, peer))
+        {
+            _batches.Remove(peer.ConnectionId);
+            pending = null;
+        }
+        if (pending is not null)
+        {
+            var entry = PacketBatch.EntryLength(plaintext, pending.Packets[^1], first: false);
+            if (pending.Packets.Count >= PacketBatch.MaxPackets || pending.Bytes + entry > PacketBatch.MaxBytes)
+            {
+                FlushBatch(peer.ConnectionId);
+                pending = null;
+            }
+        }
+        if (pending is null)
+        {
+            pending = new PendingBatch(peer);
+            _batches[peer.ConnectionId] = pending;
+            pending.Bytes += PacketBatch.EntryLength(plaintext, default, first: true);
+        }
+        else
+            pending.Bytes += PacketBatch.EntryLength(plaintext, pending.Packets[^1], first: false);
+        pending.Packets.Add(plaintext);
+    }
+
+    private void FlushBatches()
+    {
+        if (_batches.Count == 0) return;
+        foreach (var connectionId in _batches.Keys.ToArray()) FlushBatch(connectionId);
+    }
+
+    private void FlushBatch(long connectionId)
+    {
+        if (!_batches.Remove(connectionId, out var pending) || pending.Packets.Count == 0) return;
+        // A peer that left (or reconnected as a new peer) since the packets were queued gets nothing.
+        if (!_peers.TryGetValue(connectionId, out var current) || !ReferenceEquals(current, pending.Peer)) return;
+        byte[] wire;
+        if (pending.Packets.Count == 1)
+        {
+            // Retail sent a lone packet as it is; the ordinary cipher rule (PlaintextPacket.ToWireBytes).
+            var single = pending.Packets[0];
+            wire = single.Length < LegacyBlowfish.BlockSize ? single : _runtime.Cipher.Encrypt(single);
+        }
+        else
+        {
+            wire = PacketBatch.Cipher(PacketBatch.Encode(pending.Packets), _runtime.Cipher);
+            BatchesSent++;
+            BatchedPackets += pending.Packets.Count;
+        }
+        pending.Peer.TrySend(PacketBatch.Channel, wire, LeagueEnetPacketFlags.Reliable);
     }
 
     /// <summary>Records the real queue result; this does not acknowledge native receipt.</summary>
