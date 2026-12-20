@@ -1617,6 +1617,39 @@ public static class ReplicationChecks
         TestAssert.True(Got(blind, 0x6B, 1), "and the pop of the layer");
     }
 
+    // 1.0.0.150: the client's pop (0x64, 0x814a60) erases only the first stack entry with its id (0x923c20). A pop of a model-only layer on
+    // top of a layer with spells (Lulu's Whimsy on Elise's spider) must not push the spider again: the client would hold it twice, and the R's
+    // pop would leave one, Elise keeping the spider model with the human book (report of 20/12 on 0.1.20).
+    [Check("replication.pop-of-a-top-layer-does-not-push-the-layer-under-again")]
+    public static void PopOfATopLayerDoesNotPushTheLayerUnderAgain()
+    {
+        var (delivery, _, views) = BroadcastMatch((1, Team.Order, 1000, 1000), (2, Team.Chaos, 1200, 1000));
+        delivery.EnqueueCharacterData(new CharacterDataReplicationMessage(1, 5, "EliseSpider", UseSpells: true));
+        delivery.EnqueueCharacterData(new CharacterDataReplicationMessage(1, 6, "LuluSquill", UseSpells: false));
+        delivery.Flush();
+        var pushes = views.ToDictionary(view => view.Key, view => Count(view.Value, 0xA0));
+        delivery.EnqueueCharacterData(new CharacterDataReplicationMessage(1, 6, null));
+        delivery.Flush();
+        delivery.Flush();
+        foreach (var (id, view) in views)
+        {
+            TestAssert.Equal(2, pushes[id], $"client {id} got the two pushes");
+            TestAssert.Equal(2, Count(view, 0xA0), $"client {id} got no push again after the polymorph's pop");
+            TestAssert.Equal(1, Count(view, 0x6B), $"client {id} got the pop");
+        }
+        delivery.EnqueueCharacterData(new CharacterDataReplicationMessage(1, 5, null));
+        delivery.Flush();
+        delivery.Flush();
+        foreach (var (id, view) in views)
+        {
+            TestAssert.Equal(2, Count(view, 0x6B), $"client {id} got the spider's pop");
+            TestAssert.Equal(2, Count(view, 0xA0), $"client {id} got nothing pushed back after it");
+        }
+    }
+
+    private static int Count(ReplicationObserver observer, byte opcode) => Wire(observer).Count(packet =>
+        packet.Plaintext.Length >= 5 && packet.Plaintext.Span[0] == opcode);
+
     // FaceDirection (0x53) is PolicyBroadcast (FacePosition, BBFaceDirection): the client's handler only
     // turns the unit (its face-vector and target-facing setters); the packet carries a direction, no position.
     [Check("replication.b329-facing-reaches-a-viewer-in-fog")]
