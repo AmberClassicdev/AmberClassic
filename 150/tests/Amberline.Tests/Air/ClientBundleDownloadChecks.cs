@@ -19,13 +19,13 @@ public static class ClientBundleDownloadChecks
         var source = ClientBundleDownload.ForLine() ?? throw new InvalidOperationException("the 1.0.0.150 line has no client bundle");
         TestAssert.Equal("https://files.amberclassic.dev/patch-1.0.0.150-client-bundle.zip", source.Address.AbsoluteUri, "the bundle's address");
         TestAssert.Equal(RetailClients.ClientBundleName, Path.GetFileName(source.Address.AbsolutePath), "the bundle's file name");
-        TestAssert.Equal(2_610_703_841L, source.Size, "the bundle's size");
+        TestAssert.Equal(6_295_797_329L, source.Size, "the bundle's size (0.1.6 with the eleven languages)");
         TestAssert.True(source.Sha256.Length == 64 && source.Sha256.All(char.IsAsciiHexDigit), "the bundle's SHA-256");
         TestAssert.True(source.Unpacked > source.Size, "what the bundle unpacks to");
     }
 
     /// <summary>
-    /// The published bundle itself, opt-in (about 2.6 GB): CLIENT_BUNDLE_DOWNLOAD names an empty folder. The line's pinned bundle is downloaded there with
+    /// The published bundle itself, opt-in (about 6.3 GB): CLIENT_BUNDLE_DOWNLOAD names an empty folder. The line's pinned bundle is downloaded there with
     /// the setup's own code (a run that is stopped continues), so its size and SHA-256 match the pin; then the setup finds the game and the AIR client in it,
     /// and no 2011 launcher (the server's is added after the install).
     /// </summary>
