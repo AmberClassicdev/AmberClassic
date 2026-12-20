@@ -63,7 +63,7 @@ public static class BbZileanChecks
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Zilean");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
-        TestAssert.Equal(76, closure.ScriptNames.Count(), "the closure is 76 scripts: ten of his own, eight system buffs and the 48 the Chronoshift tests name (Yorick's revival tree and what it reaches)");
+        TestAssert.Equal(97, closure.ScriptNames.Count(), "the closure is 97 scripts on 1.0.0.150 (76 on 132): ten of his own, the system buffs and what the Chronoshift tests name (Yorick's revival tree, Tryndamere's Undying Rage, the Heimerdinger, LeBlanc, Shen and Kog'Maw buffs they reach)");
 
         var hero = new Entity { ChampionName = "Zilean" };
         TestAssert.Equal(["TimeBomb", "Rewind", "TimeWarp", "ChronoShift"], Enumerable.Range(0, 4).Select(slot => module.SpellName(hero, slot)).ToArray(),
@@ -118,7 +118,7 @@ public static class BbZileanChecks
     // Time Bomb
     // ------------------------------------------------------------------------------------------------------------
 
-    [Check("scripting.bb-zilean-time-bomb-counts-three-two-one-and-explodes-after-four-seconds")]
+    [Check("scripting.bb-zilean-time-bomb-explodes-after-four-seconds-with-no-countdown-damage")]
     public static void TheBombTicksAndExplodes()
     {
         using var match = Arena();
@@ -134,12 +134,10 @@ public static class BbZileanChecks
         TestAssert.Near(10.0, hero.SpellCooldowns[0] + 0.4 - CastFrame("TimeBomb"), 0.1, "cooldown 10 s");
         match.Advance(4.6);
         var hits = HitsOn(match, "Foe");
-        TestAssert.Equal(4, hits.Count, "three countdown ticks and the blast");
-        // The countdown reads 3, 2, 1 and is not reduced by magic resistance (TimeBombCountdown sets DamageAmount to TickDamage).
-        TestAssert.Equal([3.0, 2.0, 1.0], hits.Take(3).Select(hit => Math.Round(hit.Dealt, 3)).ToArray(), "3, 2, 1");
-        TestAssert.Near(1.0, hits[1].At - hits[0].At, 0.07, "a second apart");
-        TestAssert.Near(Blast(match, 5, match.Foe), hits[3].Dealt, 0.05, "320 + 0.9 x 80 magic after 30 resistance");
-        TestAssert.Near(3.0, hits[3].At - hits[0].At, 0.1, "the blast comes three seconds after the first tick: four after the landing");
+        // 1.0.0.150 (TimeBomb patch, Riot's 151 traffic): the countdown is Countdown text, not 3, 2, 1 damage; the blast is the only hit.
+        TestAssert.Equal(1, hits.Count, "the blast is the only hit");
+        TestAssert.Near(Blast(match, 5, match.Foe), hits[0].Dealt, 0.05, "320 + 0.9 x 80 magic after 30 resistance");
+        TestAssert.Near(4.25, hits[0].At, 0.2, "four seconds after the landing (the cast lands at about 0.3 s)");
         TestAssert.Equal(0, HitsOn(match, "FarFoe").Count, "nobody out of the 350 is hurt");
         TestAssert.Equal(0, HitsOn(match, "Ally").Count, "nor a friend");
         TestAssert.True(Of(match.Foe, "TimeBomb") is null && Of(match.Foe, "TimeBombCountdown") is null, "both buffs are gone");
@@ -261,8 +259,8 @@ public static class BbZileanChecks
         match.Runtime.Combat.Kill(match.Hero, match.Foe.NetId);
         match.Advance(3.8);
         var hits = HitsOn(match, "Foe");
-        TestAssert.Equal(4, hits.Count, "the ticks and the blast still happen");
-        TestAssert.Near(Blast(match, 5, match.Foe), hits[3].Dealt, 0.05, "the blast");
+        TestAssert.Equal(1, hits.Count, "the blast still happens (the countdown is text in 1.0.0.150)");
+        TestAssert.Near(Blast(match, 5, match.Foe), hits[0].Dealt, 0.05, "the blast");
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -347,7 +345,7 @@ public static class BbZileanChecks
         var mana = match.Hero.Mana;
         TestAssert.True(match.Cast(3, ally), "R casts on an ally");
         match.Advance(0.4);
-        TestAssert.Near(200.0, mana - match.Hero.Mana, 1.0, "200 mana");
+        TestAssert.Near(125.0, mana - match.Hero.Mana, 1.0, "125 mana at rank 1 (1.0.0.150 ChronoShift.inibin: 125/150/175, 132: 200)");
         TestAssert.Near(180.0, match.Hero.SpellCooldowns[3] + 0.4, 0.1, "cooldown 180 s");
         TestAssert.Near(6.6, Of(ally, "ChronoShift")!.ExpiresAt, 0.1, "the rune lasts seven seconds");
         // Not lethal: the rune stays.
