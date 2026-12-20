@@ -101,4 +101,23 @@ public static class Authored150LuluPresentationChecks
             $"Pix's clip is stopped as it moves off, only within 1 s of it ({string.Join(", ", stops)}; {string.Join(" | ", match.Log.Animations)})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
+    [Check("scripting.authored150-lulu-pix-is-riots-robotbuddy-pet-run-by-lulufairyai")]
+    public static void PixIsRiotsPet()
+    {
+        // Riot's 1.0.0.150/151 replays: SpawnPet 0x36 "RobotBuddy", skin LuluFaerie, rank 1, 25000 s, buff LuluBuddyPassive, AI LuluFairyAI.lua.
+        var aiFailures = new List<string>();
+        using var match = Arena(1500);
+        match.Runtime.Tibbers.Host.OnError = failure => aiFailures.Add($"{failure.Script}.{failure.Hook}: {failure.Message}");
+        var pix = match.Runtime.World.Entities.Values.Single(unit => unit.OwnerNetId == match.Hero.NetId && unit.Name == "LuluFaerie");
+        TestAssert.True(pix.PetState is { Kind: Amberline.Simulation.Pets.CloneKind.SpawnedPet } state && state.SpawnName == "RobotBuddy" &&
+            state.SpawnBuffName == "LuluBuddyPassive" && state.SpawnAiScript == "LuluFairyAI.lua" && state.SpawnDuration == 25000.0 && state.Rank == 1,
+            "a BBSpawnPet pet as Riot's");
+        TestAssert.Equal("LuluFairyAI", Amberline.Simulation.Pets.SpawnedUnitAi.HostScript(pix.AiScript), "the spawned-unit host runs LuluFairyAI.luaobj");
+        TestAssert.Equal(match.Hero.Team, pix.Team, "Lulu's team");
+        match.Runtime.Spells.HeroOrders?.StartMove(match.Hero, new Position2(5600, 7000));
+        match.Advance(3.0);
+        TestAssert.True(Math.Abs(pix.Position.X - match.Hero.Position.X) < 250.0, $"Pix follows Lulu ({pix.Position.X:0} / {match.Hero.Position.X:0})");
+        TestAssert.Equal(0, aiFailures.Count, "no AI script failure: " + string.Join("; ", aiFailures));
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
 }
