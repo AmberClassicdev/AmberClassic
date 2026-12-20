@@ -1404,8 +1404,11 @@ public sealed partial class UtilityBrain : IBrain
         // the potion goes out with the retreat's move in the same decision (unless the hero it is killing is nearly dead).
         if (Pressed(o) && Drink(o, acts, walking: true))
         {
-            if (_option != Option.Retreat && !(_option == Option.Allin && Enemy(o, _focus) is { } nearlyDead && nearlyDead.HealthFraction < 0.2))
+            // Amber Classic (game b700a281): not out of a duel it wins (WinsDuel): it drinks and fights on. The turn is now logged.
+            if (_option != Option.Retreat && !(_option == Option.Allin && Enemy(o, _focus) is { } nearlyDead && nearlyDead.HealthFraction < 0.2) &&
+                !WinsDuel(o))
             {
+                _summonerNotes.Add("why retreat: pressed-potion");
                 _option = Option.Retreat;
                 _optionSince = o.Time;
                 _focus = 0;
@@ -2467,7 +2470,8 @@ public sealed partial class UtilityBrain : IBrain
         var danger = Threat(o, me.Position, 0, 1100.0 + soft);
         // Amber Classic (games d3577fd9 and 50ba6d62, 19 December 2026: most bot deaths came during a retreat begun too late): the danger
         // sends it back once it reaches its health (1.3 times before), unless it is finishing a kill (Finishing keeps its own 1.3 bound).
-        if (!finishing && danger >= 1.0 * me.Health && hp < Tuning.ThreatHealth) Up(0.8, "danger");
+        // Amber Classic (game b700a281): not from a duel it wins (WinsDuel).
+        if (!finishing && danger >= 1.0 * me.Health && hp < Tuning.ThreatHealth && !WinsDuel(o)) Up(0.8, "danger");
         // Sundial 0241f226 (server.bot.utility.lane-trade): in its lane in the laning phase (the Rift, not the jungler), the hits of the
         // enemy minions already on it count with the heroes' danger: under 60% health, with a hero near, it leaves when both together
         // reach 85% of its health (room for one more hit while it backs off). Sundial's other case (struck by a hero, outnumbered and
@@ -2515,7 +2519,8 @@ public sealed partial class UtilityBrain : IBrain
             Up(0.66, "pressed");
         // Amber Classic (owner, 17 December 2026: the bots retreat too late, at 19-38% health, and die on the way): with a person in reach
         // and not the numbers, it leaves at its retreat threshold + 15%.
-        if (!finishing && hp < Tuning.RetreatLow + 0.15 && alliesClose <= enemiesClose &&
+        // Amber Classic (game b700a281): not from a duel it wins (WinsDuel).
+        if (!finishing && hp < Tuning.RetreatLow + 0.15 && alliesClose <= enemiesClose && !WinsDuel(o) &&
             o.Enemies.Any(e => !e.Dead && e.Human && Distance(e.Position, me.Position) < 900.0 + soft))
             Up(0.75, "person");
         // Near a hero clearly ahead of it, without the numbers, it leaves before the fight rather than during it.
@@ -2970,6 +2975,28 @@ public sealed partial class UtilityBrain : IBrain
             Distance(e.Position, me.Position) <= me.AttackRange + me.Radius + e.Radius + 200.0 &&
             Burst(o, e) >= e.Health * (e.Human ? o.PersonBurst : 1.0) && Threat(o, me.Position, e.Id, 1100.0) < 1.3 * me.Health);
     }
+    /// <summary>
+    /// Amber Classic (owner, 19 December 2026, game b700a281 at 4:19: Annie at 41% drank, turned back and flashed away from Udyr at 19%):
+    /// a duel it wins. One enemy hero within 1200 (no second one), at least 10 points less healthy than it, and its burst takes that hero's
+    /// health no slower than the race rule allows (the danger around it beats its burst by a third at most; the person's weight counted in
+    /// both).
+    /// </summary>
+    private bool WinsDuel(Observation o)
+    {
+        var me = o.Self.Unit;
+        UnitView? foe = null;
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead || e.Kind != UnitKind.Hero || Distance(e.Position, me.Position) >= 1200.0) continue;
+            if (foe is not null) return false;
+            foe = e;
+        }
+        if (foe is null || !foe.Targetable || foe.HealthFraction > me.HealthFraction - 0.1) return false;
+        var mine = Burst(o, foe) / Math.Max(1.0, foe.Health * (foe.Human ? o.PersonBurst : 1.0));
+        var theirs = Threat(o, me.Position, 0) / Math.Max(1.0, me.Health);
+        return theirs <= 1.33 * mine;
+    }
+
     private Position2? XpHold(Observation o)
     {
         var me = o.Self.Unit;
@@ -3367,7 +3394,8 @@ public sealed partial class UtilityBrain : IBrain
                     var chased = (hp < FlashChased && closest is not null && near < 500.0 && closest.AttackTarget == me.Id) ||
                         (hp < 0.6 && o.Enemies.Count(e => !e.Dead && Distance(e.Position, me.Position) < 700.0) >= 2);
                     if (me.Immobile) break;
-                    if (_option == Option.Retreat && ((hp < 0.2 && near < 450.0) || doomed || chased))
+                    // Amber Classic (game b700a281: Flash "escape-chased" at 41% from Udyr at 19%): not out of a duel it wins.
+                    if (_option == Option.Retreat && ((hp < 0.2 && near < 450.0) || doomed || chased) && !WinsDuel(o))
                     {
                         var to = Toward(me.Position, o.OwnFountain, 400.0);
                         act = self with { Point = to, End = to };
