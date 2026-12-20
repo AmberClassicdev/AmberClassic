@@ -22,12 +22,14 @@ public static partial class ChampionLiveRegressionChecks
             // its script-filename buff; the old explicit particle was a duplicate.
             TestAssert.Equal(0u, buff.Payload.FxNetId);
             TestAssert.False(HasEffect(match.Captures[0], "Interventionspeed_buf"));
-            TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0xC0 &&
+            // 1.0.0.150: a BUFF_Internal buff never reaches the client (Riot sent no type-0 BuffAdd2 in the 150/151 replays; 742 Pounce casts there and
+            // no Interventionspeed_buf, the stub's AutoBuffActivateEffect): the internal Pounce buff stays off the wire.
+            TestAssert.Equal(0, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0xC0 &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) == 0x0776C495u));
             match.Clear(); runtime.Session.Participants[0].View.Reset(); runtime.Delivery.Flush();
-            TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0xC0 &&
+            TestAssert.Equal(0, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0xC0 &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) == 0x0776C495u),
-                "reconnect restores Pounce through native buff activation");
+                "reconnect replays no internal Pounce either");
             TestAssert.False(HasEffect(match.Captures[0], "Interventionspeed_buf"));
             if (ending == "landing") runtime.Movement.Tick(.5);
             else if (ending == "interruption") ReplaceDash(match, hero);
@@ -35,9 +37,9 @@ public static partial class ChampionLiveRegressionChecks
             // The buff is the script's (Pounce.BuffOnMoveEnd removes it): the buff service ticks it, not the late champion phase.
             runtime.Tick(.01); runtime.Delivery.Flush();
             TestAssert.False(hero.Buffs.Any(item => item.Name == "Pounce"), ending);
-            TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0x80 &&
+            TestAssert.Equal(0, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0x80 &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == 0x0776C495u),
-                "movement end retires the native buff effect");
+                "movement end has no client copy to remove");
         }
     }
 
