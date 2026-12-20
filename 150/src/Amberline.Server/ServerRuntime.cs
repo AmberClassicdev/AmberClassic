@@ -370,9 +370,13 @@ public sealed class ServerRuntimeHost
             ["gc1"] = GC.CollectionCount(1) - window.Gc1,
             ["gc2"] = GC.CollectionCount(2) - window.Gc2,
             ["gc_pause_ms"] = Math.Round((GC.GetTotalPauseDuration() - window.GcPause).TotalMilliseconds, 1),
+            ["sim_ms"] = Math.Round(StepPhaseTiming.Milliseconds(StepPhaseTiming.Phase.Simulation) - window.PhaseMs[0], 1),
+            ["delivery_ms"] = Math.Round(StepPhaseTiming.Milliseconds(StepPhaseTiming.Phase.Delivery) - window.PhaseMs[1], 1),
+            ["lifecycle_ms"] = Math.Round(StepPhaseTiming.Milliseconds(StepPhaseTiming.Phase.Lifecycle) - window.PhaseMs[2], 1),
+            ["send_ms"] = Math.Round(StepPhaseTiming.Milliseconds(StepPhaseTiming.Phase.Send) - window.PhaseMs[3], 1),
             ["exehost_ms"] = Math.Round(Amberline.Simulation.Movement.ExeHostTiming.Milliseconds - window.ExeHostMs, 1),
             ["exehost_calls"] = Amberline.Simulation.Movement.ExeHostTiming.Calls - window.ExeHostCalls,
-            ["alloc_mb"] = Math.Round((GC.GetTotalAllocatedBytes() - window.Allocated) / 1048576.0, 1),
+            ["alloc_mb"] = Math.Round((GC.GetTotalAllocatedBytes(precise: true) - window.Allocated) / 1048576.0, 1),
             ["heap_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1),
             ["units"] = world.Count,
             ["alive"] = alive,
@@ -390,13 +394,15 @@ public sealed class ServerRuntimeHost
         public TimeSpan GcPause;
         public long Allocated, ExeHostCalls;
         public double ExeHostMs;
+        public double[] PhaseMs = new double[4];
 
         public static HealthWindow Start() => new()
         {
             _started = Stopwatch.GetTimestamp(),
             Gc0 = GC.CollectionCount(0), Gc1 = GC.CollectionCount(1), Gc2 = GC.CollectionCount(2),
-            GcPause = GC.GetTotalPauseDuration(), Allocated = GC.GetTotalAllocatedBytes(),
+            GcPause = GC.GetTotalPauseDuration(), Allocated = GC.GetTotalAllocatedBytes(precise: true),
             ExeHostMs = Amberline.Simulation.Movement.ExeHostTiming.Milliseconds, ExeHostCalls = Amberline.Simulation.Movement.ExeHostTiming.Calls,
+            PhaseMs = [.. Enum.GetValues<StepPhaseTiming.Phase>().Select(StepPhaseTiming.Milliseconds)],
         };
 
         public double WallSeconds => Stopwatch.GetElapsedTime(_started).TotalSeconds;
