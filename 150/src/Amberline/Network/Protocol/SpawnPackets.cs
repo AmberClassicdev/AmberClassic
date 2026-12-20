@@ -67,6 +67,9 @@ public static class SpawnPackets
 {
     public const byte VariantChannel = LeagueProtocolConstants.VariantChannel;
 
+    /// <summary>The channel of the clock answer: the client's 0x08 comes on it and Riot's 0x73 went back on it.</summary>
+    public const byte ClockSyncChannel = 2;
+
     public static PlaintextPacket StartSpawn(int orderBots = 0, int chaosBots = 0)
     {
         if (orderBots is < 0 or > byte.MaxValue)
@@ -449,7 +452,8 @@ public static class SpawnPackets
         writer.Write(roundTrip);
         writer.Write(0.0f);
         writer.Flush();
-        return Packet(stream, LeaguePacketReliability.Reliable);
+        // 1.0.0.150: Riot sent it on channel 2, reliable, the channel of the client's 0x08 (the six 150 replays: every 0x73 on channel 2).
+        return ProtocolEncoding.Packet(ClockSyncChannel, ProtocolEncoding.Finish(stream), encrypt: true, LeaguePacketReliability.Reliable);
     }
 
     /// <summary>
