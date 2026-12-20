@@ -1,0 +1,11 @@
+-- NOT RETAIL. Shadow Walk's "!", 1.0.0.150: on Evelynn while an enemy champion near her sees her, added and renewed by EvelynnWarning
+-- (0.35 s, past one 0.25 s update). evelynn-yikes.troy (yikes_exclamation, preloaded by the 150 file) is drawn over her for her own team:
+-- "An exclamation symbol will appear over Evelynn, that is viewable by Evelynn and her allies" (the Evelynn page of the wiki, 11 November 2012).
+OnBuffActivateBuildingBlocks = {
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "evelynn-yikes.troy", Flags = 0, EffectIDVar = "Yikes",
+    EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_OWNER,
+    UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+}
+OnBuffDeactivateBuildingBlocks = {
+  {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Yikes", EffectIDVarTable = "InstanceVars"}},
+}

@@ -91,6 +91,58 @@ public static class EvelynnChecks
         TestAssert.True(Vars(match, match.Hero, "ShadowWalk")["RingOn"] is true, "and comes back after");
     }
 
+    [Check("authored150.evelynn-warning-eye-above-nearby-enemies-and-exclamation-over-her-when-seen")]
+    public static void WarningEyeAndExclamation()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(9000, 7000);
+        match.Advance(6.5);
+        TestAssert.True(Buff(match.Hero, "ShadowWalk") is not null, "stealthed");
+        TestAssert.True(Buff(match.Foe, "EvelynnWarning") is null, "no eye on an enemy champion 2000 away");
+        match.Foe.Position = new Position2(7900, 7000);
+        match.Advance(0.5);
+        var warning = Vars(match, match.Foe, "EvelynnWarning");
+        TestAssert.Equal(1.0, warning["Color"], "a yellow eye above the champion 900 away");
+        TestAssert.True(warning["Eye"] is double eye && eye > 0, "evelynn_yelloweye.troy is sent");
+        TestAssert.True(Buff(match.Hero, "ShadowWalkRevealedWarning") is null, "no exclamation while she is hidden");
+        TestAssert.True(VisibilityRules.IsStealthed(match.Hero) && !match.Runtime.Spells.CanSeeTarget(match.Foe, match.Hero), "he does not see her");
+        match.Foe.Position = new Position2(7400, 7000);
+        match.Advance(0.5);
+        TestAssert.True(match.Runtime.Spells.CanSeeTarget(match.Foe, match.Hero), "within 700 he sees her");
+        TestAssert.Equal(2.0, Vars(match, match.Foe, "EvelynnWarning")["Color"], "the eye turns red");
+        TestAssert.True(Buff(match.Hero, "ShadowWalkRevealedWarning") is not null, "the exclamation is over her");
+        TestAssert.True(Vars(match, match.Hero, "ShadowWalkRevealedWarning")["Yikes"] is double yikes && yikes > 0, "evelynn-yikes.troy is sent");
+        match.Foe.Position = new Position2(9000, 7000);
+        match.Advance(1.0);
+        TestAssert.True(Buff(match.Foe, "EvelynnWarning") is null, "the eye goes when he leaves");
+        TestAssert.True(Buff(match.Hero, "ShadowWalkRevealedWarning") is null, "and the exclamation");
+    }
+
+    [Check("authored150.evelynn-in-a-bush-is-not-revealed-by-an-enemy-outside-it")]
+    public static void BushKeepsHerHidden()
+    {
+        using var match = Arena();
+        var grid = NavigationGrid.LoadDefault();
+        // A brush spot with open, walkable floor 400 to its west (scanned: no fixed coordinate is assumed of the grid).
+        var brush = Enumerable.Range(10, 130).SelectMany(x => Enumerable.Range(10, 130).Select(z => new Position2(x * 100.0, z * 100.0)))
+            .First(p => grid.IsMovementWalkable(p) && grid.BrushIdAt(p, 120) is not null && grid.BrushIdAt(p + new Position2(-100, 0), 120) is not null &&
+                        grid.IsMovementWalkable(p + new Position2(-400, 0)) && grid.BrushIdAt(p + new Position2(-400, 0), 120) is null);
+        match.Hero.Position = brush;
+        match.Foe.Position = brush + new Position2(-3000, 0);
+        match.Advance(6.5);
+        TestAssert.True(Buff(match.Hero, "ShadowWalk") is not null, "stealthed in the bush");
+        match.Foe.Position = brush + new Position2(-400, 0);
+        match.Advance(0.5);
+        TestAssert.True(!match.Runtime.Spells.CanSeeTarget(match.Foe, match.Hero), "an enemy 400 away outside the bush does not see her");
+        TestAssert.Equal(1.0, Vars(match, match.Foe, "EvelynnWarning")["Color"], "the eye stays yellow");
+        TestAssert.True(Buff(match.Hero, "ShadowWalkRevealedWarning") is null, "no exclamation");
+        TestAssert.True(Vars(match, match.Hero, "ShadowWalk")["RingOn"] is true, "the ring stays");
+        match.Foe.Position = brush + new Position2(-100, 0);
+        match.Advance(0.5);
+        TestAssert.True(match.Runtime.Spells.CanSeeTarget(match.Foe, match.Hero), "an enemy in the bush with her sees her");
+        TestAssert.Equal(2.0, Vars(match, match.Foe, "EvelynnWarning")["Color"], "the eye turns red");
+    }
+
     [Check("authored150.evelynn-hate-spike-prefers-the-unit-she-attacked")]
     public static void HateSpikePrefersAttacked()
     {

@@ -9,7 +9,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150", "BBGetOrbitCenter150" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150", "BBGetOrbitCenter150", "BBSpotSeenByTeam150" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
@@ -24,8 +24,23 @@ internal sealed partial class BbNativeHandlers
             case "BBGetAttackRange150": GetAttackRange150(call); return true;
             case "BBPredictUnitPosition": PredictUnitPosition(call); return true;
             case "BBGetOrbitCenter150": GetOrbitCenter150(call); return true;
+            case "BBSpotSeenByTeam150": SpotSeenByTeam150(call); return true;
             default: return false;
         }
+    }
+
+    /// <summary>
+    /// NOT RETAIL <c>BBSpotSeenByTeam150</c> (<c>ViewerVar</c>, <c>TargetVar</c>, the output <c>Result</c>): whether the sight of the viewer's team
+    /// (fog of war, brush, terrain) covers the spot the target stands on, whatever the target's stealth. Evelynn's Shadow Walk (150/scripts): a
+    /// nearby enemy champion reveals her only where his team would see her unstealthed; in a bush or in fog she stays hidden (the Evelynn page of
+    /// the 2012 wiki: "The red eye will not appear above the enemy champion if Evelynn is in the fog of war for the enemy"). BBCanSeeTarget
+    /// answers with stealth counted, so it cannot ask that.
+    /// </summary>
+    private void SpotSeenByTeam150(BbCall call)
+    {
+        var viewer = Unit(call, "ViewerVar");
+        var target = Unit(call, "TargetVar");
+        StoreOut(call, "Result", viewer is not null && target is not null && Spells.TeamSeesSpot(viewer.Team, target));
     }
 
     /// <summary>

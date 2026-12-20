@@ -144,6 +144,14 @@ public sealed partial class SpellSystem
     public double CurrentTime => _time;
 
     /// <summary>
+    /// NOT RETAIL (BBSpotSeenByTeam150): what a team's sight answers for the spot a unit stands on, its stealth aside. The match sets it to its
+    /// fog, brush and terrain rule; without one a standalone service answers by the unit's visibility flag, as <see cref="CanSeeTarget"/> does.
+    /// </summary>
+    public Func<Team, Entity, bool>? TeamSpotSight { get; set; }
+    public bool TeamSeesSpot(Team team, Entity target) =>
+        TeamSpotSight?.Invoke(team, target) ?? (team == target.Team || target.Visible);
+
+    /// <summary>
     /// Runs <paramref name="action"/> on the first step whose clock is at or past <paramref name="at"/> (batch 404: an effect that ends with its
     /// cube's corpse is killed then, BbBuffRuntime.OnUnitDeath).
     /// </summary>

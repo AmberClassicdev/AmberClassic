@@ -4,7 +4,13 @@
 -- that reveals her alone and pierces stealth, renewed on each update. The fade to 0.3 over 0.5 s and back to 1 over 0.25 s follows the
 -- RiotZed public source (its 4.17 traffic notes); the 132 old Shadow Walk faded to 0.2.
 -- evelynn_ring_green.troy (preloaded by the 150 EvelynnStealthRing) shows the 700 range on her, for her client only, while no enemy
--- champion is within it; it goes while one is and comes back after (the RiotZed public source's 4.16/4.17 traffic claims).
+-- champion reveals her; it goes while one does and comes back after (the RiotZed public source's 4.16/4.17 traffic claims).
+-- A nearby enemy champion reveals her only where his team sees her spot: in a bush or in fog for that team she stays hidden (the
+-- Evelynn page of the wiki, revision of 11 November 2012: no red eye "if Evelynn is in the fog of war for the enemy. For example, if
+-- Evelynn is standing in the bush ... until the enemy champion has some form of vision inside the bush"), so the bubble is added only
+-- when BBSpotSeenByTeam150 says that team sees her spot. A stealthed enemy champion within range still reveals her (same page).
+-- Every enemy champion within 1000 carries EvelynnWarning from her, which draws the yellow or red eye above him for her client and the
+-- "!" over her (EvelynnWarning.lua). The 1000 is this file's choice: the wiki gives no distance for the yellow eye.
 OnBuffActivateBuildingBlocks = {
   {Function = BBPushCharacterFade, Params = {TargetVar = "Owner", FadeAmount = 0.3, fadeTime = 0.5, IDVar = "ID", IDVarTable = "InstanceVars"}},
   {Function = BBSetStatus, Params = {TargetVar = "Owner", SrcValue = true, Status = SetStealthed}},
@@ -28,10 +34,19 @@ BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBSetVarInTable, Params = {DestVar = "Near", SrcValue = false}},
   {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "Owner", Range = 700, Flags = "AffectEnemies AffectHeroes ",
     IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
-    {Function = BBSetVarInTable, Params = {DestVar = "Near", SrcValue = true}},
-    {Function = BBGetTeamID, Params = {TargetVar = "Unit", DestVar = "SeerTeam"}},
-    {Function = BBAddUnitPerceptionBubble, Params = {TeamVar = "SeerTeam", Radius = 50, TargetVar = "Owner", Duration = 0.5,
-      SpecificUnitsClientOnlyVar = "Nothing", RevealSpecificUnitOnlyVar = "Owner", RevealSteath = true, BubbleIDVar = "Seen"}},
+    {Function = BBSpotSeenByTeam150, Params = {ViewerVar = "Unit", TargetVar = "Owner", ResultVar = "SpotSeen"}},
+    {Function = BBIf, Params = {Src1Var = "SpotSeen", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+      {Function = BBSetVarInTable, Params = {DestVar = "Near", SrcValue = true}},
+      {Function = BBGetTeamID, Params = {TargetVar = "Unit", DestVar = "SeerTeam"}},
+      {Function = BBAddUnitPerceptionBubble, Params = {TeamVar = "SeerTeam", Radius = 50, TargetVar = "Owner", Duration = 0.5,
+        SpecificUnitsClientOnlyVar = "Nothing", RevealSpecificUnitOnlyVar = "Owner", RevealSteath = true, BubbleIDVar = "Seen"}},
+    }},
+  }},
+  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "Owner", Range = 1000, Flags = "AffectEnemies AffectHeroes ",
+    IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
+    {Function = BBSpellBuffAdd, Params = {TargetVar = "Unit", AttackerVar = "Owner", BuffName = "EvelynnWarning", BuffAddType = BUFF_RENEW_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars",
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
   }},
   {Function = BBIf, Params = {Src1Var = "Near", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
     {Function = BBIf, Params = {Src1Var = "RingOn", Src1VarTable = "InstanceVars", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
