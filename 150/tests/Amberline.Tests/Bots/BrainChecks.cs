@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Buffers.Binary;
 using Amberline.Core;
 using Amberline.Network.Protocol;
@@ -3870,6 +3871,124 @@ public static class BrainChecks
         var packet = BrainPackets.Encode(Me, shot[0], _ => 50.0)!;
         TestAssert.True(Amberline.Network.Protocol.ChargePackets.Parse(packet) is { Slot: 0, Released: true, X: 1700f, Y: 50f },
             "the act is the charge update the server reads, with the release bit");
+    }
+
+    [Check("brain.utility-150-ultimates-go-where-their-scripts-allow")]
+    public static void Utility150UltimatesPickTheTargetsTheirScriptsTake()
+    {
+        // Owner, 20 December 2026: no impossible casts, and the new champions' ultimates used. Lulu's Wild Growth takes an allied champion
+        // or herself (LuluR.lua), never an enemy; Unleashed Power and Noxian Guillotine an enemy champion, cast to kill (SyndraR.lua,
+        // DariusExecute.lua).
+        List<BrainAction> Ult(string name, double amount, Action<Observation> world, double coefficient = 0.0)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            var r = o.Self.Spells[3];
+            r.Name = name; r.Rank = 1; r.Ready = true; r.Targeting = 1; r.Range = 675; r.Amount = amount; r.Coefficient = coefficient;
+            r.Flags = name == "LuluR" ? 0x10800 : 0x10400;
+            world(o);
+            var acts = new List<BrainAction>();
+            Call(new UtilityBrain(0, NoHand), "CastSpells", o, acts, null);
+            return acts.Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 3).ToList();
+        }
+        UnitView Ally(uint id, double x, double health)
+        {
+            var a = Hero(id, x, health);
+            a.Team = Team.Order;
+            return a;
+        }
+        var enemyOnly = Ult("LuluR", 300, o => o.Enemies.Add(Hero(88, 1300, 100)));
+        TestAssert.Equal(0, enemyOnly.Count, "Wild Growth is never cast at an enemy");
+        var saved = Ult("LuluR", 300, o => { o.Enemies.Add(Hero(88, 1600, 600)); o.Allies.Add(Ally(5, 1400, 150)); });
+        TestAssert.True(saved.Count == 1 && saved[0].Target == 5, "on the allied champion under 35% with an enemy near");
+        var self = Ult("LuluR", 300, o => { o.Self.Unit.Health = 150; o.Enemies.Add(Hero(88, 1600, 600)); });
+        TestAssert.True(self.Count == 1 && self[0].Target == Me, "or on herself");
+        TestAssert.Equal(0, Ult("SyndraR", 90, o => o.Enemies.Add(Hero(88, 1500, 600))).Count, "Unleashed Power waits for a kill");
+        var syndra = Ult("SyndraR", 90, o => o.Enemies.Add(Hero(88, 1500, 250)));
+        TestAssert.True(syndra.Count == 1 && syndra[0].Target == 88, "three spheres (3 x 90) kill a champion at 250");
+        TestAssert.Equal(0, Ult("SyndraR", 90, o => { var m = Minion(8, Team.Chaos, 1200, 10); o.Minions.Add(m); }).Count, "never a minion");
+        TestAssert.Equal(0, Ult("DariusExecute", 160, o => o.Enemies.Add(Hero(88, 1300, 200))).Count, "160 true damage does not kill 200");
+        var darius = Ult("DariusExecute", 160, o => { var e = Hero(88, 1300, 200); e.Hemorrhage = 2; o.Enemies.Add(e); });
+        TestAssert.True(darius.Count == 1 && darius[0].Target == 88, "two Hemorrhage stacks (+40%) do");
+    }
+
+    [Check("brain.utility-150-forms-ferocity-evolutions-and-axes")]
+    public static void Utility150ChampionMechanics()
+    {
+        // Owner, 20 December 2026: the proper mechanics of Jayce's and Elise's forms, Rengar's Ferocity, Kha'Zix's evolutions and Draven's axes.
+        List<BrainAction> Cast(Action<Observation> world, Action<UtilityBrain>? set = null)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            world(o);
+            var brain = new UtilityBrain(0, NoHand);
+            set?.Invoke(brain);
+            var acts = new List<BrainAction>();
+            Call(brain, "CastSpells", o, acts, null);
+            return acts.Where(a => a.Kind == BrainActionKind.Cast).ToList();
+        }
+        void Form(Observation o, string r)
+        {
+            var s = o.Self.Spells[3];
+            s.Name = r; s.Rank = 1; s.Ready = true; s.Targeting = 0;
+        }
+        // Jayce's hammer goes back to the cannon with no enemy champion near; the cannon does not turn hammer outside a fight.
+        var back = Cast(o => Form(o, "JayceStanceHtG"));
+        TestAssert.True(back.Count == 1 && back[0].Slot == 3, "the hammer turns cannon with nobody near");
+        TestAssert.Equal(0, Cast(o => { Form(o, "JayceStanceGtH"); o.Enemies.Add(Hero(88, 1300, 600)); }).Count(a => a.Slot == 3),
+            "the cannon stays a cannon outside a trade");
+        var option = typeof(UtilityBrain).GetNestedType("Option", BindingFlags.NonPublic)!;
+        var allin = Cast(o => { Form(o, "EliseR"); o.Enemies.Add(Hero(88, 1300, 600)); },
+            b => SetField(b, "_option", Enum.Parse(option, "Allin")));
+        TestAssert.True(allin.Count(a => a.Slot == 3) == 1, "Elise turns spider in an all-in with her hero within 350 of her bite");
+        // Rengar at five Ferocity: Battle Roar's heal when hurt, Bola Strike on a hero beyond his reach, Savagery in reach, else kept.
+        void Rengar(Observation o, double hp)
+        {
+            o.Self.Champion = "Rengar";
+            o.Self.UsesMana = false;
+            o.Self.Unit.MaxMana = 5; o.Self.Unit.Mana = 5; o.Self.Unit.AttackRange = 125;
+            o.Self.Unit.Health = hp * o.Self.Unit.MaxHealth;
+            string[] names = ["RengarQ", "RengarW", "RengarE"];
+            for (var i = 0; i < 3; i++)
+            {
+                var s = o.Self.Spells[i];
+                s.Name = names[i]; s.Rank = 1; s.Ready = true; s.Targeting = i == 2 ? 1 : i == 1 ? 4 : 0; s.Range = i == 2 ? 575 : 400;
+                s.Flags = 0x1C400;
+            }
+        }
+        var heal = Cast(o => { Rengar(o, 0.3); o.Enemies.Add(Hero(88, 1400, 600)); });
+        TestAssert.True(heal.Count == 1 && heal[0].Slot == 1, "hurt: the empowered Battle Roar");
+        var bola = Cast(o => { Rengar(o, 1.0); o.Enemies.Add(Hero(88, 1450, 600)); });
+        TestAssert.True(bola.Count == 1 && bola[0].Slot == 2 && bola[0].Target == 88, "a hero beyond his reach: the empowered Bola Strike");
+        var bite = Cast(o => { Rengar(o, 1.0); o.Enemies.Add(Hero(88, 1150, 600)); });
+        TestAssert.True(bite.Count == 1 && bite[0].Slot == 0, "in reach: the empowered Savagery");
+        TestAssert.Equal(0, Cast(o => { Rengar(o, 1.0); o.Minions.Add(Minion(8, Team.Chaos, 1100)); }).Count, "kept for a champion");
+        // Kha'Zix spends an evolution point: Q first, then the next slot; the act is the client's upgrade request with the evolve byte.
+        List<BrainAction> Evolve(uint flags)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Self.EvolvePoints = 1; o.Self.EvolveFlags = flags;
+            foreach (var s in o.Self.Spells) s.Rank = 1;
+            var acts = new List<BrainAction>();
+            Call(new UtilityBrain(0, NoHand), "EvolveSpell", o, acts);
+            return acts;
+        }
+        TestAssert.True(Evolve(0) is [{ Kind: BrainActionKind.Evolve, Slot: 0 }], "Enlarged Claws first");
+        TestAssert.True(Evolve(1) is [{ Kind: BrainActionKind.Evolve, Slot: 1 }], "then Spike Racks");
+        TestAssert.True(BrainPackets.Encode(Me, BrainAction.Evolve(2), _ => 0.0) is [0x3E, _, _, _, _, 2, 1], "NPC_UpgradeSpellReq with the evolve byte");
+        // Draven walks under an axe about to land, and stands under one that has not landed yet.
+        List<BrainAction> Axe(double x, double landsIn)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Self.Unit.MoveSpeed = 330;
+            o.Self.Buffs.Add("DravenSpinningReturnCatch");
+            o.Axes.Add((77u, new Position2(x, 0), landsIn));
+            var acts = new List<BrainAction>();
+            Call(new UtilityBrain(0, NoHand), "CatchAxe", o, acts);
+            return acts;
+        }
+        var walk = Axe(1250, 0.5);
+        TestAssert.True(walk is [{ Kind: BrainActionKind.Move }] && walk[0].Point.X > 1150, "walks to the axe in time");
+        TestAssert.Equal(0, Axe(1250, 1.0).Count, "not before he needs to");
+        TestAssert.True(Axe(1030, 0.4) is [{ Kind: BrainActionKind.Stop }], "stands under it until it lands");
     }
 
     [Check("brain.spell-knowledge-reads-the-written-150-spells")]
