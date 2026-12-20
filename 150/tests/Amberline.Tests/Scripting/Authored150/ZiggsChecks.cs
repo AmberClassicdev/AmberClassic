@@ -299,4 +299,15 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Near(0.43 + 3536.0 / 1550.0, blastAt!.Value, 0.1, "the long bomb flies at 1550 units/s");
         TestAssert.True(blastAt > warnedAt, $"the warning comes first: {warnedAt:F2} then {blastAt:F2}");
     }
+    // Riot's 151 traffic (079770ba, 87004ffe): Ziggs spawns with ZiggsPassiveBuff (aura, 25000 s, shown) before ZiggsShortFuse.
+    [Check("scripting.authored150-ziggs-spawns-with-the-passive-buff-and-the-fuse")]
+    public static void ZiggsSpawnBuffs()
+    {
+        using var match = new Match("Ziggs", Team.Order, enemyChampion: "Annie");
+        var ziggs = match.Hero(0);
+        match.Runtime.Tick(0.1);
+        TestAssert.True(HasBuff150(ziggs, "ZiggsPassiveBuff"), "ZiggsPassiveBuff is on Ziggs");
+        TestAssert.True(HasBuff150(ziggs, "ZiggsShortFuse"), "and the fuse");
+    }
+
 }
