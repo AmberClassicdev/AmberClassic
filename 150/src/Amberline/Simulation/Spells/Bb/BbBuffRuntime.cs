@@ -1060,6 +1060,8 @@ internal sealed class BbBuffRuntime
         // held-buff rewrite can pick the silent renewal for it.
         if (script is not null) payload.ClientActivationFx = ClientTorch(script);
         // The copy of a buff the polls re-add every period must outlive the interval to the next re-add.
+        // Riot's 150 server names, on every buff add, the package of the script run that made it (ProtocolSpellEffectSink.BuffPackageOf).
+        if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World);
         if (fromPoll) payload.WireDurationMargin = PollWireMargin;
         if (ReplicatesWithGraceMargin(addType))
             payload.WireDurationMargin = Math.Max(payload.WireDurationMargin, WireGraceStep);
