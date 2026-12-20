@@ -35,7 +35,7 @@ public sealed partial class ReplicationDelivery
             {
                 if (!observer.View.Known.Contains(netId)) continue;
                 var key = (observer, netId);
-                if (World.Get(netId) is not { Alive: true } entity || !IsMoving(entity))
+                if (World.Get(netId) is not { Alive: true } entity || !IsMoving(entity) || HasLaneMarchOrders(entity))
                 {
                     _routeResentAt.Remove(key);
                     continue;
@@ -52,6 +52,14 @@ public sealed partial class ReplicationDelivery
             }
         }
     }
+
+    /// <summary>
+    /// A lane minion marching on its route already gets a short march order every 2.5 s from the minion AI (MinionAiSystem.LaneMarchOrderSeconds),
+    /// which re-seats the client's copy; a second route every 3 s on top of it would only double the traffic. Its route is not resent here.
+    /// </summary>
+    private static bool HasLaneMarchOrders(Entity entity) =>
+        entity.UnitType == UnitType.Minion && entity.MinionType is not null && entity.MinionLane is not null && !entity.LaneDone &&
+        entity.AiState == "march";
 
     private static bool IsMoving(Entity entity) =>
         entity.Waypoints.Count > 0 ||
