@@ -76,9 +76,10 @@ public static partial class ChampionLiveRegressionChecks
         var drops = Drops150(match, annie, 3.0);
         TestAssert.True(HasBuff150(annie, "NautilusPassiveRoot") || drops.Count > 0, "the attack lands");
         var burn = Mitigated150(Effect150("NautilusPiercingGaze", 4, 1) + Ap150(nautilus, "NautilusPiercingGaze"), annie.SpellBlock) / 2.0;
-        // The first half lands with the attack itself (one drop with the attack's damage); the second is the buff's tick a second later.
+        // The first half lands with the attack itself (one drop with the attack's damage); the second is the buff's tick a second later,
+        // on Annie's first quarter-second pass at or after it (Riot 151 replay 079770ba: the second packet 1.04 to 1.27 s after the add).
         TestAssert.True(drops.Count > 0 && drops[0].Damage > burn + 1.5, "the hit carries the first half: " + string.Join(", ", drops));
-        TestAssert.True(drops.Any(d => Math.Abs(d.Damage - burn) < 1.5 && Math.Abs(d.T - drops[0].T - 1.0) < 0.1),
+        TestAssert.True(drops.Any(d => Math.Abs(d.Damage - burn) < 1.5 && d.T - drops[0].T is > 0.95 and < 1.3),
             $"the second half ({burn:0.0}) a second after the hit: " + string.Join(", ", drops));
     }
 
