@@ -17,8 +17,11 @@ public sealed class ReplicationGroup
     public const int Registries = 5;
     private const int HeaderLength = 10;
 
-    /// <summary>Retail's groups stayed within one datagram; this one is sent before it grows past this.</summary>
-    public const int MaxBytes = 900;
+    /// <summary>
+    /// Retail's groups stayed within one datagram; this one is sent before it grows past this. 1.0.0.132 replays (24 games):
+    /// the largest retail 0xCD group was 746 bytes. That is the largest one seen, not a known retail rule.
+    /// </summary>
+    public const int MaxBytes = 746;
 
     public const int MaxEntries = byte.MaxValue;
 

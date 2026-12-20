@@ -320,15 +320,15 @@ public static class ServerRuntimeChecks
             runtime.Session.Spawn(id);
             runtime.Session.MarkReady(id);
         }
-        runtime.Session.RunSchedulers();
-        TestAssert.True(runtime.Session.Started);
-        runtime.Tick(1.25);
+        // 1.0.0.132 replays: retail's game clock goes out with the start, not a second later.
         var clocks = runtime.Session.RunSchedulers()
             .Where(packet => packet.Packet.Plaintext.Span[0] == 0xCA).ToArray();
+        TestAssert.True(runtime.Session.Started);
         TestAssert.Equal(2, clocks.Length, "one initial clock for each player");
         foreach (var clock in clocks)
-            TestAssert.Near(1.25, BitConverter.ToSingle(clock.Packet.Plaintext.Span[5..]), 1e-6,
-                "delayed HUD packet includes time already simulated");
+            TestAssert.Near(0.0, BitConverter.ToSingle(clock.Packet.Plaintext.Span[5..]), 1e-6,
+                "the start's clock is the match time at the start");
+        runtime.Tick(1.25);
         TestAssert.Near(0.0, runtime.Session.HudOrigin!.Value, 1e-8,
             "HUD shares the match origin");
         TestAssert.Near(runtime.Waves!.StartClock!.Value, runtime.Session.HudOrigin.Value, 1e-8,
@@ -337,7 +337,17 @@ public static class ServerRuntimeChecks
         TestAssert.Near(runtime.Combat.CurrentTime, runtime.Session.HudTime!.Value, 1e-8,
             "HUD and authoritative combat retain one timeline");
         TestAssert.True(!runtime.Session.RunSchedulers()
-            .Any(packet => packet.Packet.Plaintext.Span[0] == 0xCA), "no repeated clock reset");
+            .Any(packet => packet.Packet.Plaintext.Span[0] == 0xCA), "no repeated clock reset before the 10 s period");
+    }
+
+    [Check("server.pump-wait-ends-when-the-next-step-is-due")]
+    public static void PumpWaitEndsWhenTheNextStepIsDue()
+    {
+        TestAssert.Equal(0, ServerRuntimeHost.PumpTimeoutMilliseconds(1.0 / 30.0, 1.0), "a step is owed: no wait");
+        TestAssert.Equal(16, ServerRuntimeHost.PumpTimeoutMilliseconds(0.0, 1.0), "an empty step waits at most 16 ms");
+        TestAssert.Equal(8, ServerRuntimeHost.PumpTimeoutMilliseconds(1.0 / 30.0 - 0.0075, 1.0), "7.5 ms left rounds up to 8");
+        TestAssert.Equal(4, ServerRuntimeHost.PumpTimeoutMilliseconds(1.0 / 30.0 - 0.0075, 2.0), "at speed 2 the wall wait halves");
+        TestAssert.Equal(16, ServerRuntimeHost.PumpTimeoutMilliseconds(0.0, 0.0), "a bad speed falls back to 16 ms");
     }
 
     [Check("server.production-step-cadence")]

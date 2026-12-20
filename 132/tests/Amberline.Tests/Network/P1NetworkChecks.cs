@@ -322,8 +322,10 @@ public static partial class P1NetworkChecks
         TestAssert.Equal(session.MapEntities.Count(entity => entity.UnitType == UnitType.Turret),
             initialReady.Count(packet => packet.Packet.Plaintext.Span[0] == 0xA6));
         TestAssert.Equal(1, initialReady.Count(packet => packet.Packet.Plaintext.Span[0] == 0x60));
-        runtime.World.Clock.SetVirtual(session.ClockAt!.Value);
-        session.RunSchedulers(); // Consume the original match's one-shot clock.
+        // 1.0.0.132 replays: the start's game clock (0xCA) and its SyncMissionStartTime (0xCB) go out with the start.
+        TestAssert.Equal(1, initialReady.Count(packet => packet.Packet.Plaintext.Span[0] == 0xCA));
+        TestAssert.Equal(1, initialReady.Count(packet => packet.Packet.Plaintext.Span[0] == 0xCB));
+        TestAssert.Equal<double?>(null, session.ClockAt, "the start's clock is not deferred");
         var worldCount = session.World.Entities.Count;
 
         TestAssert.True(session.Disconnect(1));
@@ -608,7 +610,8 @@ public static partial class P1NetworkChecks
 
         // Crossing all one-shot scheduler deadlines while one client reloads
         // must neither send it gameplay packets nor suppress the other seat.
-        runtime.Tick(1.25);
+        // The start's clock already went out; the next one is the 10 s periodic clock (1.0.0.132 replays).
+        runtime.Tick(10.5);
         var clock = session.RunSchedulers();
         TestAssert.True(clock.Any(packet => packet.ConnectionId == 2 && packet.Packet.Plaintext.Span[0] == 0xCA));
         TestAssert.False(clock.Any(packet => packet.ConnectionId == 4));
