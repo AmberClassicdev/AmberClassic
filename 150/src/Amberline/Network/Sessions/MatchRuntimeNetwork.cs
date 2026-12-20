@@ -150,6 +150,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
     {
         EnsureUsable();
         _runtime.Tick(dt);
+        var send = System.Diagnostics.Stopwatch.GetTimestamp();
         if (dt > 1e-12) SendReconnectStates();
         SendReplicationBatches(force: false);
         // MatchRuntime.Flushes Delivery once per source simulation step. Keep
@@ -157,6 +158,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         // not cause an extra visibility/lifecycle pass.
         SendBatches();
         _host.Flush();
+        StepPhaseTiming.Add(StepPhaseTiming.Phase.Send, send);
     }
 
     /// <summary>

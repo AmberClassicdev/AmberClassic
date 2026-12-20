@@ -170,6 +170,8 @@ internal static class ProductionMatchComposition
         var combatTransport = new ProtocolCombatTransport(delivery, stats,
             entity => entity.Created, sync) { GroundHeight = point => navigation.HeightAt(point) };
         var combat = new CombatService(world, hooks, combatTransport, rng, stats, gameData: data);
+        // TeamVision's per-step cache (below).
+        var teamVision = new (double Time, int Units, IReadOnlyList<VisionProvider>? Providers)[4];
         // Every AI unit runs its shipped script (Turret.luaobj today) through the match's Lua AI
         // host; a script that raises is reported the way the BuildingBlocks spells already are.
         combat.AiScriptError = failure => sessionLog?.Write("GAMEPLAY", "ERROR", "script.exception",
@@ -350,8 +352,21 @@ internal static class ProductionMatchComposition
             effects, itemTransport, navigation, data);
         var itemVision = new ItemVisionService(world);
         holder.ItemVision = itemVision;
-        IEnumerable<VisionProvider> TeamVision(Team team) =>
-            VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
+        // NOT RETAIL in form, retail in effect: one team's sight list is built once per simulation step and reused by every gameplay sight test
+        // of that step (minion and hero target checks, hero orders, bots, ward reveals). It was rebuilt on every test: thousands of lists a
+        // second, a fifth of the step time and most of the server's allocations in a ten-champion game (bench of 20 December 2026), so
+        // the steps ran over their 33 ms budget and the clients saw units float then jump. The list is the team's sight as the step found
+        // it; a unit added during the step (a ward, a pet) rebuilds it. Reconstruction: the retail server's own sight refresh rate is not
+        // known; the client updates its fog once per frame.
+        IEnumerable<VisionProvider> TeamVision(Team team)
+        {
+            var slot = (int)team & 3;
+            var cached = teamVision[slot];
+            if (cached.Providers is { } held && cached.Time == combat.CurrentTime && cached.Units == world.Entities.Count) return held;
+            var providers = VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
+            teamVision[slot] = (combat.CurrentTime, world.Entities.Count, providers);
+            return providers;
+        }
         var passives = new ItemPassiveService(world, data, buffs, buffEffects,
             spellCombat, effects, stats, rng);
         var damage = new ItemDamageService(world, buffs, buffEffects, passives,
