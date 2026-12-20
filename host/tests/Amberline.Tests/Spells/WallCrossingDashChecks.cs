@@ -108,10 +108,12 @@ public static class WallCrossingDashChecks
 
         // The dash runs for the point of contact (TrackTargetUnit): the foe's position less both bodies and the skin, which lies inside
         // the wall here, not a point on Lee's side of it.
-        var arrival = hero.Radius + foe.Radius + movement.Settings.Collision.SkinHighCollider;
+        // A line whose follow dash ends on the followed unit (FollowDashArrival, the 1.0.0.150 line) has no contact shell: the dash heads for the foe.
+        var arrival = movement.Settings.FollowDashEndsInContact ? hero.Radius + foe.Radius + movement.Settings.Collision.SkinHighCollider : 0.0;
         var contact = new Position2(to.X - arrival, to.Z);
-        TestAssert.True(contact.X - from.X > crossing.WallFrom && contact.X - from.X < crossing.WallTo,
-            $"the point of contact ({contact.X - from.X:0.0} along) lies inside the wall");
+        if (movement.Settings.FollowDashEndsInContact)
+            TestAssert.True(contact.X - from.X > crossing.WallFrom && contact.X - from.X < crossing.WallTo,
+                $"the point of contact ({contact.X - from.X:0.0} along) lies inside the wall");
         TestAssert.True(Distance(hero.ForcedMove!.Destination, contact) <= 4.0,
             $"the dash heads for the point of contact {contact}, not {hero.ForcedMove.Destination} ({hero.ForcedMove.Destination.X - from.X:0.0} along)");
         // What every client is told: the 0x67 in its follow form at the foe, ending at the point of contact.

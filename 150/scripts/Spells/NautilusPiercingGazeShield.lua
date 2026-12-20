@@ -43,6 +43,10 @@ BuffOnHitUnitBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
       { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
         { Function = BBGetSpellEffect, Params = { DestVar = "Splash", SpellName = "NautilusPiercingGaze", DataField = "CastRadius" } },
+        { Function = BBGetSpellEffect, Params = { DestVar = "Half", SpellName = "NautilusPiercingGaze", Effect = 4, LevelVar = "Level", LevelVarTable = "InstanceVars" } },
+        { Function = BBMath, Params = { Src1Var = "Half", Src1Value = 0, Src2Value = 0.5, DestVar = "Half", MathOp = MO_MULTIPLY } },
+        { Function = BBGetSpellEffect, Params = { DestVar = "HalfRatio", SpellName = "NautilusPiercingGaze", DataField = "Coefficient" } },
+        { Function = BBMath, Params = { Src1Var = "HalfRatio", Src1Value = 0, Src2Value = 0.5, DestVar = "HalfRatio", MathOp = MO_MULTIPLY } },
         { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "At" } },
         { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "NautilusSkin" } },
         { Function = BBIf, Params = { Src1Var = "NautilusSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
@@ -53,9 +57,16 @@ BuffOnHitUnitBuildingBlocks = {
         } },
         { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Target", Range = 0, RangeVar = "Splash",
             Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
+          -- Riot 1.0.0.151 replays (no Titan's Wrath change in the 151 notes): each hit deals one magic damage packet at once to every
+          -- unit of the splash and a second, equal one about 1 s later (17 of 17 single hits); the buff is sent with 1.5 s (26 of 26)
+          -- and a new hit on a burning unit deals its damage without a new BuffAdd. So: half now, half from the buff's tick at 1 s.
+          { Function = BBApplyDamage, Params = { AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Unit", Damage = 0,
+              DamageVar = "Half", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLPERSIST,
+              PercentOfAttack = 1, SpellDamageRatio = 0, SpellDamageRatioVar = "HalfRatio",
+              PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "NautilusWDoT",
-              BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Damage, MaxStack = 1, NumberOfStacks = 1,
-              Duration = 2.1, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+              BuffAddType = BUFF_RENEW_EXISTING, StacksExclusive = true, BuffType = BUFF_Damage, MaxStack = 1, NumberOfStacks = 1,
+              Duration = 1.5, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
         } },
       } },
     } },
