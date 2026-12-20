@@ -221,13 +221,23 @@ public static class BbVfxChecks
 
     /// <summary>
     /// Port 1.0.0.150: the attack bursts 150 moved from the attack records into the scripts (stubs preload them, records switch them off):
-    /// Sona's SonaBasicAttack_tar (Patches/SonaBasicAttack.lua), Xerath's xerathBasicAttack_tar (Spells/XerathBasicAttack.lua), one per landed
-    /// swing on the unit hit; Kog'Maw's critical splash is drawn under its 150 crit name (Patches/KogMawCritAttack.lua).
+    /// Xerath's xerathBasicAttack_tar (Spells/XerathBasicAttack.lua), one per landed swing on the unit hit (Sona's is not the server's); Kog'Maw's critical splash is drawn under its 150 crit name (Patches/KogMawCritAttack.lua).
     /// </summary>
     [Check("scripting.bb-vfx-150-attack-bursts-sona-xerath-kogmaw-crit")]
     public static void AttackBursts150()
     {
-        foreach (var (champion, burst) in new[] { ("Sona", "SonaBasicAttack_tar.troy"), ("Xerath", "xerathBasicAttack_tar.troy") })
+        // Sona's burst is not drawn by the server: 1.0.0.151 replays (7 games) show Riot sending SonaBasicAttack_tar twice in all, never per swing.
+        using (var sona = new Match("Sona"))
+        {
+            sona.Learn(3);
+            sona.Foe.Position = new Position2(7400, 7000);
+            sona.Refill();
+            TestAssert.True(sona.Runtime.Combat.QueueBasicAttack(sona.Hero, sona.Foe), "Sona: the attack starts");
+            sona.Advance(2.0);
+            TestAssert.True(HitsOn(sona, "Foe").Count(item => item.Kind == "Basic") >= 1, "Sona: a swing landed");
+            TestAssert.Equal(0, Calls(sona, "SonaBasicAttack_tar.troy").Count, "Sona: no burst from the server");
+        }
+        foreach (var (champion, burst) in new[] { ("Xerath", "xerathBasicAttack_tar.troy") })
         {
             using var match = new Match(champion);
             match.Learn(3);
