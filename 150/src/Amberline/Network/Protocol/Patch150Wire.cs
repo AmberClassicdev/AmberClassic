@@ -535,8 +535,10 @@ public static class Patch150Wire
         return output;
     }
 
-    // 132 171 bytes -> 150 168: the team u32, flags byte and IsTargetableToTeam become one u16 (bits 0-8 team, 9 ignore collision,
-    // 10 ward, 12 behaviour-tree creation); targetability is replicated in 150.
+    // 132 171 bytes -> 150 168: the team u32 and flags byte become one u16 (bits 0-8 team, 9 ignore collision, 10 ward, 12 behaviour-tree
+    // creation, 13 IsTargetable: 132 flags bit 3), IsTargetableToTeam (132 @0x23) moves to @0x20. Riot's 150/151 replays (about 20 000
+    // SpawnMinion: TestCubeRender, SightWard, traps, clones, orbs...): bit 13 set and @0x20 = 0x02000000 (SFlagTargetableToAll) on every one;
+    // ours left both 0 (lettre C, 20 December 2026).
     private static byte[]? SpawnMinion(ReadOnlySpan<byte> p)
     {
         if (p.Length != 171) return p.ToArray();
@@ -544,8 +546,9 @@ public static class Patch150Wire
         p[..0x1E].CopyTo(output);
         var team = BinaryPrimitives.ReadUInt32LittleEndian(p[0x1E..]) & 0x1FF;
         var flags = p[0x22];
-        var bits = team | ((flags & 1u) << 9) | (((flags >> 1) & 1u) << 10) | (((flags >> 2) & 1u) << 12);
+        var bits = team | ((flags & 1u) << 9) | (((flags >> 1) & 1u) << 10) | (((flags >> 2) & 1u) << 12) | (((flags >> 3) & 1u) << 13);
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(0x1E), (ushort)bits);
+        p.Slice(0x23, 4).CopyTo(output.AsSpan(0x20));
         p.Slice(0x27, 4).CopyTo(output.AsSpan(0x24));
         p.Slice(0x2B, 128).CopyTo(output.AsSpan(0x28));
         return output;

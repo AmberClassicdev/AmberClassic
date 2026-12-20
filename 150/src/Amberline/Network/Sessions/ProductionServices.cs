@@ -155,11 +155,13 @@ internal sealed class ProductionServices
                 AiScript: "Pet.lua", ShowMinimapIcon: pet.ShowMinimapIcon),
                 _navigation.HeightAt(entity.Position)));
         }
-        var displayName = entity.IsSummonerBeacon ? "Beacon" : entity.Name;
+        // 1.0.0.150: the BBSpawnMinion's Name (SpawnNames150) and its IgnoreCollision (Entity.SpawnIgnoreCollision), as Riot's 150/151
+        // SpawnMinion carry them (TestCubeRender, traps and clones with the ignore-collision bit 9; ours always had 0 and the skin as name).
+        var displayName = entity.IsSummonerBeacon ? "Beacon" : SpawnNames150.Of(entity) ?? entity.Name;
         var skinName = entity.IsSummonerBeacon ? "SummonerBeacon" : entity.Name;
         return CreationWithStats(entity, SpawnPackets.SpawnMinion(new SpawnMinionSnapshot(entity.NetId,
             SessionSpawnService.MapNetNodeId, entity.Position, TeamMapping.ToNative(entity.Team),
-            displayName, skinName, entity.IsWard, SkinId: entity.SkinId, VisibilitySize: (float)entity.VisibilitySize),
+            displayName, skinName, entity.IsWard, entity.SpawnIgnoreCollision, SkinId: entity.SkinId, VisibilitySize: (float)entity.VisibilitySize),
             _navigation.HeightAt(entity.Position)));
     }
 
