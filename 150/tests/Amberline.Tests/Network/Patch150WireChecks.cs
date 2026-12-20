@@ -845,6 +845,61 @@ public static class Patch150WireChecks
         TestAssert.Equal((byte)0x17, Wire(SpellPackets.ChangeSlotSpellName(Hero, 1, "NotIn150", isSummoner: false), new Patch150Units())[0]);
     }
 
+    [Check("protocol.150-apply-damage-only-to-its-two-heroes")]
+    public static void ApplyDamageReachesOnlyTheHeroesItNames()
+    {
+        // Riot's 150 replays: every ApplyDamage a player client got named its hero as source or target (3 228 of 3 228).
+        var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false);
+        TestAssert.True(store.Process(CombatPackets.ApplyDamage(Hero, Minion, 10f), Hero) is not null, "own hero hits");
+        TestAssert.True(store.Process(CombatPackets.ApplyDamage(Minion, Hero, 10f), Hero) is not null, "own hero is hit");
+        TestAssert.True(store.Process(CombatPackets.ApplyDamage(Minion, Turret, 10f), Hero) is null, "another unit's hit");
+        TestAssert.True(store.Process(CombatPackets.ApplyDamage(Minion, Turret, 10f), 0) is not null, "a spectator gets every hit");
+    }
+
+    [Check("protocol.150-replication-batches")]
+    public static void ReplicationBlocksGoOutAsOnePacketPerPeriod()
+    {
+        // Riot's 150 replays: one OnReplication about every 0.13 s naming every changed unit, not one per unit and change.
+        var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false);
+        TestAssert.Equal(0, store.TakeBatch(0.0).Count, "nothing held, nothing sent");
+        foreach (var block in new[]
+                 {
+                     CombatPackets.HeroGold(Hero, 100f, syncId: 3),
+                     CombatPackets.HeroGoldExp(Hero + 1, 50f, 20f, syncId: 9),
+                     CombatPackets.HeroGoldExp(Hero, 120f, 30f, syncId: 4),
+                 })
+        {
+            var processed = store.Process(block, Hero);
+            TestAssert.True(processed is not null);
+            TestAssert.Equal(0, store.Batch(processed!).Count, "a block is held while the client plays");
+        }
+        TestAssert.Equal(0, store.TakeBatch(0.1).Count, "the period has not passed");
+        var sent = store.TakeBatch(0.13);
+        TestAssert.Equal(1, sent.Count);
+        var bytes = sent[0].Plaintext.Span;
+        TestAssert.Equal((byte)0xCD, bytes[0]);
+        TestAssert.Equal(9u, BinaryPrimitives.ReadUInt32LittleEndian(bytes[5..]), "the highest sync id of the blocks");
+        TestAssert.Equal((byte)2, bytes[9], "two units, the hero's two blocks merged");
+        // Hero: CLIENT_ONLY gold 120 (the later value) and MAP mExp 30; the other hero: its gold is the owner's only, mExp 20.
+        TestAssert.Equal((byte)0x09, bytes[10]);
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(bytes[11..]));
+        TestAssert.Equal(120f, BinaryPrimitives.ReadSingleLittleEndian(bytes[19..]));
+        TestAssert.Equal(30f, BinaryPrimitives.ReadSingleLittleEndian(bytes[27..]));
+        TestAssert.Equal((byte)0x08, bytes[31]);
+        TestAssert.Equal(Hero + 1, BinaryPrimitives.ReadUInt32LittleEndian(bytes[32..]));
+        TestAssert.Equal(20f, BinaryPrimitives.ReadSingleLittleEndian(bytes[40..]));
+        TestAssert.Equal(44, bytes.Length);
+        TestAssert.Equal(LeaguePacketReliability.Reliable, sent[0].Reliability);
+        // A client that is not playing yet gets the held blocks, then the packet, at once.
+        var held = store.Process(CombatPackets.HeroGold(Hero, 140f, syncId: 10), Hero)!;
+        TestAssert.Equal(0, store.Batch(held).Count);
+        var other = SpawnPackets.GameClock(1f);
+        var now = store.Batch(other, hold: false);
+        TestAssert.Equal(2, now.Count);
+        TestAssert.Equal((byte)0xCD, now[0].Plaintext.Span[0]);
+        TestAssert.True(ReferenceEquals(other, now[1]));
+    }
+
     private sealed class NullCombatQueue : Amberline.Simulation.Combat.ICombatPacketQueue
     {
         public void Enqueue(PlaintextPacket packet, bool global = false) { }

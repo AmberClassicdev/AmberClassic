@@ -83,7 +83,7 @@ public static partial class ChampionLiveRegressionChecks
     private static void Run150(Match match, double seconds, string title)
     {
         var all = new List<string>();
-        for (var t = 0.0; t < seconds; t += 1.0 / 30.0) { match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush(); all.AddRange(Trace150(match)); }
+        for (var t = 0.0; t < seconds; t += 1.0 / 30.0) { match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush(); all.AddRange(Trace150(match, TraceSeat150)); }
         var failures = (match.Runtime.Dependencies.ChampionDispatcher.FindModule(match.Hero(0).ChampionName) as
             Amberline.Simulation.Spells.Bb.BbChampionModule)?.ScriptFailures ?? [];
         foreach (var f in failures.Skip(_seenFailures)) all.Add("  SCRIPT FAILURE " + f);
@@ -91,6 +91,9 @@ public static partial class ChampionLiveRegressionChecks
         Dump150(title, all);
     }
     [ThreadStatic] private static int _seenFailures;
+    // TRACE150_SEAT=<n>: record what the client of seat n receives instead of the champion's own (seat 0): 1 is the enemy (Annie), 2 the ally
+    // of the traces that have one (Trace150GtoL.cs). Riot's spectator stream is seen from Order, as an ally's client and not the caster's.
+    private static int TraceSeat150 => int.TryParse(Environment.GetEnvironmentVariable("TRACE150_SEAT"), out var seat) ? seat : 0;
     // TRACE150_SKIN=<n>: the traced champion wears that skin, to read which skin effects the scripts send.
     private static int TraceSkin150 => int.TryParse(Environment.GetEnvironmentVariable("TRACE150_SKIN"), out var skin) ? skin : 0;
 
