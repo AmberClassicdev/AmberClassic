@@ -518,6 +518,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // the cast sent (Hecarim_Defile, Hecarim_W_cas, Hecarim_W_debuff, hecarim_w_heal_buf) and no HuntersCall_eff2 (kit.hecarim.w-traffic), so the
         // pass does not draw it on the units in the area at the cast.
         if (string.Equals(script.Name, "HecarimW", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Nautilus's Riptide: the NautilusSplashZone record names globalhit_orange_tar.troy as its hit effect, and Riot's server never sent
+        // it (1.0.0.151 spectator replay 079770ba: 76 casts, every one with Nautilus_E_impact and Nautilus_E_impact_unit_tar, no globalhit_orange_tar).
+        if (string.Equals(script.Name, "NautilusSplashZone", StringComparison.OrdinalIgnoreCase)) return;
         // 1.0.0.150, Katarina's Bouncing Blade: KatarinaQ's TargetExecute draws the impact itself on every unit the blade hits (its bounces, KatarinaQMis,
         // have no hit effect in their record), with katarina_bouncingblades_tar_sand.troy for Sandstorm Katarina. The record's
         // katarina_bouncingBlades_tar.troy from this pass would sit beside the skin's own impact on the first unit.

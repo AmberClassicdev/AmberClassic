@@ -234,8 +234,8 @@ public static class Patch150WireChecks
         TestAssert.Equal((ushort)(200 | 1 << 9 | 1 << 10), BinaryPrimitives.ReadUInt16LittleEndian(spawned.AsSpan(0x1E)));
         TestAssert.Equal((byte)'M', spawned[0x28], "name @0x28");
 
-        var turret = WithNetId(0xA6, Turret, 120);
-        TestAssert.Equal(74, Patch150Wire.ToClient(3, turret, units)!.Length, "CreateTurret -> 74");
+        var turret = WithNetId(0xA6, Turret, 79);
+        TestAssert.Equal(79, Patch150Wire.ToClient(3, turret, units)!.Length, "CreateTurret keeps the 132's 79 bytes, as Riot's 150 server");
 
         var item = WithNetId(0x73, Hero, 12);
         item[5] = 3;
@@ -282,6 +282,7 @@ public static class Patch150WireChecks
         TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "owner @5");
         TestAssert.Equal((byte)0x40, wire[9], "node @9");
         TestAssert.Equal((byte)6, wire[0x10E], "clear focus kept, minimap bit 2");
+        TestAssert.Equal(303, wire.Length, "Riot's 150 server sent 303 bytes, no 132 minimap byte (LoLReplay replays)");
         pet[0x12F] = 0;
         TestAssert.Equal((byte)2, Patch150Wire.ToClient(3, pet, units)![0x10E], "no minimap bit");
     }
@@ -289,7 +290,7 @@ public static class Patch150WireChecks
     [Check("protocol.150-create-neutral")]
     public static void CreateNeutralSendsNoRevealEvent()
     {
-        // 150 case 0x60: 330 bytes, BuffSide @0x142 and RevealEvent @0x146 in place of the 132 behaviour-tree byte. RevealEvent 0x42 is the
+        // 150 case 0x60: 330 bytes read, 331 sent as Riot's 150 server did (LoLReplay replays), BuffSide @0x142 and RevealEvent @0x146 in place of the 132 behaviour-tree byte. RevealEvent 0x42 is the
         // client's "none"; 0 would be fired as event 0 when the camp empties.
         var units = new Patch150Units();
         var neutral = new byte[323];
@@ -298,7 +299,8 @@ public static class Patch150WireChecks
         BinaryPrimitives.WriteInt32LittleEndian(neutral.AsSpan(0x13E), 7);
         neutral[0x142] = 1;
         var wire = Patch150Wire.ToClient(3, neutral, units)!;
-        TestAssert.Equal(330, wire.Length);
+        TestAssert.Equal(331, wire.Length);
+        TestAssert.Equal((byte)0, wire[0x14A], "Riot's zero byte after RevealEvent");
         TestAssert.Equal((byte)0x60, wire[0]);
         TestAssert.Equal(7, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x13E)), "group number");
         TestAssert.Equal(0, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(0x142)), "buff side");

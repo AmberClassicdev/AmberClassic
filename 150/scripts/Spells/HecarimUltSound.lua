@@ -13,6 +13,9 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { Status = SetGhosted, TargetVar = "Owner", SrcValue = false } },
 }
 BuffOnMoveEndBuildingBlocks = {
+  -- Riot's server played the upper-body landing clip with the shockwave (1.0.0.151 spectator replays: Spell4b_Upperbody at the impact,
+  -- 26 of 41 charges; the 150 blend file has it).
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell4b_Upperbody", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "hecarim_r_impact.troy", BindObjectVar = "Owner", BoneName = "L_Hand", TargetBoneName = "L_Hand", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 300, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
     { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },

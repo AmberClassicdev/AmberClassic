@@ -2,7 +2,10 @@
 -- 1.0.0.150 moved the attack's burst from the record into the script: the 132 record draws xerathBasicAttack_tar as its after effect (HaveAfterEffect 1, drawn by the client's
 -- attack pass), the 150 record switches it off and the stub preloads xerathbasicattack_tar.troy.
 -- Both stubs also preload xerath_DarkIron_BasicAttack_tar.troy and name IronForgeXerath (skin 3, Xerath_Ironforge.skn) in SpellFXOverrideSkins:
--- that skin's burst. The engine has already dealt the swing's damage (BbHookRouter.RunBasicAttackScript); the script only draws the burst on
+-- that skin's burst. Riot's server sends skin variants itself (1.0.0.150 replays: Jax skin 7 jax_immortal_Q_cas, Twisted Fate skin 7
+-- UnderworldCardmasterStackAttack_tar; the 150 exe has no substitution table). A 1.0.0.151 replay (462aa71d) shows a skin 0 Xerath (CreateHero
+-- skin id 0) drawing xerathBasicAttack_tar, bound to and aimed at the unit hit, which this script does.
+-- The engine has already dealt the swing's damage (BbHookRouter.RunBasicAttackScript); the script only draws the burst on
 -- the unit hit, bound to it, as AnnieBasicAttack (1.0.0.132) does. Reconstruction: drawn on every unit hit, as the 132 after effect was.
 TargetExecuteBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
