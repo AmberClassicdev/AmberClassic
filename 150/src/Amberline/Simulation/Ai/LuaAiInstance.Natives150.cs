@@ -18,6 +18,9 @@ public sealed class LuaAiHooks150
     /// <summary>Sends the unit's facing to the clients (<c>SetLeashOrientation</c>). Null: the facing is only stored.</summary>
     public Action<Entity, Position2>? FaceDirection { get; set; }
 
+    /// <summary><c>Die(unit, damageSource)</c> on a spawned unit's host (LuluFairyAI). Null: the native does nothing.</summary>
+    public Action<Entity, double>? Die { get; set; }
+
     /// <summary>The hooks of one engine, created on first use.</summary>
     public static LuaAiHooks150 For(ILuaAiEngine engine) => Attached.GetValue(engine, _ => new LuaAiHooks150());
 }
@@ -164,6 +167,23 @@ public sealed partial class LuaAiInstance
             _state.Register("SpellBuffRemoveType", (_, args) =>
             {
                 if (UnitOf(args, 0) is { } target) _scriptBuffs.RemoveWhere(mark => mark.Target == target.NetId);
+                return Array.Empty<LuaValue>();
+            });
+        }
+
+        // LuluFairyAI.luaobj (new in 150, Pix) is the only chunk of the spawned units' host that names GetOwner and Die: its OnOrder runs
+        // owner = GetOwner(); if owner == nil then Die(me, DAMAGESOURCE_INTERNALRAW); return false end. Riot's 150 server answered nil
+        // while Lulu was dead and sent Pix an NpcDie on each order (one or two per 0.26 s update, killer 0, for her whole death, 1.0.0.150/151
+        // replays); Pix stayed alive. Reconstruction: the dead owner reads as nil on this host only (the pets' and camps' hosts keep theirs).
+        if (_engine is ILuaAiSpawnedEngine spawned)
+        {
+            _state.Register("GetOwner", (_, args) => new[]
+            {
+                ObjectOf(spawned.GetOwner(args.Length > 0 ? NetIdOf(args, 0) : _unit.NetId) is { Alive: true } owner ? owner : null),
+            });
+            _state.Register("Die", (_, args) =>
+            {
+                hooks.Die?.Invoke(args.Length > 0 ? UnitOf(args, 0) ?? _unit : _unit, Number(args, 1));
                 return Array.Empty<LuaValue>();
             });
         }

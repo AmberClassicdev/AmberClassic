@@ -17,6 +17,12 @@ public sealed partial class SpellSystem
     internal Func<Core.Entity, int, Core.Position2, Core.Entity?, bool>? PetOrder { get; set; }
 
     /// <summary>
+    /// A <c>BBIssueOrder</c> <c>AI_MOVETO</c> to a spawned unit whose AI script has an <c>OnOrder</c> (LuluFairyAI, Pix): the script's answer,
+    /// false when it refused the order (set by <c>ProductionMatchComposition</c>). Null: the order is not asked.
+    /// </summary>
+    internal Func<Core.Entity, Core.Entity?, bool>? SpawnedOrder { get; set; }
+
+    /// <summary>
     /// The free item grant <c>BBCreateItem</c> calls (set by <c>ProductionMatchComposition</c> to <c>ShopService.Grant</c>, the tutorial's
     /// <c>CreateItem</c> grant): null when the item was placed, else the refusal. Null in a graph with no shop, where the native raises "unbound".
     /// </summary>
