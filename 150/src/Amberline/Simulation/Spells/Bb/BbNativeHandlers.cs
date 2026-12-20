@@ -1494,9 +1494,15 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var target = BbSpellHost.Ground(location);
         // The facing native always sends the 0x53 packet: the direction from the unit to the point, or (0, 0, 1) when the point is exactly the
         // unit's position, and turns the unit the same way. (The packet carries the height difference too; the client's facing is flat.)
+        // NOT RETAIL parameter of the 150 authored scripts: FromVar150 (a position) takes the direction from that point to the location
+        // instead of from the unit (Lulu's Q turns Pix first the way Lulu casts, from her position; 1.0.0.150/151 replays).
+        var origin = call.Value("FromVar150") is string fromVar
+            ? BbSpellHost.Ground(call.Table("FromVarTable150", create: false)[fromVar]
+                ?? throw new BbRuntimeException("BBFaceDirection has no FromVar150 position"))
+            : unit.Position;
         Position2 facing;
-        if (BbSpellHost.Distance(unit.Position, target) <= 1e-6) unit.Facing = facing = new Position2(0.0, 1.0);
-        else facing = Geometry.FaceTowards(unit, target);
+        if (BbSpellHost.Distance(origin, target) <= 1e-6) unit.Facing = facing = new Position2(0.0, 1.0);
+        else unit.Facing = facing = Geometry.FaceTowards(origin, target, unit.Facing);
         if (!Spells.Effects.IsReferenceReady(unit)) return;
         // NOT RETAIL parameter of the 150 authored scripts: DoLerp150 (and LerpTime150, default 0) sets the 150 packet's doLerp bit, as
         // Riot's server did for the turns of the new 150 champions' scripts (see ISpellEffectSink.SendFaceDirection).
