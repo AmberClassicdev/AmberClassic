@@ -34,7 +34,8 @@ public static partial class ChampionLiveRegressionChecks
         var hash = SpellPackets.BuffNameHash(name);
 
         match.Clear();
-        var buff = runtime.SpellBuffs.Add(monster, name, BuffType.Internal, 5, hero.NetId)
+        // A client-visible type: a BUFF_Internal buff never reaches the 1.0.0.150 client (Riot sent no type-0 BuffAdd2 in the 150/151 replays).
+        var buff = runtime.SpellBuffs.Add(monster, name, BuffType.CombatEnhancer, 5, hero.NetId)
             ?? throw new InvalidOperationException($"{name} was not added to the jungle monster");
         runtime.Delivery.Flush();
         TestAssert.True(match.Captures.Any(capture => capture.Packets.Any(packet =>
