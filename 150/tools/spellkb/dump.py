@@ -14,7 +14,9 @@ def load(path):
     rt=L.LuaRuntime(unpack_returned_tuples=True, encoding='latin-1')
     g=rt.globals()
     before=set(g.keys())
-    data=conv(open(path,'rb').read())
+    raw=open(path,'rb').read()
+    # A .luaobj is 4-byte size_t bytecode (converted); a written 150 script (150/scripts) is Lua source.
+    data=conv(raw) if raw[:4]==b'\x1bLua' else raw.decode('latin-1')
     r=rt.eval("function(s) local f,e=loadstring(s); if not f then return e end; setmetatable(_G,{__index=function(t,k) return k end}); f(); setmetatable(_G,nil); return nil end")(data)
     if r is not None: raise Exception(str(r))
     out={}
@@ -27,9 +29,9 @@ if __name__=="__main__":
     os.makedirs(dst,exist_ok=True)
     ok=bad=0
     for n in sorted(os.listdir(src)):
-        if not n.lower().endswith('.luaobj'): continue
+        if not n.lower().endswith(('.luaobj','.lua')): continue
         try:
-            d=load(os.path.join(src,n)); json.dump(d,open(os.path.join(dst,n[:-7]+'.json'),'w'),indent=1,default=str); ok+=1
+            d=load(os.path.join(src,n)); json.dump(d,open(os.path.join(dst,n.rsplit('.',1)[0]+'.json'),'w'),indent=1,default=str); ok+=1
         except Exception as e:
             bad+=1; print("ERR",n,e)
     print("ok",ok,"bad",bad)

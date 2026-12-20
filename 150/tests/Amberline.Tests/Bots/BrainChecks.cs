@@ -3805,6 +3805,90 @@ public static class BrainChecks
         TestAssert.True(!Press(new Position2(2100, 700)).Any(a => a.Kind == BrainActionKind.Cast && a.Slot == 0), "not with the hero away from it");
     }
 
+    [Check("brain.utility-syndra-force-of-will-grabs-only-what-it-can")]
+    public static void UtilitySyndraGrabsASphereOrAnEnemyMinionOnly()
+    {
+        // Owner, 20 December 2026: no impossible casts. Force of Will takes a Dark Sphere or an enemy minion (150/scripts/Spells/SyndraW.lua),
+        // so the brain clicks one of those, with a hero to throw at, and never a hero, an ally or a monster.
+        Observation Syndra(Action<Observation> world)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            var q = o.Self.Spells[0];
+            q.Name = "SyndraQ"; q.Rank = 1; q.Ready = false; q.Targeting = 2; q.Range = 825; q.Amount2 = 6;
+            var w = o.Self.Spells[1];
+            w.Name = "SyndraW"; w.Rank = 1; w.Ready = true; w.Targeting = 6; w.Range = 925; w.Flags = 0x400;
+            world(o);
+            return o;
+        }
+        List<BrainAction> Casts(Observation o, Position2? sphere = null)
+        {
+            var brain = new UtilityBrain(0, NoHand);
+            if (sphere is { } at)
+                Call(brain, "Remember", new Observation { Time = o.Time - 1.0, Self = { Unit = { Position = new Position2(1000, 0) }, Spells = o.Self.Spells } },
+                    new List<BrainAction> { BrainAction.Cast(0, at) });
+            var acts = new List<BrainAction>();
+            Call(brain, "CastSpells", o, acts, null);
+            return acts.Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 1).ToList();
+        }
+        var alone = Casts(Syndra(o => o.Enemies.Add(Hero(88, 1500, 600))));
+        TestAssert.Equal(0, alone.Count, "a hero in reach but nothing to grab: no cast");
+        var ally = Casts(Syndra(o => { o.Enemies.Add(Hero(88, 1500, 600)); o.Minions.Add(Minion(7, Team.Order, 1200)); }));
+        TestAssert.Equal(0, ally.Count, "an allied minion is not grabbed");
+        var monster = Syndra(o => o.Enemies.Add(Hero(88, 1500, 600)));
+        var camp = Minion(9, Team.Chaos, 1200);
+        camp.Kind = UnitKind.Monster;
+        monster.Minions.Add(camp);
+        TestAssert.Equal(0, Casts(monster).Count, "a monster is not grabbed");
+        var minion = Casts(Syndra(o => { o.Enemies.Add(Hero(88, 1500, 600)); o.Minions.Add(Minion(8, Team.Chaos, 1300)); }));
+        TestAssert.True(minion.Count == 1 && Math.Abs(minion[0].Point.X - 1300) < 1 && minion[0].Target == 0, "grabs the enemy minion in reach");
+        var sphere = Casts(Syndra(o => { o.Enemies.Add(Hero(88, 1500, 600)); o.Minions.Add(Minion(8, Team.Chaos, 1300)); }), new Position2(1400, 100));
+        TestAssert.True(sphere.Count == 1 && Math.Abs(sphere[0].Point.X - 1400) < 1, "its own sphere first");
+        TestAssert.Equal(0, Casts(Syndra(o => o.Minions.Add(Minion(8, Team.Chaos, 1300)))).Count, "no hero to throw at: no grab");
+    }
+
+    [Check("brain.utility-varus-lets-go-of-piercing-arrow")]
+    public static void UtilityVarusReleasesTheChargedShot()
+    {
+        // 1.0.0.150: Piercing Arrow is held, then let go (the client's charge update with its release bit). A brain that only cast it
+        // would hold the bow until the shot fails.
+        List<BrainAction> Held(double since)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            var q = o.Self.Spells[0];
+            q.Name = "VarusQ"; q.Rank = 1; q.Ready = true; q.Targeting = 6; q.Range = 925; q.Flags = 0x400;
+            o.Self.Buffs.Add("VarusQ");
+            o.Enemies.Add(Hero(88, 1700, 600));
+            var brain = new UtilityBrain(0, NoHand);
+            GetField<double[]>(brain, "_slotTried")[0] = o.Time - since;
+            var acts = new List<BrainAction>();
+            Call(brain, "CastSpells", o, acts, null);
+            return acts;
+        }
+        TestAssert.False(Held(0.4).Any(a => a.Slot == 0 && a.Kind is BrainActionKind.Release or BrainActionKind.Cast), "holds the shot at first");
+        var shot = Held(1.2).Where(a => a.Kind == BrainActionKind.Release).ToList();
+        TestAssert.True(shot.Count == 1 && shot[0].Slot == 0 && Math.Abs(shot[0].Point.X - 1700) < 1, "lets go toward the hero");
+        var packet = BrainPackets.Encode(Me, shot[0], _ => 50.0)!;
+        TestAssert.True(Amberline.Network.Protocol.ChargePackets.Parse(packet) is { Slot: 0, Released: true, X: 1700f, Y: 50f },
+            "the act is the charge update the server reads, with the release bit");
+    }
+
+    [Check("brain.spell-knowledge-reads-the-written-150-spells")]
+    public static void TheBrainKnowsTheSpellsWrittenFor150()
+    {
+        // The rows generated from 150/scripts (tools/spellkb, SpellKnowledge150) are what the brain reads for those spells.
+        TestAssert.Equal(2.0, SpellKnowledge.Of("NautilusGrandLine").Hold, "Depth Charge holds");
+        TestAssert.True(SpellKnowledge.Of("ZiggsQ") is { Damage: > 200, ApRatio: > 0.5 }, "Bouncing Bomb's damage and ratio");
+        TestAssert.True(SpellKnowledge.Of("LuluE").AllyShield > 0 && SpellKnowledge.Of("RengarE").Slow > 0, "a shield and a slow");
+        TestAssert.Equal(0.0, SpellKnowledge.Of("SyndraW").Hold, "Force of Will's grab holds no champion");
+        TestAssert.True(SpellKnowledge.Of("SyndraWCast").Damage > 0, "the throw is known by the name the slot then has");
+        TestAssert.True(SpellEffects.Of("VarusR").Hold >= 2.0, "the effects row follows");
+        foreach (var champion in new[] { "Darius", "Diana", "Draven", "Elise", "Fiora", "Hecarim", "Jayce", "Khazix", "Lulu", "Nautilus", "Rengar",
+                     "Syndra", "Varus", "Ziggs", "Zyra" })
+            TestAssert.True(SpellKnowledge150.Table.Keys.Count(name => name.StartsWith(champion, StringComparison.OrdinalIgnoreCase)) >= 2,
+                $"{champion} has rows");
+        TestAssert.True(SpellKnowledge.Of("Disintegrate").Damage > 0, "a 1.0.0.132 script's row is still read");
+    }
+
     [Check("brain.utility-support-tether")]
     public static void UtilitySupportStaysWithItsCarry()
     {

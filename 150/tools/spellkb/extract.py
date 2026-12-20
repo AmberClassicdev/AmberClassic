@@ -9,13 +9,40 @@ AP ratio of each amount comes out too."""
 import json, os, sys, copy
 
 JSON = sys.argv[1] if len(sys.argv) > 1 else 'json'
-SCRIPTS = {n[:-5].lower(): n[:-5] for n in os.listdir(JSON)}
+SCRIPTS = {n[:-5].lower(): os.path.join(JSON, n) for n in os.listdir(JSON)}
+# 1.0.0.150 (see README): argv 3 = the dump of the written scripts (150/scripts/Spells), which win over the shipped ones as they do in the
+# server; argv 4 = the 150 game's DATA folder, for the numbers the written scripts read from the spell data at run time
+# (BBGetSpellEffect, BBGetSpellCoefficient) and the spells' flags. Only the written spells are then put in the output (kb150.json).
+WRITTEN = sys.argv[3] if len(sys.argv) > 3 else None
+DATA = sys.argv[4] if len(sys.argv) > 4 else None
+WRITTEN_NAMES = set()
+if WRITTEN:
+    for n in os.listdir(WRITTEN):
+        SCRIPTS[n[:-5].lower()] = os.path.join(WRITTEN, n); WRITTEN_NAMES.add(n[:-5].lower())
 _cache = {}
 def script(name):
     key = (name or '').lower()
     if key not in SCRIPTS: return None
-    if key not in _cache: _cache[key] = json.load(open(os.path.join(JSON, SCRIPTS[key] + '.json')))
+    if key not in _cache: _cache[key] = json.load(open(SCRIPTS[key]))
     return _cache[key]
+
+_inibins = {}
+if DATA:
+    import inibin
+    _index = inibin.index(DATA)
+def spell_data(name, field):
+    """SpellData*<field> of a spell as a number, None when the data has no number there (the compiler pads unused ranks with a boolean)."""
+    key = (name or '').lower()
+    if not DATA or key not in _index: return None
+    if key not in _inibins: _inibins[key] = inibin.load(_index[key])
+    v = _inibins[key].get(inibin.h('SpellData*' + field))
+    if isinstance(v, bool): return None
+    try: return float(v)
+    except (TypeError, ValueError): pass
+    # A number written with a stray tail in the 150 data (SyndraW's Effect4: "1.5.0000"): its leading number.
+    import re
+    m = re.match(r'-?\d+(\.\d+)?', str(v))
+    return float(m.group(0)) if m else None
 
 HOLD_BUFFS = {'BUFF_Stun': 'stun', 'BUFF_Net': 'root', 'BUFF_Suppression': 'suppress', 'BUFF_Silence': 'silence',
               'BUFF_Taunt': 'taunt', 'BUFF_Fear': 'fear', 'BUFF_Charm': 'charm', 'BUFF_Knockup': 'knockup', 'BUFF_Knockback': 'knockback'}
@@ -126,6 +153,27 @@ def run(blocks, ctx, out):
             fn = p.get('Function')
             table(ctx, p.get('DestVarTable'))[p.get('DestVar')] = {'GetMaxHealth': 1800.0, 'GetHealth': 1200.0, 'GetPAR': 500.0,
                                                                    'GetMaxPAR': 1000.0, 'GetHealthPercent': 0.66, 'GetPARPercent': 0.5}.get(fn, 0.0)
+        elif f == 'BBGetSpellEffect':
+            # The written scripts' native (BbNativeHandlers.Authored150): an effect amount at the level (the highest rank at or below it
+            # that holds a number), or a SpellData field.
+            name = p.get('SpellName') or ctx.script
+            level = num(value(ctx, p, 'Level')) if ('Level' in p or 'LevelVar' in p) else None
+            level = int(level) if level else ctx.rank
+            v = None
+            if isinstance(p.get('DataField'), str):
+                for key in ([p['DataField'] + str(level)] if p.get('DataFieldByLevel') is True else []) + [p['DataField']]:
+                    v = spell_data(name, key)
+                    if v is not None: break
+            else:
+                effect = num(value(ctx, p, 'Effect'))
+                for r in range(level, 0, -1):
+                    v = spell_data(name, 'Effect%dLevel%dAmount' % (int(effect or 0), r))
+                    if v is not None: break
+            table(ctx, p.get('DestVarTable'))[p.get('DestVar')] = v or 0.0
+        elif f == 'BBGetSpellCoefficient':
+            name = p.get('SpellName') or ctx.script
+            which = num(value(ctx, p, 'Coefficient')) or 1
+            table(ctx, p.get('DestVarTable'))[p.get('DestVar')] = spell_data(name, 'Coefficient2' if int(which) == 2 else 'Coefficient') or 0.0
         elif f == 'BBGetLevel':
             table(ctx, p.get('DestVarTable'))[p.get('DestVar')] = 11.0
         elif f == 'BBGetSlotSpellInfo':
@@ -166,7 +214,7 @@ def run(blocks, ctx, out):
         elif f == 'BBApplyDamage':
             r = rel_of(ctx, p.get('TargetVar'))
             amount = num(value(ctx, p, 'Damage', 0.0)) or 0.0
-            ratio = num(p.get('SpellDamageRatio')) or 0.0
+            ratio = num(value(ctx, p, 'SpellDamageRatio', 0.0)) or 0.0
             if p.get('PercentOfAttack') not in (None, 1, 1.0) and num(p.get('PercentOfAttack')):
                 amount += 120.0 * num(p.get('PercentOfAttack')) * (num(p.get('PhysicalDamageRatio')) or 0.0)
             amount += ratio * ctx.ap
@@ -202,7 +250,8 @@ def run(blocks, ctx, out):
             buff_add(p, ctx, out)
         elif f == 'BBSpellCast':
             if p.get('SlotType') == 'ExtraSlots' and ctx.depth < 5:
-                n = p.get('SlotNumber')
+                # A slot picked at run time (SlotNumberVar: Ziggs's next bounce) is followed only where the walk knows the number.
+                n = value(ctx, p, 'SlotNumber') if isinstance(p.get('SlotNumberVar'), str) else p.get('SlotNumber')
                 extras = EXTRAS.get(ctx.champ, [])
                 if isinstance(n, (int, float)) and 0 <= int(n) < len(extras) and extras[int(n)]:
                     name = extras[int(n)]
@@ -323,6 +372,7 @@ def analyse(champ, name, slot):
     for ap in (0.0, 100.0):
         out = Out()
         flags = FLAGS.get(name.lower(), 0x400)
+        if DATA and spell_data(name, 'Flags') is not None: flags = int(spell_data(name, 'Flags'))
         target = 'enemy' if flags & 0x400 or not flags & 0x800 else 'ally'
         if flags & 0x400 and flags & 0x800: target = 'any'
         ctx = Ctx(rank, ap, {}, {}, 0, champ, frozenset([name.lower()]))
@@ -370,7 +420,7 @@ if __name__ == '__main__':
     kb = {}
     for champ, slots in SLOTS.items():
         for i, n in enumerate(slots[:4]):
-            if not n: continue
+            if not n or n in kb or (WRITTEN and n.lower() not in WRITTEN_NAMES): continue
             kb[n] = summary(champ, n, i)
     # Second forms a script swaps in (BBSetSpell): Karma's Mantra spells, Nidalee's cougar, Jayce-like swaps, Elise.
     for champ, slots in SLOTS.items():
@@ -382,11 +432,27 @@ if __name__ == '__main__':
                     if v.get('Function') == 'BBSetSpell':
                         q = v.get('Params') or {}
                         nm, sl = q.get('SpellName'), q.get('SlotNumber')
-                        if isinstance(nm, str) and nm not in kb and isinstance(sl, (int, float)) and q.get('SlotType') in (None, 'SpellSlots'):
+                        if isinstance(nm, str) and nm not in kb and (not WRITTEN or nm.lower() in WRITTEN_NAMES) and isinstance(sl, (int, float)) and q.get('SlotType') in (None, 'SpellSlots'):
                             kb[nm] = summary(champ, nm, int(sl))
                     for x in v.values(): walk(x)
                 elif isinstance(v, list):
                     for x in v: walk(x)
             walk(s)
-    json.dump(kb, open('kb.json', 'w'), indent=1)
+    # 1.0.0.150: a second form set from another script than the slot's own (a buff or the passive: SyndraWCast from SyndraWTooltip,
+    # Kha'Zix's evolved spells from KhazixPassive, EliseSpiderEDescent). Its champion is the one whose name starts the spell's.
+    if WRITTEN:
+        def forms(v):
+            if isinstance(v, dict):
+                if v.get('Function') == 'BBSetSpell':
+                    q = v.get('Params') or {}
+                    nm, sl = q.get('SpellName'), q.get('SlotNumber')
+                    if isinstance(nm, str) and nm not in kb and nm.lower() in WRITTEN_NAMES and isinstance(sl, (int, float)) and \
+                            0 <= int(sl) <= 3 and q.get('SlotType') in (None, 'SpellSlots'):
+                        owners = [c for c in SLOTS if nm.lower().startswith(c.lower())]
+                        if owners: kb[nm] = summary(max(owners, key=len), nm, int(sl))
+                for x in v.values(): forms(x)
+            elif isinstance(v, list):
+                for x in v: forms(x)
+        for key in sorted(WRITTEN_NAMES): forms(script(key))
+    json.dump(kb, open('kb150.json' if WRITTEN else 'kb.json', 'w'), indent=1)
     print(len(kb), 'spells')
