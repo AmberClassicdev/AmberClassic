@@ -170,7 +170,8 @@ public static class Program
             ResetLanguageToEnglish(stage);
             maestro = CreateMaestro(stage.MaestroPort, stage.StockExecutable, stage.RemoteInvitation?.Host ?? stage.GameHost, remoteProxy);
             await maestro.StartAsync(stop.Token);
-            var exitCode = await RunAirAsync(maestro, CreateAirStartInfo(stage.AirRoot, await UsualStartArgumentsAsync(stage, stop.Token)), stop.Token, clientShown);
+            var exitCode = await RunAirAsync(maestro, CreateAirStartInfo(stage.AirRoot, await UsualStartArgumentsAsync(stage, stop.Token)), stop.Token, clientShown,
+                stage.Root);
             await AfterSessionAsync(stage);
 
             if (maestro.HasOwnedGame)
@@ -521,16 +522,20 @@ public static class Program
         }
     }
 
-    private static async Task<int> RunAirAsync(MaestroServer maestro, ProcessStartInfo airStart, CancellationToken stop, Action? clientShown = null)
+    private static async Task<int> RunAirAsync(MaestroServer maestro, ProcessStartInfo airStart, CancellationToken stop, Action? clientShown = null,
+        string? logRoot = null)
     {
         using var airCopyLease = PrepareAirCopy(airStart);
         if (airCopyLease is null) return 0;
 
+        // DIAGNOSTICS (1.0.0.150 line, 20 December 2026): the player app is a windowless program, so the AIR client's own output (its uncaught
+        // errors among it) was lost on a player's computer; the desktop launch keeps it in a file of the stage (AirClientLog).
+        using var clientLog = AirClientLog.Open(logRoot);
         using var air = new Process { StartInfo = airStart };
-        air.OutputDataReceived += (_, output) => { if (output.Data is not null) Console.WriteLine("air: " + output.Data); };
+        air.OutputDataReceived += (_, output) => { if (output.Data is not null) { Console.WriteLine("air: " + output.Data); clientLog?.Write("air: ", output.Data); } };
         // ADL writes ordinary trace output to stderr too. Keep every line,
         // but don't turn those traces into PowerShell NativeCommandError records.
-        air.ErrorDataReceived += (_, output) => { if (output.Data is not null) Console.WriteLine("air.stderr: " + output.Data); };
+        air.ErrorDataReceived += (_, output) => { if (output.Data is not null) { Console.WriteLine("air.stderr: " + output.Data); clientLog?.Write("air.stderr: ", output.Data); } };
         if (!air.Start()) throw new IOException("The disposable AIR client could not be started.");
         air.BeginOutputReadLine();
         air.BeginErrorReadLine();
