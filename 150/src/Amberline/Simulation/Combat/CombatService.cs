@@ -440,6 +440,28 @@ public sealed partial class CombatService : IEndOfGameEngine
     private static byte BasicAttackBit(byte typeByte, bool swing, DamageSourceKind? sourceKind, DamageType damageType) =>
         swing && sourceKind == DamageSourceKind.Basic && damageType == DamageType.Physical ? (byte)(typeByte | 0x08) : typeByte;
 
+    private (uint Target, uint Source, double At) _lastKill;
+
+    /// <summary>
+    /// 1.0.0.150: a basic attack's hit on a unit its own on-hit killed in the same frame (Diana's Moonsilver Blade, magic, lands from
+    /// the swing's on-hit hooks before the swing's physical) still goes out as an ApplyDamage, with the swing's mitigated amount and without bit 3. Riot's 1.0.0.150/151 replays:
+    /// Diana's passive hits followed by the attack's damage on the same unit in the same frame were 0x14 + 0x0C 478 times and 0x14 + 0x04 193
+    /// times, and in all 193 the unit took no damage afterwards (killed), while a plain attack was never 0x04 (1 243 of 1 243 0x0C). The
+    /// 1.0.0.150 client's handler (0x925900) reads neither bit 3 nor anything that would act on a dead unit: the packet shows the number only.
+    /// The engine dropped such a hit (dead target), so the client saw the magic number alone.
+    /// </summary>
+    private void SendAttackOnJustKilled(uint sourceNetId, Entity target, double amount, DamageType damageType, DamageSourceKind? sourceKind,
+        byte typeByte)
+    {
+        if (sourceKind != DamageSourceKind.Basic || damageType != DamageType.Physical) return;
+        if (_lastKill.Target != target.NetId || _lastKill.Source != sourceNetId || _lastKill.At != _time) return;
+        var source = _world.Get(sourceNetId);
+        if (source is null || !_transport.IsWireReady(target) || !_transport.IsWireReady(source)) return;
+        var dealt = ApplyMitigation(amount, target, source, damageType);
+        if (dealt <= 0.0 || !double.IsFinite(dealt)) return;
+        _transport.SendApplyDamage(sourceNetId, source, target, dealt, damageType, typeByte);
+    }
+
     public bool ApplyHit(
         uint sourceNetId,
         uint targetNetId,
@@ -562,7 +584,11 @@ public sealed partial class CombatService : IEndOfGameEngine
         if (!shrineHit) amount = _hooks.ModifyDamageAfterRawBeforeMitigation(
             target, source, amount, damageType, sourceKind);
         // YorickRAZombie can force the temporary life dead before resistance.
-        if (!target.Alive) return true;
+        if (!target.Alive)
+        {
+            if (swing && sendDamagePacket) SendAttackOnJustKilled(sourceNetId, target, amount, damageType, sourceKind, typeByte);
+            return true;
+        }
         // The ward damage rule is the shipped ward script's own BuffOnPreDamage now (batch 149 step 3): Spells/SightWard,
         // VisionWard and WriggleLanternWard cap a basic attack at 1 true damage, zero anything that is not one, and let a
         // turret through. The hand-written rule that stood in for it is gone; it also refused the ward's own
@@ -674,6 +700,7 @@ public sealed partial class CombatService : IEndOfGameEngine
 
         if (target.Health <= 0.0 && target.Alive)
         {
+            _lastKill = (target.NetId, sourceNetId, _time);
             Kill(target, sourceNetId);
             // The source schedules an ordinary hero respawn from the lethal
             // hit caller, after the complete death/reward path.  Kill itself
