@@ -455,13 +455,11 @@ public static class BbVfxChecks
             BitConverter.ToUInt32(packet.Plaintext.Span[1..5]) == match.Foe.NetId).Select(packet => packet.Plaintext.ToArray()).ToList();
         var removes = wire.Packets.Where(packet => packet.Plaintext.Span[0] == 0x80 &&
             BitConverter.ToUInt32(packet.Plaintext.Span[1..5]) == match.Foe.NetId).Select(packet => packet.Plaintext.ToArray()).ToList();
-        var starcall = adds.Single(packet => BitConverter.ToUInt32(packet, 9) == starcallHash);
-        var damageRemoval = removes.Single(packet => BitConverter.ToUInt32(packet, 6) == damageHash);
-        TestAssert.True(starcall[5] != damageRemoval[5],
-            $"the client removes the buff in the slot of a RemoveBuff whatever its name: Starcall in slot {starcall[5]}, StarcallDamage removed from slot {damageRemoval[5]}");
-        // The removal still names the slot the damage buff held (it was added first, slot 0).
-        var damageAdd = adds.Single(packet => BitConverter.ToUInt32(packet, 9) == damageHash);
-        TestAssert.Equal(damageAdd[5], damageRemoval[5], "the removal names the slot StarcallDamage was added in");
+        TestAssert.Equal(1, adds.Count(packet => BitConverter.ToUInt32(packet, 9) == starcallHash), "Starcall's add reaches the client");
+        // 1.0.0.150: StarcallDamage is BUFF_Internal and never reaches the client (Riot sent no type-0 BuffAdd2, and no StarcallDamage, in the
+        // 150/151 replays), so its add and its removal never take a slot the client could mix with Starcall's.
+        TestAssert.False(adds.Any(packet => BitConverter.ToUInt32(packet, 9) == damageHash), "no StarcallDamage add on the wire");
+        TestAssert.False(removes.Any(packet => BitConverter.ToUInt32(packet, 6) == damageHash), "no StarcallDamage removal on the wire");
         TestAssert.True(Buff(match.Foe, "Starcall") is { Stacks: 1 }, "one Starcall stack on the unit");
     }
 

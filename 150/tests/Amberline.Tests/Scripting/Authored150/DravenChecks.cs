@@ -253,4 +253,31 @@ public static class Authored150DravenChecks
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
         }
     }
+
+    [Check("scripting.authored150-draven-one-attack-spends-one-axe-of-two")]
+    public static void OneAxePerAttack()
+    {
+        // 0.1.17: with two axes in hand one attack threw both (two returns, 270 % damage). Riot's traffic shows one return per attack.
+        using var match = Arena();
+        for (var i = 0; i < 2; i++)
+        {
+            match.Hero.SpellCooldowns[0] = 0;
+            match.Refill();
+            TestAssert.True(match.Cast(0, match.Hero), $"Spinning Axe casts ({i + 1})");
+            match.Advance(0.1);
+        }
+        TestAssert.Equal(2, Buff(match.Hero, "DravenSpinningAttack")?.Stacks ?? 0, "two axes in hand");
+        match.Hero.CritChance = 0.0;
+        var ad = match.Hero.AttackDamage;
+        match.Hero.HeroAutoAcquire = true;
+        for (var i = 0; i < 40 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
+        match.Hero.HeroAutoAcquire = false;
+        match.Hero.Target = null;
+        match.Foe.Position = new Position2(9000, 7000);
+        match.Advance(0.05);
+        TestAssert.Near(ad * 1.85, HitsOn(match, "Foe").First().Raw, 2.0, $"one axe's bonus, 185% at rank 5 ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.Equal(1, Buff(match.Hero, "DravenSpinningAttack")?.Stacks ?? 0, "one axe stays in hand");
+        TestAssert.Equal(1, match.Hero.Buffs.Count(buff => buff.Name == "DravenSpinningReturnCatch"), "one axe in the air");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
+    }
 }
