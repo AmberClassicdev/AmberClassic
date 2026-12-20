@@ -5,7 +5,8 @@
 -- The script follows the shipped Lux Light Singularity (LuxLightstrikeKugel / LuxLightstrikeToggle): one file is both the spell and the
 -- self buff named after it (BuffName ZiggsW in the release's stub).
 -- Knockback distances and speeds are a Reconstruction: 400 units away from the charge, as RiotZed chose for 4.17 (MIT,
--- content/kits/authored/ziggs.lua, kit.ziggs.authored-policy); enemies at 1200 units/s, Ziggs at 720 on a higher arc.
+-- content/kits/authored/ziggs.lua, kit.ziggs.authored-policy); enemies at 600 units/s with gravity 50, Ziggs at 720 with gravity 30
+-- (Riot's server in RiotZed's captures: enemies 600 / 50, Ziggs 560 to 850 / 30).
 -- Skin: where the 1.0.0.150 client has a "_pool" effect of the same name, Pool Party Ziggs (skin 3 of the character file) gets it.
 SelfExecuteBuildingBlocks = {
   { Function = BBSealSpellSlot, Params = { SpellSlot = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, TargetVar = "Owner",
@@ -82,8 +83,9 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Center", DestVarTable = "NextBuffVars", SrcVar = "Position" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Distance", DestVarTable = "NextBuffVars", SrcValue = 400 } },
   { Function = BBSetVarInTable, Params = { DestVar = "IdealDistance", DestVarTable = "NextBuffVars", SrcValue = 400 } },
-  { Function = BBSetVarInTable, Params = { DestVar = "Speed", DestVarTable = "NextBuffVars", SrcValue = 1200 } },
-  { Function = BBSetVarInTable, Params = { DestVar = "Gravity", DestVarTable = "NextBuffVars", SrcValue = 10 } },
+  -- Riot's server threw the enemies at 600 units/s on an arc of gravity 50 (RiotZed kit.ziggs.w-self-knock-traffic, 4.14-4.16 captures).
+  { Function = BBSetVarInTable, Params = { DestVar = "Speed", DestVarTable = "NextBuffVars", SrcValue = 600 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Gravity", DestVarTable = "NextBuffVars", SrcValue = 50 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Position", Range = 0, RangeVar = "Radius",
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
     { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },
