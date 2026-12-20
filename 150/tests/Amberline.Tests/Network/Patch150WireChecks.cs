@@ -916,6 +916,20 @@ public static class Patch150WireChecks
         TestAssert.True(store.Process(SpellPackets.BuffTooltipVariables(Hero, 3, 1f, 2f, 4f), Hero) is not null, "a new connection");
     }
 
+    [Check("protocol.150-ai-target-hero-only-for-the-own-hero")]
+    public static void AiSetTargetHeroReachesOnlyTheTargetedHero()
+    {
+        // Riot's 150 replays: a player client got AiSetTargetHero only with its own hero as the target, or 0 when the unit let it go.
+        var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false);
+        TestAssert.True(store.Process(CombatPackets.AiSetTargetHero(Minion, Minion + 1), Hero) is null, "another target");
+        TestAssert.True(store.Process(CombatPackets.AiSetTargetHero(Minion, Hero), Hero) is not null, "the own hero");
+        var cleared = store.Process(CombatPackets.AiSetTargetHero(Minion, Minion + 1), Hero);
+        TestAssert.True(cleared is not null, "the unit turns away: a clear");
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(cleared!.Plaintext.Span[5..]));
+        TestAssert.True(store.Process(CombatPackets.AiSetTargetHero(Minion, 0), Hero) is null, "already cleared");
+        TestAssert.True(store.Process(CombatPackets.AiSetTargetHero(Minion, Minion + 1), 0) is not null, "a spectator gets every one");
+    }
+
     private sealed class NullCombatQueue : Amberline.Simulation.Combat.ICombatPacketQueue
     {
         public void Enqueue(PlaintextPacket packet, bool global = false) { }
