@@ -276,12 +276,10 @@ public static class Program
                 { PermitLimit = HostAccountPage.PerAddress, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
         });
         await using var app = builder.Build();
-        // NOT RETAIL (batch 830): this line's own-login step and Users offer to copy the logins of a 1.0.0.126 Amberline on this PC
-        // (HostLoginCopy, PlatformLine.CopyLoginsFrom); the 1.0.0.126 line's Program.cs offers none.
-        var copy = host is null ? null : new HostLoginCopy(host, accounts, PlatformLine.CopyLoginsFrom);
-        // NOT RETAIL (batch 856): Users' Move my 1.0.0.126 players here, and the stand-in that guides that line's old shortcuts here from its
-        // friends' port (HostOldShortcuts); the 1.0.0.126 line's Program.cs makes none.
-        await using var oldShortcuts = copy is null ? null : new HostOldShortcuts(host!, PlatformLine.CopyLoginsFrom, copy, settings.BindAddress, settings.RemotePort, pin);
+        // 1.0.0.150 line (20 December 2026, "what is not 150 leaves the 150"): no copy of a 1.0.0.126 Amberline's logins and no stand-in for
+        // that line's old shortcuts (port 8391); the 1.0.0.132 line keeps both. The host code takes null for both, as on the 1.0.0.126 line.
+        HostLoginCopy? copy = null;
+        HostOldShortcuts? oldShortcuts = null;
         // DIAGNOSTICS: the dashboard's demo data follows the switch as this start read it (HostLoop.DemoData), never the live variable.
         await using var dashboard = host is null ? null : new HostDashboard(host, settings,
             () => PlatformManagement.Online(accounts, sessions, games, chat), () => HostDashboard.RunningGames(manager), maxGames: () => manager.MaxGames,

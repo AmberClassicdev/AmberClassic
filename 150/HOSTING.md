@@ -1,6 +1,7 @@
 # Hosting an Amberline server
 
-This guide is for patch 1.0.0.132 (January 2012). The 1.0.0.126 line has its own guide, [HOSTING.md](../HOSTING.md).
+This guide is for patch 1.0.0.150 (October 2012) and its AIR client 1.70. The 1.0.0.126 and 1.0.0.132 lines are separate
+programs with their own guides, in the AmberClassic repository.
 
 It covers every step: installing Amberline, the setup page in your browser, the dashboard, adding users and keeping Amberline up
 to date. Words in **bold** are what you see on the screen. Each error has a short code such as `(A-NET-02)`. Look it up in
@@ -23,15 +24,15 @@ to date. Words in **bold** are what you see on the screen. Each error has a shor
 - [Only your home network (LAN party)](#only-your-home-network-lan-party)
 - [When your address changes](#when-your-address-changes)
 - [Removing Amberline](#removing-amberline)
-- [Moving from the 1.0.0.126 line](#moving-from-the-100126-line)
+- [Ports](#ports)
 - [A rented server](#a-rented-server)
 
 ## What you need
 
 - A PC with Windows 10 or Windows 11, 64-bit.
-- Your own copy of the game, patch 1.0.0.132 (January 2012). Its folder contains the game's program, `DATA` and `LEVELS`. In a
+- Your own copy of the game, patch 1.0.0.150 (October 2012). Its folder contains the game's program, `DATA` and `LEVELS`. In a
   download it may be several folders deep. Amberline looks for it.
-- The matching AIR client (version 1.52, 2012). Its folder contains `assets`.
+- The matching AIR client (version 1.70, October 2012). Its folder contains `assets`, `lib` and `mod`.
 - Enough free disk space for Amberline's copy of the game and the AIR client, plus a few hundred MB for the program.
   `START-HERE.cmd` shows how much before it copies anything.
 - For players outside your home, a router that lets them in. Amberline asks your router to open the ports (with UPnP, a router
@@ -43,8 +44,8 @@ Each player needs their own copy of the same game and AIR client, unless you sha
 
 Both start the same way: double-click **`START-HERE.cmd`**. It asks the same questions in the same order.
 
-- The release zip (`Amberline-132-<version>-win-x64.zip`, in the release tagged `p132-v<version>` on this repository's Releases
-  page). The latest release on that page belongs to the 1.0.0.126 line. Nothing is built. The zip contains everything Amberline
+- The release zip (`Amberline-150-<version>-win-x64.zip`, in the release tagged `p150-v<version>` on this repository's Releases
+  page). Nothing is built. The zip contains everything Amberline
   needs, so you install nothing else. The guide skips its steps 4 and 5.
 - The code download (**Code**, then **Download ZIP**). The guide builds Amberline on your PC. It finds the tools a build needs
   and installs a missing one after you agree. Use this when there is no release zip, or to try the newest code.
@@ -54,7 +55,7 @@ build when you start it.
 
 ## START-HERE.cmd, step by step
 
-Unzip the release zip or the code download and double-click `START-HERE.cmd`. In the code download, use the one in the `132`
+Unzip the release zip or the code download and double-click `START-HERE.cmd`. In the code download, use the one in the `150`
 folder. In the release zip, `Start Amberline.cmd` opens it too. A window named **Amberline setup** asks one question at a time.
 Type each answer, then press Enter. A yes or no question always says **Type Y for yes or N for no.** To stop, close the window.
 
@@ -82,7 +83,7 @@ the AIR client folder.
 
 ### Step 3 of 6: Where Amberline goes
 
-- **Where should Amberline be installed?** Type a full path, or press Enter for `C:\Amberline 132`. The guide refuses some
+- **Where should Amberline be installed?** Type a full path, or press Enter for `C:\Amberline 150`. The guide refuses some
   folders, with a **Problem:** line: a whole drive, Program Files, a OneDrive folder, a folder inside the download or inside your
   game or AIR client folder, and a folder that already contains other files.
 - If this line's Amberline is already installed, the guide skips steps 1 and 2 (**Steps 1 and 2 of 6: not needed.**). It shows
@@ -93,11 +94,10 @@ the AIR client folder.
 - If your version is not older than this download, the guide changes nothing (**Nothing was changed.**). From the code download
   it then asks **Build a package for a rented server instead?** The release zip ends there. To update, use the newest release zip.
   A release zip of the version you already have starts it (**Amberline ... is already installed. Starting it.**).
-- An Amberline of the 1.0.0.126 line is a separate program. The guide never updates or replaces it. Each line has its own install
-  folder (`C:\Amberline 132` here, `C:\Amberline` for 1.0.0.126), its own desktop icon (**Amberline 132** and **Amberline**) and
-  its own Windows Firewall rules, so both can be installed on one PC. The guide refuses the other line's folder as your install
-  folder. Both lines use port 5222 for chat, so only one of them can run at a time. Close the other line's Amberline window
-  before you start this one ([A-NET-01](TROUBLESHOOTING.md#a-net-01)).
+- An Amberline of the 1.0.0.126 or 1.0.0.132 line is a separate program. The guide never updates or replaces it. Each line has its
+  own install folder (`C:\Amberline 150` here, `C:\Amberline 132` and `C:\Amberline` for the others), its own desktop icon and its
+  own Windows Firewall rules, so they can be installed on one PC.
+  This line has its own ports (see [Ports](#ports)), so it can run at the same time as the 1.0.0.132 line.
 - The guide lists what it copies, the size and the drive's free space. From an AIR client folder, only the AIR client's own
   files are copied.
 - **Delete the originals?** With `Y`, your original game and AIR client folders are deleted after the copies are checked. On the
@@ -123,7 +123,7 @@ N minutes so far** appears once a minute. The step ends with **Done: the build i
 ### Step 6 of 6: Installing and starting Amberline
 
 A new window named **Amberline** copies the program, the game and the AIR client into your install folder. It shows the size, and
-the copy takes several minutes. It deletes the originals if you answered yes, puts an **Amberline 132** icon on your desktop and
+the copy takes several minutes. It deletes the originals if you answered yes, puts an **Amberline 150** icon on your desktop and
 opens its page in your browser (**Starting Amberline and opening its page in your browser.**). During an update it first says
 **Press Enter to continue.** The update ends any game in progress. Then continue with [the setup page](#the-setup-page).
 
@@ -132,26 +132,26 @@ The guide ends with a **Summary**: the install folder, what happens next, the se
 says **Press Enter to close.**
 
 To update later, choose **Update now** on Amberline's page (see [Updates](#updates)), or unzip the newest release and double-click
-its `START-HERE.cmd`. With the code download, download the newest code and double-click `132\START-HERE.cmd` again.
+its `START-HERE.cmd`. With the code download, download the newest code and double-click `150\START-HERE.cmd` again.
 
 ## The release zip
 
-1. Download `Amberline-132-<version>-win-x64.zip` from the release tagged `p132-v<version>` on this repository's Releases page.
-   This is not the latest release, and not the 1.0.0.126 line's `Amberline-<version>-win-x64.zip`. Check that its SHA-256 matches
+1. Download `Amberline-150-<version>-win-x64.zip` from the release tagged `p150-v<version>` on this repository's Releases page.
+   Check that its SHA-256 matches
    the one listed there. To see it, open PowerShell in the zip's folder and type
-   `Get-FileHash .\Amberline-132-<version>-win-x64.zip`.
+   `Get-FileHash .\Amberline-150-<version>-win-x64.zip`.
 2. Unzip the whole zip into a folder. Keep the folders inside it together.
 3. Double-click `START-HERE.cmd`. `Start Amberline.cmd` opens it too. If Windows warns you, see
    [Windows warnings](TROUBLESHOOTING.md#windows-warnings).
 4. Answer its questions, as in [START-HERE.cmd, step by step](#start-herecmd-step-by-step). It skips steps 4 and 5.
 5. A window named **Amberline** copies the program, the game and the AIR client into the install folder, puts an
-   **Amberline 132** icon on your desktop and opens the setup page in your web browser.
+   **Amberline 150** icon on your desktop and opens the setup page in your web browser.
 
 You can delete the zip and the unzipped folder afterwards. The zip's `READ ME FIRST.txt` says the same.
 
 ## The Amberline folder
 
-Amberline keeps everything in the install folder (`C:\Amberline 132` unless you chose another):
+Amberline keeps everything in the install folder (`C:\Amberline 150` unless you chose another):
 
 | In the folder | What it is |
 |---|---|
@@ -161,9 +161,9 @@ Amberline keeps everything in the install folder (`C:\Amberline 132` unless you 
 | `game` | your copy of the game, when Amberline copied it in |
 | `air` | your copy of the AIR client, when Amberline copied it in |
 | `READ ME.txt` | what the folder is, and how to remove Amberline |
-| `amberline-132-install.json` | a small marker that Amberline uses to find its data folder |
+| `amberline-150-install.json` | a small marker that Amberline uses to find its data folder |
 
-Outside the folder there is only the desktop icon and the small file `%LOCALAPPDATA%\Amberline 132\install.json`. It tells a later
+Outside the folder there is only the desktop icon and the small file `%LOCALAPPDATA%\Amberline 150\install.json`. It tells a later
 update where the folder is. Keep the folder where it is, because the icon and later updates look for it there. A 1.0.0.126
 Amberline on the same PC has its own folder, icon and `%LOCALAPPDATA%\Amberline\install.json`.
 
@@ -172,7 +172,7 @@ Amberline on the same PC has its own folder, icon and `%LOCALAPPDATA%\Amberline\
 While Amberline runs, its window says **Amberline is running. Closing this window stops it and any game in progress.**
 
 - You can minimize the window. Keep it open while your players play.
-- Start Amberline from the **Amberline 132** icon on your desktop. If it is already running, the icon opens its page again.
+- Start Amberline from the **Amberline 150** icon on your desktop. If it is already running, the icon opens its page again.
 - If your browser did not open, start Amberline again from the icon, or copy the link the window shows into your browser
   within 2 minutes.
 
@@ -190,33 +190,33 @@ A line under it says how long it takes. Wait until it is done.
 
 ### Step 1 of 4: Name your server
 
-**Welcome to Amberline 132** appears. Type a **Server name**. Your users see it on the desktop icon that starts their game. Use 1
+**Welcome to Amberline 150** appears. Type a **Server name**. Your users see it on the desktop icon that starts their game. Use 1
 to 40 letters, digits, spaces, dots, `-` or `_`. Start and end with a letter or digit.
 
 ### Step 2 of 4: Your game folders
 
-The page shows two rows, **Game folder** and **AIR client folder**. An optional third row, **2011 launcher (optional)**, is for the
-original 2011 launcher's folder. See [The 2011 launcher](#the-2011-launcher).
+The page shows two rows, **Game folder** and **AIR client folder**. An optional third row, **2011 launcher (optional)**, is not
+used on this line. See [The 2011 launcher](#the-2011-launcher).
 
 - **Found:** shows the folder Amberline found. **Not found yet** means it found none. Each row has **Choose folder…**, which opens
   a Windows folder window. The window may open behind your browser. The button says so while it waits.
 - You can also paste a folder's address into the field and choose **Check**.
-- **Use the client zip…** appears in an install folder such as `C:\Amberline 132`. Use it to select the client zip
-  (`patch-1.0.0.132-client-bundle.zip`) instead of the two folders. Amberline installs the game and the AIR client from it into
-  the install folder, with a progress bar. The zip is not changed. If you do not have a working 2011 launcher yet, the zip's
-  launcher goes into a folder next to the install folder (for example `C:\Amberline 132-launcher`), and the launcher row uses it.
+- **Use the client zip…** appears in an install folder such as `C:\Amberline 150`. Use it to select the client zip
+  (`patch-1.0.0.150-client-bundle.zip`) instead of the two folders. Amberline installs the game and the AIR client from it into
+  the install folder, with a progress bar. The zip is not changed. It also puts the game's server scripts beside the game, so
+  nothing else needs to be installed.
   START-HERE also accepts the zip. At the game folder question, paste the zip's path or drag the zip into its window.
 - Choose **Continue** when both rows are correct.
 
-Amberline checks each folder. The game must be patch 1.0.0.132 and complete. The AIR client must be the matching 2012 version
-(1.52). A wrong folder shows the reason and its code. A note under the game folder, for example about missing voices and fonts,
+Amberline checks each folder. The game must be patch 1.0.0.150 and complete. The AIR client must be the matching October 2012
+version (1.70). A wrong folder shows the reason and its code. A note under the game folder, for example about missing voices and fonts,
 matters only for [Play on this PC](#play-on-this-pc). Hosting works either way.
 
-If the folders are outside your install folder, the page asks **Copy your game files into C:\Amberline 132?** It shows what is
+If the folders are outside your install folder, the page asks **Copy your game files into C:\Amberline 150?** It shows what is
 copied, its size and the free space. It also asks **Delete the original folders you picked?** **No** is selected by default.
 
 - **Copy the game files** starts the copy. The page shows its size and that it takes several minutes, then a progress bar. When it
-  is done, the page says **Your game files are in C:\Amberline 132**. If the copy fails, the page says **Nothing was moved, and your
+  is done, the page says **Your game files are in C:\Amberline 150**. If the copy fails, the page says **Nothing was moved, and your
   folders are as they were.** and offers **Try again**. With **Yes, delete the originals**, the folders you picked are deleted after
   the copy is complete.
 - **Use them where they are** keeps your folders where they are.
@@ -225,10 +225,7 @@ copied, its size and the free space. It also asks **Delete the original folders 
 
 You play from this PC too, so you need a login of your own.
 
-If this PC also has an Amberline for 1.0.0.126, the step first offers **Copy the logins from your Amberline for 1.0.0.126**, with
-the number of logins found. It adds **yours among them** when your own login there is one of them. **Copy the logins** copies them.
-Then, under **Your login from 1.0.0.126**, type that login's password and choose **Use this login** to make it your own login here.
-See [Moving from the 1.0.0.126 line](#moving-from-the-100126-line). Otherwise, make a new login:
+Make a new login. This line does not copy the logins of an Amberline for another patch line:
 
 - **Username**: 3 to 24 letters (a to z), digits or `_`. You type it when you log in.
 - **Summoner name**: what other players see.
@@ -287,8 +284,7 @@ Amberline running. After a restart, the page comes back by itself. After a stop,
 
 **Online now** lists who is logged in.
 
-**Network** lists five checks, each with a light. A sixth appears while Amberline guides old 1.0.0.126 shortcuts (see
-[Ports, firewall and the guiding line](#ports-firewall-and-the-guiding-line)).
+**Network** lists five checks, each with a light.
 
 1. **Amberline is listening on this PC**.
 2. **Windows Firewall lets players in**.
@@ -309,23 +305,23 @@ has already reached Amberline. The second case happens, for example, when you op
 A button appears next to a problem only while that problem needs it:
 
 - **Allow through Windows Firewall**: Windows asks once, for a Microsoft program named **Windows Command Processor**. Choose
-  **Yes**. The button says **Waiting…** until you answer. Amberline then adds two rules, **Amberline 132 sign-in** and
-  **Amberline 132 games**. While it guides old 1.0.0.126 shortcuts, it adds a third, **Amberline 132 old sign-in**. A 1.0.0.126
-  Amberline keeps its own rules.
+  **Yes**. The button says **Waiting…** until you answer. Amberline then adds two rules, **Amberline 150 sign-in** and
+  **Amberline 150 games**. An Amberline for another patch line keeps
+  its own rules.
 - **Test again** runs the network checks again, which takes up to a minute. Use it after you change something on your router.
 - **Copy the new invite link**, **Make a new invite link**, **Hide** and **Open the support log**: see the codes in
   [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ### Your router
 
-While Amberline runs, it asks your router (with UPnP) to forward the sign-in port, TCP 8491, and the game ports, UDP 5319 to 5322,
+While Amberline runs, it asks your router (with UPnP) to forward the sign-in port, TCP 8591, and the game ports, UDP 5419 to 5422,
 to this PC. Each game uses one game port. With more [games at the same time](#settings-and-uninstall), more ports are used, for
-example UDP 5319 to 5326 for eight. When Amberline stops, it removes these forwardings. If your router does not allow this, the
+example UDP 5419 to 5426 for eight. When Amberline stops, it removes these forwardings. If your router does not allow this, the
 dashboard shows **Open the ports on your router by hand**:
 
 1. Open your router's page. Its address and password are often on a sticker on the router.
 2. Find "Port forwarding" (or "Virtual server" or "NAT". Some routers call it "Port sharing").
-3. Forward TCP 8491 (sign-in) and UDP 5319 to 5322 (games) to this PC.
+3. Forward TCP 8591 (sign-in) and UDP 5419 to 5422 (games) to this PC.
 4. Give this PC a fixed address on the router ("DHCP reservation" or "Always use this address"), so the forwarding keeps
    pointing at it.
 5. Choose **Test again**. Or switch on UPnP in the router ("Allow programs to open ports"), then choose **Test again**.
@@ -341,9 +337,9 @@ Where the dashboard knows them, it fills in your router's address, this PC's add
 4. Choose **Create their login**. If something needs to be changed, the page lists every problem, each next to its field. When
    the login is made, the page says **user1 is ready** and shows two things to send:
    - Your server's **invite link**. **Copy invite link** copies it. Paste it in Discord, WhatsApp or an email. The link is the same
-     for every user. It opens their Join page, where they download this line's player app (**Amberline 132 Player**) once. The app
+     for every user. It opens their Join page, where they download this line's player app (**Amberline 150 Player**) once. The app
      then sets up their game and puts your server's name on their desktop. Their setup belongs to this line. Its settings are in
-     `%LOCALAPPDATA%\Amberline 132 Player`, and Windows lists it as **Amberline 132** under installed apps. A user who also plays on
+     `%LOCALAPPDATA%\Amberline 150 Player`, and Windows lists it as **Amberline 150** under installed apps. A user who also plays on
      a 1.0.0.126 server keeps that setup (**Amberline Player**, **Amberline**) separate, in its own install folder.
    - A message with their username and password. **Copy** copies it. Send it privately.
 
@@ -378,10 +374,6 @@ on). Below them, the **Invite link** box shows the link, or why there is none ye
 **Copy the My account link** copies the address where users can change their own password or delete their login (see
 [My account](#my-account)).
 
-While your Amberline for 1.0.0.126 has a login that is not here yet, **Copy the logins** appears above the list (see
-[Moving from the 1.0.0.126 line](#moving-from-the-100126-line)). While your Amberline for 1.0.0.126 is on this PC, a section
-named **Old 1.0.0.126 shortcuts** also contains **Move my 1.0.0.126 players here** (see
-[Move my 1.0.0.126 players here](#move-my-100126-players-here)).
 
 - **New password**: for a user who lost theirs. The old password stops working immediately, and the user is logged out. The new
   one is shown once, in a message to send.
@@ -423,7 +415,7 @@ leaves it without saving. After **Save**, Settings says **Saved.**
   refused while a game is running. In an installed Amberline, it offers to copy folders from elsewhere into the install folder.
   After **Save**, Amberline restarts and comes back to this page, which says **Saved.**
 - **Games**: **Games at the same time**, 1 to 32 (4 by default). Each game uses about one CPU core, some memory and its own game
-  port. The page shows the ports, for example UDP 5319 to 5322. After **Save**, the number applies to the next game that starts.
+  port. The page shows the ports, for example UDP 5419 to 5422. After **Save**, the number applies to the next game that starts.
   Running games are not affected. With a lower number, a new game waits until fewer games run. The router gets the new ports
   immediately. Windows Firewall needs your approval first. With more games, the dashboard says **Windows Firewall's rule must be
   updated for the new game ports.** Choose **Allow through Windows Firewall** there and choose **Yes**. Fewer games need nothing.
@@ -440,7 +432,6 @@ leaves it without saving. After **Save**, Settings says **Saved.**
   after they sign in again. **Tutorials keep their own champions**: the tutorial's three fixed champions stay available there even
   when they are turned off. The list marks them. If too few champions are on for a queue's bots, players are told that the queue
   cannot start (see [Queues](TROUBLESHOOTING.md#queues)).
-- **Launcher news**: up to five headlines that the 2011 launcher shows when it opens. See [Launcher news](#launcher-news).
 - **Sign-ups**: see below.
 - **Game files**: see below.
 - **Cheat commands**: every login on your server, including yours (marked **(you)**), each with a check box. A selected login can
@@ -481,42 +472,9 @@ address the sign-up page uses. The page is available whether or not sign-ups are
 
 ### The 2011 launcher
 
-The launcher folder has two uses. It switches **Play on this PC** to the original 2011 launcher. The launcher opens first, as in
-2011, and shows your news and your server's status. Its **Play** starts the game client and the game. With **Share the game files
-with players** on, your players can also download the launcher with the game.
-
-A player's own start follows that player's install, not your folder. It uses the launcher when the player picked one during setup,
-added it by opening the invite link again, or downloaded it from you. Otherwise the player's game starts the usual way. Without a
-launcher folder, Play on this PC also starts the game the usual way.
-
-- The folder contains the launcher's program and its files, with their `img` and `xml` folders. Amberline accepts only
-  version 1.0.1.19 and checks the program's fingerprint. Any other version, or a folder with a missing file, is refused, and the
-  row says why. Amberline uses the folder where it is. Nothing is moved or copied. **Stop using this folder** removes it from the
-  settings.
-- One folder for both patch lines. The launcher keeps its files under `c:\rads` on this PC, and the 1.0.0.126 line's launcher
-  uses that folder too. Starting this line's classic start takes the folder over from the other line, and the other line's start
-  takes it back. A start is refused while the other line's launcher, AIR client or game runs from it. The reasons are in
-  [The 2011 launcher](TROUBLESHOOTING.md#the-2011-launcher).
-- The launcher closes with the game. When AIR and the game have closed, the launcher closes too. If it is still listed in Task
-  Manager after that, end it there.
-- Your players can download the launcher with the game. With **Share the game files with players** on and the folder chosen,
-  the launcher's files are shared with the game (see [Game files](#game-files)). A player's setup offers them when the install
-  does not have the launcher yet.
-- Regions and languages: every region in the launcher leads to your server. The launcher and the game stay in English.
-- **Uninstall Amberline** leaves the files Amberline made for the launcher under `c:\rads`. A new install rebuilds what it needs.
-
-### Launcher news
-
-When the 2011 launcher opens, it shows up to five headlines, each with an optional link, next to your server's status. The status
-says online while your server answers. Settings' **Launcher news** box holds the headlines:
-
-- Type a headline and, if you like, its link in each row, then choose **Save**. The counter under the box shows the bytes left.
-  The launcher shows at most 440 bytes of news.
-- Use only plain letters, digits and punctuation, without quotation marks or backslashes. A row with another character, or a link
-  with no title, is refused, and the page names that headline. More than five headlines, or more than the counter allows, is
-  also refused.
-- Until you save one, the launcher shows a welcome headline with your server's name.
-- A new or changed headline gets the date you save it. An unchanged one keeps its date.
+This line does not start the game through the original 2011 launcher. The launcher keeps its files in one folder per PC, which it
+would share with the 1.0.0.132 line, so **Play on this PC** and your players' starts always open the game client the usual way. You
+can leave the launcher row empty.
 
 ### Game files
 
@@ -528,13 +486,10 @@ or AIR client can then download yours during setup. Anyone with your invite link
   it shares: the game folder and the AIR client folder, each with its size. The download uses your internet upload.
 - After a restart or an update, Amberline checks only the files that changed, so sharing is ready again in less than a minute.
   **Save** under **Game files** checks every file again.
-- While no 2011 launcher folder is chosen, Settings says that the launcher is not shared and where to choose its folder. With the
-  folder chosen, its files are shared too.
-- Amberline shares exactly the game folder you chose (with its language files next to it, if any), the AIR client's own files and,
-  when you chose a 2011 launcher folder, the launcher's own files (see [The 2011 launcher](#the-2011-launcher)). It never shares
+- Amberline shares exactly the game folder you chose (with its language files next to it, if any), and the AIR client's own files. It never shares
   what the game and the AIR client write while they run, such as logs, crash files and the last match's command line. It never
   shares anything else in those folders, or anything of Amberline's own, such as logins, settings or the certificate.
-- A copy whose game or AIR client program is not the 1.0.0.132 one, or a folder that contains a link, is not shared. Settings says
+- A copy whose game or AIR client program is not the 1.0.0.150 one, or a folder that contains a link, is not shared. Settings says
   **Your copy cannot be shared** and why. Fix the folder, then choose **Save** again.
 - Each player downloads at most four files at a time, and all players together at most sixteen, so a running game keeps its share
   of your connection. A download that stops continues where it stopped.
@@ -543,7 +498,7 @@ or AIR client can then download yours during setup. Anyone with your invite link
 On the player's side, the setup window then offers **Download the game from** your server's name, with the size, as its first
 button. The other ways are under **Advanced**. One click downloads and installs the game. While your server is still checking the
 files after you turn sharing on, the setup window says that it is still preparing its game files and offers **Try again**. The
-player's setup checks every file against the list your server sends, and both programs against the 1.0.0.132 ones. It puts the
+player's setup checks every file against the list your server sends, and both programs against the 1.0.0.150 ones. It puts the
 game on drive C:, in the same folder as a player's own copy. A player who has their own copy can use it instead. If that copy is
 on another drive, setup copies it to drive C: first.
 
@@ -566,9 +521,9 @@ says there is nothing to uninstall. Close its window and delete that folder.
 
 The **Updates** page shows your version and the result of the last check. The check box turns the daily check on or off. Choose
 **Save**, and the page says **Saved.** **Check now** asks GitHub once, which takes up to 20 seconds. Amberline never downloads or
-installs anything by itself. This line looks only at its own releases (tagged `p132-v`), never at the 1.0.0.126 line's.
+installs anything by itself. This line looks only at its own releases (tagged `p150-v`) in this repository.
 
-When a new version is out, the page shows **Amberline 132 1.2.3 is out** (with the new number), its notes and **Update now**:
+When a new version is out, the page shows **Amberline 150 1.2.3 is out** (with the new number), its notes and **Update now**:
 
 1. Choose **Update now**. If a game is running, the page first says **Updating ends the game in progress.** Choose **Update now**
    again to continue, or **Cancel**.
@@ -585,7 +540,7 @@ The download is saved in the `data\updates` folder of your install. The next upd
 
 You can also update by hand. Under **Or update by hand**, the page has **Open the download page** and these steps:
 
-1. Download the new zip (`Amberline-132-<version>-win-x64.zip`) from the release tagged `p132-v<version>` on this repository's
+1. Download the new zip (`Amberline-150-<version>-win-x64.zip`) from the release tagged `p150-v<version>` on this repository's
    Releases page and unzip it.
 2. Double-click its `START-HERE.cmd` (`Start Amberline.cmd` opens it too) and answer `Y` to **Update this Amberline now?** The new
    window shows your version and the zip's. It says that updating ends any game in progress and that closing the window keeps the
@@ -600,8 +555,7 @@ If yours is a release, a build from the code changes nothing. Your players' tool
 
 **Play** opens the game client on this PC, connected to your own server. The button says **Starting…** and the client's window
 opens by itself within a minute. Log in with your own login. The first time takes a few minutes, because Amberline makes its own
-copy of your AIR client. Your AIR client folder is only read. With a 2011 launcher folder chosen (see
-[The 2011 launcher](#the-2011-launcher)), Play opens that launcher first, as in 2011.
+copy of your AIR client. Your AIR client folder is only read.
 
 Your own game needs short names for its files, which Windows creates by default only on drive C:. A game folder on another drive
 stops while loading, and **Needs your attention** says so ([A-FILES-07](TROUBLESHOOTING.md#a-files-07)). Copy the game folder to
@@ -638,88 +592,32 @@ The simplest way is **Settings**, **Uninstall Amberline**, or `Uninstall Amberli
 [Uninstall Amberline](#uninstall-amberline)). To remove it by hand:
 
 1. Close the Amberline window.
-2. Delete the install folder (`C:\Amberline 132` unless you chose another). This also deletes Amberline's copy of the game and the
+2. Delete the install folder (`C:\Amberline 150` unless you chose another). This also deletes Amberline's copy of the game and the
    AIR client in it.
-3. Delete the **Amberline 132** icon on your desktop.
-4. Delete the small file `%LOCALAPPDATA%\Amberline 132\install.json`.
+3. Delete the **Amberline 150** icon on your desktop.
+4. Delete the small file `%LOCALAPPDATA%\Amberline 150\install.json`.
 5. If you let Amberline through Windows Firewall, delete its rules in Windows Defender Firewall, **Advanced settings**,
-   **Inbound Rules**: **Amberline 132 sign-in**, **Amberline 132 games** and, if it guided old 1.0.0.126 shortcuts,
-   **Amberline 132 old sign-in**.
+   **Inbound Rules**: **Amberline 150 sign-in** and **Amberline 150 games**.
 
-A 1.0.0.126 Amberline on the same PC has its own folder, icon, file and rules without "132". Leave them.
+A 1.0.0.126 or 1.0.0.132 Amberline on the same PC has its own folder, icon, file and rules without "150". Leave them.
 
 The `READ ME.txt` in the install folder lists the same steps, with your folder's exact path.
 
-## Moving from the 1.0.0.126 line
+## Ports
 
-This Amberline is a separate program from an Amberline for 1.0.0.126. Installing it starts fresh. The 1.0.0.126 one, with its
-folder, icon, logins and everything else, stays as it is and keeps working.
+This line's ports differ from the 1.0.0.126 and 1.0.0.132 lines', so the lines can run on one PC.
 
-- **Copy the logins**: at the setup page's [step 3](#step-3-of-4-your-own-login), and on [Users](#users) while a login there is
-  not here yet, Amberline offers **Copy the logins from your Amberline for 1.0.0.126: N logins found**. It finds the Amberline that
-  your Windows account installed (in `C:\Amberline` or the folder you chose). It only reads its files and never changes them or
-  their permissions. That Amberline counts only once it is locked to your Windows account, so that other people who use this PC
-  cannot change its files. Update it to 0.1.26 or later and start it once to lock its folder. Until then, and for an install whose
-  folders or files are links to another place, the page says what to do and copies nothing.
-- What is copied: each login's username, summoner name and password, so your users keep logging in with the password they
-  have. Also whether it starts at level 30 with everything unlocked or at level 1, and the **Signed up** and **Disabled** marks.
-  Every copied login is a user. Your own login there becomes your own login here once you type its password at the setup page's
-  step 3.
-- What is not copied: progress. What each user owns (champions, skins, IP, RP, runes and rune pages), masteries, match history
-  and ranked stay with the 1.0.0.126 server. Here each copied login starts as a new login. Logins you deleted there, and the
-  server's name, address and settings, are not copied either.
-- A login whose username or summoner name is already used here is not copied, and the page names it. A login Amberline could not
-  read is counted and left out.
-- While the 1.0.0.126 Amberline is running, the page says so. Close its window, then open the page again.
-- Ports: this line has its own ports, sign-in TCP 8491 and games UDP 5319 to 5322 (1.0.0.126: TCP 8391 and UDP 5219 to
-  5222), and its own Windows Firewall rules. If you forwarded the 1.0.0.126 ports on your router by hand, forward these too
-  ([Your router](#your-router)). Both use chat port 5222, so only one Amberline can run at a time.
-- New users need this server's invite link. The 1.0.0.126 server's link, or its old Play file, is for the 1.0.0.126 server and
-  never plays this one. Send new users this server's invite link (**Copy invite link** on [Users](#users)). While guiding is on, a
-  user who still has the 1.0.0.126 setup is offered this server instead. See [What users see](#what-users-see).
+| Use | Port | Open to the internet |
+|---|---|---|
+| Amberline's page (management) | TCP 8590 | no |
+| Sign-in for your players (HTTPS) | TCP 8591 | yes |
+| AIR client connection (RTMP) | TCP 2299 | no |
+| Chat | TCP 5232 | no |
+| Games, one port per game | UDP 5419 to 5422 | yes |
 
-### Move my 1.0.0.126 players here
-
-Amberline can guide your users' old 1.0.0.126 desktop icons to this server. This is called guiding. Each icon then offers to set
-up this server, and the user signs in with the same username and password. While your Amberline for 1.0.0.126 is on this PC,
-[Users](#users) has a section named **Old 1.0.0.126 shortcuts**. Its button, **Move my 1.0.0.126 players here**, copies the logins
-that are not here yet, then turns guiding on.
-
-1. Keep your 1.0.0.126 Amberline installed, updated to 0.1.26 or later, and closed. After updating, start it once and close it
-   again. That start locks its folder to your Windows account, which guiding needs. After that it never needs to run. Leave it in
-   its folder (`C:\Amberline` unless you chose another).
-2. Keep this Amberline running. Guiding works only while it runs. Once guiding is on, it stays on when you restart Amberline,
-   until you choose **Stop guiding old shortcuts**.
-3. Choose **Move my 1.0.0.126 players here**. If the copy is refused, guiding stays off and the page says why. A copy is refused,
-   for example, while your 1.0.0.126 Amberline is running, or when other people on this PC can change its files, or when they are
-   links. If there is nothing to copy, guiding still turns on.
-
-Choosing the button again later copies the logins made on 1.0.0.126 since then. **Stop guiding old shortcuts** (on **Users**, while
-guiding is on) turns guiding off immediately. Old shortcuts can then no longer reach this server. Guiding works only on the PC you
-host from. A rented server cannot do it, because both Amberlines must be on one PC.
-
-### What users see
-
-- Their old desktop icon, or an old 1.0.0.126 Play file, may first update its player tool. Then it shows the server's name and
-  **now runs patch 1.0.0.132 (January 2012).** It asks **Set it up now?** and says **Use the same username and password as
-  before. Your 1.0.0.126 setup is kept.**
-- **Set up** opens the 1.0.0.132 setup window. They give it the 1.0.0.132 client zip, or use the copy you share (see
-  [Game files](#game-files)). Then they sign in with the same username and password.
-- If their PC already has the 1.0.0.132 setup, the dialog asks **It is already set up on this PC. Start it?** and offers **Start it**
-  instead of **Set up**.
-- **Not now** starts nothing.
-
-### Ports, firewall and the guiding line
-
-- Router: while guiding is on, Amberline also asks your router (with UPnP) to forward TCP 8391, the 1.0.0.126 sign-in port, to
-  this PC. If you forwarded the 1.0.0.126 ports by hand, that forwarding already covers TCP 8391.
-- Windows Firewall: **Allow through Windows Firewall** (on **Users** when the guiding line asks for it, or on the dashboard)
-  also adds **Amberline 132 old sign-in**, a rule for TCP 8391. Windows asks once, as before. Without that rule, only the guiding
-  line says so. **Windows Firewall lets players in** does not change.
-- The guiding line: while guiding is on, the dashboard's **Network** list has a sixth line. It shows **Old 1.0.0.126 shortcuts
-  are guided here** with a green light, or the reason it is not working yet. **Users** shows the same line. The reasons, and what
-  to do about each, are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md#old-100126-shortcuts-on-the-network-list). The line is checked
-  again every 5 minutes and when you choose **Test again**.
+The AIR client 1.70 always opens its chat on port 5222. On a player's PC, Amberline 150 Player listens there for it. On your own PC
+([Play on this PC](#play-on-this-pc)), Amberline listens on `127.0.0.150:5222` and passes the chat to its own port 5232. The 1.0.0.132
+line uses `127.0.0.1:5222`, so the two do not collide.
 
 ## A rented server
 
@@ -728,7 +626,7 @@ depend on your PC or your router.
 
 ### With START-HERE.cmd
 
-Run the code download's `132\START-HERE.cmd` on your own PC and type `2` at step 1. The release zip builds no server package. The
+Run the code download's `150\START-HERE.cmd` on your own PC and type `2` at step 1. The release zip builds no server package. The
 guide asks:
 
 - **Type the address**: a name or a number address with dots, as your hosting company shows it, without `https://` and without
@@ -737,7 +635,7 @@ guide asks:
 - **Which system does your server run?** `1` for Windows, `2` for Linux.
 
 At step 2, choose the game and AIR client folders on your PC. The build checks them. At step 3, choose where the server package
-goes (press Enter for `C:\Amberline 132\server-package`). Nothing is copied or deleted on your PC. After the build, step 6 says
+goes (press Enter for `C:\Amberline 150\server-package`). Nothing is copied or deleted on your PC. After the build, step 6 says
 **Do these in order:**
 
 1. Copy the whole server package folder to your server (with Remote Desktop for Windows, or with WinSCP or `scp` for Linux).
@@ -747,7 +645,7 @@ goes (press Enter for `C:\Amberline 132\server-package`). Nothing is copied or d
    (`server\Amberline.Server.exe` on Windows, `server/Amberline.Server` on Linux) and the AIR client folder. On Windows, write
    each `\` in them as `\\`. If your address is a name, also put the server's number address (four numbers with dots) in
    `gameHost`.
-4. In your hosting company's firewall, open TCP port 8491 and UDP ports 5319 to 5322.
+4. In your hosting company's firewall, open TCP port 8591 and UDP ports 5419 to 5422.
 5. Start the platform and keep it running. On Windows, open the `platform` folder and start `Amberline.Platform.exe`. On Linux,
    run these in the copied folder:
 
@@ -765,14 +663,14 @@ folder again, its certificate is kept, so the invite link you sent keeps working
 
 ### By hand
 
-Install the [developer requirements](../README.md#for-developers) on a PC, then build the package with your server's address:
+Install the [developer requirements](../README.md#build-from-source) on a PC, then build the package with your server's address:
 
 ```powershell
-pwsh -NoProfile -File ./host/tools/build-server.ps1 -Patch 132 -GameRoot <game release folder> -AirRoot <AIR client folder> -Runtime win-x64 -PublicHost <your server's address>
+pwsh -NoProfile -File ./host/tools/build-server.ps1 -Patch 150 -GameRoot <game release folder> -AirRoot <AIR client folder> -Runtime win-x64 -PublicHost <your server's address>
 ```
 
 - `-Runtime linux-x64` builds for a Linux server.
-- `-RemotePort` (default 8491) and `-FirstGamePort` (default 5319) change the ports. `-ServerName` (default `Amberline`) is the
+- `-RemotePort` (default 8591) and `-FirstGamePort` (default 5419) change the ports. `-ServerName` (default `Amberline`) is the
   name of the users' desktop icon.
 - `-Version <x.y.z>` names the release you built from. The invite link includes it, so the Join page offers that release's
   player app. Without it, or with a version older than the line's first release with the player app, the link names that first
@@ -785,15 +683,15 @@ pwsh -NoProfile -File ./host/tools/build-server.ps1 -Patch 132 -GameRoot <game r
 
 ### The management page
 
-The management page `/manage` is available only on the server itself (`127.0.0.1:8490`). Never open its port. Reach it through
+The management page `/manage` is available only on the server itself (`127.0.0.1:8590`). Never open its port. Reach it through
 an SSH tunnel from your own PC:
 
 ```sh
-ssh -L 8490:127.0.0.1:8490 <user>@<your server's address>
+ssh -L 8590:127.0.0.1:8590 <user>@<your server's address>
 ```
 
-Then open `http://127.0.0.1:8490/manage` in a browser on your PC and create each user's login there. Keep TCP 8490, 2199 and
-5222 closed to the internet. Only TCP 8491 and UDP 5319 to 5322 are for your players.
+Then open `http://127.0.0.1:8590/manage` in a browser on your PC and create each user's login there. Keep TCP 8590, 2299 and
+5232 closed to the internet. Only TCP 8591 and UDP 5419 to 5422 are for your players.
 
 ### Updating a rented server
 

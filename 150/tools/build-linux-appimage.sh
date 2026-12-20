@@ -25,7 +25,7 @@ SCHEME=$(sed -n 's/.*Scheme[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$LINE_D
 [ -n "$SCHEME" ] || { echo "The line's invite scheme (InviteLink.Line.cs) was not found." >&2; exit 1; }
 TAG="$TAG_PREFIX$VERSION"
 APP_FILE="$RELEASE_FILE-Player-$VERSION.exe"
-APP_URL="https://github.com/Amberline-Dev/Project-Amberline/releases/download/$TAG/$APP_FILE"
+APP_URL="https://github.com/AmberClassicdev/amberclassic-150/releases/download/$TAG/$APP_FILE"
 [ "$(basename "$EXE")" = "$APP_FILE" ] || { echo "The player app must be this release's $APP_FILE." >&2; exit 2; }
 APP_SHA=$(sha256sum "$EXE" | cut -d' ' -f1)
 NAME="$RELEASE_NAME Player"
