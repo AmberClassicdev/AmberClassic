@@ -2,6 +2,9 @@ import sys,gzip,json;import os;sys.path.insert(0,os.path.dirname(os.path.abspath
 src,dst=sys.argv[1],sys.argv[2]
 with gzip.open(src,'rt') as r, open(dst,'w') as w:
     h=json.loads(next(r)); spec=h['header'].get('spectatorMode')
+    # Who the recording client was: a spectator, or a player of team 1 (order) or 2 (chaos), for spellcompare.py --seen-as.
+    me=[p for p in (h.get('players') or []) if p.get('summoner')==h['header'].get('summonerName')]
+    w.write('#viewer '+('spectator' if spec else {1:'order',2:'chaos'}.get(me[0].get('team') if me else None,'unknown'))+'\n')
     for l in r:
         p=json.loads(l)
         if 'hex' not in p: continue
