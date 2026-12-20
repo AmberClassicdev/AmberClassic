@@ -564,7 +564,11 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
             // multiplies it in before the hooks, so HallucinateFull dealt 0.6 x 0.75 = 45 % of the clone's attack damage as Shaco's hit. Riot's
             // 151 and 152 replays: a clone hit is 0.62 to 0.65 of a hit of Shaco on the same champion (0.75 to 0.78 with Backstab on the clone
             // alone), never 0.45. The ratio stays on what the hooks leave of the clone's own swing (nothing, HallucinateFull zeroes it).
-            var classRatio = source.Kind == EntityKind.ShacoClone ? CombatRules.AttackRatio(source, target, _data.LevelConstants.DamageRatios) : 1.0;
+            // Only on a champion: against a turret the ratio (dr_UnitToBuilding 0.5) stays before the hooks. Riot's 151 replay 10b4c29e7 (Shaco's
+            // clone and Shaco on one turret, 895 s and 1360 s): clone 141.4 / Shaco 211.8 and 166.8 / 248.3 solve to 0.5 x 0.75 x 0.5 x AD + the
+            // tower bonus (AD 86.6 and 100.3), and have no solution with the ratio after the hooks.
+            var classRatio = source.Kind == EntityKind.ShacoClone && target.UnitType == UnitType.Hero
+                ? CombatRules.AttackRatio(source, target, _data.LevelConstants.DamageRatios) : 1.0;
             if (classRatio is > 0.0 and not 1.0) damage /= classRatio; else classRatio = 1.0;
             var swung = (Sinks is not null
                 ? Sinks.ModifyBasicAttackDamage(source, target, damage, attackOverride ?? false, outcome) : damage) * classRatio;
