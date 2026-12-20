@@ -951,9 +951,42 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         unit.Buffs.Where(member => !ReferenceEquals(member, buff) && member.Overlapping && member.WireSlot == buff.WireSlot &&
             member.HasName(buff.Name) && member.CasterNetId == buff.CasterNetId && ReachesClient(member)).ToList();
 
+    // 1.0.0.150: the stack drops whose count update waits for their holder's pass (BeginStackDrop), by holder.
+    private (Entity Unit, BuffState Buff)? _droppingStack;
+    private readonly Dictionary<uint, List<BuffState>> _heldStackDrops = new();
+
+    /// <summary>
+    /// 1.0.0.150 (Riot 150/151 replays, 20 December 2026): a script that takes stacks off a buff that stays (<c>BBSpellBuffRemove</c> of one of
+    /// several stacks) changes the server's count at once, but Riot's server sent the lower count (0x1C) on the holder's next pass, 0 to 8 frames
+    /// after the cast: Irelia's Transcendent Blades (IreliaTranscendentBladesSpell, 110 drops spread over 0 to 8 frames, 8 to 20 per frame),
+    /// Corki's Missile Barrage (spread the same; the drops in the cast's frame are the ResetDuration restarts, whose add carries the count) and
+    /// Teemo's mushroom charges (7 to 12 frames after the cast answer: the cast frame at 0.25 s, then the pass). The last stack's removal
+    /// is not held (Irelia: 30 of 35 in the cast's frame): <see cref="Bb.BbBuffRuntime"/> opens this scope for a drop that leaves stacks only.
+    /// Ours sent the count in the cast's frame. A change of that buff before the pass (an add, a renewal, its removal) carries the state itself:
+    /// the held update is dropped. A holder with no update pass (no line in <c>SpellSystem</c>) is not held.
+    /// </summary>
+    public void BeginStackDrop(Entity unit, BuffState buff) => _droppingStack = (unit, buff);
+
+    public void EndStackDrop() => _droppingStack = null;
+
+    public void OnHolderPass(Entity unit)
+    {
+        if (!_heldStackDrops.Remove(unit.NetId, out var held)) return;
+        foreach (var buff in held)
+            if (unit.Buffs.Contains(buff) && buff.Stacks > 0) SendBuffDelta(unit, buff, added: true, count: buff.Stacks);
+    }
+
     public void SendBuffDelta(Entity unit, BuffState buff, bool added, int count = 1)
     {
         if (!ReachesClient(buff)) return;
+        if (_heldStackDrops.TryGetValue(unit.NetId, out var heldDrops) && heldDrops.Remove(buff) && heldDrops.Count == 0)
+            _heldStackDrops.Remove(unit.NetId);
+        if (added && !buff.Overlapping && _droppingStack is { } dropping && ReferenceEquals(dropping.Unit, unit) && ReferenceEquals(dropping.Buff, buff))
+        {
+            if (!_heldStackDrops.TryGetValue(unit.NetId, out var list)) _heldStackDrops[unit.NetId] = list = [];
+            list.Add(buff);
+            return;
+        }
         // Batch 181: the add and the remove carry the name the client holds data for (GameData.ClientBuffName), never two hashes.
         var nameHash = SpellPackets.BuffNameHash(_data.ClientBuffName(buff.Name));
         if (buff.Overlapping)

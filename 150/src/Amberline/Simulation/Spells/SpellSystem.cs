@@ -197,6 +197,8 @@ public sealed partial class SpellSystem
         line.SteppedAt = _time;
         line.Due = _time + 1e-9 >= line.NextAt;
         if (line.Due) line.NextAt = _time + Bb.BbSelfUpdate.Interval;
+        // 1.0.0.150: the stack count drops held for this holder's pass go out on it (ProtocolSpellEffectSink.BeginStackDrop).
+        if (line.Due) _effects.OnHolderPass(unit);
         return line.Due;
     }
 
