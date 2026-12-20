@@ -10,7 +10,7 @@ namespace Amberline.Simulation.Combat;
 /// ordering and state; this class owns the verified protocol builders and
 /// queues messages through the per-match replication delivery.
 /// </summary>
-public sealed class ProtocolCombatTransport : ICombatTransport
+public sealed class ProtocolCombatTransport : ICombatTransport, IScriptGoldTransport
 {
     private const uint SFlagNontargetableAll = 0x0180_0000u;
 
@@ -190,6 +190,9 @@ public sealed class ProtocolCombatTransport : ICombatTransport
     public void SendGold(Entity killed, Entity hero, double gold)
         => Enqueue(CombatPackets.UnitAddGold(killed.NetId, hero.NetId, Float(gold)));
 
+    public void SendScriptGold(Entity hero, double gold)
+        => Enqueue(CombatPackets.UnitAddGold(0, hero.NetId, Float(gold)));
+
     public void SendLevelUp(Entity hero)
         => Enqueue(CombatPackets.NpcLevelUp(hero.NetId, checked((byte)hero.Level),
             checked((byte)hero.SkillPoints)));
@@ -284,4 +287,15 @@ public sealed class ProtocolCombatTransport : ICombatTransport
 
     private static float Float(double value)
         => ProtocolEncoding.Float32(value, nameof(value));
+}
+
+/// <summary>
+/// 1.0.0.150: the UnitAddGold (0x22 in 150) of gold a script gives, from no unit. Riot's server sent every script or map bonus this way, after
+/// the kill's own gold: Loaded Dice's +2 (975 packets in the four 1.0.0.150 replays, always the packet after the minion's), and on the Twisted
+/// Treeline the altar's bonus (+3 in 1.0.0.151, 1 777 packets in the three map 10 replays, always after the kill's). A transport without it
+/// (the checks' own) gets the kill's SendGold from the source unit as before.
+/// </summary>
+public interface IScriptGoldTransport
+{
+    void SendScriptGold(Entity hero, double gold);
 }
