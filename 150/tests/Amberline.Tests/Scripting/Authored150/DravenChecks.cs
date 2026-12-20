@@ -23,6 +23,22 @@ public static class Authored150DravenChecks
 
     private static double Dist(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 
+    [Check("scripting.authored150-draven-recall-sends-his-recall-sound")]
+    public static void RecallSound()
+    {
+        // Riot's 1.0.0.151 replays: draven_recall_sound.troy on Draven 0.50-0.76 s after each Recall cast answer (29 recalls).
+        using var match = Arena();
+        match.Foe.Position = new Position2(9000, 9000);
+        var wire = Observe(match, match.Hero.Team, match.Hero);
+        var start = match.Now;
+        TestAssert.True(match.Cast(Amberline.Simulation.Spells.SpellSystem.RecallSlot, null, at: match.Hero.Position), "Recall casts");
+        match.Advance(1.2);
+        var sounds = wire.Packets.Where(p => EffectNamed(p.Packet, "draven_recall_sound", "draven_recall_sound.troy")).Select(p => p.At - start).ToList();
+        TestAssert.Equal(1, sounds.Count, "one recall sound");
+        TestAssert.True(sounds[0] >= 0.5 - 1e-6 && sounds[0] <= 0.8, $"0.5-0.8 s after the cast ({sounds[0]:0.00})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-draven-closure-loads")]
     public static void ClosureLoads()
     {
