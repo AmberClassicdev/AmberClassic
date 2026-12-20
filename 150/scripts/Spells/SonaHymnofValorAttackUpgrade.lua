@@ -3,7 +3,10 @@
 -- level)"; the 150 passive tooltip shows the amount as @f1@ with no number in its text); with Hymn of Valor the bonus is doubled, as in
 -- 1.0.0.132. As in 1.0.0.132 the hit deals Sona's attack damage, and SonaHymnPCDeathRecapFix deals the bonus as magic damage so the death
 -- recap names Power Chord.
+-- The chord's impact, SonaPowerChord_HymnofValor_tar.troy: the record's hit effect is off in 150 (HaveHitEffect 0) and the 150 stub preloads it; Riot's 1.0.0.151 traffic
+-- sends it on the unit hit (82 times in 150/replays/151, bound to the unit, target 0).
 TargetExecuteBuildingBlocks = {
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "SonaPowerChord_HymnofValor_tar.troy", Flags = 0, EffectIDVar = "ChordHitFx", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBGetLevel, Params = {TargetVar = "Owner", DestVar = "Level"}},
   {Function = BBMath, Params = {Src1Var = "Level", Src1Value = 0, Src2Value = 10, DestVar = "TotalDamage", MathOp = MO_MULTIPLY}},
   {Function = BBMath, Params = {Src1Var = "TotalDamage", Src1Value = 0, Src2Value = 8, DestVar = "TotalDamage", DestVarTable = "NextBuffVars", MathOp = MO_ADD}},

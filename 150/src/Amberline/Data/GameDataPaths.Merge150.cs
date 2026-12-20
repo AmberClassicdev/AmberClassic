@@ -91,8 +91,14 @@ public sealed partial class GameDataPaths
         foreach (var (name, source) in authored) plan["Spells"][name] = source;
         foreach (var (name, source) in authoredItems) plan["Items"][name] = source;
         var composed = authored.ToDictionary(item => item.Name, item => item.Source, StringComparer.OrdinalIgnoreCase);
+        var serverTorches = new Dictionary<string, List<(string Slot, string Effect, string? Bone)>>(StringComparer.OrdinalIgnoreCase);
         var composedItems = authoredItems.ToDictionary(item => item.Name, item => item.Source, StringComparer.OrdinalIgnoreCase);
-        if (ScriptsRoot is not null) KeepCastTypeOfTheScript(plan["Spells"], composed);
+        if (ScriptsRoot is not null)
+        {
+            KeepCastTypeOfTheScript(plan["Spells"], composed);
+            KeepDefaultEffectsOfTheScript(plan["Spells"], composed, stubs);
+            serverTorches = ServerTorchesOfTheScript(plan["Spells"], composed, stubs);
+        }
 
         var key = new StringBuilder();
         foreach (var (folder, files) in plan)
@@ -103,6 +109,9 @@ public sealed partial class GameDataPaths
         foreach (var patch in PatchFiles())
             key.Append("Patches/").Append(Path.GetFileName(patch)).Append('|').Append(new FileInfo(patch).Length).Append('|')
                 .Append(File.GetLastWriteTimeUtc(patch).Ticks).Append('\n');
+        // The buff torches the server draws (ServerTorchesOfTheScript) are part of the plan too.
+        foreach (var (name, torches) in serverTorches)
+            key.Append("ServerTorch/").Append(name).Append('|').Append(string.Join(",", torches.Select(torch => $"{torch.Slot}={torch.Effect}@{torch.Bone}"))).Append('\n');
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key.ToString())))[..16].ToLowerInvariant();
         var cache = Path.Combine(Path.GetTempPath(), "amberline-150-data");
         var target = Path.Combine(cache, hash);
@@ -122,6 +131,9 @@ public sealed partial class GameDataPaths
                 else if (folder is "Spells" or "Items" or "Talents" && PatchFor(name) is { } patch && !IsStub(folder, name, source))
                     File.WriteAllText(Path.Combine(into, name), ComposePatched(source, patch));
                 else File.Copy(source, Path.Combine(into, name));
+            if (folder == "Spells")
+                foreach (var (name, torches) in serverTorches)
+                    WithServerTorches(Path.Combine(into, name), torches);
         }
         File.WriteAllText(Path.Combine(building, Stamp), key.ToString());
 
@@ -177,6 +189,153 @@ public sealed partial class GameDataPaths
     /// null. Filled when the merged folder is planned, which every read of a spell record goes through first.
     /// </summary>
     public static int? ScriptCastType(string spellName) => ScriptCastTypes.TryGetValue(spellName, out var castType) ? castType : null;
+
+    /// <summary>
+    /// A spell that runs its 1.0.0.132 script keeps the 1.0.0.132 default hit effects (<c>HaveHitEffect</c>/<c>HitEffectName</c>/<c>HaveHitBone</c>/
+    /// <c>HitBoneName</c> and <c>HaveAfterEffect</c>/<c>AfterEffectName</c>, which the server's default hit pass draws on each unit the spell hits)
+    /// where 1.0.0.150 switched one off and the 1.0.0.150 stub of the spell preloads that very particle. Evidence: Riot moved these effects
+    /// out of the records into the scripts between the two releases (Starcall: 132 HaveHitEffect 1 Starcall_tar.troy, 150 HaveHitEffect 0
+    /// and the stub preloads starcall_tar.troy; the same for Pick a Card's Roulette_hit, Skarner's Impale, Sona's power chords, Swain's
+    /// Ravenous Flock, Amumu's Tantrum). The 150 script that draws the particle is not shipped, the 132 script never draws it (its record did),
+    /// so with the 150 record the effect was lost. A particle the 150 stub does not preload was dropped by Riot (Astral Blessing's
+    /// Global_Heal, Rumble's flamethrower impact) and stays off. A spell with a written script keeps the 150 record: the script draws its own.
+    /// </summary>
+    private void KeepDefaultEffectsOfTheScript(IDictionary<string, string> spells, IReadOnlyDictionary<string, string> authored,
+        IReadOnlyDictionary<string, string> stubs)
+    {
+        var scripts = CaseInsensitivePaths.Resolve(Path.Combine(ScriptsRoot!, "DATA", "Spells"));
+        if (!Directory.Exists(scripts)) return;
+        foreach (var (name, source) in spells.ToArray())
+        {
+            if (!name.EndsWith(".inibin", StringComparison.OrdinalIgnoreCase)) continue;
+            var stem = name[..^".inibin".Length];
+            if (authored.ContainsKey(stem + ".luaobj")) continue;
+            var old = Path.Combine(scripts, name);
+            if (!File.Exists(old) || !File.Exists(Path.Combine(scripts, stem + ".luaobj")) || source == old) continue;
+            if (!stubs.TryGetValue(stem + ".luaobj", out var stub) || !File.Exists(stub)) continue;
+            try
+            {
+                var before = InibinReader.Load(old);
+                var now = InibinReader.Load(source);
+                var preloads = StubText(stub);
+                var hit = DefaultHit(before) is { } h && DefaultHit(now) is null && preloads.Contains(h.Effect.ToLowerInvariant(), StringComparison.Ordinal) ? h : ((string, string?)?)null;
+                var after = DefaultAfter(before) is { } a && DefaultAfter(now) is null && preloads.Contains(a.ToLowerInvariant(), StringComparison.Ordinal) ? a : null;
+                if (hit is not null || after is not null) ScriptDefaultEffectsByName[stem] = (hit, after);
+            }
+            catch (InibinException)
+            {
+                // An unreadable record stays as the release has it.
+            }
+        }
+    }
+
+    /// <summary>
+    /// A buff that runs its 1.0.0.132 script keeps the activation particle the 1.0.0.150 template no longer hands the client. Between 132 and
+    /// 150 Riot took the <c>AutoBuffActivateEffect</c> slot off some buff templates and drew the particle from the (unshipped) 150 script: the
+    /// 150 stub preloads it and has the slot empty, so the stock client no longer paints it on the add and the 132 script never creates it.
+    /// Riot's 1.0.0.151 traffic (150/replays/151, same protocol) carries these particles as server effects bound to the holder (target 0):
+    /// soraka_astralBless_buf 340 times, SonaRotShield_buf 652, SonaSongofDiscord_tarB 384, olaf_waterLog_Slow 699, LuxLightstrike_mis 541,
+    /// AcidTrail_buf 230, DarkBinding_tar 135, Global_Spellimmunity 83, CurseBandages 35, SoulShackle_buf 31, Fizz_UltimateMissile_Orbit 11.
+    /// Such a slot is turned off in the merged script and the script creates the particle in <c>OnBuffActivate</c> (on the slot's
+    /// <c>AutoBuffActivateAttachBoneName</c>) and removes it in <c>OnBuffDeactivate</c>. A slot the 150 stub neither keeps nor preloads
+    /// (the wards' ICU.troy, ShyvanaIDDamage's corki_fire_buf) was dropped by Riot and stays off. A written script draws its own.
+    /// </summary>
+    private Dictionary<string, List<(string Slot, string Effect, string? Bone)>> ServerTorchesOfTheScript(IDictionary<string, string> spells,
+        IReadOnlyDictionary<string, string> authored, IReadOnlyDictionary<string, string> stubs)
+    {
+        var found = new Dictionary<string, List<(string Slot, string Effect, string? Bone)>>(StringComparer.OrdinalIgnoreCase);
+        var scripts = CaseInsensitivePaths.Resolve(Path.Combine(ScriptsRoot!, "DATA", "Spells"));
+        if (!Directory.Exists(scripts)) return found;
+        foreach (var (name, source) in spells.ToArray())
+        {
+            if (!name.EndsWith(".luaobj", StringComparison.OrdinalIgnoreCase) || authored.ContainsKey(name)) continue;
+            if (!stubs.TryGetValue(name, out var stub) || !File.Exists(stub) || string.Equals(stub, source, StringComparison.OrdinalIgnoreCase)) continue;
+            var before = LuaObjectReader.Load(source);
+            if (before.Status != LuaLoadStatus.Success) continue;
+            List<(string Slot, string Effect, string? Bone)>? torches = null;
+            LuaLoadResult? now = null;
+            string? preloads = null;
+            for (var index = 1; index <= 4; index++)
+            {
+                var slot = index == 1 ? "AutoBuffActivateEffect" : $"AutoBuffActivateEffect{index}";
+                if (GlobalText(before, slot) is not { Length: > 0 } effect || !effect.EndsWith(".troy", StringComparison.OrdinalIgnoreCase)) continue;
+                now ??= LuaObjectReader.Load(stub);
+                if (now.Status != LuaLoadStatus.Success) break;
+                var kept = false;
+                for (var other = 1; other <= 4 && !kept; other++)
+                    kept = string.Equals(GlobalText(now, other == 1 ? "AutoBuffActivateEffect" : $"AutoBuffActivateEffect{other}"), effect,
+                        StringComparison.OrdinalIgnoreCase);
+                preloads ??= StubText(stub);
+                if (kept || !preloads.Contains(effect.ToLowerInvariant(), StringComparison.Ordinal)) continue;
+                var bone = GlobalText(before, index == 1 ? "AutoBuffActivateAttachBoneName" : $"AutoBuffActivateAttachBoneName{index}");
+                (torches ??= []).Add((slot, effect, bone is { Length: > 0 } ? bone : null));
+            }
+            if (torches is not null) found[name] = torches;
+        }
+        return found;
+    }
+
+    private static string? GlobalText(LuaLoadResult loaded, string key) =>
+        loaded.Globals.TryGetValue(key, out var value) && value is LuaValue.String text ? text.Value : null;
+
+    /// <summary>The merged script <paramref name="path"/> with its server torches (<see cref="ServerTorchesOfTheScript"/>) written in.</summary>
+    private static void WithServerTorches(string path, IReadOnlyList<(string Slot, string Effect, string? Bone)> torches)
+    {
+        if (!File.Exists(path)) return;
+        var patch = new StringBuilder("Patches = {\n");
+        var create = new StringBuilder();
+        var remove = new StringBuilder();
+        for (var i = 0; i < torches.Count; i++)
+        {
+            var (slot, effect, bone) = torches[i];
+            var id = $"ServerTorch150_{i + 1}";
+            patch.Append("  { Global = \"").Append(slot).Append("\", Value = \"\" },\n");
+            create.Append("    { Function = BBSpellEffectCreate, Params = { BindObjectVar = \"Owner\", EffectName = \"").Append(effect)
+                .Append("\", Flags = 0, EffectIDVar = \"").Append(id).Append("\", EffectIDVarTable = \"InstanceVars\", ");
+            if (bone is not null) create.Append("BoneName = \"").Append(bone).Append("\", ");
+            create.Append("SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },\n");
+            remove.Append("    { Function = BBSpellEffectRemove, Params = { EffectIDVar = \"").Append(id).Append("\", EffectIDVarTable = \"InstanceVars\" } },\n");
+        }
+        patch.Append("  { Global = \"OnBuffActivateBuildingBlocks\", Append = {\n").Append(create).Append("  } },\n");
+        patch.Append("  { Global = \"OnBuffDeactivateBuildingBlocks\", Append = {\n").Append(remove).Append("  } },\n}\n");
+        var file = Path.Combine(Path.GetTempPath(), $"amberline-server-torch-{Environment.ProcessId}-{Guid.NewGuid():N}.lua");
+        File.WriteAllText(file, patch.ToString());
+        try
+        {
+            var text = ComposePatched(path, file);
+            File.WriteAllText(path, text);
+        }
+        finally { File.Delete(file); }
+    }
+
+    private static string StubText(string path) => System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path)).ToLowerInvariant();
+
+    private static bool RecordFlag(InibinData raw, string key) => raw.TryGetValue(InibinReader.KeyHash(key), out var value) &&
+        (value.Kind == InibinValueKind.Boolean ? value.Boolean
+            : value.Kind == InibinValueKind.String ? double.TryParse(value.AsString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed != 0.0
+            : value.IsNumeric && value.AsDouble() != 0.0);
+
+    private static string RecordText(InibinData raw, string key) =>
+        raw.TryGetValue(InibinReader.KeyHash(key), out var value) && value.Kind == InibinValueKind.String ? value.AsString() : "";
+
+    // The same reading as SpellData.DefaultHitEffect / DefaultAfterEffect (host GameData).
+    private static (string Effect, string? Bone)? DefaultHit(InibinData raw) =>
+        RecordFlag(raw, "SpellData*HaveHitEffect") && RecordText(raw, "SpellData*HitEffectName") is { Length: > 0 } effect
+            ? (effect, RecordFlag(raw, "SpellData*HaveHitBone") && RecordText(raw, "SpellData*HitBoneName") is { Length: > 0 } bone ? bone : null)
+            : null;
+
+    private static string? DefaultAfter(InibinData raw) =>
+        RecordFlag(raw, "SpellData*HaveAfterEffect") && RecordText(raw, "SpellData*AfterEffectName") is { Length: > 0 } effect ? effect : null;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ((string Effect, string? Bone)? Hit, string? After)> ScriptDefaultEffectsByName =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The 1.0.0.132 default hit and after effects a spell running its 1.0.0.132 script keeps (<see cref="KeepDefaultEffectsOfTheScript"/>), or
+    /// null when the 1.0.0.150 record's own are used. Filled when the merged folder is planned.
+    /// </summary>
+    public static ((string Effect, string? Bone)? Hit, string? After)? ScriptDefaultEffects(string spellName) =>
+        ScriptDefaultEffectsByName.TryGetValue(spellName, out var effects) ? effects : null;
 
     private const string Stamp = "merged.plan";
 

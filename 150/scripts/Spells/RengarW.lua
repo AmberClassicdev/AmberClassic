@@ -4,7 +4,11 @@
 -- is RengarWArmorMR (icon and name RengarWBuff). Effects, all named by the 1.0.0.150 stub: RengarWRoar on him (RengarWRoarMax with five
 -- Ferocity), RengarW_tar on each enemy hit (RengarWMax_tar), RengarWHeal on the heal.
 -- Wiki of October 2012: the cooldown of 15/14/13/12/11 s, which the 150 data leaves at 0 (the tooltip shows a computed value).
+-- Battle Roar is an Instacast record (SpellData Flags bit 2): the 150 client draws no clip for such a cast, so the server plays the record's
+-- AnimationName (Spell2) in the cast frame, as Riot's 4.17 server did with this spell (RiotZed, A.castAnimation). Lock false: a locked
+-- play would keep Rengar from attacking until an unlock (the Jayce trap of 0.1.17).
 SelfExecuteBuildingBlocks = {
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", Effect = 5, LevelVar = "Level" } },

@@ -1,6 +1,8 @@
 -- NOT RETAIL. KhazixELong: Leap once Wings is evolved, 1.0.0.150. The cast part of KhazixE.lua: the reach is this spell's own
 -- CastRangeDisplayOverride (900 in the 150 data), and the landing is KhazixE's buff (KhazixE.lua). The cooldown reset on a champion kill or
 -- assist is in KhazixPassive.lua.
+-- The KhazixELong record is an instant cast (SpellData Flags bit 2): the client does not play the take-off clip by itself, so the script
+-- plays Spell3_evo at the cast (the evolved clip of the 150 animation file; RiotZed 4.17 traffic plays Spell3, or Spell3_evo once Wings is evolved).
 SelfExecuteBuildingBlocks = {
   {Function = BBGetCastSpellTargetPos, Params = {DestVar = "TargetPos"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Reach", DataField = "CastRangeDisplayOverride"}},
@@ -17,6 +19,7 @@ SelfExecuteBuildingBlocks = {
   {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.25, DestVar = "Travel", MathOp = MO_SUBTRACT}},
   {Function = BBMath, Params = {Src1Var = "Now", Src2Var = "Travel", Src1Value = 0, Src2Value = 0, DestVar = "LandingClip", DestVarTable = "NextBuffVars",
     MathOp = MO_ADD}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_evo", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_e_cas.troy", Flags = 0, EffectIDVar = "Trail", BoneName = "root", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
     UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixE", BuffAddType = BUFF_REPLACE_EXISTING,
