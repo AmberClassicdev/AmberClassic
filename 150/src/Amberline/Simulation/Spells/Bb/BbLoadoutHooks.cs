@@ -240,6 +240,8 @@ public sealed class BbLoadoutHooks
         if (!hero.Alive || !_pages.TryGetValue(hero, out var page)) return;
         // A page a rebind has not caught up with waits for the next bind (PageFor), as every other hook does.
         if (!ReferenceEquals(page.Masteries, hero.Masteries) || page.Level != hero.Level) return;
+        // Adds a HoldLiveBuffs kept back are installed here at the latest.
+        if (page.InstallPending) InstallLive(page, hero);
         foreach (var talent in page.Talents.Values)
         {
             if (!due || !talent.HasHook("UpdateSelfBuffActions")) continue;
@@ -312,6 +314,8 @@ public sealed class BbLoadoutHooks
         public int Level;
         public BbLoadoutOwner Owner = new();
         public IReadOnlyDictionary<int, BbTalentReport> Talents = new Dictionary<int, BbTalentReport>();
+        public bool InstallPending;
+        public bool Held;
     }
 
     private Page? PageFor(Entity hero)
@@ -321,6 +325,7 @@ public sealed class BbLoadoutHooks
         // Reconstruction: retail runs SetVarsByLevel when the character is created and on every level-up. Here the
         // bindings are (re)made the first time a hook asks for them after the page or the level changed.
         if (!ReferenceEquals(page.Masteries, hero.Masteries) || page.Level != hero.Level) Bind(page, hero);
+        else if (page.InstallPending) InstallLive(page, hero);
         return page;
     }
 
@@ -333,6 +338,26 @@ public sealed class BbLoadoutHooks
 
     /// <summary>The hero's avatar variables (an unwritten entry reads nil), the same table <see cref="BbLoadoutOwner.AvatarVars"/> hands its bindings.</summary>
     public BbTable? AvatarVars(Entity hero) => PageFor(hero)?.Owner.AvatarVars;
+
+    /// <summary>
+    /// 1.0.0.150: holds the page's live buffs while the character is created. Riot's server gave the champion's passive the first buff
+    /// slot (150 replays: Paranoia, Gemcraft, JaxPassive, DianaPassive, RapidReload, GalioRunicSkin in slot 0); CharOnActivate binds the page
+    /// on its way (its scope's AvatarVars, the passive's AllowBuffAdd through the item module), which installed MasteryBlastBuff or
+    /// MasteryImprovedRecallBuff in slot 0 first. <see cref="ReleaseLiveBuffs"/> installs them after CharOnActivate.
+    /// </summary>
+    public void HoldLiveBuffs(Entity hero)
+    {
+        if (hero.UnitType != UnitType.Hero || hero.Kind != EntityKind.Hero) return;
+        if (!_pages.TryGetValue(hero, out var page)) _pages[hero] = page = new Page();
+        page.Held = true;
+    }
+
+    /// <summary>Ends <see cref="HoldLiveBuffs"/>: binds the page if it is not, and installs its live buffs.</summary>
+    public BbLoadoutOwner? ReleaseLiveBuffs(Entity hero)
+    {
+        if (_pages.TryGetValue(hero, out var held)) held.Held = false;
+        return OwnerFor(hero);
+    }
 
     private void Bind(Page page, Entity hero)
     {
@@ -349,7 +374,15 @@ public sealed class BbLoadoutHooks
         // that captured them, so a page change or a level-up replaces them with that rank's own numbers the way retail's
         // SetVarsByLevel re-runs the add. The other adds stay captured and are read from the report. Batch 196: the
         // utility's neutral markers are live too (IsLiveAdd), so the shipped neutral death scripts see them on the killer.
-        foreach (var talent in talents.Values)
+        page.InstallPending = true;
+        InstallLive(page, hero);
+    }
+
+    private void InstallLive(Page page, Entity hero)
+    {
+        if (page.Held) return;
+        page.InstallPending = false;
+        foreach (var talent in page.Talents.Values)
             foreach (var add in talent.Buffs)
                 if (IsLiveAdd(add)) Install(hero, add);
     }
