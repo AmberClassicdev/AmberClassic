@@ -1,0 +1,16 @@
+{
+  "title": "Patch .150 progress",
+  "updated": "2026-12-20 16:40 UTC",
+  "note": "The patch is ready when this reaches 100%.",
+  "items": [
+    {"name": "Champions A-F", "percent": 73, "state": "in progress"},
+    {"name": "Champions G-L", "percent": 73, "state": "in progress"},
+    {"name": "Champions M-R", "percent": 100, "state": "done"},
+    {"name": "Champions S-Z", "percent": 80, "state": "in progress"},
+    {"name": "Spell engine", "percent": 90, "state": "in progress"},
+    {"name": "Jumps", "percent": 100, "state": "done"},
+    {"name": "Items", "percent": 90, "state": "in progress"},
+    {"name": "Bots", "percent": 100, "state": "done"},
+    {"name": "Version 0.1.20 + VPS install", "percent": 15, "state": "in progress"}
+  ]
+}

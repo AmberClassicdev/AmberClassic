@@ -7,7 +7,7 @@ namespace Amberline.Tests;
 public static partial class ChampionLiveRegressionChecks
 {
     // TRACE150_CHAMPION=<name> (character folder name, e.g. MonkeyKing), TRACE150_GAP=<distance to Annie, default 350>,
-    // TRACE150_SLOTS=<slots, e.g. 02> (default 0123), TRACE150_SKIN=<n>, TRACE150_MANA=<mana or Ferocity before each cast> (default: full). An allied LeeSin stands behind the champion.
+    // TRACE150_SLOTS=<slots, e.g. 02> (default 0123), TRACE150_PRE=<slot cast once first>, TRACE150_SKIN=<n>, TRACE150_MANA=<mana or Ferocity before each cast> (default: full). An allied LeeSin stands behind the champion.
     // Attacks, then each slot cast twice (cooldown and mana refilled) on the first target it accepts among Annie, the ally and itself,
     // then each slot cast on the champion itself, then attacks again.
     [Check("trace150.any")]
@@ -73,6 +73,11 @@ public static partial class ChampionLiveRegressionChecks
         }
         var slots = Environment.GetEnvironmentVariable("TRACE150_SLOTS") is { Length: > 0 } only ? only.Select(c => c - '0').ToArray() : new[] { 0, 1, 2, 3 };
         Place();
+        // TRACE150_PRE=<slot>: that slot is cast once before everything else (Elise's R, so the run is in spider form).
+        if (int.TryParse(Environment.GetEnvironmentVariable("TRACE150_PRE"), out var pre))
+        {
+            Refill(); Try(pre, annie, ally, hero); Run150(match, 3.0, $"{champion} slot {pre} first");
+        }
         Attack150(match, 0, annie); Run150(match, 3.0, champion + " attacks");
         foreach (var slot in slots)
             for (var round = 1; round <= 2; round++)

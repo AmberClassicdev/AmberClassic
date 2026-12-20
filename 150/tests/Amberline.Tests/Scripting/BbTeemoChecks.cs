@@ -300,6 +300,28 @@ public static class BbTeemoChecks
         TestAssert.Equal([0.4, 0.1], particle, "impact 40% AP, tick 10% AP");
     }
 
+    /// <summary>
+    /// 150: Toxic Shot's impact and ticks take ability power, (+40% AP) and (+10% AP), though the script deals both as DAMAGESOURCE_PERIODIC.
+    /// Riot's 1.0.0.150/151 replays: impact and tick on one target are 10 and 6 without ability power, 26 and 10 at about 40.
+    /// </summary>
+    [Check("authored150.teemo-toxic-shot-scales-with-ability-power")]
+    public static void ToxicShotTakesAbilityPower()
+    {
+        using var match = Arena(1);
+        var hero = match.Hero;
+        var foe = match.Foe;
+        hero.Inventory = [new(1058), new(1052), null, null, null, null]; // Needlessly Large Rod and Amplifying Tome: 100 ability power
+        match.Runtime.HeroStats.Refresh(hero);
+        match.Advance(1.0);
+        TestAssert.Near(100.0, hero.AbilityPower, 0.01, "100 ability power");
+        TestAssert.True(Swing(match, hero, foe), "Teemo's attack is queued");
+        for (var step = 0; step < 60 && Buff(foe, "ToxicShotParticle") is null; step++) match.Advance(0.05);
+        match.Advance(1.2);
+        var raws = HitsOn(match, "Foe").Select(hit => hit.Raw).ToList();
+        TestAssert.True(raws.Any(raw => Math.Abs(raw - 50.0) < 0.01), "the impact is 10 + 0.4 x 100 raw at rank one: " + string.Join(",", raws));
+        TestAssert.True(raws.Any(raw => Math.Abs(raw - 16.0) < 0.01), "a tick is 6 + 0.1 x 100 raw at rank one: " + string.Join(",", raws));
+    }
+
     // ------------------------------------------------------------------------------------------------------------
     // Noxious Trap
     // ------------------------------------------------------------------------------------------------------------
