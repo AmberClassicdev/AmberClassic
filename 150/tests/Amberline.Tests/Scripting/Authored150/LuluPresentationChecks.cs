@@ -82,4 +82,23 @@ public static class Authored150LuluPresentationChecks
         TestAssert.Equal(4, Effects(match).Count(e => e == "lulu_faerie_blink.troy"), "two more when Pix comes back to Lulu");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
+    [Check("scripting.authored150-lulu-pix-stops-its-attack-clip-when-it-moves-off-within-a-second")]
+    public static void PixStopsItsClip()
+    {
+        // Riot's 1.0.0.150/151 replays: within 1 s of Pix's Attack1 each new path of Pix follows a StopAnimation 0x28 "03 00"; none later.
+        using var match = Arena(1500);
+        TestAssert.True(match.Cast(0, null, at: new Position2(7000, 7600)), "Glitterlance casts");
+        match.Advance(0.05);
+        var play = match.Log.Animations.LastOrDefault(a => a.Contains(" play ") && a.EndsWith(" Attack1", StringComparison.Ordinal));
+        TestAssert.True(play is not null, $"Pix plays Attack1 ({string.Join(" | ", match.Log.Animations)})");
+        var pix = play!.Split(' ')[2];
+        var at = double.Parse(play.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
+        match.Runtime.Spells.HeroOrders?.StartMove(match.Hero, new Position2(5600, 7000));
+        match.Advance(3.0);
+        var stops = match.Log.Animations.Where(a => a.Contains(" stop " + pix, StringComparison.Ordinal))
+            .Select(a => double.Parse(a.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture) - at).ToList();
+        TestAssert.True(stops.Count >= 1 && stops.All(d => d is > 0.0 and <= 1.05),
+            $"Pix's clip is stopped as it moves off, only within 1 s of it ({string.Join(", ", stops)}; {string.Join(" | ", match.Log.Animations)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
 }
