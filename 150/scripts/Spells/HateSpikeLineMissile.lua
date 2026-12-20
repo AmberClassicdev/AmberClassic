@@ -4,11 +4,12 @@
 -- Wikia, Evelynn, rev 1458247 (2012-11-11): "(+ 40% Bonus AD)"; the 150 data has no field for it (the tooltip computes it, @f1@). A
 -- champion hit adds a Dark Frenzy stack.
 -- Dark Frenzy's passive (EvelynnWPassive.lua): a champion hit adds a stack once W is learned.
--- CHOICE, no source: the spikes. The 150 record's MissileEffect is a sound only (fizz_seastoneactive_hit_sound.troy) and this file
+-- The spikes. The 150 record's MissileEffect is a sound only (fizz_seastoneactive_hit_sound.troy) and this file
 -- preloads evelynn_q_mis.troy (Evelynn_QSpike.sco spikes over red and dark ground pools that last 1.5 s), so the script drew the spikes.
--- Where it drew them is not known; here one is raised under the spike every 130 units it flies ("a line of spikes", 1.0.0.143 notes),
+-- Riot's 1.0.0.151 servers (12 replays, 893 Hate Spikes) sent six evelynn_q_mis.troy per cast, at a point and bound to nothing, about
+-- 0.05 s apart over the 0.3 s the spike flies (650 at 2000): one every 100 units or so. Here one is raised under the spike every 100 units,
 -- through the engine's update runs for scripts written for Amberline (MissileUpdateDistanceInterval150, as JayceShockBlastMis).
-MissileUpdateDistanceInterval150 = 130
+MissileUpdateDistanceInterval150 = 100
 SpellOnMissileUpdateBuildingBlocks = {
   {Function = BBGetTeamID, Params = {TargetVar = "Owner", DestVar = "TeamID"}},
   {Function = BBSpellEffectCreate, Params = {EffectName = "evelynn_q_mis.troy", BindObjectVar = "Nothing", PosVar = "MissilePosition",
