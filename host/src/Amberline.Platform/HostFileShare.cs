@@ -146,8 +146,21 @@ public sealed class HostFileShare(HostLoop loop, string game, string air, int re
         return $"<p>Shared: {SharedParts(shared)}. Players who have no copy of their own download these files during setup, using your internet upload.</p>" +
             (shared.LauncherNote is { } note ? $"<p class=warn>The 2011 launcher is not shared. {WebUtility.HtmlEncode(note)}</p>" : "") +
             (launcher is null ? "<p>No 2011 launcher folder is chosen, so the 2011 launcher is not shared. To share it too, choose Change the folders under Your game folders, then its folder under 2011 launcher.</p>" : "") +
-            (shared.Open ? $"<p class=warn>{OpenWarning}</p>" : "");
+            (shared.Open ? $"<p class=warn>{OpenWarning}</p>" : "") +
+            (HasVoices(shared.Files.Keys) ? "" : $"<p class=warn>{NoVoicesWarning}</p>");
     }
+
+    /// <summary>
+    /// NOT RETAIL (owner's ask, 20 December 2026: a new player gets every file the game needs): Settings' warning while the shared game has no voice bank.
+    /// The game then plays without announcer and champion voices (r3dlog: "Failed to load desired language locale: LoL_Audio_en_US.fev"), as the
+    /// 1.0.0.150 installs made with the small language zip of versions 0.1.1 to 0.1.5 did.
+    /// </summary>
+    public const string NoVoicesWarning = "Your game has no voice files (DATA\\Sounds\\FMOD\\LoL_Audio_en_US.fev in its language files), so players who download it " +
+        "play without the announcer and champion voices. Add the language files of the client bundle to your install's game\\projects folder, then Save.";
+
+    /// <summary>Whether a list holds the game's voice bank (<c>DATA/Sounds/FMOD/LoL_Audio_&lt;locale&gt;.fev</c>) in the game's release or its language project.</summary>
+    public static bool HasVoices(IEnumerable<string> paths) => paths.Any(path => path.StartsWith("game/", StringComparison.Ordinal) &&
+        path.Contains("/DATA/Sounds/FMOD/LoL_Audio_", StringComparison.OrdinalIgnoreCase) && path.EndsWith(".fev", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>What Settings names as shared, with each part's size; the 2011 launcher is named only when its files are listed.</summary>
     private static string SharedParts(Shared shared) => shared.LauncherBytes > 0

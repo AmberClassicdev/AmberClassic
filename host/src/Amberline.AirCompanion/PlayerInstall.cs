@@ -534,6 +534,19 @@ internal static class PlayerInstall
             }
             AirOverlay.Configure(plan.Air, AirOverlay.ParsePlatformUrl(LocalPlatform), MaestroPort);
         }
+        // NOT RETAIL (owner's ask, 20 December 2026): the line's last step for the game itself (the 1.0.0.150 line: the Windows runtimes the game
+        // needs). The real profile only, and without a cancel (the clients are in place already); it never stops the install, and what it could not do
+        // becomes a line of the finished install's notes.
+        if (profile.WritesRegistry)
+        {
+            try
+            {
+                var (done, problem) = CompanionLine.AfterInstall(plan.Game, progress, CancellationToken.None);
+                Log(profile, $"install: runtimes: {done}");
+                if (problem is not null) stayed.Add(problem);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException) { Log(profile, $"install: runtimes: {exception.Message}"); }
+        }
         progress?.Report(new("Installing the player tool…"));
         InstallTool(toolSource, plan.Install);
         var (server, shortcut) = AddServer(profile, record, connection, name);
