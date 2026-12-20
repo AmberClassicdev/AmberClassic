@@ -26,9 +26,17 @@ public sealed class BbChampionModule : IChampionSpellModule
     private static readonly ConcurrentDictionary<string, BbScriptSet> Closures = new(StringComparer.Ordinal);
 
     private readonly GameData _data;
-    private readonly BbScriptSet _scripts;
-    private readonly string[] _spellNames;
-    private readonly SlotSpell[] _defaults;
+    // NOT RETAIL (server start time, owner's report of 20 December 2026: "les parties mettent un peu de temps avant de se lancer"): the
+    // production composition registers a module for every champion but reads only the closures of the match's own champions at the start
+    // (Load, called by ProductionMatchComposition for the roster). Reading all of them took about 2.5 of the 3.4 seconds the server needed
+    // before it was ready here, and more on the VPS. Any other champion's closure is read, the same way, the first time something asks for it
+    // (the practice tool's /champ). The three fields are set once by EnsureLoaded; the rest of the module reads them through Scripts,
+    // SpellNames and Defaults. The checks still replace _scripts (and read _defaults) by reflection on a module built eagerly.
+    private BbScriptSet _scripts = null!;
+    private string[] _spellNames = null!;
+    private SlotSpell[] _defaults = null!;
+    private volatile bool _loaded;
+    private readonly object _loadGate = new();
     private readonly ConcurrentDictionary<(string Name, int Slot), SlotSpell> _swapped = new();
     private readonly List<BbSpellProjectile> _flights = new();
     private readonly List<BbLineMissile> _lines = new();
@@ -36,24 +44,47 @@ public sealed class BbChampionModule : IChampionSpellModule
     private readonly List<BbCircleMissile> _circles = new();
     private BbSpellHost? _host;
 
-    public BbChampionModule(string champion, GameData? data = null)
+    public BbChampionModule(string champion, GameData? data = null, bool eager = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(champion);
         _data = data ?? GameData.Default;
         ChampionName = champion;
-        _scripts = Closures.GetOrAdd(_data.Paths.Root + "|" + champion, _ =>
-        {
-            var closure = new BbScriptResolver(_data.Paths).Resolve(champion);
-            if (closure.Diagnostics.Count > 0)
-                throw new InvalidDataException($"{champion} closure has diagnostics: {closure.Diagnostics[0].Message}");
-            return new BbScriptSet(closure, _data.Paths);
-        });
-        _spellNames = _data.Champion(champion).SpellNames.ToArray();
-        // The same rank counts SpellSystem.BeginChampionCast reads: the retail spellbook limit of the slot (five ranks for Q, W and E, three
-        // for R, or the character's Data*MaxLevels); a spell whose ManaCost keys are stored as booleans (Soraka's Infuse costs nothing) still
-        // has its ranks.
-        _defaults = _spellNames.Select((name, slot) => BuildSlotSpell(name, slot)).ToArray();
+        // A check or tool that builds a module on its own reads the closure at once, as before (a broken closure throws here).
+        if (eager) Load();
     }
+
+    /// <summary>Reads the champion's closure and slot spells now if they are not read yet. A broken closure throws here.</summary>
+    public void Load() => EnsureLoaded();
+
+    /// <summary>Whether the closure has been read (see <see cref="Load"/>).</summary>
+    public bool IsLoaded => _loaded;
+
+    private void EnsureLoaded()
+    {
+        if (_loaded) return;
+        lock (_loadGate)
+        {
+            if (_loaded) return;
+            var champion = ChampionName;
+            _scripts = Closures.GetOrAdd(_data.Paths.Root + "|" + champion, _ =>
+            {
+                var closure = new BbScriptResolver(_data.Paths).Resolve(champion);
+                if (closure.Diagnostics.Count > 0)
+                    throw new InvalidDataException($"{champion} closure has diagnostics: {closure.Diagnostics[0].Message}");
+                return new BbScriptSet(closure, _data.Paths);
+            });
+            _spellNames = _data.Champion(champion).SpellNames.ToArray();
+            // The same rank counts SpellSystem.BeginChampionCast reads: the retail spellbook limit of the slot (five ranks for Q, W and E, three
+            // for R, or the character's Data*MaxLevels); a spell whose ManaCost keys are stored as booleans (Soraka's Infuse costs nothing) still
+            // has its ranks.
+            _defaults = _spellNames.Select((name, slot) => BuildSlotSpell(name, slot)).ToArray();
+            _loaded = true;
+        }
+    }
+
+    private BbScriptSet Scripts { get { EnsureLoaded(); return _scripts; } }
+    private string[] SpellNames { get { EnsureLoaded(); return _spellNames; } }
+    private SlotSpell[] Defaults { get { EnsureLoaded(); return _defaults; } }
 
     /// <summary>
     /// Everything the module derives from the spell in one slot, built once per spell name and slot. A slot holds the character's
@@ -133,7 +164,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     private SlotSpell Current(Entity hero, int slot)
     {
         var name = SpellName(hero, slot);
-        var fallback = _defaults[slot];
+        var fallback = Defaults[slot];
         return string.Equals(name, fallback.Name, StringComparison.OrdinalIgnoreCase)
             ? fallback : _swapped.GetOrAdd((name.ToLowerInvariant(), slot), _ => BuildSlotSpell(name, slot));
     }
@@ -165,7 +196,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     public string ChampionName { get; }
 
     /// <summary>The scripts of the champion's closure; the checks use it to compare against the shipped tables.</summary>
-    public IReadOnlyList<string> ScriptNames => _scripts.Closure.ScriptNames.ToArray();
+    public IReadOnlyList<string> ScriptNames => Scripts.Closure.ScriptNames.ToArray();
 
     /// <summary>
     /// Binds the module to a match: builds the host, buff runtime and hook router over its services and returns the sink
@@ -179,10 +210,10 @@ public sealed class BbChampionModule : IChampionSpellModule
         // Another champion's extra slot this champion's script renames is put back once the child has left (BbSpellHost.OwnerChampion).
         host.OwnerChampion = ChampionName;
         host.ItemSlotRestores = new();
-        var router = new BbHookRouter(host, _scripts);
+        var router = new BbHookRouter(host, Scripts);
         host.Router = router;
         router.FailureSink = failureSink;
-        host.Buffs = new BbBuffRuntime(host, _scripts, router);
+        host.Buffs = new BbBuffRuntime(host, Scripts, router);
         _host = host;
         Router = router;
         return router;
@@ -218,7 +249,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// of the spell: its rank limit and rank gates stay those of the character's slot.
     /// </summary>
     public string SpellName(Entity hero, int slot) =>
-        (uint)slot < (uint)hero.ActiveSpellNames.Count && hero.ActiveSpellNames[slot] is { Length: > 0 } live ? live : _spellNames[slot];
+        (uint)slot < (uint)hero.ActiveSpellNames.Count && hero.ActiveSpellNames[slot] is { Length: > 0 } live ? live : SpellNames[slot];
     /// <summary>
     /// The normal child an instacast slot spell casts from its <c>SelfExecute</c> (Sivir's Spiral Blade, Blitzcrank's Rocket Grab: the
     /// parent is an instacast, the child's cast packet creates the SpellCaster with the child's windup), or null. This is what makes a
@@ -229,7 +260,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// </summary>
     public string? CasterChildSpell(Entity hero, int slot)
     {
-        if ((uint)slot >= (uint)_defaults.Length) return null;
+        if ((uint)slot >= (uint)Defaults.Length) return null;
         var current = Current(hero, slot);
         if (!current.Data.IsInstant || current.Script?.Event("SelfExecute") is not { } selfExecute) return null;
         if (FirstCasterChild(selfExecute.Blocks, hero.SkinId, new Dictionary<string, double>(StringComparer.Ordinal)) is not { } block) return null;
@@ -286,7 +317,7 @@ public sealed class BbChampionModule : IChampionSpellModule
         return null;
     }
 
-    public int MaxRank(Entity hero, int slot) => _defaults[slot].Data.MaxRank;
+    public int MaxRank(Entity hero, int slot) => Defaults[slot].Data.MaxRank;
     // The spellbook's level requirement: the table of the stock executable, or the character's own Data*SpellsUpLevels row (Udyr: R is a normal rank-five spell).
     public int RankGate(Entity hero, int slot, int rank) => _data.SpellRankGate(ChampionName, slot, rank);
     public bool OwnsCooldown(Entity hero, int slot) => false;
@@ -943,7 +974,7 @@ public sealed class BbChampionModule : IChampionSpellModule
         var name = host.ChildSpellName(hero, child.SlotType, child.ExtraIndex)
             ?? throw new BbRuntimeException($"{(hero.UnitType == UnitType.Hero ? hero.ChampionName : hero.Name)} has no " +
                                             $"{(child.SlotType == BbSlotType.SpellSlots ? "spell" : "extra spell")} {child.ExtraIndex + 1}");
-        var script = _scripts.Find(name) ?? throw new BbRuntimeException($"{name} has no script in the {ChampionName} closure");
+        var script = Scripts.Find(name) ?? throw new BbRuntimeException($"{name} has no script in the {ChampionName} closure");
         // A spell a BuffOnPreAttack hook casts (Xin Zhao's Three Talon Strike) stands in for the swing: it reads the swing's roll as its HitResult.
         if (hero.UnitType == UnitType.Hero && string.Equals(child.Frame.Hook, "BuffOnPreAttack", StringComparison.Ordinal)) hero.SwingReplacedBy = name;
         var data = _data.Spell(name, 5);
