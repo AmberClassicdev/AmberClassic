@@ -626,7 +626,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // permission_shadowbolt_tar, permission_mana_flare_tar): the hit effect names the attacker's package, is bound to the unit hit at the
         // spell's hit bone (root for Veigar's Primordial Burst), has no target object, flags 0, the attacker as the fourth net id (@0xC) and
         // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height) on a living target.
-        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World);
+        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World, _host.Spells.Data.Paths, scriptLoadOrder: false);
         effects.EffectFourthNetId = (frame.Caster ?? frame.Owner)?.NetId ?? 0;
         try
         {
