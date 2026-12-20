@@ -52,7 +52,9 @@ public static partial class ChampionLiveRegressionChecks
             using var match = new Match("LeeSin", team);
             var runtime = match.Runtime; var caster = match.Hero(0); var target = match.Hero(1);
             TestAssert.True(runtime.GameData.HasClientBuff(row.Name), row.Name + " is a shipped script filename");
-            var buff = runtime.SpellBuffs.Add(target, row.Name, BuffType.Internal, 5,
+            // 1.0.0.150: a BUFF_Internal buff never reaches the client, so the rows go out as a client-visible type; the check is about the
+            // effect, not the type.
+            var buff = runtime.SpellBuffs.Add(target, row.Name, BuffType.CombatEnhancer, 5,
                 caster.NetId, canMitigateDuration: false) ?? throw new InvalidOperationException(row.Name);
             runtime.Delivery.Flush();
             AssertPhase("activation", expectCreates: row.Explicit);
@@ -60,7 +62,7 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Equal(row.Explicit ? 1 : 0, explicitIds.Length, row.Name + " explicit ownership");
 
             match.Clear();
-            runtime.SpellBuffs.AddStacking(target, row.Name, BuffType.Internal, 5, caster.NetId, 1, new BuffPayload());
+            runtime.SpellBuffs.AddStacking(target, row.Name, BuffType.CombatEnhancer, 5, caster.NetId, 1, new BuffPayload());
             runtime.Delivery.Flush();
             AssertPhase("renewal", expectCreates: false);
 
@@ -500,8 +502,10 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(hero.Buffs.Any(buff => buff.Name == "LightstrikerBuff"),
             "a row with a longer timer of its own is still inside it");
         // Batch 357: binding stem. WitsEnd and WitsEndCounter both lapse in this tick and each sends its own removal (one per row).
-        AssertBuffRemovalForObservers(match, hero, "WitsEndBuff", 1,
-            "the lapse removes the Wit's End owner HUD buff");
+        // 1.0.0.150: Spells/WitsEnd.luaobj adds WitsEndBuff as BUFF_Internal, which never reaches the client (Riot's 150/151 replays carry
+        // no type-0 BuffAdd2), so there is no removal to send either.
+        AssertBuffRemovalForObservers(match, hero, "WitsEndBuff", 0,
+            "the BUFF_Internal Wit's End owner buff never reaches the client, so its lapse sends no removal");
         AssertBuffRemovalForObservers(match, hero, "WitsEndCounter", 1,
             "the lapse removes the Wit's End counter HUD buff");
 
@@ -796,8 +800,10 @@ public static partial class ChampionLiveRegressionChecks
         // under the shared cap name).
         AssertBuffRemovalForObservers(match, hero, statsName, 1,
             $"{itemId} final sale removes stats HUD");
-        AssertBuffRemovalForObservers(match, hero, capName, 1,
-            $"{itemId} final sale removes cap HUD");
+        // 1.0.0.150: the cap is added as BUFF_Internal (Items/3041.luaobj and its siblings), which never reaches the client (Riot sent no
+        // type-0 BuffAdd2, and no MejaisCap, LeviathanCap or MuramasaCap, in the 150/151 replays), so there is no client copy to remove.
+        AssertBuffRemovalForObservers(match, hero, capName, 0,
+            $"{itemId} final sale has no internal cap to remove on the client");
 
         foreach (var observer in runtime.Delivery.Observers)
         {

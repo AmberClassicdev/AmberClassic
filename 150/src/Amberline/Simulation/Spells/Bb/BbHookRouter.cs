@@ -531,6 +531,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // have no hit effect in their record), with katarina_bouncingblades_tar_sand.troy for Sandstorm Katarina. The record's
         // katarina_bouncingBlades_tar.troy from this pass would sit beside the skin's own impact on the first unit.
         if (string.Equals(script.Name, "KatarinaQ", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Dr. Mundo's Sadism: the record names Warwick's HuntersCall_eff.troy as its hit effect, and Riot's server never sent it (1.0.0.150
+        // and 1.0.0.151 replays of 150/replays: 25 casts, each with dr_mundo_sadism_cas and _cas_02, no HuntersCall_eff in any of the 77 games).
+        if (string.Equals(script.Name, "Sadism", StringComparison.OrdinalIgnoreCase)) return;
         // 1.0.0.150, Wukong's Decoy: the MonkeyKingDecoy record names monkeyKing_decoy_tar.troy as its hit effect, and the spell is a self cast, so the
         // pass drew it on Wukong at the cast. Riot's traffic (150 spectator replay 97b41d48 and 1.0.0.151 replays: 38 casts) sends it only when the
         // decoy bursts, on the units MonkeyKingDecoySwipe hits (that record names it too), never at the cast.
@@ -539,6 +542,10 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // effect, SpellFXOverrideSkins SurprisePartyFiddlesticks). Riot's 1.0.0.151 traffic sends no DarkWind_tar in the five games with Ryze and no
         // Fiddlesticks (hundreds of bounces); the bounce's impact is SpellFlux_tar2, which the script draws.
         if (string.Equals(script.Name, "SpellFluxMissile", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Volibear's Majestic Roar: the VolibearE record (132 and 150 alike) names Warwick's HuntersCall_eff2.troy as its hit effect. Riot's
+        // 1.0.0.151 traffic (150/replays/151: 401 casts, no 151 note on the roar's visuals) sends volibear_E_cas, _cas_blast, both aoe indicators and
+        // volibear_E_tar on the units hit, and never HuntersCall_eff2, so the pass skips the roar (the 132 line withheld the same copy, batch 912).
+        if (string.Equals(script.Name, "VolibearE", StringComparison.OrdinalIgnoreCase)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
         // 1.0.0.150: the pass draws on the units the spell affects, and the caster is one of them only when the record's SpellData*Flags has
