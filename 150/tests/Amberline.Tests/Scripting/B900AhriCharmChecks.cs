@@ -32,10 +32,19 @@ public static class B900AhriCharmChecks
             match.Refill();
             TestAssert.True(match.Cast(2, match.Foe), $"{name}: Charm is cast at the champion in front of Ahri");
             bool stunned = false, couldCast = false, couldAttack = false;
+            // 1.0.0.150: the bot's brain now starts on its first pass, in the first step, and walks it off the charm's line before the missile
+            // lands. This row is about the control, not the bot's dodge: a near-total slow holds it until the charm lands.
+            var hold = bot ? match.Runtime.SpellBuffs.Add(match.Foe, "B900TestHold", Amberline.Core.Buffs.BuffType.Slow, 10.0, match.Hero.NetId,
+                new Amberline.Core.Buffs.BuffPayload { MoveSpeedMult = -0.99 }) : null;
             var clickAt = 0.0;
             var run = B900FearCharmChecks.Follow(match, wire, match.Foe, "AhriSeduce", 3.5, () =>
             {
                 if (Buff(match.Foe, "AhriSeduce") is not { } charm) return;
+                if (hold is not null)
+                {
+                    match.Runtime.SpellBuffs.Remove(match.Foe, hold.Slot);
+                    hold = null;
+                }
                 stunned |= charm.DisablesActions;
                 // The charm's taunt (BBApplyTaunt for the same TauntLength) is what keeps the champion from casting (SpellOwnerGate: taunted).
                 couldCast |= match.Foe.Buffs.Any(buff => buff.Type == Amberline.Core.Buffs.BuffType.Taunt) &&

@@ -207,7 +207,7 @@ public static class Authored150EliseChecks
         TestAssert.False(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "she is untargetable");
         TestAssert.Equal("EliseSpiderEDescent", match.Module.SpellName(match.Hero, 2), "the descent is offered");
         TestAssert.True(match.Cast(2, match.Foe), "the descent casts on the foe");
-        match.Advance(1.0);
+        match.Advance(1.0 + HolderPass150.Lag); // 1.0.0.150: the landing ends on her pass
         TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "she is down");
         TestAssert.True(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "she is targetable again");
         TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 100, $"she came down on the foe ({Dist(match.Hero.Position, match.Foe.Position):0})");
@@ -232,14 +232,17 @@ public static class Authored150EliseChecks
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Elise Ult_D", StringComparison.Ordinal)),
             "the hold clip plays with the climb (Riot 1.0.0.150 traffic)");
         TestAssert.True(Buff(match.Foe, "EliseSpiderEIndicator") is not null, "the first quarter-second tick marks the foe");
-        match.Advance(0.35);
-        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is not null, "still up 0.65 s after the cast (Riot's descents came 0.80 to 1.04 s after it)");
-        match.Advance(0.3);
-        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "the third tick (0.75 s) brings her down");
+        var up = 0.3;
+        while (Buff(match.Hero, "EliseSpiderE") is not null && up < 1.5)
+        {
+            match.Advance(1.0 / 30.0);
+            up += 1.0 / 30.0;
+        }
+        TestAssert.True(up >= 0.65 && up <= 1.05 + HolderPass150.Lag, $"the third tick brings her down, 0.80 to 1.04 s after the cast at Riot: {up:0.000} s");
         TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 100, $"she is on the foe ({Dist(match.Hero.Position, match.Foe.Position):0})");
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Elise Ult_E", StringComparison.Ordinal)), "the landing clip plays");
         TestAssert.False(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "she is out of reach while she comes down");
-        match.Advance(0.6);
+        match.Advance(0.6 + HolderPass150.Lag); // 1.0.0.150: the landing ends on her pass
         TestAssert.True(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "she is targetable once down");
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("stop Elise", StringComparison.Ordinal)), "the landing clip is released");
         TestAssert.Equal("EliseSpiderEInitial", match.Module.SpellName(match.Hero, 2), "Rappel is back");
@@ -257,8 +260,9 @@ public static class Authored150EliseChecks
         TestAssert.True(match.Cast(2, at: new Position2(6800, 7000)), "Rappel casts on the ground");
         match.Advance(2.3);
         TestAssert.True(Buff(match.Hero, "EliseSpiderE") is not null, "she is still up 2.3 s later");
-        match.Advance(0.4);
-        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "she is down after 2.5 s");
+        // 1.0.0.150: the buff ends on her pass at or past its duration (0 to 0.26 s later).
+        match.Advance(0.4 + HolderPass150.Lag);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "she is down after 2.5 s, on her pass");
         TestAssert.True(Dist(match.Hero.Position, from) < 5, "where she rose");
         TestAssert.True(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "targetable again");
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Elise Ult_E", StringComparison.Ordinal)), "the landing clip plays");

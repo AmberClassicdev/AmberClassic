@@ -61,7 +61,7 @@ public static class ShenChecks150
         TestAssert.True(queued, "Shen attacks again");
         var hits = HitsOn(match, "Foe").Count;
         for (var step = 0; step < 40 && HitsOn(match, "Foe").Count == hits; step++) match.Advance(0.05);
-        TestAssert.Near(7.5, Gone(match, "ShenWayOfTheNinjaCooldown", 12.0) - struck, 0.15, "one attack takes 1.5 seconds off the 9");
+        HolderPass150.Ends(7.5, Gone(match, "ShenWayOfTheNinjaCooldown", 12.0) - struck, "one attack takes 1.5 seconds off the 9 (the timer ends on his pass)", before: 0.15, poll: 0.1);
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 

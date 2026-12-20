@@ -119,7 +119,7 @@ public static class BbLeonaChecks
         TestAssert.True(Has(match.Foe, "LeonaSunlight"), "the strike marks the foe with Sunlight");
         match.Advance(0.9);
         TestAssert.True(Has(match.Foe, "Stun"), "the stun holds for its second");
-        match.Advance(0.2);
+        match.Advance(0.2 + HolderPass150.Lag); // 1.0.0.150: it ends on the foe's pass
         TestAssert.False(Has(match.Foe, "Stun"), "and ends after it");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
@@ -169,7 +169,7 @@ public static class BbLeonaChecks
         TestAssert.Near(resist + 30.0, match.Hero.SpellBlock, 0.01, "and 30 magic resistance");
         match.Advance(2.5);
         TestAssert.Equal(0, HitsOf(match, "Foe", 60.0), "no blast before the buff ends; hits " + Hits(match, "Foe"));
-        match.Advance(0.4);
+        match.Advance(0.4 + HolderPass150.Lag); // 1.0.0.150: the buff ends (and blasts) on Leona's pass
         TestAssert.Equal(1, HitsOf(match, "Foe", 60.0), "MagicDamage 60 magic at rank one on the foe within 450; hits " + Hits(match, "Foe"));
         TestAssert.Equal(0, HitsOn(match, "FarFoe").Count, "nothing on the foe 600 away; hits " + Hits(match, "FarFoe"));
         TestAssert.True(Has(match.Foe, "LeonaSunlight"), "the blast marks the foe");

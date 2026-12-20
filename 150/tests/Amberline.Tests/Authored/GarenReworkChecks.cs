@@ -96,11 +96,12 @@ public static class GarenReworkChecks
         match.Advance(0.3);
         var spinning = match.Hero.Speed;
         var minion = LaneMinion(match, new Position2(7050, 7000));
-        match.Advance(0.2);
+        // The spin's update hook, which looks for the minion, runs on his quarter-second pass (Riot 150 replays, BbBuffRuntime.OnTick).
+        match.Advance(0.3);
         // 1.0.0.145: "takes a 20% movement speed penalty when spinning through minions" (within 100: a choice, see the patch).
         TestAssert.Near(spinning * 0.8, match.Hero.Speed, spinning * 0.02, "20% slower with a minion inside him");
         minion.Position = new Position2(7600, 7000);
-        match.Advance(0.2);
+        match.Advance(0.3);
         TestAssert.Near(spinning, match.Hero.Speed, spinning * 0.02, "full speed again once the minion is away");
     }
 }

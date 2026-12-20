@@ -268,13 +268,16 @@ public static class BbTeemoChecks
         TestAssert.True(Swing(match, hero, foe), "Teemo's attack is queued (the override is the aura's ToxicShotAttack)");
         for (var step = 0; step < 60 && Buff(foe, "ToxicShotParticle") is null; step++) match.Advance(0.05);
         TestAssert.True(Buff(foe, "ToxicShotParticle") is not null, "the applicator puts the poison on the target");
-        // The first tick (1.5 x DamagePerTick) lands with the poison; the five one-second ticks that follow are read from HP, with the victim's
+        // The first tick (1.5 x DamagePerTick) lands with the poison; the one-second ticks that follow are read from HP, with the victim's
         // regeneration added back (the spell damage is not in the hit log). Each tick is 6 raw against 30 resist.
+        // Four ticks, not five (Riot 150/151 spectator replays, 30 poisons that ran their whole 5.1 s: ticks at 1.04 to 1.27 s and then
+        // every 1.035 s, four each time). The hook's one-second period is tested on the holder's quarter-second pass only, the clock
+        // starts at the first pass after the add, and the buff is gone before the pass the fifth tick would take.
         var regen = foe.HealthRegen;
         var hp = foe.Health;
         match.Advance(5.5);
-        TestAssert.Near(5 * Mitigated(6.0, 30.0), hp - foe.Health + regen * 5.5, 0.5,
-            "five one-second ticks of 6 magic against 30 resist (ToxicShotParticle lasts 5.1 s)");
+        TestAssert.Near(4 * Mitigated(6.0, 30.0), hp - foe.Health + regen * 5.5, 0.5,
+            "four one-second ticks of 6 magic against 30 resist (ToxicShotParticle lasts 5.1 s)");
         TestAssert.True(Buff(foe, "ToxicShotParticle") is null, "the poison is gone after its duration");
     }
 

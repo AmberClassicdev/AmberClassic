@@ -18,6 +18,13 @@
     <!-- 1.0.0.150 copy: the R slot holds HallucinateGuide while the clone lives (patch notes V1.0.0.141). -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\ShacoCooldownLifecycleChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirResultChecks.cs" />
+    <!-- 1.0.0.150 line: buffs update and end on their holder's pass (Riot replays, 20 December 2026); this project has its own copy. -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\AiFullSightProposalChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbApBonusTowerChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbBuffActionsScheduleChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\B937PantheonStrikeChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbNasusChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbNocturneChecks.cs" />
     <!-- 1.0.0.150 runes: this line's catalog also counts the records 5400-5418 and 8035; copy with the 150 counts in Core/RuneChecks.cs. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Core\RuneChecks.cs" />
     <!-- 1.0.0.150 line: copies without the 132 line's Amber additions (owner, 19 December 2026: everything that is not 150 goes). -->
