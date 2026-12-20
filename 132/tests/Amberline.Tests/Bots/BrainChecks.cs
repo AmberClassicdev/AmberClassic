@@ -725,6 +725,23 @@ public static class BrainChecks
                                     Amount = 175, Amount2 = 3.5 };
         TestAssert.True(R(Fight(garen, 300)), "Judgment on a champion it kills (175 + 700/3.5 = 375 > 300)");
         TestAssert.False(R(Fight(garen, 600)), "not on one it does not");
+        // Owner, 20 December 2026 ("Cho'Gath never casts his ultimate, 0 times in 3 games out of 3"): Feast (1.0.0.132 data: range 100,
+        // CastRangeUseBoundingBoxes, Effect2 300-650 + 0.7 AP, true damage). Cho'Gath (radius 80, attack range 130) fights from 275 of a
+        // radius-65 champion's centre; the server takes Feast within 245 and walks in from farther.
+        List<BrainAction> Feast(double gap, double targetHealth)
+        {
+            var feast = new SpellView { Slot = 3, Name = "Feast", Rank = 1, Ready = true, Targeting = 1, Range = 100, BoundingBoxes = true,
+                                        Flags = 0x1C400, Amount = 100, Amount2 = 300, Coefficient = 0.7 };
+            return Fight(feast, targetHealth, o =>
+            {
+                o.Self.Unit.Radius = 80; o.Self.Unit.AttackRange = 130;
+                o.Enemies[^1].Position = new Position2(o.Self.Unit.Position.X + gap, 0);
+            });
+        }
+        TestAssert.True(R(Feast(240, 250)), "Feast at 240 on a champion it kills (edge to edge: 100 + 80 + 65 = 245)");
+        TestAssert.True(R(Feast(275, 250)), "Feast from its attack reach (275): cast, the server walks it in");
+        TestAssert.False(R(Feast(240, 400)), "not on one it does not kill (300 true damage)");
+        TestAssert.False(R(Feast(700, 250)), "not from 700: out of its reach and of the walk-in");
         var mf = new SpellView { Slot = 3, Name = "MissFortuneBulletTime", Rank = 1, Ready = true, Targeting = 3, Range = 1400, Radius = 400, Flags = 0x400 | 0x10000 };
         TestAssert.False(R(Fight(mf, 300)), "Bullet Time not on one lone champion");
         TestAssert.True(R(Fight(mf, 300, o => o.Enemies.Add(Hero(78, 3400, health: 500)))), "Bullet Time on two");
@@ -1735,6 +1752,30 @@ public static class BrainChecks
             var missed = new BotMemory(null);
             for (var i = 0; i < 20; i++) missed.Thrown(BotMemory.ThrowKey("TestLine", 500, moving: false), hit: false);
             TestAssert.False(Throw(missed).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "kept after 20 misses out of 20");
+
+            // Owner, 20 December 2026: Ashe's Hawkshot (1.0.0.132 data: location, CastType 3, speed 1400, flags 0x14000, no damage) never
+            // hurts the hero, so it is not tallied: 20 "misses" from before do not keep it, and a throw leaves nothing to watch.
+            List<BrainAction> Hawk(BotMemory? memory, UtilityBrain brain)
+            {
+                var o = Rift(hp: 1.0, at: 4000);
+                o.Time = 400.0; o.Self.Unit.Level = 6;
+                o.Memory = memory;
+                var hawk = o.Self.Spells[2];
+                hawk.Rank = 1; hawk.Ready = true; hawk.Name = "AsheSpiritOfTheHawk"; hawk.Targeting = 6; hawk.Flags = 0x14000; hawk.Range = 6000;
+                hawk.Radius = 299.3; hawk.MissileSpeed = 1400; hawk.CastType = 3; hawk.CastTime = 0.25; hawk.Facts = SpellKnowledge.Of("AsheSpiritOfTheHawk");
+                o.Enemies.Add(Hero(77, 4500, health: 500));
+                const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+                option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+                typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+                typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+                return Run(brain, o);
+            }
+            var hawkMissed = new BotMemory(null);
+            for (var i = 0; i < 20; i++) hawkMissed.Thrown(BotMemory.ThrowKey("AsheSpiritOfTheHawk", 500, moving: false), hit: false);
+            var ashe = new UtilityBrain(0, NoHand);
+            TestAssert.True(Hawk(hawkMissed, ashe).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "Hawkshot still thrown after 20 old misses");
+            TestAssert.True(ashe.TakeAim(2) is null, "a Hawkshot throw is not watched as a hit or a miss");
         }
         finally { Directory.Delete(data.Parent!.FullName, recursive: true); }
     }

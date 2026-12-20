@@ -1150,6 +1150,7 @@ public sealed class BrainSeats
             view.Range = spell.CastRangeAt(rank);
             view.DisplayRange = BbChampionModule.RawCount(spell, "SpellData*CastRangeDisplayOverride");
             view.Radius = spell.CastRadius;
+            view.BoundingBoxes = spell.CastRangeUseBoundingBoxes;
             view.LineWidth = BbChampionModule.RawCount(spell, "SpellData*LineWidth");
             view.MissileSpeed = spell.MissileSpeed;
             view.CastType = BbChampionModule.CastType(spell);

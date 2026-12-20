@@ -3741,7 +3741,7 @@ public sealed partial class UtilityBrain : IBrain
                         _ => true,
                     };
                     if (!ok) continue;
-                    if (kind == UltKind.Execute) { act = Aim(o, s, target); goto aimed; }
+                    if (kind == UltKind.Execute) { act = Aim(o, s, target) ?? ExecuteWalkIn(o, s, target); goto aimed; }
                 }
                 // Amber Classic (spells review): Cassiopeia's Twin Fang on a poisoned champion (its short cooldown) or one nearly dead.
                 if (hero && s.Name.Equals("CassiopeiaTwinFang", StringComparison.OrdinalIgnoreCase) &&
@@ -3928,6 +3928,31 @@ public sealed partial class UtilityBrain : IBrain
         "MissFortuneBulletTime" or "AbsoluteZero" or "GalioIdolOfDurand" or "DeathLotus" => UltKind.Channel,
         _ => null,
     };
+
+    /// <summary>
+    /// The centre distance within which the brain casts a unit spell at <paramref name="target"/>: the range plus the target's radius, and the
+    /// caster's own radius too when the server measures edge to edge (<see cref="SpellView.BoundingBoxes"/>). Amber Classic (owner, 20 December
+    /// 2026: "Cho'Gath never casts his ultimate, 0 times in 3 games out of 3"): Feast (range 100, bounding boxes) was cast within 165 of the
+    /// target's centre only, while the server takes it within 245 (100 + 80 + 65) and Cho'Gath fights from his attack reach, 275
+    /// (130 + 80 + 65): the brain never found him close enough.
+    /// </summary>
+    private static double UnitReach(SpellView s, UnitView me, UnitView target) =>
+        EffectiveRange(s) + target.Radius + (s.BoundingBoxes ? me.Radius : 0.0);
+
+    /// <summary>
+    /// An execution that kills, cast at a target a little beyond its reach (up to <see cref="ExecuteWalk"/> more): the server walks the
+    /// caster in and fires it (a pending cast, as for a player's click), so a melee caster that stands at its attack reach is not kept
+    /// out of a short one (Feast's 245 against Cho'Gath's 275).
+    /// </summary>
+    private static BrainAction? ExecuteWalkIn(Observation o, SpellView s, UnitView target)
+    {
+        var me = o.Self.Unit;
+        if (s.Targeting != Unit || !target.Targetable || (s.Flags & AffectEnemies) == 0) return null;
+        return Distance(me.Position, target.Position) <= UnitReach(s, me, target) + ExecuteWalk
+            ? BrainAction.Cast(s.Slot, target.Position, target.Id) : null;
+    }
+
+    private const double ExecuteWalk = 200.0;
 
     private static bool ExecuteKills(Observation o, SpellView s, UnitView target)
     {
@@ -4457,7 +4482,7 @@ public sealed partial class UtilityBrain : IBrain
                     : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
             case Unit:
                 // Amber Classic (game 584: Pantheon's Aegis leap never cast): a unit spell whose data names no side is for enemies.
-                if ((enemies || (!friends && !helps)) && target.Targetable && d <= range + target.Radius) return BrainAction.Cast(s.Slot, target.Position, target.Id);
+                if ((enemies || (!friends && !helps)) && target.Targetable && d <= UnitReach(s, me, target)) return BrainAction.Cast(s.Slot, target.Position, target.Id);
                 if (friends && !enemies && me.HealthFraction < 0.7 && !NoSelf.Contains(s.Name)) return BrainAction.Cast(s.Slot, me.Position, me.Id);
                 // Amber Classic (spells audit, 18 December 2026: Nunu's Blood Boil and Mordekaiser's Creeping Death were never cast): a
                 // friends-only spell that neither heals nor shields is a fight buff: in a trade or an all-in, on the allied champion within its
@@ -4493,7 +4518,11 @@ public sealed partial class UtilityBrain : IBrain
                 // Amber Classic (owner, 18 December 2026: "learn what is relevant"; a player: "bait and dodge"): how often this spell hit a
                 // hero at this distance, moving or standing (BotMemory.HitRate, from 20 throws): under a quarter it is not thrown (unless the
                 // hero is held); from half, the 600 rule below is lifted.
-                var throwKey = target.Kind == UnitKind.Hero && leads ? BotMemory.ThrowKey(s.Name, Distance(me.Position, target.Position), target.Path.Count > 0) : null;
+                // Amber Classic (owner, 20 December 2026: "Ashe's E, a vision spell, is counted as a missed throw"): a hit is the spell's
+                // damage on the hero (BrainSeats.WatchHit), so a spell that cannot hurt it is not tallied: no enemies bit in its data and no
+                // damage in its script (Ashe's Hawkshot, 0x14000). Javelin Toss and Sonic Wave carry the enemies bit and stay counted.
+                var hurts = (s.Flags & AffectEnemies) != 0 || s.Facts.Damage > 0.0;
+                var throwKey = target.Kind == UnitKind.Hero && leads && hurts ? BotMemory.ThrowKey(s.Name, Distance(me.Position, target.Position), target.Path.Count > 0) : null;
                 var rate = throwKey is null ? null : o.Memory?.HitRate(throwKey);
                 if (rate < 0.25 && !target.Immobile) return null;
                 if (leads && s.LineWidth > 0.0 && target.Kind == UnitKind.Hero && !target.Immobile && target.Path.Count > 0)

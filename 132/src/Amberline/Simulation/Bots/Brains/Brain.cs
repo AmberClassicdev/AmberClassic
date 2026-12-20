@@ -130,6 +130,11 @@ public sealed class SpellView
     public double Range;
     public double DisplayRange;
     public double Radius;
+    /// <summary>
+    /// SpellData*CastRangeUseBoundingBoxes: the server measures a unit cast edge to edge (range + both radii, SpellSystem.UnitCastReach),
+    /// not centre to centre. Cho'Gath's Feast: range 100, true.
+    /// </summary>
+    public bool BoundingBoxes;
     public double LineWidth;
     public double MissileSpeed;
     public int CastType;
