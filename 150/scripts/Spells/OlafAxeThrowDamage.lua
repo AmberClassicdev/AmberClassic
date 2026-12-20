@@ -9,9 +9,20 @@ local Fx = {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", E
   FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}}
 OnBuffActivateBuildingBlocks = {
   Fx,
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "olaf_axeThrow_tar_02.troy", Flags = 0, EffectIDVar = "a",
-    TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
-    FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  -- Pentakill Olaf (skin 4, Olaf_pentakill.skn): the 150 stub preloads olaf_pentakill_axethrow_tar_02 beside olaf_axethrow_tar_02. No replay
+  -- has a skin 4 Olaf; the swap follows the stub (a choice). The stub of OlafAxeThrow also preloads Olaf_Pentakill_Q_Cymbal, which has no base
+  -- counterpart and no source for where it goes: not drawn.
+  {Function = BBGetSkinID, Params = {UnitVar = "Attacker", SkinIDVar = "OlafSkin150"}},
+  {Function = BBIf, Params = {Src1Var = "OlafSkin150", Value2 = 4, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "olaf_pentakill_axeThrow_tar_02.troy", Flags = 0, EffectIDVar = "a",
+      TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+      FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  }},
+  {Function = BBElse, Params = {}, SubBlocks = {
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "olaf_axeThrow_tar_02.troy", Flags = 0, EffectIDVar = "a",
+      TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+      FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  }},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "olaf_axeThrow_tar_03.troy", Flags = 0, EffectIDVar = "a",
     TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
