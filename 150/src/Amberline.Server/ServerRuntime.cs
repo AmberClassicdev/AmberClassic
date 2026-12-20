@@ -215,6 +215,8 @@ public sealed class ServerRuntimeHost
             ["chaosChampion"] = _options.Mode == ServerMatchMode.Duel
                 ? _options.ChaosChampion : null,
             ["simulationSpeed"] = _options.SimulationSpeed,
+            // NOT RETAIL: the owner's test switch (ClientReplicationStore.ReliableRoutes), so a game's log says which way its routes went.
+            ["reliable_routes"] = Amberline.Network.Replication.ClientReplicationStore.ReliableRoutes,
         });
         // The file sink writes at most every 0.25 s and only when a new line arrives, so match.composed and server.start, logged within
         // 0.25 s of exehost.started (3.4 s in on the 1.0.0.132 exe), stayed in memory while the server waited for its client: the
