@@ -518,6 +518,10 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // the cast sent (Hecarim_Defile, Hecarim_W_cas, Hecarim_W_debuff, hecarim_w_heal_buf) and no HuntersCall_eff2 (kit.hecarim.w-traffic), so the
         // pass does not draw it on the units in the area at the cast.
         if (string.Equals(script.Name, "HecarimW", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Katarina's Bouncing Blade: KatarinaQ's TargetExecute draws the impact itself on every unit the blade hits (its bounces, KatarinaQMis,
+        // have no hit effect in their record), with katarina_bouncingblades_tar_sand.troy for Sandstorm Katarina. The record's
+        // katarina_bouncingBlades_tar.troy from this pass would sit beside the skin's own impact on the first unit.
+        if (string.Equals(script.Name, "KatarinaQ", StringComparison.OrdinalIgnoreCase)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
         // Batch 410 (finding 85): Annie's InfernalGuardian torch in Pantheon's Grand Skyfall inibins is a copy from another champion, so the
