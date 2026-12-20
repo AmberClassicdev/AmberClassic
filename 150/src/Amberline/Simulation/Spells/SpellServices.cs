@@ -240,6 +240,12 @@ public interface ISpellEffectSink
     /// <summary>Patch 150: replicates the hero's <c>mEvolvePoints</c> and <c>mEvolveFlag</c> to its owner (a sink without a client does nothing).</summary>
     void SendEvolve(Entity unit) { }
     void SendFaceDirection(Entity unit, Position3 direction);
+    /// <summary>
+    /// Patch 150: FaceDirection with the 150 packet's doLerp bit (flags @17, bit 0) and lerp time (@18). Riot's 150 server set the bit, time 0,
+    /// on the turns of the new 150 champions' own scripts (Lulu's Glitterlance: Lulu and Pix, 1.0.0.151 replays); a sink without a client
+    /// sends the plain turn.
+    /// </summary>
+    void SendFaceDirection(Entity unit, Position3 direction, bool doLerp, float lerpTime) => SendFaceDirection(unit, direction);
     void PlayEmote(Entity unit, ChampionEmote emote) =>
         throw new NotSupportedException("The spell effect sink does not implement champion emotes.");
     void PlayAnimation(Entity unit, string name, bool loop = false, bool lockAnimation = false,

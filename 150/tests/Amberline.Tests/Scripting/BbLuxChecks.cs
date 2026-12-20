@@ -63,7 +63,9 @@ public static class BbLuxChecks
     // Light Binding (Q)
     // ------------------------------------------------------------------------------------------------------------
 
-    [Check("scripting.bb-lux-light-binding-costs-60-mana-and-cools-for-15")]
+    // 1.0.0.150: Light Binding costs 50/60/70/80/90 (ManaCost1-5 of the 150 inibin; Lux's patch history, "mana cost reduced to 50/60/70/80/90
+    // from 60/75/90/105/120"); 1.0.0.132 charged 60 at rank one.
+    [Check("scripting.bb-lux-light-binding-costs-50-mana-and-cools-for-15")]
     public static void LightBindingCostsAndCools()
     {
         using var match = Arena();
@@ -71,7 +73,7 @@ public static class BbLuxChecks
         TestAssert.True(match.Cast(0, at: match.Foe.Position), "Q casts on the foe's spot");
         // Batch 340: the cast frame pays (DoCast_ClientAndServer -> ApplyCostsOfSpell), not the press.
         match.Advance(match.CastFrameOf(0));
-        TestAssert.Near(60.0, mana - match.Hero.Mana, 1.0, "60 mana at rank one");
+        TestAssert.Near(50.0, mana - match.Hero.Mana, 1.0, "50 mana at rank one (1.0.0.150)");
         TestAssert.Near(15.0, match.Hero.SpellCooldowns[0], 0.5, "a 15 second cooldown at rank one (the inibin, not the script's AutoCooldownByLevel)");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
