@@ -51,6 +51,12 @@ CharOnHitUnitBuildingBlocks = {
 -- at each DariusAxeGrabCone cast, before the pull (38 casts of 38 in the CN 1.0.0.1501 replay ac137bec; 158 of 158 in the 1.0.0.151 ones).
 CharOnSpellCastBuildingBlocks = {
   { Function = BBGetCastInfo, Params = { DestVar = "Slot", Info = GetSpellSlot } },
+  -- Noxian Guillotine turns Darius to his target at the cast: Riot sent a FaceDirection (150 0x4D) with every R cast answer (123 of 123,
+  -- 1.0.0.1501/151 replays), as the shipped scripts that call BBFaceDirection at the cast (Infected Cleaver 457 of 457).
+  { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
+    { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
+  } },
   { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBApplyRoot, Params = { AttackerVar = "Owner", TargetVar = "Owner", Duration = 0.35 } },
   } },
