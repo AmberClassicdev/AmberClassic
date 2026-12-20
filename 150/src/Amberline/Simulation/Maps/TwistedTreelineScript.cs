@@ -1,5 +1,6 @@
 using Amberline.Core;
 using Amberline.Core.Buffs;
+using Amberline.Simulation.Neutral;
 using Amberline.Simulation.Spells.Bb;
 
 namespace Amberline.Simulation.Maps;
@@ -56,14 +57,23 @@ public sealed partial class TwistedTreelineScript
     /// <summary>Reconstruction: the radius of the bubble both teams get over an altar (the platform's inner disc; unchanged by the capture reach).</summary>
     public const double AltarVisionRadius = 350.0;
 
-    /// <summary>The West altar (TT_Buffplat_L, "LeftAltar"): the middle of its platform meshes in room.nvr.</summary>
-    public static readonly Position2 WestAltar = new(5328.0, 6757.0);
+    /// <summary>
+    /// The West altar (TT_Buffplat_L, "LeftAltar"): Riot's point in the 1.0.0.151 replays (SpawnMinion). The middle of its platform meshes in
+    /// room.nvr, used before, is (5328, 6757).
+    /// </summary>
+    public static readonly Position2 WestAltar = new(5328.4, 6757.1);
 
-    /// <summary>The East altar (TT_Buffplat_R, "RightAltar").</summary>
-    public static readonly Position2 EastAltar = new(10069.0, 6758.0);
+    /// <summary>The East altar (TT_Buffplat_R, "RightAltar"): Riot's point in the 1.0.0.151 replays (room.nvr's middle: (10069, 6758)).</summary>
+    public static readonly Position2 EastAltar = new(10071.5, 6761.89);
 
-    /// <summary>The speed shrine (TT_SpeedShrine): the middle of its two floor meshes in room.nvr.</summary>
-    public static readonly Position2 SpeedShrine = new(7709.0, 6713.0);
+    /// <summary>
+    /// The speed shrine (TT_SpeedShrine): Riot's point in the 1.0.0.151 Twisted Treeline replays (CreateNeutral and the camp packet 0xE6;
+    /// the 1.0.0.151 notes do not touch the shrine). The middle of its two floor meshes in room.nvr, used before, is (7709, 6713).
+    /// </summary>
+    public static readonly Position2 SpeedShrine = new(7711.15, 6722.67);
+
+    /// <summary>The shrine's client camp in the 1.0.0.151 replays: CreateNeutral's group 102, icon "Shrine", behind a 0xE6.</summary>
+    public const int SpeedShrineCamp = 102;
 
     /// <summary>The champions' aura on this map (TreelineMasterBuff, "TwistedAura"): the passive mana regeneration.</summary>
     public const string ChampionAura = "TreelineMasterBuff";
@@ -124,6 +134,15 @@ public sealed partial class TwistedTreelineScript
                 PresentCreated(altar);
             }
             Shrine = Spawn("TT_SpeedShrine", SpeedShrine);
+            // Riot's server creates the shrine as a neutral camp unit (ProductionServices.BuildCreation's camp icon route), not as a minion.
+            if (Shrine is not null)
+            {
+                Shrine.MinimapIcon = NeutralDefinitions.MinimapIcon("TT_SpeedShrine");
+                Shrine.MinimapCamp = SpeedShrineCamp;
+                // Riot's replays create it for every client at the start, seen or not: the replication's "known from its spawn" route
+                // (ReplicationDelivery's ReplicatedAsMinion units, created then told they left sight). It is a minion on the server already.
+                Shrine.ReplicatedAsMinion = true;
+            }
             _log?.Write("GAMEPLAY", "INFO", "treeline.start", new Dictionary<string, object?>
             {
                 ["altars"] = Altars.Count(altar => altar.Unit is not null), ["shrine"] = Shrine is not null, ["unlock"] = AltarUnlockSeconds,
@@ -265,6 +284,9 @@ public sealed partial class TwistedTreelineScript
         internal double LockEffectDue, OpenDue, SentMana;
         internal uint LockFx, LockFlashFx, UnlockFx, UnlockSoundFx, OwnedFx, CaptureSoundFx, LanternFx;
         internal int Lantern;
+
+        /// <summary>The altar has opened once (UnlockSequence): its lantern shows from then on.</summary>
+        internal bool Opened;
         internal readonly Dictionary<uint, uint> Beams = [];
     }
 }

@@ -267,6 +267,34 @@ public static class SpawnPackets
         return Packet(stream, LeaguePacketReliability.Reliable, Target(unitNetId));
     }
 
+    /// <summary>The server's own number for <see cref="CreateMonsterCamp"/>, past the 132 enum (Patch150Wire renames it 0xE6).</summary>
+    public const byte CreateMonsterCampOpcode = 0xF8;
+
+    /// <summary>
+    /// 1.0.0.150 world packet 0xE6 (case 0x826e45), new since 1.0.0.132 and named after what it does: 84 bytes, [op][net id 0 @1][camp
+    /// position f32 x, y, z @5][minimap icon char[64] @0x11][camp number u8 @0x51][reveal event u8 @0x52][0 @0x53]. The client reads the
+    /// position, the icon and the camp number and gets or makes that camp (0x9285b0, the routine CreateNeutral's group number reaches), with
+    /// the "no reveal" event 0x42 of its own. Riot's server sent one for every monster it spawned, just before the monster's CreateNeutral,
+    /// to every player whether or not the camp was in sight (replays of October and November 2012: 1.0.0.150 Summoner's Rift, player and
+    /// spectator; 1.0.0.151 Twisted Treeline): the camp's group position with the height 60, "Camp", "Epic" (Baron, Vilemaw) or
+    /// "Shrine" (the Twisted Treeline speed shrine, camp 102), reveal byte 0x42. The bytes Riot left uninitialised are zero here.
+    /// </summary>
+    public static PlaintextPacket CreateMonsterCamp(Position2 position, string minimapIcon, int campNumber)
+    {
+        using var writer = ProtocolEncoding.Writer(84, out var stream);
+        writer.Write(CreateMonsterCampOpcode);
+        writer.Write(0u);
+        writer.Write(ProtocolEncoding.Float32(position.X, nameof(position)));
+        writer.Write(60f);
+        writer.Write(ProtocolEncoding.Float32(position.Z, nameof(position)));
+        ProtocolEncoding.WriteFixedAscii(writer, minimapIcon, 64, 63);
+        writer.Write(checked((byte)campNumber));
+        writer.Write((byte)0x42);
+        writer.Write((byte)0);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable, Array.Empty<LeaguePacketEntityReference>());
+    }
+
     public static PlaintextPacket NeutralCampEmpty(
         uint playerClientId, int campIndex, bool state = false)
     {

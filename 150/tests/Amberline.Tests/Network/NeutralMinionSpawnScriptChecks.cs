@@ -119,9 +119,9 @@ public static class NeutralMinionSpawnScriptChecks
             TestAssert.Near(expected.Delay, definition.InitialDelay, 1e-9, $"{context} engine initial delay");
             TestAssert.Near(expected.Respawn, definition.RespawnDelay, 1e-9, $"{context} engine respawn delay");
             TestAssert.Equal(expected.Level, definition.Level, $"{context} engine level");
-            // The minimap icon follows the camp's monster (Summoner's Rift camps 6 and 12 are Dragon and Worm), so it is checked per monster.
-            TestAssert.Equal(expected.Number is 6 or 12 ? "Epic" : "Camp", NeutralDefinitions.MinimapIcon(expected.Group[0]),
-                $"Reconstruction: {context} minimap icon (NeutralMinionSpawn names none)");
+            // The minimap icon follows the camp's monster (Summoner's Rift camp 12 is the Worm; the 1.0.0.150 replays give the Dragon "Camp").
+            TestAssert.Equal(expected.Number is 12 ? "Epic" : "Camp", NeutralDefinitions.MinimapIcon(expected.Group[0]),
+                $"{context} minimap icon (1.0.0.150 replays)");
         }
 
         // The experience column (0 in 132: NeutralMinionDeath no longer pays it), and the radius the script still declares.
@@ -253,7 +253,9 @@ public static class NeutralMinionSpawnScriptChecks
     {
         // The epic monsters: Summoner's Rift's Dragon and Worm, and Twisted Treeline's blueDragon (fontconfig_en_US.txt:1857, 1866,
         // 1952 "Epic Monster"). Twisted Treeline's TwistedLizardElder is a plain "Monster" (fontconfig_en_US.txt:1944).
-        TestAssert.Equal("Epic", NeutralDefinitions.MinimapIcon("Dragon"), "Dragon is epic");
+        TestAssert.Equal("Camp", NeutralDefinitions.MinimapIcon("Dragon"), "Dragon is a camp in the 1.0.0.150 replays");
+        TestAssert.Equal("Epic", NeutralDefinitions.MinimapIcon("TT_Spiderboss"), "Vilemaw is epic in the 1.0.0.150/151 replays");
+        TestAssert.Equal("Shrine", NeutralDefinitions.MinimapIcon("TT_SpeedShrine"), "the speed shrine is a shrine in the 1.0.0.151 replays");
         TestAssert.Equal("Epic", NeutralDefinitions.MinimapIcon("Worm"), "Worm (Baron Nashor) is epic");
         TestAssert.Equal("Epic", NeutralDefinitions.MinimapIcon("blueDragon"), "blueDragon is epic");
         TestAssert.Equal("Camp", NeutralDefinitions.MinimapIcon("TwistedLizardElder"), "TwistedLizardElder is a camp monster");

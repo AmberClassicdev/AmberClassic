@@ -307,13 +307,15 @@ public static class Map10TreelineChecks
             TestAssert.Near(40000.0, west.Unit.Mana, 1e-6, "the meter rests at two thirds");
             TestAssert.True(west.LockFx != 0 && east.LockFx != 0, "both altars carry their neutral chains");
             TestAssert.True(Has(west.Unit, "TreelineLanternLock"), "the altar carries TreelineLanternLock until the unlock");
+            TestAssert.True(Has(west.Unit, "TreelineLanternPostLockNeutral"), "and TreelineLanternPostLockNeutral, as in Riot's replays");
             TestAssert.Equal("LockLoop1", west.Unit.ScriptAnimationOverrides["Idle1"], "the locked idle");
             var owed = script.FirstSightState(order.NetId, new HashSet<uint> { west.Unit.NetId });
-            TestAssert.Equal(2, owed.Count, "first sight of a neutral altar: the meter's binding and the icon");
-            TestAssert.True(owed[0].Plaintext.Span[0] == 0xDC && owed[0].Plaintext.Span[11] == 1 && owed[0].Plaintext.Span[10] == 0,
-                "0xDC binds flex 0 to the altar's own resource (mode 1)");
-            TestAssert.True(owed[1].Plaintext.Span[0] == 0xE2 &&
-                System.Text.Encoding.ASCII.GetString(owed[1].Plaintext.Span[9..21]) == "AltarInitial", "the minimap icon before the unlock");
+            TestAssert.Equal(3, owed.Count, "first sight of a neutral altar: the meter's binding, the altar's facing and the icon");
+            TestAssert.True(owed[0].Plaintext.Span[0] == 0xDC && owed[0].Plaintext.Span[11] == 2 && owed[0].Plaintext.Span[10] == 0,
+                "0xDC binds flex 0 to the altar's own resource, smoothed (mode 2, index 0, as Riot's replays)");
+            TestAssert.True(owed[1].Plaintext.Span[0] == 0x54, "the altar's FaceDirection");
+            TestAssert.True(owed[2].Plaintext.Span[0] == 0xE2 &&
+                System.Text.Encoding.ASCII.GetString(owed[2].Plaintext.Span[9..21]) == "AltarInitial", "the minimap icon before the unlock");
             TestAssert.Equal(0, script.FirstSightState(order.NetId, new HashSet<uint> { west.Unit.NetId }).Count, "told once");
 
             // Locked until 2:00.
@@ -332,25 +334,32 @@ public static class Map10TreelineChecks
             TestAssert.False(Has(west.Unit, "TreelineLanternLock"), "the lock buff ends at the unlock");
             TestAssert.Equal(0, west.Unit.ScriptAnimationOverrides.Count, "the locked idle ends when the altar opens");
             TestAssert.True(west.Beams.ContainsKey(order.NetId) && west.CaptureSoundFx != 0, "the capturing champion carries the beam and the altar sounds");
-            TestAssert.True(west.Lantern is >= 3 and <= 5 && west.LanternFx != 0, $"a lantern per ninth of the capture ({west.Lantern})");
+            TestAssert.True(west.Lantern == 5 && west.LanternFx != 0, $"the neutral lantern (5) from the opening, unmoved by a capture of the neutral altar ({west.Lantern})");
+            TestAssert.True(Has(order, "TreelineLanternCap"), "the capturing champion holds TreelineLanternCap");
             TestAssert.Near(40000.0 + 20000.0 * west.Progress, west.Unit.Mana, 1e-6, "an Order capture fills the meter toward 60000");
 
             // ~8 s alone on it.
             Run(127.0);
             TestAssert.Equal(Team.Neutral, west.Owner, "7 s is not enough");
+            var goldBefore = order.Gold;
             Run(128.5);
             TestAssert.Equal(Team.Order, west.Owner, "Order takes the West altar in 8 s");
             TestAssert.True(west.LockedUntil > 217.0 && west.LockedUntil < 219.0, $"sealed 90 s ({west.LockedUntil})");
             TestAssert.True(west.Unit.Team == Team.Order && west.Locked, "the altar turns to its captor's team and is locked");
-            TestAssert.True(west.Beams.Count == 0 && west.CaptureSoundFx == 0 && west.LanternFx == 0 && west.UnlockFx == 0, "the capture's effects end");
+            TestAssert.True(west.Beams.Count == 0 && west.CaptureSoundFx == 0 && west.UnlockFx == 0, "the capture's effects end");
+            TestAssert.True(west.Lantern == 9 && west.LanternFx != 0, $"the lantern shows Order's 9 ({west.Lantern})");
+            TestAssert.False(Has(order, "TreelineLanternCap"), "TreelineLanternCap ends with the capture");
+            TestAssert.True(Has(west.Unit, "TreelineLanternPostLockOrder") && Has(west.Unit, "TreelineLanternPostLockNeutral"),
+                "the altar holds TreelineLanternPostLockOrder beside the neutral one");
+            TestAssert.True(order.Gold - goldBefore >= 80.0 - 1e-6 && order.Gold - goldBefore < 85.0, $"the capturer earns 80 gold ({order.Gold - goldBefore:0.0})");
             TestAssert.Near(40000.0, west.Unit.Mana, 1e-6, "the meter is back at rest");
             TestAssert.True(Has(west.Unit, "TreelineLanternLock"), "the lock buff is back for the 90 s");
             TestAssert.Equal(0u, west.LockFx, "the chains come 3.1 s after the capture");
             Run(132.0);
             TestAssert.True(west.LockFx != 0 && west.LockFlashFx != 0, "the owner's chains and flash");
             var held = script.FirstSightState(chaos.NetId, new HashSet<uint> { west.Unit.NetId });
-            TestAssert.True(held.Count == 3 && held[1].Plaintext.Span[0] == 0xE1 &&
-                System.Text.Encoding.ASCII.GetString(held[2].Plaintext.Span[9..20]) == "AltarLocked", "a late client gets the altar's team and locked icon");
+            TestAssert.True(held.Count == 4 && held[2].Plaintext.Span[0] == 0xE1 &&
+                System.Text.Encoding.ASCII.GetString(held[3].Plaintext.Span[9..20]) == "AltarLocked", "a late client gets the altar's team and locked icon");
             Run(129.0);
             TestAssert.True(Has(order, "TreelineMasterBuffT1Left") && !Has(order, "TreelineMasterBuffT0"), "Order is at tier 1 (left)");
             TestAssert.True(Has(chaos, "TreelineMasterBuffT0"), "Chaos stays at tier 0");
@@ -362,8 +371,15 @@ public static class Map10TreelineChecks
             TestAssert.Equal(Team.Order, west.Owner, "sealed altar");
             TestAssert.Near(40000.0, west.Unit.Mana, 1e-6, "a sealed altar's meter does not move");
             TestAssert.Near(0.0, west.Progress, 1e-9, "no progress while sealed");
+            Run(west.LockedUntil + 1.0);
+            TestAssert.Equal(8, west.Lantern, "Chaos capturing Order's altar: the lantern steps once toward Chaos");
+            Run(west.LockedUntil + 4.0);
+            TestAssert.Equal(7, west.Lantern, "and once more past a third of the capture");
             Run(west.LockedUntil + 8.5);
             TestAssert.Equal(Team.Chaos, west.Owner, "Chaos takes it once unsealed");
+            TestAssert.Equal(1, west.Lantern, "the lantern shows Chaos's 1");
+            TestAssert.True(Has(west.Unit, "TreelineLanternPostLockChaos") && !Has(west.Unit, "TreelineLanternPostLockOrder"),
+                "the Chaos post-lock buff replaces Order's");
             TestAssert.True(west.Unit.Team == Team.Chaos && west.OwnedFx == 0, "the altar turns to Chaos and the last owner's ring ends");
             Run(now + 0.5);
             TestAssert.True(Has(order, "TreelineMasterBuffT0") && !Has(order, "TreelineMasterBuffT1Left"), "Order back to tier 0");

@@ -25,16 +25,50 @@ namespace Amberline.Simulation.Maps;
 /// generic2 after); 3.1 s later tt_lock and tt_lockcomplete in the owner's colour. When the 90 s lock ends: tt_unlock in the owner's colour,
 /// then UnlockSequence, the unlock sound and tt_altar_owned_blue/purple.troy.</item>
 /// </list>
-/// Reconstruction (Sundial marks the same points unknown): the meter's rest at two thirds and its direction per team, the lantern per ninth,
-/// the 0.25 s and 3.1 s delays on a 1.0.0.150 server (they are 3.x timings), and which voice comes first. Not done: the altar's facing, the
-/// orientation of the chains (Sundial's 4.17 values need effect flags the 1.0.0.150 wire is not known to have), TreelineLanternPostLock*,
-/// tt_altar_chara_blue/purple.troy (a TreelineLanternLock preload no source places).
+/// Reconstruction (Sundial marks the same points unknown): the meter's rest at two thirds and its direction per team, and which voice comes
+/// first. Not done: tt_altar_chara_blue/purple.troy (a TreelineLanternLock preload no source places).
+/// <para>
+/// Checked against Riot's own traffic (20 December 2026): the three 1.0.0.151 Twisted Treeline spectator replays (LoLReplay, archive.org
+/// lrpkts_420.7z; the 151 notes change the altars' unlock to 3:00 and their kill gold, nothing else of theirs). From them: every altar effect
+/// and buff goes under the package [Character]TT_Buffplat_L00, the right altar's too; the effects carry flag 0x20 and a fixed orientation per
+/// altar (<see cref="Orientation"/>); each altar is turned by FaceDirection (<see cref="Facing"/>); the meter is CapturePointEvent mode 2
+/// (the smoothed resource flex) with index 0; the altar holds TreelineLanternPostLockNeutral from its spawn and the capturing team's
+/// TreelineLanternPostLockOrder/Chaos from a capture; the lantern (treelinebuffN) shows the owner (5 neutral, 9 Order, 1 Chaos) from the
+/// opening and steps one toward the capturing team per third of a capture of an owned altar; a champion capturing holds
+/// TreelineLanternCap, its beam is bound to it at BUFFBONE_GLB_GROUND_LOC and aimed at the altar, the capture sound is bound to the altar and
+/// aimed at it; a capture stops the altar's animation and pays the capturing champion 80 gold (UnitAddGold from no unit). The 0.26 s and
+/// 3.1 s delays are the replays'. Left out: the 0.5 s buff whose name hash (0x0c4bf8ac) no 1.0.0.150 file has, the two perception bubbles
+/// put on the capturer (radius 400 and 50; no 150 source says a capture reveals), tt_lockcomplete_neutral_l/r.troy (absent from the 150
+/// client), the altars' height (Riot -128.8, ours the floor's) and the AltarLocked icon Riot shows for 0.13 s before AltarInitial.
+/// </para>
 /// </summary>
 public sealed partial class TwistedTreelineScript
 {
     private const double LockEffectDelay = 3.1;
-    private const double OpenDelay = 0.25;
+    private const double OpenDelay = 0.26;
     private const string LockBuff = "TreelineLanternLock";
+    private const string NeutralPostLockBuff = "TreelineLanternPostLockNeutral";
+    private const string CaptureBuff = "TreelineLanternCap";
+    private const double CaptureGold = 80.0;
+    private const ushort EffectFlags = 0x20;
+
+    /// <summary>[Character]TT_Buffplat_L00: the package of every altar effect in Riot's replays, the right altar's included.</summary>
+    private static readonly uint AltarPackage = Patch150Wire.CharacterPackageHash("TT_Buffplat_L", 0);
+
+    /// <summary>The orientation of every effect of an altar in Riot's replays (the FX entry's direction @0x28).</summary>
+    private Position3 Orientation(AltarState altar) => ReferenceEquals(altar, Altars[0])
+        ? new Position3(-0.6192036867141724, 0.0, -0.7852303981781006)
+        : new Position3(-0.8302364945411682, 0.0, -0.5574113130569458);
+
+    /// <summary>The altar's FaceDirection in Riot's replays (sent at its spawn and again with its animation states).</summary>
+    private Position3 Facing(AltarState altar) => ReferenceEquals(altar, Altars[0])
+        ? new Position3(-0.5579243898391724, -0.019714636728167534, -0.8296576142311096)
+        : new Position3(-0.5579237937927246, -0.01971464417874813, 0.8296579718589783);
+
+    private static string PostLockBuff(Team team) => team == Team.Order ? "TreelineLanternPostLockOrder" : "TreelineLanternPostLockChaos";
+
+    /// <summary>Gives a champion the capture gold (the match's award); null pays nothing.</summary>
+    public Action<Entity, double>? AwardGold { get; init; }
     private static readonly string[] AltarVoices = ["Elise", "Evelynn", "Hecarim", "Karthus", "Mordekaiser", "Yorick"];
 
     /// <summary>The effects' wire; null (a match without clients' effects) shows nothing.</summary>
@@ -62,9 +96,17 @@ public sealed partial class TwistedTreelineScript
             slot = 0;
         }
         if (name is null) return;
-        var id = effects.CreateEffect(name, altar.Position, target: altar.Position, targetNetId: unit.NetId, ownerPosition: altar.Position,
-            persistent: persistent);
+        var id = WithAltarPackage(effects, () => effects.CreateEffect(name, altar.Position, target: altar.Position, targetNetId: unit.NetId,
+            direction: Orientation(altar), ownerPosition: altar.Position, persistent: persistent, flags: EffectFlags));
         if (persistent) slot = id;
+    }
+
+    private static uint WithAltarPackage(ISpellEffectSink effects, Func<uint> create)
+    {
+        var before = effects.EffectPackage;
+        effects.EffectPackage = AltarPackage;
+        try { return create(); }
+        finally { effects.EffectPackage = before; }
     }
 
     private void PresentCreated(AltarState altar)
@@ -74,8 +116,10 @@ public sealed partial class TwistedTreelineScript
         unit.Mana = unit.MaxMana * 2.0 / 3.0;
         altar.SentMana = unit.Mana;
         AltarEffect(altar, ref altar.LockFx, $"tt_lock_neutral_{Side(altar)}.troy");
+        _unitScripts.AddShippedBuff(unit, NeutralPostLockBuff, BuffType.Aura, Permanent);
         _unitScripts.AddShippedBuff(unit, LockBuff, BuffType.Aura, AltarUnlockSeconds);
         SetLockedAnimation(altar, true);
+        Effects?.SendFaceDirection(unit, Facing(altar));
     }
 
     private void SetLockedAnimation(AltarState altar, bool locked)
@@ -129,6 +173,8 @@ public sealed partial class TwistedTreelineScript
             Effects?.PlayAnimation(unit, "UnlockSequence", lockAnimation: true, blend: false);
             AltarEffect(altar, ref altar.UnlockSoundFx, ReferenceEquals(altar, Altars[0]) ? "tt_audio-altar_west_unlocked.troy" : "tt_audio-altar_east_unlocked.troy");
             if (altar.Owner != Team.Neutral) AltarEffect(altar, ref altar.OwnedFx, $"tt_altar_owned_{Colour(altar.Owner)}.troy");
+            altar.Opened = true;
+            ShowLantern(altar, LanternOf(altar), renew: true);
         }
     }
 
@@ -143,22 +189,32 @@ public sealed partial class TwistedTreelineScript
                 if (capturers.Any(capturer => capturer.NetId == hero)) continue;
                 effects.KillEffect(beam);
                 altar.Beams.Remove(hero);
+                if (_world.Get(hero) is { } gone) _unitScripts.Buffs?.Remove(gone, CaptureBuff, null);
             }
             foreach (var hero in capturers)
             {
                 if (altar.Beams.ContainsKey(hero.NetId)) continue;
-                altar.Beams[hero.NetId] = effects.CreateEffect($"tt_capturebeam_{Colour(hero.Team)}.troy", hero.Position, target: hero.Position,
-                    targetNetId: hero.NetId, bindNetId: hero.NetId, ownerPosition: hero.Position, persistent: true);
+                // Riot: aimed at the altar, bound to the champion at its ground bone.
+                altar.Beams[hero.NetId] = WithAltarPackage(effects, () => effects.CreateEffect($"tt_capturebeam_{Colour(hero.Team)}.troy",
+                    hero.Position, target: altar.Position, targetNetId: unit.NetId, bindNetId: hero.NetId, ownerPosition: altar.Position,
+                    boneName: "BUFFBONE_GLB_GROUND_LOC", persistent: true, flags: EffectFlags));
+                _unitScripts.AddShippedBuff(hero, CaptureBuff, BuffType.Aura, Permanent);
             }
             var sounding = capturers.Count > 0;
             if (sounding != (altar.CaptureSoundFx != 0))
-                AltarEffect(altar, ref altar.CaptureSoundFx, sounding ? $"tt_capture_sound_{(ReferenceEquals(altar, Altars[0]) ? "left" : "right")}.troy" : null);
-            var lit = altar.Capturing == Team.Neutral ? 0 : Math.Clamp((int)(altar.Progress * 9.0), 0, 9);
-            if (lit != altar.Lantern)
             {
-                altar.Lantern = lit;
-                AltarEffect(altar, ref altar.LanternFx, lit == 0 ? null : $"treelinebuff{lit}.troy");
+                if (altar.CaptureSoundFx != 0) effects.KillEffect(altar.CaptureSoundFx);
+                altar.CaptureSoundFx = 0;
+                // Riot: bound to the altar and aimed at the first capturing champion, flags 0x120.
+                if (sounding)
+                {
+                    var hero = capturers[0];
+                    altar.CaptureSoundFx = WithAltarPackage(effects, () => effects.CreateEffect(
+                        $"tt_capture_sound_{(ReferenceEquals(altar, Altars[0]) ? "left" : "right")}.troy", altar.Position, target: hero.Position,
+                        targetNetId: hero.NetId, bindNetId: unit.NetId, ownerPosition: hero.Position, persistent: true, flags: 0x120));
+                }
             }
+            if (altar.Opened) ShowLantern(altar, LanternOf(altar), renew: false);
         }
         var toward = altar.Capturing == Team.Order ? 1.0 : altar.Capturing == Team.Chaos ? -1.0 : 0.0;
         var mana = unit.MaxMana * (2.0 + toward * Math.Clamp(altar.Progress, 0.0, 1.0)) / 3.0;
@@ -187,7 +243,13 @@ public sealed partial class TwistedTreelineScript
         Send?.Invoke(SpawnPackets.UnitChangeTeam(unit.NetId, altar.Owner));
         SendIcon(altar);
         _unitScripts.AddShippedBuff(unit, LockBuff, BuffType.Aura, AltarLockSeconds);
+        if (before is Team.Order or Team.Chaos) _unitScripts.Buffs?.Remove(unit, PostLockBuff(before), null);
+        _unitScripts.AddShippedBuff(unit, PostLockBuff(altar.Owner), BuffType.Aura, Permanent);
+        Effects?.StopAnimation(unit);
         SetLockedAnimation(altar, true);
+        if (capturer is not null && AwardGold is { } award)
+            award(capturer, CaptureGold);
+        ShowLantern(altar, LanternOf(altar), renew: true);
         var west = ReferenceEquals(altar, Altars[0]);
         uint once = 0;
         AltarEffect(altar, ref once, $"tt_ghost{(west ? "left" : "right")}{Colour(altar.Owner)}.troy", persistent: false);
@@ -195,6 +257,26 @@ public sealed partial class TwistedTreelineScript
             ? capturer.ChampionName.ToLowerInvariant() : _capturedOnce ? "generic2" : "generic1";
         AltarEffect(altar, ref once, $"tt_vo_{Side(altar)}_{voice}.troy", persistent: false);
         _capturedOnce = true;
+    }
+
+    /// <summary>
+    /// The lantern's step in Riot's replays: the owner's (5 neutral, 9 Order, 1 Chaos), and while the other team captures an owned altar, one
+    /// step toward that team from the capture's start and one more per third of it (1 -> 2, 3, 4, then 9 at the capture). A capture of the
+    /// neutral altar shows no step before it ends.
+    /// </summary>
+    private static int LanternOf(AltarState altar)
+    {
+        var owned = altar.Owner == Team.Order ? 9 : altar.Owner == Team.Chaos ? 1 : 5;
+        if (altar.Owner == Team.Neutral || altar.Capturing == Team.Neutral || altar.Capturing == altar.Owner) return owned;
+        var steps = 1 + Math.Clamp((int)(altar.Progress * 3.0), 0, 2);
+        return owned + (altar.Capturing == Team.Order ? steps : -steps);
+    }
+
+    private void ShowLantern(AltarState altar, int step, bool renew)
+    {
+        if (!renew && step == altar.Lantern) return;
+        altar.Lantern = step;
+        AltarEffect(altar, ref altar.LanternFx, $"treelinebuff{step}.troy");
     }
 
     /// <summary>
@@ -215,7 +297,8 @@ public sealed partial class TwistedTreelineScript
             }
             if (!told.Add(unit.NetId)) continue;
             packets ??= [];
-            packets.Add(DominionPackets.CapturePointEvent(unit.NetId, 0, (byte)index, parFlex: true));
+            packets.Add(DominionPackets.CapturePointEvent(unit.NetId, 0, 0, DominionPackets.CapturePointFlexMode.SmoothedPar));
+            packets.Add(SpellPackets.FaceDirection(unit.NetId, Facing(Altars[index])));
             if (Altars[index].Owner != Team.Neutral) packets.Add(SpawnPackets.UnitChangeTeam(unit.NetId, Altars[index].Owner));
             packets.Add(SpawnPackets.UnitSetMinimapIcon(unit.NetId, Icon(Altars[index])));
         }
