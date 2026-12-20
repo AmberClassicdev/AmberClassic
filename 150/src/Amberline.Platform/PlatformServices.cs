@@ -457,6 +457,8 @@ public sealed class PlatformServices
                 // shows others' pages); saving and selecting are the session's own.
                 case ("masteryBookService", "getMasteryBook"):
                     var bookOwner = BySummoner(N(0));
+                    // NOT RETAIL: the role presets, given once to each summoner at level 30, new and old accounts alike (RolePresets).
+                    masteryBooks.GivePresets(bookOwner.SummonerId, AirDtos.KnownTalents(bookOwner.Loadout.Masteries), bookOwner.Loadout.SummonerLevel);
                     return PlatformMasteryBooks.Book(bookOwner.SummonerId,
                         masteryBooks.For(bookOwner.SummonerId, AirDtos.KnownTalents(bookOwner.Loadout.Masteries)));
                 case ("masteryBookService", "saveMasteryBook"):
