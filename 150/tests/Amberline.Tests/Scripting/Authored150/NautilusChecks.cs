@@ -24,10 +24,11 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, drops.Count, "one hit: " + string.Join(", ", drops));
         TestAssert.Near(Mitigated150(Effect150("NautilusAnchorDrag", 1, 1) + Ap150(nautilus, "NautilusAnchorDrag"), annie.SpellBlock),
             drops[0].Damage, 2.0, "Dredge Line's damage");
-        // They are pulled to 75 units apart about the middle, then the pull's end throws Annie back 175 (NautilusMinorKnockAway).
+        // They are pulled to 75 units apart, Nautilus over 0.813 * gap - 194 (the fit of Riot's 1.0.0.150/151 pulls, NautilusAnchorDragMissile.lua),
+        // then the pull's end throws Annie back 150 (NautilusMinorKnockAway).
         var gap = Dist150(nautilus.Position, annie.Position);
-        TestAssert.True(gap > 200.0 && gap < 300.0, "they meet, then Annie is thrown back a little: " + gap);
-        TestAssert.True(nautilus.Position.X > start.X + 150.0, "Nautilus moved toward Annie");
+        TestAssert.True(gap > 200.0 && gap < 250.0, "they meet, then Annie is thrown back a little: " + gap);
+        TestAssert.Near(0.813 * 600.0 - 194.0, nautilus.Position.X - start.X, 6.0, "Nautilus's share of the way at 600");
     }
 
     [Check("scripting.authored150-nautilus-q-on-terrain-pulls-him-and-halves-the-cooldown")]
