@@ -662,6 +662,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _fourths = new();
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, uint> _buffPackages = new();
+
+    /// <summary>
+    /// The 150 package key of the last buff add sent for this holder's slot, 0 for none (Patch150Units.BuffPackageOfAdd). Riot's 150 server
+    /// fills it on every BuffAdd2: of the 15 642 adds in the 1.0.0.150 replays none carries 0; 7 446 name the caster's character and skin
+    /// ([Character]MissFortune00 on MissFortunePassiveStack), the others an item ([Item]3022), [Shared] or a monster's character.
+    /// </summary>
+    public uint BuffPackageOf(uint holderNetId, byte slot) => _buffPackages.TryGetValue(((ulong)holderNetId << 8) | slot, out var key) ? key : 0;
+
     /// <inheritdoc />
     public uint EffectFourthNetId { get; set; }
 
@@ -864,6 +873,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 return;
             }
             var lead = members.OrderByDescending(member => member.ExpiresAt).First();
+            if (lead.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.WireSlot] = lead.Payload.WirePackage150;
             Enqueue(SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.WireSlot),
                 (byte)lead.Type, nameHash,
                 WireDuration(lead), lead.CasterNetId, checked((byte)members.Count),
@@ -871,6 +881,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             if (added) SendBuffTooltip(unit, buff);
             return;
         }
+        if (added && buff.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.Slot] = buff.Payload.WirePackage150;
         var packet = added
             ? SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.Slot),
                 (byte)buff.Type, nameHash,

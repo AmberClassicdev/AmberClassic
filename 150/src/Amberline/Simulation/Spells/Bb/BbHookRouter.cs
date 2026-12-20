@@ -584,6 +584,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
     {
         "GalioRighteousGustMissile", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
         "Pantheon_GrandSkyfall", "Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall",
+        // Malphite's Ground Slam: globalhit_orange_tar.troy on no unit hit (150: 0 of 97 casts, 151: 0 of 353), Landslide_nova and the
+        // script's own effects went out.
+        "Landslide",
     };
 
     /// <param name="world">
