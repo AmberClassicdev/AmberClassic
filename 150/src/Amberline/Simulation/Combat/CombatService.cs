@@ -427,6 +427,16 @@ public sealed partial class CombatService : IEndOfGameEngine
         "NautilusWideswingAttack",
     };
 
+    /// <summary>
+    /// 150: set by <c>BbNativeHandlers.ApplyDamage</c> around a script's DAMAGESOURCE_ATTACK physical hit made outside an attack override by a spell
+    /// of <see cref="RiotAttackBitOverrides"/>. Trundle's Rabid Bite is no override: TrundleTrollSmash's BuffOnPreAttack skips the swing and casts
+    /// TrundleQ from his extra slots, whose TargetExecute deals the bite as DAMAGESOURCE_ATTACK. Riot's 1.0.0.150/151 replays send that hit as 0x0C
+    /// (156 of 166, the rest magic or true procs), where Parley, Xin Zhao's thrusts and Garen's Decisive Strike, cast the same way, send 0x04.
+    /// </summary>
+    [ThreadStatic] internal static bool ScriptHitCarriesAttackBit;
+
+    internal static bool CastHitCarriesAttackBit(string? spellName) => spellName is not null && RiotAttackBitOverrides.Contains(spellName);
+
     private static bool SwingCarriesAttackBit(Entity? source, bool? attackOverride)
     {
         var overridden = attackOverride ?? source?.ScriptAttackOverride is not null;
@@ -456,6 +466,9 @@ public sealed partial class CombatService : IEndOfGameEngine
         bool ignoreDamageCrit = false,
         bool sendDamagePacket = true)
     {
+        // Taken by this hit alone: a hook it runs (an on-hit item, a shield) deals its own hits without the bit.
+        var scriptBit = ScriptHitCarriesAttackBit;
+        ScriptHitCarriesAttackBit = false;
         if (!double.IsFinite(amount))
             throw new ArgumentOutOfRangeException(nameof(amount));
         // Reconstruction: a hit below zero deals nothing. RapidReload's true damage is health minus one, which is -1 on a unit at zero health (the
@@ -479,7 +492,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // champion under Kayle's Intervention. Reconstruction: the shipped files show the immunity for the shrine alone, so every other InternalRaw
         // use keeps its pre-227 handling, and a unit's own self kill (Bushwhack's trap, a ward's expiry) still passes its own invulnerability.
         var shrineHit = sourceKind == DamageSourceKind.InternalRaw && _world.Get(sourceNetId) is { } shrine && TurretRules.IsShrineTurret(shrine);
-        var swing = sourceKind == DamageSourceKind.Basic && recapOrigin is null && SwingCarriesAttackBit(_world.Get(sourceNetId), attackOverride);
+        var swing = sourceKind == DamageSourceKind.Basic && (scriptBit || recapOrigin is null && SwingCarriesAttackBit(_world.Get(sourceNetId), attackOverride));
         if (IsInvulnerable(target) && !shrineHit && !ownKill || _hooks.IsGodMode(target))
         {
             // The client shows "Invulnerable" for a 0x68 whose result type is DAMAGEFLOW_INVULNERABLE (0; 1 is the same
