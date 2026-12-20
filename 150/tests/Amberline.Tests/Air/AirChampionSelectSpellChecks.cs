@@ -28,6 +28,9 @@ public static class AirChampionSelectSpellChecks
     [Check("server.air-champion-select-dominion-pick-refuses-a-spell-its-level-locks")]
     public static void DominionPickRefusesALockedSpell() => DominionPickAsync().GetAwaiter().GetResult();
 
+    [Check("server.air-champion-select-aram-pick-takes-barrier")]
+    public static void AramPickTakesBarrier() => AramPickAsync().GetAwaiter().GetResult();
+
     [Check("server.air-champion-select-lists-every-seat-with-its-spells-before-the-pick")]
     public static void ListsEverySeatBeforeThePick() => BeforeThePickAsync().GetAwaiter().GetResult();
 
@@ -174,6 +177,29 @@ public static class AirChampionSelectSpellChecks
             var seat = SeatSpells(rig, economy.Id);
             TestAssert.Equal(AirGameDtos.SpellId("SummonerOdinGarrison"), seat.First, "a level-one summoner may pick Garrison");
             TestAssert.Equal(AirGameDtos.SpellId("SummonerHeal"), seat.Second, "the pick keeps Heal");
+        }
+        finally { DeleteDirectory(root); }
+    }
+
+    private static async Task AramPickAsync()
+    {
+        var root = TemporaryDirectory("league-air-champion-select-aram-pick");
+        try
+        {
+            await using var rig = new AirPartyQueueChecks.Rig(root);
+            var host = rig.SignIn("spellarampickhost");
+            var economy = rig.SignIn("spellarampickeconomy", maxed: false);
+            CreateAndJoin(rig, host, economy, 7, 10, GameMaps.AramMode);
+            var created = (AsObject)rig.Games.Current(host.Id)!;
+            rig.Games.Start(host.Id, Convert.ToInt32(created["id"]), Convert.ToInt64(created["optimisticLock"]));
+            var saved = rig.Accounts.Get(economy.Id).Loadout;
+            // AIR 1.70 SpellGeneratedData: Barrier (21) is ARAM's, minLevel 1 (owner report, 20 December 2026: the pick was refused).
+            rig.Games.SelectSpells(economy.Id, AirGameDtos.SpellId("SummonerBarrier"), AirGameDtos.SpellId("SummonerHeal"));
+            var seat = SeatSpells(rig, economy.Id);
+            TestAssert.Equal(AirGameDtos.SpellId("SummonerBarrier"), seat.First, "a level-one summoner may pick Barrier in ARAM");
+            TestAssert.Equal(AirGameDtos.SpellId("SummonerHeal"), seat.Second, "the pick keeps Heal");
+            var after = rig.Accounts.Get(economy.Id).Loadout;
+            TestAssert.Equal((saved.SummonerSpell1, saved.SummonerSpell2), (after.SummonerSpell1, after.SummonerSpell2), "an ARAM-only pick is for this game only");
         }
         finally { DeleteDirectory(root); }
     }
