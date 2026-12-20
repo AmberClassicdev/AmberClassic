@@ -81,10 +81,11 @@ public static partial class ChampionLiveRegressionChecks
     public static void BrandClosureRunsEveryNativeOfItsHooks()
     {
         var module = new BbChampionModule("Brand");
+        // 1.0.0.150: Brand.inibin has no ExtraSpell5 to 8, so BrandWildfireMissile2 to 5 (the faster bounces 1.0.0.144 removed) are out of the closure.
         var needed = new[]
         {
             "CharScriptBrand", "BrandBlaze", "BrandBlazeMissile", "BrandFissure", "BrandConflagration", "BrandConflagrationMissile", "BrandWildfire",
-            "BrandWildfireMissile", "BrandWildfireMissile2", "BrandWildfireMissile3", "BrandWildfireMissile4", "BrandWildfireMissile5", "BrandAblaze",
+            "BrandWildfireMissile", "BrandAblaze",
             "BrandPassive", "BrandPassiveSound", "BrandSearParticle", "BrandScorchAttack", "BrandScorch", "BrandScorchGround",
         };
         foreach (var name in needed)

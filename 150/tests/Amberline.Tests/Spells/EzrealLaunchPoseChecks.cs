@@ -156,7 +156,7 @@ public static partial class ChampionLiveRegressionChecks
         Opcode(packet) == 0x5E && BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == missileId;
 
     private static void AssertB6ChildCast(PlaintextPacket packet, Entity hero, uint hash,
-        byte slot, double castTime, uint missileId, byte flags = 0)
+        byte slot, double castTime, uint missileId, byte flags = 0, double? totalTime = null)
     {
         var bytes = packet.Plaintext.Span;
         TestAssert.Equal(hash, BinaryPrimitives.ReadUInt32LittleEndian(bytes[11..]), "literal shipped child spell hash");
@@ -168,8 +168,9 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal((byte)0, bytes[56], "ground child has no unit target binding");
         TestAssert.Near(castTime, BinaryPrimitives.ReadSingleLittleEndian(bytes[57..]), 1e-6, "normal child windup");
         TestAssert.Near(0, BinaryPrimitives.ReadSingleLittleEndian(bytes[61..]), 0, "no extra cast time");
-        TestAssert.Near(castTime, BinaryPrimitives.ReadSingleLittleEndian(bytes[65..]), 1e-6,
-            "child uses the existing cast-time total-time policy");
+        // totalTime: the designer total time Riot's 1.0.0.150 server sent for this child, where a check has it from the replays.
+        TestAssert.Near(totalTime ?? castTime, BinaryPrimitives.ReadSingleLittleEndian(bytes[65..]), 1e-6,
+            totalTime is null ? "child uses the existing cast-time total-time policy" : "child carries the designer total time Riot sent");
         TestAssert.Near(0, BinaryPrimitives.ReadSingleLittleEndian(bytes[69..]), 0, "no child cooldown");
         TestAssert.Equal(flags, bytes[77], "force-casting flags");
         TestAssert.Equal(slot, bytes[78], "absolute extra slot");
