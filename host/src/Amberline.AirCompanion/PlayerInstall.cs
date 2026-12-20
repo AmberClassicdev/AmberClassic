@@ -617,7 +617,7 @@ internal static class PlayerInstall
         {
             host = connection.Host, port = connection.Port, certificateSha256 = connection.CertificateSha25664hex, name, shortcut,
             folderShortcut = copy,
-            // NOT RETAIL (Amber Classic): kept across a new invite, so the "switch account" shortcut is made once (EnsureSwitchShortcut).
+            // NOT RETAIL (Amber Classic): the "switch account" shortcut an older tool made, until RemoveSwitchShortcut below deletes it.
             switchShortcut = Text(stored, "switchShortcut"),
         });
         PlayerMode.WriteJson(Path.Combine(folder, "stage.json"), new
@@ -635,51 +635,54 @@ internal static class PlayerInstall
         ShellLink.Write(shortcut, link);
         if (previous is not null && !Same(previous, shortcut) && IsOurShortcut(previous, id)) File.Delete(previous);
         if (previousCopy is not null && !Same(previousCopy, copy) && IsOurShortcut(previousCopy, id)) File.Delete(previousCopy);
-        EnsureSwitchShortcut(profile, record.Install, id);
+        RemoveSwitchShortcut(profile, record.Install, id);
         return (folder, shortcut);
     }
 
-    /// <summary>NOT RETAIL (Amber Classic): the "switch account" shortcut's argument after <c>--shortcut &lt;id&gt;</c>.</summary>
+    /// <summary>NOT RETAIL (Amber Classic): the "switch account" shortcut's argument after <c>--shortcut &lt;id&gt;</c>. No longer made
+    /// (20 December 2026); a start that still gets it (a shortcut the player renamed or copied) still forgets the kept token.</summary>
     internal const string SwitchAccountArgument = "--switch-account";
 
     /// <summary>
-    /// NOT RETAIL (Amber Classic, owner's request of 18 December 2026): beside the server's shortcut, "&lt;server&gt; - Switch account" on the
-    /// desktop: the same start after forgetting the kept "stay signed in" token (<see cref="StaySignedInFile"/>), so AIR opens on its login
-    /// form. Made once per server: the server's install and an existing install's next start both call this, and server.json records it,
-    /// so a shortcut the player deleted is not made again. Never stops a start or an install. Null when there was nothing to make.
+    /// NOT RETAIL (Amber Classic): the "switch account" desktop shortcut ("&lt;server&gt; - Switch account", made from 18 December 2026) is
+    /// no longer made (owner's request of 20 December 2026). The server's install and every start call this: it deletes the one server.json
+    /// recorded and any "&lt;server&gt; - Switch account[ n]" on the desktop that is ours for this server (its target and arguments, see
+    /// <see cref="IsOurSwitchShortcut"/>); a player's own file with that name is never touched. Never stops a start or an install.
+    /// Returns the deleted paths.
     /// </summary>
-    internal static string? EnsureSwitchShortcut(PlayerProfile profile, string install, string id)
+    internal static IReadOnlyList<string> RemoveSwitchShortcut(PlayerProfile profile, string install, string id)
     {
-        if (!CompanionLine.StaySignedIn) return null;
-        var folder = Path.Combine(install, "servers", id);
-        var file = Path.Combine(folder, "server.json");
+        var removed = new List<string>();
+        if (!CompanionLine.StaySignedIn) return removed;
+        var file = Path.Combine(install, "servers", id, "server.json");
         try
         {
-            if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file)) is not System.Text.Json.Nodes.JsonObject server) return null;
-            if (server["switchShortcut"] is System.Text.Json.Nodes.JsonValue recorded && recorded.TryGetValue<string>(out var made) && made.Length > 0) return null;
-            var name = server["name"]?.GetValue<string>() ?? DefaultServerName;
-            var tool = Path.Combine(install, ToolFolder);
-            var record = ReadRecord(profile);
-            var icon = record is null ? Path.Combine(tool, WindowlessName) : Path.Combine(record.Game, GameExecutable);
-            string? path = null;
-            for (var number = 1; number < 100 && path is null; number++)
+            if (!File.Exists(file) || System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file)) is not System.Text.Json.Nodes.JsonObject server)
+                return removed;
+            var candidates = new List<string>();
+            if (server["switchShortcut"] is System.Text.Json.Nodes.JsonValue recorded && recorded.TryGetValue<string>(out var made) && made.Length > 0)
+                candidates.Add(made);
+            var name = server["name"] is System.Text.Json.Nodes.JsonValue named && named.TryGetValue<string>(out var text) ? text : DefaultServerName;
+            for (var number = 1; number < 100; number++)
+                candidates.Add(Path.Combine(profile.Desktop, (number == 1 ? $"{name} - Switch account" : $"{name} - Switch account {number}") + ".lnk"));
+            foreach (var path in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                var candidate = Path.Combine(profile.Desktop, (number == 1 ? $"{name} - Switch account" : $"{name} - Switch account {number}") + ".lnk");
-                if (!File.Exists(candidate) || IsOurSwitchShortcut(candidate, id)) path = candidate;
+                if (!IsOurSwitchShortcut(path, id)) continue;
+                File.Delete(path);
+                removed.Add(path);
             }
-            if (path is null) return null;
-            ShellLink.Write(path, new ShellLink.Link(Path.Combine(tool, WindowlessName), $"--shortcut {id} {SwitchAccountArgument}", tool, icon, 0,
-                $"Forget the kept sign-in for {name} and open the login screen"));
-            server["switchShortcut"] = path;
-            PlayerMode.WriteJson(file, server);
-            return path;
+            if (server.ContainsKey("switchShortcut"))
+            {
+                server.Remove("switchShortcut");
+                PlayerMode.WriteJson(file, server);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
                                               or InvalidOperationException or System.Runtime.InteropServices.COMException or ArgumentException)
         {
-            Log(profile, $"switch-account shortcut: not made ({exception.Message})");
-            return null;
+            Log(profile, $"switch-account shortcut: not removed ({exception.Message})");
         }
+        return removed;
     }
 
     internal static bool IsOurSwitchShortcut(string path, string id)
