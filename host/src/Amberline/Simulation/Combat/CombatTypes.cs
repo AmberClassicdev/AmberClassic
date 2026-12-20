@@ -272,6 +272,10 @@ public interface ICombatTransport
     bool IsWireReady(Entity unit);
     void SendBasicAttack(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
         BasicAttackOutcome outcome, int animationIndex);
+    /// <summary>The swing as BasicAttackPos (0x1D): the attack with its attacker's position. A transport without it sends the plain attack.</summary>
+    void SendBasicAttackAt(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
+        BasicAttackOutcome outcome, int animationIndex) =>
+        SendBasicAttack(source, target, missileNetId, extraTimeSeconds, outcome, animationIndex);
     void SendTurretTarget(Entity turret, Entity? target);
     void SendTurretTargetHero(Entity turret, Entity? target);
     void SendAggroOutline(Entity unit, uint targetNetId);

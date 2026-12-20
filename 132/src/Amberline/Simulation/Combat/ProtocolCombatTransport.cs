@@ -38,9 +38,21 @@ public sealed class ProtocolCombatTransport : ICombatTransport
 
     public void SendBasicAttack(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
         BasicAttackOutcome outcome, int animationIndex)
-        => Enqueue(CombatPackets.BasicAttack(source.NetId, target.NetId, missileNetId,
-            slot: CombatRules.AttackSlot(outcome, animationIndex) is var slot && slot == 0 ? (byte)0 : checked((byte)(0x40 + slot)),
-            extraTimeSeconds: extraTimeSeconds));
+        => Enqueue(Attack(source, target, missileNetId, extraTimeSeconds, outcome, animationIndex));
+
+    public void SendBasicAttackAt(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
+        BasicAttackOutcome outcome, int animationIndex)
+        => Enqueue(CombatPackets.BasicAttackAt(Attack(source, target, missileNetId, extraTimeSeconds, outcome, animationIndex), source.Position));
+
+    /// <summary>
+    /// The 0x0D of a swing. Recorded 1.0.0.132 games (48 Summoner's Rift games, 162 000 champion attacks): the slot byte is 0x40 + the attack slot,
+    /// 0x40 for the base attack (0x00 in 0.06 % of them), and a dodged attack keeps its own slot: 0x46 (the dodge attack) never appears.
+    /// </summary>
+    private static PlaintextPacket Attack(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
+        BasicAttackOutcome outcome, int animationIndex)
+        => CombatPackets.BasicAttack(source.NetId, target.NetId, missileNetId,
+            slot: checked((byte)(0x40 + (outcome == BasicAttackOutcome.Dodge ? animationIndex : CombatRules.AttackSlot(outcome, animationIndex)))),
+            extraTimeSeconds: extraTimeSeconds);
 
     public void SendTurretTarget(Entity turret, Entity? target)
         => Enqueue(CombatPackets.AiSetTarget(turret.NetId, target?.NetId ?? 0));

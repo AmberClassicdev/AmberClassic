@@ -30,4 +30,9 @@ public static partial class CombatRules
     /// </remarks>
     private static double? CampMonsterToHeroRatio(Entity attacker) =>
         attacker.Name.StartsWith("Twisted", StringComparison.Ordinal) || attacker.Name is "RabidWolf" or "Lizard" or "Ghast" ? 0.7 : 1.0;
+
+    /// <summary>The 0x69 result bytes of an avoided basic attack. Recorded 1.0.0.132 games (48 Summoner's Rift games): a miss is 0x85 (38 of
+    /// 46), a dodge 0x82 (48 of 55); the 0x80 bit is on every basic attack's damage.</summary>
+    public const byte MissedAttackResult = 0x85;
+    public const byte DodgedAttackResult = 0x82;
 }

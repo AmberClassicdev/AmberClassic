@@ -151,6 +151,8 @@ public static class CombatPackets
     /// </summary>
     public const byte ForceStopFlags = 0x04;
     public const byte StandingSwingFlags = 0x02;
+    /// <summary>KeepAnimating (0x01): the recorded 1.0.0.132 games set it on the stop of a swing still in progress (<see cref="StopAttack"/>).</summary>
+    public const byte KeepAnimatingFlag = 0x01;
     public const byte LandedAttackFlags = 0x00;
 
     public static PlaintextPacket NpcInstantStopAttack(uint attackerNetId, byte flags)
@@ -193,9 +195,11 @@ public static class CombatPackets
     {
         ArgumentNullException.ThrowIfNull(unit);
         var send = unit.ClientAttackArmed || unit.UnitType == UnitType.Hero;
+        // Recorded 1.0.0.132 games (48 Summoner's Rift games): the low bits follow the swing's phase as here, 0x11 before the cast frame, 0x03
+        // between it and the period's end, 0x00 after, so KeepAnimating rides on the two stops of a swing still in progress.
         var flags = forceStop ? ForceStopFlags
-            : unit.ClientSwingDropped ? CancelWindupFlags
-            : unit.ClientSwingMissileNetId != 0 ? StandingSwingFlags : LandedAttackFlags;
+            : unit.ClientSwingDropped ? (byte)(CancelWindupFlags | KeepAnimatingFlag)
+            : unit.ClientSwingMissileNetId != 0 ? (byte)(StandingSwingFlags | KeepAnimatingFlag) : LandedAttackFlags;
         unit.ClientAttackArmed = false;
         unit.ClientSwingDropped = false;
         unit.ClientSwingMissileNetId = 0;
