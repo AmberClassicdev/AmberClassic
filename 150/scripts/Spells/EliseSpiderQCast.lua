@@ -4,6 +4,8 @@
 -- percentage part at most Effect2 (60-300) against monsters. The 8% is the tooltip's text. Her spiderlings leap with her (the 4.17 kit's
 -- behaviour).
 TargetExecuteBuildingBlocks = {
+  -- 1.0.0.150: Riot's server turned the caster here (0x4D in the cast's frame, 251 of 251 of the 150/151 replays).
+  { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "Target" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", Effect = 1 } },
   { Function = BBGetSpellCoefficient, Params = { DestVar = "Ratio", Coefficient = 1 } },
   { Function = BBGetStat, Params = { Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "AbilityPower" } },

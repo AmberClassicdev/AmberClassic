@@ -320,7 +320,6 @@ public static partial class ChampionLiveRegressionChecks
             SpellStep(match, .25);
             match.Runtime.Delivery.Flush();
             TestAssert.Equal(new Position2(-1, 0), hero.Facing, "EZ-03: face west after blinking east");
-            var expected = SpellPackets.FaceDirection(hero.NetId, new Position3(-1, 0, 0));
             // 19 October 2026: the script announces the homing bolt with the cast of EzrealArcaneShiftMissile (extra slot 43, FireWithoutCasting)
             // whose only target is the picked unit. Batch 177 part 2: that spell is Instacast (SpellData*Flags 115716, bit 2), so the cast answer
             // builds no missile on the client (its instacast handler returns before the cast-and-serve routine). The bolt is announced by its
@@ -330,8 +329,12 @@ public static partial class ChampionLiveRegressionChecks
             var childHash = SpellSystem.ProtocolHash("EzrealArcaneShiftMissile");
             foreach (var capture in match.Captures)
             {
-                var face = capture.Packets.FindIndex(packet =>
-                    packet.Plaintext.Span.SequenceEqual(expected.Plaintext.Span));
+                // 1.0.0.150: the face vector is 3D (the height between Ezreal and the unit, as Riot's BBFaceDirection packets), so X and Z are
+                // compared, not the bytes.
+                var face = capture.Packets.FindIndex(packet => Opcode(packet) == 0x54 &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == hero.NetId &&
+                    Math.Abs(BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[5..]) + 1f) < 1e-2f &&
+                    Math.Abs(BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[13..])) < 1e-2f);
                 var bolt = capture.Packets.FindIndex(packet => Opcode(packet) == 0x41 &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[100..]) == childHash);
                 TestAssert.True(face >= 0 && bolt > face,

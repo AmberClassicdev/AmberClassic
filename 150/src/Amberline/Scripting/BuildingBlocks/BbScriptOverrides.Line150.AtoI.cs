@@ -55,6 +55,13 @@ internal static partial class BbScriptOverridesLine
             "V1.0.0.134 notes: Twin Fang damage 60-200 -> 50/85/120/155/190 (the 150 data's Effect1)."),
         new("CassiopeiaNoxiousBlastPoison", "SpellDamageRatio", null, [0.3], [0.2667],
             "V1.0.0.134 notes: Noxious Blast ability power ratio 0.9 -> 0.8; the script deals it in three ticks (0.3 each), so 0.8/3 per tick."),
+        // Port 150: the shared row (host/, batch 352) loads 3.0 into the poison's 3.25 s so that the 132 engine, which ran a BBExecutePeriodically
+        // at the buff's add, dealt three ticks. Riot's server sent the shipped 3.25 s (BuffAdd2 of CassiopeiaNoxiousBlastPoison: 48 of 48 in the
+        // 1.0.0.151 replays; the 1.0.0.151 notes change nothing on Cassiopeia), so the client's buff timer read 3.25 s. This row, applied after
+        // the shared one to the same shipped literal, keeps 3.25. The three ticks (0.8/3 a tick, the tooltip's total) come from the 150 engine's
+        // periodic pass: the first tick at the holder's first pass after the add, the expiry at the pass that reaches 3.25 s.
+        new("CassiopeiaNoxiousBlast", "Duration", null, [3.25], [3.25],
+            "Riot 1.0.0.150/151 servers: CassiopeiaNoxiousBlastPoison BuffAdd2 duration 3.25 (48/48), the 1.0.0.132 script's own value."),
         new("GalioResoluteSmite", "SpellDamageRatio", null, [0.7], [0.6],
             "V1.0.0.138 and 140b notes: Resolute Smite ability power ratio 0.7 -> 0.6. Its damage stays 80-300: the 1.0.0.150 data's Effect1 is 80/135/190/245/300 (the 1.0.0.138 cut to 70-290 is not in it)."),
         new("GravesClusterShotAttack", "SrcValueByLevel", "BonusDamage", [60.0, 105.0, 150.0, 195.0, 240.0], [60.0, 95.0, 130.0, 165.0, 200.0],

@@ -400,6 +400,13 @@ public interface ISpellBuffService
     bool RemoveForRenewal(Entity unit, int slot, object frame) => Remove(unit, slot);
     /// <summary>Sends the removal packets that <see cref="RemoveForRenewal"/> held for this hook run, the ones no add took.</summary>
     void FlushRenewalRemovals(object frame) { }
+    /// <summary>
+    /// 1.0.0.150: ends the buffs of this name on the unit whose timer ran out and that still wait for their holder's pass
+    /// (<c>BuffLifecycle.EndLapsed</c>), before an add of the same name. The default does nothing.
+    /// </summary>
+    void EndLapsed(Entity unit, string name) { }
+    /// <summary>1.0.0.150: whether a buff that ran out ends on its holder's pass (<c>BuffLifecycle.ExpiryPassDue</c> is set).</summary>
+    bool ExpiresOnHolderPass => false;
     bool Has(Entity unit, string name);
     /// <summary>
     /// Adds or refreshes one stack through the authoritative lifecycle. When
