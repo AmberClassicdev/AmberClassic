@@ -1497,7 +1497,13 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         Position2 facing;
         if (BbSpellHost.Distance(unit.Position, target) <= 1e-6) unit.Facing = facing = new Position2(0.0, 1.0);
         else facing = Geometry.FaceTowards(unit, target);
-        if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendFaceDirection(unit, new Position3(facing.X, 0.0, facing.Z));
+        if (!Spells.Effects.IsReferenceReady(unit)) return;
+        // NOT RETAIL parameter of the 150 authored scripts: DoLerp150 (and LerpTime150, default 0) sets the 150 packet's doLerp bit, as
+        // Riot's server did for the turns of the new 150 champions' scripts (see ISpellEffectSink.SendFaceDirection).
+        if (Flag(call, "DoLerp150", false))
+            Spells.Effects.SendFaceDirection(unit, new Position3(facing.X, 0.0, facing.Z), true,
+                call.Value("LerpTime150") is double lerp ? (float)lerp : 0f);
+        else Spells.Effects.SendFaceDirection(unit, new Position3(facing.X, 0.0, facing.Z));
     }
 
     private void GetCastRange(BbCall call)

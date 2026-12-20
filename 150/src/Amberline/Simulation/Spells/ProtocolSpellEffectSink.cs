@@ -399,6 +399,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void SendFaceDirection(Entity unit, Position3 direction) =>
         Enqueue(SpellPackets.FaceDirection(unit.NetId, direction));
 
+    public void SendFaceDirection(Entity unit, Position3 direction, bool doLerp, float lerpTime) =>
+        Enqueue(SpellPackets.FaceDirection(unit.NetId, direction, doLerp, lerpTime));
+
     public void PlayAnimation(Entity unit, string name, bool loop = false, bool lockAnimation = false,
         bool blend = true, float duration = 0)
     {
