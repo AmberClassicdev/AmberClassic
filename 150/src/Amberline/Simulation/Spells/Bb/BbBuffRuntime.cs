@@ -872,6 +872,12 @@ internal sealed class BbBuffRuntime
 
     // landed collects the rows this call places (one per application of an overlapping add) for a held group's own resample
     // once the whole group is on the unit (CommitProcAdds).
+    /// <summary>
+    /// The 150 package key the adds made outside any script run carry while it is set (0: none, the add then names [Shared]). The map
+    /// scripts use it: Riot's server sent the Twisted Treeline's altar and tier buffs under [Character]TT_Buffplat_L00.
+    /// </summary>
+    internal uint WirePackageOverride150 { get; set; }
+
     public BuffState? Add(BbBuffRequest request, ICollection<BuffState>? landed = null)
     {
         // BBBreakSpellShields: the marker add pops every shield the unit holds, those of other champions' scripts and Banshee's Veil
@@ -1061,7 +1067,8 @@ internal sealed class BbBuffRuntime
         if (script is not null) payload.ClientActivationFx = ClientTorch(script);
         // The copy of a buff the polls re-add every period must outlive the interval to the next re-add.
         // Riot's 150 server names, on every buff add, the package of the script run that made it (ProtocolSpellEffectSink.BuffPackageOf).
-        if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
+        if (WirePackageOverride150 != 0) payload.WirePackage150 = WirePackageOverride150;
+        else if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
         if (fromPoll) payload.WireDurationMargin = PollWireMargin;
         if (ReplicatesWithGraceMargin(addType))
             payload.WireDurationMargin = Math.Max(payload.WireDurationMargin, WireGraceStep);
