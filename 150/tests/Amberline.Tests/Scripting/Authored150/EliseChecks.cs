@@ -309,5 +309,35 @@ public static class Authored150EliseChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-elise-spider-form-is-learnt-at-level-one")]
+    public static void SpiderFormIsLearntAtLevelOne()
+    {
+        // 1.0.0.150: Elise's R is learnt at levels 1, 6, 11 and 16 (Data*SpellsUpLevels4, a byte vector 10 60 110 160) and has four ranks
+        // (Data*MaxLevels 5 5 5 4). The server read only string rows: R needed level 6 and stopped at rank 3 ("think elise R is broken").
+        using var match = new Match("Elise", foeChampion: "Ezreal");
+        var hero = match.Hero;
+        hero.Level = 1;
+        for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = 0;
+        hero.SkillPoints = 1;
+        TestAssert.True(match.Runtime.Spells.RankUp(hero, 3), "R is learnt at level 1");
+        TestAssert.Equal(1, hero.SpellRanks[3], "R rank 1");
+        match.Refill();
+        TestAssert.True(match.Cast(3), "Spider Form casts at level 1");
+        match.Advance(0.2);
+        TestAssert.True(Buff(hero, "EliseR") is not null, "she is in spider form");
+        TestAssert.Equal("EliseRSpider", match.Module.SpellName(hero, 3), "the spider's R");
+        hero.SkillPoints = 1;
+        TestAssert.False(match.Runtime.Spells.RankUp(hero, 3), "rank 2 waits for level 6");
+        foreach (var (level, rank) in new[] { (6, 2), (11, 3), (16, 4) })
+        {
+            hero.Level = level; hero.SkillPoints = 1;
+            TestAssert.True(match.Runtime.Spells.RankUp(hero, 3), $"rank {rank} at level {level}");
+            TestAssert.Equal(rank, hero.SpellRanks[3], $"R rank {rank}");
+        }
+        hero.Level = 18; hero.SkillPoints = 1;
+        TestAssert.False(match.Runtime.Spells.RankUp(hero, 3), "no fifth rank");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     private static double Dist(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 }
