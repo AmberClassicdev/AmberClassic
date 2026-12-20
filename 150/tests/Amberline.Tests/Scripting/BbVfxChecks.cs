@@ -220,6 +220,49 @@ public static class BbVfxChecks
     }
 
     /// <summary>
+    /// Port 1.0.0.150: buff particles the 150 templates no longer hand the client (AutoBuffActivateEffect gone from the 150 stub, which preloads
+    /// the particle) are created by the server on the holder for the life of the buff (GameDataPaths.ServerTorchesOfTheScript), as Riot's 1.0.0.151
+    /// traffic shows; and the Sona and Xerath effects spellcompare found missing or extra against that traffic.
+    /// </summary>
+    [Check("scripting.bb-vfx-150-buff-particles-the-server-draws-and-sona-xerath-effects")]
+    public static void BuffParticlesTheServerDraws150()
+    {
+        using (var match = new Match("Soraka"))
+        {
+            match.Learn(1);
+            match.Refill();
+            TestAssert.True(match.Cast(1, match.Hero), "Astral Blessing on Soraka");
+            match.Advance(0.5);
+            var shield = Calls(match, "soraka_astralBless_buf.troy");
+            TestAssert.Equal(1, shield.Count, "the shield particle the 150 template dropped is sent once");
+            TestAssert.Equal(match.Hero.NetId, shield[0].Bind, "bound to the holder");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+        using (var match = new Match("Sona"))
+        {
+            match.Learn(1);
+            match.Refill();
+            TestAssert.True(match.Cast(1), "Aria of Perseverance");
+            match.Advance(0.5);
+            TestAssert.Equal(1, Calls(match, "Sona_AriaHeal_tar.troy").Count(call => call.Bind == match.Hero.NetId), "the 150 heal particle on Sona");
+            TestAssert.Equal(0, Calls(match, "Global_Heal.troy").Count, "not the 132 one");
+            TestAssert.True(Calls(match, "SonaRotShield_buf.troy").Count >= 1, "the shield particle of SonaAriaShield");
+            TestAssert.Equal(0, Calls(match, "BloodSlash.troy").Count + Calls(match, "globalhit_blue_tar.troy").Count, "no default hit pass on the song");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+        using (var match = new Match("Xerath"))
+        {
+            match.Learn(1);
+            match.Refill();
+            TestAssert.True(match.Cast(1), "Locus of Power");
+            match.Advance(0.5);
+            var drips = Calls(match, "Xerath_DarkIron_MagmaDrip.troy");
+            TestAssert.Equal("L_Foot,R_Foot", string.Join(",", drips.Select(call => call.Bone).OrderBy(bone => bone)), "two drips, on the feet, on skin 0 too");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+    }
+
+    /// <summary>
     /// Port 1.0.0.150: the attack bursts 150 moved from the attack records into the scripts (stubs preload them, records switch them off):
     /// Xerath's xerathBasicAttack_tar (Spells/XerathBasicAttack.lua), one per landed swing on the unit hit (Sona's is not the server's); Kog'Maw's critical splash is drawn under its 150 crit name (Patches/KogMawCritAttack.lua).
     /// </summary>
@@ -498,23 +541,26 @@ public static class BbVfxChecks
     // Effect names the client cannot resolve
     // ------------------------------------------------------------------------------------------------------------
 
-    [Check("scripting.bb-vfx-soraka-r-draws-wish-only-on-an-ally-the-heal-leaves-hurt")]
-    public static void WishEffectFollowsTheScriptsHealthGate()
+    [Check("scripting.bb-vfx-soraka-r-draws-wish-on-every-allied-champion-like-riot")]
+    public static void WishEffectOnEveryAlliedChampion()
     {
-        // Wish.luaobj: BBIncHealth, then BBGetPAROrHealth(GetHealthPercent) < 1 gates BBSpellEffectCreate Wish_tar on the target. The percent is the
-        // client's health / max health, so an ally the heal tops up (or one already full) gets no effect: retail's own script.
+        // Wish.luaobj (132) gates Wish_tar on the healed ally being still hurt (BBGetPAROrHealth GetHealthPercent < 1). Riot's 1.0.0.151 traffic
+        // sends Wish_tar on every living allied champion at each cast (5 per cast in three replays), bound to the ally with no target object, so
+        // Patches/Wish.lua moves the create out of the gate and drops its target object. The full-health heroes get it too.
         var gate = Blocks(Script("Wish"), "TargetExecute").First(block => block.Function == "BBIf");
-        TestAssert.Equal("CO_LESS_THAN", (gate.Param("CompareOp") as BbValue.Reference)?.Name, "Wish.luaobj gate is health percent < 1");
+        TestAssert.Equal("CO_LESS_THAN", (gate.Param("CompareOp") as BbValue.Reference)?.Name, "the assist marker keeps the 132 gate");
         TestAssert.False(GameData.Default.Spell("Wish", 3).RawFlag("SpellData*HaveHitEffect"), "Wish.inibin HaveHitEffect is 0: the script owns Wish_tar");
         using var match = new Match("Soraka");
         match.Learn(1);
         match.Refill();
-        match.Ally.Health = 100;                      // rank 1 heals 200 + 0.7 AP: still short of 5000
+        match.Ally.Health = 100;
         TestAssert.True(match.Cast(3), "Wish");
         match.Advance(1.0);
         var wish = Calls(match, "Wish_tar.troy");
-        TestAssert.Equal(1, wish.Count, "one Wish_tar: the hurt ally; the full-health heroes show none");
-        TestAssert.Equal((match.Ally.NetId, match.Ally.NetId), (wish[0].Bind, wish[0].Target), "bound to and targeting the healed ally");
+        var binds = wish.Select(call => call.Bind).OrderBy(id => id).ToArray();
+        TestAssert.Equal(string.Join(",", new[] { match.Hero.NetId, match.Ally.NetId }.OrderBy(id => id)), string.Join(",", binds),
+            "one Wish_tar on Soraka and one on her ally, hurt or not");
+        TestAssert.True(wish.All(call => call.Target == 0), "no target object, as Riot's (target 0)");
     }
 
     [Check("scripting.bb-vfx-casts-that-play-an-fx-track-are-not-instant-and-their-particles-exist")]
