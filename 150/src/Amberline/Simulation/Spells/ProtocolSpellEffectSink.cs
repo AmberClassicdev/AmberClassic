@@ -904,9 +904,57 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         unit.Buffs.Where(member => !ReferenceEquals(member, buff) && member.Overlapping && member.WireSlot == buff.WireSlot &&
             member.HasName(buff.Name) && member.CasterNetId == buff.CasterNetId && ReachesClient(member)).ToList();
 
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): one BBSpellBuffAdd with NumberOfStacks above one goes out as one add that carries the count, as Riot's server
+    /// sent it. Replays 150: IreliaTranscendentBladesSpell 8 adds of count 4, EliseSpiderlingsReady 27 of 2 to 4, TeemoMushrooms 14 of 2 and 3,
+    /// MissileBarrage, EzrealRisingSpellForce, RegenerationPotion; none of those adds is followed by count updates of the same slot in the same
+    /// frame. BbBuffRuntime.Add makes that many applications, one stack each, and each one sent its own delta (an add of count 1 and the
+    /// updates 2, 3, 4 in one frame). While the scope this opens is open, the buff deltas of an add are held per unit and slot and only the last
+    /// one goes out, when the scope closes; a remove in the scope first sends what is held for its slot.
+    /// </summary>
+    public IDisposable BeginStackedAdd()
+    {
+        _stackedAddDepth++;
+        return new StackedAddScope(this);
+    }
+
+    private sealed class StackedAddScope(ProtocolSpellEffectSink sink) : IDisposable
+    {
+        private bool _closed;
+
+        public void Dispose()
+        {
+            if (_closed) return;
+            _closed = true;
+            if (--sink._stackedAddDepth > 0) return;
+            var held = sink._stackedAdds.Values.ToList();
+            sink._stackedAdds.Clear();
+            foreach (var (unit, buff, count) in held) sink.SendBuffDeltaNow(unit, buff, added: true, count);
+        }
+    }
+
+    private int _stackedAddDepth;
+    private readonly Dictionary<(uint Unit, int Slot), (Entity Unit, BuffState Buff, int Count)> _stackedAdds = [];
+
     public void SendBuffDelta(Entity unit, BuffState buff, bool added, int count = 1)
     {
         if (!ReachesClient(buff)) return;
+        if (_stackedAddDepth > 0)
+        {
+            var key = (unit.NetId, buff.Overlapping ? buff.WireSlot : buff.Slot);
+            if (added)
+            {
+                _stackedAdds.Remove(key);
+                _stackedAdds.Add(key, (unit, buff, count));
+                return;
+            }
+            if (_stackedAdds.Remove(key, out var pending)) SendBuffDeltaNow(pending.Unit, pending.Buff, added: true, pending.Count);
+        }
+        SendBuffDeltaNow(unit, buff, added, count);
+    }
+
+    private void SendBuffDeltaNow(Entity unit, BuffState buff, bool added, int count)
+    {
         // Batch 181: the add and the remove carry the name the client holds data for (GameData.ClientBuffName), never two hashes.
         var nameHash = SpellPackets.BuffNameHash(_data.ClientBuffName(buff.Name));
         if (buff.Overlapping)
