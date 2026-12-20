@@ -1175,7 +1175,9 @@ public static class CombatChecks
         }
         // The add step's own buff update runs on the hit's clock (production takes it in the same step as the swing,
         // after the spell phase has counted that step): that sample is what stamps LastTimeExecuted.
-        runtime.Buffs.TickBuffs(target, 0.0);
+        // The hook runs on the holder's quarter-second pass (Riot 150 replays, BbBuffRuntime.OnTick), and that line is stepped by the spell
+        // phase: the sample takes both, as a production step does.
+        Step(0.0);
         var beforeTick = target.Health;
         Step(0.99);
         TestAssert.Equal(beforeTick, target.Health,
