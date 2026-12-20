@@ -29,6 +29,7 @@ internal sealed class PracticeTool
     private const double DummyReviveSeconds = 2.0;
     private const double DummyWalk = 350.0;
     private const double DamageWindow = 60.0;
+    internal const int MaxDummiesPerTeam = 6;
 
     private readonly WorldState _world;
     private readonly GameData _data;
@@ -43,6 +44,7 @@ internal sealed class PracticeTool
     private readonly HeroAttackOrderSystem _orders;
     private readonly SpellSystem _spells;
     private readonly Func<Entity, string, string?> _swapChampion;
+    private readonly Func<Entity, string?> _resetForm;
 
     private readonly Dictionary<uint, DummyState> _dummies = new();
     private readonly List<DamageRecord> _damage = new();
@@ -56,7 +58,7 @@ internal sealed class PracticeTool
 
     public PracticeTool(WorldState world, GameData data, CombatService combat, HeroStatsService stats, ProtocolSpellEffectSink effects,
         NavigationGrid navigation, BuffLifecycle buffs, ShopService shop, WaveScheduler? waves, JungleScheduler? jungle,
-        HeroAttackOrderSystem orders, SpellSystem spells, Func<Entity, string, string?> swapChampion)
+        HeroAttackOrderSystem orders, SpellSystem spells, Func<Entity, string, string?> swapChampion, Func<Entity, string?> resetForm)
     {
         _world = world;
         _data = data;
@@ -71,6 +73,7 @@ internal sealed class PracticeTool
         _orders = orders;
         _spells = spells;
         _swapChampion = swapChampion;
+        _resetForm = resetForm;
         combat.DamageDealt += (source, target, amount, kind, time) =>
         {
             _damage.Add(new DamageRecord(OwnerOf(source), target.NetId, target.IsTrainingDummy, amount, kind, time));
@@ -82,7 +85,7 @@ internal sealed class PracticeTool
     [
         "[Practice] /waves on|off  /wave  /clear [minions|monsters|dummies|all]  /camps  /turrets on|off  /vision on|off",
         "/dummy [enemy|ally] [champion]  /dummy attack|move|revive on|off  /dummy level|hp|armor|mr <n>  /dummy clear",
-        "/item <id>  /heal  /hp <percent>  /skills reset  /champ <name>  /tp (last ping)  /tp base  /damage [seconds|reset]",
+        "/item <id>  /heal  /hp <percent>  /skills reset  /champ <name>  /form reset  /tp (last ping)  /tp base  /damage [seconds|reset]",
         "/summoner 1|2 <spell>: flash ignite heal ghost exhaust smite cleanse clairvoyance clarity teleport revive surge promote",
         "Also: /gold [n]  /level [n]  /cooldowns on|off  /mana on|off  /god on|off  /revive  /speed [n]  /win",
     ];
@@ -90,7 +93,7 @@ internal sealed class PracticeTool
     private static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
     {
         "/help", "/practice", "/waves", "/wave", "/clear", "/camps", "/turrets", "/vision", "/dummy", "/item", "/heal", "/hp", "/skills",
-        "/champ", "/tp", "/damage", "/summoner",
+        "/champ", "/form", "/tp", "/damage", "/summoner",
     };
 
     public static bool Handles(string command) => Commands.Contains(command);
@@ -117,6 +120,7 @@ internal sealed class PracticeTool
                 "/hp" => [Health(hero, args)],
                 "/skills" => [Skills(hero, args)],
                 "/champ" => [Champion(hero, args)],
+                "/form" => [Form(hero, args)],
                 "/summoner" => [Summoner(hero, args)],
                 "/tp" => [Teleport(participant, hero, args)],
                 "/damage" => Damage(hero, args, now),
@@ -231,6 +235,11 @@ internal sealed class PracticeTool
         }
         var champion = rest.Length == 0 ? "Ezreal" : rest[0];
         if (rest.Length > 1) return "Usage: /dummy [enemy|ally|order|chaos] [champion]";
+        // Owner's decision of 19 December 2026 (game dcd6bd3c stopped at 4:19): every dummy that hit a dying champion counted as an assist, and
+        // the death packet takes at most 11 (CombatPackets.ChampionDie, the client asserts below 12), so the throw ended the game. Five real
+        // champions and six dummies of one team stay within it. A dead dummy still counts (it revives); /dummy clear removes them.
+        if (_dummies.Keys.Select(_world.Get).Count(unit => unit is not null && unit.Team == team) >= MaxDummiesPerTeam)
+            return $"At most {MaxDummiesPerTeam} dummies per team. /dummy clear removes them.";
         if (ChampionName(champion) is not { } name) return Fit($"Unknown champion: {champion}");
         if (_world.Allocator.Next(UnitType.Hero) >= NetIdAllocator.RangeFor(UnitType.Hero).Ceiling)
             return "No champion IDs remain for another dummy in this match.";
@@ -385,15 +394,27 @@ internal sealed class PracticeTool
     /// <summary>Every champion spell back to rank 0, one skill point per level, the ranks sent to the client.</summary>
     internal void ResetSkills(Entity hero)
     {
+        ClearSkills(hero);
+        SendSkills(hero);
+    }
+
+    /// <summary>Every champion spell back to rank 0 and one skill point per level, nothing sent (/champ resets before the new champion's script runs).</summary>
+    internal static void ClearSkills(Entity hero)
+    {
         hero.SkillPoints = hero.Level;
         for (var slot = 0; slot < SpellSystem.ChampionSlotCount && slot < hero.SpellRanks.Count; slot++)
         {
             hero.SpellRanks[slot] = 0;
             if (slot < hero.SpellCooldowns.Count) hero.SpellCooldowns[slot] = 0.0;
         }
+    }
+
+    /// <summary>The ranks the hero holds now and its skill points, to the client, and the stat block.</summary>
+    internal void SendSkills(Entity hero)
+    {
         if (!_effects.IsReferenceReady(hero)) return;
         for (var slot = 0; slot < SpellSystem.ChampionSlotCount && slot < hero.SpellRanks.Count; slot++)
-            _effects.SendUpgrade(hero, slot, 0, hero.SkillPoints);
+            _effects.SendUpgrade(hero, slot, hero.SpellRanks[slot], hero.SkillPoints);
         _stats.Refresh(hero, push: true);
     }
 
@@ -404,6 +425,17 @@ internal sealed class PracticeTool
         if (ChampionName(args[0]) is not { } name) return Fit($"Unknown champion: {args[0]}");
         if (string.Equals(name, hero.ChampionName, StringComparison.OrdinalIgnoreCase)) return Fit($"You already play {name}.");
         return _swapChampion(hero, name) is { } refusal ? Fit(refusal) : Fit($"You now play {name}. Skills reset.");
+    }
+
+    /// <summary>
+    /// <c>/form reset</c> (owner's request of 19 December 2026): the champion's own model again, after a stance that pushed another one and never
+    /// takes it off (Udyr). The stance itself (its buff) stays until another stance is cast. A transformation that carries its spells is refused.
+    /// </summary>
+    private string Form(Entity? hero, string[] args)
+    {
+        if (hero is null) return "No champion.";
+        if (args.Length > 1 || args.Length == 1 && !args[0].Equals("reset", StringComparison.OrdinalIgnoreCase)) return "Use /form reset.";
+        return _resetForm(hero) is { } refusal ? Fit(refusal) : Fit($"{hero.ChampionName} is back to the base form.");
     }
 
     /// <summary>

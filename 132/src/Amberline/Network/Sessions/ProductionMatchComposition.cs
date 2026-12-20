@@ -821,20 +821,49 @@ internal static class ProductionMatchComposition
         // NOT RETAIL (Amber Classic practice tool, owner's request of 18 December 2026): the chat commands of the seats that may cheat
         // ("[practice]" games give it to every human seat). /champ swaps the hero's champion in place (SwapChampion below).
         var swaps = 0u;
+        var swapped = new HashSet<uint>();
         PracticeTool? practice = null;
+        // A layer that carries its spells (a transformation: Nidalee's cougar) is the champion script's own state, so it is left to the script.
+        static bool Transformed(Entity hero) => hero.CharacterLayers.Any(layer => layer.OverrideSpells);
+        // The model-only layers (Udyr's stances, which push their model on each other and never pop) are dropped with one pop-all, the client's
+        // whole stack (BbNativeHandlers.PopAllCharacterData without the script id counter: no script runs here).
+        void DropModelLayers(Entity hero)
+        {
+            if (hero.ScriptCharacterData is null && hero.BuriedCharacterLayers.Count == 0) return;
+            hero.ScriptCharacterData = null;
+            hero.BuriedCharacterLayers.Clear();
+            effects.SendPopAllCharacterData(hero);
+        }
+        // NOT RETAIL (owner's request of 19 December 2026: "on est bloqué en Udyr"): /form reset. The pop-all also clears the champion a /champ
+        // pushed, so a swapped hero gets its champion pushed again.
+        string? ResetForm(Entity hero)
+        {
+            if (hero.UnitType != UnitType.Hero || !hero.Alive) return "A living champion is required.";
+            if (Transformed(hero)) return "Leave your transformation first (cast it again).";
+            if (hero.ScriptCharacterData is null && hero.BuriedCharacterLayers.Count == 0) return "No form to leave.";
+            DropModelLayers(hero);
+            if (swapped.Contains(hero.NetId)) effects.SendPushCharacterData(hero, 0x4000_0000u + ++swaps, hero.ChampionName, useSpells: true);
+            stats.Push(hero);
+            return null;
+        }
         string? SwapChampion(Entity hero, string name)
         {
             if (hero.UnitType != UnitType.Hero || !hero.Alive) return "A living champion is required.";
-            if (hero.ScriptCharacterData is not null || hero.BuriedCharacterLayers.Count > 0)
-                return "Leave your current form first (transformation or stance).";
+            if (Transformed(hero)) return "Leave your transformation first (cast it again).";
             var champion = data.Champion(name);
             // The old champion's own script buffs on the hero (its passive and what its spells put on it) leave with it; the buffs of items,
             // masteries, summoner spells and other champions' scripts are kept.
             if (dispatcher.FindModule(hero.ChampionName) is BbChampionModule old && old.Buffs is { } oldBuffs)
                 foreach (var instance in oldBuffs.OfUnit(hero).Where(instance => instance.CasterNetId == hero.NetId).ToArray())
                     oldBuffs.RemoveAll(hero, instance.Name, hero);
+            // Before 19 December 2026 a stance refused the swap, and Udyr's stances never pop: an Udyr stayed Udyr. The stance buffs left above.
+            DropModelLayers(hero);
             var health = hero.MaxHealth > 0.0 ? hero.Health / hero.MaxHealth : 1.0;
             var mana = hero.MaxMana > 0.0 ? hero.Mana / hero.MaxMana : 1.0;
+            // Owner's report of 19 December 2026 (a Nidalee turned Karma had no R): the skills are reset before the new champion's CharOnActivate,
+            // as for a hero just created. Karma's and Nidalee's scripts give R its first rank there (BBIncSpellLevel); on the old champion's ranks
+            // that rank went past the spell's last one, the stat block threw and the rest of the hook (Karma's passive and Mantra) never ran.
+            PracticeTool.ClearSkills(hero);
             hero.ChampionName = name;
             hero.SkinId = 0;
             hero.ActiveSpellNames.Clear();
@@ -856,15 +885,21 @@ internal static class ProductionMatchComposition
                 }
                 scripted.ActivateHero(hero);
             }
+            // The two shipped adds the spawn makes for a champion whose script lacks them (the hero's spawn above): the old champion's took theirs away.
+            if (!hero.Buffs.Any(buff => buff.Name == TeamSizeCatchUp.ControllerBuff))
+                unitScripts.AddShippedBuff(hero, TeamSizeCatchUp.ControllerBuff, BuffType.Internal, TeamSizeCatchUp.ControllerSeconds);
+            if (dispatcher.FindModule(name) is null && !hero.Buffs.Any(buff => buff.Name == "APBonusDamageToTowers"))
+                unitScripts.AddShippedBuff(hero, "APBonusDamageToTowers", BuffType.Internal, 25000.0);
             // The client draws the new champion and builds its spellbook from it: the same character push with spells a transformation sends
             // (BBPushCharacterData OverrideSpells, Nidalee's cougar). Its ids start far above the scripts' own.
             effects.SendPushCharacterData(hero, 0x4000_0000u + ++swaps, name, useSpells: true);
-            practice?.ResetSkills(hero);
+            swapped.Add(hero.NetId);
+            practice?.SendSkills(hero);
             stats.Push(hero);
             return null;
         }
         practice = new PracticeTool(world, data, combat, stats, effects, navigation, buffs, shopModel, waves, scheduler, heroOrders, spells,
-            SwapChampion);
+            SwapChampion, ResetForm);
         practice.Participants = session.Participants;
         // The greeting goes the way the slash commands' answers and the bots' lines go (the session's outbound path, DuelSession.QueuePrivateChat):
         // a channel-5 chat envelope queued for one observer of the replication path never showed in the client (game 614, 18 December).
