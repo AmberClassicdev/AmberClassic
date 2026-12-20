@@ -1727,8 +1727,8 @@ public sealed partial class UtilityBrain : IBrain
             Task = "retreat";
             var t = Progress(o, me.Position) - 0.08;
             // Sundial server.bot.utility.retreat-home: far off its lane with a hero just seen, the fountain stays the goal.
-            var offLane = o.Lanes.Count == 3 && Distance(LanePoint(o, Progress(o, me.Position)), me.Position) > 1200.0 &&
-                o.Time - _faced < RecallSettle;
+            // Amber Classic: on the Twisted Treeline too (its lane is one of the two side lanes, see Retreat's OffLane).
+            var offLane = (o.Lanes.Count == 3 || Tt(o)) && OffLane(o, me.Position) && o.Time - _faced < RecallSettle;
             if (onFoot || offLane || t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain))
                 Move(o, o.OwnFountain, acts);
             else
@@ -4602,8 +4602,12 @@ public sealed partial class UtilityBrain : IBrain
                     Task = "xp-hold";
                     break;
                 }
+                // Amber Classic (owner, 20 December 2026, Twisted Treeline game f70c57a3 at 6:05: Master Yi, top laner, retreated from the
+                // enemy's altar side toward their base and died there): far off its lane, its place on the lane is the route's nearest point,
+                // which can be the far end in the enemy's base; walking back along the lane from there goes through it. It walks home.
                 var t = Math.Min(Progress(o, me.Position) - 0.08, front - 0.06);
-                if (t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain)) Move(o, o.OwnFountain, acts);
+                if (t <= 0.0 || OffLane(o, me.Position) || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain))
+                    Move(o, o.OwnFountain, acts);
                 else MoveOnLane(o, KeepOutOfTurrets(o, LanePoint(o, t)), acts);
                 break;
             }
@@ -6043,6 +6047,9 @@ public sealed partial class UtilityBrain : IBrain
             if (e.Id == id) return e;
         return null;
     }
+
+    /// <summary>More than 1200 from its lane's route (Sundial's retreat-home distance).</summary>
+    private static bool OffLane(Observation o, Position2 p) => o.Lane.Count >= 2 && Distance(LanePoint(o, Progress(o, p)), p) > 1200.0;
 
     private static bool NearLane(Observation o, Position2 p)
     {
