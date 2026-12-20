@@ -492,14 +492,15 @@ public static partial class ChampionLiveRegressionChecks
         match.Clear();
         TestAssert.True(match.TryCastGround(0, 0, match.Hero(1).Position), "Rupture is cast at the foe");
         for (var tick = 0; tick < 60; tick++) match.Runtime.Tick(1.0 / 30.0);
-        var hash = SpellPackets.BuffNameHash("rupture_cas_01");
+        // 150: Cho'Gath's own team gets rupture_cas_01_green_team (150/scripts/Patches/Rupture.lua).
+        var hash = SpellPackets.BuffNameHash("rupture_cas_01_green_team");
         var created = match.Captures[0].Packets.Where(packet => Opcode(packet) == 0x8D)
             .SelectMany(packet => Decode(packet).GetProperty("groups").EnumerateArray()
                 .Where(group => group.GetProperty("effect_name_hash").GetUInt32() == hash)
                 .SelectMany(group => group.GetProperty("effects").EnumerateArray()))
             .Select(effect => effect.GetProperty("net_assigned_id").GetUInt32())
             .ToList();
-        TestAssert.True(created.Count >= 1, "Rupture's rupture_cas_01 is created");
+        TestAssert.True(created.Count >= 1, "Rupture's rupture_cas_01_green_team is created");
         for (var tick = 0; tick < 900; tick++) match.Runtime.Tick(1.0 / 30.0);
         var killed = match.Captures[0].Packets.Where(packet => Opcode(packet) == 0x3D)
             .Select(packet => BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]))
