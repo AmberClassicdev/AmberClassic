@@ -148,6 +148,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         EnsureUsable();
         _runtime.Tick(dt);
         if (dt > 1e-12) SendReconnectStates();
+        SendReplicationBatches(force: false);
         // MatchRuntime.Flushes Delivery once per source simulation step. Keep
         // this boundary to the native flush so an oversized wall step does
         // not cause an extra visibility/lifecycle pass.
@@ -164,6 +165,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         EnsureUsable();
         _runtime.Delivery.Flush();
         SendReconnectStates();
+        SendReplicationBatches(force: true);
         _host.Flush();
     }
 
@@ -771,8 +773,27 @@ public sealed class MatchRuntimeNetwork : IDisposable
         {
             var processed = receiver.View.Store.Process(packet, receiver.Hero?.NetId ?? 0);
             if (processed is null) return;
-            packet = processed;
+            // 1.0.0.150: replication blocks go out as one packet per period, as Riot's did (ClientReplicationStore.Batches); a client
+            // still loading gets them as they come.
+            foreach (var due in receiver.View.Store.Batch(processed, hold: receiver.Ready)) SendWire(peer, due);
+            return;
         }
+        SendWire(peer, packet);
+    }
+
+    /// <summary>The held replication blocks of every playing client whose period has passed (all of them with <paramref name="force"/>).</summary>
+    private void SendReplicationBatches(bool force)
+    {
+        var now = _runtime.World.Clock.Now();
+        foreach (var participant in _runtime.Session.Participants)
+        {
+            if (participant.ConnectionId is not { } connectionId || !_peers.TryGetValue(connectionId, out var peer)) continue;
+            foreach (var due in participant.View.Store.TakeBatch(now, force)) SendWire(peer, due);
+        }
+    }
+
+    private void SendWire(LeagueEnetPeer peer, PlaintextPacket packet)
+    {
         var flags = packet.Reliability switch
         {
             LeaguePacketReliability.Reliable => LeagueEnetPacketFlags.Reliable,

@@ -15,7 +15,7 @@ namespace Amberline.Network.Replication;
 /// native object starts with zero sync ids and zero values) and everything on a new connection (<see cref="Clear"/>).
 /// </para>
 /// </summary>
-public sealed class ClientReplicationStore
+public sealed partial class ClientReplicationStore
 {
     private const byte ReplicationOpcode = 0xCD;
     private const int Registries = 5;
@@ -65,6 +65,7 @@ public sealed class ClientReplicationStore
         _withoutManager.Clear();
         _healthHidden.Clear();
         _targetable.Clear();
+        ClearBatch();
     }
 
     /// <summary>The client created this unit anew (or lost its store): the next block must carry every field.</summary>
@@ -155,6 +156,7 @@ public sealed class ClientReplicationStore
             var count = spec.ReadCreations(bytes, ids);
             for (var index = 0; index < count; index++)
             {
+                NoteCreation(ids[index]);
                 Forget(ids[index]);
                 _withoutManager.Remove(ids[index]);
                 _healthHidden.Remove(ids[index]);
