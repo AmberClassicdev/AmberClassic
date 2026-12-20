@@ -790,6 +790,8 @@ public sealed class BrainSeats
             };
         }
         foreach (var buff in hero.Buffs) self.Buffs.Add(buff.Name);
+        self.FeastStacks = hero.Buffs.Where(buff => string.Equals(buff.Name, "Feast", StringComparison.OrdinalIgnoreCase))
+            .Sum(buff => Math.Max(1, buff.Stacks));
         self.SkillPoints = hero.SkillPoints;
         self.EvolvePoints = hero.EvolvePoints;
         self.EvolveFlags = hero.EvolveFlags;
