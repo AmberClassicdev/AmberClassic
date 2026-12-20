@@ -328,8 +328,13 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // are such scripts, while every item and talent one passes 0, so the AP term counts for those two sources as well.
         var spellSource = sourceNumber is (int)BbDamageSource.DAMAGESOURCE_SPELL or (int)BbDamageSource.DAMAGESOURCE_SPELLAOE
             or (int)BbDamageSource.DAMAGESOURCE_SPELLPERSIST;
+        // 150 (Riot 1.0.0.150/151 replays, 20 December 2026): a magic DAMAGESOURCE_PERIODIC call takes its coefficient as well. Teemo's Toxic
+        // Shot is the live one (ToxicShotParticle: impact and tick, both PERIODIC): Riot's pairs on one target are 10 and 6 without ability
+        // power, 26 and 10 at about 40, 159 and 61 at about 270, the tooltip's (+40% AP) and (+10% AP). Flat, the poison ignored ability
+        // power altogether. The other shipped magic PERIODIC calls with a coefficient are scripts nothing adds (LayWasteAoE, CannonBarrageAoE,
+        // SmiteMarker, ToxicShot_Internal) and SonaCrescendo's old tick, which the 150 line replaces; every item periodic passes 0.
         if (type == BbDamageType.MAGIC_DAMAGE && (spellSource || sourceNumber is (int)BbDamageSource.DAMAGESOURCE_PROC
-                or (int)BbDamageSource.DAMAGESOURCE_ATTACK))
+                or (int)BbDamageSource.DAMAGESOURCE_ATTACK or (int)BbDamageSource.DAMAGESOURCE_PERIODIC))
             amount += Sum(call, "SpellDamageRatio") * attacker.AbilityPower;
         else if (type == BbDamageType.TRUE_DAMAGE && spellSource)
             // Amber Classic (player report, 18 December 2026: "the true damage portion of Ahri Q doesn't scale with AP"): a spell's true
@@ -364,8 +369,15 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             ignoreDamageCrit: ignoreCrit,
             // CallForHelpAttackerVar: the unit idle camps wake on (ShacoBoxSpell credits Shaco and names the box); absent, the attacker.
             callForHelpSource: Unit(call, "CallForHelpAttackerVar"),
-            critical: critical);
+            critical: critical,
+            attackBit: sourceNumber == (int)BbDamageSource.DAMAGESOURCE_ATTACK && type == BbDamageType.PHYSICAL_DAMAGE &&
+                       RiotAttackBitScriptHits.Contains(_host.Frame.ScriptName));
     }
+
+    // 1.0.0.150: a script's DAMAGESOURCE_ATTACK hit goes out without the attack bit (0x04, Parley 315 of 362), except where Riot's server sent it
+    // as an attack's (0x0C): Trundle's Chomp, cast in the swing's place by TrundleTrollSmash's BBSkipNextAutoAttack (160 of 166 in the
+    // 1.0.0.150/151 replays). The swings made with an attack override are in CombatService.RiotAttackBitOverrides.
+    private static readonly HashSet<string> RiotAttackBitScriptHits = new(StringComparer.OrdinalIgnoreCase) { "TrundleQ" };
 
     /// <summary>
     /// Whether the hit's <c>HitResult</c> is <c>HIT_Critical</c> (batch 301). The damage native reads it with the integer getter
@@ -940,10 +952,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     /// (DrMundo03 on his cleaver's Global_Slow, EliseSpider00 in spider form, AncientGolem00 on the blue buff's effect).
     /// Without a source: OdinRecallImproved under [Mastery]414 like RecallImproved (no Dominion replay). 0 leaves the choice to Patch150Wire.
     /// </summary>
-    private uint EffectPackage150() => _host.HasFrame ? EffectPackage150(_host.Frame, Spells.World) : 0;
+    private uint EffectPackage150() => _host.HasFrame ? EffectPackage150(_host.Frame, Spells.World, Spells.Data.Paths) : 0;
 
     /// <summary>The package key of an effect made in <paramref name="frame"/> (see the instance overload).</summary>
-    internal static uint EffectPackage150(BbHookFrame frame, WorldState world)
+    internal static uint EffectPackage150(BbHookFrame frame, WorldState world, Amberline.Data.GameDataPaths paths, bool scriptLoadOrder = true)
     {
         if (frame.ItemId != 0) return Patch150Wire.PackageHash($"[Item]{frame.ItemId}");
         // A buff's effects take the package of the script run that added the buff (VayneSilverParticle1, which the silver-bolt debuff adds
@@ -953,16 +965,42 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         if (frame.ScriptName.StartsWith("Summoner", StringComparison.OrdinalIgnoreCase)) return Patch150Wire.PackageHash("[Shared]");
         var caster = frame.Caster ?? (frame.Buff is { CasterNetId: not 0 } buff ? world.Get(buff.CasterNetId) : null) ?? frame.Owner;
         if (caster is null) return 0;
+        caster = CubeChampion150(caster, world);
+        // 1.0.0.150: the character that loaded the script first in the chain of the caster's hero (ScriptPackages150): Wukong's R under
+        // MonkeyKingClone, Shyvana's R and dragon-form W and E under Shyvana. A spell record's own hit effect (BbHookRouter.DrawDefaultEffect)
+        // keeps the caster's character: MonkeyKingDecoySwipe's monkeyKing_decoy_tar is keyed MonkeyKing in Riot's traffic (24 of 24), though
+        // the script loads under MonkeyKingClone.
+        if (scriptLoadOrder && ScriptPackages150.PackageOf(frame.ScriptName, caster, world, paths) is not 0 and var loaded) return loaded;
         var character = caster.ScriptCharacterData?.SkinName ?? (caster.UnitType == UnitType.Hero ? caster.ChampionName : caster.BoundCharacter ?? caster.Name);
         return string.IsNullOrEmpty(character) ? 0 : Patch150Wire.CharacterPackageHash(character, caster.SkinId);
+    }
+
+    /// <summary>
+    /// 1.0.0.150: the unit whose package an effect made by a script's helper cube goes under. Riot's server keyed the effects that scripts
+    /// ran on a TestCube under the champion who put the cube down, with that champion's skin: Gangplank's Cannon Barrage (its cube and the
+    /// cube of each ball: pirate_cannonBarrage_aoe_indicator, _point and _tar, GangPlank_SpecialForces_R_* under Gangplank05, 1.0.0.151 replays
+    /// 14aa…, 59…, 5b…, 6d…: 1 400 effects, none under TestCube) and Galio's Resolute Smite runes. A placemarker's owner is the first unit
+    /// that applied a buff to it (PlacemarkerApplier): the barrage cube's is Gangplank, a ball cube's the barrage cube. Up to three steps.
+    /// </summary>
+    private static Entity CubeChampion150(Entity unit, WorldState world)
+    {
+        var current = unit;
+        for (var step = 0; step < 3 && current.UnitType != UnitType.Hero; step++)
+        {
+            var character = current.ScriptCharacterData?.SkinName ?? current.BoundCharacter ?? current.Name;
+            if (character is null || !character.StartsWith("TestCube", StringComparison.OrdinalIgnoreCase) || current.OwnerNetId == 0) break;
+            if (world.Get(current.OwnerNetId) is not { } owner) break;
+            current = owner;
+        }
+        return current.UnitType == UnitType.Hero ? current : unit;
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BbBuffInstance, System.Runtime.CompilerServices.StrongBox<uint>> BuffPackages150 = new();
 
     /// <summary>Notes the 150 package key of the script run that added <paramref name="buff"/> (BbBuffRuntime, at the buff's first add).</summary>
-    internal static void NoteBuffPackage150(BbBuffInstance buff, BbHookFrame frame, WorldState world)
+    internal static void NoteBuffPackage150(BbBuffInstance buff, BbHookFrame frame, WorldState world, Amberline.Data.GameDataPaths paths)
     {
-        var package = EffectPackage150(frame, world);
+        var package = EffectPackage150(frame, world, paths);
         if (package != 0) BuffPackages150.AddOrUpdate(buff, new System.Runtime.CompilerServices.StrongBox<uint>(package));
     }
 
@@ -1116,6 +1154,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // FacesTarget: wire flag 0x0080, the emitter's per-frame target-facing branch, recorded in docs/maintenance/2026-09-24-orianna-native-retest.md; the
         // effect keeps following its source and target, so a replay for a late observer reads their positions at delivery.
         var faces = Flag(call, "FacesTarget", false) && targetObject is not null;
+        // Riot's 150 server also set 0x0080 on a create with FacesTarget, no target object and a direction (OrientTowardsVar): Battlecast
+        // Cho'Gath's Chogath_Mecha_Scream_cas.troy goes out bound to nothing, target 0, flags 0xA0, with the cast's direction (18 of 18 in
+        // the 1.0.0.151 replays with the skin), and Riven's exile_Q_01/02_detonate creates of the shipped RivenTriCleaveDamage go out the same way. Only the wire flag: the live source and target positions below still need a target object.
+        var facesOrientation = Flag(call, "FacesTarget", false) && targetObject is null && call.Value("OrientTowardsVar") is not null;
         // Batch 479b (proven in the client: the flags word's 0x100 binds a PARFlexValue to the effect):
         // BindFlexToOwnerPAR (Odin_Prism_Red/Green, the centre crystals' shards) sets it on the wire. The shipped scripts that set it bind the
         // flex to their owner's PAR, which the wire carries for the unit (ProductionMatchComposition.ReplicatesPar).
@@ -1166,7 +1208,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 // 0x20 (EFFCREATE_SIMULATE_WHILE_OFF_SCREEN; 150 exe 0x9a03fc sets the emitter's render bit 2): Riot's 150 server set it on the
                 // script-made effects (LoLReplay replays of October 2012: 0x20 or 0xA0 with FacesTarget on 97% of them; 0 mostly on the engine's
                 // own hit effects). The 132 scripts pass no Flags of their own (0 in every SpellEffectCreate of release 0.0.0.68).
-                flags: (ushort)(0x0020 | (faces ? 0x0080 : 0) | (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
+                flags: (ushort)(0x0020 | (faces || facesOrientation ? 0x0080 : 0) | (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
                 fowTeam: EffectTeam(call, "FOWTeam", "FOWTeamOverrideVar") ?? placemarker?.Team,
                 fowRadius: call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
             Spells.Effects.EffectPackage = 0;
@@ -1455,7 +1497,25 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         Position2 facing;
         if (BbSpellHost.Distance(unit.Position, target) <= 1e-6) unit.Facing = facing = new Position2(0.0, 1.0);
         else facing = Geometry.FaceTowards(unit, target);
-        if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendFaceDirection(unit, new Position3(facing.X, 0.0, facing.Z));
+        if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendFaceDirection(unit, FaceVector3(unit, location, target, facing));
+    }
+
+    /// <summary>
+    /// 1.0.0.150: the face packet's vector as Riot's server sent it for a script's BBFaceDirection (150/151 replays: EzrealMysticShot,
+    /// AhriOrbofDeception, Headbutt...): the 3D unit vector from the unit, at its ground height, to the point, at its own height, so it
+    /// carries a small Y wherever the two heights differ (Ezreal -0.003 to 0.001, SightWard up to 0.2). Ours sent a flat vector. The point's
+    /// height is the location's y when the script's table has one, else the ground's.
+    /// </summary>
+    private Position3 FaceVector3(Entity unit, object location, Position2 target, Position2 facing)
+    {
+        if (BbSpellHost.Distance(unit.Position, target) <= 1e-6) return new Position3(facing.X, 0.0, facing.Z);
+        var navigation = Spells.Movement.Navigation;
+        var to = location is BbTable table && table["y"] is { } y ? BbRuntimeNames.Number(y) : navigation.HeightAt(target);
+        var dx = target.X - unit.Position.X;
+        var dy = to - navigation.HeightAt(unit.Position);
+        var dz = target.Z - unit.Position.Z;
+        var length = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        return new Position3(dx / length, dy / length, dz / length);
     }
 
     private void GetCastRange(BbCall call)
@@ -1579,7 +1639,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         }
         var slot = ChampionSlot(call, owner, "SlotNumber");
         owner.SpellCooldowns[slot] = seconds;
-        Spells.Effects.SendCooldown(owner, slot, seconds);
+        // 1.0.0.150: a script's ultimate cooldown carries the client's ready-voice bit (Patch150Wire.SetCooldown).
+        Spells.Effects.SendScriptCooldown(owner, slot, seconds);
     }
 
     private void IncPermanentFlatParPoolMod(BbCall call) =>

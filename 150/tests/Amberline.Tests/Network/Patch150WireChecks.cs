@@ -247,7 +247,7 @@ public static class Patch150WireChecks
         minion[0x2B] = (byte)'M';
         var spawned = Patch150Wire.ToClient(3, minion, units)!;
         TestAssert.Equal(168, spawned.Length, "SpawnMinion 171 -> 168");
-        TestAssert.Equal((ushort)(200 | 1 << 9 | 1 << 10), BinaryPrimitives.ReadUInt16LittleEndian(spawned.AsSpan(0x1E)));
+        TestAssert.Equal((ushort)(200 | 1 << 9 | 1 << 10 | 1 << 13), BinaryPrimitives.ReadUInt16LittleEndian(spawned.AsSpan(0x1E)));
         TestAssert.Equal((byte)'M', spawned[0x28], "name @0x28");
 
         var turret = WithNetId(0xA6, Turret, 79);
@@ -629,6 +629,11 @@ public static class Patch150WireChecks
         TestAssert.Equal(12.5f, BinaryPrimitives.ReadSingleLittleEndian(champion.AsSpan(6)));
         TestAssert.Equal((byte)0x41, Wire(SpellPackets.SetCooldown(Hero, 1, 300f, isSummoner: true), units)[5], "summoner slot 1");
         TestAssert.Equal(0, Wire(SpellPackets.SetCooldown(Hero, 64, 1f), units).Length, "slot above 63: dropped");
+        // A script's ultimate cooldown (Riot: 1 767 slot-3 SetCooldown with bit 7, all set by scripts): 10 bytes on the wire, bit 7 set.
+        var voiced = Wire(SpellPackets.SetCooldown(Hero, 3, 40f, readyVoice: true), units);
+        TestAssert.Equal(10, voiced.Length, "the server's 11th byte is not sent");
+        TestAssert.Equal((byte)0x83, voiced[5], "slot 3 with the ready-voice bit");
+        TestAssert.Equal(40f, BinaryPrimitives.ReadSingleLittleEndian(voiced.AsSpan(6)));
     }
 
     [Check("protocol.150-pop-all-character-data")]
@@ -657,8 +662,11 @@ public static class Patch150WireChecks
         var wire = Wire(CombatPackets.ApplyDamage(Hero, Minion, 42f, CombatPackets.WithDamageType(0x84, DamageType.Magic)), new Patch150Units());
         TestAssert.Equal(18, wire.Length);
         TestAssert.Equal((byte)0x62, wire[0]);
-        TestAssert.Equal((byte)0x94, wire[5]);
+        // Riot's 150 server: the target in the header, bit 7 of the type byte never set (replays 1.0.0.150/151).
+        TestAssert.Equal((byte)0x14, wire[5]);
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(1)));
         TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(6)));
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(10)));
         TestAssert.Equal(42f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(14)));
     }
 
@@ -710,7 +718,13 @@ public static class Patch150WireChecks
         TestAssert.Equal(Patch150Wire.CharacterPackageHash("EliseSpider", 0), Package(spider), "not pushed yet");
         var other = new Patch150Units { FxOwners = units.FxOwners };
         Wire(SpawnPackets.CreateHero(elise, 2, "Other", "Elise", teamIsOrder: false, skinId: 1), other);
-        Wire(SpellPackets.PushCharacterData(elise, 1, "EliseSpider", useSpells: true), other);
+        // Riot's 150 server ends ChangeCharacterData at the name's NUL: [0x94][net id][stack id][use spells]"EliseSpider"\0 = 22 bytes.
+        var push = Wire(SpellPackets.PushCharacterData(elise, 1, "EliseSpider", useSpells: true), other);
+        TestAssert.Equal(22, push.Length, "ChangeCharacterData ends at the name's NUL");
+        TestAssert.Equal((byte)0x94, push[0]);
+        TestAssert.Equal((byte)1, push[9], "use spells");
+        TestAssert.Equal("EliseSpider", System.Text.Encoding.ASCII.GetString(push, 10, 11));
+        TestAssert.Equal((byte)0, push[21]);
         var pushed = Wire(FxPackets.CreateGroup(spider, 0x40000901, new(100, 200), new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), other);
         TestAssert.Equal(Patch150Wire.CharacterPackageHash("EliseSpider", 1), BinaryPrimitives.ReadUInt32LittleEndian(pushed.AsSpan(6)));
         Wire(SpellPackets.PushCharacterData(nidalee, 1, "Nidalee_Cougar", useSpells: true), units);
@@ -833,7 +847,10 @@ public static class Patch150WireChecks
         TestAssert.Equal(Patch150Wire.CharacterPackageHash("Elise", 0), BinaryPrimitives.ReadUInt32LittleEndian(Sent(cocoon).AsSpan(13)),
             "a character that was not given: skin 0");
         TestAssert.Equal(cocoon, BinaryPrimitives.ReadUInt32LittleEndian(Sent(cocoon).AsSpan(9)), "the name hash stays at 9");
-        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(Sent(SpellPackets.BuffNameHash("Recall")).AsSpan(13)), "a Data/Spells buff: 0");
+        // An add no script run made (Stun, Taunt, Fear of a native): Riot's server names the shared package, never 0 (0 of 88 197 adds).
+        TestAssert.Equal(0xd553ffbdu, Patch150Wire.PackageHash("[Shared]"));
+        TestAssert.Equal(0xd553ffbdu, BinaryPrimitives.ReadUInt32LittleEndian(Sent(SpellPackets.BuffNameHash("Recall")).AsSpan(13)),
+            "a Data/Spells buff with no adding script: [Shared]");
         // Riot's 150 server names, on a Data/Spells buff, the package of the script run that added it (MissFortunePassiveStack under
         // [Character]MissFortune00 in the replays): the sink's key for the holder's slot.
         var stack = SpellPackets.BuffNameHash("MissFortunePassiveStack");

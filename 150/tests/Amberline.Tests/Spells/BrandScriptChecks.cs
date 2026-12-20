@@ -203,13 +203,15 @@ public static partial class ChampionLiveRegressionChecks
         BrandLearn(brand, e: 1);
         annie.Position = new Position2(brand.Position.X + 400.0, brand.Position.Z);
         TestAssert.True(match.TryCast(0, 2, annie), "Conflagration on Annie");
-        // The cast and the missile take 0.4 s at most; then the burn: a tick every 1.05 s and one more when the 4 s run out.
+        // The cast and the missile take 0.4 s at most; then the burn: three ticks and one more when the 4 s run out. The 1.05 s period is
+        // tested on the holder's quarter-second pass only (Riot 150/151 spectator replays: ticks at 1.30 to 1.55 s, 2.59 and 3.62 s after
+        // the add, 1.035 s apart, and the last one at the buff's end).
         var drops = BrandDrops(match, annie, 5.2);
         var burn = drops.Skip(1).ToList();
         TestAssert.Equal(4, burn.Count, "four burn ticks after the hit: " + string.Join(" ", drops.Select(drop => $"{drop.T:0.00}:{drop.Damage:0.0}")));
         var expected = BrandMitigated(annie.MaxHealth * 0.02, annie.SpellBlock);
         foreach (var tick in burn) TestAssert.Near(expected, tick.Damage, 1.2, "2 % of the maximum health, magic-resistance reduced");
-        TestAssert.True(burn[1].T - burn[0].T is > 1.0 and < 1.12 && burn[2].T - burn[1].T is > 1.0 and < 1.12, "a tick every 1.05 s");
+        TestAssert.True(burn[1].T - burn[0].T is > 0.95 and < 1.3 && burn[2].T - burn[1].T is > 0.95 and < 1.3, "a tick about every second, on the holder's pass: " + string.Join(" ", drops.Select(drop => $"{drop.T:0.00}:{drop.Damage:0.0}")));
         TestAssert.False(annie.Buffs.Any(buff => buff.Name == "BrandAblaze"), "the buff is gone after four seconds");
         // A monster: 2 % of 20000 would be 400, the script takes at most 80 from a neutral unit.
         var monster = new Entity(match.Runtime.World.Allocate(UnitType.Monster), EntityKind.Monster, UnitType.Monster, Team.Neutral,
@@ -490,14 +492,15 @@ public static partial class ChampionLiveRegressionChecks
         match.Clear();
         TestAssert.True(match.TryCastGround(0, 0, match.Hero(1).Position), "Rupture is cast at the foe");
         for (var tick = 0; tick < 60; tick++) match.Runtime.Tick(1.0 / 30.0);
-        var hash = SpellPackets.BuffNameHash("rupture_cas_01");
+        // 150: Cho'Gath's own team gets rupture_cas_01_green_team (150/scripts/Patches/Rupture.lua).
+        var hash = SpellPackets.BuffNameHash("rupture_cas_01_green_team");
         var created = match.Captures[0].Packets.Where(packet => Opcode(packet) == 0x8D)
             .SelectMany(packet => Decode(packet).GetProperty("groups").EnumerateArray()
                 .Where(group => group.GetProperty("effect_name_hash").GetUInt32() == hash)
                 .SelectMany(group => group.GetProperty("effects").EnumerateArray()))
             .Select(effect => effect.GetProperty("net_assigned_id").GetUInt32())
             .ToList();
-        TestAssert.True(created.Count >= 1, "Rupture's rupture_cas_01 is created");
+        TestAssert.True(created.Count >= 1, "Rupture's rupture_cas_01_green_team is created");
         for (var tick = 0; tick < 900; tick++) match.Runtime.Tick(1.0 / 30.0);
         var killed = match.Captures[0].Packets.Where(packet => Opcode(packet) == 0x3D)
             .Select(packet => BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]))

@@ -22,6 +22,19 @@ internal sealed class ProductionServices
     public CombatService? Combat { get; set; }
     public BuffEffectService? BuffEffects { get; set; }
     public ItemVisionService ItemVision { get; set; } = null!;
+    /// <summary>The match's spell system, once made: the missiles in flight are read from it (<see cref="TeamSightAdditions"/>).</summary>
+    public Amberline.Simulation.Spells.SpellSystem? Spells { get; set; }
+    private Amberline.Simulation.Spells.MissileSight150? _missileSight;
+
+    /// <summary>
+    /// The team sight that is no unit's own: the item vision (wards, timed bubbles) and, 1.0.0.150, the missiles in flight whose record
+    /// carries MissilePerceptionBubbleRadius (<see cref="Amberline.Simulation.Spells.MissileSight150"/>).
+    /// </summary>
+    public IEnumerable<VisionProvider> TeamSightAdditions(Team team)
+    {
+        _missileSight ??= new Amberline.Simulation.Spells.MissileSight150(_world, _data);
+        return ItemVision.Providers(team).Concat(_missileSight.Providers(Spells, team));
+    }
     public JungleScheduler? Scheduler { get; set; }
     public DuelSession? Session { get; set; }
     public ReplicationDelivery Delivery { get; set; } = null!;
@@ -155,11 +168,14 @@ internal sealed class ProductionServices
                 AiScript: "Pet.lua", ShowMinimapIcon: pet.ShowMinimapIcon),
                 _navigation.HeightAt(entity.Position)));
         }
-        var displayName = entity.IsSummonerBeacon ? "Beacon" : entity.Name;
+        var displayName = entity.IsSummonerBeacon ? "Beacon" : MinionWireNames.Of(entity, entity.Name);
+        // Bit 9 of the 150 spawn u16 is the BBSpawnMinion's IgnoreCollision (Entity.SpawnIgnoreCollision): Riot's 150/151 replays match the
+        // 132 scripts' flag on every scripted spawn (OlafAxe, JarvanIVWall, cubes, Nidalee's trap, Orianna's ball 1; ghouls, ShacoBox,
+        // Heimerdinger's turrets, Maokai's sproutling, wards 0). Ours always sent 0.
         var skinName = entity.IsSummonerBeacon ? "SummonerBeacon" : entity.Name;
         return CreationWithStats(entity, SpawnPackets.SpawnMinion(new SpawnMinionSnapshot(entity.NetId,
             SessionSpawnService.MapNetNodeId, entity.Position, TeamMapping.ToNative(entity.Team),
-            displayName, skinName, entity.IsWard, SkinId: entity.SkinId, VisibilitySize: (float)entity.VisibilitySize),
+            displayName, skinName, entity.IsWard, entity.SpawnIgnoreCollision, SkinId: entity.SkinId, VisibilitySize: (float)entity.VisibilitySize),
             _navigation.HeightAt(entity.Position)));
     }
 

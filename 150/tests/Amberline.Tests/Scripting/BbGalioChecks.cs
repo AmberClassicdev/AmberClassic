@@ -251,6 +251,39 @@ public static class BbGalioChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 
+    /// <summary>
+    /// 1.0.0.150: GalioBulwark.inibin carries <c>SpellData*DoesntBreakChannels</c>, so Bulwark cast during Idol of Durand leaves the channel
+    /// running (SpellSystem.KeepsChannel). Resolute Smite has no such flag and still cuts it.
+    /// </summary>
+    [Check("scripting.150-galio-bulwark-does-not-break-idol-of-durand")]
+    public static void BulwarkKeepsTheIdolChannel()
+    {
+        TestAssert.True(GameData.Default.Spell("GalioBulwark").RawFlag("SpellData*DoesntBreakChannels"), "GalioBulwark.inibin sets DoesntBreakChannels");
+        TestAssert.False(GameData.Default.Spell("GalioResoluteSmite").RawFlag("SpellData*DoesntBreakChannels"), "GalioResoluteSmite.inibin does not");
+        using (var match = Arena(rank: 1))
+        {
+            TestAssert.True(match.Cast(3), "Idol of Durand is accepted on himself");
+            match.Advance(0.5);
+            TestAssert.True(match.Module.Channels!.Of(match.Hero) is not null, "the channel runs");
+            var armor = match.Hero.Armor;
+            TestAssert.True(match.Cast(1, match.Hero), "Bulwark is accepted on himself during the channel");
+            match.Advance(0.3);
+            TestAssert.True(match.Module.Channels!.Of(match.Hero) is not null, "the channel still runs after Bulwark");
+            TestAssert.True(Buff(match.Hero, "GalioIdolOfDurand") is not null, "the Idol's buff is still on him");
+            TestAssert.Near(armor + 30.0, match.Hero.Armor, 1e-6, "and Bulwark took effect: 30 armor at rank one");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+        using (var match = Arena(rank: 1))
+        {
+            TestAssert.True(match.Cast(3), "Idol of Durand is accepted on himself");
+            match.Advance(0.5);
+            TestAssert.True(match.Module.Channels!.Of(match.Hero) is not null, "the channel runs");
+            TestAssert.True(match.Cast(0, at: match.Foe.Position), "Resolute Smite is accepted during the channel");
+            match.Advance(0.3);
+            TestAssert.True(match.Module.Channels!.Of(match.Hero) is null, "a spell without the flag ends the channel");
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------------------
     // Death and respawn
     // ------------------------------------------------------------------------------------------------------------

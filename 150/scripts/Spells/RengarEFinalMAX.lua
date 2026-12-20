@@ -1,4 +1,5 @@
 -- Rengar, Bola Strike with five Ferocity: the bola reaching its target, and the root it leaves (see RengarE.lua). NOT RETAIL: written
+-- The root is a BUFF_Net (22), as Riot's 1.0.0.151 server sent RengarEFinalMAX (33 of 33) and as Riot's own roots are typed.
 -- for Amberline (150/scripts/README.md). In the 1.0.0.150 client this script is also the root buff (its stub carries BuffName RengarERoot,
 -- the icon and the "Snared" text). 1.0.0.150 tooltip: "Ferocity bonus: Roots the target for Effect5 second". The damage and the slow
 -- are RengarE's, as the tooltip gives them; this file's own Effect1/Effect3 (10 more) are not in any tooltip and are not used.
@@ -15,7 +16,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
   { Function = BBApplyDamage, Params = { AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", TargetVar = "Target", Damage = 0,
       DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0,
-      PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+      PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Slow", SpellName = "RengarE", Effect = 3, LevelVar = "Level" } },
   { Function = BBMath, Params = { Src1Var = "Slow", Src1Value = 0, Src2Value = -0.01, DestVar = "Slow", DestVarTable = "NextBuffVars", MathOp = MO_MULTIPLY } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Root", SpellName = "RengarE", Effect = 5, LevelVar = "Level" } },
@@ -24,7 +25,7 @@ TargetExecuteBuildingBlocks = {
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
       FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "RengarEFinalMAX", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_Snare, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Root",
+      StacksExclusive = true, BuffType = BUFF_Net, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Root",
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = true, IsHiddenOnClient = false } },
   { Function = BBMath, Params = { Src1Value = 2.5, Src2Var = "Root", Src2Value = 0, DestVar = "Duration", DestVarTable = "NextBuffVars", MathOp = MO_SUBTRACT } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "RengarESlow", BuffAddType = BUFF_REPLACE_EXISTING,

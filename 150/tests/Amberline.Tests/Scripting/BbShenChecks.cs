@@ -59,7 +59,7 @@ public static class BbShenChecks
         match.Advance(match.CastFrameOf(0));
         TestAssert.Near(6.0, match.Hero.SpellCooldowns[0], 0.05, "rank one's 6-second cooldown starts at the cast frame");
         var tapSeen = Appears(match, victim, "ShenVorpalStar", 1.0);
-        TestAssert.Near(5.0, Vanishes(match, victim, "ShenVorpalStar", 7.0) - tapSeen, 0.15, "the mark runs five seconds");
+        HolderPass150.Ends(5.0, Vanishes(match, victim, "ShenVorpalStar", 7.0) - tapSeen, "the mark runs five seconds, to the victim's pass", before: 0.15, poll: 0.15);
         match.Advance(1.0);
         // Rank one deals 60 magic (Effect1 of the 150 data). The headless harness's victim takes less than that through its own stats (62.7 at zero
         // resistance); the production scenario S-Shen measures the same hit at 54.5 through Ezreal's resistance. The band pins the rank, not the mitigation.
@@ -79,7 +79,7 @@ public static class BbShenChecks
         TestAssert.True(match.Cast(1, match.Hero), "W casts on himself");
         TestAssert.Near(9.0, match.Hero.SpellCooldowns[1], 0.05, "rank one's 9-second cooldown starts at the cast");
         var feintSeen = Appears(match, match.Hero, "ShenFeint", 0.5);
-        TestAssert.Near(3.0, Vanishes(match, match.Hero, "ShenFeint", 4.5) - feintSeen, 0.15, "the shield lasts 3 seconds");
+        HolderPass150.Ends(3.0, Vanishes(match, match.Hero, "ShenFeint", 4.5) - feintSeen, "the shield lasts 3 seconds, to his pass", before: 0.15, poll: 0.15);
     }
 
     /// <summary>
@@ -101,7 +101,7 @@ public static class BbShenChecks
         var tauntSeen = Appears(match, match.Foe, "Taunt", 2.0);
         var taunt = Vanishes(match, match.Foe, "Taunt", 3.0) - tauntSeen;
         // 1.0.0.150: 1.5 seconds at every rank (Effect1 of the 150 data; Shen/Patch_history V1.0.0.134), read by Patches/ShenShadowDash.lua.
-        TestAssert.Near(1.5, taunt, 0.15, "the champion it collides with is taunted for 1.5 seconds");
+        HolderPass150.Ends(1.5, taunt, "the champion it collides with is taunted for 1.5 seconds, to its pass", before: 0.15, poll: 0.15);
         match.Advance(1.0);
         TestAssert.Near(575.0, Distance(start, match.Hero.Position), 3.0, "the dash runs 575 units");
         TestAssert.True(BbM3.Buff(match.Ally, "Taunt") is null, "an ally on the line is not taunted");

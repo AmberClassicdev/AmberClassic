@@ -583,14 +583,36 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// (150/replays/152, the 150 protocol; no 150 replay has Pantheon and the three 1.0.0.151 ones that list him hold no game data) send it on none of 15 jumps and 13 falls,
     /// while pantheon_grandskyfall_cas, _tar_green, _up and _land go out (owner, 20 December 2026: an effect of another champion copied into a
     /// record and never sent by Riot is removed).
+    /// Elise's Spider Form and Human Form (EliseR, EliseRSpider; EliseRDummy has the same field) name Swain's swain_metamorph.troy: Riot's
+    /// 1.0.0.150 and 1.0.0.151 traffic sends it on none of 125 + 124 and 113 + 111 casts (spellcompare, 20 December 2026).
+    /// Spirit Rush's bolts (AhriTumbleMissile): the 132 record's Ahri_SpiritRush_tar.troy is drawn by its patch (Patches/AhriTumbleMissile.lua),
+    /// which picks Foxfire Ahri's variant as Riot's server did; the pass would add the base particle beside it.
     /// </summary>
     private static readonly HashSet<string> RecordHitNotSentByRiot = new(StringComparer.OrdinalIgnoreCase)
     {
         "GalioRighteousGustMissile", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
         "Pantheon_GrandSkyfall", "Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall",
+        "EliseR", "EliseRSpider", "EliseRDummy", "AhriTumbleMissile",
         // Malphite's Ground Slam: globalhit_orange_tar.troy on no unit hit (150: 0 of 97 casts, 151: 0 of 353), Landslide_nova and the
         // script's own effects went out.
         "Landslide",
+        // Malzahar's Nether Grasp: the record's AlzaharNetherGrasp_tar.troy on no target (151: 0 of 18 casts, 152: 0 of 33); the script's
+        // AlzaharNetherGrasp_beam went out.
+        "AlZaharNetherGrasp",
+        // Vladimir's Tides of Blood: the VladimirTidesofBlood record (132 and 150 alike) names VladTidesofBlood_tar.troy as its hit effect and the
+        // spell is a self area cast, so the pass drew it at the cast on Vladimir and on every hero around him, allies included. Riot's 1.0.0.151
+        // traffic (4 games, 465 casts) sends it only where a VladimirTidesofBloodNuke missile lands (never more creates than missiles, none before
+        // 0.25 s), and on skin 5 never (0 of 142 casts: the nuke's script draws VladTidesofBlood_BloodKing_tar instead).
+        "VladimirTidesofBlood",
+        // Amumu's Tantrum: the 132 record's Tantrum_tar.troy is drawn by its patch (Patches/Tantrum.lua) as Riot's server drew it (bound to
+        // the unit hit on its spine, no target unit: 151, 1113 effects), with Sad Robot Amumu's variant; the pass would add the base beside it.
+        "Tantrum",
+        // Pantheon's Heartseeker Strike (E): the record names Cho'Gath's feast_tar.troy and globalhit_physical.troy; Riot's server sent neither (1.0.0.152:
+        // 0 of 198 casts; no 1.0.0.150/151 replay has a Pantheon), only the channel's globalhit_orange_tar on the unit hit.
+        "Pantheon_Heartseeker",
+        // Heimerdinger's CH-1 Concussion Grenade: the record's heimerdinger_CH1_grenade__temp_tar.troy on no unit hit (151: 0 of 99 casts); the
+        // script's own effects and the TestCubeRender went out.
+        "CH1ConcussionGrenade",
     };
 
     /// <param name="world">
@@ -621,7 +643,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // permission_shadowbolt_tar, permission_mana_flare_tar): the hit effect names the attacker's package, is bound to the unit hit at the
         // spell's hit bone (root for Veigar's Primordial Burst), has no target object, flags 0, the attacker as the fourth net id (@0xC) and
         // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height) on a living target.
-        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World);
+        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World, _host.Spells.Data.Paths, scriptLoadOrder: false);
         effects.EffectFourthNetId = (frame.Caster ?? frame.Owner)?.NetId ?? 0;
         try
         {
@@ -1611,10 +1633,15 @@ internal sealed partial class BbHookRouter : IBbHookSink
         var from = new Position3(attacker.Position.X, navigation.HeightAt(attacker.Position), attacker.Position.Z);
         // InitSpell asserts a positive designer cast time and a spell end at or after the cast frame.
         var castTime = Math.Max(attacker.AttackWindup, 0.05);
-        var info = new SpellCastInfo(SpellSystem.ProtocolHash(attack.SpellName), attacker.NetId, Math.Max(1, attack.Level), attacker.NetId,
+        // 1.0.0.150: Riot's server sent an attack's cast with no spell id (0) and with the attacker's attack speed multiplier, next to times
+        // already divided by it (1 282 casts of JudicatorRighteousFuryAttack, KogMawBioArcaneBarrageAttack and KennenMegaProc in the
+        // 1.0.0.150/151 replays: id 0 on every one, multiplier 1.00 to 3.60; an ordinary spell's cast has an id and 1.0). The server sent the
+        // attacker's id and 1.0.
+        var speed = attacker.AttackSpeedMod is > 0.0 and var mod && double.IsFinite(mod) ? (float)mod : 1.0f;
+        var info = new SpellCastInfo(SpellSystem.ProtocolHash(attack.SpellName), 0, Math.Max(1, attack.Level), attacker.NetId,
             // The swing's cost rides in the castInfo (ManaCost), which the client's own cost routine spends at its cast frame.
             missileNetId, at, at, [new SpellCastTarget(target.NetId, at, 0)], 0.0f, (float)_swingCosts.GetValueOrDefault(attacker.NetId),
-            checked((byte)attack.Slot), from, 1.0f,
+            checked((byte)attack.Slot), from, speed,
             (float)castTime, 0.0f, (float)Math.Max(attacker.AttackPeriod, castTime), 0.0f, AutoAttackFlag);
         _host.Spells.Effects.SendCast(attacker, info);
         _castSwingMissile = missileNetId;

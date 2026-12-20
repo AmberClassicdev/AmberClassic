@@ -256,11 +256,12 @@ public static partial class BbAnnieDifferentialChecks
         var second = double.Parse(pulses[1][..pulses[1].IndexOf(' ')], CultureInfo.InvariantCulture);
         // BBExecutePeriodically keeps overdue time (the next run is due at the previous due time + 1 s), so the spacing is
         // one second to within the 1/30 s step.
-        TestAssert.Near(1.0, second - first, Step + 1e-6, "the period is one second");
-        TestAssert.True(first > 1.0 && first < 1.1, $"first pulse right after the first full second: {first}");
+        // 1.0.0.150: on the holder's pass, which comes 0.25 s after the last one (8 steps): 1.067 s here, 1.03 to 1.05 s at Riot.
+        TestAssert.Near(1.04, second - first, 0.05, "the period is one second, on the holder's pass");
+        TestAssert.True(first > 1.0 && first <= 1.0 + 2 * HolderPass150.Lag + 0.05, $"first pulse after the first full second, on the holder's pass (its first update is 0 to one pass after the add): {first}");
 
         run.Foe.Position = pet.Position + new Position2(900, 0);
-        run.Advance(0.6);
+        run.Advance(0.6 + HolderPass150.Lag); // 1.0.0.150: the 3 s buff ends on its holder's pass
         TestAssert.False(pet.Alive, "OnBuffDeactivate deals 10000 true damage to the owner when the 3 s buff expires");
         TestAssert.False(pet.Buffs.Any(buff => ReferenceEquals(buff, state)), "the buff is gone");
         TestAssert.Equal(2, run.Log.Hits.Count(line => line.Contains("Annie->Foe", StringComparison.Ordinal)), "no pulse out of range");

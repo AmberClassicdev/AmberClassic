@@ -147,7 +147,7 @@ public static class BbTristanaChecks
         TestAssert.Near(Mitigated(250.0, resist), DealtOf(match, "Foe", 250.0), 1.0, "250 magic at rank five, through the foe's resistance; hits " + Hits(match, "Foe"));
         TestAssert.True(Buff(match.Foe, "RocketJumpSlow") is not null, "the landing slows the foe");
         // The slow lasts 2.5 seconds from the landing (about 0.9 s after the cast): gone 3.5 seconds after the cast.
-        Advance(match, 2.0);
+        Advance(match, 2.0 + HolderPass150.Lag); // 1.0.0.150: it ends on the foe's pass
         TestAssert.True(Buff(match.Foe, "RocketJumpSlow") is null, "the slow is over 2.5 seconds after the landing");
     }
 
@@ -172,6 +172,7 @@ public static class BbTristanaChecks
         // One tick may fall on either side of the five-second mark: a tick is 46 times the resistance factor.
         var perTick = Mitigated(46.0, resist);
         TestAssert.Near(5.0 * perTick, DealtOf(match, "Foe", 46.0), perTick + 0.5, "five ticks of 46 magic; hits " + Hits(match, "Foe"));
+        Advance(match, HolderPass150.Lag); // 1.0.0.150: both end on the foe's pass
         TestAssert.True(Buff(match.Foe, "GrievousWound") is null, "the wound ends with the burn");
         TestAssert.Near(1.0, match.Runtime.Combat.HealingReceivedMultiplier(match.Foe), 1e-6, "healing is whole again");
     }
@@ -231,7 +232,7 @@ public static class BbTristanaChecks
     // Buster Shot
     // ------------------------------------------------------------------------------------------------------------
 
-    // A missile of 1600 (600 units: 0.375 s) after the 0.25 s cast; the target and everything within 175 of it are thrown 600, 800 or 1000 beyond
+    // A missile of 1600 (600 units: 0.375 s) after the 0.25 s cast; the target and everything within 175 of it are thrown 400, 600 or 800 beyond (Riot's 151/152 servers; the 132 script said 600/800/1000)
     // the distance to Tristana and stunned for half a second; the target takes 300, 400 or 500 magic (1.5 ability power).
     [Check("scripting.bb-tristana-buster-shot-knocks-the-area-back-and-stuns")]
     public static void BusterShotThrowsTheAreaAndStuns()
@@ -262,8 +263,8 @@ public static class BbTristanaChecks
         var resist = target.SpellBlock;
         Advance(match, 1.5);
         TestAssert.Near(Mitigated(500.0, resist), DealtOf(match, "Foe", 500.0), 1.0, "500 magic at rank three, through the resistance after the knock; hits " + Hits(match, "Foe"));
-        TestAssert.Near(600.0 + 1000.0, Distance(start, target.Position), 15.0, "the target is thrown 1000 beyond 600");
-        TestAssert.Near(Math.Sqrt(600.0 * 600.0 + 160.0 * 160.0) + 1000.0, Distance(start, neighbour.Position), 15.0, "the neighbour is thrown 1000 beyond its place");
+        TestAssert.Near(600.0 + 800.0, Distance(start, target.Position), 15.0, "the target is thrown 800 beyond 600");
+        TestAssert.Near(Math.Sqrt(600.0 * 600.0 + 160.0 * 160.0) + 800.0, Distance(start, neighbour.Position), 15.0, "the neighbour is thrown 800 beyond its place");
         TestAssert.True(Buff(target, "BusterShot") is null, "the stun is over");
     }
 

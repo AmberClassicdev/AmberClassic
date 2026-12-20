@@ -92,7 +92,7 @@ public static class BbTwitchChecks
             match.Advance(0.1);
             lasted += 0.1;
         }
-        TestAssert.Near(4.0, lasted, 0.25, "four seconds of stealth at rank one");
+        HolderPass150.Ends(4.0, lasted, "four seconds of stealth at rank one, to her pass", before: 0.25, poll: 0.1);
         TestAssert.Near(baseSpeed + 0.3, hero.AttackSpeedMod, 0.01, "30 percent attack speed when it ends");
         TestAssert.True(Of(hero, "HideInShadowsBuff") is not null, "the attack speed buff");
         TestAssert.Near(16.0, hero.SpellCooldowns[0], 0.5, "16 seconds of cooldown start when the stealth ends");

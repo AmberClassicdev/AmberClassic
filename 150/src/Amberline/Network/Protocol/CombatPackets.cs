@@ -981,6 +981,38 @@ public static class CombatPackets
         return Packet(stream, LeaguePacketReliability.Reliable, Unit(unitNetId));
     }
 
+    /// <summary>
+    /// NPC_MessageToClient (132 <c>0x1B</c>, 150 <c>0x18</c>; the same handler in both, 132 0x788180, 150 0x8199a0): the text a script's
+    /// <c>BBSay</c> shows over a unit. The 150 handler reads a bubble byte at 0x11 (0 here), a u32 at 0xD (0: floating text), the floating
+    /// text type as a u32 at 0x13 (the FLOATTEXT_ order of the 150 client: 0 Invulnerable, 21 Countdown) and the text, NUL-ended, at 0x17
+    /// (a localization key such as game_lua_Highlander, or a literal). Riot's 150/151 servers sent it so (replays of 150/replays: 0xD, 0x11
+    /// and 0x12 zero; type 0 for a spell's name, 21 for the " 3" " 2" " 1" of Chum the Waters and Time Bomb). The eight bytes at 5 are not
+    /// read by the handler: Riot's hold two u16 values and then 00 00 00 40. For a champion the pair is n, n + 1 with n = its net id's low
+    /// 16 bits + 93 on Summoner's Rift (30 games of 150/replays, every champion: net ids 0x19-0x22 give 118-127; 82 and 47 on the two
+    /// smaller games). Our champions are net ids 1-10, so n = low 16 bits + 117 gives Riot's 118-127 for the ten seats. A reconstruction:
+    /// what the pair counts is unknown, Riot's other units (minions, the Time Bomb's targets) carry pairs with no rule found (154/157,
+    /// 208/622), and they get the same n, n + 1 here.
+    /// </summary>
+    public static PlaintextPacket MessageToClient(uint unitNetId, string text, int floatTextType)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        using var writer = ProtocolEncoding.Writer(0x17 + bytes.Length + 1, out var stream);
+        writer.Write((byte)0x1B);
+        writer.Write(unitNetId);
+        var first = (ushort)Math.Min(ushort.MaxValue - 1, (unitNetId & 0xFFFF) + 117);
+        writer.Write(first);
+        writer.Write((ushort)(first + 1));
+        writer.Write(0x40000000u);
+        writer.Write(0u);
+        writer.Write((byte)0);
+        writer.Write((byte)0);
+        writer.Write((uint)floatTextType);
+        writer.Write(bytes);
+        writer.Write((byte)0);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable, Unit(unitNetId));
+    }
+
     public static PlaintextPacket BuildingDie(uint buildingNetId, uint killerNetId)
     {
         using var writer = ProtocolEncoding.Writer(9, out var stream);

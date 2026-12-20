@@ -855,7 +855,16 @@ public sealed class MatchRuntimeNetwork : IDisposable
             SendBatch(peer.ConnectionId);
             wire = Encrypted(plaintext);
         }
-        else wire = packet.ToWireBytes(_runtime.Cipher, _units150);
+        else
+        {
+            // Any other channel-3 packet (EndSpawn and StartGame go unencrypted) leaves after the batch held before it, as the
+            // headless wire capture already modelled. Sent at once, EndSpawn overtook the turret creations (CreateTurret 0x9A) held
+            // for the flush: the 150 client's EndSpawn kills every scene turret not yet bound to a net id (death animation and the
+            // turret-death global effect), and the late CreateTurret reset them, so every tower and fountain turret exploded at the start
+            // (the owner's Twisted Treeline games of 20 December 2026, r3dlog: CreateTurret handled after PKT_StartGame).
+            if (packet.Channel == LeagueProtocolConstants.CombatChannel) SendBatch(peer.ConnectionId);
+            wire = packet.ToWireBytes(_runtime.Cipher, _units150);
+        }
         // Patch 150: a packet the 150 client does not have (Patch150Wire) is not sent.
         if (wire.Length == 0 && packet.Plaintext.Length != 0) return;
         if (_log is not null && packet.Channel != 0 && _log.Admit("PKT", "DEBUG"))
@@ -1019,7 +1028,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
                 checked((byte)Math.Clamp(hero.SkillPoints, 0, byte.MaxValue))));
         // Patch 150: the evolution points and evolved slots (Kha'Zix), owner-only replicated fields.
         if (hero.EvolvePoints != 0 || hero.EvolveFlags != 0)
-            packets.Add(CombatPackets.HeroEvolve(hero.NetId, hero.EvolvePoints, hero.EvolveFlags));
+            packets.Add(CombatPackets.HeroEvolve(hero.NetId, hero.EvolvePoints, hero.EvolveFlags,
+                runtime.SyncIds.Next(hero.NetId)));
 
         // What BuildingBlocks scripts changed in the book (BBSetSpell on an inventory or extra slot, BBSetTargetingType): the same 0x35 and 0x1A
         // they sent when they ran, replayed in slot order. The four champion slot names went out above, as SetSpellData. A reconnect rebuilds
