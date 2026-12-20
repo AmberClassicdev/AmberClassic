@@ -31,7 +31,7 @@ public static class BbB909Checks
         hero.AttackTarget = null;
         var hitAt = match.Now;
         match.Advance(2.5);
-        var margin = grit!.Payload.WireDurationMargin;
+        const double margin = 0.0; // 1.0.0.150: no wire margin (ProtocolSpellEffectSink.WireDuration).
         var gritHash = SpellPackets.BuffNameHash("GravesPassiveGrit");
         var slot = -1;
         var held = 0;
