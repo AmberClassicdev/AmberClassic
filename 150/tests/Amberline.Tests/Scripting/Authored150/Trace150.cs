@@ -198,6 +198,10 @@ public static partial class ChampionLiveRegressionChecks
         Cast150(match, zyra, 1, new Position2(annie.Position.X - 100.0, annie.Position.Z + 100.0)); Run150(match, 1.0, "Zyra W seed 2");
         Cast150(match, zyra, 2, annie.Position); Run150(match, 3.0, "Zyra E through seed");
         Cast150(match, zyra, 3, annie.Position); Run150(match, 3.5, "Zyra R");
+        zyra.Health = 1.0;
+        match.Runtime.Combat.ApplyHit(annie.NetId, zyra.NetId, 100.0, DamageType.True);
+        Run150(match, 2.5, "Zyra dies: plant form");
+        Cast150(match, zyra, 0, annie.Position); Run150(match, 2.0, "Zyra passive thorn");
     }
 
     [Check("trace150.ziggs")]
