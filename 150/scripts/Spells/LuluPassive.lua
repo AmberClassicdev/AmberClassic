@@ -1,5 +1,29 @@
 -- Lulu, Pix, Faerie Companion: on Lulu (see CharScriptLulu.lua). NOT RETAIL: written for Amberline.
 -- While Pix is with her, each attack she launches makes Pix fire its three bolts at the target (LuluFaerieMultishot).
+-- Pix shows the attack: as Lulu's attack begins Pix turns to the target and plays Attack1, and when she begins Glitterlance Pix plays
+-- Attack1 (Riot's 1.0.0.150/151 replays: a FaceDirection 0x4D and a PlayAnimation 0xAD "Attack1" on Pix in the frame of her 0x1A on
+-- 740 of 1 082 attacks, the PlayAnimation alone at 226 of 226 LuluQ casts; flags 0). Riot also sent "Attack2" on 136 attacks: the
+-- LuluFaerie file gives both names the same clip, so only Attack1 is played here. The attacks without it are not told apart in the
+-- replays (Pix away, or a target it does not shoot): here Pix shows the attack when it will shoot.
+BuffOnPreAttackBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "PixAway", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+      { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Target", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Pix", SrcVar = "Pix", SrcVarTable = "CharVars" } },
+        { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
+        { Function = BBFaceDirection, Params = { TargetVar = "Pix", LocationVar = "TargetPos" } },
+        { Function = BBPlayAnimation, Params = { AnimationName = "Attack1", ScaleTime = 0, TargetVar = "Pix", Loop = false, Blend = true, Lock = false } },
+      } },
+    } },
+  } },
+}
+BuffOnSpellCastBuildingBlocks = {
+  { Function = BBGetCastInfo, Params = { DestVar = "SpellName", Info = GetSpellName } },
+  { Function = BBIf, Params = { Src1Var = "SpellName", Value2 = "luluq", CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Pix", SrcVar = "Pix", SrcVarTable = "CharVars" } },
+    { Function = BBPlayAnimation, Params = { AnimationName = "Attack1", ScaleTime = 0, TargetVar = "Pix", Loop = false, Blend = true, Lock = false } },
+  } },
+}
 BuffOnLaunchAttackBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "PixAway", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
