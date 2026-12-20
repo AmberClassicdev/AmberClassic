@@ -1,3 +1,5 @@
+using Amberline.Core;
+
 namespace Amberline.Simulation.Combat;
 
 /// <summary>The release line's part of <see cref="TurretRules"/> (the 1.0.0.126 line keeps its own copy of this file).</summary>
@@ -14,4 +16,21 @@ public static partial class TurretRules
 
     /// <summary>Whether a lane turret's reach adds its own radius to the target's (<see cref="CombatService.AttackReach"/>).</summary>
     public const bool ReachAddsTurretRadius = true;
+
+    /// <summary>
+    /// Owner decision (20 December 2026, "Suivre les replays"): a Summoner's Rift lane turret fires every 1.30 s for the first 10 minutes.
+    /// Recorded 1.0.0.132 games (every Summoner's Rift replay, 4 478 intervals between two shots at one target, the server's send clock):
+    /// median 1.297 s, middle half 1.289 to 1.304 s, against the 1.2 s of 12 November 2026 ("Match the footage"). After 10 minutes the
+    /// recorded period shortens (median 1.22 s, spread 1.07 to 1.30 s) for a cause not found, so the turret keeps its own period from then on.
+    /// The rows a turret's attack speed changes (Fortify) scale both alike. Twisted Treeline (1.56 s early in the recorded games) is not changed.
+    /// </summary>
+    public static double LaneShotPeriod(Entity turret, double period, double time) =>
+        time < EarlyShotPeriodSeconds && IsLaneTurret(turret) && Data.GameData.Default.Paths.MapId is GameMaps.Normal or GameMaps.Harrowing &&
+        !GameMaps.AramMatch
+            ? period * (RecordedEarlyShotPeriod / ShotPeriodBeforeRecording)
+            : period;
+
+    private const double EarlyShotPeriodSeconds = 600.0;
+    private const double RecordedEarlyShotPeriod = 1.30;
+    private const double ShotPeriodBeforeRecording = 1.20;
 }

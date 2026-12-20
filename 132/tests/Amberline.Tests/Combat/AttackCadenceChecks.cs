@@ -797,6 +797,10 @@ public static class AttackCadenceChecks
             $"map {mapId}: a 0x0D within the period of the one before follows only a swing cancelled in its wind-up");
 
         TestAssert.True(order.Launched.Count >= 40, $"map {mapId}: {turret.Name} keeps shooting through the fight ({order.Launched.Count} shots)");
+        // Owner decision of 20 December 2026 ("Suivre les replays", TurretRules.LaneShotPeriod): on Summoner's Rift the recorded 1.0.0.132 games
+        // fire every 1.30 s (39 steps) in the first 10 minutes, where this fight takes place; Twisted Treeline keeps the 1.2 s.
+        var steady = all.Select(item => item.Interval).OrderBy(interval => interval).ElementAt(all.Count / 2);
+        TestAssert.Near(mapId == GameMaps.Normal ? 39 * Step : whole, steady, 1e-6, $"map {mapId}: the median interval between two launched shots");
         var early = all.Where(item => item.Interval < whole - 1e-6).ToList();
         TestAssert.True(early.Count == 0, $"map {mapId}: no shot leaves {turret.Name} sooner than its period after the one before " +
             $"({string.Join(", ", early.Select(item => $"{item.Interval:0.0000} s after +{item.From - phases[0].From:0.000} s"))})");
