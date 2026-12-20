@@ -4,9 +4,12 @@
 -- knocked away too when he stands in it, without damage (patch notes, release and V1.0.0.147b). The cooldown starts at the blast.
 -- The script follows the shipped Lux Light Singularity (LuxLightstrikeKugel / LuxLightstrikeToggle): one file is both the spell and the
 -- self buff named after it (BuffName ZiggsW in the release's stub).
--- Knockback distances and speeds are a Reconstruction: 400 units away from the charge, as RiotZed chose for 4.17 (MIT,
--- content/kits/authored/ziggs.lua, kit.ziggs.authored-policy); enemies at 600 units/s with gravity 50, Ziggs at 720 with gravity 30
--- (Riot's server in RiotZed's captures: enemies 600 / 50, Ziggs 560 to 850 / 30).
+-- Knockbacks as Riot's 150/151 server sent them (WaypointGroupWithSpeed after each ZiggsWToggle, distances from the ZiggsW cast point
+-- clamped to 1000; 151 replays 079770ba and 87004ffe, 46 enemy flights and 8 of Ziggs): enemies end 350 units from the charge (or at the
+-- first wall) at 600 units/s with gravity 70; Ziggs ends 775 units from it at gravity 30, his speed set so the flight lasts about 0.84 s
+-- (463 to 907 units/s). Riot's dash packet starts about one server step (0.05 s) into the flight: every fixed dash of the replays shows its
+-- nominal length minus speed x 0.05 (Vayne's Tumble 250 of 300 at 900, Tristana's Rocket Jump 840 of 900 at 1200), so the 8 flights read as
+-- 0.79 s of travel plus that step. 0.84 s (7 of the 8; one took 0.87 s) is a choice for the speed rule.
 -- Skin: where the 1.0.0.150 client has a "_pool" effect of the same name, Pool Party Ziggs (skin 3 of the character file) gets it.
 SelfExecuteBuildingBlocks = {
   { Function = BBSealSpellSlot, Params = { SpellSlot = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, TargetVar = "Owner",
@@ -24,8 +27,9 @@ SpellOnMissileEndBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Position", DestVarTable = "NextBuffVars", SrcVar = "MissileEndPosition" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Fuse", SpellName = "ZiggsW", Effect = 2, LevelVar = "Level" } },
+  -- A visible combat enchancer on Ziggs: Riot's BuffAdd2 of ZiggsW carries type 2, 4.0 s, not hidden (151 replays, 59 adds).
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ZiggsW", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Fuse",
+      StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Fuse",
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
 }
 OnBuffActivateBuildingBlocks = {
@@ -81,11 +85,10 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "ZiggsW", Effect = 1, LevelVar = "Level" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "ZiggsW", DataField = "Coefficient" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Center", DestVarTable = "NextBuffVars", SrcVar = "Position" } },
-  { Function = BBSetVarInTable, Params = { DestVar = "Distance", DestVarTable = "NextBuffVars", SrcValue = 400 } },
-  { Function = BBSetVarInTable, Params = { DestVar = "IdealDistance", DestVarTable = "NextBuffVars", SrcValue = 400 } },
-  -- Riot's server threw the enemies at 600 units/s on an arc of gravity 50 (RiotZed kit.ziggs.w-self-knock-traffic, 4.14-4.16 captures).
+  { Function = BBSetVarInTable, Params = { DestVar = "Distance", DestVarTable = "NextBuffVars", SrcValue = 350 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "IdealDistance", DestVarTable = "NextBuffVars", SrcValue = 350 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Speed", DestVarTable = "NextBuffVars", SrcValue = 600 } },
-  { Function = BBSetVarInTable, Params = { DestVar = "Gravity", DestVarTable = "NextBuffVars", SrcValue = 50 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Gravity", DestVarTable = "NextBuffVars", SrcValue = 70 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Position", Range = 0, RangeVar = "Radius",
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
     { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },
@@ -101,7 +104,11 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "OwnerPos" } },
   { Function = BBDistanceBetweenPoints, Params = { DestVar = "OwnDistance", Point1Var = "OwnerPos", Point2Var = "Position" } },
   { Function = BBIf, Params = { Src1Var = "OwnDistance", Src2Var = "Radius", CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
-    { Function = BBSetVarInTable, Params = { DestVar = "Speed", DestVarTable = "NextBuffVars", SrcValue = 720 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Distance", DestVarTable = "NextBuffVars", SrcValue = 775 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "IdealDistance", DestVarTable = "NextBuffVars", SrcValue = 775 } },
+    { Function = BBMath, Params = { Src1Value = 775, Src2Var = "OwnDistance", Src2Value = 0, DestVar = "OwnTravel", MathOp = MO_SUBTRACT } },
+    { Function = BBMath, Params = { Src1Var = "OwnTravel", Src1Value = 0, Src2Value = 0.84, DestVar = "Speed", DestVarTable = "NextBuffVars",
+        MathOp = MO_DIVIDE } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", DestVarTable = "NextBuffVars", SrcValue = 30 } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ZiggsMoveAwayCollision",
         BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
