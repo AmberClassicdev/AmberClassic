@@ -43,7 +43,7 @@ public static class BbRyzeChecks
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
         TestAssert.Equal(module.ScriptNames.Count, closure.ScriptNames.Count(), "the module loads the whole closure");
         // Port 150: 27 on the merged 1.0.0.150 data (26 on the 1.0.0.132 files; the count was already 27 before Ryze's 150 values). The list holds
-        // SpellFluxMissile, the release's own Spell Flux missile, whose script ships without code: the 132 SpellFlux flies its own chain.
+        // SpellFluxMissile, the release's own Spell Flux bounce (Spells/SpellFluxMissile.lua, written for 150).
         TestAssert.Equal(27, closure.ScriptNames.Count(), "the Ryze closure is 27 scripts: " + string.Join(",", closure.ScriptNames.Order(StringComparer.Ordinal)));
         TestAssert.Equal(8, closure.ScriptNames.Count(name => SystemBuffs.Contains(name, StringComparer.OrdinalIgnoreCase)),
             "eight of the 16 scripts are the shared system buffs (batch 203: the engine runs APBonusDamageToTowers and DisconnectTarget from their shipped scripts)");
@@ -62,10 +62,10 @@ public static class BbRyzeChecks
         // The client builds a flying missile only for CastType 1 (missile), 2 (chain) and 3 (line); CastType 0 runs the effect at
         // once (the cast-and-serve routine), whatever MissileSpeed the inibin lists.
         // 132 RicochetAttack.inibin MissileSpeed is 1100 (126: 900). Port 150: Spell Flux reads its 1.0.0.150 record (MissileSpeed 1000, V1.0.0.139
-        // "Projectile speed reduced.") with the 132 chain cast type its 132 script needs (GameDataPaths.ScriptCastType; the 150 record says 1).
+        // "Projectile speed reduced.") and its cast type, 1: a homing missile whose bounces are SpellFluxMissile casts (Spells/SpellFlux.lua).
         var expected = new (string Spell, int CastType, double Speed)[]
         {
-            ("Overload", 1, 1400.0), ("RunePrison", 0, 500.0), ("SpellFlux", 2, 1000.0), ("DesperatePower", 0, 1200.0),
+            ("Overload", 1, 1400.0), ("RunePrison", 0, 500.0), ("SpellFlux", 1, 1000.0), ("DesperatePower", 0, 1200.0),
             ("Imbue", 0, 1200.0), ("Dazzle", 1, 1400.0), ("JudicatorReckoning", 1, 1301.4), ("JudicatorDivineBlessing", 0, 20.0),
             ("RicochetAttack", 2, 1100.0), ("SpiralBladeMissile", 3, 1350.0),
         };
@@ -76,10 +76,9 @@ public static class BbRyzeChecks
             TestAssert.Near(speed, data.MissileSpeed, 0.05, $"{spell} MissileSpeed");
         }
 
-        var flux = BbChainParameters.Read(Script("SpellFlux"))!;
-        TestAssert.Equal([5.0, 5.0, 5.0, 5.0, 5.0], flux.MaximumHits.ToArray(), "SpellFlux.luaobj MaximumHits");
-        TestAssert.True(flux.CanHitCaster && flux.CanHitSameTarget && !flux.CanHitSameTargetConsecutively, "SpellFlux.luaobj chain flags");
-        TestAssert.Near(375.0, BbChainParameters.BounceRadius(GameData.Default.Spell("SpellFlux", 1)), 1e-9, "SpellFlux.inibin BounceRadius");
+        // Port 150: Spell Flux's written script has no chain table (its bounces are SpellFluxMissile casts).
+        TestAssert.True(BbChainParameters.Read(Script("SpellFlux")) is null, "SpellFlux has no chain");
+        TestAssert.Near(375.0, BbChainParameters.BounceRadius(GameData.Default.Spell("SpellFlux", 1)), 1e-9, "SpellFlux.inibin BounceRadius (the 150 record, unused)");
         var ricochet = BbChainParameters.Read(Script("RicochetAttack"))!;
         // 132 RicochetAttack.luaobj MaximumHits is six at every rank (126: 2, 3, 4, 5, 6 by rank).
         TestAssert.Equal([6.0, 6.0, 6.0, 6.0, 6.0], ricochet.MaximumHits.ToArray(), "RicochetAttack.luaobj MaximumHits");
@@ -109,13 +108,12 @@ public static class BbRyzeChecks
     }
 
     /// <summary>
-    /// The owner's playtest of 16 October 2026: Spell Flux vanished after its first hit. The client's chain missile reads its hops from
-    /// a ChainMissileSync whose sender is the missile (it registers for its own net ID, through its getter and
-    /// its handler) and which reaches it only once it exists, one windup after the cast; the old packet (sender and owner the
-    /// caster, sent with the cast) fell through to the world-event dispatcher's owner lookup, which never resolves a net ID.
+    /// Port 150: Spell Flux's bounces are SpellFluxMissile casts (ExtraSpell2), each a missile of its own that leaves the unit just hit when the
+    /// hit lands, as Riot's 1.0.0.151 server sent them (653 SpellFluxMissile replications at speed 1000); no chain list (ChainMissileSync) is sent.
+    /// A lone enemy 300 from Ryze: Foe, Ryze, Foe, Ryze, Foe, four bounces.
     /// </summary>
-    [Check("scripting.bb-ryze-chain-sync-reaches-the-client-in-the-missiles-name-after-its-windup")]
-    public static void ChainSyncIsSentInTheMissilesNameWhenTheClientHasTheMissile()
+    [Check("scripting.bb-ryze-e-bounces-are-spell-flux-missiles-from-the-unit-hit")]
+    public static void SpellFluxBouncesAreMissilesOfTheirOwn()
     {
         using var match = new Match("Ryze");
         match.Learn(1);
@@ -124,120 +122,32 @@ public static class BbRyzeChecks
         match.Refill();
         wire.Packets.Clear();
         TestAssert.True(match.Cast(2, match.Foe), "E cast");
-        var cast = match.Log.Casts[^1];
-        match.Advance(1.0);
+        match.Advance(2.5);
         var packets = wire.Packets;
-        var castIndex = packets.FindIndex(item => item.Packet.Plaintext.Span[0] == 0xBE);
-        TestAssert.True(castIndex >= 0, "the client received the cast");
-        var syncs = packets.Where(item => item.Packet.Plaintext.Span[0] == 0x70).ToArray();
-        TestAssert.Equal(2, syncs.Length, "the list is sent twice (BbChainSync)");
-        TestAssert.True(packets.IndexOf(syncs[0]) > castIndex, "after the cast");
-        var windup = GameData.Default.Spell("SpellFlux", 5).CastTime;
-        var castAt = packets[castIndex].At;
-        TestAssert.Near(windup + BbChainSync.FirstMargin, syncs[0].At - castAt, 0.08, "first copy: one windup and a margin after the cast");
-        TestAssert.Near(windup + BbChainSync.SecondMargin, syncs[1].At - castAt, 0.08, "second copy a little later");
-        foreach (var (_, packet) in syncs)
-        {
-            var bytes = packet.Plaintext.ToArray();
-            TestAssert.Equal(141, bytes.Length, "sizeof(ChainMissileSync)");
-            TestAssert.Equal(cast.MissileNetId, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]),
-                "FromID is the missile the cast named (the client's missile registers for packets from its own ID)");
-            TestAssert.True(cast.MissileNetId != match.Hero.NetId, "not the caster");
-            TestAssert.Equal(5, System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(bytes[5..]), "five hops");
-            TestAssert.Equal(match.Hero.NetId, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes[9..]), "owner is the caster");
-            var hops = Enumerable.Range(0, 5).Select(index => System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes[(13 + 4 * index)..])).ToArray();
-            TestAssert.Equal([match.Foe.NetId, match.Hero.NetId, match.Foe.NetId, match.Hero.NetId, match.Foe.NetId], hops, "the hops in flight order");
-        }
-        TestAssert.False(packets.Any(item => item.Packet.Plaintext.Span[0] == 0x70 &&
-            System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(item.Packet.Plaintext.Span[1..]) == match.Hero.NetId),
-            "nothing is addressed to the caster any more");
-        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
-    }
-
-    // Batch 177 part 4, the owner's 24 October finding 19 ("E keeps bouncing off a dead target ... Otherwise it should not bounce off dead
-    // targets"): a planned unit that dies before the orb starts toward it is not a stop. The orb replaces it with the nearest living unit when it
-    // reaches its current target, and the client, which follows the list it was sent, is sent the new list. The last list no longer names it.
-    [Check("scripting.bb-ryze-e-replans-a-planned-hop-that-died-before-the-orb-reached-it")]
-    public static void SpellFluxDoesNotBounceOffAUnitThatDiedBeforeTheOrbReachedIt()
-    {
-        using var match = new Match("Ryze");
-        match.Learn(1);
-        var wire = Observe(match, Team.Order, match.Hero);
-        match.FarFoe.Position = new Position2(7500, 7000);
-        match.Advance(0.3);
-        match.Refill();
-        wire.Packets.Clear();
-        TestAssert.True(match.Cast(2, match.Foe), "E cast");
-        TestAssert.True(match.Runtime.Combat.Kill(match.FarFoe, match.Hero.NetId), "the second unit dies while the orb is still flying to the first");
-        var dead = new byte[4];
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(dead, match.FarFoe.NetId);
-        match.Advance(1.2);
-        var syncs = wire.Packets.Where(item => item.Packet.Plaintext.Span[0] == 0x70).ToArray();
-        TestAssert.True(syncs.Length >= 3, $"the list is sent again once the orb reaches the first unit ({syncs.Length} copies)");
-        TestAssert.True(syncs[^1].Packet.Plaintext.Span.IndexOf(dead) < 0, "and the last list no longer names the dead unit");
-        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
-    }
-
-    /// <summary>
-    /// "Ryze E should bounce off dead targets instead of disappearing" (owner, 16 October 2026): a chain missile whose next unit died
-    /// in flight is not destroyed. The client's chain missile flies to the unit's last position, hits there and goes on
-    /// down its list, so the server flies on to the corpse, hits nothing there and bounces on to the next unit.
-    /// </summary>
-    [Check("scripting.bb-ryze-e-bounces-off-a-corpse-and-is-not-destroyed")]
-    public static void SpellFluxFliesOnToTheCorpseAndBouncesOff()
-    {
-        // Foe 300 from Ryze, the other enemy hero 200 beyond: Foe, Other, Foe, Other, Foe at 1000 units a second (1.0.0.150 record).
-        using var match = new Match("Ryze");
-        match.Learn(1);
-        match.FarFoe.Position = new Position2(7500, 7000);
-        match.Advance(0.2);
-        match.Refill();
-        TestAssert.True(match.Cast(2, match.Foe), "E cast");
-        var legToFarFoe = 200.0 / 1000.0;
-        while (HitsOn(match, "Foe").Count == 0) match.Advance(Step);
-        var firstHit = HitsOn(match, "Foe")[0].At;
-        match.Advance(Step);
-        TestAssert.Equal(0, HitsOn(match, "FarFoe").Count, "the second unit is still being flown to");
-        TestAssert.True(match.Runtime.Combat.Kill(match.FarFoe, match.Hero.NetId), "the second unit dies under the orb");
-        match.Advance(1.5);
-        TestAssert.Equal(0, HitsOn(match, "FarFoe").Count, "a corpse takes no hit");
+        TestAssert.Equal(0, packets.Count(item => item.Packet.Plaintext.Span[0] == 0x70), "no chain list");
+        var hash = SpellSystem.ProtocolHash("SpellFluxMissile");
+        var bounces = packets.Where(item => item.Packet.Plaintext.Span[0] == 0x41 && item.Packet.Plaintext.Length >= 0x68 &&
+            System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(item.Packet.Plaintext.Span[0x64..]) == hash).ToArray();
+        TestAssert.Equal(4, bounces.Length, "four bounces, each a SpellFluxMissile");
         var foeHits = HitsOn(match, "Foe");
-        TestAssert.Equal(3, foeHits.Count, "the later hops on the Foe still land");
-        // Flying on to the corpse and back costs the two legs; skipping the dead hop at once (the old rule) turned round after
-        // one tick of flight and was back on the Foe within about a tenth of a second.
-        TestAssert.Near(2.0 * legToFarFoe, foeHits[1].At - firstHit, 0.08,
-            $"the orb bounced off the corpse: two legs to the next hit ({foeHits[1].At - firstHit:0.000} s)");
-        TestAssert.Equal(0, match.Log.DestroyedMissiles.Count, "the missile was never destroyed");
-        TestAssert.Equal(0, match.Runtime.Spells.SharedProjectiles.Count, "and the chain ended on its own");
-        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
-
-        // The first unit dies before the orb reaches it: it still arrives at the corpse, which takes no hit, and goes on.
-        if (match.FarFoe.RespawnAt <= 0.0) match.Runtime.Combat.ScheduleRespawn(match.FarFoe);
-        TestAssert.True(match.Runtime.Combat.RespawnImmediately(match.FarFoe), "the other hero is back");
-        match.FarFoe.Position = new Position2(7500, 7000);
-        match.Refill();
-        match.Advance(15.0);
-        match.Refill();
-        var foeBefore = HitsOn(match, "Foe").Count;
-        var farBefore = HitsOn(match, "FarFoe").Count;
-        TestAssert.True(match.Cast(2, match.FarFoe), "second E cast, at the other hero");
-        match.Advance(GameData.Default.Spell("SpellFlux", 5).CastTime + 0.1);
-        TestAssert.Equal(farBefore, HitsOn(match, "FarFoe").Count, "the missile has left and is not there yet");
-        TestAssert.True(match.Runtime.Combat.Kill(match.FarFoe, match.Hero.NetId), "the first unit dies in flight");
-        match.Advance(2.0);
-        TestAssert.Equal(farBefore, HitsOn(match, "FarFoe").Count, "no hit on the corpse");
-        TestAssert.True(HitsOn(match, "Foe").Count - foeBefore >= 2, "the orb bounced on to the Foe: " + (HitsOn(match, "Foe").Count - foeBefore));
-        TestAssert.Equal(0, match.Log.DestroyedMissiles.Count, "still never destroyed");
+        TestAssert.Equal(3, foeHits.Count, "the Foe is hit on hops one, three and five");
+        TestAssert.Near(foeHits[0].At, bounces[0].At, 0.05, "the first bounce leaves when the first hit lands");
+        var start = bounces[0].Packet.Plaintext.Span;
+        var x = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(start[5..]);
+        TestAssert.Near(match.Foe.Position.X, x, 5.0, "from the unit hit");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 
+    // The chain planner with the 1.0.0.132 SpellFlux.luaobj's table and record (port 150: Spell Flux itself no longer flies a chain, but the planner
+    // serves Fiddlesticks's Dark Wind and the other chains).
     [Check("scripting.bb-ryze-chain-hops-follow-the-parameters")]
     public static void TheChainBouncesToTheNearestAllowedUnitAndBackToTheCaster()
     {
         using var match = new Match("Ryze");
         var data = GameData.Default.Spell("SpellFlux", 1);
         var flags = BbSpellTargeting.Names(BbSpellTargeting.Flags(data));
-        var parameters = BbChainParameters.Read(Script("SpellFlux"))!;
+        // The 1.0.0.132 SpellFlux.luaobj's table: MaximumHits 5, CanHitCaster, CanHitSameTarget, not consecutively.
+        var parameters = new BbChainParameters([5.0, 5.0, 5.0, 5.0, 5.0], true, true, false);
         string Chain(Entity first) => string.Join(",", parameters.Build(match.Runtime.Spells, match.Hero, first, data, 1, flags)
             .Select(unit => unit.NetId == match.Hero.NetId ? "Ryze" : unit.NetId == match.Foe.NetId ? "Foe" : unit.Name));
 
@@ -278,7 +188,7 @@ public static class BbRyzeChecks
         var expectedCooldown = new[] { 3.5, 14.0, 14.0, 70.0 };
         var expectedCost = new[] { 60.0, 80.0, 60.0, 0.0 };
         var targets = new Entity?[] { match.Foe, match.Foe, match.Foe, null };
-        // Overload (CastType 1) and Spell Flux (CastType 2) fly a missile; Rune Prison (0) and Desperate Power (0) do not.
+        // Overload and Spell Flux (CastType 1) fly a missile; Rune Prison (0) and Desperate Power (0) do not.
         var missile = new[] { true, false, true, false };
         for (var slot = 0; slot < 4; slot++)
         {
@@ -297,23 +207,14 @@ public static class BbRyzeChecks
             TestAssert.True(cast.DesignerTotalTime > 0.0, $"{spells[slot]} designer total time {cast.DesignerTotalTime}");
             TestAssert.Near(data.CastDelay, cast.DesignerCastTime, 1e-6, $"{spells[slot]} designer cast time is the data's");
             TestAssert.Near(data.TotalTime, cast.DesignerTotalTime, 1e-6, $"{spells[slot]} designer total time is the data's");
-            // The cast names one target even for a chain (the client's chain missile asserts getNumTargets() <= 1); the hops
-            // (Foe, Ryze, Foe, Ryze, Foe: Ryze stands 300 from the only enemy) follow in the chain-sync packet, which goes out in the
-            // missile's name once the client has the missile (one windup after the cast), not with the cast.
+            // Port 150: Spell Flux (CastType 1) names its first unit; its bounces are SpellFluxMissile casts, with no chain list.
             TestAssert.Equal(targets[slot] is null ? 0 : 1, cast.Targets.Count, $"{spells[slot]} target list");
             if (targets[slot] is { } target) TestAssert.Equal(target.NetId, cast.Targets[0].NetId, $"{spells[slot]} names its target");
             TestAssert.Equal(0, match.Log.ChainSyncs.Count(item => item.Missile == cast.MissileNetId), $"{spells[slot]}: no list with the cast");
             TestAssert.Equal(missile[slot], cast.MissileNetId != 0u, $"{spells[slot]} missile");
             match.Advance(1.0);
             var syncs = match.Log.ChainSyncs.Where(item => item.Missile == cast.MissileNetId).ToArray();
-            if (slot == 2)
-            {
-                TestAssert.Equal(2, syncs.Length, "the list goes out twice (BbChainSync)");
-                foreach (var sync in syncs)
-                    TestAssert.Equal([match.Foe.NetId, match.Hero.NetId, match.Foe.NetId, match.Hero.NetId, match.Foe.NetId],
-                        sync.Targets, "the chain's hops in order");
-            }
-            else TestAssert.Equal(0, syncs.Length, $"{spells[slot]} is not a chain");
+            TestAssert.Equal(0, syncs.Length, $"{spells[slot]} is not a chain");
         }
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
@@ -504,10 +405,9 @@ public static class BbRyzeChecks
     [Check("scripting.bb-ryze-e-spell-flux-bounces-damages-and-shreds-resistance")]
     public static void SpellFluxHitsEveryHopOnceAndShredsMagicResistance()
     {
-        var damage = ByLevel("SpellFlux", "TargetExecute", "Damage");
-        var shred = ByLevel("SpellFlux", "TargetExecute", "ResistanceMod");
-        TestAssert.Equal([50.0, 70.0, 90.0, 110.0, 130.0], damage, "SpellFlux.luaobj Damage");
-        TestAssert.Equal([-12.0, -15.0, -18.0, -21.0, -24.0], shred, "SpellFlux.luaobj ResistanceMod");
+        // Port 150: Spells/SpellFlux.lua reads its numbers from the record (Effect1 damage, Effect2 the resistance shred).
+        double[] damage = [50.0, 70.0, 90.0, 110.0, 130.0];
+        double[] shred = [-12.0, -15.0, -18.0, -21.0, -24.0];
         var data = GameData.Default.Spell("SpellFlux", 5);
         for (var rank = 1; rank <= 5; rank++)
         {
@@ -515,7 +415,7 @@ public static class BbRyzeChecks
             TestAssert.Equal(-shred[rank - 1], data.EffectNumber(2, rank), $"SpellFlux.inibin Effect2 rank {rank} is the resistance shred");
         }
         TestAssert.Near(0.35, data.Coefficient, 1e-6, "SpellFlux.inibin Coefficient");
-        // Port 150: the 1.0.0.150 record (GameDataPaths.ScriptCastType keeps only the 132 cast type): 60 / 70 / 80 / 90 / 100 mana, 1% mana ratio.
+        // Port 150: the 1.0.0.150 record: 60 / 70 / 80 / 90 / 100 mana, 1% mana ratio (the numbers Spells/SpellFlux.lua reads).
         TestAssert.Equal([60.0, 70.0, 80.0, 90.0, 100.0], data.ManaCosts.ToArray(), "SpellFlux mana costs");
         for (var rank = 1; rank <= 5; rank++) TestAssert.Near(1.0, data.EffectNumber(3, rank), 1e-9, $"SpellFlux.inibin Effect3 rank {rank} is the mana ratio");
         TestAssert.Equal([14.0, 14.0, 14.0, 14.0, 14.0], data.Cooldowns.ToArray(), "SpellFlux cooldowns");
@@ -539,7 +439,7 @@ public static class BbRyzeChecks
         var raw = damage[1] + 0.01 * maxMana + 0.35 * ap;
         foreach (var hit in hits)
         {
-            NearF32(raw, hit.Raw, "rank 2: 70 + 1% of maximum mana + 0.35 AP on every hop (V1.0.0.139, Patches/SpellFlux.lua)");
+            NearF32(raw, hit.Raw, "rank 2: 70 + 1% of maximum mana + 0.35 AP on every hop (V1.0.0.139, Spells/SpellFlux.lua)");
             TestAssert.True(hit.Kind == "SpellAoe", "damage source SPELLAOE");
         }
         // The first hit already meets the shred (the buff is added before the damage): 15 less magic resistance for the first hit.
@@ -570,16 +470,14 @@ public static class BbRyzeChecks
         match.Refill();
         TestAssert.True(match.Cast(2, match.Foe), "E cast");
         TestAssert.Equal(1, match.Log.Casts[^1].Targets.Count, "the cast names the first unit only");
-        // Batch 938: the legs to Ryze and back are 300 each (the old Foe, Minion alternation flew 200), so the last hit lands later.
         match.Advance(1.7);
-        // Batch 938: Ryze, 300 from the Foe, takes the fourth hop (a new unit, then the caster, then a repeat); his own hop deals nothing.
-        TestAssert.Equal([match.Foe.NetId, minion.NetId, match.Foe.NetId, match.Hero.NetId, match.Foe.NetId],
-            match.Log.ChainSyncs[^1].Targets, "Foe, Minion, Foe, Ryze, Foe");
+        // Port 150: each bounce goes to the closest enemy other than the unit just hit (Riot's ABABA), so the minion 200 away is preferred to
+        // Ryze 300 away: Foe, Minion, Foe, Minion, Foe.
         TestAssert.Equal(3, HitsOn(match, "Foe").Count, "the Foe is hit three times");
-        TestAssert.Equal(1, HitsOn(match, "Minion").Count, "the minion once");
+        TestAssert.Equal(2, HitsOn(match, "Minion").Count, "the minion twice");
         TestAssert.Equal(0, HitsOn(match, "Ryze").Count, "Ryze never");
 
-        // A unit that dies on the way: the orb skips it and goes on to the next hop (the client follows the server's list).
+        // A unit that dies before the first hit is never picked: the bounces go to Ryze and back (Foe, Ryze, Foe, Ryze, Foe).
         match.Refill();
         match.Advance(15.0);
         match.Refill();
@@ -678,7 +576,7 @@ public static class BbRyzeChecks
         NearF32(0.5 * (60.0 + 0.045 * maxMana) + 0.3 * ap, splash.Raw, "the splash is half of it + 0.3 AP");
         TestAssert.True(Buff(match.Hero, "DesperatePower") is not null, "still on");
 
-        // Spell Flux: Foe, Minion, Foe, Ryze, Foe (batch 938), each enemy hop splashing the other unit (half of the 50 + 1% of maximum mana, + 0.175 AP); Ryze's own hop
+        // Spell Flux: Foe, Minion, Foe, Minion, Foe (port 150), each enemy hop splashing the other unit (half of the 50 + 1% of maximum mana, + 0.175 AP); Ryze's own hop
         // runs nothing (TargetExecute opens with Target != Owner).
         match.Refill();
         match.Hero.SpellCooldowns[3] = 99.0;
@@ -688,9 +586,9 @@ public static class BbRyzeChecks
         match.Advance(2.0);
         var foe = HitsOn(match, "Foe").Skip(foeBefore).ToList();
         var other = HitsOn(match, "Minion").Skip(minionBefore).ToList();
-        TestAssert.Equal(3 + 1, foe.Count, "the Foe: three hops and one splash from the Minion's hop");
-        TestAssert.Equal(1 + 3, other.Count, "the Minion: one hop and three splashes from the Foe's hops");
-        TestAssert.Equal(1, foe.Count(hit => hit.Kind == "SpellAoe" && Math.Abs(hit.Raw - (0.5 * (50.0 + 0.01 * maxMana) + 0.175 * ap)) < 1e-3),
+        TestAssert.Equal(3 + 2, foe.Count, "the Foe: three hops and two splashes from the Minion's hops");
+        TestAssert.Equal(2 + 3, other.Count, "the Minion: two hops and three splashes from the Foe's hops");
+        TestAssert.Equal(2, foe.Count(hit => hit.Kind == "SpellAoe" && Math.Abs(hit.Raw - (0.5 * (50.0 + 0.01 * maxMana) + 0.175 * ap)) < 1e-3),
             "the splash is half of the 50 + 1% of maximum mana, + 0.175 AP");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }

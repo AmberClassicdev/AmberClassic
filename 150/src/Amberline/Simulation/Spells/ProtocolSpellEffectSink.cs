@@ -72,6 +72,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // (the caster's stop routine), so that send opens no windup and no channel on the server
         // either. Reconstruction (batch 400): follows the batch 393 choice that the caster's client gets the missile alone.
         if (!missileOnlyForCaster) NoteCastWindup(caster, info);
+        info = WithDesignerTimes150(info);
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueCast(new SpellCastReplicationMessage(
@@ -136,6 +137,31 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         if (channel > 0.0 && (info.Flags & 0x01) == 0 && _data.SpellHasUncancellableChannel(name))
             SpellWindup.BeginChannel(caster, castFrame, info.ExtraCastTime + info.DesignerTotalTime,
                 _data.Spell(name).RawFlag("SpellData*CannotBeSuppressed"));
+    }
+
+    /// <summary>
+    /// The designer cast and total times Riot's 1.0.0.150 server put in a spell's cast answer (LoLReplay replays of October 2012, 21 spells
+    /// checked against the records: Overdrive 0.404/1.246, PowerFist 0.522/1.533, AspectOfTheCougar 0.529/2.0, Pounce, Swipe, Volley and
+    /// EzrealEssenceFlux 0.25/1.0): the record's OverrideCastTime when not 0, else SpellDelayCastTime 0.5 x (1 + DelayCastOffsetPercent), and
+    /// SpellDelayTotalTime 2.0 x (1 + DelayTotalTimePercent) (the client's defaults: the 150 release ships no GlobalSpellData, see
+    /// GameData.DesignerTotalTime). Instacast changes neither (the server's own cast delay stays 0 for it). An attack (flags bit 0) and a
+    /// spell with a ChannelDuration (BbChampionModule.Channelled, SummonersRecall: Recall 0.5/8.5, Galio R 0.25/2.25 as Riot's) keep the times
+    /// their sender wrote.
+    /// The server's windup and channel gates read the times before this (NoteCastWindup), which only differ for an Instacast spell, whose
+    /// answer the client hands to its instant-cast routine without a SpellCaster (batch 575).
+    /// </summary>
+    private SpellCastInfo WithDesignerTimes150(SpellCastInfo info)
+    {
+        if ((info.Flags & 0x01) != 0) return info;
+        _spellNamesByHash ??= SpellNamesByHash();
+        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name) || _data.SpellChannelDuration(name) > 0.0) return info;
+        SpellData spell;
+        try { spell = _data.Spell(name); }
+        catch (InibinException) { return info; }
+        double Number(string key) => spell.Raw.TryGetValue(InibinReader.KeyHash(key), out var value) && value.IsNumeric ? value.AsDouble() : 0.0;
+        var overrideCast = Number("SpellData*OverrideCastTime");
+        var cast = overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent"));
+        return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)_data.DesignerTotalTime(spell) };
     }
 
     // The cast packet's spell carries the Instacast bit (SpellData*Flags 4), the bit Client_DoCastSpell tests.
@@ -597,6 +623,22 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             isTurret: unit.IsSceneTurret));
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _packages = new();
+
+    /// <inheritdoc />
+    public uint EffectPackage { get; set; }
+
+    /// <summary>The 150 package key recorded for an effect by its net id, 0 for none (Patch150Units.FxPackageOfEffect).</summary>
+    public uint PackageOf(uint effectNetId) => _packages.TryGetValue(effectNetId, out var key) ? key : 0;
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _fourths = new();
+
+    /// <inheritdoc />
+    public uint EffectFourthNetId { get; set; }
+
+    /// <summary>The 150 fourth net id recorded for an effect, 0 for none (Patch150Units.FxFourthOfEffect).</summary>
+    public uint FourthOf(uint effectNetId) => _fourths.TryGetValue(effectNetId, out var unit) ? unit : 0;
+
     public uint CreateEffect(string effectName, Position2 position, Position2? target = null,
         uint targetNetId = 0, uint bindNetId = 0, Position3 direction = default,
         Position2? ownerPosition = null, Team? alliedTeam = null, string? enemyEffectName = null,
@@ -631,6 +673,10 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             if (alliedTeam is null) throw new ArgumentException("An enemy effect variant requires its allied team.", nameof(alliedTeam));
         }
         var effect = _allocate(UnitType.Missile);
+        if (EffectPackage != 0) _packages[effect] = EffectPackage;
+        if (EffectFourthNetId != 0) _fourths[effect] = EffectFourthNetId;
+        // A spell's hit effect (BbHookRouter.DrawDefaultEffect) goes out at the origin with height 0, as Riot's 150 server sent it.
+        var atOrigin = EffectFourthNetId != 0 && position.Equals(default(Position2));
         // Native 0x8C uses its third position to refresh targetNetId. Keep an
         // explicit ownerPosition, and leave unbound effects' legacy field alone.
         var targetObjectPosition = ownerPosition ??
@@ -687,7 +733,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             // stem is the name the create can resolve to.
             var hashName = GameData.ParticleStem(name);
             return FxPackets.CreateGroup(SpellPackets.BuffNameHash(hashName), effect,
-                position: source, bounds: _bounds, heightProvider: height,
+                position: source, bounds: _bounds, heightProvider: atOrigin ? static (_, _) => 0f : height,
                 targetPosition: targetPoint, ownerPosition: targetAnchor,
                 targetNetId: targetNetId, bindNetId: bindNetId, flags: flags,
                 direction: direction,
@@ -699,6 +745,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void KillEffect(uint effectNetId)
     {
         if (effectNetId == 0) return;
+        _packages.TryRemove(effectNetId, out _);
+        _fourths.TryRemove(effectNetId, out _);
         var packet = FxPackets.Kill(effectNetId);
         if (_queue is IReplicationIntentQueue typed)
         {
@@ -727,7 +775,14 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// painted Morgana's Q's DarkBinding_tar.troy on the ward that way (batch 157 part 2). Both kinds still apply
     /// their authoritative stats server-side; they simply send no add, renewal, removal or tooltip for themselves.
     /// </summary>
-    private bool ReachesClient(BuffState buff) => !buff.Payload.ServerOnlyMarker && _data.ClientKnowsBuff(buff.Name);
+    /// <para>
+    /// 1.0.0.150 (20 December 2026): an <c>BUFF_Internal</c> buff never reaches the client either. Riot's server sent none: of the
+    /// 276 385 buff adds (0xB4) in the 1.0.0.150/151 replays (150/replays, 77 games), not one carries type 0, while every other
+    /// type from 1 to 28 is there (Stun 5, Slow 10, Snare 11...). Internal markers such as UnlockAnimation, ExpirationTimer,
+    /// AkaliSmokeBombInternal or Blitzcrank's self-Root during Rocket Grab only exist on the server.
+    /// </para>
+    private bool ReachesClient(BuffState buff) =>
+        !buff.Payload.ServerOnlyMarker && buff.Type != BuffType.Internal && _data.ClientKnowsBuff(buff.Name);
 
     /// <summary>
     /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time plus the

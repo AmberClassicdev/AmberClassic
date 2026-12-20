@@ -54,13 +54,13 @@ public static partial class ChampionLiveRegressionChecks
             $"the toggle add reaches the foe (adds on him: {string.Join(", ", foe.AddNamesOn(warwick.NetId))})");
     }
 
-    [Check("spells-pantheon-grand-skyfall-annie-torch-is-sent-as-shipped")]
-    public static void PantheonGrandSkyfallAnnieTorchIsSent()
+    [Check("spells-pantheon-grand-skyfall-sends-no-annie-torch")]
+    public static void PantheonGrandSkyfallSendsNoAnnieTorch()
     {
         // Batch 410 (finding 85): the three Grand Skyfall inibins name InfernalGuardian's infernalguardian_tar.troy as their hit effect,
         // and the stock default hit pass draws it on each unit the spell hits. Pantheon's other hit effects and his own R creates are
-        // Pantheon-named, so this one is a copy from Annie's R. The 132 line withheld it (NOT RETAIL, owner ruling 27 October 2026); the 150
-        // sends it as the inibins ask (owner decision of 19 December 2026).
+        // Pantheon-named, so this one is a copy from Annie's R. Riot's 1.0.0.152 replays (the 150 protocol) never send it (0 of 15 jumps, 0 of 13
+        // falls), so the 150 withholds it (BbHookRouter.RecordHitNotSentByRiot; owner, 20 December 2026: a copied effect Riot never sent is removed).
         Learn("infernalguardian_tar", "pantheon_grandskyfall_cas", "pantheon_grandskyfall_tar_green", "pantheon_grandskyfall_up",
             "pantheon_grandskyfall_tar_red", "pantheon_grandskyfall_land");
         using var match = new Match("Pantheon", Team.Order);
@@ -75,10 +75,10 @@ public static partial class ChampionLiveRegressionChecks
         var foeCreates = string.Join(", ", foe.Creates.Select(create => create.Name));
         TestAssert.True(caster.Creates.Any(create => create.Name == "pantheon_grandskyfall_cas"),
             $"the R's own cast effect reaches the caster (creates: {casterCreates})");
-        TestAssert.True(caster.Creates.Any(create => create.Name == "infernalguardian_tar"),
-            $"Annie's torch reaches the caster (creates: {casterCreates})");
-        TestAssert.True(foe.Creates.Any(create => create.Name == "infernalguardian_tar"),
-            $"Annie's torch reaches the foe (creates: {foeCreates})");
+        TestAssert.False(caster.Creates.Any(create => create.Name == "infernalguardian_tar"),
+            $"Annie's torch does not reach the caster (creates: {casterCreates})");
+        TestAssert.False(foe.Creates.Any(create => create.Name == "infernalguardian_tar"),
+            $"Annie's torch does not reach the foe (creates: {foeCreates})");
     }
 
     /// <summary>The seat-0 and seat-1 packets of one run, read with the same 0.1 s step as the shared Record helper.</summary>

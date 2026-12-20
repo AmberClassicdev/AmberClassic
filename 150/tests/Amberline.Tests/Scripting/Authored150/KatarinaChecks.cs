@@ -3,7 +3,7 @@ using Amberline.Simulation;
 
 namespace Amberline.Tests;
 
-/// <summary>What the 1.0.0.150 client is sent for Katarina's written kit (the Sandstorm skin's effects, the clips the client does not play itself).</summary>
+/// <summary>What the 1.0.0.150 client is sent for Katarina's written kit (the Sandstorm skin's effects, the clips Riot's server sent).</summary>
 public static partial class ChampionLiveRegressionChecks
 {
     private static List<string> Steps150(Match match, double seconds)
@@ -35,11 +35,12 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(e.Contains(skin == 6 ? "shadowStep_Sand_return" : "shadowStep_return", StringComparison.OrdinalIgnoreCase), $"skin {skin} E:\n{e}");
             Cast150(match, katarina, 1, katarina.Position);
             var w = string.Join("\n", Steps150(match, 1.0));
-            TestAssert.True(w.Contains("PlayAnimation") && w.Contains("'Spell2'") && w.Contains(Fx($"katarina_w_tar{sand}.troy"), StringComparison.OrdinalIgnoreCase),
+            TestAssert.True(w.Contains("PlayAnimation") && w.Contains("'spell2'") && w.Contains(Fx($"katarina_w_tar{sand}.troy"), StringComparison.OrdinalIgnoreCase),
                 $"skin {skin} W clip and hit:\n{w}");
             Cast150(match, katarina, 3, katarina.Position);
             var r = string.Join("\n", Steps150(match, 3.0));
-            TestAssert.True(r.Contains("'Spell4'") && r.Contains("StopAnimation"), $"skin {skin} R holds Spell4 for the channel and releases it:\n{r}");
+            TestAssert.True(!r.Contains("PlayAnimation") && r.Contains("=katarina_deathlotus_success.troy", StringComparison.OrdinalIgnoreCase),
+                $"skin {skin} R: no clip from the server (1.0.0.150 replays), the success effect at the channel's end:\n{r}");
         }
     }
 
