@@ -220,7 +220,7 @@ public sealed class SelfView
     public double RespawnIn;
 }
 
-public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy, Use, Sell, Pet }
+public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy, Use, Sell, Pet, Release }
 
 /// <summary>
 /// One act, as its client sends it: IssueOrderReq 0x76 (move, attack, stop), CastSpellReq 0xA3 (cast, summoner), NPC_UpgradeSpellReq
@@ -233,6 +233,8 @@ public readonly record struct BrainAction(BrainActionKind Kind, int Slot = 0, ui
     public static BrainAction Attack(uint target, Position2 at) => new(BrainActionKind.Attack, Target: target, Point: at, End: at);
     public static BrainAction Stop(Position2 at) => new(BrainActionKind.Stop, Point: at, End: at);
     public static BrainAction Cast(int slot, Position2 point, uint target = 0) => new(BrainActionKind.Cast, slot, target, point, point);
+    /// <summary>1.0.0.150: lets go of a charged spell (Varus's Piercing Arrow) toward <paramref name="point"/>: the client's charge update with its release bit.</summary>
+    public static BrainAction Release(int slot, Position2 point) => new(BrainActionKind.Release, slot, 0, point, point);
     public static BrainAction Upgrade(int slot) => new(BrainActionKind.Upgrade, slot);
     public static BrainAction Buy(int item) => new(BrainActionKind.Buy, Item: item);
     /// <summary>Sells the item in inventory slot <paramref name="slot"/> (0-5).</summary>

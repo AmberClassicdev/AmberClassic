@@ -1,0 +1,29 @@
+Darius DariusCleave DariusNoxianTacticsONH DariusAxeGrabCone DariusExecute | DariusNoxianTacticsONHAttack       
+Diana DianaArc DianaOrbs DianaVortex DianaTeleport | DianaArcThrow DianaBasicAttack2 DianaBasicAttack3 DianaOrbsMissile   DianaArcThrowOuter 
+Draven DravenSpinning DravenFury DravenDoubleShot DravenRCast | DravenDoubleShotMissile DravenR DravenSpinningAttack DravenSpinningReturn DravenSpinningAttackCrit   
+Elise EliseHumanQ EliseHumanW EliseHumanE EliseR | EliseSpiderQCast       
+EliseSpider EliseSpiderQCast EliseSpiderW EliseSpiderEInitial EliseRSpider | EliseSpiderQCast       
+Evelynn EvelynnQ EvelynnW EvelynnE EvelynnR |  EvelynnRNuke  HateSpikeLineMissile EvelynnRHeal   
+Fiora FioraQ FioraRiposte FioraFlurry FioraDance | FioraQLunge FioraDanceStrike FioraFlurryDummy FioraRiposteMissile FioraRiposteMissileTower FioraRiposteMissileTowerChs FioraRiposteMissileTowerDom FioraBasicAttack2
+Hecarim HecarimRapidSlash HecarimW HecarimRamp HecarimUlt |  HecarimRampAttack HecarimUltCharge HecarimUltMissileGrab HecarimUltMissile HecarimWVFX  
+Jax JaxLeapStrike JaxEmpowerTwo JaxCounterStrike JaxRelentlessAssault | JaxLeapStrikeAttack JaxEmpowerAttack JaxRelentlessAttack JaxCounterStrikeAttack    
+Jayce JayceToTheSkies JayceStaticField JayceThunderingBlow JayceStanceHtG | JayceShockBlastMis JayceShockBlastWallMis JaycePassiveMeleeAttack JaycePassiveRangedAttack JayceHyperChargeRangedAttack   
+Katarina KatarinaQ KatarinaW KatarinaE KatarinaR | KatarinaRMis KatarinaRTriggerSound KatarinaQMis KatarinaRTrigger    
+Khazix KhazixQ KhazixW KhazixE KhazixR | KhazixWMissile KhazixWMissileSides KhazixWMissileSidesEnhanced KhazixPAttack  KhazixEInvisMissile  
+Lulu LuluQ LuluW LuluE LuluR | LuluPassiveMissile LuluQMissile LuluQMissileTwo LuluPassiveMissileController  LuluWTwo  
+Nautilus NautilusAnchorDrag NautilusPiercingGaze NautilusSplashZone NautilusGrandLine | NautilusAnchorDragMissile NautilusRavageStrikeAttack NautilusSplashZoneSplash NautilusGrandLine NautilusBackswingAttack NautilusWideswingAttack  
+Olaf OlafAxeThrowCast OlafFrenziedStrikes OlafRecklessStrike OlafRagnarok | OlafAxeThrow       
+Rengar RengarQ RengarW RengarE RengarR |   RengarNewPassiveBuffDash RengarEFinal RengarEFinalMAX   
+Ryze Overload RunePrison SpellFlux DesperatePower | RyzeDesperatePowerAttack SpellFluxMissile      
+Shen ShenVorpalStar ShenFeint ShenShadowDash ShenStandUnited | ShenKiAttack       
+Sona SonaHymnofValor SonaAriaofPerseverance SonaSongofDiscord SonaCrescendo | SonaHymnofValorMissile SonaAriaofPerseveranceMissile SonaPowerChordMissile SonaAriaofPerseveranceAttack SonaHymnofValorAttack SonaSongofDiscordAttack SonaSongofDiscordMissile 
+Swain SwainDecrepify SwainShadowGrasp SwainTorment SwainMetamorphism | SwainMetaNuke SwainMetaHeal SwainMetaHealTorment     
+SwainNoBird SwainDecrepify SwainShadowGrasp SwainTorment SwainMetamorphism | SwainMetaNuke SwainMetaHeal SwainMetaHealTorment     
+SwainRaven SwainDecrepify SwainShadowGrasp SwainTorment SwainMetamorphism | SwainMetaNuke SwainMetaHeal SwainMetaHealTorment     
+Syndra SyndraQ SyndraW SyndraE SyndraR | SyndraQSpell SyndraEMissile SyndraEMissile2 SyndraRSpell SyndraRBounce SyndraE5Missile SyndraRTrigger 
+SyndraOrbs SyndraQ SyndraW SyndraE SyndraR | SyndraQSpell SyndraEMissile SyndraEMissile2 SyndraRSpell SyndraRBounce SyndraE5Missile SyndraRTrigger 
+Twitch HideInShadows TwitchVenomCask Expunge FullAutomatic | SprayandPrayAttack TwitchVenomCaskMissile      
+Varus VarusQ VarusW VarusE VarusR | VarusQMissile VarusEMissile  VarusEMissileDummy VarusRMissile   
+XinZhao XenZhaoComboTarget XenZhaoBattleCry XenZhaoSweep XenZhaoParry | XenZhaoThrust XenZhaoThrust2 XenZhaoThrust3     
+Ziggs ZiggsQ ZiggsW ZiggsE ZiggsR | ZiggsRBoom ZiggsPassiveAttack ZiggsE2 ZiggsE3 ZiggsQSpell ZiggsQSpell2 ZiggsQSpell3 
+Zyra ZyraQFissure ZyraSeed ZyraGraspingRoots ZyraBrambleZone | ZyraBrambleZoneSplash     ZyraPassiveDeathMissile  

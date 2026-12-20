@@ -32,6 +32,8 @@ public static class BrainPackets
         BrainActionKind.Sell => [0x09, .. BitConverter.GetBytes(hero), checked((byte)(act.Slot | 0x80))],
         // Amber Classic: a pet order (IssueOrderReq with the pet as actor; DuelSession takes 5/6 from the pet's owner).
         BrainActionKind.Pet => ClientGameplayPackets.MoveOrder(unchecked((uint)act.Item), checked((byte)act.Slot), act.Point, act.Target).Plaintext.ToArray(),
+        // 1.0.0.150: the charged cast's release (ChargePackets, as the server reads it after Patch150Wire renames the client's opcode).
+        BrainActionKind.Release => ChargePackets.Build(act.Slot, released: true, (float)act.Point.X, (float)height(act.Point), (float)act.Point.Z),
         _ => null,
     };
 

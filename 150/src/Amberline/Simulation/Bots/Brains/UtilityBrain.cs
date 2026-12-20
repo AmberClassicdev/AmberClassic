@@ -67,6 +67,8 @@ public sealed partial class UtilityBrain : IBrain
     private static readonly HashSet<string> NotDashes = new(StringComparer.OrdinalIgnoreCase)
     {
         "RivenTriCleave", "Crowstorm", "MonkeyKingDecoy", "Pantheon_GrandSkyfall_Jump",
+        // 1.0.0.150: Hecarim's Onslaught of Shadows is his engage (the charge ends in the shockwave that makes enemies flee).
+        "HecarimUlt",
     };
 
     private static readonly HashSet<string> Pierces = new(StringComparer.OrdinalIgnoreCase)
@@ -3337,6 +3339,16 @@ public sealed partial class UtilityBrain : IBrain
             if (Detonate(o, s, slot, acts) is bool detonated)
             {
                 if (detonated) return true;
+                continue;
+            }
+            if (ChargedShot(o, s, slot, focusTarget, acts) is bool released)
+            {
+                if (released) return true;
+                continue;
+            }
+            if (ForceOfWill(o, s, slot, monster is null ? focusTarget : null, acts) is bool grabbed)
+            {
+                if (grabbed) return true;
                 continue;
             }
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
