@@ -151,11 +151,14 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(knockback is { Effect: "MoveAway", Completed: false },
                 $"{team}: real Janna R owns the victim's displacement");
             match.Clear();
-            runtime.Tick(.06);
+            // The box's wake and fear are its buff's BuffOnUpdateActions, which runs on the box's update pass (every 8 steps of 1/30 s
+            // since 20 December 2026): the fear lands on the first pass at or after its 2 s, up to 0.267 s later, no longer on the step.
+            var fearWait = 0.0;
+            for (; fearWait < 0.30 && !victim.Buffs.Any(buff => buff.Name == "Fear"); fearWait += .02) runtime.Tick(.02);
             TestAssert.True(victim.Buffs.Any(buff => buff.Name == "Fear") &&
                             ReferenceEquals(knockback, victim.ForcedMove) &&
                             knockback?.Completed == false,
-                $"{team}: real box fear cannot replace an active Monsoon knockback");
+                $"{team}: real box fear cannot replace an active Monsoon knockback (fear {(victim.Buffs.Any(buff => buff.Name == "Fear") ? "on" : "missing")} after {fearWait:F2} s, {runtime.Combat.CurrentTime - born:F3} s after the spawn; knockback {(ReferenceEquals(knockback, victim.ForcedMove) ? "kept" : "gone")})");
             TestAssert.False(match.Captures.Any(capture => capture.Packets.Any(packet =>
                     packet.Plaintext.Span[0] == 0xC2 && packet.EntityReferences.Any(reference =>
                         reference.NetId == victim.NetId))),

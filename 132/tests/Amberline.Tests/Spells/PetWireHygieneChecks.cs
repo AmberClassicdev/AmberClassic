@@ -164,8 +164,13 @@ public static partial class ChampionLiveRegressionChecks
     public static void BoxShotsFallOnTheHalfSecondGridFromSpawn()
     {
         // JackInTheBox.luaobj: BBExecutePeriodically(0.5, ExecuteImmediately = false) is a sibling of the
-        // LifeTime >= 2 wake block, so its ticks fall at spawn + k * 0.5 whether the box was asleep or not.
+        // LifeTime >= 2 wake block, so its ticks run from the spawn whether the box was asleep or not. Since 20 December 2026 the
+        // hook runs on the box's update pass (SpellSystem.StepSelfUpdate: every 8 steps of 1/30 s) and the periodic stamps the pass
+        // it ran on: it is seeded on the box's first pass (at most 8 steps after the spawn) and ticks every second pass, 16 steps
+        // (0.533 s), so the shots fall on that 16-step grid whenever the enemy arrives. Recorded 1.0.0.132 games (40 with Shaco,
+        // 6 201 gaps between two shots of one box): 0.5225 s on average, median 0.520 s.
         const double Step = 1.0 / 30.0;
+        const double Period = 16.0 * Step;
         foreach (var team in new[] { Team.Order, Team.Chaos })
         foreach (var wakeOffset in new[] { 3.2, 4.37 })
         {
@@ -186,19 +191,25 @@ public static partial class ChampionLiveRegressionChecks
             enemy.Position = box.Position + new Position2(200, 0);
             runtime.Delivery.Flush();
             var woke = runtime.Combat.CurrentTime;
-            double? shot = null;
-            for (var tick = 0; tick < 60 && shot is null; tick++)
+            // A shot is a ShacoBoxSpell missile not seen in the steps before.
+            var shots = new List<double>();
+            var seen = new HashSet<uint>();
+            for (var tick = 0; tick < 90 && shots.Count < 3; tick++)
             {
                 runtime.Tick(Step);
-                if (runtime.Spells.SharedProjectiles.Any(projectile => projectile.Snapshot.SpellName == "ShacoBoxSpell"))
-                    shot = runtime.Combat.CurrentTime;
+                foreach (var projectile in runtime.Spells.SharedProjectiles)
+                    if (projectile.Snapshot.SpellName == "ShacoBoxSpell" && seen.Add(projectile.Snapshot.MissileNetId))
+                        shots.Add(runtime.Combat.CurrentTime);
             }
-            TestAssert.True(shot is not null, $"{team}: the woken box shoots");
-            var phase = (shot!.Value - born) % 0.5;
-            TestAssert.True(phase < 2.0 * Step || 0.5 - phase < 1e-6,
-                $"{team}/{wakeOffset}: the first shot ({shot - born:F3} s after spawn) lands on the 0.5 s grid, phase {phase:F3}");
-            TestAssert.True(shot.Value - woke <= 0.5 + 2.0 * Step,
-                $"{team}/{wakeOffset}: it waits for the next grid tick, at most one period");
+            var text = string.Join(" ", shots.Select(at => $"{at - born:F3}"));
+            TestAssert.True(shots.Count == 3, $"{team}/{wakeOffset}: the woken box shoots and keeps shooting (shots after spawn: {text})");
+            var phase = (shots[0] - born) % Period;
+            TestAssert.True(phase <= 8.0 * Step + 1e-6 || Period - phase < 1e-6,
+                $"{team}/{wakeOffset}: the first shot ({shots[0] - born:F3} s after spawn) lands on the 16-step grid seeded on the box's first pass, phase {phase:F3}");
+            TestAssert.True(shots[0] - woke <= Period + 8.0 * Step + 1e-6,
+                $"{team}/{wakeOffset}: it waits for the next grid tick, at most one period after the pass that saw the enemy");
+            for (var i = 1; i < shots.Count; i++)
+                TestAssert.Near(Period, shots[i] - shots[i - 1], 1e-6, $"{team}/{wakeOffset}: shot {i + 1} comes 16 steps (0.533 s) after shot {i}: {text}");
         }
     }
 

@@ -192,15 +192,36 @@ public static class BbWarwickChecks
         var foe = match.Foe;
         foe.Health = foe.MaxHealth;
         TestAssert.True(match.Cast(3, foe), "Infinite Duress casts on the enemy");
-        var ticks = 0;
+        // The channel buff (1.8 s) hits from its BuffOnUpdateActions through a BBExecutePeriodically of 0.5 s (ExecuteImmediately), and its
+        // OnBuffDeactivate deals every hit still owed (BBWhile hitsRemaining > 0), so the five hits always land. The hook runs on the
+        // target's update pass (SpellSystem.StepSelfUpdate, 0.267 s) and the periodic stamps the pass it ran on: the first hit comes on the
+        // first pass after the cast (0 to 0.267 s), the next ones every second pass (0.533 s), and the end deals the rest in one step, so
+        // the hits are counted by the damage dealt, not by the steps that saw some. Recorded 1.0.0.132 games (100 targets): first hit 0 to
+        // 0.25 s after the cast packet, 0.525 s between hits.
+        var hits = new List<(double At, double Damage, bool Channel)>();
         var last = foe.Health;
-        for (var t = 0.0; t < 3.0; t += 0.25)
+        var castAt = match.Now;
+        for (var step = 0; step < 90; step++)
         {
-            match.Advance(0.25);
-            if (foe.Health < last - 0.01) ticks++;
+            match.Advance(1.0 / 30.0);
+            if (foe.Health < last - 0.01) hits.Add((match.Now - castAt, last - foe.Health, Buff(foe, "InfiniteDuressChannel") is not null));
             last = foe.Health;
         }
-        TestAssert.Equal((int)DuressTickCount, ticks, "five hits across the channel");
+        var text = string.Join(" ", hits.Select(hit => $"{hit.At:0.000}s:{hit.Damage:0.0}{(hit.Channel ? "" : "(end)")}"));
+        TestAssert.True(hits.Count >= 2, "the channel hits more than once: " + text);
+        var perHit = hits[0].Damage;
+        var ticks = (int)Math.Round(hits.Sum(hit => hit.Damage) / perHit);
+        TestAssert.Near(DuressTickCount * perHit, hits.Sum(hit => hit.Damage), 0.02 * perHit, "the channel deals five hits' damage: " + text);
+        TestAssert.Equal((int)DuressTickCount, ticks, "five hits across the channel: " + text);
+        TestAssert.True(hits[0].At <= 0.25 + 2.0 / 30.0 + 1e-6, "the first hit comes on the target's first update pass after the cast: " + text);
+        var channelled = hits.Where(hit => hit.Channel).ToList();
+        TestAssert.True(channelled.Count >= 3, "at least three hits come from the periodic before the end: " + text);
+        for (var i = 1; i < channelled.Count; i++)
+        {
+            TestAssert.Near(16.0 / 30.0, channelled[i].At - channelled[i - 1].At, 1.0 / 30.0 + 1e-6, $"hit {i + 1} comes two update passes (0.533 s) after hit {i}: " + text);
+            TestAssert.Near(perHit, channelled[i].Damage, 0.02 * perHit, $"hit {i + 1} is one hit: " + text);
+        }
+        TestAssert.Near(1.8, hits[^1].At, 2.0 / 30.0 + 1e-6, "the last damage comes when the 1.8 s channel buff ends: " + text);
         TestAssert.True(Buff(foe, "Suppression") is null && Buff(foe, "InfiniteDuressChannel") is null,
             "the suppression and the channel are gone when it ends");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
