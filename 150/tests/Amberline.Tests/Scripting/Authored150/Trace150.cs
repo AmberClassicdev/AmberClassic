@@ -241,7 +241,8 @@ public static partial class ChampionLiveRegressionChecks
         hero.SkinId = TraceSkin150;
         for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
         annie.Position = new Position2(hero.Position.X + gap, hero.Position.Z);
-        match.Runtime.Tick(0.2); match.Clear();
+        // The spawn packets go to trace150.wire too (CreateHero names the units for 150/replays tools such as spellcompare.py).
+        match.Runtime.Tick(0.2); match.Runtime.Delivery.Flush(); Trace150(match);
         return (match, hero, annie);
     }
 
@@ -287,6 +288,41 @@ public static partial class ChampionLiveRegressionChecks
         Cast150(match, khazix, 2, new Position2(annie.Position.X - 50.0, annie.Position.Z)); Run150(match, 1.5, "Khazix E");
         khazix.Mana = khazix.MaxMana; Cast150(match, khazix, 3, khazix.Position); Run150(match, 2.0, "Khazix R");
         Attack150(match, 0, annie); Run150(match, 1.5, "Khazix attack from stealth");
+    }
+
+    [Check("trace150.jayce")]
+    public static void TraceJayce()
+    {
+        // Not Setup150: the spawn packets (0x4C CreateHero) stay in the trace, so spellcompare.py knows which unit is Jayce.
+        // Everything happens along the middle lane (Ahead: a point that far up the lane from Jayce), so no effect point falls behind a wall
+        // the team does not see (an effect on no unit reaches the teams that see its point).
+        using var match = new Match("Jayce", Team.Order, enemyChampion: "Annie");
+        var jayce = match.Hero(0); var annie = match.Hero(1);
+        jayce.SkinId = TraceSkin150;
+        for (var slot = 0; slot < 4; slot++) jayce.SpellRanks[slot] = Math.Max(1, jayce.SpellRanks[slot]);
+        jayce.Position = new Position2(5000.0, 5000.0);
+        Position2 Ahead(double distance) => new(jayce.Position.X + distance / Math.Sqrt(2.0), jayce.Position.Z + distance / Math.Sqrt(2.0));
+        annie.Position = Ahead(150.0);
+        Run150(match, 0.2, "Jayce spawn");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Jayce hammer attack");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Jayce hammer attack 2");
+        jayce.Mana = jayce.MaxMana; Cast150(match, jayce, 1, jayce.Position); Run150(match, 1.5, "Jayce W Lightning Field");
+        Cast150(match, jayce, 2, annie.Position, annie); Run150(match, 1.5, "Jayce E Thundering Blow");
+        annie.Position = Ahead(450.0);
+        jayce.Mana = jayce.MaxMana; Cast150(match, jayce, 0, annie.Position, annie); Run150(match, 1.5, "Jayce Q To the Skies");
+        Cast150(match, jayce, 3, jayce.Position); Run150(match, 1.5, "Jayce R to cannon");
+        annie.Position = Ahead(400.0);
+        Attack150(match, 0, annie); Run150(match, 1.5, "Jayce cannon charged attack");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Jayce cannon attack");
+        jayce.Mana = jayce.MaxMana; Cast150(match, jayce, 1, jayce.Position); Run150(match, 0.5, "Jayce W Hyper Charge");
+        Attack150(match, 0, annie); Run150(match, 2.5, "Jayce Hyper Charge attacks");
+        jayce.Mana = jayce.MaxMana; Cast150(match, jayce, 2, Ahead(150.0)); Run150(match, 0.5, "Jayce E Acceleration Gate");
+        jayce.Mana = jayce.MaxMana; jayce.SpellCooldowns[0] = 0; Cast150(match, jayce, 0, annie.Position); Run150(match, 2.0, "Jayce Q Shock Blast through the gate");
+        Run150(match, 4.0, "Jayce gate closes");
+        jayce.Mana = jayce.MaxMana; jayce.SpellCooldowns[0] = 0; Cast150(match, jayce, 0, annie.Position); Run150(match, 1.5, "Jayce Q Shock Blast");
+        jayce.SpellCooldowns[3] = 0; Cast150(match, jayce, 3, jayce.Position); Run150(match, 1.0, "Jayce R to hammer");
+        annie.Position = Ahead(150.0);
+        Attack150(match, 0, annie); Run150(match, 1.5, "Jayce hammer charged attack");
     }
 
     [Check("trace150.katarina")]
