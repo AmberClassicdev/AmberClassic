@@ -17,6 +17,10 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirSpectatorLobbyChecks.cs" />
     <!-- 1.0.0.150 copy: the R slot holds HallucinateGuide while the clone lives (patch notes V1.0.0.141). -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\ShacoCooldownLifecycleChecks.cs" />
+    <!-- 1.0.0.150 copies: a champion's FireWithoutCasting CastType 0 child is announced to nobody (Riot's 150/151 replays). -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbSlotChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbLineRuleChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\B937PantheonStrikeChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirResultChecks.cs" />
     <!-- 1.0.0.150 runes: this line's catalog also counts the records 5400-5418 and 8035; copy with the 150 counts in Core/RuneChecks.cs. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Core\RuneChecks.cs" />

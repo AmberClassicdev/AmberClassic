@@ -85,15 +85,15 @@ public static partial class ChampionLiveRegressionChecks
         var health = enemy.Health;
         var armor = enemy.Armor;
         runtime.Combat.ApplyHit(clone.NetId, enemy.NetId, hit.Damage, DamageType.Physical, DamageSourceKind.Basic);
-        // The clone is an obj_AI_Minion (SpawnPet), so the queued basic-attack amount already carries Map1 dr_UnitToHero (132: 0.6).
-        // 1.0.0.132: HallucinateApplicator gives the clone HallucinateFull before Backstab (pc 0223-0283: HallucinateFull, APBonusDamageToTowers,
-        // ChampionChampionDelta, Backstab; 126 added Backstab first, pc 0192), and the hit hooks run in the unit's buff order. HallucinateFull's
-        // BuffOnHitUnit deals 75 % of the swing at once as Shaco's proc and zeroes the swing, so Backstab's x1.2 multiplies nothing; Backstab then
-        // poisons the target (TwoShivPoison, wiki 128.16: "Hallucinate clone triggers Two-Shiv Poison passive"), whose stat refresh puts the
-        // target's base armor back after the proc was taken at the zeroed armor.
-        var unitToHero = GameData.Default.LevelConstants.DamageRatios.UnitToHero;
-        TestAssert.Near(100 * unitToHero * .75 * 100 / (100 + armor), health - enemy.Health, 1e-6,
-            "100 * 0.6 unit-to-hero * .75 clone, at the armor of the hit (132: Backstab reads the zeroed swing)");
+        // 150: the clone's hit hooks read the swing before the class ratio (the queued amount carries Map1 dr_UnitToHero 0.6), and the clone holds
+        // Backstab before HallucinateFull (Patches/HallucinateApplicator.lua): Backstab multiplies the swing by 1.2 from behind, then
+        // HallucinateFull deals 75 % of it as Shaco's proc and zeroes the swing. Riot's 151 and 152 replays: a clone hit is 0.62 to 0.65 of a hit
+        // of Shaco on the same champion and 1.2 times that with Backstab's effect (64.3 and 77.6 on one Blitzcrank). Backstab then poisons the
+        // target (TwoShivPoison, wiki 128.16: "Hallucinate clone triggers Two-Shiv Poison passive").
+        // Backstab's poison refreshes the target's stats before HallucinateFull deals the hit, so the hit is taken at the base armor again.
+        TestAssert.True(armor == 0 && enemy.Armor > 0, "the poison's stat refresh put the base armor back");
+        TestAssert.Near(100 * .75 * 1.2 * 100 / (100 + enemy.Armor), health - enemy.Health, 1e-6,
+            "100 x 1.2 Backstab x .75 clone, at the armor of the hit, without the unit-to-hero ratio");
         TestAssert.True(enemy.Buffs.Any(buff => buff.Name == "TwoShivPoison"), "the clone's hit poisons the target (132)");
         // The snapshot still decides the branch after the turn: Backstab's FromBehind branch draws AbsoluteZero_tar.troy on the target (pc 0099-0140).
         runtime.Delivery.Flush();
