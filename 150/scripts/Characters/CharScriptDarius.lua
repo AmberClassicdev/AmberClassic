@@ -34,8 +34,9 @@ CharOnHitUnitBuildingBlocks = {
           -- Four ticks per application in Riot's 150 replays (three 1.25 s apart and one at the end): a quarter of the stack's damage each.
           { Function = BBMath, Params = { Src1Var = "PerStack", Src1Value = 0, Src2Value = 0.25, MathOp = MO_MULTIPLY,
             DestVarTable = "NextBuffVars", DestVar = "DamageAmount" } },
+          -- Type: Riot sent the stacks of an attack as Poison (23: 1 486 of 1 487 adds) and those of Decimate as DamageOverTime (12: 2 281 of 2 282).
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusHemo",
-            BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Damage, Duration = 5.1, MaxStack = 5, NumberOfStacks = 1,
+            BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Poison, Duration = 5.1, MaxStack = 5, NumberOfStacks = 1,
             StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
           -- Hidden: Riot's 1.0.0.150 server never sent DariusHemoInternal to a client (CN 1.0.0.1501 replay ac137bec, two Darius, 22 min).
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusHemoInternal",
