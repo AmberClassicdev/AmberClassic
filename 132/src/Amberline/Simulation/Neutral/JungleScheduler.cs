@@ -248,25 +248,14 @@ public sealed class JungleScheduler
         var home = _navigation is not null && !_navigation.IsMovementWalkable(new Position2(request.Position.X, request.Position.Z))
             ? ResolveNearestLegalHome(request.Camp, request.Member - 1, request.Position, provisional.Radius, _occupied)
             : request.Position;
-        // Reconstruction (batches 577 and 588): a camp member stands on the terrain, not at its scripted height, on every map. The client
-        // keeps the 0x66 position's Y as the unit's height (the packet's height write; the unit's SetPosition,
-        // then sets X and Z only) until a move crosses its height gate, so a Y off the ground is drawn in the air.
-        // Map4's NeutralMinionSpawn writes spawn heights of +39 to +130 over a jungle floor of -131 (its CampFacePoints carry -131),
-        // which put its camps 170 to 261 units up; Map1's and Map2's Worm stands at 24.4 over a pit floor of -72.2 (96.6 up), and their
-        // other camps within 18 units of their terrain. Retail's camps stood on the floor; its rule is not shipped. Owner decision,
-        // 1 November 2026 (batch 588): "Yes, all maps".
-        if (_navigation is not null)
-            home = home with { Y = _navigation.HeightAt(new Position2(home.X, home.Z)) };
+        // Recorded 1.0.0.132 games (20 December 2026, 53 games): retail's creation packet carried each member's scripted height, not the
+        // terrain's: 42 to 51 on Summoner's Rift, 24.4 for Nashor, -69.8 for the Dragon, 39 to 130 on The Twisted Treeline (floor -131), and the
+        // face point kept its scripted height too. Batches 577, 588 and 672 had put both on the terrain (owner decision of 1 November 2026, "Yes,
+        // all maps") because the client keeps that height until the unit's first move; the owner chose the recorded heights on 20 December
+        // 2026. How the client drew a raised camp is not in the games: to check in play.
         if (request.Member == 1) state.CurrentGroupPosition = home;
         var groupPosition = state.CurrentGroupPosition;
-        // Batch 672: the face point stands on the terrain by the same rule (Reconstruction, as above). The client's 0x66 spawn facing is
-        // normalize(face point - position) in 3D, with (0, 0, 1) only when the two are exactly equal,
-        // and it becomes the unit's target facing. A standing unit's per-frame turn
-        // can never reach a vertical target and yaws for ever. Map2's camp 13 (the Ghost of Urf) spawns and faces on the
-        // same Make3DPoint(2532.0, 44.4, 9940.0): with only its spawn on the ground, the face point sat 0.19 above him and he spun in place.
-        var face = _navigation is not null
-            ? request.Face with { Y = _navigation.HeightAt(new Position2(request.Face.X, request.Face.Z)) }
-            : request.Face;
+        var face = request.Face;
         // Batch 159 part 2: the remembered hero level is bookkeeping here, not a health term. The growth it used to
         // buy is Spells/HPByPlayerLevel.luaobj's own (see RestampPlayerLevel), so the spawn table is asked for the
         // base pool and the script's buff raises it during the bind below; asking the table for the level as well
