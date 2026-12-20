@@ -63,14 +63,6 @@ public static partial class ChampionLiveRegressionChecks
         rengar.Mana = 5.0; match.Runtime.Tick(0.2); match.Clear();
         Run150(match, 0.5, "Rengar at five Ferocity");
         Cast150(match, rengar, 1, rengar.Position); Run150(match, 0.5, "Rengar empowered W spends it");
-        Cast150(match, rengar, 3, rengar.Position);
-        var hunted = new List<string>();
-        for (var t = 0.0; t < 2.0; t += 1.0 / 30.0)
-        {
-            match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush();
-            hunted.AddRange(Trace150(match, 1, clear: false).Where(l => l.Contains("FXCreateGroup") || l.Contains("FXKill")));
-            match.Clear();
-        }
-        Dump150("Rengar R, what the hunted Annie (seat 1) is sent", hunted);
+        Cast150(match, rengar, 3, rengar.Position); Run150(match, 2.0, "Rengar R (the hunting screen is Rengar's own)");
     }
 }

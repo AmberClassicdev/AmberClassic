@@ -31,6 +31,10 @@ internal static partial class BbScriptOverridesLine
             "Soraka/Patch_history V1.0.0.142: \"Armor buff duration reduced to 3 seconds from 5.\""),
         new("Infuse", "DeltaByLevel", null, [25, 50, 75, 100, 125], [40, 80, 120, 160, 200],
             "Soraka/Patch_history V1.0.0.134: \"Ally mana restore increased to 40 / 80 / 120 / 160 / 200 mana from 25 / 50 / 75 / 100 / 125.\""),
+        new("Infuse", "SpellDamageRatio", null, [0.75], [0.6],
+            "Soraka/Patch_history V1.0.0.151: \"Tooltip now states the correct ability power ratio at 0.6.\" The 1.0.0.150 tooltip shows the record's " +
+            "Coefficient 0.75 (@CharAbilityPower@), so the damage the 151 note calls correct, 0.6, is the one 150 dealt (the 132 script has 0.75; " +
+            "the change from 0.75 is not in the 133-150 notes). Choice made on that reading (owner rule of 19/12: decide minor points and say so)."),
         new("StarcallDamage", "Duration", null, [8], [5],
             "Soraka/Patch_history V1.0.0.139: \"Duration of magic resist reduction decreased to 5 seconds from 8.\""),
 
