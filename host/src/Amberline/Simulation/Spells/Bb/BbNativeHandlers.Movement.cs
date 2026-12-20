@@ -151,10 +151,13 @@ internal sealed partial class BbNativeHandlers
         var dx = unit.Position.X - center.X;
         var dz = unit.Position.Z - center.Z;
         var current = Math.Sqrt(dx * dx + dz * dz);
-        // Direction and the "on the centre" test use the centres; the distance the call tops up is the gap when the centre is a unit.
-        var away = TargetOf(call, "AwayFromVar") is Entity awayUnit
+        // Direction and the "on the centre" test use the centres; the distance the call tops up is the gap when the centre is a unit,
+        // except on a line whose recorded games show the centre distance (BbMoveRules.MoveAwayMeasuresCentres: the 1.0.0.132 line).
+#pragma warning disable CS0162 // one of the two branches is unreachable on each line
+        var away = !BbMoveRules.MoveAwayMeasuresCentres && TargetOf(call, "AwayFromVar") is Entity awayUnit
             ? Math.Max(0.0, current - unit.CombatRadius - awayUnit.CombatRadius)
             : current;
+#pragma warning restore CS0162
         var travel = Sum(call, "Distance") - away;
         var ideal = Sum(call, "IdealDistance");
         if (ideal > 0.0) travel = Math.Min(travel, ideal);

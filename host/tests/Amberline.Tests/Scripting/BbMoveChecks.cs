@@ -200,7 +200,11 @@ public static class BbMoveChecks
         var gap = BbTest.Block("BBDistanceBetweenObjects", ["DestVar", "Current", "ObjectVar1", "Owner", "ObjectVar2", "Attacker"]);
         var instance = Activate(match, foe, match.Hero, Script([gap, away]));
         var current = From(foe, centre);
-        TestAssert.Near(current + 200.0, BbSpellHostDistance(foe.ForcedMove!.Destination, centre), 4.0, "the unit ends 200 further from the centre");
+        // The 1.0.0.132 line (BbMoveRules.MoveAwayMeasuresCentres, its recorded games): the call tops up the centre distance, so the push is the
+        // literal less the two gameplay radii (Buster Shot's recorded 485/685/885 for 605/805/1005).
+        var push = TestLine.Patch132 ? 200.0 - foe.CombatRadius - match.Hero.CombatRadius : 200.0;
+        TestAssert.Near(current + push, BbSpellHostDistance(foe.ForcedMove!.Destination, centre), 4.0,
+            TestLine.Patch132 ? "the unit ends 200 less the two radii further from the centre" : "the unit ends 200 further from the centre");
         match.Advance(0.8);
         TestAssert.True(foe.ForcedMove is null && Set(instance, "Success"), "it arrived and the success hook ran");
     }
