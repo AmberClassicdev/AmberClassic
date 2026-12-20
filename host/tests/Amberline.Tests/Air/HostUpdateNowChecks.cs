@@ -37,7 +37,7 @@ public static class HostUpdateNowChecks
             var (zipUrl, hashUrl) = (HostUpdates.Asset(Newer, name), HostUpdates.Asset(Newer, name + ".sha256"));
             // Batch 829: the zip carries the line's home name (patch.json): Amberline-1.11.0-... on 126, Amberline-132-1.11.0-... on 132.
             var line = JsonDocument.Parse(File.ReadAllText(WorkspaceFiles.Find("patch.json"))).RootElement.GetProperty("home").GetProperty("name").GetString()!.Replace(' ', '-');
-            TestAssert.Equal($"https://github.com/Amberline-Dev/Project-Amberline/releases/download/{PlatformLine.ReleaseTagPrefix}1.11.0/{line}-1.11.0-win-x64.zip", zipUrl);
+            TestAssert.Equal($"{HostUpdates.ReleasesPage}/download/{PlatformLine.ReleaseTagPrefix}1.11.0/{line}-1.11.0-win-x64.zip", zipUrl);
             var github = FakeReleases.For(root, Newer);
             var zip = github.Files[zipUrl].Body;
             using var client = new HttpClient(github);
@@ -65,8 +65,8 @@ public static class HostUpdateNowChecks
             }
 
             // Only the release's own addresses. An answer naming any other gives no download; a changed updates.json is refused unasked.
-            foreach (var other in new[] { "https://example.test/" + name, $"https://github.com/someone/Project-Amberline/releases/download/{PlatformLine.ReleaseTagPrefix}1.11.0/" + name,
-                         $"http://github.com/Amberline-Dev/Project-Amberline/releases/download/{PlatformLine.ReleaseTagPrefix}1.11.0/" + name, HostUpdates.Asset(new(1, 11, 1), name) })
+            foreach (var other in new[] { "https://example.test/" + name, $"https://github.com/someone/elsewhere/releases/download/{PlatformLine.ReleaseTagPrefix}1.11.0/" + name,
+                         $"{HostUpdates.ReleasesPage.Replace("https://", "http://")}/download/{PlatformLine.ReleaseTagPrefix}1.11.0/" + name, HostUpdates.Asset(new(1, 11, 1), name) })
             {
                 github.Files[PlatformLine.ReleaseQuery] = (HttpStatusCode.OK, FakeReleases.Api(FakeReleases.Tag(Newer), other, hashUrl, zip.Length));
                 var elsewhere = await HostUpdates.CheckAsync(data, client, At, force: true);
@@ -173,7 +173,7 @@ public static class HostUpdateNowChecks
         // The seam (PlatformLine): 126 asks for the latest release with v tags; another line lists the releases and has its own prefix.
         var line = PlatformLine.PatchName["patch-".Length..];
         TestAssert.Equal(line == "126" ? "v" : $"p{line}-v", PlatformLine.ReleaseTagPrefix, "the line's tag prefix");
-        TestAssert.Equal("https://api.github.com/repos/Amberline-Dev/Project-Amberline/releases" + (line == "126" ? "/latest" : "?per_page=100"),
+        TestAssert.Equal((line == "150" ? "https://api.github.com/repos/AmberClassicdev/amberclassic-150/releases" : "https://api.github.com/repos/Amberline-Dev/Project-Amberline/releases") + (line == "126" ? "/latest" : "?per_page=100"),
             PlatformLine.ReleaseQuery, "the line's query");
 
         static object Release(string tag, string version, bool draft = false)
