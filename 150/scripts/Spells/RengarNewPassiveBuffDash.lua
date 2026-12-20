@@ -13,9 +13,36 @@ OnBuffActivateBuildingBlocks = {
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
       FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell5", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
-  { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1500, Gravity = 10,
-      MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
-      MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 600 } },
+  -- The arc: Riot's 4.17 server sent this leap as a forced path whose speed and gravity went by its length (RiotZed kit.rengar.leap-traffic:
+  -- gravity 75 near 350 units down to 50 at 800, speeds 1410-1880; the bands are the means its kit takes). No 2012 source gives them; they
+  -- replace a fixed 1500 with IdealDistance 600, which made every leap last 0.4 s and look floaty. IdealDistance 0: the speed is the speed.
+  { Function = BBSetVarInTable, Params = { DestVar = "LandingPos", SrcVar = "Landing", SrcVarTable = "InstanceVars" } },
+  { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "LandingPos", DestVar = "Length" } },
+  { Function = BBIf, Params = { Src1Var = "Length", Value2 = 400, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1600, Gravity = 75,
+        MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
+        MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 500, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1500, Gravity = 65,
+        MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
+        MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 600, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1470, Gravity = 60,
+        MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
+        MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 750, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1675, Gravity = 55,
+        MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
+        MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1880, Gravity = 50,
+        MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
+        MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
+  } },
 }
 BuffOnMoveEndBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
