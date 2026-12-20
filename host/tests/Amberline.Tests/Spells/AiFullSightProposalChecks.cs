@@ -140,9 +140,13 @@ public static partial class ChampionLiveRegressionChecks
             runtime.Delivery.Flush();
             TestAssert.True(runtime.Session.Participants[0].View.Visible.Contains(visible.NetId),
                 $"{team}: the clear-side wake target is visible to the whole team");
-            runtime.Tick(1.0 / 30.0);
+            // The box's wake scan is its buff's BuffOnUpdateActions. On 1.0.0.132 (20 December 2026) that hook runs on the box's update
+            // pass, every 8 steps of 1/30 s, so the wake comes within one pass of the sight; where the hook runs every step it is the
+            // first step.
+            var wakeSteps = 0;
+            for (; wakeSteps < 9 && !ShacoScriptSupport.IsAwake(box); wakeSteps++) runtime.Tick(1.0 / 30.0);
             TestAssert.True(ShacoScriptSupport.IsAwake(box),
-                $"{team}: visible enemy wakes the box");
+                $"{team}: visible enemy wakes the box within one update pass ({wakeSteps} steps)");
             TestAssert.True(hidden.Buffs.Any(buff => buff.Name == "Fear"),
                 $"{team}: valid wake retains the shipped broad fear sweep");
         }

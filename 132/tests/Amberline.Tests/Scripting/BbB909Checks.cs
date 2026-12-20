@@ -56,7 +56,14 @@ public static class BbB909Checks
         for (var i = 0; i < 2; i++)
         {
             var raise = raises[i];
-            TestAssert.Near(i + 1.0, raise.At - hitAt, 2 * Step + 1e-6, $"raise {i + 1} comes {i + 1} s after the hit: " + text);
+            // The counter's one-second periodic runs on Graves' update pass (0.267 s) and stamps the pass it ran on: seeded on the first
+            // pass after the hit (0 to 0.267 s later), it raises four passes (1.067 s) after its seed, then every four passes. Recorded
+            // 1.0.0.132 games: add to first raise 1.00 to 1.30 s (median 1.053), raise to raise 1.042 s.
+            if (i == 0)
+                TestAssert.True(raise.At - hitAt >= 1.0 - 1e-6 && raise.At - hitAt <= 1.0 + 9 * Step + 1e-6,
+                    "raise 1 comes a second after the counter's first pass, at most one pass after the hit: " + text);
+            else
+                TestAssert.Near(32 * Step, raise.At - raises[i - 1].At, Step + 1e-6, $"raise {i + 1} comes four update passes (1.067 s) after raise {i}: " + text);
             TestAssert.Near(raise.At - hitAt, raise.Running, 2 * Step + 1e-4, $"raise {i + 1} tells the client the timer has run since the hit: " + text);
             TestAssert.Near(4.0 + margin, raise.Duration + raise.Running, 1e-3, $"raise {i + 1} keeps the ring's 4 s total: " + text);
         }

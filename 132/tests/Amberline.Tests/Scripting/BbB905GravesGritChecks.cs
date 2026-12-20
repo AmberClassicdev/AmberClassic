@@ -51,7 +51,16 @@ public static class BbB905GravesGritChecks
         TestAssert.Near(hits[0].At, rises[0].At, 1e-6, "Grit starts on the first hit");
         for (var i = 1; i < rises.Count; i++)
         {
-            TestAssert.Near(1.0, rises[i].At - rises[i - 1].At, Step + 1e-6, $"rise {i} comes a second after the one before");
+            // The counter's hook runs on Graves' update pass (SpellSystem.StepSelfUpdate: 8 steps, 0.267 s) and its one-second periodic
+            // stamps the pass it ran on: seeded on the first pass after the hit (0 to 0.267 s later), it then rises every fourth pass,
+            // 1.067 s. Recorded 1.0.0.132 games (47 with Graves): add to first raise 1.00 to 1.30 s (median 1.053, 3 553 samples), raise
+            // to raise 1.042 s (18 747 samples).
+            var gap = rises[i].At - rises[i - 1].At;
+            if (i == 1)
+                TestAssert.True(gap >= 1.0 - 1e-6 && gap <= 1.0 + 9 * Step + 1e-6,
+                    $"rise 1 comes a second after the counter's first pass, itself at most one pass after the hit ({R(gap)} s)");
+            else
+                TestAssert.Near(32 * Step, gap, Step + 1e-6, $"rise {i} comes four update passes (1.067 s) after the one before");
             TestAssert.Equal(rises[i - 1].Count + 1, rises[i].Count, $"rise {i} adds one stack");
         }
         TestAssert.True(hits.Count > rises.Count, $"more hits ({hits.Count}) than rises ({rises.Count}): the hits only refresh");
