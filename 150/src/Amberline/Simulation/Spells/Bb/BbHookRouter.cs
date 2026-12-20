@@ -599,6 +599,11 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // Malzahar's Nether Grasp: the record's AlzaharNetherGrasp_tar.troy on no target (151: 0 of 18 casts, 152: 0 of 33); the script's
         // AlzaharNetherGrasp_beam went out.
         "AlZaharNetherGrasp",
+        // Vladimir's Tides of Blood: the VladimirTidesofBlood record (132 and 150 alike) names VladTidesofBlood_tar.troy as its hit effect and the
+        // spell is a self area cast, so the pass drew it at the cast on Vladimir and on every hero around him, allies included. Riot's 1.0.0.151
+        // traffic (4 games, 465 casts) sends it only where a VladimirTidesofBloodNuke missile lands (never more creates than missiles, none before
+        // 0.25 s), and on skin 5 never (0 of 142 casts: the nuke's script draws VladTidesofBlood_BloodKing_tar instead).
+        "VladimirTidesofBlood",
     };
 
     /// <param name="world">
