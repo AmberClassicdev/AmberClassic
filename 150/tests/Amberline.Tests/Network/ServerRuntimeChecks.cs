@@ -305,6 +305,17 @@ public static class ServerRuntimeChecks
     /// The <c>server.health</c> line (ServerRuntimeHost.LogHealth): once its window has passed, the next simulation step logs one line with
     /// the steps run, their time, the network pump time, the collections, the allocations, the units and the debt.
     /// </summary>
+    /// <summary>The pump waits for packets only until the next step is due (ServerRuntimeHost.WaitMilliseconds), never a flat 16 ms.</summary>
+    [Check("server.pump-wait-ends-when-the-next-step-is-due")]
+    public static void PumpWaitEndsWhenTheNextStepIsDue()
+    {
+        TestAssert.Equal(0, ServerRuntimeHost.WaitMilliseconds(1.0 / 30.0, 1.0), "a due step does not wait");
+        TestAssert.Equal(16, ServerRuntimeHost.WaitMilliseconds(0.0, 1.0), "a fresh step waits at most 16 ms");
+        TestAssert.Equal(3, ServerRuntimeHost.WaitMilliseconds(1.0 / 30.0 - 0.0035, 1.0), "3.5 ms before the step waits 3 ms");
+        TestAssert.Equal(0, ServerRuntimeHost.WaitMilliseconds(1.0 / 30.0 - 0.0005, 1.0), "under a millisecond does not wait");
+        TestAssert.Equal(8, ServerRuntimeHost.WaitMilliseconds(1.0 / 30.0 - 0.0175, 2.0), "double speed halves the wait");
+    }
+
     [Check("server.health-line-reports-steps-gc-and-units")]
     public static void HealthLineReportsStepsGcAndUnits()
     {
@@ -338,7 +349,7 @@ public static class ServerRuntimeChecks
             TestAssert.True(lines.Length >= 1, "a step past the health window logs server.health");
             var health = lines[0];
             foreach (var field in new[] { "hud", "steps", "step_mean_ms", "step_max_ms", "steps_over_33ms", "pump_ms", "pump_max_ms",
-                         "gc0", "gc1", "gc2", "gc_pause_ms", "exehost_ms", "exehost_calls", "alloc_mb", "heap_mb", "units", "alive", "minions", "debt_ms" })
+                         "gc0", "gc1", "gc2", "gc_pause_ms", "exehost_ms", "exehost_calls", "route_resyncs", "route_gaps_100", "alloc_mb", "heap_mb", "units", "alive", "minions", "debt_ms" })
                 TestAssert.True(health.TryGetProperty(field, out _), $"server.health carries {field}");
             TestAssert.Equal(1, health.GetProperty("steps").GetInt32(), "the first line counts the one step of its window");
             TestAssert.True(health.GetProperty("alive").GetInt32() >= 1, "the solo hero is a live unit");
