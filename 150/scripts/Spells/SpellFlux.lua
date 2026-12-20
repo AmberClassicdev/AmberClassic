@@ -2,12 +2,16 @@
 -- In 1.0.0.132 Spell Flux was a chain missile (CastType 2, ChainMissileParameters, MaximumHits 5). In 1.0.0.150 the record is a plain homing
 -- missile (CastType 1) and each bounce is its own missile, SpellFluxMissile (ExtraSpell2 of Ryze's character file, preloaded by this
 -- script's 150 stub). Riot's 1.0.0.151 traffic (73 replays, Ryze unchanged from 150 to 151; 162 Spell Flux casts, 653 SpellFluxMissile):
--- each bounce leaves the unit hit at the moment of the hit, at speed 1000; at most four bounces to enemies (five enemy hits), all within
--- 400 of the unit left (398 at most, the 1.0.0.139 note "Bounce radius increased to 400 from 375"; the 150 record still says 375); a
--- bounce goes to Ryze when no other enemy is near (161 of them, up to 710 from the unit left in all but 3), and those do not count.
+-- each bounce leaves the unit hit at the moment of the hit, at speed 1000; five hops in all, Ryze's included (85 casts hit five enemies,
+-- ABABA, ABCBC, ABCDE...; with Ryze in the chain ARARA, ABABR...), the enemy hops within 400 of the unit left (398 at most, the 1.0.0.139
+-- note "Bounce radius increased to 400 from 375"; the 150 record still says 375); a bounce goes to Ryze when no other enemy is near (161
+-- of them, up to 710 from the unit left in all but 3). The unit just left is the only one excluded: the chain goes back and forth
+-- (ABABA 18 casts, ABCBC 10), where the 132 chain planner preferred a unit not hit yet.
 -- Choices without a source: the closest enemy unit is picked (the traffic has no unit positions to check it against), and Riot's
--- several missiles at once after a hop to Ryze (up to 7 in one frame) are not reproduced: one missile per hop.
--- SpellFlux starts the count (CharVars.FluxHits) at its own hit; SpellFluxMissile.lua runs the same hit.
+-- several missiles at once after a hop to Ryze (up to 7 in one frame, 25 casts of 162) are not reproduced: one missile per hop.
+-- SpellFlux starts the count of hops (CharVars.FluxHits) at its own hit; SpellFluxMissile.lua runs the same hit.
+-- No chain: the 1.0.0.132 file's ChainMissileParameters stay out of this script.
+ChainMissileParameters = nil
 BuffName = "Spell Flux"
 BuffTextureName = "Ryze_LightningFlux.dds"
 AutoCooldownByLevel = { 150, 120, 90 }
@@ -27,10 +31,9 @@ TargetExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Shred", SpellName = "SpellFlux", Effect = 2, LevelVar = "Level" } },
   { Function = BBMath, Params = { Src1Var = "Shred", Src1Value = 0, Src2Value = -1, MathOp = MO_MULTIPLY, DestVar = "ResistanceMod", DestVarTable = "NextBuffVars" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "SpellFlux", Effect = 1, LevelVar = "Level" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "ManaRatio", SpellName = "SpellFlux", Effect = 3, LevelVar = "Level" } },
+  -- Effect3 is 1 at every rank (the record stores it as a boolean, which BBGetSpellEffect does not read as a number): 1% of the maximum mana.
   { Function = BBGetPAROrHealth, Params = { DestVar = "PAR", OwnerVar = "Attacker", Function = GetMaxPAR, PARType = PAR_MANA } },
-  { Function = BBMath, Params = { Src1Var = "PAR", Src1Value = 0, Src2Var = "ManaRatio", Src2Value = 0, DestVar = "ManaDamage", MathOp = MO_MULTIPLY } },
-  { Function = BBMath, Params = { Src1Var = "ManaDamage", Src1Value = 0, Src2Value = 0.01, DestVar = "ManaDamage", MathOp = MO_MULTIPLY } },
+  { Function = BBMath, Params = { Src1Var = "PAR", Src1Value = 0, Src2Value = 0.01, DestVar = "ManaDamage", MathOp = MO_MULTIPLY } },
   { Function = BBMath, Params = { Src1Var = "ManaDamage", Src1Value = 0, Src2Var = "Damage", Src2Value = 0, DestVar = "Damage", MathOp = MO_ADD } },
   { Function = BBMath, Params = { Src1Var = "Damage", Src1Value = 0, Src2Value = 0.5, DestVar = "UltDamage", MathOp = MO_MULTIPLY } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "SpellFlux_tar2.troy", Flags = 0, EffectIDVar = "Hit",
@@ -62,11 +65,11 @@ TargetExecuteBuildingBlocks = {
         } },
       } },
     } },
-    { Function = BBMath, Params = { Src1Var = "FluxHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, DestVar = "FluxHits",
-        DestVarTable = "CharVars", MathOp = MO_ADD } },
   } },
+  { Function = BBMath, Params = { Src1Var = "FluxHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, DestVar = "FluxHits",
+      DestVarTable = "CharVars", MathOp = MO_ADD } },
   -- The bounce: SpellFluxMissile (ExtraSpell2 of Ryze's 1.0.0.150 character file) from the unit hit to the closest other enemy unit within 400,
-  -- until five enemy hits; Ryze when there is none (a hop to Ryze hits nothing and counts for nothing).
+  -- Ryze when there is none (his hop hits nothing), five hops in all.
   { Function = BBIf, Params = { Src1Var = "FluxHits", Src1VarTable = "CharVars", Value2 = 5, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Fired", SrcValue = false } },
     { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "From" } },
