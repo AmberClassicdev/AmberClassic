@@ -160,6 +160,11 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
             return false;
         }
         var left = dt;
+        if (_holdFlight)
+        {
+            _holdFlight = false;
+            left = 0.0;
+        }
         if (!_launched)
         {
             var wait = Math.Min(left, _delay);
@@ -229,14 +234,19 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
     /// made it, as Riot's did. Riot 1.0.0.150/151: LuluQMissileTwo (0x3A) in the frame of the FaceDirections (0x4D) of Lulu's cast frame (3 of 3
     /// spectator Q, replays 399c5737 and 66598c1b); in 1 965 frames of the 150 replays with a missile, a 0x4D came before it in 699 and after it in
     /// 72. Ours waited for the next step's projectile phase: the 0x3A left one step (1/30 s) after the 0x4D. The flight itself starts at the next
-    /// step, after the flush (batch 713), as for a line launched in the projectile phase. A line queued before the phase is launched by it, in
-    /// the same step: nothing changes for it.
+    /// step, after the flush (batch 713), as for a line launched in the projectile phase; a line queued before the phase (no window) holds its
+    /// flight over that phase for the same reason.
     /// </summary>
     public void AnnounceLaunch(SpellSystem spells)
     {
-        if (Cancelled || _launched || _delay > 1e-9 || _completesCast || !spells.LineLaunchWindowOpen) return;
-        LaunchNow(spells);
+        if (Cancelled || _launched || _delay > 1e-9 || _completesCast) return;
+        // Queued before this step's projectile phase (an order's cast, Kha'Zix's E): the phase would fly an announced line before the flush
+        // that carries its creation, so it waits one tick (batch 713). Riot 151: KhazixEInvisMissile (0x3A) before the leap's 0x61 (replay
+        // 079770ba); the script casts the missile before its BBMove.
+        _holdFlight = LaunchNow(spells) && !spells.LineLaunchWindowOpen;
     }
+
+    private bool _holdFlight;
 
     /// <summary>The launch: the line leaves its caster; true when its own creation packet announced it (it then flies from the next step).</summary>
     private bool LaunchNow(SpellSystem system)
