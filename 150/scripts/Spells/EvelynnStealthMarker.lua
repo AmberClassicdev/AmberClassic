@@ -1,4 +1,7 @@
--- NOT RETAIL. Shadow Walk's stealth, 1.0.0.150 (the 1.0.0.132 ShadowWalk was the old W; the 150 file keeps globals only). Added and
+-- NOT RETAIL. Shadow Walk's stealth, 1.0.0.150, the buff EvelynnStealthMarker (the 150 file keeps globals only: BuffName EvelynnStealthMarker,
+-- Evelynn_ShadowWalk.dds). Riot's 1.0.0.151 servers sent the stealth under this name (12 replays of the 151 patch, which changed nothing of
+-- Evelynn's: 196 BuffAdd2 of EvelynnStealthMarker, none of ShadowWalk), with evelyn_invis_cas.troy as it begins and evelyn_invis_exit_cas.troy as
+-- it ends (182 and 183 FXCreateGroup), the effects the 150 ShadowWalkRestealthFadeout and ShadowWalkRevealedDebuff files preload. Added and
 -- removed by EvelynnPassive. While it lasts Evelynn is stealthed, regains 1% of her maximum mana each second (1.0.0.143 notes), and every
 -- enemy champion within 700 (1.0.0.146 notes: detection radius 750 -> 700) sees her: a 0.5 s bubble on her, for that champion's team,
 -- that reveals her alone and pierces stealth, renewed on each update. The fade to 0.3 over 0.5 s and back to 1 over 0.25 s follows the
@@ -12,11 +15,17 @@
 -- Every enemy champion within 1000 carries EvelynnWarning from her, which draws the yellow or red eye above him for her client and the
 -- "!" over her (EvelynnWarning.lua). The 1000 is this file's choice: the wiki gives no distance for the yellow eye.
 OnBuffActivateBuildingBlocks = {
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "evelyn_invis_cas.troy", Flags = 0, EffectIDVar = "In",
+    TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+    FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBPushCharacterFade, Params = {TargetVar = "Owner", FadeAmount = 0.3, fadeTime = 0.5, IDVar = "ID", IDVarTable = "InstanceVars"}},
   {Function = BBSetStatus, Params = {TargetVar = "Owner", SrcValue = true, Status = SetStealthed}},
   {Function = BBSetVarInTable, Params = {DestVar = "RingOn", DestVarTable = "InstanceVars", SrcValue = false}},
 }
 OnBuffDeactivateBuildingBlocks = {
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "evelyn_invis_exit_cas.troy", Flags = 0, EffectIDVar = "Out",
+    TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+    FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSetStatus, Params = {TargetVar = "Owner", SrcValue = false, Status = SetStealthed}},
   {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Ring", EffectIDVarTable = "InstanceVars"}},
   {Function = BBPushCharacterFade, Params = {TargetVar = "Owner", FadeAmount = 1, fadeTime = 0.25, IDVar = "ID", IDVarTable = "InstanceVars"}},
