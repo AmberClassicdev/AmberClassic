@@ -751,13 +751,20 @@ public sealed partial class NavigationGrid
         var z = (startZ - minZ) / (cell - 0.01f);
         float viewerColumn = (vx - minX) / cell, viewerRow = (vz - minZ) / cell;
         var remaining = MathF.Sqrt(restX * restX + restY * restY + restZ * restZ) + 0.02f;
+        // A line's rule (NavigationGrid.Line.cs): the opaque cells the viewer stands in, up to its SelectionRadius, do not block the walk.
+        var insideOwnCells = SightLeavesOwnOpaqueCells;
         for (var samples = 0; samples < 999 && remaining >= 0f; samples++)
         {
             var cellHere = new NavCell((int)x, (int)z);
             if (IsInBounds(cellHere))
             {
                 var index = Index(cellHere);
-                if (_visionBlocking[index] != 0) return false;
+                if (insideOwnCells)
+                {
+                    float ownX = x - viewerColumn, ownZ = z - viewerRow;
+                    insideOwnCells = _visionBlocking[index] != 0 && ownX * ownX + ownZ * ownZ <= Math.Max(viewerCellsSquared, 1f);
+                }
+                if (_visionBlocking[index] != 0 && !insideOwnCells) return false;
                 var brush = _grass[index] != 0;
                 if (!viewerInBrush)
                 {

@@ -236,18 +236,12 @@ public sealed class JungleScheduler
         // no terrain search (NeutralMinionSpawn.luaobj copies the literal Make3DPoint values; the seven points the old search
         // moved are listed in docs/minions/patch126-neutral-spawn-placement.md). The first member is the camp's wire and
         // visibility anchor, so every member and marker uses it.
-        // Reconstruction (batch 219, kept by batch 248): a member whose scripted point is a blocked cell keeps the nearest legal cell. The
-        // script spawns it on the scripted point, and its route out plans as any unit's does (the engine planner starts on the actor's own
-        // cell untested). What retail cannot tell us is its sight from that cell: the client's unit-to-unit LineOfSightTest
-        // (the unit's sight test) is an asserting stub, so the server's own rule is unrecoverable,
-        // and the port's (NavigationGrid.HasUnitVision, sampled from the viewer's own cell) fails in every direction. Spawned on the
-        // scripted points, camp 8 member 2 (wolf) and camp 11 member 1 (golem) see nobody and never fight back
-        // (neutral.every-member-fights-back-within-2s, batch 248). Only members on blocked scripted points move; the rest spawn as scripted.
-        var provisional = NeutralStatsCalculator.Calculate(_gameData, request.Name, request.HealthBonus, request.DamageBonus,
-            spawnTime: elapsed);
-        var home = _navigation is not null && !_navigation.IsMovementWalkable(new Position2(request.Position.X, request.Position.Z))
-            ? ResolveNearestLegalHome(request.Camp, request.Member - 1, request.Position, provisional.Radius, _occupied)
-            : request.Position;
+        // Every member spawns on its scripted point, the two on blocked cells of this grid included (camp 8 member 2, the wolf, and camp 11
+        // member 1, the small golem): recorded 1.0.0.132 games (20 December 2026) show retail placed them exactly there at every spawn. Batches 219
+        // and 248 moved them to the nearest legal cell because they saw nobody from there; the line's sight rule now lets a unit see out of
+        // the opaque cells it stands in (NavigationGrid.Line.cs). Their route out plans as any unit's does (the planner starts on the
+        // actor's own cell untested).
+        var home = request.Position;
         // Recorded 1.0.0.132 games (20 December 2026, 53 games): retail's creation packet carried each member's scripted height, not the
         // terrain's: 42 to 51 on Summoner's Rift, 24.4 for Nashor, -69.8 for the Dragon, 39 to 130 on The Twisted Treeline (floor -131), and the
         // face point kept its scripted height too. Batches 577, 588 and 672 had put both on the terrain (owner decision of 1 November 2026, "Yes,
