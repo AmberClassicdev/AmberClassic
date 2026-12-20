@@ -3,7 +3,9 @@
 -- magic damage. She then takes Effect2 percent less damage for 3 s (KatarinaEReduction): "reduced damage for 3 seconds" (150 tooltip,
 -- fontconfig_en_US 0.0.0.112; the 1.0.0.145 notes say the same, 20% fixed to the intended 15% in 1.0.0.146; 1.5 s only from V3.01).
 -- Sandstorm Katarina (skin 6: DesertKatarina, the seventh skin mesh of Katarina.inibin) gets the _sand variants the 150 file preloads.
+-- Riot's 1.0.0.150/151 replays: PlayAnimation "spell3" in the frame of every Shunpo cast (530 of 530).
 SelfExecuteBuildingBlocks = {
+  {Function = BBPlayAnimation, Params = {AnimationName = "spell3", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "katarina_shadowStep_cas.troy", Flags = 0, EffectIDVar = "Smoke",
     TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
