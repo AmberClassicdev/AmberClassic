@@ -5,7 +5,10 @@
 -- Reconstruction (RiotZed 4.17, MIT, read for the sequence): the clip Spell2_throw; the object is moved by an arcing dash that takes
 -- 0.15 s + distance / 2000 (gravity 110 up to 500 units, 78 up to 700, 68 up to 900, 40 beyond); a thrown minion leaves the hold
 -- before the blast and takes it like any unit there.
-SelfExecuteBuildingBlocks = {
+-- V1.0.0.150: "Grab time reduced to 0.25 seconds from 0.33. Throw commands given during the grab time now execute immediately after the
+-- grab finishes." A throw pressed before CharVars.SyndraGrabEnd (SyndraWTooltip.lua) is kept with its point and cast again by the hold's
+-- buff when the grab ends.
+local Throw = {
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "OwnerPos" } },
@@ -63,6 +66,15 @@ SelfExecuteBuildingBlocks = {
       BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
       DurationVar = "Flight", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraWTooltip" } },
+}
+SelfExecuteBuildingBlocks = {
+  { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+  { Function = BBIf, Params = { Src1Var = "Now", Src2Var = "SyndraGrabEnd", Src2VarTable = "CharVars", CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
+    { Function = BBSetVarInTable, Params = { DestVar = "SyndraThrowPos", DestVarTable = "CharVars", SrcVar = "TargetPos" } },
+    { Function = BBSetVarInTable, Params = { DestVar = "SyndraThrowPending", DestVarTable = "CharVars", SrcValue = 1 } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = Throw },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "LandPos" } },
