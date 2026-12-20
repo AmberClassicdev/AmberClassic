@@ -1702,8 +1702,13 @@ internal sealed partial class BbHookRouter : IBbHookSink
     // IBbHookSink: each forward is a safety boundary (a sink that raised would stall the simulation tick)
     // ------------------------------------------------------------------------------------------------------------
 
-    public void OnBuffTick(Entity unit, BuffState buff, double dt) =>
-        Guard("sink", "OnBuffTick", () => Buffs.OnTick(unit, buff, dt));
+    // The guard is written out here, not through Guard: this hook runs for every buff of every unit at each step, and the closure and
+    // delegate Guard takes were 11 % of a v1 game's allocations on a cloud bench (20 December 2026). Same catch, same report.
+    public void OnBuffTick(Entity unit, BuffState buff, double dt)
+    {
+        try { Buffs.OnTick(unit, buff, dt); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException)) { Fail("sink", "OnBuffTick", ex); }
+    }
 
     // A hook that raised allows the add (RunAllowAdd runs it guarded), so a broken shield never blocks a unit's buffs for good.
     public bool AllowBuffAdd(Entity target, Entity adder, string name, ref double duration, double type, double maxStack) =>
@@ -1724,8 +1729,11 @@ internal sealed partial class BbHookRouter : IBbHookSink
         return result;
     }
 
-    public void OnTakeDamage(Entity target, Entity? source, double amount, DamageSourceKind? kind, bool periodic) =>
-        Guard("sink", "OnTakeDamage", () => Buffs.OnTakeDamage(target, source, amount, kind, periodic));
+    public void OnTakeDamage(Entity target, Entity? source, double amount, DamageSourceKind? kind, bool periodic)
+    {
+        try { Buffs.OnTakeDamage(target, source, amount, kind, periodic); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException)) { Fail("sink", "OnTakeDamage", ex); }
+    }
 
     public double OnPreMitigationDamage(Entity target, Entity? source, double amount, DamageType type, DamageSourceKind? kind)
     {

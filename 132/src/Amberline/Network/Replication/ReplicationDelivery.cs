@@ -358,8 +358,10 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         TeamVisibilityState teamState,
         IReadOnlySet<uint> oldVisible)
     {
-        var routeVisible = new HashSet<uint>(oldVisible);
-        routeVisible.UnionWith(observer.View.Visible);
+        // NOT RETAIL (Amber Classic, garbage collection, 20 December 2026): the union of the two sets is read in place instead of copied for
+        // every message and every observer (a cloud bench of a v1 game: 5 % of the allocations). Route only asks Contains, and nothing it
+        // calls changes the view's Visible set (the shrines change it before the messages are routed).
+        var routeVisible = new UnionSet(oldVisible, observer.View.Visible);
         switch (message)
         {
             case CharacterDataReplicationMessage model:
@@ -609,4 +611,32 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         IReadOnlyList<VisionProvider> Providers,
         HashSet<uint> Raw,
         HashSet<uint> VisibleBalls);
+}
+
+/// <summary>
+/// NOT RETAIL (Amber Classic, garbage collection): the union of two sets, read in place (ReplicationDelivery.Route). Contains reads both;
+/// any other member copies the union once.
+/// </summary>
+internal sealed class UnionSet(IReadOnlySet<uint> first, IReadOnlySet<uint> second) : IReadOnlySet<uint>
+{
+    private HashSet<uint>? _copy;
+
+    private HashSet<uint> Copy()
+    {
+        if (_copy is not null) return _copy;
+        var copy = new HashSet<uint>(first);
+        copy.UnionWith(second);
+        return _copy = copy;
+    }
+
+    public bool Contains(uint item) => first.Contains(item) || second.Contains(item);
+    public int Count => Copy().Count;
+    public IEnumerator<uint> GetEnumerator() => Copy().GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    public bool IsProperSubsetOf(IEnumerable<uint> other) => Copy().IsProperSubsetOf(other);
+    public bool IsProperSupersetOf(IEnumerable<uint> other) => Copy().IsProperSupersetOf(other);
+    public bool IsSubsetOf(IEnumerable<uint> other) => Copy().IsSubsetOf(other);
+    public bool IsSupersetOf(IEnumerable<uint> other) => Copy().IsSupersetOf(other);
+    public bool Overlaps(IEnumerable<uint> other) => Copy().Overlaps(other);
+    public bool SetEquals(IEnumerable<uint> other) => Copy().SetEquals(other);
 }
