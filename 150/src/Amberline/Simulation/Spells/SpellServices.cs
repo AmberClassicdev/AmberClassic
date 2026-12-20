@@ -211,6 +211,8 @@ public interface ISpellEffectSink
     /// <summary>Replicates native ChangePARColorOverride (0x99): the unit's resource-bar colours, or null for its own again.</summary>
     void SendParColorOverride(Entity unit, ParColorOverride? value) =>
         throw new NotSupportedException("The spell effect sink does not implement resource-bar colour overrides.");
+    /// <summary>UseItemAns (132 0xA8, 150 0x9C): the item in <paramref name="slot"/> was used.</summary>
+    void SendItemUse(Entity unit, int slot, int items, int charges) { }
     /// <summary>Replicates native LevelUpSpell (0x5E): the client's spellbook raises the slot's level by one, with no skill point spent.</summary>
     void SendLevelUpSpell(Entity unit, int slot) =>
         throw new NotSupportedException("The spell effect sink does not implement spell level increments.");
