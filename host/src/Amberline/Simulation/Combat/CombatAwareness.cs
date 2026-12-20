@@ -81,7 +81,7 @@ public sealed partial class CombatService
     {
         // Batch 664: a scripted minion (Minion.lua, Aggro.lua) calls for help as a lane minion does (MinionAiSystem.IsMinionUnit).
         if (!victim.Alive || victim.UnitType != UnitType.Hero && !Minions.MinionAiSystem.IsMinionUnit(victim) ||
-            sourceKind == DamageSourceKind.Spell || victim.LaneHelpCallRemaining > 0.0 ||
+            sourceKind == DamageSourceKind.Spell && !SingleTargetSpellsCallLaneHelp || victim.LaneHelpCallRemaining > 0.0 ||
             !WorldState.IsEnemy(victim, attacker) ||
             victim.Buffs.Any(buff => buff.Name == "GuardianAngel")) return;
         // A pet's hit calls for help on its hero owner (HallucinateFull's BuffOnHitUnit names Shaco as CallForHelpAttacker too). Batch 886:
