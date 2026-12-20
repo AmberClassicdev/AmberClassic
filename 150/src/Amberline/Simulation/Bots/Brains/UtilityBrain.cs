@@ -3359,6 +3359,11 @@ public sealed partial class UtilityBrain : IBrain
                 if (ulted) return true;
                 continue;
             }
+            if (Feast(o, s, slot, monster is null ? focusTarget : null, acts) is bool fed)
+            {
+                if (fed) return true;
+                continue;
+            }
             if (Forms150(o, s, slot, monster is null ? focusTarget : null, chaser, escaping, acts) is bool swapped)
             {
                 if (swapped) return true;
@@ -3698,8 +3703,8 @@ public sealed partial class UtilityBrain : IBrain
     }
 
     /// <summary>
-    /// Amber Classic (owner, 18 December 2026: "ultimates by kind"): executions go only when the data's damage kills (Cho'Gath's Feast:
-    /// Effect2 300-650 + 0.7 AP, true; Garen's Judgment: Effect1 175-525 + 1 per Effect2 (3.5-2.5) missing health, magic; Veigar's
+    /// Amber Classic (owner, 18 December 2026: "ultimates by kind"): executions go only when the data's damage kills (Cho'Gath's Feast
+    /// has its own rule: UtilityBrain.Feast.cs; Garen's Judgment: Effect1 175-525 + 1 per Effect2 (3.5-2.5) missing health, magic; Veigar's
     /// Primordial Burst: Effect1 250-500 + 1.2 AP, magic); channels (Miss Fortune, Nunu, Galio, Katarina) only on two champions in their
     /// area or a held one; Karthus's Requiem and Soraka's Wish reach the whole map (GlobalUltimate).
     /// </summary>
@@ -3707,7 +3712,7 @@ public sealed partial class UtilityBrain : IBrain
 
     private static UltKind? UltimateKind(string name) => name switch
     {
-        "Feast" or "GarenJustice" or "VeigarPrimordialBurst" => UltKind.Execute,
+        "GarenJustice" or "VeigarPrimordialBurst" => UltKind.Execute,
         "MissFortuneBulletTime" or "AbsoluteZero" or "GalioIdolOfDurand" or "DeathLotus" => UltKind.Channel,
         _ => null,
     };
@@ -3718,7 +3723,6 @@ public sealed partial class UtilityBrain : IBrain
         var magic = 100.0 / (100.0 + Math.Max(0.0, target.SpellBlock));
         var damage = s.Name switch
         {
-            "Feast" => s.Amount2 + s.Coefficient * me.AbilityPower,
             "GarenJustice" => (s.Amount + (s.Amount2 > 0.0 ? (target.MaxHealth - target.Health) / s.Amount2 : 0.0)) * magic,
             _ => (s.Amount + s.Coefficient * me.AbilityPower) * magic,
         };
@@ -4275,7 +4279,10 @@ public sealed partial class UtilityBrain : IBrain
                 // Amber Classic (owner, 18 December 2026: "learn what is relevant"; a player: "bait and dodge"): how often this spell hit a
                 // hero at this distance, moving or standing (BotMemory.HitRate, from 20 throws): under a quarter it is not thrown (unless the
                 // hero is held); from half, the 600 rule below is lifted.
-                var throwKey = target.Kind == UnitKind.Hero && leads ? BotMemory.ThrowKey(s.Name, Distance(me.Position, target.Position), target.Path.Count > 0) : null;
+                // Amber Classic (owner, 20 December 2026: "Ashe's E, a vision spell, is counted as a missed throw, so the bot stops casting
+                // it"): a throw is judged a hit by the spell's damage on the hero (BrainSeats.WatchHit), so only a spell the table shows
+                // dealing damage is kept in that memory; one without (Ashe's Hawkshot) is neither learned nor held back by it.
+                var throwKey = target.Kind == UnitKind.Hero && leads && s.Facts.Damage > 0.0 ? BotMemory.ThrowKey(s.Name, Distance(me.Position, target.Position), target.Path.Count > 0) : null;
                 var rate = throwKey is null ? null : o.Memory?.HitRate(throwKey);
                 if (rate < 0.25 && !target.Immobile) return null;
                 if (leads && s.LineWidth > 0.0 && target.Kind == UnitKind.Hero && !target.Immobile && target.Path.Count > 0)
