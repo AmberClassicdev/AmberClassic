@@ -28,7 +28,7 @@ public static class Authored150HecarimChecks
     public static void ClosureLoads()
     {
         var module = new BbChampionModule("Hecarim");
-        foreach (var name in new[] { "CharScriptHecarim", "HecarimPassive", "HecarimRapidSlash", "HecarimRapidSlash2", "HecarimW", "HecarimDefileLifeLeech",
+        foreach (var name in new[] { "CharScriptHecarim", "HecarimPassive", "HecarimRapidSlash", "HecarimRapidSlash2", "HecarimW", "HecarimDefileLifeLeech", "HecarimDefileLifeLeechMinion",
                      "HecarimRamp", "HecarimRampSpeed", "HecarimRampAttack", "HecarimRampStunCheck", "HecarimWVFX", "HecarimUlt", "HecarimUltSound", "HecarimUltMissile", "HecarimRampMarker" })
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
     }
