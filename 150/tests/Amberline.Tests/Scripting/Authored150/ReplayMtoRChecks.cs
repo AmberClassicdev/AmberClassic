@@ -28,4 +28,18 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(lines.Count(l => l.Contains("nidalee_transform.troy")) >= 2, "the script's and the record's transform: " + string.Join(" | ", lines));
         }
     }
+
+    // Cull the Meek: the record's hit effect is a copy of Akali's akali_shadowSwipe_tar, which Riot never sent (0 in 174 casts); the impact is the
+    // script's RenektonSliceDice_tar.
+    [Check("authored150.replays-renekton-cull-the-meek-draws-its-own-impact-not-akalis")]
+    public static void RenektonCleaveDrawsItsOwnImpact()
+    {
+        var (match, renekton, annie) = Setup150("Renekton", 200.0);
+        using var _ = match;
+        TestAssert.True(Cast150(match, renekton, 0, renekton.Position, renekton), "Cull the Meek cast");
+        var lines = new List<string>();
+        for (var t = 0.0; t < 1.0; t += 1.0 / 30.0) { match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush(); lines.AddRange(Trace150(match)); }
+        TestAssert.True(lines.Any(l => l.Contains("RenektonSliceDice_tar.troy")), "the impact on Annie: " + string.Join(" | ", lines));
+        TestAssert.False(lines.Any(l => l.Contains("akali_shadowSwipe_tar.troy", StringComparison.OrdinalIgnoreCase)), "no Akali impact: " + string.Join(" | ", lines));
+    }
 }
