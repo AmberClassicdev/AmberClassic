@@ -39,7 +39,8 @@ namespace Amberline.Simulation.Maps;
 /// TreelineLanternCap, its beam is bound to it at BUFFBONE_GLB_GROUND_LOC and aimed at the altar, the capture sound is bound to the altar and
 /// aimed at it; a capture stops the altar's animation and pays the capturing champion 80 gold (UnitAddGold from no unit). The 0.26 s and
 /// 3.1 s delays are the replays'. Left out: the 0.5 s buff whose name hash (0x0c4bf8ac) no 1.0.0.150 file has, the two perception bubbles
-/// put on the capturer (radius 400 and 50; no 150 source says a capture reveals), tt_lockcomplete_neutral_l/r.troy (absent from the 150
+/// put on the capturer (radius 400 and 50, 20 s, to the altar's holder; added and removed with that same 0.5 s buff, so they go with it:
+/// no 150 source says standing on an altar reveals), tt_lockcomplete_neutral_l/r.troy (absent from the 150
 /// client), the altars' height (Riot -128.8, ours the floor's) and the AltarLocked icon Riot shows for 0.13 s before AltarInitial.
 /// </para>
 /// </summary>
