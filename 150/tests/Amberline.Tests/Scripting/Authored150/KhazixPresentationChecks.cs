@@ -109,8 +109,10 @@ public static class Authored150KhazixPresentationChecks
         var slots = match.Log.Casts.Skip(before).Select(c => (int)c.Slot).Where(s => s >= 42).ToList();
         TestAssert.True(slots.Count == 3 && slots.All(s => s == 44), $"three KhazixWMissileSidesEnhanced ({string.Join(",", slots)})");
         var effects = Effects(match);
-        foreach (var name in new[] { "khazix_w_cas_l.troy", "khazix_w_cas_r.troy", "khazix_w_detonate_enhanced.troy", "khazix_p_tar.troy" })
+        foreach (var name in new[] { "khazix_w_detonate_enhanced.troy", "khazix_p_tar.troy" })
             TestAssert.True(effects.Contains(name), $"{name} is shown ({string.Join(", ", effects)})");
+        // Riot's 1.0.0.151 servers never sent the spike-rack cast effects (509 Void Spike casts in the 2012 replays).
+        TestAssert.True(!effects.Contains("khazix_w_cas_l.troy") && !effects.Contains("khazix_w_cas_r.troy"), "no khazix_w_cas_l/r");
         TestAssert.True(Buff(match.Foe, "KhazixPSlow") is not null, "the enemy struck is slowed");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }

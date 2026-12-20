@@ -2,7 +2,10 @@
 -- point (at most the spell's cast range away) for Effect2 seconds; allied champions who pass through it gain Effect1 percent movement speed
 -- that fades over Effect5 seconds (150 tooltip; JayceAcceleratorChampionBuff). A Shock Blast fired through it is faster, flies farther and
 -- deals Effect4 percent more damage (JayceShockBlastMis.lua, JayceShockBlastWallMis.lua).
--- The gate is a line 600 wide across Jayce's aim (the RiotZed public source; the 150 files give no width). It is this script's buff on Jayce:
+-- The gate is a line 712.5 wide across Jayce's aim. The 150 files give no width; Riot's 1.0.0.151 server (replays of 151 games; Jayce has no
+-- change in 151) laid the gate as a row of hidden detector units (JayceAcceleratorDetector, 4 s) 37.5 apart spanning 712.5 across the aim.
+-- Here the row is the line test below, without the units (the search circle, 460, covers the line's ends and the 100 of the test); the haste
+-- buff has type CombatEnchancer, the type that server sent. The gate is this script's buff on Jayce:
 -- CharVars keep its centre (JayceGatePos), the point Jayce cast from (JayceGateFrom, which sets the line's direction) and its rank
 -- (JayceGateLevel) for the orb. An allied champion within 100 of the line gets the haste (the RiotZed distance), tested by the non-retail
 -- BBGateCrossing150 at each buff update. The effects are those the RiotZed source records from 4.16 traffic: the green gate for Jayce's team
@@ -91,18 +94,18 @@ OnBuffDeactivateBuildingBlocks = {
 }
 BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBSetVarInTable, Params = {DestVar = "GatePos", SrcVar = "GatePos", SrcVarTable = "InstanceVars"}},
-  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "GatePos", Range = 400, Flags = "AffectFriends AffectHeroes ",
+  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "GatePos", Range = 460, Flags = "AffectFriends AffectHeroes ",
     IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
     {Function = BBGetUnitPosition, Params = {UnitVar = "Unit", PositionVar = "UnitPos"}},
     {Function = BBGateCrossing150, Params = {FromVar = "UnitPos", ToVar = "UnitPos", GateVar = "GatePos", GateVarTable = "InstanceVars",
-      GateFacingVar = "GateFrom", GateFacingVarTable = "InstanceVars", HalfWidth = 300, DistanceVar = "Apart"}},
+      GateFacingVar = "GateFrom", GateFacingVarTable = "InstanceVars", HalfWidth = 356.25, DistanceVar = "Apart"}},
     {Function = BBIf, Params = {Src1Var = "Apart", Value2 = 100, CompareOp = CO_LESS_THAN_OR_EQUAL}, SubBlocks = {
       {Function = BBIfNotHasBuff, Params = {OwnerVar = "Unit", CasterVar = "Owner", BuffName = "JayceAcceleratorChampionBuff"}, SubBlocks = {
         {Function = BBGetGameTime, Params = {SecondsVar = "Start", SecondsVarTable = "NextBuffVars"}},
         {Function = BBSetVarInTable, Params = {DestVar = "Speed", DestVarTable = "NextBuffVars", SrcVar = "Speed", SrcVarTable = "InstanceVars"}},
         {Function = BBSetVarInTable, Params = {DestVar = "SpeedTime", DestVarTable = "NextBuffVars", SrcVar = "SpeedTime", SrcVarTable = "InstanceVars"}},
         {Function = BBSpellBuffAdd, Params = {TargetVar = "Unit", AttackerVar = "Owner", BuffName = "JayceAcceleratorChampionBuff",
-          BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Haste, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
+          BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
           DurationVar = "SpeedTime", DurationVarTable = "InstanceVars", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false,
           IsHiddenOnClient = false}},
       }},
