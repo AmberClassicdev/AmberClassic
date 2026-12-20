@@ -127,7 +127,9 @@ public static class BbUdyrChecks
         }
         TestAssert.Equal(["UdyrTiger", "UdyrTurtle", "Udyr", "UdyrPhoenix"], layers.ToArray(), "each stance pushes its model");
         TestAssert.Equal(["UdyrTigerStance", "UdyrTurtleStance", "UdyrBearStance", "UdyrPhoenixStance"], stances.ToArray(), "and drops the stance before it");
-        TestAssert.Equal(["UdyrTiger", "UdyrTurtle", "Udyr"], hero.BuriedCharacterLayers.Select(layer => layer.SkinName).ToArray(), "the models before stay under it");
+        // 1.0.0.150 (Patches/Udyr*Stance.lua): Riot's server pops the stance before it just ahead of every push (119 pops for 120 pushes, replay
+        // 1.0.0.152 93c230fb), so no model stays under the new one. The 132 script never pops and left three.
+        TestAssert.Equal(0, hero.BuriedCharacterLayers.Count, "the model before is popped, none stays under it");
         TestAssert.Equal("UdyrPhoenixAttack", hero.ScriptAttackOverride?.SpellName, "the attack is the Phoenix attack");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }

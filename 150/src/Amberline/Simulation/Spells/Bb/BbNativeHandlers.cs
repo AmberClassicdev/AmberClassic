@@ -369,8 +369,15 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             ignoreDamageCrit: ignoreCrit,
             // CallForHelpAttackerVar: the unit idle camps wake on (ShacoBoxSpell credits Shaco and names the box); absent, the attacker.
             callForHelpSource: Unit(call, "CallForHelpAttackerVar"),
-            critical: critical);
+            critical: critical,
+            attackBit: sourceNumber == (int)BbDamageSource.DAMAGESOURCE_ATTACK && type == BbDamageType.PHYSICAL_DAMAGE &&
+                       RiotAttackBitScriptHits.Contains(_host.Frame.ScriptName));
     }
+
+    // 1.0.0.150: a script's DAMAGESOURCE_ATTACK hit goes out without the attack bit (0x04, Parley 315 of 362), except where Riot's server sent it
+    // as an attack's (0x0C): Trundle's Chomp, cast in the swing's place by TrundleTrollSmash's BBSkipNextAutoAttack (160 of 166 in the
+    // 1.0.0.150/151 replays). The swings made with an attack override are in CombatService.RiotAttackBitOverrides.
+    private static readonly HashSet<string> RiotAttackBitScriptHits = new(StringComparer.OrdinalIgnoreCase) { "TrundleQ" };
 
     /// <summary>
     /// Whether the hit's <c>HitResult</c> is <c>HIT_Critical</c> (batch 301). The damage native reads it with the integer getter
