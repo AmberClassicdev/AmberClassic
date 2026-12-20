@@ -779,6 +779,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// <inheritdoc />
     public uint EffectFourthNetId { get; set; }
 
+    /// <inheritdoc />
+    public double EffectHeightAboveGround { get; set; }
+
     /// <summary>The 150 fourth net id recorded for an effect, 0 for none (Patch150Units.FxFourthOfEffect).</summary>
     public uint FourthOf(uint effectNetId) => _fourths.TryGetValue(effectNetId, out var unit) ? unit : 0;
 
@@ -789,7 +792,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Func<(Position2 Source, Position2 Target)>? livePositions = null,
         ushort flags = 0, string? targetBoneName = null, UnboundEffectFallback? unbound = null, Team? fowTeam = null, double fowRadius = 0.0) =>
         CreateEffectAt(effectName, position, target, targetNetId, bindNetId, direction, ownerPosition, alliedTeam, enemyEffectName, boneName,
-            persistent, ownerHeroNetId, livePositions, flags, targetBoneName, unbound, fowTeam, _height, fowRadius);
+            persistent, ownerHeroNetId, livePositions, flags, targetBoneName, unbound, fowTeam,
+            EffectHeightAboveGround is var lift && lift != 0.0 && double.IsFinite(lift) ? (x, z) => _height(x, z) + lift : _height, fowRadius);
 
     /// <summary>
     /// Batch 582: the default hit pass's effect as the stock client draws a hit effect itself (the cast routine, for an
