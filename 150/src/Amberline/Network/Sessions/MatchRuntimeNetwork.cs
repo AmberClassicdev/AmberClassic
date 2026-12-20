@@ -862,7 +862,9 @@ public sealed class MatchRuntimeNetwork : IDisposable
             // for the flush: the 150 client's EndSpawn kills every scene turret not yet bound to a net id (death animation and the
             // turret-death global effect), and the late CreateTurret reset them, so every tower and fountain turret exploded at the start
             // (the owner's Twisted Treeline games of 20 December 2026, r3dlog: CreateTurret handled after PKT_StartGame).
-            if (packet.Channel == LeagueProtocolConstants.CombatChannel) SendBatch(peer.ConnectionId);
+            if (packet.Channel == LeagueProtocolConstants.CombatChannel ||
+                _batches.TryGetValue(peer.ConnectionId, out var before) && Patch150Batch.HeldBeforeRoute(packet, before.Packets))
+                SendBatch(peer.ConnectionId);
             wire = packet.ToWireBytes(_runtime.Cipher, _units150);
         }
         // Patch 150: a packet the 150 client does not have (Patch150Wire) is not sent.
