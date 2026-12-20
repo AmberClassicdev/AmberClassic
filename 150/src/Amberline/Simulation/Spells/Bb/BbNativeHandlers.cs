@@ -1142,15 +1142,11 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // (ReplicationDelivery.CanRouteEffectCreate refuses an entity reference the observer does not know) but still takes an id
         // from the allocator the whole wire shares. Batch 159 part 2: a jungle member's character script runs before the create
         // burst that announces it (JungleScheduler.SpawnMember binds first so the burst can wire the buffs the script added), so the
-        // buff activations of that bind create effects naming a unit nobody has heard of. The particle is not lost — the burst draws
-        // it itself (NeutralWire.AddBuff's troy of the same name) — and dropping the create keeps the id for the effect that is sent,
-        // so the script's EffectIDVar stays 0 and its BBSpellEffectRemove is the no-op the PreActivation rule above leaves. Reconstruction:
-        // retail's activation order is not recovered (believed to run once the unit is on the wire, where its effect is the one that is created).
-        if (Premature(bound) || Premature(targetObject))
-        {
-            if (call.Value("EffectIDVar") is { } held) call.Table("EffectIDVarTable", create: true)[held] = 0.0;
-            return;
-        }
+        // buff activations of that bind create effects naming a unit nobody has heard of. Such a create of a camp monster waits for the burst
+        // and goes out right behind it (PrematureNeutralEffects): Riot's 150 server sent the ARAM health relic's odin_heal_rune.troy and the
+        // Ancient Golem's buf_blue_defense that way, with the script's package key and flags (replays 8ee38b94 and 97b41d48). Until then the
+        // create was dropped (the golem's and lizard's particles were redrawn by a NeutralWire stand-in, the relic's rune by nothing). Any
+        // other premature create is still dropped, and the script's EffectIDVar stays 0 until the effect is made.
         // FacesTarget: wire flag 0x0080, the emitter's per-frame target-facing branch, recorded in docs/maintenance/2026-09-24-orianna-native-retest.md; the
         // effect keeps following its source and target, so a replay for a late observer reads their positions at delivery.
         var faces = Flag(call, "FacesTarget", false) && targetObject is not null;
@@ -1163,6 +1159,16 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // flex to their owner's PAR, which the wire carries for the unit (ProductionMatchComposition.ReplicatesPar).
         var barePar = Flag(call, "BindFlexToOwnerPAR", false);
         var package150 = EffectPackage150();
+        if (Premature(bound) || Premature(targetObject))
+        {
+            if (call.Value("EffectIDVar") is { } held) call.Table("EffectIDVarTable", create: true)[held] = 0.0;
+            // 1.0.0.150: a camp monster's own effect is created right after its burst (PrematureNeutralEffects), as Riot's server sent the
+            // ARAM health relic's odin_heal_rune.troy; the effect id reaches the script's variable then.
+            var waitsOn = Premature(bound) ? bound! : targetObject!;
+            if (sent && PrematureNeutralEffects.Waits(waitsOn) && (!Premature(targetObject) || ReferenceEquals(targetObject, waitsOn)))
+                PrematureNeutralEffects.Defer(waitsOn, CreateNow);
+            return;
+        }
         // Batch 147 step 4: a proc hook run that holds its adds as one admission group holds its particles with them
         // (BbBuffRuntime.CommitProcAdds), so a group that cannot get every slot it needs draws none of the trigger effects
         // that stand before its adds in the script. The effect id a held create leaves is written when it is made.

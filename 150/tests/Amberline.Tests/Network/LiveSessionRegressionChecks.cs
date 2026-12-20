@@ -52,13 +52,15 @@ public static partial class ChampionLiveRegressionChecks
             match.Clear();
             match.Hero(0).Position = monster.Position;
             match.Runtime.Delivery.Flush();
-            var effect = monster.Buffs.Single(b => b.Name is "CrestoftheAncientGolem" or "BlessingoftheLizardElder").Payload.FxNetId;
-            TestAssert.True(effect != 0);
-            TestAssert.Equal(1, match.Captures[0].Packets.Count(p => Opcode(p) == 0x8D && Id(p.Plaintext.Span, 25) == effect),
+            // 1.0.0.150: the red/blue particle is the buff script's own create, sent behind the burst (PrematureNeutralEffects), bound to the monster.
+            static bool BoundTo(PlaintextPacket packet, uint netId) =>
+                Opcode(packet) == 0x8D && packet.Plaintext.Length >= 29 && Id(packet.Plaintext.Span, 25) is var effect && effect != 0 &&
+                packet.Plaintext.Span[5..].IndexOf(BitConverter.GetBytes(netId)) >= 0;
+            TestAssert.Equal(1, match.Captures[0].Packets.Count(p => BoundTo(p, monster.NetId)),
                 "first sight restores the pre-existing red/blue effect");
             match.Clear();
             match.Runtime.Delivery.Flush();
-            TestAssert.False(match.Captures[0].Packets.Any(p => Opcode(p) == 0x8D && Id(p.Plaintext.Span, 25) == effect),
+            TestAssert.False(match.Captures[0].Packets.Any(p => BoundTo(p, monster.NetId)),
                 "persistent effects are not duplicated on every flush");
         }
         foreach (var monster in monsters)
