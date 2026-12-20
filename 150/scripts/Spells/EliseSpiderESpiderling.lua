@@ -1,7 +1,8 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- A spiderling in the air with Elise (see EliseSpiderEInitial for the sources): it plays the same clips, is untargetable and unable to
 -- move or attack, vanishes with her at the top, and comes down 200 from her (the distance the 4.14 traffic shows; where on that ring is
--- a judgement). It is back in reach when she is.
+-- a judgement). It is back in reach when she is. Riot's 1.0.0.150 traffic (replays 14aa14e8, 97b41d48, see 150/replays): Ult_C (0.5,
+-- locked, unblended) as she rises, Ult_D looped, locked and unblended with Elise's first quarter-second tick, Ult_E as she comes down.
 OnBuffActivateBuildingBlocks = {
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Start", SrcVar = "Now" } },
@@ -19,9 +20,9 @@ BuffOnUpdateActionsBuildingBlocks = {
     { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
   { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Var = "Start", Src2VarTable = "InstanceVars", Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "Elapsed" } },
     { Function = BBIf, Params = { Src1Var = "Legs", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBIf, Params = { Src1Var = "Elapsed", Value2 = 0.4, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+      { Function = BBIf, Params = { Src1Var = "Elapsed", Value2 = 0.25, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Legs", SrcValue = 1 } },
-        { Function = BBPlayAnimation, Params = { AnimationName = "Ult_D", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = true } },
+        { Function = BBPlayAnimation, Params = { AnimationName = "Ult_D", ScaleTime = 0, TargetVar = "Owner", Loop = true, Blend = false, Lock = true } },
       } },
     } },
     { Function = BBIf, Params = { Src1Var = "Hidden", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
