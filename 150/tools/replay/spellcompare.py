@@ -83,7 +83,7 @@ def animation_name(b):
 
 def read_events(paths, tables, base_character):
     """Yields (path, events, conditions) per file. Events: (time, champion, kind, name), casts have kind 'cast'.
-    Conditions: champion -> set of (seen as, skin), 'seen as' = 'allié' / 'ennemi' of the viewer, or 'spectateur'.
+    Conditions: champion -> set of (seen as, skin), 'seen as' = 'allié' / 'ennemi' of the viewer (a spectator stream is seen from Order).
 
     Header lines a wire file may carry (towire.py, Trace150.cs):
       #viewer order|chaos|spectator   the recording client's team (a replay of a player) or a spectator stream
@@ -169,9 +169,10 @@ def read_events(paths, tables, base_character):
                 continue
         conditions = defaultdict(set)
         for champion, team, skin in heroes.values():
+            # The spectator stream is seen from Order (Galio E: Order gets galio_windTunnel_rune, Chaos the _team_red one).
             if viewer == 'spectator':
-                seen = 'spectateur'
-            elif viewer and team:
+                viewer = 'order'
+            if viewer and team:
                 seen = 'allié' if team == viewer else 'ennemi'
             else:
                 seen = '?'
@@ -294,9 +295,9 @@ def main():
                     help='wiki dump of the patch notes; the 1.0.0.151 lines of each champion are printed with it')
     ap.add_argument('--ours', nargs='*')
     ap.add_argument('--champion', action='append')
-    ap.add_argument('--seen-as', choices=['allié', 'ennemi', 'spectateur'],
-                    help='Riot files: keep a champion only where it is seen this way (ally / enemy of the recording player, or the '
-                         'spectator stream); team-coloured effects (_red, _green, _enemy) depend on it')
+    ap.add_argument('--seen-as', choices=['allié', 'ennemi'],
+                    help='Riot files: keep a champion only where it is seen this way, ally or enemy of the recording player (a spectator '
+                         'stream is seen from Order); team-coloured effects (_red, _green, _enemy) depend on it')
     ap.add_argument('--skin', type=int, help='Riot files: keep a champion only where it wears this skin (CreateHero)')
     ap.add_argument('--window', type=float, default=4.0)
     ap.add_argument('--min-share', type=float, default=0.5)
