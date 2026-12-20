@@ -19,6 +19,14 @@ public static partial class ChampionLiveRegressionChecks
         using var match = new Match(champion, Team.Order, ally: true, enemyChampion: "Annie");
         var hero = match.Hero(0); var annie = match.Hero(1); var ally = match.Hero(2);
         hero.SkinId = TraceSkin150;
+        // Ranks are spent through the spellbook, as a player does, so CharOnLevelUpSpell runs (Vayne's Silver Bolts buff is added there);
+        // the test match hands out rank 1 directly.
+        hero.Level = Math.Max(hero.Level, 6);
+        for (var slot = 0; slot < 4; slot++)
+        {
+            hero.SpellRanks[slot] = 0; hero.SkillPoints = Math.Max(hero.SkillPoints, 1);
+            match.Runtime.Spells.RankUp(hero, slot);
+        }
         for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
         match.Runtime.Tick(0.2); match.Clear();
         // Who is who for spellcompare.py (a trace starts after CreateHero).
