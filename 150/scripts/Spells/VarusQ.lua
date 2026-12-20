@@ -17,7 +17,8 @@
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
         OwnerVar = "Owner", Function = GetSlotSpellLevel } },
-  { Function = BBSetVarInTable, Params = { DestVar = "ChargeReleased", DestVarTable = "CharVars", SrcValue = 0 } },
+  -- CharVars.ChargeReleased is cleared by the server when the key is pressed (SpellSystem.NoteChargePress), not here: a key let go
+  -- within the cast's windup has already sent its release, and the charge then fires on its first update.
   { Function = BBSetVarInTable, Params = { DestVar = "Charging", DestVarTable = "CharVars", SrcValue = 1 } },
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBSetVarInTable, Params = { DestVar = "ChargePosition", DestVarTable = "CharVars", SrcVar = "TargetPos" } },

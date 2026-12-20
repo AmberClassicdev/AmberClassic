@@ -7,6 +7,8 @@
 -- three explosions and the half damage of further hits, not their timing or rings.
 -- Each wave shows a ring of 8, 9 and 10 Nautilus_E_impact.troy geysers round Nautilus (the counts of the same notes; the ring's radius,
 -- 0.8 of the wave's reach, is a choice) and Nautilus_E_impact_unit_tar.troy on every unit it hits (preloaded by the 150 stub).
+-- Skins: the 1.0.0.150 stub preloads a variant of these effects per skin; the server picks it by BBGetSkinID (index of the character file:
+-- 1 nautilus_Submarine = _submarine, 2 nautilus_Subterranean = _terranian, 3 nautilus_astronaut = _Astro). A skin without a variant keeps the base name.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Center", PositionVarTable = "NextBuffVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
@@ -32,10 +34,19 @@ local Wave = {
   { Function = BBSetVarInTable, Params = { DestVar = "Drawn", SrcValue = 0 } },
   { Function = BBWhile, Params = { Src1Var = "Drawn", Src2Var = "Count", CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Ring", OffsetAngle = 0, OffsetAngleVar = "Angle", PositionVar = "Geyser" } },
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Geyser", EffectName = "Nautilus_E_Impact.troy", Flags = 0,
-        EffectIDVar = "Particle", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
-        UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
-        SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+    { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "NautilusSkin" } },
+    { Function = BBIf, Params = { Src1Var = "NautilusSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Geyser", EffectName = "Nautilus_Astro_E_impact.troy", Flags = 0,
+          EffectIDVar = "Particle", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
+          UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
+          SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+    } },
+    { Function = BBElse, Params = {}, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Geyser", EffectName = "Nautilus_E_Impact.troy", Flags = 0,
+          EffectIDVar = "Particle", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
+          UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
+          SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+    } },
     { Function = BBMath, Params = { Src1Var = "Angle", Src1Value = 0, Src2Var = "Turn", Src2Value = 0, DestVar = "Angle", MathOp = MO_ADD } },
     { Function = BBMath, Params = { Src1Var = "Drawn", Src1Value = 0, Src2Value = 1, DestVar = "Drawn", MathOp = MO_ADD } },
   } },
