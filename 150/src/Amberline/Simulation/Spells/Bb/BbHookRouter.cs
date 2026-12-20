@@ -535,6 +535,10 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // pass drew it on Wukong at the cast. Riot's traffic (150 spectator replay 97b41d48 and 1.0.0.151 replays: 38 casts) sends it only when the
         // decoy bursts, on the units MonkeyKingDecoySwipe hits (that record names it too), never at the cast.
         if (string.Equals(script.Name, "MonkeyKingDecoy", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Volibear's Majestic Roar: the VolibearE record (132 and 150 alike) names Warwick's HuntersCall_eff2.troy as its hit effect. Riot's
+        // 1.0.0.151 traffic (150/replays/151: 401 casts, no 151 note on the roar's visuals) sends volibear_E_cas, _cas_blast, both aoe indicators and
+        // volibear_E_tar on the units hit, and never HuntersCall_eff2, so the pass skips the roar (the 132 line withheld the same copy, batch 912).
+        if (string.Equals(script.Name, "VolibearE", StringComparison.OrdinalIgnoreCase)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
         // Batch 410 (finding 85): Annie's InfernalGuardian torch in Pantheon's Grand Skyfall inibins is a copy from another champion, so the
