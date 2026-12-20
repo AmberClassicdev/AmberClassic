@@ -5,6 +5,12 @@
 -- 740 of 1 082 attacks, the PlayAnimation alone at 226 of 226 LuluQ casts; flags 0). Riot also sent "Attack2" on 136 attacks: the
 -- LuluFaerie file gives both names the same clip, so only Attack1 is played here. The attacks without it are not told apart in the
 -- replays (Pix away, or a target it does not shoot): here Pix shows the attack when it will shoot.
+-- When Lulu dies Pix plays Death, looping (Riot's 1.0.0.151 replays: a PlayAnimation 0xAD "Death" on Pix, flags 1, in the frame of
+-- Lulu's death at 6 of 6 deaths). Pix copies her emotes too (ProductionGameplayDispatcher.PlayEmote: Riot's own server, no script).
+BuffOnDeathBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVar = "Pix", SrcVar = "Pix", SrcVarTable = "CharVars" } },
+  { Function = BBPlayAnimation, Params = { AnimationName = "Death", ScaleTime = 0, TargetVar = "Pix", Loop = true, Blend = true, Lock = false } },
+}
 BuffOnPreAttackBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "PixAway", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
