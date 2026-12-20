@@ -1096,6 +1096,10 @@ internal sealed class BbBuffRuntime
         if (script is not null && (CarriesForeignBuffTemplate(script) || CarriesCopiedTorch(script) || IsZenithBladeOwnAdd(script) ||
                                    DrawsUnappliedSilence(script)))
             payload.ServerOnlyMarker = true;
+        // No add on the cube a script spawns as Name 'TestCube', Skin 'TestCubeRender' reaches a client. Measured in the 1.0.0.132 replays: 2 545
+        // such spawns in 264 games and no 0xC0 on any of them; Wild Cards alone (899 casts, 23 games, 895 cubes seen) sends neither of the two adds
+        // its SelfExecute puts on the cube (WildCards and ExpirationTimer, 5 s each). The buffs stay on the server, where they do their work.
+        if (request.Target is { SpawnName: "TestCube", Name: "TestCubeRender" }) payload.ServerOnlyMarker = true;
         // Batch 169 part 2: a buff whose own OnBuffActivate clears it again never exists on the client in retail, so its add is
         // server-only too. OrianaGlobalCooldown is the shipped case: the add the four commands make is followed, inside the same
         // OnBuffActivate, by BBSpellBuffClear of its own name (the hook lowers the other slots' cooldowns and then removes

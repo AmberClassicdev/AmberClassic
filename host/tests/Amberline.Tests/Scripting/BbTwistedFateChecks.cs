@@ -69,6 +69,7 @@ public static class BbTwistedFateChecks
     /// to the TestCubeRender cube it casts the cards from, and ExpirationTimer force-renders the cube's particles; the WildCards template carries the
     /// Silence buff's torch (AutoBuffActivateEffect2 GLOBAL_SILENCE.TROY) though nothing is silenced, so a client holding the add drew it at the cube.
     /// The add stays on the server (its BuffOnSpellHit is the cards' damage); no client receives it. Null Sphere's silence is the control.
+    /// On the 132 line the 1.0.0.132 replays confirm it and show the same for ExpirationTimer: no 0xC0 on the cube in 899 casts (23 games).
     /// </summary>
     [Check("scripting.bb-twistedfate-wild-cards-cube-draws-no-silence")]
     public static void WildCardsCubeDrawsNoSilence()
@@ -84,7 +85,10 @@ public static class BbTwistedFateChecks
         match.Advance(5.0);
         TestAssert.Equal(1, HitsOn(match, "Foe").Count, "the cube's WildCards still deals the cards' hit");
         TestAssert.Equal(0, AddsOf(own, "WildCards") + AddsOf(enemy, "WildCards"), "no client holds the WildCards add, so none draws its silence torch");
-        TestAssert.True(AddsOf(own, "ExpirationTimer") > 0, "the cube's other add still reaches the clients");
+        if (TestLine.Patch132)
+            TestAssert.Equal(0, AddsOf(own, "ExpirationTimer") + AddsOf(enemy, "ExpirationTimer"),
+                "nor the cube's other add: the 1.0.0.132 replays show no add on the cube (0 of 895 cubes, 23 games)");
+        else TestAssert.True(AddsOf(own, "ExpirationTimer") > 0, "the cube's other add still reaches the clients");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
 
         using var kassadin = new Match("Kassadin");
@@ -95,6 +99,38 @@ public static class BbTwistedFateChecks
         kassadin.Advance(1.0);
         TestAssert.True(Buff(kassadin.Foe, "Silence") is not null, "Null Sphere silences");
         TestAssert.True(AddsOf(foeWire, "Silence") > 0, "a silence that silences keeps its add, and its torch, on the client");
+    }
+
+    /// <summary>
+    /// The 132 line only. Wild Cards' helper cube as the 1.0.0.132 replays show it (899 casts in 23 games, 895 cubes seen): one 0x81 SpawnMinion named TestCube with
+    /// the skin TestCubeRender, flags 9 (IgnoreCollision and targetable) and the SkinId of Twisted Fate's own skin (136 of 136 cubes of a skinned
+    /// Twisted Fate); the three 0x41 name the cube as their caster; no 0xC0 buff add on the cube (0 of 895).
+    /// </summary>
+    [Check("scripting.bb-twistedfate-wild-cards-cube-is-announced-as-the-replays-show")]
+    public static void WildCardsCubeIsAnnouncedAsTheReplaysShow()
+    {
+        if (!TestLine.Patch132) return;
+        using var match = Duel();
+        match.Hero.SkinId = 5;
+        match.Foe.Position = new Position2(7800, 7000);
+        var own = Observe(match, Team.Order, match.Hero, 9001);
+        TestAssert.True(match.Cast(0, at: new Position2(7800, 7000)), "Wild Cards casts at a point");
+        match.Advance(1.0);
+        var cube = match.Runtime.World.Entities.Values.Single(unit => unit.Placemarker && unit.Name == "TestCubeRender");
+        var spawn = own.Packets.Select(entry => entry.Packet.Plaintext.ToArray()).Single(bytes => bytes[0] == 0x81 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(5)) == cube.NetId);
+        static string Text(byte[] bytes, int at) => System.Text.Encoding.ASCII.GetString(bytes, at, Array.IndexOf(bytes, (byte)0, at) - at);
+        TestAssert.Equal(171, spawn.Length, "the 132 SpawnMinion is 171 bytes");
+        TestAssert.Equal("TestCube", Text(spawn, 0x2B), "the unit is named as the script names it");
+        TestAssert.Equal("TestCubeRender", Text(spawn, 0x6B), "its skin is the script's Skin");
+        TestAssert.Equal(9, spawn[0x22], "flags: IgnoreCollision (bit 0) and targetable (bit 3)");
+        TestAssert.Equal(5, BinaryPrimitives.ReadInt32LittleEndian(spawn.AsSpan(22)), "the SkinId is Twisted Fate's own skin");
+        var cards = own.Packets.Select(entry => entry.Packet.Plaintext.ToArray()).Where(bytes => bytes[0] == 0x41).ToList();
+        TestAssert.Equal(3, cards.Count, "three cards");
+        TestAssert.True(cards.All(bytes => BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(98 + 15)) == cube.NetId), "each card's cast info names the cube as its caster");
+        TestAssert.Equal(0, own.Packets.Count(entry => entry.Packet.Plaintext.Span[0] == SpellPackets.BuffAddOpcode &&
+            BinaryPrimitives.ReadUInt32LittleEndian(entry.Packet.Plaintext.Span[1..]) == cube.NetId), "no buff add on the cube reaches the client");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
     [Check("scripting.bb-twistedfate-pick-a-card-cycles-locks-and-throws-the-card")]

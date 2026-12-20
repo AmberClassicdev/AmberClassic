@@ -147,11 +147,16 @@ internal sealed class ProductionServices
                 AiScript: "Pet.lua", ShowMinimapIcon: pet.ShowMinimapIcon),
                 _navigation.HeightAt(entity.Position)));
         }
-        var displayName = entity.IsSummonerBeacon ? "Beacon" : entity.Name;
+        // A unit a script spawned carries the call's Name and its IgnoreCollision flag (bit 0 of the flags byte) in its 0x81. Measured in the
+        // 1.0.0.132 replays (264 games): the name is the script's Name, never the character (Entity.SpawnName), and bit 0 is set exactly where the
+        // shipped call passes IgnoreCollision true (flags 9: the TestCube family, JarvanIVWall, OlafAxe, MalzaharVoidling, MonkeyKingFlying,
+        // AniviaIceblock; flags 8: ShacoBox, the Yorick ghouls, the Heimerdinger turrets, CaitlynTrap; flags 10: SightWard, TeemoMushroom). Wild
+        // Cards' cube alone: TestCube / TestCubeRender with flags 9 in 895 of 895 casts (23 games).
+        var displayName = entity.IsSummonerBeacon ? "Beacon" : entity.SpawnName ?? entity.Name;
         var skinName = entity.IsSummonerBeacon ? "SummonerBeacon" : entity.Name;
         return CreationWithStats(entity, SpawnPackets.SpawnMinion(new SpawnMinionSnapshot(entity.NetId,
             SessionSpawnService.MapNetNodeId, entity.Position, TeamMapping.ToNative(entity.Team),
-            displayName, skinName, entity.IsWard, SkinId: entity.SkinId, VisibilitySize: (float)entity.VisibilitySize),
+            displayName, skinName, entity.IsWard, entity.SpawnIgnoreCollision, entity.SkinId, (float)entity.VisibilitySize),
             _navigation.HeightAt(entity.Position)));
     }
 
