@@ -20,15 +20,6 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     HostActivity? activity = null, Func<long, System.Net.IPAddress?>? reportedGameAddress = null, SpectatorGrid? spectatorGrid = null)
 {
     /// <summary>
-    /// DIAGNOSTICS: whether a human seat (by account id) may use the playtest cheat commands, asked as each game starts; bot seats never
-    /// may. The default is the operator's start, every human seat (owner, 26 October 2026: "enable cheats for everyone again"). Home mode
-    /// replaces it (owner, 3 November 2026: "Disable cheats"): none, unless Settings allows them, and then the host's own login only
-    /// (<see cref="HostSettingsPage.CheatRule"/>). From 24 to 26 October only a seat whose session reached this PC directly could
-    /// (<see cref="PlatformSessions.IsLocalAccount"/>).
-    /// </summary>
-    public Func<long, bool> MayCheat { get; set; } = _ => true;
-
-    /// <summary>
     /// 1.0.0.150 line (accept window): how long the players of a matched queue game have to accept it. Zero (the default, and the host
     /// checks that this line shares with 132) sends a matched game straight to champion select, as AIR 1.52 had it; the Platform's start
     /// sets <see cref="AirLine.PopAcceptTime"/>. While it runs the game is in JOINING_CHAMP_SELECT, which AIR 1.70 shows as its
@@ -2279,9 +2270,10 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             Champion = AirGameDtos.ChampionNames[m.Champion], Team = m.Team, SkinId = m.Skin,
             SummonerSpell1 = offered[m.Spell1], SummonerSpell2 = offered[m.Spell2],
             PlayerId = checked((int)m.Account.SummonerId),
-            // DIAGNOSTICS: who may use the cheat commands (MayCheat), decided as the game starts. NOT RETAIL (Amber Classic, owner's request of
-            // 18 December 2026): every human seat of a custom game named with "[practice]" may (the practice tool, PracticeTool).
-            CanCheat = MayCheat(m.Account.Id) || IsPractice(game)
+            // NOT RETAIL (Amber Classic practice tool, owner's request of 18 December 2026): every human seat of a custom game named with
+            // "[practice]" may use the practice and cheat commands (PracticeTool). Owner, 20 December 2026: "Désactive le practice tool
+            // partout (hormis avec tag)": no other game gives them, whoever plays, and Settings' Cheat commands list no longer adds a seat.
+            CanCheat = IsPractice(game)
         }).ToArray();
         // Bot seats follow the humans, so member index + 1 stays each human's seat number.
         // NOT RETAIL: roster names must be unique here, so the same champion on both teams gets a
