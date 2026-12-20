@@ -238,7 +238,9 @@ public static class BbMonkeyKingChecks
         match.Advance(0.9);
         var strikes = HitsOn(match, "FarFoe");
         TestAssert.True(strikes.Count >= 1, "a clone flies to the enemy near the target and strikes it");
-        TestAssert.Near(60.0, strikes[0].Dealt, 0.05, "rank one: 60 true damage (not reduced by the 30 resistance)");
+        // The shipped MonkeyKingNimbusKickClone: the clone's TRUE_DAMAGE kick is taken in BuffOnPreDealDamage and dealt again by Wukong as
+        // PHYSICAL_DAMAGE (DAMAGESOURCE_SPELLAOE), as Riot's 150/151 replays send it; so the far foe's own armour reduces it.
+        TestAssert.Near(Mitigated(60.0, match.FarFoe.Armor), strikes[0].Dealt, 0.05, "rank one: 60 physical damage through the far foe's armour");
         TestAssert.True(Failures(match).Length == 0, "no script failure");
     }
 
