@@ -72,8 +72,10 @@ public sealed class ProtocolNeutralPacketSink : INeutralPacketSink
         Enqueue(SpawnPackets.CreateNeutral(new NeutralSpawnSnapshot(
             entity.NetId, NeutralDefinitions.NeutralNodeId,
             new Position3(entity.Position.X, member.Home.Y, entity.Position.Z),
-            member.GroupPosition, member.FacePosition, member.Name, member.Name,
-            NeutralDefinitions.UniqueName(member.Name, member.CampId, 1, member.Member),
+            // Recorded 1.0.0.132 games (20 December 2026): the first name field is the member's unique name ("wolf2.1.1"), the second the
+            // monster's, the third the unique name again (the server sent the monster's name first).
+            member.GroupPosition, member.FacePosition, member.WireUniqueName, member.Name,
+            member.WireUniqueName,
             NeutralDefinitions.MinimapIcon(member.Name),
             NeutralDefinitions.NeutralWireTeam,
             checked((int)Math.Round(stats.DamageBonus, MidpointRounding.ToEven)),
@@ -94,6 +96,10 @@ public sealed class ProtocolNeutralPacketSink : INeutralPacketSink
         // buff the client must never hold, and the client skips an add whose name hash its BuffHashMap lacks. Every buff in the
         // Worm's, the Dragon's and the camps' tables is client-known today, so this drops none of them (batch 212 probe).
         if (buff.Payload.ServerOnlyMarker || !_hasClientBuff(buff.Name)) return;
+        // Recorded 1.0.0.132 games (20 December 2026, 50 games): a camp's spawn carried only its visible buffs (the Crest, the Blessing,
+        // RegenerationRuneAura, ResistantSkinDragon, ResistantSkin, LifestealAttack), not GlobalMonsterBuff, HPByPlayerLevel, MonsterBank or
+        // RegenerationRune, which the monsters' scripts add as Internal. No Internal buff goes out live (ProtocolSpellEffectSink.ReachesLiveWire).
+        if (buff.Type == BuffType.Internal) return;
         Enqueue(SpellPackets.AddBuff(new BuffAdd(target.NetId, checked((byte)buff.Slot),
             (byte)buff.Type, SpellPackets.BuffNameHash(_clientBuffName(buff.Name)), Float(buff.ExpiresAt),
             buff.CasterNetId, IsHidden: buff.HiddenOnClientByte)));

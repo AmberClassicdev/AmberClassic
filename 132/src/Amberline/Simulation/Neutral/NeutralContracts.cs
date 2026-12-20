@@ -71,6 +71,16 @@ public sealed record NeutralMember(
     NeutralStats Stats)
 {
     public uint NetId => Entity.NetId;
+
+    /// <summary>
+    /// The unique name the map script gave this member (<c>InitializeNeutralMinionInfo</c>'s <c>UniqueNames</c>), which the creation packet carries:
+    /// "wolf2.1.1" on Summoner's Rift, "Lizard1$1" on The Twisted Treeline (recorded 1.0.0.132 games, 20 December 2026). Null falls back to
+    /// <see cref="NeutralDefinitions.UniqueName"/>.
+    /// </summary>
+    public string? ScriptUniqueName { get; init; }
+
+    /// <summary>The unique name the creation packet carries (<see cref="ScriptUniqueName"/>, else the Summoner's Rift form).</summary>
+    public string WireUniqueName => ScriptUniqueName is { Length: > 0 } scripted ? scripted : NeutralDefinitions.UniqueName(Name, CampId, 1, Member);
 }
 
 /// <summary>State machine state for one camp, including the pending empty edge.</summary>
@@ -199,12 +209,12 @@ public static class NeutralDefinitions
         $"{monsterName}{camp}.{group}.{member}";
 
     /// <summary>
-    /// Reconstruction: the minimap icon is client presentation and NeutralMinionSpawn names none, so it follows the monster. Dragon
-    /// (Summoner's Rift camp 6), Worm (Baron Nashor, camp 12) and blueDragon (The Twisted Treeline camp 7) take the Epic icon; the other
-    /// monsters keep the camp icon. The tooltips also call AncientGolem and LizardElder "Epic Monster" (fontconfig_en_US.txt:1847, 1894),
-    /// and they stay Camp as they always have. The two icons are minimap.ini's [Epic] and [Camp] (DATA/Menu/HUD/minimap.ini:166-183).
+    /// The minimap icon is client presentation and NeutralMinionSpawn names none, so it follows the monster. Only Worm (Baron Nashor, camp 12)
+    /// takes the Epic icon; every other monster, the Dragon (Summoner's Rift camp 6) and the blueDragon (The Twisted Treeline camp 7) included,
+    /// takes the camp icon. Evidence: recorded 1.0.0.132 games (20 December 2026): "Camp" on all 137 Dragon and 47 blueDragon creations, "Epic"
+    /// on Nashor's; the server gave the two dragons Epic before. The two icons are minimap.ini's [Epic] and [Camp] (DATA/Menu/HUD/minimap.ini:166-183).
     /// </summary>
-    public static string MinimapIcon(string monsterName) => monsterName is "Dragon" or "Worm" or "blueDragon" ? "Epic" : "Camp";
+    public static string MinimapIcon(string monsterName) => monsterName is "Worm" ? "Epic" : "Camp";
 
     private static IReadOnlyDictionary<int, CampDefinition> BuildCamps(IReadOnlyList<LevelNeutralCamp> neutralCamps)
     {

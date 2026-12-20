@@ -327,7 +327,7 @@ public sealed class JungleScheduler
         _world.Register(entity);
         _occupied.Add((new Position2(home.X, home.Z), stats.Radius));
         var member = new NeutralMember(entity, name, request.Camp, request.Member,
-            home, groupPosition, face, stats);
+            home, groupPosition, face, stats) { ScriptUniqueName = request.UniqueName };
         _members[entity.NetId] = member;
         _uniqueNames[entity.NetId] = request.UniqueName;
         state.MutableMemberNetIds.Add(entity.NetId);

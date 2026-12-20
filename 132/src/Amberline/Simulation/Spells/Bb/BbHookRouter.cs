@@ -1489,6 +1489,15 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// the scripted <c>VayneTumbleUltAttack</c> of a Tumble under Final Hour went out as a cast and showed its particles.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// The attack speed an attack cast carries: the attacker's base attack period over its current one (the clamp of the period included),
+    /// so the cast's windup times it is the base windup. 1 for a unit with no hero attack timing.
+    /// </summary>
+    internal static float AttackSpeedModifier(Entity attacker) =>
+        attacker.AttackTimingBaseline is { BasePeriod: > 0.0 } baseline && attacker.AttackPeriod > 0.0
+            ? (float)(baseline.BasePeriod / attacker.AttackPeriod)
+            : 1.0f;
+
     private bool RunAttackCast(Entity attacker, Entity target, uint missileNetId)
     {
         if (missileNetId == 0 || attacker.ScriptAttackOverride is not { } attack || !Owns(attacker) ||
@@ -1499,10 +1508,12 @@ internal sealed partial class BbHookRouter : IBbHookSink
         var from = new Position3(attacker.Position.X, navigation.HeightAt(attacker.Position), attacker.Position.Z);
         // InitSpell asserts a positive designer cast time and a spell end at or after the cast frame.
         var castTime = Math.Max(attacker.AttackWindup, 0.05);
+        // Recorded 1.0.0.132 games (20 December 2026; Frost Shot, Headshot, Power Fist, Masochism and 16 more): retail's attack cast carried a
+        // cost of 0, the swing's own cost being spent by the server and shown by the stats packet (RunAttackLaunch below does both), and the
+        // attacker's attack speed (the cast time times it gave the champion's base windup). The packet used to carry the swing's cost and 1.0.
         var info = new SpellCastInfo(SpellSystem.ProtocolHash(attack.SpellName), attacker.NetId, Math.Max(1, attack.Level), attacker.NetId,
-            // The swing's cost rides in the castInfo (ManaCost), which the client's own cost routine spends at its cast frame.
-            missileNetId, at, at, [new SpellCastTarget(target.NetId, at, 0)], 0.0f, (float)_swingCosts.GetValueOrDefault(attacker.NetId),
-            checked((byte)attack.Slot), from, 1.0f,
+            missileNetId, at, at, [new SpellCastTarget(target.NetId, at, 0)], 0.0f, 0.0f,
+            checked((byte)attack.Slot), from, AttackSpeedModifier(attacker),
             (float)castTime, 0.0f, (float)Math.Max(attacker.AttackPeriod, castTime), 0.0f, AutoAttackFlag);
         _host.Spells.Effects.SendCast(attacker, info);
         _castSwingMissile = missileNetId;
