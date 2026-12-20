@@ -8,8 +8,8 @@
 -- Presentation and pulls, from the 150 files and RiotZed's notes of Riot's 4.17 server (kit.nautilus.q-traffic, q-pull-traffic,
 -- q-hold-traffic, q-animation-traffic), where the 150 stubs name the same buffs and effects: while the anchor flies Nautilus neither
 -- moves nor attacks and holds the clip Spell1_idle (NautilusFacingFix carries both here); when it lands he plays Spell1_dash. On an enemy
--- the two are pulled to 75 units apart about the middle, Nautilus in 0.225 s and the enemy at 1240 a second; on terrain Nautilus goes to
--- the wall at 1600. The chain (nautilus_q_mis_tar_base.troy, from the anchor to his right hand) and the dust trail last for the pull, and
+-- the two are pulled to 75 units apart, at the point and the speeds fitted on Riot's 1.0.0.150/151 replays (NautilusAnchorDragMissile.lua); on
+-- terrain Nautilus goes to the wall at 1600. The chain (nautilus_q_mis_tar_base.troy, from the anchor to his right hand) and the dust trail last for the pull, and
 -- when it ends the enemy is thrown back a little (NautilusMinorKnockAway).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },

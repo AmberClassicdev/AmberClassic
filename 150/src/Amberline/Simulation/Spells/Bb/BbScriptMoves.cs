@@ -163,8 +163,11 @@ internal sealed class BbScriptMoves
         var origin = unit.Position;
         // Reconstruction: BBMoveToUnit exposes no numeric arrival radius (IdealDistance is the distance at the time of the call in the
         // one shipped use that sets it); the move ends in contact, the same body shell the follow solver uses.
-        var arrival = Math.Max(0.0, unit.Radius) + Math.Max(0.0, target.Radius) + movement.Settings.Collision.SkinHighCollider +
-                      Math.Max(0.0, moveBackBy);
+        // 1.0.0.150: Riot's follow dashes carry the script's MoveBackBy alone as their back distance (0 for Paranoia, Twisted Advance and
+        // Resonating Strike) and end on the followed unit (FollowDashArrival).
+        var arrival = movement.Settings.FollowDashEndsInContact
+            ? Math.Max(0.0, unit.Radius) + Math.Max(0.0, target.Radius) + movement.Settings.Collision.SkinHighCollider + Math.Max(0.0, moveBackBy)
+            : Math.Max(0.0, moveBackBy);
         var dx = target.Position.X - origin.X;
         var dz = target.Position.Z - origin.Z;
         var distance = Math.Sqrt(dx * dx + dz * dz);
@@ -177,6 +180,7 @@ internal sealed class BbScriptMoves
         var remaining = timeOverride > 0.0 ? timeOverride : FollowSafetyStop;
         var (source, effect) = Origin(unit);
         var move = new ForcedMoveState(destination, speed, remaining, source, effect, firstCollision: false, target.NetId, track);
+        move.DashFollowBackDistance = arrival;
         var postponed = postpone && unit.UnitType == UnitType.Hero ? PostponedHeroOrders.Capture(unit) : null;
         if (faceMovement) Geometry.FaceTowards(unit, target.Position);
         Supersede(unit);
