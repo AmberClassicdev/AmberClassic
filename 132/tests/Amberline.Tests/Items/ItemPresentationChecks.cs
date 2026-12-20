@@ -224,8 +224,8 @@ public static partial class ChampionLiveRegressionChecks
         runtime.Session.BuildMapReadyPackets(chaosConnection);
         TestAssert.True(runtime.Session.Start(), "production reconnect fixture starts");
         network.Pump(0, 32);
-        DrainNative(orderClient, null);
-        DrainNative(chaosClient, null);
+        DrainNative(orderClient, null, runtime.Cipher);
+        DrainNative(chaosClient, null, runtime.Cipher);
 
         var participant = runtime.Session.Participant(orderConnection)
             ?? throw new InvalidOperationException("order participant missing");
@@ -314,8 +314,8 @@ public static partial class ChampionLiveRegressionChecks
         {
             if (step < 45) network.Tick(1.0 / 30.0);   // past the next one-second block
             network.Pump(1, 32);
-            DrainNative(clientC, after);
-            DrainNative(chaosClient, null);
+            DrainNative(clientC, after, runtime.Cipher);
+            DrainNative(chaosClient, null, runtime.Cipher);
         }
         TestAssert.True(Again(after), "the reconnected client is sent the other hero's table again (its rows: " +
             string.Join(",", other.ScriptSpellTooltips.Keys) + "; in the ready burst: " + Again(ready) + "; tables after it: " +
@@ -331,19 +331,19 @@ public static partial class ChampionLiveRegressionChecks
         {
             network.Pump(1, 32);
             for (var index = 0; index < clients.Count; index++)
-                DrainNative(clients[index], index < captures.Length ? captures[index] : null);
+                DrainNative(clients[index], index < captures.Length ? captures[index] : null, network.Runtime.Cipher);
             if (DateTime.UtcNow >= deadline)
                 throw new InvalidOperationException("native item tooltip fixture timed out");
         }
     }
 
-    private static void DrainNative(LeagueEnetHost host, List<LeagueEnetEvent>? capture)
+    private static void DrainNative(LeagueEnetHost host, List<LeagueEnetEvent>? capture, LegacyBlowfishCipher cipher)
     {
         while (true)
         {
             var @event = host.Service(0);
             if (@event.Type == LeagueEnetEventType.None) return;
-            capture?.Add(@event);
+            capture?.AddRange(ClientWire.Unbatch(@event, cipher));
         }
     }
 

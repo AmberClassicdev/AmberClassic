@@ -534,7 +534,7 @@ public static partial class P1NetworkChecks
             WaitNative(network, [otherClient, replacement], () => network.ConnectionIds.Count == 3);
             var badKey = runtime.Session.BuildKeyCheck(1); badKey[^1] ^= 1;
             peer.Send(0, badKey, LeagueEnetPacketFlags.Reliable); replacement.Flush();
-            for (var i = 0; i < 10; i++) { network.Pump(1); Drain(replacement, null); }
+            for (var i = 0; i < 10; i++) { network.Pump(1); Drain(replacement, null, runtime.Cipher); }
             TestAssert.Equal(previousId, seat.ConnectionId, "invalid credentials cannot free a loading seat");
 
             // Invalid channel-zero credentials immediately retire their own
@@ -764,7 +764,7 @@ public static partial class P1NetworkChecks
         {
             var invalidKey = runtime.Session.BuildKeyCheck(1); invalidKey[^1] ^= 1;
             reconnectPeer.Send(0, invalidKey, LeagueEnetPacketFlags.Reliable); clientC.Flush();
-            for (var i = 0; i < 10; i++) { network.Pump(1); Drain(clientC, null); }
+            for (var i = 0; i < 10; i++) { network.Pump(1); Drain(clientC, null, runtime.Cipher); }
             TestAssert.Equal(orderConnection, orderParticipant.ConnectionId, "bad credentials cannot evict a seat");
             validReconnectPeer = validClient.Connect("127.0.0.1", network.Port, 8);
             WaitNative(network, [clientB, validClient], () => network.ConnectionIds.Count == 3);
@@ -1040,7 +1040,7 @@ public static partial class P1NetworkChecks
                     throw new TimeoutException("authenticated channel-zero retry client servicing timed out");
                 var @event = client.Service(0);
                 if (@event.Type == LeagueEnetEventType.None) return;
-                events?.Add(@event);
+                events?.AddRange(ClientWire.Unbatch(@event, runtime.Cipher));
             }
         }
 
@@ -1145,19 +1145,19 @@ public static partial class P1NetworkChecks
             network.Pump(1, 32, flushDelivery: !productionLoop);
             if (productionLoop) network.Tick(1.0 / 30.0);
             for (var index = 0; index < clients.Count; index++)
-                Drain(clients[index], index == clients.Count - 1 ? capturedLastClient : null);
+                Drain(clients[index], index == clients.Count - 1 ? capturedLastClient : null, network.Runtime.Cipher);
             if (DateTime.UtcNow >= deadline)
                 throw new InvalidOperationException("native reconnect check timed out");
         }
     }
 
-    private static void Drain(LeagueEnetHost host, List<LeagueEnetEvent>? events)
+    private static void Drain(LeagueEnetHost host, List<LeagueEnetEvent>? events, LegacyBlowfishCipher cipher)
     {
         while (true)
         {
             var @event = host.Service(0);
             if (@event.Type == LeagueEnetEventType.None) return;
-            events?.Add(@event);
+            events?.AddRange(ClientWire.Unbatch(@event, cipher));
         }
     }
 

@@ -252,7 +252,7 @@ public static partial class P1NetworkChecks
                 network.Pump(1, 32);
                 foreach (var host in hosts)
                     Drain(host, ReferenceEquals(host, watcherHost) ? watcherEvents
-                        : ReferenceEquals(host, returnHost) ? returnEvents : null);
+                        : ReferenceEquals(host, returnHost) ? returnEvents : null, runtime.Cipher);
                 if (DateTime.UtcNow >= deadline)
                     throw new InvalidOperationException("presence notice check timed out");
             }
@@ -314,8 +314,8 @@ public static partial class P1NetworkChecks
         for (var i = 0; i < 20; i++)
         {
             network.Pump(1, 32);
-            Drain(watcherHost, watcherEvents);
-            Drain(returnHost, returnEvents);
+            Drain(watcherHost, watcherEvents, runtime.Cipher);
+            Drain(returnHost, returnEvents, runtime.Cipher);
         }
         TestAssert.Equal(1, watcherEvents.Count(item => Saw([item], 0x10)), "one reconnect notice");
         TestAssert.False(returnEvents.Any(item => Saw([item], 0x10)),

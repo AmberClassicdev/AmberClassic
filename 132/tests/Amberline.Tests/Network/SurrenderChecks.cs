@@ -332,7 +332,7 @@ public static class SurrenderChecks
                         var received = client.Service(0);
                         if (received.Type == LeagueEnetEventType.None) break;
                         if (received.Type != LeagueEnetEventType.Receive || received.Channel != 3) continue;
-                        packets.Add(received.Payload.Length >= 8 ? runtime.Cipher.Decrypt(received.Payload) : received.Payload);
+                        packets.AddRange(ClientWire.Packets(received.Payload, runtime.Cipher));
                     }
                     if (DateTime.UtcNow >= deadline) throw new InvalidOperationException("late reconnect packet timeout: " + ending);
                 }

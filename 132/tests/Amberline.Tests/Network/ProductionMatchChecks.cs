@@ -117,8 +117,8 @@ public static class ProductionMatchChecks
         // origin, while the combat clock remains match-relative.
         runtime.World.Clock.SetVirtual(105.2);
         network.Tick(2.0);
-        Drain(clientA, eventsA);
-        Drain(clientB, eventsB);
+        Drain(clientA, eventsA, runtime.Cipher);
+        Drain(clientB, eventsB, runtime.Cipher);
         TestAssert.True(runtime.Combat.CurrentTime > 0.0,
             "the production combat clock must be nonzero before the snapshot assertion");
         TestAssert.True(runtime.World.Clock.Now() > runtime.Combat.CurrentTime + 100.0,
@@ -154,8 +154,9 @@ public static class ProductionMatchChecks
             "TIME_PLAYED must use the match-relative combat clock");
         TestAssert.Equal(0.0, initialTimes.TimeSpentDisconnected,
             "a connected owner starts with zero disconnected time");
+        // Channel 4 too: with the retail network shape a held unit's 0xCD goes there unsequenced (RetailNetwork).
         var ownerOpcodes = eventsA
-            .Where(item => item.Type == LeagueEnetEventType.Receive && item.Channel == 3)
+            .Where(item => item.Type == LeagueEnetEventType.Receive && item.Channel is 3 or 4)
             .Select(item => WireOpcode(item, runtime.Cipher))
             .Where(opcode => opcode is not null)
             .Select(opcode => opcode!.Value)
@@ -202,8 +203,8 @@ public static class ProductionMatchChecks
         for (var turn = 0; turn < 3; turn++)
         {
             network.Pump(1, 32, flushDelivery: false);
-            Drain(clientA, eventsA);
-            Drain(clientB, eventsB);
+            Drain(clientA, eventsA, runtime.Cipher);
+            Drain(clientB, eventsB, runtime.Cipher);
         }
         TestAssert.Equal(0, eventsA.Count(item => WireOpcode(item, runtime.Cipher) == 0x4C),
             "the second-seat sentinel must not produce an absolute snapshot on seat 1");
@@ -234,8 +235,8 @@ public static class ProductionMatchChecks
         eventsB.Clear();
         runtime.World.Clock.SetVirtual(worldAtPause + 25.0);
         network.Pump(1, 32, flushDelivery: false);
-        Drain(clientA, eventsA);
-        Drain(clientB, eventsB);
+        Drain(clientA, eventsA, runtime.Cipher);
+        Drain(clientB, eventsB, runtime.Cipher);
         TestAssert.Equal(combatAtPause, runtime.Combat.CurrentTime,
             "advancing the paused world clock must not advance combat time");
         TestAssert.True(runtime.World.Clock.Now() > worldAtPause,
@@ -262,8 +263,8 @@ public static class ProductionMatchChecks
             LeagueEnetPacketFlags.Reliable);
         clientA.Flush();
         network.Pump(1, 32, flushDelivery: false);
-        Drain(clientA, eventsA);
-        Drain(clientB, eventsB);
+        Drain(clientA, eventsA, runtime.Cipher);
+        Drain(clientB, eventsB, runtime.Cipher);
         runtime.World.Clock.SetVirtual(runtime.World.Clock.Now() + 5.1);
         PumpUntil(network, clientA, clientB, () => !runtime.Session.Paused,
             peerA, peerB, eventsA, eventsB);
@@ -350,8 +351,8 @@ public static class ProductionMatchChecks
         hero.SpellCooldowns[0] = 0.2;
         hero.ItemCooldowns[0] = 0.2;
         network.Tick(0.1);
-        Drain(clientA, eventsA);
-        Drain(clientB, eventsB);
+        Drain(clientA, eventsA, runtime.Cipher);
+        Drain(clientB, eventsB, runtime.Cipher);
         TestAssert.True(runtime.Combat.CurrentTime > combatBeforeTick,
             "started production network must advance the authoritative combat clock");
         TestAssert.True(runtime.World.Clock.Now() > worldBeforeTick,
@@ -558,21 +559,21 @@ public static class ProductionMatchChecks
         while (!done())
         {
             network.Pump(1, 32, flushDelivery: false);
-            Drain(first, firstEvents);
-            Drain(second, secondEvents);
+            Drain(first, firstEvents, network.Runtime.Cipher);
+            Drain(second, secondEvents, network.Runtime.Cipher);
             if (DateTime.UtcNow >= deadline)
                 throw new InvalidOperationException("ephemeral production match did not reach expected state");
         }
     }
 
-    private static void Drain(LeagueEnetHost host, List<LeagueEnetEvent>? events)
+    private static void Drain(LeagueEnetHost host, List<LeagueEnetEvent>? events, LegacyBlowfishCipher cipher)
     {
         while (true)
         {
             var @event = host.Service(0);
             if (@event.Type == LeagueEnetEventType.None)
                 return;
-            events?.Add(@event);
+            events?.AddRange(ClientWire.Unbatch(@event, cipher));
         }
     }
 
@@ -581,7 +582,7 @@ public static class ProductionMatchChecks
         if (@event.Type != LeagueEnetEventType.Receive || @event.Payload.Length == 0)
             return null;
         var plaintext = @event.Payload.Length >= LegacyBlowfishCipher.BlockSize &&
-                        @event.Channel is 1 or 3 or 5
+                        @event.Channel is 1 or 3 or 4 or 5
             ? cipher.Decrypt(@event.Payload)
             : @event.Payload;
         return plaintext.Length == 0 ? null : plaintext[0];

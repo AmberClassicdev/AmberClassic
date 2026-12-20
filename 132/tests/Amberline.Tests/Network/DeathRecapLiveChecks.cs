@@ -2313,19 +2313,19 @@ public static class DeathRecapLiveChecks
         while (!done())
         {
             network.Pump(1, 32, flushDelivery: true);
-            Drain(client, events);
+            Drain(client, events, network.Runtime.Cipher);
             if (DateTime.UtcNow >= deadline)
                 throw new InvalidOperationException("production death-recap network did not reach its boundary");
         }
     }
 
-    private static void Drain(LeagueEnetHost client, List<LeagueEnetEvent> events)
+    private static void Drain(LeagueEnetHost client, List<LeagueEnetEvent> events, LegacyBlowfishCipher cipher)
     {
         while (true)
         {
             var item = client.Service(0);
             if (item.Type == LeagueEnetEventType.None) return;
-            events.Add(item);
+            events.AddRange(ClientWire.Unbatch(item, cipher));
         }
     }
 
