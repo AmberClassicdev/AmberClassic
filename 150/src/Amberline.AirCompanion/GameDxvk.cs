@@ -8,7 +8,7 @@ namespace Amberline.AirCompanion;
 
 /// <summary>
 /// NOT RETAIL (1.0.0.150 line, owner's ask of 20 December 2026: "inclure DXVK pour rendre league plus fluide", the picture stutters; owner's choice on
-/// the same day: on for every Windows player, taken off by itself when the game fails with it). Puts DXVK's 32-bit <c>d3d9.dll</c> beside
+/// the same day: on for every player, taken off by itself when the game fails with it). Puts DXVK's 32-bit <c>d3d9.dll</c> beside
 /// <c>League of Legends.exe</c>, so that the game's Direct3D 9 runs on Vulkan.
 /// <para>
 /// Why the game folder works: <c>League of Legends.exe</c> 1.0.0.150 is a 32-bit program that imports <c>d3d9.dll</c> (<c>Direct3DCreate9</c>) in its
@@ -21,7 +21,11 @@ namespace Amberline.AirCompanion;
 /// used, pinned too. DXVK is not officially supported on Windows by its authors; that is why it is checked and taken off by itself.
 /// </para>
 /// <para>
-/// When it is not put: on Wine (Linux players' Proton chooses its own Direct3D, linux.sh), when no Vulkan device of 1.3 or later is found (checked
+/// Linux players (owner, 20 December 2026: "oui" to DXVK on Linux too): the same file and the same checks under Proton, whose Vulkan loader answers
+/// the check; linux.sh loads a native d3d9.dll first (<c>d3d9=n,b</c>), so without the file the game runs on Proton's wined3d as before.
+/// </para>
+/// <para>
+/// When it is not put: on a system that is neither Windows nor Wine (the checks run on Linux), when no Vulkan device of 1.3 or later is found (checked
 /// again at each start, so a driver update brings it), when the folder holds a <c>d3d9.dll</c> that is not this one (the player's own), and when
 /// <see cref="StateFile"/> says off.
 /// </para>
@@ -31,7 +35,7 @@ namespace Amberline.AirCompanion;
 /// (<c>Logs\Game - R3d Logs</c>) holds one of the exe's own Direct3D failure lines (<see cref="DeviceFailures"/>). A crash with DXVK is not proved to
 /// come from it; the owner's choice is to take it off anyway.
 /// </para>
-/// Never stops a start: every failure is a word in the start's log and the game plays with Windows' own Direct3D 9.
+/// Never stops a start: every failure is a word in the start's log and the game plays with its usual Direct3D 9 (Windows', or wined3d under Proton).
 /// </summary>
 internal static class GameDxvk
 {
@@ -65,16 +69,16 @@ internal static class GameDxvk
     ];
 
     /// <summary>Readies DXVK for the game in <paramref name="game"/> (the exe's folder). Returns what it did, for the start's log. The three
-    /// optional arguments stand in for the Vulkan check, the download and the platform in the checks.</summary>
-    internal static string Apply(string game, Func<string?>? vulkanCheck = null, Func<Release, string>? fetch = null, bool? windowsNotWine = null)
+    /// optional arguments stand in for the Vulkan check, the download and the platform (Windows or Wine) in the checks.</summary>
+    internal static string Apply(string game, Func<string?>? vulkanCheck = null, Func<Release, string>? fetch = null, bool? windows = null)
     {
         var dll = Path.Combine(game, DllName);
         var statePath = Path.Combine(game, StateFile);
         var ours = IsOurs(dll);
-        if (!(windowsNotWine ?? (OperatingSystem.IsWindows() && !RunsOnWine())))
+        if (!(windows ?? OperatingSystem.IsWindows()))
         {
             if (ours) File.Delete(dll);
-            return "off (not Windows, or Wine: Proton picks its own Direct3D)";
+            return "off (not Windows or Wine)";
         }
         var state = ReadState(statePath);
         if (state.Off is not null)
@@ -214,13 +218,6 @@ internal static class GameDxvk
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
-    /// <summary>Wine's ntdll exports wine_get_version; Windows' does not.</summary>
-    private static bool RunsOnWine()
-    {
-        var ntdll = GetModuleHandleW("ntdll.dll");
-        return ntdll != IntPtr.Zero && GetProcAddress(ntdll, "wine_get_version") != IntPtr.Zero;
-    }
-
     /// <summary>
     /// Null when this PC has a Vulkan device of 1.3 or later to run DXVK on, else why not. DXVK takes the best device (a discrete GPU before an
     /// integrated one), so that device is the one checked. Asked through Windows' Vulkan loader (<c>vulkan-1.dll</c>, installed with the GPU driver)
@@ -313,10 +310,4 @@ internal static class GameDxvk
         public uint EnabledExtensionCount;
         public IntPtr EnabledExtensionNames;
     }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr GetModuleHandleW(string name);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)]
-    private static extern IntPtr GetProcAddress(IntPtr module, string name);
 }

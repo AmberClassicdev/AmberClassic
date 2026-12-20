@@ -25,25 +25,25 @@ public static class GameDxvkChecks
         try
         {
             var dll = Path.Combine(game, GameDxvk.DllName);
-            TestAssert.True(GameDxvk.Apply(game, () => null, NoDownload, windowsNotWine: false).StartsWith("off", StringComparison.Ordinal), "Wine or not Windows: off");
-            TestAssert.True(!File.Exists(dll), "nothing is put on Wine");
+            TestAssert.True(GameDxvk.Apply(game, () => null, NoDownload, windows: false).StartsWith("off", StringComparison.Ordinal), "neither Windows nor Wine: off");
+            TestAssert.True(!File.Exists(dll), "nothing is put off Windows");
 
-            var noVulkan = GameDxvk.Apply(game, () => "no Vulkan driver (vulkan-1.dll)", NoDownload, windowsNotWine: true);
+            var noVulkan = GameDxvk.Apply(game, () => "no Vulkan driver (vulkan-1.dll)", NoDownload, windows: true);
             TestAssert.True(noVulkan.Contains("no Vulkan driver", StringComparison.Ordinal), noVulkan);
             TestAssert.True(!File.Exists(Path.Combine(game, GameDxvk.StateFile)), "a missing Vulkan is asked again at the next start, not written down");
 
-            var failed = GameDxvk.Apply(game, () => null, NoDownload, windowsNotWine: true);
+            var failed = GameDxvk.Apply(game, () => null, NoDownload, windows: true);
             TestAssert.True(failed.StartsWith("not used this start (download", StringComparison.Ordinal), failed);
             TestAssert.True(!File.Exists(dll), "a failed download leaves no d3d9.dll");
 
             File.WriteAllText(dll, "the player's own wrapper");
-            var own = GameDxvk.Apply(game, () => null, NoDownload, windowsNotWine: true);
+            var own = GameDxvk.Apply(game, () => null, NoDownload, windows: true);
             TestAssert.True(own.Contains("its own d3d9.dll", StringComparison.Ordinal), own);
             TestAssert.Equal("the player's own wrapper", File.ReadAllText(dll), "the player's own d3d9.dll is left as it is");
 
             File.Delete(dll);
             File.WriteAllText(Path.Combine(game, GameDxvk.StateFile), "off the game crashed with it (x)\r\n");
-            var off = GameDxvk.Apply(game, () => null, NoDownload, windowsNotWine: true);
+            var off = GameDxvk.Apply(game, () => null, NoDownload, windows: true);
             TestAssert.True(off.StartsWith("off on this PC (the game crashed with it (x))", StringComparison.Ordinal), off);
         }
         finally { Directory.Delete(game, recursive: true); }
@@ -102,17 +102,17 @@ public static class GameDxvkChecks
         try
         {
             var dll = Path.Combine(game, GameDxvk.DllName);
-            var put = GameDxvk.Apply(game, () => null, _ => archive, windowsNotWine: true);
+            var put = GameDxvk.Apply(game, () => null, _ => archive, windows: true);
             TestAssert.True(put.StartsWith("on (DXVK 2.7.1 put", StringComparison.Ordinal), put);
             TestAssert.True(GameDxvk.IsOurs(dll), "the pinned x32 d3d9.dll is beside the game");
-            var again = GameDxvk.Apply(game, () => null, NoDownload, windowsNotWine: true);
+            var again = GameDxvk.Apply(game, () => null, NoDownload, windows: true);
             TestAssert.True(again.StartsWith("on (DXVK 2.7.1, since", StringComparison.Ordinal), again);
 
             File.WriteAllText(Path.Combine(game, "2099-01-01_00-00-00_League of Legends.log"), "League of Legends caused ACCESS_VIOLATION");
-            var taken = GameDxvk.Apply(game, () => null, NoDownload, windowsNotWine: true);
+            var taken = GameDxvk.Apply(game, () => null, NoDownload, windows: true);
             TestAssert.True(taken.StartsWith("taken off: the game crashed with it", StringComparison.Ordinal), taken);
             TestAssert.True(!File.Exists(dll), "d3d9.dll is removed after a crash with it");
-            var stays = GameDxvk.Apply(game, () => null, _ => archive, windowsNotWine: true);
+            var stays = GameDxvk.Apply(game, () => null, _ => archive, windows: true);
             TestAssert.True(stays.StartsWith("off on this PC", StringComparison.Ordinal) && !File.Exists(dll), stays);
         }
         finally { Directory.Delete(game, recursive: true); }
