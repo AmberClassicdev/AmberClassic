@@ -38,7 +38,7 @@ public static class OldChampionsStoZChecks
     public static void RowsReplaceThe132Numbers()
     {
         var rows = BbScriptOverrides.Rows.Where(row => StoZScripts.Contains(row.Script)).ToList();
-        TestAssert.Equal(32, rows.Count, "the S-Z rows");
+        TestAssert.Equal(33, rows.Count, "the S-Z rows");
         foreach (var row in rows)
         {
             var blocks = AllBlocks(Script(row.Script)).Where(block => row.DestVar is null || block.Text("DestVar") == row.DestVar).ToList();
