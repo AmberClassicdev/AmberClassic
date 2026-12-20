@@ -16,9 +16,17 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OverrideAnim = "Spell2_Idle", OwnerVar = "Owner" } },
   { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle2", OverrideAnim = "Spell2_Idle", OwnerVar = "Owner" } },
   { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Spell2_Run", OwnerVar = "Owner" } },
+  -- darius_W_weapon_02.troy, the one weapon effect the 1.0.0.150 stub preloads instead of naming it among its AutoBuffActivateEffects
+  -- (01, 03 and 04 the client draws itself), on BuffBone_Glb_Weapon_1 aimed at Weapon (RiotZed kit.darius.w-traffic: the bones of its 4.17
+  -- successor), while the strike is held.
+  { Function = BBSpellEffectCreate, Params = { EffectName = "darius_W_weapon_02.troy", BindObjectVar = "Owner", BoneName = "BuffBone_Glb_Weapon_1",
+      TargetObjectVar = "Owner", TargetBoneName = "Weapon", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN,
+      FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false,
+      SpecificUnitOnlyVar = "Owner", EffectIDVar = "WeaponGlow", EffectIDVarTable = "InstanceVars" } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "WeaponGlow", EffectIDVarTable = "InstanceVars" } },
   { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OwnerVar = "Owner" } },
   { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle2", OwnerVar = "Owner" } },
   { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Run", OwnerVar = "Owner" } },

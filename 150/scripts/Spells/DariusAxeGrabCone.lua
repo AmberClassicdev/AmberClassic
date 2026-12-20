@@ -32,6 +32,13 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { Status = SetCanMove, TargetVar = "Owner", SrcValue = true } },
   { Function = BBSetStatus, Params = { Status = SetCanCast, TargetVar = "Owner", SrcValue = true } },
 }
+-- The pulled unit lands: darius_axegrab_collision.troy (preloaded by the 1.0.0.150 stub: a flash with the DariusAxeGrabConeBump sound).
+-- Choice: the stub does not say when it plays; the bump of a pulled unit is its landing at Darius's feet.
 BuffOnMoveEndBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { EffectName = "darius_axegrab_collision.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner",
+        BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true,
+        FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  } },
   { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
 }
