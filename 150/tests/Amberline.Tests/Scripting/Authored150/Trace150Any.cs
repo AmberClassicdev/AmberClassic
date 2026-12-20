@@ -7,7 +7,7 @@ namespace Amberline.Tests;
 public static partial class ChampionLiveRegressionChecks
 {
     // TRACE150_CHAMPION=<name> (character folder name, e.g. MonkeyKing), TRACE150_GAP=<distance to Annie, default 350>,
-    // TRACE150_SLOTS=<slots, e.g. 02> (default 0123), TRACE150_SKIN=<n>. An allied LeeSin stands behind the champion.
+    // TRACE150_SLOTS=<slots, e.g. 02> (default 0123), TRACE150_SKIN=<n>, TRACE150_MANA=<mana or Ferocity before each cast> (default: full). An allied LeeSin stands behind the champion.
     // Attacks, then each slot cast twice (cooldown and mana refilled) on the first target it accepts among Annie, the ally and itself,
     // then each slot cast on the champion itself, then attacks again.
     [Check("trace150.any")]
@@ -43,7 +43,8 @@ public static partial class ChampionLiveRegressionChecks
             annie.Position = new Position2(hero.Position.X + gap, hero.Position.Z);
             ally.Position = new Position2(hero.Position.X - 200.0, hero.Position.Z + 100.0);
         }
-        void Refill() { hero.Mana = hero.MaxMana; for (var s = 0; s < 4; s++) hero.SpellCooldowns[s] = 0; }
+        var mana = double.TryParse(Environment.GetEnvironmentVariable("TRACE150_MANA"), System.Globalization.CultureInfo.InvariantCulture, out var m) ? m : (double?)null;
+        void Refill() { hero.Mana = mana ?? hero.MaxMana; for (var s = 0; s < 4; s++) hero.SpellCooldowns[s] = 0; }
         bool Allowed(int slot, Entity target)
         {
             var at = new Position3(target.Position.X, 0.0, target.Position.Z);

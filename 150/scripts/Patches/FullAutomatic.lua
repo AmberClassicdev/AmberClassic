@@ -3,8 +3,10 @@
 -- (20/28/36) and range (300) are BbScriptOverridesLine rows; the falloff per target is SprayAndPrayAttack's patch, which reads the hit count
 -- this buff clears at each launch (CharVars SprayHits). The 132 stack counter TwitchSprayAndPray is not used: the 150 client does not load it.
 Patches = {
-  -- The buff lasts 7 s ("Lasts 7 seconds"); the counter buff is not added.
-  { Global = "TargetExecuteBuildingBlocks", Function = "BBSpellBuffAdd", Where = { Duration = 12, BuffAddType = "BUFF_REPLACE_EXISTING" }, Set = { Duration = 7 } },
+  -- The buff lasts 7 s ("Lasts 7 seconds"); the counter buff is not added. Riot sends it as a visible CombatEnchancer buff (BuffAdd2 type 2,
+  -- 7 s, not hidden: 151 replay 01793f40, 14 of 14 casts; the 151 notes do not touch Twitch's R), the 132 script's BUFF_Internal never goes out.
+  { Global = "TargetExecuteBuildingBlocks", Function = "BBSpellBuffAdd", Where = { Duration = 12, BuffAddType = "BUFF_REPLACE_EXISTING" },
+    Set = { Duration = 7, BuffType = BUFF_CombatEnchancer } },
   { Global = "TargetExecuteBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffName = "TwitchSprayAndPray" }, Blocks = {} },
   -- Each launch starts a bolt: its hit count is cleared, and nothing counts attacks down.
   { Global = "BuffOnLaunchMissileBuildingBlocks", Function = "BBMath", Where = { DestVar = "numAttacks" },
