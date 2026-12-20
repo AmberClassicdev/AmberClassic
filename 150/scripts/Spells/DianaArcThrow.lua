@@ -24,11 +24,14 @@ SpellOnMissileUpdateBuildingBlocks = {
   } },
   { Function = BBDistanceBetweenPoints, Params = { Point1Var = "MissilePosition", Point2VarTable = "CharVars", Point2Var = "DianaArcEnd", DestVar = "ToEnd" } },
   { Function = BBIf, Params = { Src1Var = "ToEnd", Value2 = 60, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    -- Diana_Q_end stands on the ground in Riot's 1.0.0.151 replays (404 of 458 at 0, the rest within 2); MissilePosition is at the missile's flight
+    -- height, where BBSpellEffectCreate raises an unbound effect, so the effect takes the ground under it.
+    { Function = BBGetGroundHeight, Params = { QueryPosVar = "MissilePosition", GroundPosVar = "EffectGround" } },
     { Function = BBIf, Params = { Src1Var = "DianaSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBSpellEffectCreate, Params = { EffectName = "diana_q_end_valkyrie.troy", BindObjectVar = "Nothing", PosVar = "MissilePosition", TargetObjectVar = "Nothing", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
+      { Function = BBSpellEffectCreate, Params = { EffectName = "diana_q_end_valkyrie.troy", BindObjectVar = "Nothing", PosVar = "EffectGround", TargetObjectVar = "Nothing", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
-      { Function = BBSpellEffectCreate, Params = { EffectName = "diana_q_end.troy", BindObjectVar = "Nothing", PosVar = "MissilePosition", TargetObjectVar = "Nothing", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
+      { Function = BBSpellEffectCreate, Params = { EffectName = "diana_q_end.troy", BindObjectVar = "Nothing", PosVar = "EffectGround", TargetObjectVar = "Nothing", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
     } },
     { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "MissilePosition", Range = 195, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
       { Function = BBIfHasBuff, Params = { OwnerVar = "Unit", BuffName = "DianaArcTarget", AttackerVar = "Owner" }, SubBlocks = {
