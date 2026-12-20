@@ -853,7 +853,10 @@ public sealed partial class CombatService : IEndOfGameEngine
                     AwardHeroProgress(assistant, assistGold);
                     if (_transport.IsWireReady(unit))
                         _transport.SendGold(unit, assistant, assistGold);
-                    _hooks.OnItemAssist(assistant, unit);
+                    // 1.0.0.150: the item scripts' assist hook sees the killer as Attacker (Riot's replays, 151: Overlord's Bloodmail
+                    // on an assist is cast by the unit that took the kill).
+                    if (_hooks is IItemAssistHooks150 hooks150) hooks150.OnItemAssist(assistant, unit, killer);
+                    else _hooks.OnItemAssist(assistant, unit);
                     _hooks.OnAssist(assistant, unit);
                 }
                 DominionPlayerScore?.OnChampionKill(killer, unit, assistants, multiKillCount, firstBlood);
