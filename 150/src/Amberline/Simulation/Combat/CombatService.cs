@@ -571,7 +571,11 @@ public sealed partial class CombatService : IEndOfGameEngine
         var shieldEaten = amount <= 0.0 && target.ItemState.SpellShieldPopped &&
                           sourceKind is DamageSourceKind.Spell or DamageSourceKind.SpellAoe or DamageSourceKind.SpellPersist;
         // Batch 505: a hit the client cannot draw sends no 0x68 (the Dominion nexus, see DamageDominionNexus).
-        if (sendDamagePacket && !shieldEaten && _transport.IsWireReady(target) && (source is null || _transport.IsWireReady(source)))
+        // 1.0.0.150: Riot's server sent no ApplyDamage for an ordinary or critical hit (result 4 or 3) of zero damage: none in the 446 000
+        // damage packets of the 1.0.0.150/151 replays (the zero packets there carry result 0, 1, 2 or 5). Mordekaiser's Mace of Spades zeroes
+        // the attack and deals its damage as magic: Riot shows the magic hit alone (481 casts), the server also sent a physical 0.
+        var zeroHit = amount <= 0.0 && (typeByte & 0x07) is 3 or 4;
+        if (sendDamagePacket && !shieldEaten && !zeroHit && _transport.IsWireReady(target) && (source is null || _transport.IsWireReady(source)))
             _transport.SendApplyDamage(sourceNetId, source, target, amount, damageType, typeByte);
         if (amount > 0.0) target.LastDamageAt = _time;
 
