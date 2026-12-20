@@ -111,6 +111,27 @@ public static partial class ChampionLiveRegressionChecks
         Run150(match, 6.0, "Syndra spheres expire");
     }
 
+    [Check("trace150.evelynn")]
+    public static void TraceEvelynn()
+    {
+        using var match = new Match("Evelynn", Team.Order, enemyChampion: "Annie");
+        var eve = match.Hero(0); var annie = match.Hero(1);
+        eve.SkinId = TraceSkin150;
+        annie.Position = new Position2(eve.Position.X + 300.0, eve.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, eve, 0, annie.Position); Run150(match, 1.5, "Evelynn Q");
+        Cast150(match, eve, 1, eve.Position); Run150(match, 1.0, "Evelynn W");
+        Cast150(match, eve, 2, annie.Position, annie); Run150(match, 1.5, "Evelynn E");
+        Cast150(match, eve, 3, annie.Position); Run150(match, 1.5, "Evelynn R");
+        annie.Position = new Position2(eve.Position.X + 120.0, eve.Position.Z);
+        Attack150(match, 0, annie); Run150(match, 2.0, "Evelynn attacks");
+        annie.Position = new Position2(eve.Position.X + 3000.0, eve.Position.Z);
+        Run150(match, 7.0, "Evelynn stealth");
+        annie.Position = new Position2(eve.Position.X + 900.0, eve.Position.Z); Run150(match, 1.0, "Evelynn enemy at 900");
+        annie.Position = new Position2(eve.Position.X + 500.0, eve.Position.Z); Run150(match, 1.0, "Evelynn enemy at 500");
+        annie.Position = new Position2(eve.Position.X + 3000.0, eve.Position.Z); Run150(match, 1.0, "Evelynn enemy gone");
+    }
+
     [Check("trace150.diana")]
     public static void TraceDiana()
     {

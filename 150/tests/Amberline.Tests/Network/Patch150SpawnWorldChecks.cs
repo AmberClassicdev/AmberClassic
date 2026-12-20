@@ -45,9 +45,35 @@ public static class Patch150SpawnWorldChecks
         TestAssert.Equal((byte)3, start[6], "0x8240bd");
 
         var turret = Wire(SpawnPackets.CreateTurret(0x40000040, 0x40, "Turret_T1_C_01_A"));
-        TestAssert.Equal(74, turret.Length);
+        TestAssert.Equal(79, turret.Length, "Riot's 150 server sent the 132's 79 bytes; 0x823eac reads to the name");
         TestAssert.Equal((byte)0x9A, turret[0]);
         TestAssert.Equal((byte)'T', turret[0xA], "name at 0xA");
+    }
+
+    [Check("protocol.150-world-send-game-number")]
+    public static void TheGameNumberCarriesThePlayersNameAsRiotsDid()
+    {
+        // Case 0x825cda: game id u64 @5, platform char[32] @0xD, summoner name char[128] @0x2D; Riot's 150 server sent 173 bytes with the
+        // recording player's own name (LoLReplay replays of October 2012).
+        var wire = Wire(LoadingPackets.WorldSendGameNumber(42, "Teemo Fan"));
+        TestAssert.Equal(173, wire.Length);
+        TestAssert.Equal((byte)0x8F, wire[0]);
+        TestAssert.Equal(42ul, BinaryPrimitives.ReadUInt64LittleEndian(wire.AsSpan(5)), "game id @5");
+        TestAssert.Equal((byte)0, wire[0xD], "no platform");
+        TestAssert.Equal("Teemo Fan", System.Text.Encoding.ASCII.GetString(wire, 0x2D, 9), "name @0x2D");
+        TestAssert.Equal((byte)0, wire[0x2D + 9]);
+        TestAssert.Equal(14, LoadingPackets.WorldSendGameNumber(42).Plaintext.Length, "the 132 packet without a name is unchanged");
+        TestAssert.Equal(173, Wire(LoadingPackets.WorldSendGameNumber(42)).Length);
+    }
+
+    [Check("protocol.150-show-health-bar")]
+    public static void ShowHealthBarHasRiotsSevenBytes()
+    {
+        // 0x815700: bit 0 of @5 shows the bar; the type @6 and the net id @7 are read only with bit 1, which the server never sets.
+        var wire = Wire(CombatPackets.ShowHealthBar(0x40000010, true));
+        TestAssert.Equal(7, wire.Length);
+        TestAssert.Equal((byte)0xCB, wire[0]);
+        TestAssert.Equal((byte)1, wire[5]);
     }
 
     [Check("protocol.150-respawn-point-create")]

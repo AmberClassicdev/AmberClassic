@@ -1094,6 +1094,10 @@ internal sealed class BbBuffRuntime
         // and draws nothing (Parley, Renekton's unlock, Mordekaiser's syphon damage and Nasus's Spirit Fire: each has no texture). Reconstruction:
         // retail's wire for these adds is not in the shipped files; the marker's own hooks run as before.
         if (script is not null && IsInstantMarker(request.Duration)) payload.ServerOnlyMarker = true;
+        // NOT RETAIL (150/scripts): a script written for Amberline may keep its buff off the wire with the global ServerOnlyBuff150, where
+        // Riot's own traffic never carries the buff (Evelynn's EvelynnWarning, ShadowWalkRevealedDebuff and EvelynnHateSpikeMarker: no BuffAdd2
+        // in twelve 1.0.0.151 replays). The shipped scripts never set it.
+        if (script?.Global("ServerOnlyBuff150") is BbValue.Bool { Value: true }) payload.ServerOnlyMarker = true;
         // Batch 405 (Reconstruction): the slot the script toggles on (SpellToggleSlot, from 1). The client reads that slot's IsToggleSpell when
         // this add activates (BuffPayload.ToggleSlot), so the add's place on the wire depends on the slot's swap; nothing else changes.
         if (script?.Global("SpellToggleSlot") is BbValue.Number { Value: var toggled }) payload.ToggleSlot = (int)toggled - 1;
