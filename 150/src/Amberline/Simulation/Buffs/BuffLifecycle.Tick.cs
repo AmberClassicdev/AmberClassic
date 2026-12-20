@@ -147,11 +147,22 @@ public sealed partial class BuffLifecycle
                 // waits one step for that re-add, which takes the held slot and renews the client's copy (TakeRenewalSlot, AsHeldBuffUpdate); a
                 // lone expiry is sent one step late (EndTick). The server's expiry is not moved. Retail's order here is not recovered; retail
                 // footage shows no flicker.
-                if (buff.Payload.WireDurationMargin > 0.0) HoldRemoval(unit, buff.Slot, frame: null);
+                // 1.0.0.150: not on the holder's pass (ExpiryPassDue): the remove leaves in this frame, as Riot's did (HoldsExpiryOneStep).
+                if (buff.Payload.WireDurationMargin > 0.0 && HoldsExpiryOneStep) HoldRemoval(unit, buff.Slot, frame: null);
                 else RemoveBuff(unit, buff.Slot);
             }
         }
     }
+
+    /// <summary>
+    /// The wire grace above holds a lone expiry's remove one step for a re-add, which only a timer that ends on its own step needs. 1.0.0.150
+    /// (Riot 150/151 replays, 20 December 2026): a buff that ends on its holder's pass (<see cref="ExpiryPassDue"/>) sends its remove in that
+    /// frame. Urgot's R: the target's Suppression and UrgotSwapTarget (1 s) end in the frame of the UrgotSwapExecute add of UrgotSwap2's end
+    /// (replay 151 ac911a2d, 3 of 3 casts); ours left one step later, held. Over 17 247 timed buffs of the 150/151 replays, Riot's remove comes
+    /// 0 to 8 frames after the sent duration, 613 of them in the frame the duration ends; ours never came before the next step. A re-add on the
+    /// pass meets the lapsed buff before this (<see cref="EndLapsed"/>, unchanged).
+    /// </summary>
+    private bool HoldsExpiryOneStep => ExpiryPassDue is null;
 
     /// <summary>
     /// 1.0.0.150 (Riot 150/151 spectator replays, 20 December 2026): a buff whose timer ran out is removed on its holder's next update pass
