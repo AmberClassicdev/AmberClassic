@@ -171,6 +171,7 @@ public static class EvelynnChecks
         match.Advance(0.8);
         var haste = Effect("EvelynnW", 3, 1) / 100.0;
         TestAssert.True(Buff(match.Hero, "EvelynnW") is not null, $"the haste buff is on ({Names(match.Hero)})");
+        TestAssert.True(match.Log.Effects.Any(line => line.Contains("evelynn_w_cas.troy", StringComparison.OrdinalIgnoreCase)), $"the cast effect is sent ({string.Join("; ", match.Log.Effects)})");
         TestAssert.True(match.Log.Animations.Any(line => line.EndsWith(" Spell2")), $"the server plays Spell2 (Instacast: the client plays none) ({string.Join("; ", match.Log.Animations)})");
         TestAssert.Near(before * (1 + haste), match.Hero.Speed, 1.0, $"Effect3 percent movement speed ({before} -> {match.Hero.Speed})");
     }
