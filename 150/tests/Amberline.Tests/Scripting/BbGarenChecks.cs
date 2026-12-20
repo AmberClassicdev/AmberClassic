@@ -184,7 +184,7 @@ public static class BbGarenChecks
         TestAssert.Near(magic * 0.7, Lost(match, hero, DamageType.Magic), 0.05, "and magic");
         TestAssert.Near(100.0, Lost(match, hero, DamageType.True), 0.05, "true damage is left alone");
         TestAssert.Near(23.0 - 0.3, hero.SpellCooldowns[1], 0.4, "the 23 s cooldown of rank 2 (24/23/22/21/20)");
-        match.Advance(2.9);
+        match.Advance(2.9 + HolderPass150.Lag);
         TestAssert.True(Of(hero, "GarenCommand") is null, "over after three seconds");
         TestAssert.Near(physical, Lost(match, hero, DamageType.Physical), 0.05, "the plain figure again");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
@@ -232,7 +232,7 @@ public static class BbGarenChecks
         var spin = Of(hero, "GarenBladestorm")!;
         TestAssert.True(spin.Payload.Ghosted && spin.Payload.Disarmed, "ghosted, and no attacks");
         TestAssert.Equal("Spell3", hero.ScriptAnimationOverrides.GetValueOrDefault("run"), "the run is the spin");
-        match.Advance(2.8);
+        match.Advance(2.8 + HolderPass150.Lag);
         var hero1 = HitsOn(match, "Foe");
         TestAssert.Equal(6, hero1.Count, "a tick at the cast and every half second for three seconds");
         var tick = 22.5 + 0.4 * hero.AttackDamage;

@@ -106,10 +106,10 @@ Chaque joueur a besoin de trois choses :
 1. **Le lien d'invitation** : sur le tableau de bord du 150, ou sur **Add a user**. C'est un lien de la ligne 150 : le
    joueur ne peut pas l'utiliser dans Amberline 132 Player.
 2. **L'application Amberline 150 Player** (`Amberline-150-Player-0.1.0.exe`). Deux façons :
-   - Publication (comme pour le 132) : une version GitHub étiquetée `p150-v0.1.0` sur le dépôt des versions
-     (`Amberline-Dev/Project-Amberline`, celui que lisent la mise à jour et la page Join), avec le zip, l'exe et leurs `.sha256`.
-     La page Join doit aussi être republiée : `docs/join/index.html` connaît maintenant la ligne 150. Tant que ce n'est pas fait,
-     le bouton de la page Join ne propose pas l'application 150.
+   - Publication : une version GitHub étiquetée `p150-v<version>` sur le dépôt du 150, `AmberClassicdev/amberclassic-150` (celui
+     que lisent la mise à jour et la page Join), avec le zip, l'exe, l'AppImage et leurs `.sha256`. La page Join du 150 est
+     `https://amberclassicdev.github.io/amberclassic-150/join/` : GitHub Pages de ce dépôt (branche `main`, dossier `/docs`), copie
+     de `150/docs/join/index.html`. Tant que les Pages ne sont pas activées, le lien d'invitation n'ouvre aucune page.
    - Sans publication : envoie l'exe toi-même. Le joueur le lance et colle le lien d'invitation dans la case
      **Paste the invite link the host sent you.**
 3. **Le jeu et le client AIR 150**. Le plus simple : dans **Settings**, **Game files**, coche **Share the game files with
@@ -118,6 +118,21 @@ Chaque joueur a besoin de trois choses :
 
 L'application du joueur s'installe dans son propre dossier (`Amberline 150 Player`), avec sa propre icône : un joueur qui a déjà
 Amberline 132 Player garde les deux.
+
+### Joueurs sous Linux : l'AppImage
+
+Comme pour le 132, un joueur Linux (ou Steam Deck) reçoit `Amberline-150-Player-<version>-x86_64.AppImage` : un double-clic
+installe tout dans une fenêtre avec une barre de progression (GE-Proton, le runtime Steam, DirectX), puis ouvre la même
+application joueur que sous Windows. Guide du joueur : [LINUX.md](LINUX.md). Elle se fabrique sous Linux (pas sous Windows),
+à partir de l'exe joueur de la même version :
+
+```sh
+sh 150/tools/build-linux-appimage.sh 0.1.20 Amberline-150-Player-0.1.20.exe <dossier de sortie>
+```
+
+Elle contient l'exe joueur et umu-launcher ; on la publie à côté de l'exe (même version GitHub ou lien direct). Son script
+est la copie 150 `150/src/Amberline.AirCompanion/player/linux.sh` ; le `-linux.sh` que sort `build-server.ps1` vient encore
+de la copie partagée de `host/` (sans barre de progression), il marche aussi mais l'AppImage est la voie conseillée.
 
 ## 4. Vérifier que tout marche
 

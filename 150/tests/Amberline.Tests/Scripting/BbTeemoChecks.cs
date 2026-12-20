@@ -268,13 +268,16 @@ public static class BbTeemoChecks
         TestAssert.True(Swing(match, hero, foe), "Teemo's attack is queued (the override is the aura's ToxicShotAttack)");
         for (var step = 0; step < 60 && Buff(foe, "ToxicShotParticle") is null; step++) match.Advance(0.05);
         TestAssert.True(Buff(foe, "ToxicShotParticle") is not null, "the applicator puts the poison on the target");
-        // The first tick (1.5 x DamagePerTick) lands with the poison; the five one-second ticks that follow are read from HP, with the victim's
+        // The first tick (1.5 x DamagePerTick) lands with the poison; the one-second ticks that follow are read from HP, with the victim's
         // regeneration added back (the spell damage is not in the hit log). Each tick is 6 raw against 30 resist.
+        // Four ticks, not five (Riot 150/151 spectator replays, 30 poisons that ran their whole 5.1 s: ticks at 1.04 to 1.27 s and then
+        // every 1.035 s, four each time). The hook's one-second period is tested on the holder's quarter-second pass only, the clock
+        // starts at the first pass after the add, and the buff is gone before the pass the fifth tick would take.
         var regen = foe.HealthRegen;
         var hp = foe.Health;
         match.Advance(5.5);
-        TestAssert.Near(5 * Mitigated(6.0, 30.0), hp - foe.Health + regen * 5.5, 0.5,
-            "five one-second ticks of 6 magic against 30 resist (ToxicShotParticle lasts 5.1 s)");
+        TestAssert.Near(4 * Mitigated(6.0, 30.0), hp - foe.Health + regen * 5.5, 0.5,
+            "four one-second ticks of 6 magic against 30 resist (ToxicShotParticle lasts 5.1 s)");
         TestAssert.True(Buff(foe, "ToxicShotParticle") is null, "the poison is gone after its duration");
     }
 
@@ -298,6 +301,28 @@ public static class BbTeemoChecks
         var particle = Script("ToxicShotParticle").Walk().Select(item => item.Block).Where(block => block.Function == "BBApplyDamage")
             .Select(block => block.Number("SpellDamageRatio")).ToArray();
         TestAssert.Equal([0.4, 0.1], particle, "impact 40% AP, tick 10% AP");
+    }
+
+    /// <summary>
+    /// 150: Toxic Shot's impact and ticks take ability power, (+40% AP) and (+10% AP), though the script deals both as DAMAGESOURCE_PERIODIC.
+    /// Riot's 1.0.0.150/151 replays: impact and tick on one target are 10 and 6 without ability power, 26 and 10 at about 40.
+    /// </summary>
+    [Check("authored150.teemo-toxic-shot-scales-with-ability-power")]
+    public static void ToxicShotTakesAbilityPower()
+    {
+        using var match = Arena(1);
+        var hero = match.Hero;
+        var foe = match.Foe;
+        hero.Inventory = [new(1058), new(1052), null, null, null, null]; // Needlessly Large Rod and Amplifying Tome: 100 ability power
+        match.Runtime.HeroStats.Refresh(hero);
+        match.Advance(1.0);
+        TestAssert.Near(100.0, hero.AbilityPower, 0.01, "100 ability power");
+        TestAssert.True(Swing(match, hero, foe), "Teemo's attack is queued");
+        for (var step = 0; step < 60 && Buff(foe, "ToxicShotParticle") is null; step++) match.Advance(0.05);
+        match.Advance(1.2);
+        var raws = HitsOn(match, "Foe").Select(hit => hit.Raw).ToList();
+        TestAssert.True(raws.Any(raw => Math.Abs(raw - 50.0) < 0.01), "the impact is 10 + 0.4 x 100 raw at rank one: " + string.Join(",", raws));
+        TestAssert.True(raws.Any(raw => Math.Abs(raw - 16.0) < 0.01), "a tick is 6 + 0.1 x 100 raw at rank one: " + string.Join(",", raws));
     }
 
     // ------------------------------------------------------------------------------------------------------------

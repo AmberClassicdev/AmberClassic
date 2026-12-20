@@ -24,10 +24,11 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, drops.Count, "one hit: " + string.Join(", ", drops));
         TestAssert.Near(Mitigated150(Effect150("NautilusAnchorDrag", 1, 1) + Ap150(nautilus, "NautilusAnchorDrag"), annie.SpellBlock),
             drops[0].Damage, 2.0, "Dredge Line's damage");
-        // They are pulled to 75 units apart about the middle, then the pull's end throws Annie back 175 (NautilusMinorKnockAway).
+        // They are pulled to 75 units apart, Nautilus over 0.813 * gap - 194 (the fit of Riot's 1.0.0.150/151 pulls, NautilusAnchorDragMissile.lua),
+        // then the pull's end throws Annie back 150 (NautilusMinorKnockAway).
         var gap = Dist150(nautilus.Position, annie.Position);
-        TestAssert.True(gap > 200.0 && gap < 300.0, "they meet, then Annie is thrown back a little: " + gap);
-        TestAssert.True(nautilus.Position.X > start.X + 150.0, "Nautilus moved toward Annie");
+        TestAssert.True(gap > 200.0 && gap < 250.0, "they meet, then Annie is thrown back a little: " + gap);
+        TestAssert.Near(0.813 * 600.0 - 194.0, nautilus.Position.X - start.X, 6.0, "Nautilus's share of the way at 600");
     }
 
     [Check("scripting.authored150-nautilus-q-on-terrain-pulls-him-and-halves-the-cooldown")]
@@ -74,8 +75,12 @@ public static partial class ChampionLiveRegressionChecks
         Attack150(match, 0, annie);
         var drops = Drops150(match, annie, 3.0);
         TestAssert.True(HasBuff150(annie, "NautilusPassiveRoot") || drops.Count > 0, "the attack lands");
-        var burn = Mitigated150(Effect150("NautilusPiercingGaze", 4, 1) + Ap150(nautilus, "NautilusPiercingGaze"), annie.SpellBlock) / 4.0;
-        TestAssert.True(drops.Count(d => Math.Abs(d.Damage - burn) < 1.5) >= 3, $"the burn ticks ({burn:0.0}): " + string.Join(", ", drops));
+        var burn = Mitigated150(Effect150("NautilusPiercingGaze", 4, 1) + Ap150(nautilus, "NautilusPiercingGaze"), annie.SpellBlock) / 2.0;
+        // The first half lands with the attack itself (one drop with the attack's damage); the second is the buff's tick a second later,
+        // on Annie's first quarter-second pass at or after it (Riot 151 replay 079770ba: the second packet 1.04 to 1.27 s after the add).
+        TestAssert.True(drops.Count > 0 && drops[0].Damage > burn + 1.5, "the hit carries the first half: " + string.Join(", ", drops));
+        TestAssert.True(drops.Any(d => Math.Abs(d.Damage - burn) < 1.5 && d.T - drops[0].T is > 0.95 and < 1.3),
+            $"the second half ({burn:0.0}) a second after the hit: " + string.Join(", ", drops));
     }
 
     [Check("scripting.authored150-nautilus-e-three-waves-full-then-half")]

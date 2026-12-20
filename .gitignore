@@ -46,6 +46,6 @@ artifacts/
 /*/tests/*/Fixtures/*
 !/*/tests/*/Fixtures/blowfish.json
 
-# Python
+# Python caches
 __pycache__/
 *.pyc

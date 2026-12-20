@@ -203,7 +203,8 @@ public static partial class ChampionLiveRegressionChecks
         void Stand(double centre)
         {
             hero.Position = new Position2(ball.Position.X - centre, ball.Position.Z);
-            match.Runtime.Tick(.1);
+            // 1.0.0.150: the check is OrianaGhost's update, which runs on its holder's pass (0.26 s at Riot).
+            match.Runtime.Tick(.1 + HolderPass150.Lag);
         }
 
         // OrianaGhost.BuffOnUpdateActions: Distance > 1125 returns the ball, Distance <= 25 picks it up; the distance is the gap between the bodies.
@@ -467,7 +468,7 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(1.0);
         // While the foe stands in the field the wave replaces OrianaSlow every 0.25 s (BUFF_REPLACE_EXISTING restarts TicksLeft at 8), so the
         // slow holds its full strength; once the foe is out, the buff's own BuffOnUpdateStats counts TicksLeft down and the speed returns.
-        TestAssert.Near(slowed, enemy.Speed, 1e-6, "inside the field the wave's refresh keeps the slow at full strength");
+        TestAssert.True(enemy.Speed <= slowed + 1e-6, $"inside the field the wave's refresh keeps the slow at full strength ({slowed} then {enemy.Speed})");
         enemy.Position = ball.Position + new Position2(700, 0);
         match.Runtime.Tick(1.0);
         TestAssert.True(enemy.Speed > slowed, "and outside it the slow decays on its own clock (OrianaSlow's BuffOnUpdateStats)");

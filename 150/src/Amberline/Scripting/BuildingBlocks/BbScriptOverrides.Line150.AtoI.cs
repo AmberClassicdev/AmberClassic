@@ -51,6 +51,13 @@ internal static partial class BbScriptOverridesLine
             "V1.0.0.134 notes: Twin Fang damage 60-200 -> 50/85/120/155/190 (the 150 data's Effect1)."),
         new("CassiopeiaNoxiousBlastPoison", "SpellDamageRatio", null, [0.3], [0.2667],
             "V1.0.0.134 notes: Noxious Blast ability power ratio 0.9 -> 0.8; the script deals it in three ticks (0.3 each), so 0.8/3 per tick."),
+        // Port 150: the shared row (host/, batch 352) loads 3.0 into the poison's 3.25 s so that the 132 engine, which ran a BBExecutePeriodically
+        // at the buff's add, dealt three ticks. Riot's server sent the shipped 3.25 s (BuffAdd2 of CassiopeiaNoxiousBlastPoison: 48 of 48 in the
+        // 1.0.0.151 replays; the 1.0.0.151 notes change nothing on Cassiopeia), so the client's buff timer read 3.25 s. This row, applied after
+        // the shared one to the same shipped literal, keeps 3.25. The three ticks (0.8/3 a tick, the tooltip's total) come from the 150 engine's
+        // periodic pass: the first tick at the holder's first pass after the add, the expiry at the pass that reaches 3.25 s.
+        new("CassiopeiaNoxiousBlast", "Duration", null, [3.25], [3.25],
+            "Riot 1.0.0.150/151 servers: CassiopeiaNoxiousBlastPoison BuffAdd2 duration 3.25 (48/48), the 1.0.0.132 script's own value."),
         new("GalioResoluteSmite", "SpellDamageRatio", null, [0.7], [0.6],
             "V1.0.0.138 and 140b notes: Resolute Smite ability power ratio 0.7 -> 0.6. Its damage stays 80-300: the 1.0.0.150 data's Effect1 is 80/135/190/245/300 (the 1.0.0.138 cut to 70-290 is not in it)."),
         new("GravesClusterShotAttack", "SrcValueByLevel", "BonusDamage", [60.0, 105.0, 150.0, 195.0, 240.0], [60.0, 95.0, 130.0, 165.0, 200.0],
@@ -103,5 +110,11 @@ internal static partial class BbScriptOverridesLine
             "V1.0.0.145 notes: Courage duration 3 s -> 2/3/4/5/6 s."),
         new("GarenBladestorm", "SrcValueByLevel", "baseDamage", [25.0, 45.0, 65.0, 85.0, 105.0], [10.0, 22.5, 35.0, 47.5, 60.0],
             "V1.0.0.145 notes: Judgment 20/45/70/95/120 per second (132: 50-210); the script deals half each 0.5 s, as its 132 table (25-105) is half of 50-210."),
+        new("GalioIdolOfDurand", "Range", null, [575.0], [600.0],
+            "Galio/Patch_history V1.0.0.135, Idol of Durand: \"damage range increased to 600 from 575\" (the three damage loops; the taunt marker's 550 is not in the note and stays)."),
+        new("RaiseMorale", "Range", null, [1500.0], [1300.0],
+            "V1.0.0.134 notes: Raise Morale range reduced from 1500 (the note says 1200; the 150 data has CastRadius and CastRangeDisplayOverride 1300, and the data wins)."),
+        new("GravesSmokeGrenade", "SrcValue", "SightReduction", [-800.0], [-675.0],
+            "Graves/Patch_history V1.0.0.143, Smoke Screen: \"sight reduction range reduced to 675 from 800\" (the flat sight modifier the cloud gives the heroes inside)."),
     ];
 }

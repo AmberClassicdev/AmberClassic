@@ -1,4 +1,5 @@
 -- Nautilus, Dredge Line (Q), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- NautilusMinorKnockAway is hidden on the client, as Riot's 1.0.0.151 server sent it (26 of 26).
 -- Nautilus throws his anchor in a line (NautilusAnchorDragMissile, Data*ExtraSpell1: extra slot 0) up to CastRangeDisplayOverride.
 -- The first enemy hit takes Effect1 + Coefficient * AP magic damage and Nautilus and the enemy are pulled together, meeting halfway. When
 -- the anchor strikes terrain instead, Nautilus pulls himself to it and the spell's cooldown is cut by Effect3 % (release text).
@@ -7,8 +8,8 @@
 -- Presentation and pulls, from the 150 files and RiotZed's notes of Riot's 4.17 server (kit.nautilus.q-traffic, q-pull-traffic,
 -- q-hold-traffic, q-animation-traffic), where the 150 stubs name the same buffs and effects: while the anchor flies Nautilus neither
 -- moves nor attacks and holds the clip Spell1_idle (NautilusFacingFix carries both here); when it lands he plays Spell1_dash. On an enemy
--- the two are pulled to 75 units apart about the middle, Nautilus in 0.225 s and the enemy at 1240 a second; on terrain Nautilus goes to
--- the wall at 1600. The chain (nautilus_q_mis_tar_base.troy, from the anchor to his right hand) and the dust trail last for the pull, and
+-- the two are pulled to 75 units apart, at the point and the speeds fitted on Riot's 1.0.0.150/151 replays (NautilusAnchorDragMissile.lua); on
+-- terrain Nautilus goes to the wall at 1600. The chain (nautilus_q_mis_tar_base.troy, from the anchor to his right hand) and the dust trail last for the pull, and
 -- when it ends the enemy is thrown back a little (NautilusMinorKnockAway).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
@@ -62,7 +63,7 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Victim", SrcVar = "Victim", SrcVarTable = "InstanceVars" } },
     { Function = BBIf, Params = { Src1Var = "Victim", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
       { Function = BBIf, Params = { Src1Var = "Victim", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
-        { Function = BBSpellBuffAdd, Params = { TargetVar = "Victim", AttackerVar = "Owner", BuffName = "NautilusMinorKnockAway", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Stun, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Victim", AttackerVar = "Owner", BuffName = "NautilusMinorKnockAway", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Stun, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
       } },
     } },
   } },

@@ -74,6 +74,18 @@ public interface ISpellCombatService
             isReflect, sourceIsPeriodic, spellOwnerNetId, recapOrigin,
             ignoreDamageIncreaseMods, ignoreDamageCrit, callForHelpSource);
 
+    /// <summary>
+    /// The same with Riot's attack bit (bit 3 of the 0x62 type byte) forced on: a script's DAMAGESOURCE_ATTACK hit that Riot's 150 server sent
+    /// as an attack's (see BbNativeHandlers.RiotAttackBitScriptHits). Implementations that do not own the combat service drop it.
+    /// </summary>
+    bool ApplyDamage(Entity source, Entity target, double amount, DamageType type,
+        DamageSourceKind? sourceKind, double vampScale, bool isReflect,
+        bool sourceIsPeriodic, uint? spellOwnerNetId, DeathRecapOrigin? recapOrigin,
+        bool ignoreDamageIncreaseMods, bool ignoreDamageCrit, Entity? callForHelpSource, bool critical, bool attackBit) =>
+        ApplyDamage(source, target, amount, type, sourceKind, vampScale,
+            isReflect, sourceIsPeriodic, spellOwnerNetId, recapOrigin,
+            ignoreDamageIncreaseMods, ignoreDamageCrit, callForHelpSource, critical);
+
     bool ApplyDamage(Entity source, Entity target, double amount, DamageType type,
         DamageSourceKind? sourceKind, DeathRecapOrigin recapOrigin) =>
         ApplyDamage(source, target, amount, type, sourceKind, 1.0,
@@ -190,12 +202,20 @@ public interface ISpellEffectSink
     void SendFinishCast(Entity unit) =>
         throw new NotSupportedException("The spell effect sink does not implement cast completion.");
     void SendCooldown(Entity unit, int slot, double seconds, bool summoner = false);
+
+    /// <summary>1.0.0.150: a cooldown a script set on a champion slot; on slot 3 the 150 client's ready-voice bit goes with it.</summary>
+    void SendScriptCooldown(Entity unit, int slot, double seconds) => SendCooldown(unit, slot, seconds);
     /// <summary>
     /// Forces the client back to the ordinary dead state after a temporary revival. <paramref name="deathDuration"/> is the time from now to the
     /// respawn (0 for a unit with no respawn): the 132 packet's DeathDuration, from which the client's death timer counts down.
     /// </summary>
     void SendForceDead(Entity unit, double deathDuration) =>
         throw new NotSupportedException("The spell effect sink does not implement force-dead replication.");
+    /// <summary>
+    /// Shows a script's <c>BBSay</c> text over the unit (NPC_MessageToClient) to the clients that see it; <paramref name="floatTextType"/>
+    /// is the 150 client's floating text type. A sink with no wire shows nothing.
+    /// </summary>
+    void SendSay(Entity unit, string text, int floatTextType) { }
     /// <summary>Replicates native ShowHealthBar (0xD7): hides or shows the unit's health bar on every client.</summary>
     void SendShowHealthBar(Entity unit, bool show) =>
         throw new NotSupportedException("The spell effect sink does not implement health bar replication.");
@@ -332,6 +352,10 @@ public interface ISpellEffectSink
     /// <summary>The 150 FXCreateGroup fourth net id (@0xC of an effect) the next <see cref="CreateEffect"/> records (0: none); Riot's 150
     /// server names the attacker there on a spell's hit effect (BbHookRouter.DrawDefaultEffect).</summary>
     uint EffectFourthNetId { get => 0; set { } }
+    /// <summary>1.0.0.150: marks the start of a cast's hooks (-1: the sink orders nothing; ProtocolSpellEffectSink, ReplicationDelivery.HoldCastHooks).</summary>
+    int CastHooksMark() => -1;
+    /// <summary>1.0.0.150: what <paramref name="caster"/>'s cast hooks queued since <paramref name="mark"/> follows that cast's answer.</summary>
+    void HoldCastHooks(Entity caster, int mark) { }
     void KillEffect(uint effectNetId);
     /// <summary>Batch 726: a persistent effect whose owner ended without removing it stops replaying on late sight; only a copy a late sight
     /// replayed is killed (<c>BbSpellHost.RetireOwnedEffects</c>). Capture-only sinks have no views.</summary>
@@ -363,6 +387,13 @@ public interface ISpellBuffService
     bool RemoveForRenewal(Entity unit, int slot, object frame) => Remove(unit, slot);
     /// <summary>Sends the removal packets that <see cref="RemoveForRenewal"/> held for this hook run, the ones no add took.</summary>
     void FlushRenewalRemovals(object frame) { }
+    /// <summary>
+    /// 1.0.0.150: ends the buffs of this name on the unit whose timer ran out and that still wait for their holder's pass
+    /// (<c>BuffLifecycle.EndLapsed</c>), before an add of the same name. The default does nothing.
+    /// </summary>
+    void EndLapsed(Entity unit, string name) { }
+    /// <summary>1.0.0.150: whether a buff that ran out ends on its holder's pass (<c>BuffLifecycle.ExpiryPassDue</c> is set).</summary>
+    bool ExpiresOnHolderPass => false;
     bool Has(Entity unit, string name);
     /// <summary>
     /// Adds or refreshes one stack through the authoritative lifecycle. When

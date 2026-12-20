@@ -8,6 +8,8 @@
 -- Riot's 1.0.0.150/1501 traffic (CN replay ac137bec): the three fly out as SyndraRSpread missiles at the cast, the first shot leaves at 0.25 s.
 -- Not done: rank 3's longer reach.
 TargetExecuteBuildingBlocks = {
+  -- 1.0.0.150: Riot's server turned the caster here (0x4D in the cast's frame, 10 of 10 of the 150/151 replays).
+  { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "Target" } },
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "RLevel", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell4_cast", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
@@ -81,5 +83,5 @@ TargetExecuteBuildingBlocks = {
       TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraRWillFire",
       BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3,
-      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
+      BuffVarsTable = "NextBuffVars", TickRate = 0.03, CanMitigateDuration = false, IsHiddenOnClient = true } },
 }

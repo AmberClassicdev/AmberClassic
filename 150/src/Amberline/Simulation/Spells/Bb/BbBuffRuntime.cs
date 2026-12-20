@@ -106,12 +106,9 @@ internal sealed class BbBuffRuntime
     /// (<see cref="BbBuffInstance.ActionsFirstLinePending"/>).
     /// </para>
     /// <para>
-    /// It is the <em>bare</em> hook that runs on this tick: one that schedules a <c>BBExecutePeriodically</c> of its own is the
-    /// periodic's caller, and the due test lives inside the hook on the host clock. Such a hook keeps the every-update poll
-    /// (<see cref="BbBuffInstance.ActionsCarriesPeriodic"/>), or the script's period never resolves — Tryndamere's Spinning Slash
-    /// scans every 0.1 s, the Bushwhack trap arms after 0.9, Annie's burning pulses every 1.0, Brand's blaze every 1.05, Yorick's
-    /// decay every 0.9 and his cloud every 0.5. Batches 143 to 159 shipped those scripts on the every-update cadence and their
-    /// checks pin the lines; the shipped period, not the poll, is what those hooks are written to.
+    /// A hook that schedules a <c>BBExecutePeriodically</c> of its own (and has no TickRate) runs on the same pass: the periodic's
+    /// due test lives inside the hook, so its period is only tested four times a second. The Riot 150 replays show it (first tick 0
+    /// to 0.26 s after the cast, Tryndamere's 0.1 s slash every pass); batches 143 to 159 had polled those hooks every step.
     /// </para>
     /// </summary>
     internal const double ActionsUpdateInterval = 0.25;
@@ -900,6 +897,9 @@ internal sealed class BbBuffRuntime
             return null;
         }
         var services = _host.Spells.Buffs;
+        // 1.0.0.150 (Riot 150 replays): a buff of this name that ran out and waits for its holder's pass ends before this add, so the add
+        // is a new one (remove 0x79 then add 0xB4 in the same frame), never a renewal of the lapsed buff (BuffLifecycle.EndLapsed).
+        services.EndLapsed(request.Target, request.Name);
         // The buff's own script: the closure's, else the shipped Spells/<name>.luaobj. The summoner spells name buffs
         // that are not members of their closure (GrievousWound, FortifyBuff, Teleport_Target ...), and their hooks have
         // to run the same way a champion's closure buffs' do.
@@ -1061,7 +1061,7 @@ internal sealed class BbBuffRuntime
         if (script is not null) payload.ClientActivationFx = ClientTorch(script);
         // The copy of a buff the polls re-add every period must outlive the interval to the next re-add.
         // Riot's 150 server names, on every buff add, the package of the script run that made it (ProtocolSpellEffectSink.BuffPackageOf).
-        if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World);
+        if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
         if (fromPoll) payload.WireDurationMargin = PollWireMargin;
         if (ReplicatesWithGraceMargin(addType))
             payload.WireDurationMargin = Math.Max(payload.WireDurationMargin, WireGraceStep);
@@ -1231,7 +1231,7 @@ internal sealed class BbBuffRuntime
             {
                 instance = new BbBuffInstance { Script = script, Name = request.Name, Owner = request.Target, State = state };
                 _instances[state] = instance;
-                if (_host.HasFrame) BbNativeHandlers.NoteBuffPackage150(instance, _host.Frame, _host.Spells.World);
+                if (_host.HasFrame) BbNativeHandlers.NoteBuffPackage150(instance, _host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
                 NoteHandOverAdd(instance);
                 instance.StartTime = _host.Spells.CurrentTime;
                 instance.Shortened = state.ExpiresAt < request.Duration - 1e-9;
@@ -1249,11 +1249,13 @@ internal sealed class BbBuffRuntime
                 // applicators: FrostArrowApplicator and ToxicShotApplicator 0.1 s) still gets one run — its last update is its only
                 // opportunity — which OnTick notices by the buff's own end. A renewal (below) keeps the stamp, like StartTime and
                 // MutateNextAt: the holder's line goes on.
-                instance.ActionsNextAt = _host.Spells.CurrentTime;
+                // 1.0.0.150 (Riot replays: Urgot's UrgotSwapMissile added in its holder's pass updates first on the next one, Tristana's
+                // Explosive Shot and Fizz's and Zilean's countdowns 0 to 0.24 s after the add, Talon's bleed ~0.2 s after the hit): the first
+                // run is the holder's first pass in a later step than the add, never the pass of the add's own step.
+                instance.ActionsNextAt = _host.Spells.CurrentTime + 1e-6;
                 instance.ActionsFirstLinePending = true;
-                // A hook that schedules its own BBExecutePeriodically has to be polled every update: the period is tested inside the
-                // hook on the host clock, so a hook polled four times a second never admits Tryndamere's 0.1 s scan, Annie's 1.0 s
-                // pulse, Brand's 1.05 s tick or the Bushwhack trap's 0.9 s arming on its own lines (see ActionsCarriesPeriodic).
+                // Whether the hook schedules its own BBExecutePeriodically. Without a TickRate it runs on the holder's pass like a bare
+                // hook (Riot 150 replays, see OnTick); with one it takes its first run at the buff's first update (batch 937).
                 instance.ActionsCarriesPeriodic = script.Walk().Any(entry =>
                     string.Equals(entry.Hook, "BuffOnUpdateActions", StringComparison.Ordinal) &&
                     string.Equals(entry.Block.Function, "BBExecutePeriodically", StringComparison.Ordinal));
@@ -2093,37 +2095,56 @@ internal sealed class BbBuffRuntime
             // buff tick, and the shipped scripts are written to a quarter second of it). It replaced "every buff update", which
             // was the simulation step: Twisted Fate's shuffle turned a card every other step (66 ms, owner finding 20).
             var due = true;
-            if (instance.TickRate > 0.0 && instance.ActionsCarriesPeriodic && instance.ActionsFirstLinePending)
+            // 1.0.0.150 (Riot 150/151 replays, 20 December 2026): every BuffOnUpdateActions runs on its holder's pass (see the pass branch
+            // below), a TickRate one too; only a TickRate finer than the pass (< 0.25 s, asked by our hand-written scripts for a per-step
+            // poll: Syndra's E marker and R volley, Elise's spiderlings, Lulu's Pix, Draven's catch) or one a hand-written buff script asks
+            // for itself (NautilusSplashZone's 0.28 s waves, measured 0.29 s at Riot) keeps the step clock of batches 937 and 175.
+            var stepClock = instance.TickRate > 0.0 &&
+                (instance.TickRate < ActionsUpdateInterval - 1e-9 || Amberline.Data.GameDataPaths.AuthoredSpell(buff.Name));
+            // 1.0.0.150 (Riot replays, Urgot's R: UrgotSwapMissile, 1 s, sends nothing on the pass after its end): on the pass that ends a buff
+            // (BuffLifecycle.ExpiryPassDue) the buff is gone before its update; a buff whose first update is still pending keeps that one run.
+            var lapsing = _host.Spells.Buffs.ExpiresOnHolderPass && _host.Spells.SelfUpdateDue(unit) && buff.ExpiresAt - dt <= 1e-9 &&
+                          !instance.ActionsFirstLinePending;
+            if (lapsing) due = false;
+            else if (stepClock)
             {
-                // Batch 937 (players, 22 November 2026: Pantheon's E strikes twice at the channel's end). Reconstruction: a TickRate hook that
-                // carries a BBExecutePeriodically runs at the buff's first update, then once per TickRate, so the periodic seeds its
-                // LastTimeExecuted on the line the later runs keep (TickElapsed starts after this run). The evidence is the shipped tooltip
-                // alone: Entropy is "80 True Damage over 2.5 seconds" from EntropyBurning (TickRate 1, Duration 2.5, 40 a pulse, ExecuteImmediately
-                // false), two pulses only when the seed is at the add. (The native's zeroed mLastTickTimeUpdateActions is not evidence for it:
-                // the bare TickRate hooks below keep their first run one TickRate after the add, which their shipped numbers require: Death
-                // Lotus throws 10 daggers (wiki V1.0.0.75 "Daggers increased to 10 from 9"; at the add it would be 11), Explosive Shot deals
-                // Effect3 110 = 5 x 22 over 5 s (6 ticks at the add), and Time Bomb counts 3, 2, 1 at 1, 2, 3 s before its blast at 4 s.)
-                // Seeded one TickRate late, at the first 30 Hz step past the line (0.267 s for 0.25), the periodic's due missed the next run on
-                // the line by part of a step and waited a whole TickRate: Pantheon_Heartseeker's second strike came at 0.733 s beside the Expired
-                // one of OnBuffDeactivate.
-                instance.ActionsFirstLinePending = false;
+                if (instance.TickRate > 0.0 && instance.ActionsCarriesPeriodic && instance.ActionsFirstLinePending)
+                {
+                    // Batch 937 (players, 22 November 2026: Pantheon's E strikes twice at the channel's end). Reconstruction: a TickRate hook that
+                    // carries a BBExecutePeriodically runs at the buff's first update, then once per TickRate, so the periodic seeds its
+                    // LastTimeExecuted on the line the later runs keep (TickElapsed starts after this run). The evidence is the shipped tooltip
+                    // alone: Entropy is "80 True Damage over 2.5 seconds" from EntropyBurning (TickRate 1, Duration 2.5, 40 a pulse, ExecuteImmediately
+                    // false), two pulses only when the seed is at the add. (The native's zeroed mLastTickTimeUpdateActions is not evidence for it:
+                    // the bare TickRate hooks below keep their first run one TickRate after the add, which their shipped numbers require: Death
+                    // Lotus throws 10 daggers (wiki V1.0.0.75 "Daggers increased to 10 from 9"; at the add it would be 11), Explosive Shot deals
+                    // Effect3 110 = 5 x 22 over 5 s (6 ticks at the add), and Time Bomb counts 3, 2, 1 at 1, 2, 3 s before its blast at 4 s.)
+                    // Seeded one TickRate late, at the first 30 Hz step past the line (0.267 s for 0.25), the periodic's due missed the next run on
+                    // the line by part of a step and waited a whole TickRate: Pantheon_Heartseeker's second strike came at 0.733 s beside the Expired
+                    // one of OnBuffDeactivate.
+                    instance.ActionsFirstLinePending = false;
+                }
+                else if (instance.TickRate > 0.0)
+                {
+                    instance.TickElapsed += dt;
+                    due = instance.TickElapsed + 1e-9 >= instance.TickRate;
+                    if (due) instance.TickElapsed -= instance.TickRate;
+                }
             }
-            else if (instance.TickRate > 0.0)
+            else
             {
-                instance.TickElapsed += dt;
-                due = instance.TickElapsed + 1e-9 >= instance.TickRate;
-                if (due) instance.TickElapsed -= instance.TickRate;
-            }
-            else if (!instance.ActionsCarriesPeriodic)
-            {
+                // Riot 150 replays (spectator 150/151 wire): a TickRate-less hook that carries a BBExecutePeriodically runs on this same
+                // pass, not on every step. GGun, GarenBladestorm, MonkeyKingSpinToWin and InfiniteDuressChannel (0.5 s, ExecuteImmediately)
+                // show their first tick 0 to 0.26 s after the cast and then about one every 0.52 s; slash (0.1 s) ticks every 0.26 s and
+                // Meditate (0.5 s) every 0.52 s, i.e. the period is only tested on the holder's pass. Polling these hooks every step gave
+                // the first tick at the cast and a sub-pass period at its own rate. (Riot's pass drifts to about 0.26 s, ours stays on
+                // the 0.25 s line: a 0.5 s period comes out 0.50 here and 0.52 there.)
                 // Batch 720 (owner decision, 8 November 2026). Reconstruction: no shipped file or source gives the phase (batch 718's
                 // research leans weakly this way). A bare hook runs on its holder's 0.25 s pass, the unit's one update line
                 // (SpellSystem.SelfUpdateDue, the line the self-buff polls run on: retail's per-unit obj_AI_Base update throttle,
                 // srvNextUpdate, under which UpdateBuffActions runs). The first run is the holder's next pass after the add: the line
                 // is stepped in SpellSystem.Tick and this hook runs in TickBuffs after it, so an add earlier in a pass step (a dash's
                 // landing hit, a cast, an attack's hit) runs in that step, and one after the holder's buff update (between two steps,
-                // or inside TickBuffs) waits for the next pass. Batch 175 ran it one interval after the add. A hook that owns a
-                // BBExecutePeriodically runs every update and its own period decides (see ActionsCarriesPeriodic). One run per update
+                // or inside TickBuffs) waits for the next pass. Batch 175 ran it one interval after the add. One run per update
                 // at most: ActionsNextAt is the next run's not-before, the holder's next line after each run. A line the clock has
                 // passed is skipped, never repaid (the holder's line advances by whole intervals): repaying it ran the hook once per
                 // simulation step until the debt was gone, which turned Twisted Fate's deck at the step rate (owner finding, 24 October 2026).
@@ -2134,14 +2155,17 @@ internal sealed class BbBuffRuntime
                 // ActionsFirstLinePending): the shipped applicators live a tenth of a second. The run stands for that pass, so the next
                 // one waits a whole line more: the step a buff outlives its computed end by (ExpiresAt <= 0 has no tolerance) never
                 // meets the pass for a second run, and a short-lived buff cannot spin.
-                if (!due && instance.ActionsFirstLinePending && instance.LifeEndsAt <= nextPass - 1e-9)
+                // 1.0.0.150: not when buffs end on their holder's pass (Riot replays): the buff then lives to that pass and takes its run there.
+                if (!due && instance.ActionsFirstLinePending && !_host.Spells.Buffs.ExpiresOnHolderPass && instance.LifeEndsAt <= nextPass - 1e-9)
                 {
                     due = true;
                     nextPass += ActionsUpdateInterval;
                 }
                 if (due)
                 {
-                    instance.ActionsNextAt = nextPass;
+                    // A TickRate on the pass: the next run is the first pass at least TickRate after this one (Fizz's 0.5 s countdown every
+                    // 0.52 s, Zilean's Time Bomb and Tristana's Explosive Shot every 1.03 s at Riot); none: the holder's next pass.
+                    instance.ActionsNextAt = instance.TickRate > 0.0 ? now + instance.TickRate : nextPass;
                     instance.ActionsFirstLinePending = false;
                 }
             }

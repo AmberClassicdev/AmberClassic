@@ -16,6 +16,8 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
+  -- 1.0.0.150: Riot's server turned the caster here (0x4D in the cast's frame, 70 of 70 of the 150/151 replays).
+  { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Found", SrcValue = 0 } },
   { Function = BBForNClosestUnitsInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "TargetPos", Range = 140,
       Flags = "AffectFriends AffectMinions AffectUntargetable ", IteratorVar = "Unit", MaximumUnitsToPick = 1, BuffNameFilter = "SyndraQSpell",

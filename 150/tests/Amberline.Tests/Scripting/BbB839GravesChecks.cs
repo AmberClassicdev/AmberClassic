@@ -113,7 +113,8 @@ public static class BbB839GravesChecks
         match.Runtime.HeroStats.Refresh(inside, push: false);
         var speedBefore = inside.Speed;
         TestAssert.True(match.Cast(1, at: new Position2(7300, 7000)), "Smoke Screen is cast on the foe's spot");
-        match.Advance(0.5);
+        // 1.0.0.150: the cloud is a new unit whose first pass comes one pass after it appears (Riot: ~0.26 s), and its slow is that pass's work.
+        match.Advance(0.5 + HolderPass150.Lag);
         TestAssert.True(Buff(inside, "GravesSmokeGrenadeBoomSlow") is not null, "the foe in the cloud is slowed; buffs: " + Names(inside));
         TestAssert.True(Buff(inside, "GravesSmokeGrenadeBoom") is not null, "and carries the sight cut; buffs: " + Names(inside));
         match.Runtime.HeroStats.Refresh(inside, push: false);

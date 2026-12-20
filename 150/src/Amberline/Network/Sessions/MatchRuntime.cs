@@ -502,13 +502,20 @@ internal sealed class CombatSpellAdapter : ISpellCombatService
     public bool ApplyDamage(Entity source, Entity target, double amount,
         DamageType type, DamageSourceKind? sourceKind, double vampScale,
         bool isReflect, bool sourceIsPeriodic, uint? spellOwnerNetId,
-        DeathRecapOrigin? recapOrigin, bool ignoreDamageIncreaseMods, bool ignoreDamageCrit, Entity? callForHelpSource, bool critical)
+        DeathRecapOrigin? recapOrigin, bool ignoreDamageIncreaseMods, bool ignoreDamageCrit, Entity? callForHelpSource, bool critical) =>
+        ApplyDamage(source, target, amount, type, sourceKind, vampScale, isReflect, sourceIsPeriodic, spellOwnerNetId,
+            recapOrigin, ignoreDamageIncreaseMods, ignoreDamageCrit, callForHelpSource, critical, attackBit: false);
+
+    public bool ApplyDamage(Entity source, Entity target, double amount,
+        DamageType type, DamageSourceKind? sourceKind, double vampScale,
+        bool isReflect, bool sourceIsPeriodic, uint? spellOwnerNetId,
+        DeathRecapOrigin? recapOrigin, bool ignoreDamageIncreaseMods, bool ignoreDamageCrit, Entity? callForHelpSource, bool critical, bool attackBit)
     {
         return _combat.ApplyHit(
             source.NetId, target.NetId, amount, type, sourceKind,
             isReflect, sourceIsPeriodic, spellOwnerNetId,
             // A scripted hit's result type (batch 301): DAMAGEFLOW_CRITICAL 3 for a critical HitResult, else the ordinary 4, both with the sound bit.
-            typeByte: critical ? (byte)0x83 : (byte)0x84,
+            typeByte: (byte)((critical ? 0x83 : 0x84) | (attackBit ? 0x08 : 0)),
             vampScale: vampScale, callForHelpSource: callForHelpSource,
             ignoreDamageIncreaseMods: ignoreDamageIncreaseMods, ignoreDamageCrit: ignoreDamageCrit,
             // DamageSourceKind.Basic is also used by Ezreal Q and other
@@ -565,6 +572,8 @@ internal sealed class BuffLifecycleAdapter : ISpellBuffService
     public bool Remove(Entity unit, int slot) => _lifecycle.RemoveBuff(unit, slot);
     public bool RemoveForRenewal(Entity unit, int slot, object frame) => _lifecycle.RemoveBuffForRenewal(unit, slot, frame);
     public void FlushRenewalRemovals(object frame) => _lifecycle.FlushRenewalRemovals(frame);
+    public void EndLapsed(Entity unit, string name) => _lifecycle.EndLapsed(unit, name);
+    public bool ExpiresOnHolderPass => _lifecycle.ExpiryPassDue is not null;
     public bool Has(Entity unit, string name) => _lifecycle.HasBuff(unit, name);
     public void RefreshMovementSpeed(Entity unit, bool push = true) =>
         _lifecycle.RefreshMovementSpeed(unit, push);

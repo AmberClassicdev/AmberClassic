@@ -153,7 +153,7 @@ internal static class ProductionMatchComposition
             (entity, move) => movement.FirstCollisionDashLanding(entity, move));
         var environment = new NavigationGridVisionEnvironment(navigation);
         var delivery = new ReplicationDelivery(world, replication, environment,
-            team => holder.ItemVision.Providers(team),
+            team => holder.TeamSightAdditions(team),
             (team, point) => holder.ItemVision.RevealsStealthAt(team, point),
             nextSyncId: sync.Next);
         holder.Delivery = delivery;
@@ -220,7 +220,7 @@ internal static class ProductionMatchComposition
             () => world.Entities.Values, () => world.Clock.SyncId());
         var minionCombat = new ProductionMinionCombatService(combat);
         var minionVision = new WorldMinionVisionService(world, navigation,
-            team => holder.ItemVision.Providers(team));
+            team => holder.TeamSightAdditions(team));
         var minions = new MinionAiSystem(world, navigation, movement, minionCombat,
             minionWire, minionVision, minionTrace, canSee: TeamSight, random: rng,
             targetCost: data.LevelConstants.TargetCost);
@@ -351,7 +351,7 @@ internal static class ProductionMatchComposition
         var itemVision = new ItemVisionService(world);
         holder.ItemVision = itemVision;
         IEnumerable<VisionProvider> TeamVision(Team team) =>
-            VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.ItemVision.Providers);
+            VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
         var passives = new ItemPassiveService(world, data, buffs, buffEffects,
             spellCombat, effects, stats, rng);
         var damage = new ItemDamageService(world, buffs, buffEffects, passives,
@@ -603,6 +603,8 @@ internal static class ProductionMatchComposition
         var spells = new SpellSystem(world, movement, spellCombat, effects,
             spellBuffs, hooks, dispatcher, data, rng, HeroOrderVisible,
             heroStats: stats);
+        holder.Spells = spells; // 1.0.0.150: the missiles in flight give their team sight (MissilePerceptionBubbleRadius)
+        buffs.ExpiryPassDue = spells.SelfUpdateDue; // 1.0.0.150: a buff that ran out ends on its holder's pass (Riot 150 replays)
         spells.ScriptPets = new BbPetServices(clones, boxes); // the spawn natives of the BuildingBlocks engine
         // NOT RETAIL (BBSpotSeenByTeam150): the team sight of a unit's spot without its stealth, the rule RevealsEntity applies before stealth.
         spells.TeamSpotSight = (team, unit) => unit.Team == team ||
@@ -1178,7 +1180,7 @@ internal static class ProductionMatchComposition
         var dependencies = new MatchRuntimeDependencies(
             hooks, hooks, hooks, dispatcher, hooks.BuffServices, rng,
             replication, environment, simulation,
-            team => itemVision.Providers(team),
+            team => holder.TeamSightAdditions(team),
             (team, point) => itemVision.RevealsStealthAt(team, point),
             entity => entity.Created,
             shop, cheats, chat,

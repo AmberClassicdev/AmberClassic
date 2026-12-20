@@ -269,9 +269,9 @@ public static class BbVayneChecks
         TestAssert.True(match.Hero.ForcedMove is null && Of(match.Hero, "VayneTumble") is null, "the dash is over and its buff gone");
         TestAssert.True(match.Hero.ScriptAttackOverride is { SpellName: "VayneTumbleAttack", Level: 1, Slot: 44 }, "her attack is ExtraSpell3");
         TestAssert.False(match.Cast(0, at: new Position2(7000, 7600)), "Q cannot be cast again while the bonus is up");
-        match.Advance(6.2);
+        match.Advance(6.2 + HolderPass150.Lag); // 1.0.0.150: the bonus ends on her pass
         TestAssert.True(Of(match.Hero, "VayneTumbleBonus") is null && !match.Hero.SpellSeals.IsSealed(false, 0), "after 6.75 s the bonus is gone and the slot open");
-        TestAssert.True(match.Hero.SpellCooldowns[0] is > 3.5 and <= 4.0, $"the rank 3 cooldown started when the bonus ended: {match.Hero.SpellCooldowns[0]}");
+        TestAssert.True(match.Hero.SpellCooldowns[0] is > 3.5 - HolderPass150.Lag and <= 4.0, $"the rank 3 cooldown started when the bonus ended: {match.Hero.SpellCooldowns[0]}");
         TestAssert.True(match.Hero.ScriptAttackOverride is null && match.Hero.ScriptAnimationOverrides.Count == 0, "the attack and the stance are back");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + string.Join(" | ", match.Module.ScriptFailures.Select(f => f.Message)));
     }

@@ -197,11 +197,15 @@ public static class Patch150Wire
             0x2D => Dampener(p),
             0x2B => Pad(p, p.Length + 1),
             0x22 => SetAutocast(p),
+            // ChangeCharacterData (132 0xA0, 150 0x94): Riot's 150 server ends the packet at the character name's NUL (Udyr's stances 20 to
+            // 22 bytes, EliseSpider 22, ZedShadow 20: 1 763 of 1 763 in the 1.0.0.151 replays); the server's 132 form pads the name to 64.
+            0xA0 when p.Length > 11 && p[10..].IndexOf((byte)0) is >= 0 and var nameEnd => Cut(p, 11 + nameEnd),
             0x49 => Cut(p, 6),
             0x54 => Pad(p, 22),
             0x57 => ItemAnswer(p),
             0x73 => Patch150Shop.BuyItemAnswer(p),
             0x62 or 0xA7 => Pad(p, 17),
+            0x69 when p.Length == 18 => ApplyDamage(p),
             0xBE => Insert(p, 9, 1),
             0xC0 => BuffAdd(p, units),
             0x80 => Pad(p, 14),
@@ -269,11 +273,15 @@ public static class Patch150Wire
     // (0x90d7b0); the cooldown float stays at 6 (10 bytes). The server puts the summoner flag in bit 7, so a summoner cooldown landed on
     // the champion book's slot 0/1 with the VO flag.
     // A slot above 63 has no place in the 150 byte: the packet is dropped, not sent to another slot.
+    // Bit 7 (Riot's 150/151 replays, 1 767 of them): only on the champion book's slot 3, and only when a script sets that cooldown
+    // (BBSetSlotSpellCooldownTime and its Ver2, whatever their BroadcastEvent): Ezreal's and Ryze's cooldown cuts, Skarner, Zilean's
+    // Rewind, the end of Irelia's, Twisted Fate's, Wukong's, Talon's, Riven's, Ahri's, Katarina's, Jarvan's ultimates. The engine's own
+    // R cooldowns (cast, form swap, ammo: Nidalee, Elise, Jayce, Teemo...) leave it clear. It comes as the server's 11th byte.
     private static byte[]? SetCooldown(ReadOnlySpan<byte> p)
     {
         if (p.Length < 10 || (p[5] & 0x40) != 0) return null;
-        var output = p.ToArray();
-        output[5] = (byte)((p[5] & 0x3F) | ((p[5] & 0x80) != 0 ? 0x40 : 0));
+        var output = p[..10].ToArray();
+        output[5] = (byte)((p[5] & 0x3F) | ((p[5] & 0x80) != 0 ? 0x40 : 0) | (p.Length > 10 && p[10] != 0 ? 0x80 : 0));
         return output;
     }
 
@@ -391,6 +399,19 @@ public static class Patch150Wire
                 to += fx150;
             }
         }
+        return output;
+    }
+
+    // ApplyDamage (132 0x69, 150 0x62, handler 0x925900: result = byte 5 & 7, damage type = (byte 5 >> 4) & 3, target @6, source @0xA,
+    // damage @0xE; it reads neither the header's net id nor bits 3 and 7 of byte 5). Riot's 150 server put the target in the header and
+    // never set bit 7 (replays 1.0.0.150/151: 3 228 of 3 228 packets of one 150 game for the header, no bit 7 in 446 000 packets). The
+    // server's packet carries the source in the header and the 132's bit 7. Riot's bit 3 on the damage of basic attacks (0x0C, 0x0B
+    // critical) is set by CombatService.BasicAttackBit, which knows the hit's source kind.
+    private static byte[] ApplyDamage(ReadOnlySpan<byte> p)
+    {
+        var output = p.ToArray();
+        p.Slice(6, 4).CopyTo(output.AsSpan(1));
+        output[5] &= 0x7F;
         return output;
     }
 
@@ -520,15 +541,20 @@ public static class Patch150Wire
 
     // 132 171 bytes -> 150 168: the team u32, flags byte and IsTargetableToTeam become one u16 (bits 0-8 team, 9 ignore collision,
     // 10 ward, 12 behaviour-tree creation); targetability is replicated in 150.
+    // Riot's 1.0.0.150/151 traffic (150/replays: 1 860 spawns of 22 characters, wards, traps, pets, cubes, alone or inside EnterVisibility):
+    // the packet's sender id is the unit's own net id (132: 0), bit 13 of the u16 is always set, and the u32 at 0x20 is always 0x02000000
+    // (TargetableToAll, the cubes and traps included); the rest is the 132 layout.
     private static byte[]? SpawnMinion(ReadOnlySpan<byte> p)
     {
         if (p.Length != 171) return p.ToArray();
         var output = new byte[168];
         p[..0x1E].CopyTo(output);
+        p.Slice(5, 4).CopyTo(output.AsSpan(1));
         var team = BinaryPrimitives.ReadUInt32LittleEndian(p[0x1E..]) & 0x1FF;
         var flags = p[0x22];
-        var bits = team | ((flags & 1u) << 9) | (((flags >> 1) & 1u) << 10) | (((flags >> 2) & 1u) << 12);
+        var bits = team | ((flags & 1u) << 9) | (((flags >> 1) & 1u) << 10) | (((flags >> 2) & 1u) << 12) | (1u << 13);
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(0x1E), (ushort)bits);
+        BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(0x20), CombatPackets.SFlagTargetableToAll);
         p.Slice(0x27, 4).CopyTo(output.AsSpan(0x24));
         p.Slice(0x2B, 128).CopyTo(output.AsSpan(0x28));
         return output;
@@ -1078,6 +1104,9 @@ public sealed class Patch150Units
 {
     internal static readonly Patch150Units Shared = new();
 
+    /// <summary>The key of the client's shared package (Data/Spells, Data/Particles), "[Shared]".</summary>
+    internal static readonly uint SharedPackage = Patch150Wire.PackageHash("[Shared]");
+
     private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Patch150Wire.UnitKind> _kinds = new();
 
     internal void Remember(uint netId, Patch150Wire.UnitKind kind)
@@ -1193,12 +1222,14 @@ public sealed class Patch150Units
     /// The package key BuffAdd2 carries for a buff (Patch150Wire.BuffAdd). For a buff of a character's Spells folder, that character's key
     /// with the skin number the client was given for it (skin 0 when it was never given that character, whose package it then does not
     /// hold either). For a buff of Data/Spells, the package of the script run that added it (<see cref="BuffPackageOfAdd"/>, as Riot's
-    /// server: no add of the 1.0.0.150 replays carries 0), else 0 (the shared package).
+    /// server: no add of the 1.0.0.150 replays carries 0), else the shared package by its own key, "[Shared]" (0xd553ffbd), as Riot's server
+    /// names it on an add no script run made: Stun, Taunt, Fear, Silence, Root of a native (BBApplyStun ...), 7 047 adds of 88 197 in 29
+    /// replays of 1.0.0.150/151, none with 0. The client reads 0 and an unknown key as that same package (0x949d50).
     /// </summary>
     internal uint BuffPackage(uint buffHash, uint holderNetId = 0, byte slot = 0)
     {
         if (BuffOwners?.Invoke(buffHash) is not { Count: > 0 } owners)
-            return holderNetId != 0 && BuffPackageOfAdd is { } of ? of(holderNetId, slot) : 0;
+            return holderNetId != 0 && BuffPackageOfAdd is { } of && of(holderNetId, slot) is var added and not 0 ? added : SharedPackage;
         foreach (var character in owners)
             if (_characterSkins.TryGetValue(character, out var given))
                 return Patch150Wire.CharacterPackageHash(character, given);
