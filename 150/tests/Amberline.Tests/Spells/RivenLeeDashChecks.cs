@@ -123,6 +123,50 @@ public static class RivenLeeDashChecks
             "no script failed: " + string.Join(" | ", match.Module.ScriptFailures.Select(failure => failure.Message)));
     }
 
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): a flat dash longer than its ideal distance is sent at speed x (2 - ideal / travel), as Riot's 1.0.0.150/151
+    /// servers sent Safeguard, Resonating Strike, Bladesurge, Shadow Dance, Lunar Rush and Zenith Blade (BbNativeHandlers.IdealSpeed); Safeguard's
+    /// ideal is the gap between the bodies and its travel the centre distance, so the speed is (1350 + move speed) x (centre + both radii) / centre.
+    /// Before, travel / ideal sent 3 687 for 238 units where Riot sends about 2 600.
+    /// </summary>
+    [Check("spells-live-safeguard-dash-speed-is-riots-two-minus-ideal-over-travel")]
+    public static void SafeguardDashSpeed()
+    {
+        foreach (var centre in new[] { 238.0, 500.0 })
+        {
+            using var match = new Match("LeeSin");
+            var hero = match.Hero;
+            var ally = match.Ally;
+            match.Learn(5);
+            match.Advance(0.2);
+            match.Foe.Position = new Position2(9000, 9000);
+            hero.Position = new Position2(7000, 7000);
+            hero.Facing = new Position2(1, 0);
+            ally.Position = new Position2(7000 + centre, 7000);
+            var speed = 1350.0 + hero.Speed;
+            var radii = hero.CombatRadius + ally.CombatRadius;
+            TestAssert.True(match.Cast(1, ally), $"Safeguard on the ally {centre} away is accepted");
+            var (sent, _) = WatchDash(match, hero);
+            TestAssert.Near(speed * (centre + radii) / centre, sent, 1.0,
+                $"{centre} units: (1350 + {hero.Speed}) x ({centre} + {radii}) / {centre}, not x {centre} / {centre - radii}");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count,
+                "no script failed: " + string.Join(" | ", match.Module.ScriptFailures.Select(failure => failure.Message)));
+        }
+    }
+
+    [Check("spells-ideal-speed-follows-riot-150")]
+    public static void IdealSpeedRule()
+    {
+        // No ideal distance: the call's speed (Paranoia's DistanceCheck is never set: Riot sent 1800 for 119 to 1894 units).
+        TestAssert.Near(1800.0, Amberline.Simulation.Spells.Bb.BbNativeHandlers.IdealSpeed(1800.0, 900.0, 0.0), 1e-3, "ideal 0");
+        // Not shorter than its ideal (Broken Wings, Piercing Strike): a fixed time.
+        TestAssert.Near(825.0 * 225.0 / 275.0, Amberline.Simulation.Spells.Bb.BbNativeHandlers.IdealSpeed(825.0, 225.0, 275.0), 1e-3, "225 of 275");
+        // An arc longer than its ideal (Fling, Dragon Strike): a fixed time too.
+        TestAssert.Near(1000.0 * 600.0 / 420.0, Amberline.Simulation.Spells.Bb.BbNativeHandlers.IdealSpeed(1000.0, 600.0, 420.0, 60.0), 1e-3, "Fling");
+        // A flat dash longer than its ideal: speed x (2 - ideal / travel).
+        TestAssert.Near(1725.0 * (2.0 - 108.0 / 238.0), Amberline.Simulation.Spells.Bb.BbNativeHandlers.IdealSpeed(1725.0, 238.0, 108.0), 1e-2, "238 for a 108 gap");
+    }
+
     [Check("spells-live-safeguard-reaches-an-ally-just-past-a-wall")]
     public static void SafeguardPastAWall()
     {

@@ -27,7 +27,7 @@ public static partial class ChampionLiveRegressionChecks
         // GA timer in the playable temporary life to exercise the expiry edge.
         TestAssert.True(runtime.Buffs.AddBuff(hero, "HasBeenRevived",
             BuffType.CombatEnhancer, 0.1, hero.NetId) is not null);
-        runtime.Buffs.TickBuffs(hero, 0.11);
+        runtime.Tick(0.11 + HolderPass150.Lag); // 1.0.0.150: a buff that ran out ends on its holder's pass
         TestAssert.False(hero.Buffs.Any(buff => buff.Name == "HasBeenRevived"));
         runtime.Combat.ApplyHit(enemy.NetId, hero.NetId, 10000, DamageType.True);
         TestAssert.False(hero.Alive, "lethal damage ends the zombie life");

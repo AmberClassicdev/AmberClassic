@@ -102,5 +102,9 @@ internal static partial class BbScriptOverridesLine
             "Xerath/Patch_history V1.0.0.142: \"Ability power ratio increased to (+ 80% AP) from (+ 70% AP).\""),
         new("XerathMageChainsExtended", "SpellDamageRatio", null, [0.7], [0.8],
             "Xerath/Patch_history V1.0.0.142: \"Ability power ratio increased to (+ 80% AP) from (+ 70% AP).\""),
+        // NOT RETAIL, measured: Riot's 1.0.0.150/151 servers sent Fling's throw (gravity 60, IdealDistance 420) as a fixed 0.370 s flight
+        // (median of 21 throws of 244 to 795 units, 0.369-0.372 but one), where the shipped 1000 gives 420 / 1000 = 0.42 s; 420 / 0.3704 = 1134.
+        new("Fling", "Speed", null, [1000.0], [1134.0],
+            "NOT RETAIL: Riot 1.0.0.150/151 replays (owner, 20 December 2026): Fling's flight lasts 0.370 s, 420 / 1134."),
     ];
 }

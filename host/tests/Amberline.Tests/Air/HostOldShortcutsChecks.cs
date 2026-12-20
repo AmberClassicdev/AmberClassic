@@ -41,9 +41,11 @@ public static class HostOldShortcutsChecks
     {
         // The 1.0.0.132 line guides the 1.0.0.126 line's friends' port (126/patch.json "ports" "remote"); the 1.0.0.126 line has no such value.
         var line = typeof(PlatformLine).GetField("CopyLoginsFrom")?.GetValue(null) as EarlierHome;
-        using (var facts = JsonDocument.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(WorkspaceFiles.PatchFolder)!, "126", "patch.json"))))
-            TestAssert.Equal(WorkspaceFiles.Patch == "132" ? facts.RootElement.GetProperty("ports").GetProperty("remote").GetInt32() : (int?)null, line?.RemotePort,
-                "the old port the 1.0.0.132 line guides");
+        if (WorkspaceFiles.Patch != "132")
+            TestAssert.Equal((int?)null, line?.RemotePort, "only the 1.0.0.132 line guides the old port");
+        else
+            using (var facts = JsonDocument.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(WorkspaceFiles.PatchFolder)!, "126", "patch.json"))))
+                TestAssert.Equal(facts.RootElement.GetProperty("ports").GetProperty("remote").GetInt32(), line?.RemotePort, "the old port the 1.0.0.132 line guides");
         if (!OperatingSystem.IsWindows()) return;
         var root = AirBootstrapChecks.TemporaryDirectory("league-old-shortcuts");
         try
