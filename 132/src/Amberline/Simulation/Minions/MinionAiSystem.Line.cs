@@ -4,9 +4,20 @@ namespace Amberline.Simulation.Minions;
 public sealed partial class MinionAiSystem
 {
     /// <summary>
-    /// The seconds between two march orders of a lane minion following its route (<see cref="ResendMarchOrder"/>). Recorded 1.0.0.132 games
-    /// (20 December 2026, 60 Summoner's Rift games, allied minions in their first 20 s): a marching minion got a new short order every 2.5 s
-    /// (median), about 17 a minute, almost always two points: the server's position, then the lane's next __NAV_ node, about 1 100 units on.
+    /// The seconds between two march decisions of a lane minion following its route (<see cref="ResendMarchOrder"/>). Recorded 1.0.0.132 games
+    /// (20 December 2026, 39 Summoner's Rift games): the orders of a marching minion fall on its own 0.5 s grid.
+    /// </summary>
+    private const double LaneMarchDecisionSeconds = 0.5;
+
+    /// <summary>
+    /// How near its lane node a marching minion turns to the next one: the median of the recorded games (150 to 475 units left, median 311).
+    /// An approximation (owner's choice, 20 December 2026): the exact rule is not in the games.
+    /// </summary>
+    private const double LaneNodeSwitchDistance = 311.0;
+
+    /// <summary>
+    /// On a map with no recorded lane nodes (every map but Summoner's Rift), the seconds between two timed march orders: the earlier value
+    /// (2.5 s, the median gap of 60 Summoner's Rift games' early orders), kept where the node rule is not established.
     /// </summary>
     private const double LaneMarchOrderSeconds = 2.5;
 

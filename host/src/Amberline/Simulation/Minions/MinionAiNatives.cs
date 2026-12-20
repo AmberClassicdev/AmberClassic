@@ -218,19 +218,46 @@ public sealed partial class MinionAiSystem
     }
 
     /// <summary>
-    /// A lane minion that follows its route gets a short march order every <see cref="LaneMarchOrderSeconds"/> (a line's own value; 0 sends
-    /// none): its current position, then the route ahead up to the first point at least <see cref="MarchOrderReach"/> units of path on (all of it
-    /// when less is left). The server keeps its own route; the order re-seats the client's copy of the minion on the server's position, which the
-    /// one route sent at its birth never did until its first fight. The recorded 1.0.0.132 games show the cadence and the two points (the next
-    /// lane node); here the order ends at the first route point past that reach, the route's grid legs between two lane nodes not being
-    /// marked. Reconstruction: what retail's server did when a minion reached a node between two orders is not in the games.
+    /// A lane minion that follows its route gets a short march order, its current position then one lane node (<see cref="MapDefinitions.LaneNodes"/>,
+    /// the marker's exact point), when the node it is walking to changes. The recorded 1.0.0.132 games (39 Summoner's Rift games, 20 December
+    /// 2026; analyses/replays-132): every march order of a minion out of a fight ends on an unmoved __NAV_ marker; a minion decides on its own
+    /// 0.5 s grid (<see cref="LaneMarchDecisionSeconds"/>); it turns to the next node when 150 to 475 units are left to the current one, median
+    /// 311 (<see cref="LaneNodeSwitchDistance"/>, an approximation: the exact rule is not in the games). The server keeps its own route; the order
+    /// re-seats the client's copy of the minion. Not reproduced: the repeated orders to the same node most Chaos minions also get (20 to 37 %
+    /// of their orders, mostly 2.0 s apart), whose cause the games do not show. Reconstruction: the node a minion walks to is the first one ahead
+    /// of it that is more than the switch distance away (a node counts as behind once the minion is nearer the following node than the two nodes
+    /// are to each other), which also places a minion that comes back to its lane after a fight. A line with no decision period sends none.
     /// </summary>
     private bool ResendMarchOrder(Entity minion)
     {
-        if (!(LaneMarchOrderSeconds > 0.0) || minion.LaneDone || minion.Waypoints.Count == 0 || minion.Target is not null ||
-            minion.AttackTarget is not null || ControlOwnsMovement(minion) || !_packets.IsReferenceReady(minion) ||
-            _elapsed - minion.LastAnchorTime < LaneMarchOrderSeconds)
+        if (!(LaneMarchDecisionSeconds > 0.0) || minion.LaneDone || minion.Waypoints.Count == 0 || minion.Target is not null ||
+            minion.AttackTarget is not null || ControlOwnsMovement(minion) || !_packets.IsReferenceReady(minion))
             return false;
+        if (minion.MinionLane is not { } lane || !MapDefinitions.LaneNodes.TryGetValue(lane, out var laneNodes) || laneNodes.Count == 0)
+            return ResendTimedMarchOrder(minion);
+        var state = _marchOrders.TryGetValue(minion.NetId, out var found) ? found : (Next: _elapsed, Node: -1);
+        if (_elapsed < state.Next) return false;
+        while (state.Next <= _elapsed) state.Next += LaneMarchDecisionSeconds;
+        var nodes = minion.Team == Team.Chaos ? laneNodes.Reverse().ToArray() : laneNodes.ToArray();
+        var node = LaneNodeAhead(minion, laneNodes);
+        // Reconstruction: a straight order the pathing grid refuses (a minion pulled into its base, the node behind the Nexus) is not sent;
+        // the server walks its own route and the decision comes again 0.5 s later. The recorded orders are lane legs.
+        var changed = node is { } index && index != state.Node && _navigation.HasPathingLineOfSight(minion.Position, nodes[index]);
+        if (changed) state.Node = node!.Value;
+        _marchOrders[minion.NetId] = state;
+        if (!changed) return false;
+        EmitWaypoints(minion, [minion.Position, nodes[state.Node]], "lane-march");
+        return true;
+    }
+
+    /// <summary>
+    /// A map with no recorded lane nodes (<see cref="MapDefinitions.LaneNodes"/> empty: every map but Summoner's Rift) keeps the earlier order:
+    /// every <see cref="LaneMarchOrderSeconds"/>, the position then the route ahead up to the first point at least <see cref="MarchOrderReach"/>
+    /// units of path on. Its recorded games were not studied for this.
+    /// </summary>
+    private bool ResendTimedMarchOrder(Entity minion)
+    {
+        if (!(LaneMarchOrderSeconds > 0.0) || _elapsed - minion.LastAnchorTime < LaneMarchOrderSeconds) return false;
         var order = new List<Position2> { minion.Position };
         var travelled = 0.0;
         foreach (var point in minion.Waypoints)
@@ -243,8 +270,25 @@ public sealed partial class MinionAiSystem
         return true;
     }
 
-    /// <summary>The path length a march order covers at least: the recorded games' ~1 100 units to the next lane node.</summary>
+    /// <summary>The path length a timed march order covers at least.</summary>
     private const double MarchOrderReach = 1100.0;
+
+    /// <summary>The index, in the minion's walking order, of the lane node it walks to; null past the last one.</summary>
+    private static int? LaneNodeAhead(Entity minion, IReadOnlyList<Position2> laneNodes)
+    {
+        var nodes = minion.Team == Team.Chaos ? laneNodes.Reverse().ToArray() : laneNodes.ToArray();
+        var index = 0;
+        for (var candidate = 1; candidate < nodes.Length; candidate++)
+            if (Distance(minion.Position, nodes[candidate]) < Distance(minion.Position, nodes[index])) index = candidate;
+        while (index < nodes.Length &&
+               (Distance(minion.Position, nodes[index]) < LaneNodeSwitchDistance ||
+                (index + 1 < nodes.Length && Distance(minion.Position, nodes[index + 1]) < Distance(nodes[index], nodes[index + 1]))))
+            index++;
+        return index < nodes.Length ? index : null;
+    }
+
+    // Per lane minion: when it next decides (its own LaneMarchDecisionSeconds grid) and the node its last march order named.
+    private readonly Dictionary<uint, (double Next, int Node)> _marchOrders = new();
 
     /// <summary><c>LastAutoAttackFinished()</c>: no swing is still wound up on anything.</summary>
     internal bool NativeLastAutoAttackFinished(Entity minion) => _combat.LastAutoAttackFinished(minion);

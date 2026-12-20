@@ -57,8 +57,7 @@ public static partial class WaveRetargetResyncChecks
         }
         TestAssert.True(Distance(fixture.Entity.SeparationAccumulation, Position2.Zero) > 119.0,
             "the fixture no longer drifts past the deleted prediction threshold");
-        // 132: the time-based march order of the recorded 1.0.0.132 games (one per 2.5 s, MinionAiSystem.ResendMarchOrder) may fall in this
-        // window; the drift itself still publishes nothing.
+        // 132: a lane minion's march order (MinionAiSystem.ResendMarchOrder) may fall in this window; the drift itself still publishes nothing.
         TestAssert.True(fixture.Packets.Orders.Count <= (TestLine.Patch132 ? 1 : 0),
             $"a drifting march must not publish a prediction-resync C1 ({fixture.Packets.Orders.Count} orders)");
     }

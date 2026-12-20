@@ -333,6 +333,9 @@ public static class MapDefinitions
     /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<Position2>> LanePaths => Layout.LanePaths;
 
+    /// <summary>The match map's lane nodes, unmoved, from the Order side (<see cref="MapLayout.LaneNodes"/>).</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<Position2>> LaneNodes => Layout.LaneNodes;
+
     /// <summary>How many spine points at each end a lane's route leaves out: Order drops <c>Tail</c> at the Chaos end, Chaos <c>Head</c> at the Order end.</summary>
     public static IReadOnlyDictionary<string, LaneSpawnApproach> LaneSpawnApproaches => Layout.LaneSpawnApproaches;
 

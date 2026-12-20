@@ -238,10 +238,10 @@ public static partial class WaveRetargetResyncChecks
         for (var second = 1; second <= 125; second++) fixture.Ai.Tick(1.0);
         if (TestLine.Patch132)
         {
-            // Recorded 1.0.0.132 games: a marching lane minion gets a short order every 2.5 s whatever its anchor (MinionAiSystem.ResendMarchOrder),
+            // 132: a unit with no recorded lane nodes (here no lane) keeps the timed order, one per 2.5 s (MinionAiSystem.ResendTimedMarchOrder),
             // here one per 2.5 s of the 1 s ticks, so a tick in two or three.
             TestAssert.True(fixture.Packets.Orders.Count is >= 40 and <= 51,
-                $"a marching unit gets a march order every 2.5 s ({fixture.Packets.Orders.Count} in 125 s)");
+                $"a marching unit with no lane nodes gets a march order every 2.5 s ({fixture.Packets.Orders.Count} in 125 s)");
             return;
         }
         TestAssert.Equal(0, fixture.Packets.Orders.Count,
@@ -304,6 +304,39 @@ public static partial class WaveRetargetResyncChecks
         fixture.Ai.Tick(1.0 / 30.0);
         TestAssert.Equal(0, fixture.Packets.Orders.Count,
             "a planted retarget with no prior order must not emit a stop no-op");
+    }
+
+    [Check("minions.march-orders-name-the-next-lane-node")]
+    public static void MarchOrdersNameTheNextLaneNode()
+    {
+        if (!TestLine.Patch132) return;
+        // Recorded 1.0.0.132 games: a marching lane minion's order is its position, then an unmoved __NAV_ marker; it turns to the next marker
+        // when 311 units are left (the measured median), deciding every 0.5 s.
+        var nodes = MapDefinitions.LaneNodes["C"];
+        var fixture = NewResyncFixture(0x40018011, MinionAiState.March);
+        var from = nodes[3];
+        var to = nodes[4];
+        var length = Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Z - from.Z) * (to.Z - from.Z));
+        Position2 Along(double travelled) => new(from.X + (to.X - from.X) * travelled / length, from.Z + (to.Z - from.Z) * travelled / length);
+        fixture.Entity.MinionLane = "C";
+        fixture.Entity.Position = Along(length - 700.0);
+        fixture.Entity.Waypoints = [to, nodes[5]];
+        fixture.Entity.AnchorPath = [fixture.Entity.Position, to];
+        var travelledNow = length - 700.0;
+        for (var step = 0; step < 20; step++)
+        {
+            fixture.Packets.Elapsed = step * 0.1;
+            fixture.Ai.Tick(0.1);
+            travelledNow += 32.5;
+            fixture.Entity.Position = Along(Math.Min(travelledNow, length));
+        }
+        var orders = fixture.Packets.Orders.Where(order => order.Reason == "lane-march").ToArray();
+        TestAssert.True(orders.Length == 2, $"one order per node ({orders.Length})");
+        TestAssert.Equal(to, orders[0].Points[^1], "the first order names the node ahead, unmoved");
+        TestAssert.Equal(2, orders[0].Points.Count);
+        TestAssert.Equal(nodes[5], orders[1].Points[^1], "then the next node, once 311 units are left");
+        var left = Math.Sqrt((orders[1].Points[0].X - to.X) * (orders[1].Points[0].X - to.X) + (orders[1].Points[0].Z - to.Z) * (orders[1].Points[0].Z - to.Z));
+        TestAssert.True(left < 311.0 && left > 311.0 - 0.5 * 325.0 - 1.0, $"turned {left:0} units before the node");
     }
 
     private static ResyncFixture NewResyncFixture(uint netId, MinionAiState state)

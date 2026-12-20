@@ -29,6 +29,15 @@ public sealed record MapLayout(
     IReadOnlyDictionary<string, IReadOnlyList<Position2>> LanePaths,
     IReadOnlyDictionary<string, LaneSpawnApproach> LaneSpawnApproaches)
 {
+    /// <summary>
+    /// Each lane's <c>__NAV_&lt;lane&gt;0&lt;n&gt;</c> markers from n = 2, in the scene's order (from the Order side), every one at its exact
+    /// CentralPoint: none of <see cref="LanePaths"/>' nudges, detours or barracks markers. The recorded 1.0.0.132 Summoner's Rift games
+    /// aim every lane minion's march order at one of these points, unmoved (__NAV_R04, R07 and L015 included). Summoner's Rift only; empty
+    /// for every other map.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<Position2>> LaneNodes { get; init; } =
+        new ReadOnlyDictionary<string, IReadOnlyList<Position2>>(new Dictionary<string, IReadOnlyList<Position2>>());
+
     private static readonly ConcurrentDictionary<string, Lazy<MapLayout>> Cache = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, TurretTier>? _tiers;
     private IReadOnlyDictionary<(TurretTier Tier, Team Team), string>? _characters;
@@ -187,6 +196,18 @@ public sealed record MapLayout(
                 lane => new LaneSpawnApproach(1 + Detours(lane).Order.Length, 1 + Detours(lane).Chaos.Length), StringComparer.Ordinal)));
     }
 
+    /// <summary>Each lane's __NAV_ markers at their exact CentralPoint, from the Order side (<see cref="LaneNodes"/>).</summary>
+    private static ReadOnlyDictionary<string, IReadOnlyList<Position2>> NavNodes(GameDataPaths paths, IEnumerable<string> lanes)
+    {
+        var scene = new SceneFiles(paths);
+        return new ReadOnlyDictionary<string, IReadOnlyList<Position2>>(lanes.ToDictionary(lane => lane, lane =>
+        {
+            List<Position2> nodes = [];
+            for (var node = 2; scene.Mesh($"__NAV_{lane}0{node}") is { } marker; node++) nodes.Add(scene.Central(marker));
+            return (IReadOnlyList<Position2>)nodes;
+        }, StringComparer.Ordinal));
+    }
+
     /// <summary>
     /// Summoner's Rift (map 1) and the Harrowing rift (map 2, batch 601): <see cref="FromScene"/> applied to the map's own scene, every
     /// mesh at its exact CentralPoint (batch 599, owner decision: the batch-595 rule that kept the old tables' rounding is gone), with an
@@ -215,12 +236,15 @@ public sealed record MapLayout(
         };
         Position2 Place(string mesh) => nudges.TryGetValue(mesh, out var nudge) ? scene.Central(mesh) + nudge : scene.Central(mesh);
         Position2 Beside(string inhibitor, double x, double z) => scene.Central(inhibitor) + new Position2(x, z);
-        return FromScene(paths, Place, new Dictionary<string, (Position2[] Order, Position2[] Chaos)>(StringComparer.Ordinal)
+        var layout = FromScene(paths, Place, new Dictionary<string, (Position2[] Order, Position2[] Chaos)>(StringComparer.Ordinal)
         {
             ["L"] = ([Beside("Barracks_T1_L1", 410.7418, 41.355)], []),
             ["C"] = ([Beside("Barracks_T1_C1", -218.1754, 288.8053)], [Beside("Barracks_T2_C1", 155.2999, -280.6791)]),
             ["R"] = ([], [Beside("Barracks_T2_R1", -458.7539, 75.8262)]),
         });
+        // Summoner's Rift only: its recorded march orders end on these markers (39 games). The Twisted Treeline's do not (6 games, none on a
+        // Map4 marker), so its LaneNodes stay empty.
+        return layout with { LaneNodes = NavNodes(paths, layout.Lanes) };
     }
 
     /// <summary>
