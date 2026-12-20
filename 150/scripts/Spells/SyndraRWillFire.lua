@@ -1,10 +1,13 @@
 -- Syndra, Unleashed Power: the volley, on Syndra (see SyndraR.lua). NOT RETAIL: written for Amberline (150/scripts/README.md).
--- One shot every 0.13 s: her own three, then the nearest Dark Sphere within SyndraR's CastRadius each time, which is spent. Ends after
+-- The first shot at 0.25 s, then one every 0.13 s: her own three, then the nearest Dark Sphere within SyndraR's CastRadius each time, which is spent. Ends after
 -- seven shots, when no sphere is left, or when the target or Syndra dies.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Victim", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "RLevel", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Fired", RequiredVarTable = "InstanceVars" } },
+  -- The first shot leaves 0.25 s after the cast, when the three spheres have flown out (Riot 1.0.0.150/1501 traffic), then one every 0.13 s.
+  { Function = BBGetTime, Params = { DestVar = "Now" } },
+  { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Value = 0.12, DestVar = "LastShot", DestVarTable = "InstanceVars", MathOp = MO_ADD } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.13, TrackTimeVar = "LastShot", TrackTimeVarTable = "InstanceVars",
@@ -20,7 +23,7 @@ BuffOnUpdateActionsBuildingBlocks = {
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
       { Function = BBIf, Params = { Src1Var = "Fired", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-        { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 200, OffsetAngle = 120, PositionVar = "From" } },
+        { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 200, OffsetAngle = 240, PositionVar = "From" } },
         { Function = BBSetVarInTable, Params = { DestVar = "Ready", SrcValue = 1 } },
       } },
       { Function = BBIf, Params = { Src1Var = "Fired", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
@@ -28,7 +31,7 @@ BuffOnUpdateActionsBuildingBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "Ready", SrcValue = 1 } },
       } },
       { Function = BBIf, Params = { Src1Var = "Fired", Src1VarTable = "InstanceVars", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
-        { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 200, OffsetAngle = 240, PositionVar = "From" } },
+        { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 200, OffsetAngle = 120, PositionVar = "From" } },
         { Function = BBSetVarInTable, Params = { DestVar = "Ready", SrcValue = 1 } },
       } },
       { Function = BBIf, Params = { Src1Var = "Fired", Src1VarTable = "InstanceVars", Value2 = 3, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
