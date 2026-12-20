@@ -152,7 +152,7 @@ public sealed partial class ReplicationDelivery
                 {
                     SendAll(observer, baseline);
                     observer.View.Known.Add(entity.NetId);
-                    if (!rawSeen) SendAll(observer, Services.BuildLeave(entity, observer));
+                    if (!rawSeen && Services.LeaveUnseenNeutralBaseline) SendAll(observer, Services.BuildLeave(entity, observer));
                 }
             }
             // Batch 329: CharSpawnPet (0x3C) is PolicyBroadcast (see CanRoute): the spawn-pet and clone-pet helpers

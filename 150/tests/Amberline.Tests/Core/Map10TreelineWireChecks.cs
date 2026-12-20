@@ -121,6 +121,59 @@ public static class Map10TreelineWireChecks
         bytes.Length >= 25 && bytes[0] == SpellPackets.BuffAddOpcode && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1)) == netId &&
         BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(9)) == SpellPackets.BuffNameHash(buff);
 
+    /// <summary>
+    /// The 1.0.0.150 client does not hold a camp monster's CreateNeutral in its visibility list, so a leave (0x55, 150 0x4E) for a camp it never
+    /// saw enter fails there ("Trying to erase object that does not exist!", owner's TT r3dlog of 20 December 2026, when the camps came up at
+    /// 1:35). Riot's 150 replays send a camp created out of sight neither enter nor leave until it is seen. So no camp monster gets a leave
+    /// before an enter.
+    /// </summary>
+    [Check("map10.unseen-camps-get-no-leave-before-an-enter", Serial = true, TimeoutSeconds = 300)] // Serial: the match reads the process's map.
+    public static void UnseenCampsGetNoLeaveBeforeAnEnter()
+    {
+        var map10 = GameDataPaths.Default.ForMap(GameMaps.TwistedTreeline2012);
+        GameData.ConfigureDefault(map10);
+        try
+        {
+            SessionParticipantDefinition[] roster = [new(1, 0, "Order", "Annie", Team.Order), new(2, 1, "Chaos", "Annie", Team.Chaos)];
+            using var runtime = MatchRuntime.CreateProduction(NavigationGrid.Load(map10), GameData.Default,
+                readySettleSeconds: 0.0, roster: roster, mapId: GameMaps.TwistedTreeline2012);
+            runtime.World.Clock.SetVirtual(0.0);
+            runtime.Session.CreateWorld();
+            for (var index = 0; index < roster.Length; index++)
+            {
+                var connection = 100L + index;
+                TestAssert.True(runtime.Session.Authenticate(connection, runtime.Session.BuildKeyCheck(roster[index].PlayerId)) is not null, "authenticate");
+                runtime.Session.Spawn(connection);
+                TestAssert.True(runtime.Session.MarkReady(connection), "ready");
+            }
+            runtime.Session.RunSchedulers();
+            TestAssert.True(runtime.Session.Started, "the map 10 match starts");
+            var sent = new List<(double At, byte[] Bytes)>();
+            var seat = runtime.Session.Participants[0];
+            runtime.Delivery.AddObserver(MatchRuntimeNetwork.NewObserver(runtime, seat, new Tap(runtime, seat, sent)));
+            const double step = 1.0 / 30.0;
+            while (runtime.Combat.CurrentTime < 130.0) runtime.Tick(step);
+
+            var camps = runtime.World.Entities.Values.Where(unit => unit.Kind == EntityKind.Neutral).Select(unit => unit.NetId).ToHashSet();
+            TestAssert.True(camps.Count >= 10, $"the camps are up by 2:10 ({camps.Count} monsters)");
+            var entered = new HashSet<uint>();
+            var early = new List<uint>();
+            foreach (var (_, bytes) in sent)
+            {
+                if (bytes.Length < 5) continue;
+                var netId = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1));
+                if (!camps.Contains(netId)) continue;
+                if (bytes[0] == 0xC3) entered.Add(netId);
+                else if (bytes[0] == VisionPackets.LeaveVisibilityOpcode && !entered.Contains(netId)) early.Add(netId);
+            }
+            TestAssert.Equal(0, early.Count, $"no camp monster is told it left a sight it never entered ({string.Join(", ", early.Select(id => $"0x{id:X8}"))})");
+        }
+        finally
+        {
+            GameData.ConfigureDefault(GameDataPaths.Default);
+        }
+    }
+
     /// <summary>A one-unit replication block of the unit's current mana only (map 2, mask 2), as the client's replication store leaves it.</summary>
     private static bool IsManaOf(byte[] bytes, uint netId) =>
         bytes.Length == 23 && bytes[0] == 0xCD && bytes[10] == 0x02 &&
