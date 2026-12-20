@@ -724,6 +724,15 @@ public static class Patch150WireChecks
         TestAssert.Equal(0u, Package(shared, unnoted));
         TestAssert.Equal(Patch150Wire.CharacterPackageHash("Ahri", 0), Package(ahriBase, noted), "the folder's package wins");
 
+        // A spell's hit effect names the attacker as its fourth net id (@0xC of the effect); the 0.01 s the server's create carries goes out as 0.
+        const uint attacker = 0x40000021;
+        units.FxFourthOfEffect = id => id == noted ? attacker : 0;
+        var hit = Wire(FxPackets.CreateGroup(shared, noted, new(100, 200), new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), units);
+        TestAssert.Equal(attacker, BinaryPrimitives.ReadUInt32LittleEndian(hit.AsSpan(6 + 19 + 12)));
+        TestAssert.Equal(0f, BinaryPrimitives.ReadSingleLittleEndian(hit.AsSpan(6 + 19 + 0x34)));
+        var plainHit = Wire(FxPackets.CreateGroup(shared, unnoted, new(100, 200), new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), units);
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(plainHit.AsSpan(6 + 19 + 12)));
+
         // The sink notes the key set around a create and forgets it with the kill.
         uint next = 0x40000A00;
         var sink = new Amberline.Simulation.Spells.ProtocolSpellEffectSink(new NullCombatQueue(), new Amberline.Simulation.Combat.ReplicationSyncCounter(),
