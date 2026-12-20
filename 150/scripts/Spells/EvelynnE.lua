@@ -10,7 +10,7 @@ local Frenzy = {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS
     {Function = BBGetSpellEffect, Params = {DestVar = "FrenzyTime", Effect = 2, SpellName = "EvelynnW", LevelVar = "WLevel"}},
     {Function = BBGetSpellEffect, Params = {DestVar = "FrenzyMax", Effect = 5, SpellName = "EvelynnW", LevelVar = "WLevel"}},
     {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "EvelynnWPassive", BuffAddType = BUFF_STACKS_AND_RENEWS,
-      StacksExclusive = true, BuffType = BUFF_Haste, MaxStack = 0, MaxStackVar = "FrenzyMax", NumberOfStacks = 1, Duration = 0,
+      StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 0, MaxStackVar = "FrenzyMax", NumberOfStacks = 1, Duration = 0,
       DurationVar = "FrenzyTime", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   }},
 }}
@@ -34,6 +34,8 @@ TargetExecuteBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "Speed", Effect = 4}},
   {Function = BBMath, Params = {Src1Var = "Speed", Src1Value = 0, Src2Value = 100, DestVar = "AttackSpeed", DestVarTable = "NextBuffVars", MathOp = MO_DIVIDE}},
   {Function = BBGetSpellEffect, Params = {DestVar = "SpeedTime", Effect = 2}},
+  -- Riot's 1.0.0.151 server sent EvelynnE for 3.25 s (170 of 170), a quarter second over the record's 3.
+  {Function = BBMath, Params = {Src1Var = "SpeedTime", Src1Value = 0, Src2Value = 0.25, MathOp = MO_ADD, DestVar = "SpeedTime"}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "EvelynnE", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "SpeedTime",
     BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},

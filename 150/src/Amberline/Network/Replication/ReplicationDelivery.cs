@@ -158,6 +158,44 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
             message = ground with { CreationVisibleTeams = teams };
         }
         _pending.Add(message);
+        if (message is SpellCastReplicationMessage cast && _castHooks.Count != 0) FollowCast(cast);
+    }
+
+    // 1.0.0.150: the packets a cast's own hooks queued (SpellSystem.BeginChampionCast: CharOnSpellCast, BuffOnSpellCast), held for its answer.
+    private readonly List<(uint Caster, List<ReplicationMessage> Held)> _castHooks = new();
+
+    /// <summary>Where the packets of a cast's hooks will start in this flush (<see cref="HoldCastHooks"/>).</summary>
+    public int CastHooksMark() => _pending.Count;
+
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): what <paramref name="caster"/>'s cast hooks queued since <paramref name="mark"/> goes out after that cast's
+    /// answer, as Riot's 150 server sent it. A cast's own hooks run before its answer is queued here (BbChampionModule: the hooks are in
+    /// BeginChampionCast); Riot's traffic has the answer first: 50 896 buff adds of the caster in the frame of its cast answer follow it in the
+    /// 150/151 replays, and the ones before it are the hits of earlier missiles (Mystic Shot, Barrel Roll). Example: Pick a Card's lock
+    /// (GoldCardLock), whose PickACard buff swaps to GoldCardPreAttack in its BuffOnSpellCast. The stop and the path the cast queues after its
+    /// hooks keep their place before the answer. A cast that queues no answer releases nothing: the packets stay where they are.
+    /// </summary>
+    public void HoldCastHooks(uint caster, int mark)
+    {
+        if (mark < 0 || mark >= _pending.Count) return;
+        _castHooks.Add((caster, _pending.GetRange(mark, _pending.Count - mark)));
+    }
+
+    private void FollowCast(SpellCastReplicationMessage cast)
+    {
+        var index = _castHooks.FindIndex(hold => hold.Caster == cast.CasterNetId);
+        if (index < 0) return;
+        var held = _castHooks[index].Held;
+        _castHooks.RemoveAt(index);
+        var moved = new List<ReplicationMessage>();
+        foreach (var message in held)
+        {
+            var at = _pending.FindIndex(pending => ReferenceEquals(pending, message));
+            if (at < 0 || at >= _pending.Count - 1) continue;
+            _pending.RemoveAt(at);
+            moved.Add(message);
+        }
+        _pending.AddRange(moved);
     }
 
 
@@ -172,6 +210,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
 
     public void Flush()
     {
+        _castHooks.Clear();
         RefreshManagedBallProjections();
         QueueHealAnnouncements();
         DropPreDeathStarts();

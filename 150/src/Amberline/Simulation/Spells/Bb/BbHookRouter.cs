@@ -583,11 +583,16 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// (150/replays/152, the 150 protocol; no 150 replay has Pantheon and the three 1.0.0.151 ones that list him hold no game data) send it on none of 15 jumps and 13 falls,
     /// while pantheon_grandskyfall_cas, _tar_green, _up and _land go out (owner, 20 December 2026: an effect of another champion copied into a
     /// record and never sent by Riot is removed).
+    /// Elise's Spider Form and Human Form (EliseR, EliseRSpider; EliseRDummy has the same field) name Swain's swain_metamorph.troy: Riot's
+    /// 1.0.0.150 and 1.0.0.151 traffic sends it on none of 125 + 124 and 113 + 111 casts (spellcompare, 20 December 2026).
+    /// Spirit Rush's bolts (AhriTumbleMissile): the 132 record's Ahri_SpiritRush_tar.troy is drawn by its patch (Patches/AhriTumbleMissile.lua),
+    /// which picks Foxfire Ahri's variant as Riot's server did; the pass would add the base particle beside it.
     /// </summary>
     private static readonly HashSet<string> RecordHitNotSentByRiot = new(StringComparer.OrdinalIgnoreCase)
     {
         "GalioRighteousGustMissile", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
         "Pantheon_GrandSkyfall", "Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall",
+        "EliseR", "EliseRSpider", "EliseRDummy", "AhriTumbleMissile",
         // Malphite's Ground Slam: globalhit_orange_tar.troy on no unit hit (150: 0 of 97 casts, 151: 0 of 353), Landslide_nova and the
         // script's own effects went out.
         "Landslide",
@@ -621,7 +626,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // permission_shadowbolt_tar, permission_mana_flare_tar): the hit effect names the attacker's package, is bound to the unit hit at the
         // spell's hit bone (root for Veigar's Primordial Burst), has no target object, flags 0, the attacker as the fourth net id (@0xC) and
         // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height) on a living target.
-        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World);
+        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World, _host.Spells.Data.Paths, scriptLoadOrder: false);
         effects.EffectFourthNetId = (frame.Caster ?? frame.Owner)?.NetId ?? 0;
         try
         {

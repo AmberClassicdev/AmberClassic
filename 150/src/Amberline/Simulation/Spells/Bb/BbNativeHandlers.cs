@@ -940,10 +940,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     /// (DrMundo03 on his cleaver's Global_Slow, EliseSpider00 in spider form, AncientGolem00 on the blue buff's effect).
     /// Without a source: OdinRecallImproved under [Mastery]414 like RecallImproved (no Dominion replay). 0 leaves the choice to Patch150Wire.
     /// </summary>
-    private uint EffectPackage150() => _host.HasFrame ? EffectPackage150(_host.Frame, Spells.World) : 0;
+    private uint EffectPackage150() => _host.HasFrame ? EffectPackage150(_host.Frame, Spells.World, Spells.Data.Paths) : 0;
 
     /// <summary>The package key of an effect made in <paramref name="frame"/> (see the instance overload).</summary>
-    internal static uint EffectPackage150(BbHookFrame frame, WorldState world)
+    internal static uint EffectPackage150(BbHookFrame frame, WorldState world, Amberline.Data.GameDataPaths paths, bool scriptLoadOrder = true)
     {
         if (frame.ItemId != 0) return Patch150Wire.PackageHash($"[Item]{frame.ItemId}");
         // A buff's effects take the package of the script run that added the buff (VayneSilverParticle1, which the silver-bolt debuff adds
@@ -954,6 +954,11 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var caster = frame.Caster ?? (frame.Buff is { CasterNetId: not 0 } buff ? world.Get(buff.CasterNetId) : null) ?? frame.Owner;
         if (caster is null) return 0;
         caster = CubeChampion150(caster, world);
+        // 1.0.0.150: the character that loaded the script first in the chain of the caster's hero (ScriptPackages150): Wukong's R under
+        // MonkeyKingClone, Shyvana's R and dragon-form W and E under Shyvana. A spell record's own hit effect (BbHookRouter.DrawDefaultEffect)
+        // keeps the caster's character: MonkeyKingDecoySwipe's monkeyKing_decoy_tar is keyed MonkeyKing in Riot's traffic (24 of 24), though
+        // the script loads under MonkeyKingClone.
+        if (scriptLoadOrder && ScriptPackages150.PackageOf(frame.ScriptName, caster, world, paths) is not 0 and var loaded) return loaded;
         var character = caster.ScriptCharacterData?.SkinName ?? (caster.UnitType == UnitType.Hero ? caster.ChampionName : caster.BoundCharacter ?? caster.Name);
         return string.IsNullOrEmpty(character) ? 0 : Patch150Wire.CharacterPackageHash(character, caster.SkinId);
     }
@@ -981,9 +986,9 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BbBuffInstance, System.Runtime.CompilerServices.StrongBox<uint>> BuffPackages150 = new();
 
     /// <summary>Notes the 150 package key of the script run that added <paramref name="buff"/> (BbBuffRuntime, at the buff's first add).</summary>
-    internal static void NoteBuffPackage150(BbBuffInstance buff, BbHookFrame frame, WorldState world)
+    internal static void NoteBuffPackage150(BbBuffInstance buff, BbHookFrame frame, WorldState world, Amberline.Data.GameDataPaths paths)
     {
-        var package = EffectPackage150(frame, world);
+        var package = EffectPackage150(frame, world, paths);
         if (package != 0) BuffPackages150.AddOrUpdate(buff, new System.Runtime.CompilerServices.StrongBox<uint>(package));
     }
 
