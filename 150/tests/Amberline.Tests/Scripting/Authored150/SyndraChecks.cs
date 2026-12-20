@@ -111,7 +111,7 @@ public static partial class ChampionLiveRegressionChecks
             Cast150(match, syndra, 1, at, unit);
             match.Runtime.Tick(0.1);
             TestAssert.False(HasBuff150(syndra, "SyndraWTooltip"), "Syndra holds nothing after W on " + name);
-            TestAssert.False(HasBuff150(unit, "SyndraW"), name + " is not seized");
+            TestAssert.False(HasBuff150(unit, "SyndraWBuff"), name + " is not seized");
             TestAssert.Near(at.X, unit.Position.X, 1.0, name + " has not moved");
             TestAssert.Near(mana, syndra.Mana, 1.0, "the mana is given back after W on " + name);
             TestAssert.True(syndra.SpellCooldowns[1] < 0.01, "no cooldown after W on " + name);
@@ -123,7 +123,7 @@ public static partial class ChampionLiveRegressionChecks
         syndra.Mana = syndra.MaxMana;
         Cast150(match, syndra, 1, small.Position, small);
         match.Runtime.Tick(0.1);
-        TestAssert.True(HasBuff150(small, "SyndraW"), "the small monster " + small.Name + " is seized");
+        TestAssert.True(HasBuff150(small, "SyndraWBuff"), "the small monster " + small.Name + " is seized");
     }
 
     [Check("scripting.authored150-syndra-orbiting-spheres-leave-with-r-and-come-back")]

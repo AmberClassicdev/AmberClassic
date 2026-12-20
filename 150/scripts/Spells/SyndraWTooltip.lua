@@ -36,6 +36,7 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Aim", AttackerVar = "Owner", BuffName = "ExpirationTimer",
           BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3,
           BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+      { Function = BBSetVarInTable, Params = { DestVar = "SyndraThrowRefire", DestVarTable = "CharVars", SrcValue = 1 } },
       { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Aim", PosVar = "ThrowPos", EndPosVar = "ThrowPos",
           OverrideCastPosition = false, SlotNumber = 1, SlotType = SpellSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level",
           OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false,
@@ -63,10 +64,11 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SyndraHeldFx1", EffectIDVarTable = "CharVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SyndraHeldFx2", EffectIDVarTable = "CharVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SyndraHeldFx3", EffectIDVarTable = "CharVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SyndraHeldFx4", EffectIDVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Held", SrcVar = "SyndraHeld", SrcVarTable = "CharVars" } },
   -- Not thrown (the 5 s ran out, or Syndra died): the object is let go where it is; a sphere gets its full time again.
   { Function = BBIf, Params = { Src1Var = "Thrown", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellBuffRemove, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraW" } },
+    { Function = BBSpellBuffRemove, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraWBuff" } },
     { Function = BBIf, Params = { Src1Var = "SyndraHeldKind", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBGetSpellEffect, Params = { DestVar = "Life", SpellName = "SyndraQ", Effect = 2 } },
       { Function = BBSpellBuffRenew, Params = { TargetVar = "Held", BuffName = "SyndraQSpell", ResetDuration = 0, ResetDurationVar = "Life" } },
