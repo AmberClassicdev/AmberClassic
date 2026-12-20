@@ -231,8 +231,8 @@ public static class BbTristanaChecks
     // Buster Shot
     // ------------------------------------------------------------------------------------------------------------
 
-    // A missile of 1600 (600 units: 0.375 s) after the 0.25 s cast; the target and everything within 175 of it are thrown 600, 800 or 1000 beyond
-    // the distance to Tristana and stunned for half a second; the target takes 300, 400 or 500 magic (1.5 ability power).
+    // A missile of 1600 (600 units: 0.375 s) after the 0.25 s cast; the target and everything within 175 of it are thrown 605, 805 or 1005 less the
+    // two gameplay radii and stunned for half a second; the target takes 300, 400 or 500 magic (1.5 ability power).
     [Check("scripting.bb-tristana-buster-shot-knocks-the-area-back-and-stuns")]
     public static void BusterShotThrowsTheAreaAndStuns()
     {
@@ -262,8 +262,13 @@ public static class BbTristanaChecks
         var resist = target.SpellBlock;
         Advance(match, 1.5);
         TestAssert.Near(Mitigated(500.0, resist), DealtOf(match, "Foe", 500.0), 1.0, "500 magic at rank three, through the resistance after the knock; hits " + Hits(match, "Foe"));
-        TestAssert.Near(600.0 + 1000.0, Distance(start, target.Position), 15.0, "the target is thrown 1000 beyond 600");
-        TestAssert.Near(Math.Sqrt(600.0 * 600.0 + 160.0 * 160.0) + 1000.0, Distance(start, neighbour.Position), 15.0, "the neighbour is thrown 1000 beyond its place");
+        // Recorded 1.0.0.132 games: the push is 600/800/1000 + 5 less the two gameplay radii (485, 685 and 885 on a 65-radius target, Tristana's
+        // radius being 55; 71 of 127 recorded pushes within 2 units, the others cut short). BBMoveAway tops up the centre distance.
+        var thrown = 1005.0 - match.Hero.CombatRadius - target.CombatRadius;
+        TestAssert.Near(600.0 + thrown, Distance(start, target.Position), 4.0, $"the target is thrown {thrown:0} beyond 600");
+        var thrownNeighbour = 1005.0 - match.Hero.CombatRadius - neighbour.CombatRadius;
+        TestAssert.Near(Math.Sqrt(600.0 * 600.0 + 160.0 * 160.0) + thrownNeighbour, Distance(start, neighbour.Position), 4.0,
+            $"the neighbour is thrown {thrownNeighbour:0} beyond its place");
         TestAssert.True(Buff(target, "BusterShot") is null, "the stun is over");
     }
 

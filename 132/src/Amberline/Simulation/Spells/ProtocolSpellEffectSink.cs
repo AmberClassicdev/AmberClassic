@@ -334,7 +334,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         }
         Enqueue(VisionPackets.Dash(unit.NetId, start, destination, checked((float)speed),
             _bounds, checked((uint)syncId), followNetId, checked((float)followDistance),
-            checked((float)gravity), checked((float)followBackDistance)));
+            checked((float)gravity), checked((float)followBackDistance),
+            keepFacing: unit.ForcedMove is { Completed: false, KeepFacing: true }));
     }
 
     public void SendPushCharacterData(Entity unit, uint changeId, string skinName, bool useSpells = false) =>

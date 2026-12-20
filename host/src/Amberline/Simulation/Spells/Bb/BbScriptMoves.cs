@@ -159,7 +159,7 @@ internal sealed class BbScriptMoves
         var duration = trip + FollowSafetyStop;
         var announced = firstCollision ? movement.FirstCollisionDashLanding(origin, destination, speed, duration, unit) : destination;
         var postponed = postpone && unit.UnitType == UnitType.Hero ? PostponedHeroOrders.Capture(unit) : null;
-        var move = new ForcedMoveState(destination, speed, duration, source, effect, firstCollision);
+        var move = new ForcedMoveState(destination, speed, duration, source, effect, firstCollision) { KeepFacing = !faceMovement };
         if (faceMovement) Geometry.FaceTowards(unit, announced);
         Supersede(unit);
         if (!postpone) DropSwing(unit);
@@ -195,7 +195,10 @@ internal sealed class BbScriptMoves
         // below only catches a follow that can never end (Reconstruction).
         var remaining = timeOverride > 0.0 ? timeOverride : FollowSafetyStop;
         var (source, effect) = Origin(unit);
-        var move = new ForcedMoveState(destination, speed, remaining, source, effect, firstCollision: false, target.NetId, track);
+        var move = new ForcedMoveState(destination, speed, remaining, source, effect, firstCollision: false, target.NetId, track)
+        {
+            KeepFacing = !faceMovement,
+        };
         var postponed = postpone && unit.UnitType == UnitType.Hero ? PostponedHeroOrders.Capture(unit) : null;
         if (faceMovement) Geometry.FaceTowards(unit, target.Position);
         Supersede(unit);

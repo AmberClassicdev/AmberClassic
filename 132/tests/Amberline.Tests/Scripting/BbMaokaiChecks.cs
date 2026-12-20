@@ -67,11 +67,12 @@ public static class BbMaokaiChecks
         TestAssert.True(!double.IsNaN(Appears(match, foe, "Slow", 1.0)), "the slow lands");
         TestAssert.Near(0.5, Vanishes(match, foe, "MaokaiTrunkLineStun", 2.0) - stunned, 0.15, "the stun lasts half a second");
         match.Advance(1.0);
-        // Batch 252 (open item c of batch 249): MaokaiTrunkLineStun's BBMoveAway asks for the body gap + 225 at speed 200 with IdealDistance 100, and the
-        // engine reads IdealDistance as the cap of the way (BbNativeHandlers.MoveAway, W26): 100 units in the 0.5 s of the stun. The same call shape is
-        // Riven's RivenKnockback and Rammus's PowerballStun; the League wiki gives Riven's third Broken Wings "75 units over 0.5 seconds" and
-        // Powerball 125 units (today's values), the order of the cap and not of 225, so the 99 units batch 249 measured is the script as read.
-        TestAssert.Near(start + 100.0, Distance(match.Hero, foe), 6.0, $"the stun knocks the foe 100 units away from him (moved {Distance(match.Hero, foe) - start:0.#})");
+        // MaokaiTrunkLineStun's BBMoveAway asks for the body gap + 225 at speed 200 with IdealDistance 100. The 1.0.0.132 line follows its
+        // recorded games (BbMoveRules): the native tops up the centre distance, so the foe moves 225 less the two gameplay radii, and
+        // IdealDistance sizes the speed (not the way), so the push lasts the 0.5 s of the stun. The same call shape is Riven's
+        // RivenKnockback (recorded: 112 units at 224 on a lane minion) and Rammus's PowerballStun.
+        var knocked = 225.0 - match.Hero.CombatRadius - foe.CombatRadius;
+        TestAssert.Near(start + knocked, Distance(match.Hero, foe), 6.0, $"the stun knocks the foe 225 less the two radii away from him (moved {Distance(match.Hero, foe) - start:0.#})");
         var hits = HitsOn(match, "FarFoe");
         TestAssert.True(hits.Count >= 1 && hits[0].Dealt >= 69.5 && hits[0].Dealt <= 70.0 + match.Hero.AttackDamage + 1.0,
             $"the first hit is the 70 magic base at rank one (dealt {(hits.Count > 0 ? hits[0].Dealt : -1)})");

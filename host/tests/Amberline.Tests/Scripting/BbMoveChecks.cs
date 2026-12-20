@@ -154,6 +154,14 @@ public static class BbMoveChecks
             "DistanceInner", 0, "MovementType", BbTest.Ref("FURTHEST_WITHIN_RANGE"), "MovementOrdersType", BbTest.Ref("CANCEL_ORDER"),
             "IdealDistance", 100]);
         Activate(match, foe, match.Hero, Script([away], hooks: false));
+        if (TestLine.Patch132)
+        {
+            // The 1.0.0.132 line follows its recorded games (BbMoveRules): the push keeps its length (225 from the centre, 125 from 100
+            // away) and IdealDistance sizes the speed, 200 x 125 / 100, so it lasts the 0.5 s of its stun.
+            TestAssert.Near(125.0, BbSpellHostDistance(foe.ForcedMove!.Destination, origin), 4.0, "the push ends 225 from the centre");
+            TestAssert.Near(250.0, foe.ForcedMove!.Speed, 0.5, "IdealDistance 100 sizes the speed: 200 x 125 / 100");
+            return;
+        }
         TestAssert.Near(100.0, BbSpellHostDistance(foe.ForcedMove!.Destination, origin), 4.0, "the push from a unit is capped at its IdealDistance 100");
     }
 
@@ -200,7 +208,11 @@ public static class BbMoveChecks
         var gap = BbTest.Block("BBDistanceBetweenObjects", ["DestVar", "Current", "ObjectVar1", "Owner", "ObjectVar2", "Attacker"]);
         var instance = Activate(match, foe, match.Hero, Script([gap, away]));
         var current = From(foe, centre);
-        TestAssert.Near(current + 200.0, BbSpellHostDistance(foe.ForcedMove!.Destination, centre), 4.0, "the unit ends 200 further from the centre");
+        // The 1.0.0.132 line (BbMoveRules.MoveAwayMeasuresCentres, its recorded games): the call tops up the centre distance, so the push is the
+        // literal less the two gameplay radii (Buster Shot's recorded 485/685/885 for 605/805/1005).
+        var push = TestLine.Patch132 ? 200.0 - foe.CombatRadius - match.Hero.CombatRadius : 200.0;
+        TestAssert.Near(current + push, BbSpellHostDistance(foe.ForcedMove!.Destination, centre), 4.0,
+            TestLine.Patch132 ? "the unit ends 200 less the two radii further from the centre" : "the unit ends 200 further from the centre");
         match.Advance(0.8);
         TestAssert.True(foe.ForcedMove is null && Set(instance, "Success"), "it arrived and the success hook ran");
     }
