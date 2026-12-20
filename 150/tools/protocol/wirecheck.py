@@ -607,7 +607,7 @@ def fx_group(b):
 
 def slot_spell_data(b):
     # 0x81aea0: slot u8 at 5 (bits 0-5 the slot, bit 6 the summoner book), type u8 at 6 (jump table 0x81af74, 0 to 4; above 4 is
-    # ignored), data at 7. Type 1 is the spell's name, a C string (0x8eef60): /summoner of the practice tool sends it.
+    # ignored), data at 7. Type 1 is the spell's name, a C string (0x8eef60): /summoner of the practice tool (out of the build on 20/12) sent it.
     if len(b) < 8:
         return f"{len(b)} bytes, the reader needs at least 8"
     if b[6] > 4:
@@ -628,7 +628,7 @@ def slot_spell_data(b):
 
 def change_character_data(b):
     # PKT_S2C_ChangeCharacterData_s (150 0x94, ONR 0x4e0da0; fields as 132, analysis150/out/cmpall.txt): stack id u32 at 5,
-    # use-spells u8 at 9, character name as a C string at 10. /champ of the practice tool sends it.
+    # use-spells u8 at 9, character name as a C string at 10. /champ of the practice tool (out of the build on 20/12) sent it.
     if len(b) < 11:
         return f"{len(b)} bytes, the reader needs at least 11"
     return None if 0 in b[10:] else "the character name at 10 has no end"
