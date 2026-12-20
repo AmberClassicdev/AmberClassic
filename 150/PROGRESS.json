@@ -5,7 +5,7 @@
   "items": [
     {"name": "Champions A-F", "percent": 40, "state": "in progress"},
     {"name": "Champions G-L", "percent": 40, "state": "in progress"},
-    {"name": "Champions M-R", "percent": 72, "state": "in progress"},
+    {"name": "Champions M-R", "percent": 76, "state": "in progress"},
     {"name": "Champions S-Z", "percent": 45, "state": "in progress"},
     {"name": "Spell engine", "percent": 65, "state": "in progress"},
     {"name": "Jumps (final tests)", "percent": 90, "state": "in progress"},
