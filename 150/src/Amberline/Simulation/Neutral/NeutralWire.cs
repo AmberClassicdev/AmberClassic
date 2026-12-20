@@ -72,7 +72,9 @@ public sealed class ProtocolNeutralPacketSink : INeutralPacketSink
         Enqueue(SpawnPackets.CreateNeutral(new NeutralSpawnSnapshot(
             entity.NetId, NeutralDefinitions.NeutralNodeId,
             new Position3(entity.Position.X, member.Home.Y, entity.Position.Z),
-            member.GroupPosition, member.FacePosition, member.Name, member.Name,
+            member.GroupPosition, member.FacePosition,
+            // 1.0.0.150 replays: the name field carries the unique name (TT_NWraith21.1.2), the skin field the monster.
+            NeutralDefinitions.UniqueName(member.Name, member.CampId, 1, member.Member), member.Name,
             NeutralDefinitions.UniqueName(member.Name, member.CampId, 1, member.Member),
             NeutralDefinitions.MinimapIcon(member.Name),
             NeutralDefinitions.NeutralWireTeam,

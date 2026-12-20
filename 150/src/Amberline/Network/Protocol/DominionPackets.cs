@@ -38,14 +38,34 @@ public static class DominionPackets
     /// Mode 1 binds a PAR-driven flex value instead (no value byte is read).
     /// Reconstruction: the meaning of the event code is not decoded.
     /// </summary>
-    public static PlaintextPacket CapturePointEvent(uint netId, byte eventCode, byte value, bool parFlex)
+    public static PlaintextPacket CapturePointEvent(uint netId, byte eventCode, byte value, bool parFlex) =>
+        CapturePointEvent(netId, eventCode, value, parFlex ? CapturePointFlexMode.Par : CapturePointFlexMode.CapturePoint);
+
+    /// <summary>The flex value a 0xDB (150 0xCF) binds, its byte 11 (150 case 0x825088).</summary>
+    public enum CapturePointFlexMode : byte
+    {
+        /// <summary>The capture point record's value (vtable 0xafed04 in 150).</summary>
+        CapturePoint = 0,
+
+        /// <summary>The unit's resource share as it last arrived (150 vtable 0xaf7854, getter 0x98ced0).</summary>
+        Par = 1,
+
+        /// <summary>
+        /// 1.0.0.150: the unit's resource share, smoothed by the client between updates (vtable 0xaf7860, getter 0x98d280, interpolation
+        /// 0x98d190 / 0x98d0d0). Riot's server binds the Twisted Treeline altars' meters this way (1.0.0.151 replays: index 0, mode 2).
+        /// </summary>
+        SmoothedPar = 2,
+    }
+
+    /// <summary>The 0xDB with an explicit flex mode.</summary>
+    public static PlaintextPacket CapturePointEvent(uint netId, byte eventCode, byte value, CapturePointFlexMode mode)
     {
         var bytes = new byte[12];
         bytes[0] = CapturePointEventOpcode;
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(5), netId);
         bytes[9] = eventCode;
         bytes[10] = value;
-        bytes[11] = parFlex ? (byte)1 : (byte)0;
+        bytes[11] = (byte)mode;
         return Packet(bytes);
     }
 
