@@ -34,9 +34,11 @@ public static class BbB916VolibearChecks
             BbB916Checks.AssertDrawn(name, dash, match.Foe.ForcedMove!.Speed);
             match.Advance(0.8);
             TestAssert.True(match.Foe.ForcedMove is null, $"{name}: the fling landed");
-            var stop = BbB916Checks.LastStopOf(wire, match.Foe) ?? throw new InvalidOperationException($"{name}: no landing stop");
-            TestAssert.True(Math.Abs(stop[0] - dash.End[0]) < 0.01f && Math.Abs(stop[1] - dash.End[1]) < 0.01f,
-                $"{name}: the landing stop {BbB916Checks.Show(stop)} is the fling's end {BbB916Checks.Show(dash.End)}");
+            // A fling that lands on its announced end is followed by no stop (20 December 2026, as Riot's 1.0.0.150/151
+            // servers): the last stop on the wire, if any, is an earlier one and not the fling's end.
+            var stop = BbB916Checks.LastStopOf(wire, match.Foe);
+            TestAssert.True(stop is null || Math.Abs(stop[0] - dash.End[0]) > 1f || Math.Abs(stop[1] - dash.End[1]) > 1f,
+                $"{name}: no landing stop after a landing on the fling's end {BbB916Checks.Show(dash.End)}");
             var dx = match.Foe.Position.X - start.X;
             var dz = match.Foe.Position.Z - start.Z;
             TestAssert.Near(400.0, Math.Sqrt(dx * dx + dz * dz), 4.0, $"{name}: the target is still thrown 400 units over Volibear");
