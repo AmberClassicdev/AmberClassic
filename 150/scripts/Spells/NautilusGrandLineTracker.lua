@@ -41,7 +41,7 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBMath, Params = { Src1Var = "T", Src1Value = 0, Src2Value = 400, MathOp = MO_MULTIPLY, DestVar = "Gain1" } },
       { Function = BBMath, Params = { Src1Var = "Gain1", Src1Value = 0, Src2Var = "Gain2", Src2Value = 0, MathOp = MO_ADD, DestVar = "Speed" } },
       { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 275, MathOp = MO_ADD, DestVar = "Speed" } },
-      { Function = BBMoveToUnit, Params = { UnitVar = "Owner", TargetVar = "Prey", Speed = 0, SpeedVar = "Speed", Gravity = 0, MoveBackBy = 0, MaxTrackDistance = 5000, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER } },
+      { Function = BBMoveToUnit, Params = { UnitVar = "Owner", TargetVar = "Prey", Speed = 0, SpeedVar = "Speed", Gravity = 0, MoveBackBy = 0, MaxTrackDistance = 1500, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER } },
     } },
     { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Here" } },
     { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.25, TrackTimeVar = "LastBurst", TrackTimeVarTable = "InstanceVars", ExecuteImmediately = true }, SubBlocks = {

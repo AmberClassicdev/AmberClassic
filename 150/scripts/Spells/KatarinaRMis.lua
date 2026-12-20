@@ -2,8 +2,9 @@
 -- (+ Coefficient2 x bonus attack damage) of KatarinaR, as magic damage, and Grievous Wounds (GrievousWound, 3 s, 1.0.0.145 notes). The
 -- globals are the 150 file's.
 TargetExecuteBuildingBlocks = {
+  -- Hidden on the client, as in Riot's 150/151 traffic: the adds that follow this spell are type 3, hidden (those of the Q are shown).
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KatarinaQMarkSpellShieldCheck",
-    BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.25,
+    BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0.25,
     BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
   {Function = BBGetSpellEffect, Params = {DestVar = "DaggerBase", Effect = 1, SpellName = "KatarinaR"}},
   {Function = BBMath, Params = {Src1Var = "DaggerBase", Src1Value = 0, Src2Value = 10, DestVar = "DaggerBase", MathOp = MO_DIVIDE}},

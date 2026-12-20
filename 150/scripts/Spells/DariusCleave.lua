@@ -34,7 +34,7 @@ SelfExecuteBuildingBlocks = {
     } },
     { Function = BBIf, Params = { Src1Var = "Blade", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBApplyDamage, Params = { TargetVar = "Unit", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "OuterDamage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
-      { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_tar.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_tar.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "chest", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
       { Function = BBIf, Params = { Src1Var = "Sprayed", Value2 = false, CompareOp = CO_EQUAL }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "Sprayed", SrcValue = true } },
         { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_impact_spray.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "BuffBone_Cstm_Weapon_1", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
@@ -42,15 +42,15 @@ SelfExecuteBuildingBlocks = {
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
       { Function = BBApplyDamage, Params = { TargetVar = "Unit", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "InnerDamage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
-      { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_tar_inner.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_tar_inner.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "chest", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
     } },
     { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
       { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "HemoBonusAD" } },
       { Function = BBMath, Params = { Src1Var = "HemoBonusAD", Src1Value = 0, Src2Value = 0.3, MathOp = MO_MULTIPLY, DestVar = "HemoRatio" } },
       { Function = BBMath, Params = { Src1Var = "HemoBase", Src1VarTable = "CharVars", Src1Value = 0, Src2Var = "HemoRatio", Src2Value = 0, MathOp = MO_ADD, DestVar = "HemoPerStack" } },
       { Function = BBMath, Params = { Src1Var = "HemoPerStack", Src1Value = 0, Src2Value = 0.2, MathOp = MO_MULTIPLY, DestVarTable = "NextBuffVars", DestVar = "DamageAmount" } },
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "DariusHemo", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Damage, Duration = 5, MaxStack = 5, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "DariusHemoInternal", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "DariusHemo", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Damage, Duration = 5.1, MaxStack = 5, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "DariusHemoInternal", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 5.1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
     } },
   } },
 }

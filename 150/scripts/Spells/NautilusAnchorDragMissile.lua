@@ -1,4 +1,6 @@
 -- Nautilus, Dredge Line: the anchor's flight (see NautilusAnchorDrag.lua). NOT RETAIL: written for Amberline.
+-- Buff types as Riot's 1.0.0.151 server sent them (27 hooks): NautilusAnchorDragRoot and NautilusAnchorDragGlobalRoot are BUFF_Net (22, the type of
+-- Riot's own roots: DarkBindingMissile and RunePrison too), the global one hidden on the client.
 -- The release's stub carries Blitzcrank's leftovers (BuffName LeblancShackleBeam, AutoCooldownByLevel); they are cleared here.
 -- Skins: the 1.0.0.150 stub preloads a variant of these effects per skin; the server picks it by BBGetSkinID (index of the character file:
 -- 1 nautilus_Submarine = _submarine, 2 nautilus_Subterranean = _terranian, 3 nautilus_astronaut = _Astro). A skin without a variant keeps the base name.
@@ -19,20 +21,31 @@ TargetExecuteBuildingBlocks = {
     { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
     { Function = BBDistanceBetweenPoints, Params = { Point1Var = "From", Point2Var = "TargetPos", DestVar = "Gap" } },
     { Function = BBFaceDirection, Params = { TargetVar = "Attacker", LocationVar = "TargetPos" } },
-    { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 0.5, DestVar = "Half", MathOp = MO_MULTIPLY } },
-    { Function = BBMath, Params = { Src1Var = "Half", Src1Value = 0, Src2Value = 37.5, DestVar = "Near", MathOp = MO_SUBTRACT } },
-    { Function = BBMath, Params = { Src1Var = "Near", Src1Value = 0, Src2Value = 0, DestVar = "Near", MathOp = MO_MAX } },
-    { Function = BBMath, Params = { Src1Var = "Half", Src1Value = 0, Src2Value = 37.5, DestVar = "Far", MathOp = MO_ADD } },
+    -- Where the two meet and how fast, fitted on the 19 enemy pulls of Riot's 1.0.0.150/151 replays that end 75 apart (0x61 of both units,
+    -- gap at the hit 140 to 870): Nautilus travels 0.813 * gap - 194, never less than 36 (residual 16 units at most), and the enemy the rest
+    -- less the 75; Nautilus's speed is 4 * his travel + 123 (267 for the 36; within 1 %, one sample 18 off), the enemy's 2.93 * its travel + 537
+    -- (610 to 1366 in the replays; residual up to 50). The script behind these numbers is not known: they are a fit, not Riot's formula.
+    { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 0.813, DestVar = "Near", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "Near", Src1Value = 0, Src2Value = 194, DestVar = "Near", MathOp = MO_SUBTRACT } },
+    { Function = BBMath, Params = { Src1Var = "Near", Src1Value = 0, Src2Value = 36, DestVar = "Near", MathOp = MO_MAX } },
+    { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 75, DestVar = "Room", MathOp = MO_SUBTRACT } },
+    { Function = BBMath, Params = { Src1Var = "Room", Src1Value = 0, Src2Value = 0, DestVar = "Room", MathOp = MO_MAX } },
+    { Function = BBMath, Params = { Src1Var = "Near", Src1Value = 0, Src2Var = "Room", Src2Value = 0, DestVar = "Near", MathOp = MO_MIN } },
+    { Function = BBMath, Params = { Src1Var = "Near", Src1Value = 0, Src2Value = 75, DestVar = "Far", MathOp = MO_ADD } },
     { Function = BBMath, Params = { Src1Var = "Far", Src1Value = 0, Src2Var = "Gap", Src2Value = 0, DestVar = "Far", MathOp = MO_MIN } },
+    { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Var = "Far", Src2Value = 0, DestVar = "VictimTravel", MathOp = MO_SUBTRACT } },
+    { Function = BBMath, Params = { Src1Var = "VictimTravel", Src1Value = 0, Src2Value = 2.93, DestVar = "VictimSpeed", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "VictimSpeed", Src1Value = 0, Src2Value = 537, DestVar = "VictimSpeed", MathOp = MO_ADD } },
+    { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "VictimSpeed", SrcVar = "VictimSpeed" } },
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Attacker", Distance = 0, DistanceVar = "Near", OffsetAngle = 0, PositionVar = "Destination", PositionVarTable = "NextBuffVars" } },
     { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "NautilusAnchorDragGlobalRoot", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Snare, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "NautilusAnchorDragGlobalRoot", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Net, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
       { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Attacker", Distance = 0, DistanceVar = "Far", OffsetAngle = 0, PositionVar = "Destination", PositionVarTable = "NextBuffVars" } },
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "NautilusAnchorDragRoot", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Stun, Duration = 0.8, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "NautilusAnchorDragRoot", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Net, Duration = 0.8, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = false } },
       { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Attacker", Distance = 0, DistanceVar = "Near", OffsetAngle = 0, PositionVar = "Destination", PositionVarTable = "NextBuffVars" } },
     } },
-    { Function = BBMath, Params = { Src1Var = "Near", Src1Value = 0, Src2Value = 0.225, DestVar = "PullSpeed", MathOp = MO_DIVIDE } },
-    { Function = BBMath, Params = { Src1Var = "PullSpeed", Src1Value = 0, Src2Value = 100, DestVar = "PullSpeed", MathOp = MO_MAX } },
+    { Function = BBMath, Params = { Src1Var = "Near", Src1Value = 0, Src2Value = 4, DestVar = "PullSpeed", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "PullSpeed", Src1Value = 0, Src2Value = 123, DestVar = "PullSpeed", MathOp = MO_ADD } },
     { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "PullSpeed", SrcVar = "PullSpeed" } },
     { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Hooked", SrcValue = true } },
     { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Victim", SrcVar = "Target" } },

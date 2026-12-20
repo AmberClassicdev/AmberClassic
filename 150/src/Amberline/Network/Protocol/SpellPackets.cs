@@ -610,7 +610,10 @@ public static class SpellPackets
         byte bounced,
         SpellCastInfo castInfo)
     {
-        var blob = BuildCastInfo(castInfo);
+        // 1.0.0.150 (20 December 2026): Riot's server wrote -1 in the designer cast time of every missile replication's cast info (all 2 422
+        // 0x3A of the three 150 replays: SealFateMissile, VolleyAttack, LuluPassiveMissile, the attacks...), whatever the cast answer of the
+        // same spell carried (EzrealMysticShotMissile 0.251 there). The designer total time is the spell's (ProtocolSpellEffectSink).
+        var blob = BuildCastInfo(castInfo with { DesignerCastTime = -1f });
         using var writer = ProtocolEncoding.Writer(0x62 + blob.Length, out var stream);
         writer.Write((byte)0x41);
         writer.Write(casterNetId);

@@ -5,6 +5,9 @@
 -- attaches it to an allied champion"). The ball left on the ground (a minion) keeps 1125.
 -- Its adds of OrianaGhost and OrianaGhostMinion were BUFF_Internal; Riot sent them as BUFF_Aura (type 1: 334 and 293 adds in the 1.0.0.151 replays
 -- of 150/replays), and a BUFF_Internal buff never reaches the 150 client.
+-- Bladecraft Orianna (skin 3, a skin of 1.0.0.133-150): the 150 stub preloads oriana_ghost_bind_assaisin, and Riot's server sent it in place of
+-- Oriana_Ghost_bind when the ball bound to an ally (1.0.0.152 replay 3f09b55e, skin 3: 32 Oriana_Ghost_bind_assaisin, no Oriana_Ghost_bind;
+-- skins 0 and 2 in 2027a60c and 399c5737: the base and doll binds, as the 132 script picks them).
 Patches = {
   { Global = "BuffOnDeathBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffName = "OrianaGhost", BuffType = "BUFF_Internal" },
     Set = { BuffType = BUFF_Aura } },
@@ -21,5 +24,12 @@ Patches = {
       { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
           { Function = BBSetVarInTable, Params = { DestVar = "LeashRange", SrcValue = 1225 } },
         } },
+    } },
+  { Global = "OnBuffActivateBuildingBlocks", Function = "BBSpellEffectCreate", Where = { EffectName = "Oriana_Ghost_bind.troy" }, Count = 1, Blocks = {
+      { Function = BBGetSkinID, Params = { UnitVar = "Caster", SkinIDVar = "OriannaSkin150" } },
+      { Function = BBIf, Params = { Src1Var = "OriannaSkin150", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = "Matched", Set = { EffectName = "Oriana_Ghost_bind_assaisin.troy" } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = { { Function = "Matched" } } },
     } },
 }

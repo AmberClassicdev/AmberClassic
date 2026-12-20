@@ -1,0 +1,2 @@
+-- NOT RETAIL. Death Lotus's sound missile (1.0.0.150): the 150 file is empty. KatarinaR fires it once per volley that throws daggers, at the
+-- first champion picked, as Riot's 1.0.0.151 server did; the record has no hit effect and the missile carries no hit.

@@ -1060,9 +1060,9 @@ internal static class ProductionMatchComposition
         // shop's), judged by its team's sight; lanes are shared out per team. Unset: the scripts play every bot seat, as before.
         // Amber Classic live build: the utility brain is on unless AMBERLINE_BOT_BRAIN says otherwise ("off" gives the seats to the scripts).
         var brainKind = Environment.GetEnvironmentVariable("AMBERLINE_BOT_BRAIN")?.Trim().ToLowerInvariant() is { Length: > 0 } wanted ? wanted : "utility";
-        // Summoner's Rift (custom games and Co-op vs. AI alike), the Twisted Treeline, the Crystal Scar and ARAM, not Battle Training,
+        // Summoner's Rift (custom games and Co-op vs. AI alike), both Twisted Treelines, the Crystal Scar and ARAM, not Battle Training,
         // whose scripted bots are part of the tutorial.
-        if ((mapId is GameMaps.Normal or GameMaps.TwistedTreeline2012 or GameMaps.CrystalScar || aram) &&
+        if ((mapId is GameMaps.Normal or GameMaps.CrystalScar || GameMaps.IsTreeline(mapId) || aram) &&
             gameMode != GameMaps.TutorialMode && brainKind is "utility" or "minimal")
         {
             // NOT SUNDIAL (Amber Classic): the brains' profiles (bots-tuning.json in the platform's data folder, else built in) and their
@@ -1117,7 +1117,7 @@ internal static class ProductionMatchComposition
                 // Sundial server.bot.utility.sr-roles: on Summoner's Rift a team of five whose people bring no Smite has a bot jungler.
                 var peopleSmite = humans.Any(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
                                                      seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase));
-                var twistedTreeline = MapDefinitions.Lanes.Count == 2 && mapId == GameMaps.TwistedTreeline2012;
+                var twistedTreeline = MapDefinitions.Lanes.Count == 2 && GameMaps.IsTreeline(mapId);
                 var jungler = (MapDefinitions.Lanes.Count == 3 && mapId == GameMaps.Normal) || twistedTreeline
                     ? Amberline.Simulation.Bots.Brains.BrainSeats.ChooseJungler(members.Select(seat => seat.ChampionName).ToList(), humans.Count, peopleSmite,
                         members.Select(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||

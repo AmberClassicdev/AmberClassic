@@ -384,9 +384,8 @@ internal sealed class ProductionServices
                 var slot = checked((byte)buff.Slot);
                 var hash = SpellPackets.BuffNameHash(_data.ClientBuffName(buff.Name));
                 var count = checked((byte)Math.Clamp(buff.Stacks > 0 ? buff.Stacks : 1, 1, byte.MaxValue));
-                // The time left as the live packets carry it (ProtocolSpellEffectSink.WireDuration): a periodically re-added buff's copy
-                // keeps its margin, or it lapses before the next re-add, which then goes out as a second add (batch 726).
-                var duration = Float(Math.Max(0.0, buff.ExpiresAt + buff.Payload.WireDurationMargin));
+                // The time left as the live packets carry it (ProtocolSpellEffectSink.WireDuration): the script's own, as Riot's 150 server sent.
+                var duration = Float(Math.Max(0.0, buff.ExpiresAt));
                 // A fog re-entry sends nothing for a buff this client still
                 // holds unchanged (playtest B2 YV8: every add replays its
                 // activation sound). First sight, reconnect and adds missed in

@@ -527,10 +527,6 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // 1.0.0.150, Nautilus's Riptide: the NautilusSplashZone record names globalhit_orange_tar.troy as its hit effect, and Riot's server never sent
         // it (1.0.0.151 spectator replay 079770ba: 76 casts, every one with Nautilus_E_impact and Nautilus_E_impact_unit_tar, no globalhit_orange_tar).
         if (string.Equals(script.Name, "NautilusSplashZone", StringComparison.OrdinalIgnoreCase)) return;
-        // 1.0.0.150, Katarina's Bouncing Blade: KatarinaQ's TargetExecute draws the impact itself on every unit the blade hits (its bounces, KatarinaQMis,
-        // have no hit effect in their record), with katarina_bouncingblades_tar_sand.troy for Sandstorm Katarina. The record's
-        // katarina_bouncingBlades_tar.troy from this pass would sit beside the skin's own impact on the first unit.
-        if (string.Equals(script.Name, "KatarinaQ", StringComparison.OrdinalIgnoreCase)) return;
         // 1.0.0.150, Dr. Mundo's Sadism: the record names Warwick's HuntersCall_eff.troy as its hit effect, and Riot's server never sent it (1.0.0.150
         // and 1.0.0.151 replays of 150/replays: 25 casts, each with dr_mundo_sadism_cas and _cas_02, no HuntersCall_eff in any of the 77 games).
         if (string.Equals(script.Name, "Sadism", StringComparison.OrdinalIgnoreCase)) return;
@@ -564,9 +560,17 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // pass withholds it the way Warwick's Meditate copy is withheld (BbBuffRuntime.CopiedEffectCreates). NOT RETAIL: the shipped inibins
         // name it as the hit effect; owner decision, 27 October 2026: a foreign torch copied from another champion is a bug.
         if (data.Hit is { } hit && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, hit.Effect))
-            DrawDefaultEffect(hit.Effect, hit.Bone, target, frame, world: true);
+            DrawDefaultEffect(hit.Effect, hit.Bone, target, frame, world: true, besideScript: RecordHitBesideScript.Contains(script.Name));
         if (data.After is { } after && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, after)) DrawDefaultEffect(after, null, target, frame);
     }
+
+    /// <summary>
+    /// 1.0.0.150: spells whose script draws the same effect as the record's hit effect on the unit hit, and Riot's server sent both. Katarina's
+    /// Bouncing Blade and its bounces (KatarinaQ, KatarinaQMis: katarina_bouncingBlades_tar.troy at head in both records): Riot's 1.0.0.151
+    /// traffic (150/replays/151, 283 casts) sends on every unit hit the script's create (flags 0x20, target and bind the unit) and the hit pass's
+    /// (flags 0, bound at head, Katarina as the fourth net id), in the same frame.
+    /// </summary>
+    private static readonly HashSet<string> RecordHitBesideScript = new(StringComparer.OrdinalIgnoreCase) { "KatarinaQ", "KatarinaQMis" };
 
     /// <summary>
     /// 1.0.0.150: spells whose record names a hit effect that Riot's server never sent for them, in the replays of its 1.0.0.150 and 1.0.0.151
@@ -579,11 +583,36 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// (150/replays/152, the 150 protocol; no 150 replay has Pantheon and the three 1.0.0.151 ones that list him hold no game data) send it on none of 15 jumps and 13 falls,
     /// while pantheon_grandskyfall_cas, _tar_green, _up and _land go out (owner, 20 December 2026: an effect of another champion copied into a
     /// record and never sent by Riot is removed).
+    /// Elise's Spider Form and Human Form (EliseR, EliseRSpider; EliseRDummy has the same field) name Swain's swain_metamorph.troy: Riot's
+    /// 1.0.0.150 and 1.0.0.151 traffic sends it on none of 125 + 124 and 113 + 111 casts (spellcompare, 20 December 2026).
+    /// Spirit Rush's bolts (AhriTumbleMissile): the 132 record's Ahri_SpiritRush_tar.troy is drawn by its patch (Patches/AhriTumbleMissile.lua),
+    /// which picks Foxfire Ahri's variant as Riot's server did; the pass would add the base particle beside it.
     /// </summary>
     private static readonly HashSet<string> RecordHitNotSentByRiot = new(StringComparer.OrdinalIgnoreCase)
     {
         "GalioRighteousGustMissile", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
         "Pantheon_GrandSkyfall", "Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall",
+        "EliseR", "EliseRSpider", "EliseRDummy", "AhriTumbleMissile",
+        // Malphite's Ground Slam: globalhit_orange_tar.troy on no unit hit (150: 0 of 97 casts, 151: 0 of 353), Landslide_nova and the
+        // script's own effects went out.
+        "Landslide",
+        // Malzahar's Nether Grasp: the record's AlzaharNetherGrasp_tar.troy on no target (151: 0 of 18 casts, 152: 0 of 33); the script's
+        // AlzaharNetherGrasp_beam went out.
+        "AlZaharNetherGrasp",
+        // Vladimir's Tides of Blood: the VladimirTidesofBlood record (132 and 150 alike) names VladTidesofBlood_tar.troy as its hit effect and the
+        // spell is a self area cast, so the pass drew it at the cast on Vladimir and on every hero around him, allies included. Riot's 1.0.0.151
+        // traffic (4 games, 465 casts) sends it only where a VladimirTidesofBloodNuke missile lands (never more creates than missiles, none before
+        // 0.25 s), and on skin 5 never (0 of 142 casts: the nuke's script draws VladTidesofBlood_BloodKing_tar instead).
+        "VladimirTidesofBlood",
+        // Amumu's Tantrum: the 132 record's Tantrum_tar.troy is drawn by its patch (Patches/Tantrum.lua) as Riot's server drew it (bound to
+        // the unit hit on its spine, no target unit: 151, 1113 effects), with Sad Robot Amumu's variant; the pass would add the base beside it.
+        "Tantrum",
+        // Pantheon's Heartseeker Strike (E): the record names Cho'Gath's feast_tar.troy and globalhit_physical.troy; Riot's server sent neither (1.0.0.152:
+        // 0 of 198 casts; no 1.0.0.150/151 replay has a Pantheon), only the channel's globalhit_orange_tar on the unit hit.
+        "Pantheon_Heartseeker",
+        // Heimerdinger's CH-1 Concussion Grenade: the record's heimerdinger_CH1_grenade__temp_tar.troy on no unit hit (151: 0 of 99 casts); the
+        // script's own effects and the TestCubeRender went out.
+        "CH1ConcussionGrenade",
     };
 
     /// <param name="world">
@@ -596,11 +625,11 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// Reconstruction: the server has no animated skeleton, so the bone's point is its bind-pose height above the unit (GameData.JointHeight) times
     /// the unit's model scale; the after effect stays attached to the unit, as the client's second create (flags 0) is.
     /// </param>
-    private void DrawDefaultEffect(string effect, string? bone, Entity target, BbHookFrame frame, bool world = false)
+    private void DrawDefaultEffect(string effect, string? bone, Entity target, BbHookFrame frame, bool world = false, bool besideScript = false)
     {
         if (!_host.Spells.Data.HasClientParticle(effect)) return;
         var stem = effect.Contains('.') ? effect[..effect.LastIndexOf('.')] : effect;
-        if (frame.Effects.Any(done => done.Unit == target.NetId &&
+        if (!besideScript && frame.Effects.Any(done => done.Unit == target.NetId &&
                                       string.Equals(done.Name.Contains('.') ? done.Name[..done.Name.LastIndexOf('.')] : done.Name, stem,
                                           StringComparison.OrdinalIgnoreCase))) return;
         // Reconstruction: the server's order of a lethal hit and its death/effect delivery is not recovered; a lethal hit has taken the target's health before this pass runs, and the replication layer delivers the
@@ -614,7 +643,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // permission_shadowbolt_tar, permission_mana_flare_tar): the hit effect names the attacker's package, is bound to the unit hit at the
         // spell's hit bone (root for Veigar's Primordial Burst), has no target object, flags 0, the attacker as the fourth net id (@0xC) and
         // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height) on a living target.
-        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World);
+        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World, _host.Spells.Data.Paths, scriptLoadOrder: false);
         effects.EffectFourthNetId = (frame.Caster ?? frame.Owner)?.NetId ?? 0;
         try
         {
@@ -1604,10 +1633,15 @@ internal sealed partial class BbHookRouter : IBbHookSink
         var from = new Position3(attacker.Position.X, navigation.HeightAt(attacker.Position), attacker.Position.Z);
         // InitSpell asserts a positive designer cast time and a spell end at or after the cast frame.
         var castTime = Math.Max(attacker.AttackWindup, 0.05);
-        var info = new SpellCastInfo(SpellSystem.ProtocolHash(attack.SpellName), attacker.NetId, Math.Max(1, attack.Level), attacker.NetId,
+        // 1.0.0.150: Riot's server sent an attack's cast with no spell id (0) and with the attacker's attack speed multiplier, next to times
+        // already divided by it (1 282 casts of JudicatorRighteousFuryAttack, KogMawBioArcaneBarrageAttack and KennenMegaProc in the
+        // 1.0.0.150/151 replays: id 0 on every one, multiplier 1.00 to 3.60; an ordinary spell's cast has an id and 1.0). The server sent the
+        // attacker's id and 1.0.
+        var speed = attacker.AttackSpeedMod is > 0.0 and var mod && double.IsFinite(mod) ? (float)mod : 1.0f;
+        var info = new SpellCastInfo(SpellSystem.ProtocolHash(attack.SpellName), 0, Math.Max(1, attack.Level), attacker.NetId,
             // The swing's cost rides in the castInfo (ManaCost), which the client's own cost routine spends at its cast frame.
             missileNetId, at, at, [new SpellCastTarget(target.NetId, at, 0)], 0.0f, (float)_swingCosts.GetValueOrDefault(attacker.NetId),
-            checked((byte)attack.Slot), from, 1.0f,
+            checked((byte)attack.Slot), from, speed,
             (float)castTime, 0.0f, (float)Math.Max(attacker.AttackPeriod, castTime), 0.0f, AutoAttackFlag);
         _host.Spells.Effects.SendCast(attacker, info);
         _castSwingMissile = missileNetId;

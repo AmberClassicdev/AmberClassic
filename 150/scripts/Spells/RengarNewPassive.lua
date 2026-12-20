@@ -3,7 +3,9 @@
 -- attacks on landing (the order stands). Reconstruction: the 600 leap range (release guides); the landing on the target (V1.0.0.146);
 -- the arc's speed and height (RengarNewPassiveBuffDash.lua); the target is read with BBGetAttackTarget (an Amberline native: the shipped scripts have no getter for it).
 -- Wiki of October 2012: "This bonus lasts for ~0.5 second upon exiting brush or stealth": the state is the buff RengarNewPassiveBuff
--- (0.5 s, renewed while he is hidden), which also shows the player that the next attack leaps.
+-- (0.5 s, renewed while he is hidden), which also shows the player that the next attack leaps. As Riot's server (1.0.0.151 replays, 751
+-- adds): the buff is added once, 25000 s, when he gets hidden, and removed when the leap starts or (here) 0.5 s after he left the brush
+-- or the stealth; it was renewed every frame at 0.5 s before.
 -- The Bonetooth Necklace trophies are not here.
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "RengarNewPassiveBuffDash" }, SubBlocks = {
@@ -12,10 +14,20 @@ BuffOnUpdateActionsBuildingBlocks = {
     { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR" }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "Hidden", SrcValue = true } },
     } },
+    { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
     { Function = BBIf, Params = { Src1Var = "Hidden", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuff",
-          BuffAddType = BUFF_RENEW_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1,
-          Duration = 0.5, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+      { Function = BBSetVarInTable, Params = { DestVar = "LastHidden", DestVarTable = "InstanceVars", SrcVar = "Now" } },
+      { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "RengarNewPassiveBuff" }, SubBlocks = {
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuff",
+            BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1,
+            Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+      } },
+    } },
+    { Function = BBElse, Params = {}, SubBlocks = {
+      { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Var = "LastHidden", Src2VarTable = "InstanceVars", Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "Out" } },
+      { Function = BBIf, Params = { Src1Var = "Out", Value2 = 0.5, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+        { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuff" } },
+      } },
     } },
     { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuff" }, SubBlocks = {
       { Function = BBGetAttackTarget, Params = { UnitVar = "Owner", DestVar = "Prey" } },
@@ -36,6 +48,12 @@ BuffOnUpdateActionsBuildingBlocks = {
                 { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "PreyPos" } },
                 -- V1.0.0.146: "Now leaps directly on top of the target instead of slightly behind them".
                 { Function = BBSetVarInTable, Params = { DestVar = "Landing", DestVarTable = "NextBuffVars", SrcVar = "PreyPos" } },
+                { Function = BBSetVarInTable, Params = { DestVar = "Prey", DestVarTable = "NextBuffVars", SrcVar = "Prey" } },
+                { Function = BBSetVarInTable, Params = { DestVar = "FromBrush", SrcValue = false } },
+                { Function = BBIsInBrush, Params = { UnitVar = "Owner", ResultVar = "FromBrush" } },
+                { Function = BBSetVarInTable, Params = { DestVar = "FromBrush", DestVarTable = "NextBuffVars", SrcVar = "FromBrush" } },
+                -- Riot's server took the hidden state away as the leap starts (BuffRemove2 in the frame of Spell5, 1.0.0.151 replays).
+                { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuff" } },
                 { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuffDash",
                     BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
                     Duration = 0.75, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },

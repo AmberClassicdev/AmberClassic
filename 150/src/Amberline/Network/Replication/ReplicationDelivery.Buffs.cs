@@ -43,10 +43,33 @@ public sealed partial class ReplicationDelivery
         // (Reconstruction: their client effect with a non-zero running time, the late-sight ring and the 0x32's torch anchor, is unconfirmed).
         if (!IsHeldRenewal(view, packet.Plaintext.Span, out var add, out var held))
             return add.RunningTime > 0f ? SpellPackets.AddBuff(add with { RunningTime = 0f }) : packet;
-        return held.Count != add.Count || ClientActivationFx(add)
+        // 1.0.0.150 (20 December 2026): a renewal of a stacked copy (count above 1, a stack held at its cap included) goes out as the 0x1F
+        // (0x1C on the 150 wire) carrying the unchanged count, never as the 0x32 (0x2F): replays 150/1501/151, 0 renewals 0x2F of a copy
+        // whose count was above 1, against 10 062 count packets with an unchanged count for GravesPassiveGrit, 1 908 VolibearWStats,
+        // 1 099 JaxRelentlessAssaultAS, Warwick's passive and Poppy's W alike. Single-count renewals keep the choice below (Riot used both).
+        return held.Count != add.Count || add.Count > 1 || ClientActivationFx(add)
             ? SpellPackets.UpdateBuffCount(add.TargetNetId, add.Slot, add.Count, add.Duration,
                 add.CasterNetId, add.RunningTime)
             : SpellPackets.RenewBuff(add.TargetNetId, add.Slot, add.Duration, add.CasterNetId, 0f);
+    }
+
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): an add for a slot whose copy of the same buff this client still holds but whose time has run out goes out
+    /// after a remove of that copy, as Riot's server sent it. The wire carries the script's exact duration (ProtocolSpellEffectSink.WireDuration),
+    /// so a buff re-added on the period of its own duration lapses on the client just before the re-add; Riot then sent the remove (0x79) and
+    /// the fresh add (0xB4) in the same frame, and the renewal (0x1C) only while the copy was alive: replays 150/151, 15 815 removes and
+    /// 15 863 adds against 47 061 renewals for Sona's three auras, the same pattern for AegisoftheLegionAuraFriend and WillOfTheAncientsFriendly.
+    /// The held expiry (BuffLifecycle.TickBuffs) let the re-add take the slot and swallow that remove.
+    /// </summary>
+    private PlaintextPacket? LapsedCopyRemove(ReplicationView view, PlaintextPacket packet)
+    {
+        var bytes = packet.Plaintext.Span;
+        if (bytes.Length < 21 || bytes[0] != SpellPackets.BuffAddOpcode ||
+            !view.Buffs.TryGetValue((BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]), bytes[5]), out var held))
+            return null;
+        var hash = BinaryPrimitives.ReadUInt32LittleEndian(bytes[9..]);
+        if (held.Hash != hash || SimulationTime() < held.EndsAt) return null;
+        return SpellPackets.RemoveBuff(BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]), bytes[5], hash);
     }
 
     /// <summary>
