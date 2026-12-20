@@ -2,11 +2,11 @@
 -- 400 (the 150 spell's own cast radius, as the wiki gives it) for KatarinaW Effect1 (+ Coefficient x ability power) (+ Coefficient2 x bonus
 -- attack damage) magic damage. If a champion is hit she gains Effect2 percent movement speed for 1 s (1.0.0.145 notes).
 -- The KatarinaW record is an instant cast (SpellData Flags bit 2), so the client does not play its AnimationName (Spell2) by itself: the
--- script plays it, unlocked and blended (RiotZed's 4.17 traffic: Riot's server played it in the cast's frame). katarina_w_cas sits on
+-- script plays it, unlocked and blended (Riot's own 1.0.0.150/151 replays: PlayAnimation "spell2" in the CastSpellAns's frame; RiotZed 4.17 traffic too). katarina_w_cas sits on
 -- C_BUFFBONE_GLB_CENTER_LOC (same traffic).
 -- Sandstorm Katarina (skin 6: DesertKatarina, the seventh skin mesh of Katarina.inibin) gets the _sand variants the 150 file preloads.
 SelfExecuteBuildingBlocks = {
-  {Function = BBPlayAnimation, Params = {AnimationName = "Spell2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "spell2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", BoneName = "C_BUFFBONE_GLB_CENTER_LOC", EffectName = "katarina_w_cas.troy", Flags = 0, EffectIDVar = "Cast",
     TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},

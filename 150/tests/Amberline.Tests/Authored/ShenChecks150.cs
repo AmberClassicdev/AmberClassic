@@ -103,8 +103,8 @@ public static class ShenChecks150
         match.Refill();
         match.Advance(0.5);
         TestAssert.True(match.Cast(0, match.Foe), "Q casts on the foe");
-        for (var step = 0; step < 60 && Buff(match.Foe, "ShenDestabilize") is null; step++) match.Advance(0.05);
-        TestAssert.True(Buff(match.Foe, "ShenDestabilize") is not null, "the foe is marked");
+        for (var step = 0; step < 60 && Buff(match.Foe, "ShenVorpalStar") is null; step++) match.Advance(0.05);
+        TestAssert.True(Buff(match.Foe, "ShenVorpalStar") is not null, "the foe is marked");
         TestAssert.True(Buff(match.Hero, "ShenVorpalStarHeal") is null, "Shen's own blade does not heal him");
         TestAssert.True(match.Runtime.SpellCombat.ApplyDamage(match.Ally, match.Foe, 10, DamageType.Physical, DamageSourceKind.Basic), "the ally hits the foe");
         match.Advance(0.05);

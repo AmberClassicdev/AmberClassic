@@ -1,3 +1,4 @@
+using Amberline.Network.Protocol;
 using Amberline.Core;
 using Amberline.Core.Buffs;
 using Amberline.Scripting.BuildingBlocks.Runtime;
@@ -930,6 +931,40 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     private static double BuffAddDuration(string name, double duration) => duration;
 
     /// <summary>
+    /// The 1.0.0.150 FXCreateGroup package key of an effect this script run makes, as Riot's 150 server chose it (LoLReplay replays of
+    /// October 2012, keys turned back to their text): the package that brought the running script in. An item's script: "[Item]&lt;id&gt;"
+    /// (TearoftheGoddess_itm under [Item]3003 and 3004, BlackCleave_itm under [Item]3071); the spell of a hidden summoner item:
+    /// that item (TeleportHome and teleportarrive under [Item]2001, whose inibin names Recall); RecallImproved, which 414 Improved
+    /// Recall's MasteryImprovedRecallBuff puts in that slot: "[Mastery]414" (TeleportHomeImproved); a summoner spell's: "[Shared]"
+    /// (Summoner_Cast, Summoner_Flash, Summoner_Burn); anything else: "[Character]" with the caster's current character and skin
+    /// (DrMundo03 on his cleaver's Global_Slow, EliseSpider00 in spider form, AncientGolem00 on the blue buff's effect).
+    /// Without a source: OdinRecallImproved under [Mastery]414 like RecallImproved (no Dominion replay). 0 leaves the choice to Patch150Wire.
+    /// </summary>
+    private uint EffectPackage150()
+    {
+        if (!_host.HasFrame) return 0;
+        var frame = _host.Frame;
+        if (frame.ItemId != 0) return Patch150Wire.PackageHash($"[Item]{frame.ItemId}");
+        if (SummonerItemSpells150.TryGetValue(frame.ScriptName, out var package)) return Patch150Wire.PackageHash(package);
+        if (frame.ScriptName.StartsWith("Summoner", StringComparison.OrdinalIgnoreCase)) return Patch150Wire.PackageHash("[Shared]");
+        var caster = frame.Caster ?? (frame.Buff is { CasterNetId: not 0 } buff ? Spells.World.Get(buff.CasterNetId) : null) ?? frame.Owner;
+        if (caster is null) return 0;
+        var character = caster.ScriptCharacterData?.SkinName ?? (caster.UnitType == UnitType.Hero ? caster.ChampionName : caster.BoundCharacter ?? caster.Name);
+        return string.IsNullOrEmpty(character) ? 0 : Patch150Wire.CharacterPackageHash(character, caster.SkinId);
+    }
+
+    // The spells of the 150 hidden summoner items (DATA/Items/2001, 2002, 2005, 2006.inibin) and of the mastery that replaces recall.
+    private static readonly Dictionary<string, string> SummonerItemSpells150 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Recall"] = "[Item]2001",
+        ["InnateSpellHeal"] = "[Item]2002",
+        ["OdinRecall"] = "[Item]2005",
+        ["AramBlessedBarrier"] = "[Item]2006",
+        ["RecallImproved"] = "[Mastery]414",
+        ["OdinRecallImproved"] = "[Mastery]414",
+    };
+
+    /// <summary>
     /// The unit that owns a placemarker: the first unit that applied a buff to it (the owner rule in SpellBuffAdd; PropelTimer's
     /// PropelSpellCaster is applied with AttackerVar Owner, the Worm). Batch 174 part 2, Reconstruction: the exe does not say how
     /// retail credits a placemarker's adds; the placemarker leaves the world when its geyser ends, so its control and that control's
@@ -1072,6 +1107,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // BindFlexToOwnerPAR (Odin_Prism_Red/Green, the centre crystals' shards) sets it on the wire. The shipped scripts that set it bind the
         // flex to their owner's PAR, which the wire carries for the unit (ProductionMatchComposition.ReplicatesPar).
         var barePar = Flag(call, "BindFlexToOwnerPAR", false);
+        var package150 = EffectPackage150();
         // Batch 147 step 4: a proc hook run that holds its adds as one admission group holds its particles with them
         // (BbBuffRuntime.CommitProcAdds), so a group that cannot get every slot it needs draws none of the trigger effects
         // that stand before its adds in the script. The effect id a held create leaves is written when it is made.
@@ -1103,6 +1139,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             UnboundEffectFallback? fallback = placemarker is null && bound is { } host
                 ? new UnboundEffectFallback(host.Position, hostBeam is not null ? targetPoint : host.Position, hostBeam?.NetId ?? 0, hostBeam?.Position)
                 : null;
+            Spells.Effects.EffectPackage = package150;
             var id = sent ? Spells.Effects.CreateEffect(effect, placemarker?.Position ?? position, target: beam is not null || postTarget is not null ? targetPoint : placemarker?.Position ?? targetPoint,
                 targetNetId: placemarker is null ? (targetObject?.NetId ?? 0) : (beam?.NetId ?? 0), bindNetId: placemarker is null ? (bound?.NetId ?? 0) : 0, direction: direction,
                 ownerPosition: placemarker is null ? targetObject?.Position : (beam ?? postTarget)?.Position,
@@ -1110,9 +1147,13 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 boneName: call.Value("BoneName") as string, persistent: persistent,
                 livePositions: (placemarker is null || beam is not null || postTarget is not null) && faces && persistent ? () => (PositionOf(sourceOperand) ?? (bound ?? targetObject)!.Position,
                     PositionOf(targetOperand) ?? targetObject!.Position) : null,
-                flags: (ushort)((faces ? 0x0080 : 0) | (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
+                // 0x20 (EFFCREATE_SIMULATE_WHILE_OFF_SCREEN; 150 exe 0x9a03fc sets the emitter's render bit 2): Riot's 150 server set it on the
+                // script-made effects (LoLReplay replays of October 2012: 0x20 or 0xA0 with FacesTarget on 97% of them; 0 mostly on the engine's
+                // own hit effects). The 132 scripts pass no Flags of their own (0 in every SpellEffectCreate of release 0.0.0.68).
+                flags: (ushort)(0x0020 | (faces ? 0x0080 : 0) | (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
                 fowTeam: EffectTeam(call, "FOWTeam", "FOWTeamOverrideVar") ?? placemarker?.Team,
                 fowRadius: call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
+            Spells.Effects.EffectPackage = 0;
             // Batch 398 (Reconstruction): an unbound placemarker effect the script never removes ends with its cube. The client's bound emitter ends with its
             // unit, and this effect is sent unbound, so BbBuffRuntime.OnUnitDeath kills it when the cube's corpse goes (batch 404).
             // Batch 419 (Reconstruction, batch 418 evidence): a cube that is already dead has had its OnUnitDeath, so its effect ends with its corpse from here.

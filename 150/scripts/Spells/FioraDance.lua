@@ -8,8 +8,8 @@
 -- Effect3 (25)%. The 1.2 ratio is the League of Legends wiki's patch history (wiki.leagueoflegends.com/en-us/Fiora/Patch_history: 120%
 -- bonus AD from release until V4.20, when it became 90%); the 150 record's Coefficient (0.75) is not the tooltip's ratio (its @f1@ is
 -- script-computed). The 800 is a judgement.
+-- fiora_dance_cas.troy is FioraDanceStatus's (its 150 file preloads it).
 TargetExecuteBuildingBlocks = {
-  { Function = BBSpellEffectCreate, Params = { EffectName = "fiora_dance_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSpellEffect, Params = { DestVarTable = "CharVars", DestVar = "FioraDanceStrikes", Effect = 1 } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", Effect = 2 } },
   { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
