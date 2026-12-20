@@ -69,6 +69,29 @@ public static class AuthoredItemChecks
         }
     }
 
+    // owner, 20/12 (0.1.20): "check heart of gold et si il marche, le tooltip s'update pas". The 1.0.0.150 tooltips of the four gold items
+    // count "Gold Earned: @f1@"; the 132 scripts never set it (Patches/3093, 3096, 3098, 3132). Riot 150 (replay 5f6e5c45): +1 about every 2 s.
+    [Check("items.gold-per-ten-items-pay-and-count-their-gold")]
+    public static void GoldItemsPayAndCount()
+    {
+        foreach (var item in new[] { 3132, 3093, 3096, 3098 })
+        {
+            var (fixture, holder, other) = Duel(item);
+            using var production = fixture.Runtime;
+            void Run(double seconds) { for (var t = 0.0; t < seconds - 1e-9; t += 0.05) production.Tick(0.05); }
+            Run(100.0);
+            var tooltip = holder.ScriptSpellTooltips.TryGetValue(4, out var row) ? row[0] : double.NaN;
+            TestAssert.True(Math.Abs(tooltip - 50.0) <= 1.0, $"{item}: Gold Earned counts 0.5 a second (100 s -> {tooltip})");
+            var (holderGold, otherGold) = (holder.Gold, other.Gold);
+            Run(20.0);
+            var extra = (holder.Gold - holderGold) - (other.Gold - otherGold);
+            TestAssert.Near(10.0, extra, 0.6, $"{item}: the item pays 5 gold per 10 s beside the ambient income");
+            var after = holder.ScriptSpellTooltips[4][0];
+            TestAssert.True(Math.Abs(after - tooltip - 10.0) <= 1.0, $"{item}: the counter follows ({tooltip} -> {after})");
+            TestAssert.Equal(after, Math.Floor(after), $"{item}: the counter is a whole number");
+        }
+    }
+
     [Check("items.authored150.ruined-king-on-hit")]
     public static void RuinedKingDealsFourPercentOfCurrentHealth()
     {
