@@ -1,34 +1,42 @@
--- Syndra, Scatter the Weak: the wave's missiles, and a pushed Dark Sphere's path (see SyndraE.lua). NOT RETAIL: written for Amberline.
--- The fan from Syndra is drawn with this missile and does nothing by itself; the same missile flies with each pushed sphere. A unit it
--- meets is stunned only while a pushed sphere (SyndraEMarker) is within 150 of it. Syndra_E_impact marks the unit (the stub preloads it).
+-- Syndra, Scatter the Weak: a line of the wave (see SyndraE.lua). NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- The first ray to reach an enemy strikes it (once a cast: SyndraEMissile): Syndra_E_hit, the damage, SyndraEMissile and SyndraEDebuff for
+-- 2 s (Riot's 1.0.0.1501 traffic: both at the moment the wave reaches the unit, as a stun-type buff), and a knockback of 338 straight
+-- away from Syndra at 1600/s (SyndraEBump; Riot's minions: 9 of 13 knockbacks 335 to 338 long). Choice: the knockback length does not
+-- depend on where the unit stood (the shorter ones in the replay are not explained).
 TargetExecuteBuildingBlocks = {
-  { Function = BBSetVarInTable, Params = { DestVar = "Struck", SrcValue = 0 } },
-  { Function = BBForNClosestUnitsInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "Target", Range = 150,
-      Flags = "AffectFriends AffectMinions AffectUntargetable ", IteratorVar = "Sphere", MaximumUnitsToPick = 1, BuffNameFilter = "SyndraEMarker",
-      InclusiveBuffFilter = true }, SubBlocks = {
-    { Function = BBSetVarInTable, Params = { DestVar = "Struck", SrcValue = 1 } },
-  } },
-  { Function = BBIf, Params = { Src1Var = "Struck", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBIfNotHasBuff, Params = { OwnerVar = "Target", CasterVar = "Attacker", BuffName = "SyndraEImmunity" }, SubBlocks = {
-      { Function = BBGetSlotSpellInfo, Params = { DestVar = "ELevel", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
-          OwnerVar = "Attacker", Function = GetSlotSpellLevel } },
-      { Function = BBIfNotHasBuff, Params = { OwnerVar = "Target", CasterVar = "Attacker", BuffName = "SyndraEDebuff" }, SubBlocks = {
-        { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "SyndraE", Effect = 1, LevelVar = "ELevel" } },
-        { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "SyndraE", DataField = "Coefficient" } },
-        { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
-        { Function = BBApplyDamage, Params = { AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", TargetVar = "Target", Damage = 0,
-            DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
-            SpellDamageRatioVar = "Ratio", PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
-      } },
-      { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
-      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "Syndra_E_impact.troy", Flags = 0, EffectIDVar = "ImpactFx",
+  { Function = BBIfNotHasBuff, Params = { OwnerVar = "Target", CasterVar = "Attacker", BuffName = "SyndraEMissile" }, SubBlocks = {
+    { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
+    { Function = BBGetSlotSpellInfo, Params = { DestVar = "ELevel", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+        OwnerVar = "Attacker", Function = GetSlotSpellLevel } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "SyndraE", Effect = 1, LevelVar = "ELevel" } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "SyndraE", DataField = "Coefficient" } },
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "Syndra_E_hit.troy", Flags = 0, EffectIDVar = "HitFx",
           TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
           FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false,
           FacesTarget = false } },
-      { Function = BBGetSpellEffect, Params = { DestVar = "Stun", SpellName = "SyndraE", Effect = 2, LevelVar = "ELevel" } },
-      { Function = BBApplyStun, Params = { AttackerVar = "Attacker", TargetVar = "Target", Duration = 0, DurationVar = "Stun" } },
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "SyndraEImmunity",
-          BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 1,
+    -- A unit a pushed sphere already struck (SyndraEDebuff, SyndraEMarker.lua) takes no second damage (choice).
+    { Function = BBIfNotHasBuff, Params = { OwnerVar = "Target", CasterVar = "Attacker", BuffName = "SyndraEDebuff" }, SubBlocks = {
+      { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
+      { Function = BBApplyDamage, Params = { AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", TargetVar = "Target", Damage = 0,
+          DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
+          SpellDamageRatioVar = "Ratio", PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+    } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "SyndraEMissile",
+        BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 2,
+        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "SyndraEDebuff",
+        BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 2,
+        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+    { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+      { Function = BBGetUnitPosition, Params = { UnitVar = "Attacker", PositionVar = "From" } },
+      { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "At" } },
+      { Function = BBDistanceBetweenPoints, Params = { DestVar = "Knock", Point1Var = "From", Point2Var = "At" } },
+      { Function = BBMath, Params = { Src1Var = "Knock", Src1Value = 0, Src2Value = 338, DestVar = "Knock", MathOp = MO_ADD } },
+      { Function = BBGetOffsetAngle, Params = { UnitVar = "Attacker", OffsetPointVar = "Target", OutputAngleVar = "Angle" } },
+      { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Attacker", Distance = 0, DistanceVar = "Knock", OffsetAngle = 0,
+          OffsetAngleVar = "Angle", PositionVar = "Destination", PositionVarTable = "NextBuffVars" } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "SyndraEBump",
+          BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 0.25,
           BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
     } },
   } },
