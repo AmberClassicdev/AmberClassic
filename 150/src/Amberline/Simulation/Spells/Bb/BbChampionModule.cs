@@ -926,7 +926,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// <summary>Children whose cast answer Riot's 1.0.0.150 server never sent (see CastChild); a missile child still sends its missile.</summary>
     private static readonly HashSet<string> RiotSendsNoChildCastAnswer = new(StringComparer.OrdinalIgnoreCase)
     {
-        "GravesChargeShotShot", "GravesChargeShotXplode", "CannonBarrageBall",
+        "GravesChargeShotShot", "GravesChargeShotXplode", "CannonBarrageBall", "JaxLeapStrikeAttack", "JaxCounterStrikeAttack",
     };
 
     private void CastChild(BbChildCast child)
