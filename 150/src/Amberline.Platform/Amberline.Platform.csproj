@@ -13,6 +13,9 @@
          services), so this line keeps its own copies here and leaves host/'s to the 1.0.0.126 and 1.0.0.132 lines, which stay as they are. -->
     <Compile Remove="$(HostRoot)src\Amberline.Platform\AirGameDtos.cs" />
     <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformServices.cs" />
+    <!-- 1.0.0.150 repository: this line's releases are published in AmberClassicdev/amberclassic-150; this line's copy of the update check
+         links its releases page (PlatformLine.ReleaseQuery asks the same repository). -->
+    <Compile Remove="$(HostRoot)src\Amberline.Platform\HostUpdates.cs" />
     <!-- 1.0.0.150 line: AIR 1.70's accept window of a popped queue game (JOINING_CHAMP_SELECT) is in this line's copy of PlatformGames.cs. -->
     <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformGames.cs" />
     <!-- 1.0.0.150 line: AIR 1.70's parent frame pushes purchases and balances into the store page (updateCdpBalance, markCdpPurchase);
@@ -50,7 +53,8 @@
     <!-- Batch 857: the host's install and its start lock the install folder with the player installer's lock (InstallLock.cs). -->
     <Compile Include="$(HostRoot)src\Amberline.AirCompanion\InstallLock.cs" Link="Folders\InstallLock.cs" />
     <!-- Batch 917: Users, Add a user and the sign-up page give the invite link the player app reads, with the app's own codec and this line's values. -->
-    <Compile Include="$(HostRoot)src\Amberline.AirCompanion\InviteLink.cs" Link="Folders\InviteLink.cs" />
+    <!-- 1.0.0.150 repository: this line's copy of the codec names its own Join page (AmberClassicdev/amberclassic-150's GitHub Pages). -->
+    <Compile Include="..\Amberline.AirCompanion\InviteLink.cs" Link="Folders\InviteLink.cs" />
     <Compile Include="..\Amberline.AirCompanion\InviteLink.Line.cs" Link="Folders\InviteLink.Line.cs" />
     <ProjectReference Include="../Amberline.Host/Amberline.Host.csproj" />
     <ProjectReference Include="../Amberline.Rtmp/Amberline.Rtmp.csproj" />

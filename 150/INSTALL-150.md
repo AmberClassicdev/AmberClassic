@@ -106,10 +106,10 @@ Chaque joueur a besoin de quatre choses :
 1. **Le lien d'invitation** : sur le tableau de bord du 150, ou sur **Add a user**. C'est un lien de la ligne 150 : le
    joueur ne peut pas l'utiliser dans Amberline 132 Player.
 2. **L'application Amberline 150 Player** (`Amberline-150-Player-0.1.0.exe`). Deux façons :
-   - Publication (comme pour le 132) : une version GitHub étiquetée `p150-v0.1.0` sur le dépôt des versions
-     (`Amberline-Dev/Project-Amberline`, celui que lisent la mise à jour et la page Join), avec le zip, l'exe et leurs `.sha256`.
-     La page Join doit aussi être republiée : `docs/join/index.html` connaît maintenant la ligne 150. Tant que ce n'est pas fait,
-     le bouton de la page Join ne propose pas l'application 150.
+   - Publication : une version GitHub étiquetée `p150-v<version>` sur le dépôt du 150, `AmberClassicdev/amberclassic-150` (celui
+     que lisent la mise à jour et la page Join), avec le zip, l'exe, l'AppImage et leurs `.sha256`. La page Join du 150 est
+     `https://amberclassicdev.github.io/amberclassic-150/join/` : GitHub Pages de ce dépôt (branche `main`, dossier `/docs`), copie
+     de `150/docs/join/index.html`. Tant que les Pages ne sont pas activées, le lien d'invitation n'ouvre aucune page.
    - Sans publication : envoie l'exe toi-même. Le joueur le lance et colle le lien d'invitation dans la case
      **Paste the invite link the host sent you.**
 3. **Le jeu et le client AIR 150**. Le plus simple : dans **Settings**, **Game files**, coche **Share the game files with

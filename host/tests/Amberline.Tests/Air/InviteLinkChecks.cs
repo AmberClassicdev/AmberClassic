@@ -29,6 +29,8 @@ public static class InviteLinkChecks
 
     // The line's own scheme and first player-app release (126, 132, 150).
     private static string SchemeOf(string line) => line switch { "126" => "amberline-player", "132" => "amberline-132-player", _ => "amberline-150-player" };
+    // The line's Join page: the 1.0.0.150 line publishes in its own repository (AmberClassicdev/amberclassic-150).
+    private static string SpecPage => Codec.Line == "150" ? "https://amberclassicdev.github.io/amberclassic-150/join/#" : "https://amberline-dev.github.io/Project-Amberline/join/#";
     private static string FirstTag => Codec.Line switch { "126" => "v0.1.31", "132" => "p132-v0.1.11", _ => "p150-v0.1.0" };
 
     private static string Encode(string json) => Base64Url.EncodeToString(Encoding.UTF8.GetBytes(json));
@@ -46,7 +48,7 @@ public static class InviteLinkChecks
         TestAssert.Equal(ownEncoded, Codec.Encode(invite), "the spec's example encodes to the golden invite");
         TestAssert.Equal(ownEncoded, Encode(ownJson), "the golden invite is the spec's JSON in base64url");
         TestAssert.Equal(Codec.Page + "#" + ownEncoded, Codec.Link(invite), "the link is the Join page with the invite after #");
-        TestAssert.Equal("https://amberline-dev.github.io/Project-Amberline/join/#" + ownEncoded, Codec.Link(invite), "the spec's page");
+        TestAssert.Equal(SpecPage + ownEncoded, Codec.Link(invite), "the spec's page");
         TestAssert.Equal(invite, Codec.Decode(ownEncoded).Invite, "the golden invite decodes");
         // Batch 917 follow-up: no release version (a development build), a guide build (0.0.N) or a release before the line's first player-app
         // release names that release; it and later releases keep their own. patch.json carries the same release for build-server.ps1.
@@ -80,7 +82,7 @@ public static class InviteLinkChecks
         var (otherJson, otherEncoded) = Golden[Other];
         var otherLine = $"This invite is for the 1.0.0.{Other} server. Download that line's player from the invite page.";
         var otherScheme = SchemeOf(Other);
-        foreach (var form in new[] { otherEncoded, $"{otherScheme}:{otherEncoded}", "https://amberline-dev.github.io/Project-Amberline/join/#" + otherEncoded })
+        foreach (var form in new[] { otherEncoded, $"{otherScheme}:{otherEncoded}", SpecPage + otherEncoded })
             TestAssert.Equal(otherLine, Codec.Decode(form).Refusal, $"the other line's invite ({form})");
         TestAssert.Equal(Codec.Newer, Codec.Decode(Encode("""{"v":2,"line":"x"}""")).Refusal, "a newer format, whatever its other keys");
         TestAssert.Equal(Codec.Newer, Codec.Decode(Encode(ownJson.Replace("\"v\":1", "\"v\":7", StringComparison.Ordinal))).Refusal, "v 7");
@@ -88,7 +90,7 @@ public static class InviteLinkChecks
         foreach (var (damaged, why) in new (string?, string)[]
         {
             (null, "nothing"), ("", "empty"), ("   ", "spaces"), ("not an invite!", "not base64url"), (Encode("not json"), "not JSON"),
-            (Encode("[1,2]"), "not an object"), (Encode("{}"), "no keys"), (ownEncoded[..^4], "cut short"), ("https://amberline-dev.github.io/Project-Amberline/join/#", "no invite"),
+            (Encode("[1,2]"), "not an object"), (Encode("{}"), "no keys"), (ownEncoded[..^4], "cut short"), (SpecPage, "no invite"),
             (Swap("\"v\":1", "\"v\":0"), "v 0"), (Swap("\"v\":1", "\"v\":\"1\""), "v as text"), (Swap("\"v\":1,", ""), "no v"),
             (Swap("\"line\":\"" + Codec.Line + "\"", "\"line\":\"127\""), "another patch"), (Swap(",\"name\":\"My Server\"", ""), "no name"),
             (Swap("\"port\":8391", "\"port\":0"), "port 0"), (Swap("\"port\":8391", "\"port\":65536"), "port 65536"), (Swap("\"port\":8391", "\"port\":\"8391\""), "port as text"),

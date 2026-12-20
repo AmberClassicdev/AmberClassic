@@ -1,7 +1,9 @@
 {
-  "label": "1.0.0.150 (July 2012)",
+  "label": "1.0.0.150 (October 2012)",
   "clientZip": "patch-1.0.0.150-client-bundle.zip",
   "releaseTagPrefix": "p150-v",
+  "releasesPage": "https://github.com/AmberClassicdev/amberclassic-150/releases",
+  "joinPage": "https://amberclassicdev.github.io/amberclassic-150/join/",
   "firstPlayerRelease": "0.1.0",
   "home": { "name": "Amberline 150", "marker": "amberline-150-install.json" },
   "homeBefore637": false,
