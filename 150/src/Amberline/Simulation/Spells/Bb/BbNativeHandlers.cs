@@ -328,8 +328,13 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // are such scripts, while every item and talent one passes 0, so the AP term counts for those two sources as well.
         var spellSource = sourceNumber is (int)BbDamageSource.DAMAGESOURCE_SPELL or (int)BbDamageSource.DAMAGESOURCE_SPELLAOE
             or (int)BbDamageSource.DAMAGESOURCE_SPELLPERSIST;
+        // 150 (Riot 1.0.0.150/151 replays, 20 December 2026): a magic DAMAGESOURCE_PERIODIC call takes its coefficient as well. Teemo's Toxic
+        // Shot is the live one (ToxicShotParticle: impact and tick, both PERIODIC): Riot's pairs on one target are 10 and 6 without ability
+        // power, 26 and 10 at about 40, 159 and 61 at about 270, the tooltip's (+40% AP) and (+10% AP). Flat, the poison ignored ability
+        // power altogether. The other shipped magic PERIODIC calls with a coefficient are scripts nothing adds (LayWasteAoE, CannonBarrageAoE,
+        // SmiteMarker, ToxicShot_Internal) and SonaCrescendo's old tick, which the 150 line replaces; every item periodic passes 0.
         if (type == BbDamageType.MAGIC_DAMAGE && (spellSource || sourceNumber is (int)BbDamageSource.DAMAGESOURCE_PROC
-                or (int)BbDamageSource.DAMAGESOURCE_ATTACK))
+                or (int)BbDamageSource.DAMAGESOURCE_ATTACK or (int)BbDamageSource.DAMAGESOURCE_PERIODIC))
             amount += Sum(call, "SpellDamageRatio") * attacker.AbilityPower;
         else if (type == BbDamageType.TRUE_DAMAGE && spellSource)
             // Amber Classic (player report, 18 December 2026: "the true damage portion of Ahri Q doesn't scale with AP"): a spell's true
