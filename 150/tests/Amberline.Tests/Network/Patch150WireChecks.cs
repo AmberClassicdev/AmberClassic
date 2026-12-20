@@ -106,6 +106,22 @@ public static class Patch150WireChecks
         TestAssert.Equal(1200f, BinaryPrimitives.ReadSingleLittleEndian(fresh.AsSpan(0x5D)), "fresh speed");
     }
 
+    [Check("protocol.150-neutral-camp-empty-names-the-clearer")]
+    public static void NeutralCampEmptyNamesTheChampionThatClearedTheCamp()
+    {
+        // Riot's 150 server (replays of October 2012): 0xC0, 14 bytes, the clearing champion's net id at 5, the camp at 9, the flag at 13.
+        var packet = SpawnPackets.NeutralCampEmpty(7, 11);
+        var units = new Patch150Units { CampKiller = camp => camp == 11 ? Hero : 0 };
+        var wire = Wire(packet, units);
+        TestAssert.Equal(14, wire.Length);
+        TestAssert.Equal((byte)0xC0, wire[0]);
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "the champion that cleared camp 11");
+        TestAssert.Equal(11, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(9)), "camp");
+        TestAssert.Equal((byte)0, wire[13], "flag");
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(Wire(SpawnPackets.NeutralCampEmpty(7, 12), units).AsSpan(5)),
+            "a camp nobody cleared names no champion");
+    }
+
     [Check("protocol.150-channels-outside-the-enum")]
     public static void ChannelZeroAndLoadingKeepTheirNumbers()
     {
