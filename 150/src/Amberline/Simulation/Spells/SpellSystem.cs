@@ -1151,6 +1151,25 @@ public sealed partial class SpellSystem
         }
     }
 
+    /// <summary>
+    /// Patch 150: a windup child that a buff's hook casts (no slot press: Kha'Zix's evolutions, cast by his passive) takes the hero's order as
+    /// a windup slot cast does in <see cref="BeginChampionCast"/>: the walk or the attack stops and is handed back after the child's cast frame.
+    /// Riot's 1.0.0.151 player replay 1cadb5b9: each of the 3 evolutions (OverrideCastTime 2.0, CantCancelWhileWindingUp) stopped Kha'Zix
+    /// (a one-point path or no path at all) and his next path or attack came 2.0 s after the cast answer.
+    /// </summary>
+    internal void InterruptOrderForChildWindup(Entity hero, SpellData data)
+    {
+        PostponedHeroOrders.PostponeForCast(this, hero, data.CastDelay, _time);
+        _combat.InterruptBasicAttack(hero);
+        hero.Waypoints.Clear();
+        hero.Target = null;
+        hero.AttackTarget = null;
+        hero.HeroPursuit = null;
+        hero.AttackMoveGoal = null;
+        hero.LastAttackStopPoint = null;
+        HoldIdleAttacks(hero, data);
+    }
+
     // Reconstruction: scripts define their own order/timer changes; the retail
     // server's own hold after an order-interrupting cast is not recovered. This
     // emulator policy holds idle attacks for the designer duration to protect
