@@ -17,7 +17,7 @@ Every problem Amberline shows says what happened and what to do. Most problems a
 
 - **"Windows protected your PC"** (SmartScreen): Amberline is new and not signed, so Windows warns you. Download Amberline only
   from this repository. For a release zip, check that its SHA-256 matches the one on the Releases page. To see it, open PowerShell
-  in the zip's folder and type `Get-FileHash .\Amberline-132-<version>-win-x64.zip`. Then choose **More info**, and **Run anyway**.
+  in the zip's folder and type `Get-FileHash .\Amberline-150-<version>-win-x64.zip`. Then choose **More info**, and **Run anyway**.
 - **Smart App Control** (Windows 11): when it is on, it blocks unsigned programs, including Amberline. Amberline cannot change
   that setting, and it never asks you to turn protections off.
 - **User Account Control** (Windows asks for your permission):
@@ -33,14 +33,14 @@ Every problem Amberline shows says what happened and what to do. Most problems a
 
 #### A-NET-01
 
-**Another program uses a port Amberline needs (8490). Amberline may already be running for another Windows user, or the player
+**Another program uses a port Amberline needs (8590). Amberline may already be running for another Windows user, or the player
 app may be open for another server.** The number is the port.
 
 Amberline cannot start or update, because another program uses one of its ports. The usual causes:
 
 - Amberline is running for another Windows user on this PC. Sign in as that user and close its window.
-- A 1.0.0.126 Amberline is running on this PC (port 5222). Both lines use that port for chat, so only one of them can run at a
-  time. Close the other one's window, then start this one.
+- An Amberline 150 Player game is open on this PC: on a player's PC it uses ports 8590, 2299 and 5222. Close the game client and
+  the game.
 - You opened another host's server with its invite link, and its game client is still open. Close the game client and the game.
 - Another program uses the port. Close it, then start Amberline again.
 
@@ -63,8 +63,8 @@ Windows Firewall does not let your players in yet. The dashboard shows which cas
 - **Amberline could not read the Windows Firewall rules on this PC.** Check that Windows Firewall is running, then try again.
 - **Amberline cannot ask Windows Firewall to allow it from this folder. Its path has a character that Windows cannot pass
   safely.** Move Amberline to a folder whose path has only plain letters, digits, spaces, dots and dashes. Or add two inbound
-  rules by hand in Windows Defender Firewall, **Advanced settings**. Add one for the Amberline Platform program (TCP 8491) and
-  one for the Amberline server program (UDP 5319-5322, or the range Settings shows under **Games**), on Domain, Private and
+  rules by hand in Windows Defender Firewall, **Advanced settings**. Add one for the Amberline Platform program (TCP 8591) and
+  one for the Amberline server program (UDP 5419-5422, or the range Settings shows under **Games**), on Domain, Private and
   Public.
 
 #### A-NET-03
@@ -80,16 +80,16 @@ Your router refused to open a port:
 
 - **Your router does not allow programs to open ports.** Switch on UPnP for this PC, or open the ports by hand.
 - **Your router has no room for more open ports.** Remove old port forwardings on the router's page, or open the ports by hand.
-- **Your router keeps port 8491 for something else, such as its own port forwarding.** Open the ports by hand on the router's
+- **Your router keeps port 8591 for something else, such as its own port forwarding.** Open the ports by hand on the router's
   page.
-- **Your router refused to open port 8491 (its error ...).** The router gave another reason, with its own number. Open the ports
+- **Your router refused to open port 8591 (its error ...).** The router gave another reason, with its own number. Open the ports
   by hand on the router's page.
 
 The hosting guide explains how to [open the ports by hand](HOSTING.md#your-router).
 
 #### A-NET-05
 
-**Another computer in your home already uses port 5319.** Remove that port forwarding on the router's page, or stop the program
+**Another computer in your home already uses port 5419.** Remove that port forwarding on the router's page, or stop the program
 on the other computer. Then choose **Test again**.
 
 #### A-NET-06
@@ -116,7 +116,7 @@ link to every user. Then choose **Hide**. See [When your address changes](HOSTIN
 
 #### A-NET-10
 
-**user1 logged in, but their game could not connect to Amberline.** Games use the game ports (UDP 5319 to 5322, or the range
+**user1 logged in, but their game could not connect to Amberline.** Games use the game ports (UDP 5419 to 5422, or the range
 Settings shows under **Games**), not the sign-in port. A working login does not mean that the game ports are open.
 
 - Check that your router forwards the game ports to this PC, with UPnP or with port forwarding as in the router guide. Also check
@@ -140,8 +140,8 @@ These codes appear on the setup page's folder step, and in the support log.
 
 #### A-FILES-02
 
-**This folder has another version of the game. Amberline needs version 1.0.0.132 from 2012.** Amberline works only with patch
-1.0.0.132. Choose the folder from that download. It contains the game's program, `DATA` and `LEVELS`.
+**This folder has another version of the game. Amberline needs version 1.0.0.150 from 2012.** Amberline works only with patch
+1.0.0.150. Choose the folder from that download. It contains the game's program, `DATA` and `LEVELS`.
 
 #### A-FILES-03
 
@@ -152,7 +152,7 @@ These codes appear on the setup page's folder step, and in the support log.
 
 - **This folder does not contain the AIR client, which has an assets folder.** Choose the folder you downloaded it into.
 - **This AIR client is incomplete. 3 files are missing or damaged, for example ... Download it again.**
-- **This is another version of the AIR client. Amberline needs the one for version 1.0.0.132 from 2012.** Choose the AIR client
+- **This is another version of the AIR client. Amberline needs the one for version 1.0.0.150 from 2012.** Choose the AIR client
   from the same download as the game.
 
 #### A-FILES-05
@@ -209,7 +209,7 @@ new game. If it happens again, choose **Open the support log** and send it with 
 
 #### A-RUN-02
 
-- **This Amberline 132 belongs to another Windows user on this PC.** Only the Windows user who started it can open its page.
+- **This Amberline 150 belongs to another Windows user on this PC.** Only the Windows user who started it can open its page.
 - **This PC runs an Amberline that belongs to another Windows user, so this one cannot update it.** Sign in to Windows as that
   user and close Amberline there, then try again.
 
@@ -233,7 +233,7 @@ called UPnP. These problems can stop that:
 
 - **UPnP is off** ([A-NET-03](#a-net-03), [A-NET-04](#a-net-04)). Switch it on in your router's settings, where it is often
   called "Allow programs to open ports". Or open the ports by hand. The dashboard shows the steps, and so does
-  [the hosting guide](HOSTING.md#your-router). Forward TCP 8491 (sign-in) and UDP 5319 to 5322 (games) to this PC.
+  [the hosting guide](HOSTING.md#your-router). Forward TCP 8591 (sign-in) and UDP 5419 to 5422 (games) to this PC.
 - **A second router** ([A-NET-06](#a-net-06), double NAT). Your router is behind your provider's box. Put the box in bridge
   mode, open the same ports on both, or make your router the box's "exposed host".
 - **A shared provider address** ([A-NET-07](#a-net-07), CGNAT). Your provider gives one internet address to many homes, so
@@ -260,11 +260,11 @@ called UPnP. These problems can stop that:
 - **Nothing was changed. Your Amberline ... is not older than this download's build**: your Amberline is a release, or the same
   version as this release zip or newer. A release always counts as newer than a build made here. Update it with **Update now** on
   its page, or unzip the newest release zip and double-click its `START-HERE.cmd`. The guide looks only at this line's Amberline
-  (the **Amberline 132** icon, `C:\Amberline 132` by default). A 1.0.0.126 Amberline on this PC is a separate program, and the
-  guide never counts, updates or replaces it.
+  (the **Amberline 150** icon, `C:\Amberline 150` by default). A 1.0.0.126 or 1.0.0.132 Amberline on this PC is a separate
+  program, and the guide never counts, updates or replaces it.
 - **Nothing was changed. This download installs Amberline on the PC you start it on.** You typed `2` (a rented server) in the
   release zip's guide. Unzip the zip on a Windows server and type `1` there, or build a Linux server's package with the code
-  download's `132\START-HERE.cmd`.
+  download's `150\START-HERE.cmd`.
 - **Nothing was changed.** after step 3: you answered `N` to **Update this Amberline now?** To install Amberline in another
   folder instead, uninstall it first (`Uninstall Amberline.cmd` in its folder), then double-click `START-HERE.cmd` again.
 
@@ -281,13 +281,13 @@ called UPnP. These problems can stop that:
 
 ### Amberline's page
 
-- **Open Amberline 132 from its desktop icon.** For your safety, the page opens only through Amberline. Double-click the
-  **Amberline 132** icon, and it opens the page for you.
+- **Open Amberline 150 from its desktop icon.** For your safety, the page opens only through Amberline. Double-click the
+  **Amberline 150** icon, and it opens the page for you.
 - **This link has expired.** Each link works once, for 2 minutes. Start Amberline again from its desktop icon.
-- **Amberline 132 refused this request.** It came from another website. Use the page that Amberline opened for you.
+- **Amberline 150 refused this request.** It came from another website. Use the page that Amberline opened for you.
 - **The page expired. Choose again.** or **The page expired. Try again.** Open the page again and repeat what you did.
 - **Your copy cannot be shared.** (Settings, **Game files**) The reason follows. The game's or the AIR client's program is not
-  the 1.0.0.132 one, a folder contains a link, or a file cannot be read. Choose the right folders (**Change the folders**) or fix
+  the 1.0.0.150 one, a folder contains a link, or a file cannot be read. Choose the right folders (**Change the folders**) or fix
   the problem, then choose **Save** under **Game files** again. Until then, nothing is shared.
 - **Amberline is checking the game files before sharing them.** (Settings, **Game files**) Wait a few minutes, then open
   Settings again.
@@ -298,7 +298,7 @@ called UPnP. These problems can stop that:
 
 Each of these says **so nothing was installed**. The Amberline you have keeps running, and the download is deleted.
 
-- **There is no newer Amberline to install.** Your version is the newest `p132-v` release, or newer.
+- **There is no newer Amberline to install.** Your version is the newest `p150-v` release, or newer.
 - **GitHub has no download for this version that Amberline can verify.** The release has no zip and `.sha256` file where
   Amberline expects them. Use **Open the download page** and update by hand.
 - **Amberline could not download the update from GitHub.** Check the internet connection, then choose **Update now** again.
@@ -328,11 +328,11 @@ While Amberline guides old 1.0.0.126 shortcuts, these lines appear on the dashbo
 - **Update your Amberline for 1.0.0.126 to 0.1.26 or later**. Only a 1.0.0.126 Amberline of version 0.1.26 or later can offer
   the move to old shortcuts. On its page, choose **Updates**, then **Update now**. After the update has started it, close its
   window, then choose **Test again** here.
-- **Close your Amberline for 1.0.0.126**. Only one of the two lines can run at a time. Close the 1.0.0.126 window. Guiding starts
+- **Close your Amberline for 1.0.0.126**. Guiding answers on its sign-in port, TCP 8391. Close the 1.0.0.126 window. Guiding starts
   within 5 minutes, or when you choose **Test again**.
 - **Port 8391 is in use by another program**. The number is the port. Another program on this PC uses TCP port 8391. Close it,
   then choose **Test again**.
-- **Allow it through Windows Firewall**. Guiding needs its own rule, **Amberline 132 old sign-in**. Choose **Allow through
+- **Allow it through Windows Firewall**. Guiding needs its own rule, **Amberline 150 old sign-in**. Choose **Allow through
   Windows Firewall** on **Users**, then **Yes** when Windows asks ([A-NET-02](#a-net-02)). The dashboard's **Windows Firewall lets
   players in** check does not change.
 
@@ -356,11 +356,11 @@ Your host may send you a sign-up link, `https://<address>:<port>/register` (see 
 
 Your host sends you one link. It opens the server's Join page.
 
-1. Choose **Download Amberline 132 Player** and open the file. It is the same file for everyone, from the project's release page.
+1. Choose **Download Amberline 150 Player** and open the file. It is the same file for everyone, from the project's release page.
    Windows may show **Windows protected your PC**. Choose **More info**, then **Run anyway**. You only need to do this once. On
    Windows 11 with **Smart App Control** turned on, Windows blocks the app, and Amberline cannot change that.
 2. The app moves itself to its own folder and shows **Go back to your browser and click Join on the invite page.** Choose **Join**
-   on the page. Your browser may ask to open Amberline 132 Player. Allow it. If **Join** does not open anything, paste the link
+   on the page. Your browser may ask to open Amberline 150 Player. Allow it. If **Join** does not open anything, paste the link
    into the box under **If Join does not open anything, paste the invite link here.** and choose **Add**.
 3. The app asks **Add <server name> (<address>)?** Choose **Yes**. Nothing is added or downloaded before you do. The app then
    downloads the server's player tool (about 64 MB, only the first time) and opens the setup window.
@@ -389,7 +389,7 @@ game folders, the 2011 launcher and the install folder.
 
 - **Download the game from** the server's name, with the size. Your host shares the game, and setup found no copy on your PC.
   This button downloads and installs it.
-- **Use the client zip…**. The server does not share the game. Choose the client zip (`patch-1.0.0.132-client-bundle.zip`).
+- **Use the client zip…**. The server does not share the game. Choose the client zip (`patch-1.0.0.150-client-bundle.zip`).
   Your host can tell you where to get it.
 - **Install**. Setup found your own copy on this PC, or this PC is already set up (for a second server, or a repair).
 - **... is still preparing its game files. Try again in a few minutes.** Your host has just turned on sharing, and the server is
@@ -397,7 +397,7 @@ game folders, the 2011 launcher and the install folder.
 
 Messages in the setup window:
 
-- **This is not the 1.0.0.132 AIR client.** or **This is not the 1.0.0.132 game client.** Choose the folder from the 2012
+- **This is not the 1.0.0.150 AIR client.** or **This is not the 1.0.0.150 game client.** Choose the folder from the 2012
   download: the one with `assets` for the AIR client, or the one with `DATA` and `LEVELS` for the game.
 - **Setup stopped before it finished.** The window says why. For example, the install folder is inside the game folder, a
   program is running from that folder, the drive does not have enough free space, or the folder belongs to an Amberline server
@@ -415,17 +415,17 @@ Messages in the setup window:
   on this PC. Ask the person who manages it to run `fsutil 8dot3name set 0` once in a Command Prompt opened as administrator.
   Then choose **Try again**.
 - **This zip has no game client in it** (or no AIR client, or more than one), **is not a zip file**, **contains an unsafe
-  entry** or **is damaged**. Choose the client zip itself (`patch-1.0.0.132-client-bundle.zip`), or an undamaged copy of it.
+  entry** or **is damaged**. Choose the client zip itself (`patch-1.0.0.150-client-bundle.zip`), or an undamaged copy of it.
 - **A folder named ... is in the way.** Setup unpacks the client zip into a folder next to the install folder. Move or rename
   the folder the message names, then choose **Use the client zip…** again.
 
 Your folders are always either where they were or complete in the install folder. The client zip is only read. **Copy** copies
 the message so that you can send it to your host.
 
-Each patch line has its own setup. A 1.0.0.132 invite link installs **Amberline 132 Player**, with its settings in
-`%LOCALAPPDATA%\Amberline 132 Player`, its install folder (`Amberline 132` by default) and its entry **Amberline 132** in
-Windows' list of installed apps. If you also play on a 1.0.0.126 server, that setup (**Amberline Player**, **Amberline**) stays
-separate, with its own game files. Setup does not accept its install folder (**The install folder already has a folder for the
+Each patch line has its own setup. A 1.0.0.150 invite link installs **Amberline 150 Player**, with its settings in
+`%LOCALAPPDATA%\Amberline 150 Player`, its install folder (`Amberline 150` by default) and its entry **Amberline 150** in
+Windows' list of installed apps. If you also play on a 1.0.0.126 or 1.0.0.132 server, that setup stays separate, with its own
+game files. Setup does not accept its install folder (**The install folder already has a folder for the
 AIR client**), and removing one setup leaves the other in place. If a server's name is already on your desktop, the new icon
 gets a number (for example **Amberline 2**).
 
@@ -470,63 +470,21 @@ the game from** the server's name:
   copies the game to your user folder on drive C:, checks every file, removes the old copy and starts the game. This takes
   several minutes. **Cancel** starts nothing.
 - **The game cannot start because Windows did not give its files short names.** Moving did not help, or is not possible. The
-  message says what to do. Usually, remove Amberline 132 with its game files (`Uninstall.cmd` in your install folder, **Also
+  message says what to do. Usually, remove Amberline 150 with its game files (`Uninstall.cmd` in your install folder, **Also
   delete the game files**), then open your server's invite link again. If short names are also off on drive C:, first ask the
   person who manages the PC to run `fsutil 8dot3name set 0` once as administrator.
 - **The game could not be moved to drive C:.** Your game was not moved. Start again to try once more.
-- **Port 2199 is in use by another program.** (or 5222, 8490, 8393). Amberline needs these ports on your PC, and a program
+- **Port 2299 is in use by another program.** (or 5222, 8590). Amberline needs these ports on your PC, and a program
   outside this install is using one. This can be an Amberline server or another game client, including the one of a 1.0.0.126
-  server. Only one of the two lines can run at a time. Close that program, then choose **Try again**. If you do not know which
+  or 1.0.0.150 server, which also uses port 5222. Only one game client can run at a time. Close that program, then choose **Try again**. If you do not know which
   program it is, restart the PC.
 
 The details never show the server's address.
 
 ### The 2011 launcher
 
-If you have the original 2011 launcher's folder, the desktop icon can open that launcher instead of Amberline's own window. The
-launcher shows the server's news and status, and **Play** starts the game client and the game, as in 2011. Without the folder,
-the game starts the usual way.
-
-- **Where the folder goes.** During setup, choose it under **Advanced**, in the **2011 launcher (optional)** row. Or open the
-  invite link again on an install that does not have it yet. Setup then asks for the folder, or offers to download it if your
-  host shares it. Setup moves the launcher's own files into a `launcher` folder in your install folder, next to `companion`,
-  `air` and `game`. If the folder is inside an old installation (its path contains a `projects` folder), setup copies the files
-  and leaves the folder unchanged. You can also copy the launcher's files into that `launcher` folder yourself.
-- **Only version 1.0.1.19 works.** Setup and the start both check the launcher's program. A folder with another version, or
-  with a missing file, is not accepted, and the window says why.
-- **The language.** The launcher and the game stay in English, and the usual start always uses English.
-- **Every region leads to your server.** North America, EU West and EU Nordic & East all connect to the same server.
-- **The launcher closes right away.** It needs the same Windows components as the game, and a PC that runs the game has them.
-  Amberline then starts the game the usual way and shows the reason once, in the small window that starts the game:
-  **The classic launcher did not open: <reason>. Starting the usual way.** The reasons are:
-  - **The classic launcher folder is missing <a file>.** or **The classic launcher is not version 1.0.1.19.** Choose the
-    complete folder of the 2011 launcher, version 1.0.1.19.
-  - **The classic launcher's program file could not be read.** Close the program that may be using it, then start again.
-  - **Port 8393, 8394 or 8395 is in use by another program.** Close that program, then start again.
-  - **Another classic launcher or update service is already running on this PC.** Close the launcher's window, then start
-    again.
-  - **<a file> is running from <a folder>. Close it first.** A launcher, AIR client or game of this patch line or of the other
-    one (1.0.0.126) is still running from the launcher's folder on this PC. Close it, then start again.
-  - **Some of the other patch line's 2011 launcher files under <a folder> could not be removed. A program still uses them.**
-    The other patch line is 1.0.0.126. Close the program that uses them, then start again.
-  - **<a path> already exists and was not created by Amberline.** An old installation of the game, or part of one, is in the
-    folder the launcher uses on this PC (normally `C:\rads`). This message then appears at every start. Remove that old
-    installation's folders, or choose **Remove the 2011 launcher** (below) to use the usual start from then on.
-  - **The folder <a path> has a space in its path, so the classic launcher cannot start from it.** The classic start is not
-    possible on this PC. Amberline starts the usual way each time.
-  - **It closed before it was ready.** or **It was not ready within 60 seconds.** The launcher did not open the game client.
-    Start again. If it keeps happening, remove the 2011 launcher (below).
-  - For any other reason, send the message to your host.
-- **Last time the classic launcher did not open the game client.** After such a start, the next start asks what to do. Choose
-  **Open the classic launcher again** or **Start the usual way this time**. The question appears again until the game client has
-  opened through the launcher.
-- **Remove the 2011 launcher.** Open Amberline's uninstaller (its entry **Amberline 132** in Windows' list of installed apps, or
-  `Uninstall.cmd` in the install folder) and choose **Remove the 2011 launcher**. This removes its files and the files Amberline
-  made for it on this PC. From then on, the game starts the usual way. The option only appears while the launcher's folder is in
-  the install folder.
-- **Windows asks for administrator rights when the launcher starts.** Entries that an old installation of the game left in
-  Windows' list of installed apps can make the launcher's safety check ask for them. Remove the old entries (Settings, then
-  Apps), or ask your host for help.
+This line does not start the game through the original 2011 launcher. The game client always opens the usual way, even when
+setup was given a launcher folder.
 
 ### Logging in
 
