@@ -823,7 +823,11 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
     {
         // NeutralMinionDeath's third argument is the team the script pays the death reward to,
         // so the report carries the killer's team (Team.Neutral when the kill has no owner).
-        Jungle.OnDeath(neutral, Combat.CurrentTime, _world.Get(killerNetId)?.Team ?? Team.Neutral);
+        // The champion behind the kill (a pet's owner) is the one the 150 NeutralCampEmpty names (NeutralCampState.LastKillerNetId).
+        var killer = _world.Get(killerNetId);
+        var hero = killer?.UnitType == UnitType.Hero ? killer : killer is { OwnerNetId: not 0 } ? _world.Get(killer.OwnerNetId) : null;
+        Jungle.OnDeath(neutral, Combat.CurrentTime, killer?.Team ?? Team.Neutral,
+            hero?.UnitType == UnitType.Hero ? hero.NetId : 0);
         // The Baron's ExaltedWithBaronNashor is Spells/ResistantSkin.luaobj's BuffOnDeath, run by the script engine's
         // death hook (MatchGameplayHooks.OnDeath -> Sinks.OnUnitDeath) before this report.
         // Jungle and neutral services own all current neutral death effects.
