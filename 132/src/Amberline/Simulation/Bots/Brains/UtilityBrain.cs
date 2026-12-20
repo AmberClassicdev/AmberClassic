@@ -1793,10 +1793,12 @@ public sealed partial class UtilityBrain : IBrain
             // Sundial server.bot.utility.retreat-home: far off its lane with a hero just seen, the fountain stays the goal.
             var offLane = o.Lanes.Count == 3 && Distance(LanePoint(o, Progress(o, me.Position)), me.Position) > 1200.0 &&
                 o.Time - _faced < RecallSettle;
-            if (onFoot || offLane || t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain))
-                Move(o, o.OwnFountain, acts);
-            else
-                MoveOnLane(o, KeepOutOfTurrets(o, LanePoint(o, t)), acts);
+            var direct = onFoot || offLane || t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain);
+            // Amber Classic (owner, 19 December 2026): with enemies on the way home, the safest refuge instead (UtilityBrain.Flee).
+            var flee = FleeTo(o, direct ? o.OwnFountain : LanePoint(o, t));
+            if (_fleeRefuge is not null) Move(o, flee, acts);
+            else if (direct) Move(o, o.OwnFountain, acts);
+            else MoveOnLane(o, KeepOutOfTurrets(o, LanePoint(o, t)), acts);
             return true;
         }
         return true;
@@ -3397,7 +3399,7 @@ public sealed partial class UtilityBrain : IBrain
                     // Amber Classic (game b700a281: Flash "escape-chased" at 41% from Udyr at 19%): not out of a duel it wins.
                     if (_option == Option.Retreat && ((hp < 0.2 && near < 450.0) || doomed || chased) && !WinsDuel(o))
                     {
-                        var to = Toward(me.Position, o.OwnFountain, 400.0);
+                        var to = Toward(me.Position, EscapeGoal(o), 400.0);
                         act = self with { Point = to, End = to };
                         why = doomed ? "escape-doomed" : chased ? "escape-chased" : "escape-low";
                     }
@@ -3889,18 +3891,18 @@ public sealed partial class UtilityBrain : IBrain
                      Distance(chaser.Position, me.Position) <= EffectiveRange(s) + chaser.Radius && CondemnNow(o, s, chaser))
                 act = BrainAction.Cast(s.Slot, chaser.Position, chaser.Id);
             else if (IsDash(s) && s.Name != "Gate")
-                act = BrainAction.Cast(s.Slot, Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0))));
+                act = BrainAction.Cast(s.Slot, Toward(me.Position, EscapeGoal(o), Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0))));
             else if (s.Name.Equals("JarvanIVDemacianStandard", StringComparison.OrdinalIgnoreCase) &&
                      o.Self.Spells.Any(q => q.Ready && q.Rank > 0 && q.Name.Equals("JarvanIVDragonStrike", StringComparison.OrdinalIgnoreCase) &&
                          (!o.Self.UsesMana || me.Mana >= s.ManaCost + q.ManaCost)))
             {
-                var standard = Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s) - 50.0, 800.0)));
+                var standard = Toward(me.Position, EscapeGoal(o), Math.Max(AimFloor, Math.Min(EffectiveRange(s) - 50.0, 800.0)));
                 if (o.Walkable is { } walkable && !walkable(standard)) continue;
                 _flagAt = standard;
                 _flagTime = o.Time;
                 act = BrainAction.Cast(s.Slot, standard);
             }
-            else if (UnitDashes.TryGetValue(s.Name, out var onto) && EscapeUnit(o, s, onto, chaser) is { } hop)
+            else if (UnitDashes.TryGetValue(s.Name, out var onto) && EscapeUnit(o, s, onto, chaser, EscapeGoal(o)) is { } hop)
                 act = BrainAction.Cast(s.Slot, hop.Position, hop.Id);
             else if (Traps.Contains(s.Name)) act = BrainAction.Cast(s.Slot, me.Position);
             if (act is not BrainAction chosen) continue;
@@ -4250,12 +4252,13 @@ public sealed partial class UtilityBrain : IBrain
         ["ShadowStep"] = Onto.Any, ["JaxLeapStrike"] = Onto.Any, ["BlindMonkWOne"] = Onto.Ally, ["IreliaGatotsu"] = Onto.Enemy,
     };
 
-    /// <summary>The unit in the dash's range that takes it furthest toward its fountain (300 at least), away from the chaser (400).</summary>
-    private static UnitView? EscapeUnit(Observation o, SpellView s, Onto onto, UnitView chaser)
+    /// <summary>The unit in the dash's range that takes it furthest toward its refuge (300 at least; its fountain, or the flee's refuge),
+    /// away from the chaser (400).</summary>
+    private static UnitView? EscapeUnit(Observation o, SpellView s, Onto onto, UnitView chaser, Position2 refuge)
     {
         var me = o.Self.Unit;
         var range = EffectiveRange(s);
-        var mine = Distance(me.Position, o.OwnFountain);
+        var mine = Distance(me.Position, refuge);
         IEnumerable<UnitView> units = onto switch
         {
             Onto.Ally => o.Allies.Concat(o.Minions.Where(m => m.Team == me.Team)),
@@ -4263,9 +4266,9 @@ public sealed partial class UtilityBrain : IBrain
             _ => o.Allies.Concat(o.Minions).Concat(o.Enemies.Where(e => e.Id != chaser.Id)),
         };
         return units.Where(u => !u.Dead && u.Targetable && u.Id != me.Id && Distance(u.Position, me.Position) <= range + u.Radius &&
-                Distance(u.Position, o.OwnFountain) <= mine - 300.0 && Distance(u.Position, chaser.Position) > 400.0 &&
+                Distance(u.Position, refuge) <= mine - 300.0 && Distance(u.Position, chaser.Position) > 400.0 &&
                 !UnderEnemyTurret(o, u.Position, 0.0))
-            .OrderBy(u => Distance(u.Position, o.OwnFountain)).FirstOrDefault();
+            .OrderBy(u => Distance(u.Position, refuge)).FirstOrDefault();
     }
 
     /// <summary>
@@ -4817,7 +4820,11 @@ public sealed partial class UtilityBrain : IBrain
                     break;
                 }
                 var t = Math.Min(Progress(o, me.Position) - 0.08, front - 0.06);
-                if (t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain)) Move(o, o.OwnFountain, acts);
+                var lane = !(t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain));
+                // Amber Classic (owner, 19 December 2026): with enemies on the way home, the safest refuge instead (UtilityBrain.Flee).
+                var flee = FleeTo(o, lane ? LanePoint(o, t) : o.OwnFountain);
+                if (_fleeRefuge is not null) Move(o, flee, acts);
+                else if (!lane) Move(o, o.OwnFountain, acts);
                 else MoveOnLane(o, KeepOutOfTurrets(o, LanePoint(o, t)), acts);
                 break;
             }
