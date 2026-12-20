@@ -196,7 +196,9 @@ public static class BlueBuffLiveChecks
             bytes[0] is SpellPackets.BuffReplaceOpcode or SpellPackets.BuffUpdateCountOpcode &&
             BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..5]) == hero.NetId && bytes[5] == marker.Slot);
         Console.WriteLine($"utility marker: {renewals} in-place renewals in 1.0 s");
-        TestAssert.Equal(4, renewals, "one in-place renewal of the held slot per 0.25 s self-buff poll");
+        // 1.0.0.150: the marker is BUFF_Internal and never reaches the client (Riot sent no type-0 BuffAdd2, and no MonsterBuffs, in the
+        // 150/151 replays), so the polls renew nothing on the wire.
+        TestAssert.Equal(0, renewals, "the internal marker's renewals stay off the wire");
 
         // Archmage (Talents/253.luaobj): the script's own BBIfNotHasBuff keeps the poll from touching a live MasteryBlastBuff.
         var ardorHero = fixture.Hero(1);

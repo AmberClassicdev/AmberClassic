@@ -531,6 +531,17 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // have no hit effect in their record), with katarina_bouncingblades_tar_sand.troy for Sandstorm Katarina. The record's
         // katarina_bouncingBlades_tar.troy from this pass would sit beside the skin's own impact on the first unit.
         if (string.Equals(script.Name, "KatarinaQ", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Dr. Mundo's Sadism: the record names Warwick's HuntersCall_eff.troy as its hit effect, and Riot's server never sent it (1.0.0.150
+        // and 1.0.0.151 replays of 150/replays: 25 casts, each with dr_mundo_sadism_cas and _cas_02, no HuntersCall_eff in any of the 77 games).
+        if (string.Equals(script.Name, "Sadism", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Wukong's Decoy: the MonkeyKingDecoy record names monkeyKing_decoy_tar.troy as its hit effect, and the spell is a self cast, so the
+        // pass drew it on Wukong at the cast. Riot's traffic (150 spectator replay 97b41d48 and 1.0.0.151 replays: 38 casts) sends it only when the
+        // decoy bursts, on the units MonkeyKingDecoySwipe hits (that record names it too), never at the cast.
+        if (string.Equals(script.Name, "MonkeyKingDecoy", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Volibear's Majestic Roar: the VolibearE record (132 and 150 alike) names Warwick's HuntersCall_eff2.troy as its hit effect. Riot's
+        // 1.0.0.151 traffic (150/replays/151: 401 casts, no 151 note on the roar's visuals) sends volibear_E_cas, _cas_blast, both aoe indicators and
+        // volibear_E_tar on the units hit, and never HuntersCall_eff2, so the pass skips the roar (the 132 line withheld the same copy, batch 912).
+        if (string.Equals(script.Name, "VolibearE", StringComparison.OrdinalIgnoreCase)) return;
         if (RecordHitNotSentByRiot.Contains(script.Name)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
@@ -578,15 +589,32 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // and the log shows each of those killing blows sent as Die, then the bound effect. A dying target gets the effect at its
         // position instead, bound to nothing. Retail draws the pair on the client (the cast routine).
         var dying = !target.Alive || target.Health <= 0.0;
-        if (world)
+        var effects = _host.Spells.Effects;
+        // 1.0.0.150 (Riot's LoLReplay replays of October 2012, AlphaStrike_tar, BlindShot_tar, corki_gatlin_impact_buf, Dazzle_tar,
+        // permission_shadowbolt_tar, permission_mana_flare_tar): the hit effect names the attacker's package, is bound to the unit hit at the
+        // spell's hit bone (root for Veigar's Primordial Burst), has no target object, flags 0, the attacker as the fourth net id (@0xC) and
+        // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height) on a living target.
+        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World);
+        effects.EffectFourthNetId = (frame.Caster ?? frame.Owner)?.NetId ?? 0;
+        try
         {
-            var character = target.ScriptCharacterData?.SkinName ?? (target.UnitType == UnitType.Hero ? target.ChampionName : target.BoundCharacter ?? target.Name);
-            var height = bone is null ? 0.0 : (_host.Spells.Data.JointHeight(character, target.SkinId, bone) ?? 0.0) * Amberline.Simulation.Buffs.ModelScale.Of(target);
-            _host.Spells.Effects.CreateHitEffect(effect, target.Position, dying ? 0u : target.NetId, height);
+            if (world && dying)
+            {
+                var character = target.ScriptCharacterData?.SkinName ?? (target.UnitType == UnitType.Hero ? target.ChampionName : target.BoundCharacter ?? target.Name);
+                var height = bone is null ? 0.0 : (_host.Spells.Data.JointHeight(character, target.SkinId, bone) ?? 0.0) * Amberline.Simulation.Buffs.ModelScale.Of(target);
+                effects.CreateHitEffect(effect, target.Position, 0u, height);
+            }
+            else if (world)
+                effects.CreateEffect(effect, default, target: default, bindNetId: target.NetId, ownerPosition: default, boneName: bone);
+            else
+                effects.CreateEffect(effect, target.Position, targetNetId: dying ? 0u : target.NetId,
+                    bindNetId: dying ? 0u : target.NetId, boneName: dying ? null : bone);
         }
-        else
-            _host.Spells.Effects.CreateEffect(effect, target.Position, targetNetId: dying ? 0u : target.NetId,
-                bindNetId: dying ? 0u : target.NetId, boneName: dying ? null : bone);
+        finally
+        {
+            effects.EffectPackage = 0;
+            effects.EffectFourthNetId = 0;
+        }
         frame.Effects.Add((effect, target.NetId));
     }
 

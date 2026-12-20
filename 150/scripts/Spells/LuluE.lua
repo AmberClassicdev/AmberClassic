@@ -3,7 +3,7 @@
 -- champion gets a shield of Effect2 + Coefficient * AP for that time (LuluFaerieShield), and Pix fires its bolts when that ally attacks
 -- (LuluFaerieAttackAid). An enemy takes Effect4 + Coefficient2 * AP magic damage and Pix follows it, which gives Lulu's team its sight.
 -- Effect3 (50) and Effect5 (25) are not used: no source of the time says what they are.
--- What the client is shown: the Lulu_Spell3 clip of the 150 animation file, blended, at the cast; lulu_faerie_blink.troy where Pix was,
+-- What the client is shown: the Lulu_spell3 clip (Riot spelling, 1.0.0.150/151 replays) of the 150 animation file, blended, at the cast; lulu_faerie_blink.troy where Pix was,
 -- aimed at Pix, and one more on Pix where it lands; lulu_e_tar.troy on an enemy (the effects the 150 files of LuluE and
 -- LuluFaerieOverride preload; the binds are RiotZed's 4.17 notes, kit.lulu.traffic-417 and kit.lulu.e-animation-traffic).
 TargetExecuteBuildingBlocks = {
@@ -15,7 +15,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Previous", AttackerVar = "Owner", BuffName = "LuluFaerieAttackAid" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Pix", SrcVar = "Pix", SrcVarTable = "CharVars" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
-  { Function = BBPlayAnimation, Params = { AnimationName = "Lulu_Spell3", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
+  { Function = BBPlayAnimation, Params = { AnimationName = "Lulu_spell3", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Pix", PositionVar = "PixWas" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Nothing", PosVar = "PixWas", TargetObjectVar = "Pix", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
       SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,

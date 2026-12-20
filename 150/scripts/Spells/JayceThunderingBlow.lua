@@ -23,11 +23,15 @@ TargetExecuteBuildingBlocks = {
   {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
     DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0,
     PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "jayce_thunderingblow_tar.troy", Flags = 0, EffectIDVar = "Hit", BoneName = "C_BUFFBONE_GLB_CHEST_LOC",
+  -- Riot's 1.0.0.151 server (Jayce unchanged since 150; replays of 151 games, spellcompare.py) sent at the hit, in one group: the target effect
+  -- twice on the victim, on its "chest" and "top" bones, and jayce_thunderingblow_hit.troy bound to Jayce on "top", aimed at the victim.
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "jayce_thunderingblow_tar.troy", Flags = 0, EffectIDVar = "Hit", BoneName = "chest",
     TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
-  -- jayce_thunderingblow_hit.troy (sparks) is the other effect the 150 file preloads: drawn on the hammer, aimed at the target (this file's choice).
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jayce_thunderingblow_hit.troy", Flags = 0, EffectIDVar = "Sparks", BoneName = "BUFFBONE_CSTM_WEAPON_1",
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "jayce_thunderingblow_tar.troy", Flags = 0, EffectIDVar = "HitTop", BoneName = "top",
+    TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+    FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jayce_thunderingblow_hit.troy", Flags = 0, EffectIDVar = "Sparks", BoneName = "top",
     TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "JayceKnockedBuff", BuffAddType = BUFF_REPLACE_EXISTING,

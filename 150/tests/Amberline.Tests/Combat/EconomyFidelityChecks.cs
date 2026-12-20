@@ -113,10 +113,12 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Near(10.0, start, 0.51, "activation at the first 10 s comparison");
         TestAssert.False(big.Buffs.Concat(extra.Buffs).Any(buff => buff.Name == TeamSizeCatchUp.DeltaBuff),
             "the larger team gets no delta");
-        TestAssert.True(match.Captures[0].Packets.Any(packet => packet.Plaintext.Span[0] == 0xC0 &&
+        // 1.0.0.150: ChampionChampionDelta adds PositiveChampionDelta as BUFF_Internal, and an internal buff never reaches the client (Riot sent
+        // no type-0 BuffAdd2, and no PositiveChampionDelta, in the 150/151 replays).
+        TestAssert.False(match.Captures[0].Packets.Any(packet => packet.Plaintext.Span[0] == 0xC0 &&
             System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) ==
                 SpellPackets.BuffNameHash(TeamSizeCatchUp.DeltaBuff)),
-            "the known client buff is replicated as a real buff");
+            "the internal delta buff stays off the wire");
         TestAssert.Near(100.0, ExperienceFor(runtime, small), 1.0, "ramp starts near zero");
 
         // Ramp at 45 s: T = 0.5.

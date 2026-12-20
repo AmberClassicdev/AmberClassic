@@ -228,8 +228,13 @@ public static class Authored150EliseChecks
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Elise Ult_C", StringComparison.Ordinal)),
             "the climb clip plays: " + string.Join(" | ", match.Log.Animations));
         TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) > 300, "she has not moved yet");
-        match.Advance(0.4);
-        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "the climb is over after 0.5 s");
+        TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Elise Ult_D", StringComparison.Ordinal)),
+            "the hold clip plays with the climb (Riot 1.0.0.150 traffic)");
+        TestAssert.True(Buff(match.Foe, "EliseSpiderEIndicator") is not null, "the first quarter-second tick marks the foe");
+        match.Advance(0.35);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is not null, "still up 0.65 s after the cast (Riot's descents came 0.80 to 1.04 s after it)");
+        match.Advance(0.3);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "the third tick (0.75 s) brings her down");
         TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 100, $"she is on the foe ({Dist(match.Hero.Position, match.Foe.Position):0})");
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Elise Ult_E", StringComparison.Ordinal)), "the landing clip plays");
         TestAssert.False(match.Runtime.Combat.IsTargetable(match.Hero, match.Foe), "she is out of reach while she comes down");
