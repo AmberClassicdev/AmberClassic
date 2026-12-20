@@ -702,6 +702,42 @@ public static class Patch150WireChecks
     }
 
 
+    [Check("protocol.150-fx-script-origin-package")]
+    public static void FxCreateGroupNamesTheScriptOriginPackage()
+    {
+        // Riot's 150 replays: every effect names a package, the one of what made it ([Item]3003 = 0x7ccd13af, [Shared] = 0xd553ffbd,
+        // [Mastery]414 = 0xbc837ef6). A particle of Data/Particles takes the key the server noted for the effect; a character-folder
+        // particle keeps its folder's key.
+        TestAssert.Equal(0x7ccd13afu, Patch150Wire.PackageHash("[Item]3003"));
+        TestAssert.Equal(0xd553ffbdu, Patch150Wire.PackageHash("[Shared]"));
+        TestAssert.Equal(0xbc837ef6u, Patch150Wire.PackageHash("[Mastery]414"));
+        const uint shared = 0x1111, ahriBase = 0x2222, noted = 0x40000900, unnoted = 0x40000901;
+        var units = new Patch150Units
+        {
+            FxOwners = hash => hash == ahriBase ? [("Ahri", -1)] : null,
+            FxPackageOfEffect = id => id == noted ? 0xd553ffbdu : 0,
+        };
+        uint Package(uint effectHash, uint effect) =>
+            BinaryPrimitives.ReadUInt32LittleEndian(Wire(FxPackets.CreateGroup(effectHash, effect, new(100, 200),
+                new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), units).AsSpan(6));
+        TestAssert.Equal(0xd553ffbdu, Package(shared, noted));
+        TestAssert.Equal(0u, Package(shared, unnoted));
+        TestAssert.Equal(Patch150Wire.CharacterPackageHash("Ahri", 0), Package(ahriBase, noted), "the folder's package wins");
+
+        // The sink notes the key set around a create and forgets it with the kill.
+        uint next = 0x40000A00;
+        var sink = new Amberline.Simulation.Spells.ProtocolSpellEffectSink(new NullCombatQueue(), new Amberline.Simulation.Combat.ReplicationSyncCounter(),
+            new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0.0, _ => next++, _ => { });
+        sink.EffectPackage = 0xd553ffbdu;
+        var made = sink.CreateEffect("Summoner_Cast.troy", new(100, 200));
+        sink.EffectPackage = 0;
+        var plain = sink.CreateEffect("Summoner_Cast.troy", new(100, 200));
+        TestAssert.Equal(0xd553ffbdu, sink.PackageOf(made));
+        TestAssert.Equal(0u, sink.PackageOf(plain));
+        sink.KillEffect(made);
+        TestAssert.Equal(0u, sink.PackageOf(made), "forgotten with the kill");
+    }
+
     [Check("protocol.150-fx-name-hash-keeps-the-troy-extension")]
     public static void FxCreateGroupHashesTheListedName()
     {
@@ -798,5 +834,11 @@ public static class Patch150WireChecks
         TestAssert.Equal("NotIn150", string.Join(",", dropped));
         // Without the client's list (tests, tools) every name is sent.
         TestAssert.Equal((byte)0x17, Wire(SpellPackets.ChangeSlotSpellName(Hero, 1, "NotIn150", isSummoner: false), new Patch150Units())[0]);
+    }
+
+    private sealed class NullCombatQueue : Amberline.Simulation.Combat.ICombatPacketQueue
+    {
+        public void Enqueue(PlaintextPacket packet, bool global = false) { }
+        public void EnqueueLifecycle(uint victimNetId, uint killerNetId, Func<uint, PlaintextPacket> buildPacket) { }
     }
 }
