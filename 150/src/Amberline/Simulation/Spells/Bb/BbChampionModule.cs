@@ -538,6 +538,8 @@ public sealed class BbChampionModule : IChampionSpellModule
         host.Router.CastTarget = type == BbTargetType.TTYPE_Target ? system.World.Get(request.TargetNetId) : null;
         host.Router.CastPoint = request.Position;
         ChampionCastContext cast;
+        // 1.0.0.150: what the cast's hooks queue goes out after the cast's answer, as Riot's traffic has it (ReplicationDelivery.HoldCastHooks).
+        var hooksMark = system.Effects.CastHooksMark();
         try
         {
             // A windup spell pays at its cast frame (BbSpellProjectile -> SpellSystem.ChargeChampionCast), an instacast here.
@@ -545,6 +547,7 @@ public sealed class BbChampionModule : IChampionSpellModule
                 free: Router is { } toggles && toggles.IsSpellToggledOn(hero, slot), atCastFrame: !spell.IsInstant);
         }
         finally { host.Router.CastTarget = null; host.Router.CastPoint = null; }
+        system.Effects.HoldCastHooks(hero, hooksMark);
         // AdjustCooldown: the spell script may set the whole cooldown of this cast (the toggles' 0 or 0.5 s on the press that turns them on).
         if (Router is { } adjuster && adjuster.RunAdjustCooldown(script, hero, slot, rank) is { } adjusted)
         {
@@ -947,7 +950,12 @@ public sealed class BbChampionModule : IChampionSpellModule
         // child is flagged DoesntTriggerSpellCasts, which does not stop the character hook. It does stop the caster's BuffOnSpellCast for the child
         // (batch 324, BbHookRouter.RunChildSpellCast: Talon's Shadow Assault stealth survives its own ring of flagged children).
         if (hero.UnitType == UnitType.Hero && child.SlotType == BbSlotType.ExtraSlots)
+        {
+            // 1.0.0.150: the hooks' packets follow the child's answer too (ReplicationDelivery.HoldCastHooks).
+            var hooksMark = system.Effects.CastHooksMark();
             host.Router.RunChildSpellCast(hero, child.Slot, name, script, rank, child.Target);
+            system.Effects.HoldCastHooks(hero, hooksMark);
+        }
         // Reconstruction (owner playtest 25 September 2026, #7 and #22): a child cast with a cast time of its own plays its clip (Mystic Shot's,
         // Spiral Blade's), which outlasts that cast time: the first order after the cast frame stops it (Entity.CastClipActive, SpellSystem.CancelOrder).
         // A child that carries the force-casting bit (Yorick's three summons) gets a SpellCaster on the client (its cast routine), which owns the
