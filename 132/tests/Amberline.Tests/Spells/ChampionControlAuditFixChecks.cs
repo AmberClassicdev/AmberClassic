@@ -587,17 +587,28 @@ public static partial class ChampionLiveRegressionChecks
         match.Cast(0, 1, shaco, summoner: true);
         TestAssert.True(shaco.Buffs.Any(buff => buff.Name == "SummonerDot"),
             "real Ignite damage-over-time buff is attached before Hallucinate");
-        match.Cast(1, 3, shaco);
-        // The scripted R's 0.25 s windup runs in the spell system's tick, then the 0.25 s applicator follows.
-        runtime.Spells.Tick(.3);
-        runtime.Spells.TickLateChampions(.3);
-        TestAssert.True(shaco.Buffs.Any(buff => buff.Name == "HallucinateApplicator" &&
-            buff.Payload.Untargetable), "real Hallucinate untargetable window is active");
+        // Ignite's pulses ride Shaco's update pass (SpellSystem.StepSelfUpdate): the first at the pass after the add, the next one period
+        // (1.0 s) later at the first pass that reaches it. Hallucinate is cast so that its 0.25 s windup ends and its 0.25 s untargetable
+        // applicator runs across that second pulse.
+        const double step = 1.0 / 30.0;
         var health = shaco.Health;
-        runtime.Tick(.01);
-        TestAssert.True(shaco.Buffs.Any(buff => buff.Name == "HallucinateApplicator" &&
-            buff.Payload.Untargetable), "Hallucinate remains active during the periodic tick");
-        TestAssert.True(shaco.Health < health,
+        for (var waited = 0; waited < 9 && shaco.Health >= health; waited++) runtime.Tick(step);
+        TestAssert.True(shaco.Health < health, "Ignite's first pulse lands within one update pass");
+        runtime.Tick(.7);
+        match.Cast(1, 3, shaco);
+        bool Untargetable() => shaco.Buffs.Any(buff => buff.Name == "HallucinateApplicator" && buff.Payload.Untargetable);
+        var windowSeen = false; var tickedInside = false;
+        for (var waited = 0; waited < 24; waited++)
+        {
+            var before = Untargetable();
+            health = shaco.Health;
+            runtime.Tick(step);
+            windowSeen |= before;
+            // The pulse counts only when the applicator stood both before and after the step it landed in.
+            tickedInside |= before && Untargetable() && shaco.Health < health;
+        }
+        TestAssert.True(windowSeen, "real Hallucinate untargetable window is active");
+        TestAssert.True(tickedInside,
             "an already attached Ignite tick continues through untargetability");
     }
 

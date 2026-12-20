@@ -652,10 +652,18 @@ public static partial class ChampionLiveRegressionChecks
             // and 3 s of the buff's age); the age is read from the buff's remaining time (BuffState.ExpiresAt counts down from the duration) instead of
             // the hand-written payload's CrippleAge clock.
             double Age() => 4.0 - slow.ExpiresAt;
+            // The hook is sampled on the holder's update pass (0.25 s after the last sample, at the first 1/30 s step that reaches it: 8 steps),
+            // and its one-second BBExecutePeriodically counts from the sample that ran: each step of the decay comes at the first sample a second
+            // or more after the previous one, never before the script's own second and at most one pass late per period (plus the first sample's).
+            const double step = 1.0 / 30.0, pass = 8.0 / 30.0;
             for (var second = 1; second <= 3; second++)
             {
-                runtime.Tick(second + .1 - Age());
+                var held = slow.Payload.MoveSpeedMult;
+                AssertReduction(1 - .25 * (second - 1));
+                while (slow.Payload.MoveSpeedMult == held && Age() < 4.0 - step) runtime.Tick(step);
                 AssertReduction(1 - .25 * second);
+                TestAssert.True(Age() >= second - 1e-6 && Age() <= second * (1.0 + pass) + pass + step + 1e-6,
+                    $"{team}, dead={casterDies}, rank={impactRank}: decay step {second} comes at age {Age()}");
             }
             runtime.Tick(4.1 - Age());
             TestAssert.False(enemy.Buffs.Contains(slow), "the four-second slow expires normally with a dead caster");
@@ -1013,8 +1021,8 @@ public static partial class ChampionLiveRegressionChecks
             {
                 var packet = capture.Packets.Single(p => BuffPacket(p, 0xC0, hash)).Plaintext.Span;
                 TestAssert.Equal((byte)2, packet[6]);
-                // Batch 365 (wire grace): a renewal-type add carries one step of margin on its wire duration.
-                TestAssert.Equal((float)(5 + Amberline.Simulation.Spells.Bb.BbBuffRuntime.WireGraceStep), BinaryPrimitives.ReadSingleLittleEndian(packet[17..]));
+                // The add carries the script's own duration, with no wire margin (recorded 1.0.0.132 games; batch 365's +1/30 s is gone).
+                TestAssert.Equal(5f, BinaryPrimitives.ReadSingleLittleEndian(packet[17..]));
                 TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(packet[21..]));
             }
             var eye = target.Buffs.Single(buff => buff.Name == "EyeOfTheStorm");

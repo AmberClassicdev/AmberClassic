@@ -131,7 +131,11 @@ public static partial class ChampionLiveRegressionChecks
             var trap = match.Runtime.World.Entities.Values.Single(unit =>
                 unit.Kind == EntityKind.NidaleeTrap && unit.OwnerNetId == caster.NetId);
             recipient.Position = trap.Position;
-            match.Runtime.Tick(1.0);
+            // Bushwhack.luaobj arms the trap from its BuffOnUpdateActions (BBExecutePeriodically 0.9 s, not immediate) and scans for a victim
+            // on the runs after that. The hook rides the trap's update pass (0.25 s after the last one, at the first 1/30 s step that reaches
+            // it), so the arming and the scan each come up to one pass after the old fixed grid's: the second that was enough plus two passes.
+            for (var step = 0; step < 30 + 2 * 8 && !recipient.Buffs.Any(buff => buff.Name == "BushwhackDebuff"); step++)
+                match.Runtime.Tick(1.0 / 30.0);
             TestAssert.True(recipient.Buffs.Any(buff => buff.Name == "BushwhackDebuff" &&
                 buff.CasterNetId == caster.NetId), "real W trap hit installed the attached mark");
             TestAssert.True(match.Runtime.Combat.Kill(caster, recipient.NetId));
