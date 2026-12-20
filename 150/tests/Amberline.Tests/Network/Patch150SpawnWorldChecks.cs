@@ -28,8 +28,10 @@ public static class Patch150SpawnWorldChecks
         TestAssert.Equal(919.0f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(0xA)), "position at 0xA");
         TestAssert.Equal(1721.0f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(0x12)));
         TestAssert.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(0x16)), "skin id at 0x16");
-        // 0x824c3d: bits 0-8 the team, bit 9 ignore collision.
-        TestAssert.Equal((ushort)(200 | 1 << 9), BinaryPrimitives.ReadUInt16LittleEndian(wire.AsSpan(0x1E)), "team and flags at 0x1E");
+        // 0x824c3d: bits 0-8 the team, bit 9 ignore collision, bit 13 IsTargetable (Riot's 150/151 SpawnMinion: always set, with
+        // IsTargetableToTeam 0x02000000 at 0x20).
+        TestAssert.Equal((ushort)(200 | 1 << 9 | 1 << 13), BinaryPrimitives.ReadUInt16LittleEndian(wire.AsSpan(0x1E)), "team and flags at 0x1E");
+        TestAssert.Equal(0x02000000u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(0x20)), "IsTargetableToTeam at 0x20");
         TestAssert.Equal(1.5f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(0x24)), "visibility size at 0x24 (0x824d0e)");
         TestAssert.Equal((byte)'R', wire[0x28], "name at 0x28");
         TestAssert.Equal("Red_Minion_Wizard", System.Text.Encoding.ASCII.GetString(wire, 0x68, 17), "skin at 0x68");
