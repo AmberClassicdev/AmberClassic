@@ -110,8 +110,10 @@ public static class ItemSlowMarkerOwnershipLiveChecks
             $"{attackingTeam} QSS removes marker and every internal slow row");
         TestAssert.Near(baseSpeed, target.Speed, 1e-9,
             $"{attackingTeam} QSS leaves no stale movement penalty");
-        TestAssert.True(capture.Packets.Count(packet => IsBuffRemove(packet, target.NetId)) >= 3,
-            $"{attackingTeam} QSS publishes marker/internal removals to the target observer");
+        // 1.0.0.150: only the ItemSlow marker is on the client; the Internal_*Slow rows are BUFF_Internal and never reach it (Riot sent no
+        // type-0 BuffAdd2 in the 150/151 replays), so QSS sends the marker's removal alone.
+        TestAssert.True(capture.Packets.Count(packet => IsBuffRemove(packet, target.NetId)) >= 1,
+            $"{attackingTeam} QSS publishes the marker's removal to the target observer");
 
         // 3022 runs from its shipped Items/3022.luaobj ItemOnHitUnit and picks
         // the source's real attack range: one melee and one ranged basic hit,

@@ -26,7 +26,9 @@ public static partial class ChampionLiveRegressionChecks
             // Batch 181: VayneTumbleBonus carries the same wire name (its BuffName is VayneTumble), so the movement buff is told apart by its slot.
             var hash = SpellPackets.BuffNameHash("VayneTumble");
             var slot = buff.Slot;
-            TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => Opcode(packet) == SpellPackets.BuffAddOpcode &&
+            // 1.0.0.150: a BUFF_Internal buff never reaches the client (Riot sent no type-0 BuffAdd2 in the 150/151 replays; 434 Tumbles there and
+            // no Global_Haste after any): the internal movement buff stays off the wire.
+            TestAssert.Equal(0, match.Captures[0].Packets.Count(packet => Opcode(packet) == SpellPackets.BuffAddOpcode &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) == hash && packet.Plaintext.Span[5] == slot));
             TestAssert.False(match.Captures[0].Packets.Any(packet => IsNamedVisual(packet, "Global_Haste")),
                 "VAY-04: native hand effects have no explicit duplicate");
@@ -44,7 +46,7 @@ public static partial class ChampionLiveRegressionChecks
             else runtime.Tick(.4);
             runtime.Delivery.Flush();
             TestAssert.False(hero.Buffs.Any(buff => buff.Name == "VayneTumble"), "VAY-04: remove on " + ending);
-            TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0x80 &&
+            TestAssert.Equal(0, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0x80 &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == hash && packet.Plaintext.Span[5] == slot));
         }
     }
