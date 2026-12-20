@@ -10,7 +10,7 @@
     {"name": "Spell engine", "percent": 65, "state": "in progress"},
     {"name": "Jumps (final tests)", "percent": 90, "state": "in progress"},
     {"name": "Items", "percent": 25, "state": "in progress"},
-    {"name": "Bots", "percent": 45, "state": "in progress"},
+    {"name": "Bots", "percent": 90, "state": "review (PR 12)"},
     {"name": "Version 0.1.20 + VPS install", "percent": 0, "state": "next"}
   ]
 }
