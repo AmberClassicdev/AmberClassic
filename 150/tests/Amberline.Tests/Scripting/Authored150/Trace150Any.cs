@@ -91,5 +91,12 @@ public static partial class ChampionLiveRegressionChecks
             Try(slot, hero); Run150(match, 3.0, $"{champion} slot {slot} on itself");
         }
         Place(); Attack150(match, 0, annie); Run150(match, 3.0, champion + " attacks after the spells");
+        // TRACE150_HURT=<fraction>: then the champion's health is set to that fraction of its maximum and Annie attacks it for six seconds
+        // (Blitzcrank's Mana Barrier, which a hit below 20% sets off).
+        if (double.TryParse(Environment.GetEnvironmentVariable("TRACE150_HURT"), System.Globalization.CultureInfo.InvariantCulture, out var hurt))
+        {
+            Place(); hero.Health = hero.MaxHealth * hurt; annie.Position = new Position2(hero.Position.X + 300.0, hero.Position.Z);
+            Attack150(match, 1, hero); Run150(match, 6.0, champion + " hurt by Annie");
+        }
     }
 }
