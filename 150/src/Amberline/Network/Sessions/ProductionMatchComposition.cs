@@ -604,6 +604,9 @@ internal static class ProductionMatchComposition
             spellBuffs, hooks, dispatcher, data, rng, HeroOrderVisible,
             heroStats: stats);
         spells.ScriptPets = new BbPetServices(clones, boxes); // the spawn natives of the BuildingBlocks engine
+        // NOT RETAIL (BBSpotSeenByTeam150): the team sight of a unit's spot without its stealth, the rule RevealsEntity applies before stealth.
+        spells.TeamSpotSight = (team, unit) => unit.Team == team ||
+            VisibilityRules.ProvidersReveal(environment, TeamVision(team), unit.Position, unit.SelectionRadius);
         spells.EndZombieLife = hooks.EndZombieLife; // BBForceDead of a unit in a zombie life (Yorick's Omen of Death)
         stats.CastGateOpen = (hero, slot) => spells.ScriptCastGateOpen(hero, slot); // finding 32: Starcall's gate clears its castable bit
         stats.CastsWhileDisabled = (hero, slot) => spells.CastsWhileDisabled(hero, slot);
