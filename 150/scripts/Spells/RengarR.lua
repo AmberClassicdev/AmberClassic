@@ -49,6 +49,23 @@ OnBuffActivateBuildingBlocks = {
       EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
       SpecificTeamOnlyOverrideVar = "TeamID", UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
       FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  -- RengarRSkin (black and red veins, a heart, the RengarR heartbeat sound: Rengar's hunting screen; Hunter Rengar, skin 1, RengarRSkin_skn1)
+  -- on Rengar, for him alone, while he is stealthed. Named by the 1.0.0.150 stubs RengarRTrackSkin and RengarRTrackSkin1 (copies of Destiny,
+  -- so not sent as buffs). Source: Rengar's Champion Spotlight of 21 August 2012 (archive.org youtube-2N-0VSIob0M, 124-127 s): seen from
+  -- Rengar, a red full-screen tint rises about 1 s after he starts to fade, with the red mark over the nearby enemy champion.
+  { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "RengarSkin" } },
+  { Function = BBIf, Params = { Src1Var = "RengarSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarRSkin_skn1.troy", Flags = 0, EffectIDVar = "HuntFx",
+        EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+        UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false,
+        FacesTarget = false } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarRSkin.troy", Flags = 0, EffectIDVar = "HuntFx",
+        EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+        UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false,
+        FacesTarget = false } },
+  } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetStealthed } },
@@ -66,4 +83,5 @@ BuffOnLaunchAttackBuildingBlocks = {
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetStealthed } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "StealthFx", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "HuntFx", EffectIDVarTable = "InstanceVars" } },
 }

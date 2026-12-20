@@ -42,13 +42,14 @@ public static partial class ChampionLiveRegressionChecks
         {
             var darius = match.Hero(0); var annie = match.Hero(1);
             darius.SkinId = TraceSkin150;
-            for (var slot = 0; slot < 3; slot++) darius.SpellRanks[slot] = Math.Max(1, darius.SpellRanks[slot]);
+            for (var slot = 0; slot < 4; slot++) darius.SpellRanks[slot] = Math.Max(1, darius.SpellRanks[slot]);
             annie.Position = new Position2(darius.Position.X + 350.0, darius.Position.Z);
             match.Runtime.Tick(0.2); match.Clear();
             Cast150(match, darius, 0, darius.Position); Run150(match, 1.0, "Darius Q");
             Cast150(match, darius, 2, annie.Position); Run150(match, 1.5, "Darius E");
             Cast150(match, darius, 1, darius.Position); Run150(match, 0.5, "Darius W");
             Attack150(match, 0, annie); Run150(match, 1.5, "Darius W attack");
+            Cast150(match, darius, 3, annie.Position, annie); Run150(match, 1.0, "Darius R");
         }
     }
 
@@ -63,14 +64,6 @@ public static partial class ChampionLiveRegressionChecks
         rengar.Mana = 5.0; match.Runtime.Tick(0.2); match.Clear();
         Run150(match, 0.5, "Rengar at five Ferocity");
         Cast150(match, rengar, 1, rengar.Position); Run150(match, 0.5, "Rengar empowered W spends it");
-        Cast150(match, rengar, 3, rengar.Position);
-        var hunted = new List<string>();
-        for (var t = 0.0; t < 2.0; t += 1.0 / 30.0)
-        {
-            match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush();
-            hunted.AddRange(Trace150(match, 1, clear: false).Where(l => l.Contains("FXCreateGroup") || l.Contains("FXKill")));
-            match.Clear();
-        }
-        Dump150("Rengar R, what the hunted Annie (seat 1) is sent", hunted);
+        Cast150(match, rengar, 3, rengar.Position); Run150(match, 2.0, "Rengar R (the hunting screen is Rengar's own)");
     }
 }
