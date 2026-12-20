@@ -176,12 +176,11 @@ public sealed partial class SpellSystem
         if (!_updateLines.TryGetValue(unit, out var line)) _updateLines.Add(unit, line = new UpdateLine { NextAt = _time });
         line.SteppedAt = _time;
         line.Due = _time + 1e-9 >= line.NextAt;
-        // Owner's choice (20 December 2026, "Coder une approximation"): the next pass is one interval after the pass that ran, at the first step
-        // that reaches it (8 steps of 1/30 s, 0.267 s), no longer a fixed 0.25 s grid. Recorded 1.0.0.132 games: a unit's update ran every
-        // ~0.26 s (Prowl's renewals, median 0.266 s, 0.245 to 0.29), so a 0.5 s periodic landed every ~0.52 s (Garen's Judgment) and a 1.0 s one
-        // every ~1.04 s (Karthus' Defile). The exact retail rule is not known: Brand's 1.05 s blaze landed every 1.042 s, which a pass of
-        // 0.26 s does not explain.
-        if (line.Due) line.NextAt = _time + Bb.BbSelfUpdate.Interval;
+        if (line.Due)
+        {
+            var missed = Math.Floor((_time - line.NextAt) / Bb.BbSelfUpdate.Interval + 1e-9);
+            line.NextAt += Math.Max(1.0, missed + 1.0) * Bb.BbSelfUpdate.Interval;
+        }
         return line.Due;
     }
 

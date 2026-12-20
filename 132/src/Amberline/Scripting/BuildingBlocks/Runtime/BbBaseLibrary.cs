@@ -478,7 +478,7 @@ public static class BbBaseLibrary
         var endsAt = c.Host.CurrentBuffEndsAt;
         if (BbRuntime.LessEqual(dueAt, now + 1e-9) && (endsAt is not { } end || dueAt <= end - 1e-9))
         {
-            track[key] = c.Host.PeriodicStampsRunTime ? now : dueAt;
+            track[key] = dueAt;
             // The body is bracketed as a periodic's own (ExecutePeriodicSubBlocks): its permanent stat and vision
             // mutations accumulate on this periodic's clock, not on the buff's mutation clock (TurretDecay's and
             // ResistantSkin's 60 s pair).

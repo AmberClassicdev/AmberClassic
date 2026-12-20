@@ -2110,11 +2110,8 @@ internal sealed class BbBuffRuntime
                 due = instance.TickElapsed + 1e-9 >= instance.TickRate;
                 if (due) instance.TickElapsed -= instance.TickRate;
             }
-            else
+            else if (!instance.ActionsCarriesPeriodic)
             {
-                // Owner's choice (20 December 2026): a hook that owns a BBExecutePeriodically runs on its holder's pass too, as every
-                // other hook without a TickRate. Recorded 1.0.0.132 games: Garen's Judgment (period 0.5, ExecuteImmediately) hit 0 to
-                // 0.25 s after the cast, then every ~0.52 s; it hit at the cast, then every 0.500 s, while the hook ran every step.
                 // Batch 720 (owner decision, 8 November 2026). Reconstruction: no shipped file or source gives the phase (batch 718's
                 // research leans weakly this way). A bare hook runs on its holder's 0.25 s pass, the unit's one update line
                 // (SpellSystem.SelfUpdateDue, the line the self-buff polls run on: retail's per-unit obj_AI_Base update throttle,
@@ -2188,11 +2185,9 @@ internal sealed class BbBuffRuntime
         // time. Janna's ReapTheWhirlwind (TimeBetweenExecutions 0.5, seeded at the add sample) then fired its heal one
         // grid interval late — 0.25 / 0.99 / 1.49 where the script's own timing is 0.25 / 0.75 / 1.25, two pulses by
         // 1.4 s where the check counts three. On this clock the sample that reaches a due line is the one that runs it.
-        // Owner's choice (20 December 2026, the unit's update pass of SpellSystem.StepSelfUpdate): the next sample is one interval after the
-        // sample that ran, not on a fixed grid from the add.
         if (_host.Spells.CurrentTime + 1e-9 >= instance.StatsNextAt)
         {
-            instance.StatsNextAt = _host.Spells.CurrentTime + StatsUpdateInterval;
+            instance.StatsNextAt += StatsUpdateInterval;
             Resample(instance);
         }
     }
