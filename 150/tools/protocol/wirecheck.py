@@ -710,6 +710,7 @@ READERS = {
     (3, 0xBD): ("AiSetTargetHero", 9, "combat notes"),
     (3, 0xBE): ("GameClock", 9, "case 0x823672"),
     (3, 0xC1): ("OnReplication", replication, "case 0x823661 -> 0x971980"),
+    (4, 0xC1): ("OnReplication", replication, "same reader; Riot replays send it on channel 4, unsequenced"),
     (3, 0xC5): ("PopAllCharacterData", 5, "0x814a20"),
     (3, 0xCB): ("ShowHealthBar", show_health_bar, "0x815700"),
     (3, 0xCD): ("SpawnLevelProp", 179, "case 0x824d7a: prop name at 0x73"),
