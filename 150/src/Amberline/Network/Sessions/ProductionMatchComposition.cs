@@ -760,9 +760,7 @@ internal static class ProductionMatchComposition
             // on floor at its next stop (the client's stop-placement routine); a slot on floor keeps its exact point. Four cells at most: a point further from floor
             // is no fountain slot (a check composing another map than the process's places its heroes at the process map's spawns).
             if (navigation.NearestMovementFloor(hero.Position, maxCells: 4) is { } floor) hero.Position = floor;
-            // The mastery page is bound when the character is created, not on the first damage it takes: its live buffs
-            // (Ardor) are part of the hero's stats from the first refresh, the way SetVarsByLevel runs at creation.
-            hooks.LoadoutHooks?.OwnerFor(hero);
+            hooks.LoadoutHooks?.HoldLiveBuffs(hero);
             if (dispatcher.FindModule(hero.ChampionName) is BbChampionModule scripted)
             {
                 // The first hero of a script-driven champion binds its module to this match and installs the sink
@@ -775,6 +773,11 @@ internal static class ProductionMatchComposition
                 }
                 scripted.ActivateHero(hero);
             }
+            // The mastery page is bound when the character is created, not on the first damage it takes: its live buffs
+            // (Ardor) are part of the hero's stats from the first refresh, the way SetVarsByLevel runs at creation.
+            // 1.0.0.150 (20 December 2026): its live buffs after CharOnActivate (HoldLiveBuffs above), so the champion's passive takes the
+            // first buff slot as on Riot's server; installed before it, MasteryBlastBuff or MasteryImprovedRecallBuff took slot 0.
+            hooks.LoadoutHooks?.ReleaseLiveBuffs(hero);
             // Batch 159 part 3: the team-size catch-up controller (Spells/ChampionChampionDelta.luaobj). Every champion character
             // script adds it in CharOnActivate, which the block above just ran for a script-bound champion. The ten hand-written
             // champions never run a character script, and one script-bound champion's own script omits the add

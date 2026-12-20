@@ -260,7 +260,7 @@ public static class HostInstallChecks
             var tag = PlatformLine.ReleaseTagPrefix + "1.11.0";
             var github = new FakeGitHub
             {
-                Body = $$"""{"tag_name":"{{tag}}","html_url":"https://github.com/Amberline-Dev/Project-Amberline/releases/tag/{{tag}}","body":"<b>Faster</b> games"}""",
+                Body = $$"""{"tag_name":"{{tag}}","html_url":"{{HostUpdates.ReleasesPage}}/tag/{{tag}}","body":"<b>Faster</b> games"}""",
             };
             using var client = new HttpClient(github);
             var choices = Path.Combine(root, "choices");
@@ -275,7 +275,7 @@ public static class HostInstallChecks
             TestAssert.Equal($"GET {PlatformLine.ReleaseQuery} | Accept: application/vnd.github+json; " +
                 "User-Agent: Amberline | no body", github.Requests.Single(), "the one request and everything it sends");
             TestAssert.Equal("1.11.0", found.Latest);
-            TestAssert.Equal("https://github.com/Amberline-Dev/Project-Amberline/releases/tag/" + tag, found.Page);
+            TestAssert.Equal(HostUpdates.ReleasesPage + "/tag/" + tag, found.Page);
             await HostUpdates.CheckAsync(choices, client, at + TimeSpan.FromHours(23));
             TestAssert.Equal(1, github.Requests.Count, "not again within a day");
             await HostUpdates.CheckAsync(choices, client, at + TimeSpan.FromHours(24));
@@ -298,7 +298,7 @@ public static class HostInstallChecks
             // The page says what the check found, in plain words, with the download page and the steps; it never offers a download.
             var page = HostUpdates.Render("", HostVersion.Read(app), found);
             foreach (var phrase in new[] { $"You have {HostPages.Product} 1.10.0 (built 2 November 2026).", $"{HostPages.Product} 1.11.0 is out", "Open the download page",
-                         $"href=\"https://github.com/Amberline-Dev/Project-Amberline/releases/tag/{tag}\"", "&lt;b&gt;Faster&lt;/b&gt; games",
+                         $"href=\"{HostUpdates.ReleasesPage}/tag/{tag}\"", "&lt;b&gt;Faster&lt;/b&gt; games",
                          "Double-click Start Amberline. Your settings and users stay.", HostUpdates.Notice, "Check now" })
                 TestAssert.True(page.Contains(phrase, StringComparison.Ordinal), $"the page does not say {phrase}: {page}");
             TestAssert.False(page.Contains("<b>Faster", StringComparison.Ordinal), "the release text is shown as text");

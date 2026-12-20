@@ -22,6 +22,8 @@
     <Using Remove="System.Drawing" />
     <!-- Batch 797: the files both patch lines share are in host/ (included here, before the installer's Compile Remove below). -->
     <Compile Include="$(HostRoot)src\Amberline.AirCompanion\**\*.cs" LinkBase="host" />
+    <!-- 1.0.0.150 repository: this line's copy of the invite codec names its own Join page (AmberClassicdev/amberclassic-150's GitHub Pages). -->
+    <Compile Remove="$(HostRoot)src\Amberline.AirCompanion\InviteLink.cs" />
   </ItemGroup>
   <!-- NOT RETAIL: the client-files installer (the install-files mode, the friend launcher's setup) can be removed from a public build. While
        ClientFilesInstaller.cs (in host/, batch 797) exists it defines AMBERLINE_ARCHIVE_INSTALLER (Program.cs and the tests compile that
