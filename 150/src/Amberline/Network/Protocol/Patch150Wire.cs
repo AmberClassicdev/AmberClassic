@@ -110,6 +110,18 @@ public static class Patch150Wire
         // SpawnLevelProp branch 0 (132 byte 0x34, 150 0x32) creates a LevelPropAI (150 case 0x824d7a -> 0x81b8b0), whose tables differ.
         if (opcode == 0xDA && p.Length > 0x34 && p[0x34] == 0)
             units.Remember(BinaryPrimitives.ReadUInt32LittleEndian(p[5..]), UnitKind.LevelProp);
+        // ChainMissileSync (132 0x70 -> 150 0x69): Riot's 150 replays send it as [op][missile][count u32 @5][owner @9][count net ids @13],
+        // 13 + 4 x count bytes (Sivir's Ricochet 37 bytes with 6, Master Yi's Alpha Strike 29 with 4), not padded to the 32 slots built here.
+        if (opcode == SpellPackets.ChainMissileSyncOpcode && p.Length == 13 + 4 * SpellPackets.ChainMissileTargetSlots)
+        {
+            var targets = BinaryPrimitives.ReadInt32LittleEndian(p[5..]);
+            if (targets is >= 0 and <= SpellPackets.ChainMissileTargetSlots)
+            {
+                var chain = p[..(13 + 4 * targets)].ToArray();
+                chain[0] = 0x69;
+                return chain;
+            }
+        }
         if (opcode == 0xCD) return Replication(p, units);
         if (opcode == 0xF4) return Targetable(p, units);
         // PopAllCharacterData: 132 sends it as the 5-byte 0x6B; 150 registers it on its own opcode 0xC5 (PKT_S2C_PopAllCharacterData_s,
