@@ -269,9 +269,8 @@ public static class AirBotLobbyChecks
                     var offered = AirGameDtos.SkinIds(ids[p.Champion], skinsOff: false).Select(skin => skin % 1000).ToArray();
                     return offered.Length == 0 ? p.SkinId == 0 : offered.Contains(p.SkinId);
                 }), "every bot plays one of its champion's offered skins: " + string.Join(", ", roster.Skip(1).Select(p => $"{p.Champion} {p.SkinId}")));
-            // Owner, 26 October 2026: cheats for everyone. This human seat has no direct session on this PC (as a friend's tunnel seat),
-            // and it still gets the cheat commands; bot seats never do.
-            TestAssert.True(roster[0].CanCheat, "every human seat may cheat");
+            // Owner, 20 December 2026: the practice tool only in a game named with "[practice]"; this one is not, so no seat may cheat.
+            TestAssert.False(roster[0].CanCheat, "a human seat of an untagged game may not cheat");
             TestAssert.False(roster.Skip(1).Any(p => p.CanCheat), "no bot seat may cheat");
             TestAssert.Equal(10, roster.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count(), "roster names are unique");
             TestAssert.True(roster.Any(p => p.Name == "Annie Bot") && roster.Any(p => p.Name == "Annie Bot 2"),
@@ -319,36 +318,31 @@ public static class AirBotLobbyChecks
     }
 
     /// <summary>
-    /// Batch 680 (owner, 4 November 2026: "selected person will have cheats in all matches - only toggleable by the host"; it restates
-    /// batch 666's "Disable cheats" switch): a home host's games give the cheat commands to the logins Settings' list ticks, the host's
-    /// own as any other, and to nobody else. Before the list's first Save, batch 666's switch on ticks the host's own login (the
-    /// migration); once the list is saved, the old switch is ignored. The operator's start keeps every human seat; bots never cheat.
+    /// 1.0.0.150 line (owner, 20 December 2026: "Désactive le practice tool partout (hormis avec tag)"): only a custom game named with
+    /// "[practice]" gives the practice and cheat commands, to every human seat; any other game gives them to nobody, whatever Settings'
+    /// Cheat commands list ticks (batch 680's rule is no longer read by the 150 platform). Bots never cheat.
     /// </summary>
     [Check("server.host-cheats-off-by-default")]
     public static void HomeGamesGiveCheatsOnlyToTheLoginsSettingsTicks() => HomeCheatsAsync().GetAwaiter().GetResult();
 
     private static async Task HomeCheatsAsync()
     {
-        TestAssert.Equal((true, true), await CheatSeatsAsync(null), "the operator's start: every human seat");
-        TestAssert.Equal((false, false), await CheatSeatsAsync((host, _) => new { hostAccount = host }), "a platform.json from before the switch: nobody");
-        TestAssert.Equal((false, false), await CheatSeatsAsync((host, _) => new { hostAccount = host, allowCheats = false }), "the old switch off: nobody");
-        TestAssert.Equal((true, false), await CheatSeatsAsync((host, _) => new { hostAccount = host, allowCheats = true }),
-            "the old switch on, no list yet: the migration ticks the host's own login");
-        TestAssert.Equal((false, false), await CheatSeatsAsync((_, _) => new { allowCheats = true }), "the old switch on without a host login: nobody");
-        TestAssert.Equal((false, true), await CheatSeatsAsync((host, friend) => new { hostAccount = host, allowCheats = true, cheatAccounts = new[] { friend } }),
-            "a saved list: its friend only, the old switch ignored");
-        TestAssert.Equal((true, true), await CheatSeatsAsync((host, friend) => new { hostAccount = host, cheatAccounts = new[] { friend, host } }),
-            "both ticked: both");
-        TestAssert.Equal((false, false), await CheatSeatsAsync((host, _) => new { hostAccount = host, allowCheats = true, cheatAccounts = Array.Empty<long>() }),
-            "a saved empty list: nobody, the old switch ignored");
-        TestAssert.Equal((false, false), await CheatSeatsAsync((_, _) => "{ damaged"), "a platform.json that cannot be read: nobody");
+        // Owner, 20 December 2026: "Désactive le practice tool partout (hormis avec tag)". Only a custom game named with "[practice]"
+        // gives its human seats the practice and cheat commands; Settings' Cheat commands list and the operator's start no longer do.
+        TestAssert.Equal((false, false), await CheatSeatsAsync(null), "the operator's start, untagged: nobody");
+        TestAssert.Equal((false, false), await CheatSeatsAsync((host, friend) => new { hostAccount = host, cheatAccounts = new[] { friend, host } }),
+            "both ticked in Settings, untagged: nobody");
+        TestAssert.Equal((false, false), await CheatSeatsAsync((host, _) => new { hostAccount = host, allowCheats = true }), "the old switch on, untagged: nobody");
+        TestAssert.Equal((true, true), await CheatSeatsAsync(null, "Training [practice]"), "the operator's start, tagged: every human seat");
+        TestAssert.Equal((true, true), await CheatSeatsAsync((host, _) => new { hostAccount = host, cheatAccounts = Array.Empty<long>() }, "[Practice] solo"),
+            "nobody ticked in Settings, tagged: every human seat");
     }
 
     /// <summary>
     /// The cheat rights of the owner's (the host's) and a friend's seat in one launched custom game; <paramref name="settings"/> null is the
     /// operator's start, else home mode with the platform.json it makes from the owner's and the friend's account ids.
     /// </summary>
-    private static async Task<(bool Host, bool Friend)> CheatSeatsAsync(Func<long, long, object>? settings)
+    private static async Task<(bool Host, bool Friend)> CheatSeatsAsync(Func<long, long, object>? settings, string name = "Cheats")
     {
         var root = TemporaryDirectory("league-host-cheats");
         try
@@ -363,9 +357,8 @@ public static class AirBotLobbyChecks
             {
                 var file = Path.Combine(root, "platform.json");
                 File.WriteAllText(file, settings(owner.Id, friend.Id) is string text ? text : JsonSerializer.Serialize(settings(owner.Id, friend.Id)));
-                games.MayCheat = HostSettingsPage.CheatRule(file);
             }
-            var lobby = Id(games.Create(owner, "Cheats", "", 1, 10, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
+            var lobby = Id(games.Create(owner, name, "", 1, 10, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
             games.Join(friend, lobby, "");
             games.Start(owner.Id, lobby, (long)(double)((AsObject)games.Get(owner.Id, lobby))["optimisticLock"]);
             games.Pick(owner.Id, 81);
