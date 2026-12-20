@@ -1028,7 +1028,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
                 checked((byte)Math.Clamp(hero.SkillPoints, 0, byte.MaxValue))));
         // Patch 150: the evolution points and evolved slots (Kha'Zix), owner-only replicated fields.
         if (hero.EvolvePoints != 0 || hero.EvolveFlags != 0)
-            packets.Add(CombatPackets.HeroEvolve(hero.NetId, hero.EvolvePoints, hero.EvolveFlags));
+            packets.Add(CombatPackets.HeroEvolve(hero.NetId, hero.EvolvePoints, hero.EvolveFlags,
+                runtime.SyncIds.Next(hero.NetId)));
 
         // What BuildingBlocks scripts changed in the book (BBSetSpell on an inventory or extra slot, BBSetTargetingType): the same 0x35 and 0x1A
         // they sent when they ran, replayed in slot order. The four champion slot names went out above, as SetSpellData. A reconnect rebuilds

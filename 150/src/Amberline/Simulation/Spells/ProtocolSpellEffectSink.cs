@@ -627,7 +627,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 snapshot.Hp, snapshot.AttackDamage, snapshot.Speed, snapshot.Armor,
                 snapshot.SpellBlock, AttackSpeedMod: 1.0f,
                 ActionState: CharacterState.GhostedBit | CharacterState.ForceRenderParticlesBit,
-                MagicImmune: 1, Invulnerable: 1)));
+                MagicImmune: 1, Invulnerable: 1), _syncIds.Next(snapshot.NetId)));
         }
         if (managedProjection)
         {
@@ -1012,7 +1012,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Enqueue(SpellPackets.PauseAnimation(unit.NetId, paused));
 
     public void SendEvolve(Entity unit) =>
-        Enqueue(CombatPackets.HeroEvolve(unit.NetId, unit.EvolvePoints, unit.EvolveFlags));
+        Enqueue(CombatPackets.HeroEvolve(unit.NetId, unit.EvolvePoints, unit.EvolveFlags, _syncIds.Next(unit.NetId)));
 
     public void SendItemUse(Entity unit, int slot, int items, int charges) =>
         Enqueue(ItemsPackets.UseItem(unit.NetId, slot, items, charges));
