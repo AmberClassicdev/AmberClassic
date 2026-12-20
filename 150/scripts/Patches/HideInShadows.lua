@@ -17,6 +17,8 @@ Patches = {
   -- The attack speed bonus lasts 5 s ("for 5 seconds after coming out of invisibility"), not twice the time spent invisible.
   { Global = "OnBuffDeactivateBuildingBlocks", Function = "BBMath", Where = { DestVar = "TimeSinceLast", MathOp = "MO_MIN" },
     Block = { Function = BBSetVarInTable, Params = { DestVar = "TimeSinceLast", SrcValue = 5 } } },
+  -- The add sums its Duration (0.5) and TimeSinceLast; Riot's BuffAdd2 of HideInShadowsBuff carries 5.0 s (151 replays, 111 of 111).
+  { Global = "OnBuffDeactivateBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffName = "HideInShadowsBuff" }, Set = { Duration = 0 } },
   -- While invisible: 20% movement speed in place of the attack speed ("gains 20% movement speed", notes 1.0.0.143).
   { Global = "BuffOnUpdateStatsBuildingBlocks", Function = "BBIncStat", Where = { Stat = "IncPercentAttackSpeedMod" },
     Block = { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", Delta = 0.2 } } },

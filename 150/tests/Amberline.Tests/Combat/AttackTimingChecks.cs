@@ -83,7 +83,7 @@ public static class AttackTimingChecks
         TestAssert.Near(crit.Windup, match.Runtime.Combat.PendingHits.Single(hit => hit.SourceNetId == hero.NetId).WindupRemaining, 1e-6,
             "the crit lands at the crit slot's cast frame");
         match.Advance(Step);
-        var swing = capture.Packets.Skip(sent).Select(entry => entry.Packet).Single(packet => packet.Plaintext.Span[0] == 0x0D);
+        var swing = capture.Packets.Skip(sent).Select(entry => entry.Packet).Single(packet => packet.Plaintext.Span[0] is 0x0D or 0x1D);
         TestAssert.Equal((byte)0x44, swing.Plaintext.Span[14], "the 0x0D names the crit slot");
 
         match.Advance(2.0);
@@ -165,12 +165,13 @@ public static class AttackTimingChecks
             var client = ClientSwing("Nunu", swing.Slot, swing.Speed);
             var label = $"swing {index} at {swing.At:0.000} (slot {swing.Slot}, attack speed {swing.Speed:0.0000})";
             if (index + 1 < swings.Count)
-                TestAssert.True(swings[index + 1].At >= swing.At + client.Period - 1e-6,
+                // The extraTime byte counts hundredths, rounded up: a client start may read up to 0.01 s early.
+                TestAssert.True(swings[index + 1].At >= swing.At + client.Period - 0.01 - 1e-6,
                     $"{label}: the next 0x0D at {swings[index + 1].At:0.000} comes before the client's swing ends at {swing.At + client.Period:0.000}");
             var hit = hits.Where(at => at > swing.At + 1e-9).DefaultIfEmpty(double.NaN).First();
             if (double.IsNaN(hit) && index == swings.Count - 1) continue;
             TestAssert.True(index + 1 == swings.Count || hit < swings[index + 1].At + 1e-9, $"{label}: no hit before the next swing");
-            TestAssert.True(hit >= swing.At + client.Windup - 1e-6 && hit <= swing.At + client.Windup + Step + 1e-6,
+            TestAssert.True(hit >= swing.At + client.Windup - 1e-6 && hit <= swing.At + client.Windup + Step + 0.01 + 1e-6,
                 $"{label}: the hit at +{hit - swing.At:0.000} is not at the client's cast frame +{client.Windup:0.000}");
         }
     }
@@ -191,9 +192,10 @@ public static class AttackTimingChecks
                     speed = (double)value!;
                 continue;
             }
-            if (span[0] != 0x0D || BinaryPrimitives.ReadUInt32LittleEndian(span[1..]) != hero.NetId) continue;
+            if (span[0] is not (0x0D or 0x1D) || BinaryPrimitives.ReadUInt32LittleEndian(span[1..]) != hero.NetId) continue;
             var slot = span[14] - 0x40 is >= 0 and < 7 ? span[14] - 0x40 : 0;
-            result.Add((at, slot, speed));
+            // Patch 150: the client starts the swing at receipt + the extraTime byte (AttackWire150.TakeLateness).
+            result.Add((at + (span[9] - 0x80) / 100.0, slot, speed));
         }
         return result;
     }

@@ -486,8 +486,8 @@ public static class BbVfxChecks
         sink.SendStopAttack(hero);
         sink.SendStopAttack(minion);
         TestAssert.Equal(2, queue.Packets.Count, "two stop packets");
-        TestAssert.Equal(0x10, (int)queue.Packets[0].Plaintext.Span[5], "a hero's cancelled swing: DestroyMissile only");
-        TestAssert.Equal(0x10, (int)queue.Packets[1].Plaintext.Span[5], "so is every other unit's: never ForceSpellCast");
+        TestAssert.Equal(CombatPackets.CancelWindupFlags, queue.Packets[0].Plaintext.Span[5], "a hero's cancelled swing: DestroyMissile + KeepAnimating (Riot 150 replays: 0x11), never ForceSpellCast");
+        TestAssert.Equal(CombatPackets.CancelWindupFlags, queue.Packets[1].Plaintext.Span[5], "so is every other unit's: never ForceSpellCast");
         queue.Packets.Clear();
         hero.ClientAttackArmed = minion.ClientAttackArmed = true;
         sink.SendStopAttack(hero);
@@ -499,10 +499,18 @@ public static class BbVfxChecks
         queue.Packets.Clear();
         hero.ClientAttackArmed = minion.ClientAttackArmed = true;
         hero.ClientSwingMissileNetId = minion.ClientSwingMissileNetId = 0x40020001;
+        hero.AttackCooldown = 0.5;
         sink.SendStopAttack(hero);
         sink.SendStopAttack(minion);
-        TestAssert.Equal(0x02, (int)queue.Packets[0].Plaintext.Span[5], "a hero's standing swing that is the current SpellCaster: its cast frame is forced");
-        TestAssert.Equal(0x02, (int)queue.Packets[1].Plaintext.Span[5], "so is every other unit's");
+        // Patch 150 (Riot's 1.0.0.150 replays): ForceSpellCast with KeepAnimating (0x03) for a standing swing.
+        TestAssert.Equal(CombatPackets.StandingSwingFlags, queue.Packets[0].Plaintext.Span[5], "a hero's standing swing that is the current SpellCaster: its cast frame is forced");
+        TestAssert.Equal(CombatPackets.StandingSwingFlags, queue.Packets[1].Plaintext.Span[5], "so is every other unit's");
+        queue.Packets.Clear();
+        hero.ClientAttackArmed = true;
+        hero.ClientSwingMissileNetId = 0x40020002;
+        hero.AttackCooldown = 0.0;
+        sink.SendStopAttack(hero);
+        TestAssert.Equal(CombatPackets.LandedAttackFlags, queue.Packets[0].Plaintext.Span[5], "a hero past its attack period: nothing forced (Riot 0x00)");
     }
 
     [Check("scripting.bb-vfx-sivir-q-cancels-the-swing-so-its-animation-plays")]

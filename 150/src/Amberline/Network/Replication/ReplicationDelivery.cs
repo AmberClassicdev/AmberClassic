@@ -50,6 +50,9 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
     private readonly Dictionary<(ReplicationObserver Observer, uint NetId),
         (ForcedMoveState Move, Position2 Position, Position2 Destination, bool TargetVisible)> _leeFollowDashes = new();
     private readonly Dictionary<(ReplicationObserver Observer, uint NetId), bool> _leeDashSent = new();
+    // Patch 150: the attack sequence (AttackWire150) whose first packet each client got for each unit; kept while the unit stays in the
+    // client's sight (PruneAttackSequences).
+    private readonly Dictionary<(ReplicationObserver Observer, uint NetId), uint> _attackSequences = new();
 
     public ReplicationDelivery(
         WorldState world,
@@ -158,6 +161,15 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
     }
 
 
+    // A unit that left a client's sight (or died) starts its next attack there afresh: its client may have dropped the swing.
+    private void PruneAttackSequences()
+    {
+        if (_attackSequences.Count == 0) return;
+        foreach (var key in _attackSequences.Keys.ToArray())
+            if (!key.Observer.Ready || !key.Observer.View.Visible.Contains(key.NetId) || World.Get(key.NetId) is not { Alive: true })
+                _attackSequences.Remove(key);
+    }
+
     public void Flush()
     {
         RefreshManagedBallProjections();
@@ -172,6 +184,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         _revealedMinionRoutes.Clear();
         _leeDashSent.Clear();
         _springRevealed.Clear();
+        PruneAttackSequences();
         foreach (var packet in _pending.OfType<PacketReplicationMessage>())
         {
             var opcode = packet.Packet.Plaintext.Span.Length == 0
@@ -418,11 +431,28 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
                     // OnMissileLaunch, which play at the missile whatever the fog), from wherever it last held the attacker. The attack reveal comes at the
                     // server's cast frame, one step after the client's own. Such a client gets BasicAttackPos (0x1D) instead, whose handler first
                     // puts the attacker at the packet's point (CombatPackets.BasicAttackAt). Which clients retail sent a swing to is server code.
+                    // Patch 150 (AttackWire150): the first attack of a sequence a client gets is a BasicAttackPos (0x1D) at the attacker's
+                    // position, the further ones of a hero or turret a BasicAttack (0x0D); a minion's, monster's or pet's further attacks are
+                    // not sent, its client repeats the attack itself. Riot's 1.0.0.150 server, replays 14aa14e8, 5f6e5c45, 97b41d48.
+                    else if (packet.Packet.Plaintext.Span[0] == CombatPackets.BasicAttackOpcode && packet.Packet.Plaintext.Length == 15 &&
+                             AttackWire150.MetaOf(packet.Packet) is { } attack && World.Get(attack.Attacker) is { } swinging)
+                    {
+                        var key = (observer, attack.Attacker);
+                        var continues = routeVisible.Contains(attack.Attacker) &&
+                                        _attackSequences.TryGetValue(key, out var sequence) && sequence == attack.Sequence;
+                        _attackSequences[key] = attack.Sequence;
+                        if (!continues) Send(observer, CombatPackets.BasicAttackAt(packet.Packet, swinging.Position));
+                        else if (!attack.Repeats) Send(observer, packet.Packet);
+                    }
                     else if (packet.Packet.Plaintext.Span[0] == CombatPackets.BasicAttackOpcode && packet.Packet.Plaintext.Length == 15 &&
                              packet.Packet.EntityReferences.FirstOrDefault() is { NetId: var attackerId } && !routeVisible.Contains(attackerId) &&
                              World.Get(attackerId) is { } attacker)
                         Send(observer, CombatPackets.BasicAttackAt(packet.Packet, attacker.Position));
-                    else Send(observer, AsHeldBuffUpdate(observer.View, packet.Packet));
+                    else
+                    {
+                        if (LapsedCopyRemove(observer.View, packet.Packet) is { } lapsed) Send(observer, lapsed);
+                        Send(observer, AsHeldBuffUpdate(observer.View, packet.Packet));
+                    }
                     MarkCreated(observer.View, packet.Packet);
                 }
                 break;
