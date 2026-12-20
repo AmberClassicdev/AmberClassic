@@ -25,6 +25,17 @@ public static partial class AirGameDtos
     /// </summary>
     public const int AllRandomConfigId = 4;
     /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's request of 20 December 2026): a blind pick played on the old Twisted Treeline (LEVELS/Map4,
+    /// <see cref="Amberline.Core.GameMaps.TwistedTreeline"/>). AIR 1.70's map picker has no region for map 4 (MapComponent.onCreationComplete
+    /// maps only 1, 2, 6, 7, 8 and 10), so the old map is offered in the pick-type list, beside blind pick, Draft Mode and All Random, and
+    /// is chosen on the Twisted Treeline tile (PlatformGames.Create). Its name has no practiceGame_gameMode_ resource, so the list shows its
+    /// pickMode string as is (RiotResourceLoader.getResourceString returns the default it is given); the client treats a pick mode that is
+    /// none of draft, tournament and all random as a blind pick. 40 is this server's own id, outside the ids retail's configs used.
+    /// </summary>
+    public const int OldTreelineConfigId = 40;
+    /// <summary>The pick-type list's label of <see cref="OldTreelineConfigId"/> (its pickMode, see there).</summary>
+    public const string OldTreelineLabel = "Old Twisted Treeline (Blind Pick)";
+    /// <summary>
     /// Batch 669: Battle Training's config, GameTypeConfig.ADVANCED_TUTORIAL_GAMETYPE_ID (GameTypeConfig.as:22); its guided champion select
     /// (AdvancedTutorialController) runs on it. Not a custom-game config: practiceGameTypeConfigIdList stays 1 and 2.
     /// </summary>

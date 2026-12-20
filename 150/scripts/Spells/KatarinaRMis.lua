@@ -3,8 +3,8 @@
 -- globals are the 150 file's.
 TargetExecuteBuildingBlocks = {
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KatarinaQMarkSpellShieldCheck",
-    BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.25,
-    BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
+    BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0.25,
+    BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   {Function = BBGetSpellEffect, Params = {DestVar = "DaggerBase", Effect = 1, SpellName = "KatarinaR"}},
   {Function = BBMath, Params = {Src1Var = "DaggerBase", Src1Value = 0, Src2Value = 10, DestVar = "DaggerBase", MathOp = MO_DIVIDE}},
   {Function = BBGetSpellCoefficient, Params = {DestVar = "APRatio", Coefficient = 1, SpellName = "KatarinaR"}},

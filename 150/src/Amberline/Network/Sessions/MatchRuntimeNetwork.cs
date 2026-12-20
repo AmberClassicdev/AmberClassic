@@ -98,6 +98,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         {
             units.FxPackageOfEffect = sink.PackageOf;
             units.FxFourthOfEffect = sink.FourthOf;
+            units.BuffPackageOfAdd = sink.BuffPackageOf;
         }
         // The 150 client throws on a slot spell name it has no record for: such a name is not sent.
         units.ClientHasSpell = runtime.GameData.Paths.ClientHasSpellRecord;
