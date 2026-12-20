@@ -559,17 +559,11 @@ internal static partial class PlayerInstallWindow
             ShowStep(new($"Downloading the game from {name}…", 0, CanCancel: true));
             var report = new Progress<InstallProgress>(ShowStep);
             PlayerInstall.Result finished;
-            // NOT RETAIL (owner request, 19 December 2026): a new install takes the published client bundle first (ClientBundleDownload); the host's
-            // file-by-file download is the fallback.
-            var bundle = kept is null ? BundleFor(offered) : null;
-            var (bundleInstall, bundleLauncher) = (install, launcher);
             try
             {
                 PlayerInstall.Log(profile, $"download: {FolderMove.Gigabytes(offered.Bytes)} GB from {name} into {chosen.Install}");
                 finished = await Task.Run(async () =>
                 {
-                    if (bundle is not null && await TryBundleAsync(bundle, offered, bundleInstall, bundleLauncher, report, source.Token) is { } fromBundle)
-                        return fromBundle;
                     using var client = PlayerDownload.Client(connection, out var origin);
                     await PlayerDownload.DownloadAsync(client, origin, offered, chosen, pins, name, profile.LocalAppData, report, source.Token);
                     return PlayerInstall.Install(profile, chosen, connection, name, tool, report);
