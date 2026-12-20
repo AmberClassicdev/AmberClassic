@@ -111,6 +111,37 @@ public static class Authored150HecarimChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    // owner, 20/12 (0.1.20): "Hecarim passive doesn't update". The buff tooltip's @f1@ (AD bonus) and @f2@ (share in %) and the Q/E/R
+    // spell tooltip values were never set. Riot's 1.0.0.151 traffic (replay 462aa71d1f, Hecarim 0x4000001c): buff (AD, %, 0), Q (0.6, 1.0 x
+    // bonus AD), E (0.5, 1.0 x), R (1.0 x).
+    [Check("scripting.authored150-hecarim-warpath-tooltips-follow-the-speed")]
+    public static void WarpathTooltips()
+    {
+        using var match = Arena();
+        match.Advance(0.6);
+        var passive = Buff(match.Hero, "HecarimPassive");
+        TestAssert.True(passive is not null, "Warpath is on Hecarim");
+        var percent = 100 * (0.1 + 0.025 * Math.Floor(match.Hero.Level / 3.0));
+        TestAssert.Near(percent, passive!.Payload.TooltipValue2, 1e-3, $"@f2@ is the share in percent at level {match.Hero.Level}");
+        TestAssert.Near(0, passive.Payload.TooltipValue1, 1e-3, "no bonus speed, no AD bonus");
+        var baseAd = match.Hero.AttackDamage;
+        TestAssert.True(match.Cast(2, match.Hero), "Devastating Charge casts");
+        match.Advance(1.0);
+        var bonusAd = match.Hero.AttackDamage - baseAd;
+        TestAssert.True(passive.Payload.TooltipValue1 > 5, $"@f1@ follows the charge's speed ({passive.Payload.TooltipValue1:0.00}, speed {match.Hero.Speed:0})");
+        TestAssert.Near(bonusAd, passive.Payload.TooltipValue1, 2.0, $"@f1@ is the AD Warpath gives (bonus AD {bonusAd:0.00})");
+        var q = match.Hero.ScriptSpellTooltips[0];
+        var e = match.Hero.ScriptSpellTooltips[2];
+        var r = match.Hero.ScriptSpellTooltips[3];
+        TestAssert.Near(0.6 * bonusAd, q[0], 2.0, $"Q (+@f1@) = 0.6 bonus AD ({q[0]:0.00})");
+        TestAssert.Near(0.5 * bonusAd, e[0], 2.0, $"E (+@f1@) = 0.5 bonus AD ({e[0]:0.00})");
+        TestAssert.Near(bonusAd, e[1], 2.0, $"E (+@f2@) = 1.0 bonus AD ({e[1]:0.00})");
+        TestAssert.Near(bonusAd, r[0], 2.0, $"R value 1 = bonus AD ({r[0]:0.00})");
+        match.Advance(4.0);
+        TestAssert.True(passive.Payload.TooltipValue1 < 1, $"@f1@ falls back when the charge ends ({passive.Payload.TooltipValue1:0.00})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-hecarim-onslaught-charges-strikes-and-makes-flee")]
     public static void Onslaught()
     {
