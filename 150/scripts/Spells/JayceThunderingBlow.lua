@@ -1,7 +1,6 @@
 -- NOT RETAIL. Thundering Blow, 1.0.0.150 (the version reworked in 1.0.0.150). The globals are the 150 file's. The target takes Effect4 percent
 -- of its maximum health (+ Coefficient x bonus attack damage) as magic damage, at most Effect1 against monsters (150 tooltip), and is knocked
--- back: it ends 600 from Jayce after 0.34 s with gravity 10 (the RiotZed public source's numbers from 4.17 traffic; the tooltip says
--- "a short distance"), unable to act (JayceKnockedBuff, 0.5 s, as RiotZed).
+-- back: it ends 600 from Jayce after 0.35 s with gravity 10 (Riot's 151 traffic, below; the tooltip says "a short distance"), unable to act (JayceKnockedBuff, 0.5 s, as RiotZed).
 TargetExecuteBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "Percent", Effect = 4}},
   {Function = BBGetPAROrHealth, Params = {DestVar = "MaxHealth", OwnerVar = "Target", Function = GetMaxHealth, PARType = PAR_MANA}},
@@ -37,12 +36,19 @@ TargetExecuteBuildingBlocks = {
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "JayceKnockedBuff", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
+  -- Riot's 1.0.0.151 server (46 hammer E knockbacks in 3 games of 151, Jayce unchanged since 150; WaypointGroupWithSpeed 0x61) ends the
+  -- victim 600 from Jayce, centre to centre, in 0.35 s on a champion (speed = travel / 0.35), gravity 10. BBMoveAway tops up the
+  -- edge-to-edge gap to its Distance, so the goal is the gap plus the travel. Before (owner, 20 December 2026: "pushes a bit too far"):
+  -- the push was 600 minus the gap counted twice, a touching victim ended about 730 from Jayce's centre and a far one barely moved.
   {Function = BBDistanceBetweenObjects, Params = {DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Target"}},
-  {Function = BBIf, Params = {Src1Var = "Gap", Value2 = 600, CompareOp = CO_LESS_THAN}, SubBlocks = {
-    {Function = BBMath, Params = {Src2Var = "Gap", Src1Value = 600, Src2Value = 0, DestVar = "Push", MathOp = MO_SUBTRACT}},
-    {Function = BBMath, Params = {Src1Var = "Push", Src1Value = 0, Src2Value = 0.34, DestVar = "PushSpeed", MathOp = MO_DIVIDE}},
+  {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "OwnerPos"}},
+  {Function = BBDistanceBetweenObjectAndPoint, Params = {DestVar = "Centre", ObjectVar = "Target", PointVar = "OwnerPos"}},
+  {Function = BBIf, Params = {Src1Var = "Centre", Value2 = 600, CompareOp = CO_LESS_THAN}, SubBlocks = {
+    {Function = BBMath, Params = {Src2Var = "Centre", Src1Value = 600, Src2Value = 0, DestVar = "Travel", MathOp = MO_SUBTRACT}},
+    {Function = BBMath, Params = {Src1Var = "Gap", Src2Var = "Travel", Src1Value = 0, Src2Value = 0, DestVar = "Goal", MathOp = MO_ADD}},
+    {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.35, DestVar = "PushSpeed", MathOp = MO_DIVIDE}},
     {Function = BBMoveAway, Params = {UnitVar = "Target", AwayFromVar = "Owner", Speed = 0, SpeedVar = "PushSpeed", Gravity = 10, Distance = 0,
-      DistanceVar = "Push", DistanceInner = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER,
+      DistanceVar = "Goal", DistanceInner = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER,
       MovementOrdersFacing = KEEP_CURRENT_FACING, IdealDistance = 0}},
   }},
 }

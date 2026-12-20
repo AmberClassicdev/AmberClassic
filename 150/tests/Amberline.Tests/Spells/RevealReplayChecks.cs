@@ -86,9 +86,9 @@ public static partial class ChampionLiveRegressionChecks
                     Opcode(packet) == VisionPackets.EnterVisibilityOpcode && BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == hero.NetId))
                 return;
             live = match.Runtime.Spells.RecallRemaining(hero) > 0.0;
-            // As the live packets carry it: the time left plus the add's wire margin (ProtocolSpellEffectSink.WireDuration).
+            // As the live packets carry it: the time left (ProtocolSpellEffectSink.WireDuration).
             buffLeft = hero.Buffs.FirstOrDefault(buff => buff.Name == "Recall") is { } recallBuff
-                ? recallBuff.ExpiresAt + recallBuff.Payload.WireDurationMargin : 0.0;
+                ? recallBuff.ExpiresAt : 0.0;
         };
         var actions = new List<(double At, int Order, Action Run)> { (revealAt, 0, Reveal) };
         if (end == RecallEnd.Move) actions.Add((4.0, 1, () => match.Move(0, hero.Position + new Position2(0, 300))));

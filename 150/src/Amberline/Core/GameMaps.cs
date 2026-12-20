@@ -4,11 +4,10 @@ namespace Amberline.Core;
 /// The maps a match can be played on, and the mode string each one is played in (<see cref="ModeOf"/>): the client reads both from
 /// the SynchVersion packet, and the Platform and the Host pick them per game. 1.0.0.150 line: this line's own copy (host/'s stays the
 /// 1.0.0.126 and 1.0.0.132 lines'). The 1.0.0.150 client ships LEVELS Map1, Map3, Map4 (only its old files), Map8 and Map10; the server
-/// loads Summoner's Rift (1), Proving Grounds (3: the Basic Tutorial in TUTORIAL, ARAM in <see cref="AramMode"/>), The Crystal Scar (8)
-/// and this line's <see cref="LineMaps"/> (the new Twisted Treeline, 10). Maps 2 (the Harrowing rift), 4 (the old Twisted Treeline) and
-/// 6 (the winter rift) are not 1.0.0.150 maps: AIR 1.70 offers none of them (MapGeneratedData has 2 and 4 but no enabled custom map of
-/// retail named them, and the 150 data has no Map2 or Map6), so <see cref="IsSupported"/> refuses them. Their ids stay declared for the
-/// shared host code that names them.
+/// loads Summoner's Rift (1), Proving Grounds (3: the Basic Tutorial in TUTORIAL, ARAM in <see cref="AramMode"/>), The Crystal Scar (8),
+/// this line's <see cref="LineMaps"/> (the new Twisted Treeline, 10) and, NOT RETAIL, the old Twisted Treeline (4, see
+/// <see cref="TwistedTreeline"/>). Maps 2 (the Harrowing rift) and 6 (the winter rift) are not 1.0.0.150 maps: the 150 data has no Map2
+/// or Map6, so <see cref="IsSupported"/> refuses them. Their ids stay declared for the shared host code that names them.
 /// </summary>
 public static partial class GameMaps
 {
@@ -28,7 +27,11 @@ public static partial class GameMaps
 
     /// <summary>
     /// The old Twisted Treeline, LEVELS/Map4 (AIR 1.70 GameMap.TWISTED_TREELINE_OLD_ID). Patch 1.0.0.150 remade the map as map 10
-    /// (<see cref="TwistedTreeline2012"/>); the 150 client keeps only some of Map4's old files. Refused by this line (<see cref="IsSupported"/>).
+    /// (<see cref="TwistedTreeline2012"/>), but the 1.0.0.150 client still ships the whole of LEVELS/Map4 (scene, textures, minimap,
+    /// scripts) and the Twisted* monsters, and AIR 1.70 keeps its name, description and picture (map_displayname_4, map_4).
+    /// NOT RETAIL (Amber Classic, owner's request of 20 December 2026: "une option pour lancer l'ancienne TT"): this line plays it, from
+    /// the custom game's pick-type list (AirGameDtos.OldTreelineConfigId on the Twisted Treeline tile; AIR 1.70's map picker has no region
+    /// for map 4). Retail 1.0.0.150 offered it nowhere.
     /// </summary>
     public const int TwistedTreeline = 4;
 
@@ -109,11 +112,15 @@ public static partial class GameMaps
     public static string ClientModeOf(int mapId, string mode) => mapId == Tutorial && mode == TutorialMode ? ClassicMode : mode;
 
     /// <summary>
-    /// Whether a map id names a map this line's server loads: Summoner's Rift, the Proving Grounds (Map3), The Crystal Scar, and the line's
-    /// own <see cref="LineMaps"/> (the new Twisted Treeline). <see cref="SupportedText"/> lists them for the refusal messages of every
-    /// <c>--map-id</c> gate. 2, 4 and 6 are refused (see the class remarks).
+    /// Whether a map id names a map this line's server loads: Summoner's Rift, the Proving Grounds (Map3), The Crystal Scar, the line's
+    /// own <see cref="LineMaps"/> (the new Twisted Treeline) and the old Twisted Treeline (NOT RETAIL, <see cref="TwistedTreeline"/>).
+    /// <see cref="SupportedText"/> lists them for the refusal messages of every <c>--map-id</c> gate. 2 and 6 are refused (see the class
+    /// remarks).
     /// </summary>
-    public static bool IsSupported(int mapId) => mapId is Normal or Tutorial or CrystalScar || LineMaps.Contains(mapId);
+    public static bool IsSupported(int mapId) => mapId is Normal or Tutorial or TwistedTreeline or CrystalScar || LineMaps.Contains(mapId);
+
+    /// <summary>Either Twisted Treeline: the new one (map 10) or the old one (map 4, NOT RETAIL on this line). Two lanes, three a side.</summary>
+    public static bool IsTreeline(int mapId) => mapId is TwistedTreeline or TwistedTreeline2012;
 
     /// <summary>
     /// The mode string a map is played in: "ODIN" on The Crystal Scar, "ARAM" on AIR's map 7 (<see cref="ProvingGroundsAram"/>), "TUTORIAL"
