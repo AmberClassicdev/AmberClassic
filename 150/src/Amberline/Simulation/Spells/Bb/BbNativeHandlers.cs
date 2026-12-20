@@ -1621,7 +1621,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         }
         var slot = ChampionSlot(call, owner, "SlotNumber");
         owner.SpellCooldowns[slot] = seconds;
-        Spells.Effects.SendCooldown(owner, slot, seconds);
+        // 1.0.0.150: a script's ultimate cooldown carries the client's ready-voice bit (Patch150Wire.SetCooldown).
+        Spells.Effects.SendScriptCooldown(owner, slot, seconds);
     }
 
     private void IncPermanentFlatParPoolMod(BbCall call) =>
