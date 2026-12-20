@@ -15,3 +15,17 @@ CharOnActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ReadyS2", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RappelSet", SrcValue = 0 } },
 }
+-- Venomous Bite's lunge starts with the cast, not at its execute: the cast plays the leap clip (EliseSpiderQCast's AnimationName Spell1)
+-- from the start, and the bite lands at the execute (EliseSpiderQCast's TargetExecute). The RiotZed 4.17 kit records it from the 4.14 traffic
+-- (git.riotzed.com/RiotZed/server-public, MIT): "the leap starts with the cast, at 1200 with gravity 10 ...; the bite lands at the cast's
+-- execute". Reconstruction: no 2012 source of the timing.
+CharOnSpellCastBuildingBlocks = {
+  { Function = BBGetCastInfo, Params = { DestVar = "SpellName", Info = GetSpellName } },
+  { Function = BBIf, Params = { Src1Var = "SpellName", Value2 = "EliseSpiderQCast", CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "Target", Src2Var = "Owner", CompareOp = CO_DIFFERENT_TEAM }, SubBlocks = {
+      { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
+      { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "TargetPos", SrcVar = "TargetPos" } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Target", BuffName = "EliseSpiderQ", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 2, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+    } },
+  } },
+}
