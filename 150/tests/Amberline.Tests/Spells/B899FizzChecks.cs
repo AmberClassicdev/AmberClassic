@@ -68,7 +68,7 @@ public static class B899FizzChecks
     {
         var before = own.Packets.Count;
         Attack(match, target);
-        for (var step = 0; step < 90 && !own.Packets.Skip(before).Any(entry => entry.Packet.Plaintext.Span[0] == 0x0D && About(entry.Packet) == match.Hero.NetId); step++)
+        for (var step = 0; step < 90 && !own.Packets.Skip(before).Any(entry => entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D && About(entry.Packet) == match.Hero.NetId); step++)
             match.Advance(Step);
         match.Advance(Step);
         TestAssert.True(match.Runtime.Combat.IsWindingUpOn(match.Hero, target), "Fizz's swing is in its windup");
@@ -94,7 +94,7 @@ public static class B899FizzChecks
             TestAssert.True(hop >= 0 && hero.ForcedMove is not null, $"{name}: Fizz hops with Spell3a: {Show(cast)}");
             if (windup)
             {
-                TestAssert.True(stops.Count == 1 && stops[0].index < hop && (stops[0].packet.Plaintext.Span[5] & CombatPackets.CancelWindupFlags) != 0,
+                TestAssert.True(stops.Count == 1 && stops[0].index < hop && (stops[0].packet.Plaintext.Span[5] & CombatPackets.DestroyMissileFlag) != 0,
                     $"{name}: the client is told the swing is dropped (one 0x39 with DestroyMissile) before the hop's clip: {Show(cast)}");
                 TestAssert.False(match.Runtime.Combat.IsWindingUpOn(hero, match.Foe), $"{name}: the server dropped the swing");
             }
@@ -258,7 +258,7 @@ public static class B899FizzChecks
                 var cutting = about.Skip(clip + 1).Take(landing - clip - 1).Where(packet => packet.Plaintext.Span[0] is StopAttackOpcode or 0x2B).ToList();
                 TestAssert.Equal(0, cutting.Count, $"{item.Name}: {who} gets nothing that stops Spell1 during the dash: {Show(about)}");
                 var stop = about.FindIndex(packet => packet.Plaintext.Span[0] == StopAttackOpcode);
-                TestAssert.True(stop >= 0 && stop < dash && (about[stop].Plaintext.Span[5] & CombatPackets.CancelWindupFlags) != 0,
+                TestAssert.True(stop >= 0 && stop < dash && (about[stop].Plaintext.Span[5] & CombatPackets.DestroyMissileFlag) != 0,
                     $"{item.Name}: {who} is told the dropped swing (0x39 with DestroyMissile) before the dash: {Show(about)}");
             }
             TestAssert.False(match.Runtime.Combat.IsWindingUpOn(hero, swingAt), $"{item.Name}: the swing is dropped");

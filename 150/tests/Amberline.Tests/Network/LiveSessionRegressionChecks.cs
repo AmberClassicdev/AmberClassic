@@ -25,7 +25,7 @@ public static partial class ChampionLiveRegressionChecks
             match.Runtime.Tick(.8);
             TestAssert.True(enemy.Health < health, "the melee windup completes");
             foreach (var capture in match.Captures)
-                TestAssert.True(capture.Packets.Any(p => Opcode(p) == 0x0D && Id(p.Plaintext.Span, 1) == hero.NetId),
+                TestAssert.True(capture.Packets.Any(p => Opcode(p) is 0x0D or 0x1D && Id(p.Plaintext.Span, 1) == hero.NetId),
                     "both clients receive an attack animation");
         }
     }

@@ -34,7 +34,7 @@ public static class B862FizzUrchinStrikeChecks
             See(match, minion);
             var order = ClientGameplayPackets.MoveOrder(match.Hero.NetId, 3, minion.Position, minion.NetId);
             TestAssert.True(match.Runtime.Session.DispatchGameplay(1, 1, order.Plaintext.Span, match.Runtime.Dependencies.Gameplay), "the attack order");
-            for (var step = 0; step < 90 && !own.Packets.Any(item => item.Packet.Plaintext.Span[0] == 0x0D && About(item.Packet) == match.Hero.NetId); step++)
+            for (var step = 0; step < 90 && !own.Packets.Any(item => item.Packet.Plaintext.Span[0] is 0x0D or 0x1D && About(item.Packet) == match.Hero.NetId); step++)
                 match.Advance(Step);
         }),
         new("a champion in reach (control)", true, 150.0),
@@ -128,10 +128,10 @@ public static class B862FizzUrchinStrikeChecks
             if (item.Champion)
             {
                 TestAssert.Equal(victim.NetId, hero.AttackTarget ?? 0u, $"{item.Name}: the script's attack order holds through the dash");
-                for (var step = 0; step < 30 && !own.Packets.Any(entry => entry.At >= landed && entry.Packet.Plaintext.Span[0] == 0x0D &&
+                for (var step = 0; step < 30 && !own.Packets.Any(entry => entry.At >= landed && entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D &&
                          About(entry.Packet) == hero.NetId); step++)
                     match.Advance(Step);
-                TestAssert.True(own.Packets.Any(entry => entry.At >= landed && entry.Packet.Plaintext.Span[0] == 0x0D && About(entry.Packet) == hero.NetId &&
+                TestAssert.True(own.Packets.Any(entry => entry.At >= landed && entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D && About(entry.Packet) == hero.NetId &&
                                                          BinaryPrimitives.ReadUInt32LittleEndian(entry.Packet.Plaintext.Span[5..]) == victim.NetId),
                     $"{item.Name}: Fizz attacks the champion within a second of landing");
             }

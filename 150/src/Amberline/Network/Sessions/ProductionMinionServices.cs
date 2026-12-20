@@ -174,7 +174,8 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
     // decides whether and with which flags, from what the server did with the hit.
     public void SendStopAttack(Entity minion, string reason)
     {
-        if (CombatPackets.StopAttack(minion) is not { } packet || !IsReferenceReady(minion)) return;
+        // Patch 150: TurnOffAutoAttack(STOPREASON_MOVING) is Riot's 0x02, the stop to walk (CombatPackets.StopAttack).
+        if (CombatPackets.StopAttack(minion, moving: reason == "moving") is not { } packet || !IsReferenceReady(minion)) return;
         _delivery.Enqueue(packet);
         _fidelityTrace?.NoteOrder(minion.NetId, "stop-attack", $"{reason} 0x{packet.Plaintext.Span[5]:X2}", 0, [minion.Position]);
     }
