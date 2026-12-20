@@ -660,11 +660,24 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
                     // Only late copies need the destroy; every view still drops
                     // bookkeeping.
                     if (!destroy.LateCopiesOnly || lateCopy)
-                        Send(observer, destroy.Packet);
+                        Send(observer, KillForView(observer.View, destroy.Packet));
                     observer.View.Known.Remove(destroy.EffectNetId);
                 }
                 break;
         }
+    }
+
+    /// <summary>
+    /// 1.0.0.150: the FXKill carries the effect's bound unit in its header (ProtocolSpellEffectSink._binds, as Riot's server). A client that
+    /// does not hold that unit gets the header at 0, the form every kill had before, so the kill never names a unit unknown to the client.
+    /// </summary>
+    private static PlaintextPacket KillForView(ReplicationView view, PlaintextPacket packet)
+    {
+        var bytes = packet.Plaintext.Span;
+        if (bytes.Length != 9 || bytes[0] != FxPackets.KillOpcode) return packet;
+        var header = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]);
+        return header == 0 || view.KnowsUnit(header) ? packet
+            : FxPackets.Kill(System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes[5..]));
     }
 
     private sealed record TeamVisibilityState(

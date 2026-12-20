@@ -199,7 +199,9 @@ public static partial class ChampionLiveRegressionChecks
             "Fiddlesticks' Dark Wind is accepted");
         runtime.Delivery.Flush();
         RunSpellTenths(match, 40);
-        AssertChildMissileSkipsTheCastersCastAnswer(match, "FiddleSticksDarkWindMissile");
+        // 1.0.0.150: no viewer gets a cast answer for a bounce either; Riot's server sent none (78 Dark Winds in the 1.0.0.151 replays
+        // 27d5a600, 1cadb5b9 and 71bce3c9 of 150/replays, the spectator one included: 0 CastSpellAns for FiddleSticksDarkWindMissile).
+        AssertChildMissileSkipsTheCastersCastAnswer(match, "FiddleSticksDarkWindMissile", otherViewerGetsTheAnswer: false);
     }
 
     // Batch 394 (Part 3, owner finding 84): Pantheon E's Heartseeker child is CastType 0 with no missile and no channel of its own. Its caster's own
