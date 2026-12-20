@@ -90,7 +90,8 @@ print(len(files))
 '
 
 # DIAGNOSTICS: KIT_DRY_RUN=1 prints the Wine commands instead of running them; KIT_CACHE=<dir> takes the downloads from there (checks only).
-# KIT_DXVK=1 is a tester switch: it runs with Proton's DXVK instead of wined3d (never the default).
+# Direct3D 9: the game takes the DXVK d3d9.dll the player tool puts beside it (GameDxvk.cs, d3d9=n,b below), taken off by itself after a crash with it;
+# without that file it runs on Proton's wined3d. KIT_DXVK=1 is a tester switch: every program of the prefix on Proton's own DXVK (never the default).
 # KIT_GUI=1 (set by the AppImage): the output is zenity --progress input (a number is the bar's percent, a "# " line its text).
 GUI="${KIT_GUI:-0}"
 
@@ -181,7 +182,7 @@ wine_run() { # wine_run <program> [arguments]: a Windows path, never a Unix path
   wined3d=1
   if [ "${KIT_DXVK:-0}" = 1 ]; then wined3d=0; fi
   WINEPREFIX="$PREFIX" GAMEID=umu-default PROTONPATH="$KIT/$PROTON" PROTON_VERB=$verb PROTON_USE_WINED3D=$wined3d PROTON_USE_XALIA=0 \
-    WINEDLLOVERRIDES="winemenubuilder.exe=d;d3dx9_39=n,b" python3 "$KIT/umu/umu-run" "$@" >> "$KIT/umu.log" 2>&1
+    WINEDLLOVERRIDES="winemenubuilder.exe=d;d3dx9_39=n,b;d3d9=n,b" python3 "$KIT/umu/umu-run" "$@" >> "$KIT/umu.log" 2>&1
 }
 
 user_dir() { # user_dir <XDG name> <folder name>: xdg-user-dir answers HOME itself when the user has no setting for it
