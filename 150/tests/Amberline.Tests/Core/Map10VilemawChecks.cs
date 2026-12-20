@@ -55,6 +55,30 @@ public static class Map10VilemawChecks
         TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
     }
 
+    // The 1.0.0.150 stub CharScriptTT_Spiderboss preloads ResistantSkinDragon: Vilemaw wears the Dragon's resistant skin, so Syndra's
+    // Force of Will does not seize it (owner, 20 December 2026: "Syndra can grab the epic monsters (Vilemaw / Nashor)").
+    [Check("map10.vilemaw-wears-the-dragons-skin-and-is-not-seized", Serial = true, TimeoutSeconds = 300)]
+    public static void VilemawWearsTheDragonsSkin()
+    {
+        using var lair = Lair.Open("Syndra");
+        var (vilemaw, syndra) = (lair.Vilemaw, lair.Order);
+        TestAssert.True(vilemaw.Buffs.Any(state => string.Equals(state.Name, "ResistantSkinDragon", StringComparison.OrdinalIgnoreCase) &&
+            state.CasterNetId == vilemaw.NetId), "Vilemaw carries its own ResistantSkinDragon");
+        lair.Place(syndra, 0.0, Gap(vilemaw, syndra, 300.0));
+        lair.Place(lair.Chaos, 0.0, 4000.0);
+        for (var slot = 0; slot < 4; slot++) syndra.SpellRanks[slot] = 1;
+        syndra.Mana = syndra.MaxMana;
+        var at = vilemaw.Position;
+        var point = new Position3(at.X, 0.0, at.Z);
+        var spells = lair.Runtime.Spells;
+        spells.HandleCastRequest(syndra, new SpellCastRequest(1, false, point, point, vilemaw.NetId), spells.CurrentTime);
+        lair.RunUntil(0.3, () => false);
+        TestAssert.False(Has(vilemaw, "SyndraWBuff"), "Vilemaw is not seized");
+        TestAssert.False(Has(syndra, "SyndraWTooltip"), "Syndra holds nothing");
+        TestAssert.Near(at.X, vilemaw.Position.X, 1.0, "Vilemaw has not moved");
+        TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
+    }
+
     [Check("map10.vilemaw-vortex-pulls-the-cone-then-smash", Serial = true, TimeoutSeconds = 300)]
     public static void VortexPullsTheConeThenSmash()
     {
@@ -121,13 +145,13 @@ public static class Map10VilemawChecks
         public Entity Chaos { get; }
         public IReadOnlyList<string> Failures => Runtime.Spells.UnitScripts!.ScriptFailures.Select(failure => failure.ToString()!).ToList();
 
-        public static Lair Open()
+        public static Lair Open(string orderChampion = "Annie")
         {
             var map10 = GameDataPaths.Default.ForMap(GameMaps.TwistedTreeline2012);
             GameData.ConfigureDefault(map10);
             SessionParticipantDefinition[] roster =
             [
-                new(1, 0, "Order", "Annie", Team.Order), new(2, 1, "Chaos", "Annie", Team.Chaos),
+                new(1, 0, "Order", orderChampion, Team.Order), new(2, 1, "Chaos", "Annie", Team.Chaos),
             ];
             var runtime = MatchRuntime.CreateProduction(NavigationGrid.Load(map10), GameData.Default,
                 readySettleSeconds: 0.0, roster: roster, mapId: GameMaps.TwistedTreeline2012);

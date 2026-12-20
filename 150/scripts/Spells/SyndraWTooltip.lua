@@ -1,6 +1,6 @@
 -- Syndra, Force of Will: the hold, on Syndra (see SyndraW.lua). NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- The slot is the throw while it lasts, and the held object stays beside her. Reconstruction (RiotZed 4.17, MIT): the object is moved by
--- dashes to a point behind her right shoulder (about 190 away), a new dash when she has moved more than 25 from the last one.
+-- dashes to a point behind her right shoulder (about 190 away), checked every 0.5 s: a new dash when it is more than 25 from that point.
 -- The grab, the first dash, takes 0.25 s (V1.0.0.150: "Grab time reduced to 0.25 seconds from 0.33"); a throw pressed during it waits for
 -- its end (SyndraWCast.lua) and is cast here.
 OnBuffActivateBuildingBlocks = {
@@ -48,13 +48,19 @@ BuffOnUpdateActionsBuildingBlocks = {
     { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 190, OffsetAngle = 137, PositionVar = "Ride" } },
-    { Function = BBDistanceBetweenObjectAndPoint, Params = { DestVar = "Gap", ObjectVar = "Held", PointVar = "Ride" } },
-    { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 25, CompareOp = CO_GREATER_THAN }, SubBlocks = {
-      { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 4, DestVar = "Speed", MathOp = MO_MULTIPLY } },
-      { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 100, DestVar = "Speed", MathOp = MO_MAX } },
-      { Function = BBMove, Params = { UnitVar = "Held", TargetVar = "Ride", Speed = 0, SpeedVar = "Speed", Gravity = 0, MoveBackBy = 0,
-          MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING, IdealDistance = 0 } },
+    -- Riot's 1.0.0.1501 server (replay ac137bec, 26 holds) moved the held object by one dash every 0.5 s (1 s when Syndra stood still), each
+    -- slow enough to last most of the half second (215 to 695 a second). A new dash on every update while Syndra walked (0.05 s) restarted the
+    -- object's dash each time, and the client drew it in jerks (owner, 20 December 2026). Choice: the dash takes 0.4 s (speed 2.5 x the gap).
+    { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.5, TrackTimeVar = "LastFollow", TrackTimeVarTable = "InstanceVars",
+        ExecuteImmediately = false }, SubBlocks = {
+      { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 190, OffsetAngle = 137, PositionVar = "Ride" } },
+      { Function = BBDistanceBetweenObjectAndPoint, Params = { DestVar = "Gap", ObjectVar = "Held", PointVar = "Ride" } },
+      { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 25, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+        { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 2.5, DestVar = "Speed", MathOp = MO_MULTIPLY } },
+        { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 100, DestVar = "Speed", MathOp = MO_MAX } },
+        { Function = BBMove, Params = { UnitVar = "Held", TargetVar = "Ride", Speed = 0, SpeedVar = "Speed", Gravity = 0, MoveBackBy = 0,
+            MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING, IdealDistance = 0 } },
+      } },
     } },
   } },
 }
