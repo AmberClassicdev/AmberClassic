@@ -1,6 +1,6 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only). The descriptions follow the English tooltips of the 150 client era (fontconfig_en_US 0.0.0.112).
--- Venomous Bite: Elise lunges at the target (EliseSpiderQ, a dash at 1200 that stops 65 short, the speed and stop of the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT))
--- and bites it for Effect1 (50-230) magic damage plus 8% (+ Coefficient (0.02) % per ability power) of its missing health, the
+-- Venomous Bite: Elise lunges at the target from the cast's start (EliseSpiderQ, started by CharScriptElise's CharOnSpellCast: a dash at 1200
+-- that stops 65 short, the speed and stop of the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT)); at the execute she bites it for Effect1 (50-230) magic damage plus 8% (+ Coefficient (0.02) % per ability power) of its missing health, the
 -- percentage part at most Effect2 (60-300) against monsters. The 8% is the tooltip's text. Her spiderlings leap with her (the 4.17 kit's
 -- behaviour).
 TargetExecuteBuildingBlocks = {
@@ -19,8 +19,8 @@ TargetExecuteBuildingBlocks = {
     { Function = BBGetSpellEffect, Params = { DestVar = "MonsterCap", Effect = 2 } },
     { Function = BBMath, Params = { Src1Var = "Bonus", Src1Value = 0, Src2Var = "MonsterCap", Src2Value = 0, MathOp = MO_MIN, DestVar = "Bonus" } },
   } },
-  { Function = BBMath, Params = { Src1Var = "Damage", Src1Value = 0, Src2Var = "Bonus", Src2Value = 0, MathOp = MO_ADD, DestVarTable = "NextBuffVars", DestVar = "Damage" } },
-  { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
-  { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "TargetPos", SrcVar = "TargetPos" } },
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Target", BuffName = "EliseSpiderQ", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 2, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+  { Function = BBMath, Params = { Src1Var = "Damage", Src1Value = 0, Src2Var = "Bonus", Src2Value = 0, MathOp = MO_ADD, DestVar = "Damage" } },
+  { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
+  { Function = BBApplyDamage, Params = { TargetVar = "Target", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_spider_Q_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CENTER_LOC", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
 }
