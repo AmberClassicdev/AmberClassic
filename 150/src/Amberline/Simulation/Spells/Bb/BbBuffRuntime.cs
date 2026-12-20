@@ -897,6 +897,9 @@ internal sealed class BbBuffRuntime
             return null;
         }
         var services = _host.Spells.Buffs;
+        // 1.0.0.150 (Riot 150 replays): a buff of this name that ran out and waits for its holder's pass ends before this add, so the add
+        // is a new one (remove 0x79 then add 0xB4 in the same frame), never a renewal of the lapsed buff (BuffLifecycle.EndLapsed).
+        services.EndLapsed(request.Target, request.Name);
         // The buff's own script: the closure's, else the shipped Spells/<name>.luaobj. The summoner spells name buffs
         // that are not members of their closure (GrievousWound, FortifyBuff, Teleport_Target ...), and their hooks have
         // to run the same way a champion's closure buffs' do.
@@ -1246,7 +1249,10 @@ internal sealed class BbBuffRuntime
                 // applicators: FrostArrowApplicator and ToxicShotApplicator 0.1 s) still gets one run — its last update is its only
                 // opportunity — which OnTick notices by the buff's own end. A renewal (below) keeps the stamp, like StartTime and
                 // MutateNextAt: the holder's line goes on.
-                instance.ActionsNextAt = _host.Spells.CurrentTime;
+                // 1.0.0.150 (Riot replays: Urgot's UrgotSwapMissile added in its holder's pass updates first on the next one, Tristana's
+                // Explosive Shot and Fizz's and Zilean's countdowns 0 to 0.24 s after the add, Talon's bleed ~0.2 s after the hit): the first
+                // run is the holder's first pass in a later step than the add, never the pass of the add's own step.
+                instance.ActionsNextAt = _host.Spells.CurrentTime + 1e-6;
                 instance.ActionsFirstLinePending = true;
                 // Whether the hook schedules its own BBExecutePeriodically. Without a TickRate it runs on the holder's pass like a bare
                 // hook (Riot 150 replays, see OnTick); with one it takes its first run at the buff's first update (batch 937).
@@ -2089,26 +2095,40 @@ internal sealed class BbBuffRuntime
             // buff tick, and the shipped scripts are written to a quarter second of it). It replaced "every buff update", which
             // was the simulation step: Twisted Fate's shuffle turned a card every other step (66 ms, owner finding 20).
             var due = true;
-            if (instance.TickRate > 0.0 && instance.ActionsCarriesPeriodic && instance.ActionsFirstLinePending)
+            // 1.0.0.150 (Riot 150/151 replays, 20 December 2026): every BuffOnUpdateActions runs on its holder's pass (see the pass branch
+            // below), a TickRate one too; only a TickRate finer than the pass (< 0.25 s, asked by our hand-written scripts for a per-step
+            // poll: Syndra's E marker and R volley, Elise's spiderlings, Lulu's Pix, Draven's catch) or one a hand-written buff script asks
+            // for itself (NautilusSplashZone's 0.28 s waves, measured 0.29 s at Riot) keeps the step clock of batches 937 and 175.
+            var stepClock = instance.TickRate > 0.0 &&
+                (instance.TickRate < ActionsUpdateInterval - 1e-9 || instance.Script.SourcePath.EndsWith(".lua", StringComparison.OrdinalIgnoreCase));
+            // 1.0.0.150 (Riot replays, Urgot's R: UrgotSwapMissile, 1 s, sends nothing on the pass after its end): on the pass that ends a buff
+            // (BuffLifecycle.ExpiryPassDue) the buff is gone before its update; a buff whose first update is still pending keeps that one run.
+            var lapsing = _host.Spells.Buffs.ExpiresOnHolderPass && _host.Spells.SelfUpdateDue(unit) && buff.ExpiresAt - dt <= 1e-9 &&
+                          !instance.ActionsFirstLinePending;
+            if (lapsing) due = false;
+            else if (stepClock)
             {
-                // Batch 937 (players, 22 November 2026: Pantheon's E strikes twice at the channel's end). Reconstruction: a TickRate hook that
-                // carries a BBExecutePeriodically runs at the buff's first update, then once per TickRate, so the periodic seeds its
-                // LastTimeExecuted on the line the later runs keep (TickElapsed starts after this run). The evidence is the shipped tooltip
-                // alone: Entropy is "80 True Damage over 2.5 seconds" from EntropyBurning (TickRate 1, Duration 2.5, 40 a pulse, ExecuteImmediately
-                // false), two pulses only when the seed is at the add. (The native's zeroed mLastTickTimeUpdateActions is not evidence for it:
-                // the bare TickRate hooks below keep their first run one TickRate after the add, which their shipped numbers require: Death
-                // Lotus throws 10 daggers (wiki V1.0.0.75 "Daggers increased to 10 from 9"; at the add it would be 11), Explosive Shot deals
-                // Effect3 110 = 5 x 22 over 5 s (6 ticks at the add), and Time Bomb counts 3, 2, 1 at 1, 2, 3 s before its blast at 4 s.)
-                // Seeded one TickRate late, at the first 30 Hz step past the line (0.267 s for 0.25), the periodic's due missed the next run on
-                // the line by part of a step and waited a whole TickRate: Pantheon_Heartseeker's second strike came at 0.733 s beside the Expired
-                // one of OnBuffDeactivate.
-                instance.ActionsFirstLinePending = false;
-            }
-            else if (instance.TickRate > 0.0)
-            {
-                instance.TickElapsed += dt;
-                due = instance.TickElapsed + 1e-9 >= instance.TickRate;
-                if (due) instance.TickElapsed -= instance.TickRate;
+                if (instance.TickRate > 0.0 && instance.ActionsCarriesPeriodic && instance.ActionsFirstLinePending)
+                {
+                    // Batch 937 (players, 22 November 2026: Pantheon's E strikes twice at the channel's end). Reconstruction: a TickRate hook that
+                    // carries a BBExecutePeriodically runs at the buff's first update, then once per TickRate, so the periodic seeds its
+                    // LastTimeExecuted on the line the later runs keep (TickElapsed starts after this run). The evidence is the shipped tooltip
+                    // alone: Entropy is "80 True Damage over 2.5 seconds" from EntropyBurning (TickRate 1, Duration 2.5, 40 a pulse, ExecuteImmediately
+                    // false), two pulses only when the seed is at the add. (The native's zeroed mLastTickTimeUpdateActions is not evidence for it:
+                    // the bare TickRate hooks below keep their first run one TickRate after the add, which their shipped numbers require: Death
+                    // Lotus throws 10 daggers (wiki V1.0.0.75 "Daggers increased to 10 from 9"; at the add it would be 11), Explosive Shot deals
+                    // Effect3 110 = 5 x 22 over 5 s (6 ticks at the add), and Time Bomb counts 3, 2, 1 at 1, 2, 3 s before its blast at 4 s.)
+                    // Seeded one TickRate late, at the first 30 Hz step past the line (0.267 s for 0.25), the periodic's due missed the next run on
+                    // the line by part of a step and waited a whole TickRate: Pantheon_Heartseeker's second strike came at 0.733 s beside the Expired
+                    // one of OnBuffDeactivate.
+                    instance.ActionsFirstLinePending = false;
+                }
+                else if (instance.TickRate > 0.0)
+                {
+                    instance.TickElapsed += dt;
+                    due = instance.TickElapsed + 1e-9 >= instance.TickRate;
+                    if (due) instance.TickElapsed -= instance.TickRate;
+                }
             }
             else
             {
@@ -2142,7 +2162,9 @@ internal sealed class BbBuffRuntime
                 }
                 if (due)
                 {
-                    instance.ActionsNextAt = nextPass;
+                    // A TickRate on the pass: the next run is the first pass at least TickRate after this one (Fizz's 0.5 s countdown every
+                    // 0.52 s, Zilean's Time Bomb and Tristana's Explosive Shot every 1.03 s at Riot); none: the holder's next pass.
+                    instance.ActionsNextAt = instance.TickRate > 0.0 ? now + instance.TickRate : nextPass;
                     instance.ActionsFirstLinePending = false;
                 }
             }

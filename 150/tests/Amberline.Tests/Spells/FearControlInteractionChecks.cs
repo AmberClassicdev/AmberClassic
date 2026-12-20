@@ -151,7 +151,8 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(knockback is { Effect: "MoveAway", Completed: false },
                 $"{team}: real Janna R owns the victim's displacement");
             match.Clear();
-            runtime.Tick(.06);
+            // 1.0.0.150: the box wakes and fears on its own pass (one pass at most after it is due).
+            for (var step = 0; step < 9 && !victim.Buffs.Any(buff => buff.Name == "Fear"); step++) runtime.Tick(1.0 / 30.0);
             TestAssert.True(victim.Buffs.Any(buff => buff.Name == "Fear") &&
                             ReferenceEquals(knockback, victim.ForcedMove) &&
                             knockback?.Completed == false,

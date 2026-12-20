@@ -565,6 +565,8 @@ internal sealed class BuffLifecycleAdapter : ISpellBuffService
     public bool Remove(Entity unit, int slot) => _lifecycle.RemoveBuff(unit, slot);
     public bool RemoveForRenewal(Entity unit, int slot, object frame) => _lifecycle.RemoveBuffForRenewal(unit, slot, frame);
     public void FlushRenewalRemovals(object frame) => _lifecycle.FlushRenewalRemovals(frame);
+    public void EndLapsed(Entity unit, string name) => _lifecycle.EndLapsed(unit, name);
+    public bool ExpiresOnHolderPass => _lifecycle.ExpiryPassDue is not null;
     public bool Has(Entity unit, string name) => _lifecycle.HasBuff(unit, name);
     public void RefreshMovementSpeed(Entity unit, bool push = true) =>
         _lifecycle.RefreshMovementSpeed(unit, push);

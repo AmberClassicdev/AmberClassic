@@ -256,7 +256,8 @@ public static partial class BbAnnieDifferentialChecks
         var second = double.Parse(pulses[1][..pulses[1].IndexOf(' ')], CultureInfo.InvariantCulture);
         // BBExecutePeriodically keeps overdue time (the next run is due at the previous due time + 1 s), so the spacing is
         // one second to within the 1/30 s step.
-        TestAssert.Near(1.0, second - first, Step + 1e-6, "the period is one second");
+        // 1.0.0.150: on the holder's pass, which comes 0.25 s after the last one (8 steps): 1.067 s here, 1.03 to 1.05 s at Riot.
+        TestAssert.Near(1.04, second - first, 0.05, "the period is one second, on the holder's pass");
         TestAssert.True(first > 1.0 && first < 1.1, $"first pulse right after the first full second: {first}");
 
         run.Foe.Position = pet.Position + new Position2(900, 0);

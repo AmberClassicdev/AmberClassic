@@ -202,7 +202,7 @@ public static class BbKarthusChecks
         var blast = hits.Where(hit => hit.Kind == "Spell").ToList();
         TestAssert.Equal(1, blast.Count, "one Lay Waste blast");
         TestAssert.Near(Mitigated(80.0, 30.0), blast[0].Dealt, 0.05, "and the blast lands");
-        match.Advance(6.0);
+        match.Advance(6.0 + HolderPass150.Lag); // 1.0.0.150: the buff ends on his pass
         TestAssert.True(Buff(hero, "DeathDefiedBuff") is null, "the spirit form ends after seven seconds");
         TestAssert.True(!hero.Alive, "and Karthus is dead");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
