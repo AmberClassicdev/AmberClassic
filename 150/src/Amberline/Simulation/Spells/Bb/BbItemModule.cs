@@ -990,7 +990,8 @@ public sealed class BbItemModule
     /// slots as <see cref="OnItemKill"/>. Items/3083 is the only shipped item that defines it and its body is the
     /// hero branch of its own <c>ItemOnKill</c>; the script does not guard on the victim's type here either.
     /// </summary>
-    public void OnItemAssist(Entity assistant, Entity victim) => RunCreditChain("ItemOnAssist", assistant, victim);
+    public void OnItemAssist(Entity assistant, Entity victim, Entity? killer = null) =>
+        RunCreditChain("ItemOnAssist", assistant, victim, killer);
 
     /// <summary>
     /// Runs one credit hook of every copy <paramref name="holder"/> wears. The hook names are the items' own
@@ -1001,13 +1002,13 @@ public sealed class BbItemModule
     /// copy's <c>InstanceVars</c>, and the snowball trio only ever sees its check buff's stacks — so nothing here
     /// depends on which of the two lands first.
     /// </summary>
-    private void RunCreditChain(string hook, Entity holder, Entity victim)
+    private void RunCreditChain(string hook, Entity holder, Entity victim, Entity? attacker = null)
     {
         if (_router is null || OwnerOf(holder) is not { } owner) return;
         for (var slot = 0; slot < Amberline.Simulation.Inventory.SlotCount; slot++)
         {
             if (owner.Item(slot) is not { Active: true } binding || binding.Script.Event(hook) is null) continue;
-            RouterOrThrow.Run(binding.Script, hook, ScopeOf(holder, holder, victim, holder, binding),
+            RouterOrThrow.Run(binding.Script, hook, ScopeOf(holder, attacker ?? holder, victim, holder, binding),
                 new BbHookFrame(hook, binding.Script.Name, holder) { Caster = holder, ItemId = binding.Id });
         }
     }
