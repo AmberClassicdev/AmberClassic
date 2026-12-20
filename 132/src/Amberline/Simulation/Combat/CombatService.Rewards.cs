@@ -7,16 +7,33 @@ namespace Amberline.Simulation.Combat;
 
 public sealed partial class CombatService
 {
+    private int _scriptGoldHold;
+    private readonly List<(Entity Hero, double Gold)> _heldScriptGold = [];
+
     /// <summary>
-    /// <c>BBIncGold</c>: the script's gold joins the hero's gold and earned total through the award the kills use, and the 0x25 (UnitAddGold) the kill
-    /// path sends after its award goes out too, from the unit the gold came from (the floating text of Parley's mark). Reconstruction (27 October 2026,
-    /// owner finding 20): the shipped scripts do not say what retail sends for script gold; the kill's packet is the one the client shows gold with.
+    /// <c>BBIncGold</c>: the script's gold joins the hero's gold and earned total through the award the kills use, and a 0x25 (UnitAddGold) goes out
+    /// for it. Recorded 1.0.0.132 games (264 games, 20 December 2026): every script grant names no unit (the source field is 0: Second Sight's 2,
+    /// Smite's 10, Parley's 4 to 8) and follows the base gold of the death that triggered it (Second Sight 4 660 times after, never before; Smite
+    /// 538 after, 3 before; Parley 1 586 after, never before). Here it named the unit the gold came from and could go out first. A grant made
+    /// while a death is being resolved is held until that death's own grants are out (<see cref="Kill"/>). A caller with no source (the Dominion
+    /// capture points, the tutorial quests) still sends no packet: those grants were not isolated in the recordings.
     /// </summary>
     public bool AwardHeroGold(Entity hero, double gold, Entity? source)
     {
         var awarded = AwardHeroProgress(hero, gold: gold);
-        if (source is not null && _transport.IsWireReady(source)) _transport.SendGold(source, hero, gold);
+        if (source is null) return awarded;
+        if (_scriptGoldHold > 0) _heldScriptGold.Add((hero, gold));
+        else if (_transport.IsWireReady(hero)) _transport.SendScriptGold(hero, gold);
         return awarded;
+    }
+
+    private void SendHeldScriptGold()
+    {
+        if (_heldScriptGold.Count == 0) return;
+        var held = _heldScriptGold.ToArray();
+        _heldScriptGold.Clear();
+        foreach (var (hero, gold) in held)
+            if (_transport.IsWireReady(hero)) _transport.SendScriptGold(hero, gold);
     }
 
     /// <summary>The total experience a hero needs for <paramref name="level"/> on this match's curve.</summary>
