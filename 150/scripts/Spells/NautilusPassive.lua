@@ -53,9 +53,9 @@ BuffOnHitUnitBuildingBlocks = {
           } },
           { Function = BBMath, Params = { Src1Var = "HeroLevel", Src1Value = 0, Src2Value = 6, DestVar = "Bonus", MathOp = MO_MULTIPLY } },
           { Function = BBMath, Params = { Src1Var = "Bonus", Src1Value = 0, Src2Value = 2, DestVar = "Bonus", MathOp = MO_ADD } },
-          { Function = BBApplyDamage, Params = { AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
-              DamageVar = "Bonus", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0,
-              PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+          -- Riot's 1.0.0.151 server sends Staggering Blow's hit as one basic-attack damage packet (111 attacks read, no second
+          -- physical packet): the bonus is part of the attack's own damage.
+          { Function = BBMath, Params = { Src1Var = "DamageAmount", Src2Var = "Bonus", Src1Value = 0, Src2Value = 0, DestVar = "DamageAmount", MathOp = MO_ADD } },
           { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "At" } },
           { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "NautilusSkin" } },
           { Function = BBIf, Params = { Src1Var = "NautilusSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
