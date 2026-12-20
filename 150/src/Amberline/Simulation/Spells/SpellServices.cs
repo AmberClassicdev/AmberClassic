@@ -11,6 +11,8 @@ public interface ISpellCombatService
 {
     /// <summary>The match is over (a Nexus fell or a team surrendered): the end-game ceremony runs and every unit's AI is halted. False for a service with no match.</summary>
     bool GameOver => false;
+    /// <summary>NOT RETAIL, patch 150: a basic attack that lands at once, with no attack packet (BBLeapAttack150). False when it cannot.</summary>
+    bool LeapAttack150(Entity attacker, Entity target) => false;
     bool IsTargetable(Entity target, Entity? observer);
     /// <summary>Returns the live incoming-heal multiplier for a unit.</summary>
     double HealingMultiplier(Entity target);
