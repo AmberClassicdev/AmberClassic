@@ -72,7 +72,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // (the caster's stop routine), so that send opens no windup and no channel on the server
         // either. Reconstruction (batch 400): follows the batch 393 choice that the caster's client gets the missile alone.
         if (!missileOnlyForCaster) NoteCastWindup(caster, info);
-        info = WithDesignerTimes150(info);
+        info = WithSelfTarget150(caster, WithDesignerTimes150(info));
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueCast(new SpellCastReplicationMessage(
@@ -163,6 +163,32 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         var cast = overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent"));
         return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)_data.DesignerTotalTime(spell) };
     }
+
+    /// <summary>
+    /// Riot's 1.0.0.150/151 server listed the caster as the one target of a self-targeted spell's cast answer (TargettingType 0), at the
+    /// launch position, hit result 0 (also a TargettingType 4 spell with AlwaysSelf, see HasAlwaysSelf): 1648 of the 1649 self-targeted cast answers of the three 1.0.0.150 replays, 24640 of 24684 with the 73
+    /// 1.0.0.151 ones (Recall, potions, RengarQ, Pounce, PickACard, DianaOrbs, EliseR, Fiora's FioraDanceStrike child...); none had an empty
+    /// list, the rest named another unit. Ours left the list empty. An attack (flags bit 0) keeps its own list.
+    /// </summary>
+    private SpellCastInfo WithSelfTarget150(Entity caster, SpellCastInfo info)
+    {
+        if (info.Targets.Count != 0 || (info.Flags & 0x01) != 0) return info;
+        _spellNamesByHash ??= SpellNamesByHash();
+        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name)) return info;
+        SpellData spell;
+        try { spell = _data.Spell(name); }
+        catch (InibinException) { return info; }
+        var targeting = Bb.BbChampionModule.Targeting(spell);
+        if (targeting != Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_Self &&
+            !(targeting == Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_SelfAOE && HasAlwaysSelf(spell))) return info;
+        return info with { Targets = [new SpellCastTarget(caster.NetId, info.LaunchPosition, 0)] };
+    }
+
+    // SpellData*Flags 0x40000 (AlwaysSelf). A self-centred area spell with it (TargettingType 4: RengarR, OlafRagnarok, NocturneShroudofDarkness,
+    // Highlander, Meditate, Tremors2, RivenMartyr...) never had an empty list on Riot's server either: 7375 such answers in the 1.0.0.150/151
+    // replays, none empty, the caster alone when no one else was listed (4834); without the flag 2794 of 7516 were empty (RengarW, Swipe...).
+    private static bool HasAlwaysSelf(SpellData spell) =>
+        spell.Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*Flags"), out var flags) && (flags.AsClientInt() & 0x40000) != 0;
 
     // The cast packet's spell carries the Instacast bit (SpellData*Flags 4), the bit Client_DoCastSpell tests.
     private bool IsInstacast(SpellCastInfo info)
@@ -271,7 +297,10 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// </summary>
     public void SendWaypoints(Entity unit, IReadOnlyList<Position2> points, long syncId)
     {
-        if (points.Count > 1 && unit.UnitType != UnitType.Hero && unit.ClientAttackArmed) SendStopAttack(unit);
+        // Patch 150: a stop to walk (0x02, CombatPackets.StopAttack).
+        if (points.Count > 1 && unit.UnitType != UnitType.Hero && unit.ClientAttackArmed &&
+            CombatPackets.StopAttack(unit, moving: true) is { } stop)
+            Enqueue(stop);
         Enqueue(VisionPackets.WaypointList(unit.NetId, points, checked((uint)syncId)));
     }
 
@@ -633,6 +662,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _fourths = new();
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, uint> _buffPackages = new();
+
+    /// <summary>
+    /// The 150 package key of the last buff add sent for this holder's slot, 0 for none (Patch150Units.BuffPackageOfAdd). Riot's 150 server
+    /// fills it on every BuffAdd2: of the 15 642 adds in the 1.0.0.150 replays none carries 0; 7 446 name the caster's character and skin
+    /// ([Character]MissFortune00 on MissFortunePassiveStack), the others an item ([Item]3022), [Shared] or a monster's character.
+    /// </summary>
+    public uint BuffPackageOf(uint holderNetId, byte slot) => _buffPackages.TryGetValue(((ulong)holderNetId << 8) | slot, out var key) ? key : 0;
+
     /// <inheritdoc />
     public uint EffectFourthNetId { get; set; }
 
@@ -785,12 +823,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         !buff.Payload.ServerOnlyMarker && buff.Type != BuffType.Internal && _data.ClientKnowsBuff(buff.Name);
 
     /// <summary>
-    /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time plus the
-    /// margin a periodically re-added buff is given so its client copy cannot run out before the next re-add reaches it
-    /// (<see cref="BuffPayload.WireDurationMargin"/>). The server's timer still ends where the script's Duration says.
+    /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time, as the script set it.
+    /// 1.0.0.150 (20 December 2026): Riot's server sent the script's duration exactly, with no margin for a periodically re-added buff
+    /// (replays 150/151: SonaHymnofValorAuraB 0.25, AegisoftheLegionAuraFriend and WillOfTheAncientsFriendly 1.0, HeightenedLearning 5.0;
+    /// we sent 0.283, 1.033 and 5.25). Where the client's copy runs out before the re-add, Riot sends the remove and a fresh add in the same
+    /// frame (ReplicationDelivery.LapsedCopyRemove); <see cref="BuffPayload.WireDurationMargin"/> now only marks the server-side hold of the
+    /// expiry for that re-add (BuffLifecycle.TickBuffs), never the wire.
     /// </summary>
     private static float WireDuration(BuffState buff) =>
-        Float(buff.ExpiresAt + buff.Payload.WireDurationMargin);
+        Float(buff.ExpiresAt);
 
     /// <summary>
     /// Batch 909 (owner, 19 November 2026: True Grit's ring "restarts at every +1"). The running time an add carries: how long the buff's timer has
@@ -835,6 +876,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 return;
             }
             var lead = members.OrderByDescending(member => member.ExpiresAt).First();
+            if (lead.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.WireSlot] = lead.Payload.WirePackage150;
             Enqueue(SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.WireSlot),
                 (byte)lead.Type, nameHash,
                 WireDuration(lead), lead.CasterNetId, checked((byte)members.Count),
@@ -842,6 +884,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             if (added) SendBuffTooltip(unit, buff);
             return;
         }
+        if (added && buff.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.Slot] = buff.Payload.WirePackage150;
         var packet = added
             ? SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.Slot),
                 (byte)buff.Type, nameHash,
@@ -879,6 +922,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     public void SendEvolve(Entity unit) =>
         Enqueue(CombatPackets.HeroEvolve(unit.NetId, unit.EvolvePoints, unit.EvolveFlags));
+
+    public void SendItemUse(Entity unit, int slot, int items, int charges) =>
+        Enqueue(ItemsPackets.UseItem(unit.NetId, slot, items, charges));
 
     public void SendLevelUpSpell(Entity unit, int slot) =>
         Enqueue(SpellPackets.LevelUpSpell(unit.NetId, slot));

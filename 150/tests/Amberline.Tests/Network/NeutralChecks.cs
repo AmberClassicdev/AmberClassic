@@ -58,7 +58,7 @@ public static class NeutralChecks
                 TestAssert.True(runtime.Combat.QueueBasicAttack(member.Entity, target,
                     new AttackRolls(roll, .99, .99)));
                 runtime.Delivery.Flush();
-                var attack = capture.Packets.Single(packet => packet.Plaintext.Span[0] == 0x0D &&
+                var attack = capture.Packets.Single(packet => packet.Plaintext.Span[0] is 0x0D or 0x1D &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span.Slice(1, 4)) == member.NetId);
                 TestAssert.Equal(critical, attack.Plaintext.Span[14] == 0x44,
                     "critical feedback uses the native critical attack slot");

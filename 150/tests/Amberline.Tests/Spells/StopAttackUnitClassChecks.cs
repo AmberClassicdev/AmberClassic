@@ -31,7 +31,7 @@ public static partial class ChampionLiveRegressionChecks
         .Select(packet => packet.Plaintext.Span[5]).ToList();
 
     private static int N2Swings(Match match, int seat, Entity unit) => match.Captures[seat].Packets.Count(packet =>
-        Opcode(packet) == N2BasicAttackOpcode &&
+        Opcode(packet) is N2BasicAttackOpcode or 0x1D &&
         BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == unit.NetId);
 
     [Check("movement.n2-hero-stop-attack-says-what-the-server-did-with-the-hit")]

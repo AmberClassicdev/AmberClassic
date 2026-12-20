@@ -81,7 +81,7 @@ public static partial class ChampionLiveRegressionChecks
             match.Runtime.Tick(.10);
             foreach (var capture in match.Captures)
                 TestAssert.False(capture.Packets.Any(packet =>
-                    (Opcode(packet) is 0x0D or 0xC2) && packet.Plaintext.Length >= 5 &&
+                    (Opcode(packet) is 0x0D or 0x1D or 0xC2) && packet.Plaintext.Length >= 5 &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == annie.NetId),
                     "attack and route packets cannot interrupt the native W windup");
             TestAssert.True(SpellWindup.IsWindingUp(annie), "W is still winding up before its 0.25-second cast frame");

@@ -138,6 +138,8 @@ public static class JungleDamageChecks
         // The period it fights with: the record's, or faster under its own script buff (RabidWolf's CrestOfNaturesFury, +0.2 attack speed).
         public double? Period { get; set; }
         public List<double> Swings { get; } = [];
+        // The attack packets (0x0D, 0x1D) the champion's client got from it.
+        public int Announced { get; set; }
         // Each queued swing with the attack damage the monster had and the clock when it was queued.
         public List<(double Damage, BasicAttackOutcome Outcome, double Ad, double At)> Queued { get; } = [];
         public List<(double Damage, byte Type, bool AfterKill)> Events { get; } = [];
@@ -262,12 +264,17 @@ public static class JungleDamageChecks
                 lost += hero.MaxHealth - hero.Health;
                 foreach (var hit in runtime.Combat.PendingHits)
                     if (ids.Contains(hit.SourceNetId) && hit.SourceKind == DamageSourceKind.Basic && seen.Add(hit.MissileNetId))
+                    {
                         samples[hit.SourceNetId].Queued.Add((hit.Damage, hit.Outcome, runtime.World.Get(hit.SourceNetId)!.AttackDamage, clock));
+                        // Patch 150: a monster's client repeats its attack after the sequence's first packet (AttackWire150), so each
+                        // server swing counts, and the wire must have announced the sequence (below).
+                        samples[hit.SourceNetId].Swings.Add(clock);
+                    }
                 foreach (var packet in capture.Packets)
                 {
                     var span = packet.Plaintext.Span;
-                    if (span.Length >= 9 && span[0] == 0x0D && ids.Contains(BitConverter.ToUInt32(span[1..5])))
-                        samples[BitConverter.ToUInt32(span[1..5])].Swings.Add(clock);
+                    if (span.Length >= 9 && span[0] is 0x0D or 0x1D && ids.Contains(BitConverter.ToUInt32(span[1..5])))
+                        samples[BitConverter.ToUInt32(span[1..5])].Announced++;
                     else if (span.Length >= 18 && span[0] == 0x69 && BitConverter.ToUInt32(span[6..10]) == hero.NetId)
                     {
                         var source = BitConverter.ToUInt32(span[1..5]);
@@ -338,6 +345,7 @@ public static class JungleDamageChecks
             failures.Add($"{label}: {rate:F3} swings a second, the period it fights with gives {1.0 / period:F3}");
         if (!worm && swingHits.Length > swings) failures.Add($"{label}: {swingHits.Length} swing hits from {swings} swings");
         if (!worm && swings < 8) failures.Add($"{label}: only {swings} swings in the fight");
+        if (!worm && swings > 0 && sample.Announced == 0) failures.Add($"{label}: {swings} swings and no attack packet");
         // Damage events that are not one of the swings' own hits: only the Dragon's Burning and the Worm's scripted spells deal any.
         var extra = others.Select(item => item.Damage).Distinct().ToArray();
         var allowed = member.Name switch

@@ -237,4 +237,58 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, spheres.Count, "the sphere lies at the landing");
         TestAssert.True(Dist150(spheres[0].Position, annie.Position) < 60.0, "under Annie");
     }
+
+    // Owner, 20 December 2026: "Syndra can push herself with her E". The 1.0.0.150 record of SyndraEMissile names AffectFriends and the
+    // lines start on Syndra; only enemies are struck.
+    [Check("scripting.authored150-syndra-e-does-not-push-syndra")]
+    public static void SyndraENotSelf()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie", ally: true);
+        var syndra = match.Hero(0);
+        var annie = match.Hero(1);
+        var ally = match.Hero(2);
+        annie.Position = new Position2(syndra.Position.X - 2000.0, syndra.Position.Z);
+        ally.Position = new Position2(syndra.Position.X + 250.0, syndra.Position.Z);
+        var (start, allyStart) = (syndra.Position, ally.Position);
+        TestAssert.True(Cast150(match, syndra, 2, new Position2(syndra.Position.X + 500.0, syndra.Position.Z)), "Scatter the Weak is cast");
+        var moved = 0.0;
+        var allyMoved = 0.0;
+        for (var i = 0; i < 45; i++)
+        {
+            match.Runtime.Tick(1.0 / 30.0);
+            moved = Math.Max(moved, Dist150(start, syndra.Position));
+            allyMoved = Math.Max(allyMoved, Dist150(allyStart, ally.Position));
+        }
+        TestAssert.True(moved < 30.0, $"Syndra is not knocked back (moved {moved:0.0}; the knockback is 338)");
+        TestAssert.True(allyMoved < 30.0, $"the ally in the wave is not knocked back (moved {allyMoved:0.0})");
+        TestAssert.False(HasBuff150(syndra, "SyndraEMissile") || HasBuff150(ally, "SyndraEMissile"), "no friend is struck");
+    }
+
+    // Owner, 20 December 2026: "Syndra's spheres are very jerky in W". Riot's 1.0.0.1501 server moved the held object by one dash every 0.5 s;
+    // a dash on every update while she walked restarted the object's dash each 0.05 s.
+    [Check("scripting.authored150-syndra-w-held-sphere-follows-by-half-second-dashes")]
+    public static void SyndraWFollowDashes()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+        var syndra = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(syndra.Position.X - 2000.0, syndra.Position.Z);
+        TestAssert.True(Cast150(match, syndra, 0, new Position2(syndra.Position.X + 300.0, syndra.Position.Z)), "Dark Sphere is cast");
+        Drops150(match, annie, 1.0);
+        var sphere = Spheres150(match).Single();
+        TestAssert.True(Cast150(match, syndra, 1, sphere.Position), "Force of Will grabs the sphere");
+        match.Runtime.Delivery.Flush();
+        match.Captures[0].Packets.Clear();
+        // Syndra walks for 2 s at 330 a second.
+        for (var t = 0.0; t < 2.0; t += 1.0 / 30.0)
+        {
+            syndra.Position = new Position2(syndra.Position.X, syndra.Position.Z + 11.0);
+            match.Runtime.Tick(1.0 / 30.0);
+        }
+        match.Runtime.Delivery.Flush();
+        var dashes = match.Captures[0].Packets.Select(packet => packet.Plaintext.ToArray()).Count(bytes => bytes.Length > 20 &&
+            bytes[0] == Amberline.Network.Protocol.VisionPackets.DashOpcode && bytes.AsSpan().IndexOf(BitConverter.GetBytes(sphere.NetId)) > 0);
+        TestAssert.True(dashes is >= 3 and <= 5, $"one follow dash every 0.5 s in 2 s of walking, not one per update ({dashes})");
+        TestAssert.True(Dist150(sphere.Position, syndra.Position) < 400.0, "the sphere keeps up with her: " + Dist150(sphere.Position, syndra.Position));
+    }
 }

@@ -95,7 +95,8 @@ public static class CombatPackets
         writer.Write(missileId);
         writer.Write(slot);
         writer.Flush();
-        return Packet(stream, LeaguePacketReliability.Unreliable, Hero(attackerNetId), Target(targetNetId));
+        // 1.0.0.150 replays: reliable on channel 3 (ENet command 6), 2 544 of 2 544 BasicAttack and 32 005 of 32 005 BasicAttackPos.
+        return Packet(stream, LeaguePacketReliability.Reliable, Hero(attackerNetId), Target(targetNetId));
     }
 
     public const byte BasicAttackOpcode = 0x0D;
@@ -118,7 +119,7 @@ public static class CombatPackets
         writer.Write(Float32(attackerPosition.X, nameof(attackerPosition)));
         writer.Write(Float32(attackerPosition.Z, nameof(attackerPosition)));
         writer.Flush();
-        return Packet(stream, LeaguePacketReliability.Unreliable, attack.EntityReferences.ToArray());
+        return Packet(stream, LeaguePacketReliability.Reliable, attack.EntityReferences.ToArray());
     }
 
     /// <summary>
@@ -133,7 +134,7 @@ public static class CombatPackets
     /// DestroyMissile marks the SpellCaster's own missile, found by the missile ID of the 0x0D, to be removed, wherever that missile
     /// is: a shot already in flight vanishes without its impact, for as long as the SpellCaster lives (to the end of the attack period);
     /// for a spell the SpellCaster is the spell's and so is the missile.
-    /// So ForceSpellCast + DestroyMissile (0x12) is wrong for every stop the server makes: before the hit it draws the hit of an
+    /// So ForceSpellCast + DestroyMissile (0x12, 0x13) is wrong for every stop the server makes: before the hit it draws the hit of an
     /// attack the server dropped, after it it destroys a shot the server still applies (and, within the SpellCaster's life, the
     /// missile of a spell cast since). The builder has no default flags for that reason, and nothing sends 0x12. Use
     /// <see cref="CancelWindupFlags"/> where the server dropped the swing before its hit (no cast frame, no missile),
@@ -142,7 +143,10 @@ public static class CombatPackets
     /// <see cref="LandedAttackFlags"/> anywhere a spell may be current (nothing is forced, nothing destroyed);
     /// <see cref="StopAttack"/> picks.
     /// </summary>
-    public const byte CancelWindupFlags = 0x10;
+    /// <summary>Patch 150: DestroyMissile with KeepAnimating, as Riot's 1.0.0.150 server sent it (see <see cref="StopAttack"/>).</summary>
+    public const byte CancelWindupFlags = 0x11;
+    /// <summary>The DestroyMissile bit (0x10) alone, to test whether a stop drops the swing's missile.</summary>
+    public const byte DestroyMissileFlag = 0x10;
     /// <summary>
     /// ForceStop (0x04): the handler skips the spellbook's StopSpellcastingObject and finishes the unit's current SpellCaster directly
     /// (the spell caster's FinishCast), so <c>IsCancelBlocked</c> cannot refuse it. It is the stop a server makes to end a channel the
@@ -150,7 +154,10 @@ public static class CombatPackets
     /// frame. Reconstruction: which stop the retail server sent is native and in no binary we hold.
     /// </summary>
     public const byte ForceStopFlags = 0x04;
-    public const byte StandingSwingFlags = 0x02;
+    /// <summary>Patch 150: ForceSpellCast with KeepAnimating, Riot's stop of a swing whose hit stands (see <see cref="StopAttack"/>).</summary>
+    public const byte StandingSwingFlags = 0x03;
+    /// <summary>Patch 150: ForceSpellCast alone, Riot's stop of a standing swing for a unit that walks away (STOPREASON_MOVING).</summary>
+    public const byte WalkAwayFlags = 0x02;
     public const byte LandedAttackFlags = 0x00;
 
     public static PlaintextPacket NpcInstantStopAttack(uint attackerNetId, byte flags)
@@ -189,13 +196,26 @@ public static class CombatPackets
     /// and their flags are unrecovered; this follows what the stock client does with each flag.
     /// </para>
     /// </summary>
-    public static PlaintextPacket? StopAttack(Entity unit, bool forceStop = false)
+    /// <para>
+    /// Patch 150, the flags Riot's 1.0.0.150 server set (spectator replay 97b41d48: 0x03 in 7 832 stops, 0x11 in 2 726, 0x02 in
+    /// 1 795, 0x00 in 455; RiotZed 4.17 wire.combat.stop-attack and wire.combat.unit-stop-attack give the same split): KeepAnimating (0x01)
+    /// with each stop of a swing the client is playing, so the swing's animation plays out: 0x11 for a swing dropped in its windup, 0x03
+    /// for a stop after the hit (target dead, lost or changed; every turret stop), and 0x02, without KeepAnimating, when the unit stops to
+    /// walk (<paramref name="moving"/>: in 97b41d48, 817 of 849 minion 0x02 stops are followed by the minion's route within 0.2 s). A hero
+    /// whose attack period has run out has no swing left: 0x00 (Riot's hero 0x00 stops come 0.9 s and more after the last attack).
+    /// Every stop ends the unit's attack sequence (<see cref="AttackWire150"/>).
+    /// </para>
+    public static PlaintextPacket? StopAttack(Entity unit, bool forceStop = false, bool moving = false)
     {
         ArgumentNullException.ThrowIfNull(unit);
         var send = unit.ClientAttackArmed || unit.UnitType == UnitType.Hero;
+        var swingPlaying = unit.ClientSwingMissileNetId != 0 &&
+                           (unit.UnitType != UnitType.Hero || unit.AttackCooldown > 0.0);
         var flags = forceStop ? ForceStopFlags
             : unit.ClientSwingDropped ? CancelWindupFlags
-            : unit.ClientSwingMissileNetId != 0 ? StandingSwingFlags : LandedAttackFlags;
+            : swingPlaying ? (moving ? WalkAwayFlags : StandingSwingFlags)
+            : LandedAttackFlags;
+        AttackWire150.End(unit);
         unit.ClientAttackArmed = false;
         unit.ClientSwingDropped = false;
         unit.ClientSwingMissileNetId = 0;
@@ -222,7 +242,8 @@ public static class CombatPackets
         writer.Write(sourceNetId);
         writer.Write(damage);
         writer.Flush();
-        return Packet(stream, LeaguePacketReliability.Unreliable, Hero(sourceNetId), Target(targetNetId));
+        // 1.0.0.150 replays: reliable on channel 3, 4 455 of 4 455.
+        return Packet(stream, LeaguePacketReliability.Reliable, Hero(sourceNetId), Target(targetNetId));
     }
 
     public static PlaintextPacket UnitAddGold(

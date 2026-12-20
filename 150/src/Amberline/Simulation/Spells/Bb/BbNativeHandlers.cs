@@ -1153,6 +1153,9 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 ? new UnboundEffectFallback(host.Position, hostBeam is not null ? targetPoint : host.Position, hostBeam?.NetId ?? 0, hostBeam?.Position)
                 : null;
             Spells.Effects.EffectPackage = package150;
+            // The fourth net id Riot's 150 server gave these names (Fx150FourthNetId): the script's caster, else its owner.
+            Spells.Effects.EffectFourthNetId = _host.HasFrame && Fx150FourthNetId.Names.Contains(effect)
+                ? (_host.Frame.Caster ?? _host.Frame.Owner)?.NetId ?? 0 : 0;
             var id = sent ? Spells.Effects.CreateEffect(effect, placemarker?.Position ?? position, target: beam is not null || postTarget is not null ? targetPoint : placemarker?.Position ?? targetPoint,
                 targetNetId: placemarker is null ? (targetObject?.NetId ?? 0) : (beam?.NetId ?? 0), bindNetId: placemarker is null ? (bound?.NetId ?? 0) : 0, direction: direction,
                 ownerPosition: placemarker is null ? targetObject?.Position : (beam ?? postTarget)?.Position,
@@ -1167,6 +1170,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 fowTeam: EffectTeam(call, "FOWTeam", "FOWTeamOverrideVar") ?? placemarker?.Team,
                 fowRadius: call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
             Spells.Effects.EffectPackage = 0;
+            Spells.Effects.EffectFourthNetId = 0;
             // Batch 398 (Reconstruction): an unbound placemarker effect the script never removes ends with its cube. The client's bound emitter ends with its
             // unit, and this effect is sent unbound, so BbBuffRuntime.OnUnitDeath kills it when the cube's corpse goes (batch 404).
             // Batch 419 (Reconstruction, batch 418 evidence): a cube that is already dead has had its OnUnitDeath, so its effect ends with its corpse from here.

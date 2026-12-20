@@ -287,10 +287,14 @@ public sealed partial class CombatService : IEndOfGameEngine
         // is made: no 0x0D, no hit, no hit hooks. The swing still uses the attack timer (the spell was the attack). Reconstruction: the flag is
         // server-only in the stock client (it only stores it), so what a skipped attack keeps is read from the shipped scripts, which all follow the
         // flag with the replacing BBSpellCast.
+        // Patch 150 (AttackWire150): how long ago this attack began, when it starts in the step its timer ran out in; its windup and its
+        // next timer count from then, and the client is told with the 0x0D's extraTime byte.
+        var lateness = AttackWire150.TakeLateness(attacker, _time);
         if (attacker.SkipNextAutoAttack)
         {
+            AttackWire150.End(attacker);
             attacker.SkipNextAutoAttack = false;
-            attacker.AttackCooldown = attacker.AttackPeriod;
+            attacker.AttackCooldown = Math.Max(0.0, attacker.AttackPeriod - lateness);
             // The replacing spell lands after its cast time (Three Talon Strike: 0.175 s) and reads this swing's roll as its HitResult.
             attacker.ReplacedSwing = result.Outcome;
             return true;
@@ -317,7 +321,8 @@ public sealed partial class CombatService : IEndOfGameEngine
                              _hooks.SendAttackAsCast(attacker, target, missileNetId);
             }
             finally { attacker.ScriptAttackOverride = normalOverride; }
-            if (!sentAsCast)
+            if (sentAsCast) AttackWire150.End(attacker);
+            else
                 _transport.SendBasicAttack(attacker, target, missileNetId,
                     // Batch 693: no extra time for any attacker, turrets included. The stock 0x0D handler times the cast frame
                     // at receipt + extra + its own attack cast delay, period x (0.3 + AttackDelayCastOffsetPercent), the AttackWindup the
@@ -325,7 +330,9 @@ public sealed partial class CombatService : IEndOfGameEngine
                     // leaves when the server's does. The inherited -0.17 (no derivation) put the cast frame in the past: no wind-up, and the
                     // shot left 0.128 s before the server launched it. Reconstruction: retail's byte is not in the shipped files; 0 is the
                     // value whose cast frame is the server's.
-                    0.0, result.Outcome, animation);
+                    // Patch 150: minus the time since the attack timer ran out when the attack starts in that step (Riot's byte, 127-124 on
+                    // follow-up attacks: AttackWire150.TakeLateness), rounded up to the byte's hundredths; the windup below starts then too.
+                    -Math.Ceiling(lateness * 100.0 - 1e-6) / 100.0, result.Outcome, animation);
             attacker.ClientAttackArmed = true;
             attacker.ClientSwingDropped = false;
             attacker.ClientSwingMissileNetId = missileNetId;
@@ -336,7 +343,8 @@ public sealed partial class CombatService : IEndOfGameEngine
         // sent as a cast (Sivir's Ricochet) carries its own cast and total times in the cast packet (BbHookRouter), which keep the base attack's.
         var (period, windup) = sentAsCast ? (attacker.AttackPeriod, attacker.AttackWindup)
             : HeroAttackTimings.ForSwing(attacker, _gameData, AttackSlots150.Slot(attacker, result.Outcome, animation));
-        attacker.AttackCooldown = period;
+        attacker.AttackCooldown = Math.Max(0.0, period - lateness);
+        windup = Math.Max(0.0, windup - lateness);
         if (result.Damage <= 0.0 && !result.Missed && !result.Dodged)
         {
             // No pending hit carries a cast frame for a zero-damage swing, so it reveals at once.
@@ -1086,6 +1094,8 @@ public sealed partial class CombatService : IEndOfGameEngine
             // last step (the shrine's 0.4 s is 12 steps at 30 Hz; the residue made it 13, 2.31 attacks a second for its record's 2.5). The
             // spell slots test their ready time the same way (BbUnitCharacterModule.CastSpellSlot, BbChampionModule).
             var cooldown = attacker.AttackCooldown - dt;
+            // Patch 150: an attack that starts in the step its timer ran out in starts when it ran out (AttackWire150.TakeLateness).
+            if (attacker.AttackCooldown > 0.0 && cooldown <= 1e-9) AttackWire150.NoteTimerRanOut(attacker, -cooldown, _time);
             attacker.AttackCooldown = cooldown > 1e-9 ? cooldown : 0.0;
             var isHero = attacker.UnitType == UnitType.Hero && attacker.Kind == EntityKind.Hero;
             var heroRouteEnded = false;

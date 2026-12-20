@@ -26,4 +26,6 @@ Patches = {
     { Function = BBSetSlotSpellCooldownTimeVer2, Params = { Src = 0, SrcVar = "OtherCooldown", SlotNumber = 3, SlotType = SpellSlots,
       SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = false } },
   } },
+  -- The window for the second strike: Riot's BuffAdd2 of XenZhaoComboAuto carries 3.0 s (150/151 replays, 339 adds; 5 in the 1.0.0.132 script).
+  { Global = "TargetExecuteBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffName = "XenZhaoComboAuto" }, Set = { Duration = 3 } },
 }

@@ -132,6 +132,9 @@ public static class JayceChecks
         var expected = Effect("JayceThunderingBlow", 4, 1) / 100.0 * match.Foe.MaxHealth;
         TestAssert.Near(expected, HitsOn(match, "Foe").Single().Dealt, 0.5, "Effect4 percent of max health");
         TestAssert.True(match.Foe.Position.X > 7500, $"the target is pushed away ({match.Foe.Position.X})");
+        // Riot's 151 server (46 knockbacks): the target ends 600 from Jayce's centre (owner, 20 December 2026: it went a bit too far).
+        var gap = Math.Sqrt(Math.Pow(match.Foe.Position.X - match.Hero.Position.X, 2) + Math.Pow(match.Foe.Position.Z - match.Hero.Position.Z, 2));
+        TestAssert.Near(600.0, gap, 15.0, "the target ends 600 from Jayce, centre to centre");
     }
 
     [Check("authored150.jayce-shock-blast-explodes-on-the-first-enemy")]

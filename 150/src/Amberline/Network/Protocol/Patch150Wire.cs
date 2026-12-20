@@ -156,6 +156,13 @@ public static class Patch150Wire
             retarget[0] = 0xEB;
             return retarget;
         }
+        // SetShopEnabled has no 132 packet either: the server's number becomes the 150 opcode 0xED (ItemsPackets.SetShopEnabled).
+        if (opcode == ItemsPackets.SetShopEnabledOpcode && p.Length == 6)
+        {
+            var shop = p.ToArray();
+            shop[0] = 0xED;
+            return shop;
+        }
         var target = To150[opcode];
         if (target == None) return null;
         var output = opcode switch
@@ -301,7 +308,8 @@ public static class Patch150Wire
     {
         var output = Insert(p, 13, 4);
         if (p.Length >= 13)
-            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(13), units.BuffPackage(BinaryPrimitives.ReadUInt32LittleEndian(p[9..])));
+            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(13), units.BuffPackage(BinaryPrimitives.ReadUInt32LittleEndian(p[9..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(p[1..]), p[5]));
         return output;
     }
 
@@ -1115,6 +1123,12 @@ public sealed class Patch150Units
     public System.Func<uint, uint>? FxFourthOfEffect { get; set; }
 
     /// <summary>
+    /// The package key of the script run that added the buff in a holder's slot (MatchRuntimeNetwork: ProtocolSpellEffectSink.BuffPackageOf);
+    /// 0 when unknown. Used for a buff of Data/Spells, as Riot's server does (Patch150Wire.BuffAdd).
+    /// </summary>
+    public System.Func<uint, byte, uint>? BuffPackageOfAdd { get; set; }
+
+    /// <summary>
     /// Notes the character and skin number a packet gives the client for a unit (132 layouts: CreateHero 0x50, SpawnMinion 0x81,
     /// SpawnPet 0x3C, and the character a PushCharacterData 0xA0 puts on a unit, with that unit's skin number). The client makes a
     /// character's package when it loads the character (0x53ed40 from the character loaders), so these are the packages it holds.
@@ -1176,13 +1190,15 @@ public sealed class Patch150Units
     public System.Func<uint, System.Collections.Generic.IReadOnlyList<string>?>? BuffOwners { get; set; }
 
     /// <summary>
-    /// The package key BuffAdd2 carries for a buff (Patch150Wire.BuffAdd): 0 (the shared package) for a buff of Data/Spells; for a buff
-    /// of a character's Spells folder, that character's key with the skin number the client was given for it (skin 0 when it was never
-    /// given that character, whose package it then does not hold either).
+    /// The package key BuffAdd2 carries for a buff (Patch150Wire.BuffAdd). For a buff of a character's Spells folder, that character's key
+    /// with the skin number the client was given for it (skin 0 when it was never given that character, whose package it then does not
+    /// hold either). For a buff of Data/Spells, the package of the script run that added it (<see cref="BuffPackageOfAdd"/>, as Riot's
+    /// server: no add of the 1.0.0.150 replays carries 0), else 0 (the shared package).
     /// </summary>
-    internal uint BuffPackage(uint buffHash)
+    internal uint BuffPackage(uint buffHash, uint holderNetId = 0, byte slot = 0)
     {
-        if (BuffOwners?.Invoke(buffHash) is not { Count: > 0 } owners) return 0;
+        if (BuffOwners?.Invoke(buffHash) is not { Count: > 0 } owners)
+            return holderNetId != 0 && BuffPackageOfAdd is { } of ? of(holderNetId, slot) : 0;
         foreach (var character in owners)
             if (_characterSkins.TryGetValue(character, out var given))
                 return Patch150Wire.CharacterPackageHash(character, given);

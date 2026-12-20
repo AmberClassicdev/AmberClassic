@@ -1149,7 +1149,15 @@ public sealed class BbChampionModule : IChampionSpellModule
         // Reconstruction (batch 394, owner finding 84): a child with no missile and no channel of its own (Pantheon E's Heartseeker) reaches its caster's
         // own client as the 0x41 with MissileNetId 0 instead of the cast answer (ReplicationDelivery). The client runs the spell from that packet alone
         // (the cast routine's case 0) and builds no SpellCaster, so no second cast bar. A channel child keeps its answer.
-        var casterOnly = missileOnlyForCaster && _data.SpellChannelDuration(name) <= 0.0;
+        // Patch 150: not for a child cast with ForceCastingOrChannelling (the 0x04 bit, with which the client's cast routine builds the extra slot's
+        // SpellCaster). Riot's servers sent such a child's cast answer (0xB2) to its caster's own client as to everyone: Twisted Fate's
+        // Gold/Blue/RedCardPreAttack (CastType 0, no missile, no channel, cast by PickACard's BBSpellCast on extra slots 45-47, flags 0x04) reached
+        // the recording Twisted Fate's client as 41 cast answers and never as a 0x3A (1.0.0.154 player replay 3e405503); Fiora's FioraDanceStrike
+        // (the same kind of child, flags 0x04) reached allies and spectators as cast answers (1.0.0.151 replays 787ad450, 8356812b). The 0x41 builds
+        // no SpellCaster (above), so Fiora's own client most likely played none of the strike's cast sounds (FioraDanceStrike OnCast and OnHit in
+        // LoL_Audio.fev): inferred, not traced in the client. A child without the bit (Pantheon's Heartseeker) keeps the batch 394 route: no Riot
+        // traffic shows what its caster got.
+        var casterOnly = missileOnlyForCaster && !child.ForceCastingOrChannelling && _data.SpellChannelDuration(name) <= 0.0;
         if (system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
         IReadOnlyList<Entity> Victims(SpellSystem sys) => type switch
         {

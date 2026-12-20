@@ -205,7 +205,7 @@ public static class ChampionReplayChecks
                     "Rocket Grab attack reveal stays fixed at the attack point");
                 if (receives)
                     TestAssert.True(packets.ToList().IndexOf(bubbles[0]) <
-                        packets.ToList().FindIndex(packet => packet.Plaintext.Span[0] == 0x0D),
+                        packets.ToList().FindIndex(packet => packet.Plaintext.Span[0] is 0x0D or 0x1D),
                         "attack reveal precedes the follow-up swing");
             }
             else
@@ -1485,12 +1485,12 @@ public static class ChampionReplayChecks
             context + ": clone retains the selected enemy minion");
         TestAssert.True(launchPackets.All(packet =>
                 packet.Channel == LeagueProtocolConstants.CombatChannel &&
-                packet.Reliability == LeaguePacketReliability.Unreliable),
-            context + ": attack launch wire contract");
+                packet.Reliability == LeaguePacketReliability.Reliable),
+            context + ": attack launch wire contract (reliable, as Riot's 150 replays)");
         TestAssert.True(impactPackets.All(packet =>
                 packet.Channel == LeagueProtocolConstants.CombatChannel &&
-                packet.Reliability == LeaguePacketReliability.Unreliable),
-            context + ": owner-attributed impact wire contract");
+                packet.Reliability == LeaguePacketReliability.Reliable),
+            context + ": owner-attributed impact wire contract (reliable, as Riot's 150 replays)");
 
         var healthBeforeCleanup = target.Health;
         if (expireNaturally)
@@ -1662,9 +1662,9 @@ public static class ChampionReplayChecks
                 TestAssert.Equal(LeagueProtocolConstants.CombatChannel,
                     explosionPackets[0].Channel,
                     context + ": clone explosion uses the combat channel");
-                TestAssert.Equal(LeaguePacketReliability.Unreliable,
+                TestAssert.Equal(LeaguePacketReliability.Reliable,
                     explosionPackets[0].Reliability,
-                    context + ": clone explosion uses unreliable combat delivery");
+                    context + ": clone explosion uses reliable combat delivery (Riot's 150 replays)");
                 TestAssert.Equal((byte)0x84, explosionPackets[0].Plaintext.Span[5],
                     context + ": clone explosion uses the magic-damage wire type");
                 TestAssert.Near(500.0,
