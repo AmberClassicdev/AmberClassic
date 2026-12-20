@@ -29,11 +29,14 @@ public static partial class ChampionLiveRegressionChecks
         match.Cast(0, 4, enemy);
         match.Runtime.Tick(0.01);
         TestAssert.Near(enemyBefore - damage, enemy.Health, 1.0, "the drain's damage");
-        TestAssert.True(hero.Health >= heroBefore + 150 - 1e-6, $"the holder heals the damage: {heroBefore} -> {hero.Health}");
         TestAssert.True(enemy.Buffs.Any(b => b.Name == "SwordOfFeastAndFamine"), "the enemy is slowed");
         TestAssert.True(hero.Buffs.Any(b => b.Name == "SwordOfFeastAndFamineSelf"), "the holder gains the stolen speed");
         TestAssert.Near(60, hero.ItemCooldowns[0], 0.1, "60 second cooldown");
         TestAssert.True(enemy.Speed < speed * 0.75, $"the enemy keeps 70 % of its speed: {enemy.Speed} of {speed}");
+        // The heal rides SwordOfFeastAndFamineTransfuse back from the enemy (Riot's 151 replays: VampHeal.troy when it lands).
+        TestAssert.True(hero.Health < heroBefore + 150, $"the heal waits for the missile: {heroBefore} -> {hero.Health}");
+        for (var step = 0; step < 300 && hero.Health < heroBefore + 150; step++) match.Runtime.Tick(0.01);
+        TestAssert.True(hero.Health >= heroBefore + 150 - 1e-6, $"the holder heals the damage: {heroBefore} -> {hero.Health}");
     }
 
     [Check("items.authored150.locket-active-shields")]
@@ -53,5 +56,13 @@ public static partial class ChampionLiveRegressionChecks
         // Level 1: 50 + 10 absorbed of the 100.
         TestAssert.Near(before - 40, hero.Health, 1.0, "the shield takes 60");
         TestAssert.False(hero.Buffs.Any(b => b.Name == "IronStylusBuff"), "a spent shield ends");
+        // "Eclipsed" (the 1.0.0.150 tooltip of IronStylusCheck): within 8 seconds a second Locket shield is halved.
+        TestAssert.True(hero.Buffs.Any(b => b.Name == "IronStylusCheck"), "the holder is marked for 8 seconds");
+        hero.ItemCooldowns[0] = 0;
+        match.Cast(0, 4, hero);
+        match.Runtime.Tick(0.01);
+        before = hero.Health;
+        TestAssert.True(match.Runtime.Combat.ApplyHit(enemy.NetId, hero.NetId, 100, DamageType.True, DamageSourceKind.Spell), "the second hit lands");
+        TestAssert.Near(before - 70, hero.Health, 1.0, "the second shield takes 30");
     }
 }
