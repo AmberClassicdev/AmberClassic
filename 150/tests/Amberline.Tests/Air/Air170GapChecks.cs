@@ -134,7 +134,7 @@ public static class Air170GapChecks
             AirSocialChecks.Authenticate(accounts, sessions, alice, "alice");
             AirSocialChecks.Authenticate(accounts, sessions, bob, "bob");
             var bobJid = AirSocialChecks.Jid(bob);
-            await using (var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0))
+            await using (var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0) { AutoFriends = false })
             {
                 await host.StartAsync();
                 await using var a = await AirSocialChecks.SocialClient.ConnectAsync(host.Port, alice, sessions, "alice");
