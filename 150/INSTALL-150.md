@@ -119,6 +119,21 @@ Chaque joueur a besoin de trois choses :
 L'application du joueur s'installe dans son propre dossier (`Amberline 150 Player`), avec sa propre icône : un joueur qui a déjà
 Amberline 132 Player garde les deux.
 
+### Joueurs sous Linux : l'AppImage
+
+Comme pour le 132, un joueur Linux (ou Steam Deck) reçoit `Amberline-150-Player-<version>-x86_64.AppImage` : un double-clic
+installe tout dans une fenêtre avec une barre de progression (GE-Proton, le runtime Steam, DirectX), puis ouvre la même
+application joueur que sous Windows. Guide du joueur : [LINUX.md](LINUX.md). Elle se fabrique sous Linux (pas sous Windows),
+à partir de l'exe joueur de la même version :
+
+```sh
+sh 150/tools/build-linux-appimage.sh 0.1.20 Amberline-150-Player-0.1.20.exe <dossier de sortie>
+```
+
+Elle contient l'exe joueur et umu-launcher ; on la publie à côté de l'exe (même version GitHub ou lien direct). Son script
+est la copie 150 `150/src/Amberline.AirCompanion/player/linux.sh` ; le `-linux.sh` que sort `build-server.ps1` vient encore
+de la copie partagée de `host/` (sans barre de progression), il marche aussi mais l'AppImage est la voie conseillée.
+
 ## 4. Vérifier que tout marche
 
 Sur le VPS :
