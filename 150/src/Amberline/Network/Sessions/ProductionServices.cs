@@ -155,11 +155,14 @@ internal sealed class ProductionServices
                 AiScript: "Pet.lua", ShowMinimapIcon: pet.ShowMinimapIcon),
                 _navigation.HeightAt(entity.Position)));
         }
-        var displayName = entity.IsSummonerBeacon ? "Beacon" : entity.Name;
+        var displayName = entity.IsSummonerBeacon ? "Beacon" : MinionWireNames.Of(entity, entity.Name);
+        // Bit 9 of the 150 spawn u16 is the BBSpawnMinion's IgnoreCollision (Entity.SpawnIgnoreCollision): Riot's 150/151 replays match the
+        // 132 scripts' flag on every scripted spawn (OlafAxe, JarvanIVWall, cubes, Nidalee's trap, Orianna's ball 1; ghouls, ShacoBox,
+        // Heimerdinger's turrets, Maokai's sproutling, wards 0). Ours always sent 0.
         var skinName = entity.IsSummonerBeacon ? "SummonerBeacon" : entity.Name;
         return CreationWithStats(entity, SpawnPackets.SpawnMinion(new SpawnMinionSnapshot(entity.NetId,
             SessionSpawnService.MapNetNodeId, entity.Position, TeamMapping.ToNative(entity.Team),
-            displayName, skinName, entity.IsWard, SkinId: entity.SkinId, VisibilitySize: (float)entity.VisibilitySize),
+            displayName, skinName, entity.IsWard, entity.SpawnIgnoreCollision, SkinId: entity.SkinId, VisibilitySize: (float)entity.VisibilitySize),
             _navigation.HeightAt(entity.Position)));
     }
 

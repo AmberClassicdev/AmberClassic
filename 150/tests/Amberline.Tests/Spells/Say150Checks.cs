@@ -7,7 +7,8 @@ namespace Amberline.Tests;
 public static partial class ChampionLiveRegressionChecks
 {
     // Riot's 1.0.0.151 server (spectator replay 5944afbf of 150/replays, 9 stuck fish): the countdown of Chum the Waters is three
-    // NPC_MessageToClient packets on the target (150 opcode 0x18: zero at 0xD, 0x11 and 0x12, floating text type 21 at 0x13, " 3", " 2",
+    // NPC_MessageToClient packets on the target (150 opcode 0x18: n and n + 1 as u16 at 5 (CombatPackets.MessageToClient), 0x40000000 at 9,
+    // zero at 0xD, 0x11 and 0x12, floating text type 21 at 0x13, " 3", " 2",
     // " 1" at 0x17), and Fizz deals no damage between the fish landing and the shark. The 132 script counts down with 3, 2 and 1 damage.
     [Check("spells-150-fizz-chum-the-waters-counts-down-in-text")]
     public static void FizzChumTheWatersCountsDownInText()
@@ -33,7 +34,10 @@ public static partial class ChampionLiveRegressionChecks
             {
                 var expected = new List<byte> { 0x1B };
                 expected.AddRange(BitConverter.GetBytes(enemy.NetId));
-                expected.AddRange(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0, 0, 0, 0, 21, 0, 0, 0 });
+                var first = (ushort)((enemy.NetId & 0xFFFF) + 117);
+                expected.AddRange(BitConverter.GetBytes(first));
+                expected.AddRange(BitConverter.GetBytes((ushort)(first + 1)));
+                expected.AddRange(new byte[] { 0, 0, 0, 0x40, 0, 0, 0, 0, 0, 0, 21, 0, 0, 0 });
                 expected.AddRange(Encoding.ASCII.GetBytes(" " + (3 - tick)));
                 expected.Add(0);
                 TestAssert.Equal(Convert.ToHexString(expected.ToArray()), Convert.ToHexString(said[tick]), $"viewer {viewer}: text {tick + 1}");
