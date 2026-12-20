@@ -155,7 +155,7 @@ internal sealed class ProductionServices
                 AiScript: "Pet.lua", ShowMinimapIcon: pet.ShowMinimapIcon),
                 _navigation.HeightAt(entity.Position)));
         }
-        var displayName = entity.IsSummonerBeacon ? "Beacon" : entity.Name;
+        var displayName = entity.IsSummonerBeacon ? "Beacon" : MinionWireNames.Of(entity, entity.Name);
         var skinName = entity.IsSummonerBeacon ? "SummonerBeacon" : entity.Name;
         return CreationWithStats(entity, SpawnPackets.SpawnMinion(new SpawnMinionSnapshot(entity.NetId,
             SessionSpawnService.MapNetNodeId, entity.Position, TeamMapping.ToNative(entity.Team),

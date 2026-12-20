@@ -247,7 +247,7 @@ public static class Patch150WireChecks
         minion[0x2B] = (byte)'M';
         var spawned = Patch150Wire.ToClient(3, minion, units)!;
         TestAssert.Equal(168, spawned.Length, "SpawnMinion 171 -> 168");
-        TestAssert.Equal((ushort)(200 | 1 << 9 | 1 << 10), BinaryPrimitives.ReadUInt16LittleEndian(spawned.AsSpan(0x1E)));
+        TestAssert.Equal((ushort)(200 | 1 << 9 | 1 << 10 | 1 << 13), BinaryPrimitives.ReadUInt16LittleEndian(spawned.AsSpan(0x1E)));
         TestAssert.Equal((byte)'M', spawned[0x28], "name @0x28");
 
         var turret = WithNetId(0xA6, Turret, 79);
