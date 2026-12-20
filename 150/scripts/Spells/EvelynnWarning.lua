@@ -8,10 +8,10 @@
 -- Riot's 151 servers never sent EvelynnWarning (no BuffAdd2 in 12 replays): it stays on the server (ServerOnlyBuff150), and the
 -- enemy's client learns nothing of her nearness from it.
 ServerOnlyBuff150 = true
-local RedEye = {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "evelynn_redeye.troy", Flags = 0, EffectIDVar = "Eye",
+local RedEye = {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "evelynn_redeye.troy", Flags = 0, BoneName = "head", EffectIDVar = "Eye",
   EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Attacker", SpecificTeamOnly = TEAM_UNKNOWN,
   UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}}
-local YellowEye = {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "evelynn_yelloweye.troy", Flags = 0, EffectIDVar = "Eye",
+local YellowEye = {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "evelynn_yelloweye.troy", Flags = 0, BoneName = "head", EffectIDVar = "Eye",
   EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Attacker", SpecificTeamOnly = TEAM_UNKNOWN,
   UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}}
 local RemoveEye = {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Eye", EffectIDVarTable = "InstanceVars"}}

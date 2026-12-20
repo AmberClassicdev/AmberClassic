@@ -5,7 +5,8 @@
 -- and stunned for Effect5 seconds (150 data and release text).
 -- The charge is a unit, as the 150 stub says (it preloads the character TestCubeRender, ExpirationTimer, NautilusGrandLineTracker and
 -- NautilusGrandLineHit): a TestCubeRender spawned under Nautilus carries NautilusGrandLineTracker, which chases the target, leaves the
--- sequence impacts where it is and erupts when it reaches it. The target carries NautilusGrandLineTarget (its two indicators) meanwhile.
+-- sequence impacts where it is and erupts when it reaches it. The target carries NautilusGrandLineTarget (its two indicators) meanwhile:
+-- added at the cast start by CharScriptNautilus (as Riot's server), renewed here for the run.
 -- Reconstruction, after the traffic of Riot's server noted by RiotZed (git.riotzed.com/RiotZed/server-public, MIT,
 -- brain/claims/kit.nautilus.r-traffic.md: a GrandLineSeeker TestCubeRender spawned at the end of the cast that chased the target with
 -- follow dashes at 275, 379, 496 and 625, the sequence impact pairs bound to nothing at the seeker): the speed law and its cadence are
@@ -21,7 +22,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Level", SrcVar = "Level" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Prey", SrcVar = "Target" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "NautilusGrandLineTarget",
-      BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1,
+      BuffAddType = BUFF_RENEW_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1,
       Duration = 5, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Seeker", AttackerVar = "Owner", BuffName = "NautilusGrandLineTracker",
       BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,

@@ -271,12 +271,30 @@ public sealed class MatchRuntime : IDisposable
             RunSimulationStep(dt);
     }
 
+    /// <summary>
+    /// 1.0.0.150: Riot's server sent SetShopEnabled (enabled 1) for each player's hero at game time 0 and every 60 s after (three player
+    /// replays of October 2012, measured against the minions' 90 s announcement: first send within 0.15 s of time 0, then 60.0 s apart;
+    /// the spectator replay holds every hero's). It was never seen with 0. ClientReplicationStore gives each player only its own hero's.
+    /// </summary>
+    private void SendShopEnabled()
+    {
+        if (Combat.CurrentTime < _nextShopEnabled) return;
+        _nextShopEnabled += ShopEnabledPeriod * (Math.Floor((Combat.CurrentTime - _nextShopEnabled) / ShopEnabledPeriod) + 1);
+        foreach (var participant in Session.Participants)
+            if (participant.Hero is { } hero)
+                Delivery.Enqueue(ItemsPackets.SetShopEnabled(hero.NetId, enabled: true));
+    }
+
+    private const double ShopEnabledPeriod = 60.0;
+    private double _nextShopEnabled;
+
     private void RunSimulationStep(double dt)
     {
         var startedBefore = Session.Started;
         Dependencies.Simulation.Tick(dt);
         if (!startedBefore && !Session.Started)
             return;
+        SendShopEnabled();
         // Visibility is a source simulation phase. Flush it before the
         // lifecycle monitor so each fixed/remaining step gets one observer
         // refresh, one fidelity publication, and one lifecycle scan. The

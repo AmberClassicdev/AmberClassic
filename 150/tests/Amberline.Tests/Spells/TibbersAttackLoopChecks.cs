@@ -47,6 +47,7 @@ public static partial class ChampionLiveRegressionChecks
     private sealed class TibbersLoopScene : IDisposable
     {
         private readonly TibbersClientModel[] _models;
+        private readonly HashSet<uint> _serverSwings = [];
 
         public TibbersLoopScene(string enemyChampion)
         {
@@ -99,6 +100,11 @@ public static partial class ChampionLiveRegressionChecks
         public void Absorb()
         {
             if (Pet is null) return;
+            // Patch 150: as Riot's 1.0.0.150 server did, only the first swing of a pet's attack on a target is sent; its client repeats
+            // the rest on its own. A swing the server starts while a seat's client is armed is one that client plays too, so it
+            // moves that seat's last swing forward: being stuck is staying armed past the server's own last swing.
+            if (Pet.ClientSwingMissileNetId != 0 && _serverSwings.Add(Pet.ClientSwingMissileNetId))
+                foreach (var model in _models.Where(model => model.Armed)) model.LastSwing = Now;
             for (var seat = 0; seat < _models.Length; seat++)
             {
                 var model = _models[seat];
@@ -110,6 +116,7 @@ public static partial class ChampionLiveRegressionChecks
                     switch (bytes[0])
                     {
                         case 0x0D:
+                        case 0x1D:
                             if (model.Armed) model.MaxArmedGap = Math.Max(model.MaxArmedGap, Now - model.LastSwing);
                             model.Armed = true;
                             model.Swings++;

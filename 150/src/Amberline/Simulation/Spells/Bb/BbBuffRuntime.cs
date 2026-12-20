@@ -19,6 +19,9 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed class BbBuffRuntime
 {
+    /// <summary>The 150 client's item slot of Recall (item 2001), as Riot's UseItemAns names it.</summary>
+    private const int RecallItemSlot150 = 6;
+
     // Batch 203: NativeSystemBuffs is gone. It held APBonusDamageToTowers (the shipped CharOnActivate add, the tower bonus and
     // FortifyCheck, now runs from the script on every hero and the Hallucinate clone) and DisconnectTarget (added by DisconnectTimer's
     // shipped BuffOnUpdateStats to the RunToMe placemarker, now runs too). Nothing refuses a shipped add any more.
@@ -1057,6 +1060,8 @@ internal sealed class BbBuffRuntime
         // held-buff rewrite can pick the silent renewal for it.
         if (script is not null) payload.ClientActivationFx = ClientTorch(script);
         // The copy of a buff the polls re-add every period must outlive the interval to the next re-add.
+        // Riot's 150 server names, on every buff add, the package of the script run that made it (ProtocolSpellEffectSink.BuffPackageOf).
+        if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World);
         if (fromPoll) payload.WireDurationMargin = PollWireMargin;
         if (ReplicatesWithGraceMargin(addType))
             payload.WireDurationMargin = Math.Max(payload.WireDurationMargin, WireGraceStep);
@@ -1145,6 +1150,12 @@ internal sealed class BbBuffRuntime
             BbBuffAddType.BUFF_STACKS_AND_RENEWS or BbBuffAddType.BUFF_STACKS_AND_CONTINUE => Math.Max(1, request.Stacks),
             _ => 1,
         };
+        // 1.0.0.150: Recall is the item 2001 in the hidden item slot 6. Riot's replays send a UseItemAns for that slot (items 1, charges 0) at
+        // the cast frame, just before the hero's Recall or RecallImproved buff. Replay 14aa: 63 of 64 uses followed by
+        // the buff in the same millisecond, 5f6e: 30 of 30; sent to every client. The remaining Recall buff adds there are reveals.
+        if (request.Name is "Recall" or "RecallImproved" && request.Target.UnitType == UnitType.Hero &&
+            ReferenceEquals(request.Target, request.Caster) && _host.Spells.Effects.IsReferenceReady(request.Target))
+            _host.Spells.Effects.SendItemUse(request.Target, RecallItemSlot150, items: 1, charges: 0);
         BuffState? state = null;
         for (var index = 0; index < applications; index++)
         {

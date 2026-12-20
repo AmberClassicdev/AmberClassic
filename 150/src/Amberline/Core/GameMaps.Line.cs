@@ -16,5 +16,6 @@ public static partial class GameMaps
 
     /// <summary>The ids <see cref="IsSupported"/> accepts, for the refusal messages of every <c>--map-id</c> gate.</summary>
     public const string SupportedText =
-        "1 (Summoner's Rift), 3 (the Proving Grounds: the Basic Tutorial, or ARAM), 8 (The Crystal Scar) or 10 (the Twisted Treeline)";
+        "1 (Summoner's Rift), 3 (the Proving Grounds: the Basic Tutorial, or ARAM), 4 (the old Twisted Treeline), 8 (The Crystal Scar) or " +
+        "10 (the Twisted Treeline)";
 }

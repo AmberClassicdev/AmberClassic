@@ -170,6 +170,18 @@ public static partial class AirDtos
             ("maxAllowableBans", 0),
             ("allowTrades", true),
             ("exclusivePick", true)),
+        // NOT RETAIL (Amber Classic, 20 December 2026): the old Twisted Treeline in blind pick (AirGameDtos.OldTreelineConfigId). The label is
+        // the pickMode string (no resource names this config); the timers and rules are blind pick's.
+        AirWire.Object(GameTypeConfigAlias,
+            ("id", (double)AirGameDtos.OldTreelineConfigId),
+            ("name", "AMBER_CFG_OLD_TREELINE"),
+            ("pickMode", AirGameDtos.OldTreelineLabel),
+            ("mainPickTimerDuration", (double)PlatformGames.MainPickServerSeconds),
+            ("banTimerDuration", 0d),
+            ("postPickTimerDuration", (double)PlatformGames.PostPickServerSeconds),
+            ("maxAllowableBans", 0),
+            ("allowTrades", false),
+            ("exclusivePick", false)),
         // Batch 669: Battle Training (AirGameDtos.BattleTrainingConfigId). From the stock client: its tour tells the player "in this training
         // mode you may take as much time as you need" (champion_tutorial_time_limit) and warns 60 seconds before the end
         // (tutorialChampionSelection_timeoutMessage). Reconstruction (the DTO is the server's): the name, a blind pick, and the length,
