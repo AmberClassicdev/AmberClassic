@@ -670,6 +670,7 @@ READERS = {
     (3, 0x50): ("SetItem", item_packet("SetItem item"), "0x9214a0 -> 0x921310"),
     (3, 0x51): ("SynchVersion", 4492, "PROTOCOL-150.md"),
     (3, 0x57): ("DestroyClientMissile", 5, "0x8fc270"),
+    (3, 0xE6): ("CreateMonsterCamp", 84, "case 0x826e45: position at 5, icon at 0x11, camp number at 0x51; Riot replays: 84 bytes"),
     (3, 0xEB): ("ChangeMissileTarget", 21, "0x8fcc90"),
     (3, 0x59): ("StartGame", 6, "case 0x82425d"),
     (3, 0x5B): ("NpcDie (hero)", 17, "0x91b6a0"),
