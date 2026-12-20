@@ -1443,19 +1443,16 @@ internal sealed class BbBuffRuntime
     }
 
     /// <summary>
-    /// <c>BBSpellBuffClear</c> inside a hook run: the buffs of the name leave now, and their removal packets wait for the end of the run, so a re-add
-    /// of the name in the same run takes the slot (<c>BuffLifecycle.RemoveBuffForRenewal</c>). Outside a run it is <see cref="RemoveAll"/>.
+    /// <c>BBSpellBuffClear</c>: the buffs of the name leave now, with their removal packets, inside a hook run or outside one
+    /// (<see cref="RemoveAll"/>).
     /// </summary>
     public void ClearDeferred(Entity target, string name)
     {
-        if (!_host.HasFrame)
-        {
-            RemoveAll(target, name, null);
-            return;
-        }
-        var frame = _host.Frame;
-        foreach (var buff in Matching(target, name, null))
-            if (buff.Slot >= 0 && target.Buffs.Contains(buff)) _host.Spells.Buffs.RemoveForRenewal(target, buff.Slot, frame);
+        // 1.0.0.150 (20 December 2026): the removal packet goes out at the clear, as Riot's server sent it, and a re-add of the name in the same run is
+        // a fresh add in the slot the clear left (BuffLifecycle.FirstFreeSlot). Replays 150/151: CharScriptIrelia's clear and re-add of
+        // IreliaIonianDuelist is a remove (0x79) and an add (0xB4) in one frame 1 893 times, and never a renewal (0x2F). The 132 line holds the
+        // packet for the run (BuffLifecycle.RemoveBuffForRenewal) so the re-add renews the client's copy.
+        RemoveAll(target, name, null);
     }
 
     /// <summary>

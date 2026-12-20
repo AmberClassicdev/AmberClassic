@@ -215,10 +215,11 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.False(match.Captures[1].Packets.Any(packet => HasBuffAdd(packet, hero.NetId, StackBuff)),
                 "no add leaks to the fogged observer");
             TestAssert.Equal(0, UpdateCounts(match.Captures[1], hero.NetId).Length, "no update leaks either");
-            // Batch 389: the remove and the new instance's add share the owner's flush while the owner holds the old copy, so the pair reaches it
-            // as a renewal of that copy (ReplicationDelivery.CoalescesBuffPair): no add, and count updates that end at the new instance's count.
-            TestAssert.Equal(0, match.Captures[0].Packets.Count(packet => HasBuffAdd(packet, hero.NetId, StackBuff)),
-                "the owner's held copy is renewed, not re-added");
+            // 1.0.0.150 (20 December 2026): the remove and the new instance's add share the owner's flush, and both reach it, as Riot's server sent a
+            // buff removed and added back in one frame (ReplicationDelivery.CoalescesBuffPair); the second stack is a count update. The 132 line
+            // sends a renewal of the held copy (batch 389).
+            TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => HasBuffAdd(packet, hero.NetId, StackBuff)),
+                "the owner gets the new instance's add after the remove");
             var ownerCounts = UpdateCounts(match.Captures[0], hero.NetId);
             TestAssert.True(ownerCounts.Length >= 1 && ownerCounts[^1].Plaintext.Span[6] == 2,
                 "and its count updates end at the new instance's 2");
