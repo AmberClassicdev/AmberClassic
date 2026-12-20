@@ -337,8 +337,8 @@ public static class BbVfxChecks
         // The 0x8C packets: the aura names its holder as bind and target object, Radiance's own effect is Taric's, no HammerInternal hash.
         var creates = Packets(wire, 0x8D).Select(Fx).ToList();
         var auraFx = creates.Single(fx => fx.Hash == SpellPackets.BuffNameHash("Taric_GemStorm_Aura"));
-        TestAssert.Equal((match.Ally.NetId, match.Ally.NetId, 0u, (ushort)0), (auraFx.Bind, auraFx.Target, auraFx.Bone, auraFx.Flags),
-            "0x8C Taric_GemStorm_Aura: bind and target object are the ally, no bone, no flags");
+        TestAssert.Equal((match.Ally.NetId, match.Ally.NetId, 0u, (ushort)0x20), (auraFx.Bind, auraFx.Target, auraFx.Bone, auraFx.Flags),
+            "0x8C Taric_GemStorm_Aura: bind and target object are the ally, no bone, flag 0x20 (Riot's 150 replays: 0x20 on this effect)");
         var gemFx = creates.Single(fx => fx.Hash == SpellPackets.BuffNameHash("taricgemstorm"));
         TestAssert.Equal((match.Hero.NetId, match.Hero.NetId), (gemFx.Bind, gemFx.Target), "0x8C taricgemstorm: Taric binds and targets himself");
         TestAssert.False(creates.Any(fx => fx.Hash == SpellPackets.BuffNameHash("Taric_HammerInternal")),
