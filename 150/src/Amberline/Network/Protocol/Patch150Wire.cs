@@ -202,6 +202,7 @@ public static class Patch150Wire
             0x57 => ItemAnswer(p),
             0x73 => Patch150Shop.BuyItemAnswer(p),
             0x62 or 0xA7 => Pad(p, 17),
+            0x69 when p.Length == 18 => ApplyDamage(p),
             0xBE => Insert(p, 9, 1),
             0xC0 => BuffAdd(p, units),
             0x80 => Pad(p, 14),
@@ -391,6 +392,19 @@ public static class Patch150Wire
                 to += fx150;
             }
         }
+        return output;
+    }
+
+    // ApplyDamage (132 0x69, 150 0x62, handler 0x925900: result = byte 5 & 7, damage type = (byte 5 >> 4) & 3, target @6, source @0xA,
+    // damage @0xE; it reads neither the header's net id nor bits 3 and 7 of byte 5). Riot's 150 server put the target in the header and
+    // never set bit 7 (replays 1.0.0.150/151: 3 228 of 3 228 packets of one 150 game for the header, no bit 7 in 446 000 packets). The
+    // server's packet carries the source in the header and the 132's bit 7. Riot also set bit 3 on the damage of basic attacks (0x0C,
+    // 0x0B critical); the server does not know that here and leaves it clear.
+    private static byte[] ApplyDamage(ReadOnlySpan<byte> p)
+    {
+        var output = p.ToArray();
+        p.Slice(6, 4).CopyTo(output.AsSpan(1));
+        output[5] &= 0x7F;
         return output;
     }
 
