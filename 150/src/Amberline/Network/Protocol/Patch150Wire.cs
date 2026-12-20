@@ -184,6 +184,7 @@ public static class Patch150Wire
             0x81 => SpawnMinion(p),
             0x67 when p.Length == 323 => CreateNeutral(p, units),
             0xDA => SpawnLevelProp(p),
+            0xDB when p.Length == LevelPropPackets.AnimationLength && p[0x55] == 0 => LevelPropAnimation(p),
             0xDF when p.Length == 11 && p[5] == 0 => RespawnPointCreate(p),
             0x7E when p.Length == 138 => PlayVoAudioEvent(p),
             0x1C => FloatingText(p),
@@ -696,6 +697,25 @@ public static class Patch150Wire
         var output = new byte[p.Length - 2];
         p[..0x30].CopyTo(output);
         p[0x32..].CopyTo(output.AsSpan(0x30));
+        return output;
+    }
+
+    // UpdateLevelProp, command 0 (132 0xDB, 150 0xCE, case 0x8251ca): the play flags at 0x51 reach the animation graph (LevelPropComponent::
+    // PlayAnimation 0x938b60 -> 0x84bf..: time-synced 0x7aad10, else 0x7a9d50 -> 0x7aabe0 -> 0x7a6c80). Bit 0x4 there (0x7a6df6 -> 0x7a5cf0
+    // -> 0x7a4ab0) queues the clip behind the one playing when that one has not ended, instead of playing it (0x7a4420). The shared Crystal Scar
+    // props send every clip with 0x4 | 0x200 (DominionProps.ClipFlags), and the crystals and stairs hold Raised_Idle for 10 000 000 s: the fall's
+    // Death and Explode went into that queue and never played, so the nexus never shattered (owner, 20 December 2026, "Dominion nexus
+    // n'explose pas"). Riot's server (1.0.0.152 spectator replay of a Crystal Scar game, the 150 protocol) sends 1 for the looping clips (Open,
+    // Idle2, PeckA-C, Raised_Idle) and 2 for the others (Close1-4, Raise, Death, Explode), so a clip replaces the one playing at once.
+    private static byte[] LevelPropAnimation(ReadOnlySpan<byte> p)
+    {
+        var output = p.ToArray();
+        var name = p.Slice(5, 64);
+        var end = name.IndexOf((byte)0);
+        var text = System.Text.Encoding.ASCII.GetString(end < 0 ? name : name[..end]);
+        var looping = text.Equals("Open", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("Idle", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Peck", StringComparison.OrdinalIgnoreCase);
+        BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(0x51), looping ? 1u : 2u);
         return output;
     }
 
