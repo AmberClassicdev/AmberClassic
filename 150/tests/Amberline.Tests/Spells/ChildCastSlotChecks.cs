@@ -204,9 +204,11 @@ public static partial class ChampionLiveRegressionChecks
         AssertChildMissileSkipsTheCastersCastAnswer(match, "FiddleSticksDarkWindMissile", otherViewerGetsTheAnswer: false);
     }
 
-    // Batch 394 (Part 3, owner finding 84): Pantheon E's Heartseeker child is CastType 0 with no missile and no channel of its own. Its caster's own
-    // client takes it as the 0x41 with MissileNetId 0 instead of the cast answer: the answer built a second SpellCaster and so a second HUD cast bar.
-    // The other viewer keeps the cast answer.
+    // Batch 394 (Part 3, owner finding 84) sent Pantheon E's Heartseeker child (CastType 0, no missile, no channel of its own, cast with
+    // FireWithoutCasting) to its caster as a 0x41 with MissileNetId 0 and to the other viewers as a cast answer. Patch 150: Riot's servers
+    // announced such a child to nobody (198 Heartseeker Strikes in the 1.0.0.152 replays, no Pantheon_HeartseekerChannel cast answer or
+    // missile; the 1.0.0.150/151 replays show the same for Yorick's, Jax's, Corki's and Vladimir's FireWithoutCasting children), and the
+    // strike still lands.
     [Check("spells-b394-pantheon-e-child-without-missile-skips-the-casters-cast-answer")]
     public static void PantheonEChildWithoutMissileSkipsTheCastersCastAnswer()
     {
@@ -217,19 +219,17 @@ public static partial class ChampionLiveRegressionChecks
         enemy.Position = hero.Position + new Position2(450, 0);
         runtime.Delivery.Flush();
         match.Clear();
+        var health = enemy.Health;
         var point = new Position3(enemy.Position.X, runtime.Navigation.HeightAt(enemy.Position), enemy.Position.Z);
         TestAssert.True(runtime.Spells.HandleCastRequest(hero, new SpellCastRequest(2, false, point, point, enemy.NetId), runtime.Spells.CurrentTime),
             "Pantheon's Heartseeker Strike (E) is accepted");
         runtime.Delivery.Flush();
         RunSpellTenths(match, 40);
         var hash = Amberline.Simulation.Spells.SpellSystem.ProtocolHash("Pantheon_HeartseekerChannel");
-        var owner = match.Captures[0].Packets.Where(packet => Opcode(packet) is 0xBE or 0x41 && ChildSpellHash(packet) == hash).ToArray();
-        TestAssert.True(owner.Any(packet => Opcode(packet) == 0x41 && MissileNetId(packet) == 0),
-            "the Heartseeker child reaches the caster's client as a 0x41 with no missile (MissileNetId 0)");
-        TestAssert.Equal(0, owner.Count(packet => Opcode(packet) == 0xBE),
-            "the Heartseeker child sends the caster's client no cast answer (0xBD), so its client builds no SpellCaster and opens no cast bar");
-        TestAssert.True(match.Captures[1].Packets.Any(packet => Opcode(packet) == 0xBE && ChildSpellHash(packet) == hash),
-            "the Heartseeker child keeps its cast answer for the other viewer");
+        for (var view = 0; view < 2; view++)
+            TestAssert.Equal(0, match.Captures[view].Packets.Count(packet => Opcode(packet) is 0xBE or 0x41 && ChildSpellHash(packet) == hash),
+                $"the Heartseeker child reaches viewer {view} as no cast answer and no 0x41");
+        TestAssert.True(enemy.Health < health, "the Heartseeker child's strikes still land");
     }
 
     // Patch 150 (owner, 20 December 2026: Fiora's R "not perfect in VFX / SFX"): a force-cast child with no missile (Fiora's FioraDanceStrike,

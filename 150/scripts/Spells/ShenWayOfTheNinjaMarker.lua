@@ -8,9 +8,11 @@
 -- Ready: ShenWayOfTheNinjaAura (1.0.0.132 script: the next attack is ShenKiAttack). Spent: ShenWayOfTheNinjaCooldown, 9 s, started by
 -- ShenKiAttack. Reconstruction: the cooldown is the buff's remaining time; an attack on a minion or champion (any AI unit but a turret) takes
 -- 1.5 s off it, Feint's Effect5 more while Feint holds. The Ki Strike hit itself does not count (the timer starts on it).
+-- ShenWayOfTheNinjaAura is BUFF_Internal: Riot's server never sends it (no BuffAdd2 of that name in the 1.0.0.151 replays' 903 Ki Strike
+-- attacks; of Shen's passive only IsNinja is sent), the ready state shows through shen_kiStrike_ready_indicator.troy.
 OnBuffActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaAura", BuffAddType = BUFF_RENEW_EXISTING,
-    StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
+    StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
     CanMitigateDuration = false, IsHiddenOnClient = false } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
@@ -35,7 +37,7 @@ BuffOnUpdateActionsBuildingBlocks = {
     { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown" }, SubBlocks = {
       { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "ShenWayOfTheNinjaAura" }, SubBlocks = {
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaAura", BuffAddType = BUFF_RENEW_EXISTING,
-          StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
+          StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
           CanMitigateDuration = false, IsHiddenOnClient = false } },
       } },
     } },
@@ -69,7 +71,7 @@ BuffOnHitUnitBuildingBlocks = {
       { Function = BBElse, Params = {}, SubBlocks = {
         { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown" } },
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaAura", BuffAddType = BUFF_RENEW_EXISTING,
-          StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
+          StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
           CanMitigateDuration = false, IsHiddenOnClient = false } },
       } },
     } },

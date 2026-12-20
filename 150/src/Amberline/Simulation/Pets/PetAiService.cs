@@ -1,4 +1,5 @@
 using Amberline.Core;
+using Amberline.Core.Buffs;
 using Amberline.Data;
 using Amberline.Simulation.Ai;
 using Amberline.Simulation.Combat;
@@ -37,6 +38,27 @@ public sealed class PetAiService
         _buffs = buffs;
         Engine = new PetLuaAiEngine(world, movement, combat, effects, data, random, vision, canSee);
         Host = new LuaAiService(world, Engine);
+        // Port 150: Pet.luaobj's order mark (PetCommandParticle). The server holds it as an aura with no effect of its own and sends
+        // Riot's type byte; a pet that already carries the mark gets no second add, as on Riot's server.
+        if (buffs is not null)
+        {
+            var hooks = LuaAiHooks150.For(Engine);
+            hooks.AddScriptBuff = (holder, named, name, wireType, duration) =>
+            {
+                if (!holder.Alive || holder.Buffs.Any(buff => buff.Name == name)) return;
+                // The add's package key: the character whose scripts load the buff in the chain of the pet's champion (Riot's adds are
+                // under Yorick's, Shaco's, Mordekaiser's or Annie's package with the skin). Not reproduced: in a match with two such
+                // champions Riot keyed every pet's mark under the one loaded first (Shaco's clone under Yorick's package, replay 0179).
+                var package = data is null ? 0 : Amberline.Simulation.Spells.Bb.ScriptPackages150.PackageOf(name, holder, world, data.Paths);
+                buffs.Add(holder, name, BuffType.Aura, duration, named.NetId,
+                    new BuffPayload { WireBuffType = wireType, WirePackage150 = package });
+            };
+            hooks.RemoveScriptBuffs = (unit, wireType) =>
+            {
+                foreach (var buff in unit.Buffs.Where(buff => buff.Payload.WireBuffType == wireType).ToArray())
+                    buffs.Remove(unit, buff.Slot);
+            };
+        }
     }
 
     /// <summary>The natives' world half, with the per-pet state and the route cache.</summary>

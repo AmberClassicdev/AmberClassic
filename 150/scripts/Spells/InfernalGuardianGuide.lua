@@ -4,8 +4,10 @@
 -- PetCommandParticle and cursor_moveto.troy; the code is not in the client. InfernalGuardianBurning puts this spell in the R slot while Tibbers
 -- lives and keeps him in CharVars.GuidedPet (150/scripts/Patches/InfernalGuardianBurning.lua). Same rule as HallucinateGuide.lua and
 -- MordekaiserCotGGuide.lua (the rule of ViktorChaosStormGuide, 1.0.0.132): the enemy nearest the point within 150 is attacked
--- (ORDER_PETHARDATTACK), else Tibbers walks to an invisible TestCube marker at the point (ORDER_PETHARDMOVE). Taking any enemy unit, not only
--- champions, is this file's choice. The owner alone sees cursor_moveto.troy at the point or cursor_moveto.troy on the enemy (the only particle the 150 file preloads).
+-- (ORDER_PETHARDATTACK), else Tibbers walks to an invisible TestCube marker at the point (ORDER_PETHARDMOVE). The "self-only targeting
+-- particle" is the PetCommandParticle buff Pet.luaobj puts on Tibbers with the order: Riot's 150 and 151 servers send no cursor_moveto.troy
+-- for a guide recast (none in the 418 Shaco/Mordekaiser/Yorick recasts of the 150/151 replays; it first shows in 1.0.0.152). No 150/151
+-- replay has an Annie recast.
 NotSingleTargetSpell = true
 DoesntBreakShields = true
 DoesntTriggerSpellCasts = true
@@ -17,9 +19,6 @@ SelfExecuteBuildingBlocks = {
   {Function = BBForNClosestUnitsInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "TargetPos", Range = 150,
     Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes AffectTurrets ", IteratorVar = "Unit", MaximumUnitsToPick = 1}, SubBlocks = {
     {Function = BBIssueOrder, Params = {WhomToOrderVar = "Tibbers", TargetOfOrderVar = "Unit", Order = AI_PETHARDATTACK}},
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Unit", EffectName = "cursor_moveto.troy", Flags = 0,
-      EffectIDVar = "Marker", TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
-      UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     {Function = BBSetVarInTable, Params = {DestVar = "HasTarget", SrcValue = true}},
   }},
   {Function = BBIf, Params = {Src1Var = "HasTarget", Value2 = false, CompareOp = CO_EQUAL}, SubBlocks = {
@@ -31,9 +30,6 @@ SelfExecuteBuildingBlocks = {
       StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 1, TickRate = 0, CanMitigateDuration = false,
       IsHiddenOnClient = true}},
     {Function = BBIssueOrder, Params = {WhomToOrderVar = "Tibbers", TargetOfOrderVar = "Marker", Order = AI_PETHARDMOVE}},
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "TargetPos", EffectName = "cursor_moveto.troy", Flags = 0,
-      EffectIDVar = "Cursor", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
-      UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},
 }
 PreLoadBuildingBlocks = {
