@@ -186,6 +186,9 @@ public static class BbMalzaharChecks
         TestAssert.True(match.Cast(2, match.Foe), "Malefic Visions is accepted");
         match.Advance(4.5);
         var hits = HitsOn(match, "Foe");
+        // Eight ticks is also the recorded figure. Recorded 1.0.0.132 games (24 with Malzahar): of 95 lone curses still ticking 3.4 s after the
+        // add, 70 ticked eight times and 9 seven times; 56 of them had their ticks 0.52 0.52 0.26 0.52 0.52 0.52 0.26 s apart and 11 more
+        // 0.52 0.52 0.26 0.52 0.52 0.26 0.52: the 0.45 s timer read on a 0.26 s pass, noting the time a tick was due and not the time it ran.
         TestAssert.Equal(8, hits.Count, "eight ticks: one every 0.45 seconds for four seconds");
         var expected = Mitigated(CurseDamage[0] + 0.1 * ap, match.Foe.SpellBlock);
         foreach (var hit in hits)

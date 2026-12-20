@@ -237,8 +237,19 @@ public static class BbUrgotChecks
             .ToDictionary(item => BinaryPrimitives.ReadUInt32LittleEndian(item.Packet.Plaintext.Span[1..]), item => item.At);
         // The arrows of the first 0.4 s, which land before the swap (about 1.07 s) moves the champions: each one reaches the other champion's body first
         // (about 635 units at 1000 per second; the first measured 0.633 s), so its 0x5D is the hit's and not its launch's.
+        // The buff's 0.1 s timer runs on Urgot's update pass (a08c8f61), so a green and a red arrow leave together once a pass, 0.267 s apart,
+        // and not every 0.1 s. Recorded 1.0.0.132 games (4 with Urgot, 34 swaps): the 0x41 pairs left 0.25 to 0.27 s apart, four to six pairs a
+        // swap, the first 0.03 to 0.27 s after the cast's 0xBE.
         var early = launched.Where(pair => pair.Value.At <= 0.4).ToArray();
-        TestAssert.True(early.Length >= 8, $"both colours fly in the first 0.4 s ({early.Length} arrows)");
+        TestAssert.True(early.Length == 4 && early.Count(pair => pair.Value.Spell == arrows[0]) == 2,
+            $"two arrows of each colour fly in the first 0.4 s ({early.Length} arrows)");
+        foreach (var colour in arrows)
+        {
+            var times = launched.Values.Where(arrow => arrow.Spell == colour).Select(arrow => arrow.At).OrderBy(at => at).ToArray();
+            for (var index = 1; index < times.Length; index++)
+                TestAssert.Near(8.0 / 30.0, times[index] - times[index - 1], 1.0 / 30.0 + 1e-6,
+                    $"arrows of one colour leave one update pass apart ({string.Join(" ", times.Select(at => at.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)))})");
+        }
         foreach (var (missile, launch) in early)
         {
             TestAssert.True(destroyed.TryGetValue(missile, out var end), $"arrow {missile} ends inside the window");
