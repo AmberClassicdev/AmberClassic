@@ -538,6 +538,14 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // pass drew it on Wukong at the cast. Riot's traffic (150 spectator replay 97b41d48 and 1.0.0.151 replays: 38 casts) sends it only when the
         // decoy bursts, on the units MonkeyKingDecoySwipe hits (that record names it too), never at the cast.
         if (string.Equals(script.Name, "MonkeyKingDecoy", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Ryze's Spell Flux bounces: the SpellFluxMissile record is a copy of Fiddlesticks's Dark Wind (DarkWind_tar.troy as its hit
+        // effect, SpellFXOverrideSkins SurprisePartyFiddlesticks). Riot's 1.0.0.151 traffic sends no DarkWind_tar in the five games with Ryze and no
+        // Fiddlesticks (hundreds of bounces); the bounce's impact is SpellFlux_tar2, which the script draws.
+        if (string.Equals(script.Name, "SpellFluxMissile", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Renekton's Cull the Meek: the RenektonCleave record (132 and 150) names Akali's akali_shadowSwipe_tar.troy as its hit effect and
+        // AnnieBasicAttack_mis.troy as its after effect. Riot's 1.0.0.151 traffic (3 games with Renekton and no Akali, 174 casts) sends neither; the
+        // impact on each unit hit is RenektonSliceDice_tar (169 of 174 casts), which the script draws.
+        if (string.Equals(script.Name, "RenektonCleave", StringComparison.OrdinalIgnoreCase)) return;
         // 1.0.0.150, Volibear's Majestic Roar: the VolibearE record (132 and 150 alike) names Warwick's HuntersCall_eff2.troy as its hit effect. Riot's
         // 1.0.0.151 traffic (150/replays/151: 401 casts, no 151 note on the roar's visuals) sends volibear_E_cas, _cas_blast, both aoe indicators and
         // volibear_E_tar on the units hit, and never HuntersCall_eff2, so the pass skips the roar (the 132 line withheld the same copy, batch 912).
@@ -545,6 +553,13 @@ internal sealed partial class BbHookRouter : IBbHookSink
         if (RecordHitNotSentByRiot.Contains(script.Name)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
+        // 1.0.0.150: the pass draws on the units the spell affects, and the caster is one of them only when the record's SpellData*Flags has
+        // AffectFriends (0x800) without NotAffectSelf (0x2000). A self cast runs TargetExecute on the caster (CastSelf), so without this the pass
+        // drew the record's hit effect on the caster of every self area spell. Riot's 1.0.0.150/151 traffic (4 + 73 replays): spells with
+        // AffectFriends draw it on their caster (Bloodlust 72/72, Obduracy 166/174, Nidalee's AspectOfTheCougar 2 per cast, Imbue, Wish, PickACard),
+        // spells without never do (Landslide 0/450 globalhit_orange_tar, MonkeyKingDecoy 0/44, Overload 0/449, OlafAxeThrowCast 0/463,
+        // NocturneDuskbringer 0/95, MaokaiTrunkLine 0/262: 0 in 80 such spells).
+        if (ReferenceEquals(target, frame.Caster) && !CasterIsAffected(script.Name)) return;
         // Batch 410 (finding 85): Annie's InfernalGuardian torch in Pantheon's Grand Skyfall inibins is a copy from another champion, so the
         // pass withholds it the way Warwick's Meditate copy is withheld (BbBuffRuntime.CopiedEffectCreates). NOT RETAIL: the shipped inibins
         // name it as the hit effect; owner decision, 27 October 2026: a foreign torch copied from another champion is a bug.
@@ -616,6 +631,26 @@ internal sealed partial class BbHookRouter : IBbHookSink
             effects.EffectFourthNetId = 0;
         }
         frame.Effects.Add((effect, target.NetId));
+    }
+
+    private readonly Dictionary<string, bool> _casterAffected = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a spell's own units include its caster: AffectFriends and not NotAffectSelf in its record's flags (DrawDefaultHitEffects).</summary>
+    private bool CasterIsAffected(string spellName)
+    {
+        if (_casterAffected.TryGetValue(spellName, out var known)) return known;
+        var affected = true;
+        try
+        {
+            var raw = _host.Spells.Data.Spell(spellName, 5).Raw;
+            if (raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*Flags"), out var value) && value.IsNumeric)
+            {
+                var flags = (long)value.AsDouble();
+                affected = (flags & (long)BbSpellFlags.SPELL_AffectFriends) != 0 && (flags & (long)BbSpellFlags.SPELL_NotAffectSelf) == 0;
+            }
+        }
+        catch (Amberline.Data.InibinException) { }
+        return _casterAffected[spellName] = affected;
     }
 
     private sealed record DefaultEffectData((string Effect, string? Bone)? Hit, string? After);
