@@ -75,6 +75,45 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
+    /// <summary>
+    /// 1.0.0.150 replays (5f6e): Riot sent a marching lane minion its route again, same destination, from where it stood, 2.0 s after
+    /// the last route it had sent it. Over 30 s of a wave's march, every repeat of a destination comes at least 2 s after the route before
+    /// it, and repeats do come.
+    /// </summary>
+    [Check("protocol.150-lane-minion-route-again-after-two-seconds")]
+    public static void LaneMinionRouteAgain()
+    {
+        using var match = new Match("Annie", Team.Order);
+        var runtime = match.Runtime;
+        for (var step = 0; step < 900; step++) runtime.Tick(0.1);
+        runtime.Delivery.Flush(); match.Clear();
+        var routes = new Dictionary<uint, (double At, float X, float Z)>();
+        var repeats = 0;
+        for (var step = 0; step < 300; step++)
+        {
+            runtime.Tick(0.1);
+            runtime.Delivery.Flush();
+            var now = (step + 1) * 0.1;
+            foreach (var packet in match.Captures[0].Packets)
+            {
+                var bytes = packet.Plaintext.Span;
+                if (bytes.Length < 25 || bytes[0] != VisionPackets.WaypointListOpcode || (bytes.Length - 9) % 8 != 0) continue;
+                var netId = BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]);
+                if (runtime.World.Get(netId) is not { Kind: EntityKind.Minion }) continue;
+                var x = BinaryPrimitives.ReadSingleLittleEndian(bytes[^8..]);
+                var z = BinaryPrimitives.ReadSingleLittleEndian(bytes[^4..]);
+                if (routes.TryGetValue(netId, out var last) && Math.Abs(last.X - x) <= 2 && Math.Abs(last.Z - z) <= 2)
+                {
+                    TestAssert.True(now - last.At >= 1.95, $"minion {netId:X8}: the same route again after {now - last.At:F2} s");
+                    repeats++;
+                }
+                routes[netId] = (now, x, z);
+            }
+            match.Clear();
+        }
+        TestAssert.True(repeats > 0, "no lane minion got its route again in 30 s of march");
+    }
+
     [Check("masteries-live-b906-p132-improved-recall-swaps-in-the-seven-second-recall")]
     public static void B906ImprovedRecall()
     {

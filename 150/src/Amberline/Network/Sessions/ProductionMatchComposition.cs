@@ -217,7 +217,7 @@ internal static class ProductionMatchComposition
         var minionWire = new ProductionMinionPacketSink(navigation, delivery, sync,
             fidelityTrace, collisionTrace, () => world.Clock.Monotonic(),
             (entity, move) => movement.FirstCollisionDashLanding(entity, move),
-            () => world.Entities.Values);
+            () => world.Entities.Values, () => world.Clock.SyncId());
         var minionCombat = new ProductionMinionCombatService(combat);
         var minionVision = new WorldMinionVisionService(world, navigation,
             team => holder.ItemVision.Providers(team));
