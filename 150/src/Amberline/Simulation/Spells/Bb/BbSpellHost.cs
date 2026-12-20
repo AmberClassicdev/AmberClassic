@@ -1036,7 +1036,22 @@ internal sealed class BbSpellHost : IBbHost
         crt.HoldRand = unchecked(crt.HoldRand * 214013u + 2531011u);
         return (double)(((crt.HoldRand >> 16) & 0x7fff) % 0x7fff) / 0x7fff;
     }
-    public void Say(object? unit, string? text) { /* no chat output in the headless engine: retail Say is a debug aid */ }
+    public void Say(object? unit, string? text) => Say(unit, text, 0);
+    /// <summary>
+    /// <c>BBSay</c>: Riot's 1.0.0.150 server sent the text to the clients as NPC_MessageToClient (0x18), floating text type 0, for every
+    /// shipped script that calls it (game_lua_Undying Rage, game_lua_Highlander, game_lua_Ragnarok, game_lua_BlackShield... in the replays
+    /// of 150/replays), so it is no debug aid. Riot's only other texts are typed: 21 (Countdown) for the bomb countdowns, 4 (ManaDamage)
+    /// for " -60", and 24 (Debug) for a developer's "YO!0" (three packets in all the replays; the 132 FizzSeastoneTridentActive says "YO!").
+    /// The type Riot's 150 scripts give a developer text of the 132 scripts ("Mini Crit: ", "SpellName: ", "Overheat!", "KaBoom") is not
+    /// known and none of them is in the replays, so a text that is no localization key is sent only when the script gives its type
+    /// (FloatTextType150).
+    /// </summary>
+    public void Say(object? unit, string? text, int floatTextType)
+    {
+        if (UnitOrNull(unit) is not { } entity || string.IsNullOrEmpty(text)) return;
+        if (floatTextType == 0 && !text.StartsWith("game_lua_", StringComparison.Ordinal)) return;
+        if (Spells.Effects.IsReferenceReady(entity)) Spells.Effects.SendSay(entity, text, floatTextType);
+    }
     public void Alert(string? text) { /* Lua _ALERT: a debug aid with no gameplay effect */ }
     /// <summary>
     /// <c>BBIssueOrder</c> (the base function hands over the target's position and the target): the orders the shipped move scripts end
