@@ -78,6 +78,9 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(adders.Length == 0, "no script adds NegativeChampionDelta: " + string.Join(",", adders));
     }
 
+    // One stats sample of the ramp (0.267 s since a08c8f6) in XP for 100 base XP: 0.05 / 90 x 100 x 0.267 = 0.0148.
+    private const double RampSampleLag = 0.02;
+
     [Check("combat.team-size-catch-up-ramp-and-equalise")]
     public static void TeamSizeCatchUpRampsXpAndRespawnAndClearsWhenTeamsEqualise()
     {
@@ -124,14 +127,17 @@ public static partial class ChampionLiveRegressionChecks
         Step(runtime, start + 45.0 - runtime.Combat.CurrentTime);
         TestAssert.Equal(start, (double)match.ScriptBuff(small, TeamSizeCatchUp.DeltaBuff).InstanceVars["StartTime"]!,
             "BUFF_RENEW_EXISTING keeps the activation time");
-        TestAssert.Near(102.5, ExperienceFor(runtime, small), 1e-9, "XP bonus 0.05 * 0.5");
-        TestAssert.Near(0.95, RespawnFactor(runtime, small), 1e-9, "respawn modifier 0.1 * 0.5");
+        // Owner's choice of 20 December 2026 (a08c8f6): the stats hook samples one 0.25 s interval after its last sample, at the first 30 Hz
+        // step that reaches it (0.267 s), no longer on a grid from the add, so the ramp read at an instant lags by up to one sample:
+        // 0.05 / 90 x 100 XP x 0.267 s = 0.015 XP.
+        TestAssert.Near(102.5, ExperienceFor(runtime, small), RampSampleLag, "XP bonus 0.05 * 0.5");
+        TestAssert.Near(0.95, RespawnFactor(runtime, small), RampSampleLag / 100.0 * 2.0, "respawn modifier 0.1 * 0.5");
         TestAssert.Near(100.0, ExperienceFor(runtime, big), 1e-9, "the larger team is untouched");
 
         // Ramp at 90 s and beyond: capped at T = 1, still renewed past the 21 s duration.
         Step(runtime, start + 90.0 - runtime.Combat.CurrentTime);
-        TestAssert.Near(105.0, ExperienceFor(runtime, small), 1e-9, "XP x1.05 after 90 s");
-        TestAssert.Near(0.90, RespawnFactor(runtime, small), 1e-9, "respawn x0.90 after 90 s");
+        TestAssert.Near(105.0, ExperienceFor(runtime, small), RampSampleLag, "XP x1.05 after 90 s");
+        TestAssert.Near(0.90, RespawnFactor(runtime, small), RampSampleLag / 100.0 * 2.0, "respawn x0.90 after 90 s");
         Step(runtime, 60.0);
         TestAssert.Near(105.0, ExperienceFor(runtime, small), 1e-9, "the ramp stays capped");
 
@@ -253,8 +259,8 @@ public static partial class ChampionLiveRegressionChecks
         var start = (double)delta.InstanceVars["StartTime"]!;
         TestAssert.Near(10.0, start, 0.51, "activated by the controller's first 10 s comparison");
         Step(runtime, start + 90.0 - runtime.Combat.CurrentTime);
-        TestAssert.Near(105.0, ExperienceFor(runtime, hero), 1e-9, "XP x1.05 at T = 1, through IncPercentEXPBonus");
-        TestAssert.Near(0.90, RespawnFactor(runtime, hero), 1e-9,
+        TestAssert.Near(105.0, ExperienceFor(runtime, hero), RampSampleLag, "XP x1.05 at T = 1, through IncPercentEXPBonus");
+        TestAssert.Near(0.90, RespawnFactor(runtime, hero), RampSampleLag / 100.0 * 2.0,
             "respawn x0.90, through IncPercentRespawnTimeMod reaching HeroStats.TimeDeadPercent");
     }
 }
