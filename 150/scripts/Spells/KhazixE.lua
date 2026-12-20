@@ -10,6 +10,11 @@
 -- The KhazixE record is an instant cast (SpellData Flags bit 2): the client does not play the take-off clip by itself, so the script
 -- plays Spell3 at the cast (the record; RiotZed 4.17 traffic plays Spell3, or Spell3_evo once Wings is evolved), without a blend: Riot's
 -- 1.0.0.151 servers send it with the no-blend bit 0x80 (141 of 141 casts), so the leap clip starts at once instead of fading in from the run.
+-- The buff's TickRate is one server step (0.03 under the 33 ms step): BuffOnUpdateActions without a TickRate runs every 0.25 s, and the
+-- landing clip then started 0.06 to 0.09 s before the landing instead of 0.2 s. Riot's 151 server plays it on the first 30 Hz step past
+-- "flight time - 0.2 s" (334 leaps of the replays; at the cast itself for a leap shorter than 0.2 s).
+-- At the landing Riot sends the standup clip with the flag word 0x280 (293 of 293; the 0x200 is Riot150Standup, a bit no other clip of
+-- the replays carries), then stops the clips "Spell3" and "Spell3_landing" by name with a hard stop (296 of 296, also once evolved).
 SelfExecuteBuildingBlocks = {
   {Function = BBGetCastSpellTargetPos, Params = {DestVar = "TargetPos"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Reach", DataField = "CastRangeDisplayOverride"}},
@@ -63,7 +68,7 @@ SelfExecuteBuildingBlocks = {
     UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixE", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
-    TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
+    TickRate = 0.03, CanMitigateDuration = false, IsHiddenOnClient = true}},
   {Function = BBMove, Params = {UnitVar = "Owner", TargetVar = "TargetPos", Speed = 0, SpeedVar = "LeapSpeed", Gravity = 0, GravityVar = "LeapGravity", MoveBackBy = 0,
     MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0,
     IdealDistanceVar = "Distance"}},
@@ -86,11 +91,13 @@ BuffOnUpdateActionsBuildingBlocks = {
 BuffOnMoveEndBuildingBlocks = {
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 2, DestVar = "Wings"}},
   {Function = BBIf, Params = {Src1Var = "Wings", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
-    {Function = BBPlayAnimation, Params = {AnimationName = "spell3_evo_standup", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false}},
+    {Function = BBPlayAnimation, Params = {AnimationName = "spell3_evo_standup", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false, Riot150Standup = true}},
   }},
   {Function = BBElse, Params = {}, SubBlocks = {
-    {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_standup", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false}},
+    {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_standup", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false, Riot150Standup = true}},
   }},
+  {Function = BBStopCurrentOverrideAnimation, Params = {TargetVar = "Owner", AnimationName = "Spell3", Blend = false}},
+  {Function = BBStopCurrentOverrideAnimation, Params = {TargetVar = "Owner", AnimationName = "Spell3_landing", Blend = false}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Radius", DataField = "CastRadius", SpellName = "KhazixE"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "BaseDamage", Effect = 1, SpellName = "KhazixE", LevelVar = "Level", LevelVarTable = "InstanceVars"}},
   {Function = BBGetSpellCoefficient, Params = {DestVar = "ADRatio", Coefficient = 1, SpellName = "KhazixE"}},
