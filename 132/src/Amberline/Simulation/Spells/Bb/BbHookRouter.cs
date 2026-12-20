@@ -453,7 +453,14 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // (the hand-written item missiles of the old code drew their impact effect only inside the same gate as their damage
         // and their slow; the script is silent about the inibin's effects, so the old gate is kept). The hook body above has
         // run anyway and its damage and buff adds are refused by the shield window.
-        if (!absorbed) DrawDefaultHitEffects(script, target, frame);
+        // The pass belongs to the script's TargetExecute: a script without that hook gets none, whatever its inibin names. Measured in the
+        // 1.0.0.132 replays (264 games; the pass is the 0x8D effect group with flags 0, no target object, bound to the unit hit): every one of the
+        // 91 cast spells whose inibin has HaveHitEffect and whose script has TargetExecute shows it (AkaliShadowSwipe: 3849 on 1581 of 1713
+        // casts), and none of the 30 whose script has no TargetExecute does, over 35 937 casts (RenektonCleave, which names Akali's
+        // akali_shadowSwipe_tar: 0 in 2974 casts over the 44 games without Akali; VolibearE, HuntersCall_eff2: 0 in 1121 casts over the 20 games
+        // without Warwick; Pantheon_GrandSkyfall_Jump and _Fall, infernalguardian_tar: 0 in 221 casts; GravesClusterShot: 0 in 2455; the Sona
+        // auras, the Udyr stances, BlindMonkEOne, Landslide, WildCards). Before, the pass ran for every unit handed to this method.
+        if (!absorbed && script.Event("TargetExecute") is not null) DrawDefaultHitEffects(script, target, frame);
         RunSpellHit(script, hero, position, end, target, targetsHit, missileNetId);
     }
 
@@ -501,26 +508,18 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// effect named by an enabled field only 10 times out of 205 (Starcall's falling star, Imbue's heal flash on the ally, Astral
     /// Blessing, Dazzle, Reckoning, Divine Blessing have no effect block at all), and the client's own copy of the pass
     /// is an "InvalidClientCall" assertion: the client never draws them for a script cast.
+    /// The 1.0.0.132 replays show the server sending the hit effect (0x8D, flags 0) only for a script that has a TargetExecute hook
+    /// (<see cref="RunTargetExecute"/>, where the measurement is), which is why Grand Skyfall, Majestic Roar, Cull the Meek and Buckshot,
+    /// whose inibins name a hit effect but whose scripts have no TargetExecute, draw none.
     /// Reconstruction: the effect is bound to the unit (the stock pass places it at the hit bone or at the side facing the caster),
     /// the hit pass runs after the script and neither repeats an effect the script drew on the same unit.
     /// </summary>
     private void DrawDefaultHitEffects(BbScript script, Entity target, BbHookFrame frame)
     {
-        // Batch 931 (Reconstruction; players, 21 November 2026: the "global sound bug, very problematic on Graves", and batch 930's "Q hits
-        // everyone in the cone immediately"): Buckshot's cast-frame list is its aim cone (TTYPE_Cone, LockConeToPlayer), and GravesClusterShot has no
-        // TargetExecute: the hits are its pellets' (GravesClusterShotAttack.TargetExecute creates Graves_ClusterShot_Tar on the unit each pellet hits).
-        // Its inibin also names Graves_ClusterShot_Tar as HitEffectName, so the pass drew the pellet impact, and the GravesClusterShotAttack/hit sound
-        // that particle carries, on every unit in the 900 cone at the cast frame: 0.23 s before any pellet and on units no pellet reaches, on every
-        // client. Where the stock server ran this pass is server code; the scripts show the impact belongs to the pellet hits.
-        if (frame.MissileNetId == 0 && string.Equals(script.Name, "GravesClusterShot", StringComparison.OrdinalIgnoreCase)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
-        // Batch 410 (finding 85): Annie's InfernalGuardian torch in Pantheon's Grand Skyfall inibins is a copy from another champion, so the
-        // pass withholds it the way Warwick's Meditate copy is withheld (BbBuffRuntime.CopiedEffectCreates). NOT RETAIL: the shipped inibins
-        // name it as the hit effect; owner decision, 27 October 2026: a foreign torch copied from another champion is a bug.
-        if (data.Hit is { } hit && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, hit.Effect))
-            DrawDefaultEffect(hit.Effect, hit.Bone, target, frame, world: true);
-        if (data.After is { } after && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, after)) DrawDefaultEffect(after, null, target, frame);
+        if (data.Hit is { } hit) DrawDefaultEffect(hit.Effect, hit.Bone, target, frame, world: true);
+        if (data.After is { } after) DrawDefaultEffect(after, null, target, frame);
     }
 
     /// <param name="world">

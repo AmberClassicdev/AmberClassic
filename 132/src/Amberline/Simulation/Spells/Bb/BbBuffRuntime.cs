@@ -507,28 +507,18 @@ internal sealed class BbBuffRuntime
         };
 
     /// <summary>
-    /// Batch 401 (finding 127): effect creates Riot copied from another champion's torch, keyed by particle with the scripts that
-    /// make the copy. Warwick's Hungering Strike sends Master Yi's Meditate_eff.troy on the hero it hits (its TargetExecute hero
-    /// branch, bound to Warwick). NOT RETAIL: the shipped script sends this create; owner decision, 27 October 2026: a foreign torch
-    /// copied from another champion is a bug, so the
-    /// copy is withheld the way an unknown particle is (BbNativeHandlers.SpellEffectCreate). Only Warwick's copy is listed: Consume,
-    /// MonkeyKingConsume, TriumphantRoar, InnateSpellHeal and OdinShrineHealBuff create the same particle and stay as shipped until
-    /// the owner rules on them. Reconstruction: the shipped files do not show what retail drew for Hungering Strike's heal.
-    /// Batch 410 (finding 85): Pantheon's Grand Skyfall inibins (Jump, Fall and the root spell) name Annie's InfernalGuardian torch,
-    /// infernalguardian_tar.troy, as their hit effect; the stock default hit pass draws it on each unit the spell hits
-    /// (BbHookRouter.DrawDefaultHitEffects, which asks this table too). Pantheon's other hit effects and his R creates are
-    /// Pantheon-named, so this one is a copy. NOT RETAIL: the shipped inibins name it; owner decision, 27 October 2026.
-    /// Batch 912 (owner, 19 November 2026: "Volibear E has a weird red tornado VFX"): VolibearE's inibin carries Warwick's HuntersCall hit fields
-    /// (HaveHitEffect, HitEffectName HuntersCall_eff2.troy, the same values as HuntersCall's), so the default hit pass drew Warwick's red swirl on
-    /// Volibear and on every unit the roar hit. The script draws its own Volibear-named cast and hit effects, and the 2011 spotlight shows violet
-    /// rings and white lightning with no swirl. NOT RETAIL: the shipped inibin names it; owner decision, 27 October 2026.
+    /// Effect creates Riot copied from another champion's torch and this server withholds, keyed by particle with the scripts that make the copy.
+    /// Warwick's Hungering Strike is NOT in this table (it was, batch 401, by an owner decision of 27 October 2026): its TargetExecute creates
+    /// Master Yi's Meditate_eff.troy bound to Warwick with the unit he hits as target object, and the 1.0.0.132 replays show Riot's server sending
+    /// it (effect packet 0x8D, name hash of "Meditate_eff", flags 0x20, target-object netid the Q's target, bind netid Warwick) within 1 s of
+    /// 2207 of Warwick's 2284 Hungering Strike casts in 45 games. The create goes out as shipped.
+    /// Pantheon's Grand Skyfall inibins (infernalguardian_tar.troy, Annie's) and VolibearE's (HuntersCall_eff2.troy, Warwick's) are not here
+    /// either (they were, batches 410 and 912): those are inibin hit effects, and the replays show the default hit pass never runs for a script
+    /// without TargetExecute (BbHookRouter.RunTargetExecute), so neither effect is drawn and nothing has to be withheld. No entry is left.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string[]> CopiedEffectCreates =
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Meditate_eff.troy"] = ["HungeringStrike"],
-            ["infernalguardian_tar.troy"] = ["Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall", "Pantheon_GrandSkyfall"],
-            ["HuntersCall_eff2.troy"] = ["VolibearE"],
         };
 
     /// <summary>
@@ -1096,6 +1086,10 @@ internal sealed class BbBuffRuntime
         if (script is not null && (CarriesForeignBuffTemplate(script) || CarriesCopiedTorch(script) || IsZenithBladeOwnAdd(script) ||
                                    DrawsUnappliedSilence(script)))
             payload.ServerOnlyMarker = true;
+        // No add on the cube a script spawns as Name 'TestCube', Skin 'TestCubeRender' reaches a client. Measured in the 1.0.0.132 replays: 2 545
+        // such spawns in 264 games and no 0xC0 on any of them; Wild Cards alone (899 casts, 23 games, 895 cubes seen) sends neither of the two adds
+        // its SelfExecute puts on the cube (WildCards and ExpirationTimer, 5 s each). The buffs stay on the server, where they do their work.
+        if (request.Target is { SpawnName: "TestCube", Name: "TestCubeRender" }) payload.ServerOnlyMarker = true;
         // Batch 169 part 2: a buff whose own OnBuffActivate clears it again never exists on the client in retail, so its add is
         // server-only too. OrianaGlobalCooldown is the shipped case: the add the four commands make is followed, inside the same
         // OnBuffActivate, by BBSpellBuffClear of its own name (the hook lowers the other slots' cooldowns and then removes

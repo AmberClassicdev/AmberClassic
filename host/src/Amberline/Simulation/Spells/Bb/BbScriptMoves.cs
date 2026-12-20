@@ -69,6 +69,22 @@ internal sealed class BbScriptMoves
 
     public BbScriptMoves(BbSpellHost host) => _host = host;
 
+    /// <summary>
+    /// The 1.0.0.132 line sets it (its <c>BbSpellHost</c>); the 1.0.0.126 line leaves it off and keeps the batch 371 rule in <see cref="Start"/>.
+    /// A <c>BBMove</c> that a buff's <c>BuffOnUpdateActions</c> issues on the buff's own holder is issued on the holder's update pass
+    /// (<c>SpellSystem.SelfUpdateDue</c>) and on no other step, and every pass issues a new dash, whether or not its endpoint moved.
+    /// <para>
+    /// Measured on the recorded 1.0.0.132 games (264 games of our client build): 145 Impales in 20 games, 743 distinct dash packets (0x68)
+    /// naming the victim while it held SkarnerImpale, each at 2.6 times its own length. 519 of the 605 intervals between two of them are
+    /// 7, 8 or 9 server frames (108, 287 and 108; mean 0.2597 s, median 0.260 s); the 86 others are two or four times that (median 0.493 s,
+    /// nine near 1.0 s), and after those the victim starts a median 56 units from where the last recorded dash put it (5 units after the
+    /// short ones), so a dash in between was issued and not recorded (0x68 is unsequenced). A full 1.75 s Impale shows 7 dashes (62 times).
+    /// The first one comes 0 to 0.26 s after the buff's add. A victim that already stands near the endpoint is sent a new dash all the
+    /// same (speeds of 3.7 and 9.1 recorded, lengths of 1.4 and 3.5 units).
+    /// </para>
+    /// </summary>
+    public bool UpdateHookMovesOnHolderPass { get; init; }
+
     /// <summary>The displacements this engine is following (a check reads it).</summary>
     public IReadOnlyList<BbScriptMove> Active => _moves;
 
@@ -126,7 +142,12 @@ internal sealed class BbScriptMoves
         // its dash every tick. The endpoint is the caster less the away distance, the same point on every update, so the first dash keeps it and its
         // trip of 1 / 2.6 s. Once the victim stands on that point, the repeat sends nothing (a zero-length move sends nothing either).
         // Reconstruction: the retail server's handling of a repeated update-hook BBMove is unrecovered; the dash count is the emulator's rule.
-        if (!firstCollision && _host.HasFrame && _host.Frame.Hook == "BuffOnUpdateActions" &&
+        // 1.0.0.132 (UpdateHookMovesOnHolderPass, measured on the recorded games, see there): the move a buff's update hook issues on its own
+        // holder goes out on the holder's update pass, once per pass, and is left out on every other step; the rule above is not applied to it.
+        var holderMove = UpdateHookMovesOnHolderPass && !firstCollision && _host.HasFrame && _host.Frame.Hook == "BuffOnUpdateActions" &&
+                         _host.Frame.Buff is { } holderBuff && ReferenceEquals(holderBuff.Owner, unit);
+        if (holderMove && !spells.SelfUpdateDue(unit)) return unit.ForcedMove;
+        if (!holderMove && !firstCollision && _host.HasFrame && _host.Frame.Hook == "BuffOnUpdateActions" &&
             (unit.ForcedMove is { Completed: false } running
                 ? running.SourceNetId == source && BbSpellHost.Distance(running.Destination, destination) <= RepeatTolerance
                 : BbSpellHost.Distance(origin, destination) <= RepeatTolerance))

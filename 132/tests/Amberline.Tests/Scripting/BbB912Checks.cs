@@ -9,8 +9,9 @@ namespace Amberline.Tests;
 /// </summary>
 public static class BbB912Checks
 {
-    // VolibearE's inibin carries Warwick's HuntersCall hit fields (HaveHitEffect, HitEffectName HuntersCall_eff2.troy), so the default hit pass drew
-    // Warwick's red swirl on Volibear and on every unit the roar hit. The retail spotlight shows violet rings and white lightning, no swirl (batch 915).
+    // VolibearE's inibin carries Warwick's HuntersCall hit fields (HaveHitEffect, HitEffectName HuntersCall_eff2.troy). The 1.0.0.132 replays show the
+    // default hit pass only for a script with TargetExecute, and VolibearE has none: 0 HuntersCall_eff2 packets in 1121 Majestic Roar casts over the
+    // 20 Volibear games without Warwick (BbHookRouter.RunTargetExecute). The roar's own volibear_E_tar is seen on the units it hits.
     [Check("scripting.b912-volibear-majestic-roar-sends-no-warwick-hunters-call-swirl")]
     public static void MajesticRoarSendsNoWarwickSwirl()
     {

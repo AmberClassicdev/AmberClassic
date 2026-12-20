@@ -352,6 +352,7 @@ internal sealed partial class BbNativeHandlers
             unitType, team, position)
         {
             Name = skin,
+            SpawnName = name,
             ChampionName = skin,
             OwnerNetId = credited,
             WardOwnerNetId = flags.IsWard ? credited : 0u,
@@ -384,12 +385,15 @@ internal sealed partial class BbNativeHandlers
             Visible = false,
             NodeId = 0x40,
         };
-        // Reconstruction: a script-spawned unit wears its owner's variant when its own record has a MeshSkin section for it; the 0x80 SkinId
-        // picks that section. TeemoMushroom.inibin has MeshSkin4..6 (the astronaut, easter bunny and super traps) for Teemo's skins 4..6, and the
-        // Heimerdinger, Malzahar, Jarvan, Maokai, Wukong, Olaf and Swain units have sections for their owners' skins. The Orianna ball, the pets
-        // and the clones copy the variant as well. A record without the section keeps variant 0: the client's fallback is not recovered.
+        // The 0x81 SkinId is the skin of the hero the unit belongs to, whatever the unit's own record holds. Measured in the 1.0.0.132 replays (44
+        // games, every spawn whose owner packet names a hero wearing a skin above 0): the SkinId equals that hero's skin in all of them, for
+        // records with a MeshSkin section of that number and for records without one (TestCubeRender 255 of 255, SightWard 243, JarvanIVWall 204,
+        // OlafAxe 125, JarvanIVStandard 121, YorickRavenousGhoul 101, ShacoBox 86, CaitlynTrap 80); Wild Cards' cube alone: 136 of 136 in 23 games.
         var variantSource = redirect ?? owner;
-        unit.SkinId = variantSource is { SkinId: > 0 } && data.Raw.TryGetValue(InibinReader.KeyHash($"MeshSkin{variantSource.SkinId}*SimpleSkin"), out _)
+        // A source that is no hero keeps the earlier reconstruction (its variant only where the unit's record has a MeshSkin section for it): the
+        // replays do not show that case.
+        unit.SkinId = variantSource is { SkinId: > 0 } && (variantSource.UnitType == UnitType.Hero ||
+                data.Raw.TryGetValue(InibinReader.KeyHash($"MeshSkin{variantSource.SkinId}*SimpleSkin"), out _))
             ? variantSource.SkinId : 0;
         unit.MinionUse = MinionUseOf(data.Raw);
         // Batch 660: the stock CharacterData loader gives every character its record's attack timing, whatever AI it runs. Before this only a
