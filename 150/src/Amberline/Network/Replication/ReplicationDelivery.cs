@@ -126,9 +126,13 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
     /// </summary>
     public event Action<uint, uint>? UnboundEffectAtDeadUnit;
     public IReadOnlyList<ReplicationObserver> Observers => _observers;
+    /// <summary>Follows the routes queued for every client (MatchRuntime sets it); null in checks that build a delivery alone.</summary>
+    public RouteDrift? RouteDrift { get; set; }
+
     public void Enqueue(ReplicationMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
+        if (RouteDrift is { } drift && message is PacketReplicationMessage { ObserverId: null } routed) drift.Note(routed.Packet);
         if (message is EffectCreateReplicationMessage { Persistent: true, EffectNetId: not 0 } effect)
             _persistentEffects[effect.EffectNetId] = (effect, SimulationTime());
         else if (message is EffectDestroyReplicationMessage destroy)
