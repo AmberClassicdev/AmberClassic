@@ -596,6 +596,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // Malphite's Ground Slam: globalhit_orange_tar.troy on no unit hit (150: 0 of 97 casts, 151: 0 of 353), Landslide_nova and the
         // script's own effects went out.
         "Landslide",
+        // Diana's Moonfall: the DianaVortex record names globalhit_orange_tar.troy as its hit effect; Riot's server sent it on no unit pulled
+        // (150: 0 of 9 casts, 151: 0 of 96), Diana_E_tar and the script's own effects went out.
+        "DianaVortex",
         // Malzahar's Nether Grasp: the record's AlzaharNetherGrasp_tar.troy on no target (151: 0 of 18 casts, 152: 0 of 33); the script's
         // AlzaharNetherGrasp_beam went out.
         "AlZaharNetherGrasp",
