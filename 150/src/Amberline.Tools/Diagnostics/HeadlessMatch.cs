@@ -1363,6 +1363,8 @@ public static class HeadlessMatch
             var processed = receiver.View.Store.Process(packet, receiver.Hero?.NetId ?? 0);
             if (processed is null) return;
             // MatchRuntimeNetwork.Send: replication blocks wait for the client's next batch while it plays.
+            var grid = Runtime.Navigation;
+            receiver.View.Store.RouteBounds ??= new NavigationBounds(grid.MinX, grid.MaxX, grid.MinZ, grid.MaxZ);
             foreach (var due in receiver.View.Store.Batch(processed, hold: receiver.Ready)) DeliverWire(peer, now, due);
         }
 
