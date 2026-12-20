@@ -61,6 +61,33 @@ public static class Authored150DianaChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    /// <summary>Riot's 1.0.0.150/151 replays (150/replays): no orb bursts sooner than 0.55 s after the cast (three 75-unit updates, as the shipped
+    /// Fox-Fire orb counts), and the unit Diana attacks is reached within one turn of the orbs (212 of 235 casts). An orb reaches 165
+    /// (DianaOrbs' CastRadiusSecondary 315 less the orbit's 150; not measured).</summary>
+    [Check("scripting.authored150-diana-pale-cascade-orbs-arm-after-three-updates-and-reach-her-attack-range")]
+    public static void PaleCascadeArmsAndReaches()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7150, 7000);
+        TestAssert.True(match.Cast(1, match.Hero), "Pale Cascade casts");
+        match.Advance(0.5);
+        TestAssert.Equal(0, HitsOn(match, "Foe").Count, $"no orb bursts in the first half second, on a foe standing on the orbit ({Hits(match)})");
+        match.Advance(0.2);
+        TestAssert.True(HitsOn(match, "Foe").Count >= 1, $"an orb has burst on it by 0.7 s ({Hits(match)})");
+
+        using var far = Arena();
+        far.Foe.Position = new Position2(7260, 7000);
+        TestAssert.True(far.Cast(1, far.Hero), "Pale Cascade casts");
+        far.Advance(2.6);
+        TestAssert.True(HitsOn(far, "Foe").Count >= 1, $"a foe 260 away, at her attack range, is reached within one turn ({Hits(far)})");
+
+        using var out_ = Arena();
+        out_.Foe.Position = new Position2(7340, 7000);
+        TestAssert.True(out_.Cast(1, out_.Hero), "Pale Cascade casts");
+        out_.Advance(3.9);
+        TestAssert.Equal(0, HitsOn(out_, "Foe").Count, $"a foe 340 away is out of the orbs' reach ({Hits(out_)})");
+    }
+
     [Check("scripting.authored150-diana-moonfall-pulls-and-slows")]
     public static void Moonfall()
     {
