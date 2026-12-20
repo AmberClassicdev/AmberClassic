@@ -3,10 +3,12 @@
 -- radius takes Effect1 (+ Coefficient x bonus attack damage) physical damage (150 tooltip). The leap flies at 1210 with gravity 40, the
 -- RiotZed public source's numbers for a full-range leap in 4.17 traffic. While he flies he carries this script's buff, KhazixE; its
 -- BuffOnMoveEnd is the landing. The evolved Wings is KhazixELong.lua.
--- What the client is shown: the cast plays the record's Spell3 clip; khazix_e_cas.troy trails from the bone "root" (the effect and the
+-- What the client is shown: the script plays Spell3 at the cast; khazix_e_cas.troy trails from the bone "root" (the effect and the
 -- bone name the 150 file preloads); a quarter second before the landing Spell3_landing blends in, and the landing plays Spell3_standup
 -- (clips of the 150 animation file, with their _evo twins once Wings is evolved; the order and the quarter second are the RiotZed public
 -- source's, from 4.17 traffic).
+-- The KhazixE record is an instant cast (SpellData Flags bit 2): the client does not play the take-off clip by itself, so the script
+-- plays Spell3 at the cast (the record; RiotZed 4.17 traffic plays Spell3, or Spell3_evo once Wings is evolved).
 SelfExecuteBuildingBlocks = {
   {Function = BBGetCastSpellTargetPos, Params = {DestVar = "TargetPos"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Reach", DataField = "CastRangeDisplayOverride"}},
@@ -23,6 +25,7 @@ SelfExecuteBuildingBlocks = {
   {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.25, DestVar = "Travel", MathOp = MO_SUBTRACT}},
   {Function = BBMath, Params = {Src1Var = "Now", Src2Var = "Travel", Src1Value = 0, Src2Value = 0, DestVar = "LandingClip", DestVarTable = "NextBuffVars",
     MathOp = MO_ADD}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Spell3", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_e_cas.troy", Flags = 0, EffectIDVar = "Trail", BoneName = "root", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
     UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixE", BuffAddType = BUFF_REPLACE_EXISTING,
