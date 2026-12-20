@@ -69,6 +69,24 @@ p{max-width:65ch;margin:0 0 14px}
       </li>
     </ol>
   </section>
+  <section id="linux-appimage" hidden>
+    <p><span class="tag">Test</span> These Linux steps are new. They have been tried on only a few setups. If something goes wrong, tell the person who invited you.</p>
+    <ol class="steps">
+      <li>
+        <a id="appimage-download" class="btn">Download Amberline Player for Linux</a>
+      </li>
+      <li>
+        <p>Allow the file to run. Steam Deck and KDE: right-click it, Properties, Permissions, tick "Is executable". GNOME (Ubuntu, Fedora): right-click it, Properties, turn on "Executable as Program".</p>
+        <p>Then double-click it. A window shows the progress and the time left. The first run downloads about 540 MB, then the player opens.</p>
+      </li>
+      <li>
+        <a id="appimage-join" class="btn">Join</a>
+        <p class="muted">If nothing happens, paste this page's link in the player's window.</p>
+        <button id="appimage-copy" class="btn secondary" type="button">Copy invite link</button>
+        <p id="appimage-copied" class="muted" role="status"></p>
+      </li>
+    </ol>
+  </section>
   <section id="linux" hidden>
     <p><span class="tag">Test</span> These Linux steps are new. They have been tried on only a few setups. If something goes wrong, tell the person who invited you.</p>
     <p class="muted">The player runs Windows programs with Wine. <a href="https://github.com/Amberline-Dev/Project-Amberline/blob/main/LINUX.md">LINUX.md</a> lists what it needs and what it downloads.</p>
@@ -99,7 +117,8 @@ const NEWER = "This invite needs a newer Amberline Player. Download it from the 
 const OLD_LINUX = "This invite is from an Amberline version without Linux steps. Ask the host to update, then send you a new invite link.";
 const LINES = {
   "126": { scheme: "amberline-player", tag: /^v(\d+\.\d+\.\d+)$/, asset: "Amberline-Player-", app: "Amberline Player", button: "Download Amberline Player", mark: "AMBERLINE", linuxFirst: "0.1.35" },
-  "132": { scheme: "amberline-132-player", tag: /^p132-v(\d+\.\d+\.\d+)$/, asset: "Amberline-132-Player-", app: "Amberline 132 Player", button: "Download Amberline 132 Player", mark: "AMBERLINE 132", linuxFirst: "0.1.15" }
+  "132": { scheme: "amberline-132-player", tag: /^p132-v(\d+\.\d+\.\d+)$/, asset: "Amberline-132-Player-", app: "Amberline 132 Player", button: "Download Amberline 132 Player", mark: "AMBERLINE 132", linuxFirst: "0.1.15",
+    appimage: "https://github.com/AmberClassicdev/AmberClassic/releases/download/amberclassic-linux-v" }
 };
 
 /* The bare base64url invite: what follows #, without a scheme, surrounding spaces and quotes. */
@@ -178,6 +197,10 @@ function linuxFile(invite) {
   const line = LINES[invite.line];
   const version = line.tag.exec(invite.tag)[1];
   if (compareVersions(version, line.linuxFirst) < 0) return null;
+  if (line.appimage) {
+    const image = line.asset + version + "-x86_64.AppImage";
+    return { name: image, url: line.appimage + version + "/" + image, appimage: true };
+  }
   const name = line.asset + version + "-linux.sh";
   return { name: name, url: RELEASES + invite.tag + "/" + name };
 }
@@ -200,6 +223,21 @@ function wireLinux(invite, encoded, serverName, show) {
   const $ = (id) => document.getElementById(id);
   const file = linuxFile(invite);
   if (!file) return show(OLD_LINUX);
+  if (file.appimage) {
+    /* Amber Classic: the AppImage, from the AmberClassic releases; a double-click installs, as the Windows player does. */
+    $("appimage-download").href = file.url;
+    $("appimage-download").textContent = LINES[invite.line].button + " for Linux";
+    $("appimage-join").href = joinUrl(invite, encoded);
+    $("appimage-join").textContent = "Join " + serverName;
+    $("linux-appimage").hidden = false;
+    $("appimage-copy").addEventListener("click", () => {
+      Promise.resolve()
+        .then(() => navigator.clipboard.writeText(location.href))
+        .then(() => { $("appimage-copied").textContent = "Copied. Paste it into the player's window."; },
+              () => { $("appimage-copied").textContent = "Could not copy. Copy the address from the address bar instead."; });
+    });
+    return;
+  }
   const command = "sh ~/Downloads/" + file.name;
   $("linux-download").href = file.url;
   $("linux-download").textContent = LINES[invite.line].button + " for Linux";

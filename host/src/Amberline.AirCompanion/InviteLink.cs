@@ -22,7 +22,7 @@ internal static partial class InviteLink
 {
     /// <summary>The format version this code writes and the newest it reads.</summary>
     internal const int Format = 1;
-    internal const string Page = "https://amberline-dev.github.io/Project-Amberline/join/";
+    internal const string Page = "https://amberclassicdev.github.io/AmberClassic/join/";
     internal const string Damaged = "This invite link is damaged. Ask the host to copy it again.";
     internal const string Newer = "This invite needs a newer Amberline Player. Download it from the invite page.";
 

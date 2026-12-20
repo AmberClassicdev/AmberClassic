@@ -40,7 +40,7 @@ public static class InviteLinkChecks
         TestAssert.Equal(ownEncoded, Codec.Encode(invite), "the spec's example encodes to the golden invite");
         TestAssert.Equal(ownEncoded, Encode(ownJson), "the golden invite is the spec's JSON in base64url");
         TestAssert.Equal(Codec.Page + "#" + ownEncoded, Codec.Link(invite), "the link is the Join page with the invite after #");
-        TestAssert.Equal("https://amberline-dev.github.io/Project-Amberline/join/#" + ownEncoded, Codec.Link(invite), "the spec's page");
+        TestAssert.Equal("https://amberclassicdev.github.io/AmberClassic/join/#" + ownEncoded, Codec.Link(invite), "the spec's page");
         TestAssert.Equal(invite, Codec.Decode(ownEncoded).Invite, "the golden invite decodes");
         // Batch 917 follow-up: no release version (a development build), a guide build (0.0.N) or a release before the line's first player-app
         // release names that release; it and later releases keep their own. patch.json carries the same release for build-server.ps1.

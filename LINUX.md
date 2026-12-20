@@ -17,6 +17,23 @@ Do not run the setup as root. It installs for your user only and asks for no adm
 
 ## Steps
 
+### With the AppImage (recommended)
+
+1. Download `Amberline-132-Player-<version>-x86_64.AppImage` from the link the host gave you.
+2. Allow it to run. Linux asks this for every downloaded program:
+   - Steam Deck and KDE: right-click the file, then **Properties**, **Permissions**, and tick **Is executable** (Plasma 6: **Allow executing file as program**).
+   - GNOME (Ubuntu, Fedora): right-click the file, then **Properties**, and turn on **Executable as Program**.
+3. Double-click the file. A window shows a progress bar and the time left. The first run downloads about 540 MB, then
+   prepares Windows compatibility (a few minutes the first time).
+4. The player's window opens. Go back to the invite page and choose **Join**, or paste the invite link in the player's window.
+   The player then downloads the game (about 2.8 GB), as on Windows.
+
+Open the AppImage again at any time to repair the install or to open the player. If a double-click does nothing, your
+system may lack FUSE: run `./Amberline-132-Player-<version>-x86_64.AppImage --appimage-extract-and-run` in a terminal in
+the folder of the file.
+
+### With the script
+
 1. Open the invite link in your browser on the Linux PC. Choose the Linux download. The file is saved in your Downloads folder.
 2. Open a terminal and run the command the invite page shows. It has this form:
 
@@ -32,7 +49,7 @@ If nothing happens after step 3, run the command from step 2 again, then choose 
 
 ## What is downloaded, and from where
 
-The versions are the pinned versions in the script.
+The versions are the pinned versions in the script. The AppImage holds the player and umu-launcher itself and downloads the rest.
 
 - **The player** for the invite's release, from that release's page on GitHub. The script checks its SHA-256 before it runs.
 - **umu-launcher**, which starts the Windows programs: [github.com/Open-Wine-Components/umu-launcher](https://github.com/Open-Wine-Components/umu-launcher).
@@ -47,7 +64,7 @@ The client zip is not changed.
 
 - The player and its Windows files: `~/.local/share/amberline-132` (the 1.0.0.126 line uses `~/.local/share/amberline-126`).
 - Menu entries and the desktop icon for each server, and the link handler that opens the invite.
-- The setup file itself stays in your Downloads folder.
+- The setup file (the script or the AppImage) stays in your Downloads folder.
 
 ## Removing it
 
