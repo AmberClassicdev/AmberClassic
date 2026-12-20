@@ -781,7 +781,9 @@ public sealed class BrainSeats
         for (var slot = 0; slot < 2 && slot < hero.SummonerSpells.Count; slot++)
         {
             var summoner = self.Summoners[slot];
-            summoner.Name = SummonerLoadout.CanonicalFromDisplay(hero.SummonerSpells[slot]);
+            // Amber Classic (owner's game 599f0195, 20 December 2026): a slot can hold a name that is no summoner spell, Teleport's
+            // "TeleportCancel" while it channels; reading it threw, and the whole brain fell back to the scripts for the rest of the game.
+            summoner.Name = SummonerLoadout.TryCanonicalFromDisplay(hero.SummonerSpells[slot]) ?? hero.SummonerSpells[slot];
             summoner.Cooldown = slot < hero.SummonerCooldowns.Count ? hero.SummonerCooldowns[slot] : 0.0;
             summoner.Ready = summoner.Cooldown <= 0.0;
             summoner.Range = summoner.Name switch
@@ -1057,7 +1059,7 @@ public sealed class BrainSeats
         view.Melee = unit.AttackRange <= 300.0;
         view.AttackTarget = unit.AttackTarget ?? 0;
         view.Recalling = unit.Kind == EntityKind.Hero && unit.Buffs.Any(buff => buff.Name.StartsWith("Recall", StringComparison.Ordinal));
-        view.Smite = unit.Kind == EntityKind.Hero && unit.SummonerSpells.Any(name => SummonerLoadout.CanonicalFromDisplay(name) == "SummonerSmite");
+        view.Smite = unit.Kind == EntityKind.Hero && unit.SummonerSpells.Any(name => SummonerLoadout.TryCanonicalFromDisplay(name) == "SummonerSmite");
         view.Channeling = unit.Kind == EntityKind.Hero && !view.Recalling && (unit.ActiveScriptChannels > 0 || unit.CastChannelEndsIn is > 0.0);
         // Amber Classic (owner, 18 December 2026: "the bots must know their spells"): Immobile was never filled, so every rule that waits for or
         // follows up a stun or root (the combo hold, pinned targets, skill shots on a held hero) never saw one. The test the summoner spells use
@@ -1340,7 +1342,7 @@ public sealed class BrainSeats
     {
         var slot = -1;
         for (var k = 0; k < enemy.SummonerSpells.Count && k < enemy.SummonerCooldowns.Count; k++)
-            if (SummonerLoadout.CanonicalFromDisplay(enemy.SummonerSpells[k]) == "SummonerFlash") slot = k;
+            if (SummonerLoadout.TryCanonicalFromDisplay(enemy.SummonerSpells[k]) == "SummonerFlash") slot = k;
         if (slot < 0) return 0.0;
         var key = (viewer, enemy.NetId);
         var cooldown = enemy.SummonerCooldowns[slot];
