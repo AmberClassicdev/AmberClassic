@@ -181,14 +181,19 @@ public static class B911FizzChecks
         TestAssert.True(Cast(match, 3, new Position2(hero.Position.X + 600.0, hero.Position.Z + 300.0)), "Chum the Waters is accepted in the dash");
         for (var step = 0; step < 30 && hero.ForcedMove is not null; step++) match.Advance(Step);
         TestAssert.True(hero.ForcedMove is null, "Fizz lands");
+        var landedAt = match.Now;
         for (var index = 0; index < 2; index++)
         {
             var (who, packets) = index == 0 ? ("Fizz's client", own.Packets) : ("the enemy's client", enemy.Packets);
             var about = packets.Skip(from[index]).Where(entry => About(entry.Packet) == hero.NetId).ToList();
             var dash = about.FindIndex(entry => entry.Packet.Plaintext.Span[0] == VisionPackets.DashOpcode);
+            // 20 December 2026: a landing on the dash's end sends no stop (as Riot's 1.0.0.150/151 servers); a route after the dash, if any,
+            // must come after the landing, not with the cast.
             var landing = dash < 0 ? -1 : about.FindIndex(dash, entry => entry.Packet.Plaintext.Span[0] == VisionPackets.WaypointListOpcode);
-            TestAssert.True(dash >= 0 && landing > dash, $"{who} gets the dash and a stop after it: {Show(about, start)}");
-            TestAssert.True(about[landing].At - start >= 0.39, $"{who}: the first stop after the dash is the landing's, not the cast's: {Show(about, start)}");
+            TestAssert.True(dash >= 0, $"{who} gets the dash: {Show(about, start)}");
+            var landed = about.FindIndex(entry => entry.At >= landedAt);
+            if (landing < 0) landing = landed >= 0 ? landed : about.Count;
+            else TestAssert.True(about[landing].At - start >= 0.39, $"{who}: the first route after the dash is after the landing, not the cast's: {Show(about, start)}");
             var casts = about.Take(landing).Count(entry => entry.Packet.Plaintext.Span[0] == SpellPackets.CastSpellAnswerOpcode);
             TestAssert.True(casts >= 2, $"{who} gets the R cast inside the dash: {Show(about, start)}");
             TestAssert.Equal(0, about.Skip(dash + 1).Take(landing - dash - 1).Count(entry => entry.Packet.Plaintext.Span[0] == 0x39),
@@ -218,8 +223,10 @@ public static class B911FizzChecks
         for (var step = 0; step < 30 && hero.ForcedMove is not null; step++) match.Advance(Step);
         var about = enemy.Packets.Skip(from).Where(entry => About(entry.Packet) == hero.NetId).ToList();
         var reveal = about.FindIndex(entry => entry.Packet.Plaintext.Span[0] == VisionPackets.EnterVisibilityOpcode);
+        // 20 December 2026: a landing on the dash's end sends no stop (as Riot's 1.0.0.150/151 servers); the clip must come before any route.
         var landing = reveal < 0 ? -1 : about.FindIndex(reveal, entry => entry.Packet.Plaintext.Span[0] == VisionPackets.WaypointListOpcode);
-        TestAssert.True(reveal >= 0 && landing > reveal, $"the enemy's client gets the reveal, then the landing: {Show(about, start)}");
+        TestAssert.True(reveal >= 0, $"the enemy's client gets the reveal: {Show(about, start)}");
+        if (landing < 0) landing = about.Count;
         var clip = about.FindIndex(reveal, entry => Clip(entry.Packet) == "Spell1");
         TestAssert.True(clip > reveal && clip < landing, $"the enemy's client gets Spell1 after the reveal and before the landing: {Show(about, start)}");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");

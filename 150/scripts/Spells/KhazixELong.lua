@@ -51,7 +51,7 @@ SelfExecuteBuildingBlocks = {
   {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.2, DestVar = "Travel", MathOp = MO_SUBTRACT}},
   {Function = BBMath, Params = {Src1Var = "Now", Src2Var = "Travel", Src1Value = 0, Src2Value = 0, DestVar = "LandingClip", DestVarTable = "NextBuffVars",
     MathOp = MO_ADD}},
-  {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_evo", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_evo", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false}},
   -- Riot's 1.0.0.150/151 server launched KhazixEInvisMissile (ExtraSpell6, Empty.troy, speed 1000) from Kha'Zix toward the leap's point at the
   -- cast of every KhazixE and KhazixELong (141 of 141 in the replays), with no cast answer of its own, before Khazix_E_cas; the client was told
   -- of the units it crossed (LineMissileHitList) and of its end about 0.55 s later. Its end point is not read from the packet: the leap's
@@ -63,7 +63,7 @@ SelfExecuteBuildingBlocks = {
     UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixE", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
-    TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
+    TickRate = 0.03, CanMitigateDuration = false, IsHiddenOnClient = true}},
   {Function = BBMove, Params = {UnitVar = "Owner", TargetVar = "TargetPos", Speed = 0, SpeedVar = "LeapSpeed", Gravity = 0, GravityVar = "LeapGravity", MoveBackBy = 0,
     MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0,
     IdealDistanceVar = "Distance"}},

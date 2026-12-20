@@ -3,7 +3,8 @@
 OnBuffActivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanMove } },
-  { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_idle", TargetVar = "Owner", ScaleTime = 1.5, Lock = false, Blend = true, Loop = true } },
+  -- Played once (flags 0, 44 of 44 in Riot's 1.0.0.150/151 replays); the overrides below keep it on idle and run.
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_idle", TargetVar = "Owner", ScaleTime = 1.5, Lock = false, Blend = true, Loop = false } },
   { Function = BBOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Idle1", OverrideAnim = "Spell1_idle" } },
   { Function = BBOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Run", OverrideAnim = "Spell1_idle" } },
 }

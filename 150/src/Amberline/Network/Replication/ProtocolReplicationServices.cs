@@ -209,7 +209,8 @@ public sealed class ProtocolReplicationServices : IReplicationServices
             {
                 var dash = DashLeg(entity, move, observer, visibleNow);
                 return (VisionPackets.DashMovementData(entity.NetId, entity.Position, dash.Destination, (float)move.Speed, _wireBounds,
-                    syncId, dash.FollowNetId, dash.FollowDistance, (float)move.DashGravity, dash.FollowBackDistance, teleportId), null);
+                    syncId, dash.FollowNetId, dash.FollowDistance, (float)move.DashGravity, dash.FollowBackDistance, teleportId,
+                    DashFacing150.Keeps(move)), null);
             }
             return (VisionPackets.RouteMovementData(entity.NetId, [entity.Position, move.Destination], _wireBounds, syncId, teleportId), null);
         }
@@ -269,7 +270,7 @@ public sealed class ProtocolReplicationServices : IReplicationServices
             var dash = DashLeg(entity, move, observer, visibleNow);
             return [VisionPackets.Dash(entity.NetId, entity.Position, dash.Destination,
                 (float)move.Speed, _wireBounds, _nextWaypointSyncId(entity.NetId),
-                dash.FollowNetId, dash.FollowDistance, (float)move.DashGravity, dash.FollowBackDistance)];
+                dash.FollowNetId, dash.FollowDistance, (float)move.DashGravity, dash.FollowBackDistance, DashFacing150.Keeps(move))];
         }
 
         // The current position as the reanchor, followed by the live route.
