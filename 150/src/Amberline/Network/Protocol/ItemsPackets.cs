@@ -86,6 +86,22 @@ public static class ItemsPackets
         return Answer(stream, new LeaguePacketEntityReference(LeaguePacketEntityRole.Hero, heroNetId));
     }
 
+    /// <summary>
+    /// The server's own number for SetShopEnabled, which has no 132 packet; <c>Patch150Wire</c> sends it as the 150 opcode 0xED
+    /// (PKT_S2C_SetShopEnabled_s by the client's OnNetworkRegister RTTI): [0xED][hero u32][enabled u8], 6 bytes.
+    /// </summary>
+    public const byte SetShopEnabledOpcode = 0xF9;
+
+    public static PlaintextPacket SetShopEnabled(uint heroNetId, bool enabled)
+    {
+        using var writer = ProtocolEncoding.Writer(6, out var stream);
+        writer.Write(SetShopEnabledOpcode);
+        writer.Write(heroNetId);
+        writer.Write(enabled);
+        writer.Flush();
+        return Answer(stream, new LeaguePacketEntityReference(LeaguePacketEntityRole.Hero, heroNetId));
+    }
+
     public static PlaintextPacket UseItem(
         uint heroNetId,
         int slot,
