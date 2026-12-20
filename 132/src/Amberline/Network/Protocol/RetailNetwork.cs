@@ -28,10 +28,16 @@ public static class RetailNetwork
     /// </summary>
     public static PlaintextPacket Shape(PlaintextPacket packet, bool firstReplication = false)
     {
-        if (!Enabled || packet.Reliability != LeaguePacketReliability.Reliable) return packet;
+        if (!Enabled) return packet;
         var bytes = packet.Plaintext.Span;
         if (bytes.Length == 0) return packet;
         var opcode = bytes[0];
+        // Basic attacks (0x0D, 0x1D) and damage (0x69): retail sent them reliable on channel 3, in its batches (rapport.md, R3).
+        if (packet.Reliability == LeaguePacketReliability.Unreliable && packet.Channel == LeagueProtocolConstants.CombatChannel &&
+            opcode is 0x0D or 0x1D or 0x69)
+            return new PlaintextPacket(packet.Channel, packet.Plaintext.ToArray(), packet.Encrypt, LeaguePacketReliability.Reliable,
+                packet.EntityReferences);
+        if (packet.Reliability != LeaguePacketReliability.Reliable) return packet;
         if (opcode == ReplicationOpcode && packet.Channel == LeagueProtocolConstants.CombatChannel)
             return firstReplication ? packet : Unsequenced(packet);
         if (packet.Channel == LeagueProtocolConstants.LowPriorityChannel &&

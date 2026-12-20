@@ -100,6 +100,12 @@ public static class RetailNetworkChecks
         TestAssert.Equal(LeaguePacketReliability.Unsequenced, moved.Reliability);
         TestAssert.True(ReferenceEquals(gold, RetailNetwork.Shape(gold, firstReplication: true)), "a unit's first block stays reliable");
 
+        var swing = new PlaintextPacket(LeagueProtocolConstants.CombatChannel, [0x1D, 1, 0, 0, 0x40, 2, 0, 0, 0x40], true,
+            LeaguePacketReliability.Unreliable);
+        var reliableSwing = RetailNetwork.Shape(swing);
+        TestAssert.Equal(LeaguePacketReliability.Reliable, reliableSwing.Reliability, "retail sent attacks reliable");
+        TestAssert.Equal(LeagueProtocolConstants.CombatChannel, reliableSwing.Channel);
+
         var other = CombatPackets.HeroNeutralKills(0x40000020, 1, 4);
         TestAssert.Equal(LeaguePacketReliability.Unsequenced, RetailNetwork.Shape(other).Reliability);
     }
