@@ -8,8 +8,11 @@
 -- BBGateCrossing150 at each buff update. The effects are those the RiotZed source records from 4.16 traffic: the green gate for Jayce's team
 -- and the red one for the other, on the "bottom" bone, turned along the cast; the start sound turned the other way; the end gate and end
 -- sound when it closes.
+-- The cast plays ranged_spell3 unlocked and blended, as Riot's 4.16 server did for every gate (RiotZed kit.jayce.e-gate-effects-416:
+-- PlayAnimation flags 0), on top of the clip the client takes from the cast record.
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
 SelfExecuteBuildingBlocks = {
+  {Function = BBPlayAnimation, Params = {AnimationName = "ranged_spell3", TargetVar = "Owner", Blend = true, Lock = false}},
   {Function = BBGetCastSpellTargetPos, Params = {DestVar = "TargetPos"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Reach", DataField = "CastRange"}},
   {Function = BBDistanceBetweenObjectAndPoint, Params = {DestVar = "Distance", ObjectVar = "Owner", PointVar = "TargetPos"}},

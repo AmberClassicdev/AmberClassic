@@ -111,6 +111,27 @@ public static partial class ChampionLiveRegressionChecks
         Run150(match, 6.0, "Syndra spheres expire");
     }
 
+    [Check("trace150.evelynn")]
+    public static void TraceEvelynn()
+    {
+        using var match = new Match("Evelynn", Team.Order, enemyChampion: "Annie");
+        var eve = match.Hero(0); var annie = match.Hero(1);
+        eve.SkinId = TraceSkin150;
+        annie.Position = new Position2(eve.Position.X + 300.0, eve.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, eve, 0, annie.Position); Run150(match, 1.5, "Evelynn Q");
+        Cast150(match, eve, 1, eve.Position); Run150(match, 1.0, "Evelynn W");
+        Cast150(match, eve, 2, annie.Position, annie); Run150(match, 1.5, "Evelynn E");
+        Cast150(match, eve, 3, annie.Position); Run150(match, 1.5, "Evelynn R");
+        annie.Position = new Position2(eve.Position.X + 120.0, eve.Position.Z);
+        Attack150(match, 0, annie); Run150(match, 2.0, "Evelynn attacks");
+        annie.Position = new Position2(eve.Position.X + 3000.0, eve.Position.Z);
+        Run150(match, 7.0, "Evelynn stealth");
+        annie.Position = new Position2(eve.Position.X + 900.0, eve.Position.Z); Run150(match, 1.0, "Evelynn enemy at 900");
+        annie.Position = new Position2(eve.Position.X + 500.0, eve.Position.Z); Run150(match, 1.0, "Evelynn enemy at 500");
+        annie.Position = new Position2(eve.Position.X + 3000.0, eve.Position.Z); Run150(match, 1.0, "Evelynn enemy gone");
+    }
+
     [Check("trace150.diana")]
     public static void TraceDiana()
     {
@@ -213,6 +234,72 @@ public static partial class ChampionLiveRegressionChecks
         Dump150("can cast descent on Annie: " + match.Runtime.Spells.CanCast(elise, 2, annie.NetId, new Position3(annie.Position.X, 0, annie.Position.Z), match.Runtime.Spells.CurrentTime), []);
         Cast150(match, elise, 2, annie.Position, annie); Run150(match, 1.5, "Elise spider E descent on Annie");
     }
+    private static (Match match, Entity hero, Entity annie) Setup150(string champion, double gap)
+    {
+        var match = new Match(champion, Team.Order, enemyChampion: "Annie");
+        var hero = match.Hero(0); var annie = match.Hero(1);
+        hero.SkinId = TraceSkin150;
+        for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
+        annie.Position = new Position2(hero.Position.X + gap, hero.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        return (match, hero, annie);
+    }
+
+    [Check("trace150.lulu")]
+    public static void TraceLulu()
+    {
+        var (match, lulu, annie) = Setup150("Lulu", 500.0);
+        using var _ = match;
+        Cast150(match, lulu, 0, annie.Position); Run150(match, 1.5, "Lulu Q");
+        Cast150(match, lulu, 1, lulu.Position, lulu); Run150(match, 1.0, "Lulu W on herself");
+        lulu.SpellCooldowns[1] = 0; Cast150(match, lulu, 1, annie.Position, annie); Run150(match, 1.5, "Lulu W on Annie");
+        Cast150(match, lulu, 2, annie.Position, annie); Run150(match, 1.5, "Lulu E on Annie");
+        lulu.Mana = lulu.MaxMana; lulu.SpellCooldowns[2] = 0; Cast150(match, lulu, 2, lulu.Position, lulu); Run150(match, 1.5, "Lulu E on herself");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Lulu attack (Pix)");
+        lulu.Mana = lulu.MaxMana; Cast150(match, lulu, 3, lulu.Position, lulu); Run150(match, 2.0, "Lulu R on herself");
+    }
+
+    [Check("trace150.fiora")]
+    public static void TraceFiora()
+    {
+        var (match, fiora, annie) = Setup150("Fiora", 400.0);
+        using var _ = match;
+        Cast150(match, fiora, 0, annie.Position, annie); Run150(match, 1.0, "Fiora Q");
+        fiora.SpellCooldowns[0] = 0; Cast150(match, fiora, 0, annie.Position, annie); Run150(match, 1.0, "Fiora Q2");
+        Cast150(match, fiora, 1, fiora.Position); Run150(match, 0.5, "Fiora W");
+        Attack150(match, 1, fiora); Run150(match, 1.5, "Fiora W parry (Annie attacks)");
+        Cast150(match, fiora, 2, fiora.Position); Run150(match, 0.3, "Fiora E");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Fiora attack");
+        Cast150(match, fiora, 3, annie.Position, annie); Run150(match, 2.5, "Fiora R");
+    }
+
+    [Check("trace150.khazix")]
+    public static void TraceKhazix()
+    {
+        var (match, khazix, annie) = Setup150("Khazix", 350.0);
+        using var _ = match;
+        // Away from the fountains, so Annie is isolated (no unit of her team within 350) for the isolation marks.
+        khazix.Position = new Position2(7000.0, 7000.0); annie.Position = new Position2(7350.0, 7000.0);
+        Run150(match, 1.0, "Khazix near an isolated Annie");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Khazix attack");
+        Cast150(match, khazix, 0, annie.Position, annie); Run150(match, 1.0, "Khazix Q");
+        Cast150(match, khazix, 1, annie.Position); Run150(match, 1.5, "Khazix W");
+        Cast150(match, khazix, 2, new Position2(annie.Position.X - 50.0, annie.Position.Z)); Run150(match, 1.5, "Khazix E");
+        khazix.Mana = khazix.MaxMana; Cast150(match, khazix, 3, khazix.Position); Run150(match, 2.0, "Khazix R");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Khazix attack from stealth");
+    }
+
+    [Check("trace150.katarina")]
+    public static void TraceKatarina()
+    {
+        var (match, katarina, annie) = Setup150("Katarina", 450.0);
+        using var _ = match;
+        Cast150(match, katarina, 0, annie.Position, annie); Run150(match, 1.5, "Katarina Q");
+        Cast150(match, katarina, 2, annie.Position, annie); Run150(match, 1.0, "Katarina E");
+        Cast150(match, katarina, 1, katarina.Position); Run150(match, 1.0, "Katarina W");
+        Cast150(match, katarina, 3, katarina.Position); Run150(match, 3.0, "Katarina R");
+    }
+
     [Check("trace150.nautilus-r")]
     public static void TraceNautilusR()
     {

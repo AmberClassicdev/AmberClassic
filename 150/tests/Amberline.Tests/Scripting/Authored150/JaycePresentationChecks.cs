@@ -66,4 +66,30 @@ public static class Authored150JaycePresentationChecks
         Shown(match, "jarvandragonstrike_debuff.troy", "jarvandragonstrike_hit.troy");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
+    // RiotZed kit.jayce.e-gate-effects-416 (PlayAnimation ranged_spell3 flags 0 at each gate) and kit.jayce.traffic-416 (a hidden
+    // JayceHyperChargeVFX of Hyper Charge's type and 3.6 s, removed with it once the shots are spent): the 150 file of JayceHyperChargeVFX draws
+    // the second set of exhaust effects.
+    [Check("scripting.authored150-jayce-gate-plays-ranged-spell3-and-hyper-charge-carries-its-vfx-buff")]
+    public static void GateAndHyperCharge()
+    {
+        using var match = Arena(400);
+        TestAssert.True(match.Cast(3, match.Hero), "Transform casts");
+        match.Advance(0.5);
+        TestAssert.True(match.Cast(2, at: new Position2(7200, 7000)), "the gate casts");
+        match.Advance(0.5);
+        var clips = string.Join(" | ", match.Log.Animations);
+        TestAssert.True(match.Log.Animations.Any(a => a.Contains("play") && a.Contains("ranged_spell3")), $"the gate plays ranged_spell3 ({clips})");
+        TestAssert.True(match.Cast(1, match.Hero), "Hyper Charge casts");
+        match.Advance(0.2);
+        var vfx = match.Hero.Buffs.FirstOrDefault(b => b.Name == "JayceHyperChargeVFX");
+        TestAssert.True(vfx is not null, $"JayceHyperChargeVFX rides with Hyper Charge ({Names(match.Hero)})");
+        for (var shot = 0; shot < 3; shot++)
+        {
+            TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), $"attack {shot + 1} queued");
+            match.Advance(0.6);
+        }
+        TestAssert.True(Buff(match.Hero, "JayceHyperCharge") is null, "Hyper Charge ends after its shots");
+        TestAssert.True(Buff(match.Hero, "JayceHyperChargeVFX") is null, $"and its VFX buff with it ({Names(match.Hero)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
 }

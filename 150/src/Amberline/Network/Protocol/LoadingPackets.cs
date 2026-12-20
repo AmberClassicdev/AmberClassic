@@ -256,16 +256,28 @@ public static class LoadingPackets
     /// 132 WorldSendGameNumber (opcode 0x99): the u64 game id at byte 5, then new in 132 a NUL-terminated string at byte 0xD that the
     /// client keeps in its stats singleton; the handler bounds no length, so the server sends an empty one (one NUL),
     /// 14 bytes (126: 13). Reconstruction: what retail put in the string is not in the client.
+    /// The 1.0.0.150 client (case 0x825cda) reads the platform as char[32] at 0xD and a second string at 0x2D: the replays of real 150
+    /// games (LoLReplay, October 2012) carry the recording player's own summoner name there, char[128], 173 bytes. A
+    /// <paramref name="summonerName"/> goes after the 132 packet's NUL (the 132 reader stops at it); Patch150Wire lays both out at the
+    /// 150 offsets. The platform stays empty: Riot's was the region's ("EUW1", "NA1"), this server has none.
     /// </summary>
-    public static PlaintextPacket WorldSendGameNumber(ulong gameNumber = 1)
+    public static PlaintextPacket WorldSendGameNumber(ulong gameNumber = 1, string summonerName = "")
     {
-        using var writer = ProtocolEncoding.Writer(14, out var stream);
+        ArgumentNullException.ThrowIfNull(summonerName);
+        ProtocolEncoding.RequireAsciiLength(summonerName, 127, nameof(summonerName));
+        var length = 14 + (summonerName.Length == 0 ? 0 : summonerName.Length + 1);
+        using var writer = ProtocolEncoding.Writer(length, out var stream);
         writer.Write((byte)0x99);
         writer.Write(LeagueProtocolConstants.VariantNetId);
         writer.Write(gameNumber);
         writer.Write((byte)0);
+        if (summonerName.Length > 0)
+        {
+            writer.Write(System.Text.Encoding.ASCII.GetBytes(summonerName));
+            writer.Write((byte)0);
+        }
         writer.Flush();
-        RequireLength(stream, 14, nameof(WorldSendGameNumber));
+        RequireLength(stream, length, nameof(WorldSendGameNumber));
         return ProtocolEncoding.Packet(
             LeagueProtocolConstants.VariantChannel,
             ProtocolEncoding.Finish(stream),
