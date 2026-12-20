@@ -377,6 +377,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void SendCooldown(Entity unit, int slot, double seconds, bool summoner = false) =>
         Enqueue(SpellPackets.SetCooldown(unit.NetId, checked((byte)slot), Float(seconds), summoner));
 
+    public void SendScriptCooldown(Entity unit, int slot, double seconds) =>
+        Enqueue(SpellPackets.SetCooldown(unit.NetId, checked((byte)slot), Float(seconds), readyVoice: slot == 3));
+
     // Temporary life can expire in the same step as ordinary respawn. Both
     // must retain lifecycle order (both are lifecycle packets; Flush keeps their queue order).
     // Batch 833: the duration is read now, not in the deferred builder: a respawn in the same step has cleared RespawnAt by the flush.
@@ -627,7 +630,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 snapshot.Hp, snapshot.AttackDamage, snapshot.Speed, snapshot.Armor,
                 snapshot.SpellBlock, AttackSpeedMod: 1.0f,
                 ActionState: CharacterState.GhostedBit | CharacterState.ForceRenderParticlesBit,
-                MagicImmune: 1, Invulnerable: 1)));
+                MagicImmune: 1, Invulnerable: 1), _syncIds.Next(snapshot.NetId)));
         }
         if (managedProjection)
         {
@@ -1012,7 +1015,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Enqueue(SpellPackets.PauseAnimation(unit.NetId, paused));
 
     public void SendEvolve(Entity unit) =>
-        Enqueue(CombatPackets.HeroEvolve(unit.NetId, unit.EvolvePoints, unit.EvolveFlags));
+        Enqueue(CombatPackets.HeroEvolve(unit.NetId, unit.EvolvePoints, unit.EvolveFlags, _syncIds.Next(unit.NetId)));
 
     public void SendItemUse(Entity unit, int slot, int items, int charges) =>
         Enqueue(ItemsPackets.UseItem(unit.NetId, slot, items, charges));
