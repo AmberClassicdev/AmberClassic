@@ -16,8 +16,8 @@ namespace Amberline.Network.Replication;
 /// </para>
 /// <para>
 /// A held block for a unit the client is about to create anew would reach the new object after its creation, so a creation of a held
-/// unit sends the held packet first. Riot sent 0xC1 unsequenced on its own channel, so its client already took a block after any
-/// other packet of the same moment; this server keeps the reliable channel the blocks were built for.
+/// unit sends the held packet first. Riot sent 0xC1 unsequenced on its own channel (4), so its client already took a block after any
+/// other packet of the same moment; the batch goes the same way.
 /// </para>
 /// </summary>
 public sealed partial class ClientReplicationStore
@@ -51,27 +51,43 @@ public sealed partial class ClientReplicationStore
     {
         ArgumentNullException.ThrowIfNull(packet);
         if (hold && BatchInterval > 0 && Hold(packet)) return [];
+        if (hold && HoldRoute(packet)) return [];
+        // Any other packet: the routes held before it go first, so nothing is reordered around them.
+        var routes = DrainRoutes();
         if (_held.Count == 0 || hold && !_sendHeldFirst)
         {
             _sendHeldFirst = false;
-            return [packet];
+            if (routes is null) return [packet];
+            return [routes, packet];
         }
         _sendHeldFirst = false;
-        var output = Drain();
+        var output = new List<PlaintextPacket>();
+        if (routes is not null) output.Add(routes);
+        output.AddRange(Drain());
         output.Add(packet);
         return output;
     }
 
-    /// <summary>The held blocks, when a period has passed since the last packet (or always, with <paramref name="force"/>).</summary>
+    /// <summary>
+    /// After a simulation step: the routes held since the last packet, and the held blocks when a period has passed since the last
+    /// replication packet (or always, with <paramref name="force"/>).
+    /// </summary>
     public IReadOnlyList<PlaintextPacket> TakeBatch(double now, bool force = false)
     {
-        if (!force && now - _lastBatch < BatchInterval - 1e-6) return [];
+        var routes = DrainRoutes();
+        if (!force && now - _lastBatch < BatchInterval - 1e-6) return routes is null ? [] : [routes];
         _lastBatch = now;
-        return _held.Count == 0 ? [] : Drain();
+        if (_held.Count == 0) return routes is null ? [] : [routes];
+        var output = new List<PlaintextPacket>();
+        if (routes is not null) output.Add(routes);
+        output.AddRange(Drain());
+        return output;
     }
 
     private void ClearBatch()
     {
+        _routes.Clear();
+        _routeSync = 0;
         _held.Clear();
         _heldOrder.Clear();
         _heldReferences.Clear();
@@ -197,7 +213,10 @@ public sealed partial class ClientReplicationStore
     private PlaintextPacket Finish(List<byte> output, int entries)
     {
         output[9] = (byte)entries;
-        return ProtocolEncoding.Packet(_heldChannel, output.ToArray(), _heldEncrypt, LeaguePacketReliability.Reliable, [.. _heldReferences]);
+        // Riot's replays: every 0xC1 came on channel 4, unsequenced (ENet command 9), without acknowledgement. A lost packet leaves its
+        // fields as they were until they change again, as on Riot's server; a late one is dropped by the client's sync id gate.
+        return ProtocolEncoding.Packet(LeagueProtocolConstants.LowPriorityChannel, output.ToArray(), _heldEncrypt,
+            LeaguePacketReliability.Unsequenced, [.. _heldReferences]);
     }
 
     private static void Add(List<byte> output, uint value)
