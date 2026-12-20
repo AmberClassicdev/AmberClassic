@@ -59,7 +59,7 @@ public static partial class ChampionLiveRegressionChecks
                 $"{team}: re-entry never emits the binding name");
 
             match.Clear();
-            runtime.Buffs.TickBuffs(hero, cooldown.ExpiresAt + .01);
+            runtime.Tick(cooldown.ExpiresAt + .01 + HolderPass150.Lag); // 1.0.0.150: the cooldown ends on the holder's pass
             // Batch 365 (wire grace): an expiry's remove is held through one step and sent by the second EndTick after it (BuffLifecycle.EndTick).
             runtime.Buffs.EndTick();
             runtime.Buffs.EndTick();

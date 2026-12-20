@@ -377,6 +377,9 @@ public static class HostLoginCopyChecks
     /// <summary>The 1.0.0.126 line's home install name and marker (<c>126/patch.json</c> "home"), on either line.</summary>
     internal static (string Name, string Marker) Home126()
     {
+        // A checkout of the 1.0.0.150 repository has no 126/ folder: the 1.0.0.126 home's values (126/patch.json "home").
+        var path = Path.Combine(Path.GetDirectoryName(WorkspaceFiles.PatchFolder)!, "126", "patch.json");
+        if (!File.Exists(path)) return ("Amberline", "amberline-install.json");
         using var facts = JsonDocument.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(WorkspaceFiles.PatchFolder)!, "126", "patch.json")));
         return (facts.RootElement.GetProperty("home").GetProperty("name").GetString()!, facts.RootElement.GetProperty("home").GetProperty("marker").GetString()!);
     }
