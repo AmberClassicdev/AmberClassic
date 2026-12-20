@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Buffers.Binary;
 using Amberline.Core;
 using Amberline.Network.Protocol;
@@ -3803,6 +3804,208 @@ public static class BrainChecks
         }
         TestAssert.True(Press(new Position2(1700, 150)).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0, Target: Me }), "detonates on a hero by the missile");
         TestAssert.True(!Press(new Position2(2100, 700)).Any(a => a.Kind == BrainActionKind.Cast && a.Slot == 0), "not with the hero away from it");
+    }
+
+    [Check("brain.utility-syndra-force-of-will-grabs-only-what-it-can")]
+    public static void UtilitySyndraGrabsASphereOrAnEnemyMinionOnly()
+    {
+        // Owner, 20 December 2026: no impossible casts. Force of Will takes a Dark Sphere or an enemy minion (150/scripts/Spells/SyndraW.lua),
+        // so the brain clicks one of those, with a hero to throw at, and never a hero, an ally or a monster.
+        Observation Syndra(Action<Observation> world)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            var q = o.Self.Spells[0];
+            q.Name = "SyndraQ"; q.Rank = 1; q.Ready = false; q.Targeting = 2; q.Range = 825; q.Amount2 = 6;
+            var w = o.Self.Spells[1];
+            w.Name = "SyndraW"; w.Rank = 1; w.Ready = true; w.Targeting = 6; w.Range = 925; w.Flags = 0x400;
+            world(o);
+            return o;
+        }
+        List<BrainAction> Casts(Observation o, Position2? sphere = null)
+        {
+            var brain = new UtilityBrain(0, NoHand);
+            if (sphere is { } at)
+                Call(brain, "Remember", new Observation { Time = o.Time - 1.0, Self = { Unit = { Position = new Position2(1000, 0) }, Spells = o.Self.Spells } },
+                    new List<BrainAction> { BrainAction.Cast(0, at) });
+            var acts = new List<BrainAction>();
+            Call(brain, "CastSpells", o, acts, null);
+            return acts.Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 1).ToList();
+        }
+        var alone = Casts(Syndra(o => o.Enemies.Add(Hero(88, 1500, 600))));
+        TestAssert.Equal(0, alone.Count, "a hero in reach but nothing to grab: no cast");
+        var ally = Casts(Syndra(o => { o.Enemies.Add(Hero(88, 1500, 600)); o.Minions.Add(Minion(7, Team.Order, 1200)); }));
+        TestAssert.Equal(0, ally.Count, "an allied minion is not grabbed");
+        var monster = Syndra(o => o.Enemies.Add(Hero(88, 1500, 600)));
+        var camp = Minion(9, Team.Chaos, 1200);
+        camp.Kind = UnitKind.Monster;
+        monster.Minions.Add(camp);
+        TestAssert.Equal(0, Casts(monster).Count, "a monster is not grabbed");
+        var minion = Casts(Syndra(o => { o.Enemies.Add(Hero(88, 1500, 600)); o.Minions.Add(Minion(8, Team.Chaos, 1300)); }));
+        TestAssert.True(minion.Count == 1 && Math.Abs(minion[0].Point.X - 1300) < 1 && minion[0].Target == 0, "grabs the enemy minion in reach");
+        var sphere = Casts(Syndra(o => { o.Enemies.Add(Hero(88, 1500, 600)); o.Minions.Add(Minion(8, Team.Chaos, 1300)); }), new Position2(1400, 100));
+        TestAssert.True(sphere.Count == 1 && Math.Abs(sphere[0].Point.X - 1400) < 1, "its own sphere first");
+        TestAssert.Equal(0, Casts(Syndra(o => o.Minions.Add(Minion(8, Team.Chaos, 1300)))).Count, "no hero to throw at: no grab");
+    }
+
+    [Check("brain.utility-varus-lets-go-of-piercing-arrow")]
+    public static void UtilityVarusReleasesTheChargedShot()
+    {
+        // 1.0.0.150: Piercing Arrow is held, then let go (the client's charge update with its release bit). A brain that only cast it
+        // would hold the bow until the shot fails.
+        List<BrainAction> Held(double since)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            var q = o.Self.Spells[0];
+            q.Name = "VarusQ"; q.Rank = 1; q.Ready = true; q.Targeting = 6; q.Range = 925; q.Flags = 0x400;
+            o.Self.Buffs.Add("VarusQ");
+            o.Enemies.Add(Hero(88, 1700, 600));
+            var brain = new UtilityBrain(0, NoHand);
+            GetField<double[]>(brain, "_slotTried")[0] = o.Time - since;
+            var acts = new List<BrainAction>();
+            Call(brain, "CastSpells", o, acts, null);
+            return acts;
+        }
+        TestAssert.False(Held(0.4).Any(a => a.Slot == 0 && a.Kind is BrainActionKind.Release or BrainActionKind.Cast), "holds the shot at first");
+        var shot = Held(1.2).Where(a => a.Kind == BrainActionKind.Release).ToList();
+        TestAssert.True(shot.Count == 1 && shot[0].Slot == 0 && Math.Abs(shot[0].Point.X - 1700) < 1, "lets go toward the hero");
+        var packet = BrainPackets.Encode(Me, shot[0], _ => 50.0)!;
+        TestAssert.True(Amberline.Network.Protocol.ChargePackets.Parse(packet) is { Slot: 0, Released: true, X: 1700f, Y: 50f },
+            "the act is the charge update the server reads, with the release bit");
+    }
+
+    [Check("brain.utility-150-ultimates-go-where-their-scripts-allow")]
+    public static void Utility150UltimatesPickTheTargetsTheirScriptsTake()
+    {
+        // Owner, 20 December 2026: no impossible casts, and the new champions' ultimates used. Lulu's Wild Growth takes an allied champion
+        // or herself (LuluR.lua), never an enemy; Unleashed Power and Noxian Guillotine an enemy champion, cast to kill (SyndraR.lua,
+        // DariusExecute.lua).
+        List<BrainAction> Ult(string name, double amount, Action<Observation> world, double coefficient = 0.0)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            var r = o.Self.Spells[3];
+            r.Name = name; r.Rank = 1; r.Ready = true; r.Targeting = 1; r.Range = 675; r.Amount = amount; r.Coefficient = coefficient;
+            r.Flags = name == "LuluR" ? 0x10800 : 0x10400;
+            world(o);
+            var acts = new List<BrainAction>();
+            Call(new UtilityBrain(0, NoHand), "CastSpells", o, acts, null);
+            return acts.Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 3).ToList();
+        }
+        UnitView Ally(uint id, double x, double health)
+        {
+            var a = Hero(id, x, health);
+            a.Team = Team.Order;
+            return a;
+        }
+        var enemyOnly = Ult("LuluR", 300, o => o.Enemies.Add(Hero(88, 1300, 100)));
+        TestAssert.Equal(0, enemyOnly.Count, "Wild Growth is never cast at an enemy");
+        var saved = Ult("LuluR", 300, o => { o.Enemies.Add(Hero(88, 1600, 600)); o.Allies.Add(Ally(5, 1400, 150)); });
+        TestAssert.True(saved.Count == 1 && saved[0].Target == 5, "on the allied champion under 35% with an enemy near");
+        var self = Ult("LuluR", 300, o => { o.Self.Unit.Health = 150; o.Enemies.Add(Hero(88, 1600, 600)); });
+        TestAssert.True(self.Count == 1 && self[0].Target == Me, "or on herself");
+        TestAssert.Equal(0, Ult("SyndraR", 90, o => o.Enemies.Add(Hero(88, 1500, 600))).Count, "Unleashed Power waits for a kill");
+        var syndra = Ult("SyndraR", 90, o => o.Enemies.Add(Hero(88, 1500, 250)));
+        TestAssert.True(syndra.Count == 1 && syndra[0].Target == 88, "three spheres (3 x 90) kill a champion at 250");
+        TestAssert.Equal(0, Ult("SyndraR", 90, o => { var m = Minion(8, Team.Chaos, 1200, 10); o.Minions.Add(m); }).Count, "never a minion");
+        TestAssert.Equal(0, Ult("DariusExecute", 160, o => o.Enemies.Add(Hero(88, 1300, 200))).Count, "160 true damage does not kill 200");
+        var darius = Ult("DariusExecute", 160, o => { var e = Hero(88, 1300, 200); e.Hemorrhage = 2; o.Enemies.Add(e); });
+        TestAssert.True(darius.Count == 1 && darius[0].Target == 88, "two Hemorrhage stacks (+40%) do");
+    }
+
+    [Check("brain.utility-150-forms-ferocity-evolutions-and-axes")]
+    public static void Utility150ChampionMechanics()
+    {
+        // Owner, 20 December 2026: the proper mechanics of Jayce's and Elise's forms, Rengar's Ferocity, Kha'Zix's evolutions and Draven's axes.
+        List<BrainAction> Cast(Action<Observation> world, Action<UtilityBrain>? set = null)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            world(o);
+            var brain = new UtilityBrain(0, NoHand);
+            set?.Invoke(brain);
+            var acts = new List<BrainAction>();
+            Call(brain, "CastSpells", o, acts, null);
+            return acts.Where(a => a.Kind == BrainActionKind.Cast).ToList();
+        }
+        void Form(Observation o, string r)
+        {
+            var s = o.Self.Spells[3];
+            s.Name = r; s.Rank = 1; s.Ready = true; s.Targeting = 0;
+        }
+        // Jayce's hammer goes back to the cannon with no enemy champion near; the cannon does not turn hammer outside a fight.
+        var back = Cast(o => Form(o, "JayceStanceHtG"));
+        TestAssert.True(back.Count == 1 && back[0].Slot == 3, "the hammer turns cannon with nobody near");
+        TestAssert.Equal(0, Cast(o => { Form(o, "JayceStanceGtH"); o.Enemies.Add(Hero(88, 1300, 600)); }).Count(a => a.Slot == 3),
+            "the cannon stays a cannon outside a trade");
+        var option = typeof(UtilityBrain).GetNestedType("Option", BindingFlags.NonPublic)!;
+        var allin = Cast(o => { Form(o, "EliseR"); o.Enemies.Add(Hero(88, 1300, 600)); },
+            b => SetField(b, "_option", Enum.Parse(option, "Allin")));
+        TestAssert.True(allin.Count(a => a.Slot == 3) == 1, "Elise turns spider in an all-in with her hero within 350 of her bite");
+        // Rengar at five Ferocity: Battle Roar's heal when hurt, Bola Strike on a hero beyond his reach, Savagery in reach, else kept.
+        void Rengar(Observation o, double hp)
+        {
+            o.Self.Champion = "Rengar";
+            o.Self.UsesMana = false;
+            o.Self.Unit.MaxMana = 5; o.Self.Unit.Mana = 5; o.Self.Unit.AttackRange = 125;
+            o.Self.Unit.Health = hp * o.Self.Unit.MaxHealth;
+            string[] names = ["RengarQ", "RengarW", "RengarE"];
+            for (var i = 0; i < 3; i++)
+            {
+                var s = o.Self.Spells[i];
+                s.Name = names[i]; s.Rank = 1; s.Ready = true; s.Targeting = i == 2 ? 1 : i == 1 ? 4 : 0; s.Range = i == 2 ? 575 : 400;
+                s.Flags = 0x1C400;
+            }
+        }
+        var heal = Cast(o => { Rengar(o, 0.3); o.Enemies.Add(Hero(88, 1400, 600)); });
+        TestAssert.True(heal.Count == 1 && heal[0].Slot == 1, "hurt: the empowered Battle Roar");
+        var bola = Cast(o => { Rengar(o, 1.0); o.Enemies.Add(Hero(88, 1450, 600)); });
+        TestAssert.True(bola.Count == 1 && bola[0].Slot == 2 && bola[0].Target == 88, "a hero beyond his reach: the empowered Bola Strike");
+        var bite = Cast(o => { Rengar(o, 1.0); o.Enemies.Add(Hero(88, 1150, 600)); });
+        TestAssert.True(bite.Count == 1 && bite[0].Slot == 0, "in reach: the empowered Savagery");
+        TestAssert.Equal(0, Cast(o => { Rengar(o, 1.0); o.Minions.Add(Minion(8, Team.Chaos, 1100)); }).Count, "kept for a champion");
+        // Kha'Zix spends an evolution point: Q first, then the next slot; the act is the client's upgrade request with the evolve byte.
+        List<BrainAction> Evolve(uint flags)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Self.EvolvePoints = 1; o.Self.EvolveFlags = flags;
+            foreach (var s in o.Self.Spells) s.Rank = 1;
+            var acts = new List<BrainAction>();
+            Call(new UtilityBrain(0, NoHand), "EvolveSpell", o, acts);
+            return acts;
+        }
+        TestAssert.True(Evolve(0) is [{ Kind: BrainActionKind.Evolve, Slot: 0 }], "Enlarged Claws first");
+        TestAssert.True(Evolve(1) is [{ Kind: BrainActionKind.Evolve, Slot: 1 }], "then Spike Racks");
+        TestAssert.True(BrainPackets.Encode(Me, BrainAction.Evolve(2), _ => 0.0) is [0x3E, _, _, _, _, 2, 1], "NPC_UpgradeSpellReq with the evolve byte");
+        // Draven walks under an axe about to land, and stands under one that has not landed yet.
+        List<BrainAction> Axe(double x, double landsIn)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Self.Unit.MoveSpeed = 330;
+            o.Self.Buffs.Add("DravenSpinningReturnCatch");
+            o.Axes.Add((77u, new Position2(x, 0), landsIn));
+            var acts = new List<BrainAction>();
+            Call(new UtilityBrain(0, NoHand), "CatchAxe", o, acts);
+            return acts;
+        }
+        var walk = Axe(1250, 0.5);
+        TestAssert.True(walk is [{ Kind: BrainActionKind.Move }] && walk[0].Point.X > 1150, "walks to the axe in time");
+        TestAssert.Equal(0, Axe(1250, 1.0).Count, "not before he needs to");
+        TestAssert.True(Axe(1030, 0.4) is [{ Kind: BrainActionKind.Stop }], "stands under it until it lands");
+    }
+
+    [Check("brain.spell-knowledge-reads-the-written-150-spells")]
+    public static void TheBrainKnowsTheSpellsWrittenFor150()
+    {
+        // The rows generated from 150/scripts (tools/spellkb, SpellKnowledge150) are what the brain reads for those spells.
+        TestAssert.Equal(2.0, SpellKnowledge.Of("NautilusGrandLine").Hold, "Depth Charge holds");
+        TestAssert.True(SpellKnowledge.Of("ZiggsQ") is { Damage: > 200, ApRatio: > 0.5 }, "Bouncing Bomb's damage and ratio");
+        TestAssert.True(SpellKnowledge.Of("LuluE").AllyShield > 0 && SpellKnowledge.Of("RengarE").Slow > 0, "a shield and a slow");
+        TestAssert.Equal(0.0, SpellKnowledge.Of("SyndraW").Hold, "Force of Will's grab holds no champion");
+        TestAssert.True(SpellKnowledge.Of("SyndraWCast").Damage > 0, "the throw is known by the name the slot then has");
+        TestAssert.True(SpellEffects.Of("VarusR").Hold >= 2.0, "the effects row follows");
+        foreach (var champion in new[] { "Darius", "Diana", "Draven", "Elise", "Fiora", "Hecarim", "Jayce", "Khazix", "Lulu", "Nautilus", "Rengar",
+                     "Syndra", "Varus", "Ziggs", "Zyra" })
+            TestAssert.True(SpellKnowledge150.Table.Keys.Count(name => name.StartsWith(champion, StringComparison.OrdinalIgnoreCase)) >= 2,
+                $"{champion} has rows");
+        TestAssert.True(SpellKnowledge.Of("Disintegrate").Damage > 0, "a 1.0.0.132 script's row is still read");
     }
 
     [Check("brain.utility-support-tether")]

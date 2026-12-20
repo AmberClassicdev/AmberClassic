@@ -59,7 +59,9 @@ public static class SpellKnowledge
 '''+'\n'.join(rows)+'''
     };
 
-    public static SpellFacts Of(string spell) => Table.TryGetValue(spell, out var facts) ? facts : default;
+    /// <summary>1.0.0.150 line: a spell written for 150 (SpellKnowledge150, from 150/scripts) is read from its own row.</summary>
+    public static SpellFacts Of(string spell) =>
+        SpellKnowledge150.Table.TryGetValue(spell, out var written) ? written : Table.TryGetValue(spell, out var facts) ? facts : default;
 }
 '''
 open(sys.argv[1] if len(sys.argv) > 1 else 'SpellKnowledge.cs','w').write(cs)

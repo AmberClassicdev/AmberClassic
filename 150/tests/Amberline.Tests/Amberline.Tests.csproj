@@ -21,7 +21,8 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\JannaForeignDisplacementWireChecks.cs" />
     <!-- 1.0.0.150 copy: the R slot holds HallucinateGuide while the clone lives (patch notes V1.0.0.141). -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\ShacoCooldownLifecycleChecks.cs" />
-    <!-- 1.0.0.150 copies: a champion's FireWithoutCasting CastType 0 child is announced to nobody (Riot's 150/151 replays). -->
+    <!-- 1.0.0.150 copies: a champion's FireWithoutCasting CastType 0 child is announced to nobody (Riot's 150/151 replays); BbSlotChecks150.cs
+         also lets a model-only character layer go on one that carries spells (150 copy of BbNativeHandlers.Slots.cs). -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbSlotChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbLineRuleChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\B937PantheonStrikeChecks.cs" />
@@ -64,6 +65,8 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\B931EffectSightChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\PetControlLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Minions\MinionChecks.cs" />
+    <!-- 1.0.0.150 line: the Co-op queues draw their bots from every bot champion (owner, 20 December 2026); copy with that pool. -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirDisabledChampionChecks.cs" />
     <ProjectReference Include="../../src/Amberline/Amberline.csproj" />
     <ProjectReference Include="../../src/Amberline.Tools/Amberline.Tools.csproj" />
     <ProjectReference Include="../../src/Amberline.Server/Amberline.Server.csproj" />

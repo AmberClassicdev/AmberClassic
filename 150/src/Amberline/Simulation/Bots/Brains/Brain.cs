@@ -77,6 +77,8 @@ public sealed class UnitView
     /// <summary>Amber Classic (owner, 18 December 2026: "Kennen uses his combos and ultimate badly"): Kennen's Mark of the Storm stacks on this
     /// hero (KennenMarkofStorm; the third one stuns).</summary>
     public int StormMarks;
+    /// <summary>1.0.0.150: Darius's Hemorrhage stacks on this hero (DariusHemo), which Noxian Guillotine's damage counts.</summary>
+    public int Hemorrhage;
     /// <summary>Amber Classic: a champion's buffs by name (its marks and debuffs: poison, Ablaze, Sonic Wave...), shown to all; empty for other units.</summary>
     public HashSet<string> Buffs = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Amber Classic (Crystal Scar): the point (guardian id) this hero is channeling a capture on, 0 when none.</summary>
@@ -186,6 +188,9 @@ public sealed class SelfView
     /// <summary>Its resource is mana (not energy, fury, heat or none).</summary>
     public bool UsesMana = true;
     public int SkillPoints;
+    /// <summary>1.0.0.150: evolution points left (Kha'Zix's mEvolvePoints) and the evolved slots, one bit each (mEvolveFlag).</summary>
+    public int EvolvePoints;
+    public uint EvolveFlags;
     public double Gold;
     public int[] Items = new int[7];
     /// <summary>The shop takes a purchase now.</summary>
@@ -220,7 +225,7 @@ public sealed class SelfView
     public double RespawnIn;
 }
 
-public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy, Use, Sell, Pet }
+public enum BrainActionKind : byte { Move, Attack, Stop, Cast, Summoner, Upgrade, Buy, Use, Sell, Pet, Release, Evolve }
 
 /// <summary>
 /// One act, as its client sends it: IssueOrderReq 0x76 (move, attack, stop), CastSpellReq 0xA3 (cast, summoner), NPC_UpgradeSpellReq
@@ -233,7 +238,11 @@ public readonly record struct BrainAction(BrainActionKind Kind, int Slot = 0, ui
     public static BrainAction Attack(uint target, Position2 at) => new(BrainActionKind.Attack, Target: target, Point: at, End: at);
     public static BrainAction Stop(Position2 at) => new(BrainActionKind.Stop, Point: at, End: at);
     public static BrainAction Cast(int slot, Position2 point, uint target = 0) => new(BrainActionKind.Cast, slot, target, point, point);
+    /// <summary>1.0.0.150: lets go of a charged spell (Varus's Piercing Arrow) toward <paramref name="point"/>: the client's charge update with its release bit.</summary>
+    public static BrainAction Release(int slot, Position2 point) => new(BrainActionKind.Release, slot, 0, point, point);
     public static BrainAction Upgrade(int slot) => new(BrainActionKind.Upgrade, slot);
+    /// <summary>1.0.0.150: evolves the spell of <paramref name="slot"/> (Kha'Zix): the client's NPC_UpgradeSpellReq with its evolve byte set.</summary>
+    public static BrainAction Evolve(int slot) => new(BrainActionKind.Evolve, slot);
     public static BrainAction Buy(int item) => new(BrainActionKind.Buy, Item: item);
     /// <summary>Sells the item in inventory slot <paramref name="slot"/> (0-5).</summary>
     public static BrainAction Sell(int slot) => new(BrainActionKind.Sell, Slot: slot);
@@ -289,6 +298,8 @@ public sealed class Observation
     public List<UnitView> Monsters = new();
     /// <summary>Enemy line missiles in flight within 2000 (Amber Classic, owner 17 December 2026: the bots side-step skillshots).</summary>
     public List<ShotView> Shots = new();
+    /// <summary>1.0.0.150: its own Spinning Axes on their way down (DravenSpinningReturn): the missile, where it lands and in how many seconds.</summary>
+    public List<(uint Missile, Position2 Point, double LandsIn)> Axes = new();
     /// <summary>Amber Classic (owner, 18 December 2026: "Sivir's E only when an enemy spell is about to hit her"): enemy champions' spells cast at this
     /// bot (a unit target), with the seconds until they land: the windup left plus the flight.</summary>
     public List<IncomingSpell> Incoming = new();
