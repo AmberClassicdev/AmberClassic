@@ -67,8 +67,8 @@ public static partial class ChampionLiveRegressionChecks
                 // Batch 357: the add and the remove carry the binding name (ReapTheWhirlwind), not the BuffName "Reap The Whirlwind".
                 var packet = capture.Packets.Single(p => Opcode(p) == 0xC0 &&
                     BinaryPrimitives.ReadUInt32LittleEndian(p.Plaintext.Span[9..]) == SpellPackets.BuffNameHash("ReapTheWhirlwind"));
-                // Batch 365 (wire grace): a renewal-type add (BUFF_RENEW/REPLACE/STACKS_AND_RENEWS) carries one step of margin on its wire duration.
-                TestAssert.Near((float)(10 + Amberline.Simulation.Spells.Bb.BbBuffRuntime.WireGraceStep), BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[17..]), 0);
+                // 1.0.0.150: the wire duration is the script's, with no margin (Riot's replays; ProtocolSpellEffectSink.WireDuration).
+                TestAssert.Near(10f, BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[17..]), 0);
             }
             Advance(match, cancel ? .5 : 3.5);
             TestAssert.True(hero.Buffs.Contains(buff), "the channel is still running before its four seconds are up");
