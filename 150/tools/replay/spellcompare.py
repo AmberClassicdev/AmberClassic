@@ -23,7 +23,9 @@ With --ours, a name Riot sends in at least --min-share of the casts and ours nev
 ours sends and Riot never sends is flagged EXTRA (only for spells both sides cast).
 """
 import argparse
+import json
 import os
+import re
 import statistics
 import struct
 import sys
@@ -167,41 +169,80 @@ def profile(paths, tables, champions, window, base_character):
     return out
 
 
-def lines_for(who, riot, ours, min_share, min_show):
+def patch151(path):
+    """Champion lines of the 1.0.0.151 notes: {letters-only lower name: [lines]}; None when the dump is not there."""
+    try:
+        text = json.load(open(path))['V1.0.0.151']['text']
+    except (OSError, KeyError, ValueError):
+        return None
+    out, current = defaultdict(list), None
+    for line in text.splitlines():
+        # New skins of the patch ({{csi|Darius|Bioforge Darius}}): their effects and animations are not in the 150 client.
+        for champion, skin in re.findall(r"\{\{csi\|([^|}]+)\|([^|}]+)", line):
+            out[re.sub(r'[^a-z]', '', champion.lower())].append(f'Nouveau skin en 151 : {skin} (ses effets et animations ne sont pas du 150)')
+        m = re.match(r"\{\{ci\|([^|}]+)", line)
+        if m:
+            current = re.sub(r'[^a-z]', '', m.group(1).lower())
+            continue
+        if line.startswith('='):
+            current = None
+        elif current and line.strip():
+            out[current].append(line.strip())
+    return out
+
+
+ALIASES = {'monkeyking': 'wukong'}
+
+
+def lines_for(who, riot, riot151, ours, min_share, min_show, notes):
     lines = [f'## {who}', '']
-    spells = sorted(set(riot.get(who, {})) | set(ours.get(who, {}) if ours else {}))
+    if notes is not None:
+        key = re.sub(r'[^a-z]', '', who.lower())
+        changed = notes.get(ALIASES.get(key, key))
+        if changed:
+            lines += ['Notes 1.0.0.151 pour ce champion (ne pas importer) :'] + [f'> {x}' for x in changed] + ['']
+        else:
+            lines += ['Notes 1.0.0.151 : aucun changement pour ce champion.', '']
+    sides = [(label, data) for label, data in (('Riot 150', riot), ('Riot 151', riot151), ('nous', ours)) if data is not None]
+    spells = sorted(set().union(*(set(d.get(who, {})) for _, d in sides)))
     for spell in spells:
-        r = riot.get(who, {}).get(spell)
-        o = ours.get(who, {}).get(spell) if ours else None
-        rc = r['casts'] if r else 0
-        oc = o['casts'] if o else 0
-        head = f'### {spell}  (Riot : {rc} lancements' + (f', nous : {oc})' if ours is not None else ')')
-        lines.append(head)
-        keys = sorted(set(r['names'] if r else {}) | set(o['names'] if o else {}))
+        rows = {label: d.get(who, {}).get(spell) for label, d in sides}
+        casts = {label: (r['casts'] if r else 0) for label, r in rows.items()}
+        lines.append(f'### {spell}  (' + ', '.join(f'{label} : {casts[label]} lancements' for label, _ in sides) + ')')
+        keys = sorted(set().union(*(set(r['names']) for r in rows.values() if r)))
         for key in keys:
-            rd = r['names'].get(key, []) if r else []
-            od = o['names'].get(key, []) if o else []
-            def cell(d, casts):
+            got = {label: (rows[label]['names'].get(key, []) if rows[label] else []) for label, _ in sides}
+
+            def cell(d, n):
                 if not d:
                     return '-'
-                share = f'{len(d)}' if spell == '(no cast)' else f'{min(len(d), casts)}/{casts}'
+                share = f'{len(d)}' if spell == '(no cast)' else f'{min(len(d), n)}/{n}'
                 return f'{share} à {statistics.median(d):.2f} s'
+            r150, r151, o = got.get('Riot 150', []), got.get('Riot 151', []), got.get('nous', [])
+            rc, oc = casts.get('Riot 150', 0), casts.get('nous', 0)
             flag = ''
-            if ours is not None and spell != '(no cast)' and rc and oc:
-                if rd and not od and len(rd) >= min_share * rc:
-                    flag = '  **MANQUE chez nous**'
-                elif od and not rd:
-                    flag = '  **EN TROP chez nous**'
-            if not flag and spell != '(no cast)' and len(rd) < min_show * max(rc, 1) and len(od) < min_show * max(oc, 1):
+            if r151 and not r150:
+                flag += '  *151 seulement*'
+            if ours is not None and spell != '(no cast)' and oc:
+                if rc and r150 and not o and len(r150) >= min_share * rc:
+                    flag += '  **MANQUE chez nous**'
+                elif o and not r150 and not r151 and (rc or casts.get('Riot 151', 0)):
+                    flag += '  **EN TROP chez nous**'
+                elif o and not r150 and r151:
+                    flag += '  **chez nous, Riot seulement en 151**'
+            if '**' not in flag and spell != '(no cast)' and all(len(got[label]) < min_show * max(casts[label], 1) for label, _ in sides):
                 continue
-            lines.append(f'- {key[0]} `{key[1]}` : Riot {cell(rd, rc)}' + (f' ; nous {cell(od, oc)}' if ours is not None else '') + flag)
+            lines.append(f'- {key[0]} `{key[1]}` : ' + ' ; '.join(f'{label} {cell(got[label], casts[label])}' for label, _ in sides) + flag)
         lines.append('')
     return lines
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--riot', nargs='+', required=True)
+    ap.add_argument('--riot', nargs='+', required=True, help='Riot wire files of 1.0.0.150 (and 1501)')
+    ap.add_argument('--riot151', nargs='*', default=[], help='Riot wire files of 1.0.0.151: same protocol, but 151 changed the game')
+    ap.add_argument('--patch-notes', default='/mnt/project-files/150/notes/wiki-2012/patches-132-152.json',
+                    help='wiki dump of the patch notes; the 1.0.0.151 lines of each champion are printed with it')
     ap.add_argument('--ours', nargs='*')
     ap.add_argument('--champion', action='append')
     ap.add_argument('--window', type=float, default=4.0)
@@ -219,12 +260,17 @@ def main():
     base = lambda n: forms.get(n, n)
     champions = set(a.champion) if a.champion else None
     riot = profile(a.riot, tables, champions, a.window, base)
+    riot151 = profile(a.riot151, tables, champions, a.window, base) if a.riot151 else None
     ours = profile(a.ours, tables, champions, a.window, base) if a.ours else None
-    who_list = sorted(champions or set(riot) | set(ours or {}))
+    notes = patch151(a.patch_notes)
+    who_list = sorted(champions or set(riot) | set(riot151 or {}) | set(ours or {}))
     lines = ['# Sorts : serveur Riot contre notre serveur', '',
-             f'Riot : {len(a.riot)} fichier(s). Nous : {len(a.ours) if a.ours else 0} fichier(s). Fenêtre {a.window} s après un lancement.', '']
+             f'Riot 150 : {len(a.riot)} fichier(s). Riot 151 : {len(a.riot151)} fichier(s). Nous : {len(a.ours) if a.ours else 0} fichier(s). '
+             f'Fenêtre {a.window} s après un lancement.', '',
+             'Le 151 a changé le jeu (Zed, équilibrage, objets) : ce qui est marqué « 151 seulement » ne vaut pas pour le 150 sans autre preuve.',
+             'MANQUE / EN TROP ne se jugent que sur le 150.', '']
     for who in who_list:
-        lines += lines_for(who, riot, ours, a.min_share, a.min_show)
+        lines += lines_for(who, riot, riot151, ours, a.min_share, a.min_show, notes)
     text = '\n'.join(lines) + '\n'
     if a.out:
         open(a.out, 'w').write(text)
