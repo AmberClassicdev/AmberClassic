@@ -35,9 +35,10 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(caster.Mana < baseMana && caster.SpellCooldowns[2] > 0.0,
                 "ordinary cast still spends mana and starts cooldown");
             // Batch 357 (restates batch 181): the shield's add carries its binding EyeOfTheStorm; Eye Of The Storm has no script.
+            // 1.0.0.150 (Patches/EyeOfTheStorm.lua): JannaEoTSBuff is Internal, as Riot's 1.0.0.151 server never sent it.
             TestAssert.True(HasCapacityBuffAdd(accepted, recipient, "EyeOfTheStorm") &&
-                            HasCapacityBuffAdd(accepted, recipient, "JannaEoTSBuff"),
-                "successful cast emits both existing buff packets");
+                            !HasCapacityBuffAdd(accepted, recipient, "JannaEoTSBuff"),
+                "successful cast emits the shield's buff packet only");
 
             var boostedDamage = recipient.AttackDamage;
             caster.SpellCooldowns[2] = 0.0;
