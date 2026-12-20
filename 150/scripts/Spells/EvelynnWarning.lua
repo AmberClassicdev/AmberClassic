@@ -26,8 +26,8 @@ local Show = {Function = BBElse, Params = {}, SubBlocks = {
       {Function = BBSetVarInTable, Params = {DestVar = "Color", DestVarTable = "InstanceVars", SrcValue = 2}},
     }},
     {Function = BBSpellBuffAdd, Params = {TargetVar = "Attacker", AttackerVar = "Attacker", BuffName = "ShadowWalkRevealedWarning",
-      BuffAddType = BUFF_RENEW_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
-      Duration = 0.35, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+      BuffAddType = BUFF_RENEW_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1,
+      Duration = 0.35, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
   }},
   {Function = BBElse, Params = {}, SubBlocks = {
     {Function = BBIf, Params = {Src1Var = "Color", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_NOT_EQUAL}, SubBlocks = {
