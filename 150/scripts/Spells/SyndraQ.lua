@@ -5,6 +5,9 @@
 -- What the client shows: the gathering sphere at the point is Syndra_Q_fall (Syndra_Q5_fall at rank 5), the _enemy name for the other team;
 -- SyndraQ's stub preloads the four (RiotZed 4.17 plays the same pair at the cast, under its later names).
 SelfExecuteBuildingBlocks = {
+  -- SyndraQ carries the Instacast flag (SpellData Flags bit 2): the 1.0.0.150 client plays no clip for it, the server plays the data's
+  -- AnimationName (Spell1), blended and unlocked (RiotZed 4.17 replays it from 4.14 captures, kit.authored.record-animation-replay).
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell1", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = true, Lock = false } },
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "QLevel", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
