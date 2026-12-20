@@ -5,11 +5,11 @@
 -- Effect1 80 / 135 / 190 / 245 / 300 + 80% AP, the 150 tooltip's figures) and silences a champion for Effect2 (1.4 to 3) s; the
 -- second projectile finds the hidden mark it left and does nothing to that unit.
 NotSingleTargetSpell = false
-DoesntTriggerSpellCasts = false
+DoesntTriggerSpellCasts = true
 IsDamagingSpell = true
 BuffTextureName = "FallenAngel_DarkBinding.dds"
 BuffName = "EzrealEssenceFluxDebuff"
-TriggersSpellCasts = true
+TriggersSpellCasts = false
 TargetExecuteBuildingBlocks = {
   { Function = BBIfNotHasBuff, Params = { OwnerVar = "Target", CasterVar = "Attacker", BuffName = "AlZaharCalloftheVoidMissile" }, SubBlocks = {
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "AlZaharCalloftheVoidMissile", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, IsHiddenOnClient = true, BuffVarsTable = "NextBuffVars", TickRate = 0 } },

@@ -64,6 +64,13 @@ SelfExecuteBuildingBlocks = {
   {Function = BBMath, Params = {Src1Var = "Now", Src2Var = "Travel", Src1Value = 0, Src2Value = 0, DestVar = "LandingClip", DestVarTable = "NextBuffVars",
     MathOp = MO_ADD}},
   {Function = BBPlayAnimation, Params = {AnimationName = "Spell3", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false}},
+  -- Riot's 1.0.0.150/151 server launched KhazixEInvisMissile (ExtraSpell6, Empty.troy, speed 1000) from Kha'Zix toward the leap's point at the
+  -- cast of every KhazixE and KhazixELong (141 of 141 in the replays), with no cast answer of its own, before Khazix_E_cas; the client was told
+  -- of the units it crossed (LineMissileHitList) and of its end about 0.55 s later. Its end point is not read from the packet: the leap's
+  -- point is a choice.
+  {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Nothing", PosVar = "TargetPos", EndPosVar = "TargetPos",
+    OverrideCastPosition = false, SlotNumber = 5, SlotType = ExtraSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true,
+    FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_e_cas.troy", Flags = 0, EffectIDVar = "Trail", BoneName = "root", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
     UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixE", BuffAddType = BUFF_REPLACE_EXISTING,
@@ -113,7 +120,7 @@ BuffOnMoveEndBuildingBlocks = {
     Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
     {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Unit", Damage = 0,
       DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
-      PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
+      PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
     {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Unit", EffectName = "khazix_e_unit_tar.troy", Flags = 0, EffectIDVar = "Hit",
       TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
       FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},

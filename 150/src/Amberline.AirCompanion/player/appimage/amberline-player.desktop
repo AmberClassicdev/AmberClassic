@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=@NAME@
+Comment=Install @NAME@ and open it
+Exec=AppRun
+Icon=amberline-player
+Terminal=false
+Categories=Game;
