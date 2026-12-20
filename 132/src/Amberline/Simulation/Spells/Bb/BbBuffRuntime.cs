@@ -1061,10 +1061,12 @@ internal sealed class BbBuffRuntime
         // (the buff instance's torch restart), and the aura items re-add their aura every second. The claim rides the add so the
         // held-buff rewrite can pick the silent renewal for it.
         if (script is not null) payload.ClientActivationFx = ClientTorch(script);
-        // The copy of a buff the polls re-add every period must outlive the interval to the next re-add.
-        if (fromPoll) payload.WireDurationMargin = PollWireMargin;
-        if (ReplicatesWithGraceMargin(addType))
-            payload.WireDurationMargin = Math.Max(payload.WireDurationMargin, WireGraceStep);
+        // Recorded 1.0.0.132 games (264 games, 20 December 2026): every buff add, renewal (0x1F) and replace (0x32) carries the script's own
+        // duration: 806 327 adds of the 700 buffs whose duration is a script constant, none with +1/30 s, none with +0.25 s (Sheen 10.0, Ghost
+        // 10.0, Will of the Ancients' aura 1.0, Frozen Heart's 1.0, Prowl 2.0). The margins this line added (PollWireMargin for the polls'
+        // re-adds, WireGraceStep for the renewing add types) are no longer set, so no wire copy outlives the script's duration and no expiry is
+        // held a step for a re-add (BuffLifecycle.TickBuffs). Retail let such auras lapse and come back: Will of the Ancients' aura was removed
+        // 3 969 times for 4 575 adds in 25 recorded games. Owner's choice: "corrige tout".
         // A buff whose shipped template is a copy-paste of another spell's stays on the server (see
         // CarriesForeignBuffTemplate and BuffPayload.ServerOnlyMarker). The script keeps the add it asked for — the
         // ward's placement marker is what ItemPlacementMissile's TargetExecute tests with BBIfHasBuff before it
@@ -2110,8 +2112,11 @@ internal sealed class BbBuffRuntime
                 due = instance.TickElapsed + 1e-9 >= instance.TickRate;
                 if (due) instance.TickElapsed -= instance.TickRate;
             }
-            else if (!instance.ActionsCarriesPeriodic)
+            else
             {
+                // Owner's choice (20 December 2026): a hook that owns a BBExecutePeriodically runs on its holder's pass too, as every
+                // other hook without a TickRate. Recorded 1.0.0.132 games: Garen's Judgment (period 0.5, ExecuteImmediately) hit 0 to
+                // 0.25 s after the cast, then every ~0.52 s; it hit at the cast, then every 0.500 s, while the hook ran every step.
                 // Batch 720 (owner decision, 8 November 2026). Reconstruction: no shipped file or source gives the phase (batch 718's
                 // research leans weakly this way). A bare hook runs on its holder's 0.25 s pass, the unit's one update line
                 // (SpellSystem.SelfUpdateDue, the line the self-buff polls run on: retail's per-unit obj_AI_Base update throttle,
@@ -2125,6 +2130,9 @@ internal sealed class BbBuffRuntime
                 // simulation step until the debt was gone, which turned Twisted Fate's deck at the step rate (owner finding, 24 October 2026).
                 var now = _host.Spells.CurrentTime;
                 var nextPass = _host.Spells.SelfUpdateNextAt(unit);
+                // A unit no step has met yet has no line (+infinity): its buff waits for the unit's first pass rather than taking that
+                // infinity as its next run, which stopped the hook for good after one run (a buff added to a unit in the step it appeared).
+                if (!double.IsFinite(nextPass)) nextPass = now;
                 due = _host.Spells.SelfUpdateDue(unit) && now + 1e-9 >= instance.ActionsNextAt;
                 // A buff that ends before the holder's next pass takes that one run at its first update instead (see
                 // ActionsFirstLinePending): the shipped applicators live a tenth of a second. The run stands for that pass, so the next
@@ -2185,9 +2193,11 @@ internal sealed class BbBuffRuntime
         // time. Janna's ReapTheWhirlwind (TimeBetweenExecutions 0.5, seeded at the add sample) then fired its heal one
         // grid interval late — 0.25 / 0.99 / 1.49 where the script's own timing is 0.25 / 0.75 / 1.25, two pulses by
         // 1.4 s where the check counts three. On this clock the sample that reaches a due line is the one that runs it.
+        // Owner's choice (20 December 2026, the unit's update pass of SpellSystem.StepSelfUpdate): the next sample is one interval after the
+        // sample that ran, not on a fixed grid from the add.
         if (_host.Spells.CurrentTime + 1e-9 >= instance.StatsNextAt)
         {
-            instance.StatsNextAt += StatsUpdateInterval;
+            instance.StatsNextAt = _host.Spells.CurrentTime + StatsUpdateInterval;
             Resample(instance);
         }
     }

@@ -197,6 +197,10 @@ public sealed class ProtocolCombatTransport : ICombatTransport
         // turret (SendTurretKillCredit).
         => Enqueue(CombatPackets.UnitAddGold(killed.UnitType == UnitType.Turret ? 0u : killed.NetId, hero.NetId, Float(gold)));
 
+    public void SendScriptGold(Entity hero, double gold)
+        // Recorded 1.0.0.132 games: a script's grant is [0][hero][0][gold], like the team's turret gold.
+        => Enqueue(CombatPackets.UnitAddGold(0u, hero.NetId, Float(gold)));
+
     public void SendTurretKillCredit(Entity turret, Entity killer)
         => Enqueue(CombatPackets.UnitAddGold(turret.NetId, killer.NetId, 0.0f));
 

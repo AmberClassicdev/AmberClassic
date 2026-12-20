@@ -131,6 +131,11 @@ public interface ISpellEffectSink
     bool IsReferenceReady(Entity unit);
     void SendCast(Entity caster, SpellCastInfo info, long casterPositionSyncId = 0, bool missileOnlyForCaster = false);
     /// <summary>
+    /// The cast hooks of <paramref name="caster"/>'s cast of <paramref name="spellHash"/> (CharOnSpellCast, BuffOnSpellCast, ItemOnSpellCast) start: the
+    /// buffs and effects they queue go out behind that cast's answer (<see cref="ProtocolSpellEffectSink.BeginCastHooks"/>). Offline sinks ignore it.
+    /// </summary>
+    void BeginCastHooks(Entity caster, uint spellHash) { }
+    /// <summary>
     /// The cast of an Instacast child that launches a missile: no view gets its cast answer, every view the answer would reach takes the
     /// missile's creation 0x41 alone (batch 582, <see cref="ProtocolSpellEffectSink.SendInstantMissileCast"/>). Offline sinks record a cast.
     /// </summary>

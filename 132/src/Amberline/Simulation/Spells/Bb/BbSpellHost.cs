@@ -443,6 +443,15 @@ internal sealed class BbSpellHost : IBbHost
 
     public double? CurrentBuffEndsAt => HasFrame && Frame.Buff is { } running ? running.LifeEndsAt : null;
 
+    // The hooks a unit's update pass drives: a buff's update hooks (BuffOnUpdateActions without a TickRate, BuffOnUpdateStats) and the
+    // self-buff polls of the character, item and summoner scripts (UpdateSelfBuffActions, UpdateSelfBuffStats).
+    public bool PeriodicStampsRunTime => HasFrame && Frame.Hook switch
+    {
+        "BuffOnUpdateActions" => Frame.Buff is not { TickRate: > 0.0 },
+        "BuffOnUpdateStats" or "UpdateSelfBuffActions" or "UpdateSelfBuffStats" => true,
+        _ => false,
+    };
+
     // ------------------------------------------------------------------------------------------------------------
     // IBbCombatHost
     // ------------------------------------------------------------------------------------------------------------

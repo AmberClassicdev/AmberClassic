@@ -119,8 +119,9 @@ public sealed partial class SpellSystem
         // reconciles the new life back to the corpse (the ordering the hand-written cast kept). Its script reads no
         // cast position of its own — the particle binds to Owner — so the pre-respawn points still reach the hooks.
         var announceAfterScript = spellName == "SummonerRevive";
+        var listed = AnnouncedSummonerTargets(hero, spellName, reached, target);
         if (!announceAfterScript)
-            SendSummonerCast(hero, request, spellName, cooldown, hero.Position, end, target);
+            SendSummonerCast(hero, request, spellName, cooldown, hero.Position, end, target, listed);
 
         // CharOnSpellCast and BuffOnSpellCast of the caster's script buffs, the same boundary a champion cast crosses
         // (BbChampionModule sets CastTarget the same way before it). The one summoner that has such a hook is
@@ -136,7 +137,7 @@ public sealed partial class SpellSystem
         foreach (var unit in reached) module.TargetExecute(hero, request.Slot, binding, unit, position, end);
         if (announceAfterScript)
             SendSummonerCast(hero, request, spellName, cooldown, hero.Position,
-                new Position3(hero.Position.X, 0.0, hero.Position.Z));
+                new Position3(hero.Position.X, 0.0, hero.Position.Z), listedUnits: listed);
         return true;
     }
 
@@ -194,17 +195,48 @@ public sealed partial class SpellSystem
         return [hero];
     }
 
+    /// <summary>
+    /// The units the cast announcement lists, as the recorded 1.0.0.132 games (264 games, 20 December 2026) list them: the caster alone for
+    /// the self summoners (in every one of Ghost's 1 942 casts, Cleanse's 177, Revive's 33 and Rally's 183), the
+    /// units Heal reached and the allied heroes Clarity reached (its inibin: SelfAOE, CastRadius 600). A unit-targeted summoner keeps its one
+    /// target; a ground cast (Flash, Clairvoyance) lists none, as there. Garrison, Promote and Fortify are left as they were: their lists in the
+    /// recordings (non-hero units) were not studied. The order inside Heal's and Clarity's lists is not reproduced: the recordings put the caster
+    /// first in some casts and further down in others; the caster goes first here.
+    /// </summary>
+    private IReadOnlyList<Entity>? AnnouncedSummonerTargets(Entity hero, string spellName, Entity[] reached, Entity? target)
+    {
+        if (target is not null) return null;
+        switch (spellName)
+        {
+            case "SummonerHaste" or "SummonerBoost" or "SummonerRevive" or "SummonerBattleCry":
+                return [hero];
+            case "SummonerHeal":
+                return reached;
+            case "SummonerMana":
+                var data = _data.Spell(spellName);
+                var area = Bb.BbSpellTargeting.Area(this, hero, hero.Position, data.CastRadius,
+                    Bb.BbSpellTargeting.Names(Bb.BbSpellTargeting.Flags(data)));
+                area.Remove(hero);
+                area.Insert(0, hero);
+                return area;
+            default:
+                return null;
+        }
+    }
+
     private void SendSummonerCast(Entity hero, SpellCastRequest request,
         string spellName, double cooldown, Position2 launch, Position3 target,
-        Entity? targetEntity = null)
+        Entity? targetEntity = null, IReadOnlyList<Entity>? listedUnits = null)
     {
         var data = _data.Spell(spellName);
         // RevealSpellCaster with the one listed unit target (Ignite, Exhaust, Smite), as for champion spells.
         if (targetEntity is not null && data.RevealsChampion) _combat.RevealAttack(hero, targetEntity);
         if (!_effects.IsReferenceReady(hero)) return;
-        var targets = targetEntity is null
-            ? Array.Empty<SpellCastTarget>()
-            : [new SpellCastTarget(targetEntity.NetId, target, 0)];
+        var targets = targetEntity is not null
+            ? [new SpellCastTarget(targetEntity.NetId, target, 0)]
+            : listedUnits is { Count: > 0 }
+                ? listedUnits.Select(unit => new SpellCastTarget(unit.NetId, Ground(unit.Position), 0)).ToArray()
+                : Array.Empty<SpellCastTarget>();
         // The designer times and ids retail's casts carried (SpellSystem.RetailCastTimes, WithRetailCastIds): Flash 0.5 s and 2 s in the
         // recorded 1.0.0.132 games, where this packet carried the server's 0.25 s windup twice.
         var designerCast = _data.DesignerCastTime(data);
@@ -373,8 +405,10 @@ public sealed partial class SpellSystem
         // (BbChampionModule.Channelled): the client's SpellCaster runs through the channel, not one cast time short of it.
         if (_effects.IsReferenceReady(hero))
         {
+            // Recorded 1.0.0.132 games (20 December 2026): Recall and RecallImproved listed the caster as their one target in all of their
+            // 10 136 casts (the list was empty here).
             var cast = new SpellCastInfo(ProtocolHash(data.Name), hero.NetId, 1,
-                hero.NetId, 0, position, position, Array.Empty<SpellCastTarget>(),
+                hero.NetId, 0, position, position, [new SpellCastTarget(hero.NetId, position, 0)],
                 0.0f, 0.0f, RecallSlot, position,
                 AttackSpeedModifier: 1.0f, DesignerCastTime: (float)data.CastTime,
                 ExtraCastTime: 0.0f,

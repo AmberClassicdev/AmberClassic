@@ -337,6 +337,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
             }
         }
         _pending.Clear();
+        _castHookMarks.Clear();
         _failedLifecycles.Clear();
         _buffPartners.Clear();
         _queuedTemplateIds.Clear();

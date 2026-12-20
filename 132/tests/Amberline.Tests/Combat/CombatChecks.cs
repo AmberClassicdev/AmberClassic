@@ -1171,16 +1171,24 @@ public static class CombatChecks
         // after the spell phase has counted that step): that sample is what stamps LastTimeExecuted.
         runtime.Buffs.TickBuffs(target, 0.0);
         var beforeTick = target.Health;
-        Step(0.99);
-        TestAssert.Equal(beforeTick, target.Health,
-            "Burning does not deal an immediate or early periodic tick");
-        TestAssert.Near(3.01, burning.ExpiresAt, 1e-8);
-        Step(0.01);
+        // Owner's choice of 20 December 2026 (a08c8f6): the hook runs on its holder's update pass (one 0.25 s interval after the last pass,
+        // at the first 30 Hz step that reaches it, 0.267 s), the first pass stamps LastTimeExecuted and the body runs on the first pass a
+        // whole period after that stamp: 1.0 to 1.0 + two passes after the add. Recorded 1.0.0.132 games: the first DragonBurning/Burning
+        // tick came 1.0 to 1.3 s after the add in 68 of the 108 adds measured.
+        const double step = 1.0 / 30.0;
+        var elapsed = 0.0;
+        while (target.Health == beforeTick && elapsed < 2.0)
+        {
+            Step(step);
+            elapsed += step;
+        }
+        TestAssert.True(elapsed >= 1.0 - 1e-9 && elapsed <= 1.0 + 2.0 * 8.0 * step + 1e-9,
+            $"Burning's first periodic tick comes one period after the first pass, not before (at {elapsed:0.000} s)");
         TestAssert.Near(beforeTick - 15.0, target.Health, 1e-8,
             "Burning deals one delayed true-damage proc despite armor");
-        TestAssert.Near(3.0, burning.ExpiresAt, 1e-8);
+        TestAssert.Near(4.0 - elapsed, burning.ExpiresAt, 1e-8);
         Step(0.25);
-        TestAssert.Near(2.75, burning.ExpiresAt, 1e-8);
+        TestAssert.Near(3.75 - elapsed, burning.ExpiresAt, 1e-8);
 
         capture.Packets.Clear();
         dragon.AttackCooldown = 0.0;
@@ -1211,13 +1219,21 @@ public static class CombatChecks
         TestAssert.True(renewed.Payload.ScriptSchedulesPeriodic,
             "a same-instance Dragon renewal keeps the script's own periodic");
         var beforeRenewedTick = target.Health;
-        Step(0.74);
-        TestAssert.Equal(beforeRenewedTick, target.Health,
-            "a fractional renewal does not tick immediately");
-        Step(0.01);
+        // The clock kept: the next tick is the first pass one period after the last tick (0.25 s before the renewal), so no earlier than
+        // 1.0 s after that tick and at most one pass (8 steps) later.
+        var sinceTick = 0.25;
+        var renewedFor = 0.0;
+        while (target.Health == beforeRenewedTick && renewedFor < 2.0)
+        {
+            Step(step);
+            sinceTick += step;
+            renewedFor += step;
+        }
+        TestAssert.True(sinceTick >= 1.0 - 1e-9 && sinceTick <= 1.0 + 8.0 * step + 1e-9,
+            $"a renewal does not tick early: the next tick is one period after the last one ({sinceTick:0.000} s)");
         TestAssert.Near(beforeRenewedTick - 15.0, target.Health, 1e-8,
             "the renewed Dragon burn keeps the script's one-second clock");
-        Step(3.25);
+        Step(4.0 - renewedFor + 0.01);
         runtime.Delivery.Flush();
         TestAssert.False(target.Buffs.Any(buff => buff.Name == "DragonBurning"),
             "Burning expires after its renewed four-second lifetime");

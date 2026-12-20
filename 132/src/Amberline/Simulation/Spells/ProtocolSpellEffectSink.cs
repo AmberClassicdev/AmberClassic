@@ -56,6 +56,16 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     public bool IsReferenceReady(Entity unit) => unit.UnitType is not (UnitType.Minion or UnitType.Monster) || unit.Created;
 
+    /// <summary>
+    /// Recorded 1.0.0.132 games (264 games, 20 December 2026): the buffs the cast hooks add go out after the cast answer (Sheen 8 217 times after,
+    /// 163 before; Riven's passive 1 833 after, 5 before; Lich Bane 871 after, 16 before; Rageblade 736 after, 7 before). Here the hooks ran in
+    /// BeginChampionCast, before the answer was queued, so their buffs and effects went first.
+    /// </summary>
+    public void BeginCastHooks(Entity caster, uint spellHash)
+    {
+        if (_queue is ReplicationDelivery delivery) delivery.MarkCastHooks(caster.NetId, spellHash);
+    }
+
     public void SendCast(Entity caster, SpellCastInfo info, long casterPositionSyncId = 0, bool missileOnlyForCaster = false)
     {
         // A cast replaces the client's current SpellCaster and force-stops the attack's, which plays the cast frame of a swing

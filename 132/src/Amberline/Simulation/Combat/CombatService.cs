@@ -650,6 +650,21 @@ public sealed partial class CombatService : IEndOfGameEngine
 
     public bool Kill(Entity unit, uint killerNetId = 0)
     {
+        // The gold a script grants during a death (Second Sight's BuffOnKill, Parley's BuffOnDeath, Smite's bonus on the monster it kills) goes out
+        // after the death's own gold grants (see AwardHeroGold).
+        _scriptGoldHold++;
+        try
+        {
+            return KillCore(unit, killerNetId);
+        }
+        finally
+        {
+            if (--_scriptGoldHold == 0) SendHeldScriptGold();
+        }
+    }
+
+    private bool KillCore(Entity unit, uint killerNetId)
+    {
         ArgumentNullException.ThrowIfNull(unit);
         if (!unit.Alive) return false;
         // A second Nexus impact in the same simulation update cannot change

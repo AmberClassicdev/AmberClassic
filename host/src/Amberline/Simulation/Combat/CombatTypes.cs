@@ -293,6 +293,8 @@ public interface ICombatTransport
     void SendStructureDestroyed(Entity structure, uint killerNetId);
     void SendInhibitorState(Entity inhibitor, bool dead, double respawnSeconds, uint killerNetId = 0);
     void SendGold(Entity killed, Entity hero, double gold);
+    /// <summary>A script's gold grant (BBIncGold), which names no unit on the 132 line. Offline transports and the 126 line send nothing.</summary>
+    void SendScriptGold(Entity hero, double gold) { }
     /// <summary>The kill credit of a destroyed turret for its killer, a gold grant of 0 that names the turret (the 132 line sends it before
     /// the team's turret gold). Offline transports and the 126 line send nothing.</summary>
     void SendTurretKillCredit(Entity turret, Entity killer) { }
