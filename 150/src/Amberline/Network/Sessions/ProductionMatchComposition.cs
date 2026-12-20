@@ -1026,6 +1026,12 @@ internal static class ProductionMatchComposition
                 Send = packet => delivery.Enqueue(packet, global: true),
                 Effects = effects,
                 SyncId = sync.Next,
+                // Riot's replays: the capturer's 80 gold, with a UnitAddGold from no unit (routed as the kills' gold is).
+                AwardGold = (hero, gold) =>
+                {
+                    combat.AwardHeroGold(hero, gold, null);
+                    delivery.Enqueue(CombatPackets.UnitAddGold(0, hero.NetId, (float)gold));
+                },
             };
             var altars = treeline;
             var owedBefore = delivery.FirstSightStateProvider;

@@ -51,7 +51,8 @@ public sealed class ProtocolReplicationServices : IReplicationServices
 
     public IReadOnlyList<PlaintextPacket> BuildNeutralCampBaseline(Entity entity, ReplicationObserver observer) =>
         entity.Kind == EntityKind.Neutral
-            ? _creation(entity, observer).Where(packet => packet.Plaintext.Span[0] == 0x67).ToArray()
+            // 1.0.0.150: the camp packet (0xE6, SpawnPackets.CreateMonsterCamp) goes with the creation, before it, as in Riot's replays.
+            ? _creation(entity, observer).Where(packet => packet.Plaintext.Span[0] is 0x67 or SpawnPackets.CreateMonsterCampOpcode).ToArray()
             : Array.Empty<PlaintextPacket>();
 
     public IReadOnlyList<PlaintextPacket> BuildEntityStats(Entity entity, ReplicationObserver observer) =>

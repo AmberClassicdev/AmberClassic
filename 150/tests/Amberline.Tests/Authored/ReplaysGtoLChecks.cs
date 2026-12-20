@@ -25,8 +25,9 @@ public static class ReplaysGtoLChecks
         // Idol of Durand: both eyes on the gatekeeper's channel (150 replay: 4/4 casts).
         TestAssert.Equal(1, Creates("GalioIdolOfDurand", "galio_gatekeeper_ult_eyes.troy").Count(), "left eye");
         TestAssert.Equal(1, Creates("GalioIdolOfDurand", "galio_gatekeeper_ult_eyes_02.troy").Count(), "right eye");
-        // Righteous Gust haste: the mistyped red name drew nothing on Riot's clients.
-        TestAssert.Equal(0, Creates("GalioRighteousGustHaste", "galio_windTunnel_speed_buf_team_red.tro").Count(), "no red haste effect");
+        // Righteous Gust haste: the shipped red effect stays (Teddy, 20 December: effects Riot lost to a mistyped name are kept), sent
+        // under its stem galio_windTunnel_speed_buf_team_red (GameData.ParticleStem).
+        TestAssert.Equal(2, Creates("GalioRighteousGustHaste", "galio_windTunnel_speed_buf_team_red.tro").Count(), "the red haste effect stays");
         TestAssert.Equal(2, Creates("GalioRighteousGustHaste", "galio_windTunnel_speed_buf.troy").Count(), "the plain one stays");
         // Spirit Bond on an enemy: the sound takes Karma's team, which this script keeps in TeamOfOwner.
         var sounds = Creates("KarmaSpiritBondC", "KarmaSpiritBondSoundGreen.troy").ToList();
