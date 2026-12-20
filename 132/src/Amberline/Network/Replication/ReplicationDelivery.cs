@@ -50,6 +50,8 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
     private readonly Dictionary<(ReplicationObserver Observer, uint NetId),
         (ForcedMoveState Move, Position2 Position, Position2 Destination, bool TargetVisible)> _leeFollowDashes = new();
     private readonly Dictionary<(ReplicationObserver Observer, uint NetId), bool> _leeDashSent = new();
+    /// <summary>The (client, unit) pairs whose last 0xC9 named that client's hero (<see cref="AggroTargetForObserver"/>).</summary>
+    private readonly HashSet<(ReplicationObserver Observer, uint NetId)> _aggroOnHero = new();
 
     public ReplicationDelivery(
         WorldState world,
@@ -171,6 +173,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         _forcedMoveReanchors.Clear();
         _revealedMinionRoutes.Clear();
         _leeDashSent.Clear();
+        _aggroOnHero.Clear();
         _springRevealed.Clear();
         foreach (var packet in _pending.OfType<PacketReplicationMessage>())
         {
@@ -387,6 +390,15 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
                     break;
                 if (IsOwnerClientOnly(packet.Packet) && !IsOwnerClient(observer, packet.Packet.Plaintext.Span))
                     break;
+                if (packet.Packet.Plaintext.Span[0] == AggroTargetOpcode && packet.Packet.Plaintext.Length >= 9)
+                {
+                    if (AggroTargetForObserver(observer, packet.Packet) is not { } aggro) break;
+                    if (!ReferenceEquals(aggro, packet.Packet))
+                    {
+                        Send(observer, aggro);
+                        break;
+                    }
+                }
                 if (CanRoute(packet.Packet, observer.View, routeVisible, packet.Global))
                 {
                     if (_buffPartners.TryGetValue(packet, out var buffPair) &&

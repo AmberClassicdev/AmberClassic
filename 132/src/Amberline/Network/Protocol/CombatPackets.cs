@@ -205,9 +205,10 @@ public static class CombatPackets
     public static PlaintextPacket ApplyDamage(
         uint sourceNetId, uint targetNetId, float damage, byte typeByte = 0x84)
     {
+        // The recorded 1.0.0.132 games address the packet to the unit hit: the target in the header, the source at byte 10.
         using var writer = ProtocolEncoding.Writer(18, out var stream);
         writer.Write((byte)0x69);
-        writer.Write(sourceNetId);
+        writer.Write(targetNetId);
         writer.Write(typeByte);
         writer.Write(targetNetId);
         writer.Write(sourceNetId);
@@ -219,9 +220,10 @@ public static class CombatPackets
     public static PlaintextPacket UnitAddGold(
         uint killedNetId, uint heroNetId, float gold)
     {
+        // The recorded 1.0.0.132 games leave the header at 0 for every gold grant (lane minions, camps, turrets).
         using var writer = ProtocolEncoding.Writer(17, out var stream);
         writer.Write((byte)0x25);
-        writer.Write(killedNetId);
+        writer.Write(0u);
         writer.Write(heroNetId);
         writer.Write(killedNetId);
         writer.Write(gold);

@@ -267,7 +267,7 @@ public static class JungleDamageChecks
                         samples[BitConverter.ToUInt32(span[1..5])].Swings.Add(clock);
                     else if (span.Length >= 18 && span[0] == 0x69 && BitConverter.ToUInt32(span[6..10]) == hero.NetId)
                     {
-                        var source = BitConverter.ToUInt32(span[1..5]);
+                        var source = BitConverter.ToUInt32(span[10..14]);
                         var amount = BitConverter.ToSingle(span[14..18]);
                         wired += amount;
                         if (ids.Contains(source)) samples[source].Events.Add((amount, span[5], step >= FightSteps));

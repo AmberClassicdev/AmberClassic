@@ -124,8 +124,8 @@ public sealed class ProtocolCombatTransport : ICombatTransport
     {
         // The client's turret death handler emits event 29 from this death.
         EnqueueLifecycle(turret.NetId, killerNetId,
-            resolvedKiller => CombatPackets.NpcDie(turret.NetId, resolvedKiller,
-                Float(CombatService.CorpseReapSeconds)));
+            // The recorded 1.0.0.132 games: damage type byte 7 and no duration.
+            resolvedKiller => CombatPackets.NpcDie(turret.NetId, resolvedKiller, 0.0f, damageType: 7));
     }
 
     public void SendStructureDestroyed(Entity structure, uint killerNetId)
@@ -181,7 +181,12 @@ public sealed class ProtocolCombatTransport : ICombatTransport
     }
 
     public void SendGold(Entity killed, Entity hero, double gold)
-        => Enqueue(CombatPackets.UnitAddGold(killed.NetId, hero.NetId, Float(gold)));
+        // The recorded 1.0.0.132 games grant the team's turret gold as [0][hero][0][150]: no killed unit. Its killer's credit names the
+        // turret (SendTurretKillCredit).
+        => Enqueue(CombatPackets.UnitAddGold(killed.UnitType == UnitType.Turret ? 0u : killed.NetId, hero.NetId, Float(gold)));
+
+    public void SendTurretKillCredit(Entity turret, Entity killer)
+        => Enqueue(CombatPackets.UnitAddGold(turret.NetId, killer.NetId, 0.0f));
 
     public void SendLevelUp(Entity hero)
         => Enqueue(CombatPackets.NpcLevelUp(hero.NetId, checked((byte)hero.Level),

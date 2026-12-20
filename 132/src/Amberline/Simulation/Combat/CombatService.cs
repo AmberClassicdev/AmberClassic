@@ -841,6 +841,8 @@ public sealed partial class CombatService : IEndOfGameEngine
 
         if (unit.UnitType == UnitType.Turret)
         {
+            if (killer is { UnitType: UnitType.Hero } && _transport.IsWireReady(unit))
+                _transport.SendTurretKillCredit(unit, killer);
             foreach (var hero in _world.Heroes().Where(hero => WorldState.IsEnemy(hero, unit)))
             {
                 GrantGold(hero, TurretGold);

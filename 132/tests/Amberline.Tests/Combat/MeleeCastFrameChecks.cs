@@ -163,7 +163,7 @@ public static class MeleeCastFrameChecks
             foreach (var packet in capture.Packets)
             {
                 var span = packet.Plaintext.Span;
-                if (!wire || span.Length < 18 || span[0] != 0x69 || BitConverter.ToUInt32(span[1..5]) != attacker.NetId ||
+                if (!wire || span.Length < 18 || span[0] != 0x69 || BitConverter.ToUInt32(span[10..14]) != attacker.NetId ||
                     BitConverter.ToUInt32(span[6..10]) != target.NetId) continue;
                 damage += BitConverter.ToSingle(span[14..18]);
                 if (landed < 0) landed = step;
