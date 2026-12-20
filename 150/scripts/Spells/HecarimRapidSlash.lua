@@ -10,7 +10,8 @@
 -- AnimationName (Spell1_Upperbody) in the cast frame, as Riot's 4.17 server did with this spell (RiotZed, A.castAnimation). Lock false: a locked
 -- play would keep Hecarim from attacking until an unlock (the Jayce trap of 0.1.17).
 SelfExecuteBuildingBlocks = {
-  { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_Upperbody", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
+  -- Blend false: Riot's 150/151 servers send this clip with the flags 0x80 (Spell1_Upperbody 901 of 901, Spell4b_Upperbody 50 of 50 in the replays).
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_Upperbody", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_Q.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "root_b", TargetBoneName = "root_b", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", Effect = 1 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Ratio", SrcValue = 0.6 } },

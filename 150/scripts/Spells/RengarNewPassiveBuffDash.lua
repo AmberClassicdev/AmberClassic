@@ -17,33 +17,41 @@ OnBuffActivateBuildingBlocks = {
         FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
         FollowsGroundTilt = false, FacesTarget = false } },
   } },
-  -- The arc: Riot's 4.17 server sent this leap as a forced path whose speed and gravity went by its length (RiotZed kit.rengar.leap-traffic:
-  -- gravity 75 near 350 units down to 50 at 800, speeds 1410-1880; the bands are the means its kit takes). No 2012 source gives them; they
-  -- replace a fixed 1500 with IdealDistance 600, which made every leap last 0.4 s and look floaty. IdealDistance 0: the speed is the speed.
+  -- The arc: Riot's 1.0.0.151 server sent this leap with a speed and a gravity that go by its length (248 leaps of the replays,
+  -- WaypointGroupWithSpeed 0x61; Rengar's leap has no arc change in the 151 notes). Gravity by leap length: 150 for 222-252 (7 leaps),
+  -- 75 for 225-382 (34), 65 for 344-481 (36), 60 for 417-584 (46), 55 for 528-665 (121), 50 for 731-783 (4); the bands overlap, the
+  -- edges below are the middles of the overlaps (700 lies in a gap without a leap). The speed is the median of each band: 1478, 1511,
+  -- 1502, 1474, 1569, 1698. Before, the bands were those of RiotZed's 4.17 traffic (1600/75 under 400, 1500/65, 1470/60, 1675/55 under
+  -- 750, 1880/50). IdealDistance 0: the speed is the speed.
   { Function = BBSetVarInTable, Params = { DestVar = "LandingPos", SrcVar = "Landing", SrcVarTable = "InstanceVars" } },
   { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "LandingPos", DestVar = "Length" } },
-  { Function = BBIf, Params = { Src1Var = "Length", Value2 = 400, CompareOp = CO_LESS_THAN }, SubBlocks = {
-    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1600, Gravity = 75,
+  { Function = BBIf, Params = { Src1Var = "Length", Value2 = 238, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1478, Gravity = 150,
         MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
         MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 500, CompareOp = CO_LESS_THAN }, SubBlocks = {
-    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1500, Gravity = 65,
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 363, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1511, Gravity = 75,
         MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
         MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 600, CompareOp = CO_LESS_THAN }, SubBlocks = {
-    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1470, Gravity = 60,
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 449, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1502, Gravity = 65,
         MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
         MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 750, CompareOp = CO_LESS_THAN }, SubBlocks = {
-    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1675, Gravity = 55,
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 556, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1474, Gravity = 60,
+        MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
+        MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 700, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1569, Gravity = 55,
         MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
         MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1880, Gravity = 50,
+    { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1698, Gravity = 50,
         MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
         MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0 } },
   } },
