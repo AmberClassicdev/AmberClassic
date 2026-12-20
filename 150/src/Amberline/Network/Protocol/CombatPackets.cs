@@ -230,7 +230,9 @@ public static class CombatPackets
     {
         using var writer = ProtocolEncoding.Writer(17, out var stream);
         writer.Write((byte)0x25);
-        writer.Write(killedNetId);
+        // 1.0.0.150: Riot's server sent the header net id as 0 (replays 1.0.0.150/151, every UnitAddGold of the spectator streams); the
+        // client's case (0x8249c6) reads only the receiver @5, the source @9 and the gold @13.
+        writer.Write(0u);
         writer.Write(heroNetId);
         writer.Write(killedNetId);
         writer.Write(gold);
