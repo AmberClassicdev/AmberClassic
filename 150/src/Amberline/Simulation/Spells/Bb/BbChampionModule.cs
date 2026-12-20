@@ -1228,6 +1228,19 @@ public sealed class BbChampionModule : IChampionSpellModule
         // TrundleQ, the Pick a Card PreAttacks, RenektonExecute, DeathsCaress) are sent as before; the child's script runs the same either way.
         // The rule is kept to what the replays show, a champion's extra-slot child; a minion's or a pet's own slot cast is announced as before.
         var unannounced = child.FireWithoutCasting && hero.UnitType == UnitType.Hero && child.SlotType == BbSlotType.ExtraSlots;
+        // Patch 150: a hook's windup child that cannot be cancelled stops the hero as a windup slot cast does (SpellSystem.InterruptOrderForChildWindup):
+        // Kha'Zix stood for the 2.0 s of each evolution in Riot's replay (1cadb5b9, 3 of 3); ours walked on through it.
+        if (castByHook && wait > 1e-9 && !unannounced && _data.SpellHasUncancellableWindup(name))
+        {
+            var attackingNow = hero.AttackTarget is not null;
+            var dashingNow = hero.ForcedMove is { Completed: false };
+            system.InterruptOrderForChildWindup(hero, data);
+            if (!dashingNow && system.Effects.IsReferenceReady(hero))
+            {
+                if (attackingNow) system.Effects.SendStopAttack(hero);
+                system.Effects.SendWaypoints(hero, system.Movement.InstallStop(hero), system.World.Clock.SyncId());
+            }
+        }
         if (!unannounced && !noAnswer && system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
         IReadOnlyList<Entity> Victims(SpellSystem sys) => type switch
         {
