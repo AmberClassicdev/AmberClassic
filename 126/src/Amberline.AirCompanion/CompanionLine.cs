@@ -38,9 +38,6 @@ internal static class CompanionLine
     /// its forgetting; off on this line.</summary>
     internal static readonly bool StaySignedIn = false;
 
-    /// <summary>NOT RETAIL: the line's last step of a player's install (<see cref="PlayerInstall.Install"/>); nothing on this line.</summary>
-    internal static (string Log, string? Problem) AfterInstall(string gameRelease, IProgress<InstallProgress>? progress, CancellationToken cancel) => ("nothing", null);
-
     /// <summary>NOT RETAIL (Amber Classic): nothing to ready before a start on this line (the 1.0.0.132 line gives Map3 the ARAM shop).</summary>
     internal static string PrepareGame(string gameRelease) => "nothing to ready";
 
