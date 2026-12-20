@@ -9,8 +9,17 @@
 -- lulu_r_knock_up_impact.troy on each enemy lifted; lulu_r_expire.troy when the growth ends.
 -- The LuluR record is an instant cast (SpellData Flags bit 2): the client does not play its AnimationName (Spell4) by itself, so the
 -- script plays it at the cast, unlocked and blended (Riot's own 1.0.0.150/151 replays: PlayAnimation of the record's clip in the CastSpellAns's frame; RiotZed 4.17 traffic too).
+-- Pix's signal at the cast: Riot's 1.0.0.150/151 server sends one unbound effect in the CastSpellAns's frame, at a point beside Lulu, bone
+-- "root", flags 0x20 (150/replays: 27 of 30 casts, on Lulu or on an ally alike): LuluSignalNovaReverse.troy on 11 of them and
+-- WaenaSignalNovaReverse.troy on 16 (hash 0x09C2C189; the LuluPassive file of 150 preloads both names, and the 150 client has no particle
+-- of the second name, so those 16 showed nothing). Owner rule of 20 December 2026 (an effect Riot failed to show through a wrong name is
+-- shown): the existing particle is sent on every cast. What picks one name or the other is not established. The point is Lulu's own
+-- position here (Riot's is 200 to 370 from the grown ally in the one game measured, which fits Lulu or Pix; Pix's offset has no source).
 SelfExecuteBuildingBlocks = {
   {Function = BBPlayAnimation, Params = {AnimationName = "Spell4", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "Owner", EffectName = "LuluSignalNovaReverse.troy", Flags = 0, EffectIDVar = "PixSignal",
+    BoneName = "root", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+    UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
 }
 TargetExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {

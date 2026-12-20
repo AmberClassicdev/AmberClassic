@@ -9,6 +9,8 @@
     <!-- 1.0.0.150 keeps its own copy of the tutorial host: without the 132 line's Amber additions (owner, 19 December 2026). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Ai\LevelScriptHost.Tutorial.cs" />
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\SpellOwnerGate.cs" />
+    <!-- 1.0.0.150 line: a buff that ran out ends on its holder's update pass (Riot 150 replays, 20 December 2026). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Buffs\BuffLifecycle.Tick.cs" />
     <!-- 1.0.0.150 line: the 150 game lays some characters out one folder per skin (Skins/Base, Skins/SkinNN); this line's copy reads both layouts. -->
     <Compile Remove="$(HostRoot)src\Amberline\Data\GameData.Skins.cs" />
     <!-- 1.0.0.150 runes: this line's copy of the rune catalog also counts the records 5400-5418 as regular runes, and the event rune 8035. -->
@@ -26,10 +28,16 @@
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\ProtectionRules.cs" />
     <!-- 1.0.0.150 copy: Nidalee's Pounce drops a move order it leaps past (patch notes V1.0.0.141). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbScriptMoves.cs" />
+    <!-- 1.0.0.150 copy: a sized move (IdealDistance) that a wall shortens keeps its time, as Riot's 150 server (Power Fist's knock-up). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbNativeHandlers.Movement.cs" />
+    <!-- 1.0.0.150 copy: a follow dash ends on the followed unit (back distance 0 in Riot's 150 replays), not at the body shell. -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Movement\FollowDashArrival.cs" />
     <!-- 1.0.0.150 copy: a homing missile follows SpellData*MissileAccel (Syndra's Unleashed Power, SyndraRSpell). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbSpellProjectile.cs" />
     <!-- 1.0.0.150 copy: the capture guardian shoots OdinGuardianSpellAttack; the team attacks it took in 132 are not in the 150 client. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\BehaviorTrees\OdinGuardianShot.cs" />
+    <!-- 1.0.0.150 copy: an item active sends one 0x83 per use and its UseItemAns right after the cast answer (Riot's 150/151 replays). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Items\ItemService.cs" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <!-- NOT RETAIL: the scripts written for Amberline (150/scripts), copied beside the binaries as authored-scripts (GameDataPaths). -->
     <None Include="..\..\scripts\**\*.lua" LinkBase="authored-scripts" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

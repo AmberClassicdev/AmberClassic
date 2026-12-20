@@ -70,6 +70,6 @@ TargetExecuteBuildingBlocks = {
     -- Riot's later server added both buffs on each enemy cast, as types 12 and 3 (RiotZed, kit.lulu.e-417).
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "LuluEVision", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Duration",
-        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   } },
 }

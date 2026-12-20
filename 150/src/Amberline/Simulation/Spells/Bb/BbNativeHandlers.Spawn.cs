@@ -445,6 +445,7 @@ internal sealed partial class BbNativeHandlers
             // Reconstruction: retail's health bar for a placemarker is not recovered. The bar is hidden on the wire (ShowHealthBar 0xD7,
             // the creation burst of BuildBuffs) so a helper with no body of its own shows none.
             if (flags.Placemarker) unit.HealthBarHidden = true;
+            Amberline.Network.Protocol.MinionWireNames.Set(unit, name);
             Spells.Effects.SendMinionSpawn(unit, name, skin, flags.IgnoreCollision);
             unit.Created = true;
             unit.Announced = true;

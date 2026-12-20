@@ -217,14 +217,18 @@ public static class BbGragasChecks
         }
     }
 
-    /// <summary>A spell cast restores two percent of his maximum health over four seconds (Happy Hour: one percent on each of two ticks).</summary>
+    /// <summary>A spell cast heals him by Happy Hour: the 132 tooltip says two percent over four seconds (one percent on each of two ticks); with Riot's 4.0 s buff and the holder's pass the second tick rarely comes (see below).</summary>
     [Check("scripting.bb-gragas-happy-hour-heals-two-percent-of-his-health-on-a-cast")]
     public static void HappyHourHealsOnACast()
     {
         var match = Setup();
         var heal = PassiveHeal(match, respawn: false);
-        var expected = 0.02 * match.Hero.MaxHealth;
-        TestAssert.True(Math.Abs(heal - expected) <= 1.0, $"two heals of one percent of his maximum health over four seconds (got {heal:0.##}, expected {expected:0.##})");
+        // GragasPassiveHeal heals 1 percent of his maximum health every 1.9 s (BBExecutePeriodically, not immediate) and lasts 4.0 s at Riot
+        // (every BuffAdd2 of the 150/151 replays). 1.0.0.150: the periodic is seeded on the buff's first update (its holder's first pass,
+        // 0 to 0.26 s after the add) and the buff ends on the first pass at or past 4.0 s, whose update does not run: the second heal, due
+        // 3.8 s after that first update, falls on or after the expiry pass unless the first update came within 0.1 s of the add. One heal.
+        var expected = 0.01 * match.Hero.MaxHealth;
+        TestAssert.True(Math.Abs(heal - expected) <= 1.0, $"one heal of one percent of his maximum health in the four seconds (got {heal:0.##}, expected {expected:0.##})");
     }
 
     /// <summary>
@@ -236,8 +240,8 @@ public static class BbGragasChecks
     {
         var match = Setup();
         var heal = PassiveHeal(match, respawn: true);
-        var expected = 0.02 * match.Hero.MaxHealth;
-        TestAssert.True(Math.Abs(heal - expected) <= 1.0, $"the heal after a respawn is the same two percent (got {heal:0.##}, expected {expected:0.##})");
+        var expected = 0.01 * match.Hero.MaxHealth; // one heal, see HappyHourHealsOnACast
+        TestAssert.True(Math.Abs(heal - expected) <= 1.0, $"the heal after a respawn is the same one percent (got {heal:0.##}, expected {expected:0.##})");
     }
 
     /// <summary>

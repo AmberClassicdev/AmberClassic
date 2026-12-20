@@ -21,8 +21,9 @@ public static class BbChogathChecks
         // The closure is 20 scripts with no diagnostic (audit bb-coverage); the construction throws on any diagnostic.
         var module = new BbChampionModule("Chogath", GameData.Default);
         TestAssert.Equal("Chogath", module.ChampionName, "module champion");
-        TestAssert.Equal(30, module.ScriptNames.Count, "closure script count");
-        foreach (var name in new[] { "CharScriptChogath", "Rupture", "RuptureLaunch", "FeralScream", "VorpalSpikes", "Feast", "Feast_internal", "Carnivore" })
+        // 35 with the five wider spike records of 1.0.0.150, VorpalSpikesMissle2 to 6 (150/scripts/Spells).
+        TestAssert.Equal(35, module.ScriptNames.Count, "closure script count");
+        foreach (var name in new[] { "CharScriptChogath", "Rupture", "RuptureLaunch", "FeralScream", "VorpalSpikes", "Feast", "Feast_internal", "Carnivore", "VorpalSpikesMissle6" })
             TestAssert.True(module.ScriptNames.Contains(name), name + " is in the closure");
     }
 
