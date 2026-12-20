@@ -85,8 +85,10 @@ public static class BbTaricChecks
             TestAssert.Near(expectedCooldown[slot], cast.Cooldown, 1e-6, $"{spells[slot]} cooldown");
             TestAssert.True(cast.DesignerCastTime > 0.0 && cast.DesignerTotalTime > 0.0,
                 $"{spells[slot]} designer times {cast.DesignerCastTime}/{cast.DesignerTotalTime}");
-            TestAssert.Near(data.CastDelay, cast.DesignerCastTime, 1e-6, $"{spells[slot]} designer cast time is the data's");
-            TestAssert.Near(data.TotalTime, cast.DesignerTotalTime, 1e-6, $"{spells[slot]} designer total time is the data's");
+            // Recorded 1.0.0.132 games: the designer times retail announced (SpellSystem.RetailCastTimes), an instacast's cast time and 1 s totals included.
+            var retail = match.Runtime.Spells.RetailCastTimes(data);
+            TestAssert.Near(retail.Cast, cast.DesignerCastTime, 1e-6, $"{spells[slot]} designer cast time is retail's");
+            TestAssert.Near(retail.Total, cast.DesignerTotalTime, 1e-6, $"{spells[slot]} designer total time is retail's");
             // A self-centred area cast lists the enemies its area holds (SpellSystem.AreaCastTargets, batch 111, the reveal rule): Shatter's
             // and Command Power's radii hold the foe 300 away and not the far one; a unit-targeted cast names its target.
             var listed = targets[slot] is { } named ? new[] { named } : slot is 1 or 3 ? new[] { match.Foe } : Array.Empty<Entity>();

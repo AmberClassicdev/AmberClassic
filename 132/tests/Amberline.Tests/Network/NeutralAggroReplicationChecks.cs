@@ -133,6 +133,11 @@ public static class NeutralAggroReplicationChecks
             "the neutral is known before it leaves sight");
         TestAssert.True(delivery.Observers.Single().View.Known.Contains(hiddenTarget.NetId),
             "the hidden target is known before it leaves sight");
+        // Recorded 1.0.0.132 games: a client is told a unit's target only while it is the client's own hero, and the 0 when it lets that hero go.
+        combatTransport.SendAggroOutline(neutral, observerHero.NetId);
+        delivery.Flush();
+        TestAssert.True(capture.Packets.Any(packet => IsAggro(packet, neutral.NetId) && Target(packet) == observerHero.NetId),
+            "the neutral targets the observer's hero in sight");
 
         neutral.Position = hiddenTarget.Position = new(10_000.0, 10_000.0);
         delivery.Flush();
@@ -141,18 +146,19 @@ public static class NeutralAggroReplicationChecks
         TestAssert.False(delivery.Observers.Single().View.Visible.Contains(hiddenTarget.NetId),
             "the target leaves observer sight");
 
+        // The neutral leaves the observer's hero for another unit in fog: the observer is told the 0 (its hero is let go), never the other unit.
         capture.Clear();
         combatTransport.SendAggroOutline(neutral, hiddenTarget.NetId);
         delivery.Flush();
-        TestAssert.False(capture.Packets.Any(packet => IsAggro(packet, neutral.NetId)),
-            "a nonzero target remains fog-filtered");
+        var clear = capture.Packets.Single(packet => IsAggro(packet, neutral.NetId));
+        TestAssert.Equal((uint)0, Target(clear),
+            "target-zero cleanup reaches the known neutral in fog, and the nonzero target stays hidden");
 
         capture.Clear();
         combatTransport.SendAggroOutline(neutral, 0);
         delivery.Flush();
-        var clear = capture.Packets.Single(packet => IsAggro(packet, neutral.NetId));
-        TestAssert.Equal((uint)0, Target(clear),
-            "target-zero cleanup reaches the known neutral in fog");
+        TestAssert.False(capture.Packets.Any(packet => IsAggro(packet, neutral.NetId)),
+            "a second 0 is not repeated");
 
         var unseen = world.Register(new Entity(0x4003_0008, EntityKind.Neutral,
             UnitType.Monster, Team.Neutral, new(12_000.0, 12_000.0))

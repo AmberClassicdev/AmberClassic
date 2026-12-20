@@ -263,7 +263,7 @@ public static class JungleDamageChecks
                 foreach (var packet in capture.Packets)
                 {
                     var span = packet.Plaintext.Span;
-                    if (span.Length >= 9 && span[0] == 0x0D && ids.Contains(BitConverter.ToUInt32(span[1..5])))
+                    if (span.Length >= 9 && span[0] is 0x0D or 0x1D && ids.Contains(BitConverter.ToUInt32(span[1..5])))
                         samples[BitConverter.ToUInt32(span[1..5])].Swings.Add(clock);
                     else if (span.Length >= 18 && span[0] == 0x69 && BitConverter.ToUInt32(span[6..10]) == hero.NetId)
                     {
@@ -327,11 +327,14 @@ public static class JungleDamageChecks
             var raw = ad * ratio * (outcome == BasicAttackOutcome.Critical ? crit : 1.0);
             if (Math.Abs(damage - raw) > 1e-6) failures.Add($"{label}: queued {damage:F3} for a {outcome} swing, the ratio gives {raw:F3}");
         }
-        var swings = sample.Swings.Count;
+        // The server's swings, read off its queue: the recorded 1.0.0.132 games send a monster's attack once per engagement (0x1D) and the
+        // client repeats it, so the wire no longer carries one packet per swing.
+        var swingTimes = sample.Queued.Select(queued => queued.At).ToList();
+        var swings = swingTimes.Count;
         var period = sample.Period ?? member.AttackPeriod;
-        var rate = swings > 1 ? (swings - 1) / (sample.Swings[^1] - sample.Swings[0]) : double.NaN;
+        var rate = swings > 1 ? (swings - 1) / (swingTimes[^1] - swingTimes[0]) : double.NaN;
         // The swings are stamped at the end of the 0.1 s read step, so the span of n swings may read one step short of (n - 1) periods.
-        if (swings > 1 && sample.Swings[^1] - sample.Swings[0] < (swings - 1) * period - Step - 1e-6)
+        if (swings > 1 && swingTimes[^1] - swingTimes[0] < (swings - 1) * period - Step - 1e-6)
             failures.Add($"{label}: {rate:F3} swings a second, the period it fights with gives {1.0 / period:F3}");
         if (!worm && swingHits.Length > swings) failures.Add($"{label}: {swingHits.Length} swing hits from {swings} swings");
         if (!worm && swings < 8) failures.Add($"{label}: only {swings} swings in the fight");

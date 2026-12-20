@@ -436,7 +436,8 @@ public static class BbJannaChecks
         var cast = match.Log.Casts[^1];
         // Batch 114: the total is the cast time plus the channel (the client ends its pose and bar at mTimeSpellEnd, one cast time after the channel).
         TestAssert.Near(0.25 + length.Value, cast.DesignerTotalTime, 1e-6, "the cast packet names the windup plus the channel as its total time");
-        TestAssert.True((cast.Flags & 0x04) != 0, "and flags it as a channelling cast");
+        // Recorded 1.0.0.132 games: no cast of slots 0 to 3 carries the 0x04 flag, channels included.
+        TestAssert.True((cast.Flags & 0x04) == 0, "and does not flag it as a channelling cast (slot 3)");
         TestAssert.True(match.Module.Channels!.Of(match.Hero) is null, "the channel begins when the 0.25 s windup ends");
         match.Advance(0.3);
         var channel = match.Module.Channels!.Of(match.Hero);

@@ -1862,7 +1862,7 @@ public static class CombatChecks
             TestAssert.Near(100, System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(damage[14..]), 1e-5);
             queue.Clear();
             TestAssert.True(combat.QueueBasicAttack(turret, target, new AttackRolls(1, 0, 1)));
-            TestAssert.Equal((byte)0, queue.Packets.Single(packet => packet.Plaintext.Span[0] == 0x0D).Plaintext.Span[14],
+            TestAssert.Equal((byte)0x40, queue.Packets.Single(packet => packet.Plaintext.Span[0] is 0x0D or 0x1D).Plaintext.Span[14],
                 "guaranteed defender dodge does not choose the dodge animation");
             combat.CancelPendingHits(turret.NetId);
         }
@@ -1918,8 +1918,8 @@ public static class CombatChecks
                 var calls = rng.Calls;
                 queue.Clear();
                 TestAssert.True(combat.QueueBasicAttack(source, target, new AttackRolls(1, 1, 1)));
-                TestAssert.Equal(slots[i] == 0 ? (byte)0 : (byte)(0x40 + slots[i]),
-                    queue.Packets.Single(packet => packet.Plaintext.Span[0] == 0x0D).Plaintext.Span[14],
+                TestAssert.Equal((byte)(0x40 + slots[i]),
+                    queue.Packets.Single(packet => packet.Plaintext.Span[0] is 0x0D or 0x1D).Plaintext.Span[14],
                     $"{source.Name} roll {rolls[i]} selects its native variant");
                 TestAssert.Equal(calls + (source.BasicAttackAnimationProbabilities.Count > 1 ? 1 : 0), rng.Calls);
                 var damage = CombatRules.BasicAttackDamage(source, target, new AttackRolls(1, 1, 1)).Damage;
@@ -2044,8 +2044,8 @@ public static class CombatChecks
                 queued.AttackCooldown = 0;
                 queue.Clear();
                 TestAssert.True(combat.QueueBasicAttack(queued, target));
-                TestAssert.Equal(critical ? (byte)0x44 : (byte)0,
-                    queue.Packets.Single(p => p.Plaintext.Span[0] == 0x0D).Plaintext.Span[14]);
+                TestAssert.Equal(critical ? (byte)0x44 : (byte)0x40,
+                    queue.Packets.Single(p => p.Plaintext.Span[0] is 0x0D or 0x1D).Plaintext.Span[14]);
                 combat.CombatTick(0.01, regenerate: false);
                 TestAssert.Equal(critical ? (byte)0x83 : (byte)0x84,
                     queue.Packets.Single(p => p.Plaintext.Span[0] == 0x69).Plaintext.Span[5]);
@@ -2126,8 +2126,8 @@ public static class CombatChecks
                     new ProtocolCombatTransport(queue, stats, _ => true, new ReplicationSyncCounter()),
                     new FixedRandomSource(rolls[i]));
                 TestAssert.True(combat.QueueBasicAttack(hero, target, new AttackRolls(1, 1, 1)));
-                var slot = queue.Packets.Single(p => p.Plaintext.Span[0] == 0x0D).Plaintext.Span[14];
-                TestAssert.Equal(expected[i] == 0 ? (byte)0 : (byte)(0x40 + expected[i]), slot,
+                var slot = queue.Packets.Single(p => p.Plaintext.Span[0] is 0x0D or 0x1D).Plaintext.Span[14];
+                TestAssert.Equal((byte)(0x40 + expected[i]), slot,
                     $"{name}, roll {rolls[i]} uses shipped cumulative animation probabilities");
                 combat.CombatTick(0.01, regenerate: false);
                 TestAssert.Equal(900.0, target.Health, "animation selection leaves attack damage unchanged");
@@ -2166,8 +2166,9 @@ public static class CombatChecks
             var hooks = new TestHooks();
             var combat = new CombatService(world, hooks, transport, new FixedRandomSource(0.5));
             TestAssert.True(combat.QueueBasicAttack(hero, target, new AttackRolls(0, 0, 0)));
-            var attack = queue.Packets.Single(packet => packet.Plaintext.Span[0] == 0x0D);
-            TestAssert.Equal(dodge ? (byte)0x46 : (byte)0x45, attack.Plaintext.Span[14]);
+            var attack = queue.Packets.Single(packet => packet.Plaintext.Span[0] is 0x0D or 0x1D);
+            // Recorded 1.0.0.132 games: a dodged swing keeps its own slot (0x46 never appears).
+            TestAssert.Equal(dodge ? (byte)0x40 : (byte)0x45, attack.Plaintext.Span[14]);
             if (canceled) TestAssert.Equal(1, combat.CancelPendingWindups(hero.NetId));
             combat.CombatTick(0.11, regenerate: false);
             // Batch 741: a melee swing's impact, and so its miss or dodge feedback, is its cast frame (the 0.1 s windup ends in this tick);
@@ -2181,7 +2182,7 @@ public static class CombatChecks
             TestAssert.Equal(canceled ? 0 : 1, impacts.Length, "canceled attacks have no later outcome");
             if (!canceled)
             {
-                TestAssert.Equal(dodge ? (byte)2 : (byte)5, impacts[0].Plaintext.Span[5], "avoided impacts have no attack sound");
+                TestAssert.Equal(dodge ? CombatRules.DodgedAttackResult : CombatRules.MissedAttackResult, impacts[0].Plaintext.Span[5], "avoided impacts carry the recorded result");
                 TestAssert.Equal(0f, System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(impacts[0].Plaintext.Span[14..]));
             }
             TestAssert.Equal((200.0, 700.0, 40.0), (hero.Health, target.Health, shield.Payload.DamageShield),
@@ -2216,7 +2217,7 @@ public static class CombatChecks
             var transport = new ProtocolCombatTransport(queue, stats, _ => true, new ReplicationSyncCounter());
             var combat = new CombatService(world, new TestHooks(), transport, new FixedRandomSource(0.5));
             TestAssert.True(combat.QueueBasicAttack(hero, target, new AttackRolls(0.5, 1, 1)));
-            var attack = queue.Packets.Single(packet => packet.Plaintext.Span[0] == 0x0D);
+            var attack = queue.Packets.Single(packet => packet.Plaintext.Span[0] is 0x0D or 0x1D);
             TestAssert.Equal(critical ? (byte)0x44 : (byte)0x41, attack.Plaintext.Span[14], "critical overrides weighted normal animation");
             combat.CombatTick(0.11, regenerate: false);
             // Batch 741: a melee swing's impact is its cast frame (the 0.1 s windup ends in this tick: the client's cast builder runs a

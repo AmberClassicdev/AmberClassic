@@ -55,7 +55,7 @@ public static class BbVfxChecks
         (U32(packet, 6), BitConverter.ToUInt16(packet, 10), U32(packet, 16), U32(packet, 21), U32(packet, 25), U32(packet, 29));
 
     private static List<byte[]> Packets(Wire wire, byte opcode) =>
-        wire.Packets.Where(packet => packet.Plaintext.Span[0] == opcode).Select(packet => packet.Plaintext.ToArray()).ToList();
+        wire.Packets.Where(packet => (packet.Plaintext.Span[0] == opcode || opcode == 0x0D && packet.Plaintext.Span[0] == 0x1D)).Select(packet => packet.Plaintext.ToArray()).ToList();
 
     private static string Stem(string name) => name.Contains('.') ? name[..name.LastIndexOf('.')] : name;
 
@@ -331,6 +331,13 @@ public static class BbVfxChecks
         var removes = wire.Packets.Where(packet => packet.Plaintext.Span[0] == 0x80 &&
             BitConverter.ToUInt32(packet.Plaintext.Span[1..5]) == match.Foe.NetId).Select(packet => packet.Plaintext.ToArray()).ToList();
         var starcall = adds.Single(packet => BitConverter.ToUInt32(packet, 9) == starcallHash);
+        if (!adds.Any(packet => BitConverter.ToUInt32(packet, 9) == damageHash))
+        {
+            // Recorded 1.0.0.132 games: no Internal buff goes out live; StarcallDamage is Internal, so the client holds no slot for it to share.
+            TestAssert.False(removes.Any(packet => BitConverter.ToUInt32(packet, 6) == damageHash), "nor any removal of StarcallDamage");
+            TestAssert.True(Buff(match.Foe, "Starcall") is { Stacks: 1 }, "one Starcall stack on the unit");
+            return;
+        }
         var damageRemoval = removes.Single(packet => BitConverter.ToUInt32(packet, 6) == damageHash);
         TestAssert.True(starcall[5] != damageRemoval[5],
             $"the client removes the buff in the slot of a RemoveBuff whatever its name: Starcall in slot {starcall[5]}, StarcallDamage removed from slot {damageRemoval[5]}");
@@ -363,8 +370,8 @@ public static class BbVfxChecks
         sink.SendStopAttack(hero);
         sink.SendStopAttack(minion);
         TestAssert.Equal(2, queue.Packets.Count, "two stop packets");
-        TestAssert.Equal(0x10, (int)queue.Packets[0].Plaintext.Span[5], "a hero's cancelled swing: DestroyMissile only");
-        TestAssert.Equal(0x10, (int)queue.Packets[1].Plaintext.Span[5], "so is every other unit's: never ForceSpellCast");
+        TestAssert.Equal((int)CombatPackets.DroppedSwingStop, (int)queue.Packets[0].Plaintext.Span[5], "a hero's cancelled swing: DestroyMissile only");
+        TestAssert.Equal((int)CombatPackets.DroppedSwingStop, (int)queue.Packets[1].Plaintext.Span[5], "so is every other unit's: never ForceSpellCast");
         queue.Packets.Clear();
         hero.ClientAttackArmed = minion.ClientAttackArmed = true;
         sink.SendStopAttack(hero);
@@ -378,8 +385,8 @@ public static class BbVfxChecks
         hero.ClientSwingMissileNetId = minion.ClientSwingMissileNetId = 0x40020001;
         sink.SendStopAttack(hero);
         sink.SendStopAttack(minion);
-        TestAssert.Equal(0x02, (int)queue.Packets[0].Plaintext.Span[5], "a hero's standing swing that is the current SpellCaster: its cast frame is forced");
-        TestAssert.Equal(0x02, (int)queue.Packets[1].Plaintext.Span[5], "so is every other unit's");
+        TestAssert.Equal((int)CombatPackets.StandingSwingStop, (int)queue.Packets[0].Plaintext.Span[5], "a hero's standing swing that is the current SpellCaster: its cast frame is forced");
+        TestAssert.Equal((int)CombatPackets.StandingSwingStop, (int)queue.Packets[1].Plaintext.Span[5], "so is every other unit's");
     }
 
     [Check("scripting.bb-vfx-sivir-q-cancels-the-swing-so-its-animation-plays")]

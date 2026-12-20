@@ -52,6 +52,16 @@ public static class ScriptedCampSpawnChecks
             for (var index = 0; index < members.Count; index++)
             {
                 var point = new Position2(scripted[index].X, scripted[index].Z);
+                if (TestLine.Patch132)
+                {
+                    // The 132 line (recorded 1.0.0.132 games, owner's choice of 20 December 2026): every member keeps its scripted point,
+                    // its height included, even where the script's point is blocked (the wolf 8.1.2, the small golem 11.1.1).
+                    TestAssert.True(members[index].Home == scripted[index],
+                        $"{label} camp {camp} member {index + 1} spawns at its scripted point {scripted[index]}, not {members[index].Home}");
+                    TestAssert.True(members[index].Entity.Position == point,
+                        $"{label} camp {camp} member {index + 1} entity stands at its scripted point");
+                    continue;
+                }
                 // Batch 588: every member stands on the terrain, so its Y is the grid's height there, not the script's.
                 TestAssert.Near(grid.HeightAt(new Position2(members[index].Home.X, members[index].Home.Z)), members[index].Home.Y, 1e-9,
                     $"{label} camp {camp} member {index + 1} stands on the terrain");

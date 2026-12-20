@@ -52,7 +52,8 @@ public static partial class ChampionLiveRegressionChecks
             using var match = new Match("LeeSin", team);
             var runtime = match.Runtime; var caster = match.Hero(0); var target = match.Hero(1);
             TestAssert.True(runtime.GameData.HasClientBuff(row.Name), row.Name + " is a shipped script filename");
-            var buff = runtime.SpellBuffs.Add(target, row.Name, BuffType.Internal, 5,
+            // Aura, not Internal: the recorded 1.0.0.132 games send no Internal buff live, and this check is about what an add carries.
+            var buff = runtime.SpellBuffs.Add(target, row.Name, BuffType.Aura, 5,
                 caster.NetId, canMitigateDuration: false) ?? throw new InvalidOperationException(row.Name);
             runtime.Delivery.Flush();
             AssertPhase("activation", expectCreates: row.Explicit);
@@ -60,7 +61,7 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Equal(row.Explicit ? 1 : 0, explicitIds.Length, row.Name + " explicit ownership");
 
             match.Clear();
-            runtime.SpellBuffs.AddStacking(target, row.Name, BuffType.Internal, 5, caster.NetId, 1, new BuffPayload());
+            runtime.SpellBuffs.AddStacking(target, row.Name, BuffType.Aura, 5, caster.NetId, 1, new BuffPayload());
             runtime.Delivery.Flush();
             AssertPhase("renewal", expectCreates: false);
 
@@ -500,8 +501,9 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(hero.Buffs.Any(buff => buff.Name == "LightstrikerBuff"),
             "a row with a longer timer of its own is still inside it");
         // Batch 357: binding stem. WitsEnd and WitsEndCounter both lapse in this tick and each sends its own removal (one per row).
-        AssertBuffRemovalForObservers(match, hero, "WitsEndBuff", 1,
-            "the lapse removes the Wit's End owner HUD buff");
+        // WitsEndBuff is an Internal buff: the recorded 1.0.0.132 games send no Internal buff live, so it has no removal on the wire.
+        AssertBuffRemovalForObservers(match, hero, "WitsEndBuff", 0,
+            "the Internal Wit's End owner buff sends no removal");
         AssertBuffRemovalForObservers(match, hero, "WitsEndCounter", 1,
             "the lapse removes the Wit's End counter HUD buff");
 
@@ -796,8 +798,9 @@ public static partial class ChampionLiveRegressionChecks
         // under the shared cap name).
         AssertBuffRemovalForObservers(match, hero, statsName, 1,
             $"{itemId} final sale removes stats HUD");
-        AssertBuffRemovalForObservers(match, hero, capName, 1,
-            $"{itemId} final sale removes cap HUD");
+        // The cap rows are Internal buffs: the recorded 1.0.0.132 games send no Internal buff live, so they have no removal on the wire.
+        AssertBuffRemovalForObservers(match, hero, capName, 0,
+            $"{itemId} final sale's Internal cap buff sends no removal");
 
         foreach (var observer in runtime.Delivery.Observers)
         {

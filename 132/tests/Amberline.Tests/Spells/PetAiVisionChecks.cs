@@ -524,20 +524,8 @@ public static partial class ChampionLiveRegressionChecks
             // AoE, persistent and proc damage reverse the earlier blanket exclusion.
             TestAssert.Equal((uint?)attacker.NetId, turret.AttackTarget,
                 $"{team}/{kind}: turret retaliation is preserved");
-            if (kind == DamageSourceKind.Spell)
-            {
-                TestAssert.Equal((uint?)null, minion.HelpTarget,
-                    $"{team}/{kind}: no lane-minion help event");
-                TestAssert.Equal(0.0, victim.LaneHelpCallRemaining,
-                    "excluded damage does not arm the lane cooldown");
-                TestAssert.Equal(1.0, victim.HelpCallRemaining, "turret cooldown is armed independently");
-                runtime.Minions!.Tick(1.0 / 30.0);
-                TestAssert.Equal((uint?)current.NetId, minion.AttackTarget,
-                    $"{team}/{kind}: visible spell damage keeps the living minion target");
-                TestAssert.True(runtime.Combat.ApplyHit(attacker.NetId, victim.NetId, 1,
-                    DamageType.Physical, DamageSourceKind.Basic),
-                    $"{team}: basic within one second still calls for lane help without resetting timers");
-            }
+            // Recorded 1.0.0.132 games (CombatService.SingleTargetSpellsCallLaneHelp): a single-target spell calls the lane minions too, so
+            // every kind nominates the attacker here.
             TestAssert.Equal((uint?)attacker.NetId, minion.HelpTarget,
                 $"{team}/{kind}: qualifying damage nominates the attacking hero");
             TestAssert.Equal(1.0, victim.LaneHelpCallRemaining, "qualifying damage arms the lane cooldown");

@@ -167,7 +167,9 @@ public static class AttackCadenceChecks
         hero.Position = new Position2(turret.Position.X + dx / length * 450.0, turret.Position.Z + dz / length * 450.0);
         foreach (var other in new[] { match.Ally, match.Foe, match.FarFoe })
             other.Position = other.Team == Team.Order ? new Position2(400, 400) : new Position2(13900, 14000);
-        AssertCadence(turret.Name, RecordPeriod(character), MeanInterval(match, turret, 12.0));
+        // Owner decision of 20 December 2026 (TurretRules.LaneShotPeriod): a Summoner's Rift lane turret fires every 1.30 s for the first
+        // 10 minutes, the record's period x 1.30 / 1.20.
+        AssertCadence(turret.Name, TurretRules.LaneShotPeriod(turret, RecordPeriod(character), match.Now), MeanInterval(match, turret, 12.0));
         TestAssert.True(BbM3.Buff(turret, "PersonalTurretAssistBonus") is not null, $"{turret.Name} still holds PersonalTurretAssistBonus");
         AssertShownAttackSpeed(match.Runtime, turret, character, 1.3, 1.0, "");
         TestAssert.Near(1.083, Math.Round(ClientTargetBarAttackSpeed(character, TurretBlockAttackSpeed(match.Runtime, turret)), 3), 1e-9,
@@ -175,7 +177,8 @@ public static class AttackCadenceChecks
 
         // Batch 759: Fortify's own +1.0 still joins the turret's attack speed and leaves with the buff; batch 760: on top of the shown 1.3 too.
         TestAssert.True(BbM3.ScriptBuff(match.Runtime, turret, "SummonerFortify", 7.0) is not null, "SummonerFortify's buff is added to the turret");
-        AssertCadence(turret.Name + " under SummonerFortify", RecordPeriod(character, 2.0), MeanInterval(match, turret, 6.0));
+        AssertCadence(turret.Name + " under SummonerFortify", TurretRules.LaneShotPeriod(turret, RecordPeriod(character, 2.0), match.Now),
+            MeanInterval(match, turret, 6.0));
         AssertShownAttackSpeed(match.Runtime, turret, character, 2.3, 2.0, " under SummonerFortify");
         match.Advance(2.0);
         TestAssert.True(BbM3.Buff(turret, "SummonerFortify") is null, "SummonerFortify's buff has run out");
@@ -186,8 +189,11 @@ public static class AttackCadenceChecks
         minion.Waypoints.Clear();
         var dummy = match.Runtime.World.Register(new Entity(match.Runtime.World.Allocate(UnitType.Minion), EntityKind.Minion, UnitType.Minion,
             Team.Chaos, new Position2(7060, 7000)) { Health = 1e7, MaxHealth = 1e7, Name = "Dummy" });
-        AssertCadence(minion.Name, RecordPeriod(minion.Name),
-            MeanInterval(match, minion, 8.0, () => match.Runtime.Combat.QueueBasicAttack(minion, dummy)));
+        // Recorded 1.0.0.132 games (CombatRules.RecordedPeriodDelay): a melee minion hits every 0.845 s, counted from its timer's end, so the
+        // steps do not round it up: the mean interval is the recorded period, within a step over the window.
+        var recorded = RecordPeriod(minion.Name) + CombatRules.RecordedPeriodDelay(minion);
+        var mean = MeanInterval(match, minion, 8.0, () => match.Runtime.Combat.QueueBasicAttack(minion, dummy));
+        TestAssert.Near(recorded, mean, Step / 3, $"{minion.Name}: one swing every {mean:0.0000} s, the recorded period {recorded:0.0000} s");
     }
 
     /// <summary>
@@ -259,7 +265,9 @@ public static class AttackCadenceChecks
                                       $"({1.0 / period:0.000}/s) ours {interval:0.0000} s over {swings.Count} swings, AttackPeriod {turret.AttackPeriod:0.0000}, " +
                                       $"mAttackSpeedMod {block}, target bar {ClientTargetBarAttackSpeed(character, block):0.000}/s, wind-up {turret.AttackWindup:0.0000} s");
                     TestAssert.True(swings.Count >= 3, $"map {mapId} {turret.Name} ({character}) swings at least three times in {Window} s ({swings.Count})");
-                    AssertCadence($"map {mapId} {turret.Name} ({character}, {tier})", period, interval);
+                    // 132: a lane turret of the recorded 1.0.0.132 games fires every 1.30 s for the first 10 minutes (TurretRules.LaneShotPeriod).
+                    AssertCadence($"map {mapId} {turret.Name} ({character}, {tier})",
+                        TurretRules.LaneShotPeriod(turret, period, swings.Count > 0 ? swings[0] : 0.0), interval);
                     AssertShownAttackSpeed(runtime, turret, character, assisted ? 1.3 : 1.0, 1.0, $" (map {mapId}, {character})");
                     if (assisted)
                         TestAssert.Near(1.083, Math.Round(ClientTargetBarAttackSpeed(character, block), 3), 1e-9,
@@ -926,13 +934,13 @@ public static class AttackCadenceChecks
         public IEnumerable<(double At, byte[] Bytes)> Sent(byte opcode, Entity target, double after) => _wire.Packets
             .Where(entry => entry.At > after + 1e-9)
             .Select(entry => (entry.At, Bytes: entry.Packet.Plaintext.ToArray()))
-            .Where(entry => entry.Bytes.Length >= 9 && entry.Bytes[0] == opcode &&
+            .Where(entry => entry.Bytes.Length >= 9 && (entry.Bytes[0] == opcode || opcode == 0x0D && entry.Bytes[0] == 0x1D) &&
                             BitConverter.ToUInt32(entry.Bytes, 1) == Turret.NetId && BitConverter.ToUInt32(entry.Bytes, 5) == target.NetId);
 
         /// <summary>Every packet of <paramref name="opcode"/> the turret sent one client (the Order seat's, or the Chaos seat's), in wire order.</summary>
         public List<(int Index, double At, byte[] Bytes)> FromTurret(byte opcode, bool chaosClient) => (chaosClient ? _allyWire : _wire).Packets
             .Select((entry, index) => (Index: index, entry.At, Bytes: entry.Packet.Plaintext.ToArray()))
-            .Where(entry => entry.Bytes.Length >= 5 && entry.Bytes[0] == opcode && BitConverter.ToUInt32(entry.Bytes, 1) == Turret.NetId)
+            .Where(entry => entry.Bytes.Length >= 5 && (entry.Bytes[0] == opcode || opcode == 0x0D && entry.Bytes[0] == 0x1D) && BitConverter.ToUInt32(entry.Bytes, 1) == Turret.NetId)
             .ToList();
 
         public void Dispose() => Runtime.Dispose();

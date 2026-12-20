@@ -22,8 +22,8 @@ namespace Amberline.Tests;
 /// </summary>
 public static partial class ChampionLiveRegressionChecks
 {
-    [Check("buffs.boots-of-mobility-icon.debuff-is-internal-on-the-wire")]
-    public static void BootsOfMobilityDebuffIsInternalOnTheWire()
+    [Check("buffs.boots-of-mobility-icon.internal-debuff-stays-off-the-wire")]
+    public static void BootsOfMobilityInternalDebuffStaysOffTheWire()
     {
         var debuff = SpellPackets.BuffNameHash("BootsOfMobilityDebuff");
         var fear = SpellPackets.BuffNameHash("Fear");
@@ -32,12 +32,9 @@ public static partial class ChampionLiveRegressionChecks
             var label = hitFirst ? "hit first" : "control first";
             var adds = BootsWireAdds(hitFirst);
             var debuffAdds = adds.Where(entry => entry.Hash == debuff).ToList();
-            TestAssert.True(debuffAdds.Count > 0, $"the boots debuff reaches the wire ({label})");
-            foreach (var debuffAdd in debuffAdds)
-            {
-                TestAssert.True(debuffAdd.Type == 0, $"the boots debuff goes out as BUFF_Internal ({label}): type {debuffAdd.Type}");
-                TestAssert.True(debuffAdd.Hidden == 0, $"the boots debuff's hidden byte is clear ({label})");
-            }
+            // The debuff is BUFF_Internal, and the recorded 1.0.0.132 games send no Internal buff live (ProtocolSpellEffectSink.ReachesLiveWire),
+            // so no square at all reaches the buff bar.
+            TestAssert.Equal(0, debuffAdds.Count, $"the Internal boots debuff stays off the wire ({label})");
             TestAssert.True(adds.Any(entry => entry.Hash == fear && entry.Type == (byte)BuffType.Fear),
                 $"a control keeps its own type beside the debuff ({label})");
         }

@@ -348,12 +348,20 @@ public static class BbSlotChecks
         var casts = match.Log.Casts.Count;
         var health = match.Foe.Health;
         probe.Run(null, Child(0, null));
-        TestAssert.Equal(casts + 1, match.Log.Casts.Count, "the child is announced once");
-        var cast = match.Log.Casts[^1];
-        TestAssert.Equal(SpellSystem.ProtocolHash("Starcall"), cast.SpellHash, "with the child's hash");
-        TestAssert.Equal((byte)42, cast.Slot, "in extra slot 0 (stored 42)");
-        TestAssert.Equal(0u, cast.MissileNetId, "and no missile: the client builds an obj_SpellMissile only for CastType 1, 2 and 3");
-        TestAssert.Equal(1, cast.Rank, "at the forced level");
+        if (TestLine.Patch132)
+        {
+            // The recorded 1.0.0.132 games announce no child fired without casting that has no missile (CastType 0).
+            TestAssert.Equal(casts, match.Log.Casts.Count, "the child is not announced");
+        }
+        else
+        {
+            TestAssert.Equal(casts + 1, match.Log.Casts.Count, "the child is announced once");
+            var cast = match.Log.Casts[^1];
+            TestAssert.Equal(SpellSystem.ProtocolHash("Starcall"), cast.SpellHash, "with the child's hash");
+            TestAssert.Equal((byte)42, cast.Slot, "in extra slot 0 (stored 42)");
+            TestAssert.Equal(0u, cast.MissileNetId, "and no missile: the client builds an obj_SpellMissile only for CastType 1, 2 and 3");
+            TestAssert.Equal(1, cast.Rank, "at the forced level");
+        }
         match.Advance(1.0);
         TestAssert.True(match.Foe.Health < health, "the child's TargetExecute hit the enemy in range");
         TestAssert.Near(0.0, hero.SpellCooldowns[0], 1e-9, "a child has no cooldown of its own");

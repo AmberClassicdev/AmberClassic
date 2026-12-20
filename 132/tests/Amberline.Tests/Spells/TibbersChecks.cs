@@ -255,7 +255,7 @@ public static class TibbersChecks
                 stickyBasicHit |= queue.Packets.Any(packet =>
                     packet.Plaintext.Length >= 10 && packet.Plaintext.Span[0] == 0x69 &&
                     packet.Plaintext.Span[5] == 0x84 &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == controlledPet.NetId &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[10..]) == controlledPet.NetId &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == originalTarget.NetId);
             }
 

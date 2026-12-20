@@ -147,9 +147,9 @@ public static class BbAniviaChecks
         match.Advance(0.05);
         TestAssert.True(Find(hero, "FlashFrost") is null, "the second press ends the toggle");
         TestAssert.Near(Mitigated(60.0, 30.0), hp - foe.Health, 0.5, "the detonation deals rank one's 60 magic against 30 magic resist");
-        // Batch 350 (owner, 26 October 2026, "Wiki value per spell"): the script's second-press literal is 0.75, the tooltip and inibin effect 4 say
-        // one second, and the wiki (V1.0.0.111) fixed the 0.75 s stun to the tooltip's one second; BbScriptOverrides loads 1.0 into the literal.
-        TestAssert.Near(1.0, Left(match, foe, "Stun"), 0.08, "the second press stuns for one second (wiki V1.0.0.111; the script's literal 0.75 is stale)");
+        // The script's second-press literal is 0.75. Batch 350 loaded the wiki's one second into it; the recorded 1.0.0.132 games (owner's
+        // choice of 20 December 2026) show the 0.75 s stun, so the 132 line keeps the shipped literal (the 126 line keeps the override).
+        TestAssert.Near(0.75, Left(match, foe, "Stun"), 0.08, "the second press stuns for the script's 0.75 s (recorded 1.0.0.132 games)");
         TestAssert.Near(12.0, hero.SpellCooldowns[0], 0.1, "the cooldown starts at the detonation: 12 at rank one (CooldownPerLevel)");
         TestAssert.True(Find(foe, "Chilled") is not null, "the detonation chills what it hits");
     }

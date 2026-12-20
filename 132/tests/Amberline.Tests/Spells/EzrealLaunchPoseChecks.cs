@@ -161,15 +161,21 @@ public static partial class ChampionLiveRegressionChecks
         var bytes = packet.Plaintext.Span;
         TestAssert.Equal(hash, BinaryPrimitives.ReadUInt32LittleEndian(bytes[11..]), "literal shipped child spell hash");
         TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]), "cast actor");
-        TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(bytes[15..]), "spell owner binding");
+        // Recorded 1.0.0.132 games: every cast carries a fresh spell id from the missile range (SpellSystem.WithRetailCastIds), not the caster's.
+        var spellNetId = BinaryPrimitives.ReadUInt32LittleEndian(bytes[15..]);
+        TestAssert.True(spellNetId is >= 0x40020000u and < 0x40030000u && spellNetId != missileId, $"fresh spell id 0x{spellNetId:X8}");
         TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(bytes[24..]), "caster binding");
-        TestAssert.Equal(missileId, BinaryPrimitives.ReadUInt32LittleEndian(bytes[28..]), "cast-created missile ID");
+        // Recorded 1.0.0.132 games: a cast with no missile still carries a placeholder missile id of its own (SpellSystem.WithRetailCastIds).
+        var castMissile = BinaryPrimitives.ReadUInt32LittleEndian(bytes[28..]);
+        if (missileId != 0) TestAssert.Equal(missileId, castMissile, "cast-created missile ID");
+        else TestAssert.True(castMissile >= 0x40000000u && castMissile != spellNetId, $"placeholder missile ID 0x{castMissile:X8}");
         TestAssert.Equal((byte)0, bytes[19], "rank-one child");
         TestAssert.Equal((byte)0, bytes[56], "ground child has no unit target binding");
         TestAssert.Near(castTime, BinaryPrimitives.ReadSingleLittleEndian(bytes[57..]), 1e-6, "normal child windup");
         TestAssert.Near(0, BinaryPrimitives.ReadSingleLittleEndian(bytes[61..]), 0, "no extra cast time");
-        TestAssert.Near(castTime, BinaryPrimitives.ReadSingleLittleEndian(bytes[65..]), 1e-6,
-            "child uses the existing cast-time total-time policy");
+        // Recorded 1.0.0.132 games: the designer total is the spell's own (1 s for most), never under the cast time (SpellSystem.RetailCastTimes).
+        TestAssert.True(BinaryPrimitives.ReadSingleLittleEndian(bytes[65..]) >= castTime - 1e-6,
+            "child's designer total is at least its cast time");
         TestAssert.Near(0, BinaryPrimitives.ReadSingleLittleEndian(bytes[69..]), 0, "no child cooldown");
         TestAssert.Equal(flags, bytes[77], "force-casting flags");
         TestAssert.Equal(slot, bytes[78], "absolute extra slot");

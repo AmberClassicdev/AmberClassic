@@ -34,7 +34,8 @@ public static partial class ChampionLiveRegressionChecks
         var hash = SpellPackets.BuffNameHash(name);
 
         match.Clear();
-        var buff = runtime.SpellBuffs.Add(monster, name, BuffType.Internal, 5, hero.NetId)
+        // An Aura: the 132 line sends no Internal buff live (recorded 1.0.0.132 games).
+        var buff = runtime.SpellBuffs.Add(monster, name, BuffType.Aura, 5, hero.NetId)
             ?? throw new InvalidOperationException($"{name} was not added to the jungle monster");
         runtime.Delivery.Flush();
         TestAssert.True(match.Captures.Any(capture => capture.Packets.Any(packet =>

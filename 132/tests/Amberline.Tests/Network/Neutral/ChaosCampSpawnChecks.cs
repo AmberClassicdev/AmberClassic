@@ -40,8 +40,11 @@ public static class ChaosCampSpawnChecks
                 var sourceWire = ClientPoint(sourcePoint, grid);
                 // NOT RETAIL (batch 219 interim): a blocked scripted point keeps a nearby legal cell (JungleScheduler.SpawnMember).
                 // Batch 588: every member stands on the terrain (its Y is the grid's height), at its scripted X and Z.
-                TestAssert.Near(grid.HeightAt(new Position2(member.Home.X, member.Home.Z)), member.Home.Y, 1e-9,
-                    $"camp {state.Definition.Number} member {index + 1} stands on the terrain");
+                // Recorded 1.0.0.132 games: a member keeps its scripted height (the creation packet carries the script's Y as is), not the grid's.
+                // A member moved off a blocked scripted point (batch 219) is not on the script's point, so its height is not checked.
+                if (grid.IsMovementWalkable(sourcePoint))
+                    TestAssert.Near(source.Y, member.Home.Y, 1e-4,
+                        $"camp {state.Definition.Number} member {index + 1} keeps its scripted height");
                 if (grid.IsMovementWalkable(sourcePoint))
                     TestAssert.True(member.Home == source with { Y = member.Home.Y },
                         $"camp {state.Definition.Number} member {index + 1} spawns at its scripted point");

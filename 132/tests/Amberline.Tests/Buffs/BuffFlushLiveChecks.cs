@@ -269,8 +269,9 @@ public static partial class ChampionLiveRegressionChecks
         match.CastGround(0, new Position2(7000, 7300), slot: 1);
         var steps = FlushWindow(match, 3.0);
         var box = ShacoBoxOf(match);
-        TestAssert.True(steps.Count(packet => packet.Opcode == SpellPackets.BuffAddOpcode && IsAddOrRemoveOf(packet, box.NetId, stealth)) > 0,
-            "the box keeps its Stealth, so its add goes out");
+        // The box's Stealth is an Internal buff, and the recorded 1.0.0.132 games send no Internal buff live (ProtocolSpellEffectSink.ReachesLiveWire).
+        TestAssert.Equal(0, steps.Count(packet => packet.Opcode == SpellPackets.BuffAddOpcode && IsAddOrRemoveOf(packet, box.NetId, stealth)),
+            "the box keeps its Stealth, an Internal buff the wire does not carry");
         TestAssert.Equal(0, SameFlushPairs(steps, box.NetId, stealth), "no Stealth remove shares the flush of its add");
     }
 
@@ -371,7 +372,8 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(0, SameFlushPairs(steps, sona.NetId, check),
             $"R sends no check remove and add in one flush (wire: remove slot {WireSlotOf(steps, sona.NetId, check, 0x80)}, " +
             $"add slot {WireSlotOf(steps, sona.NetId, check, SpellPackets.BuffAddOpcode)})");
-        TestAssert.True(RenewalsOf(steps, sona.NetId, slot) > 0, "R renews the copy the client holds in the slot the check left");
+        // The check is an Internal buff: the recorded 1.0.0.132 games send no Internal buff live, so the client holds no copy to renew.
+        TestAssert.Equal(0, RenewalsOf(steps, sona.NetId, slot), "the Internal check sends no renewal");
     }
 
     // Batch 390 (BUF-FLUSH): Lux's R removes the charge and re-adds it in the same tick (the sweep's Lux R row). Here the charge holds a slot

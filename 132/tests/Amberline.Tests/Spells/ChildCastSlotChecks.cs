@@ -203,8 +203,8 @@ public static partial class ChampionLiveRegressionChecks
     }
 
     // Batch 394 (Part 3, owner finding 84): Pantheon E's Heartseeker child is CastType 0 with no missile and no channel of its own. Its caster's own
-    // client takes it as the 0x41 with MissileNetId 0 instead of the cast answer: the answer built a second SpellCaster and so a second HUD cast bar.
-    // The other viewer keeps the cast answer.
+    // client took it as the 0x41 with MissileNetId 0 instead of the cast answer: the answer built a second SpellCaster and so a second HUD cast bar.
+    // Since the recorded 1.0.0.132 games, no client gets any packet for it.
     [Check("spells-b394-pantheon-e-child-without-missile-skips-the-casters-cast-answer")]
     public static void PantheonEChildWithoutMissileSkipsTheCastersCastAnswer()
     {
@@ -221,13 +221,11 @@ public static partial class ChampionLiveRegressionChecks
         runtime.Delivery.Flush();
         RunSpellTenths(match, 40);
         var hash = Amberline.Simulation.Spells.SpellSystem.ProtocolHash("Pantheon_HeartseekerChannel");
-        var owner = match.Captures[0].Packets.Where(packet => Opcode(packet) is 0xBE or 0x41 && ChildSpellHash(packet) == hash).ToArray();
-        TestAssert.True(owner.Any(packet => Opcode(packet) == 0x41 && MissileNetId(packet) == 0),
-            "the Heartseeker child reaches the caster's client as a 0x41 with no missile (MissileNetId 0)");
-        TestAssert.Equal(0, owner.Count(packet => Opcode(packet) == 0xBE),
-            "the Heartseeker child sends the caster's client no cast answer (0xBD), so its client builds no SpellCaster and opens no cast bar");
-        TestAssert.True(match.Captures[1].Packets.Any(packet => Opcode(packet) == 0xBE && ChildSpellHash(packet) == hash),
-            "the Heartseeker child keeps its cast answer for the other viewer");
+        // Recorded 1.0.0.132 games (21 games, 634 Heartseeker Strikes): a child cast with FireWithoutCasting and no missile (CastType 0) reached no
+        // client at all; the strikes show through their own packets (damage, effects). So no client builds a SpellCaster or a cast bar for it.
+        for (var seat = 0; seat < match.Captures.Count; seat++)
+            TestAssert.Equal(0, match.Captures[seat].Packets.Count(packet => Opcode(packet) is 0xBE or 0x41 && ChildSpellHash(packet) == hash),
+                $"seat {seat}: the Heartseeker child sends no cast answer and no 0x41");
     }
 
     // Batch 400 (owner finding, 27 October 2026: "unable to move when Fiddlesticks E exists, it bounces from target to target"). Dark Wind's crows are

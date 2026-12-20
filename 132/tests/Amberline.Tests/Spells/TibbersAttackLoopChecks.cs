@@ -47,6 +47,7 @@ public static partial class ChampionLiveRegressionChecks
     private sealed class TibbersLoopScene : IDisposable
     {
         private readonly TibbersClientModel[] _models;
+        private readonly HashSet<uint> _serverSwings = [];
 
         public TibbersLoopScene(string enemyChampion)
         {
@@ -99,6 +100,12 @@ public static partial class ChampionLiveRegressionChecks
         public void Absorb()
         {
             if (Pet is null) return;
+            // The recorded 1.0.0.132 games send a pet's attack once and its client repeats it, so a later swing of the server's own (read off
+            // its queue of pending hits) is one the client's repeat already plays: it counts as the server's last swing.
+            foreach (var hit in Runtime.Combat.PendingHits)
+                if (hit.SourceNetId == Pet.NetId && _serverSwings.Add(hit.MissileNetId))
+                    foreach (var armed in _models.Where(model => model.Armed))
+                        armed.LastSwing = Now;
             for (var seat = 0; seat < _models.Length; seat++)
             {
                 var model = _models[seat];
@@ -109,7 +116,7 @@ public static partial class ChampionLiveRegressionChecks
                     if (bytes.Length < 5 || BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]) != Pet.NetId) continue;
                     switch (bytes[0])
                     {
-                        case 0x0D:
+                        case 0x0D or 0x1D:
                             if (model.Armed) model.MaxArmedGap = Math.Max(model.MaxArmedGap, Now - model.LastSwing);
                             model.Armed = true;
                             model.Swings++;

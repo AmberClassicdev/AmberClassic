@@ -683,7 +683,7 @@ public static class BbYorickChecks
         foe.Health = foe.MaxHealth = 5000.0;
         match.Runtime.Delivery.Flush();
         wire.Packets.Clear();
-        for (var step = 0; step < 300 && !wire.Packets.Any(item => Opcode(item.Packet) == 0x0D && AttackSender(item.Packet) == revenant.NetId); step++)
+        for (var step = 0; step < 300 && !wire.Packets.Any(item => Opcode(item.Packet) is 0x0D or 0x1D && AttackSender(item.Packet) == revenant.NetId); step++)
         {
             match.Advance(0.01);
             match.Runtime.Delivery.Flush();
@@ -693,14 +693,14 @@ public static class BbYorickChecks
         match.Advance(0.1);
         match.Runtime.Delivery.Flush();
         var sent = wire.Packets
-            .Where(item => Opcode(item.Packet) is 0x0D or 0x39 && AttackSender(item.Packet) == revenant.NetId)
+            .Where(item => Opcode(item.Packet) is 0x0D or 0x1D or 0x39 && AttackSender(item.Packet) == revenant.NetId)
             .ToList();
         var timeline = string.Join(" | ", sent.Select(item => Opcode(item.Packet) == 0x39
             ? $"{item.At:0.###}:39/{item.Packet.Plaintext.Span[5]:X2}"
             : $"{item.At:0.###}:0D"));
-        var first = sent.FindIndex(item => Opcode(item.Packet) == 0x0D);
+        var first = sent.FindIndex(item => Opcode(item.Packet) is 0x0D or 0x1D);
         TestAssert.True(first >= 0, $"the revenant swings before its windup is dropped ({timeline})");
-        var second = sent.FindIndex(first + 1, item => Opcode(item.Packet) == 0x0D);
+        var second = sent.FindIndex(first + 1, item => Opcode(item.Packet) is 0x0D or 0x1D);
         TestAssert.True(second > first, $"the ghost swings again at once after the cancel ({timeline})");
         var stopped = sent.Skip(first + 1).Take(second - first - 1)
             .Any(item => Opcode(item.Packet) == 0x39 && (item.Packet.Plaintext.Span[5] & 0x10) != 0);

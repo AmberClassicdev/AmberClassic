@@ -42,7 +42,7 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(box.Alive, "owner death must leave the armed box active");
             var damage = match.Captures.SelectMany(capture => capture.Packets)
                 .Where(packet => Opcode(packet) == 0x69 &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == owner.NetId &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[10..]) == owner.NetId &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == target.NetId)
                 .ToArray();
             TestAssert.True(damage.Length > 0, "box shots retain damage and owner attribution after Shaco dies");

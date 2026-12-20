@@ -192,28 +192,31 @@ public static class BbLineRuleChecks
         TestAssert.True(cooldown > 1.0, "Starcall has a cooldown to start");
         var mana = hero.Mana;
         var casts = match.Log.Casts.Count;
+        // 132: the recorded games announce no child fired without casting that has no missile (CastType 0), so each cast that
+        // goes ahead adds no announcement there; the cooldown store still shows which went ahead.
+        var announced = TestLine.Patch132 ? 0 : 1;
         probe.Run(null, CheckedChild("Owner", 0, 2));
-        TestAssert.Equal(casts + 1, match.Log.Casts.Count, "the first cast goes ahead");
+        TestAssert.Equal(casts + 1 * announced, match.Log.Casts.Count, "the first cast goes ahead");
         TestAssert.True(hero.ScriptSlotReadyAt.TryGetValue(42, out var readyAt), "and starts the extra slot's cooldown");
         TestAssert.Near(system.CurrentTime + cooldown, readyAt, 1e-6, "the child's own per-rank cooldown with the hero's reduction");
         TestAssert.Near(mana, hero.Mana, 1e-6, "no mana is charged");
         probe.Run(null, CheckedChild("Owner", 0, 2));
-        TestAssert.Equal(casts + 1, match.Log.Casts.Count, "a second cast while the slot cools down is refused");
+        TestAssert.Equal(casts + 1 * announced, match.Log.Casts.Count, "a second cast while the slot cools down is refused");
         match.Advance(cooldown + 0.1);
         probe.Run(null, CheckedChild("Owner", 0, 2));
-        TestAssert.Equal(casts + 2, match.Log.Casts.Count, "and goes ahead when it is over");
+        TestAssert.Equal(casts + 2 * announced, match.Log.Casts.Count, "and goes ahead when it is over");
         // Cooldowns disabled: no cooldown is kept.
         hero.ScriptSlotReadyAt.Clear();
         hero.CooldownsDisabled = true;
         probe.Run(null, CheckedChild("Owner", 0, 2));
         probe.Run(null, CheckedChild("Owner", 0, 2));
-        TestAssert.Equal(casts + 4, match.Log.Casts.Count, "with the cooldowns disabled every cast goes ahead");
+        TestAssert.Equal(casts + 4 * announced, match.Log.Casts.Count, "with the cooldowns disabled every cast goes ahead");
         TestAssert.False(hero.ScriptSlotReadyAt.ContainsKey(42), "and none is kept");
         hero.CooldownsDisabled = false;
         // OverrideCoolDownCheck=true ignores the cooldown and starts none.
         hero.ScriptSlotReadyAt[42] = system.CurrentTime + 100.0;
         probe.Run(null, CheckedChild("Owner", 0, 2, overrideCheck: true));
-        TestAssert.Equal(casts + 5, match.Log.Casts.Count, "an override cast ignores the cooldown");
+        TestAssert.Equal(casts + 5 * announced, match.Log.Casts.Count, "an override cast ignores the cooldown");
         TestAssert.Near(system.CurrentTime + 100.0, hero.ScriptSlotReadyAt[42], 1e-6, "and leaves it alone");
         // NOT RETAIL: a child cast from a champion spell's hook is not kept busy past that spell's own remaining cooldown (the probe runs as slot 0).
         hero.ScriptSlotReadyAt.Clear();
@@ -232,12 +235,15 @@ public static class BbLineRuleChecks
         dummy.ActiveSpellNames.Add("Starcall");
         var cooldown = GameData.Default.Spell("Starcall", 5).Cooldowns[0];
         var casts = match.Log.Casts.Count;
+        // 132: the recorded games announce no child fired without casting that has no missile (CastType 0), so each cast that
+        // goes ahead adds no announcement there; the cooldown store still shows which went ahead.
+        var announced = TestLine.Patch132 ? 0 : 1;
         probe.Run(dummy, CheckedChild("Target", 0, 0));
-        TestAssert.Equal(casts + 1, match.Log.Casts.Count, "the minion's cast goes ahead");
+        TestAssert.Equal(casts + 1 * announced, match.Log.Casts.Count, "the minion's cast goes ahead");
         TestAssert.True(dummy.ScriptSlotReadyAt.TryGetValue(0, out var readyAt), "and starts its slot's cooldown");
         TestAssert.Near(match.Runtime.Spells.CurrentTime + cooldown, readyAt, 1e-6, "on the minion, where nothing ticks the list of a hero");
         probe.Run(dummy, CheckedChild("Target", 0, 0));
-        TestAssert.Equal(casts + 1, match.Log.Casts.Count, "a second cast is refused");
+        TestAssert.Equal(casts + 1 * announced, match.Log.Casts.Count, "a second cast is refused");
         TestAssert.Near(0.0, probe.Hero.SpellCooldowns[0], 1e-9, "the hero's own slot is untouched");
         TestAssert.Equal(0, probe.Failures.Count, "no script failed");
     }
