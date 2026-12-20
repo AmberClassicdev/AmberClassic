@@ -45,7 +45,7 @@ public static partial class ChampionLiveRegressionChecks
         SpellStep(match, .25); SpellStep(match, .5);
         TestAssert.True(owner.Health < hp, "fresh javelin passes through the delayed body to the rear hero");
         TestAssert.Near(1, ally.Health, 0);
-        runtime.Tick(1.01);
+        runtime.Tick(1.01 + HolderPass150.Lag); // 1.0.0.150: the delay ends on its holder's pass
         TestAssert.True(ally.YorickRevival is not null && ally.Buffs.Any(buff => buff.Name == "YorickRAZombie"));
         TestAssert.False(ally.Buffs.Any(buff => buff.Name == "DelayPoison"), "zombie activation cleanses again");
         foreach (var type in rejected)
