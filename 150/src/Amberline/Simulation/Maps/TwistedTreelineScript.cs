@@ -26,9 +26,12 @@ namespace Amberline.Simulation.Maps;
 /// structure_speed_shrine meshes of LEVELS/Map10/scene/room.nvr (bounding boxes of the four West meshes 4901-5755 x 6330-7184, of the
 /// four East ones 9642-10497 x 6332-7185, of the two shrine floors 7273-8145 x 6409-7016).</item>
 /// </list>
-/// Reconstruction: the capture reach (<see cref="CaptureRadius"/>, the whole platform; the client data has none), the vision both teams get of an altar (a bubble
-/// of <see cref="AltarVisionRadius"/>), that a capture counts champions only, and that the opening lock starts the altars neutral. A captured altar belongs to its
-/// team until the other team captures it after its lock.
+/// The altars' sight is Riot's (the three 1.0.0.151 Twisted Treeline spectator replays; the 151 notes change the unlock, the kill gold,
+/// the brush beside the altars and the bots, not the sight): see <see cref="AltarVisionRadius"/>. It agrees with the wiki's two readings of
+/// 2012 ("vision ... for the team that holds it", corrected on 10 November 2012 to "vision of themselves to both teams").
+/// Reconstruction: the capture reach (<see cref="CaptureRadius"/>, the whole platform; the client data has none), that a capture counts
+/// champions only, and that the opening lock starts the altars neutral. A captured altar belongs to its team until the other team captures it
+/// after its lock.
 /// </summary>
 public sealed partial class TwistedTreelineScript
 {
@@ -54,8 +57,18 @@ public sealed partial class TwistedTreelineScript
     /// </summary>
     public const double CaptureRadius = 430.0;
 
-    /// <summary>Reconstruction: the radius of the bubble both teams get over an altar (the platform's inner disc; unchanged by the capture reach).</summary>
-    public const double AltarVisionRadius = 350.0;
+    /// <summary>
+    /// The sight over an altar, as Riot's server sent it in the three 1.0.0.151 Twisted Treeline replays (AddPerceptionBubble, 25000 s, at the
+    /// altar's point): from the start each team has a bubble of this radius over each altar; a capture removes both teams' and gives a new one
+    /// to the capturing team alone, so a held altar's area is seen by its holder only. Besides, each team keeps a bubble of
+    /// <see cref="AltarSelfVisionRadius"/> over each altar for the whole match ("Altars also give vision of themselves to both teams", wiki,
+    /// page Altar, 10 November 2012). Before 20 December 2026 both teams had 350 over both altars all match, renewed for 1 s at every step,
+    /// which went to the client once with a 1 s life: the client lost the altars' sight a second after it saw them.
+    /// </summary>
+    public const double AltarVisionRadius = 300.0;
+
+    /// <summary>The bubble over the altar itself that both teams keep all match (Riot's replays: radius 1, 25000 s).</summary>
+    public const double AltarSelfVisionRadius = 1.0;
 
     /// <summary>
     /// The West altar (TT_Buffplat_L, "LeftAltar"): Riot's point in the 1.0.0.151 replays (SpawnMinion). The middle of its platform meshes in
@@ -132,6 +145,7 @@ public sealed partial class TwistedTreelineScript
             {
                 altar.Unit = Spawn(altar.Character, altar.Position);
                 PresentCreated(altar);
+                OpenAltarSight(altar);
             }
             Shrine = Spawn("TT_SpeedShrine", SpeedShrine);
             // Riot's server creates the shrine as a neutral camp unit (ProductionServices.BuildCreation's camp icon route), not as a minion.
@@ -166,10 +180,24 @@ public sealed partial class TwistedTreelineScript
                 if (other != tier && Has(hero, other)) _unitScripts.Buffs?.Remove(hero, other, null);
             if (!Has(hero, tier)) AddAltarBuff(hero, tier, Permanent);
         }
-        // "Altars also give vision of themselves to both teams": a bubble over each platform for each team, renewed every step.
-        foreach (var altar in Altars)
-            foreach (var team in new[] { Team.Order, Team.Chaos })
-                _world.AddTimedVisionBubble(team, altar.Position, AltarVisionRadius, 1.0);
+    }
+
+    /// <summary>The altar's sight at the start (Riot's order: each team's area bubble, then each team's bubble over the altar itself).</summary>
+    private void OpenAltarSight(AltarState altar)
+    {
+        foreach (var team in new[] { Team.Order, Team.Chaos })
+            altar.AreaSight[team] = _world.AddTimedVisionBubble(team, altar.Position, AltarVisionRadius, Permanent, revealStealth: true);
+        foreach (var team in new[] { Team.Order, Team.Chaos })
+            _world.AddTimedVisionBubble(team, altar.Position, AltarSelfVisionRadius, Permanent, revealStealth: true);
+    }
+
+    /// <summary>A capture: the area bubbles go, the capturing team gets a new one (Riot sends both removals, then the add, at the capture).</summary>
+    private void CaptureAltarSight(AltarState altar)
+    {
+        foreach (var bubble in altar.AreaSight.Values) _world.TryRemoveTimedVisionBubble(bubble, out _);
+        altar.AreaSight.Clear();
+        if (altar.Owner is Team.Order or Team.Chaos)
+            altar.AreaSight[altar.Owner] = _world.AddTimedVisionBubble(altar.Owner, altar.Position, AltarVisionRadius, Permanent, revealStealth: true);
     }
 
     private void Step(AltarState altar, double now, double dt)
@@ -225,6 +253,7 @@ public sealed partial class TwistedTreelineScript
         {
             ["altar"] = altar.Name, ["team"] = altar.Owner.ToString(), ["at"] = now, ["locked_until"] = altar.LockedUntil,
         });
+        CaptureAltarSight(altar);
         PresentCaptured(altar, before, capturer, now);
         if (Send is { } send && TreelineAnnouncements.AltarCaptured(altar, ReferenceEquals(altar, Altars[0]) ? 0 : 1, capturer) is { } announcement) send(announcement);
     }
@@ -288,5 +317,8 @@ public sealed partial class TwistedTreelineScript
         /// <summary>The altar has opened once (UnlockSequence): its lantern shows from then on.</summary>
         internal bool Opened;
         internal readonly Dictionary<uint, uint> Beams = [];
+
+        /// <summary>The live area bubble of each team that sees the altar's platform (<see cref="AltarVisionRadius"/>).</summary>
+        internal readonly Dictionary<Team, uint> AreaSight = [];
     }
 }
