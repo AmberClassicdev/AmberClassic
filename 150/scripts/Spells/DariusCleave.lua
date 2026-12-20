@@ -5,7 +5,11 @@
 -- dariushemointernal) says. The tooltip: only champions take the blade bonus. No Fury/heal of later patches.
 -- darius_q_impact_spray.troy (preloaded by the 150 script) leaves the axe once, when the blade strikes a champion (the RiotZed 4.17
 -- kit's reading of 4.17 games; bone BuffBone_Cstm_Weapon_1 of the 150 skeleton).
+-- Decimate is an Instacast record (SpellData Flags bit 2): the 150 client draws no clip for such a cast, so the server plays the record's
+-- AnimationName (Spell1) in the cast frame, as Riot's 4.17 server did with this spell (RiotZed, A.castAnimation). Lock false: a locked
+-- play would keep Darius from attacking until an unlock (the Jayce trap of 0.1.17).
 SelfExecuteBuildingBlocks = {
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell1", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "darius_q_aoe_cast.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "BaseDamage", Effect = 2 } },

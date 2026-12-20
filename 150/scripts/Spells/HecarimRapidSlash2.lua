@@ -5,6 +5,7 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "HecarimRapidSlash2", DestVar = "Left" } },
     { Function = BBIf, Params = { Src1Var = "Left", Value2 = 0, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
       { Function = BBSpellEffectRemove, Params = { EffectIDVar = "RampageGlow", EffectIDVarTable = "CharVars" } },
+      { Function = BBSpellEffectRemove, Params = { EffectIDVar = "RampageGlowHeadless", EffectIDVarTable = "CharVars" } },
       { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RampageGlowShown", SrcValue = false } },
     } },
   } },

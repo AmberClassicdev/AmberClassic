@@ -6,7 +6,11 @@
 -- stub of HecarimRapidSlash2 preloads (RiotZed's 4.17 traffic notes, kit.hecarim.q-traffic).
 -- The 0.6 bonus attack damage ratio is the wiki's (wiki.leagueoflegends.com/en-us/Hecarim/Patch_history: 60% until V8.16); the
 -- tooltip's @f1@ is script-computed and the 150 record's Coefficient (0.4) is not used.
+-- Rampage is an Instacast record (SpellData Flags bit 2): the 150 client draws no clip for such a cast, so the server plays the record's
+-- AnimationName (Spell1_Upperbody) in the cast frame, as Riot's 4.17 server did with this spell (RiotZed, A.castAnimation). Lock false: a locked
+-- play would keep Hecarim from attacking until an unlock (the Jayce trap of 0.1.17).
 SelfExecuteBuildingBlocks = {
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_Upperbody", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_Q.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "root_b", TargetBoneName = "root_b", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", Effect = 1 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Ratio", SrcValue = 0.6 } },
@@ -42,6 +46,15 @@ SelfExecuteBuildingBlocks = {
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimRapidSlash2", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 8, MaxStack = 0, MaxStackVar = "MaxStacks", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
     { Function = BBIf, Params = { Src1Var = "Stacks", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_Q_buf.troy", BindObjectVar = "Owner", BoneName = "WEAPON", TargetBoneName = "WEAPON", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "RampageGlow", EffectIDVarTable = "CharVars" } },
+      -- Headless Hecarim (skin 3, Hecarim_headless.skn): the 1.0.0.150 stub of HecarimRapidSlash2 also preloads
+      -- hecarim_headless_q_weapon_buf.troy, sent with the base glow on the same bone (RiotZed kit.hecarim.q-traffic: both, for that skin).
+      { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "HecarimSkin" } },
+      { Function = BBIf, Params = { Src1Var = "HecarimSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "hecarim_headless_q_weapon_buf.troy", BindObjectVar = "Owner", BoneName = "WEAPON",
+            TargetBoneName = "WEAPON", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0,
+            SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner",
+            EffectIDVar = "RampageGlowHeadless", EffectIDVarTable = "CharVars" } },
+      } },
       { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RampageGlowShown", SrcValue = true } },
     } },
   } },
