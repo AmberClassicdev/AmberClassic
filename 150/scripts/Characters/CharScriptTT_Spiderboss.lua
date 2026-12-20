@@ -9,6 +9,12 @@
 -- from Vilemaw's first spawn (600 s, as the Ancient Golem's spawnTime 101 is its own); the wiki's 5011 and 143 are its readings of a
 -- live Vilemaw, not reproduced exactly.
 CharOnActivateBuildingBlocks = {
+  -- The 1.0.0.150 stub preloads ResistantSkinDragon: Vilemaw carries the Dragon's resistant skin, added as 1.0.0.132's CharScriptDragon adds it
+  -- (CharOnActivate, BUFF_Aura, 25000 s). It refuses the crowd control of enemies (stun, slow, suppression, ...) and keeps Force of Will
+  -- (SyndraW.lua) from seizing Vilemaw (owner, 20 December 2026: "Syndra can grab the epic monsters").
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ResistantSkinDragon", BuffAddType = BUFF_REPLACE_EXISTING,
+    StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
+    CanMitigateDuration = false, IsHiddenOnClient = false } },
   { Function = BBSetVarInTable, Params = { DestVar = "spawnTime", DestVarTable = "NextBuffVars", SrcValue = 600 } },
   { Function = BBSetVarInTable, Params = { DestVar = "healthPerMinute", DestVarTable = "NextBuffVars", SrcValue = 150 } },
   { Function = BBSetVarInTable, Params = { DestVar = "damagePerMinute", DestVarTable = "NextBuffVars", SrcValue = 8 } },
