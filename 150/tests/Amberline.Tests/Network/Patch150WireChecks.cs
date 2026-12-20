@@ -1002,6 +1002,18 @@ public static class Patch150WireChecks
         TestAssert.False(Patch150Batch.Fits(new byte[256]), "a size byte holds 255 at most");
     }
 
+    [Check("protocol.150-chain-missile-sync-as-riot")]
+    public static void ChainMissileSyncCarriesItsTargetsOnly()
+    {
+        // Riot's 150 replays: 0x69 is 13 + 4 x count bytes (Sivir's Ricochet 37 with 6, Master Yi's Alpha Strike 29 with 4).
+        var wire = Wire(SpellPackets.ChainMissileSync(0x40003000, Hero, [Minion, Minion + 1, Minion + 2]), new Patch150Units());
+        TestAssert.Equal((byte)0x69, wire[0]);
+        TestAssert.Equal(25, wire.Length);
+        TestAssert.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)));
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(9)));
+        TestAssert.Equal(Minion + 2, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(21)));
+    }
+
     private sealed class NullCombatQueue : Amberline.Simulation.Combat.ICombatPacketQueue
     {
         public void Enqueue(PlaintextPacket packet, bool global = false) { }
