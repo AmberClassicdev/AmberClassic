@@ -175,7 +175,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         catch (InibinException) { return info; }
         double Number(string key) => spell.Raw.TryGetValue(InibinReader.KeyHash(key), out var value) && value.IsNumeric ? value.AsDouble() : 0.0;
         var overrideCast = Number("SpellData*OverrideCastTime");
-        var cast = overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent"));
+        // The shipped script's CastTime global comes first (Jarvan IV: GameData.SpellScriptCastTime).
+        var cast = _data.SpellScriptCastTime(name) ?? (overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent")));
         if (channel > 0.0) return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)(cast + channel) };
         return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)_data.DesignerTotalTime(spell) };
     }
