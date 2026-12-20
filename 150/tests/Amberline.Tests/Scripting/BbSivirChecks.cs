@@ -448,7 +448,7 @@ public static class BbSivirChecks
         match.Refill();
         TestAssert.True(match.Cast(1), "W again after its cooldown");
         TestAssert.True(Buff(match.Hero, "Ricochet") is not null, "on");
-        match.Advance(6.0 + Step);
+        match.Advance(6.0 + Step + HolderPass150.Lag); // 1.0.0.150: the buff ends on her pass
         TestAssert.True(Buff(match.Hero, "Ricochet") is null && match.Hero.ScriptAttackOverride is null, "after 6 s unused: the normal attack is back");
         TestAssert.True(match.Log.AttackSlots.Last().EndsWith(" -1", StringComparison.Ordinal), "the client is told: " + match.Log.AttackSlots.Last());
         TestAssert.Near(6.0, match.Hero.SpellCooldowns[1], 2.0 * Step, "and W's cooldown starts then");

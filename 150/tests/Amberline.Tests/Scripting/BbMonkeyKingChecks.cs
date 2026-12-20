@@ -163,9 +163,9 @@ public static class BbMonkeyKingChecks
     {
         using var match = Arena();
         TestAssert.True(match.Cast(0), "Q casts");
-        match.Advance(6.2);
+        match.Advance(6.4);
         TestAssert.True(Buff(match.Hero, "MonkeyKingDoubleAttack") is null, "the buff ends after six seconds without a hit");
-        TestAssert.Near(9.0, match.Hero.SpellCooldowns[0] + 0.2, 0.1, "rank one: nine seconds, starting when the buff ends");
+        HolderPass150.Ends(9.0, match.Hero.SpellCooldowns[0] + 0.4, "rank one: nine seconds, starting when the buff ends (on his pass)", before: 0.1);
         TestAssert.True(Failures(match).Length == 0, "no script failure");
     }
 

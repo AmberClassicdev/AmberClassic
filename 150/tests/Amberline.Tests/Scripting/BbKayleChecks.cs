@@ -233,7 +233,7 @@ public static class BbKayleChecks
         match.Advance(1.2);
         TestAssert.True(Buff(match.Hero, "KayleDivineBlessingAnim") is null, "the animation buff ends");
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("stop Kayle", StringComparison.Ordinal)), "and unlocks the animation");
-        match.Advance(2.0);
+        match.Advance(2.0 + HolderPass150.Lag);
         TestAssert.True(Buff(match.Ally, "JudicatorDivineBlessing") is null, "the speed ends");
         TestAssert.Near(speedBefore, match.Ally.Speed, 1e-6, "speed restored");
 

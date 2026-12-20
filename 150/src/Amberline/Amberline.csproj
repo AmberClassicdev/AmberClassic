@@ -9,6 +9,8 @@
     <!-- 1.0.0.150 keeps its own copy of the tutorial host: without the 132 line's Amber additions (owner, 19 December 2026). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Ai\LevelScriptHost.Tutorial.cs" />
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\SpellOwnerGate.cs" />
+    <!-- 1.0.0.150 line: a buff that ran out ends on its holder's update pass (Riot 150 replays, 20 December 2026). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Buffs\BuffLifecycle.Tick.cs" />
     <!-- 1.0.0.150 line: the 150 game lays some characters out one folder per skin (Skins/Base, Skins/SkinNN); this line's copy reads both layouts. -->
     <Compile Remove="$(HostRoot)src\Amberline\Data\GameData.Skins.cs" />
     <!-- 1.0.0.150 runes: this line's copy of the rune catalog also counts the records 5400-5418 as regular runes, and the event rune 8035. -->

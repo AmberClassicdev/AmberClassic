@@ -147,7 +147,7 @@ public static class BbTristanaChecks
         TestAssert.Near(Mitigated(250.0, resist), DealtOf(match, "Foe", 250.0), 1.0, "250 magic at rank five, through the foe's resistance; hits " + Hits(match, "Foe"));
         TestAssert.True(Buff(match.Foe, "RocketJumpSlow") is not null, "the landing slows the foe");
         // The slow lasts 2.5 seconds from the landing (about 0.9 s after the cast): gone 3.5 seconds after the cast.
-        Advance(match, 2.0);
+        Advance(match, 2.0 + HolderPass150.Lag); // 1.0.0.150: it ends on the foe's pass
         TestAssert.True(Buff(match.Foe, "RocketJumpSlow") is null, "the slow is over 2.5 seconds after the landing");
     }
 
@@ -172,6 +172,7 @@ public static class BbTristanaChecks
         // One tick may fall on either side of the five-second mark: a tick is 46 times the resistance factor.
         var perTick = Mitigated(46.0, resist);
         TestAssert.Near(5.0 * perTick, DealtOf(match, "Foe", 46.0), perTick + 0.5, "five ticks of 46 magic; hits " + Hits(match, "Foe"));
+        Advance(match, HolderPass150.Lag); // 1.0.0.150: both end on the foe's pass
         TestAssert.True(Buff(match.Foe, "GrievousWound") is null, "the wound ends with the burn");
         TestAssert.Near(1.0, match.Runtime.Combat.HealingReceivedMultiplier(match.Foe), 1e-6, "healing is whole again");
     }

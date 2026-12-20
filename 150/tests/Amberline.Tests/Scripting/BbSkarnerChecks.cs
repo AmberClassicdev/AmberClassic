@@ -120,7 +120,7 @@ public static class BbSkarnerChecks
         while (Buff(foe, "SkarnerImpale") is not null && match.Now - start < 5.0) match.Advance(1.0 / 30.0);
         var held = match.Now - start;
         // 132 SkarnerImpale.luaobj K209 (the impale duration) 1.75 (126: 1.5).
-        TestAssert.Near(1.75, held, 0.07, "the impale ends after its 1.75 s");
+        HolderPass150.Ends(1.75, held, "the impale ends after its 1.75 s, on the victim's pass", before: 0.07);
         TestAssert.True(first > 50.0, $"the cast hits ({first:0.00})");
         TestAssert.Near(2.0 * first, before - foe.Health + foe.HealthRegen * held, 3.0, "the expiry hits for the cast's amount again");
         match.Advance(0.1);
