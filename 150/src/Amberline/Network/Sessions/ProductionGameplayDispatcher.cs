@@ -465,7 +465,7 @@ internal sealed class ProductionGameplayDispatcher
                 }
                 if (_effects.IsReferenceReady(context.Hero))
                 {
-                    _effects.PlayEmote(context.Hero, emote);
+                    PlayEmote(context.Hero, emote);
                     _emoteHold[context.Hero.NetId] = (context.Hero.Position, _world.Clock.Monotonic());
                 }
                 return true;
@@ -621,9 +621,34 @@ internal sealed class ProductionGameplayDispatcher
             _dueEmotes.Remove(netId);
             var hero = _world.Get(netId);
             if (hero is null || !CanEmote(hero) || !_effects.IsReferenceReady(hero)) continue;
-            _effects.PlayEmote(hero, emote);
+            PlayEmote(hero, emote);
             _emoteHold[netId] = (hero.Position, _world.Clock.Monotonic());
         }
+    }
+
+    /// <summary>
+    /// The emote's 0x48, after the clip of the same name on the hero's Pix (Lulu's LuluFaerie pet). Riot's 1.0.0.150/151 replays: wherever
+    /// the stream knew Pix (its SpawnPet), each of Lulu's emotes came with a PlayAnimation 0xAD on Pix in the same frame, just before
+    /// her emote packet: "Dance" with flags 1 (loop), "Laugh" and "Joke" with flags 0 (6 of 6 emotes; no taunt was seen there). The
+    /// LuluFaerie animation list has dance, laugh and joke but no taunt. Reconstruction: a taunt sends "Taunt" (flags 0) like the others,
+    /// which the client ignores for want of a clip; the retail server's choice for it is not in the replays.
+    /// </summary>
+    private void PlayEmote(Entity hero, ChampionEmote emote)
+    {
+        foreach (var unit in _world.Entities.Values)
+        {
+            if (unit.OwnerNetId != hero.NetId || !unit.Alive ||
+                !string.Equals(unit.ChampionName, "LuluFaerie", StringComparison.OrdinalIgnoreCase) || !_effects.IsReferenceReady(unit))
+                continue;
+            _effects.PlayAnimation(unit, emote switch
+            {
+                ChampionEmote.Dance => "Dance",
+                ChampionEmote.Laugh => "Laugh",
+                ChampionEmote.Joke => "Joke",
+                _ => "Taunt",
+            }, loop: emote == ChampionEmote.Dance);
+        }
+        _effects.PlayEmote(hero, emote);
     }
 
     private void StopHero(Entity hero, bool replicate = true)
