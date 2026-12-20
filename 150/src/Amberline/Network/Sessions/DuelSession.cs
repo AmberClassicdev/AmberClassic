@@ -935,7 +935,7 @@ public sealed partial class DuelSession
                 {
                     output.AddRange(ToParticipant(participantForInput,
                         [LoadingPackets.SynchVersionS2C(players: Roster, mapId: _mapId, mode: _mode),
-                         LoadingPackets.WorldSendGameNumber()]));
+                         LoadingPackets.WorldSendGameNumber(summonerName: participantForInput.Name)]));
                     if (!participantForInput.Spawned && participantForInput.SpawnAt is null)
                         participantForInput.SpawnAt = now;
                 }
@@ -947,7 +947,7 @@ public sealed partial class DuelSession
                     // baseline without rebuilding any world state.
                     output.AddRange(ToParticipant(participantForInput,
                         [LoadingPackets.SynchVersionS2C(players: Roster, mapId: _mapId, mode: _mode),
-                         LoadingPackets.WorldSendGameNumber()]));
+                         LoadingPackets.WorldSendGameNumber(summonerName: participantForInput.Name)]));
                     if (!participantForInput.Spawned && participantForInput.SpawnAt is null)
                         participantForInput.SpawnAt = now;
                 }

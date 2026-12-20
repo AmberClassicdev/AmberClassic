@@ -5,7 +5,10 @@
 -- Reconstruction (RiotZed 4.17, MIT, read for the sequence): the clip Spell2_throw; the object is moved by an arcing dash that takes
 -- 0.15 s + distance / 2000 (gravity 110 up to 500 units, 78 up to 700, 68 up to 900, 40 beyond); a thrown minion leaves the hold
 -- before the blast and takes it like any unit there.
-SelfExecuteBuildingBlocks = {
+-- V1.0.0.150: "Grab time reduced to 0.25 seconds from 0.33. Throw commands given during the grab time now execute immediately after the
+-- grab finishes." A throw pressed before CharVars.SyndraGrabEnd (SyndraWTooltip.lua) is kept with its point and cast again by the hold's
+-- buff when the grab ends.
+local Throw = {
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "OwnerPos" } },
@@ -33,13 +36,29 @@ SelfExecuteBuildingBlocks = {
   { Function = BBDistanceBetweenObjectAndPoint, Params = { DestVar = "Throw", ObjectVar = "Held", PointVar = "TargetPos" } },
   { Function = BBMath, Params = { Src1Var = "Throw", Src2Var = "Flight", Src1Value = 0, Src2Value = 0, DestVar = "Speed", MathOp = MO_DIVIDE } },
   { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 100, DestVar = "Speed", MathOp = MO_MAX } },
-  { Function = BBPlayAnimation, Params = { AnimationName = "Spell2_throw", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Thrown", DestVarTable = "NextBuffVars", SrcVar = "SyndraHeld", SrcVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Kind", DestVarTable = "NextBuffVars", SrcVar = "SyndraHeldKind", SrcVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Thrown", DestVarTable = "CharVars", SrcValue = 1 } },
+  -- Riot (replay 1.0.0.1501 ac137bec, 62 throws): Syndra_W_tar1 and Syndra_W_tar2 on the thrown object aimed at Syndra (W5 at rank 5).
+  { Function = BBIf, Params = { Src1Var = "Level", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W5_tar1.troy", Flags = 0,
+        TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W5_tar2.troy", Flags = 0,
+        TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W_tar1.troy", Flags = 0,
+        TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W_tar2.troy", Flags = 0,
+        TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
   { Function = BBIf, Params = { Src1Var = "Level", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", BoneName = "root", EffectName = "Syndra_W5_cas.troy", Flags = 0, EffectIDVar = "CasFx",
         TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
@@ -64,13 +83,29 @@ SelfExecuteBuildingBlocks = {
       DurationVar = "Flight", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraWTooltip" } },
 }
+SelfExecuteBuildingBlocks = {
+  -- Riot's 1.0.0.150/151 servers played Spell2_throw with the cast (0 s), also when the throw waits for the end of the grab.
+  { Function = BBIf, Params = { Src1Var = "SyndraThrowRefire", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "SyndraThrowRefire", DestVarTable = "CharVars", SrcValue = 0 } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell2_throw", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
+  } },
+  { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+  { Function = BBIf, Params = { Src1Var = "Now", Src2Var = "SyndraGrabEnd", Src2VarTable = "CharVars", CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
+    { Function = BBSetVarInTable, Params = { DestVar = "SyndraThrowPos", DestVarTable = "CharVars", SrcVar = "TargetPos" } },
+    { Function = BBSetVarInTable, Params = { DestVar = "SyndraThrowPending", DestVarTable = "CharVars", SrcValue = 1 } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = Throw },
+}
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "LandPos" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Thrown", SrcVar = "Thrown", SrcVarTable = "InstanceVars" } },
   { Function = BBTeleportToPosition, Params = { OwnerVar = "Thrown", CastPositionName = "LandPos" } },
-  { Function = BBSpellBuffRemove, Params = { TargetVar = "Thrown", AttackerVar = "Attacker", BuffName = "SyndraW" } },
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Thrown", AttackerVar = "Attacker", BuffName = "SyndraWBuff" } },
   { Function = BBIf, Params = { Src1Var = "Kind", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBGetSpellEffect, Params = { DestVar = "Life", SpellName = "SyndraQ", Effect = 2 } },
     { Function = BBSpellBuffRenew, Params = { TargetVar = "Thrown", BuffName = "SyndraQSpell", ResetDuration = 0, ResetDurationVar = "Life" } },

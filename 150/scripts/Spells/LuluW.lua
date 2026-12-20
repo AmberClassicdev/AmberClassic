@@ -4,6 +4,11 @@
 -- Effect4 movement speed. Coefficient (0.6) is not used: no source of the time says what it scaled.
 -- The cast's sound is lulu_w_cast_ally-audio.troy or lulu_w_cast_enemy-audio.troy on Lulu (preloaded by the 150 file; RiotZed's 4.17 kit
 -- binds them to her).
+-- The LuluW record is an instant cast (SpellData Flags bit 2): the client does not play its AnimationName (Spell2) by itself, so the
+-- script plays it at the cast, unlocked and blended (RiotZed 4.17 traffic: Riot's server played the record's clip in the cast's frame).
+SelfExecuteBuildingBlocks = {
+  {Function = BBPlayAnimation, Params = {AnimationName = "Spell2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
+}
 TargetExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },

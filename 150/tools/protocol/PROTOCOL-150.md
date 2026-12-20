@@ -116,8 +116,8 @@ ColorRemapFX E5->D8, MusicCueCommand E6->D9.
   zombie = Yorick, mort = RespawnAt et DeathTime). Le NpcDie que la reconnexion envoie ensuite ne change plus rien : le
   handler 150 (0x91b6a0 -> 0x91af20) sort tout de suite si +0x12 est déjà mis. RiotZed 4.17 : les images clés retail
   envoient ces champs pour les héros morts, sans autre paquet de mort.
-- **CreateTurret** (0x9A) : 74 octets : `[op][0][netid @5][node @9][nom char[64] @0xA]` ; le drapeau et
-  IsTargetableToTeam de 132 ne sont plus lus.
+- **CreateTurret** (0x9A) : le client lit `[op][0][netid @5][node @9][nom char[64] @0xA]` (74 octets) ; le drapeau et
+  IsTargetableToTeam de 132 ne sont plus lus, mais le serveur Riot les envoyait encore (79 octets, replays) : envoyé en 79.
 - **SpawnMinion** (0x7A) : 168 octets : netid @5, node @9, pos @0xA, skinId @0x16, u32 @0x1A, u16 @0x1E
   (bits 0-8 équipe, bit 9 ignore collision, bit 10 et bit 11 stockés sur l'unité, bit 12 création par
   arbre de comportement), f32 taille de vision @0x24, nom @0x28, skin @0x68. Bit 10 : stocké à l'unité +0x336D (0x824d08), aucune lecture de ce champ dans l'exe 150 (seules
@@ -317,6 +317,27 @@ MoveCameraToPoint 0x24 (case 0x827074 : cible @0x12, durée @0x1E), SpawnLevelPr
 **RespawnPointCommand** (0xD2, 132 0xDF), commande 0 : les deux clients lisent trois flottants @0xF (132 0x7c51d4 -> 0x8d5af0, 150
 0x89c4ab -> 0x967b10), donc 27 octets ; le serveur (code commun au 132) en construit 11. Ce n'est pas un changement 132 -> 150.
 Côté 150 le paquet est complété à 27 octets avec une position nulle (pas de source pour la position envoyée par Riot).
+
+## Contrôle contre les replays Riot 150 (20/12)
+
+Trois replays LoLReplay de parties réelles en 1.0.0.150 (exe md5 36cc4235…, 29-30/10/2012 ; fichiers projet `150/replays/`,
+décodés par lrf150.py) passés dans `wirecheck.py` après dépaquetage des lots 0xFF (compte u8 ; premier paquet : taille u8 + paquet
+entier ; suivants : octet de bits, taille = bits 2-7 (63 = octet de taille), bit 0 = même opcode sinon octet d'opcode, bit 1 =
+netid + i8 sinon u32). Le replay en 1.0.0.1501 (autre exe) n'est pas utilisé. ~80 types de paquets conformes. Écarts alignés sur Riot :
+- CreateTurret 79, SpawnPet 303 (sans l'octet minimap 132), CreateNeutral 331 (un octet nul après RevealEvent ; BuffSide 100/200 et
+  RevealEvent 0x2A/0x42 identiques aux nôtres), ShowHealthBar 7 (type @6 et netid @7 lus seulement avec le bit 1), IncrementPlayerScore 20,
+  WorldSendGameNumber 173 (plateforme char[32] @0xD, nom d'invocateur du destinataire char[128] @0x2D ; plateforme laissée vide).
+- Visibilité des bâtiments (netid 0xFF…, inhibiteurs, nexus) : EnterVisibility 8 octets, EnterLocalVisibility 7, sans corps d'unité.
+- Règles de wirecheck corrigées (le serveur était juste) : PlayAnimation (nom court « Run » = 17 octets), clé de paquet des effets et
+  buffs : Riot met toujours la clé du personnage lanceur (jamais 0), y compris EliseSpider/EliseSpiderling pour des fichiers d'Elise ;
+  un paquet de personnage retombe sur le paquet nommé par `[Package] FallbackPackage` de sa fiche (0x53f0f4 -> 0x53ed40) : EliseSpider,
+  EliseSpiderling -> Elise, Nidalee_Cougar -> Nidalee. OnEventWorld : événements 150 87 et 96 avec 4 octets de paramètres.
+- Restent refusés par wirecheck sur les replays, sans effet sur notre serveur : DeathRecap à enregistrements de taille variable
+  (événement 0x2A, paramètres de 23 octets ; wirecheck suppose 0x2A octets), quelques noms d'effets absents des listes du client,
+  SetItem objet 0 et buffs nommés par numéro d'objet (« 3047 ») dans les images clés spectateur.
+- Paquets que Riot envoie et que notre serveur n'envoie jamais (non traités) : 0x03 (création des sbires de voie, 132 Barrack_SpawnUnit ;
+  Riot n'utilise pas SpawnMinion 0x7A en partie), 0x69 (création de missile), 0x07, 0x10, 0x1E, 0x2B, 0x42 PlayVOCommand, 0x65, 0x91,
+  0x9C UseItemAns, 0xBC, 0xC0, 0xE6, 0xED SetShopEnabled, canal 2 0x73, canal 4 0xC1 (réplication non fiable).
 
 ## Reste à confirmer
 
