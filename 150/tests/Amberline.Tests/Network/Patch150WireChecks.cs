@@ -1035,6 +1035,33 @@ public static class Patch150WireChecks
         TestAssert.Equal(1, store.TakeBatch(5.0).Count, "the step ends: the group goes");
     }
 
+    [Check("protocol.150-reliable-routes-switch", Serial = true)]
+    public static void ReliableRoutesSwitchSendsTheGroupReliable()
+    {
+        // The owner's test switch (AMBERLINE_RELIABLE_ROUTES): the same group, reliable on channel 4; off, unsequenced as Riot's.
+        var before = Amberline.Network.Replication.ClientReplicationStore.ReliableRoutes;
+        try
+        {
+            foreach (var reliable in new[] { true, false })
+            {
+                Amberline.Network.Replication.ClientReplicationStore.ReliableRoutes = reliable;
+                var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false)
+                {
+                    RouteBounds = new NavigationBounds(0, 14000, 0, 14000),
+                };
+                TestAssert.Equal(0, store.Batch(VisionPackets.WaypointList(Hero, [new Position2(1000, 1000), new Position2(1300, 1200)], 10)).Count);
+                var group = store.TakeBatch(1.0).Single();
+                TestAssert.Equal(VisionPackets.TeleportOpcode, group.Plaintext.Span[0]);
+                TestAssert.Equal(LeagueProtocolConstants.LowPriorityChannel, group.Channel);
+                TestAssert.Equal(reliable ? LeaguePacketReliability.Reliable : LeaguePacketReliability.Unsequenced, group.Reliability);
+            }
+        }
+        finally
+        {
+            Amberline.Network.Replication.ClientReplicationStore.ReliableRoutes = before;
+        }
+    }
+
     [Check("protocol.150-batches-walk-back-to-their-packets")]
     public static void BatchesHoldTheirPacketsInOrder()
     {
