@@ -152,7 +152,15 @@ internal static class CompanionLine
     /// start's log. 1.0.0.150 line: the game's own files play ARAM (LEVELS/Map3 in the mode ARAM: its shop and its CreateLevelProps), so the
     /// 132 line's ARAM shop and scene patches of Map3 are not applied here.
     /// </summary>
-    internal static string PrepareGame(string gameRelease) => "hud: " + HudPracticePanel.Apply(gameRelease);
+    internal static string PrepareGame(string gameRelease) => "hud: " + HudPracticePanel.Apply(gameRelease) + "; runtimes: " + GameRuntimes.Ensure(gameRelease).Log;
+
+    /// <summary>
+    /// NOT RETAIL (owner's ask, 20 December 2026: a new player gets every missing file): the line's last step of a player's install
+    /// (<see cref="PlayerInstall.Install"/>), with its progress. 1.0.0.150 line: the Windows runtimes the game needs (<see cref="GameRuntimes"/>).
+    /// Returns the log's words and a sentence for the player when something is still missing.
+    /// </summary>
+    internal static (string Log, string? Problem) AfterInstall(string gameRelease, IProgress<InstallProgress>? progress, CancellationToken cancel) =>
+        GameRuntimes.Ensure(gameRelease, progress, cancel);
 
     /// <summary>NOT RETAIL (Amber Classic): readies the AIR client before each start: Proving Grounds' name on the autumn rift's tile
     /// (<see cref="AirMapNames"/>), the mastery presets in each summoner's preferences (<see cref="MasteryPresetFiles"/>), and (18 December 2026)
