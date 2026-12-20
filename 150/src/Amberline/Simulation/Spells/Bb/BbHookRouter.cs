@@ -525,6 +525,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // have no hit effect in their record), with katarina_bouncingblades_tar_sand.troy for Sandstorm Katarina. The record's
         // katarina_bouncingBlades_tar.troy from this pass would sit beside the skin's own impact on the first unit.
         if (string.Equals(script.Name, "KatarinaQ", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Dr. Mundo's Sadism: the record names Warwick's HuntersCall_eff.troy as its hit effect, and Riot's server never sent it (1.0.0.150
+        // and 1.0.0.151 replays of 150/replays: 25 casts, each with dr_mundo_sadism_cas and _cas_02, no HuntersCall_eff in any of the 77 games).
+        if (string.Equals(script.Name, "Sadism", StringComparison.OrdinalIgnoreCase)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
         // Batch 410 (finding 85): Annie's InfernalGuardian torch in Pantheon's Grand Skyfall inibins is a copy from another champion, so the

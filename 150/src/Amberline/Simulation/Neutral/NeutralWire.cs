@@ -93,7 +93,8 @@ public sealed class ProtocolNeutralPacketSink : INeutralPacketSink
         // Batch 212: the gate every other buff wire applies (ProtocolSpellEffectSink.ReachesClient). A server-only marker is a
         // buff the client must never hold, and the client skips an add whose name hash its BuffHashMap lacks. Every buff in the
         // Worm's, the Dragon's and the camps' tables is client-known today, so this drops none of them (batch 212 probe).
-        if (buff.Payload.ServerOnlyMarker || !_hasClientBuff(buff.Name)) return;
+        // 1.0.0.150: a BUFF_Internal buff never reaches the client either (ProtocolSpellEffectSink.ReachesClient).
+        if (buff.Payload.ServerOnlyMarker || buff.Type == BuffType.Internal || !_hasClientBuff(buff.Name)) return;
         Enqueue(SpellPackets.AddBuff(new BuffAdd(target.NetId, checked((byte)buff.Slot),
             (byte)buff.Type, SpellPackets.BuffNameHash(_clientBuffName(buff.Name)), Float(buff.ExpiresAt),
             buff.CasterNetId, IsHidden: buff.HiddenOnClientByte)));
