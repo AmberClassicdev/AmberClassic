@@ -101,21 +101,9 @@ public sealed class ProtocolNeutralPacketSink : INeutralPacketSink
             (byte)buff.Type, SpellPackets.BuffNameHash(_clientBuffName(buff.Name)), Float(buff.ExpiresAt),
             buff.CasterNetId, IsHidden: buff.HiddenOnClientByte)));
 
-        var effectName = buff.Name switch
-        {
-            "CrestoftheAncientGolem" => "NeutralMonster_buf_blue_defense.troy",
-            "BlessingoftheLizardElder" => "NeutralMonster_buf_red_offense.troy",
-            _ => null,
-        };
-        if (effectName is null) return;
-
-        var effect = Allocate(UnitType.Missile);
-        buff.Payload.FxNetId = effect;
-        // The client's particle map holds stems, so the name hashes as the spell effects hash theirs (GameData.ParticleStem).
-        var hashName = GameData.ParticleStem(effectName);
-        Enqueue(FxPackets.CreateGroup(SpellPackets.BuffNameHash(hashName), effect,
-            target.Position, FxBounds, _height,
-            targetNetId: target.NetId, bindNetId: target.NetId));
+        // The camp buffs' particles (the Ancient Golem's NeutralMonster_buf_blue_defense.troy, the Lizard Elder's buf_red_offense) are no longer
+        // drawn here: their scripts' own SpellEffectCreate goes out right after the burst (PrematureNeutralEffects), as Riot's 150 server sent it
+        // (replay 97b41d48: the buff's package key, flags 0x20; this stand-in sent package 0 and flags 0).
     }
 
     public void MinionStats(Entity entity, NeutralStats stats)
