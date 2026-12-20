@@ -278,7 +278,7 @@ public static class PetLifecycleChecks
             TestAssert.Near(delayHealth, victim.Health, 1e-9,
                 "revival delay preserves health");
 
-            runtime.Tick(1.0);
+            runtime.Tick(1.0 + HolderPass150.Lag);
             TestAssert.True(victim.YorickRevival is not null,
                 "revival enters zombie state after the delay");
             TestAssert.Near(victim.MaxHealth, victim.Health, 1e-9,

@@ -157,7 +157,7 @@ public static class ItemSlowMarkerOwnershipLiveChecks
         foreach (var buff in target.Buffs.Where(buff => buff.Name == "ItemSlow" ||
                      BuffLifecycle.IsItemSlowRow(buff.Name)))
             buff.ExpiresAt = 0.01;
-        runtime.Buffs.TickBuffs(target, 0.02);
+        runtime.Tick(0.02 + HolderPass150.Lag); // 1.0.0.150: the rows that ran out end together on the holder's pass
         runtime.Delivery.Flush();
         TestAssert.False(target.Buffs.Any(buff => buff.Name == "ItemSlow" ||
             BuffLifecycle.IsItemSlowRow(buff.Name)),
@@ -217,7 +217,7 @@ public static class ItemSlowMarkerOwnershipLiveChecks
                 IsBuffAdd(packet, ghoul.NetId, SpellPackets.BuffNameHash("ItemSlow"))), // Batch 357 (restates batch 181): the binding
                 $"{attackingTeam} {slowCase.Label} emits no {kind} ItemSlow add packet");
             foreach (var buff in internalRows) buff.ExpiresAt = 0.01;
-            runtime.Buffs.TickBuffs(ghoul, 0.02);
+            runtime.Tick(0.02 + HolderPass150.Lag); // 1.0.0.150: the rows that ran out end on the holder's pass
             TestAssert.False(ghoul.Buffs.Any(buff =>
                     BuffLifecycle.IsItemSlowRow(buff.Name)),
                 $"{attackingTeam} {slowCase.Label} expires the {kind} internal row");
