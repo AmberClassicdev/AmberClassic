@@ -220,12 +220,15 @@ public static class NeutralDefinitions
     /// The minimap icon follows the monster, as in the 1.0.0.150 replays (Riot's CreateNeutral @0xEE and the camp packet 0xE6): the
     /// Dragon is a "Camp", the Worm and Vilemaw (TT_Spiderboss) are "Epic" (the old Twisted Treeline's
     /// blueDragon, map 4, keeps its "Epic"); the shrine (TT_SpeedShrine) is "Shrine". The icons are
-    /// minimap.ini's sections (DATA/Menu/HUD/minimap.ini).
+    /// minimap.ini's sections (DATA/Menu/HUD/minimap.ini). The Proving Grounds' health relic (ARAM, NeutralMinionSpawn's OdinShieldRelic camps) is a
+    /// "HealthPack", as in Riot's 1.0.0.151 ARAM replay 8ee38b94 (0xE6 and CreateNeutral) and as Dominion's relic already is
+    /// (EncounterService.CharacterMinimapIcon).
     /// </summary>
     public static string MinimapIcon(string monsterName) => monsterName switch
     {
         "Worm" or "TT_Spiderboss" or "blueDragon" => "Epic",
         "TT_SpeedShrine" => "Shrine",
+        "OdinShieldRelic" => "HealthPack",
         _ => "Camp",
     };
 

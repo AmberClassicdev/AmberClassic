@@ -358,6 +358,8 @@ public sealed class JungleScheduler
             foreach (var buff in entity.Buffs) _wire.AddBuff(entity, buff);
         }
         entity.Created = true;
+        // The effects the bind's scripts made for the monster go out behind its burst (Riot's ARAM health relic: odin_heal_rune.troy).
+        Spells.Bb.PrematureNeutralEffects.Release(entity);
         return true;
     }
 
