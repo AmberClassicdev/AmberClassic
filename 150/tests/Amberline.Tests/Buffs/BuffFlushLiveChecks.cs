@@ -259,7 +259,9 @@ public static partial class ChampionLiveRegressionChecks
             "the box sends no Stealth add when its run removes that Stealth again");
     }
 
-    // The other half of the box rule: with no unit in its range the box keeps its Stealth, so the add still goes out.
+    // The other half of the box rule: with no unit in its range the box keeps its Stealth. 1.0.0.150: JackInTheBox adds that Stealth as
+    // BUFF_Internal, and an internal buff never reaches the client (Riot's 150/151 replays, 9 games with Shaco, carry no type-0 BuffAdd2), so
+    // no add goes out either.
     [Check("buffs.same-flush.shaco-box-keeps-its-stealth-add")]
     public static void ShacoBoxKeepsItsStealthAdd()
     {
@@ -269,8 +271,9 @@ public static partial class ChampionLiveRegressionChecks
         match.CastGround(0, new Position2(7000, 7300), slot: 1);
         var steps = FlushWindow(match, 3.0);
         var box = ShacoBoxOf(match);
-        TestAssert.True(steps.Count(packet => packet.Opcode == SpellPackets.BuffAddOpcode && IsAddOrRemoveOf(packet, box.NetId, stealth)) > 0,
-            "the box keeps its Stealth, so its add goes out");
+        TestAssert.True(box.Buffs.Any(buff => buff.Name == "Stealth"), "the box keeps its Stealth");
+        TestAssert.Equal(0, steps.Count(packet => packet.Opcode == SpellPackets.BuffAddOpcode && IsAddOrRemoveOf(packet, box.NetId, stealth)),
+            "the box's BUFF_Internal Stealth add stays off the wire");
         TestAssert.Equal(0, SameFlushPairs(steps, box.NetId, stealth), "no Stealth remove shares the flush of its add");
     }
 
@@ -371,7 +374,9 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(0, SameFlushPairs(steps, sona.NetId, check),
             $"R sends no check remove and add in one flush (wire: remove slot {WireSlotOf(steps, sona.NetId, check, 0x80)}, " +
             $"add slot {WireSlotOf(steps, sona.NetId, check, SpellPackets.BuffAddOpcode)})");
-        TestAssert.True(RenewalsOf(steps, sona.NetId, slot) > 0, "R renews the copy the client holds in the slot the check left");
+        // 1.0.0.150: the check is BUFF_Internal (Spells/SonaSongofDiscord.luaobj), so the client holds no copy to renew: an internal buff never
+        // reaches the client (Riot's 150/151 replays carry no type-0 BuffAdd2).
+        TestAssert.Equal(0, RenewalsOf(steps, sona.NetId, slot), "R renews nothing: the client never held the BUFF_Internal check");
     }
 
     // Batch 390 (BUF-FLUSH): Lux's R removes the charge and re-adds it in the same tick (the sweep's Lux R row). Here the charge holds a slot

@@ -16,9 +16,10 @@ using Amberline.Simulation.Stats;
 namespace Amberline.Tests;
 
 /// <summary>
-/// Boots of Mobility (3117) on the wire (batch 954): its debuff reaches the wearer's client as BUFF_Internal (type 0) with the hidden byte
-/// clear, whether a control or a hit comes first. The stock client never gives a type-0 buff a slot on the buff bar, so the debuff is not
-/// the blank grey square the owner reported; a control on the wearer keeps its own row and its own type beside it.
+/// Boots of Mobility (3117) on the wire (batch 954): its debuff is BUFF_Internal (type 0), so it never gives the buff bar the blank grey
+/// square the owner reported, whether a control or a hit comes first; a control on the wearer keeps its own row and its own type.
+/// 1.0.0.150 (20 December 2026): a BUFF_Internal buff no longer reaches the client at all, as on Riot's server (not one type-0 BuffAdd2 among
+/// the 276 385 of the 1.0.0.150/151 replays in 150/replays), so the debuff stays off the wire.
 /// </summary>
 public static partial class ChampionLiveRegressionChecks
 {
@@ -32,12 +33,7 @@ public static partial class ChampionLiveRegressionChecks
             var label = hitFirst ? "hit first" : "control first";
             var adds = BootsWireAdds(hitFirst);
             var debuffAdds = adds.Where(entry => entry.Hash == debuff).ToList();
-            TestAssert.True(debuffAdds.Count > 0, $"the boots debuff reaches the wire ({label})");
-            foreach (var debuffAdd in debuffAdds)
-            {
-                TestAssert.True(debuffAdd.Type == 0, $"the boots debuff goes out as BUFF_Internal ({label}): type {debuffAdd.Type}");
-                TestAssert.True(debuffAdd.Hidden == 0, $"the boots debuff's hidden byte is clear ({label})");
-            }
+            TestAssert.True(debuffAdds.Count == 0, $"the BUFF_Internal boots debuff stays off the wire ({label}): {debuffAdds.Count} adds");
             TestAssert.True(adds.Any(entry => entry.Hash == fear && entry.Type == (byte)BuffType.Fear),
                 $"a control keeps its own type beside the debuff ({label})");
         }
