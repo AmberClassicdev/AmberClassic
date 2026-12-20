@@ -9,7 +9,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "TeamID", DestVarTable = "NextBuffVars", SrcVar = "TeamID" } },
   { Function = BBSpawnMinion, Params = { Name = "Seed", Skin = "SyndraSphere", AiScript = "idle.lua", PosVar = "LandPos",
       Team = TEAM_NEUTRAL, TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = true, Invulnerable = true, MagicImmune = true,
-      IgnoreCollision = true, Placemarker = false, VisibilitySize = 0, DestVar = "Sphere", GoldRedirectTargetVar = "Attacker" } },
+      IgnoreCollision = false, Placemarker = false, VisibilitySize = 0, DestVar = "Sphere", GoldRedirectTargetVar = "Attacker" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Life", SpellName = "SyndraQ", Effect = 2 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Sphere", AttackerVar = "Attacker", BuffName = "SyndraQSpell",
       BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
