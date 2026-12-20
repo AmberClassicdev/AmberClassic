@@ -168,7 +168,14 @@ public static class BbMalzaharChecks
         TestAssert.Equal(5, hits.Count, "five ticks: the first 0.25 s after the zone lands, then one each second");
         TestAssert.Near(0.25, hits[0].At - castAt, 0.05, "no cast time (150 data: instant), the first tick 0.25 s after the cast");
         // 1.0.0.150: a 1 s periodic waits for the first pass at least a second after the last run: 1.03 to 1.05 s at Riot, 1.067 s on our 30 Hz step.
-        for (var i = 1; i < hits.Count; i++) TestAssert.Near(1.04, hits[i].At - hits[i - 1].At, 0.05, "one tick each second, on the holder's pass");
+        // BBExecutePeriodically keeps its due grid (track + period, BuildingBlocksBase function 92) and runs on the first pass at or past each
+        // due time: 1.03-1.04 s apart at Riot with a 0.78 s catch-up once the pass drift passes a pass (Amumu's Despair and Karthus' Defile,
+        // 150/151 replays); our pass is 0.267 s, so the catch-up (0.8 s) comes every fourth tick.
+        for (var i = 1; i < hits.Count; i++)
+        {
+            var gap = hits[i].At - hits[i - 1].At;
+            TestAssert.True(gap >= 1.0 - HolderPass150.Lag - 1e-6 && gap <= 1.0 + HolderPass150.Lag + 1e-6, $"one tick each second, on the holder's pass ({gap:0.000})");
+        }
         var expected = Mitigated(maxHealth * (ZonePercent[0] + 0.0001 * ap), match.Foe.SpellBlock);
         foreach (var hit in hits)
             TestAssert.Near(expected, hit.Dealt, 0.05, "a hero loses 4 percent of her maximum health plus 0.01 percent per point of ability power, before resistance");

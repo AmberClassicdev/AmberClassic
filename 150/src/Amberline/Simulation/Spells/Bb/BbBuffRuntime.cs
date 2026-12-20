@@ -2100,7 +2100,7 @@ internal sealed class BbBuffRuntime
             // poll: Syndra's E marker and R volley, Elise's spiderlings, Lulu's Pix, Draven's catch) or one a hand-written buff script asks
             // for itself (NautilusSplashZone's 0.28 s waves, measured 0.29 s at Riot) keeps the step clock of batches 937 and 175.
             var stepClock = instance.TickRate > 0.0 &&
-                (instance.TickRate < ActionsUpdateInterval - 1e-9 || instance.Script.SourcePath.EndsWith(".lua", StringComparison.OrdinalIgnoreCase));
+                (instance.TickRate < ActionsUpdateInterval - 1e-9 || Amberline.Data.GameDataPaths.AuthoredSpell(buff.Name));
             // 1.0.0.150 (Riot replays, Urgot's R: UrgotSwapMissile, 1 s, sends nothing on the pass after its end): on the pass that ends a buff
             // (BuffLifecycle.ExpiryPassDue) the buff is gone before its update; a buff whose first update is still pending keeps that one run.
             var lapsing = _host.Spells.Buffs.ExpiresOnHolderPass && _host.Spells.SelfUpdateDue(unit) && buff.ExpiresAt - dt <= 1e-9 &&
@@ -2155,7 +2155,8 @@ internal sealed class BbBuffRuntime
                 // ActionsFirstLinePending): the shipped applicators live a tenth of a second. The run stands for that pass, so the next
                 // one waits a whole line more: the step a buff outlives its computed end by (ExpiresAt <= 0 has no tolerance) never
                 // meets the pass for a second run, and a short-lived buff cannot spin.
-                if (!due && instance.ActionsFirstLinePending && instance.LifeEndsAt <= nextPass - 1e-9)
+                // 1.0.0.150: not when buffs end on their holder's pass (Riot replays): the buff then lives to that pass and takes its run there.
+                if (!due && instance.ActionsFirstLinePending && !_host.Spells.Buffs.ExpiresOnHolderPass && instance.LifeEndsAt <= nextPass - 1e-9)
                 {
                     due = true;
                     nextPass += ActionsUpdateInterval;

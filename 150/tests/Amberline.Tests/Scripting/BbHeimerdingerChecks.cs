@@ -147,7 +147,9 @@ public static class BbHeimerdingerChecks
         match.Foe.Position = new Position2(turret.Position.X + 350.0, turret.Position.Z);
         var health = match.Foe.Health;
         match.Advance(1.5);
-        TestAssert.Equal(MinionAiState.Engage, turret.MinionState, "TimerFindEnemies engaged the foe in reach (AI_ATTACKMOVE_ATTACKING)");
+        // 1.0.0.150: the turret's scan now meets the foe on a pass where H28GEvolutionTurret's shipped hero pick (H28GEvolutionTurretSpell2, the
+        // closest hero within 425: BBApplyTaunt to it) is still on, so the engage may read as that taunt: either way the foe is its target.
+        TestAssert.True(turret.MinionState is MinionAiState.Engage or MinionAiState.Taunted, $"TimerFindEnemies engaged the foe in reach (AI_ATTACKMOVE_ATTACKING or the pick's taunt): {turret.MinionState}");
         TestAssert.Equal(match.Foe.NetId, turret.AttackTarget, "the foe is its target");
         TestAssert.True(health - match.Foe.Health > 15.0, $"and it hits her (lost {health - match.Foe.Health})");
 

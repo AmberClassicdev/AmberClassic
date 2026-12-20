@@ -203,7 +203,8 @@ public static partial class ChampionLiveRegressionChecks
         void Stand(double centre)
         {
             hero.Position = new Position2(ball.Position.X - centre, ball.Position.Z);
-            match.Runtime.Tick(.1);
+            // 1.0.0.150: the check is OrianaGhost's update, which runs on its holder's pass (0.26 s at Riot).
+            match.Runtime.Tick(.1 + HolderPass150.Lag);
         }
 
         // OrianaGhost.BuffOnUpdateActions: Distance > 1125 returns the ball, Distance <= 25 picks it up; the distance is the gap between the bodies.

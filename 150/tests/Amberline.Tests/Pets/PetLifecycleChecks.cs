@@ -33,6 +33,8 @@ public static class PetLifecycleChecks
             var deadline = victim.RespawnAt;
             var gold = killer.Gold; var deaths = victim.ChampionDeaths;
             runtime.Tick(1);
+            // 1.0.0.150: YorickRADelay ends on the holder's pass at or past its duration (0 to 0.26 s later), and its end adds the zombie buff.
+            for (var step = 0; step < 9 && !victim.Buffs.Any(buff => buff.Name == "YorickRAZombie"); step++) runtime.Tick(1.0 / 30.0);
             TestAssert.True(victim.YorickRevival is not null && victim.Alive);
             var capture = new PacketCapture();
             runtime.Delivery.AddObserver(new ReplicationObserver(0x93000110, Team.Order, victim.NetId, capture));
