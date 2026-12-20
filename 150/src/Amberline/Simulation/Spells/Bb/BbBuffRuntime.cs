@@ -106,12 +106,9 @@ internal sealed class BbBuffRuntime
     /// (<see cref="BbBuffInstance.ActionsFirstLinePending"/>).
     /// </para>
     /// <para>
-    /// It is the <em>bare</em> hook that runs on this tick: one that schedules a <c>BBExecutePeriodically</c> of its own is the
-    /// periodic's caller, and the due test lives inside the hook on the host clock. Such a hook keeps the every-update poll
-    /// (<see cref="BbBuffInstance.ActionsCarriesPeriodic"/>), or the script's period never resolves — Tryndamere's Spinning Slash
-    /// scans every 0.1 s, the Bushwhack trap arms after 0.9, Annie's burning pulses every 1.0, Brand's blaze every 1.05, Yorick's
-    /// decay every 0.9 and his cloud every 0.5. Batches 143 to 159 shipped those scripts on the every-update cadence and their
-    /// checks pin the lines; the shipped period, not the poll, is what those hooks are written to.
+    /// A hook that schedules a <c>BBExecutePeriodically</c> of its own (and has no TickRate) runs on the same pass: the periodic's
+    /// due test lives inside the hook, so its period is only tested four times a second. The Riot 150 replays show it (first tick 0
+    /// to 0.26 s after the cast, Tryndamere's 0.1 s slash every pass); batches 143 to 159 had polled those hooks every step.
     /// </para>
     /// </summary>
     internal const double ActionsUpdateInterval = 0.25;
@@ -1251,9 +1248,8 @@ internal sealed class BbBuffRuntime
                 // MutateNextAt: the holder's line goes on.
                 instance.ActionsNextAt = _host.Spells.CurrentTime;
                 instance.ActionsFirstLinePending = true;
-                // A hook that schedules its own BBExecutePeriodically has to be polled every update: the period is tested inside the
-                // hook on the host clock, so a hook polled four times a second never admits Tryndamere's 0.1 s scan, Annie's 1.0 s
-                // pulse, Brand's 1.05 s tick or the Bushwhack trap's 0.9 s arming on its own lines (see ActionsCarriesPeriodic).
+                // Whether the hook schedules its own BBExecutePeriodically. Without a TickRate it runs on the holder's pass like a bare
+                // hook (Riot 150 replays, see OnTick); with one it takes its first run at the buff's first update (batch 937).
                 instance.ActionsCarriesPeriodic = script.Walk().Any(entry =>
                     string.Equals(entry.Hook, "BuffOnUpdateActions", StringComparison.Ordinal) &&
                     string.Equals(entry.Block.Function, "BBExecutePeriodically", StringComparison.Ordinal));
@@ -2114,16 +2110,21 @@ internal sealed class BbBuffRuntime
                 due = instance.TickElapsed + 1e-9 >= instance.TickRate;
                 if (due) instance.TickElapsed -= instance.TickRate;
             }
-            else if (!instance.ActionsCarriesPeriodic)
+            else
             {
+                // Riot 150 replays (spectator 150/151 wire): a TickRate-less hook that carries a BBExecutePeriodically runs on this same
+                // pass, not on every step. GGun, GarenBladestorm, MonkeyKingSpinToWin and InfiniteDuressChannel (0.5 s, ExecuteImmediately)
+                // show their first tick 0 to 0.26 s after the cast and then about one every 0.52 s; slash (0.1 s) ticks every 0.26 s and
+                // Meditate (0.5 s) every 0.52 s, i.e. the period is only tested on the holder's pass. Polling these hooks every step gave
+                // the first tick at the cast and a sub-pass period at its own rate. (Riot's pass drifts to about 0.26 s, ours stays on
+                // the 0.25 s line: a 0.5 s period comes out 0.50 here and 0.52 there.)
                 // Batch 720 (owner decision, 8 November 2026). Reconstruction: no shipped file or source gives the phase (batch 718's
                 // research leans weakly this way). A bare hook runs on its holder's 0.25 s pass, the unit's one update line
                 // (SpellSystem.SelfUpdateDue, the line the self-buff polls run on: retail's per-unit obj_AI_Base update throttle,
                 // srvNextUpdate, under which UpdateBuffActions runs). The first run is the holder's next pass after the add: the line
                 // is stepped in SpellSystem.Tick and this hook runs in TickBuffs after it, so an add earlier in a pass step (a dash's
                 // landing hit, a cast, an attack's hit) runs in that step, and one after the holder's buff update (between two steps,
-                // or inside TickBuffs) waits for the next pass. Batch 175 ran it one interval after the add. A hook that owns a
-                // BBExecutePeriodically runs every update and its own period decides (see ActionsCarriesPeriodic). One run per update
+                // or inside TickBuffs) waits for the next pass. Batch 175 ran it one interval after the add. One run per update
                 // at most: ActionsNextAt is the next run's not-before, the holder's next line after each run. A line the clock has
                 // passed is skipped, never repaid (the holder's line advances by whole intervals): repaying it ran the hook once per
                 // simulation step until the debt was gone, which turned Twisted Fate's deck at the step rate (owner finding, 24 October 2026).
