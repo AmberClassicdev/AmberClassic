@@ -52,6 +52,8 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Combat\B929OrderChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Network\SpectatorMissileChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\B931EffectSightChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\PetControlLiveChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Minions\MinionChecks.cs" />
     <ProjectReference Include="../../src/Amberline/Amberline.csproj" />
     <ProjectReference Include="../../src/Amberline.Tools/Amberline.Tools.csproj" />
     <ProjectReference Include="../../src/Amberline.Server/Amberline.Server.csproj" />

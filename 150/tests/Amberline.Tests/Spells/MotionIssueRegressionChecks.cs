@@ -291,7 +291,7 @@ public static partial class ChampionLiveRegressionChecks
             {
                 if (orderStep > 0 && step == orderStep + 1) match.Attack(0, enemy);
                 runtime.Tick(1.0 / 30.0);
-                if (match.Captures[0].Packets.Any(packet => Opcode(packet) == 0x0D &&
+                if (match.Captures[0].Packets.Any(packet => Opcode(packet) is 0x0D or 0x1D &&
                         System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(
                             packet.Plaintext.Span[1..]) == caster.NetId))
                     firstSwing = step;

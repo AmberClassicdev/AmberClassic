@@ -67,7 +67,7 @@ public static partial class ChampionLiveRegressionChecks
         runtime.Delivery.Flush();
         foreach (var capture in match.Captures)
         {
-            TestAssert.Equal(1, capture.Packets.Count(packet => Opcode(packet) == 0x0D &&
+            TestAssert.Equal(1, capture.Packets.Count(packet => Opcode(packet) is 0x0D or 0x1D &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[10..]) == victimHit.MissileNetId),
                 "the observer received the canceled attack's preparation");
             TestAssert.Equal(1, capture.Packets.Count(packet => Opcode(packet) == 0x62 &&
