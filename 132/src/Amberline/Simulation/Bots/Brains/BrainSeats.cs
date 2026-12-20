@@ -789,7 +789,11 @@ public sealed class BrainSeats
                 "SummonerExhaust" => 550.0, "SummonerDot" => 600.0, "SummonerFlash" => 400.0, "SummonerSmite" => 625.0, _ => 0.0,
             };
         }
-        foreach (var buff in hero.Buffs) self.Buffs.Add(buff.Name);
+        foreach (var buff in hero.Buffs)
+        {
+            self.Buffs.Add(buff.Name);
+            self.BuffStacks[buff.Name] = self.BuffStacks.GetValueOrDefault(buff.Name) + Math.Max(1, buff.Stacks);
+        }
         (self.CleanseHard, self.CleanseSoft) = Cleansable(hero, _combat.CurrentTime);
         self.SkillPoints = hero.SkillPoints;
         self.Gold = hero.Gold;
@@ -995,6 +999,13 @@ public sealed class BrainSeats
         return null;
     }
 
+    /// <summary>The camps' large monsters by character name (1.0.0.132 DATA/Characters): Summoner's Rift and the Twisted Treeline.</summary>
+    private static readonly HashSet<string> BigMonsters = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "GiantWolf", "Golem", "Wraith", "AncientGolem", "LizardElder", "Dragon", "Worm",
+        "TwistedGiantWolf", "TwistedGolem", "TwistedBlueWraith", "TwistedLizardElder",
+    };
+
     private UnitView View(Entity observer, Entity unit, bool visible)
     {
         var view = new UnitView
@@ -1011,6 +1022,8 @@ public sealed class BrainSeats
             },
             Team = unit.Team,
             Visible = visible,
+            Big = unit.Kind == EntityKind.Minion ? unit.MinionType is MinionType.Siege or MinionType.Super
+                : unit.Kind is EntityKind.Monster or EntityKind.Neutral && BigMonsters.Contains(unit.Name ?? ""),
             Dead = !unit.Alive,
             Lane = unit.MinionLane switch { "L" => 0, "C" => 1, "R" => 2, _ => -1 },
             Position = unit.Position,
