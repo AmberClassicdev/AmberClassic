@@ -152,7 +152,15 @@ internal static class CompanionLine
     /// start's log. 1.0.0.150 line: the game's own files play ARAM (LEVELS/Map3 in the mode ARAM: its shop and its CreateLevelProps), so the
     /// 132 line's ARAM shop and scene patches of Map3 are not applied here.
     /// </summary>
-    internal static string PrepareGame(string gameRelease) => "hud: " + HudPracticePanel.Apply(gameRelease) + "; runtimes: " + GameRuntimes.Ensure(gameRelease).Log;
+    internal static string PrepareGame(string gameRelease)
+    {
+        var hud = "hud: " + HudPracticePanel.Apply(gameRelease);
+        // NOT RETAIL (owner, 20 December 2026): softer stereo, the sound listener raised (AudioListenerFile). Never stops a start.
+        string audio;
+        try { audio = "audio: " + AudioListenerFile.Apply(gameRelease); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { audio = "audio: Audio.ini not written (" + exception.Message + ")"; }
+        return hud + "; " + audio + "; runtimes: " + GameRuntimes.Ensure(gameRelease).Log;
+    }
 
     /// <summary>
     /// NOT RETAIL (owner's ask, 20 December 2026: a new player gets every missing file): the line's last step of a player's install
