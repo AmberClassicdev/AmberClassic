@@ -251,10 +251,12 @@ public static partial class BbAnnieDifferentialChecks
             "FinalDamage flat 50, DAMAGESOURCE_SPELLAOE, credited to the buff caster");
         var first = double.Parse(pulses[0][..pulses[0].IndexOf(' ')], CultureInfo.InvariantCulture);
         var second = double.Parse(pulses[1][..pulses[1].IndexOf(' ')], CultureInfo.InvariantCulture);
-        // BBExecutePeriodically keeps overdue time (the next run is due at the previous due time + 1 s), so the spacing is
-        // one second to within the 1/30 s step.
-        TestAssert.Near(1.0, second - first, Step + 1e-6, "the period is one second");
-        TestAssert.True(first > 1.0 && first < 1.1, $"first pulse right after the first full second: {first}");
+        // The hook runs on the pet's update pass (every 8 steps of 1/30 s, 0.267 s: SpellSystem.StepSelfUpdate) and BBExecutePeriodically
+        // stamps the time it ran there, so the script's one second lands on every fourth pass: 32 steps, 1.067 s (recorded 1.0.0.132 games:
+        // a 1.0 s periodic every ~1.04 s). Never under the script's second, never a fifth pass.
+        var pass = 8 * Step;
+        TestAssert.Near(4 * pass, second - first, 1e-6, "the one-second period lands on every fourth update pass (1.067 s)");
+        TestAssert.True(first >= 1.0 - 1e-9 && first <= 1.0 + pass + 1e-6, $"first pulse on the first pass at or after the first full second: {first}");
 
         run.Foe.Position = pet.Position + new Position2(900, 0);
         run.Advance(0.6);

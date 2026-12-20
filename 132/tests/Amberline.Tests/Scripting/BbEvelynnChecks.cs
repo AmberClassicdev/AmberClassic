@@ -224,8 +224,13 @@ public static class BbEvelynnChecks
         }
         TestAssert.False(double.IsNaN(stealthAt), "the stealth begins without a cast or a hit");
         TestAssert.True(Buff(match.Hero, "ShadowWalk_internal") is null, "the walk is over");
-        // The script stamps TimeLastHit in TargetExecute, which an instant cast runs at the press: the stealth begins 1.5 s after the press.
-        TestAssert.Near(1.5, stealthAt - start, 0.06, "the stealth begins 1.5 s after the cast (TimeLastHit is stamped at the press)");
+        // The script stamps TimeLastHit in TargetExecute, which an instant cast runs at the press, and ShadowWalk_internal's BuffOnUpdateActions
+        // tests "1.5 s since the last hit" on her update pass (every 8 steps of 1/30 s, SpellSystem.StepSelfUpdate): the stealth begins on the
+        // first pass at or after 1.5 s, never before it and at most one pass (0.267 s) after. Recorded 1.0.0.132 games (178 casts with no
+        // damage dealt or taken in between): cast to the ShadowWalk add 1.51 to 1.78 s, spread evenly, median 1.656 s.
+        var delay = stealthAt - start;
+        TestAssert.True(delay >= 1.5 - 1e-6 && delay <= 1.5 + 8.0 / 30.0 + 0.04,
+            $"the stealth begins on the first update pass at or after 1.5 s from the cast (TimeLastHit is stamped at the press): {delay:0.###}");
         // The stealth lasts its rank's duration: ten seconds at rank one.
         Advance(match, 9.5);
         TestAssert.True(Buff(match.Hero, "ShadowWalk") is not null, "still stealthed at 9.5 s into it");

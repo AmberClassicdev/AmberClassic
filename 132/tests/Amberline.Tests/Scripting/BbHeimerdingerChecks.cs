@@ -144,11 +144,17 @@ public static class BbHeimerdingerChecks
         TestAssert.Equal(MinionAiState.March, turret.MinionState, "nothing in reach: FindTargetOrMove's forward navigation (AI_ATTACKMOVESTATE)");
         TestAssert.Equal((uint?)null, turret.AttackTarget, "and no target");
 
-        match.Foe.Position = new Position2(turret.Position.X + 350.0, turret.Position.Z);
+        // In its reach (525) and outside the 425 of the turret buff's own scan: H28GEvolutionTurret's BuffOnUpdateActions (a 0.5 s
+        // BBExecutePeriodically) taunts the turret onto the nearest hero within 425 (H28GEvolutionTurretSpell2, BBApplyTaunt), which is
+        // AI_TAUNTED, and that taunt's end leaves the state as it is when it falls inside a swing (Minion.luaobj's FindTargetOrMove only
+        // re-arms TimerFindEnemies while LastAutoAttackFinished is false). At 350 the state read 1.5 s later was whichever of the two that
+        // cycle was in. At 480 only Minion.luaobj's own scan engages her.
+        match.Foe.Position = new Position2(turret.Position.X + 480.0, turret.Position.Z);
         var health = match.Foe.Health;
         match.Advance(1.5);
         TestAssert.Equal(MinionAiState.Engage, turret.MinionState, "TimerFindEnemies engaged the foe in reach (AI_ATTACKMOVE_ATTACKING)");
         TestAssert.Equal(match.Foe.NetId, turret.AttackTarget, "the foe is its target");
+        TestAssert.False(turret.Buffs.Any(buff => buff.Name is "Taunt" or "H28GEvolutionTurretSpell2"), "no taunt of its own buff's scan at 480");
         TestAssert.True(health - match.Foe.Health > 15.0, $"and it hits her (lost {health - match.Foe.Health})");
 
         // Out of its reach (525) but in sight and well inside MAX_ENGAGE_DISTANCE (2500): only the blocked path lets it go.

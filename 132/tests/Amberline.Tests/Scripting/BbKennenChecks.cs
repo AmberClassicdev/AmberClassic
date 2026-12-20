@@ -299,11 +299,18 @@ public static class BbKennenChecks
         // The storm starts when its 0.25 s cast ends and lasts three seconds: 3.25 s after the press it is over.
         match.Advance(3.5);
         var hits = HitsOn(match, "Foe");
-        // The storm lasts three seconds at rank one; a single unit is struck about once a second, because the 0.5 s no-target buff keeps it out of the next pick.
-        TestAssert.Equal(3, hits.Count, "three ticks in three seconds");
+        // The storm lasts three seconds at rank one and strikes a single unit three times at most: the third strike finds two
+        // KennenShurikenStormHolder stacks and adds the five-second KennenShurikenNOCAST, which keeps the unit out of every later pick.
+        // Recorded 1.0.0.132 games (rank-one storms with one hero struck, 21 with two strikes or more): two or three strikes, never four,
+        // 0.52 s apart (10 gaps) or 1.04 s apart (16 gaps), e.g. 0 / 0.519 / 1.038 then nothing for the two seconds left.
+        TestAssert.Equal(3, hits.Count, "three strikes on one unit in a three-second storm");
         TestAssert.True(hits.All(hit => Math.Abs(hit.Raw - 80.0) < 0.01), "80 at rank one");
         TestAssert.Near(Mitigated(80.0, 30.0), hits[0].Dealt, 0.05, "80 magic after 30 resistance");
-        TestAssert.Near(1.0, hits[1].At - hits[0].At, 0.1, "one second between ticks on one unit");
+        // The 0.5 s periodic runs on his update pass (0.267 s) and stamps the time it ran: a pick every second pass, 0.533 s. The unit is struck
+        // again on the first pick its 0.5 s no-target buff has left (0.533 s later) or on the one after (1.067 s).
+        var gap = hits[1].At - hits[0].At;
+        TestAssert.True(Math.Abs(gap - 16.0 / 30.0) < 0.04 || Math.Abs(gap - 32.0 / 30.0) < 0.04,
+            $"two or four update passes between strikes on one unit (0.533 or 1.067 s): {gap:0.###}");
         TestAssert.True(Buff(match.Hero, "KennenShurikenStorm") is null, "the storm ends after three seconds");
         // Each tick marks the unit; the third mark detonates (the hero is immune afterwards, KennenMoSDiminish) and removes the marks.
         TestAssert.Equal(0, Stacks(match.Foe, "KennenMarkofStorm"), "the third tick's mark detonates and removes the marks");

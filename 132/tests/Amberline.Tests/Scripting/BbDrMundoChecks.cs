@@ -302,7 +302,10 @@ public static class BbDrMundoChecks
         TestAssert.Near(speed * (1.0 + SadismHaste[0]), match.Hero.Speed, 0.5, "the haste is 15 percent at rank one");
     }
 
-    /// <summary>SadismHeal heals 40 percent of his maximum health over twelve seconds (every half second, 0.01667 of the maximum each tick).</summary>
+    /// <summary>
+    /// SadismHeal heals 0.01667 of his maximum health per tick over twelve seconds; the script's half second lands every 0.533 s on the stats
+    /// sample (owner's choice of 20 December 2026, SpellSystem.StepSelfUpdate), so 22 ticks run, not the 24 that make 40 percent.
+    /// </summary>
     [Check("scripting.bb-drmundo-sadism-heals-forty-percent-of-max-health-over-twelve-seconds")]
     public static void SadismHealsOverTwelveSeconds()
     {
@@ -315,9 +318,15 @@ public static class BbDrMundoChecks
         match.Advance(14.0);
         TestAssert.True(Buff(match.Hero, "SadismHeal") is null, "the heal ends after its twelve seconds");
 
-        // 300 less the 60 the cost takes, plus 40 percent of the maximum over the twelve seconds, plus the base regeneration over about 14.5 seconds.
-        TestAssert.Near(300.0 - 60.0 + 0.4 * max + 1.45 * 14.5, match.Hero.Health, 12.0,
-            "the twelve seconds heal 40 percent of the maximum (regeneration aside)");
+        // 300 less the 60 the cost takes, plus the heal ticks, plus the base regeneration over about 14.5 seconds. A tick is a 24th of the 40
+        // percent (0.01667 of the maximum). SadismHeal's BuffOnUpdateStats runs its BBExecutePeriodically (0.5 s, not immediate) on the stats
+        // sample, 0.25 s after the last one at the first 1/30 s step that reaches it (0.267 s), and the periodic stamps the time it ran: a tick
+        // every second sample, 0.533 s, so 22 ticks fit the twelve seconds where a 0.5 s grid gave 24 (36.7 percent of the maximum, not 40).
+        // The tolerance is under one tick (8.7 here), so 21 or 23 ticks fail.
+        var tick = 0.4 * max / 24.0;
+        TestAssert.True(tick > 6.0 + 1.0, $"one tick ({tick:0.##}) is larger than the tolerance");
+        TestAssert.Near(300.0 - 60.0 + 22 * tick + 1.45 * 14.5, match.Hero.Health, 6.0,
+            "the twelve seconds heal 22 ticks of a 24th of 40 percent of the maximum (regeneration aside)");
     }
 
     /// <summary>The passive heals 0.3 percent of his maximum health every second while he lives (BBExecutePeriodically, no combat gate).</summary>

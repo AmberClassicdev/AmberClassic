@@ -56,10 +56,17 @@ public static class BbKarmaChecks
                 match.Hero.Level = level;
                 match.Runtime.HeroStats.Refresh(match.Hero, push: false);
                 match.Hero.Health = match.Hero.MaxHealth * health;
-                match.Advance(0.5);
+                // The stats hook samples on its own clock (a quarter second after the last sample, at the step that reaches it), so the
+                // ability power is the missing share of the last sample: one taken during the last 0.3 s, while she regenerates. It lies
+                // between the share 0.3 s ago and the share now (the same number on a line that samples on the last step).
+                match.Advance(0.2);
+                var missingBefore = 1.0 - match.Hero.Health / match.Hero.MaxHealth;
+                match.Advance(0.3);
                 var missing = 1.0 - match.Hero.Health / match.Hero.MaxHealth;
-                TestAssert.Near(missing * perMissing, match.Hero.AbilityPower, 0.01,
-                    $"level {level} at {health:P0} health: {perMissing} x the missing share ({missing:0.####})");
+                TestAssert.True(missingBefore - missing < 0.002, $"regeneration moves the share by little in 0.3 s ({missingBefore - missing:0.#####})");
+                TestAssert.True(match.Hero.AbilityPower >= missing * perMissing - 0.01 && match.Hero.AbilityPower <= missingBefore * perMissing + 0.01,
+                    $"level {level} at {health:P0} health: {perMissing} x the missing share of the last sample ({missing:0.####} now, " +
+                    $"{missingBefore:0.####} 0.3 s ago): {match.Hero.AbilityPower:0.####}");
             }
             match.Refill();
             match.Advance(0.5);
