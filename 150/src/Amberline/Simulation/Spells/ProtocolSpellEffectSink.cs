@@ -605,6 +605,14 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// <summary>The 150 package key recorded for an effect by its net id, 0 for none (Patch150Units.FxPackageOfEffect).</summary>
     public uint PackageOf(uint effectNetId) => _packages.TryGetValue(effectNetId, out var key) ? key : 0;
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _fourths = new();
+
+    /// <inheritdoc />
+    public uint EffectFourthNetId { get; set; }
+
+    /// <summary>The 150 fourth net id recorded for an effect, 0 for none (Patch150Units.FxFourthOfEffect).</summary>
+    public uint FourthOf(uint effectNetId) => _fourths.TryGetValue(effectNetId, out var unit) ? unit : 0;
+
     public uint CreateEffect(string effectName, Position2 position, Position2? target = null,
         uint targetNetId = 0, uint bindNetId = 0, Position3 direction = default,
         Position2? ownerPosition = null, Team? alliedTeam = null, string? enemyEffectName = null,
@@ -640,6 +648,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         }
         var effect = _allocate(UnitType.Missile);
         if (EffectPackage != 0) _packages[effect] = EffectPackage;
+        if (EffectFourthNetId != 0) _fourths[effect] = EffectFourthNetId;
+        // A spell's hit effect (BbHookRouter.DrawDefaultEffect) goes out at the origin with height 0, as Riot's 150 server sent it.
+        var atOrigin = EffectFourthNetId != 0 && position.Equals(default(Position2));
         // Native 0x8C uses its third position to refresh targetNetId. Keep an
         // explicit ownerPosition, and leave unbound effects' legacy field alone.
         var targetObjectPosition = ownerPosition ??
@@ -696,7 +707,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             // stem is the name the create can resolve to.
             var hashName = GameData.ParticleStem(name);
             return FxPackets.CreateGroup(SpellPackets.BuffNameHash(hashName), effect,
-                position: source, bounds: _bounds, heightProvider: height,
+                position: source, bounds: _bounds, heightProvider: atOrigin ? static (_, _) => 0f : height,
                 targetPosition: targetPoint, ownerPosition: targetAnchor,
                 targetNetId: targetNetId, bindNetId: bindNetId, flags: flags,
                 direction: direction,
@@ -709,6 +720,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     {
         if (effectNetId == 0) return;
         _packages.TryRemove(effectNetId, out _);
+        _fourths.TryRemove(effectNetId, out _);
         var packet = FxPackets.Kill(effectNetId);
         if (_queue is IReplicationIntentQueue typed)
         {

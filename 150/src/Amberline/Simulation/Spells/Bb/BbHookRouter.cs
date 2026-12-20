@@ -564,15 +564,32 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // and the log shows each of those killing blows sent as Die, then the bound effect. A dying target gets the effect at its
         // position instead, bound to nothing. Retail draws the pair on the client (the cast routine).
         var dying = !target.Alive || target.Health <= 0.0;
-        if (world)
+        var effects = _host.Spells.Effects;
+        // 1.0.0.150 (Riot's LoLReplay replays of October 2012, AlphaStrike_tar, BlindShot_tar, corki_gatlin_impact_buf, Dazzle_tar,
+        // permission_shadowbolt_tar, permission_mana_flare_tar): the hit effect names the attacker's package, is bound to the unit hit at the
+        // spell's hit bone (root for Veigar's Primordial Burst), has no target object, flags 0, the attacker as the fourth net id (@0xC) and
+        // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height) on a living target.
+        effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World);
+        effects.EffectFourthNetId = (frame.Caster ?? frame.Owner)?.NetId ?? 0;
+        try
         {
-            var character = target.ScriptCharacterData?.SkinName ?? (target.UnitType == UnitType.Hero ? target.ChampionName : target.BoundCharacter ?? target.Name);
-            var height = bone is null ? 0.0 : (_host.Spells.Data.JointHeight(character, target.SkinId, bone) ?? 0.0) * Amberline.Simulation.Buffs.ModelScale.Of(target);
-            _host.Spells.Effects.CreateHitEffect(effect, target.Position, dying ? 0u : target.NetId, height);
+            if (world && dying)
+            {
+                var character = target.ScriptCharacterData?.SkinName ?? (target.UnitType == UnitType.Hero ? target.ChampionName : target.BoundCharacter ?? target.Name);
+                var height = bone is null ? 0.0 : (_host.Spells.Data.JointHeight(character, target.SkinId, bone) ?? 0.0) * Amberline.Simulation.Buffs.ModelScale.Of(target);
+                effects.CreateHitEffect(effect, target.Position, 0u, height);
+            }
+            else if (world)
+                effects.CreateEffect(effect, default, target: default, bindNetId: target.NetId, ownerPosition: default, boneName: bone);
+            else
+                effects.CreateEffect(effect, target.Position, targetNetId: dying ? 0u : target.NetId,
+                    bindNetId: dying ? 0u : target.NetId, boneName: dying ? null : bone);
         }
-        else
-            _host.Spells.Effects.CreateEffect(effect, target.Position, targetNetId: dying ? 0u : target.NetId,
-                bindNetId: dying ? 0u : target.NetId, boneName: dying ? null : bone);
+        finally
+        {
+            effects.EffectPackage = 0;
+            effects.EffectFourthNetId = 0;
+        }
         frame.Effects.Add((effect, target.NetId));
     }
 
