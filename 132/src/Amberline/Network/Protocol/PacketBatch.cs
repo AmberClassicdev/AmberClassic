@@ -3,7 +3,7 @@ namespace Amberline.Network.Protocol;
 /// <summary>
 /// The 1.0.0.132 batch packet (opcode 0xFF), as retail sent it on channel 3. Read from 264 LOLReplay recordings of that client
 /// (archive.org lrpkts_420.7z, client MD5 d00b5d31…, January 2012): retail packed almost every reliable channel-3 packet of a tick
-/// into one 0xFF, 2 to about 31 packets and under 600 bytes, and sent a lone packet as it is. Every recorded batch decodes with
+/// into one 0xFF, 2 to 76 packets and 513 bytes at most (<see cref="Fits"/>), and sent a lone packet as it is. Every recorded batch decodes with
 /// nothing left over under this layout:
 /// <list type="bullet">
 /// <item><c>0xFF</c>, the packet count (u8);</item>
@@ -19,8 +19,16 @@ public static class PacketBatch
     public const byte Opcode = 0xFF;
     public const byte Channel = LeagueProtocolConstants.CombatChannel;
 
-    /// <summary>Retail's largest batches stayed under 600 bytes (one per MTU-sized datagram).</summary>
-    public const int MaxBytes = 600;
+    /// <summary>
+    /// Retail closed a batch when its bytes so far plus the next packet's whole length (opcode and net id counted, not the shorter
+    /// entry) reached 512: in 39 recordings every packet added to a batch (3,471,911 of them) has that sum at 511 or less, and the
+    /// packets that opened the next batch of the same datagram have it at 512 or more (12,325 of 14,011; the other 1,686, at any size,
+    /// are not explained). The largest batch is 513 bytes: 511 plus the two bytes an entry can cost over its packet.
+    /// </summary>
+    public const int MaxBytes = 512;
+
+    /// <summary>Whether retail added a packet of <paramref name="packetLength"/> bytes to a batch of <paramref name="batchBytes"/> so far.</summary>
+    public static bool Fits(int batchBytes, int packetLength) => batchBytes + packetLength < MaxBytes;
 
     public const int MaxPackets = 255;
 
@@ -55,7 +63,7 @@ public static class PacketBatch
     {
         if (packets.Count < 2 || packets.Count > MaxPackets)
             throw new ArgumentOutOfRangeException(nameof(packets), "A batch carries 2 to 255 packets.");
-        var output = new List<byte>(MaxBytes) { Opcode, (byte)packets.Count };
+        var output = new List<byte>(MaxBytes + 2) { Opcode, (byte)packets.Count };
         var first = packets[0];
         if (!CanCarry(first)) throw new ArgumentException("The first packet cannot be batched.", nameof(packets));
         output.Add((byte)first.Length);

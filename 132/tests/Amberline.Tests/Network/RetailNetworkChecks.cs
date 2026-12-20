@@ -110,6 +110,37 @@ public static class RetailNetworkChecks
         TestAssert.True(!PacketBatch.Batches(large), "a packet past 255 bytes goes alone, as retail");
     }
 
+    [Check("network.retail-batch-closes-at-512-bytes")]
+    public static void BatchClosesAtRetailSize()
+    {
+        // Recorded: the bytes so far plus the next packet's whole length stay at 511 or less; at 512 the packet opens the next batch.
+        TestAssert.True(PacketBatch.Fits(488, 23), "488 + 23 = 511: added");
+        TestAssert.True(!PacketBatch.Fits(489, 23), "489 + 23 = 512: the next batch");
+        // The largest batch this rule allows is the largest recorded one, 513 bytes: a batch at 280 takes a 231-byte packet of another
+        // opcode on a far net id, whose entry costs 233.
+        var packets = new List<byte[]> { Packet(0x1D, 0x40000001, 250) };
+        var bytes = 2 + PacketBatch.EntryLength(packets[0], default, first: true);
+        while (bytes < 280)
+        {
+            var next = Packet(0x1D, 0x40000001, 280 - bytes - 2);
+            bytes += PacketBatch.EntryLength(next, packets[^1], first: false);
+            packets.Add(next);
+        }
+        TestAssert.Equal(280, bytes);
+        var last = Packet(0xBE, 0x40001000, 226);
+        TestAssert.True(PacketBatch.Fits(bytes, last.Length), "280 + 231 = 511");
+        packets.Add(last);
+        TestAssert.Equal(513, PacketBatch.Encode(packets).Length);
+    }
+
+    private static byte[] Packet(byte opcode, uint netId, int payload)
+    {
+        var packet = new byte[5 + payload];
+        packet[0] = opcode;
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(1), netId);
+        return packet;
+    }
+
     [Check("network.retail-shape-sends-routes-and-replication-unsequenced")]
     public static void ShapeMatchesRetailChannels()
     {

@@ -1068,8 +1068,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         }
         if (pending is not null)
         {
-            var entry = PacketBatch.EntryLength(plaintext, pending.Packets[^1], first: false);
-            if (pending.Packets.Count >= PacketBatch.MaxPackets || pending.Bytes + entry > PacketBatch.MaxBytes)
+            if (pending.Packets.Count >= PacketBatch.MaxPackets || !PacketBatch.Fits(pending.Bytes, plaintext.Length))
             {
                 FlushBatch(peer.ConnectionId);
                 pending = null;
