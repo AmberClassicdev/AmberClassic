@@ -1,6 +1,7 @@
 -- NOT RETAIL. Transform: Mercury Hammer, 1.0.0.150. The globals are the 150 file's. The reverse of JayceStanceHtG: the hammer's spells come
 -- back with their kept cooldowns (HammerReady0-2), the cannon's are kept (GunReady0-2), Jayce gains JayceStanceHammer (armor and magic
--- resist), his next hammer attack is charged (JaycePassiveMeleeAttack) and he gets the same 1.25 s haste. His attack slots go back to the hammer's (BBSetAttackSlots150)
+-- resist), his next hammer attack is charged (JaycePassiveMeleeAttack) and he gets the same haste for 1.5 s (Riot's 1.0.0.151 server: 1.5 s on the change to the hammer, 1.25 s to the
+-- cannon; the 150 passive text gives 1.25 s; Jayce has no change in 151). His attack slots go back to the hammer's (BBSetAttackSlots150)
 -- and his animations to the hammer's (the cannon's overrides cleared). A cannon attack override still set (Hyper Charge) is removed.
 SelfExecuteBuildingBlocks = {
   {Function = BBSetAttackSlots150, Params = {TargetVar = "Owner", Slot1 = 0, Slot2 = 1, CritSlot = 4}},
@@ -54,7 +55,7 @@ SelfExecuteBuildingBlocks = {
     SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = true}},
   {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceStanceGun", ResetDuration = 0}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceStanceHammer", BuffAddType = BUFF_REPLACE_EXISTING,
-    StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+    StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 250000, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JaycePassiveMeleeAttack", ResetDuration = 0}},
   {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JaycePassiveRangedAttack", ResetDuration = 0}},
@@ -63,7 +64,7 @@ SelfExecuteBuildingBlocks = {
     StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JaycePassiveHaste", BuffAddType = BUFF_REPLACE_EXISTING,
-    StacksExclusive = true, BuffType = BUFF_Haste, MaxStack = 1, NumberOfStacks = 1, Duration = 1.25, BuffVarsTable = "NextBuffVars",
+    StacksExclusive = true, BuffType = BUFF_Haste, MaxStack = 1, NumberOfStacks = 1, Duration = 1.5, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jayce_model_swap.troy", Flags = 0, EffectIDVar = "Swap",
     TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
