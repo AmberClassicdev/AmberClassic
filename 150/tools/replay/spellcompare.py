@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Spell by spell: what the Riot server sends for a champion, against what our server sends.
+
+Usage:
+  GAME_DATA_ROOT=/tmp/lol150/files python3 spellcompare.py --riot <wire...> [--ours <wire...>] [--champion Elise] [--out report.md]
+
+Wire files: one packet per line, "seconds peer channel opcode132 length hex150" (the format of trace150.wire, of
+`match --wire150`, and of towire.py for replays). Lines whose hex is "-" are skipped.
+
+What is read (1.0.0.150 layouts, see ../protocol/PROTOCOL-150.md and wirecheck.py):
+  0x49 CreateHero     unit net id @5, character name @0x97       -> which unit is which champion
+  0xB2 CastSpellAns   caster = packet net id, spell hash @12      -> a cast
+  0x3A MissileReplication spell hash @0x68                        -> missile of a spell
+  0x85 FXCreateGroup  per group: package key @0, effect hash @4   -> effect, the package names the emitting character
+  0xB4 BuffAdd2       name @9, package @13, duration f32 @21, caster @25
+  0xAD PlayAnimation  unit = packet net id, flags u32 @5, f32 @9, name @13 (as seen in Riot traffic)
+Package key = hash of "[Character]<name><skin %02d>" (lower case, h*0x1003F + c). Elise's spider form uses EliseSpider's.
+
+Each effect, buff, missile and animation of a champion goes to that champion's latest cast (all casts of the same
+50 ms, e.g. EliseSpiderEInitial + EliseSpiderE) if it came less than --window seconds after it, otherwise to "(no cast)" (passives, attacks, auras). For each spell the report gives the
+number of casts, then each name with the share of casts that brought it and the median delay after the cast.
+With --ours, a name Riot sends in at least --min-share of the casts and ours never sends is flagged MISSING, a name
+ours sends and Riot never sends is flagged EXTRA (only for spells both sides cast).
+"""
+import argparse
+import os
+import statistics
+import struct
+import sys
+from collections import defaultdict
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'protocol'))
+import wirecheck  # noqa: E402  (hash, name lists; needs GAME_DATA_ROOT)
+
+h = wirecheck.client_hash
+
+
+def name_tables(root):
+    data = wirecheck.find(root, ['DATA'])
+    spells, buffs, effects, owners = {}, {}, {}, {}
+    folders = [(None, wirecheck.find(data, ['Spells']))]
+    characters = wirecheck.find(data, ['Characters'])
+    names = sorted(os.listdir(characters))
+    for c in names:
+        folders.append((c, wirecheck.find(characters, [c, 'Spells'])))
+    for character, folder in folders:
+        if not folder:
+            continue
+        for n in wirecheck.stems(folder, '.inibin'):
+            spells.setdefault(h(n), n)
+            if character:
+                owners.setdefault(h(n), character)
+        for n in wirecheck.listed(folder, 'lua.filelist'):
+            buffs.setdefault(h(n), n)
+    particle_folders = [wirecheck.find(data, ['Particles'])]
+    for c in names:
+        skins = wirecheck.find(characters, [c, 'Skins'])
+        for s in sorted(os.listdir(skins)) if skins else []:
+            particle_folders.append(wirecheck.find(skins, [s, 'Particles']))
+    for folder in particle_folders:
+        for list_name in ('troy.filelist', 'troybin.filelist'):
+            for entry in wirecheck.raw_list(folder, list_name):
+                n = entry[:-3] if entry.lower().endswith('bin') else entry
+                effects.setdefault(h(n), n)
+    packages = {}
+    for c in names:
+        for s in range(20):
+            packages.setdefault(wirecheck.character_package(c, s), (c, s))
+    return spells, buffs, effects, packages, owners
+
+
+def cstring_at(b, at):
+    end = b.find(b'\0', at)
+    return b[at:end if end >= 0 else len(b)].decode('latin-1')
+
+
+def animation_name(b):
+    # PlayAnimation in Riot traffic: [op][net id][flags u32 @5][f32 @9][name, NUL terminated @13].
+    return cstring_at(b, 13) if len(b) > 13 else None
+
+
+def read_events(paths, tables, base_character):
+    """Yields (time, champion, kind, name) per file; casts have kind 'cast'."""
+    spells, buffs, effects, packages, owners = tables
+    for path in paths:
+        units = {}
+        events = []
+        lines = open(path).read().splitlines()
+        # A trace of our server may start after CreateHero: a unit that casts a spell of a character's Spells folder is that
+        # character (first pass), unless CreateHero says otherwise.
+        for line in lines:
+            parts = line.split()
+            if len(parts) == 6 and parts[2] == '3' and parts[5].startswith(('B2', 'b2')) and len(parts[5]) >= 32:
+                b = bytes.fromhex(parts[5])
+                owner = owners.get(struct.unpack_from('<I', b, 12)[0])
+                if owner:
+                    units.setdefault(struct.unpack_from('<I', b, 1)[0], base_character(owner))
+        for line in lines:
+            parts = line.split()
+            if len(parts) != 6 or parts[5] == '-' or parts[2] != '3':
+                continue
+            try:
+                t = float(parts[0])
+                b = bytes.fromhex(parts[5])
+            except ValueError:
+                continue
+            if not b:
+                continue
+            op = b[0]
+            try:
+                if op == 0x49 and len(b) == 200:
+                    units[struct.unpack_from('<I', b, 5)[0]] = base_character(cstring_at(b, 0x97))
+                elif op == 0xB2 and len(b) >= 16:
+                    who = units.get(struct.unpack_from('<I', b, 1)[0])
+                    if who:
+                        sh = struct.unpack_from('<I', b, 12)[0]
+                        events.append((t, who, 'cast', spells.get(sh, f'0x{sh:08X}')))
+                elif op == 0x3A and len(b) >= 0x6C:
+                    sh = struct.unpack_from('<I', b, 0x68)[0]
+                    caster = units.get(struct.unpack_from('<I', b, 0x66 + 0x0A)[0]) if len(b) >= 0x66 + 0x0E else None
+                    events.append((t, caster, 'missile', spells.get(sh, f'0x{sh:08X}')))
+                elif op == 0x85 and len(b) >= 6:
+                    at = 6
+                    for _ in range(b[5]):
+                        pkg, eh = struct.unpack_from('<II', b, at)
+                        owner = packages.get(pkg)
+                        events.append((t, base_character(owner[0]) if owner else None, 'effect', effects.get(eh, f'0x{eh:08X}')))
+                        at += 19 + 56 * b[at + 18]
+                elif op == 0xB4 and len(b) == 29:
+                    nh, pkg = struct.unpack_from('<II', b, 9)
+                    owner = packages.get(pkg)
+                    caster = units.get(struct.unpack_from('<I', b, 25)[0])
+                    events.append((t, caster or (base_character(owner[0]) if owner else None), 'buff', buffs.get(nh, f'0x{nh:08X}')))
+                elif op == 0xAD:
+                    who = units.get(struct.unpack_from('<I', b, 1)[0])
+                    name = animation_name(b)
+                    if who and name:
+                        events.append((t, who, 'anim', name))
+            except (struct.error, IndexError):
+                continue
+        yield path, events
+
+
+def profile(paths, tables, champions, window, base_character):
+    """champion -> spell -> {'casts': n, 'names': {(kind, name): [delays]}}"""
+    out = defaultdict(lambda: defaultdict(lambda: {'casts': 0, 'names': defaultdict(list)}))
+    for path, events in read_events(paths, tables, base_character):
+        last = {}
+        for t, who, kind, name in sorted(events, key=lambda e: e[0]):
+            if not who or (champions and who not in champions):
+                continue
+            if kind == 'cast':
+                # Casts of one champion within 50 ms are one group (EliseSpiderEInitial + EliseSpiderE): what follows goes to each.
+                group = last.get(who)
+                if group and t - group[-1][0] <= 0.05:
+                    group.append((t, name))
+                else:
+                    last[who] = [(t, name)]
+                out[who][name]['casts'] += 1
+                continue
+            group = last.get(who)
+            if group and t - group[0][0] <= window:
+                for start, spell in dict.fromkeys(group):
+                    out[who][spell]['names'][(kind, name)].append(t - start)
+            else:
+                out[who]['(no cast)']['names'][(kind, name)].append(0.0)
+    return out
+
+
+def lines_for(who, riot, ours, min_share, min_show):
+    lines = [f'## {who}', '']
+    spells = sorted(set(riot.get(who, {})) | set(ours.get(who, {}) if ours else {}))
+    for spell in spells:
+        r = riot.get(who, {}).get(spell)
+        o = ours.get(who, {}).get(spell) if ours else None
+        rc = r['casts'] if r else 0
+        oc = o['casts'] if o else 0
+        head = f'### {spell}  (Riot : {rc} lancements' + (f', nous : {oc})' if ours is not None else ')')
+        lines.append(head)
+        keys = sorted(set(r['names'] if r else {}) | set(o['names'] if o else {}))
+        for key in keys:
+            rd = r['names'].get(key, []) if r else []
+            od = o['names'].get(key, []) if o else []
+            def cell(d, casts):
+                if not d:
+                    return '-'
+                share = f'{len(d)}' if spell == '(no cast)' else f'{min(len(d), casts)}/{casts}'
+                return f'{share} à {statistics.median(d):.2f} s'
+            flag = ''
+            if ours is not None and spell != '(no cast)' and rc and oc:
+                if rd and not od and len(rd) >= min_share * rc:
+                    flag = '  **MANQUE chez nous**'
+                elif od and not rd:
+                    flag = '  **EN TROP chez nous**'
+            if not flag and spell != '(no cast)' and len(rd) < min_show * max(rc, 1) and len(od) < min_show * max(oc, 1):
+                continue
+            lines.append(f'- {key[0]} `{key[1]}` : Riot {cell(rd, rc)}' + (f' ; nous {cell(od, oc)}' if ours is not None else '') + flag)
+        lines.append('')
+    return lines
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--riot', nargs='+', required=True)
+    ap.add_argument('--ours', nargs='*')
+    ap.add_argument('--champion', action='append')
+    ap.add_argument('--window', type=float, default=4.0)
+    ap.add_argument('--min-share', type=float, default=0.5)
+    ap.add_argument('--min-show', type=float, default=0.1, help='hide names seen in fewer casts than this share on both sides')
+    ap.add_argument('--out')
+    a = ap.parse_args()
+    root = os.environ.get('GAME_DATA_ROOT')
+    if not root:
+        sys.exit('GAME_DATA_ROOT must point to the 150 game files')
+    tables = name_tables(root)
+    # Forms and pets count as their champion (EliseSpider -> Elise, Nidalee_Cougar -> Nidalee...).
+    forms = {'EliseSpider': 'Elise', 'EliseSpiderling': 'Elise', 'Nidalee_Cougar': 'Nidalee', 'OriannaNoBall': 'Orianna',
+             'ZyraThornPlant': 'Zyra', 'ZyraGraspingPlant': 'Zyra', 'MalzaharVoidling': 'Malzahar'}
+    base = lambda n: forms.get(n, n)
+    champions = set(a.champion) if a.champion else None
+    riot = profile(a.riot, tables, champions, a.window, base)
+    ours = profile(a.ours, tables, champions, a.window, base) if a.ours else None
+    who_list = sorted(champions or set(riot) | set(ours or {}))
+    lines = ['# Sorts : serveur Riot contre notre serveur', '',
+             f'Riot : {len(a.riot)} fichier(s). Nous : {len(a.ours) if a.ours else 0} fichier(s). Fenêtre {a.window} s après un lancement.', '']
+    for who in who_list:
+        lines += lines_for(who, riot, ours, a.min_share, a.min_show)
+    text = '\n'.join(lines) + '\n'
+    if a.out:
+        open(a.out, 'w').write(text)
+    else:
+        sys.stdout.write(text)
+
+
+if __name__ == '__main__':
+    main()
