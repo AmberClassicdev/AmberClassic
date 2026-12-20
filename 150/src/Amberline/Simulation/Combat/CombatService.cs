@@ -411,7 +411,29 @@ public sealed partial class CombatService : IEndOfGameEngine
     // 1.0.0.150: Riot's server set bit 3 of the ApplyDamage type byte on the physical hit of a basic attack (0x0C normal, 0x0B critical,
     // 0x08 invulnerable): 52 000 of the 125 000 damage packets of the 1.0.0.150/151 replays, never with a magic or true type (no 0x1C, 0x2C).
     // The 150 client's handler (0x925900) does not read it; it is sent for the same bytes as Riot's. Only the swing's own hit has it (a
-    // queued or line hit, which comes without a recap origin): a script's DAMAGESOURCE_ATTACK damage is 0x04 at Riot (Parley, 100 of 100).
+    // queued or line hit, which comes without a recap origin): a script's DAMAGESOURCE_ATTACK damage is 0x04 at Riot (Parley, 315 of 362).
+    // A swing made with an attack override has it only for the overrides below: the first physical hit after the override's cast answer in
+    // the 1.0.0.150/151 replays carries it for these (Shen's Ki Strike 602 of 610, Jax's third hit 647 of 686, Nautilus' Staggering Blow 75
+    // of 75, Volibear's Rolling Thunder 160 of 171...) and not for the others (Hecarim's Devastating Charge 88 of 89 without, Wukong's
+    // Crushing Blow 58 of 58, Blitzcrank's Power Fist 295 of 298, Shyvana's Twin Bite, Jarvan's Martial Cadence, Leona, Talon, Darius,
+    // Garen, Xin Zhao, Renekton, Ziggs, Kennen, Sivir...). No field of the spell data tells the two groups apart, so the list is Riot's.
+    private static readonly HashSet<string> RiotAttackBitOverrides = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ToxicShotAttack", "FrostArrow", "JaxRelentlessAttack", "ShenKiAttack", "CaitlynHeadshotMissile", "JudicatorRighteousFuryAttack",
+        "DravenSpinningAttack", "DravenSpinningAttackCrit", "KogMawBioArcaneBarrageAttack", "NidaleeTakedownAttack",
+        "Nidalee_CougarTakedownAttack", "VolibearQAttack", "SonaSongofDiscordAttack", "SonaHymnofValorAttack",
+        "SonaAriaofPerseveranceAttack", "TrundleQ", "VayneUltAttack", "VayneTumbleUltAttack", "NocturneUmbraBladesAttack",
+        "JayceHyperChargeRangedAttack", "JaycePassiveMeleeAttack", "JaycePassiveRangedAttack", "NautilusRavageStrikeAttack",
+        "NautilusWideswingAttack",
+    };
+
+    private static bool SwingCarriesAttackBit(Entity? source, bool? attackOverride)
+    {
+        var overridden = attackOverride ?? source?.ScriptAttackOverride is not null;
+        if (!overridden) return true;
+        return source?.ScriptAttackOverride?.SpellName is { } name && RiotAttackBitOverrides.Contains(name);
+    }
+
     private static byte BasicAttackBit(byte typeByte, bool swing, DamageSourceKind? sourceKind, DamageType damageType) =>
         swing && sourceKind == DamageSourceKind.Basic && damageType == DamageType.Physical ? (byte)(typeByte | 0x08) : typeByte;
 
@@ -457,7 +479,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // champion under Kayle's Intervention. Reconstruction: the shipped files show the immunity for the shrine alone, so every other InternalRaw
         // use keeps its pre-227 handling, and a unit's own self kill (Bushwhack's trap, a ward's expiry) still passes its own invulnerability.
         var shrineHit = sourceKind == DamageSourceKind.InternalRaw && _world.Get(sourceNetId) is { } shrine && TurretRules.IsShrineTurret(shrine);
-        var swing = sourceKind == DamageSourceKind.Basic && recapOrigin is null;
+        var swing = sourceKind == DamageSourceKind.Basic && recapOrigin is null && SwingCarriesAttackBit(_world.Get(sourceNetId), attackOverride);
         if (IsInvulnerable(target) && !shrineHit && !ownKill || _hooks.IsGodMode(target))
         {
             // The client shows "Invulnerable" for a 0x68 whose result type is DAMAGEFLOW_INVULNERABLE (0; 1 is the same
