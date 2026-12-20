@@ -3,8 +3,10 @@
 -- RiotZed public source records from 4.16 traffic, Jayce plays Melee_Passive (in the 150 model's blend file) when the charge starts and when
 -- it ends, the hit shows jayce_charged_hit.troy (which this buff's 150 file preloads), and a structure takes neither (that source's rule).
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
+-- The start plays the clip looped, the end once (Riot's 1.0.0.151 server: PlayAnimation flags 0x81 at the start, 0x80 at the end; replays of
+-- 151 games, Jayce has no change in 151).
 OnBuffActivateBuildingBlocks = {
-  {Function = BBPlayAnimation, Params = {AnimationName = "Melee_Passive", TargetVar = "Owner", Blend = false, Lock = false}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Melee_Passive", TargetVar = "Owner", Loop = true, Blend = false, Lock = false}},
 }
 OnBuffDeactivateBuildingBlocks = {
   {Function = BBPlayAnimation, Params = {AnimationName = "Melee_Passive", TargetVar = "Owner", Blend = false, Lock = false}},
