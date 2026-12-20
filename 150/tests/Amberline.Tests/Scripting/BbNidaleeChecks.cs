@@ -300,7 +300,7 @@ public static class BbNidaleeChecks
         match.Learn(3);
         match.Refill();
         TestAssert.True(match.Cast(1, at: new Position2(7600, 7000)), "Bushwhack");
-        match.Advance(1.5);
+        match.Advance(1.5 + HolderPass150.Lag); // 1.0.0.150: the marker is the trap's update, on its pass (armed 1.3-1.5 s after the cast at Riot)
         var marker = match.Log.EffectCalls.Single(call => call.Name.Equals("nidalee_trap_team_id_green.troy", StringComparison.OrdinalIgnoreCase));
         TestAssert.Equal("empty.troy", marker.EnemyName, "the effect carries its enemy variant");
         var trap = match.Runtime.World.Entities.Values.Single(unit => unit.Kind == EntityKind.NidaleeTrap);

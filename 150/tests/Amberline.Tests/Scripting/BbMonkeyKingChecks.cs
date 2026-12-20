@@ -184,13 +184,14 @@ public static class BbMonkeyKingChecks
         TestAssert.True(clone is not null, "a clone stands where he stood");
         match.Advance(1.0);
         TestAssert.True(clone!.Alive, "the clone is still there before its one and a half seconds run out");
-        match.Advance(0.6);
+        // 1.0.0.150: the decoy's end (its explosion) comes on the clone's pass at or past 1.5 s (0 to 0.26 s later at Riot).
+        match.Advance(0.6 + HolderPass150.Lag);
         var swipe = HitsOn(match, "Foe");
         TestAssert.True(swipe.Count >= 1, "the explosion hurts the foe near the clone");
         TestAssert.Near(Mitigated(70.0, 30.0), swipe[0].Dealt, 0.05, "rank one: 70 magic damage through 30 resistance (no ability power)");
         // The clone's death is the self hit of Spells/MonkeyKingKillCloneW's OnBuffDeactivate (9999 true damage): it dies when that 1.25 s buff ends.
         TestAssert.True(Buff(clone!, "MonkeyKingKillCloneW") is not null && clone!.Alive, "the explosion leaves the clone for its 1.25 s death buff");
-        match.Advance(1.4);
+        match.Advance(1.4 + HolderPass150.Lag);
         TestAssert.True(!clone!.Alive, "the clone dies when its death buff ends (its self hit is in OnBuffDeactivate)");
         TestAssert.True(Buff(match.Hero, "MonkeyKingDecoyStealth") is null, "the stealth ends with its one and a half seconds");
         TestAssert.True(Failures(match).Length == 0, "no script failure");

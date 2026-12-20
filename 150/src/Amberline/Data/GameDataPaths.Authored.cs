@@ -126,6 +126,12 @@ public sealed partial class GameDataPaths
         return builder.Append('"').ToString();
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> AuthoredSpellNames = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether <c>Spells/&lt;name&gt;.lua</c> is written for this spell or buff (a hand-written 150 script, not a shipped one).</summary>
+    public static bool AuthoredSpell(string name) => AuthoredSpellNames.GetOrAdd(name, key =>
+        AuthoredRoot is { } root && File.Exists(Path.Combine(root, "Spells", key + ".lua")));
+
     /// <summary>Whether <c>Items/&lt;id&gt;.lua</c> is written for this item.</summary>
     public static bool AuthoredItem(int itemId) =>
         AuthoredRoot is { } root && File.Exists(Path.Combine(root, "Items", itemId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".lua"));

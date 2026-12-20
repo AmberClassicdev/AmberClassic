@@ -137,9 +137,11 @@ public static class BbZileanChecks
         TestAssert.Equal(4, hits.Count, "three countdown ticks and the blast");
         // The countdown reads 3, 2, 1 and is not reduced by magic resistance (TimeBombCountdown sets DamageAmount to TickDamage).
         TestAssert.Equal([3.0, 2.0, 1.0], hits.Take(3).Select(hit => Math.Round(hit.Dealt, 3)).ToArray(), "3, 2, 1");
-        TestAssert.Near(1.0, hits[1].At - hits[0].At, 0.07, "a second apart");
+        // 1.0.0.150: the countdown runs on the holder's pass (first one 0 to 0.26 s after the landing, then ~1.03 s apart at Riot).
+        TestAssert.True(hits[1].At - hits[0].At >= 1.0 - 1e-6 && hits[1].At - hits[0].At <= 1.0 + HolderPass150.Lag + 1e-6, "a second apart, on the pass");
         TestAssert.Near(Blast(match, 5, match.Foe), hits[3].Dealt, 0.05, "320 + 0.9 x 80 magic after 30 resistance");
-        TestAssert.Near(3.0, hits[3].At - hits[0].At, 0.1, "the blast comes three seconds after the first tick: four after the landing");
+        // The blast is the bomb's end, on the first pass at or past four seconds from the landing; the first tick is the bomb's first pass.
+        TestAssert.True(hits[3].At - hits[0].At >= 3.0 - 0.1 && hits[3].At - hits[0].At <= 4.0 + 0.1, "the blast comes on the pass at four seconds from the landing");
         TestAssert.Equal(0, HitsOn(match, "FarFoe").Count, "nobody out of the 350 is hurt");
         TestAssert.Equal(0, HitsOn(match, "Ally").Count, "nor a friend");
         TestAssert.True(Of(match.Foe, "TimeBomb") is null && Of(match.Foe, "TimeBombCountdown") is null, "both buffs are gone");
