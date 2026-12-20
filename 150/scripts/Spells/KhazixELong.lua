@@ -19,7 +19,7 @@ SelfExecuteBuildingBlocks = {
   {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.2, DestVar = "Travel", MathOp = MO_SUBTRACT}},
   {Function = BBMath, Params = {Src1Var = "Now", Src2Var = "Travel", Src1Value = 0, Src2Value = 0, DestVar = "LandingClip", DestVarTable = "NextBuffVars",
     MathOp = MO_ADD}},
-  {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_evo", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_evo", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_e_cas.troy", Flags = 0, EffectIDVar = "Trail", BoneName = "root", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
     UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixE", BuffAddType = BUFF_REPLACE_EXISTING,
