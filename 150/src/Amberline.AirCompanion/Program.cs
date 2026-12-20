@@ -260,8 +260,8 @@ public static class Program
         { write($"language-pack: not deployed ({exception.GetType().Name}); the game starts without it"); }
         // After the language pack, which adds files under DATA. The release line's step (batch 795): 1.0.0.132 builds no managed layout.
         CompanionLine.PrepareLayout(directory, write);
-        // NOT RETAIL (Amber Classic practice tool, owner's report of 19 December 2026: the host's own play showed the practice greeting but no
-        // button): the line's readying of the game, which only the player's start ran (PlayerMode.PrepareGame). Never stops a start.
+        // NOT RETAIL (19 December 2026): the line's readying of the game, which only the player's start ran (PlayerMode.PrepareGame), on the
+        // host's own play too. Never stops a start.
         try { write($"game ready: {CompanionLine.PrepareGame(directory)}"); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         { write($"the game could not be readied ({exception.Message}); it plays as it is"); }
