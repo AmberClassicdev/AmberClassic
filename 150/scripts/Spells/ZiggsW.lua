@@ -6,8 +6,10 @@
 -- self buff named after it (BuffName ZiggsW in the release's stub).
 -- Knockbacks as Riot's 150/151 server sent them (WaypointGroupWithSpeed after each ZiggsWToggle, distances from the ZiggsW cast point
 -- clamped to 1000; 151 replays 079770ba and 87004ffe, 46 enemy flights and 8 of Ziggs): enemies end 350 units from the charge (or at the
--- first wall) at 600 units/s with gravity 70; Ziggs ends 775 units from it at gravity 30, his speed set so the flight lasts about 0.79 s
--- (463 to 907 units/s for 365 to 747 units). 0.79 s is the median of the 8 flights (one took 0.82 s), a choice for the speed rule.
+-- first wall) at 600 units/s with gravity 70; Ziggs ends 775 units from it at gravity 30, his speed set so the flight lasts about 0.84 s
+-- (463 to 907 units/s). Riot's dash packet starts about one server step (0.05 s) into the flight: every fixed dash of the replays shows its
+-- nominal length minus speed x 0.05 (Vayne's Tumble 250 of 300 at 900, Tristana's Rocket Jump 840 of 900 at 1200), so the 8 flights read as
+-- 0.79 s of travel plus that step. 0.84 s (7 of the 8; one took 0.87 s) is a choice for the speed rule.
 -- Skin: where the 1.0.0.150 client has a "_pool" effect of the same name, Pool Party Ziggs (skin 3 of the character file) gets it.
 SelfExecuteBuildingBlocks = {
   { Function = BBSealSpellSlot, Params = { SpellSlot = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, TargetVar = "Owner",
@@ -105,7 +107,7 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Distance", DestVarTable = "NextBuffVars", SrcValue = 775 } },
     { Function = BBSetVarInTable, Params = { DestVar = "IdealDistance", DestVarTable = "NextBuffVars", SrcValue = 775 } },
     { Function = BBMath, Params = { Src1Value = 775, Src2Var = "OwnDistance", Src2Value = 0, DestVar = "OwnTravel", MathOp = MO_SUBTRACT } },
-    { Function = BBMath, Params = { Src1Var = "OwnTravel", Src1Value = 0, Src2Value = 0.79, DestVar = "Speed", DestVarTable = "NextBuffVars",
+    { Function = BBMath, Params = { Src1Var = "OwnTravel", Src1Value = 0, Src2Value = 0.84, DestVar = "Speed", DestVarTable = "NextBuffVars",
         MathOp = MO_DIVIDE } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", DestVarTable = "NextBuffVars", SrcValue = 30 } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ZiggsMoveAwayCollision",
