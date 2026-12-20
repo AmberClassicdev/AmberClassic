@@ -16,8 +16,8 @@ namespace Amberline.Network.Replication;
 /// </para>
 /// <para>
 /// A held block for a unit the client is about to create anew would reach the new object after its creation, so a creation of a held
-/// unit sends the held packet first. Riot sent 0xC1 unsequenced on its own channel, so its client already took a block after any
-/// other packet of the same moment; this server keeps the reliable channel the blocks were built for.
+/// unit sends the held packet first. Riot sent 0xC1 unsequenced on its own channel (4), so its client already took a block after any
+/// other packet of the same moment; the batch goes the same way.
 /// </para>
 /// </summary>
 public sealed partial class ClientReplicationStore
@@ -197,7 +197,10 @@ public sealed partial class ClientReplicationStore
     private PlaintextPacket Finish(List<byte> output, int entries)
     {
         output[9] = (byte)entries;
-        return ProtocolEncoding.Packet(_heldChannel, output.ToArray(), _heldEncrypt, LeaguePacketReliability.Reliable, [.. _heldReferences]);
+        // Riot's replays: every 0xC1 came on channel 4, unsequenced (ENet command 9), without acknowledgement. A lost packet leaves its
+        // fields as they were until they change again, as on Riot's server; a late one is dropped by the client's sync id gate.
+        return ProtocolEncoding.Packet(LeagueProtocolConstants.LowPriorityChannel, output.ToArray(), _heldEncrypt,
+            LeaguePacketReliability.Unsequenced, [.. _heldReferences]);
     }
 
     private static void Add(List<byte> output, uint value)
