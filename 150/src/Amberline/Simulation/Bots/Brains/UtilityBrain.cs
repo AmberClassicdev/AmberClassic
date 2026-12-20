@@ -1090,6 +1090,7 @@ public sealed partial class UtilityBrain : IBrain
         WatchMissing(o);
         if (Turrets(o, acts)) return;
         if (Skyfall(o, acts)) return;
+        if (Paranoia(o, acts)) return;
         var rift = o.Lanes.Count == 3;
         // Sundial server.bot.utility.sr-chase: a chase of a hero out of reach into its fountain or turret cover is stopped.
         if (rift && !me.Dead && !o.Self.Casting && Enemy(o, me.AttackTarget) is { } chased && !Dive(o, chased) &&
