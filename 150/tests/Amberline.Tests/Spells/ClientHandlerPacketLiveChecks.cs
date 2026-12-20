@@ -170,22 +170,25 @@ public static partial class ChampionLiveRegressionChecks
                 }
             }
 
-            // At the cap the count does not change. Batch 55 (d3ea329): the renewal is the silent 0x32 (BuffReplace: slot @5,
-            // duration @10, caster @14), not a second add and not a count update.
+            // At the cap the count does not change. 1.0.0.150 (20 December 2026): the renewal of a stacked copy is the count update with the
+            // unchanged count, as Riot's 150 server sent it (0 renewals 0x2F of a copy above one stack in the 150/151 replays), not the 0x32
+            // of batch 55 and not a second add.
             match.Clear();
             Stack(runtime, hero);
             runtime.Delivery.Flush();
             foreach (var capture in match.Captures)
             {
-                TestAssert.Equal(0, UpdateCounts(capture, hero.NetId).Length, "same count is not a count update");
                 TestAssert.False(capture.Packets.Any(packet => HasBuffAdd(packet, hero.NetId, StackBuff)),
                     "capped renewal is not a re-add");
-                var renewal = capture.Packets.Single(packet => Opcode(packet) == 0x32 &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == hero.NetId &&
-                    packet.Plaintext.Span[5] == (byte)buff.Slot);
-                TestAssert.Near(buff.ExpiresAt, BinaryPrimitives.ReadSingleLittleEndian(renewal.Plaintext.Span[10..]), 1e-5,
+                TestAssert.False(capture.Packets.Any(packet => Opcode(packet) == 0x32 &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == hero.NetId),
+                    "capped renewal is not a 0x32");
+                var renewal = UpdateCounts(capture, hero.NetId).Single();
+                TestAssert.Equal((byte)buff.Slot, renewal.Plaintext.Span[5], "capped renewal slot");
+                TestAssert.Equal((byte)5, renewal.Plaintext.Span[6], "capped renewal keeps the count");
+                TestAssert.Near(buff.ExpiresAt, BinaryPrimitives.ReadSingleLittleEndian(renewal.Plaintext.Span[7..]), 1e-5,
                     "capped renewal duration");
-                TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(renewal.Plaintext.Span[14..]),
+                TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(renewal.Plaintext.Span[15..]),
                     "capped renewal caster");
             }
             foreach (var participant in runtime.Session.Participants)
