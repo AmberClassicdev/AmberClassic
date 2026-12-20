@@ -3917,6 +3917,16 @@ public static class BrainChecks
         TestAssert.True(darius.Count == 1 && darius[0].Target == 88, "two Hemorrhage stacks (+40%) do");
     }
 
+    [Check("brain.summoner-names-that-are-no-spell")]
+    public static void BrainReadsSummonerSlotsThatHoldNoSpell()
+    {
+        // Owner's game 599f0195 (20 December 2026): Karma (a person) channelled Teleport, her slot read "TeleportCancel", and the brain's
+        // view of her threw ("Unknown summoner spell 'TeleportCancel'"): every bot went back to the scripts for the rest of the game.
+        // The brain reads the slots with the lookup that returns null (BrainSeats: own summoners, Smite, Flash seen).
+        TestAssert.True(Amberline.Core.SummonerLoadout.TryCanonicalFromDisplay("TeleportCancel") is null, "not a summoner spell");
+        TestAssert.Equal("SummonerFlash", Amberline.Core.SummonerLoadout.TryCanonicalFromDisplay("SummonerFlash"), "Flash still read");
+    }
+
     [Check("brain.utility-chogath-feast")]
     public static void UtilityChogathFeast()
     {
