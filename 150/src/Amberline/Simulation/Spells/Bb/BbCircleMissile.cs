@@ -45,6 +45,8 @@ internal sealed class BbCircleMissile : ISharedSpellProjectile
     private double _radius;
     private double _angle;
     private double _age;
+    private double _launchRadius;
+    private double _launchAngle;
     private bool _launched;
 
     public BbCircleMissile(Action<BbCircleMissile> forget, BbSpellHost host, BbScript script, string spellName, Entity caster, int slot, int rank,
@@ -115,7 +117,7 @@ internal sealed class BbCircleMissile : ISharedSpellProjectile
         // Batch 901: the live missile for a view that holds no copy of it (one that first sees Ahri meanwhile), as the homing children refresh theirs
         // (BbSpellProjectile); a view that holds it is skipped (ReplicationDelivery's RefreshOnly rule).
         if (!_flight.Destroyed)
-            ChampionSpellSupport.RefreshMissile(system, Caster, _castInfo, _launchFrom, _position, _center, Math.Abs(_angularVelocity) * _radius);
+            RefreshLive(system);
         return !_flight.Destroyed || Finish(system);
     }
 
@@ -135,10 +137,35 @@ internal sealed class BbCircleMissile : ISharedSpellProjectile
         var radial = new Position2(_launchFrom.X - _center.X, _launchFrom.Z - _center.Z);
         var length = Math.Sqrt(radial.X * radial.X + radial.Z * radial.Z);
         var sign = _angularVelocity < 0.0 ? -1.0 : 1.0;
-        var direction = length > 1e-9 ? new Position3(-radial.Z / length * sign, 0.0, radial.X / length * sign) : new Position3(0.0, 0.0, 1.0);
-        var speed = Math.Abs(_angularVelocity) * _radius;
-        system.Effects.SendMissile(Caster, _castInfo, start, direction, new Position3(direction.X * speed, 0.0, direction.Z * speed), start,
+        _launchRadius = length;
+        _launchAngle = Math.Atan2(radial.Z, radial.X);
+        // 1.0.0.150: the orbit travels in the packet's direction field (OrbitOnWire), the velocity is 0.
+        system.Effects.SendMissile(Caster, _castInfo, start, OrbitOnWire, default, start,
             ChampionSpellSupport.Ground(system, _center), ChampionSpellSupport.Ground(system, Caster.Position), needsCastAnnouncement: true);
+    }
+
+    /// <summary>
+    /// The 1.0.0.150 replication of a circle missile carries its orbit in the direction field: X the radius, Y the angle (radians, atan2 of the
+    /// launch point round the centre), the end point the centre. Riot's 1.0.0.150/151 replays (150/replays): every DianaOrbsMissile packet
+    /// (1 392 at creation, 114 refreshes) has X = 150 and Y the orb's angle round Diana (three angles 2.09 apart per cast), and the Crescent
+    /// Strike arcs X = 480 (DianaArcThrow), 550/600 (Inner), 445/230 (Outer), Y the start's angle round the end point; the velocity is 0 at
+    /// creation. The third float is not a number Riot set (0xE0FFFFFF, or stray bytes): 0 here. The 132 client built the orbit from the cast
+    /// info, and ours carried the launch tangent there (radius 0 or below 1): Teddy, 20 December, "the orbs of Diana's W and her Q are invisible".
+    /// A refresh keeps the launch radius and angle (Riot: the angle less the age times the angular velocity), the age advancing the client.
+    /// </summary>
+    private Position3 OrbitOnWire => new(_launchRadius, _launchAngle, 0.0);
+
+    private void RefreshLive(SpellSystem system)
+    {
+        if (_castInfo.MissileNetId == 0 || _launchRadius <= 0.0) return;
+        var radial = new Position2(_position.X - _center.X, _position.Z - _center.Z);
+        var length = Math.Sqrt(radial.X * radial.X + radial.Z * radial.Z);
+        var sign = _angularVelocity < 0.0 ? -1.0 : 1.0;
+        var speed = Math.Abs(_angularVelocity) * _radius;
+        var velocity = length > 1e-9 ? new Position3(-radial.Z / length * sign * speed, 0.0, radial.X / length * sign * speed) : default;
+        var start = ChampionSpellSupport.Ground(system, _launchFrom);
+        system.Effects.RefreshMissile(Caster, _castInfo, ChampionSpellSupport.Ground(system, _position), OrbitOnWire, velocity, start,
+            ChampionSpellSupport.Ground(system, _center), ChampionSpellSupport.Ground(system, Caster.Position), start, (float)speed, 0.0f);
     }
 
     // The target unit's position while the object manager still holds it (a hero's corpse included), else the last centre.

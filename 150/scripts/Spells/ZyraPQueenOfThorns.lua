@@ -7,6 +7,8 @@
 -- Reconstruction, no 2012 source: what her body plays (the Death clip held from 2.25 s, Idle1 played as Underground), the hidden health
 -- bar and the 1 s after the thorn follow the 4.14 traffic the RiotZed 4.17 kit records (git.riotzed.com/RiotZed/server-public, MIT,
 -- content/kits/authored/zyra.lua); the 150 blend file has the Death and Underground clips. A slot she has not learned cannot fire the thorn.
+-- Her plant form's model (owner, 20 December 2026: "le passif de zyra qui n'a pas de modèle"): the seed and the Vengeful Plant, see
+-- ZyraPQueenOfThornsSpawn.lua.
 OnBuffActivateBuildingBlocks = {
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Start", SrcVar = "Now" } },
@@ -40,6 +42,18 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBShowHealthBar, Params = { UnitVar = "Owner", Show = false } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Death", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = true } },
   { Function = BBOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Idle1", OverrideAnim = "Underground" } },
+  -- What the player sees of the form: her body fades out over 1.75 s while a seed (ZyraPQueenOfThornsSpawn) takes her place and grows the
+  -- Vengeful Plant. The fade is lifted when she comes back (ZyraPassiveDeathDisplay's BuffOnResurrect).
+  { Function = BBPushCharacterFade, Params = { TargetVar = "Owner", FadeAmount = 0, fadeTime = 1.75, IDVar = "ZyraFadeID", IDVarTable = "CharVars" } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ZyraFaded", SrcValue = 1 } },
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "DeathPos" } },
+  { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+  { Function = BBSpawnMinion, Params = { Name = "Seed", Skin = "ZyraSeed", AiScript = "idle.lua", PosVar = "DeathPos", Team = TEAM_NEUTRAL,
+      TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = true, Invulnerable = true, MagicImmune = true, IgnoreCollision = true,
+      Placemarker = false, VisibilitySize = 0, DestVar = "DeathSeed", GoldRedirectTargetVar = "Owner" } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "DeathSeed", AttackerVar = "Owner", BuffName = "ZyraPQueenOfThornsSpawn",
+      BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 8.25,
+      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },

@@ -67,6 +67,8 @@ public sealed partial class UtilityBrain : IBrain
     private static readonly HashSet<string> NotDashes = new(StringComparer.OrdinalIgnoreCase)
     {
         "RivenTriCleave", "Crowstorm", "MonkeyKingDecoy", "Pantheon_GrandSkyfall_Jump",
+        // 1.0.0.150: Hecarim's Onslaught of Shadows is his engage (the charge ends in the shockwave that makes enemies flee).
+        "HecarimUlt",
     };
 
     private static readonly HashSet<string> Pierces = new(StringComparer.OrdinalIgnoreCase)
@@ -1055,12 +1057,14 @@ public sealed partial class UtilityBrain : IBrain
                 case BrainActionKind.Buy: _itemRefused[r.Action.Item] = o.Time; break;
                 case BrainActionKind.Cast when r.Action.Slot < 4: _slotRefused[r.Action.Slot] = o.Time; break;
                 case BrainActionKind.Upgrade: _upgradeRefused[r.Action.Slot & 3] = true; break;
+                case BrainActionKind.Evolve: _evolveRefused = o.Time; break;
                 case BrainActionKind.Move or BrainActionKind.Attack: _goal = null; _attacking = 0; break;
             }
         }
         var me = o.Self.Unit;
         HoldTurret(o);
         Learn(o, acts);
+        EvolveSpell(o, acts);
         Shop(o, acts);
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
         Route(o);
@@ -1150,6 +1154,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         if (o.Self.CanShop && acts.Any(a => a.Kind == BrainActionKind.Buy)) { Task = "shop"; return; }
         if (ImpaleDrag(o, acts)) return;
+        if (CatchAxe(o, acts)) return;
         if (AnswerIntruder(o, acts)) return;
         // A stationary, idle bot recovers with a short step back along its lane (casts, wind-ups and crowd control excepted).
         if (_progressTime < 0 || Distance(me.Position, _progressAnchor) > 20.0 || o.Self.Casting || o.Self.AttackWindup ||
@@ -3339,6 +3344,31 @@ public sealed partial class UtilityBrain : IBrain
                 if (detonated) return true;
                 continue;
             }
+            if (ChargedShot(o, s, slot, focusTarget, acts) is bool released)
+            {
+                if (released) return true;
+                continue;
+            }
+            if (ForceOfWill(o, s, slot, monster is null ? focusTarget : null, acts) is bool grabbed)
+            {
+                if (grabbed) return true;
+                continue;
+            }
+            if (Ultimate150(o, s, slot, focusTarget, monster, chaser, escaping, acts) is bool ulted)
+            {
+                if (ulted) return true;
+                continue;
+            }
+            if (Forms150(o, s, slot, monster is null ? focusTarget : null, chaser, escaping, acts) is bool swapped)
+            {
+                if (swapped) return true;
+                continue;
+            }
+            if (Ferocity(o, s, slot, focusTarget, monster, acts) is bool fierce)
+            {
+                if (fierce) return true;
+                continue;
+            }
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
                 s.Name == CougarSpell || LastStands.Contains(s.Name) || s.Name == "KarmaChakra" ||
                 // Amber Classic (owner, 18 December 2026): Sivir's Spell Shield only against a spell about to hit her (SpellShieldUp).
@@ -4204,7 +4234,7 @@ public sealed partial class UtilityBrain : IBrain
                 // A self buff, cast with its target in reach of its basic attack.
                 return d <= me.AttackRange + me.Radius + target.Radius + 150.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
             case SelfAoe:
-                var area = Math.Max(s.Radius, s.Range);
+                var area = SelfAoeReach.TryGetValue(s.Name, out var reach150) ? reach150 : Math.Max(s.Radius, s.Range);
                 return !enemies ? (d <= me.AttackRange + 300.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null)
                     : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
             case Unit:

@@ -101,7 +101,7 @@ Pour mettre à jour plus tard : nouveau zip, même `START-HERE.cmd`, il propose 
 
 ## 3. Donner le 150 aux joueurs
 
-Chaque joueur a besoin de trois choses :
+Chaque joueur a besoin de quatre choses :
 
 1. **Le lien d'invitation** : sur le tableau de bord du 150, ou sur **Add a user**. C'est un lien de la ligne 150 : le
    joueur ne peut pas l'utiliser dans Amberline 132 Player.
@@ -113,8 +113,22 @@ Chaque joueur a besoin de trois choses :
    - Sans publication : envoie l'exe toi-même. Le joueur le lance et colle le lien d'invitation dans la case
      **Paste the invite link the host sent you.**
 3. **Le jeu et le client AIR 150**. Le plus simple : dans **Settings**, **Game files**, coche **Share the game files with
-   players** puis **Save**. L'installation du joueur propose alors de télécharger le jeu depuis ton serveur, en un clic. Sinon, le
+   players** puis **Save**. L'installation du joueur propose alors de télécharger le jeu depuis ton serveur, en un clic, fichier par
+   fichier : rien à décompresser. Le téléchargement contient le jeu, le client AIR et la langue anglaise (voix comprises). Sinon, le
    joueur choisit sa propre copie du 150.
+   - Si **Settings** affiche « Your game has no voice files », ton installation n'a que le petit zip de langue des versions 0.1.1 à
+     0.1.5 : les joueurs n'auraient ni annonceur ni voix. Pose le dossier `projects\lol_game_client_en_us` du client bundle 0.1.6
+     dans `game\projects` de ton installation, puis **Save**.
+   - Téléchargement en un seul zip (comme le 132) : si `https://files.amberclassic.dev/patch-1.0.0.150-client-bundle.zip` répond avec
+     le client bundle 0.1.6 exact (2 610 703 841 octets, SHA-256 `7a25847d79f761c05bb40db27ee05fb984b19f39dc84c36b6dc47a1f26c329aa`),
+     une nouvelle installation prend ce zip d'abord, le vérifie, l'installe et le supprime. Sinon (fichier absent ou différent), elle
+     prend le téléchargement fichier par fichier de ton serveur. La case **Share the game files with players** doit rester cochée
+     dans les deux cas.
+4. **Les composants Windows du jeu**. Le jeu de 2012 a besoin de DirectX (juin 2010, `d3dx9_39.dll`) et de Visual C++ 2005
+   (x86), absents d'un Windows récent qui n'a jamais eu de jeu de cette époque. À la fin de l'installation, et à chaque lancement s'il
+   en manque encore un, l'application du joueur télécharge chez Microsoft (download.microsoft.com, fichiers vérifiés) ce qui manque et
+   l'installe. Windows demande alors l'autorisation, éditeur « Microsoft » : le joueur répond **Oui**. Si c'est refusé, le jeu risque
+   de ne pas démarrer, et la question revient au lancement suivant.
 
 L'application du joueur s'installe dans son propre dossier (`Amberline 150 Player`), avec sa propre icône : un joueur qui a déjà
 Amberline 132 Player garde les deux.

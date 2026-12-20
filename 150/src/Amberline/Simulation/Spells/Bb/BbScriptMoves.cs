@@ -156,7 +156,7 @@ internal sealed class BbScriptMoves
         if (!postpone) DropSwing(unit);
         movement.StartForcedMove(unit.NetId, move, cancelOrder: true);
         if (spells.Effects.IsReferenceReady(unit))
-            spells.Effects.SendDash(unit, origin, announced, speed, gravity, spells.World.Clock.SyncId());
+            spells.Effects.SendDash(unit, origin, announced, speed, gravity, spells.World.Clock.SyncId(), keepFacing: !faceMovement);
         return Track(unit, move, RunningBuffOf(unit), postponed, trip);
     }
 
@@ -198,7 +198,7 @@ internal sealed class BbScriptMoves
         movement.StartForcedMove(unit.NetId, move, cancelOrder: true);
         if (spells.Effects.IsReferenceReady(unit))
             spells.Effects.SendDash(unit, origin, move.Destination, speed, gravity, spells.World.Clock.SyncId(), followNetId: target.NetId,
-                followDistance: double.IsFinite(track) ? track : 0.0, followBackDistance: arrival);
+                followDistance: double.IsFinite(track) ? track : 0.0, followBackDistance: arrival, keepFacing: !faceMovement);
         return Track(unit, move, RunningBuffOf(unit), postponed);
     }
 
@@ -430,8 +430,17 @@ internal sealed class BbScriptMoves
         if (attached)
         {
             unit.ForcedMove = null;
+            // A dash that ends where its packet said is not followed by a stop (20 December 2026, owner: "the jump animations look a bit
+            // jerky"). The client seats the unit on the dash's end by itself, and Riot's 1.0.0.150/151 servers send no one-point 0x5E at a
+            // landing (about 6 % of 9,800 hero dashes in the replays have one within 0.1 s, against every one of ours). The server runs a
+            // move from the step it starts in and the client from the packet's arrival, so this stop could reach the client before its own
+            // landing and drop the unit out of the end of its arc (Kha'Zix's Leap: 0.03 s early). The server still stops the unit
+            // (InstallStop); a landing off the announced end (a wall, a follow) keeps its stop.
             if (unit.Alive && spells.Effects.IsReferenceReady(unit))
-                spells.Effects.SendWaypoints(unit, spells.Movement.InstallStop(unit), spells.World.Clock.SyncId());
+            {
+                var stop = spells.Movement.InstallStop(unit);
+                if (!LandsOnAnnouncedEnd(unit, move)) spells.Effects.SendWaypoints(unit, stop, spells.World.Clock.SyncId());
+            }
         }
         if (entry.Buff is { } buff) _host.Router.RunMoveHooks(buff, success, terrain, endHook: !death);
         else if (entry.HeldBefore is { } held)
@@ -476,6 +485,12 @@ internal sealed class BbScriptMoves
         var along = ((order.Destination.X - entry.Origin.X) * dx + (order.Destination.Z - entry.Origin.Z) * dz) / length;
         return along >= 0.0 && along <= length;
     }
+
+    /// <summary>The unit stands on the end its dash packet announced (within the client's 2-unit waypoint grid diagonal).</summary>
+    private static bool LandsOnAnnouncedEnd(Entity unit, ForcedMoveState move) =>
+        move.Completed && move.AnnouncedEnd is { } end && BbSpellHost.Distance(unit.Position, end) <= LandingTolerance;
+
+    private const double LandingTolerance = 2.9;
 
     private void ResumeOrders()
     {

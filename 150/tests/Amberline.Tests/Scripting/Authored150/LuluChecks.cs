@@ -41,6 +41,55 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(3, drops.Skip(1).Count(d => Math.Abs(d.Damage - bolt) < 0.6), $"three bolts of {bolt:0.00}: " + string.Join(", ", drops));
     }
 
+    [Check("scripting.authored150-lulu-pix-fires-for-the-ally-it-helps")]
+    public static void LuluPixBoltsForAnAlly()
+    {
+        // Pix with an ally (Help, Pix!) fires its three bolts on that ally's attack, cast by Lulu (LuluFaerieAttackAid.lua: the buff's Caster).
+        // Cast by the attacking ally they read its CharVars (no Pix) and its extra slot 4 (bots' games of 20 December 2026: "Darius has no
+        // extra spell 4", "BBGetUnitPosition has no unit").
+        using var match = new Match("Lulu", Team.Order, ally: true, enemyChampion: "Annie");
+        var lulu = match.Hero(0);
+        var annie = match.Hero(1);
+        var mate = match.Hero(2);
+        annie.Position = new Position2(lulu.Position.X + 600.0, lulu.Position.Z);
+        mate.Position = new Position2(annie.Position.X - 150.0, annie.Position.Z);
+        match.Runtime.Tick(0.5);
+        TestAssert.True(Cast150(match, lulu, 2, mate.Position, mate), "Help, Pix! on the ally");
+        match.Runtime.Tick(0.5);
+        TestAssert.True(HasBuff150(mate, "LuluFaerieAttackAid"), "Pix is with the ally");
+        RealHealth150(match, annie);
+        Attack150(match, 2, annie);
+        var drops = Drops150(match, annie, 1.2);
+        var bolt = Mitigated150(15.0 / 3.0, annie.SpellBlock);
+        TestAssert.Equal(3, drops.Count(d => Math.Abs(d.Damage - bolt) < 0.6), $"three bolts of {bolt:0.00}: " + string.Join(", ", drops));
+    }
+
+    [Check("scripting.authored150-lulu-w-polymorphs-elise-in-spider-form")]
+    public static void LuluWOnSpiderElise()
+    {
+        // Whimsy on Elise in her spider form (a pushed layer with spells) puts the critter on top; when it ends she is a spider again, with
+        // the spider's spells (150 copy of BbNativeHandlers.Slots.cs; before it the push was a script error and Elise stayed a spider).
+        using var match = new Match("Lulu", Team.Order, enemyChampion: "Elise");
+        var lulu = match.Hero(0);
+        var elise = match.Hero(1);
+        elise.Position = new Position2(lulu.Position.X + 400.0, lulu.Position.Z);
+        match.Runtime.Tick(0.5);
+        TestAssert.True(Cast150(match, elise, 3, elise.Position, elise), "Spider Form");
+        match.Runtime.Tick(0.3);
+        var spider = elise.ScriptCharacterData;
+        TestAssert.True(spider is { OverrideSpells: true }, "Elise holds the spider layer");
+        var spiderQ = elise.ActiveSpellNames.Count > 0 ? elise.ActiveSpellNames[0] : "";
+        TestAssert.True(Cast150(match, lulu, 1, elise.Position, elise), "Whimsy on Elise");
+        var morphed = false;
+        for (var i = 0; i < 30 && !morphed; i++) { match.Runtime.Tick(1.0 / 30.0); morphed = HasBuff150(elise, "LuluWTwo"); }
+        TestAssert.True(morphed, "Elise is a critter");
+        TestAssert.True(elise.ScriptCharacterData is { } model && model.SkinName.Equals("LuluSquill", StringComparison.OrdinalIgnoreCase), "she looks it");
+        TestAssert.Equal(spiderQ, elise.ActiveSpellNames[0], "her book stays the spider's");
+        Drops150(match, elise, Effect150("LuluW", 3, 1) + 0.3);
+        TestAssert.False(HasBuff150(elise, "LuluWTwo"), "the polymorph ends");
+        TestAssert.True(elise.ScriptCharacterData is { } back && back.Id == spider!.Id, "and she is a spider again");
+    }
+
     [Check("scripting.authored150-lulu-q-two-lances-hit-once-and-slow")]
     public static void LuluQ()
     {

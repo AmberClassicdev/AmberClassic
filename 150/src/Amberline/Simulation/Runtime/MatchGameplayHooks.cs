@@ -530,6 +530,28 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
         // BuffOnHitUnitBuildingBlocks (BBIf Target CO_IS_TYPE_AI, BBElse BBMath DamageAmount x 0.25), the buff
         // CharScriptBlue/Red_Minion_MechMelee's CharOnActivate puts on the super minion. Turrets are AI units, so
         // only inhibitors and nexuses take the 0.25.
+        // 150: a hit hook that deals the swing again itself as DAMAGESOURCE_ATTACK on the same target (DeceiveCritBonus, SiphoningStrikeNew,
+        // EnrageDeathRecapFix: BBApplyDamage of DamageAmount, then DamageAmount x 0) is still that one swing: the hit hooks do not run a second
+        // time for it. Riot's 151/152 replays: each of the 123 Deceive hits from behind has one damage packet and one AbsoluteZero_tar.troy
+        // (Backstab's BuffOnHitUnit creates it), never two, and the hit is the next backstab x the Deceive multiplier (159.0 then 99.7,
+        // 189.0 then 104.4). Run again, Backstab multiplied the hit twice (x1.44) and Wit's End struck twice.
+        if (_hitHooksOf is { } running && running.Source == source.NetId && running.Target == target.NetId) return damage;
+        var outerHit = _hitHooksOf;
+        _hitHooksOf = (source.NetId, target.NetId);
+        try
+        {
+            return RunBasicAttackHooks(source, target, damage, attackOverride, outcome);
+        }
+        finally
+        {
+            _hitHooksOf = outerHit;
+        }
+    }
+
+    private (uint Source, uint Target)? _hitHooksOf;
+
+    private double RunBasicAttackHooks(Entity source, Entity target, double damage, bool? attackOverride, BasicAttackOutcome outcome)
+    {
         _procReapplication = default;
         _scriptedHitResult = null;
         if (source.UnitType != UnitType.Hero)
@@ -538,8 +560,18 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
             // HallucinateFull turns its swing into 75 percent of it, dealt as Shaco's proc, and Backstab multiplies it from behind); a
             // fortified turret's now run too, because the shipped SummonerFortify puts its splash there. The hook is not restricted to
             // heroes, so every attacker's buffs reach it.
-            var swung = Sinks is not null
-                ? Sinks.ModifyBasicAttackDamage(source, target, damage, attackOverride ?? false, outcome) : damage;
+            // 150: the hit hooks of Shaco's clone read the swing before the class ratio (dr_UnitToHero 0.6). CombatRules.BasicAttackDamage
+            // multiplies it in before the hooks, so HallucinateFull dealt 0.6 x 0.75 = 45 % of the clone's attack damage as Shaco's hit. Riot's
+            // 151 and 152 replays: a clone hit is 0.62 to 0.65 of a hit of Shaco on the same champion (0.75 to 0.78 with Backstab on the clone
+            // alone), never 0.45. The ratio stays on what the hooks leave of the clone's own swing (nothing, HallucinateFull zeroes it).
+            // Only on a champion: against a turret the ratio (dr_UnitToBuilding 0.5) stays before the hooks. Riot's 151 replay 10b4c29e7 (Shaco's
+            // clone and Shaco on one turret, 895 s and 1360 s): clone 141.4 / Shaco 211.8 and 166.8 / 248.3 solve to 0.5 x 0.75 x 0.5 x AD + the
+            // tower bonus (AD 86.6 and 100.3), and have no solution with the ratio after the hooks.
+            var classRatio = source.Kind == EntityKind.ShacoClone && target.UnitType == UnitType.Hero
+                ? CombatRules.AttackRatio(source, target, _data.LevelConstants.DamageRatios) : 1.0;
+            if (classRatio is > 0.0 and not 1.0) damage /= classRatio; else classRatio = 1.0;
+            var swung = (Sinks is not null
+                ? Sinks.ModifyBasicAttackDamage(source, target, damage, attackOverride ?? false, outcome) : damage) * classRatio;
             // ItemOnHitUnit of the copy the pet wears (Pet.lua copies the owner's inventory onto it): Items/3123.luaobj
             // is written for exactly this holder, its BBGetPetOwner rewrites Attacker to the pet's owner first.
             return Spells.ItemScripts?.OnHitUnit(source, target, swung, outcome) ?? swung;

@@ -20,7 +20,11 @@ TargetExecuteBuildingBlocks = {
   { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Nothing", PosVar = "PixWas", TargetObjectVar = "Pix", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
       SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
       UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "BlinkOut" } },
+  -- Riot (1.0.0.150/151 replays, 166 of 188 casts): two FaceDirection packets on Pix in the cast's frame, opposite directions.
+  -- Reconstruction: toward the target before the jump, back toward where it was after it.
+  { Function = BBFaceDirection, Params = { TargetVar = "Pix", LocationVar = "TargetPos" } },
   { Function = BBTeleportToPosition, Params = { OwnerVar = "Pix", CastPositionName = "TargetPos" } },
+  { Function = BBFaceDirection, Params = { TargetVar = "Pix", LocationVar = "PixWas" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Pix", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
       SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
       UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "BlinkIn" } },
@@ -37,9 +41,14 @@ TargetExecuteBuildingBlocks = {
       { Function = BBMath, Params = { Src1Var = "Power", Src2Var = "Ratio", Src1Value = 0, Src2Value = 0, DestVar = "Power", MathOp = MO_MULTIPLY } },
       { Function = BBMath, Params = { Src1Var = "Shield", Src2Var = "Power", Src1Value = 0, Src2Value = 0, DestVar = "ShieldAbsorb",
           DestVarTable = "NextBuffVars", MathOp = MO_ADD } },
+      -- Riot's 1.0.0.150/151 replays: the shield lasts Effect1 (6 s) on an ally and 5 s on Lulu herself (13 of 13 self casts).
+      { Function = BBSetVarInTable, Params = { DestVar = "ShieldDuration", SrcVar = "Duration" } },
+      { Function = BBIf, Params = { Src1Var = "Target", Src2Var = "Owner", CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "ShieldDuration", SrcValue = 5 } },
+      } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "LuluFaerieShield",
           BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1,
-          Duration = 0, DurationVar = "Duration", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false,
+          Duration = 0, DurationVar = "ShieldDuration", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false,
           IsHiddenOnClient = false } },
     } },
     -- On Lulu herself Pix is simply home.
@@ -47,9 +56,14 @@ TargetExecuteBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "PixAway", DestVarTable = "CharVars", SrcValue = 0 } },
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
+      -- Riot's 1.0.0.150/151 replays: LuluFaerieAttackAid is added for Help, Pix!'s cooldown as it stands at the cast, 10 s x (1 + the
+      -- cooldown modifier) (9.1, 8.9, 7.9, 7.4, 6.87, 6.37; 9.0754 falling by 0.016 a level with scaling runes), and taken off when Pix leaves.
+      { Function = BBGetStat, Params = { Stat = GetPercentCooldownMod, TargetVar = "Owner", DestVar = "CooldownMod" } },
+      { Function = BBMath, Params = { Src1Var = "CooldownMod", Src1Value = 0, Src2Value = 1, DestVar = "AidDuration", MathOp = MO_ADD } },
+      { Function = BBMath, Params = { Src1Var = "AidDuration", Src1Value = 0, Src2Value = 10, DestVar = "AidDuration", MathOp = MO_MULTIPLY } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "LuluFaerieAttackAid",
           BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1,
-          Duration = 0, DurationVar = "Duration", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false,
+          Duration = 0, DurationVar = "AidDuration", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false,
           IsHiddenOnClient = true } },
     } },
   } },

@@ -4,6 +4,10 @@ using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
 
+// NOT RETAIL: the 1.0.0.150 copy of host/tests/Amberline.Tests/Scripting/B937PantheonStrikeChecks.cs (Compile Remove in the test project).
+// Patch 150: the strikes (Pantheon_HeartseekerChannel, a CastType 0 child cast with FireWithoutCasting) are announced to nobody, the caster
+// included: Riot's 1.0.0.152 replays show no cast answer and no 0x41 for 198 Heartseeker Strikes (BbChampionModule.CastChild).
+
 /// <summary>
 /// Batch 937 (players, 22 November 2026: "The 2nd strike of Pantheon E occurs at the same time as the 3rd, but should be halfway through the
 /// channel"). Heartseeker Strike is the same script on both lines: <c>Pantheon_Heartseeker</c>'s <c>ChannelingStart</c> adds the buff
@@ -53,7 +57,7 @@ public static class B937PantheonStrikeChecks
         // the periodic is seeded on the buff's first update, the holder's first pass after the add, and runs on the passes after it.
         TestAssert.True(hits[1] - hits[0] >= 0.25 - step && hits[1] - hits[0] <= 0.25 + HolderPass150.Lag + step, "the second strike lands one to two passes after the first: " + report);
         TestAssert.True(hits[2] - hits[1] >= 0.25 - step && hits[2] - hits[1] <= HolderPass150.Lag + step, "the third strike lands one pass after the second: " + report);
-        TestAssert.Equal(3, casts.Length, "each strike's cast reaches the caster's client in its own step: " + report);
+        TestAssert.Equal(0, casts.Length, "no strike is announced to the caster's client (Riot's 1.0.0.152 replays): " + report);
         Console.WriteLine("b937 Heartseeker: " + report);
     }
 
