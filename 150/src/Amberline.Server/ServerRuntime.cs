@@ -242,6 +242,20 @@ public sealed class ServerRuntimeHost
         }
     }
 
+    /// <summary>
+    /// How long the network pump may wait for a packet before the next step is due: 0 when it is due, else the time left to it (whole
+    /// milliseconds, rounded down), at most 16. The pump used to wait a flat 16 ms whenever a step was not yet due, so a step could start
+    /// up to 16 ms late when no packet came in meanwhile, and the sends could fall 17 to 49 ms apart instead of 33 (a bound, not measured on the
+    /// VPS); each late send is a
+    /// unit the clients walk a little too far, then pull back at the next route (RouteDrift).
+    /// </summary>
+    internal static int WaitMilliseconds(double accumulator, double simulationSpeed)
+    {
+        if (accumulator >= FixedStepSeconds) return 0;
+        var left = (FixedStepSeconds - accumulator) / Math.Max(simulationSpeed, 0.1) * 1000.0;
+        return (int)Math.Clamp(Math.Floor(left), 0.0, 16.0);
+    }
+
     /// <summary>Runs one production host iteration with an injected elapsed interval for checks.</summary>
     internal void RunIteration(double elapsed)
     {
@@ -253,12 +267,13 @@ public sealed class ServerRuntimeHost
                 _network.Runtime.SimulationSpeed, out var accumulated))
             _logger.Warning("server.simulation-accumulator-reset");
         _simulationAccumulator = accumulated;
-        var timeout = _simulationAccumulator >= FixedStepSeconds ? 0 : 16;
+        var due = _simulationAccumulator >= FixedStepSeconds;
+        var timeout = WaitMilliseconds(_simulationAccumulator, _network.Runtime.SimulationSpeed);
         var pumpStarted = Stopwatch.GetTimestamp();
         _network.Pump(timeout, _options.MaxEvents, flushDelivery: false,
             drainBudgetMilliseconds: MatchRuntimeNetwork.DefaultDrainBudgetMilliseconds);
-        // A pump that waited for packets (timeout 16) is idle time, not work: only the pumps with no wait count.
-        if (timeout == 0) _health.Pump(Stopwatch.GetElapsedTime(pumpStarted).TotalMilliseconds);
+        // A pump that waited for packets is idle time, not work: only the pumps of a step already due count.
+        if (due) _health.Pump(Stopwatch.GetElapsedTime(pumpStarted).TotalMilliseconds);
         if (_options.ManagedStatus && Stopwatch.GetTimestamp() >= _nextStatus)
         {
             var session = _network.Runtime.Session;
@@ -370,6 +385,9 @@ public sealed class ServerRuntimeHost
             ["gc_pause_ms"] = Math.Round((GC.GetTotalPauseDuration() - window.GcPause).TotalMilliseconds, 1),
             ["exehost_ms"] = Math.Round(Amberline.Simulation.Movement.ExeHostTiming.Milliseconds - window.ExeHostMs, 1),
             ["exehost_calls"] = Amberline.Simulation.Movement.ExeHostTiming.Calls - window.ExeHostCalls,
+            // RouteDrift: routes sent again because a unit had left the clients' drawing by 40 units, and those found 100 or more off.
+            ["route_resyncs"] = Amberline.Network.Replication.RouteDrift.Resyncs - window.RouteResyncs,
+            ["route_gaps_100"] = Amberline.Network.Replication.RouteDrift.LargeGaps - window.RouteLargeGaps,
             ["alloc_mb"] = Math.Round((GC.GetTotalAllocatedBytes() - window.Allocated) / 1048576.0, 1),
             ["heap_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1),
             ["units"] = world.Count,
@@ -386,7 +404,7 @@ public sealed class ServerRuntimeHost
         public int Steps, StepsOverBudget, Gc0, Gc1, Gc2;
         public double StepMs, StepMaxMs, PumpMs, PumpMaxMs;
         public TimeSpan GcPause;
-        public long Allocated, ExeHostCalls;
+        public long Allocated, ExeHostCalls, RouteResyncs, RouteLargeGaps;
         public double ExeHostMs;
 
         public static HealthWindow Start() => new()
@@ -395,6 +413,7 @@ public sealed class ServerRuntimeHost
             Gc0 = GC.CollectionCount(0), Gc1 = GC.CollectionCount(1), Gc2 = GC.CollectionCount(2),
             GcPause = GC.GetTotalPauseDuration(), Allocated = GC.GetTotalAllocatedBytes(),
             ExeHostMs = Amberline.Simulation.Movement.ExeHostTiming.Milliseconds, ExeHostCalls = Amberline.Simulation.Movement.ExeHostTiming.Calls,
+            RouteResyncs = Amberline.Network.Replication.RouteDrift.Resyncs, RouteLargeGaps = Amberline.Network.Replication.RouteDrift.LargeGaps,
         };
 
         public double WallSeconds => Stopwatch.GetElapsedTime(_started).TotalSeconds;
