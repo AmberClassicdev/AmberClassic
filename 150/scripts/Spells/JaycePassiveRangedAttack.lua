@@ -7,13 +7,13 @@
 -- and a structure takes neither.
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
 OnBuffActivateBuildingBlocks = {
-  {Function = BBPlayAnimation, Params = {AnimationName = "Ranged_Passive", TargetVar = "Owner", Blend = false}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Ranged_Passive", TargetVar = "Owner", Blend = false, Lock = false}},
   {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "JayceHyperCharge"}, SubBlocks = {
     {Function = BBOverrideAutoAttack, Params = {SpellSlot = 3, SlotType = ExtraSlots, OwnerVar = "Owner", AutoAttackSpellLevel = 1, CancelAttack = false}},
   }},
 }
 OnBuffDeactivateBuildingBlocks = {
-  {Function = BBPlayAnimation, Params = {AnimationName = "Ranged_Passive", TargetVar = "Owner", Blend = false}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Ranged_Passive", TargetVar = "Owner", Blend = false, Lock = false}},
   {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "JayceHyperCharge"}, SubBlocks = {
     {Function = BBRemoveOverrideAutoAttack, Params = {OwnerVar = "Owner", CancelAttack = false}},
   }},
