@@ -53,6 +53,12 @@ public sealed class MatchRuntimeNetwork : IDisposable
     private readonly Dictionary<long, LeagueEnetPeer> _peers = new();
     // Retail 1.0.0.132 network shape (PacketBatch, RetailNetwork): the reliable channel-3 packets of one tick, per connection.
     private readonly Dictionary<long, PendingBatch> _batches = new();
+    // The 0xCD blocks of the last 0.125 s, per connection, merged into one packet (ReplicationGroup), and the last sync id each client was sent.
+    private readonly Dictionary<long, PendingReplication> _replication = new();
+    private readonly Dictionary<long, uint> _replicationSyncIds = new();
+    // The routes of the current step per connection, sent as one 0x65 (VisionPackets.WaypointGroup), and when each unit's creation went out.
+    private readonly Dictionary<long, PendingRoutes> _routes = new();
+    private readonly Dictionary<(long Connection, uint NetId), long> _createdAt = new();
     private readonly Dictionary<long, long> _lastReceiveAt = new();
     private readonly Dictionary<long, (long At, LeagueEnetPeerStats Stats)> _peerSamples = new();
     private readonly Dictionary<long, ReplicationObserver> _observers = new();
@@ -455,6 +461,10 @@ public sealed class MatchRuntimeNetwork : IDisposable
         if (_observers.Remove(connectionId, out var observer))
             _runtime.Delivery.RemoveObserver(observer.ObserverId);
         _batches.Remove(connectionId);
+        _replication.Remove(connectionId);
+        _replicationSyncIds.Remove(connectionId);
+        _routes.Remove(connectionId);
+        foreach (var key in _createdAt.Keys.Where(key => key.Connection == connectionId).ToArray()) _createdAt.Remove(key);
         _peers.Remove(connectionId);
         _runtime.MovementTrace?.ForgetConnection(connectionId);
     }
@@ -606,6 +616,10 @@ public sealed class MatchRuntimeNetwork : IDisposable
             _runtime.Delivery.RemoveObserver(observer.ObserverId);
         _observers.Clear();
         _batches.Clear();
+        _replication.Clear();
+        _replicationSyncIds.Clear();
+        _routes.Clear();
+        _createdAt.Clear();
         _peers.Clear();
         _lastReceiveAt.Clear();
         _peerSamples.Clear();
@@ -790,6 +804,32 @@ public sealed class MatchRuntimeNetwork : IDisposable
             packet = processed;
         }
         packet = RetailNetwork.Shape(packet, firstReplication);
+        if (RetailNetwork.Enabled && packet.Plaintext.Length > 0)
+        {
+            var opcode = packet.Plaintext.Span[0];
+            if (opcode == ReplicationGroup.Opcode)
+            {
+                // A held unit's block waits for the connection's next group; any other 0xCD takes the client's next sync id now.
+                if (packet.Reliability == LeaguePacketReliability.Unsequenced && AddToReplication(peer, packet)) return;
+                packet = new PlaintextPacket(packet.Channel,
+                    ReplicationGroup.WithSyncId(packet.Plaintext.Span, NextReplicationSyncId(peer.ConnectionId,
+                        ReplicationGroup.SyncIdOf(packet.Plaintext.Span))),
+                    packet.Encrypt, packet.Reliability, packet.EntityReferences);
+            }
+            else if (opcode == VisionPackets.WaypointListOpcode && packet.Channel == LeagueProtocolConstants.LowPriorityChannel &&
+                     AddToRoutes(peer, packet))
+                return;
+            if (packet.Channel == LeagueProtocolConstants.LowPriorityChannel &&
+                opcode is VisionPackets.DashOpcode or VisionPackets.TeleportOpcode)
+                // A dash or a teleport shares the unit's route sync gate: the routes queued before it go first.
+                FlushRoutes(peer.ConnectionId);
+            if (opcode != ReplicationGroup.Opcode) NoteCreations(peer.ConnectionId, packet);
+            if (opcode != ReplicationGroup.Opcode && _replication.TryGetValue(peer.ConnectionId, out var queued) &&
+                WritesReplicatedValues(packet, queued.Group))
+                // A creation, a cast (the client takes the mana) or a reveal (it writes the health) acts on the unit's replicated values:
+                // the blocks queued before it go first, so the client applies them in the order the server queued them.
+                FlushReplication(peer.ConnectionId);
+        }
         if (_log is not null && packet.Channel != 0 && _log.Admit("PKT", "DEBUG"))
         {
             try
@@ -857,6 +897,160 @@ public sealed class MatchRuntimeNetwork : IDisposable
             () => peer.TrySend(packet.Channel, wire, flags));
     }
 
+    private sealed class PendingReplication(LeagueEnetPeer peer, bool encrypt)
+    {
+        public LeagueEnetPeer Peer { get; } = peer;
+        public bool Encrypt { get; } = encrypt;
+        public ReplicationGroup Group { get; } = new();
+        public long StartedAt { get; } = System.Diagnostics.Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>DIAGNOSTICS: 0xCD groups sent and the blocks merged into them.</summary>
+    public long ReplicationGroupsSent { get; private set; }
+    public long ReplicationBlocksGrouped { get; private set; }
+
+    /// <summary>Retail's 0xCD cadence: one group per client every 0.125 s at most.</summary>
+    public static readonly TimeSpan ReplicationGroupPeriod = TimeSpan.FromSeconds(0.125);
+
+    private uint NextReplicationSyncId(long connectionId, uint blockSyncId)
+    {
+        var next = ReplicationGroup.NextSyncId(_replicationSyncIds.GetValueOrDefault(connectionId), blockSyncId);
+        _replicationSyncIds[connectionId] = next;
+        return next;
+    }
+
+    private bool AddToReplication(LeagueEnetPeer peer, PlaintextPacket packet)
+    {
+        if (_replication.TryGetValue(peer.ConnectionId, out var pending) &&
+            (!ReferenceEquals(pending.Peer, peer) || pending.Encrypt != packet.Encrypt ||
+             pending.Group.Bytes + ReplicationGroup.AddedBytes(packet.Plaintext.Span) > ReplicationGroup.MaxBytes ||
+             pending.Group.Count >= ReplicationGroup.MaxEntries - 16))
+        {
+            FlushReplication(peer.ConnectionId);
+            pending = null;
+        }
+        if (pending is null)
+        {
+            pending = new PendingReplication(peer, packet.Encrypt);
+            if (!pending.Group.TryAdd(packet.Plaintext.Span)) return false;
+            _replication[peer.ConnectionId] = pending;
+        }
+        else if (!pending.Group.TryAdd(packet.Plaintext.Span)) return false;
+        ReplicationBlocksGrouped++;
+        return true;
+    }
+
+    private void FlushReplications()
+    {
+        if (_replication.Count == 0) return;
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        foreach (var (connectionId, pending) in _replication.ToArray())
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(pending.StartedAt, now) >= ReplicationGroupPeriod)
+                FlushReplication(connectionId);
+    }
+
+    private void FlushReplication(long connectionId)
+    {
+        if (!_replication.Remove(connectionId, out var pending) || pending.Group.Count == 0) return;
+        if (!_peers.TryGetValue(connectionId, out var current) || !ReferenceEquals(current, pending.Peer)) return;
+        // The channel-3 packets queued before the blocks leave first (a unit's creation before its values).
+        FlushBatch(connectionId);
+        var plaintext = pending.Group.Encode(NextReplicationSyncId(connectionId, pending.Group.HighestSyncId));
+        var wire = pending.Encrypt && plaintext.Length >= LegacyBlowfish.BlockSize ? _runtime.Cipher.Encrypt(plaintext) : plaintext;
+        ReplicationGroupsSent++;
+        pending.Peer.TrySend(LeagueProtocolConstants.LowPriorityChannel, wire, LeagueEnetPacketFlags.Unsequenced);
+    }
+
+    // Packets after which the client's replicated values of a unit are not the ones the queued blocks assumed (ClientReplicationStore.Process):
+    // a creation starts the unit anew, a cast (0xBE) takes its mana, a reveal or a revival (0xB6, 0xA7, 0x62, 0x4E) writes its health.
+    private static bool WritesReplicatedValues(PlaintextPacket packet, ReplicationGroup queued)
+    {
+        var bytes = packet.Plaintext.Span;
+        // The Classic hero stats rows (0x4C) are absolute values the client takes after the replicated ones.
+        if (bytes[0] == ClassicHeroStatsPackets.Opcode) return true;
+        if (bytes[0] is 0xBE or 0xB6 or 0xA7 or 0x62 or 0x4E)
+            return bytes.Length >= 5 && queued.Contains(System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]));
+        return PacketCatalog.Default.TryGet(bytes[0], packet.Channel, out var spec) && spec.Creations.Count > 0;
+    }
+
+    private sealed class PendingRoutes(LeagueEnetPeer peer, bool encrypt)
+    {
+        public LeagueEnetPeer Peer { get; } = peer;
+        public bool Encrypt { get; } = encrypt;
+        public List<byte[]> Entries { get; } = new();
+        public uint HighestSyncId { get; set; }
+        public uint LowestSyncId { get; set; } = uint.MaxValue;
+        public int Bytes { get; set; } = 11;
+    }
+
+    /// <summary>DIAGNOSTICS: 0x65 route groups sent and the routes in them.</summary>
+    public long RouteGroupsSent { get; private set; }
+    public long RoutesGrouped { get; private set; }
+
+    // A unit created on this client this recently gets its route in a 0x65 of its own: the client reads an entry for a unit it does not
+    // hold without consuming its points (VisionPackets, batch 276), so a creation still on its way would garble the rest of a group.
+    private static readonly TimeSpan GroupAfterCreation = TimeSpan.FromSeconds(1);
+    // Route sync ids are the game clock's milliseconds (GameClock.SyncId), shared by every unit, so a group's id is its highest one; a route
+    // whose id is far from the group's (a builder's own small id) goes in another group, so no unit's gate moves far ahead.
+    private const uint GroupSyncSpread = 2000;
+    private const int RouteGroupMaxBytes = 900;
+
+    private bool AddToRoutes(LeagueEnetPeer peer, PlaintextPacket packet)
+    {
+        if (!VisionPackets.TryReadWaypointList(packet.Plaintext.Span, out var netId, out var syncId, out var points)) return false;
+        var nav = _runtime.Navigation;
+        var entry = VisionPackets.RouteEntry(netId, points, new NavigationBounds(nav.MinX, nav.MaxX, nav.MinZ, nav.MaxZ));
+        if (entry is null) return false;
+        var connectionId = peer.ConnectionId;
+        var fresh = _createdAt.TryGetValue((connectionId, netId), out var createdAt) &&
+                    System.Diagnostics.Stopwatch.GetElapsedTime(createdAt) < GroupAfterCreation;
+        if (_routes.TryGetValue(connectionId, out var pending) &&
+            (fresh || !ReferenceEquals(pending.Peer, peer) || pending.Encrypt != packet.Encrypt ||
+             pending.Bytes + entry.Length > RouteGroupMaxBytes || pending.Entries.Count >= short.MaxValue ||
+             Math.Max(pending.HighestSyncId, syncId) - Math.Min(pending.LowestSyncId, syncId) > GroupSyncSpread))
+        {
+            FlushRoutes(connectionId);
+            pending = null;
+        }
+        pending ??= _routes[connectionId] = new PendingRoutes(peer, packet.Encrypt);
+        pending.Entries.Add(entry);
+        pending.Bytes += entry.Length;
+        pending.HighestSyncId = Math.Max(pending.HighestSyncId, syncId);
+        pending.LowestSyncId = Math.Min(pending.LowestSyncId, syncId);
+        RoutesGrouped++;
+        _runtime.MovementTrace?.NoteWaypointOutcome(packet, connectionId,
+            _runtime.Session.Participant(connectionId)?.PlayerId, "enqueued");
+        if (fresh) FlushRoutes(connectionId);
+        return true;
+    }
+
+    private void FlushRoutes(long connectionId)
+    {
+        if (!_routes.Remove(connectionId, out var pending) || pending.Entries.Count == 0) return;
+        if (!_peers.TryGetValue(connectionId, out var current) || !ReferenceEquals(current, pending.Peer)) return;
+        // The channel-3 packets queued before the routes leave first (a unit's creation before its route).
+        FlushBatch(connectionId);
+        var plaintext = VisionPackets.WaypointGroup(pending.HighestSyncId, pending.Entries);
+        var wire = pending.Encrypt && plaintext.Length >= LegacyBlowfish.BlockSize ? _runtime.Cipher.Encrypt(plaintext) : plaintext;
+        RouteGroupsSent++;
+        pending.Peer.TrySend(LeagueProtocolConstants.LowPriorityChannel, wire, LeagueEnetPacketFlags.Unsequenced);
+    }
+
+    private void NoteCreations(long connectionId, PlaintextPacket packet)
+    {
+        var bytes = packet.Plaintext.Span;
+        if (bytes.Length == 0 || !PacketCatalog.Default.TryGet(bytes[0], packet.Channel, out var spec) || spec.Creations.Count == 0) return;
+        Span<uint> ids = stackalloc uint[8];
+        var count = spec.ReadCreations(bytes, ids);
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        for (var index = 0; index < count; index++)
+        {
+            // A unit created anew must not keep a route queued for its previous body.
+            if (_routes.TryGetValue(connectionId, out var pending) && pending.Entries.Count > 0) FlushRoutes(connectionId);
+            _createdAt[(connectionId, ids[index])] = now;
+        }
+    }
+
     private sealed class PendingBatch(LeagueEnetPeer peer)
     {
         public LeagueEnetPeer Peer { get; } = peer;
@@ -897,6 +1091,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
 
     private void FlushBatches()
     {
+        FlushReplications();
+        foreach (var connectionId in _routes.Keys.ToArray()) FlushRoutes(connectionId);
         if (_batches.Count == 0) return;
         foreach (var connectionId in _batches.Keys.ToArray()) FlushBatch(connectionId);
     }

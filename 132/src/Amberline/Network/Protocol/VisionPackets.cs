@@ -296,6 +296,56 @@ public static class VisionPackets
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId), channel: LeagueProtocolConstants.LowPriorityChannel);
     }
 
+    /// <summary>
+    /// One route as an entry of a 0x65 group (header 0: not a teleport, the point count, the net id, then the points on the 2-unit grid as
+    /// <see cref="WritePath"/> writes them). Retail sent every route this way: no 0xC2 in the 1.0.0.132 recordings
+    /// (analyses/replays-132/pathing.md, P1). Null when a point is outside the signed-short grid.
+    /// </summary>
+    public static byte[]? RouteEntry(uint netId, IReadOnlyList<Position2> waypoints, NavigationBounds bounds)
+    {
+        // The entry's point count is 7 bits (the 0x65 reader masks it with 0x7F; 99 points at most in the recordings).
+        if (waypoints.Count is 0 or > 0x7F) return null;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write((ushort)0);
+        writer.Write((ushort)waypoints.Count);
+        writer.Write(netId);
+        try { WritePath(writer, waypoints, bounds); }
+        catch (ArgumentOutOfRangeException) { return null; }
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    /// <summary>A 0x65 carrying <paramref name="entries"/> (<see cref="RouteEntry"/>) under one sync id.</summary>
+    public static byte[] WaypointGroup(uint syncId, IReadOnlyList<byte[]> entries)
+    {
+        if (entries.Count is 0 or > short.MaxValue) throw new ArgumentOutOfRangeException(nameof(entries));
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(TeleportOpcode);
+        writer.Write(0u);
+        writer.Write(syncId);
+        writer.Write((short)entries.Count);
+        foreach (var entry in entries) writer.Write(entry);
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    /// <summary>The net id, sync id and points of a 0xC2 (<see cref="WaypointList"/>); false when it does not parse.</summary>
+    public static bool TryReadWaypointList(ReadOnlySpan<byte> packet, out uint netId, out uint syncId, out Position2[] waypoints)
+    {
+        netId = 0; syncId = 0; waypoints = [];
+        if (packet.Length < 17 || packet[0] != WaypointListOpcode || (packet.Length - 9) % 8 != 0) return false;
+        netId = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet[1..]);
+        syncId = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet[5..]);
+        waypoints = new Position2[(packet.Length - 9) / 8];
+        for (var index = 0; index < waypoints.Length; index++)
+            waypoints[index] = new Position2(
+                System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(packet[(9 + 8 * index)..]),
+                System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(packet[(13 + 8 * index)..]));
+        return true;
+    }
+
     public static PlaintextPacket Dash(
         uint netId,
         Position2 start,

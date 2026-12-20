@@ -1,3 +1,4 @@
+using Amberline.Core;
 using System.Buffers.Binary;
 using Amberline.Network.Protocol;
 using Amberline.Network.Replication;
@@ -116,5 +117,74 @@ public static class RetailNetworkChecks
         var again = store.Process(CombatPackets.HeroGoldExp(0x40000020, 500f, 100f, 3), 0x40000020);
         TestAssert.True(again is not null && again.Plaintext.Length == first.Plaintext.Length, "every field again after ForgetAllValues");
         TestAssert.True(store.HoldsReplicationOf(first.Plaintext.Span), "the unit stays held (sync ids kept)");
+    }
+
+    // A grouped 0xCD as retail sent it (replay 00ced157): three units, the MAP registry (bit 3) of each, sync id 0x0113F5.
+    private const string RecordedGroup =
+        "cd00000000f51301000308520000400f00000000000000000000000080a2430000803f08530000400f00000000000000000000000080a2430000803f08540000400f00000000000000000000000080a2430000803f";
+
+    [Check("network.retail-replication-group-reencodes-a-recorded-group")]
+    public static void RecordedGroupRoundTrips()
+    {
+        var recorded = Convert.FromHexString(RecordedGroup);
+        var group = new ReplicationGroup();
+        TestAssert.True(group.TryAdd(recorded), "a recorded group parses");
+        TestAssert.Equal(3, group.Count);
+        TestAssert.Equal(recorded.Length, group.Bytes);
+        TestAssert.Equal(RecordedGroup, Convert.ToHexString(group.Encode(ReplicationGroup.SyncIdOf(recorded))).ToLowerInvariant(),
+            "re-encoded byte for byte");
+    }
+
+    [Check("network.retail-replication-group-merges-a-units-blocks")]
+    public static void GroupMergesBlocksOfOneUnit()
+    {
+        var group = new ReplicationGroup();
+        TestAssert.True(group.TryAdd(CombatPackets.HeroGoldExp(0x40000020, 500f, 100f, 7).Plaintext.Span));
+        TestAssert.True(group.TryAdd(CombatPackets.HeroGold(0x40000020, 510f, 8).Plaintext.Span));
+        TestAssert.True(group.TryAdd(CombatPackets.HeroGold(0x40000021, 42f, 3).Plaintext.Span));
+        TestAssert.Equal(2, group.Count, "one entry per unit");
+        TestAssert.Equal(8u, group.HighestSyncId);
+        var bytes = group.Encode(100);
+        TestAssert.Equal(100u, ReplicationGroup.SyncIdOf(bytes));
+        // Read back: the first unit holds the newer gold and the experience of the first block.
+        var check = new ReplicationGroup();
+        TestAssert.True(check.TryAdd(bytes) && check.Count == 2 && check.Bytes == bytes.Length, "the group parses back");
+        var expected = CombatPackets.HeroGoldExp(0x40000020, 510f, 100f, 1).Plaintext.Span[10..].ToArray();
+        TestAssert.True(bytes.AsSpan(10, expected.Length).SequenceEqual(expected), "newer gold, kept experience");
+        TestAssert.Equal(9u, ReplicationGroup.NextSyncId(8, 3), "above the last one sent");
+        TestAssert.Equal(500u, ReplicationGroup.NextSyncId(8, 500), "never below the block's own");
+    }
+
+    [Check("network.retail-route-group-reads-as-the-recorded-layout")]
+    public static void RouteGroupLayout()
+    {
+        var bounds = new NavigationBounds(-500, 15000, -500, 15000);
+        var first = VisionPackets.RouteEntry(0x40000019, [new(7000, 7000), new(7100, 7050), new(9000, 7050)], bounds)!;
+        var second = VisionPackets.RouteEntry(0x4000001A, [new(1000, 1000)], bounds)!;
+        TestAssert.True(VisionPackets.RouteEntry(1, Enumerable.Repeat(new Position2(10, 10), 128).ToArray(), bounds) is null,
+            "128 points do not fit the 7-bit count");
+        var group = VisionPackets.WaypointGroup(1234, [first, second]);
+        TestAssert.Equal(VisionPackets.TeleportOpcode, group[0]);
+        TestAssert.Equal(1234u, BinaryPrimitives.ReadUInt32LittleEndian(group.AsSpan(5)));
+        TestAssert.Equal((short)2, BinaryPrimitives.ReadInt16LittleEndian(group.AsSpan(9)));
+        // The recorded reader (analyses/replays-132, 18 309 of 18 319 retail 0x65 parse exactly with it): u32 header, bit 0 teleport,
+        // bits 16-22 the point count; the net id; the delta flags ((count - 2) / 4 + 1 bytes); the first point as two shorts; then per
+        // coordinate one byte (flag set) or a short.
+        var offset = 11;
+        var ids = new List<uint>();
+        for (var entry = 0; entry < 2; entry++)
+        {
+            var header = BinaryPrimitives.ReadUInt32LittleEndian(group.AsSpan(offset));
+            var count = (int)((header >> 16) & 0x7F);
+            ids.Add(BinaryPrimitives.ReadUInt32LittleEndian(group.AsSpan(offset + 4)));
+            offset += 8;
+            var flags = group.AsSpan(offset, count > 1 ? ((count - 2) >> 2) + 1 : 0).ToArray();
+            offset += flags.Length + 4;
+            for (var bit = 0; bit < 2 * (count - 1); bit++) offset += (flags[bit >> 3] >> (bit & 7) & 1) != 0 ? 1 : 2;
+        }
+        TestAssert.Equal(group.Length, offset, "two entries, nothing left over");
+        TestAssert.True(ids.SequenceEqual([0x40000019u, 0x4000001Au]));
+        TestAssert.True(VisionPackets.TryReadWaypointList(VisionPackets.WaypointList(7, [new(1, 2), new(3, 4)], 9).Plaintext.Span,
+            out var netId, out var syncId, out var points) && netId == 7 && syncId == 9 && points.Length == 2 && points[1] == new Position2(3, 4));
     }
 }
