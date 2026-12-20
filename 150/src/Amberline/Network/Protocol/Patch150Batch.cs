@@ -30,6 +30,7 @@ public static class Patch150Batch
     public static List<byte[]> Build(IReadOnlyList<byte[]> packets)
     {
         ArgumentNullException.ThrowIfNull(packets);
+        packets = GroupEffects(packets);
         var output = new List<byte[]>();
         var batch = new List<byte>(MaxBytes);
         var count = 0;
@@ -87,6 +88,94 @@ public static class Patch150Batch
             count++;
         }
         Close();
+        return output;
+    }
+
+    private const byte FxCreateGroup150 = 0x85;
+    private const byte FxKill150 = 0x37;
+
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): the effect creations of one flush as Riot's server sent them, one FXCreateGroup (0x85) holding every effect
+    /// created in the frame, the effects of one group header (package, name, flags, bones) as entries of one group, after the frame's other
+    /// events and before its replication (0xC1) and movement (0x5E) packets. Replays 150: 3 143 spectator frames with an effect, one 0x85
+    /// each, the last packet of the frame in 3 079; player replays 14aa and 5f6e: 5 984 frames, 9 with two 0x85, the packets after it
+    /// 0xC1 and 0x5E above all. Ours sent one 0x85 per effect where the event made it, so Kha'Zix's E missile (0x3A) followed its
+    /// Khazix_E_cas. The merged packet keeps at most 255 bytes (a batch member); the rest starts a second one. A flush that kills one of
+    /// its moved creations (FXKill 0x37 after it) or whose creations carry different net id headers keeps its packets as they are.
+    /// </summary>
+    internal static IReadOnlyList<byte[]> GroupEffects(IReadOnlyList<byte[]> packets)
+    {
+        var first = -1;
+        var count = 0;
+        for (var index = 0; index < packets.Count; index++)
+        {
+            if (packets[index].Length < 6 || packets[index][0] != FxCreateGroup150) continue;
+            if (first < 0) first = index;
+            else if (!packets[index].AsSpan(1, 4).SequenceEqual(packets[first].AsSpan(1, 4))) return packets;
+            count++;
+        }
+        if (count == 0) return packets;
+        var end = packets.Count;
+        while (end > first && packets[end - 1].Length > 0 && packets[end - 1][0] is 0xC1 or 0x5E) end--;
+        for (var index = first; index < end; index++)
+            if (packets[index].Length > 0 && packets[index][0] == FxKill150) return packets;
+        if (count == 1 && end - 1 >= 0 && packets[end - 1][0] == FxCreateGroup150) return packets;
+        // Each 150 group: package u32, name u32, flags u16, target bone u32, bone u32, u8 entry count, then 56-byte entries.
+        var groups = new List<(byte[] Header, List<byte[]> Entries)>();
+        for (var index = first; index < end; index++)
+        {
+            var packet = packets[index];
+            if (packet.Length < 6 || packet[0] != FxCreateGroup150) continue;
+            var at = 6;
+            for (var group = 0; group < packet[5]; group++)
+            {
+                if (at + 19 > packet.Length) return packets;
+                var header = packet.AsSpan(at, 18).ToArray();
+                var entries = packet[at + 18];
+                if (at + 19 + 56 * entries > packet.Length) return packets;
+                var slot = groups.FindIndex(held => held.Header.AsSpan().SequenceEqual(header));
+                if (slot < 0) { groups.Add((header, new List<byte[]>())); slot = groups.Count - 1; }
+                for (var entry = 0; entry < entries; entry++) groups[slot].Entries.Add(packet.AsSpan(at + 19 + 56 * entry, 56).ToArray());
+                at += 19 + 56 * entries;
+            }
+            if (at != packet.Length) return packets;
+        }
+        var merged = new List<byte[]>();
+        var body = new List<byte>();
+        var groupCount = 0;
+        void Flush()
+        {
+            if (groupCount == 0) return;
+            var bytes = new byte[6 + body.Count];
+            bytes[0] = FxCreateGroup150;
+            packets[first].AsSpan(1, 4).CopyTo(bytes.AsSpan(1));
+            bytes[5] = (byte)groupCount;
+            body.CopyTo(bytes, 6);
+            merged.Add(bytes);
+            body.Clear();
+            groupCount = 0;
+        }
+        foreach (var (header, entries) in groups)
+        {
+            var taken = 0;
+            while (taken < entries.Count)
+            {
+                var room = (255 - 6 - body.Count - 19) / 56;
+                if (room < 1 || groupCount == byte.MaxValue) { Flush(); continue; }
+                var part = Math.Min(room, Math.Min(entries.Count - taken, byte.MaxValue));
+                body.AddRange(header);
+                body.Add((byte)part);
+                for (var entry = 0; entry < part; entry++) body.AddRange(entries[taken + entry]);
+                groupCount++;
+                taken += part;
+            }
+        }
+        Flush();
+        var output = new List<byte[]>(packets.Count);
+        for (var index = 0; index < end; index++)
+            if (packets[index].Length < 1 || packets[index][0] != FxCreateGroup150) output.Add(packets[index]);
+        output.AddRange(merged);
+        for (var index = end; index < packets.Count; index++) output.Add(packets[index]);
         return output;
     }
 
