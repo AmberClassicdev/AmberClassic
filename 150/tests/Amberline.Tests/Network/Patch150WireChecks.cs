@@ -889,7 +889,8 @@ public static class Patch150WireChecks
         TestAssert.Equal(Hero + 1, BinaryPrimitives.ReadUInt32LittleEndian(bytes[32..]));
         TestAssert.Equal(20f, BinaryPrimitives.ReadSingleLittleEndian(bytes[40..]));
         TestAssert.Equal(44, bytes.Length);
-        TestAssert.Equal(LeaguePacketReliability.Reliable, sent[0].Reliability);
+        TestAssert.Equal(LeaguePacketReliability.Unsequenced, sent[0].Reliability, "Riot: unsequenced");
+        TestAssert.Equal(LeagueProtocolConstants.LowPriorityChannel, sent[0].Channel, "Riot: channel 4");
         // A client that is not playing yet gets the held blocks, then the packet, at once.
         var held = store.Process(CombatPackets.HeroGold(Hero, 140f, syncId: 10), Hero)!;
         TestAssert.Equal(0, store.Batch(held).Count);
