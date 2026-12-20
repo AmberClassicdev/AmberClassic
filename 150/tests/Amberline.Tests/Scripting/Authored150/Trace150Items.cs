@@ -9,7 +9,7 @@ public static partial class ChampionLiveRegressionChecks
 {
     // TRACE150_ITEM=<item id>, TRACE150_CHAMPION=<holder, default Ashe>, TRACE150_SEAT as in trace150.any. An allied LeeSin stands beside
     // the holder and an enemy Annie in front. The holder waits (auras and passive windows), attacks, uses the item on Annie, on itself
-    // and on the ground, lands a spell hit, takes a magic hit that leaves it under 30 % Health, then assists and scores a kill.
+    // and on the ground, lands a spell hit, casts a spell of its own and attacks, takes a magic hit that leaves it under 30 % Health, then assists and scores a kill.
     [Check("trace150.item")]
     public static void TraceItem()
     {
@@ -45,6 +45,13 @@ public static partial class ChampionLiveRegressionChecks
         Place();
         match.Runtime.Combat.ApplyHit(hero.NetId, annie.NetId, 50, DamageType.Magic, DamageSourceKind.Spell);
         Run150(match, 4.0, $"item {item}: a spell of the holder hits Annie");
+        // A cast of the holder's own (Ashe's Volley by default) and the attacks after it: the Sheen family's charge and its delay.
+        Place();
+        for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
+        hero.Mana = hero.MaxMana;
+        var cast = match.TryCastGround(0, 1, annie.Position);
+        Run150(match, 0.5, $"item {item}: the holder casts a spell: {(cast ? "accepted" : "refused")}");
+        Attack150(match, 0, annie); Run150(match, 3.0, $"item {item}: the holder attacks after its spell");
         Place();
         hero.Health = hero.MaxHealth * 0.35;
         match.Runtime.Combat.ApplyHit(annie.NetId, hero.NetId, hero.MaxHealth * 0.1, DamageType.Magic, DamageSourceKind.Spell);
