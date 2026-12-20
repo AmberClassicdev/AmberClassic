@@ -204,4 +204,67 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(4, seeds.Count, "four seeds at most");
         TestAssert.False(seeds.Any(seed => Dist150(seed.Position, first!.Value) < 50.0), "the first seed gave way");
     }
+
+    [Check("scripting.authored150-zyra-r-enrages-the-plants-inside")]
+    public static void ZyraREnrages()
+    {
+        // 150 tooltip: "Rampant Growth: Plants within the thicket are enraged, increasing their Attack Speed by 50%."
+        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+        var zyra = match.Hero(0);
+        var annie = match.Hero(1);
+        var spot = new Position2(zyra.Position.X + 500.0, zyra.Position.Z);
+        annie.Position = new Position2(spot.X + 300.0, spot.Z);
+        RealHealth150(match, annie);
+        TestAssert.True(Cast150(match, zyra, 1, spot), "a seed is planted");
+        match.Runtime.Tick(0.3);
+        TestAssert.True(Cast150(match, zyra, 0, new Position2(spot.X + 150.0, spot.Z)), "Deadly Bloom grows it");
+        Drops150(match, annie, 1.0);
+        var plants = WithBuff150(match, "ZyraThorn");
+        TestAssert.Equal(1, plants.Count, "a Thorn Spitter stands");
+        var plant = plants[0];
+        TestAssert.True(Cast150(match, zyra, 3, new Position2(spot.X + 100.0, spot.Z)), "Stranglethorns is cast on it");
+        Drops150(match, annie, 1.0);
+        TestAssert.True(HasBuff150(plant, "ZyraPlantEnrage"), "the plant is enraged");
+    }
+
+    [Check("scripting.authored150-zyra-e-draws-its-vines-along-the-line")]
+    public static void ZyraEVines()
+    {
+        // The record's missile (Zyra_Dummy_Controller.troy) draws nothing: the vines are Zyra_E_sequence_impact set on the ground at each
+        // 140-unit update of the line, 8 over its 1150 range, with or without a unit hit, and none bound to a unit.
+        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+        var zyra = match.Hero(0);
+        match.Hero(1).Position = new Position2(1000.0, 13000.0);
+        match.Runtime.Tick(0.2); match.Clear();
+        TestAssert.True(Cast150(match, zyra, 2, new Position2(zyra.Position.X + 1150.0, zyra.Position.Z)), "Grasping Roots is cast");
+        var lines = new List<string>();
+        for (var i = 0; i < 60; i++) { match.Runtime.Tick(1.0 / 30.0); lines.AddRange(Trace150(match)); }
+        var vines = lines.Count(l => l.Contains("@6=Zyra_E_sequence_impact.troy"));
+        TestAssert.Equal(8, vines, "eight vine segments along the line:\n" + string.Join("\n", lines));
+    }
+
+    [Check("scripting.authored150-zyra-passive-plant-form-shows-a-seed-then-a-plant")]
+    public static void ZyraPassiveModel()
+    {
+        var (match, zyra, annie) = ZyraFalls150();
+        using var _ = match;
+        TestAssert.True(zyra.ScriptFades.Any(f => f.Opacity == 0.0f), "her body fades out");
+        var seeds = WithBuff150(match, "ZyraPQueenOfThornsSpawn");
+        TestAssert.Equal(1, seeds.Count, "a seed where she fell");
+        TestAssert.True(Dist150(seeds[0].Position, zyra.Position) < 50.0, $"on her spot ({Dist150(seeds[0].Position, zyra.Position):0.0})");
+        TestAssert.False(match.Runtime.Combat.IsTargetable(seeds[0], annie), "the seed is out of reach");
+        TestAssert.Equal(0, WithBuff150(match, "ZyraVengefulPlant").Count, "no plant yet");
+        Drops150(match, annie, 2.0);
+        var plants = WithBuff150(match, "ZyraVengefulPlant");
+        TestAssert.Equal(1, plants.Count, "the Vengeful Plant grows");
+        TestAssert.False(match.Runtime.Combat.IsTargetable(plants[0], annie), "the plant is out of reach");
+        Drops150(match, annie, 6.5);
+        TestAssert.False(zyra.Alive, "the form is over");
+        TestAssert.Equal(0, WithBuff150(match, "ZyraVengefulPlant").Count, "the plant withers with the form");
+        TestAssert.Equal(0, WithBuff150(match, "ZyraPQueenOfThornsSpawn").Count, "the seed is gone");
+        for (var i = 0; i < 120 && !zyra.Alive; i++) match.Runtime.Tick(0.5);
+        TestAssert.True(zyra.Alive, "she respawns");
+        match.Runtime.Tick(0.5);
+        TestAssert.Equal(0, zyra.ScriptFades.Count, "seen again");
+    }
 }
