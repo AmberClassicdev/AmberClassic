@@ -110,8 +110,8 @@ public sealed partial class UtilityBrain
     /// magic damage), Darius's Noxian Guillotine (an enemy champion only: true damage, Effect1 + 0.75 bonus attack damage, 20% more per
     /// Hemorrhage stack), both cast to kill or on a hero of an all-in under half health; Lulu's Wild Growth (an allied champion or herself
     /// only, never an enemy); Hecarim's Onslaught of Shadows (a charge of 300 to 1000 that ends in a fear); Rengar's Thrill of the Hunt
-    /// (stealth and speed to reach a hero, or to get away); Kha'Zix's Void Assault (stealth in an all-in, or to get away). Null: not one
-    /// of them.
+    /// (stealth and speed to reach a hero, or to get away); Kha'Zix's Void Assault (stealth in an all-in, or to get away); Fiora's Blade
+    /// Waltz (an enemy champion within 400). Null: not one of them.
     /// </summary>
     private bool? Ultimate150(Observation o, SpellView s, int slot, UnitView? focus, UnitView? monster, UnitView? chaser, bool escaping,
         List<BrainAction> acts)
@@ -120,7 +120,8 @@ public sealed partial class UtilityBrain
         var name = s.Name;
         if (!(name.Equals("SyndraR", StringComparison.OrdinalIgnoreCase) || name.Equals("DariusExecute", StringComparison.OrdinalIgnoreCase) ||
               name.Equals("LuluR", StringComparison.OrdinalIgnoreCase) || name.Equals("HecarimUlt", StringComparison.OrdinalIgnoreCase) ||
-              name.Equals("RengarR", StringComparison.OrdinalIgnoreCase) || name.Equals("KhazixR", StringComparison.OrdinalIgnoreCase)))
+              name.Equals("RengarR", StringComparison.OrdinalIgnoreCase) || name.Equals("KhazixR", StringComparison.OrdinalIgnoreCase) ||
+              name.Equals("FioraDance", StringComparison.OrdinalIgnoreCase)))
             return null;
         if (!s.Ready || s.Rank == 0 || o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0) return false;
         var me = o.Self.Unit;
@@ -173,6 +174,16 @@ public sealed partial class UtilityBrain
                     var at = Predict(hero, 0.25);
                     act = BrainAction.Cast(slot, Distance(at, me.Position) > HecarimCharge ? Toward(me.Position, at, HecarimCharge) : at);
                 }
+                break;
+            }
+            case "fioradance":
+            {
+                // Blade Waltz (FioraDance.lua): an enemy champion within 400, five strikes, untargetable meanwhile. On the all-in's hero, a hero
+                // under the tuning's ultimate share, or two heroes within 400 of her target (the strikes jump between them); not into a turret.
+                if (hero is null || escaping || !hero.Targetable || Distance(hero.Position, me.Position) > EffectiveRange(s) + hero.Radius) break;
+                if (UnderEnemyTurret(o, hero.Position, 0.0) && hero.HealthFraction >= 0.3) break;
+                var pair = o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, hero.Position) < 400.0) >= 2;
+                if (_option == Option.Allin || hero.HealthFraction < Tuning.UltBelow || pair) act = BrainAction.Cast(slot, hero.Position, hero.Id);
                 break;
             }
             case "rengarr":
@@ -362,4 +373,14 @@ public sealed partial class UtilityBrain
 
     /// <summary>How long an axe lies (DravenSpinningReturnCatch.lua) and how near it Draven stands to catch it (DravenSpinningReturn's CastRadius).</summary>
     private const double AxeLies = 1.2, AxeCatch = 70.0;
+
+    /// <summary>
+    /// Amber Classic (owner, 20 December 2026: no impossible casts): self-centred spells of 1.0.0.150 whose data range is not their reach, so
+    /// the brain cast them at heroes they could not touch. Hate Spike leaves toward an enemy within EvelynnQ's CastRadius (450; its
+    /// CastRange is 10000, EvelynnQ.lua); Rampage strikes the enemies within 350 (HecarimRapidSlash.lua; its CastRadius is 800).
+    /// </summary>
+    private static readonly Dictionary<string, double> SelfAoeReach = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["EvelynnQ"] = 450.0, ["HecarimRapidSlash"] = 350.0,
+    };
 }

@@ -4234,7 +4234,7 @@ public sealed partial class UtilityBrain : IBrain
                 // A self buff, cast with its target in reach of its basic attack.
                 return d <= me.AttackRange + me.Radius + target.Radius + 150.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
             case SelfAoe:
-                var area = Math.Max(s.Radius, s.Range);
+                var area = SelfAoeReach.TryGetValue(s.Name, out var reach150) ? reach150 : Math.Max(s.Radius, s.Range);
                 return !enemies ? (d <= me.AttackRange + 300.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null)
                     : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
             case Unit:
