@@ -599,6 +599,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // Malzahar's Nether Grasp: the record's AlzaharNetherGrasp_tar.troy on no target (151: 0 of 18 casts, 152: 0 of 33); the script's
         // AlzaharNetherGrasp_beam went out.
         "AlZaharNetherGrasp",
+        // Amumu's Tantrum: the 132 record's Tantrum_tar.troy is drawn by its patch (Patches/Tantrum.lua) as Riot's server drew it (bound to
+        // the unit hit on its spine, no target unit: 151, 1113 effects), with Sad Robot Amumu's variant; the pass would add the base beside it.
+        "Tantrum",
         // Pantheon's Heartseeker Strike (E): the record names Cho'Gath's feast_tar.troy and globalhit_physical.troy; Riot's server sent neither (1.0.0.152:
         // 0 of 198 casts; no 1.0.0.150/151 replay has a Pantheon), only the channel's globalhit_orange_tar on the unit hit.
         "Pantheon_Heartseeker",
@@ -1622,10 +1625,15 @@ internal sealed partial class BbHookRouter : IBbHookSink
         var from = new Position3(attacker.Position.X, navigation.HeightAt(attacker.Position), attacker.Position.Z);
         // InitSpell asserts a positive designer cast time and a spell end at or after the cast frame.
         var castTime = Math.Max(attacker.AttackWindup, 0.05);
-        var info = new SpellCastInfo(SpellSystem.ProtocolHash(attack.SpellName), attacker.NetId, Math.Max(1, attack.Level), attacker.NetId,
+        // 1.0.0.150: Riot's server sent an attack's cast with no spell id (0) and with the attacker's attack speed multiplier, next to times
+        // already divided by it (1 282 casts of JudicatorRighteousFuryAttack, KogMawBioArcaneBarrageAttack and KennenMegaProc in the
+        // 1.0.0.150/151 replays: id 0 on every one, multiplier 1.00 to 3.60; an ordinary spell's cast has an id and 1.0). The server sent the
+        // attacker's id and 1.0.
+        var speed = attacker.AttackSpeedMod is > 0.0 and var mod && double.IsFinite(mod) ? (float)mod : 1.0f;
+        var info = new SpellCastInfo(SpellSystem.ProtocolHash(attack.SpellName), 0, Math.Max(1, attack.Level), attacker.NetId,
             // The swing's cost rides in the castInfo (ManaCost), which the client's own cost routine spends at its cast frame.
             missileNetId, at, at, [new SpellCastTarget(target.NetId, at, 0)], 0.0f, (float)_swingCosts.GetValueOrDefault(attacker.NetId),
-            checked((byte)attack.Slot), from, 1.0f,
+            checked((byte)attack.Slot), from, speed,
             (float)castTime, 0.0f, (float)Math.Max(attacker.AttackPeriod, castTime), 0.0f, AutoAttackFlag);
         _host.Spells.Effects.SendCast(attacker, info);
         _castSwingMissile = missileNetId;
