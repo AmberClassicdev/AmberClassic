@@ -494,15 +494,18 @@ public static class SpellPackets
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(heroNetId));
     }
 
+    /// <param name="readyVoice">1.0.0.150: the 150 client's "play the ready voice" bit (Patch150Wire.SetCooldown). The 132 byte has no
+    /// room for it, so it rides as an 11th byte that the 150 transcoder folds into bit 7 and drops.</param>
     public static PlaintextPacket SetCooldown(
-        uint netId, byte slot, float cooldown, bool isSummoner = false)
+        uint netId, byte slot, float cooldown, bool isSummoner = false, bool readyVoice = false)
     {
         if (slot >= 128) throw new ArgumentOutOfRangeException(nameof(slot));
-        using var writer = ProtocolEncoding.Writer(10, out var stream);
+        using var writer = ProtocolEncoding.Writer(readyVoice ? 11 : 10, out var stream);
         writer.Write((byte)0x8B);
         writer.Write(netId);
         writer.Write((byte)(slot | (isSummoner ? 0x80 : 0)));
         writer.Write(cooldown);
+        if (readyVoice) writer.Write((byte)1);
         writer.Flush();
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId));
     }

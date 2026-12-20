@@ -629,6 +629,11 @@ public static class Patch150WireChecks
         TestAssert.Equal(12.5f, BinaryPrimitives.ReadSingleLittleEndian(champion.AsSpan(6)));
         TestAssert.Equal((byte)0x41, Wire(SpellPackets.SetCooldown(Hero, 1, 300f, isSummoner: true), units)[5], "summoner slot 1");
         TestAssert.Equal(0, Wire(SpellPackets.SetCooldown(Hero, 64, 1f), units).Length, "slot above 63: dropped");
+        // A script's ultimate cooldown (Riot: 1 767 slot-3 SetCooldown with bit 7, all set by scripts): 10 bytes on the wire, bit 7 set.
+        var voiced = Wire(SpellPackets.SetCooldown(Hero, 3, 40f, readyVoice: true), units);
+        TestAssert.Equal(10, voiced.Length, "the server's 11th byte is not sent");
+        TestAssert.Equal((byte)0x83, voiced[5], "slot 3 with the ready-voice bit");
+        TestAssert.Equal(40f, BinaryPrimitives.ReadSingleLittleEndian(voiced.AsSpan(6)));
     }
 
     [Check("protocol.150-pop-all-character-data")]
