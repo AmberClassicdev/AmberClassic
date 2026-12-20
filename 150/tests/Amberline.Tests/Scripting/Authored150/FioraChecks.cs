@@ -158,13 +158,13 @@ public static class Authored150FioraChecks
     [Check("scripting.authored150-fiora-lunge-and-blade-waltz-play-their-clips")]
     public static void ClipsArePlayed()
     {
-        // Lunge locks Spell1 for the dash and releases it (the 1.0.0.132 IreliaGatotsuDash, whose copy FioraQLunge is); Blade Waltz plays
+        // Lunge plays spell1 unlocked over 0.4 s and no stop follows it (Riot's 1.0.0.150/151 servers, 80 of 80 Lunges); Blade Waltz plays
         // Spell4a to Spell4e, one for each strike. The clips are those of the 150 animation file.
         using var match = Arena();
         TestAssert.True(match.Cast(0, match.Foe), "Lunge casts");
         match.Advance(1.0);
         TestAssert.True(match.Log.Animations.Any(line => line.Contains("play Fiora spell1", StringComparison.Ordinal)), "the dash plays spell1 (Riot spelling, 1.0.0.150 replays)");
-        TestAssert.True(match.Log.Animations.Any(line => line.Contains("stop Fiora", StringComparison.Ordinal)), "the clip is released when the dash ends");
+        TestAssert.True(!match.Log.Animations.Any(line => line.Contains("stop Fiora", StringComparison.Ordinal)), "no stop cuts the clip when the dash ends");
         TestAssert.True(Buff(match.Hero, "FioraDuelistHotParticle") is not null, "Duelist's heal shows on Fiora");
         match.Refill();
         // Each strike is a cast of FioraDanceStrike (0xBE in the 132 numbering), whose record plays Spell4a; the second to fifth then play

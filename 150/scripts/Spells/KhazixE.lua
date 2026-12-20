@@ -8,7 +8,8 @@
 -- (clips of the 150 animation file, with their _evo twins once Wings is evolved; the order and the quarter second are the RiotZed public
 -- source's, from 4.17 traffic).
 -- The KhazixE record is an instant cast (SpellData Flags bit 2): the client does not play the take-off clip by itself, so the script
--- plays Spell3 at the cast (the record; RiotZed 4.17 traffic plays Spell3, or Spell3_evo once Wings is evolved).
+-- plays Spell3 at the cast (the record; RiotZed 4.17 traffic plays Spell3, or Spell3_evo once Wings is evolved), without a blend: Riot's
+-- 1.0.0.151 servers send it with the no-blend bit 0x80 (141 of 141 casts), so the leap clip starts at once instead of fading in from the run.
 SelfExecuteBuildingBlocks = {
   {Function = BBGetCastSpellTargetPos, Params = {DestVar = "TargetPos"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Reach", DataField = "CastRangeDisplayOverride"}},
@@ -25,7 +26,7 @@ SelfExecuteBuildingBlocks = {
   {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.2, DestVar = "Travel", MathOp = MO_SUBTRACT}},
   {Function = BBMath, Params = {Src1Var = "Now", Src2Var = "Travel", Src1Value = 0, Src2Value = 0, DestVar = "LandingClip", DestVarTable = "NextBuffVars",
     MathOp = MO_ADD}},
-  {Function = BBPlayAnimation, Params = {AnimationName = "Spell3", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Spell3", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_e_cas.troy", Flags = 0, EffectIDVar = "Trail", BoneName = "root", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
     UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixE", BuffAddType = BUFF_REPLACE_EXISTING,
