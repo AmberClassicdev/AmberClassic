@@ -1057,12 +1057,14 @@ public sealed partial class UtilityBrain : IBrain
                 case BrainActionKind.Buy: _itemRefused[r.Action.Item] = o.Time; break;
                 case BrainActionKind.Cast when r.Action.Slot < 4: _slotRefused[r.Action.Slot] = o.Time; break;
                 case BrainActionKind.Upgrade: _upgradeRefused[r.Action.Slot & 3] = true; break;
+                case BrainActionKind.Evolve: _evolveRefused = o.Time; break;
                 case BrainActionKind.Move or BrainActionKind.Attack: _goal = null; _attacking = 0; break;
             }
         }
         var me = o.Self.Unit;
         HoldTurret(o);
         Learn(o, acts);
+        EvolveSpell(o, acts);
         Shop(o, acts);
         if (o.Lane.Count < 2) { Task = "no-lane"; return; }
         Route(o);
@@ -1152,6 +1154,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         if (o.Self.CanShop && acts.Any(a => a.Kind == BrainActionKind.Buy)) { Task = "shop"; return; }
         if (ImpaleDrag(o, acts)) return;
+        if (CatchAxe(o, acts)) return;
         if (AnswerIntruder(o, acts)) return;
         // A stationary, idle bot recovers with a short step back along its lane (casts, wind-ups and crowd control excepted).
         if (_progressTime < 0 || Distance(me.Position, _progressAnchor) > 20.0 || o.Self.Casting || o.Self.AttackWindup ||
@@ -3349,6 +3352,21 @@ public sealed partial class UtilityBrain : IBrain
             if (ForceOfWill(o, s, slot, monster is null ? focusTarget : null, acts) is bool grabbed)
             {
                 if (grabbed) return true;
+                continue;
+            }
+            if (Ultimate150(o, s, slot, focusTarget, monster, chaser, escaping, acts) is bool ulted)
+            {
+                if (ulted) return true;
+                continue;
+            }
+            if (Forms150(o, s, slot, monster is null ? focusTarget : null, chaser, escaping, acts) is bool swapped)
+            {
+                if (swapped) return true;
+                continue;
+            }
+            if (Ferocity(o, s, slot, focusTarget, monster, acts) is bool fierce)
+            {
+                if (fierce) return true;
                 continue;
             }
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
