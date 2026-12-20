@@ -662,6 +662,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _fourths = new();
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, uint> _buffPackages = new();
+
+    /// <summary>
+    /// The 150 package key of the last buff add sent for this holder's slot, 0 for none (Patch150Units.BuffPackageOfAdd). Riot's 150 server
+    /// fills it on every BuffAdd2: of the 15 642 adds in the 1.0.0.150 replays none carries 0; 7 446 name the caster's character and skin
+    /// ([Character]MissFortune00 on MissFortunePassiveStack), the others an item ([Item]3022), [Shared] or a monster's character.
+    /// </summary>
+    public uint BuffPackageOf(uint holderNetId, byte slot) => _buffPackages.TryGetValue(((ulong)holderNetId << 8) | slot, out var key) ? key : 0;
+
     /// <inheritdoc />
     public uint EffectFourthNetId { get; set; }
 
@@ -814,12 +823,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         !buff.Payload.ServerOnlyMarker && buff.Type != BuffType.Internal && _data.ClientKnowsBuff(buff.Name);
 
     /// <summary>
-    /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time plus the
-    /// margin a periodically re-added buff is given so its client copy cannot run out before the next re-add reaches it
-    /// (<see cref="BuffPayload.WireDurationMargin"/>). The server's timer still ends where the script's Duration says.
+    /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time, as the script set it.
+    /// 1.0.0.150 (20 December 2026): Riot's server sent the script's duration exactly, with no margin for a periodically re-added buff
+    /// (replays 150/151: SonaHymnofValorAuraB 0.25, AegisoftheLegionAuraFriend and WillOfTheAncientsFriendly 1.0, HeightenedLearning 5.0;
+    /// we sent 0.283, 1.033 and 5.25). Where the client's copy runs out before the re-add, Riot sends the remove and a fresh add in the same
+    /// frame (ReplicationDelivery.LapsedCopyRemove); <see cref="BuffPayload.WireDurationMargin"/> now only marks the server-side hold of the
+    /// expiry for that re-add (BuffLifecycle.TickBuffs), never the wire.
     /// </summary>
     private static float WireDuration(BuffState buff) =>
-        Float(buff.ExpiresAt + buff.Payload.WireDurationMargin);
+        Float(buff.ExpiresAt);
 
     /// <summary>
     /// Batch 909 (owner, 19 November 2026: True Grit's ring "restarts at every +1"). The running time an add carries: how long the buff's timer has
@@ -864,6 +876,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 return;
             }
             var lead = members.OrderByDescending(member => member.ExpiresAt).First();
+            if (lead.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.WireSlot] = lead.Payload.WirePackage150;
             Enqueue(SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.WireSlot),
                 (byte)lead.Type, nameHash,
                 WireDuration(lead), lead.CasterNetId, checked((byte)members.Count),
@@ -871,6 +884,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             if (added) SendBuffTooltip(unit, buff);
             return;
         }
+        if (added && buff.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.Slot] = buff.Payload.WirePackage150;
         var packet = added
             ? SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.Slot),
                 (byte)buff.Type, nameHash,

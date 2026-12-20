@@ -448,7 +448,11 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
                              packet.Packet.EntityReferences.FirstOrDefault() is { NetId: var attackerId } && !routeVisible.Contains(attackerId) &&
                              World.Get(attackerId) is { } attacker)
                         Send(observer, CombatPackets.BasicAttackAt(packet.Packet, attacker.Position));
-                    else Send(observer, AsHeldBuffUpdate(observer.View, packet.Packet));
+                    else
+                    {
+                        if (LapsedCopyRemove(observer.View, packet.Packet) is { } lapsed) Send(observer, lapsed);
+                        Send(observer, AsHeldBuffUpdate(observer.View, packet.Packet));
+                    }
                     MarkCreated(observer.View, packet.Packet);
                 }
                 break;
