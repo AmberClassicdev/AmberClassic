@@ -1269,6 +1269,7 @@ public static class HeadlessMatch
                 foreach (var participant in session.ConsumeReconnects())
                     _reconnects.FirstOrDefault(director => director.Owns(participant))?.Burst(participant);
             foreach (var director in _reconnects) director.AfterTick();
+            DeliverReplicationBatches();
             // DIAGNOSTICS (diagnostic, batch 219): remember each owned non-hero unit's name when it is first seen, so pets that die before the end count too.
             foreach (var unit in Runtime.World.Entities.Values)
                 if (unit.UnitType != UnitType.Hero && unit.OwnerNetId != 0) _petNames[unit.NetId] = unit.Name;
@@ -1361,7 +1362,21 @@ public static class HeadlessMatch
             var receiver = Runtime.Session.Participants[peer];
             var processed = receiver.View.Store.Process(packet, receiver.Hero?.NetId ?? 0);
             if (processed is null) return;
-            packet = processed;
+            // MatchRuntimeNetwork.Send: replication blocks wait for the client's next batch while it plays.
+            foreach (var due in receiver.View.Store.Batch(processed, hold: receiver.Ready)) DeliverWire(peer, now, due);
+        }
+
+        /// <summary>MatchRuntimeNetwork.SendReplicationBatches, after each step.</summary>
+        private void DeliverReplicationBatches()
+        {
+            var now = Runtime.World.Clock.Now();
+            var seats = Runtime.Session.Participants;
+            for (var peer = 0; peer < seats.Count; peer++)
+                foreach (var due in seats[peer].View.Store.TakeBatch(now)) DeliverWire(peer, now, due);
+        }
+
+        private void DeliverWire(int peer, double now, PlaintextPacket packet)
+        {
             PacketTap?.Invoke(peer, now, packet);
             if (_wire150 is not null)
             {
