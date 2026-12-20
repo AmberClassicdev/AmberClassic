@@ -63,14 +63,11 @@ public static partial class ChampionLiveRegressionChecks
             {
                 // BlindMonkETwo.luaobj SelfExecute[5] adds the buff under its binding name, and the add carries that name (Batch 357: binding stem; the script's BuffName
                 // RaiseMorale is Gangplank's script, so it is never sent.
-                var added = capture.Packets.Single(packet => Opcode(packet) == 0xC0 &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) == SpellPackets.BuffNameHash("BlindMonkETwo"));
-                var bytes = added.Plaintext.Span;
-                TestAssert.Equal(lee.NetId, BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]));
-                TestAssert.Equal(lee.NetId, BinaryPrimitives.ReadUInt32LittleEndian(bytes[21..]));
-                TestAssert.Equal((byte)BuffType.Internal, bytes[6]);
-                // Batch 365 (wire grace): the second cast renews the live copy, and a renewal-type add (BUFF_RENEW/REPLACE/STACKS_AND_RENEWS) carries one step of margin on its wire duration.
-                TestAssert.Near((float)(.5 + Amberline.Simulation.Spells.Bb.BbBuffRuntime.WireGraceStep), BinaryPrimitives.ReadSingleLittleEndian(bytes[17..]), 0);
+                // 1.0.0.150: the buff is BUFF_Internal, which never reaches the client (Riot sent no type-0 BuffAdd2, and no BlindMonkETwo, in the
+                // 150/151 replays).
+                TestAssert.False(capture.Packets.Any(packet => Opcode(packet) == 0xC0 &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) == SpellPackets.BuffNameHash("BlindMonkETwo")),
+                    "the internal E2 self buff stays off the wire");
                 TestAssert.False(capture.Packets.Any(packet => Opcode(packet) == 0x8D &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == 0x0DA97A01u),
                     "native hand slots must not gain explicit copies");
@@ -89,10 +86,9 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.False(lee.Buffs.Contains(buff), ending + " retires E2 self buff");
             foreach (var capture in match.Captures)
             {
-                var removed = capture.Packets.Single(packet => Opcode(packet) == 0x80 &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == SpellPackets.BuffNameHash("BlindMonkETwo"));
-                TestAssert.Equal(lee.NetId, BinaryPrimitives.ReadUInt32LittleEndian(removed.Plaintext.Span[1..]));
-                TestAssert.Equal((byte)buff.Slot, removed.Plaintext.Span[5]);
+                TestAssert.False(capture.Packets.Any(packet => Opcode(packet) == 0x80 &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == SpellPackets.BuffNameHash("BlindMonkETwo")),
+                    "no client copy to remove");
                 TestAssert.False(capture.Packets.Any(packet => Opcode(packet) == 0x8D &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == 0x0DA97A01u));
             }
