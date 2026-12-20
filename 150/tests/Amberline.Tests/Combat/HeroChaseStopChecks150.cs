@@ -30,6 +30,8 @@ public static class HeroChaseStopChecks150
         rig.Flush();
         rig.Clear();
 
+        // A chase: the hero keeps its target and walks after it.
+        hero.AttackTarget = target.NetId;
         var away = new Position2(hero.Position.X + 300.0, hero.Position.Z + 300.0);
         rig.Runtime.Effects.SendWaypoints(hero, [hero.Position, away], rig.Runtime.World.Clock.SyncId());
         rig.Flush();
@@ -37,7 +39,7 @@ public static class HeroChaseStopChecks150
         var route = rig.Index(packet => IsRoute(packet, hero.NetId));
         TestAssert.True(stop >= 0, "a hero that walks while its swing plays is stopped first");
         TestAssert.True(route > stop, "the stop goes before the route, as Riot's");
-        TestAssert.Equal(CombatPackets.WalkAwayFlags, rig.Packets[stop][5], "a stop to walk (0x02) while the swing's period runs");
+        TestAssert.Equal(CombatPackets.WalkAwayFlags, rig.Packets[stop][5], "a chase's stop to walk (0x02) while the swing's period runs");
         TestAssert.False(hero.ClientAttackArmed, "the client's attack state ended");
 
         rig.Clear();
@@ -45,6 +47,27 @@ public static class HeroChaseStopChecks150
         rig.Flush();
         TestAssert.Equal(-1, rig.Index(packet => packet[0] == StopAttackOpcode && Unit(packet) == hero.NetId),
             "a hero already stopped is not stopped again");
+    }
+
+    [Check("combat.150-hero-walking-away-from-its-target-gets-the-stop-after-the-hit")]
+    public static void AHeroWalkingAwayFromItsTargetGetsTheStopAfterTheHit()
+    {
+        using var rig = new Rig();
+        var hero = rig.Hero;
+        var target = rig.Enemy(new(hero.Position.X + 400.0, hero.Position.Z));
+        rig.Flush();
+        TestAssert.True(rig.Runtime.Combat.QueueBasicAttack(hero, target), "the attack starts");
+        rig.Runtime.Combat.CombatTick(hero.AttackWindup + 0.01, regenerate: false);
+        hero.AttackTarget = null;
+        rig.Flush();
+        rig.Clear();
+        rig.Runtime.Effects.SendWaypoints(hero, [hero.Position, new(hero.Position.X - 300.0, hero.Position.Z)],
+            rig.Runtime.World.Clock.SyncId());
+        rig.Flush();
+        var stop = rig.Index(packet => packet[0] == StopAttackOpcode && Unit(packet) == hero.NetId);
+        TestAssert.True(stop >= 0 && rig.Index(packet => IsRoute(packet, hero.NetId)) > stop, "the stop goes before the route");
+        TestAssert.Equal(CombatPackets.StandingSwingFlags, rig.Packets[stop][5],
+            "a move that left the target gets Riot's usual 0x03 (KeepAnimating, ForceSpellCast), no DestroyMissile");
     }
 
     [Check("combat.150-hero-route-after-its-swing-period-sends-no-stop")]
@@ -85,8 +108,11 @@ public static class HeroChaseStopChecks150
         }
         var attack = rig.Index(packet => IsAttack(packet, hero.NetId));
         TestAssert.True(attack >= 0, "the hero swings at the target in range");
+        TestAssert.Equal(-1, rig.Index(packet => IsRoute(packet, hero.NetId)), "no route in the swing's own step");
+        rig.Runtime.Combat.CombatTick(1.0 / 30.0, regenerate: false);
+        rig.Flush();
         var stop = rig.Index(packet => IsRoute(packet, hero.NetId) && RoutePoints(packet) == 1);
-        TestAssert.True(stop > attack, "the swing that cut the walk is followed by the hero's one-point route, as Riot's");
+        TestAssert.True(stop > attack, "the swing that cut the walk is followed one step later by the hero's one-point route, as Riot's");
         TestAssert.Equal(0, hero.Waypoints.Count, "the server's walk ended too");
     }
 

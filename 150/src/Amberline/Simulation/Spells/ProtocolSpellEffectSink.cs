@@ -371,9 +371,11 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void SendWaypoints(Entity unit, IReadOnlyList<Position2> points, long syncId)
     {
         // Patch 150: a stop to walk (0x02, CombatPackets.StopAttack).
+        // A hero that walks away from the fight (a move order dropped its target) gets the stop after the hit (0x03) instead, as Riot's
+        // (HeroSwingStillPlaying).
         if (points.Count > 1 && unit.ClientAttackArmed &&
             (unit.UnitType != UnitType.Hero || HeroSwingStillPlaying(unit)) &&
-            CombatPackets.StopAttack(unit, moving: true) is { } stop)
+            CombatPackets.StopAttack(unit, moving: unit.UnitType != UnitType.Hero || unit.AttackTarget is not null) is { } stop)
             Enqueue(stop);
         Enqueue(VisionPackets.WaypointList(unit.NetId, points, checked((uint)syncId)));
     }
@@ -383,8 +385,10 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// place) is preceded by the stop to walk, as for the other units. Riot's 1.0.0.150 server did so: in the spectator replay 97b41d48
     /// no hero route followed a hero attack without a 0x33 first (1 691 stops, the route 0-2 frames later), in the 151 streams 74 of
     /// about 16 500; every one of those stops came within 2 s of the attack, none later (the 0x02 in 939 of them, 0x03, or 0x11/0x10 for
-    /// a cut windup); in a chase (attack, walk, attack the same hero) the stop is mostly the 0x02. Without it the client kept the hero
-    /// in its attack state while it walked the chase. A
+    /// a cut windup); in a chase (attack, walk, attack the same hero) the stop is mostly the 0x02 (953 of 1 303 in the four 150 replays),
+    /// while over all the attacks that end a sequence it is mostly the 0x03 (6 729 against 573 0x02 in the same replays): the 0x02 is the
+    /// stop of a hero that walks after the target it keeps, the 0x03 the one of a hero that leaves it (a move order drops the target).
+    /// Without it the client kept the hero in its attack state while it walked. A
     /// hero is skipped while a channel, a forced move or a cast holds it: the stop ends the client's current SpellCaster, whatever it is
     /// (CombatPackets.StopAttack).
     /// </summary>
