@@ -35,8 +35,8 @@ public static class BbB931GravesChecks
         foreach (var late in new[] { false, true })
         {
             using var match = Graves();
-            var floor = B931EffectSightChecks.FloorBeside(nav, wall, match.Hero.Position, 0.0);
-            var scale = 200.0 / B931EffectSightChecks.Distance(wall, floor);
+            var floor = B931EffectSightChecks150.FloorBeside(nav, wall, match.Hero.Position, 0.0);
+            var scale = 200.0 / B931EffectSightChecks150.Distance(wall, floor);
             var inside = new Position2(wall.X + (floor.X - wall.X) * scale, wall.Z + (floor.Z - wall.Z) * scale);
             TestAssert.True(nav.IsWalkable(inside), $"the enemy's spot {inside} is floor");
             match.Foe.Position = late ? new Position2(wall.X + 2500.0, wall.Z - 600.0) : inside;
@@ -46,15 +46,15 @@ public static class BbB931GravesChecks
             var cast = match.Now;
             TestAssert.True(match.Cast(1, at: wall), "Smoke Screen is cast into the wall");
             match.Advance(1.5);
-            TestAssert.True(B931EffectSightChecks.Created(own, cast, "Graves_SmokeGrenade_Cloud_Team_Green") >= 1, "Graves's team gets the green cloud");
+            TestAssert.True(B931EffectSightChecks150.Created(own, cast, "Graves_SmokeGrenade_Cloud_Team_Green") >= 1, "Graves's team gets the green cloud");
             if (late)
             {
-                TestAssert.Equal(0, B931EffectSightChecks.Created(enemy, cast, "Graves_SmokeGrenade_Cloud_Team_Red"), "the far enemy sees none of the cloud at the throw");
+                TestAssert.Equal(0, B931EffectSightChecks150.Created(enemy, cast, "Graves_SmokeGrenade_Cloud_Team_Red"), "the far enemy sees none of the cloud at the throw");
                 match.Foe.Position = inside;
                 match.Advance(0.5);
             }
             TestAssert.True(Buff(match.Foe, "GravesSmokeGrenadeBoomSlow") is not null, "the enemy stands in the smoke (slowed)");
-            var red = B931EffectSightChecks.Created(enemy, cast, "Graves_SmokeGrenade_Cloud_Team_Red");
+            var red = B931EffectSightChecks150.Created(enemy, cast, "Graves_SmokeGrenade_Cloud_Team_Red");
             TestAssert.True(red >= 1, $"the enemy {(late ? "who walked in" : "standing in it")} gets the red cloud ({red} creates)");
         }
     }

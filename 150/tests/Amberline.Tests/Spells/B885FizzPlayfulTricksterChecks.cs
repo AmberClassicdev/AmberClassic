@@ -92,7 +92,7 @@ public static class B885FizzPlayfulTricksterChecks
             {
                 var before = own.Packets.Count;
                 TestAssert.True(Order(match, 3, match.Foe.Position, match.Foe.NetId), $"{item.Name}: the attack order");
-                for (var step = 0; step < 60 && !own.Packets.Skip(before).Any(entry => entry.Packet.Plaintext.Span[0] == 0x0D); step++) match.Advance(Step);
+                for (var step = 0; step < 60 && !own.Packets.Skip(before).Any(entry => entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D); step++) match.Advance(Step);
                 match.Advance(Step * 3);
             }
             var start = match.Now;
@@ -124,9 +124,9 @@ public static class B885FizzPlayfulTricksterChecks
             TestAssert.True(spear && slam is not null, $"{item.Name}: Fizz stands on the spear (FizzJumpDelay), then slams (FizzTrickSlam)");
             TestAssert.True(leaks.Count == 0, $"{item.Name}: from the cast to the slam Fizz is untargetable and can neither attack nor move: " + string.Join(" | ", leaks));
             var ownAfter = own.Packets.Skip(from[0]).Where(entry => entry.At < slam!.Value && About(entry.Packet) == hero.NetId).ToList();
-            TestAssert.False(ownAfter.Any(entry => entry.Packet.Plaintext.Span[0] == 0x0D),
+            TestAssert.False(ownAfter.Any(entry => entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D),
                 $"{item.Name}: no basic attack (0x0D) starts before the slam: " +
-                string.Join(",", ownAfter.Where(entry => entry.Packet.Plaintext.Span[0] == 0x0D).Select(entry => $"{entry.At - start:0.000}")));
+                string.Join(",", ownAfter.Where(entry => entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D).Select(entry => $"{entry.At - start:0.000}")));
             TestAssert.False(ownAfter.Any(entry => entry.Packet.Plaintext.Span[0] == VisionPackets.WaypointListOpcode && entry.Packet.Plaintext.Length > 17),
                 $"{item.Name}: no walk route is sent before the slam");
             // The enemy's client is told Fizz is not targetable (0xF4, IsTargetable at 5): every flush before the slam that carries a 0xF4 for Fizz

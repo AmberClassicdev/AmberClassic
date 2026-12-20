@@ -91,7 +91,7 @@ public static class B911FizzChecks
             {
                 var before = own.Packets.Count;
                 TestAssert.True(Order(match, 3, match.Foe.Position, match.Foe.NetId), $"{item.Name}: the attack order");
-                for (var step = 0; step < 60 && !own.Packets.Skip(before).Any(entry => entry.Packet.Plaintext.Span[0] == 0x0D); step++) match.Advance(Step);
+                for (var step = 0; step < 60 && !own.Packets.Skip(before).Any(entry => entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D); step++) match.Advance(Step);
                 match.Advance(0.7);
                 TestAssert.False(match.Runtime.Combat.IsWindingUpOn(hero, match.Foe), $"{item.Name}: no swing winds up at the cast");
             }
@@ -121,9 +121,9 @@ public static class B911FizzChecks
                 var last = about.FindLastIndex(entry => Clip(entry.Packet) is "Spell3c" or "Spell3d");
                 var unlock = last < 0 ? -1 : about.FindIndex(last, entry => entry.Packet.Plaintext.Span[0] == 0x2B);
                 TestAssert.True(last >= 0 && unlock > last, $"{item.Name}: {who} gets the ability's last clip and its unlock: {Show(about, start)}");
-                var early = about.Take(unlock).Where(entry => entry.Packet.Plaintext.Span[0] == 0x0D).ToList();
+                var early = about.Take(unlock).Where(entry => entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D).ToList();
                 TestAssert.Equal(0, early.Count, $"{item.Name}: {who} gets no swing (0x0D) of Fizz before the unlock that ends E: {Show(about, start)}");
-                var swing = about.FindIndex(unlock, entry => entry.Packet.Plaintext.Span[0] == 0x0D);
+                var swing = about.FindIndex(unlock, entry => entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D);
                 TestAssert.True(swing > unlock && about[swing].At - about[unlock].At <= 1.0,
                     $"{item.Name}: {who} gets Fizz's swing after the unlock: {Show(about, start)}");
                 if (index == 0)

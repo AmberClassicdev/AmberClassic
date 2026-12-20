@@ -84,9 +84,11 @@ public static class AttackCadenceChecks
         // The step rounds a period up to whole steps: the measured interval is the first whole step at or after the period. Batch 670: a period of
         // whole steps (the shrine's 0.4 s, 12 steps; the melee minion's 0.8 s; the tutorial turret's 1.0 s) takes exactly that many (batch 660
         // allowed one step more, which the countdown's float residue added).
-        var steps = Math.Ceiling(period / Step - 1e-6) * Step;
-        TestAssert.Near(steps, interval, 1e-6,
-            $"{label}: one swing every {interval:0.0000} s, the record's period {period:0.0000} s ({1.0 / period:0.000} attacks per second) is {steps:0.0000} s in whole steps");
+        // Patch 150 (AttackWire150, Riot's 1.0.0.150 extraTime): a swing that starts in the step its timer ran out in starts when it ran out,
+        // so the swings keep the record's period on average; each one still goes out on a step, so the mean over a few swings is within
+        // half a step of the period (whole-step periods exactly).
+        TestAssert.Near(period, interval, Step / 2.0,
+            $"{label}: one swing every {interval:0.0000} s, the record's period {period:0.0000} s ({1.0 / period:0.000} attacks per second)");
     }
 
     /// <summary>
@@ -922,13 +924,14 @@ public static class AttackCadenceChecks
         public IEnumerable<(double At, byte[] Bytes)> Sent(byte opcode, Entity target, double after) => _wire.Packets
             .Where(entry => entry.At > after + 1e-9)
             .Select(entry => (entry.At, Bytes: entry.Packet.Plaintext.ToArray()))
-            .Where(entry => entry.Bytes.Length >= 9 && entry.Bytes[0] == opcode &&
+            .Where(entry => entry.Bytes.Length >= 9 && (entry.Bytes[0] == opcode || opcode == 0x0D && entry.Bytes[0] == 0x1D) &&
                             BitConverter.ToUInt32(entry.Bytes, 1) == Turret.NetId && BitConverter.ToUInt32(entry.Bytes, 5) == target.NetId);
 
         /// <summary>Every packet of <paramref name="opcode"/> the turret sent one client (the Order seat's, or the Chaos seat's), in wire order.</summary>
         public List<(int Index, double At, byte[] Bytes)> FromTurret(byte opcode, bool chaosClient) => (chaosClient ? _allyWire : _wire).Packets
             .Select((entry, index) => (Index: index, entry.At, Bytes: entry.Packet.Plaintext.ToArray()))
-            .Where(entry => entry.Bytes.Length >= 5 && entry.Bytes[0] == opcode && BitConverter.ToUInt32(entry.Bytes, 1) == Turret.NetId)
+            .Where(entry => entry.Bytes.Length >= 5 && (entry.Bytes[0] == opcode || opcode == 0x0D && entry.Bytes[0] == 0x1D) &&
+                            BitConverter.ToUInt32(entry.Bytes, 1) == Turret.NetId)
             .ToList();
 
         public void Dispose() => Runtime.Dispose();

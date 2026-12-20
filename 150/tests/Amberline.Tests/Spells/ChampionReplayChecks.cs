@@ -205,7 +205,7 @@ public static class ChampionReplayChecks
                     "Rocket Grab attack reveal stays fixed at the attack point");
                 if (receives)
                     TestAssert.True(packets.ToList().IndexOf(bubbles[0]) <
-                        packets.ToList().FindIndex(packet => packet.Plaintext.Span[0] == 0x0D),
+                        packets.ToList().FindIndex(packet => packet.Plaintext.Span[0] is 0x0D or 0x1D),
                         "attack reveal precedes the follow-up swing");
             }
             else

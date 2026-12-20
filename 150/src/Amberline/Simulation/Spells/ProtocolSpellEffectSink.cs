@@ -271,7 +271,10 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// </summary>
     public void SendWaypoints(Entity unit, IReadOnlyList<Position2> points, long syncId)
     {
-        if (points.Count > 1 && unit.UnitType != UnitType.Hero && unit.ClientAttackArmed) SendStopAttack(unit);
+        // Patch 150: a stop to walk (0x02, CombatPackets.StopAttack).
+        if (points.Count > 1 && unit.UnitType != UnitType.Hero && unit.ClientAttackArmed &&
+            CombatPackets.StopAttack(unit, moving: true) is { } stop)
+            Enqueue(stop);
         Enqueue(VisionPackets.WaypointList(unit.NetId, points, checked((uint)syncId)));
     }
 

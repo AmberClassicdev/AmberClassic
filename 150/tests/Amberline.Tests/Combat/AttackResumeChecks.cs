@@ -91,8 +91,9 @@ public static class AttackResumeChecks
                     speed = (double)value!;
                 continue;
             }
-            if (span[0] == 0x0D && BinaryPrimitives.ReadUInt32LittleEndian(span[1..]) == hero.NetId)
-                result.Add((at, BinaryPrimitives.ReadUInt32LittleEndian(span[5..]), speed));
+            // Patch 150: the client starts the swing at receipt + the extraTime byte (AttackWire150.TakeLateness).
+            if (span[0] is 0x0D or 0x1D && BinaryPrimitives.ReadUInt32LittleEndian(span[1..]) == hero.NetId)
+                result.Add((at + (span[9] - 0x80) / 100.0, BinaryPrimitives.ReadUInt32LittleEndian(span[5..]), speed));
         }
         return result;
     }
@@ -149,13 +150,16 @@ public static class AttackResumeChecks
                 var start = swings.Where(entry => entry.At < hit - 1e-9).Select(entry => entry.At).DefaultIfEmpty(double.NaN).Max();
                 TestAssert.False(double.IsNaN(start), $"{context}: the hit at {hit:0.000} has a 0x0D");
                 // From the packet after the 0x0D (its own flush included: a channel keeps its order) to the hit's flush.
-                var first = capture.Packets.FindLastIndex(entry => entry.At == start && entry.Packet.Plaintext.Span[0] == 0x0D &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(entry.Packet.Plaintext.Span[1..]) == hero.NetId) + 1;
+                // Swings() dates a swing at receipt + its extraTime byte: find its packet by that same time.
+                var first = capture.Packets.FindLastIndex(entry => entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(entry.Packet.Plaintext.Span[1..]) == hero.NetId &&
+                    Math.Abs(entry.At + (entry.Packet.Plaintext.Span[9] - 0x80) / 100.0 - start) < 1e-9) + 1;
+                TestAssert.True(first > 0, $"{context}: the swing of {start:0.000} has its packet");
                 foreach (var (at, packet) in capture.Packets.Skip(first).Where(entry => entry.At < hit - 1e-9))
                 {
                     var span = packet.Plaintext.Span;
                     if (span.Length < 5 || BinaryPrimitives.ReadUInt32LittleEndian(span[1..]) != hero.NetId) continue;
-                    TestAssert.False(span[0] is 0x39 or 0x0D or SpellPackets.CastSpellAnswerOpcode,
+                    TestAssert.False(span[0] is 0x39 or 0x0D or 0x1D or SpellPackets.CastSpellAnswerOpcode,
                         $"{context}: 0x{span[0]:X2} at {at:0.000} cuts the swing of {start:0.000} before its hit at {hit:0.000}");
                 }
                 if (champion != "Tristana")
@@ -257,7 +261,8 @@ public static class AttackResumeChecks
             TestAssert.True(swings.Count >= 3 && swings[1].Speed > before + 0.05, $"{context}: the buff raised the replicated attack speed ({before:0.0000} -> {swings.ElementAtOrDefault(1).Speed:0.0000})");
             var old = ClientSwing(champion, before).Period;
             var fresh = ClientSwing(champion, swings[1].Speed).Period;
-            TestAssert.True(swings[1].At - swings[0].At >= old - 1e-6 && swings[1].At - swings[0].At <= old + Step + 1e-6,
+            // The extraTime byte counts hundredths, rounded up: a client start may read up to 0.01 s early.
+            TestAssert.True(swings[1].At - swings[0].At >= old - 0.01 - 1e-6 && swings[1].At - swings[0].At <= old + Step + 1e-6,
                 $"{context}: the swing after the buff waits the old period {old:0.000} (came after {swings[1].At - swings[0].At:0.000})");
             TestAssert.True(swings[2].At - swings[1].At <= fresh + Step + 1e-6,
                 $"{context}: the next swing uses the new period {fresh:0.000} (came after {swings[2].At - swings[1].At:0.000})");
