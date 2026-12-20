@@ -98,9 +98,6 @@ internal sealed class ProductionChatService : ISessionChatService
     private readonly GameData _data;
     private readonly PlaytestDiagnostics _playtest;
 
-    /// <summary>NOT RETAIL (Amber Classic practice tool): the practice commands (/help lists them), and /dummy with its options.</summary>
-    public PracticeTool? Practice { get; set; }
-
     /// <summary>NOT RETAIL (Amber Classic): a person's relayed chat line (sender, team line, text), for the bot brains.</summary>
     public Action<SessionParticipant, bool, string>? Heard { get; set; }
 
@@ -142,12 +139,6 @@ internal sealed class ProductionChatService : ISessionChatService
                 : Array.Empty<SessionOutboundPacket>();
         }
 
-        // NOT RETAIL (Amber Classic practice tool): the panel sends its commands through the chat's "All" button (Press_SendAll), which writes
-        // "/all " in front of the text when it is not there. Whether the client strips it before sending is not verified, so a command that
-        // arrives as "/all /<command>" is read as the command.
-        if (text.Length > 6 && text[5] == (byte)'/' && System.Text.Encoding.ASCII.GetString(text, 0, 5).Equals("/all ", StringComparison.OrdinalIgnoreCase))
-            text = text[5..];
-
         if (text.Length > 0 && text[0] == (byte)'/')
         {
             if (text.Any(value => value > 0x7F))
@@ -156,19 +147,6 @@ internal sealed class ProductionChatService : ISessionChatService
                         ChatPackets.Envelope(participant.ClientId, teamChat,
                             "Invalid command."u8))]
                     : Array.Empty<SessionOutboundPacket>();
-            // NOT RETAIL (Amber Classic practice tool): its commands answer with several lines; the seat must be one that may cheat.
-            var words = System.Text.Encoding.ASCII.GetString(text).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (allowCommands && Practice is { } practice && words.Length > 0 && PracticeTool.Handles(words[0]) &&
-                participant.CanCheat && !_combat.GameOver)
-            {
-                if (participant.ConnectionId is not long practiceConnection) return Array.Empty<SessionOutboundPacket>();
-                var answer = practice.Run(participant, words[0], words[1..])
-                    .Select(line => new SessionOutboundPacket(practiceConnection,
-                        ChatPackets.Envelope(participant.ClientId, teamChat, System.Text.Encoding.ASCII.GetBytes(PracticeTool.Fit(line)))))
-                    .ToList();
-                answer.AddRange(PracticeFogToggles(participants));
-                return answer;
-            }
             var reply = allowCommands ? HandleCommand(participant, text) : "The match is paused."u8.ToArray();
             return participant.ConnectionId is long connectionId
                 ? [new SessionOutboundPacket(connectionId,
@@ -181,8 +159,6 @@ internal sealed class ProductionChatService : ISessionChatService
             try { heard(participant, teamChat, System.Text.Encoding.UTF8.GetString(text)); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { }
         }
-        // NOT RETAIL (Amber Classic practice tool): "[Practice]" is reserved to the server's lines (PracticeTool.Defuse).
-        text = PracticeTool.Defuse(text);
         var outputs = new List<SessionOutboundPacket>();
         foreach (var recipient in participants)
         {
@@ -194,28 +170,6 @@ internal sealed class ProductionChatService : ISessionChatService
         }
         return outputs;
     }
-
-    /// <summary>
-    /// NOT RETAIL (Amber Classic practice tool, /vision on|off, owner's report of 19 December 2026: the switch did nothing): the client draws its fog
-    /// from its own team's sight, so a team that sees the whole map has its fog switched off. 0x83 (<see cref="SpawnPackets.ToggleFow"/>, the
-    /// tutorial's <c>ToggleFogOfWar</c>) flips the client's fog flag, so it is sent only to a connection whose flag differs from its team's
-    /// setting. A client that reconnects starts with its fog on; the next practice command of any seat sends it the flip again. Not verified in the
-    /// 1.0.0.132 client outside the tutorial.
-    /// </summary>
-    private IEnumerable<SessionOutboundPacket> PracticeFogToggles(IReadOnlyList<SessionParticipant> participants)
-    {
-        foreach (var recipient in participants)
-        {
-            if (recipient.IsBot || recipient.ConnectionId is not long connection) continue;
-            var wanted = _world.PracticeRevealAll.Contains(recipient.Team);
-            if (wanted == _practiceFogOff.Contains(connection)) continue;
-            if (wanted) _practiceFogOff.Add(connection);
-            else _practiceFogOff.Remove(connection);
-            yield return new SessionOutboundPacket(connection, SpawnPackets.ToggleFow());
-        }
-    }
-
-    private readonly HashSet<long> _practiceFogOff = new();
 
     private byte[] HandleCommand(SessionParticipant participant, byte[] text)
     {
@@ -232,7 +186,7 @@ internal sealed class ProductionChatService : ISessionChatService
         return command switch
         {
             "/cheats" => argument is null
-                ? "Cheats: /cheats /gold [n] /level [n] /cooldowns [on|off] /god [on|off] /mana [on|off] /revive /win /speed [n] /dummy /help"u8.ToArray()
+                ? "Cheats: /cheats /gold [n] /level [n] /cooldowns [on|off] /god [on|off] /mana [on|off] /revive /win /speed [n] /dummy [team]"u8.ToArray()
                 : "Use /cheats without arguments."u8.ToArray(),
             "/gold" => Gold(hero, argument),
             "/level" => Level(hero, argument),

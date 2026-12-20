@@ -84,7 +84,7 @@ public sealed class SessionParticipant
 {
     /// <summary>DIAGNOSTICS: whether this seat may use the playtest cheat commands and the cheat packet (see SessionParticipantDefinition.CanCheat).</summary>
     public bool CanCheat { get; }
-    /// <summary>NOT RETAIL (Amber Classic practice tool, /tp): where this seat last pinged the map.</summary>
+    /// <summary>NOT RETAIL (Amber Classic): where this seat last pinged the map (the bot brains read it, BrainSeats).</summary>
     public Position2? LastPing { get; set; }
 
     public SessionParticipant(SessionParticipantDefinition definition)

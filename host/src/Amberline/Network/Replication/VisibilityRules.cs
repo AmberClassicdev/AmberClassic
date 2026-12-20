@@ -486,8 +486,6 @@ public static class VisibilityRules
         ArgumentNullException.ThrowIfNull(entity);
         if (entity.UnitType == UnitType.Missile || !entity.Alive) return false;
         if (entity.Team == team || entity.SeenByBothTeams) return true;
-        // NOT RETAIL (Amber Classic practice tool, /vision on): this team sees every living unit.
-        if (world.PracticeRevealAll.Contains(team)) return true;
         var specific = SpecificReveal(world, team, entity);
 
         var isBuilding = IsBuilding(entity);
@@ -580,13 +578,10 @@ public static class VisibilityRules
 
         // An allied entity is always available to its own observer even when a
         // malformed position falls outside the spatial index query; so is a unit both teams see (batch 673), and one on a global vision cell.
-        // NOT RETAIL (Amber Classic practice tool, /vision on): every unit is a candidate, since RevealsEntity reveals them all to this team. Before
-        // 19 December 2026 only the units near the team's own providers were tested, so the switch showed nothing far away (owner's report).
-        var revealAll = world.PracticeRevealAll.Contains(team);
         foreach (var entity in world.Entities.Values)
         {
             if (entity.UnitType != UnitType.Missile &&
-                (revealAll || entity.Team == team || entity.SeenByBothTeams || passEnvironment.HasGlobalVision(entity.Position)))
+                (entity.Team == team || entity.SeenByBothTeams || passEnvironment.HasGlobalVision(entity.Position)))
                 candidates.Add(entity);
         }
 

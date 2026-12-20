@@ -6,9 +6,6 @@ namespace Amberline.Simulation.Combat;
 
 public sealed partial class CombatService
 {
-    /// <summary>NOT RETAIL (Amber Classic practice tool, /turrets off): every turret but the fountain's attacks nothing.</summary>
-    public bool TurretsDisabled { get; set; }
-
     public bool CanAttack(Entity attacker, Entity target) => CanAttack(attacker, target, committed: false);
 
     // A committed swing (one planted for the next step) is admitted within
@@ -36,8 +33,6 @@ public sealed partial class CombatService
     /// </summary>
     public bool CanAttackIgnoringRange(Entity attacker, Entity target) =>
         attacker.Alive && target.Alive && !IsStasis(attacker) &&
-        // NOT RETAIL (Amber Classic practice tool, /turrets off): lane, inhibitor and nexus turrets attack nothing; the fountain keeps firing.
-        !(TurretsDisabled && attacker.UnitType == UnitType.Turret && !TurretRules.IsShrineTurret(attacker)) &&
         // Batch 227 (owner request, 25 October 2026; patch V1.0.0.108: "Shrine (spawn) turrets now ignore all resistances and immunities"):
         // the fountain's swing is the shipped OrderTurretShrineBasicAttack's DAMAGESOURCE_INTERNALRAW hit, which ignores invulnerability, so
         // an invulnerable champion (Kayle's Intervention) is a legal target for it. Untargetable units stay refused by IsTargetable below.
