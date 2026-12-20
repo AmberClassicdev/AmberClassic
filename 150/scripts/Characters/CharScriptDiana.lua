@@ -34,6 +34,14 @@ CharOnHitUnitBuildingBlocks = {
     } },
   } },
 }
+-- Lunar Rush turns Diana to her target at the cast: Riot sent a FaceDirection (150 0x4D) with every R cast answer (311 of 311, 1.0.0.150/151 replays).
+CharOnSpellCastBuildingBlocks = {
+  { Function = BBGetCastInfo, Params = { DestVar = "Slot", Info = GetSpellSlot } },
+  { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
+    { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
+  } },
+}
 PreLoadBuildingBlocks = {
   { Function = BBPreloadSpell, Params = { Name = "dianacombatbuff" } },
   { Function = BBPreloadSpell, Params = { Name = "dianapassive" } },
