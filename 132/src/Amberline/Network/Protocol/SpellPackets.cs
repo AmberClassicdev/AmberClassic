@@ -24,7 +24,8 @@ public sealed record SpellCastInfo(
     float ExtraCastTime = 0.0f,
     float DesignerTotalTime = 0.0f,
     float StartCastTime = 0.0f,
-    byte Flags = 0);
+    byte Flags = 0,
+    uint PlaceholderMissileNetId = 0);
 
 public readonly record struct SpellTooltipEntry(byte Slot, float Value1, float Value2, float Value3);
 
@@ -98,7 +99,10 @@ public static class SpellPackets
         writer.Write((byte)(info.Rank - 1));
         writer.Write(info.AttackSpeedModifier);
         writer.Write(info.CasterNetId);
-        writer.Write(info.MissileNetId);
+        // Recorded 1.0.0.132 games (20 December 2026): retail's cast packet carried a missile id on every spell cast, one with no missile
+        // too. A cast with no missile writes its placeholder, an id that names no object (SpellSystem.AllocateCastIds); the server's own
+        // MissileNetId stays 0, which the missile bookkeeping reads as "no missile".
+        writer.Write(info.MissileNetId != 0 ? info.MissileNetId : info.PlaceholderMissileNetId);
         WritePosition(writer, info.TargetPosition);
         WritePosition(writer, info.TargetPositionEnd);
         writer.Write((byte)targets.Count);

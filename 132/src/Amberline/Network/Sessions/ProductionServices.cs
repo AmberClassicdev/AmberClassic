@@ -61,8 +61,9 @@ internal sealed class ProductionServices
                 // Camp discovery is map-wide. Create at the public home point;
                 // the visibility snapshot supplies the live position later.
                 member.Home,
-                member.GroupPosition, member.FacePosition, member.Name, member.Name,
-                NeutralDefinitions.UniqueName(member.Name, member.CampId, 1, member.Member),
+                // The unique name first, as the live creation (NeutralWire.CreateNeutral).
+                member.GroupPosition, member.FacePosition, member.WireUniqueName, member.Name,
+                member.WireUniqueName,
                 NeutralDefinitions.MinimapIcon(member.Name),
                 NeutralDefinitions.NeutralWireTeam,
                 checked((int)Math.Round(stats.DamageBonus)), checked((int)Math.Round(stats.HealthBonus)),

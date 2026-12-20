@@ -51,7 +51,8 @@ public static partial class ChampionLiveRegressionChecks
             runtime.Delivery.Flush();
             foreach (var capture in match.Captures)
                 TestAssert.Equal(launched,
-                    capture.Packets.Any(packet => IsActorPacket(packet, 0x69, minion.NetId)),
+                    capture.Packets.Any(packet => Opcode(packet) == 0x69 && packet.Plaintext.Length >= 14 &&
+                        BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[10..]) == minion.NetId),
                     "a shot already in flight still delivers its impact after source death");
             TestAssert.True(ReferenceEquals(minion, runtime.World.Get(minion.NetId)),
                 "corpse remains during the normal eight-second retention window");
@@ -263,7 +264,7 @@ public static partial class ChampionLiveRegressionChecks
         IsActorPacket(packet, 0x62, actor);
 
     private static bool IsActorPacket(PlaintextPacket packet, byte opcode, uint actor) =>
-        packet.Plaintext.Span.Length >= 5 && packet.Plaintext.Span[0] == opcode &&
+        packet.Plaintext.Span.Length >= 5 && (packet.Plaintext.Span[0] == opcode || opcode == 0x0D && packet.Plaintext.Span[0] == 0x1D) &&
         BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == actor;
 
     private static bool IsGesture(PlaintextPacket packet, uint actor, string name)

@@ -72,7 +72,7 @@ public static class StopAttackChecks
             rig.Retarget(minion, helper);
             var stops = rig.Packets(StopAttackOpcode, minion);
             TestAssert.Equal(1, stops.Count, $"speed {missileSpeed}: one stop-attack");
-            TestAssert.Equal(CombatPackets.CancelWindupFlags, stops[0],
+            TestAssert.Equal(CombatPackets.DroppedSwingStop, stops[0],
                 $"speed {missileSpeed}: the dropped swing sends DestroyMissile alone: no ForceSpellCast, which would play the hit it never lands");
             TestAssert.False(rig.Runtime.Combat.PendingHits.Any(hit => hit.SourceNetId == minion.NetId && hit.TargetNetId == target.NetId),
                 $"speed {missileSpeed}: the server dropped the swing too");
@@ -113,7 +113,7 @@ public static class StopAttackChecks
             rig.Retarget(minion, helper);
             var stops = rig.Packets(StopAttackOpcode, minion);
             TestAssert.Equal(1, stops.Count, $"speed {missileSpeed}: the client's attack state still has to end");
-            TestAssert.Equal(CombatPackets.StandingSwingFlags, stops[0],
+            TestAssert.Equal(CombatPackets.StandingSwingStop, stops[0],
                 $"speed {missileSpeed}: the hit stands: the swing's cast frame is forced if the client has not reached it, and the shot is not destroyed");
             TestAssert.Equal(launched, rig.Runtime.Combat.PendingHits.Count(hit => hit.SourceNetId == minion.NetId && hit.TargetNetId == target.NetId),
                 $"speed {missileSpeed}: stopping the attack does not cancel a launched hit (retail missiles land)");
@@ -150,7 +150,7 @@ public static class StopAttackChecks
         rig.Flush();
         var stops = rig.Packets(StopAttackOpcode, minion);
         TestAssert.Equal(1, stops.Count, "the dropped swing is announced once");
-        TestAssert.Equal(CombatPackets.CancelWindupFlags, stops[0], "no cast frame for a swing that never lands");
+        TestAssert.Equal(CombatPackets.DroppedSwingStop, stops[0], "no cast frame for a swing that never lands");
         TestAssert.False(rig.Runtime.Combat.PendingHits.Any(hit => hit.SourceNetId == minion.NetId), "the server dropped it");
         TestAssert.False(minion.ClientAttackArmed, "the stop ended the client's attack state, so the AI sends no second one");
     }
@@ -210,7 +210,7 @@ public static class StopAttackChecks
 
         /// <summary>The delivered packets with this opcode about <paramref name="unit"/>: the flags of a 0x39, 0 for others.</summary>
         public List<byte> Packets(byte opcode, Entity unit) => _transport.Packets
-            .Where(packet => packet.Plaintext.Span[0] == opcode &&
+            .Where(packet => (packet.Plaintext.Span[0] == opcode || opcode == 0x0D && packet.Plaintext.Span[0] == 0x1D) &&
                              BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == unit.NetId)
             .Select(packet => opcode == StopAttackOpcode ? packet.Plaintext.Span[5] : (byte)0)
             .ToList();

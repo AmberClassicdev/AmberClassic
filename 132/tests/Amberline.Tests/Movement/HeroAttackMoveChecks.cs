@@ -70,7 +70,7 @@ public static partial class ChampionLiveRegressionChecks
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == hero.NetId),
                 "the client receives a stop path for its predicted ground order");
             match.Runtime.Tick(.25);
-            TestAssert.True(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0x0D &&
+            TestAssert.True(match.Captures[0].Packets.Any(packet => Opcode(packet) is 0x0D or 0x1D &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == hero.NetId &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]) == enemy.NetId),
                 "the shared combat loop emits an ordinary basic attack");
@@ -312,7 +312,7 @@ public static partial class ChampionLiveRegressionChecks
             SendHeroOrder(match, 3, ezreal.Position, ezreal.NetId);
             bool Winding() => runtime.Combat.PendingHits.Any(hit => hit.SourceNetId == annie.NetId &&
                 hit.SourceKind == DamageSourceKind.Basic && hit.WindupRemaining > 0.0);
-            bool AnnieSent(byte opcode) => match.Captures[0].Packets.Any(packet => Opcode(packet) == opcode &&
+            bool AnnieSent(byte opcode) => match.Captures[0].Packets.Any(packet => (Opcode(packet) == opcode || opcode == 0x0D && Opcode(packet) == 0x1D) &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == annie.NetId);
             var swings = new List<int>();
             var stall = 0;
@@ -372,7 +372,7 @@ public static partial class ChampionLiveRegressionChecks
             SendHeroOrder(match, 3, target.Position, target.NetId);
             bool Winding() => runtime.Combat.PendingHits.Any(hit => hit.SourceNetId == blitz.NetId &&
                 hit.SourceKind == DamageSourceKind.Basic && hit.WindupRemaining > 0.0);
-            bool BlitzSent(byte opcode) => match.Captures[0].Packets.Any(packet => Opcode(packet) == opcode &&
+            bool BlitzSent(byte opcode) => match.Captures[0].Packets.Any(packet => (Opcode(packet) == opcode || opcode == 0x0D && Opcode(packet) == 0x1D) &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == blitz.NetId);
             int? firstSwing = null;
             var landedWhileFleeing = false;

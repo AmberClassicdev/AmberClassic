@@ -41,15 +41,17 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(runtime.Combat.PendingHits.Contains(committed),
                 $"{team}: target switch preserves the already launched minion shot");
             runtime.Delivery.Flush();
-            foreach (var capture in match.Captures)
+            for (var seat = 0; seat < match.Captures.Count; seat++)
             {
+                var capture = match.Captures[seat];
                 var markers = capture.Packets.Where(packet =>
                     (Opcode(packet) is 0x6E or 0xC9) &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == turret.NetId)
                     .ToArray();
-                TestAssert.Equal(new byte[] { 0x6E, 0xC9 },
+                // Recorded 1.0.0.132 games: the 0xC9 reaches only the client of the hero it names.
+                TestAssert.Equal(seat == 0 ? new byte[] { 0x6E, 0xC9 } : new byte[] { 0x6E },
                     markers.Select(Opcode).ToArray(),
-                    $"{team}: both peers receive the paired target change once");
+                    $"{team}: both peers receive the target change once, the 0xC9 only the targeted hero's");
                 foreach (var marker in markers)
                     TestAssert.Equal(attacker.NetId,
                         BinaryPrimitives.ReadUInt32LittleEndian(marker.Plaintext.Span[5..]),

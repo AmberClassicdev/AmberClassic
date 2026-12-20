@@ -74,10 +74,10 @@ public static class AttackResumeChecks
         TestAssert.True(match.Runtime.Session.DispatchGameplay(1, 1, payload, match.Runtime.Dependencies.Gameplay), $"cast request slot {slot}");
     }
 
-    /// <summary>The hero's 0x0D: time, target, and the mAttackSpeedMod the client held at receipt.</summary>
-    private static List<(double At, uint Target, double Speed)> Swings(WireCapture capture, Entity hero)
+    /// <summary>The hero's 0x0D or 0x1D: time, target, the mAttackSpeedMod the client held at receipt, and its extra time (seconds, 0 or below).</summary>
+    private static List<(double At, uint Target, double Speed, double Extra)> Swings(WireCapture capture, Entity hero)
     {
-        var result = new List<(double, uint, double)>();
+        var result = new List<(double, uint, double, double)>();
         var speed = double.NaN;
         foreach (var (at, packet) in capture.Packets)
         {
@@ -91,8 +91,8 @@ public static class AttackResumeChecks
                     speed = (double)value!;
                 continue;
             }
-            if (span[0] == 0x0D && BinaryPrimitives.ReadUInt32LittleEndian(span[1..]) == hero.NetId)
-                result.Add((at, BinaryPrimitives.ReadUInt32LittleEndian(span[5..]), speed));
+            if (span[0] is 0x0D or 0x1D && BinaryPrimitives.ReadUInt32LittleEndian(span[1..]) == hero.NetId)
+                result.Add((at, BinaryPrimitives.ReadUInt32LittleEndian(span[5..]), speed, (span[9] - 0x80) / 100.0));
         }
         return result;
     }
@@ -149,17 +149,18 @@ public static class AttackResumeChecks
                 var start = swings.Where(entry => entry.At < hit - 1e-9).Select(entry => entry.At).DefaultIfEmpty(double.NaN).Max();
                 TestAssert.False(double.IsNaN(start), $"{context}: the hit at {hit:0.000} has a 0x0D");
                 // From the packet after the 0x0D (its own flush included: a channel keeps its order) to the hit's flush.
-                var first = capture.Packets.FindLastIndex(entry => entry.At == start && entry.Packet.Plaintext.Span[0] == 0x0D &&
+                var first = capture.Packets.FindLastIndex(entry => entry.At == start && entry.Packet.Plaintext.Span[0] is 0x0D or 0x1D &&
                     BinaryPrimitives.ReadUInt32LittleEndian(entry.Packet.Plaintext.Span[1..]) == hero.NetId) + 1;
                 foreach (var (at, packet) in capture.Packets.Skip(first).Where(entry => entry.At < hit - 1e-9))
                 {
                     var span = packet.Plaintext.Span;
                     if (span.Length < 5 || BinaryPrimitives.ReadUInt32LittleEndian(span[1..]) != hero.NetId) continue;
-                    TestAssert.False(span[0] is 0x39 or 0x0D or SpellPackets.CastSpellAnswerOpcode,
+                    TestAssert.False(span[0] is 0x39 or 0x0D or 0x1D or SpellPackets.CastSpellAnswerOpcode,
                         $"{context}: 0x{span[0]:X2} at {at:0.000} cuts the swing of {start:0.000} before its hit at {hit:0.000}");
                 }
                 if (champion != "Tristana")
-                    TestAssert.True(hit <= start + ClientSwing(champion, swings.Last(entry => entry.At == start).Speed).Windup + Step + 1e-6,
+                    TestAssert.True(hit <= start + swings.Last(entry => entry.At == start).Extra +
+                                        ClientSwing(champion, swings.Last(entry => entry.At == start).Speed).Windup + Step + 1e-6,
                         $"{context}: the hit at {hit:0.000} is not at the cast frame of the swing of {start:0.000}");
             }
             if (label == "move" && phase == 3)

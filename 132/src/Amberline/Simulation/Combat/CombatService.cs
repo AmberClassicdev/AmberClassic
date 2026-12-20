@@ -301,18 +301,31 @@ public sealed partial class CombatService : IEndOfGameEngine
             // (Entity.ClientSwingDropped): the client plays it to its cast frame. The 0x0D below would clear that flag without a stop,
             // so the dropped swing is retired first (a ghost whose windup was cancelled by a script swung again at once: finding 36).
             if (attacker.ClientSwingDropped) _hooks.OnDroppedSwingReplaced(attacker);
+            // Recorded 1.0.0.132 games (48 Summoner's Rift games, 20 December 2026). A champion's or turret's first swing of a series (no
+            // swing sent yet, another target, or a 0x39 since) is a BasicAttackPos (0x1D) with the attacker's position, and the next swings at
+            // the same target are 0x0D (98 % of the champions' 0x0D; 21 252 of the turrets'). A lane minion, camp monster or pet gets one
+            // 0x1D when it starts on a target and nothing more until the 0x39 that ends it: 0 0x0D for 722 000 minion attacks. Its client
+            // starts the same attack again every period on its own (obj_AI_Minion, CombatPackets.StopAttack); a crit or a miss, which the
+            // repeat cannot show, is sent.
+            var newSeries = !attacker.ClientAttackArmed || attacker.ClientSwingTargetNetId != target.NetId;
+            var clientRepeats = attacker.UnitType is not (UnitType.Hero or UnitType.Turret);
+            // Recorded games: the extra time byte is 0 or below (champions: 0 in 51 %, -1 to -4 hundredths in 47 %). Read as the swing's
+            // lateness on its timer (Entity.AttackLateSeconds): the client's cast frame and the hit below both count from the timer's end.
+            var extra = -attacker.AttackLateSeconds;
             // A script's chain attack (Sivir's Ricochet) leaves as a cast instead (ICombatHooks.SendAttackAsCast); a miss or dodge keeps
-            // the 0x0D, whose slot byte picks the character's own miss and dodge attacks.
-            if (attacker.UnitType != UnitType.Hero || result.Outcome is not (BasicAttackOutcome.Normal or BasicAttackOutcome.Critical) ||
-                !(sentAsCast = _hooks.SendAttackAsCast(attacker, target, missileNetId)))
-                _transport.SendBasicAttack(attacker, target, missileNetId,
-                    // Batch 693: no extra time for any attacker, turrets included. The stock 0x0D handler times the cast frame
-                    // at receipt + extra + its own attack cast delay, period x (0.3 + AttackDelayCastOffsetPercent), the AttackWindup the
-                    // pending hit below waits for; so with 0 the client draws the turret's wind-up (0.128 s for a lane turret) and its shot
-                    // leaves when the server's does. The inherited -0.17 (no derivation) put the cast frame in the past: no wind-up, and the
-                    // shot left 0.128 s before the server launched it. Reconstruction: retail's byte is not in the shipped files; 0 is the
-                    // value whose cast frame is the server's.
-                    0.0, result.Outcome, animation);
+            // the 0x0D.
+            var repeatedByClient = clientRepeats && !newSeries && result.Outcome == BasicAttackOutcome.Normal;
+            if (!repeatedByClient && (attacker.UnitType != UnitType.Hero || result.Outcome is not (BasicAttackOutcome.Normal or BasicAttackOutcome.Critical) ||
+                !(sentAsCast = _hooks.SendAttackAsCast(attacker, target, missileNetId))))
+            {
+                // Batch 693 had no extra time for any attacker: the stock 0x0D handler times the cast frame at receipt + extra + its own attack
+                // cast delay, the AttackWindup the pending hit waits for, and the hit's windup below is shortened by the same lateness.
+                if (newSeries || clientRepeats)
+                    _transport.SendBasicAttackAt(attacker, target, missileNetId, extra, result.Outcome, animation);
+                else
+                    _transport.SendBasicAttack(attacker, target, missileNetId, extra, result.Outcome, animation);
+            }
+            attacker.ClientSwingTargetNetId = target.NetId;
             attacker.ClientAttackArmed = true;
             attacker.ClientSwingDropped = false;
             attacker.ClientSwingMissileNetId = missileNetId;
@@ -322,8 +335,17 @@ public sealed partial class CombatService : IEndOfGameEngine
         // Batch 803: the client times a 0x0D with the delay offsets of the attack slot its slot byte names (HeroAttackTimings.ForSwing). A swing
         // sent as a cast (Sivir's Ricochet) carries its own cast and total times in the cast packet (BbHookRouter), which keep the base attack's.
         var (period, windup) = sentAsCast ? (attacker.AttackPeriod, attacker.AttackWindup)
-            : HeroAttackTimings.ForSwing(attacker, _gameData, CombatRules.AttackSlot(result.Outcome, animation));
-        attacker.AttackCooldown = period;
+            : HeroAttackTimings.ForSwing(attacker, _gameData,
+                // A dodged swing plays its own slot (ProtocolCombatTransport.Attack), so the client times it with that slot's offsets.
+                result.Outcome == BasicAttackOutcome.Dodge ? animation : CombatRules.AttackSlot(result.Outcome, animation));
+        var late = attacker.AttackLateSeconds;
+        windup = Math.Max(0.0, windup - late);
+        attacker.AttackLateSeconds = 0.0;
+        attacker.AttackCooldown = attacker.UnitType == UnitType.Turret ? TurretRules.LaneShotPeriod(attacker, period, _time) : period;
+        // A lane minion's or camp monster's recorded period (CombatRules.RecordedPeriodDelay), counted from its timer's end so the steps do not
+        // round it up.
+        if (CombatRules.RecordedPeriodDelay(attacker) is var recordedDelay && recordedDelay > 0.0)
+            attacker.AttackCooldown = Math.Max(0.0, period + recordedDelay - late);
         if (result.Damage <= 0.0 && !result.Missed && !result.Dodged)
         {
             // No pending hit carries a cast frame for a zero-damage swing, so it reveals at once.
@@ -841,6 +863,8 @@ public sealed partial class CombatService : IEndOfGameEngine
 
         if (unit.UnitType == UnitType.Turret)
         {
+            if (killer is { UnitType: UnitType.Hero } && _transport.IsWireReady(unit))
+                _transport.SendTurretKillCredit(unit, killer);
             foreach (var hero in _world.Heroes().Where(hero => WorldState.IsEnemy(hero, unit)))
             {
                 GrantGold(hero, TurretGold);
@@ -1074,6 +1098,8 @@ public sealed partial class CombatService : IEndOfGameEngine
             // last step (the shrine's 0.4 s is 12 steps at 30 Hz; the residue made it 13, 2.31 attacks a second for its record's 2.5). The
             // spell slots test their ready time the same way (BbUnitCharacterModule.CastSpellSlot, BbChampionModule).
             var cooldown = attacker.AttackCooldown - dt;
+            // The part of this step past the timer's end (Entity.AttackLateSeconds), for a swing this step starts.
+            attacker.AttackLateSeconds = attacker.AttackCooldown > 1e-9 && cooldown <= 1e-9 ? Math.Max(0.0, -cooldown) : 0.0;
             attacker.AttackCooldown = cooldown > 1e-9 ? cooldown : 0.0;
             var isHero = attacker.UnitType == UnitType.Hero && attacker.Kind == EntityKind.Hero;
             var heroRouteEnded = false;

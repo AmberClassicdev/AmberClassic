@@ -98,7 +98,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             if (!probe.Live || call.SubBlocks.Count > 0) throw new BbProbeAbort();
             probe.EffectsRan = true;
         }
-        if (ExecuteMovement(call) || ExecuteSpawn(call) || ExecuteMissile(call) || ExecuteVision(call) || ExecuteUnits(call) || ExecuteWave2(call) || ExecuteWave7(call) ||
+        if (ExecutePatch132Movement(call) || ExecuteMovement(call) || ExecuteSpawn(call) || ExecuteMissile(call) || ExecuteVision(call) || ExecuteUnits(call) || ExecuteWave2(call) || ExecuteWave7(call) ||
             ExecutePatch132(call)) return;
         // A buff found by name or type sees the adds the same run made before it (BbBuffRuntime.LandHeldAdds, batch 703).
         if (call.Function is "BBSpellBuffRemove" or "BBSpellBuffClear" or "BBSpellBuffRemoveType" or "BBDispellNegativeBuffs"

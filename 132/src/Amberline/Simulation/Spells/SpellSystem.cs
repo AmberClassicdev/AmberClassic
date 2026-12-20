@@ -981,8 +981,11 @@ public sealed partial class SpellSystem
         EnsureSpellLists(hero);
         var data = _data.Spell(spellName, _data.SpellMaxLevel(hero.ChampionName, slot));
         if (rank > data.MaxRank) throw new ArgumentOutOfRangeException(nameof(rank));
-        // free: the cast of a slot a script buff toggled on (Janna's Howling Gale release) costs nothing.
-        var manaCost = free ? 0.0 : SlotResourceCost(hero, slot, data.ManaCosts[rank - 1]);
+        // free: the cast of a slot a script buff toggled on (Janna's Howling Gale release) costs nothing. Its cast packet still names the slot's
+        // price: the recorded 1.0.0.132 games (20 December 2026) send 25 for every press of Ravenous Flock, the one that turns it off included,
+        // and Howling Gale's rank cost on its release, while Swain's mMP does not drop at the turn-off press (four presses followed).
+        var price = SlotResourceCost(hero, slot, data.ManaCosts[rank - 1]);
+        var manaCost = free ? 0.0 : price;
         var cooldown = hero.CooldownsDisabled ? 0.0 :
             Math.Max(0.0, data.Cooldowns[rank - 1] * (1.0 + hero.CooldownMod));
         if (!atCastFrame)
@@ -1011,7 +1014,7 @@ public sealed partial class SpellSystem
             hero.HeldManaCosts = _heroStats.Snapshot(hero).ManaCosts;
         }
         if (invokeChampionHook) _championHooks.OnSpellCast(hero, slot, now);
-        return new ChampionCastContext(data, rank, manaCost, cooldown, atCastFrame);
+        return new ChampionCastContext(data, rank, manaCost, cooldown, atCastFrame, free ? price : null);
     }
 
     /// <summary>
@@ -1144,11 +1147,44 @@ public sealed partial class SpellSystem
         // unit-target spell already revealed its clicked unit in ExecuteCast; repeating it here at the
         // same moment only restates the same bubble.
         if (targets is { Count: > 0 }) RevealCaster(hero, cast.Data, targets);
-        return new SpellCastInfo(
+        var (designerCast, designerTotal) = RetailCastTimes(cast.Data);
+        return WithRetailCastIds(new SpellCastInfo(
             ProtocolHash(cast.Data.Name), hero.NetId, cast.Rank, hero.NetId,
             missileNetId, target, end ?? target, targets ?? Array.Empty<SpellCastTarget>(),
-            (float)cast.Cooldown, (float)cast.ManaCost, checked((byte)slot), launchPoint,
-            1.0f, (float)cast.Data.CastDelay, 0.0f, (float)cast.Data.TotalTime, 0.0f);
+            (float)cast.Cooldown, (float)(cast.WireManaCost ?? cast.ManaCost), checked((byte)slot), launchPoint,
+            1.0f, designerCast, 0.0f, designerTotal, 0.0f));
+    }
+
+    /// <summary>
+    /// The two designer times of a spell's cast packet, as the recorded 1.0.0.132 games show them (20 December 2026, four champion passes over
+    /// 264 games, every spell of the 91 champions): DesignerCastTime is <see cref="GameData.DesignerCastTime"/>, an Instacast spell's too
+    /// (0.5 s for Flash, where the server used to send 0), and DesignerTotalTime is the designer total, GlobalSpellData's SpellDelayTotalTime
+    /// scaled by the spell's DelayTotalTimePercent (1 s for most spells, 2 s for Flash), where the server used to send the cast time. A channelled
+    /// spell's total is cast time plus channel (<see cref="BbChampionModule.Channelled"/>). These are wire values only: the server keeps its own
+    /// windup (<see cref="SpellData.CastDelay"/>), and <see cref="ProtocolSpellEffectSink"/> reads no windup from an Instacast cast. The client
+    /// ends the cast's SpellCaster at arrival + ExtraCastTime + DesignerTotalTime, so with the cast time there it ended at the cast frame.
+    /// </summary>
+    internal (float Cast, float Total) RetailCastTimes(SpellData data)
+    {
+        var cast = _data.DesignerCastTime(data);
+        // InitSpell asserts a spell end at or after the cast frame.
+        return ((float)cast, (float)Math.Max(cast, _data.DesignerTotalTime(data)));
+    }
+
+    /// <summary>
+    /// Gives a cast packet the ids the retail server gave every spell cast (recorded 1.0.0.132 games, 20 December 2026: 2 856 casts in one
+    /// game, none carrying its caster's id): a missile id, allocated first and only written as a placeholder when the cast has no missile of
+    /// its own, and a spell id of its own, allocated next (retail's spell id was the missile id + 1). Both come from the missile range, so
+    /// they name no unit; the placeholder names no object either. A cast flagged as an auto attack keeps its caster's id: retail's attack
+    /// casts carried a value that was not a cast id (the same one on every swing), which is not reproduced.
+    /// </summary>
+    internal SpellCastInfo WithRetailCastIds(SpellCastInfo info) => WithRetailCastIds(_world, info);
+
+    internal static SpellCastInfo WithRetailCastIds(WorldState world, SpellCastInfo info)
+    {
+        if ((info.Flags & 0x01) != 0) return info;
+        var placeholder = info.MissileNetId == 0 ? world.Allocate(UnitType.Missile) : 0u;
+        return info with { SpellNetId = world.Allocate(UnitType.Missile), PlaceholderMissileNetId = placeholder };
     }
 
     public static uint ProtocolHash(string value) => ProtocolEncoding.HashString(value);

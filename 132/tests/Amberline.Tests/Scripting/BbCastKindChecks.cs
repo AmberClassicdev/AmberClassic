@@ -15,9 +15,10 @@ namespace Amberline.Tests;
 /// </summary>
 public static class BbCastKindChecks
 {
-    private static BbBlock SlotChild(string caster, int slot, double slotType, string? target) => B("BBSpellCast", ("CasterVar", new BbValue.Text(caster)),
+    private static BbBlock SlotChild(string caster, int slot, double slotType, string? target, bool fireWithoutCasting = true) => B("BBSpellCast",
+        ("CasterVar", new BbValue.Text(caster)),
         ("TargetVar", new BbValue.Text(target ?? "Nothing")), F("SlotNumber", slot), F("SlotType", slotType), F("OverrideForceLevel", 1),
-        F("OverrideCoolDownCheck", true), F("FireWithoutCasting", true));
+        F("OverrideCoolDownCheck", true), F("FireWithoutCasting", fireWithoutCasting));
 
     // ------------------------------------------------------------------------------------------------------------
     // Targeting kinds
@@ -105,7 +106,8 @@ public static class BbCastKindChecks
         var dummy = BbM3.Enemy(match, "TestCube", new Position2(7300, 7100), UnitType.Minion, Team.Order);
         dummy.ActiveSpellNames.Add("Starcall");
         var casts = match.Log.Casts.Count;
-        probe.Run(dummy, SlotChild("Target", 0, slotType: 0, target: null));
+        // A cast child: the recorded 1.0.0.132 games announce no child fired without casting that has no missile (CastType 0).
+        probe.Run(dummy, SlotChild("Target", 0, slotType: 0, target: null, fireWithoutCasting: false));
         TestAssert.Equal(casts + 1, match.Log.Casts.Count, "the minion's cast is announced");
         var cast = match.Log.Casts[^1];
         TestAssert.Equal(dummy.NetId, cast.CasterNetId, "by the minion");

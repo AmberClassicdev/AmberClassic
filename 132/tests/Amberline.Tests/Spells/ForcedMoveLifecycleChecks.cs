@@ -22,8 +22,9 @@ public static partial class ChampionLiveRegressionChecks
             // its script-filename buff; the old explicit particle was a duplicate.
             TestAssert.Equal(0u, buff.Payload.FxNetId);
             TestAssert.False(HasEffect(match.Captures[0], "Interventionspeed_buf"));
-            TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0xC0 &&
-                BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) == 0x0776C495u));
+            // Recorded 1.0.0.132 games: no Internal buff goes out live (0 of 1 232 779 adds); the reconnect snapshot still carries it.
+            TestAssert.Equal(0, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0xC0 &&
+                BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) == 0x0776C495u), "Pounce (Internal) is not added live");
             match.Clear(); runtime.Session.Participants[0].View.Reset(); runtime.Delivery.Flush();
             TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0xC0 &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]) == 0x0776C495u),
@@ -35,9 +36,10 @@ public static partial class ChampionLiveRegressionChecks
             // The buff is the script's (Pounce.BuffOnMoveEnd removes it): the buff service ticks it, not the late champion phase.
             runtime.Tick(.01); runtime.Delivery.Flush();
             TestAssert.False(hero.Buffs.Any(item => item.Name == "Pounce"), ending);
-            TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0x80 &&
+            // No Internal removal goes out live either: the copy the reconnect snapshot gave this client ends on its own 0.5 s duration.
+            TestAssert.Equal(0, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0x80 &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == 0x0776C495u),
-                "movement end retires the native buff effect");
+                "movement end sends no removal of the Internal buff");
         }
     }
 

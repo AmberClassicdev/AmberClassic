@@ -120,7 +120,8 @@ public static class NeutralMinionSpawnScriptChecks
             TestAssert.Near(expected.Respawn, definition.RespawnDelay, 1e-9, $"{context} engine respawn delay");
             TestAssert.Equal(expected.Level, definition.Level, $"{context} engine level");
             // The minimap icon follows the camp's monster (Summoner's Rift camps 6 and 12 are Dragon and Worm), so it is checked per monster.
-            TestAssert.Equal(expected.Number is 6 or 12 ? "Epic" : "Camp", NeutralDefinitions.MinimapIcon(expected.Group[0]),
+            // Recorded 1.0.0.132 games (jungle.md J1): only the Worm (camp 12) has the Epic icon; the Dragon has Camp.
+            TestAssert.Equal(expected.Number is 12 ? "Epic" : "Camp", NeutralDefinitions.MinimapIcon(expected.Group[0]),
                 $"Reconstruction: {context} minimap icon (NeutralMinionSpawn names none)");
         }
 
@@ -253,13 +254,15 @@ public static class NeutralMinionSpawnScriptChecks
     {
         // The epic monsters: Summoner's Rift's Dragon and Worm, and Twisted Treeline's blueDragon (fontconfig_en_US.txt:1857, 1866,
         // 1952 "Epic Monster"). Twisted Treeline's TwistedLizardElder is a plain "Monster" (fontconfig_en_US.txt:1944).
-        TestAssert.Equal("Epic", NeutralDefinitions.MinimapIcon("Dragon"), "Dragon is epic");
+        // Recorded 1.0.0.132 games (jungle.md J1: 137 Summoner's Rift Dragons and 47 Twisted Treeline blueDragons, no exception): only the Worm
+        // sends the Epic icon.
+        TestAssert.Equal("Camp", NeutralDefinitions.MinimapIcon("Dragon"), "Dragon has the camp icon");
         TestAssert.Equal("Epic", NeutralDefinitions.MinimapIcon("Worm"), "Worm (Baron Nashor) is epic");
-        TestAssert.Equal("Epic", NeutralDefinitions.MinimapIcon("blueDragon"), "blueDragon is epic");
+        TestAssert.Equal("Camp", NeutralDefinitions.MinimapIcon("blueDragon"), "blueDragon has the camp icon");
         TestAssert.Equal("Camp", NeutralDefinitions.MinimapIcon("TwistedLizardElder"), "TwistedLizardElder is a camp monster");
         TestAssert.Equal("Camp", NeutralDefinitions.MinimapIcon("AncientGolem"), "AncientGolem keeps the camp icon (SR camp 1 is unchanged)");
         var camps = NeutralDefinitions.CampsFor(GameDataPaths.Default.ForMap(4));
-        TestAssert.Equal("Epic", NeutralDefinitions.MinimapIcon(camps[7].Roster[0]), "Twisted Treeline camp 7 is the epic blueDragon");
+        TestAssert.Equal("Camp", NeutralDefinitions.MinimapIcon(camps[7].Roster[0]), "Twisted Treeline camp 7, the blueDragon, has the camp icon");
         TestAssert.Equal("Camp", NeutralDefinitions.MinimapIcon(camps[8].Roster[0]), "Twisted Treeline camp 8 is a camp");
     }
 

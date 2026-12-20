@@ -30,4 +30,29 @@ public static partial class CombatRules
     /// </remarks>
     private static double? CampMonsterToHeroRatio(Entity attacker) =>
         attacker.Name.StartsWith("Twisted", StringComparison.Ordinal) || attacker.Name is "RabidWolf" or "Lizard" or "Ghast" ? 0.7 : 1.0;
+
+    /// <summary>The 0x69 result bytes of an avoided basic attack. Recorded 1.0.0.132 games (48 Summoner's Rift games): a miss is 0x85 (38 of
+    /// 46), a dodge 0x82 (48 of 55); the 0x80 bit is on every basic attack's damage.</summary>
+    public const byte MissedAttackResult = 0x85;
+    public const byte DodgedAttackResult = 0x82;
+
+    /// <summary>
+    /// Seconds a lane minion's or camp monster's attack timer runs past its period. Recorded 1.0.0.132 games (48 Summoner's Rift games,
+    /// autoattaques.md A6, 20 December 2026): the median time between two hits of one unit on the recording player was 0.845 s for a melee
+    /// minion (period 0.800), 1.502 for a caster (1.493), 1.035 for a cannon (1.000), 1.495 for a super minion (1.440), 1.508 for the wolves
+    /// (1.472), 1.68 for the golems (1.632) and 1.608 for the small wraiths (1.568); champions only +0.015. The cause on retail's side is not
+    /// known, so each measured unit takes its own measured difference and every other unit none. Its own commit, so it can be taken out:
+    /// it lowers these units' damage per second by up to 5 %.
+    /// </summary>
+    public static double RecordedPeriodDelay(Entity attacker) => attacker switch
+    {
+        { UnitType: UnitType.Minion, MinionType: MinionType.Melee } => 0.045,
+        { UnitType: UnitType.Minion, MinionType: MinionType.Caster } => 0.009,
+        { UnitType: UnitType.Minion, MinionType: MinionType.Siege } => 0.035,
+        { UnitType: UnitType.Minion, MinionType: MinionType.Super } => 0.055,
+        { Kind: EntityKind.Neutral, Name: "Wolf" or "GiantWolf" } => 0.036,
+        { Kind: EntityKind.Neutral, Name: "Golem" or "SmallGolem" } => 0.048,
+        { Kind: EntityKind.Neutral, Name: "LesserWraith" } => 0.040,
+        _ => 0.0,
+    };
 }

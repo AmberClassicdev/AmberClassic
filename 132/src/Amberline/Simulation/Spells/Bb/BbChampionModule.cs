@@ -527,7 +527,10 @@ public sealed class BbChampionModule : IChampionSpellModule
         // AdjustCooldown: the spell script may set the whole cooldown of this cast (the toggles' 0 or 0.5 s on the press that turns them on).
         if (Router is { } adjuster && adjuster.RunAdjustCooldown(script, hero, slot, rank) is { } adjusted)
         {
-            var cooldown = hero.CooldownsDisabled ? 0.0 : adjusted;
+            // The champion's cooldown reduction applies to the script's value: the recorded 1.0.0.132 games (20 December 2026) show Swain's
+            // Ravenous Flock turning on with 0.5 x (1 - reduction), 0.4337 for a player whose turn-off cooldown read 8.6747. Glacial Storm and
+            // Burning Agony return 0, which the reduction leaves 0. The summoner spells' own hooks keep their value (BbSummonerModule).
+            var cooldown = hero.CooldownsDisabled ? 0.0 : Math.Max(0.0, adjusted * (1.0 + hero.CooldownMod));
             if (!cast.AtCastFrame) hero.SpellCooldowns[slot] = cooldown;
             cast = cast with { Cooldown = cooldown };
         }
@@ -612,11 +615,18 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// cast frame and its length is the script's <c>ChannelDuration</c>, which the client reads from the shipped script. So the total time is the
     /// cast time plus the channel (the earlier <c>ChannelDuration</c> alone ended the client's SpellCaster, its bar and its winddown clip one cast
     /// time early). The force-casting bit (0x04) is read in one place, the client's cast routine: an extra-slot cast without it runs
-    /// at once with no SpellCaster, so a channelling child (Drain, Infinite Duress) needs it; for slots 0 to 3 it changes nothing and it is kept.
+    /// at once with no SpellCaster, so a channelling child (Drain, Infinite Duress) needs it; for slots 0 to 3 it changes nothing, and the recorded
+    /// 1.0.0.132 games (20 December 2026) show retail never set it there (Drain, Crowstorm, Pantheon's and Shen's ultimates: flags 0; DrainChannel,
+    /// slot 42: 0x04), so only an extra slot gets it. The cast time in the total is the designer one (Drain: 0.25 + 6.0 = 6.25 s in those games).
     /// </summary>
     internal static SpellCastInfo Channelled(BbScript script, SpellCastInfo info) =>
         BbScriptChannels.DurationOf(script) is > 0.0 and var length
-            ? info with { DesignerTotalTime = (float)(info.DesignerCastTime + length), Flags = (byte)(info.Flags | ChannellingFlag) } : info;
+            ? info with
+            {
+                DesignerTotalTime = (float)(info.DesignerCastTime + length),
+                Flags = info.Slot >= 4 ? (byte)(info.Flags | ChannellingFlag) : info.Flags,
+            }
+            : info;
 
     /// <summary>The <c>isForceCastingOrChannelling</c> bit of <see cref="SpellCastInfo.Flags"/> (0x04).</summary>
     private const byte ChannellingFlag = 0x04;
@@ -949,10 +959,6 @@ public sealed class BbChampionModule : IChampionSpellModule
         // extra slot the force-casting bit is also what makes the client build a SpellCaster at all (the client's cast routine).
         // The launch position of the cast packet and the origin of a missile: the caster, or the point the script's OverrideCastPosition names.
         var launchFrom = child.CastPosition ?? hero.Position;
-        // A swing replacement keeps the child's own cast frame (the server lands its effect at CastDelay) but lives for the hero's
-        // attack period, as the 0x0D's SpellCastInfo does (the attack-delay routine). The child's 0.175 s would end the
-        // client's SpellCaster before the swing's own clip and hit at the end of the attack period.
-        var attackTotal = swingReplacement ? Math.Max(hero.AttackPeriod, data.CastDelay) : data.TotalTime;
         SpellCastInfo Announce(uint missileId, Position3 at, Position3 end, IReadOnlyList<SpellCastTarget> targets)
         {
             // the reveal routine runs at the cast on the list the packet carries (the instant-cast call site serves the child
@@ -961,13 +967,18 @@ public sealed class BbChampionModule : IChampionSpellModule
             if (targets.Count > 0) system.RevealCaster(hero, data, targets);
             // Batch 713: an overriding cast's CasterPos is the 3D point the client launches the missile from (DoCast_ClientAndServer), so it keeps
             // the point's height (a raised marker's).
-            return Channelled(script, new(SpellSystem.ProtocolHash(name), hero.NetId, rank, hero.NetId, missileId, at, end, targets, 0.0f, 0.0f, extraSlot,
-                ChampionSpellSupport.Raised(Ground(system, launchFrom), child.CastHeight), 1.0f, (float)data.CastDelay, 0.0f, (float)attackTotal, 0.0f)
+            // Every child carries the retail designer times (SpellSystem.RetailCastTimes) and its own cast ids, a swing replacement too: the
+            // recorded 1.0.0.132 games (20 December 2026) show GarenSlash2 with flags 0, 0.39 s and 1.56 s (1 266 casts) and Xin Zhao's three
+            // XenZhaoThrust casts with flags 0, 0.175 s and 0.7 s (3 258 casts), where the server sent the auto-attack bit, the child's cast
+            // delay and the attack period (owner findings 23 and 26, Three Talon Strike's cast bar). Whether the client now shows a cast
+            // bar on these swings is not checked in play.
+            var (designerCast, designerTotal) = system.RetailCastTimes(data);
+            return system.WithRetailCastIds(Channelled(script, new(SpellSystem.ProtocolHash(name), hero.NetId, rank, hero.NetId, missileId, at, end, targets, 0.0f, 0.0f, extraSlot,
+                ChampionSpellSupport.Raised(Ground(system, launchFrom), child.CastHeight), 1.0f, designerCast, 0.0f, designerTotal, 0.0f)
                 {
                     Flags = (byte)((child.ForceCastingOrChannelling ? ChannellingFlag : (byte)0) |
-                                   (child.OverrideCastPosition ? OverrideCastPositionFlag : (byte)0) |
-                                   (swingReplacement ? AutoAttackFlag : (byte)0)),
-                });
+                                   (child.OverrideCastPosition ? OverrideCastPositionFlag : (byte)0)),
+                }));
         }
 
         // Reconstruction (batch 393, owner findings 16, 58, 84): a child that launches a missile and is not an instacast reaches its caster's own client
@@ -976,7 +987,13 @@ public sealed class BbChampionModule : IChampionSpellModule
         // answer: the client completes the container's cast on the child's own SpellCaster (the 0x39 of the Ezreal Q and W and Blitzcrank Q checks),
         // which the missile alone would leave without one. The other viewers always keep the cast answer.
         var parentOfChild = parentSlot is >= 0 and < 4 ? Current(child.Frame.Caster ?? hero, parentSlot).Data : null;
-        var missileOnlyForCaster = !data.IsInstant && !(parentOfChild is { IsInstant: true } && !child.FireWithoutCasting);
+        // Recorded 1.0.0.132 games (20 December 2026, the E-K pass): a child cast without FireWithoutCasting reached every client as a cast answer, its
+        // caster's too (GravesSmokeGrenadeBoom: 108 answers on Graves' own client; EzrealMysticShotMissile, GragasBarrelRollMissile, DrainChannel,
+        // GarenSlash2, JarvanIVCataclysmAttack, KogMawVoidOozeMissile). The caster-only 0x41 of batch 393 stays for the FireWithoutCasting children.
+        // The bar of findings 16, 58 and 84 came from a parent SpellCaster the client had already ended: with the parent's designer total on the wire
+        // (SpellSystem.RetailCastTimes, 1 s where it was the 0.25 s cast time) it is still current when the child's answer arrives. Not checked in play.
+        var missileOnlyForCaster = child.FireWithoutCasting && !data.IsInstant &&
+                                   !(parentOfChild is { IsInstant: true } && !child.FireWithoutCasting);
         // Batch 582 (owner finding 25, Gragas R's second barrel): an Instacast child that launches a missile reaches no view as a cast answer, only as
         // its missile's creation 0x41 (ProtocolSpellEffectSink.SendInstantMissileCast has the client evidence). The answer built a second missile on
         // the client whenever the parent's SpellCaster was still current there. The instacast container's child keeps its answer (above).
@@ -1127,7 +1144,11 @@ public sealed class BbChampionModule : IChampionSpellModule
         // own client as the 0x41 with MissileNetId 0 instead of the cast answer (ReplicationDelivery). The client runs the spell from that packet alone
         // (the cast routine's case 0) and builds no SpellCaster, so no second cast bar. A channel child keeps its answer.
         var casterOnly = missileOnlyForCaster && _data.SpellChannelDuration(name) <= 0.0;
-        if (system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
+        // Recorded 1.0.0.132 games (20 December 2026, the E-K pass): a child cast with FireWithoutCasting and no missile reached no client at all,
+        // neither its caster nor the others (JaxLeapStrikeAttack, JaxCounterStrikeAttack, CannonBarrageBall, GravesChargeShotXplode, FizzJump's
+        // child); its effects reach the clients through their own packets. Every other child keeps its packet.
+        if (!child.FireWithoutCasting && system.Effects.IsReferenceReady(hero))
+            system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
         IReadOnlyList<Entity> Victims(SpellSystem sys) => type switch
         {
             BbTargetType.TTYPE_Self => [hero],
@@ -1273,7 +1294,10 @@ public sealed class BbChampionModule : IChampionSpellModule
         // spell cast: the client applies an instacast's costs on receipt (the client's cast routine -> the instant-cast routine ->
         // the cost routine), which compares the spell the slot holds with the cast's own and starts the slot's cooldown from the cast only when they are the same spell.
         // Nothing in the packet depends on the script (the cost, the cooldown, AdjustCooldown's too, and the rank were fixed by BeginChampionCast).
-        var info = system.BuildChampionCastInfo(hero, cast, slot, launch, Array.Empty<SpellCastTarget>(), 0, launch);
+        // Recorded 1.0.0.132 games (20 December 2026): retail listed the caster as the one target of a spell cast on itself (the list was empty
+        // here). It is set after the build so the caster's own reveal routine does not run on it.
+        var info = system.BuildChampionCastInfo(hero, cast, slot, launch, Array.Empty<SpellCastTarget>(), 0, launch)
+            with { Targets = [new SpellCastTarget(hero.NetId, launch, 0)] };
         info = Channelled(script, info);
         if (system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, info);
         if (!spell.IsInstant)

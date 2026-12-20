@@ -17,6 +17,7 @@ namespace Amberline.Tests.Network;
 /// </summary>
 public static class NeutralBuffGateChecks
 {
+    // The known probe is an Aura: the 132 line sends no Internal buff of a monster at all (recorded 1.0.0.132 games, NeutralWire.AddBuff).
     private const string KnownBuff = "CrestoftheAncientGolem";
 
     [Check("neutral.buff-add-skips-a-server-only-marker")]
@@ -26,7 +27,7 @@ public static class NeutralBuffGateChecks
         sink.AddBuff(monster, new BuffState("ProbeMarker", new BuffPayload { ServerOnlyMarker = true },
             BuffType.Internal, 1, 30.0, monster.NetId));
         TestAssert.Equal(0, BuffAdds(packets), "a server-only marker sends no buff add");
-        sink.AddBuff(monster, new BuffState(KnownBuff, new BuffPayload(), BuffType.Internal, 2, 30.0, monster.NetId));
+        sink.AddBuff(monster, new BuffState(KnownBuff, new BuffPayload(), BuffType.Aura, 2, 30.0, monster.NetId));
         TestAssert.Equal(1, BuffAdds(packets), "a client-known buff still sends its add");
     }
 
@@ -39,7 +40,7 @@ public static class NeutralBuffGateChecks
         var (sink, packets, monster) = Wire(data.HasClientBuff);
         sink.AddBuff(monster, new BuffState("ProbeNoClientEntry", new BuffPayload(), BuffType.Internal, 1, 30.0, monster.NetId));
         TestAssert.Equal(0, BuffAdds(packets), "a buff the client holds no entry for sends no add");
-        sink.AddBuff(monster, new BuffState(KnownBuff, new BuffPayload(), BuffType.Internal, 2, 30.0, monster.NetId));
+        sink.AddBuff(monster, new BuffState(KnownBuff, new BuffPayload(), BuffType.Aura, 2, 30.0, monster.NetId));
         TestAssert.Equal(1, BuffAdds(packets), "a buff the client holds an entry for sends its add");
     }
 

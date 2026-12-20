@@ -55,9 +55,12 @@ public static partial class ChampionLiveRegressionChecks
         foreach (var (name, speed) in new[] { ("TalonRakeMissileOne", 2300.0), ("TalonRakeMissileTwo", 1850.0) })
         {
             var hash = SpellSystem.ProtocolHash(name);
-            var blades = match.Captures[0].Packets.Where(packet => Opcode(packet) == 0x41 && ChildSpellHash(packet) == hash).ToArray();
-            TestAssert.Equal(3, blades.Length, $"three {name} blades reach Talon's client as their 0x41");
-            foreach (var blade in blades)
+            // 132: a child cast without FireWithoutCasting (the outgoing blades) reaches its caster as a cast answer (0xBE), as in the recorded
+            // 1.0.0.132 games (5 253 TalonRakeMissileOne answers); the client builds the blade from the answer, so only a 0x41 carries a velocity.
+            var blades = match.Captures[0].Packets.Where(packet => (Opcode(packet) == 0x41 || TestLine.Patch132 && Opcode(packet) == 0xBE) &&
+                ChildSpellHash(packet) == hash).ToArray();
+            TestAssert.Equal(3, blades.Length, $"three {name} blades reach Talon's client as their 0x41 or, on 132, their cast answer");
+            foreach (var blade in blades.Where(packet => Opcode(packet) == 0x41))
             {
                 var fields = Decode(blade);
                 var velocity = Coordinates(fields.GetProperty("velocity"));

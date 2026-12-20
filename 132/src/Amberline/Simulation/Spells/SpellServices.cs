@@ -501,14 +501,16 @@ public enum ChampionTickPhase
 /// Common result of the shared cost/cooldown portion of a champion cast.
 /// Champion modules use this after validation and own their effect timing and
 /// cast packet details. <see cref="AtCastFrame"/>: the cost and the cooldown are not spent yet; the windup's cast frame spends them
-/// (<see cref="SpellSystem.ChargeChampionCast"/>).
+/// (<see cref="SpellSystem.ChargeChampionCast"/>). <see cref="WireManaCost"/>: the cost the cast packet names when it differs from the one
+/// spent (a slot toggled on is cast for free but its packet still names the slot's price); null names <see cref="ManaCost"/>.
 /// </summary>
 public readonly record struct ChampionCastContext(
     SpellData Data,
     int Rank,
     double ManaCost,
     double Cooldown,
-    bool AtCastFrame = false);
+    bool AtCastFrame = false,
+    double? WireManaCost = null);
 
 /// <summary>
 /// Complete source snapshot needed by the deployed Orianna ball wire path.

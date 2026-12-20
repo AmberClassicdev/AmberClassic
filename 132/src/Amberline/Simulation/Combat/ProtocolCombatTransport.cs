@@ -38,9 +38,21 @@ public sealed class ProtocolCombatTransport : ICombatTransport
 
     public void SendBasicAttack(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
         BasicAttackOutcome outcome, int animationIndex)
-        => Enqueue(CombatPackets.BasicAttack(source.NetId, target.NetId, missileNetId,
-            slot: CombatRules.AttackSlot(outcome, animationIndex) is var slot && slot == 0 ? (byte)0 : checked((byte)(0x40 + slot)),
-            extraTimeSeconds: extraTimeSeconds));
+        => Enqueue(Attack(source, target, missileNetId, extraTimeSeconds, outcome, animationIndex));
+
+    public void SendBasicAttackAt(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
+        BasicAttackOutcome outcome, int animationIndex)
+        => Enqueue(CombatPackets.BasicAttackAt(Attack(source, target, missileNetId, extraTimeSeconds, outcome, animationIndex), source.Position));
+
+    /// <summary>
+    /// The 0x0D of a swing. Recorded 1.0.0.132 games (48 Summoner's Rift games, 162 000 champion attacks): the slot byte is 0x40 + the attack slot,
+    /// 0x40 for the base attack (0x00 in 0.06 % of them), and a dodged attack keeps its own slot: 0x46 (the dodge attack) never appears.
+    /// </summary>
+    private static PlaintextPacket Attack(Entity source, Entity target, uint missileNetId, double extraTimeSeconds,
+        BasicAttackOutcome outcome, int animationIndex)
+        => CombatPackets.BasicAttack(source.NetId, target.NetId, missileNetId,
+            slot: checked((byte)(0x40 + (outcome == BasicAttackOutcome.Dodge ? animationIndex : CombatRules.AttackSlot(outcome, animationIndex)))),
+            extraTimeSeconds: extraTimeSeconds);
 
     public void SendTurretTarget(Entity turret, Entity? target)
         => Enqueue(CombatPackets.AiSetTarget(turret.NetId, target?.NetId ?? 0));
@@ -124,8 +136,8 @@ public sealed class ProtocolCombatTransport : ICombatTransport
     {
         // The client's turret death handler emits event 29 from this death.
         EnqueueLifecycle(turret.NetId, killerNetId,
-            resolvedKiller => CombatPackets.NpcDie(turret.NetId, resolvedKiller,
-                Float(CombatService.CorpseReapSeconds)));
+            // The recorded 1.0.0.132 games: damage type byte 7 and no duration.
+            resolvedKiller => CombatPackets.NpcDie(turret.NetId, resolvedKiller, 0.0f, damageType: 7));
     }
 
     public void SendStructureDestroyed(Entity structure, uint killerNetId)
@@ -181,7 +193,12 @@ public sealed class ProtocolCombatTransport : ICombatTransport
     }
 
     public void SendGold(Entity killed, Entity hero, double gold)
-        => Enqueue(CombatPackets.UnitAddGold(killed.NetId, hero.NetId, Float(gold)));
+        // The recorded 1.0.0.132 games grant the team's turret gold as [0][hero][0][150]: no killed unit. Its killer's credit names the
+        // turret (SendTurretKillCredit).
+        => Enqueue(CombatPackets.UnitAddGold(killed.UnitType == UnitType.Turret ? 0u : killed.NetId, hero.NetId, Float(gold)));
+
+    public void SendTurretKillCredit(Entity turret, Entity killer)
+        => Enqueue(CombatPackets.UnitAddGold(turret.NetId, killer.NetId, 0.0f));
 
     public void SendLevelUp(Entity hero)
         => Enqueue(CombatPackets.NpcLevelUp(hero.NetId, checked((byte)hero.Level),

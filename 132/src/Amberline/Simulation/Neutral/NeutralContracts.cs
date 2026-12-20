@@ -71,6 +71,16 @@ public sealed record NeutralMember(
     NeutralStats Stats)
 {
     public uint NetId => Entity.NetId;
+
+    /// <summary>
+    /// The unique name the map script gave this member (<c>InitializeNeutralMinionInfo</c>'s <c>UniqueNames</c>), which the creation packet carries:
+    /// "wolf2.1.1" on Summoner's Rift, "Lizard1$1" on The Twisted Treeline (recorded 1.0.0.132 games, 20 December 2026). Null falls back to
+    /// <see cref="NeutralDefinitions.UniqueName"/>.
+    /// </summary>
+    public string? ScriptUniqueName { get; init; }
+
+    /// <summary>The unique name the creation packet carries (<see cref="ScriptUniqueName"/>, else the Summoner's Rift form).</summary>
+    public string WireUniqueName => ScriptUniqueName is { Length: > 0 } scripted ? scripted : NeutralDefinitions.UniqueName(Name, CampId, 1, Member);
 }
 
 /// <summary>State machine state for one camp, including the pending empty edge.</summary>
@@ -199,12 +209,12 @@ public static class NeutralDefinitions
         $"{monsterName}{camp}.{group}.{member}";
 
     /// <summary>
-    /// Reconstruction: the minimap icon is client presentation and NeutralMinionSpawn names none, so it follows the monster. Dragon
-    /// (Summoner's Rift camp 6), Worm (Baron Nashor, camp 12) and blueDragon (The Twisted Treeline camp 7) take the Epic icon; the other
-    /// monsters keep the camp icon. The tooltips also call AncientGolem and LizardElder "Epic Monster" (fontconfig_en_US.txt:1847, 1894),
-    /// and they stay Camp as they always have. The two icons are minimap.ini's [Epic] and [Camp] (DATA/Menu/HUD/minimap.ini:166-183).
+    /// The minimap icon is client presentation and NeutralMinionSpawn names none, so it follows the monster. Only Worm (Baron Nashor, camp 12)
+    /// takes the Epic icon; every other monster, the Dragon (Summoner's Rift camp 6) and the blueDragon (The Twisted Treeline camp 7) included,
+    /// takes the camp icon. Evidence: recorded 1.0.0.132 games (20 December 2026): "Camp" on all 137 Dragon and 47 blueDragon creations, "Epic"
+    /// on Nashor's; the server gave the two dragons Epic before. The two icons are minimap.ini's [Epic] and [Camp] (DATA/Menu/HUD/minimap.ini:166-183).
     /// </summary>
-    public static string MinimapIcon(string monsterName) => monsterName is "Dragon" or "Worm" or "blueDragon" ? "Epic" : "Camp";
+    public static string MinimapIcon(string monsterName) => monsterName is "Worm" ? "Epic" : "Camp";
 
     private static IReadOnlyDictionary<int, CampDefinition> BuildCamps(IReadOnlyList<LevelNeutralCamp> neutralCamps)
     {
@@ -256,9 +266,13 @@ public static class NeutralStatsCalculator
         var period = Math.Clamp(1.6 * (1.0 + delayOffset) / Math.Max(gameData.LevelConstants.AttackSpeedMultiplierFloor, attackSpeedMod), 0.4, 5.0);
         // The Worm's spawn-time health (2.083 per game second) and regeneration (0.00625 per game second) are
         // Spells/ResistantSkin.luaobj's OnBuffActivate (batch 174 part 2): CharScriptWorm adds that buff when the unit binds.
-        var regen = character.HpRegen;
         var hp = character.BaseHp + healthBonus +
             (NeutralDefinitions.PlayerLevelHealth.TryGetValue(name, out var perLevel) ? perLevel * playerLevel : 0.0);
+        // Recorded 1.0.0.132 Twisted Treeline games (20 December 2026, 12 games, every monster block that carries both fields): the 0xCD
+        // mHPRegenRate is exactly the record's BaseStaticHPRegen (0.5) plus its Data*BaseFactorHPRegen (0.0015) times mMaxHP, the camp's health
+        // bonus included (Ghast 4.025 at 2 350, RabidWolf 4.97 at 2 980), for Ghast, Lizard, RabidWolf, blueDragon and the seven Twisted*
+        // monsters. The Summoner's Rift monsters carry no factor (0 in their records), so their regen is unchanged.
+        var regen = character.HpRegen + Number(character.Raw, "Data*BaseFactorHPRegen", 0.0) * hp;
         // Batch 771 (1.0.0.132): the unit's own experience reward is its record's ExpGivenOnDeath, which the kill path pays
         // (CombatService.NeutralExperienceRecipients, V1.0.0.130). The 132 Summoner's Rift scripts' DefaultNeutralMinionValues pay nothing (the
         // column is 0 for every monster of LEVELS/Map1, Map2 and Map6, and NeutralMinionDeath no longer calls GiveExpToNearHeroesFromNeutral)

@@ -212,9 +212,39 @@ public sealed partial class MinionAiSystem
         else
         {
             minion.MinionState = state;
+            if (ResendMarchOrder(minion)) return;
             MoveForward(minion, refresh: TargetScanReady(minion));
         }
     }
+
+    /// <summary>
+    /// A lane minion that follows its route gets a short march order every <see cref="LaneMarchOrderSeconds"/> (a line's own value; 0 sends
+    /// none): its current position, then the route ahead up to the first point at least <see cref="MarchOrderReach"/> units of path on (all of it
+    /// when less is left). The server keeps its own route; the order re-seats the client's copy of the minion on the server's position, which the
+    /// one route sent at its birth never did until its first fight. The recorded 1.0.0.132 games show the cadence and the two points (the next
+    /// lane node); here the order ends at the first route point past that reach, the route's grid legs between two lane nodes not being
+    /// marked. Reconstruction: what retail's server did when a minion reached a node between two orders is not in the games.
+    /// </summary>
+    private bool ResendMarchOrder(Entity minion)
+    {
+        if (!(LaneMarchOrderSeconds > 0.0) || minion.LaneDone || minion.Waypoints.Count == 0 || minion.Target is not null ||
+            minion.AttackTarget is not null || ControlOwnsMovement(minion) || !_packets.IsReferenceReady(minion) ||
+            _elapsed - minion.LastAnchorTime < LaneMarchOrderSeconds)
+            return false;
+        var order = new List<Position2> { minion.Position };
+        var travelled = 0.0;
+        foreach (var point in minion.Waypoints)
+        {
+            travelled += Distance(order[^1], point);
+            order.Add(point);
+            if (travelled >= MarchOrderReach) break;
+        }
+        EmitWaypoints(minion, order, "lane-march");
+        return true;
+    }
+
+    /// <summary>The path length a march order covers at least: the recorded games' ~1 100 units to the next lane node.</summary>
+    private const double MarchOrderReach = 1100.0;
 
     /// <summary><c>LastAutoAttackFinished()</c>: no swing is still wound up on anything.</summary>
     internal bool NativeLastAutoAttackFinished(Entity minion) => _combat.LastAutoAttackFinished(minion);

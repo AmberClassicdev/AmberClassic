@@ -768,7 +768,8 @@ public sealed partial class GameData
                 effects[effect] = values.Select(value => value!.Value).ToArray();
         }
 
-        var castTime = CastTime(data);
+        // A line may set a spell's cast time over its data (GameData.Line.cs); an Instacast spell keeps its own (it runs at once).
+        var castTime = (SpellData.InstantFlag(data) ? null : LineCastTime(name)) ?? CastTime(data);
         var totalTime = castTime;
         // Reconstruction: these five Shaco casts put their gesture total on the wire (the larger of the cast time and the designer total). No shipped
         // script or client code cited here says why; the list predates the C# port, and the sweep's CH-BAR rule accepts the total (batch 386).
@@ -933,6 +934,25 @@ public sealed partial class GameData
     private double DesignerTotalTime(InibinData data) =>
         Number(GlobalSpellData(), "Data*SpellDelayTotalTime") *
         (1.0 + Number(data, "SpellData*DelayTotalTimePercent"));
+
+    /// <summary>
+    /// The cast time the retail server wrote into a cast packet's DesignerCastTime: <c>OverrideCastTime</c> when it is set, otherwise
+    /// GlobalSpellData's <c>SpellDelayCastTime</c> scaled by the spell's <c>DelayCastOffsetPercent</c>, for an Instacast spell too
+    /// (recorded 1.0.0.132 games, 20 December 2026: Flash 0.5, Distortion 0.25, every instant spell of the four champion passes). It is
+    /// <see cref="SpellData.CastTime"/> for a spell with a windup; only an Instacast spell differs, whose own cast time stays 0.25.
+    /// </summary>
+    public double DesignerCastTime(SpellData spell)
+    {
+        ArgumentNullException.ThrowIfNull(spell);
+        if (LineCastTime(spell.Name) is { } lineCast) return lineCast;
+        var data = spell.Raw;
+        var overrideCast = OptionalNumber(data, "SpellData*OverrideCastTime");
+        if (overrideCast is not null && overrideCast.Value != 0.0) return overrideCast.Value;
+        var delay = OptionalNumber(GlobalSpellData(), "Data*SpellDelayCastTime");
+        if (delay.HasValue)
+            return delay.Value * (1.0 + Number(data, "SpellData*DelayCastOffsetPercent"));
+        return Number(data, "SpellData*CastFrame") / 30.0;
+    }
 
     private double CastTime(InibinData data)
     {

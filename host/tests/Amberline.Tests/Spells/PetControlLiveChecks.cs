@@ -141,7 +141,7 @@ public static partial class ChampionLiveRegressionChecks
         // attacker and target IDs occupy bytes 1..4 and 5..8 respectively.
         const byte opcode = 0x0D;
         return match.Captures.SelectMany(capture => capture.Packets).Count(packet =>
-            packet.Plaintext.Length == 15 && packet.Plaintext.Span[0] == opcode &&
+            (packet.Plaintext.Length == 15 && packet.Plaintext.Span[0] == opcode || packet.Plaintext.Length == 23 && packet.Plaintext.Span[0] == 0x1D) &&
             BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == petNetId &&
             BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]) == targetNetId);
     }

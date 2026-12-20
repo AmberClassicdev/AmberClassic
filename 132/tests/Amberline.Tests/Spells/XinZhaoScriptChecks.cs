@@ -182,8 +182,8 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal((byte)BuffType.CombatEnhancer, active[^1].BuffType, "as a CombatEnhancer");
         TestAssert.Equal((byte)0, active[^1].IsHidden, "visible on the bar");
         var placeholder = cast.Where(add => add.BuffNameHash == SpellPackets.BuffNameHash("XenZhaoBattleCryPH")).ToList();
-        TestAssert.True(placeholder.Count >= 1, "the cast sends the cooldown placeholder under XenZhaoBattleCryPH");
-        TestAssert.Equal((byte)BuffType.Internal, placeholder[^1].BuffType, "as an Internal buff, which the client never draws");
+        // Recorded 1.0.0.132 games: no Internal buff goes out live, and the placeholder is Internal.
+        TestAssert.Equal(0, placeholder.Count, "the cooldown placeholder XenZhaoBattleCryPH (Internal) stays off the wire");
 
         // The client keys a drawn buff's icon, tooltip and removal on the name it is sent: that name's DATA/Buffs record holds the tooltip
         // key, and the shipped string table holds the key's title and description.

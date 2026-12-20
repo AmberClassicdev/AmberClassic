@@ -23,7 +23,7 @@ public readonly record struct PendingMinionSpawn(
 /// (<see cref="LevelScriptHost"/>); this type owns the clock and the queue only. The lanes are the map's
 /// (<see cref="MapDefinitions.Lanes"/>: Summoner's Rift's three, Map4's two scene lanes since batch 556).
 /// </summary>
-public sealed class WaveScheduler
+public sealed partial class WaveScheduler
 {
     private readonly WorldState _world;
     private readonly NavigationGrid _navigation;
@@ -324,7 +324,7 @@ public sealed class WaveScheduler
             BasicAttackAnimationProbabilities = _data.Champion(name).BasicAttackAnimationProbabilities,
             SelectionRadius = _data.Champion(name).SelectionRadius,
             AttackSpeedMod = stats.AttackSpeedMod,
-            HealthRegen = stats.HealthRegen,
+            HealthRegen = LineHealthRegen(stats, _data.Champion(name)),
             Armor = stats.Armor,
             SpellBlock = stats.SpellBlock,
             GoldReward = stats.GoldReward,

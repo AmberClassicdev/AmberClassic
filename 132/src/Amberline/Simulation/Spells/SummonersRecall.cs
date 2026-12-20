@@ -205,11 +205,14 @@ public sealed partial class SpellSystem
         var targets = targetEntity is null
             ? Array.Empty<SpellCastTarget>()
             : [new SpellCastTarget(targetEntity.NetId, target, 0)];
-        var cast = new SpellCastInfo(ProtocolHash(data.Name), hero.NetId, 1, hero.NetId, 0,
+        // The designer times and ids retail's casts carried (SpellSystem.RetailCastTimes, WithRetailCastIds): Flash 0.5 s and 2 s in the
+        // recorded 1.0.0.132 games, where this packet carried the server's 0.25 s windup twice.
+        var designerCast = _data.DesignerCastTime(data);
+        var cast = SpellSystem.WithRetailCastIds(_world, new SpellCastInfo(ProtocolHash(data.Name), hero.NetId, 1, hero.NetId, 0,
             target, target, targets, (float)cooldown, 0.0f, (byte)request.Slot,
             new Position3(launch.X, 0.0, launch.Z),
-            AttackSpeedModifier: 1.0f, DesignerCastTime: (float)data.CastTime,
-            ExtraCastTime: 0.0f, DesignerTotalTime: (float)data.TotalTime);
+            AttackSpeedModifier: 1.0f, DesignerCastTime: (float)designerCast,
+            ExtraCastTime: 0.0f, DesignerTotalTime: (float)Math.Max(designerCast, _data.DesignerTotalTime(data))));
         _effects.SendCast(hero, cast, _world.Clock.SyncId());
         _effects.SendCooldown(hero, request.Slot, cooldown, summoner: true);
         // The cast particle is the script's own BBSpellEffectCreate (every shipped summoner script draws
@@ -377,6 +380,7 @@ public sealed partial class SpellSystem
                 ExtraCastTime: 0.0f,
                 DesignerTotalTime: (float)(data.CastTime + BbScriptChannels.DurationOf(binding.Script)),
                 StartCastTime: 0.0f, Flags: 0x04);
+            cast = SpellSystem.WithRetailCastIds(_world, cast);
             _effects.SendCast(hero, cast, _world.Clock.SyncId());
             _effects.SendWaypoints(hero, [anchor], _world.Clock.SyncId());
         }

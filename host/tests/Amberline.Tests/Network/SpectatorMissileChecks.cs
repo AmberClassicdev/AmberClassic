@@ -16,6 +16,7 @@ namespace Amberline.Tests.Network;
 public static class SpectatorMissileChecks
 {
     private const byte BasicAttackOpcode = 0x0D;
+    private const byte BasicAttackPosOpcode = 0x1D;
     private const byte MissileReplicationOpcode = 0x41;
 
     // The missile's net id in each packet that creates one: 0x0D [op][attacker][target][extra u8][missile]; the cast answer
@@ -24,7 +25,8 @@ public static class SpectatorMissileChecks
     private static uint? MissileOf(ReadOnlySpan<byte> packet)
     {
         int at;
-        if (packet[0] == BasicAttackOpcode) at = 10;
+        // 0x1D (the positioned attack) is the 0x0D's 15 bytes and then x and z.
+        if (packet[0] is BasicAttackOpcode or BasicAttackPosOpcode) at = 10;
         else if (packet[0] == SpellPackets.CastSpellAnswerOpcode) at = 9 + 19;
         else if (packet[0] == MissileReplicationOpcode) at = 0x62 + 19;
         else return null;
@@ -62,8 +64,10 @@ public static class SpectatorMissileChecks
                 {
                     var bytes = packet.Plaintext.Span;
                     if (bytes.IsEmpty || MissileOf(bytes) is not uint missile || missile == 0) return;
-                    seatMissiles.TryAdd((bytes[0], missile), KindOf(BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..])));
-                    if (bytes[0] == BasicAttackOpcode) seatAttacks.Add(Convert.ToHexString(bytes));
+                    // Both attack packets count as the basic attack (the 132 line sends 0x1D for a series' first swing and a minion's).
+                    var opcode = bytes[0] == BasicAttackPosOpcode ? BasicAttackOpcode : bytes[0];
+                    seatMissiles.TryAdd((opcode, missile), KindOf(BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..])));
+                    if (opcode == BasicAttackOpcode) seatAttacks.Add(Convert.ToHexString(bytes));
                 },
             });
             TestAssert.Equal("cap", report.Outcome, "the match ran to its cap");
@@ -94,7 +98,7 @@ public static class SpectatorMissileChecks
                 else if (MissileOf(packet) is uint missile and not 0)
                 {
                     streamMissiles.Add(missile);
-                    if (packet[0] == BasicAttackOpcode && !seatAttacks.Contains(Convert.ToHexString(packet)) && foreignAttacks.Count < 5)
+                    if (packet[0] is BasicAttackOpcode or BasicAttackPosOpcode && !seatAttacks.Contains(Convert.ToHexString(packet)) && foreignAttacks.Count < 5)
                         foreignAttacks.Add($"{missile} at {time:0.00}");
                     if ((!revealed.Contains(unit) || masks.GetValueOrDefault(unit) == 0) && unseenAttackers.Count < 5)
                         unseenAttackers.Add($"0x{packet[0]:X2} by {unit} at {time:0.00}");
