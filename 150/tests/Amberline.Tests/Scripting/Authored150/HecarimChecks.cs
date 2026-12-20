@@ -111,6 +111,39 @@ public static class Authored150HecarimChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-hecarim-onslaught-charges-strikes-and-makes-flee")]
+    public static void Onslaught()
+    {
+        using var match = Arena(rank: 3);
+        match.Foe.Position = new Position2(7500, 7000);
+        TestAssert.True(match.Cast(3, match.Foe, at: new Position2(7400, 7000)), "Onslaught of Shadows casts");
+        var minion = LaneMinion(match, new Position2(7400, 7250));
+        minion.MaxHealth = minion.Health = 5000;
+        var fled = false;
+        var minionFled = false;
+        for (var step = 0; step < 20; step++)
+        {
+            match.Advance(0.1);
+            fled |= match.Foe.Buffs.Any(buff => buff.Name == "Flee" && buff.Type == BuffType.Flee);
+            minionFled |= minion.Buffs.Any(buff => buff.Type == BuffType.Flee);
+        }
+        // Riot's 1.0.0.151 traffic: the charge stops 55 short of the point.
+        TestAssert.True(Dist(match.Hero.Position, new Position2(7345, 7000)) < 30, $"Hecarim charges to 55 short of the point ({match.Hero.Position})");
+        // 1.0.0.150: the shockwave makes the enemies flee from Hecarim (Flee, BUFF_Flee), where a Fear wanders at random.
+        TestAssert.True(fled, "the shockwave adds Flee to the enemy");
+        TestAssert.True(!match.Foe.Buffs.Any(buff => buff.Name is "Flee" or "Fear"), "the flee has ended after its second, and no Fear was added");
+        TestAssert.True(match.Foe.Position.X > 7500 + 150 && Math.Abs(match.Foe.Position.Z - 7000) < 60,
+            $"the enemy ran straight away from Hecarim ({match.Foe.Position})");
+        TestAssert.True(match.Foe.ForcedMove is null, "the flee's walk is released");
+        TestAssert.True(minionFled && minion.Alive, $"a lane minion in the shockwave flees too ({minionFled} alive {minion.Alive} hp {minion.Health} {minion.Position} {string.Join(",", minion.Buffs.Select(b => b.Name))})");
+        TestAssert.True(minion.Position.Z > 7250 + 100, $"the minion ran away from Hecarim ({minion.Position})");
+        TestAssert.True(minion.ForcedMove is null, "the minion's walk is released");
+        var hits = HitsOn(match, "Foe");
+        TestAssert.True(hits.Count == 2, $"one rider hit and the shockwave ({string.Join(" | ", match.Log.Hits)})");
+        TestAssert.True(hits.Any(h => Math.Abs(h.Raw - 300) < 1) && hits.Any(h => Math.Abs(h.Raw - 200) < 1), "300 from the riders, 200 from the shockwave at rank 3");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     // owner, 20/12 (0.1.20, TT 17:41): "mon E d'hecarim a passe a travers yi sans le pousser". The charged attack that starts just before
     // Devastating Charge's 4 s run out still lands as the charge's hit, with its knockback.
     [Check("scripting.authored150-hecarim-charge-knocks-back-at-any-gap")]
@@ -161,39 +194,6 @@ public static class Authored150HecarimChecks
         TestAssert.True(rising >= 9 && rising <= 11, $"ten steps ({rising}: {shown})");
         var effects = match.Log.EffectCalls.Where(e => e.Name.Equals("hecarim_e_speed_buf.troy", StringComparison.OrdinalIgnoreCase)).ToList();
         TestAssert.Equal(2, effects.Count, "two speed effects");
-        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
-    }
-
-    [Check("scripting.authored150-hecarim-onslaught-charges-strikes-and-makes-flee")]
-    public static void Onslaught()
-    {
-        using var match = Arena(rank: 3);
-        match.Foe.Position = new Position2(7500, 7000);
-        TestAssert.True(match.Cast(3, match.Foe, at: new Position2(7400, 7000)), "Onslaught of Shadows casts");
-        var minion = LaneMinion(match, new Position2(7400, 7250));
-        minion.MaxHealth = minion.Health = 5000;
-        var fled = false;
-        var minionFled = false;
-        for (var step = 0; step < 20; step++)
-        {
-            match.Advance(0.1);
-            fled |= match.Foe.Buffs.Any(buff => buff.Name == "Flee" && buff.Type == BuffType.Flee);
-            minionFled |= minion.Buffs.Any(buff => buff.Type == BuffType.Flee);
-        }
-        // Riot's 1.0.0.151 traffic: the charge stops 55 short of the point.
-        TestAssert.True(Dist(match.Hero.Position, new Position2(7345, 7000)) < 30, $"Hecarim charges to 55 short of the point ({match.Hero.Position})");
-        // 1.0.0.150: the shockwave makes the enemies flee from Hecarim (Flee, BUFF_Flee), where a Fear wanders at random.
-        TestAssert.True(fled, "the shockwave adds Flee to the enemy");
-        TestAssert.True(!match.Foe.Buffs.Any(buff => buff.Name is "Flee" or "Fear"), "the flee has ended after its second, and no Fear was added");
-        TestAssert.True(match.Foe.Position.X > 7500 + 150 && Math.Abs(match.Foe.Position.Z - 7000) < 60,
-            $"the enemy ran straight away from Hecarim ({match.Foe.Position})");
-        TestAssert.True(match.Foe.ForcedMove is null, "the flee's walk is released");
-        TestAssert.True(minionFled && minion.Alive, $"a lane minion in the shockwave flees too ({minionFled} alive {minion.Alive} hp {minion.Health} {minion.Position} {string.Join(",", minion.Buffs.Select(b => b.Name))})");
-        TestAssert.True(minion.Position.Z > 7250 + 100, $"the minion ran away from Hecarim ({minion.Position})");
-        TestAssert.True(minion.ForcedMove is null, "the minion's walk is released");
-        var hits = HitsOn(match, "Foe");
-        TestAssert.True(hits.Count == 2, $"one rider hit and the shockwave ({string.Join(" | ", match.Log.Hits)})");
-        TestAssert.True(hits.Any(h => Math.Abs(h.Raw - 300) < 1) && hits.Any(h => Math.Abs(h.Raw - 200) < 1), "300 from the riders, 200 from the shockwave at rank 3");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 }
