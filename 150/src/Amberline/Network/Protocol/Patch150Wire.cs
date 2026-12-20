@@ -120,6 +120,13 @@ public static class Patch150Wire
             all[0] = 0xC5;
             return all;
         }
+        // The monster camp packet has no 132 packet either: the server's number becomes the 150 opcode 0xE6 (SpawnPackets.CreateMonsterCamp).
+        if (opcode == SpawnPackets.CreateMonsterCampOpcode && p.Length == 84)
+        {
+            var camp = p.ToArray();
+            camp[0] = 0xE6;
+            return camp;
+        }
         // ChangeMissileTarget has no 132 packet: the server's own number becomes the 150 opcode 0xEB (SpellPackets.ChangeMissileTarget).
         if (opcode == SpellPackets.ChangeMissileTargetOpcode && p.Length == 21)
         {
