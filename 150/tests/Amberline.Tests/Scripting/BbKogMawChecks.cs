@@ -86,6 +86,24 @@ public static class BbKogMawChecks
     }
 
     /// <summary>
+    /// 1.0.0.150 (patch notes V1.0.0.138, Kog'Maw: "No longer regenerates health in Icathian Surprise."): the zombie buff's stat pass takes the whole
+    /// health regeneration away (Patches/KogMawIcathianSurprise.lua), and the regeneration comes back with the next life.
+    /// </summary>
+    [Check("scripting.bb-kogmaw-icathian-surprise-stops-his-health-regeneration")]
+    public static void IcathianSurpriseStopsRegeneration()
+    {
+        using var match = Arena();
+        var hero = match.Hero;
+        match.Advance(1.1);
+        TestAssert.True(hero.HealthRegen > 0.0, $"a living Kog'Maw regenerates ({hero.HealthRegen})");
+        match.Runtime.Combat.Kill(hero, match.Foe.NetId);
+        TestAssert.True(hero.Alive && Buff(hero, "KogMawIcathianSurprise") is not null, "the death starts the zombie life");
+        match.Advance(0.5);
+        TestAssert.Equal(0.0, hero.HealthRegen, "no health regeneration in Icathian Surprise");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
+    }
+
+    /// <summary>
     /// Batch 352: a death into a zombie life keeps the unit's buffs until the life ends. The client's the unit's death routine sets
     /// <c>bZombie</c> instead of <c>bDead</c> and runs no clear; <c>BBForceDead</c>, the life's end, runs <c>RemoveNonPersistantBuffs</c>.
     /// Bio-Arcane Barrage (not persistent, ten seconds) stays through the four-second Icathian Surprise and goes with the explosion.
