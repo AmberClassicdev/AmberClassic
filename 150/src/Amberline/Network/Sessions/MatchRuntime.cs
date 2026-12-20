@@ -140,6 +140,8 @@ public sealed class MatchRuntime : IDisposable
         MovementTrace = graph.MovementTrace;
         _fidelityTrace = graph.FidelityTrace;
         PlaytestDiagnostics = graph.PlaytestDiagnostics;
+        RouteDrift = new RouteDrift(World, (unit, route) => Effects.SendWaypoints(unit, route, World.Clock.SyncId()));
+        Delivery.RouteDrift = RouteDrift;
         Dependencies.Simulation.Attach(this);
     }
 
@@ -206,6 +208,9 @@ public sealed class MatchRuntime : IDisposable
     public LegacyBlowfishCipher Cipher { get; }
     public MovementSystem Movement { get; }
     public ReplicationDelivery Delivery { get; }
+
+    /// <summary>Re-sends the route of a unit the server walked more than 40 units away from where the clients draw it.</summary>
+    public RouteDrift RouteDrift { get; }
     public HeroStatsService HeroStats { get; }
     public ProtocolCombatTransport CombatTransport { get; }
     public CombatService Combat { get; }
@@ -295,6 +300,8 @@ public sealed class MatchRuntime : IDisposable
         if (!startedBefore && !Session.Started)
             return;
         SendShopEnabled();
+        // The routes of units the server walked away from the clients' drawing go out again before this step's flush (RouteDrift).
+        RouteDrift.Step(dt);
         // Visibility is a source simulation phase. Flush it before the
         // lifecycle monitor so each fixed/remaining step gets one observer
         // refresh, one fidelity publication, and one lifecycle scan. The
