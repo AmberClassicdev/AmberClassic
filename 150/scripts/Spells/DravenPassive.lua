@@ -14,8 +14,35 @@
 -- both hands are full is the RiotZed 4.17 kit's reading (no 2012 source).
 OnBuffActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ShownAxes", SrcValue = 0 } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RecallSoundAt", SrcValue = 0 } },
+}
+-- The recall's sound: the 150 DravenPassive preloads draven_recall_sound.troy and its Soul Reaper variant, and Riot's server sent the base one
+-- on Draven 0.50-0.76 s after each Recall cast answer (1.0.0.151 replays, 29 recalls, bound to and aimed at Draven). Sent here at the first
+-- update 0.5 s after the cast while the Recall buff is still on him (a recall broken sooner shows none: a choice, Riot's rule is not known);
+-- the _reaper variant for skin 1 is a choice too (no replay of the skin).
+BuffOnSpellCastBuildingBlocks = {
+  { Function = BBGetCastInfo, Params = { DestVar = "SpellName", Info = GetSpellName } },
+  { Function = BBIf, Params = { Src1Var = "SpellName", Value2 = "recall", CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+    { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Value = 0.5, MathOp = MO_ADD, DestVarTable = "CharVars", DestVar = "RecallSoundAt" } },
+  } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "RecallSoundAt", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+    { Function = BBIf, Params = { Src1Var = "Now", Src2VarTable = "CharVars", Src2Var = "RecallSoundAt", CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RecallSoundAt", SrcValue = 0 } },
+      { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Nothing", BuffName = "Recall" }, SubBlocks = {
+        { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "DravenSkin" } },
+        { Function = BBIf, Params = { Src1Var = "DravenSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+          { Function = BBSpellEffectCreate, Params = { EffectName = "draven_recall_sound_reaper.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        } },
+        { Function = BBElse, Params = {}, SubBlocks = {
+          { Function = BBSpellEffectCreate, Params = { EffectName = "draven_recall_sound.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        } },
+      } },
+    } },
+  } },
   { Function = BBGetBuffCountFromCaster, Params = { DestVar = "Count", TargetVar = "Owner", CasterVar = "Owner", BuffName = "DravenSpinningAttack" } },
   { Function = BBIf, Params = { Src1Var = "Count", Src2VarTable = "CharVars", Src2Var = "ShownAxes", CompareOp = CO_GREATER_THAN }, SubBlocks = {
     { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "ShownAxes", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
