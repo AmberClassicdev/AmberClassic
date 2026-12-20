@@ -95,7 +95,8 @@ public static class CombatPackets
         writer.Write(missileId);
         writer.Write(slot);
         writer.Flush();
-        return Packet(stream, LeaguePacketReliability.Unreliable, Hero(attackerNetId), Target(targetNetId));
+        // 1.0.0.150 replays: reliable on channel 3 (ENet command 6), 2 544 of 2 544 BasicAttack and 32 005 of 32 005 BasicAttackPos.
+        return Packet(stream, LeaguePacketReliability.Reliable, Hero(attackerNetId), Target(targetNetId));
     }
 
     public const byte BasicAttackOpcode = 0x0D;
@@ -118,7 +119,7 @@ public static class CombatPackets
         writer.Write(Float32(attackerPosition.X, nameof(attackerPosition)));
         writer.Write(Float32(attackerPosition.Z, nameof(attackerPosition)));
         writer.Flush();
-        return Packet(stream, LeaguePacketReliability.Unreliable, attack.EntityReferences.ToArray());
+        return Packet(stream, LeaguePacketReliability.Reliable, attack.EntityReferences.ToArray());
     }
 
     /// <summary>
@@ -241,7 +242,8 @@ public static class CombatPackets
         writer.Write(sourceNetId);
         writer.Write(damage);
         writer.Flush();
-        return Packet(stream, LeaguePacketReliability.Unreliable, Hero(sourceNetId), Target(targetNetId));
+        // 1.0.0.150 replays: reliable on channel 3, 4 455 of 4 455.
+        return Packet(stream, LeaguePacketReliability.Reliable, Hero(sourceNetId), Target(targetNetId));
     }
 
     public static PlaintextPacket UnitAddGold(
