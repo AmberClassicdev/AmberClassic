@@ -154,15 +154,75 @@ public static class Air170WireChecks
             var read = (AsObject)rpc.Route("c", "masteryBookService", "getMasteryBook", [(double)me.SummonerId])!;
             RequireClientShapes(read, "MasteryBookDTO");
             var pages = ((System.Collections.IList)read["bookPages"]).Cast<AsObject>().ToArray();
-            TestAssert.Equal("Defense,Attack", string.Join(",", pages.Select(p => p["name"])));
+            // The role presets come after the summoner's own pages (MasteryRolePresets).
+            TestAssert.Equal("Defense,Attack,Preset Top,Preset Jungle,Preset Mid,Preset ADC,Preset Support", string.Join(",", pages.Select(p => p["name"])));
             TestAssert.True(pages[1]["current"] is true);
             TestAssert.Equal(1, accounts.Get(account.Id).Loadout.Masteries![4111], "the current page is the match's masteries");
-            TestAssert.Equal(2, new PlatformMasteryBooks(Path.Combine(root, "accounts")).For(me.SummonerId, null).Length, "kept on disk");
+            TestAssert.Equal(7, new PlatformMasteryBooks(Path.Combine(root, "accounts")).For(me.SummonerId, null).Length, "kept on disk");
 
             // The rune book: bookPages and current (1.52: spellBookPages, isCurrent).
             var runes = AirDtos.SpellBook(accounts.Get(account.Id));
             var saved = (AsObject)rpc.Route("c", "spellBookService", "saveSpellBook", [Decode(runes)])!;
             RequireClientShapes(saved, "SpellBookDTO");
+        }
+        finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
+    }
+
+    /// <summary>
+    /// NOT RETAIL (owner's request, 20 December 2026): the role presets. Each is a legal 30-point page of this patch's tree; a level-30 summoner
+    /// gets them once through getMasteryBook, after the pages they had, with the current page kept; a level-1 summoner gets none until level 30;
+    /// a preset the player deleted does not come back, also after a restart.
+    /// </summary>
+    [Check("server.air170-mastery-role-presets")]
+    public static void MasteryRolePresets() => MasteryRolePresetsAsync().GetAwaiter().GetResult();
+
+    private static async Task MasteryRolePresetsAsync()
+    {
+        var catalog = new MasteryCatalog(GameData.Default.Paths);
+        foreach (var (name, points) in PlatformMasteryBooks.RolePresets)
+        {
+            var page = Amberline.Core.MasteryPage.Create(catalog, points.ToDictionary(p => p.Talent, p => p.Rank), 30);
+            TestAssert.Equal(30, page.TotalPoints, $"{name} spends 30 points");
+        }
+        TestAssert.Equal("Preset Top,Preset Jungle,Preset Mid,Preset ADC,Preset Support",
+            string.Join(",", PlatformMasteryBooks.RolePresets.Select(p => p.Name)));
+
+        var root = Path.Combine(Path.GetTempPath(), "league-air170-presets-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var accounts = new PlatformAccounts(Path.Combine(root, "accounts"));
+            var account = accounts.RegisterPublic("presets", "testing-password", "Preset Summoner");
+            var fresh = accounts.RegisterPublic("freshone", "testing-password", "Fresh Summoner", maxed: false);
+            var sessions = new PlatformSessions(accounts);
+            var session = sessions.Login("c", account.Username, sessions.IssueTicket(account), AirLine.ClientVersion);
+            TestAssert.True(sessions.AuthenticateChannel("c", account.Username, session.Token));
+            var books = new PlatformMasteryBooks(Path.Combine(root, "accounts"));
+            // An older account: one page of its own, current.
+            books.Save(account.SummonerId, [new PlatformMasteryBooks.Page(1, "Mine", true, new() { [212] = 3 }, DateTime.UnixEpoch)]);
+            File.WriteAllBytes(Path.Combine(root, "none.exe"), []);
+            await using var manager = new GameManager(new HostSettings(GameData.Default.Paths.Root, Path.Combine(root, "none.exe"),
+                FirstGamePort: PlatformLine.FirstGamePort, MaxGames: 1, BindAddress: "127.0.0.1"), Path.Combine(root, "games"));
+            var rpc = new PlatformServices(accounts, sessions, new PlatformGames(accounts, manager, "127.0.0.1"), masteryBooks: books);
+
+            var read = (AsObject)rpc.Route("c", "masteryBookService", "getMasteryBook", [(double)account.SummonerId])!;
+            RequireClientShapes(read, "MasteryBookDTO");
+            var pages = ((System.Collections.IList)read["bookPages"]).Cast<AsObject>().ToArray();
+            TestAssert.Equal("Mine,Preset Top,Preset Jungle,Preset Mid,Preset ADC,Preset Support", string.Join(",", pages.Select(p => p["name"])));
+            TestAssert.True(pages[0]["current"] is true && pages.Skip(1).All(p => p["current"] is false), "the player's current page stays current");
+            TestAssert.Equal(0, books.GivePresets(account.SummonerId, null, 30), "given once");
+
+            // The player deletes the Top preset: it does not come back, also with the books read again from disk.
+            var kept = books.For(account.SummonerId, null).Where(p => p.Name != "Preset Top").ToArray();
+            books.Save(account.SummonerId, kept);
+            var again = new PlatformMasteryBooks(Path.Combine(root, "accounts"));
+            TestAssert.Equal(0, again.GivePresets(account.SummonerId, null, 30), "still given after a restart");
+            TestAssert.Equal(5, again.For(account.SummonerId, null).Length, "the deleted preset stays deleted");
+
+            // A level-1 summoner gets none (a 30-point page would be refused at launch), then all five at level 30.
+            TestAssert.Equal(0, books.GivePresets(fresh.SummonerId, null, 1));
+            TestAssert.Equal(1, books.For(fresh.SummonerId, null).Length);
+            TestAssert.Equal(5, books.GivePresets(fresh.SummonerId, null, 30));
+            TestAssert.Equal("Mastery Page 1", books.For(fresh.SummonerId, null).Single(p => p.Current).Name);
         }
         finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }
