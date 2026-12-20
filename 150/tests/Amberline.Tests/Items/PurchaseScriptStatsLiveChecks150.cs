@@ -75,7 +75,7 @@ public static partial class ChampionLiveRegressionChecks
 
         TestAssert.Near(0.40, Measure(.12, 3135).penPct, 1e-9, "VoidStaff is 40 percent magic penetration");
         TestAssert.Near(0.40, Measure(.12, 3035).armorPen, 1e-9, "LastWhisper is 40 percent armor penetration");
-        TestAssert.Near(0.15, Measure(.12, 3145).vamp, 1e-9, "HextechRevolver is 15 percent spell vamp");
+        TestAssert.Near(0.12, Measure(.12, 3145).vamp, 1e-9, "HextechRevolver is 12 percent spell vamp (patch notes V1.0.0.134, Patches/HextechRevolver.lua)");
 
         var atmas = Measure(.12, 3005);
         TestAssert.Near(atmas.bareHp * 0.015, atmas.ad, 1e-9,
