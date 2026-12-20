@@ -40,6 +40,40 @@ public sealed partial class ReplicationDelivery
         }
     }
 
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): a champion's death (0x62, 0x5B on the 150 wire) goes out after the removes (0x80, 0x79) of the buffs its death
+    /// clears. Riot's 1.0.0.150/151 servers sent the clear first: over 2 012 champion deaths in the replays (150, 1501, 151), 8 434 removes of
+    /// the dying champion came in the frame before its 0x5B and 205 after it, and the champion-kill event (0xA0) came before it in 2 010. Ours
+    /// sent the 0x5B first (the death's own packet, then the kill credit and RemoveNonPersistantBuffs, CombatService.Kill), so every remove
+    /// reached a client that had already run its death on the unit. Players reported a slow that stays after the death it was on (Olaf's
+    /// Undertow, Nasus' Wither, 20 December): what the stock client does with a remove after the death is not read in the client
+    /// (Reconstruction); the order is Riot's.
+    /// </summary>
+    private void MoveHeroDeathsBehindTheirBuffClears()
+    {
+        for (var index = 0; index < _pending.Count; index++)
+        {
+            if (_pending[index] is not LifecycleReplicationMessage death) continue;
+            var bytes = death.BuildPacket(death.VictimNetId).Plaintext.Span;
+            if (bytes.Length == 0 || bytes[0] != 0x62 || World.Get(death.VictimNetId)?.UnitType != UnitType.Hero) continue;
+            var last = -1;
+            for (var later = index + 1; later < _pending.Count; later++)
+            {
+                // Not past the unit's next life (its reincarnation, 0x4E): only the clear of this death.
+                if (_pending[later] is LifecycleReplicationMessage other && other.VictimNetId == death.VictimNetId &&
+                    other.BuildPacket(other.VictimNetId).Plaintext.Span is { Length: > 0 } next && next[0] == 0x4E) break;
+                if (_pending[later] is PacketReplicationMessage packet && packet.Packet.Plaintext.Length >= 5 &&
+                    packet.Packet.Plaintext.Span[0] == 0x80 &&
+                    System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet.Packet.Plaintext.Span[1..]) == death.VictimNetId)
+                    last = later;
+            }
+            if (last < 0) continue;
+            _pending.RemoveAt(index);
+            _pending.Insert(last, death);
+            index--;
+        }
+    }
+
     private static bool IsPreDeathNpcStart(PlaintextPacket packet, IReadOnlySet<uint> laterDeaths)
     {
         var bytes = packet.Plaintext.Span;
