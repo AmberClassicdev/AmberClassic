@@ -1760,7 +1760,7 @@ public static class CombatChecks
                 TestAssert.Near(expected, 10000 - target.Health, 1e-5, $"{champion} {hero.Team} level {level} {kind}");
                 var packet = queue.Packets.Single(p => p.Plaintext.Span[0] == 0x69).Plaintext.Span;
                 TestAssert.Near(expected, System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(packet[14..]), 1e-5);
-                TestAssert.Equal((byte)0x84, packet[5], "the native result remains an ordinary hit");
+                TestAssert.Equal((byte)0x8C, packet[5], "the native result remains an ordinary hit (bit 3: a basic attack's physical hit)");
                 var before = target.Health;
                 TestAssert.True(combat.ApplyHit(hero.NetId, target.NetId, 100, DamageType.Physical, DamageSourceKind.Spell));
                 TestAssert.Near(50, before - target.Health, 1e-8, "spells do not receive this attack bonus");
@@ -2055,7 +2055,8 @@ public static class CombatChecks
                 TestAssert.Equal(critical ? (byte)0x44 : (byte)0,
                     queue.Packets.Single(p => p.Plaintext.Span[0] == 0x0D).Plaintext.Span[14]);
                 combat.CombatTick(0.01, regenerate: false);
-                TestAssert.Equal(critical ? (byte)0x83 : (byte)0x84,
+                // Bit 3: a basic attack's physical hit (Riot's 150 server, 0x0C / 0x0B).
+                TestAssert.Equal(critical ? (byte)0x8B : (byte)0x8C,
                     queue.Packets.Single(p => p.Plaintext.Span[0] == 0x69).Plaintext.Span[5]);
             }
             TestAssert.Equal(600.0, target.Health, "live probability results control both queued damage and packets");
@@ -2237,7 +2238,7 @@ public static class CombatChecks
             var expectedDamage = critical ? 200.0 : 80.0;
             TestAssert.Near(expectedDamage, 1000 - target.Health, 1e-8, "damage keeps the original attack roll");
             var hit = queue.Packets.Single(packet => packet.Plaintext.Span[0] == 0x69);
-            TestAssert.Equal(critical ? (byte)0x83 : (byte)0x84, hit.Plaintext.Span[5],
+            TestAssert.Equal(critical ? (byte)0x8B : (byte)0x8C, hit.Plaintext.Span[5],
                 "impact presentation keeps the original roll even after a stat change or death");
             TestAssert.Near(expectedDamage,
                 System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(hit.Plaintext.Span[14..]), 1e-5);
