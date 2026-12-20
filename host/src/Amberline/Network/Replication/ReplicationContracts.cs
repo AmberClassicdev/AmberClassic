@@ -273,6 +273,14 @@ public interface IReplicationServices
         Entity entity, uint bubbleId, float radius, ReplicationObserver observer);
     IReadOnlyList<PlaintextPacket> BuildTerrainRemove(uint bubbleId, ReplicationObserver observer);
     IReadOnlyList<PlaintextPacket> BuildLeave(Entity entity, ReplicationObserver observer);
+
+    /// <summary>
+    /// Whether a camp monster made known by its baseline (<see cref="BuildNeutralCampBaseline"/>) to an observer that cannot see it is then
+    /// told it left that observer's sight. True by default (the 132 line). The 1.0.0.150 client does not put a CreateNeutral in its
+    /// visibility list, so a leave for a camp it never saw enter fails there ("Trying to erase object that does not exist!"); Riot's 150
+    /// server sends neither enter nor leave until the camp is seen.
+    /// </summary>
+    bool LeaveUnseenNeutralBaseline => true;
 }
 
 /// <summary>Map geometry needed by server-side vision filtering.</summary>
