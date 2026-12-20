@@ -2,7 +2,7 @@
 -- The sphere flies to InstanceVars.PushEnd with its trail (Syndra_E_trail, Syndra_E5_trail at rank 5: SyndraEMissile's stub preloads
 -- both). The sphere stuns each enemy it passes (within 120 of it, choice): Syndra_E_impact, Effect2 seconds, the damage if the wave did not
 -- hit it (SyndraEDebuff), once a cast (SyndraEImmunity). Riot's 1.0.0.1501 server sent no missile with the sphere and this buff as a
--- visible debuff-type buff.
+-- hidden debuff-type buff.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "PushEnd", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "PushSpeed", RequiredVarTable = "InstanceVars" } },
@@ -48,7 +48,7 @@ BuffOnUpdateActionsBuildingBlocks = {
           -- The wave that reaches it afterwards does not strike it again (choice).
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "SyndraEDebuff",
               BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 2,
-              BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+              BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
         } },
         { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Unit", EffectName = "Syndra_E_impact.troy", Flags = 0, EffectIDVar = "ImpactFx",
             TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
