@@ -17,7 +17,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// Two more data rules of the same function: <c>LineMissileTrackUnits</c> (the line chases the unit its cast named, see <see cref="Track"/>) and
 /// <c>LineMissileCollisionFromStartPoint</c> (the swept contact starts at the launch point, see <see cref="Advance"/>).
 /// </summary>
-internal sealed class BbLineMissile : ISharedSpellProjectile
+internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
 {
     // The module that keeps the line in its own flight list. A callback and not a BbChampionModule because an item's
     // ward placement (WriggleLantern's ItemPlacementMissile) casts the same line from BbItemModule.
@@ -166,31 +166,8 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
             _delay -= wait;
             left -= wait;
             if (_delay > 1e-9) return true;
-            Launch();
-            // Reconstruction (owner playtest 28 September 2026, "Ezreal Q kill leaves the missile"; kept from the hand-written Ezreal and Lee Sin Q):
-            // a windup child's cast frame is completed on the client before the missile can be retired. The client runs its own cast frame
-            // DesignerCastTime after the cast packet reaches it and creates the missile there (the cast routine creates it when its network id is
-            // unknown); a DestroyMissile that arrives first (a unit overlapping the caster is hit on the line's first step) finds nothing to
-            // destroy and the missile then flies on. PKT 0x39 with the flags 0x07 (KeepAnimating, ForceSpellCast, ForceStop)
-            // executes an outstanding cast frame once and ends the cast controller, so the ordered stream is cast, finish,
-            // missile created, missile retired.
-            if (_completesCast && Caster.UnitType == UnitType.Hero && system.Effects.IsReferenceReady(Caster)) system.Effects.SendFinishCast(Caster);
-            var announced = false;
-            if (_projection is { } projected)
-            {
-                SendProjected(system, projected);
-                announced = true;
-            }
-            else if (_instant) announced = SendInstantCreation(system);
-            // Batch 713 (owner, 8 November 2026: Talon's R blades "sometimes" end early). A line announced by its own creation packet (an Instacast
-            // line, a worldless caster's) is at its start on the client when that packet arrives: the 0x41 handler puts the
-            // object at the packet's position and the line update moves it from there. The packet leaves with this step's flush, so the line
-            // flies from the next step: the rest of this one flown here put the server one step (1850 x 1/30 = 62 units) ahead of every client,
-            // and the 0x5D of a returning blade that reached Talon cut the client's blade that far short of him. Reconstruction: when retail's
-            // server first moved a missile it created is server-only; the client's start is the packet's.
-            if (announced) left = 0.0;
-            // The line leaves its caster: BuffOnLaunchMissile of the caster's script buffs.
-            _flight.Launch(_position, null);
+            // Batch 713 (below): a line announced by its own creation packet flies from the next step.
+            if (LaunchNow(system)) left = 0.0;
         }
         // BBDestroyMissile flagged the line (the client was told then): it ends at this step.
         if (_flight.Destroyed) return Finish(system);
@@ -244,6 +221,51 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         var end = _returning ? Caster.Position : _origin + new Position2(_direction.X * _range, _direction.Z * _range);
         ChampionSpellSupport.RefreshMissile(system, Caster, _castInfo, _origin, _position, end, _speed, casterProjection: _projection, lineHeight: _height);
         return true;
+    }
+
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): a line with no windup that is queued during or after this step's projectile phase (a child cast by a parent's
+    /// SelfExecute at its cast frame, a pending cast, a buff's hook) leaves now, so its creation packet goes out in the flush of the cast that
+    /// made it, as Riot's did. Riot 1.0.0.150/151: LuluQMissileTwo (0x3A) in the frame of the FaceDirections (0x4D) of Lulu's cast frame (3 of 3
+    /// spectator Q, replays 399c5737 and 66598c1b); in 1 965 frames of the 150 replays with a missile, a 0x4D came before it in 699 and after it in
+    /// 72. Ours waited for the next step's projectile phase: the 0x3A left one step (1/30 s) after the 0x4D. The flight itself starts at the next
+    /// step, after the flush (batch 713), as for a line launched in the projectile phase. A line queued before the phase is launched by it, in
+    /// the same step: nothing changes for it.
+    /// </summary>
+    public void AnnounceLaunch(SpellSystem spells)
+    {
+        if (Cancelled || _launched || _delay > 1e-9 || _completesCast || !spells.LineLaunchWindowOpen) return;
+        LaunchNow(spells);
+    }
+
+    /// <summary>The launch: the line leaves its caster; true when its own creation packet announced it (it then flies from the next step).</summary>
+    private bool LaunchNow(SpellSystem system)
+    {
+        Launch();
+        // Reconstruction (owner playtest 28 September 2026, "Ezreal Q kill leaves the missile"; kept from the hand-written Ezreal and Lee Sin Q):
+        // a windup child's cast frame is completed on the client before the missile can be retired. The client runs its own cast frame
+        // DesignerCastTime after the cast packet reaches it and creates the missile there (the cast routine creates it when its network id is
+        // unknown); a DestroyMissile that arrives first (a unit overlapping the caster is hit on the line's first step) finds nothing to
+        // destroy and the missile then flies on. PKT 0x39 with the flags 0x07 (KeepAnimating, ForceSpellCast, ForceStop)
+        // executes an outstanding cast frame once and ends the cast controller, so the ordered stream is cast, finish,
+        // missile created, missile retired.
+        if (_completesCast && Caster.UnitType == UnitType.Hero && system.Effects.IsReferenceReady(Caster)) system.Effects.SendFinishCast(Caster);
+        var announced = false;
+        if (_projection is { } projected)
+        {
+            SendProjected(system, projected);
+            announced = true;
+        }
+        else if (_instant) announced = SendInstantCreation(system);
+        // Batch 713 (owner, 8 November 2026: Talon's R blades "sometimes" end early). A line announced by its own creation packet (an Instacast
+        // line, a worldless caster's) is at its start on the client when that packet arrives: the 0x41 handler puts the
+        // object at the packet's position and the line update moves it from there. The packet leaves with this step's flush, so the line
+        // flies from the next step (the caller): the rest of this one flown here put the server one step (1850 x 1/30 = 62 units) ahead of every client,
+        // and the 0x5D of a returning blade that reached Talon cut the client's blade that far short of him. Reconstruction: when retail's
+        // server first moved a missile it created is server-only; the client's start is the packet's.
+        // The line leaves its caster: BuffOnLaunchMissile of the caster's script buffs.
+        _flight.Launch(_position, null);
+        return announced;
     }
 
     /// <summary>The first packet of a line cast by a worldless caster: the missile at its start, flying along the line at its speed.</summary>

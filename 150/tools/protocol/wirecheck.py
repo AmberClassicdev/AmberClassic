@@ -793,6 +793,22 @@ def check(rule, data):
     return None if len(data) == rule else f"{len(data)} bytes, the reader needs {rule}"
 
 
+def nested_packets(b):
+    """The packets an EnterVisibility (0xB7) or EnterLocalVisibility (0xAB) carries in its nested block (u16 at 5, bits 0-10: the block's
+    size; each packet as {u16 size, packet}): Riot's 150 server put a script unit's SpawnMinion (0x7A) there (Patch150Batch.NestSpawns)."""
+    if len(b) < 7 or b[0] not in (0xB7, 0xAB):
+        return []
+    end = 7 + (struct.unpack_from('<H', b, 5)[0] & 0x7FF)
+    at, found = 7, []
+    while at + 2 <= min(end, len(b)):
+        size = struct.unpack_from('<H', b, at)[0]
+        if size == 0 or at + 2 + size > end:
+            break
+        found.append(b[at + 2:at + 2 + size])
+        at += 2 + size
+    return found
+
+
 def main(paths):
     seen = defaultdict(lambda: [0, 10 ** 9, 0])
     errors = defaultdict(lambda: [0, None])
@@ -822,6 +838,8 @@ def main(paths):
                         errors[(channel, 0xFF)][0] += 1
                         errors[(channel, 0xFF)][1] = errors[(channel, 0xFF)][1] or f"{error} (at {parts[0]} s: {parts[5][:48]})"
                         continue
+                if channel == 3:
+                    packets = [inner for data in packets for inner in [data] + nested_packets(data)]
                 for data in packets:
                     # Channel 5 is the chat envelope: it starts with a client id, not an opcode.
                     key = (channel, data[0]) if channel != 5 else (5, 0)

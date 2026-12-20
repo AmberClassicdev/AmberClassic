@@ -107,17 +107,34 @@ internal sealed partial class BbNativeHandlers
         var ideal = Sum(call, "IdealDistance");
         var requested = distance <= 1e-9 ? origin : new Position2(origin.X + dx / distance * travel, origin.Z + dz / distance * travel);
         var (type, postpone, face) = MoveOptions(call);
-        _host.Moves.Start(unit, requested, IdealSpeed(Sum(call, "Speed"), travel, ideal), Sum(call, "Gravity"), type, postpone, face,
+        var gravity = Sum(call, "Gravity");
+        _host.Moves.Start(unit, requested, IdealSpeed(Sum(call, "Speed"), travel, ideal, gravity), gravity, type, postpone, face,
             fitBody: !(ideal > 0.0 && targetValue is not Entity), sizedTravel: ideal > 0.0 && travel > 0.0 ? travel : 0.0);
     }
 
     /// <summary>
-    /// The speed of a move of <paramref name="travel"/> units whose call gives <paramref name="speed"/> for <paramref name="ideal"/> units:
-    /// scaled by travel / ideal when both are above 0, so the move lasts ideal / speed (see <see cref="Move"/>); unchanged otherwise. The result is
-    /// a float32, as every number the natives read is (<see cref="Sum"/>): a knock-up whose ring equals its ideal distance keeps its speed exactly.
+    /// The speed of a move of <paramref name="travel"/> units whose call gives <paramref name="speed"/> for <paramref name="ideal"/> units, both above 0
+    /// (unchanged otherwise). A move with an arc, or one no longer than its ideal distance, is scaled by travel / ideal, so it lasts ideal / speed
+    /// (see <see cref="Move"/>). A flat move longer than its ideal distance gets speed x (2 - ideal / travel).
+    /// <para>
+    /// 1.0.0.150 (20 December 2026), measured on Riot's own 1.0.0.150/151 servers (81 replays, the 0x61 speed against the dasher's mMoveSpeed of the
+    /// 0xC1 replication before it): the dashes whose script passes the gap to the target as <c>IdealDistance</c> (<c>BBDistanceBetweenObjects</c>,
+    /// the target's centre as the point) are sent at speed x (travel + both radii) / travel, which is speed x (2 - gap / travel). With the scripts'
+    /// own speeds (1350 + move speed for Resonating Strike and Safeguard, 1400 + for Bladesurge, 1600 + for Shadow Dance and Lunar Rush, 1900 for
+    /// Zenith Blade's 225-unit overshoot), travel x (sent / speed - 1) is 128-133 on champions (65 + 65), 107-114 on minions and 145-178 on the large
+    /// monsters, flat over 200-900 units, for Lee Sin, Irelia, Akali, Diana and Leona; travel / ideal (our rule before) sent Lee Sin 3 687 for 238
+    /// units where Riot sends about 2 600. A gap of 0 is no ideal distance: Riot sends the script's speed (Lee Sin 1 725 at 42 units).
+    /// The moves whose ideal is not shorter than the travel keep a fixed time (Piercing Strike, ideal = travel + 25: 1 385 for 1 450 at 500 units;
+    /// Valor: 0.15 s from 36 to 188 units), and so do the arcs, longer or not (Fling 0.37 s from 443 to 680 units with 420, Dragon Strike 0.31 s
+    /// from 171 to 708 with 500). The result is a float32, as every number the natives read is (<see cref="Sum"/>).
+    /// </para>
     /// </summary>
-    internal static double IdealSpeed(double speed, double travel, double ideal) =>
-        ideal > 0.0 && travel > 0.0 ? (float)(speed * travel / ideal) : speed;
+    internal static double IdealSpeed(double speed, double travel, double ideal, double gravity = 0.0)
+    {
+        if (!(ideal > 0.0) || !(travel > 0.0)) return speed;
+        if (gravity == 0.0 && travel > ideal) return (float)(speed * (2.0 - ideal / travel));
+        return (float)(speed * travel / ideal);
+    }
 
     /// <summary>
     /// <c>BBMoveAway</c>: the knock-back. <c>Distance</c> is how far from <c>AwayFrom</c> (a point or a unit) the unit ends (the shipped
@@ -168,16 +185,22 @@ internal sealed partial class BbNativeHandlers
 
     /// <summary>
     /// <c>BBMoveToUnit</c>: a dash that follows <c>Target</c> (Lee Sin's Resonating Strike): <c>MaxTrackDistance</c> is how far the
-    /// target may get, <c>MoveBackBy</c> the distance kept from it, <c>TimeOverride</c> a time cap; <c>IdealDistance</c> is the
-    /// distance at the call and changes nothing here.
+    /// target may get, <c>MoveBackBy</c> the distance kept from it, <c>TimeOverride</c> a time cap; <c>IdealDistance</c> sets the speed as in <see cref="IdealSpeed"/>.
     /// </summary>
     private void MoveToUnit(BbCall call)
     {
         var unit = Unit(call, "UnitVar") ?? throw new BbRuntimeException("BBMoveToUnit has no unit");
         if (Unit(call, "TargetVar") is not { } target) return;
         var postpone = call.Value("MovementOrdersType") is double order && (BbOrderMode)(int)order == BbOrderMode.POSTPONE_CURRENT_ORDER;
-        _host.Moves.StartFollow(unit, target, Sum(call, "Speed"), Sum(call, "Gravity"), Sum(call, "MaxTrackDistance"),
-            Sum(call, "MoveBackBy"), Sum(call, "TimeOverride"), postpone, faceMovement: true);
+        // 1.0.0.150: the follow dash's speed takes the ideal distance the same way as BBMove (IdealSpeed), with the centre distance at the call as
+        // its travel: Riot's Resonating Strike dashes (BlindMonkQTwoDash, the gap as IdealDistance) are sent at (1350 + move speed) x (travel + both
+        // radii) / travel, 124-136 on champions; the follow itself still ends in contact. Paranoia names an IdealDistanceVar (DistanceCheck) its
+        // script never sets, so its ideal is 0 and its speed the script's 1800, as Riot sent all 11 of its replayed dashes (119 to 1894 units).
+        var gravity = Sum(call, "Gravity");
+        var (fx, fz) = (target.Position.X - unit.Position.X, target.Position.Z - unit.Position.Z);
+        var travel = Math.Max(0.0, Math.Sqrt(fx * fx + fz * fz) - Math.Max(0.0, Sum(call, "MoveBackBy")));
+        _host.Moves.StartFollow(unit, target, IdealSpeed(Sum(call, "Speed"), travel, Sum(call, "IdealDistance"), gravity), gravity,
+            Sum(call, "MaxTrackDistance"), Sum(call, "MoveBackBy"), Sum(call, "TimeOverride"), postpone, faceMovement: true);
     }
 
     // ------------------------------------------------------------------------------------------------------------
