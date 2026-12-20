@@ -642,6 +642,7 @@ READERS = {
     (3, 0x11): ("EndSpawn", 5, "case 0x824130, no field"),
     (3, 0x15): ("UpgradeSpellAns", 8, "ONR exact, relu (7d37285)"),
     (3, 0x17): ("ChangeSlotSpellData", slot_spell_data, "0x81aea0"),
+    (3, 0x18): ("NpcMessageToClient", ('min', 24), "ONR 0x8199a0 (132 0x788180): u32 at 0xD, bytes at 0x11 and 0x12, type u32 at 0x13, text at 0x17"),
     (3, 0x19): ("DisplayFloatingText", ('min', 15), "text at 0xE"),
     (3, 0x1A): ("BasicAttackPos", 23, "0x81a2f0"),
     (3, 0x1B): ("NpcForceDead", 9, "ONR 0x919200 (132 0x88a5b0): float at 5"),

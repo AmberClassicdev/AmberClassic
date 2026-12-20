@@ -196,6 +196,11 @@ public interface ISpellEffectSink
     /// </summary>
     void SendForceDead(Entity unit, double deathDuration) =>
         throw new NotSupportedException("The spell effect sink does not implement force-dead replication.");
+    /// <summary>
+    /// Shows a script's <c>BBSay</c> text over the unit (NPC_MessageToClient) to the clients that see it; <paramref name="floatTextType"/>
+    /// is the 150 client's floating text type. A sink with no wire shows nothing.
+    /// </summary>
+    void SendSay(Entity unit, string text, int floatTextType) { }
     /// <summary>Replicates native ShowHealthBar (0xD7): hides or shows the unit's health bar on every client.</summary>
     void SendShowHealthBar(Entity unit, bool show) =>
         throw new NotSupportedException("The spell effect sink does not implement health bar replication.");
