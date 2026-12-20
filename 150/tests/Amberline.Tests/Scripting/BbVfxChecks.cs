@@ -219,6 +219,47 @@ public static class BbVfxChecks
         }
     }
 
+    /// <summary>
+    /// Port 1.0.0.150: the attack bursts 150 moved from the attack records into the scripts (stubs preload them, records switch them off):
+    /// Xerath's xerathBasicAttack_tar (Spells/XerathBasicAttack.lua), one per landed swing on the unit hit (Sona's is not the server's); Kog'Maw's critical splash is drawn under its 150 crit name (Patches/KogMawCritAttack.lua).
+    /// </summary>
+    [Check("scripting.bb-vfx-150-attack-bursts-sona-xerath-kogmaw-crit")]
+    public static void AttackBursts150()
+    {
+        // Sona's burst is not drawn by the server: 1.0.0.151 replays (7 games) show Riot sending SonaBasicAttack_tar twice in all, never per swing.
+        using (var sona = new Match("Sona"))
+        {
+            sona.Learn(3);
+            sona.Foe.Position = new Position2(7400, 7000);
+            sona.Refill();
+            TestAssert.True(sona.Runtime.Combat.QueueBasicAttack(sona.Hero, sona.Foe), "Sona: the attack starts");
+            sona.Advance(2.0);
+            TestAssert.True(HitsOn(sona, "Foe").Count(item => item.Kind == "Basic") >= 1, "Sona: a swing landed");
+            TestAssert.Equal(0, Calls(sona, "SonaBasicAttack_tar.troy").Count, "Sona: no burst from the server");
+        }
+        foreach (var (champion, burst) in new[] { ("Xerath", "xerathBasicAttack_tar.troy") })
+        {
+            using var match = new Match(champion);
+            match.Learn(3);
+            match.Foe.Position = new Position2(7400, 7000);
+            match.Refill();
+            match.Log.EffectCalls.Clear();
+            TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), $"{champion}: the attack starts");
+            match.Advance(2.0);
+            var hits = HitsOn(match, "Foe").Count(item => item.Kind == "Basic");
+            TestAssert.True(hits >= 1, $"{champion}: a swing landed");
+            var bursts = Calls(match, burst);
+            TestAssert.Equal(hits, bursts.Count, $"{champion}: one {burst} per landed swing");
+            TestAssert.True(bursts.All(call => call.Bind == match.Foe.NetId), $"{champion}: bound to the unit hit");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"{champion}: no script failed");
+        }
+        var crit = BbScriptLoader.Load(GameData.Default.Paths, "Spells/KogMawCritAttack.luaobj");
+        TestAssert.True(crit.IsClean, "KogMawCritAttack loads");
+        var names = crit.Script!.Walk().Select(item => item.Block).Where(block => block.Function == "BBSpellEffectCreate")
+            .Select(block => block.Param("EffectName") is BbValue.Text text ? text.Value : "").ToList();
+        TestAssert.True(names.Contains("KogMawSpatter_crit.troy") && !names.Contains("KogMawSpatter.troy"), $"Kog'Maw's crit splash is the 150 one ({string.Join(", ", names)})");
+    }
+
     [Check("scripting.bb-vfx-starcall-falling-star-reaches-the-wire-bound-to-each-enemy")]
     public static void StarcallStarIsAnEffectPacketOnTheEnemy()
     {

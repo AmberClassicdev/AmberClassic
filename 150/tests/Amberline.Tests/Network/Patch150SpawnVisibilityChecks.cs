@@ -43,4 +43,23 @@ public static class Patch150SpawnVisibilityChecks
         TestAssert.Equal(518.0f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(7)), "max health");
         TestAssert.Equal(518.0f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(11)), "health");
     }
+
+    [Check("protocol.150-building-visibility")]
+    public static void ABuildingsVisibilityHasRiotsSizes()
+    {
+        // LoLReplay replays of October 2012: Riot's 150 server sent an inhibitor's or nexus's EnterVisibility as 8 bytes (header, empty
+        // nested block, item count 0) and its EnterLocalVisibility as 7 (header and empty nested block, no health).
+        const uint inhibitor = 0xFFD23C3E;
+        var enter = VisionPackets.EnterVisibilityClient(inhibitor, position: new Position2(1171, 3571), facing: new Position2(0, 1));
+        var wire = Patch150Wire.ToClient(enter.Channel, enter.Plaintext.Span)!;
+        TestAssert.Equal(8, wire.Length);
+        TestAssert.Equal((byte)0xB7, wire[0]);
+        TestAssert.Equal(inhibitor, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(1)));
+        TestAssert.True(wire.AsSpan(5).IndexOfAnyExcept((byte)0) < 0, "empty nested block and item list");
+        var local = VisionPackets.EnterLocalVisibility(inhibitor, 4000f, 4000f);
+        wire = Patch150Wire.ToClient(local.Channel, local.Plaintext.Span)!;
+        TestAssert.Equal(7, wire.Length);
+        TestAssert.Equal((byte)0xAB, wire[0]);
+        TestAssert.Equal((ushort)0, BinaryPrimitives.ReadUInt16LittleEndian(wire.AsSpan(5)));
+    }
 }
