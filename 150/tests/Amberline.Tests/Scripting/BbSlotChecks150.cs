@@ -269,8 +269,9 @@ public static class BbSlotChecks
             "the seal and the targeting override stay");
         TestAssert.Equal([$"SendPushCharacterData({hero.NetId:X8},{id},Nidalee_Cougar,True)"], probe.Calls.ToArray(), "the 0x9F send");
 
-        // A layer that carries spells stays alone (it re-initialises the book): a second push on it is a script error.
-        TestAssert.True(probe.Fails(null, Push("OriannaNoBall", false, "Other")).Contains("stays alone", StringComparison.Ordinal), "a second push");
+        // A layer that carries spells stays alone (it re-initialises the book): a second push of a layer with spells on it is a script error.
+        // 1.0.0.150 copy: a model-only layer may go on it (Lulu's Whimsy on Elise's spider, LuluChecks), so the refused push here carries spells.
+        TestAssert.True(probe.Fails(null, Push("Udyr", true, "Other")).Contains("stays alone", StringComparison.Ordinal), "a second push");
         TestAssert.True(probe.Fails(null, Push("NoSuchCharacterAnywhere", false, "Other")).Contains("not a shipped character", StringComparison.Ordinal),
             "an unknown model is refused too");
         TestAssert.Equal(1, probe.Calls.Count, "no further send");
