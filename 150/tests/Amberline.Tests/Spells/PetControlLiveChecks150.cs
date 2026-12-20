@@ -87,6 +87,12 @@ public static partial class ChampionLiveRegressionChecks
             {
                 match.Clear();
                 runtime.Tick(expiry + 0.01); // Separate the expiry transition from active sampling.
+                // 1.0.0.150: the Stun that ran out ends on the pet's next pass (HolderPass150); step to it, so the first swing after it is sampled below.
+                for (var step = 0; step < 9 && pet.Buffs.Any(buff => buff.Name == "Stun"); step++)
+                {
+                    match.Clear();
+                    runtime.Tick(1.0 / 30.0);
+                }
             }
             TestAssert.False(pet.Buffs.Any(buff => buff.Name == "Stun"),
                 $"{team} {scenario}: real Annie Stun must expire before pet resumes");

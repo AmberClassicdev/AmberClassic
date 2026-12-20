@@ -332,7 +332,7 @@ public static partial class ChampionLiveRegressionChecks
             victim.SpellBlock = 0;
             runtime.Pets.Tick(runtime.Combat.CurrentTime, 0);
             var before = victim.MatchStatistics.TotalDamageTaken;
-            for (var step = 0; step < 31; step++) runtime.Tick(1.0 / 30.0);
+            for (var step = 0; step < 39; step++) runtime.Tick(1.0 / 30.0); // 1.0.0.150: 31 steps plus one holder pass (HolderPass150, 8 steps); still one burn
             TestAssert.Near((35.0 + 0.2 * annie.AbilityPower) * 1.015,
                 victim.MatchStatistics.TotalDamageTaken - before, .02,
                 "Annie is the burn attacker and contributes Havoc's 1.015 multiplier");
