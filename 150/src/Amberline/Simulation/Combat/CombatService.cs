@@ -687,6 +687,20 @@ public sealed partial class CombatService : IEndOfGameEngine
 
     public bool Kill(Entity unit, uint killerNetId = 0)
     {
+        _killDepth++;
+        try
+        {
+            return KillUnit(unit, killerNetId);
+        }
+        finally
+        {
+            _killDepth--;
+            SendDeferredScriptGold();
+        }
+    }
+
+    private bool KillUnit(Entity unit, uint killerNetId)
+    {
         ArgumentNullException.ThrowIfNull(unit);
         if (!unit.Alive) return false;
         // A second Nexus impact in the same simulation update cannot change

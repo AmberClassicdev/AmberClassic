@@ -578,14 +578,15 @@ public static class SummonerCoreChecks
     }
 
     /// <summary>
-    /// Batch 551: the mastery's Smite gold shows its floating text. <c>BBIncGold</c> sends the kill rewards' 0x25 (UnitAddGold)
-    /// from the hook's Target, the smitten unit (owner finding 20, batch 376), so the client draws the gold over the monster.
+    /// Batch 551: the mastery's Smite gold shows its floating text through the kill rewards' 0x25 (UnitAddGold).
     /// Batch 770: in 1.0.0.132 the gold is Summoner's Resolve's (Talents/311.luaobj writes AvatarVars.defensiveMastery = 1):
     /// the 132 SummonerSmite.luaobj TargetExecute ends with <c>BBIf AvatarVars.defensiveMastery == 1 → BBIncGold Owner 10</c>
     /// (126's Plentiful Bounty 126 paid 5 through SmiteGoldBonus).
+    /// 1.0.0.150 (20 December 2026): Riot's server sent script gold from no unit (the source @9 is 0; Smite's 10 from 0 in the 1.0.0.150
+    /// replays, like Loaded Dice's +2), and the header net id is 0 for every UnitAddGold.
     /// </summary>
-    [Check("spells-summoners-core-smite-bounty-gold-floats-over-the-target")]
-    public static void SmiteBountyGoldFloatsOverTheTarget()
+    [Check("spells-summoners-core-smite-bounty-gold-comes-from-no-unit")]
+    public static void SmiteBountyGoldComesFromNoUnit()
     {
         var runtime = CreateRuntime();
         var caster = Hero(runtime, Team.Order, new Position2(7000.0, 7000.0), ["SummonerSmite", "SummonerDot"], level: 5);
@@ -605,11 +606,11 @@ public static class SummonerCoreChecks
         TestAssert.Near(gold + 10.0, caster.Gold, 1e-9, "Summoner's Resolve pays its 10");
         var texts = capture.Packets.Where(packet => packet.Plaintext.Length >= 17 && packet.Plaintext.Span[0] == 0x25 &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]) == caster.NetId)
-            .Select(packet => (From: BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]),
+            .Select(packet => (From: BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]),
                 Gold: BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[13..])))
             .ToArray();
-        TestAssert.True(texts.Any(text => text.From == monster.NetId && Math.Abs(text.Gold - 10.0f) < 1e-6),
-            "a 0x25 of 10 gold from the monster reaches the caster's client: " + string.Join(",", texts));
+        TestAssert.True(texts.Length == 1 && texts[0].From == 0 && Math.Abs(texts[0].Gold - 10.0f) < 1e-6,
+            "one 0x25 of 10 gold from no unit reaches the caster's client: " + string.Join(",", texts));
     }
 
     /// <summary>
