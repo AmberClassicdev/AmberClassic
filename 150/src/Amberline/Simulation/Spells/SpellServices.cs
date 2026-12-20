@@ -147,6 +147,12 @@ public interface ISpellEffectSink
     /// missile's creation 0x41 alone (batch 582, <see cref="ProtocolSpellEffectSink.SendInstantMissileCast"/>). Offline sinks record a cast.
     /// </summary>
     void SendInstantMissileCast(Entity caster, SpellCastInfo info) => SendCast(caster, info);
+    /// <summary>
+    /// NOT RETAIL (no server source; the packet is Riot's, see <see cref="SpellPackets.CastSpellAnswerEndCharge"/>): the end of a charged cast in
+    /// a champion slot, at its release. Sends the last cast answer of that slot again, aimed at <paramref name="aim"/> (on the ground), flagged isEndCharge.
+    /// Offline sinks send nothing.
+    /// </summary>
+    void SendEndChargeCast(Entity caster, int slot, Position2 aim) { }
     void SendMissile(Entity caster, SpellCastInfo info, Position3 position,
         Position3 direction, Position3 velocity, Position3 startPoint,
         Position3 endPoint, Position3? unitPosition = null,
