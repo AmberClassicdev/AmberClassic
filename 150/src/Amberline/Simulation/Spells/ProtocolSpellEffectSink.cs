@@ -73,6 +73,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // either. Reconstruction (batch 400): follows the batch 393 choice that the caster's client gets the missile alone.
         if (!missileOnlyForCaster) NoteCastWindup(caster, info);
         info = WithDesignerTimes150(info);
+        if (caster.UnitType == UnitType.Hero && info.Slot < ChampionSlots) _lastSlotCasts[(caster.NetId, info.Slot)] = info;
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueCast(new SpellCastReplicationMessage(
@@ -81,6 +82,21 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         }
         Enqueue(SpellPackets.CastSpellAnswer(caster.NetId, info,
             checked((int)casterPositionSyncId)));
+    }
+
+    /// <summary>The champion slots (Q, W, E, R) whose last cast answer <see cref="SendEndChargeCast"/> can send again.</summary>
+    private const int ChampionSlots = 4;
+
+    /// <summary>The last cast answer of each hero's champion slot, as sent (<see cref="SendCast"/>).</summary>
+    private readonly Dictionary<(uint Caster, byte Slot), SpellCastInfo> _lastSlotCasts = [];
+
+    public void SendEndChargeCast(Entity caster, int slot, Position2 aim)
+    {
+        if (slot is < 0 or >= ChampionSlots || !_lastSlotCasts.TryGetValue((caster.NetId, (byte)slot), out var info)) return;
+        if (!IsReferenceReady(caster)) return;
+        var at = new Position3(caster.Position.X, _height(caster.Position.X, caster.Position.Z), caster.Position.Z);
+        var target = new Position3(aim.X, _height(aim.X, aim.Z), aim.Z);
+        Enqueue(SpellPackets.CastSpellAnswerEndCharge(caster.NetId, info with { TargetPosition = target, LaunchPosition = at }));
     }
 
     /// <summary>
