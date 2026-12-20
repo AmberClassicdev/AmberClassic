@@ -417,6 +417,9 @@ public sealed partial class CombatService : IEndOfGameEngine
     // of 75, Volibear's Rolling Thunder 160 of 171...) and not for the others (Hecarim's Devastating Charge 88 of 89 without, Wukong's
     // Crushing Blow 58 of 58, Blitzcrank's Power Fist 295 of 298, Shyvana's Twin Bite, Jarvan's Martial Cadence, Leona, Talon, Darius,
     // Garen, Xin Zhao, Renekton, Ziggs, Kennen, Sivir...). No field of the spell data tells the two groups apart, so the list is Riot's.
+    // Udyr's four stance attacks are in it from the 1.0.0.152 replay 93c230fb (Udyr is in no 1.0.0.150/151 replay; the 151 and 152 notes
+    // change nothing on him): every physical hit right after UdyrTigerAttack, UdyrTurtleAttack, UdyrBearAttack or UdyrPhoenixAttack is
+    // 0x0C (331 of 331), none 0x04.
     private static readonly HashSet<string> RiotAttackBitOverrides = new(StringComparer.OrdinalIgnoreCase)
     {
         "ToxicShotAttack", "FrostArrow", "JaxRelentlessAttack", "ShenKiAttack", "CaitlynHeadshotMissile", "JudicatorRighteousFuryAttack",
@@ -424,7 +427,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         "Nidalee_CougarTakedownAttack", "VolibearQAttack", "SonaSongofDiscordAttack", "SonaHymnofValorAttack",
         "SonaAriaofPerseveranceAttack", "TrundleQ", "VayneUltAttack", "VayneTumbleUltAttack", "NocturneUmbraBladesAttack",
         "JayceHyperChargeRangedAttack", "JaycePassiveMeleeAttack", "JaycePassiveRangedAttack", "NautilusRavageStrikeAttack",
-        "NautilusWideswingAttack",
+        "NautilusWideswingAttack", "UdyrTigerAttack", "UdyrTurtleAttack", "UdyrBearAttack", "UdyrPhoenixAttack",
     };
 
     private static bool SwingCarriesAttackBit(Entity? source, bool? attackOverride)
