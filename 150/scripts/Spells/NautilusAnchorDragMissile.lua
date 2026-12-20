@@ -1,4 +1,6 @@
 -- Nautilus, Dredge Line: the anchor's flight (see NautilusAnchorDrag.lua). NOT RETAIL: written for Amberline.
+-- Buff types as Riot's 1.0.0.151 server sent them (27 hooks): NautilusAnchorDragRoot and NautilusAnchorDragGlobalRoot are BUFF_Net (22, the type of
+-- Riot's own roots: DarkBindingMissile and RunePrison too), the global one hidden on the client.
 -- The release's stub carries Blitzcrank's leftovers (BuffName LeblancShackleBeam, AutoCooldownByLevel); they are cleared here.
 -- Skins: the 1.0.0.150 stub preloads a variant of these effects per skin; the server picks it by BBGetSkinID (index of the character file:
 -- 1 nautilus_Submarine = _submarine, 2 nautilus_Subterranean = _terranian, 3 nautilus_astronaut = _Astro). A skin without a variant keeps the base name.
@@ -26,9 +28,9 @@ TargetExecuteBuildingBlocks = {
     { Function = BBMath, Params = { Src1Var = "Far", Src1Value = 0, Src2Var = "Gap", Src2Value = 0, DestVar = "Far", MathOp = MO_MIN } },
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Attacker", Distance = 0, DistanceVar = "Near", OffsetAngle = 0, PositionVar = "Destination", PositionVarTable = "NextBuffVars" } },
     { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "NautilusAnchorDragGlobalRoot", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Snare, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "NautilusAnchorDragGlobalRoot", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Net, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
       { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Attacker", Distance = 0, DistanceVar = "Far", OffsetAngle = 0, PositionVar = "Destination", PositionVarTable = "NextBuffVars" } },
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "NautilusAnchorDragRoot", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Stun, Duration = 0.8, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "NautilusAnchorDragRoot", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Net, Duration = 0.8, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = false } },
       { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Attacker", Distance = 0, DistanceVar = "Near", OffsetAngle = 0, PositionVar = "Destination", PositionVarTable = "NextBuffVars" } },
     } },
     { Function = BBMath, Params = { Src1Var = "Near", Src1Value = 0, Src2Value = 0.225, DestVar = "PullSpeed", MathOp = MO_DIVIDE } },
