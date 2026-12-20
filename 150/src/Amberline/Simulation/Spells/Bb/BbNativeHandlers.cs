@@ -1494,26 +1494,38 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var target = BbSpellHost.Ground(location);
         // The facing native always sends the 0x53 packet: the direction from the unit to the point, or (0, 0, 1) when the point is exactly the
         // unit's position, and turns the unit the same way. (The packet carries the height difference too; the client's facing is flat.)
+        // NOT RETAIL parameter of the 150 authored scripts: FromVar150 (a position) takes the direction from that point to the location
+        // instead of from the unit (Lulu's Q turns Pix first the way Lulu casts, from her position; 1.0.0.150/151 replays).
+        var origin = call.Value("FromVar150") is string fromVar
+            ? BbSpellHost.Ground(call.Table("FromVarTable150", create: false)[fromVar]
+                ?? throw new BbRuntimeException("BBFaceDirection has no FromVar150 position"))
+            : unit.Position;
         Position2 facing;
-        if (BbSpellHost.Distance(unit.Position, target) <= 1e-6) unit.Facing = facing = new Position2(0.0, 1.0);
-        else facing = Geometry.FaceTowards(unit, target);
-        if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendFaceDirection(unit, FaceVector3(unit, location, target, facing));
+        if (BbSpellHost.Distance(origin, target) <= 1e-6) unit.Facing = facing = new Position2(0.0, 1.0);
+        else unit.Facing = facing = Geometry.FaceTowards(origin, target, unit.Facing);
+        if (!Spells.Effects.IsReferenceReady(unit)) return;
+        var vector = FaceVector3(origin, location, target, facing);
+        // NOT RETAIL parameter of the 150 authored scripts: DoLerp150 (and LerpTime150, default 0) sets the 150 packet's doLerp bit, as
+        // Riot's server did for the turns of the new 150 champions' scripts (see ISpellEffectSink.SendFaceDirection).
+        if (Flag(call, "DoLerp150", false))
+            Spells.Effects.SendFaceDirection(unit, vector, true, call.Value("LerpTime150") is double lerp ? (float)lerp : 0f);
+        else Spells.Effects.SendFaceDirection(unit, vector);
     }
 
     /// <summary>
     /// 1.0.0.150: the face packet's vector as Riot's server sent it for a script's BBFaceDirection (150/151 replays: EzrealMysticShot,
-    /// AhriOrbofDeception, Headbutt...): the 3D unit vector from the unit, at its ground height, to the point, at its own height, so it
-    /// carries a small Y wherever the two heights differ (Ezreal -0.003 to 0.001, SightWard up to 0.2). Ours sent a flat vector. The point's
-    /// height is the location's y when the script's table has one, else the ground's.
+    /// AhriOrbofDeception, Headbutt...): the 3D unit vector from the origin (the unit), at its ground height, to the point, at its own
+    /// height, so it carries a small Y wherever the two heights differ (Ezreal -0.003 to 0.001, SightWard up to 0.2). Ours sent a flat
+    /// vector. The point's height is the location's y when the script's table has one, else the ground's.
     /// </summary>
-    private Position3 FaceVector3(Entity unit, object location, Position2 target, Position2 facing)
+    private Position3 FaceVector3(Position2 origin, object location, Position2 target, Position2 facing)
     {
-        if (BbSpellHost.Distance(unit.Position, target) <= 1e-6) return new Position3(facing.X, 0.0, facing.Z);
+        if (BbSpellHost.Distance(origin, target) <= 1e-6) return new Position3(facing.X, 0.0, facing.Z);
         var navigation = Spells.Movement.Navigation;
         var to = location is BbTable table && table["y"] is { } y ? BbRuntimeNames.Number(y) : navigation.HeightAt(target);
-        var dx = target.X - unit.Position.X;
-        var dy = to - navigation.HeightAt(unit.Position);
-        var dz = target.Z - unit.Position.Z;
+        var dx = target.X - origin.X;
+        var dy = to - navigation.HeightAt(origin);
+        var dz = target.Z - origin.Z;
         var length = Math.Sqrt(dx * dx + dy * dy + dz * dz);
         return new Position3(dx / length, dy / length, dz / length);
     }

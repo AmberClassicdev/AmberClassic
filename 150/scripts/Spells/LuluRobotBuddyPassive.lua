@@ -11,10 +11,16 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBGetStat, Params = { Stat = GetMovementSpeed, TargetVar = "Owner", DestVar = "Base", DestVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetInvulnerable } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetMagicImmune } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetSilenced } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetInvulnerable } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetMagicImmune } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetSilenced } },
   { Function = BBSetVarInTable, Params = { DestVar = "Follow", SrcVar = "PixTarget", SrcVarTable = "CharVars" } },
   { Function = BBGetStat, Params = { Stat = GetMovementSpeed, TargetVar = "Follow", DestVar = "Pace" } },
   { Function = BBMath, Params = { Src1Var = "Pace", Src2Var = "Base", Src2VarTable = "InstanceVars", Src1Value = 0, Src2Value = 0, DestVar = "Bonus",
@@ -61,6 +67,15 @@ BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBTeleportToPosition, Params = { OwnerVar = "Anchor", CastPositionName = "Ride" } },
   { Function = BBDistanceBetweenObjects, Params = { DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Anchor" } },
   { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 40, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    -- Riot's 1.0.0.150/151 replays: within 1 s of Pix's Attack1/Attack2 each new path of Pix comes after a StopAnimation 0x28 "03 00" (hard
+    -- stop, Blend false): 846 stops, all within 1.0 s of the clip, none on the ~300 paths 1.1 to 1.4 s after it (up to 4 per clip, one
+    -- per update 0.26 s apart). The 1.0 s bound is read from those counts, not from a file.
+    { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+    { Function = BBMath, Params = { Src1Var = "Now", Src2Var = "PixAttackAt", Src2VarTable = "CharVars", Src1Value = 0, Src2Value = -100,
+        DestVar = "SinceAttack", MathOp = MO_SUBTRACT } },
+    { Function = BBIf, Params = { Src1Var = "SinceAttack", Value2 = 1.0, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+      { Function = BBStopCurrentOverrideAnimation, Params = { TargetVar = "Owner", AnimationName = "Attack1", Blend = false } },
+    } },
     { Function = BBIssueOrder, Params = { WhomToOrderVar = "Owner", TargetOfOrderVar = "Anchor", Order = AI_MOVETO } },
   } },
 }
