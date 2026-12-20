@@ -55,6 +55,10 @@ OnBuffActivateBuildingBlocks = {
         SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
         FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
   } },
+  -- Ziggs's team sees around the charge while it lies: "Diameter of Sight 400" on the wiki's Ziggs page as of 13 November 2012 (a spectator
+  -- replay shows no vision). Reconstruction: for the charge's life, removed at the blast.
+  { Function = BBAddPosPerceptionBubble, Params = { TeamVar = "TeamID", Radius = 200, PosVar = "Position", Duration = 25,
+      SpecificUnitsClientOnlyVar = "Nothing", RevealSteath = false, BubbleIDVar = "Bubble", BubbleIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Position", EffectName = "ZiggsWRingGreen.troy",
       EffectNameForOtherTeam = "ZiggsWRingRed.troy", Flags = 0, EffectIDVar = "Ring1", EffectIDVarTable = "InstanceVars",
       EffectID2Var = "Ring2", EffectID2VarTable = "InstanceVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing",
@@ -62,6 +66,7 @@ OnBuffActivateBuildingBlocks = {
       FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBRemovePerceptionBubble, Params = { BubbleIDVar = "Bubble", BubbleIDVarTable = "InstanceVars" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Position", SrcVar = "Position", SrcVarTable = "InstanceVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
