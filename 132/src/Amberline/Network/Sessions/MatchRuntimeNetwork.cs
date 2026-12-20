@@ -876,8 +876,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         {
             // Retail batches the reliable channel-3 packets of a tick. Any other packet first sends what is pending, so the packets
             // leave in the order the server queued them (a route on channel 4 is not queued ahead of the creation of its unit on channel 3).
-            if (packet.Channel == PacketBatch.Channel && packet.Reliability == LeaguePacketReliability.Reliable &&
-                packet.Encrypt && PacketBatch.CanCarry(packet.Plaintext.Span))
+            if (PacketBatch.Batches(packet))
             {
                 AddToBatch(peer, packet.Plaintext.ToArray());
                 return;

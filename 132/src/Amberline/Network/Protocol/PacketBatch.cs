@@ -28,6 +28,16 @@ public static class PacketBatch
     public static bool CanCarry(ReadOnlySpan<byte> packet) =>
         packet.Length >= 5 && packet.Length <= byte.MaxValue && packet[0] != Opcode;
 
+    /// <summary>
+    /// Whether retail put this packet in a batch: reliable on channel 3 and carriable. The packets this server marks as not ciphered
+    /// are all under one cipher block (5 to 7 bytes: 0x66 StartSpawn, 0x12 EndSpawn, 0x60 StartGame, 0x04, 0x5E, 0x3A…), and retail
+    /// batched them like any other: in 39 recordings 0x66 opens a batch 38 times of 38, 0x12 is in one 38 times of 38 (last 37 times),
+    /// 0x60 opens one 38 times of 38, and none of the three ever went alone. A packet marked not ciphered of a block or more stays out.
+    /// </summary>
+    public static bool Batches(PlaintextPacket packet) =>
+        packet.Channel == Channel && packet.Reliability == LeaguePacketReliability.Reliable &&
+        (packet.Encrypt || packet.Plaintext.Length < LegacyBlowfish.BlockSize) && CanCarry(packet.Plaintext.Span);
+
     /// <summary>The bytes <paramref name="packet"/> adds to a batch after <paramref name="previous"/> (null: it is the first).</summary>
     public static int EntryLength(ReadOnlySpan<byte> packet, ReadOnlySpan<byte> previous, bool first)
     {

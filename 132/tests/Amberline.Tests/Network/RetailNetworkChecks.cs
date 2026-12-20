@@ -83,6 +83,33 @@ public static class RetailNetworkChecks
         TestAssert.True(cipher.Decrypt(wire.AsSpan(0, 80)).AsSpan().SequenceEqual(plaintext.AsSpan(0, 80)), "the blocks decrypt back");
     }
 
+    [Check("network.retail-batch-takes-the-short-plain-packets")]
+    public static void ShortPlainPacketsAreBatched()
+    {
+        // Retail's batches carried 0x66, 0x12 and 0x60 (39 recordings, never alone): they wait in the batch behind what was queued before
+        // them, so none of them can overtake a creation.
+        foreach (var packet in new[]
+                 {
+                     SpawnPackets.StartSpawn(), SpawnPackets.EndSpawn(), SpawnPackets.StartGame(),
+                     SpawnPackets.SwitchNexusesToIdleParticles(), SpellPackets.DestroyMissile(0x40000020),
+                 })
+        {
+            TestAssert.True(!packet.Encrypt && packet.Plaintext.Length < 8, $"0x{packet.Plaintext.Span[0]:X2} is short and not ciphered");
+            TestAssert.True(PacketBatch.Batches(packet), $"0x{packet.Plaintext.Span[0]:X2} goes in the batch");
+        }
+        var batch = PacketBatch.Decode(PacketBatch.Encode([
+            SpawnPackets.GameClock(1f).Plaintext.ToArray(), SpawnPackets.EndSpawn().Plaintext.ToArray()]))!;
+        TestAssert.Equal(2, batch.Count);
+        TestAssert.True(batch[1].AsSpan().SequenceEqual(SpawnPackets.EndSpawn().Plaintext.Span), "EndSpawn comes out of the batch whole");
+
+        var plainBlock = new PlaintextPacket(PacketBatch.Channel, new byte[9], false, LeaguePacketReliability.Reliable);
+        TestAssert.True(!PacketBatch.Batches(plainBlock), "a plain packet of a cipher block or more is sent as it is");
+        var route = new PlaintextPacket(LeagueProtocolConstants.LowPriorityChannel, new byte[9], true, LeaguePacketReliability.Reliable);
+        TestAssert.True(!PacketBatch.Batches(route), "only channel 3");
+        var large = new PlaintextPacket(PacketBatch.Channel, new byte[256], true, LeaguePacketReliability.Reliable);
+        TestAssert.True(!PacketBatch.Batches(large), "a packet past 255 bytes goes alone, as retail");
+    }
+
     [Check("network.retail-shape-sends-routes-and-replication-unsequenced")]
     public static void ShapeMatchesRetailChannels()
     {
