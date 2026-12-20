@@ -518,6 +518,12 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // the cast sent (Hecarim_Defile, Hecarim_W_cas, Hecarim_W_debuff, hecarim_w_heal_buf) and no HuntersCall_eff2 (kit.hecarim.w-traffic), so the
         // pass does not draw it on the units in the area at the cast.
         if (string.Equals(script.Name, "HecarimW", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Sona's three songs: their records (132 and 150 alike) name globalhit_blue_tar.troy and BloodSlash.troy as hit and after effects, and
+        // the songs are self casts whose only unit is Sona. Riot's 1.0.0.151 traffic (150/replays/151, the 150 protocol) sends neither on any of
+        // 253 Hymn of Valor, 314 Aria of Perseverance and 172 Song of Celerity casts (spellcompare, 20 December 2026), so the pass skips them.
+        if (script.Name is { } song && (song.Equals("SonaHymnofValor", StringComparison.OrdinalIgnoreCase) ||
+            song.Equals("SonaAriaofPerseverance", StringComparison.OrdinalIgnoreCase) || song.Equals("SonaSongofDiscord", StringComparison.OrdinalIgnoreCase)))
+            return;
         // 1.0.0.150, Katarina's Bouncing Blade: KatarinaQ's TargetExecute draws the impact itself on every unit the blade hits (its bounces, KatarinaQMis,
         // have no hit effect in their record), with katarina_bouncingblades_tar_sand.troy for Sandstorm Katarina. The record's
         // katarina_bouncingBlades_tar.troy from this pass would sit beside the skin's own impact on the first unit.

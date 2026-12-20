@@ -300,4 +300,53 @@ public static partial class ChampionLiveRegressionChecks
         }
         Dump150("Nautilus R on Annie at 750, Ashe on the way", log);
     }
+    // Soraka, Sona, Xerath, Kog'Maw: compared with Riot's 1.0.0.151 traffic by
+    // 150/replays/spellcompare.py (old champions, 132 scripts + 150 patches).
+    [Check("trace150.soraka")]
+    public static void TraceSoraka()
+    {
+        var (match, soraka, annie) = Setup150("Soraka", 500.0);
+        using var _ = match;
+        Cast150(match, soraka, 0, soraka.Position); Run150(match, 1.0, "Soraka Q");
+        Cast150(match, soraka, 1, soraka.Position, soraka); Run150(match, 1.0, "Soraka W on herself");
+        Cast150(match, soraka, 2, annie.Position, annie); Run150(match, 1.0, "Soraka E on Annie");
+        for (var i = 0; i < 3; i++) { Attack150(match, 0, annie); Run150(match, 1.0, "Soraka attack"); }
+        soraka.Mana = soraka.MaxMana; Cast150(match, soraka, 3, soraka.Position); Run150(match, 1.5, "Soraka R");
+    }
+
+    [Check("trace150.sona")]
+    public static void TraceSona()
+    {
+        var (match, sona, annie) = Setup150("Sona", 500.0);
+        using var _ = match;
+        Cast150(match, sona, 0, sona.Position); Run150(match, 1.0, "Sona Q");
+        for (var i = 0; i < 2; i++) { Attack150(match, 0, annie); Run150(match, 1.0, "Sona attack"); }
+        Cast150(match, sona, 1, sona.Position); Run150(match, 1.0, "Sona W");
+        Cast150(match, sona, 2, sona.Position); Run150(match, 1.0, "Sona E");
+        sona.Mana = sona.MaxMana; Cast150(match, sona, 3, annie.Position); Run150(match, 1.5, "Sona R");
+    }
+
+    [Check("trace150.xerath")]
+    public static void TraceXerath()
+    {
+        var (match, xerath, annie) = Setup150("Xerath", 600.0);
+        using var _ = match;
+        Cast150(match, xerath, 0, annie.Position); Run150(match, 1.5, "Xerath Q");
+        Cast150(match, xerath, 2, annie.Position, annie); Run150(match, 2.0, "Xerath E");
+        Cast150(match, xerath, 1, xerath.Position); Run150(match, 1.0, "Xerath W");
+        for (var i = 0; i < 3; i++) { Attack150(match, 0, annie); Run150(match, 1.0, "Xerath attack"); }
+        xerath.Mana = xerath.MaxMana; Cast150(match, xerath, 3, annie.Position); Run150(match, 1.5, "Xerath R");
+    }
+
+    [Check("trace150.kogmaw")]
+    public static void TraceKogMaw()
+    {
+        var (match, kog, annie) = Setup150("KogMaw", 500.0);
+        using var _ = match;
+        Cast150(match, kog, 0, annie.Position, annie); Run150(match, 1.5, "KogMaw Q");
+        Cast150(match, kog, 1, kog.Position); Run150(match, 0.5, "KogMaw W");
+        for (var i = 0; i < 3; i++) { Attack150(match, 0, annie); Run150(match, 1.0, "KogMaw attack"); }
+        Cast150(match, kog, 2, annie.Position); Run150(match, 1.5, "KogMaw E");
+        kog.Mana = kog.MaxMana; Cast150(match, kog, 3, annie.Position); Run150(match, 1.5, "KogMaw R");
+    }
 }
