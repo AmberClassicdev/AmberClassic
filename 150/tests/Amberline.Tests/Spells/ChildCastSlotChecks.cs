@@ -230,6 +230,45 @@ public static partial class ChampionLiveRegressionChecks
             "the Heartseeker child keeps its cast answer for the other viewer");
     }
 
+    // Patch 150 (owner, 20 December 2026: Fiora's R "not perfect in VFX / SFX"): a force-cast child with no missile (Fiora's FioraDanceStrike,
+    // ForceCastingOrChannelling, flags 0x04) reaches its caster's own client as its cast answer, as Riot's servers sent it (TF's card pre-attacks,
+    // 1.0.0.154 player replay; Fiora's strikes in the 1.0.0.151 spectator replays), naming Fiora as its one target like every self-targeted cast
+    // answer of Riot's. FioraDanceStatus hides her health bar for the dance and shows it again (Riot's ShowHealthBar around the dance).
+    [Check("spells-150-fiora-r-strikes-reach-fiora-as-cast-answers")]
+    public static void FioraRStrikesReachFioraAsCastAnswers()
+    {
+        using var match = new Match("Fiora", Team.Order);
+        var runtime = match.Runtime;
+        var hero = match.Hero(0);
+        var enemy = match.Hero(1);
+        enemy.Position = hero.Position + new Position2(300, 0);
+        runtime.Delivery.Flush();
+        match.Clear();
+        var point = new Position3(enemy.Position.X, runtime.Navigation.HeightAt(enemy.Position), enemy.Position.Z);
+        TestAssert.True(runtime.Spells.HandleCastRequest(hero, new SpellCastRequest(3, false, point, point, enemy.NetId), runtime.Spells.CurrentTime),
+            "Fiora's Blade Waltz (R) is accepted");
+        runtime.Delivery.Flush();
+        RunSpellTenths(match, 30);
+        var hash = Amberline.Simulation.Spells.SpellSystem.ProtocolHash("FioraDanceStrike");
+        var owner = match.Captures[0].Packets.Where(packet => Opcode(packet) is 0xBE or 0x41 && ChildSpellHash(packet) == hash).ToArray();
+        TestAssert.Equal(0, owner.Count(packet => Opcode(packet) == 0x41), "no strike reaches Fiora's client as a 0x41");
+        var answers = owner.Where(packet => Opcode(packet) == 0xBE).Select(packet => Decode(packet).GetProperty("cast_info")).ToArray();
+        TestAssert.True(answers.Length >= 4, $"the strikes reach Fiora's client as cast answers ({answers.Length})");
+        foreach (var info in answers)
+        {
+            TestAssert.Equal(4, info.GetProperty("flags").GetInt32() & 4, "a strike carries the force-cast bit");
+            var targets = info.GetProperty("targets");
+            TestAssert.True(targets.GetArrayLength() == 1 && targets[0].GetProperty("netid").GetUInt32() == hero.NetId,
+                "a strike names Fiora as its one target");
+        }
+        TestAssert.True(match.Captures[1].Packets.Any(packet => Opcode(packet) == 0xBE && ChildSpellHash(packet) == hash),
+            "the other viewer keeps the strikes' cast answers");
+        var bars = match.Captures[0].Packets.Where(packet => Opcode(packet) == 0xD8 && packet.Plaintext.Length >= 6 &&
+                                                            BitConverter.ToUInt32(packet.Plaintext.Span[1..5]) == hero.NetId)
+            .Select(packet => packet.Plaintext.Span[5]).ToArray();
+        TestAssert.True(bars.Length == 2 && bars[0] == 0 && bars[1] != 0, $"Fiora's health bar is hidden for the dance, then shown ({string.Join(",", bars)})");
+    }
+
     // Batch 400 (owner finding, 27 October 2026: "unable to move when Fiddlesticks E exists, it bounces from target to target"). Dark Wind's crows are
     // child casts (FiddleSticksDarkWindMissile) that run after E's own cast frame (0.25 s). The move order is sent 0.5 s after that frame, while the
     // crows are still bouncing; the hero must walk at once, as retail does once E's own cast is over. The trace is per 0.05 s step.
