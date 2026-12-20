@@ -4,6 +4,15 @@
 -- RedCardAttack, GoldCardAttack, BlueCardPreAttack, RedCardPreAttack, GoldCardPreAttack, SealFateMissile. Each cast keeps the spell it
 -- named in 132, at its 150 place (SlotNumber counts from 0).
 -- GoldCardPreAttack 1 -> 5: the cast of the script's else branch (Gate cast without the Destiny marker), on Twisted Fate himself.
+-- Riot's 1.0.0.151 traffic (replays, 17 Gates; 151 changed only Pick a Card's tooltip) plays Spell4 on Twisted Fate as Gate starts (PlayAnimation
+-- flags 0x21: loop and lock; the record's AnimationName is Spell3, which no packet shows) and stops it at the jump, 1.6 s later (StopAnimation
+-- naming Spell4). The Gate buff, which runs from the cast to the jump, plays and releases it.
 Patches = {
   { Global = "SelfExecuteBuildingBlocks", Function = "BBSpellCast", Where = { SlotNumber = 1 }, Set = { SlotNumber = 5 } },
+  { Global = "OnBuffActivateBuildingBlocks", Append = {
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell4", ScaleTime = 0, TargetVar = "Owner", Loop = true, Blend = true, Lock = true } },
+  } },
+  { Global = "OnBuffDeactivateBuildingBlocks", Append = {
+    { Function = BBUnlockAnimation, Params = { OwnerVar = "Owner", Blend = true } },
+  } },
 }

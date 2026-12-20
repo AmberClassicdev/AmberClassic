@@ -58,7 +58,7 @@ SelfExecuteBuildingBlocks = {
     SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = true}},
   {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceStanceHammer", ResetDuration = 0}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceStanceGun", BuffAddType = BUFF_REPLACE_EXISTING,
-    StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+    StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 250000, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JaycePassiveMeleeAttack", ResetDuration = 0}},
   {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JaycePassiveRangedAttack", ResetDuration = 0}},
