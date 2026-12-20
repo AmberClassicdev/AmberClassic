@@ -37,7 +37,7 @@ BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Tick", SrcVar = "Tick", SrcVarTable = "InstanceVars" } },
   { Function = BBIf, Params = { Src1Var = "Tick", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 750, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Marked" }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Marked", AttackerVar = "Owner", BuffName = "EliseSpiderEIndicator", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Marked", AttackerVar = "Owner", BuffName = "EliseSpiderEIndicator", IsHiddenOnClient = true, BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
     } },
   } },
   { Function = BBIf, Params = { Src1Var = "Tick", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
@@ -51,7 +51,7 @@ BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "RappelSet", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Descending", SrcValue = 1 } },
     { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 750, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Marked" }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Marked", AttackerVar = "Owner", BuffName = "EliseSpiderEIndicator", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Marked", AttackerVar = "Owner", BuffName = "EliseSpiderEIndicator", IsHiddenOnClient = true, BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
     } },
     { Function = BBSetVarInTable, Params = { DestVar = "Prey", SrcVar = "RappelTarget", SrcVarTable = "CharVars" } },
     { Function = BBIf, Params = { Src1Var = "Prey", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
