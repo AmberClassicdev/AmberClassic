@@ -182,4 +182,27 @@ public static class KhazixEvolutionChecks
         TestAssert.True(Buff(match.Hero, "KhazixEEvo") is not null, $"Wings' buff ({Names(match.Hero)})");
         TestAssert.True(Buff(match.Hero, "KhazixQEvo") is null, "not Claws'");
     }
+    /// <summary>
+    /// Riot's 1.0.0.151 player replay 1cadb5b9: each evolution (OverrideCastTime 2.0, CantCancelWhileWindingUp) stopped Kha'Zix, and his
+    /// next path came 2.0 s after the cast answer (3 of 3). Ours walked on through the evolution (Discord report, 20 December).
+    /// </summary>
+    [Check("authored150.khazix-stands-through-an-evolution-and-walks-on-after-it")]
+    public static void EvolveStops()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(9000, 9000);
+        match.Runtime.Movement.SetMoveOrder(match.Hero.NetId, new Position2(7000, 9500));
+        match.Advance(0.3);
+        TestAssert.True(match.Hero.Position.Z > 7030, $"he walks first (Z {match.Hero.Position.Z:0})");
+        match.Hero.SpellRanks[3] = 1;
+        match.Module.OnRankUp(match.Runtime.Spells, match.Hero, 3, 1);
+        TestAssert.True(match.Runtime.Spells.Evolve(match.Hero, 1), "W evolves");
+        // The passive evolves the slot at its next BuffOnUpdateActions (every 0.25 s).
+        match.Advance(0.35);
+        var stood = match.Hero.Position;
+        match.Advance(1.5);
+        TestAssert.True(Math.Abs(match.Hero.Position.Z - stood.Z) < 1.0, $"he stands through the 2.0 s windup ({stood.Z:0} -> {match.Hero.Position.Z:0})");
+        match.Advance(1.0);
+        TestAssert.True(match.Hero.Position.Z > stood.Z + 100, $"the walk is handed back after it ({stood.Z:0} -> {match.Hero.Position.Z:0})");
+    }
 }
