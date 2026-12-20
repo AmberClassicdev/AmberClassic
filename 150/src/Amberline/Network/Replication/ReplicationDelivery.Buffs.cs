@@ -148,8 +148,8 @@ public sealed partial class ReplicationDelivery
     /// Reconstruction (batch 389): whether one half of a paired buff delta stays off this observer's wire. The decision reads what the observer holds: the
     /// ledger of delivered packets (<see cref="TrackBuff"/>). An add of a slot the observer holds nothing in is left off with the remove that follows it:
     /// the client would create and destroy one copy in one frame. A remove of a slot the observer holds nothing in is a no-op, so it is left off with
-    /// its add. A remove that follows an add of the name the observer holds is left off when that add renews the copy (<see cref="IsHeldRenewal"/>):
-    /// the observer gets one renewal (0x32 or 0x1F), not a remove and an add. The second half of a remove-then-add pair always goes out. Both halves are
+    /// its add. A remove of a copy the observer holds goes out, and so does the add that follows it (see the note in the body); the 132 line turns
+    /// that pair into one renewal. The second half of a remove-then-add pair always goes out. Both halves are
     /// judged against the same ledger state for the slot: nothing between them touches it, and both are routed to the observer or neither is.
     /// </summary>
     private bool CoalescesBuffPair(PacketReplicationMessage message, (PacketReplicationMessage Partner, bool First) pair,
@@ -162,8 +162,11 @@ public sealed partial class ReplicationDelivery
         if (bytes[0] == SpellPackets.BuffAddOpcode)
             return pair.First && !holds;
         if (!pair.First) return !holds;
-        return !holds || (copy.Hash == BuffNameHashOf(bytes) &&
-            IsHeldRenewal(observer.View, pair.Partner.Packet.Plaintext.Span, out _, out _));
+        // 1.0.0.150 (20 December 2026): a remove of a copy the observer holds goes out, and the add that follows it is a fresh add, as Riot's server
+        // sent a buff that a script clears and adds back in one frame. Replays 150/151: Irelia's IreliaIonianDuelist (CharScriptIrelia: BBSpellBuffClear,
+        // then BBSpellBuffAdd, every second) is 1 893 removes (0x79) each followed by its add (0xB4) in the same frame and no renewal (0x2F) at all;
+        // with the copy still alive at the remove: TurretShield 191 pairs, AegisoftheLegionAuraFriend 15, Irelia and Taunt 2 each.
+        return !holds;
     }
 
     /// <summary>Whether the buff in this add's slot paints an activation particle of its own on the client.</summary>

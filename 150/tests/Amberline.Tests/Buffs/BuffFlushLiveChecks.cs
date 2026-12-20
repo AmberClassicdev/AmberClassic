@@ -277,8 +277,9 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(0, SameFlushPairs(steps, box.NetId, stealth), "no Stealth remove shares the flush of its add");
     }
 
-    // Batch 389: Lux's R removes the charge by name and re-adds it in the same tick (the sweep's Lux R row). The client holds the charge, so the
-    // flush sends one renewal of its copy (0x32 or 0x1F), not a remove and an add of one buff.
+    // Lux's R removes the charge by name and re-adds it in the same tick. 1.0.0.150 (20 December 2026): the flush carries the remove and the add,
+    // as Riot's server sent them (replay 1.0.0.151 211df6cf, Final Spark on a charged target at 679.54 s: 0x79 and 0xB4 of LuxIlluminatingFraulein
+    // in one frame, no 0x2F). The 132 line sends one renewal of the held copy (batch 389).
     [Check("buffs.same-flush.lux-r-renews-the-charge")]
     public static void LuxRRenewsTheCharge()
     {
@@ -292,8 +293,29 @@ public static partial class ChampionLiveRegressionChecks
         var slot = add!.Packet.Plaintext.Span[5];
         match.CastGround(0, foe.Position, slot: 3);      // R
         var steps = FlushWindow(match, 1.0);
-        TestAssert.Equal(0, SameFlushPairs(steps, foe.NetId, charge), "R sends no charge remove and add in one flush");
-        TestAssert.True(RenewalsOf(steps, foe.NetId, slot) > 0, "R renews the copy the client holds");
+        TestAssert.True(SameFlushPairs(steps, foe.NetId, charge) > 0, "R sends the charge's remove and its add in one flush");
+        TestAssert.Equal(0, RenewalsOf(steps, foe.NetId, slot), "R sends no renewal of the copy");
+    }
+
+    // 1.0.0.150 (20 December 2026): CharScriptIrelia clears IreliaIonianDuelist and adds it back every second (BBSpellBuffClear, then BBSpellBuffAdd in
+    // UpdateSelfBuffStats). Riot's server sent the remove (0x79) and the add (0xB4) in one frame each time and never a renewal (0x2F): replays
+    // 150 (5f6e5c45) and 151 (87004ffe, 94dff0a5, 8356812b), 1 893 pairs. The 132 line holds the remove and renews the client's copy.
+    [Check("buffs.same-flush.150-irelia-passive-is-a-remove-and-an-add-each-second")]
+    public static void IreliaPassiveIsARemoveAndAnAddEachSecond()
+    {
+        using var match = new Match("Irelia", Team.Order);
+        var hero = match.Hero(0);
+        var passive = SpellPackets.BuffNameHash("IreliaIonianDuelist");
+        match.Hero(1).Position = new Position2(hero.Position.X + 400.0, hero.Position.Z);      // one enemy champion in her 1400
+        FlushWindow(match, 2.5);      // the passive is up and the owner holds a copy
+        TestAssert.True(hero.Buffs.Any(buff => buff.Name == "IreliaIonianDuelist"), "Irelia holds the passive beside an enemy champion");
+        var steps = FlushWindow(match, 3.0).Where(packet => packet.Observer == 0).ToList();
+        var pairs = SameFlushPairs(steps, hero.NetId, passive);
+        TestAssert.True(pairs >= 2, $"each beat is a remove and an add in one flush (got {pairs} in 3 s)");
+        TestAssert.Equal(0, steps.Count(packet => packet.Opcode == SpellPackets.BuffReplaceOpcode && HashAt(packet.Packet, 1) == hero.NetId),
+            "no renewal of the passive");
+        foreach (var beat in steps.Where(packet => IsAddOrRemoveOf(packet, hero.NetId, passive)).GroupBy(packet => packet.Step))
+            TestAssert.True(beat.First().Opcode == 0x80 && beat.Last().Opcode == SpellPackets.BuffAddOpcode, "the remove goes first, then the add");
     }
 
     // The guard for everything else: an ordinary buff adds in one flush and expires in a later one (the charge lasts six seconds).
@@ -397,10 +419,12 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(slot > plug.Slot, "the charge holds a slot above the plug");
         buffs.RemoveBuff(foe, plug.Slot);      // the plug leaves: its slot is free again, below the charge
         var steps = AfterCast(match, () => match.CastGround(0, foe.Position, slot: 3), 1.0);      // R
-        TestAssert.Equal(0, SameFlushPairs(steps, foe.NetId, charge),
-            $"R sends no charge remove and add in one flush (wire: remove slot {WireSlotOf(steps, foe.NetId, charge, 0x80)}, " +
-            $"add slot {WireSlotOf(steps, foe.NetId, charge, SpellPackets.BuffAddOpcode)})");
-        TestAssert.True(RenewalsOf(steps, foe.NetId, slot) > 0, "R renews the copy the client holds in the slot the charge left");
+        // 1.0.0.150 (20 December 2026): the remove and the add both go out (see buffs.same-flush.lux-r-renews-the-charge); the add keeps the slot
+        // the charge left. Riot's own slot for the re-add is not settled: one replay case of two took a lower slot (211df6cf, 758.72 s: remove
+        // slot 5, add slot 4).
+        TestAssert.True(SameFlushPairs(steps, foe.NetId, charge) > 0, "R sends the charge's remove and its add in one flush");
+        TestAssert.Equal((int)slot, WireSlotOf(steps, foe.NetId, charge, 0x80), "the remove names the slot the charge held");
+        TestAssert.Equal((int)slot, WireSlotOf(steps, foe.NetId, charge, SpellPackets.BuffAddOpcode), "the re-add takes the slot the charge left");
     }
 
     // Batch 390 guard: the freed-slot rule is for the same name only. Two buffs of other names leave in one step (the lower one first, then the
