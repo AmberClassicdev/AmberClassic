@@ -146,6 +146,13 @@ public static class Patch150Wire
             retarget[0] = 0xEB;
             return retarget;
         }
+        // SetShopEnabled has no 132 packet either: the server's number becomes the 150 opcode 0xED (ItemsPackets.SetShopEnabled).
+        if (opcode == ItemsPackets.SetShopEnabledOpcode && p.Length == 6)
+        {
+            var shop = p.ToArray();
+            shop[0] = 0xED;
+            return shop;
+        }
         var target = To150[opcode];
         if (target == None) return null;
         var output = opcode switch
