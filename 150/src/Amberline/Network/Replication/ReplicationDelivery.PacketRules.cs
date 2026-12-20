@@ -171,7 +171,7 @@ public sealed partial class ReplicationDelivery
         // Reconstruction: its mixin policy is not in the 132 client's type names; 126 replicated the two values as 0xCC fields instead.
         return global || packet.Plaintext.Span[0] is 0x80 or 0x2B or 0x34 or 0x35 or 0x1A or 0x9A or 0x9F or 0xBB or 0x54 or 0xD8 or
                 CombatPackets.UnitTargetableStatusOpcode ||
-            IsOwnerClientOnly(packet) || required.Any(reference => routeVisible.Contains(reference.NetId));
+            IsOwnerClientOnly(packet) || IsUltimateCooldown(packet) || required.Any(reference => routeVisible.Contains(reference.NetId));
     }
 
     // PolicySendToOwnerClientOnly<PolicyBroadcast>: CharSetCooldown 0x8A (SetSlotSpellCooldownTime),
@@ -180,7 +180,13 @@ public sealed partial class ReplicationDelivery
     // goes to the unit's own client, whoever sees the unit, and to no other. (CharSetCooldownBroadcast, a 0x8A for every client, is in
     // the packet types but nothing in the stock client sends it.)
     private static bool IsOwnerClientOnly(PlaintextPacket packet) =>
-        packet.Plaintext.Length >= 5 && packet.Plaintext.Span[0] is 0x8B or 0x36 or 0x37;
+        packet.Plaintext.Length >= 5 && packet.Plaintext.Span[0] is 0x8B or 0x36 or 0x37 && !IsUltimateCooldown(packet);
+
+    // 1.0.0.150: a champion's slot-3 (ultimate) SetCooldown reaches every client. Riot's player replays (150 14aa Elise, 5f6e Irelia) hold the
+    // 0x83 of other heroes' slot 3 only (Twisted Fate's Destiny/Gate, Yorick's and Teemo's R), never of their slots 0-2 nor of a summoner
+    // spell, which stay with the owner as in 132.
+    private static bool IsUltimateCooldown(PlaintextPacket packet) =>
+        packet.Plaintext.Length >= 10 && packet.Plaintext.Span[0] == 0x8B && packet.Plaintext.Span[5] == 3;
 
     // The unit's client: a hero's player, or a pet's owner (the pet's spawn gives the pet its owner's NetVisibilityObject client id).
     // Reconstruction: a unit with no client (a lane minion, a camp monster) is filtered to nobody.
