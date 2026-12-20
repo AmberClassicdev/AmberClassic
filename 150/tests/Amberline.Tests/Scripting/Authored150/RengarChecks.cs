@@ -163,4 +163,38 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(9, Stacks150(rengar, "RengarTrophyStacks"), "nine trophies");
         TestAssert.Near(speed + 25.0, rengar.Speed, 1.0, "+25 movement speed from six trophies");
     }
+
+    // Riot 1.0.0.151 spectator replays (16 with Rengar): icon byte 0 on Q/W/E every 0.25 s below five Ferocity; at five, byte 1 on the
+    // ranked slots and a 0.25 s cooldown on the three; the empowered cast puts the icons back in its own frame.
+    [Check("scripting.authored150-rengar-five-ferocity-swaps-the-icons")]
+    public static void RengarEmpoweredIcons()
+    {
+        using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+        var rengar = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(rengar.Position.X + 300.0, rengar.Position.Z);
+        rengar.SpellRanks[0] = 1; rengar.SpellRanks[1] = 0; rengar.SpellRanks[2] = 1;
+        rengar.Mana = 0.0;
+        match.Runtime.Tick(0.3);
+        byte Icon(int slot) => rengar.SpellSlotIcons.TryGetValue((byte)slot, out var icon) ? icon : (byte)0xFF;
+        for (var slot = 0; slot < 3; slot++) TestAssert.Equal((byte)0, Icon(slot), $"slot {slot} normal below five Ferocity");
+
+        for (var slot = 0; slot < 3; slot++) rengar.SpellCooldowns[slot] = 0.0;
+        rengar.Mana = 5.0;
+        match.Runtime.Tick(0.27);
+        TestAssert.Equal((byte)1, Icon(0), "Q empowered");
+        TestAssert.Equal((byte)0, Icon(1), "W not ranked: no empowered icon");
+        TestAssert.Equal((byte)1, Icon(2), "E empowered");
+        for (var slot = 0; slot < 3; slot++)
+            TestAssert.True(rengar.SpellCooldowns[slot] > 0.0 && rengar.SpellCooldowns[slot] <= 0.25, $"slot {slot} locked 0.25 s: {rengar.SpellCooldowns[slot]}");
+
+        rengar.SpellRanks[1] = 1;
+        match.Runtime.Tick(0.3);
+        TestAssert.Equal((byte)1, Icon(1), "W ranked while full");
+
+        for (var slot = 0; slot < 3; slot++) rengar.SpellCooldowns[slot] = 0.0;
+        TestAssert.True(Cast150(match, rengar, 1, rengar.Position), "an empowered roar");
+        for (var slot = 0; slot < 3; slot++) TestAssert.Equal((byte)0, Icon(slot), $"slot {slot} back to normal");
+        TestAssert.Near(0.0, rengar.Mana, 0.01, "Ferocity spent");
+    }
 }
