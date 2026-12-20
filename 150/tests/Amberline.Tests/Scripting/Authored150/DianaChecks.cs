@@ -67,9 +67,9 @@ public static class Authored150DianaChecks
         using var match = Arena();
         match.Foe.Position = new Position2(7400, 7000);
         TestAssert.True(match.Cast(2, match.Hero), "Moonfall casts");
-        match.Advance(1.0);
-        // Riot's pull (RiotZed kit.diana.e-traffic): min(150, distance - 100) toward Diana, here 400 -> 250.
-        TestAssert.Near(250, Dist(match.Hero.Position, match.Foe.Position), 15, $"the foe is drawn 150 toward her ({Dist(match.Hero.Position, match.Foe.Position):0})");
+        match.Advance(1.3);
+        // Riot's 1.0.0.150 pull (NA replay 97b41d48): to 100 from Diana's centre, no cap, here 400 -> 100 at 400 units/s.
+        TestAssert.Near(100, Dist(match.Hero.Position, match.Foe.Position), 15, $"the foe is drawn to 100 from her ({Dist(match.Hero.Position, match.Foe.Position):0})");
         TestAssert.True(Buff(match.Foe, "DianaArcSlow") is not null, "then slowed");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
