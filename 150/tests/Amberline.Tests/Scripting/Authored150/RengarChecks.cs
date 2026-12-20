@@ -132,6 +132,37 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(Dist150(rengar.Position, annie.Position) < 250.0, "next to Annie: " + Dist150(rengar.Position, annie.Position));
     }
 
+    // Discord report of 20 December 2026 ("Passive Jump doesnt count as a Autoattack"): Riot's 1.0.0.151 server dealt the attack's damage as
+    // Rengar landed (230 of 247 leaps), with no attack packet and no windup after the landing.
+    [Check("scripting.authored150-rengar-leap-lands-his-attack")]
+    public static void RengarLeapAttack()
+    {
+        using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+        var rengar = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(rengar.Position.X + 500.0, rengar.Position.Z);
+        RealHealth150(match, annie);
+        TestAssert.True(Cast150(match, rengar, 3, rengar.Position), "Thrill of the Hunt is cast");
+        match.Runtime.Tick(1.3);
+        Attack150(match, 0, annie);
+        int? landed = null, hit = null;
+        var hits = 0;
+        var was = false;
+        var health = annie.Health;
+        for (var frame = 0; frame < 45; frame++)
+        {
+            match.Runtime.Tick(1.0 / 30.0);
+            var dashing = HasBuff150(rengar, "RengarNewPassiveBuffDash");
+            if (was && !dashing) landed ??= frame;
+            was = dashing;
+            if (health - annie.Health > 1.0) { hit ??= frame; hits++; }
+            health = annie.Health;
+        }
+        TestAssert.True(landed is not null, "he leaps and lands");
+        TestAssert.True(hit is not null && hit - landed <= 1, $"the attack lands with him (landed frame {landed}, hit frame {hit})");
+        TestAssert.Equal(1, hits, "one attack in the second after the landing: the next one waits for his attack timer");
+    }
+
     [Check("scripting.authored150-rengar-bonetooth-necklace-counts-trophies")]
     public static void RengarBonetooth()
     {
