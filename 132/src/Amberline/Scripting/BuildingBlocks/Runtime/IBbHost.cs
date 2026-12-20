@@ -77,6 +77,13 @@ public interface IBbBuffHost
     /// Reconstruction: the client's update order at the expiry instant is not in the shipped files.
     /// </summary>
     double? CurrentBuffEndsAt => null;
+
+    /// <summary>
+    /// Whether the running hook is one a unit's update pass drives (see <c>SpellSystem.StepSelfUpdate</c>): there <c>BBExecutePeriodically</c>
+    /// stamps the time it ran, not its due time, so a period is counted in whole passes as on the recorded 1.0.0.132 games (owner's choice of
+    /// 20 December 2026, an approximation: see SpellSystem.StepSelfUpdate). False for a host that runs no such hooks.
+    /// </summary>
+    bool PeriodicStampsRunTime => false;
 }
 
 /// <summary>The damage context of the running hook.</summary>
