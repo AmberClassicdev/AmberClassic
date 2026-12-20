@@ -73,7 +73,7 @@ public static class Authored150LuluPresentationChecks
         using var match = Arena(400);
         TestAssert.True(match.Cast(2, match.Foe), "Help, Pix! casts on the enemy");
         match.Advance(0.2);
-        TestAssert.True(match.Log.Animations.Any(a => a.Contains("Lulu_Spell3")), $"the Lulu_Spell3 clip ({string.Join(" | ", match.Log.Animations)})");
+        TestAssert.True(match.Log.Animations.Any(a => a.Contains("Lulu_spell3")), $"the Lulu_spell3 clip ({string.Join(" | ", match.Log.Animations)})");
         Shown(match, "lulu_e_tar.troy");
         TestAssert.True(match.Foe.Buffs.Any(b => b.Name == "LuluEVision") && match.Foe.Buffs.Any(b => b.Name == "LuluFaerieBurn"),
             "the enemy carries LuluFaerieBurn and LuluEVision, the buff that draws the watching eye");

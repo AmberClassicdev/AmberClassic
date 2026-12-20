@@ -16,7 +16,7 @@ SelfExecuteBuildingBlocks = {
     SlotType = SpellSlots, OwnerVar = "Owner", Function = GetSlotSpellLevel}},
   {Function = BBGetGameTime, Params = {SecondsVar = "Now"}},
   {Function = BBMath, Params = {Src1Var = "Distance", Src1Value = 0, Src2Value = 1210, DestVar = "Travel", MathOp = MO_DIVIDE}},
-  {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.25, DestVar = "Travel", MathOp = MO_SUBTRACT}},
+  {Function = BBMath, Params = {Src1Var = "Travel", Src1Value = 0, Src2Value = 0.2, DestVar = "Travel", MathOp = MO_SUBTRACT}},
   {Function = BBMath, Params = {Src1Var = "Now", Src2Var = "Travel", Src1Value = 0, Src2Value = 0, DestVar = "LandingClip", DestVarTable = "NextBuffVars",
     MathOp = MO_ADD}},
   {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_evo", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
