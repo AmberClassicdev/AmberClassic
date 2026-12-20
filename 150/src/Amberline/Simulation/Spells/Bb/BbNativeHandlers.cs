@@ -358,27 +358,26 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var critical = sourceNumber == (int)BbDamageSource.DAMAGESOURCE_ATTACK && !ignoreCrit && CriticalHitResult(call);
         if (critical && attacker.CritMultiplier > 0.0) amount *= attacker.CritMultiplier;
         var (kind, periodic) = SourceKind(sourceNumber);
-        // 150: the attack bit of Riot's type byte on a cast spell's own attack hit (TrundleQ; CombatService.ScriptHitCarriesAttackBit).
-        var outerBit = CombatService.ScriptHitCarriesAttackBit;
-        CombatService.ScriptHitCarriesAttackBit = sourceNumber == (int)BbDamageSource.DAMAGESOURCE_ATTACK && type == BbDamageType.PHYSICAL_DAMAGE &&
-            _host.HasFrame && !_host.Frame.IsAttackOverride && CombatService.CastHitCarriesAttackBit(_host.Frame.SpellName);
-        try
+        Spells.Combat.ApplyDamage(attacker, target, amount, type switch
         {
-            Spells.Combat.ApplyDamage(attacker, target, amount, type switch
-            {
-                BbDamageType.MAGIC_DAMAGE => DamageType.Magic,
-                BbDamageType.TRUE_DAMAGE => DamageType.True,
-                _ => DamageType.Physical,
-            }, kind, 1.0, false, periodic, null, _host.Frame.RecapOrigin ?? DeathRecapOrigin.PetSpell(attacker, _host.Frame.ScriptName) ??
-                WorldScriptOrigin(attacker),
-                ignoreDamageIncreaseMods: Flag(call, "IgnoreDamageIncreaseMods", false),
-                ignoreDamageCrit: ignoreCrit,
-                // CallForHelpAttackerVar: the unit idle camps wake on (ShacoBoxSpell credits Shaco and names the box); absent, the attacker.
-                callForHelpSource: Unit(call, "CallForHelpAttackerVar"),
-                critical: critical);
-        }
-        finally { CombatService.ScriptHitCarriesAttackBit = outerBit; }
+            BbDamageType.MAGIC_DAMAGE => DamageType.Magic,
+            BbDamageType.TRUE_DAMAGE => DamageType.True,
+            _ => DamageType.Physical,
+        }, kind, 1.0, false, periodic, null, _host.Frame.RecapOrigin ?? DeathRecapOrigin.PetSpell(attacker, _host.Frame.ScriptName) ??
+            WorldScriptOrigin(attacker),
+            ignoreDamageIncreaseMods: Flag(call, "IgnoreDamageIncreaseMods", false),
+            ignoreDamageCrit: ignoreCrit,
+            // CallForHelpAttackerVar: the unit idle camps wake on (ShacoBoxSpell credits Shaco and names the box); absent, the attacker.
+            callForHelpSource: Unit(call, "CallForHelpAttackerVar"),
+            critical: critical,
+            attackBit: sourceNumber == (int)BbDamageSource.DAMAGESOURCE_ATTACK && type == BbDamageType.PHYSICAL_DAMAGE &&
+                       RiotAttackBitScriptHits.Contains(_host.Frame.ScriptName));
     }
+
+    // 1.0.0.150: a script's DAMAGESOURCE_ATTACK hit goes out without the attack bit (0x04, Parley 315 of 362), except where Riot's server sent it
+    // as an attack's (0x0C): Trundle's Chomp, cast in the swing's place by TrundleTrollSmash's BBSkipNextAutoAttack (160 of 166 in the
+    // 1.0.0.150/151 replays). The swings made with an attack override are in CombatService.RiotAttackBitOverrides.
+    private static readonly HashSet<string> RiotAttackBitScriptHits = new(StringComparer.OrdinalIgnoreCase) { "TrundleQ" };
 
     /// <summary>
     /// Whether the hit's <c>HitResult</c> is <c>HIT_Critical</c> (batch 301). The damage native reads it with the integer getter
