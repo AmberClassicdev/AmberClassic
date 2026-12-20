@@ -331,8 +331,8 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         var layers = _characterData.Values.OrderBy(model => model.Change).ToArray();
         foreach (var observer in active)
         {
-            // Repair both a missed push and a missed pop after fog/reconnect. A pop clears the client's whole stack of the unit (SendCharacterData),
-            // so the pushes follow it, oldest first: the newest layer ends on top.
+            // Repair both a missed push and a missed pop after fog/reconnect. A pop erases only its own layer on the 150 client (SendCharacterData);
+            // missing pushes follow, oldest first.
             foreach (var key in observer.View.CharacterData.Where(key =>
                          observer.View.Visible.Contains(key.Actor) && !_characterData.ContainsKey(key)).ToArray())
                 SendCharacterData(observer, new(key.Actor, key.Change, null));
