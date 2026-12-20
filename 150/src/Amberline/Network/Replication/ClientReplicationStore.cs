@@ -101,6 +101,14 @@ public sealed class ClientReplicationStore
         ArgumentNullException.ThrowIfNull(packet);
         var bytes = packet.Plaintext.Span;
         if (bytes.Length == 0) return packet;
+        // 1.0.0.150: Riot's server sent ApplyDamage (132 0x69, 150 0x62: source @1, target @6, source @10) only to the client whose hero
+        // dealt or took the hit (all 3 228 of one LoLReplay player replay of October 2012 name that hero). A spectator (no hero) keeps
+        // every one.
+        if (bytes[0] == 0x69 && bytes.Length >= 14 && ownerNetId != 0 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[6..]) != ownerNetId &&
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[10..]) != ownerNetId &&
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]) != ownerNetId)
+            return null;
         if (bytes[0] == ReplicationOpcode)
         {
             if (bytes.Length >= HeaderLength + 4 && bytes[9] == 1 &&
