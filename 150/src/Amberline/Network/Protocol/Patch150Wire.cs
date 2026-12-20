@@ -398,8 +398,8 @@ public static class Patch150Wire
     // ApplyDamage (132 0x69, 150 0x62, handler 0x925900: result = byte 5 & 7, damage type = (byte 5 >> 4) & 3, target @6, source @0xA,
     // damage @0xE; it reads neither the header's net id nor bits 3 and 7 of byte 5). Riot's 150 server put the target in the header and
     // never set bit 7 (replays 1.0.0.150/151: 3 228 of 3 228 packets of one 150 game for the header, no bit 7 in 446 000 packets). The
-    // server's packet carries the source in the header and the 132's bit 7. Riot also set bit 3 on the damage of basic attacks (0x0C,
-    // 0x0B critical); the server does not know that here and leaves it clear.
+    // server's packet carries the source in the header and the 132's bit 7. Riot's bit 3 on the damage of basic attacks (0x0C, 0x0B
+    // critical) is set by CombatService.BasicAttackBit, which knows the hit's source kind.
     private static byte[] ApplyDamage(ReadOnlySpan<byte> p)
     {
         var output = p.ToArray();
