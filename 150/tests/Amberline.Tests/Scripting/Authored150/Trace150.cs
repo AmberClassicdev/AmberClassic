@@ -220,7 +220,8 @@ public static partial class ChampionLiveRegressionChecks
         hero.SkinId = TraceSkin150;
         for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
         annie.Position = new Position2(hero.Position.X + gap, hero.Position.Z);
-        match.Runtime.Tick(0.2); match.Clear();
+        // The spawn packets go to trace150.wire too (CreateHero names the units for 150/replays tools such as spellcompare.py).
+        match.Runtime.Tick(0.2); match.Runtime.Delivery.Flush(); Trace150(match);
         return (match, hero, annie);
     }
 
