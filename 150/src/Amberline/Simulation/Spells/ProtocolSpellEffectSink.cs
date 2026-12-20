@@ -377,6 +377,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void SendCooldown(Entity unit, int slot, double seconds, bool summoner = false) =>
         Enqueue(SpellPackets.SetCooldown(unit.NetId, checked((byte)slot), Float(seconds), summoner));
 
+    public void SendScriptCooldown(Entity unit, int slot, double seconds) =>
+        Enqueue(SpellPackets.SetCooldown(unit.NetId, checked((byte)slot), Float(seconds), readyVoice: slot == 3));
+
     // Temporary life can expire in the same step as ordinary respawn. Both
     // must retain lifecycle order (both are lifecycle packets; Flush keeps their queue order).
     // Batch 833: the duration is read now, not in the deferred builder: a respawn in the same step has cleared RespawnAt by the flush.

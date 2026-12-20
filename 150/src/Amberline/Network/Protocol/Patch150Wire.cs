@@ -273,11 +273,15 @@ public static class Patch150Wire
     // (0x90d7b0); the cooldown float stays at 6 (10 bytes). The server puts the summoner flag in bit 7, so a summoner cooldown landed on
     // the champion book's slot 0/1 with the VO flag.
     // A slot above 63 has no place in the 150 byte: the packet is dropped, not sent to another slot.
+    // Bit 7 (Riot's 150/151 replays, 1 767 of them): only on the champion book's slot 3, and only when a script sets that cooldown
+    // (BBSetSlotSpellCooldownTime and its Ver2, whatever their BroadcastEvent): Ezreal's and Ryze's cooldown cuts, Skarner, Zilean's
+    // Rewind, the end of Irelia's, Twisted Fate's, Wukong's, Talon's, Riven's, Ahri's, Katarina's, Jarvan's ultimates. The engine's own
+    // R cooldowns (cast, form swap, ammo: Nidalee, Elise, Jayce, Teemo...) leave it clear. It comes as the server's 11th byte.
     private static byte[]? SetCooldown(ReadOnlySpan<byte> p)
     {
         if (p.Length < 10 || (p[5] & 0x40) != 0) return null;
-        var output = p.ToArray();
-        output[5] = (byte)((p[5] & 0x3F) | ((p[5] & 0x80) != 0 ? 0x40 : 0));
+        var output = p[..10].ToArray();
+        output[5] = (byte)((p[5] & 0x3F) | ((p[5] & 0x80) != 0 ? 0x40 : 0) | (p.Length > 10 && p[10] != 0 ? 0x80 : 0));
         return output;
     }
 

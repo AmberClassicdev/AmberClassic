@@ -985,7 +985,8 @@ internal sealed class BbSpellHost : IBbHost
         // own (Power Fist's, Ryze's) must too.
         var seconds = hero.CooldownsDisabled ? 0.0 : Math.Max(0.0, BbRuntimeNames.Number(cooldown));
         hero.SpellCooldowns[index] = seconds;
-        Spells.Effects.SendCooldown(hero, index, seconds);
+        // 1.0.0.150: a script's ultimate cooldown carries the client's ready-voice bit (Patch150Wire.SetCooldown).
+        Spells.Effects.SendScriptCooldown(hero, index, seconds);
     }
 
     /// <summary>
