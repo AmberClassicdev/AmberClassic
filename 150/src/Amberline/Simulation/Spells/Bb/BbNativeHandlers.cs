@@ -940,17 +940,30 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     /// (DrMundo03 on his cleaver's Global_Slow, EliseSpider00 in spider form, AncientGolem00 on the blue buff's effect).
     /// Without a source: OdinRecallImproved under [Mastery]414 like RecallImproved (no Dominion replay). 0 leaves the choice to Patch150Wire.
     /// </summary>
-    private uint EffectPackage150()
+    private uint EffectPackage150() => _host.HasFrame ? EffectPackage150(_host.Frame, Spells.World) : 0;
+
+    /// <summary>The package key of an effect made in <paramref name="frame"/> (see the instance overload).</summary>
+    internal static uint EffectPackage150(BbHookFrame frame, WorldState world)
     {
-        if (!_host.HasFrame) return 0;
-        var frame = _host.Frame;
         if (frame.ItemId != 0) return Patch150Wire.PackageHash($"[Item]{frame.ItemId}");
+        // A buff's effects take the package of the script run that added the buff (VayneSilverParticle1, which the silver-bolt debuff adds
+        // with its holder as caster, under Vayne04 in the replays).
+        if (frame.Buff is { } running && BuffPackages150.TryGetValue(running, out var added)) return added.Value;
         if (SummonerItemSpells150.TryGetValue(frame.ScriptName, out var package)) return Patch150Wire.PackageHash(package);
         if (frame.ScriptName.StartsWith("Summoner", StringComparison.OrdinalIgnoreCase)) return Patch150Wire.PackageHash("[Shared]");
-        var caster = frame.Caster ?? (frame.Buff is { CasterNetId: not 0 } buff ? Spells.World.Get(buff.CasterNetId) : null) ?? frame.Owner;
+        var caster = frame.Caster ?? (frame.Buff is { CasterNetId: not 0 } buff ? world.Get(buff.CasterNetId) : null) ?? frame.Owner;
         if (caster is null) return 0;
         var character = caster.ScriptCharacterData?.SkinName ?? (caster.UnitType == UnitType.Hero ? caster.ChampionName : caster.BoundCharacter ?? caster.Name);
         return string.IsNullOrEmpty(character) ? 0 : Patch150Wire.CharacterPackageHash(character, caster.SkinId);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BbBuffInstance, System.Runtime.CompilerServices.StrongBox<uint>> BuffPackages150 = new();
+
+    /// <summary>Notes the 150 package key of the script run that added <paramref name="buff"/> (BbBuffRuntime, at the buff's first add).</summary>
+    internal static void NoteBuffPackage150(BbBuffInstance buff, BbHookFrame frame, WorldState world)
+    {
+        var package = EffectPackage150(frame, world);
+        if (package != 0) BuffPackages150.AddOrUpdate(buff, new System.Runtime.CompilerServices.StrongBox<uint>(package));
     }
 
     // The spells of the 150 hidden summoner items (DATA/Items/2001, 2002, 2005, 2006.inibin) and of the mastery that replaces recall.

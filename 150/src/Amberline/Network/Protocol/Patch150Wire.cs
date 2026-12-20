@@ -343,7 +343,13 @@ public static class Patch150Wire
             for (var i = 0; i < count; i++)
             {
                 p.Slice(from, 12).CopyTo(output.AsSpan(to));
+                if (units.FxFourthOfEffect?.Invoke(BinaryPrimitives.ReadUInt32LittleEndian(p[(from + 4)..])) is { } fourth and not 0)
+                    BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to + 12), fourth);
                 p.Slice(from + 12, fx132 - 12).CopyTo(output.AsSpan(to + 16));
+                // The server's create carries 0.01 s spent (FxPackets.CreateGroup's default); Riot's 150 replays send 0 on 10 826 of the
+                // 11 069 first creates (the rest are effects already running when the spectator stream joined).
+                if (BinaryPrimitives.ReadSingleLittleEndian(output.AsSpan(to + 0x34)) == 0.01f)
+                    BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(to + 0x34), 0f);
                 from += fx132;
                 to += fx150;
             }
@@ -400,6 +406,10 @@ public static class Patch150Wire
         var missileNetId = p.Length >= 0x62 + 23 ? BinaryPrimitives.ReadUInt32LittleEndian(p[(0x62 + 19)..]) : 0u;
         var age = missileNetId != 0 && units.MissileAge is { } ageOf ? ageOf(missileNetId) : 0f;
         BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(0x59), float.IsFinite(age) && age > 0f ? age : 0f);
+        // Riot's 150 replays name the missile in the packet's net id (716 of 721 packets; the server names the caster). The world switch
+        // case (0x82581e) reads the packet from @5 on. Not changed: the cast info's spell net id (@0x6C), which Riot's server allocated
+        // as the missile's id + 1 on every cast; what the client does with it (cast struct +0x290) is not read yet.
+        if (missileNetId != 0) BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(1), missileNetId);
         return output;
     }
 
@@ -1068,6 +1078,12 @@ public sealed class Patch150Units
     /// 0 when unknown. Used for a particle of Data/Particles, as Riot's server does.
     /// </summary>
     public System.Func<uint, uint>? FxPackageOfEffect { get; set; }
+
+    /// <summary>
+    /// The fourth net id (@0xC) of an effect by its assigned net ID (MatchRuntimeNetwork: ProtocolSpellEffectSink.FourthOf); 0 sends none.
+    /// Riot's 150 server names the attacker there on a spell's hit effect.
+    /// </summary>
+    public System.Func<uint, uint>? FxFourthOfEffect { get; set; }
 
     /// <summary>
     /// Notes the character and skin number a packet gives the client for a unit (132 layouts: CreateHero 0x50, SpawnMinion 0x81,
