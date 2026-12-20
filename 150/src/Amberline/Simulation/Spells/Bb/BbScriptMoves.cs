@@ -91,7 +91,7 @@ internal sealed class BbScriptMoves
     /// wall or static body (<c>ForcedMoveState.FirstCollision</c>). Returns the move, or null when nothing can move (a dead unit, no speed).
     /// </summary>
     public ForcedMoveState? Start(Entity unit, Position2 requested, double speed, double gravity, BbQueryMode type, bool postpone,
-        bool faceMovement, bool fitBody = false)
+        bool faceMovement, bool fitBody = false, double sizedTravel = 0.0)
     {
         var firstCollision = type is BbQueryMode.FIRST_COLLISION_HIT or BbQueryMode.FIRST_WALL_HIT;
         if (!firstCollision && type != BbQueryMode.FURTHEST_WITHIN_RANGE)
@@ -112,6 +112,16 @@ internal sealed class BbScriptMoves
             var radius = movement.MovementRadius(unit);
             if (movement.Navigation.PointClearance(destination) < radius + 4.0)
                 destination = movement.Navigation.ClosestSummonPlacement(requested, radius);
+        }
+        // 1.0.0.150 (20 December 2026): a sized move (BBMove with IdealDistance, its speed already scaled to the requested travel) that the landing
+        // rule cuts short keeps the time of the requested travel: its speed scales by landing / requested. Riot's 150/151 replays, Power Fist's
+        // knock-up (PowerFistSlow: Speed 90, IdealDistance 80, a ring of 80): 180 of 231 at 70-80 units and 88-91 speed, the ones a wall cut
+        // short at 27-60 units with 32.8-72.7 speed (1.13-1.2 x the length). Ours kept 90 for any landing. A landing within 5 % of the request
+        // (the lattice's own rounding) keeps the speed.
+        if (!firstCollision && sizedTravel > 0.0)
+        {
+            var landed = BbSpellHost.Distance(origin, destination);
+            if (landed > 1e-9 && landed < sizedTravel * 0.95) speed = (float)(speed * landed / sizedTravel);
         }
         // Batch 916: the client draws no dash along (or too close to) a lattice row or column (MovementSystem.OffClientAxis); its end goes across
         // the axis far enough for the client to draw it. A first-collision move is stepped only when its whole ray is clear: one a wall cuts short
