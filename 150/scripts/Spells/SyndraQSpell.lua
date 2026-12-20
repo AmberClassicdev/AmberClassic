@@ -11,19 +11,16 @@ TargetExecuteBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "First", SrcValue = 1 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "LandPos", Range = 0, RangeVar = "Radius",
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
-    -- The stub preloads Syndra_Q_hit_first and Syndra_Q_hit. Choice: the first unit hit gets the first, the others the second
-    -- (RiotZed 4.17: one hit effect on each unit and a sound effect on the first).
+    -- Riot (replay 1.0.0.1501 ac137bec, 132 Dark Spheres): Syndra_Q_hit on every unit hit, and Syndra_Q_hit_first on the first one too.
     { Function = BBIf, Params = { Src1Var = "First", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "First", SrcValue = 0 } },
       { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Unit", EffectName = "Syndra_Q_hit_first.troy", Flags = 0, EffectIDVar = "HitFx",
           TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
           FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
     } },
-    { Function = BBElse, Params = {}, SubBlocks = {
-      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Unit", EffectName = "Syndra_Q_hit.troy", Flags = 0, EffectIDVar = "HitFx",
-          TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
-          FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
-    } },
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Unit", EffectName = "Syndra_Q_hit.troy", Flags = 0, EffectIDVar = "HitFx",
+        TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+        FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
     { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "SyndraQ", Effect = 1, LevelVar = "QLevel" } },
     { Function = BBSetVarInTable, Params = { DestVar = "Hit", SrcVar = "Ratio" } },
     { Function = BBIf, Params = { Src1Var = "QLevel", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
