@@ -853,12 +853,13 @@ public static class CombatPackets
 
     public static PlaintextPacket NpcDie(
         uint dyingNetId, uint killerNetId, float deathDuration = 8.0f,
-        byte becomeZombie = 0, byte deathType = 0, byte damageType = 0, byte opcode = 0xA7)
+        byte becomeZombie = 0, byte deathType = 0, byte damageType = 0, byte opcode = 0xA7, bool noKiller = false)
     {
         using var writer = ProtocolEncoding.Writer(16, out var stream);
         writer.Write(opcode);
         writer.Write(dyingNetId);
-        writer.Write(killerNetId == 0 ? dyingNetId : killerNetId);
+        // A death with no killer names the dying unit, except a script's Die (noKiller): Riot's 150 server sent 0 there (Pix, 1.0.0.150/151).
+        writer.Write(killerNetId == 0 && !noKiller ? dyingNetId : killerNetId);
         writer.Write(deathType);
         writer.Write(damageType);
         writer.Write(deathDuration);
