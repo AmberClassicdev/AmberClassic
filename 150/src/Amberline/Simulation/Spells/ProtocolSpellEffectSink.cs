@@ -72,7 +72,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // (the caster's stop routine), so that send opens no windup and no channel on the server
         // either. Reconstruction (batch 400): follows the batch 393 choice that the caster's client gets the missile alone.
         if (!missileOnlyForCaster) NoteCastWindup(caster, info);
-        info = WithDesignerTimes150(info);
+        info = WithSelfTarget150(caster, WithDesignerTimes150(info));
         if (caster.UnitType == UnitType.Hero && info.Slot < ChampionSlots) _lastSlotCasts[(caster.NetId, info.Slot)] = info;
         if (_queue is IReplicationIntentQueue typed)
         {
@@ -178,6 +178,24 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         var overrideCast = Number("SpellData*OverrideCastTime");
         var cast = overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent"));
         return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)_data.DesignerTotalTime(spell) };
+    }
+
+    /// <summary>
+    /// Riot's 1.0.0.150/151 server listed the caster as the one target of a self-targeted spell's cast answer (TargettingType 0), at the
+    /// launch position, hit result 0: 1648 of the 1649 self-targeted cast answers of the three 1.0.0.150 replays, 24640 of 24684 with the 73
+    /// 1.0.0.151 ones (Recall, potions, RengarQ, Pounce, PickACard, DianaOrbs, EliseR, Fiora's FioraDanceStrike child...); none had an empty
+    /// list, the rest named another unit. Ours left the list empty. An attack (flags bit 0) keeps its own list.
+    /// </summary>
+    private SpellCastInfo WithSelfTarget150(Entity caster, SpellCastInfo info)
+    {
+        if (info.Targets.Count != 0 || (info.Flags & 0x01) != 0) return info;
+        _spellNamesByHash ??= SpellNamesByHash();
+        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name)) return info;
+        SpellData spell;
+        try { spell = _data.Spell(name); }
+        catch (InibinException) { return info; }
+        if (Bb.BbChampionModule.Targeting(spell) != Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_Self) return info;
+        return info with { Targets = [new SpellCastTarget(caster.NetId, info.LaunchPosition, 0)] };
     }
 
     // The cast packet's spell carries the Instacast bit (SpellData*Flags 4), the bit Client_DoCastSpell tests.
