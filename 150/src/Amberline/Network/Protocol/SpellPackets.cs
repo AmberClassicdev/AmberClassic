@@ -455,6 +455,30 @@ public static class SpellPackets
         return Packet(stream, LeaguePacketReliability.Reliable, references.ToArray());
     }
 
+    /// <summary>The server's own number for <see cref="CastSpellAnswerEndCharge"/>, past the 132 enum (the 132 client has no such packet).</summary>
+    public const byte EndChargeCastAnswerOpcode = 0xFA;
+
+    /// <summary>
+    /// The end of a charged cast (Varus's Piercing Arrow), sent when the charge is let go: a CastSpellAns whose 1.0.0.150 flag byte @9 has
+    /// bit 0 (isEndCharge) set; Patch150Wire gives it the 150 opcode 0xB2 and writes that byte. Riot's 1.0.0.151 servers (same protocol;
+    /// 2 replays with Varus, all 160 released shots of VarusQ) sent it at the release, after the arrow's missile: the cast info of the charge's own
+    /// answer again (same cast net id, missile net id, level and times), with the release aim as TargetPosition, TargetPositionEnd
+    /// unchanged and the caster's position at the release as LaunchPosition. The 1.0.0.150 client (0x8146c0) applies it only while the hero
+    /// still charges that spell, and it is what ends the charge there: without it the bow stays drawn and the cast bar stays up
+    /// (owner, 20 December 2026: "Piercing arrow reste lock après l'utilisation"). A charge cut short (stun) got none.
+    /// </summary>
+    public static PlaintextPacket CastSpellAnswerEndCharge(uint casterNetId, SpellCastInfo info)
+    {
+        var cast = BuildCastInfo(info);
+        using var writer = ProtocolEncoding.Writer(9 + cast.Length, out var stream);
+        writer.Write(EndChargeCastAnswerOpcode);
+        writer.Write(casterNetId);
+        writer.Write(0);
+        writer.Write(cast);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable, Hero(casterNetId));
+    }
+
     public static PlaintextPacket CastSpellAnswer(
         uint casterNetId, ReadOnlySpan<byte> castInfo, int casterPositionSyncId = 0)
     {
