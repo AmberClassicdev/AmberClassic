@@ -174,4 +174,57 @@ public static class Authored150HecarimChecks
         TestAssert.True(hits.Any(h => Math.Abs(h.Raw - 300) < 1) && hits.Any(h => Math.Abs(h.Raw - 200) < 1), "300 from the riders, 200 from the shockwave at rank 3");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
+
+    // owner, 20/12 (0.1.20, TT 17:41): "mon E d'hecarim a passe a travers yi sans le pousser". The charged attack that starts just before
+    // Devastating Charge's 4 s run out still lands as the charge's hit, with its knockback.
+    [Check("scripting.authored150-hecarim-charge-knocks-back-at-any-gap")]
+    public static void ChargeKnocksBackAtAnyGap()
+    {
+        foreach (var gap in new[] { 300.0, 150.0, 90.0, 40.0, 5.0 })
+        foreach (var late in new[] { 1.0, 3.85 })
+        {
+            using var match = Arena();
+            match.Foe.Position = new Position2(9000, 7000);
+            match.Advance(0.3);
+            TestAssert.True(match.Cast(2, match.Hero), "Devastating Charge casts");
+            match.Advance(late);
+            match.Foe.Position = new Position2(match.Hero.Position.X + gap, match.Hero.Position.Z + 1);
+            var foeBefore = match.Foe.Position;
+            match.Hero.HeroAutoAcquire = true;
+            for (var i = 0; i < 40 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
+            var heroAtHit = match.Hero.Position;
+            match.Advance(0.6);
+            var moved = Dist(foeBefore, match.Foe.Position);
+            TestAssert.True(HitsOn(match, "Foe").Count >= 1, $"gap {gap}: Hecarim hits the foe");
+            TestAssert.True(moved > 200, $"gap {gap} at {late} s: the foe is knocked back ({moved:0})");
+        }
+    }
+
+    // Riot's 1.0.0.151 traffic (150/replays/151, 197 casts): the speed rises by 5 % at each pass of the holder, 30 % at once and 75 % from the
+    // tenth pass (about 2.35 s), and Hecarim_E_speed_buf is made twice, at the sixth pass (about 1.34 s) and the tenth.
+    [Check("scripting.authored150-hecarim-charge-speed-rises-in-steps-with-two-effects")]
+    public static void ChargeSpeedSteps()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(3000, 9000);
+        match.Advance(0.3);
+        var baseSpeed = match.Hero.Speed;
+        TestAssert.True(match.Cast(2, match.Hero), "Devastating Charge casts");
+        var steps = new List<(double T, double Speed)>();
+        for (var t = 0.0; t < 4.5; t += 1.0 / 30.0)
+        {
+            match.Advance(1.0 / 30.0);
+            if (steps.Count == 0 || Math.Abs(steps[^1].Speed - match.Hero.Speed) > 0.01) steps.Add((t, match.Hero.Speed));
+        }
+        var shown = string.Join(" ", steps.Select(s => $"{s.T:0.00}:{s.Speed:0.0}"));
+        TestAssert.True(steps[0].T < 0.1 && steps[0].Speed > baseSpeed * 1.25, $"the first step at once ({shown})");
+        var top = steps.Max(s => s.Speed);
+        var reached = steps.First(s => s.Speed > top - 0.01).T;
+        TestAssert.True(reached > 2.0 && reached < 2.8, $"the top speed from about the tenth pass ({reached:0.00} s: {shown})");
+        var rising = steps.TakeWhile(s => s.Speed > baseSpeed + 1).Count();
+        TestAssert.True(rising >= 9 && rising <= 11, $"ten steps ({rising}: {shown})");
+        var effects = match.Log.EffectCalls.Where(e => e.Name.Equals("hecarim_e_speed_buf.troy", StringComparison.OrdinalIgnoreCase)).ToList();
+        TestAssert.Equal(2, effects.Count, "two speed effects");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
 }
