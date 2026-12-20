@@ -239,7 +239,7 @@ public static class Map10TreelineChecks
                      "Spells/TT_SpiderbossApplicator.lua", "Spells/TT_SpeedShrine_Aura.lua", "Spells/TT_SpeedShrine_Buff.lua",
                      "Spells/TT_ActionTimer.lua", "Spells/TT_ActionTimer2.lua", "Spells/TT_SpiderbossAttack.lua", "Spells/TT_SpiderbossAttack2.lua",
                      "Spells/TT_SpiderbossAttack3.lua", "Spells/TT_SpiderbossVortex.lua", "Spells/TT_SpiderbossVortexStun.lua",
-                     "Spells/TT_SpiderbossSmashSequence.lua", "Spells/TT_SpiderbossSmashCaster.lua",
+                     "Spells/TT_SpiderbossSmashSequence.lua", "Spells/TT_SpiderbossSmashCaster.lua", "Spells/TT_SpiderbossStingTimer.lua",
                      "Characters/CharScriptTT_Spiderboss.lua", "Characters/CharScriptTT_SpeedShrine.lua",
                      "Characters/CharScriptTT_Buffplat_L.lua", "Characters/CharScriptTT_Buffplat_R.lua",
                  })
