@@ -74,6 +74,18 @@ public interface ISpellCombatService
             isReflect, sourceIsPeriodic, spellOwnerNetId, recapOrigin,
             ignoreDamageIncreaseMods, ignoreDamageCrit, callForHelpSource);
 
+    /// <summary>
+    /// The same with Riot's attack bit (bit 3 of the 0x62 type byte) forced on: a script's DAMAGESOURCE_ATTACK hit that Riot's 150 server sent
+    /// as an attack's (see BbNativeHandlers.RiotAttackBitScriptHits). Implementations that do not own the combat service drop it.
+    /// </summary>
+    bool ApplyDamage(Entity source, Entity target, double amount, DamageType type,
+        DamageSourceKind? sourceKind, double vampScale, bool isReflect,
+        bool sourceIsPeriodic, uint? spellOwnerNetId, DeathRecapOrigin? recapOrigin,
+        bool ignoreDamageIncreaseMods, bool ignoreDamageCrit, Entity? callForHelpSource, bool critical, bool attackBit) =>
+        ApplyDamage(source, target, amount, type, sourceKind, vampScale,
+            isReflect, sourceIsPeriodic, spellOwnerNetId, recapOrigin,
+            ignoreDamageIncreaseMods, ignoreDamageCrit, callForHelpSource, critical);
+
     bool ApplyDamage(Entity source, Entity target, double amount, DamageType type,
         DamageSourceKind? sourceKind, DeathRecapOrigin recapOrigin) =>
         ApplyDamage(source, target, amount, type, sourceKind, 1.0,
