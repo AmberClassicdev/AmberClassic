@@ -59,6 +59,9 @@ SpellOnMissileUpdateBuildingBlocks = {
     { Function = BBSpawnMinion, Params = { Name = "ZyraGraspingPlant", Skin = "ZyraGraspingPlant", AiScript = "idle.lua", PosVar = "SeedPos", Team = TEAM_NEUTRAL,
         TeamVar = "TeamID", Stunned = false, Rooted = true, Silenced = false, Invulnerable = false, MagicImmune = false, IgnoreCollision = false,
         Placemarker = false, VisibilitySize = 0, DestVar = "Plant", GoldRedirectTargetVar = "Zyra" } },
+    -- The plant comes up out of the seed: Riot's 1.0.0.152 server plays its "up" clip (no blend, unlocked, unscaled) in the frame it is made
+    -- (replays 73f62efa and aaa4bb8d: 83 plants of 83).
+    { Function = BBPlayAnimation, Params = { AnimationName = "up", ScaleTime = 0, TargetVar = "Plant", Loop = false, Blend = false, Lock = false } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Plant", AttackerVar = "Zyra", BuffName = "ZyraGraspingPlant", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 10, BuffVarsTable = "NextBuffVars",
         TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
