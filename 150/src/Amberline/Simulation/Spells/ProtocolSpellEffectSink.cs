@@ -775,7 +775,14 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// painted Morgana's Q's DarkBinding_tar.troy on the ward that way (batch 157 part 2). Both kinds still apply
     /// their authoritative stats server-side; they simply send no add, renewal, removal or tooltip for themselves.
     /// </summary>
-    private bool ReachesClient(BuffState buff) => !buff.Payload.ServerOnlyMarker && _data.ClientKnowsBuff(buff.Name);
+    /// <para>
+    /// 1.0.0.150 (20 December 2026): an <c>BUFF_Internal</c> buff never reaches the client either. Riot's server sent none: of the
+    /// 276 385 buff adds (0xB4) in the 1.0.0.150/151 replays (150/replays, 77 games), not one carries type 0, while every other
+    /// type from 1 to 28 is there (Stun 5, Slow 10, Snare 11...). Internal markers such as UnlockAnimation, ExpirationTimer,
+    /// AkaliSmokeBombInternal or Blitzcrank's self-Root during Rocket Grab only exist on the server.
+    /// </para>
+    private bool ReachesClient(BuffState buff) =>
+        !buff.Payload.ServerOnlyMarker && buff.Type != BuffType.Internal && _data.ClientKnowsBuff(buff.Name);
 
     /// <summary>
     /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time plus the

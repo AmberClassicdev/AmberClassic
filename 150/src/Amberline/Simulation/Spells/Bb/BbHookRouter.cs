@@ -531,6 +531,9 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // have no hit effect in their record), with katarina_bouncingblades_tar_sand.troy for Sandstorm Katarina. The record's
         // katarina_bouncingBlades_tar.troy from this pass would sit beside the skin's own impact on the first unit.
         if (string.Equals(script.Name, "KatarinaQ", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Dr. Mundo's Sadism: the record names Warwick's HuntersCall_eff.troy as its hit effect, and Riot's server never sent it (1.0.0.150
+        // and 1.0.0.151 replays of 150/replays: 25 casts, each with dr_mundo_sadism_cas and _cas_02, no HuntersCall_eff in any of the 77 games).
+        if (string.Equals(script.Name, "Sadism", StringComparison.OrdinalIgnoreCase)) return;
         // 1.0.0.150, Wukong's Decoy: the MonkeyKingDecoy record names monkeyKing_decoy_tar.troy as its hit effect, and the spell is a self cast, so the
         // pass drew it on Wukong at the cast. Riot's traffic (150 spectator replay 97b41d48 and 1.0.0.151 replays: 38 casts) sends it only when the
         // decoy bursts, on the units MonkeyKingDecoySwipe hits (that record names it too), never at the cast.
@@ -539,6 +542,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // 1.0.0.151 traffic (150/replays/151: 401 casts, no 151 note on the roar's visuals) sends volibear_E_cas, _cas_blast, both aoe indicators and
         // volibear_E_tar on the units hit, and never HuntersCall_eff2, so the pass skips the roar (the 132 line withheld the same copy, batch 912).
         if (string.Equals(script.Name, "VolibearE", StringComparison.OrdinalIgnoreCase)) return;
+        if (RecordHitNotSentByRiot.Contains(script.Name)) return;
         var data = DefaultEffects(script.Name);
         if (data is null) return;
         // Batch 410 (finding 85): Annie's InfernalGuardian torch in Pantheon's Grand Skyfall inibins is a copy from another champion, so the
@@ -548,6 +552,19 @@ internal sealed partial class BbHookRouter : IBbHookSink
             DrawDefaultEffect(hit.Effect, hit.Bone, target, frame, world: true);
         if (data.After is { } after && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, after)) DrawDefaultEffect(after, null, target, frame);
     }
+
+    /// <summary>
+    /// 1.0.0.150: spells whose record names a hit effect that Riot's server never sent for them, in the replays of its 1.0.0.150 and 1.0.0.151
+    /// servers (150/tools/replay/spellcompare.py; the counts are casts of the spell, the effect sent on none): Galio's Righteous Gust
+    /// missile, galio_rightiousGust_tar.troy (150, spectator replay 97b41d48: 0 of 31, while its galio_windTunnel_unit_tar went out on the units
+    /// hit); Garen's Courage, Warwick's HuntersCall_eff2.troy as for HecarimW above (151: 0 of 49); Lee Sin's Tempest, Cripple and Iron Will,
+    /// globalhit_orange_tar.troy, HungeringStrike_tar.troy and BlindShot_tar.troy (151: 0 of 444, 0 of 284, 0 of 224; no 1.0.0.151 note
+    /// for Lee Sin). The same pass on Lee Sin's Dragon's Rage and Garen's Decisive Strike is sent by Riot (53 of 55, 132 of 138) and stays.
+    /// </summary>
+    private static readonly HashSet<string> RecordHitNotSentByRiot = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "GalioRighteousGustMissile", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
+    };
 
     /// <param name="world">
     /// Batch 582 (owner finding 124, "Veigar R post-hit VFX weird placement"): the hit effect is placed the way the stock client places one in its
