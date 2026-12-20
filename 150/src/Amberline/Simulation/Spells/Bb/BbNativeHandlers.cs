@@ -1101,16 +1101,16 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // the ground's normal. Galio's wind tunnel leaves (galio_windTunnel_rune: e-local-orient, p-vel (0, 0, 700)) blow along that
         // local z, so the zero direction sent before batch 364 laid the tunnel along the world axis (owner finding 18, game of 26 October).
         var direction = FlatDirection(position, PositionOf(PositionOperand(call, "OrientTowardsVar")));
-        // Reconstruction: retail's server sending of every name is not recovered; the client logs a missing name and draws nothing for
-        // one that is not in DATA/Particles/troy.filelist (Taric_HammerInternal.troy, which the shipped TaricHammerInternal script
-        // creates, has no particle file). Sending the packet only fills the client log, so the name is dropped here; the script's
-        // effect id stays 0 and BBSpellEffectRemove of it is a no-op.
+        // 1.0.0.150 (20 December 2026): a name the client has no particle file for is sent all the same, as Riot's 150 server sent it (the
+        // client logs it and draws nothing). 150/151 replays: volibear_r_lasthit_sound 283, dariusexecutecastsound 123 (every Noxian
+        // Guillotine), taric_hammerinternal 102, vlad_bloodking_blood_skin 88, fiora_parry_block_sound with every parry. Owner rule (20 December):
+        // what Riot sent by mistake stays. `known` is kept for the sweep's tap.
         var known = Spells.Data.HasClientParticle(effect);
         // Batch 401 (finding 127): a copied torch (BbBuffRuntime.IsCopiedEffectCreate, Warwick's Meditate_eff) is sent like an unknown name is
         // dropped: no packet, the id stays 0, no frame entry. `known` stays the shipped-list fact for the sweep's tap. Owner decision, 27 October 2026:
         // foreign torches copied from another champion are bugs.
-        var copied = known && BbBuffRuntime.IsCopiedEffectCreate(_host.HasFrame ? _host.Frame.ScriptName : null, effect);
-        var sent = known && !copied;
+        var copied = BbBuffRuntime.IsCopiedEffectCreate(_host.HasFrame ? _host.Frame.ScriptName : null, effect);
+        var sent = !copied;
         // Who sees it: the other-team name, the team and single-client filters (BbNativeHandlers.Effects.cs).
         var audience = sent ? AudienceOfEffect(call, effect, bound, targetObject) : default;
         // DIAGNOSTICS: the spell sweep's FX rule reads every create a script runs, including the ones the drops below keep off the wire, with the
