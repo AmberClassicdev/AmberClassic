@@ -173,25 +173,25 @@ public static partial class ChampionLiveRegressionChecks
             match.Cast(0, 0, enemy);
 
             var move = lee.ForcedMove ?? throw new InvalidOperationException("Q2 did not start");
-            var arrival = lee.Radius + enemy.Radius + runtime.Movement.Settings.Collision.SkinHighCollider;
+            // 1.0.0.150: Riot's Resonating Strike carries a back distance of 0 and ends on the target (FollowDashArrival).
+            var arrival = 0.0;
             foreach (var capture in match.Captures)
             {
                 var dash = capture.Packets.Single(packet => Opcode(packet) == 0x68 && packet.Channel == 4);
                 var fields = Decode(dash);
                 TestAssert.Near(arrival, fields.GetProperty("back_distance").GetDouble(), .01,
-                    "Q2 wire back distance matches the server arrival shell");
+                    "Q2 wire back distance is the script's MoveBackBy (0), as Riot's");
             }
             if (distance <= arrival)
                 TestAssert.Equal(lee.Position, move.Destination,
                     "point-blank Q2 does not invent a backwards landing point");
             else
             {
-                TestAssert.True(Distance(move.Destination, enemy.Position) < distance - 1.0,
-                    "Q2 lands before the target center");
+                TestAssert.True(Distance(move.Destination, enemy.Position) <= 4.0, "Q2 heads for the target itself");
                 enemy.Position += new Position2(75.0, 40.0);
                 runtime.Tick(.1);
                 TestAssert.Near(arrival, Distance(move.Destination, enemy.Position), 25.0,
-                    "Q2 follows a moving target at the same shell distance");
+                    "Q2 follows a moving target");
             }
         }
 
