@@ -2,7 +2,8 @@
 -- ZiggsQSpell, ZiggsQSpell2 and ZiggsQSpell3 (the first, second and third flight) are the same script: CharVars.ZiggsQFlight counts the
 -- flight that lands. An enemy within the blast radius (ZiggsQ's CastRadius) where it lands makes the bomb explode there; else it
 -- bounces on to the next point, and the third flight always explodes.
--- Skin: where the 1.0.0.150 client has a "_pool" effect of the same name, Pool Party Ziggs (skin 3 of the character file) gets it.
+-- Skin: where the 1.0.0.150 client has a "_pool" effect of the same name, Pool Party Ziggs (skin 3 of the character file) gets it;
+-- Mad Scientist Ziggs (skin 1) gets the "_scientist" explosion (ZiggsQExplosion_scientist, preloaded by the 150 stubs).
 local Land = {
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "LandPos" } },
@@ -17,6 +18,12 @@ local Explode = {
   { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "ZiggsSkin" } },
   { Function = BBIf, Params = { Src1Var = "ZiggsSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "LandPos", EffectName = "ZiggsQExplosion_pool.troy", Flags = 0,
+        EffectIDVar = "Particle", TargetObjectVar = "Nothing", TargetPosVar = "LandPos", SpecificUnitOnlyVar = "Nothing",
+        SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+        FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "ZiggsSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "LandPos", EffectName = "ZiggsQExplosion_scientist.troy", Flags = 0,
         EffectIDVar = "Particle", TargetObjectVar = "Nothing", TargetPosVar = "LandPos", SpecificUnitOnlyVar = "Nothing",
         SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
         FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
