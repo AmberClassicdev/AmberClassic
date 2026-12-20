@@ -180,11 +180,11 @@ public static class DataChecks
         TestAssert.Equal(new[] { 6, 6, 6, 1 }, Enumerable.Range(0, 4).Select(slot => data.SpellMaxLevel("Karma", slot)).ToArray());
         TestAssert.Equal(new[] { 5, 5, 5, 5 }, Enumerable.Range(0, 4).Select(slot => data.SpellMaxLevel("Udyr", slot)).ToArray());
         TestAssert.Throws<ArgumentOutOfRangeException>(() => data.SpellMaxLevel("Annie", 4));
-        // No other champion of the catalog overrides the table.
+        // 1.0.0.150: Elise and Jayce ship 5 5 5 4 (four R ranks); no other champion of the catalog overrides the table.
         var overrides = ChampionCatalog.All.Select(row => row.Name)
             .Where(name => !Enumerable.Range(0, 4).Select(slot => data.SpellMaxLevel(name, slot)).SequenceEqual(Amberline.Data.GameData.NormalSpellMaxLevels))
             .OrderBy(name => name, StringComparer.Ordinal).ToArray();
-        TestAssert.Equal(new[] { "Karma", "Udyr" }, overrides);
+        TestAssert.Equal(new[] { "Elise", "Jayce", "Karma", "Udyr" }, overrides);
     }
 
     [Check("data.spell-rank-gate-is-the-spellbook-rule")]
@@ -197,13 +197,22 @@ public static class DataChecks
         TestAssert.Equal(new[] { 6, 11, 16, 99 }, Enumerable.Range(1, 4).Select(rank => data.SpellRankGate("Annie", 3, rank)).ToArray());
         TestAssert.Equal(new[] { 1, 3, 5, 7, 9 }, Enumerable.Range(1, 5).Select(rank => data.SpellRankGate("Udyr", 3, rank)).ToArray());
         TestAssert.Equal(new[] { 1, 95 }, Enumerable.Range(1, 2).Select(rank => data.SpellRankGate("Karma", 3, rank)).ToArray());
+        // 1.0.0.150: a row that fits byte tenths is a byte vector (the client reads it divided by ten). Elise and Jayce take R at 1 6 11 16
+        // (Data*MaxLevels 5 5 5 4), Syndra and Zilean at 6 11 16; Zilean's W row is a string "2 3 5 7 9".
+        TestAssert.Equal(new[] { 1, 6, 11, 16, 99 }, Enumerable.Range(1, 5).Select(rank => data.SpellRankGate("Elise", 3, rank)).ToArray());
+        TestAssert.Equal(new[] { 1, 6, 11, 16, 99 }, Enumerable.Range(1, 5).Select(rank => data.SpellRankGate("Jayce", 3, rank)).ToArray());
+        TestAssert.Equal(4, data.SpellMaxLevel("Elise", 3), "Elise R has four ranks");
+        TestAssert.Equal(4, data.SpellMaxLevel("Jayce", 3), "Jayce R has four ranks");
+        TestAssert.Equal(new[] { 6, 11, 16, 99 }, Enumerable.Range(1, 4).Select(rank => data.SpellRankGate("Syndra", 3, rank)).ToArray());
+        TestAssert.Equal(new[] { 6, 11, 16, 99 }, Enumerable.Range(1, 4).Select(rank => data.SpellRankGate("Zilean", 3, rank)).ToArray());
+        TestAssert.Equal(new[] { 2, 3, 5, 7, 9 }, Enumerable.Range(1, 5).Select(rank => data.SpellRankGate("Zilean", 1, rank)).ToArray());
         TestAssert.Throws<ArgumentOutOfRangeException>(() => data.SpellRankGate("Annie", 4, 1));
         TestAssert.Throws<ArgumentOutOfRangeException>(() => data.SpellRankGate("Annie", 0, 0));
-        // No other champion of the catalog ships a row of its own: the other 82 read the table.
+        // No other champion of the catalog ships a row of its own: the others read the table.
         var withRows = ChampionCatalog.All.Select(row => row.Name)
             .Where(name => Enumerable.Range(0, 4).Any(slot => data.Champion(name).Raw.ContainsKey(Amberline.Data.InibinReader.KeyHash($"Data*SpellsUpLevels{slot + 1}"))))
             .OrderBy(name => name, StringComparer.Ordinal).ToArray();
-        TestAssert.Equal(new[] { "Karma", "Udyr" }, withRows);
+        TestAssert.Equal(new[] { "Elise", "Jayce", "Karma", "Syndra", "Udyr", "Zilean" }, withRows);
     }
 
     [Check("data.character-boolean-segment-numbers")]
