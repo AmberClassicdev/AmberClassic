@@ -56,8 +56,8 @@ public static class Authored150KhazixPresentationChecks
         var effects = Effects(match);
         foreach (var name in new[] { "khazix_p_damage_buf_l.troy", "khazix_p_damage_buf_r.troy", "khazix_r_invis_cas.troy", "khazix_r_self_cas.troy" })
             TestAssert.True(effects.Contains(name), $"{name} is shown ({string.Join(", ", effects)})");
-        TestAssert.True(match.Hero.ScriptAnimationOverrides.TryGetValue("attack1", out var clip) && clip == "Attack1_Passive",
-            "his attack plays Attack1_Passive while Unseen Threat is ready");
+        TestAssert.True(!match.Hero.ScriptAnimationOverrides.ContainsKey("attack1"),
+            "Unseen Threat ready leaves his attack clip alone until he swings at a champion (Riot 1.0.0.151)");
         match.Advance(1.2);
         TestAssert.True(Effects(match).Contains("khazix_r_invis_end.troy"), "the stealth's end effect");
         var skin = match.Log.EffectCalls.First(e => e.Name.Equals("khazix_r_self_cas.troy", StringComparison.OrdinalIgnoreCase));
@@ -68,7 +68,30 @@ public static class Authored150KhazixPresentationChecks
         TestAssert.True(Effects(match).Contains("khazix_p_tar.troy"), "Unseen Threat's hit effect");
         var left = match.Log.EffectCalls.First(e => e.Name.Equals("khazix_p_damage_buf_l.troy", StringComparison.OrdinalIgnoreCase));
         TestAssert.True(match.Log.Killed.Contains(left.Id), "the hands' glow ends");
-        TestAssert.True(!match.Hero.ScriptAnimationOverrides.ContainsKey("attack1"), "the attack clip is back");
+        TestAssert.True(match.Hero.ScriptAnimationOverrides.TryGetValue("attack1", out var clip) && clip == "Attack1_Passive"
+            && match.Hero.ScriptAnimationOverrides.TryGetValue("attack2", out var clip2) && clip2 == "Attack1_Passive",
+            "the attack that spent it played Attack1_Passive");
+        match.Advance(2.0);
+        TestAssert.True(!match.Hero.ScriptAnimationOverrides.ContainsKey("attack1") && !match.Hero.ScriptAnimationOverrides.ContainsKey("attack2"),
+            "his next attack takes his own clips back");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    // Discord report of 20 December 2026 ("Basic attacks uses the crit animation"): with Unseen Threat ready, Riot's 1.0.0.151 server never
+    // changed his clip for an attack on a minion or a monster.
+    [Check("scripting.authored150-khazix-unseen-threat-keeps-his-own-clip-on-a-minion")]
+    public static void UnseenThreatOnAMinion()
+    {
+        using var match = Arena(3000);
+        match.Advance(0.5);
+        TestAssert.True(Buff(match.Hero, "KhazixPDamage") is not null, "Unseen Threat is ready");
+        Enemy(match, "Caster", new Position2(7150, 7000));
+        match.Hero.HeroAutoAcquire = true;
+        match.Advance(3.0);
+        TestAssert.True(HitsOn(match, "Caster").Count >= 2, $"he attacks the minion ({HitsOn(match, "Caster").Count} hits)");
+        TestAssert.True(Buff(match.Hero, "KhazixPDamage") is not null, "a minion does not spend it");
+        TestAssert.True(!match.Hero.ScriptAnimationOverrides.ContainsKey("attack1") && !match.Hero.ScriptAnimationOverrides.ContainsKey("attack2"),
+            "his attacks on the minion keep his own clips");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
