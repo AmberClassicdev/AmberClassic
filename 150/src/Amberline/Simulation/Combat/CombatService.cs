@@ -518,7 +518,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         }
         // The swing's own roll (or a scripted attack hit's result, BbNativeHandlers.ApplyDamage): the attack script that runs after the hit
         // (OnBasicAttackHit) is chosen by it and starts from it, even when the script's HitResult changes the hit below.
-        var swingOutcome = (typeByte & 0x7f) == 3 ? BasicAttackOutcome.Critical : BasicAttackOutcome.Normal;
+        var swingOutcome = (typeByte & 0x07) == 3 ? BasicAttackOutcome.Critical : BasicAttackOutcome.Normal;
         if (!bypassSpellShield && _hooks.ConsumeSpellShield(source, target, sourceKind)) return false;
         if (!shrineHit && damageType == DamageType.Magic && target.AnyBuffOrStatus(buff => buff.Payload.MagicImmune)) return false;
         if (!shrineHit && damageType == DamageType.Physical && target.AnyBuffOrStatus(buff => buff.Payload.PhysicalImmune)) return false;
@@ -553,7 +553,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // CharOnBeingHit / BuffOnBeingHit of the script engine: the target's scripts see (and may change) a landed basic attack before the raw damage is kept.
         if (sourceKind == DamageSourceKind.Basic && source is not null)
             amount = _hooks.ModifyDamageOnBeingHit(target, source, amount, damageType,
-                (typeByte & 0x7f) == 3 ? BasicAttackOutcome.Critical : BasicAttackOutcome.Normal);
+                (typeByte & 0x07) == 3 ? BasicAttackOutcome.Critical : BasicAttackOutcome.Normal);
         var rawDamage = amount;
         // Batch 227 (narrowed in batch 230): the fountain shrine's hit skips the target's prevention stages (this pre-mitigation hook, armor and
         // resistance, the pre-damage hooks and the shields below), so Undying Rage and Chrono Shift neither clamp nor revive the unit it kills.
@@ -628,7 +628,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // A hit on a unit of the dealer's own team is no damage dealt either: Bushwhack's trap ends with a 4000-damage hit on itself, which would
         // otherwise be counted as its owner's damage (Nidalee's scoreboard read 38 943 after seven traps).
         if (statisticsOwner is not null && sourceKind != DamageSourceKind.InternalRaw && statisticsOwner.Team != target.Team)
-            statisticsOwner.MatchStatistics.RecordDamageDealt(amount, damageType, (typeByte & 0x7f) == 3,
+            statisticsOwner.MatchStatistics.RecordDamageDealt(amount, damageType, (typeByte & 0x07) == 3,
                 toChampion: target.Kind == EntityKind.Hero && target.UnitType == UnitType.Hero);
         if (target.Kind == EntityKind.Hero && target.UnitType == UnitType.Hero)
             target.MatchStatistics.RecordDamageTaken(amount, damageType);
@@ -859,7 +859,10 @@ public sealed partial class CombatService : IEndOfGameEngine
                     AwardHeroProgress(assistant, assistGold);
                     if (_transport.IsWireReady(unit))
                         _transport.SendGold(unit, assistant, assistGold);
-                    _hooks.OnItemAssist(assistant, unit);
+                    // 1.0.0.150: the item scripts' assist hook sees the killer as Attacker (Riot's replays, 151: Overlord's Bloodmail
+                    // on an assist is cast by the unit that took the kill).
+                    if (_hooks is IItemAssistHooks150 hooks150) hooks150.OnItemAssist(assistant, unit, killer);
+                    else _hooks.OnItemAssist(assistant, unit);
                     _hooks.OnAssist(assistant, unit);
                 }
                 DominionPlayerScore?.OnChampionKill(killer, unit, assistants, multiKillCount, firstBlood);
