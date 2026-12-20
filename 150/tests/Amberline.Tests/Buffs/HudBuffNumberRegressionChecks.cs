@@ -1048,16 +1048,20 @@ public static partial class ChampionLiveRegressionChecks
                 Opcode(packet) == FxPackets.KillOpcode && ReadUInt32(packet, 5) == glow),
                 "renewal does not destroy glow5");
             TestAssert.False(HasEffect(capture, "Ezreal_glow5"), "renewal does not recreate glow5");
-            // Batch 55 (d3ea329): the sixth hit leaves the count at 5, so the HUD renewal is the silent 0x32 (BuffReplace:
-            // slot @5, duration @10, caster @14) and no second 0xBF re-adds the buff.
+            // The sixth hit leaves the count at 5. 1.0.0.150 (20 December 2026): the HUD renewal of a stacked copy is the count update 0x1F
+            // with the unchanged count (slot @5, count @6, duration @7, caster @15), as Riot's 150 server sent it (no 0x2F above one stack in
+            // the 150/151 replays), not batch 55's 0x32, and no second 0xBF re-adds the buff.
             TestAssert.False(capture.Packets.Any(packet => HasBuffAdd(packet, hero.NetId, "EzrealRisingSpellForce")),
                 "renewal is not a re-add");
-            var renewal = capture.Packets.Single(packet => Opcode(packet) == 0x32 &&
+            TestAssert.False(capture.Packets.Any(packet => Opcode(packet) == 0x32 && ReadUInt32(packet, 1) == hero.NetId),
+                "renewal is not a 0x32");
+            var renewal = capture.Packets.Single(packet => Opcode(packet) == 0x1F &&
                 ReadUInt32(packet, 1) == hero.NetId && packet.Plaintext.Span[5] == (byte)buff.Slot);
+            TestAssert.Equal((byte)5, renewal.Plaintext.Span[6], "count stays 5");
             // 1.0.0.150: the renewal's wire duration is the time left, with no margin (ProtocolSpellEffectSink.WireDuration).
             TestAssert.Near(buff.ExpiresAt,
-                BinaryPrimitives.ReadSingleLittleEndian(renewal.Plaintext.Span[10..]), 1e-5, "HUD duration renews");
-            TestAssert.Equal(hero.NetId, ReadUInt32(renewal, 14), "renewal caster");
+                BinaryPrimitives.ReadSingleLittleEndian(renewal.Plaintext.Span[7..]), 1e-5, "HUD duration renews");
+            TestAssert.Equal(hero.NetId, ReadUInt32(renewal, 15), "renewal caster");
         }
     }
 
