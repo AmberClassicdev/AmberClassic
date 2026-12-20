@@ -931,6 +931,39 @@ public static class Patch150WireChecks
         TestAssert.True(store.Process(CombatPackets.AiSetTargetHero(Minion, Minion + 1), 0) is not null, "a spectator gets every one");
     }
 
+    [Check("protocol.150-routes-as-waypoint-groups")]
+    public static void RoutesInARowGoOutAsOneWaypointGroup()
+    {
+        // Riot's 150 replays: no WaypointList at all; routes come as WaypointGroup entries on channel 4, unsequenced.
+        var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false)
+        {
+            RouteBounds = new NavigationBounds(0, 14000, 0, 14000),
+        };
+        PlaintextPacket Route(uint unit, uint sync, double x) =>
+            VisionPackets.WaypointList(unit, [new Position2(x, 1000), new Position2(x + 300, 1200)], sync);
+        TestAssert.Equal(0, store.Batch(Route(Hero, 10, 1000)).Count);
+        TestAssert.Equal(0, store.Batch(Route(Minion, 12, 2000)).Count);
+        TestAssert.Equal(0, store.Batch(Route(Hero, 13, 3000)).Count, "the hero's later route replaces its first");
+        var clock = SpawnPackets.GameClock(1f);
+        var sent = store.Batch(clock);
+        TestAssert.Equal(2, sent.Count, "the group, then the packet that ended the run");
+        TestAssert.True(ReferenceEquals(clock, sent[1]));
+        var group = sent[0];
+        TestAssert.Equal(LeagueProtocolConstants.LowPriorityChannel, group.Channel);
+        TestAssert.Equal(LeaguePacketReliability.Unsequenced, group.Reliability);
+        var bytes = group.Plaintext.Span;
+        TestAssert.Equal(VisionPackets.TeleportOpcode, bytes[0]);
+        TestAssert.Equal(13u, BinaryPrimitives.ReadUInt32LittleEndian(bytes[5..]), "the highest sync id");
+        TestAssert.Equal((short)2, BinaryPrimitives.ReadInt16LittleEndian(bytes[9..]));
+        TestAssert.Equal(Minion, BinaryPrimitives.ReadUInt32LittleEndian(bytes[15..]), "first entry: the minion");
+        var wire = Wire(group, new Patch150Units());
+        TestAssert.Equal((byte)0x5E, wire[0]);
+        // A route the group cannot carry (sync id 1) goes out as it was built; nothing is held after a step.
+        TestAssert.Equal(1, store.Batch(Route(Hero, 1, 1000)).Count);
+        TestAssert.Equal(0, store.Batch(Route(Hero, 20, 1000)).Count);
+        TestAssert.Equal(1, store.TakeBatch(5.0).Count, "the step ends: the group goes");
+    }
+
     private sealed class NullCombatQueue : Amberline.Simulation.Combat.ICombatPacketQueue
     {
         public void Enqueue(PlaintextPacket packet, bool global = false) { }

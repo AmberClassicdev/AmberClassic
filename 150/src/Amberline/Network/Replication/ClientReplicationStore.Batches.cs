@@ -51,27 +51,43 @@ public sealed partial class ClientReplicationStore
     {
         ArgumentNullException.ThrowIfNull(packet);
         if (hold && BatchInterval > 0 && Hold(packet)) return [];
+        if (hold && HoldRoute(packet)) return [];
+        // Any other packet: the routes held before it go first, so nothing is reordered around them.
+        var routes = DrainRoutes();
         if (_held.Count == 0 || hold && !_sendHeldFirst)
         {
             _sendHeldFirst = false;
-            return [packet];
+            if (routes is null) return [packet];
+            return [routes, packet];
         }
         _sendHeldFirst = false;
-        var output = Drain();
+        var output = new List<PlaintextPacket>();
+        if (routes is not null) output.Add(routes);
+        output.AddRange(Drain());
         output.Add(packet);
         return output;
     }
 
-    /// <summary>The held blocks, when a period has passed since the last packet (or always, with <paramref name="force"/>).</summary>
+    /// <summary>
+    /// After a simulation step: the routes held since the last packet, and the held blocks when a period has passed since the last
+    /// replication packet (or always, with <paramref name="force"/>).
+    /// </summary>
     public IReadOnlyList<PlaintextPacket> TakeBatch(double now, bool force = false)
     {
-        if (!force && now - _lastBatch < BatchInterval - 1e-6) return [];
+        var routes = DrainRoutes();
+        if (!force && now - _lastBatch < BatchInterval - 1e-6) return routes is null ? [] : [routes];
         _lastBatch = now;
-        return _held.Count == 0 ? [] : Drain();
+        if (_held.Count == 0) return routes is null ? [] : [routes];
+        var output = new List<PlaintextPacket>();
+        if (routes is not null) output.Add(routes);
+        output.AddRange(Drain());
+        return output;
     }
 
     private void ClearBatch()
     {
+        _routes.Clear();
+        _routeSync = 0;
         _held.Clear();
         _heldOrder.Clear();
         _heldReferences.Clear();
