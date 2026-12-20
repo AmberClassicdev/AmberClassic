@@ -1,4 +1,5 @@
 -- NOT RETAIL. To the Skies!'s landing (1.0.0.150): InstanceVars.Level (Jayce's Q rank), set by JayceToTheSkies. See that file.
+-- The landing effect is drawn where Jayce lands, on no unit, as Riot's 1.0.0.151 server sent it (replays of 151 games; Jayce has no change in 151).
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
 BuffOnMoveEndBuildingBlocks = {
   {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = false}},
@@ -15,13 +16,13 @@ BuffOnMoveEndBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "SlowTime", Effect = 5, SpellName = "JayceToTheSkies", LevelVar = "Level", LevelVarTable = "InstanceVars"}},
   {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "JayceSkin"}},
   {Function = BBIf, Params = {Src1Var = "JayceSkin", Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jayce_jump_land_skn1.troy", Flags = 0, EffectIDVar = "Land",
-      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "Owner", EffectName = "jayce_jump_land_skn1.troy", Flags = 0, EffectIDVar = "Land",
+      TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
       FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},
   {Function = BBElse, Params = {}, SubBlocks = {
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jayce_jump_land.troy", Flags = 0, EffectIDVar = "Land",
-      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "Owner", EffectName = "jayce_jump_land.troy", Flags = 0, EffectIDVar = "Land",
+      TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
       FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},
   {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Radius",
