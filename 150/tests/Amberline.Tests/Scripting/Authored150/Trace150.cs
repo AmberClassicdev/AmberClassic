@@ -111,6 +111,22 @@ public static partial class ChampionLiveRegressionChecks
         Run150(match, 6.0, "Syndra spheres expire");
     }
 
+    [Check("trace150.diana")]
+    public static void TraceDiana()
+    {
+        using var match = new Match("Diana", Team.Order, enemyChampion: "Annie");
+        var diana = match.Hero(0); var annie = match.Hero(1);
+        diana.SkinId = TraceSkin150;
+        annie.Position = new Position2(diana.Position.X + 600.0, diana.Position.Z);
+        match.Runtime.Tick(0.2); match.Clear();
+        Cast150(match, diana, 0, annie.Position); Run150(match, 1.5, "Diana Q");
+        Cast150(match, diana, 3, annie.Position, annie); Run150(match, 1.0, "Diana R (Moonlight)");
+        Cast150(match, diana, 1, diana.Position); Run150(match, 1.5, "Diana W");
+        annie.Position = new Position2(diana.Position.X + 350.0, diana.Position.Z);
+        Cast150(match, diana, 2, diana.Position); Run150(match, 1.5, "Diana E");
+        Attack150(match, 0, annie); Run150(match, 1.5, "Diana attack");
+    }
+
     [Check("trace150.rengar")]
     public static void TraceRengar()
     {
