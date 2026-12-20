@@ -981,8 +981,11 @@ public sealed partial class SpellSystem
         EnsureSpellLists(hero);
         var data = _data.Spell(spellName, _data.SpellMaxLevel(hero.ChampionName, slot));
         if (rank > data.MaxRank) throw new ArgumentOutOfRangeException(nameof(rank));
-        // free: the cast of a slot a script buff toggled on (Janna's Howling Gale release) costs nothing.
-        var manaCost = free ? 0.0 : SlotResourceCost(hero, slot, data.ManaCosts[rank - 1]);
+        // free: the cast of a slot a script buff toggled on (Janna's Howling Gale release) costs nothing. Its cast packet still names the slot's
+        // price: the recorded 1.0.0.132 games (20 December 2026) send 25 for every press of Ravenous Flock, the one that turns it off included,
+        // and Howling Gale's rank cost on its release, while Swain's mMP does not drop at the turn-off press (four presses followed).
+        var price = SlotResourceCost(hero, slot, data.ManaCosts[rank - 1]);
+        var manaCost = free ? 0.0 : price;
         var cooldown = hero.CooldownsDisabled ? 0.0 :
             Math.Max(0.0, data.Cooldowns[rank - 1] * (1.0 + hero.CooldownMod));
         if (!atCastFrame)
@@ -1011,7 +1014,7 @@ public sealed partial class SpellSystem
             hero.HeldManaCosts = _heroStats.Snapshot(hero).ManaCosts;
         }
         if (invokeChampionHook) _championHooks.OnSpellCast(hero, slot, now);
-        return new ChampionCastContext(data, rank, manaCost, cooldown, atCastFrame);
+        return new ChampionCastContext(data, rank, manaCost, cooldown, atCastFrame, free ? price : null);
     }
 
     /// <summary>
@@ -1148,7 +1151,7 @@ public sealed partial class SpellSystem
         return WithRetailCastIds(new SpellCastInfo(
             ProtocolHash(cast.Data.Name), hero.NetId, cast.Rank, hero.NetId,
             missileNetId, target, end ?? target, targets ?? Array.Empty<SpellCastTarget>(),
-            (float)cast.Cooldown, (float)cast.ManaCost, checked((byte)slot), launchPoint,
+            (float)cast.Cooldown, (float)(cast.WireManaCost ?? cast.ManaCost), checked((byte)slot), launchPoint,
             1.0f, designerCast, 0.0f, designerTotal, 0.0f));
     }
 
