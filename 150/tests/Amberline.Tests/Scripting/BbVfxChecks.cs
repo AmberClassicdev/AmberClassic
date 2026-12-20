@@ -106,8 +106,8 @@ public static class BbVfxChecks
             TestAssert.Equal(2, stars.Count, "one star per enemy unit in range (Foe and the minion)");
             TestAssert.Equal(new[] { match.Foe.NetId, minion.NetId }.OrderBy(id => id).ToArray(),
                 stars.Select(call => call.Bind).OrderBy(id => id).ToArray(), "bound to each victim");
-            // Batch 582: the pass places its hit effect as the client's own hit pass does (flags 8: the victim as bind, not attached, no target, no bone).
-            TestAssert.True(stars.All(call => call.Target == 0 && call.Bone is null && call.Height == 0.0), "no target object, no bone, on the ground");
+            // 1.0.0.150 (Riot's replays): the hit effect is bound to the victim, no target object, no bone (HitBoneName empty), at the origin.
+            TestAssert.True(stars.All(call => call.Target == 0 && call.Bone is null && call.Source == default(Position2)), "no target object, no bone, at the origin");
             TestAssert.Equal(0, Calls(match, "Starcall_tar2.troy").Count, "the switched-off after effect is not drawn");
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
         }
@@ -161,11 +161,8 @@ public static class BbVfxChecks
             var reckoning = Calls(match, "Reckoning_tar.troy");
             TestAssert.Equal(1, reckoning.Count, "Reckoning_tar once");
             TestAssert.Equal(match.Foe.NetId, reckoning[0].Bind, "on the target");
-            // Batch 582: at the head bone's height (HitBoneName), placed in the world as the client's own hit pass places it, not bound to the joint.
-            TestAssert.True(reckoning[0].Bone is null, "no bone on the wire");
-            TestAssert.Near(GameData.Default.JointHeight("Orianna", 0, "head") ?? double.NaN, reckoning[0].Height ?? double.NaN, 1e-6,
-                "at Orianna's head height (her bind pose)");
-            TestAssert.True(reckoning[0].Height > 100.0, $"well above her feet (got {reckoning[0].Height:0.#})");
+            // 1.0.0.150 (Riot's replays: permission_mana_flare_tar bound at Veigar's HitBoneName root): bound at the record's hit bone (head).
+            TestAssert.Equal("head", reckoning[0].Bone, "bound at the head bone");
             match.Refill();
             TestAssert.True(match.Cast(1, match.Ally), "Divine Blessing");
             match.Advance(0.5);
@@ -314,9 +311,9 @@ public static class BbVfxChecks
         Run(match, wire, 1.0);
         var stars = Packets(wire, 0x8D).Select(Fx).Where(fx => fx.Hash == SpellPackets.BuffNameHash("Starcall_tar")).ToList();
         TestAssert.Equal(1, stars.Count, "one 0x8C Starcall_tar for the one enemy in range");
-        // Batch 582: flags 8 (the client's own hit pass places a hit effect that way: not attached to the bind unit, no target).
-        TestAssert.Equal((match.Foe.NetId, 0u, 0u, (ushort)8), (stars[0].Bind, stars[0].Target, stars[0].Bone, stars[0].Flags),
-            "the enemy as its bind, no target, no bone (HitBoneName is empty), flags 8");
+        // 1.0.0.150 (Riot's replays: AlphaStrike_tar, BlindShot_tar, Dazzle_tar): flags 0, bound to the unit hit, no target, Soraka as the fourth id.
+        TestAssert.Equal((match.Foe.NetId, 0u, 0u, (ushort)0), (stars[0].Bind, stars[0].Target, stars[0].Bone, stars[0].Flags),
+            "the enemy as its bind, no target, no bone (HitBoneName is empty), flags 0");
     }
 
     [Check("scripting.bb-vfx-kayle-e-attacks-hit-at-the-cast-frame-and-show-the-nova")]

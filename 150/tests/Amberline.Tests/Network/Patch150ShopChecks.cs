@@ -66,6 +66,7 @@ public static class Patch150ShopChecks
         var wire = Wire(CombatPackets.UnitAddGold(Killed, Hero, 25f))!;
         TestAssert.Equal(17, wire.Length);
         TestAssert.Equal((byte)0x22, wire[0]);
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(1)), "header net id 0, as Riot's server sent it");
         TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "receiver @5");
         TestAssert.Equal(Killed, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(9)), "source @9");
         TestAssert.Equal(25f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(13)), "gold @13");

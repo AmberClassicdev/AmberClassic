@@ -1220,6 +1220,7 @@ internal sealed class BbBuffRuntime
             {
                 instance = new BbBuffInstance { Script = script, Name = request.Name, Owner = request.Target, State = state };
                 _instances[state] = instance;
+                if (_host.HasFrame) BbNativeHandlers.NoteBuffPackage150(instance, _host.Frame, _host.Spells.World);
                 NoteHandOverAdd(instance);
                 instance.StartTime = _host.Spells.CurrentTime;
                 instance.Shortened = state.ExpiresAt < request.Duration - 1e-9;
