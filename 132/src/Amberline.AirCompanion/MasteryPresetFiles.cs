@@ -69,6 +69,70 @@ internal static class MasteryPresetFiles
         }
     }
 
+    /// <summary>
+    /// A new summoner's preferences file as the 1.0.0.132 AIR client writes it on its first session (read on 19 December 2026 from a new install:
+    /// every setting at its default, one mastery page). <see cref="ApplyNewSummoner"/> keeps the settings and replaces the book.
+    /// </summary>
+    private const string NewPrefsTemplate =
+        "CoMTZz5jb20ucmlvdGdhbWVzLnBsYXRmb3JtLmdhbWVjbGllbnQuZG9tYWluLlVzZXJQcmVmcx1uZXdNdXNpY1ZvbHVtZRNtdXNpY011dGUnZnJpZW5kT25s" +
+        "aW5lUHJvbXB0cxdjaGF0U2hvd01zZx1oYWRJUFRpbWVCb29zdCVjdXJyZW50TWFzdGVyeVBhZ2UbaGFkWFBXaW5Cb29zdDVoYXNTZWVuU29jaWFsTmV0d29y" +
+        "a1Byb21wdB9hbGxvd1NwZWN0YXRvcnMNdm9sdW1lHWhhZFhQVGltZUJvb3N0JWNoYXRSb29tc1RpbWVTdGFtcB9wcmV2aW91c1JlbnRhbHMJbXV0ZSVjaGFt" +
+        "cGlvblNtYWxsSWNvbnMhbGFzdFN0b3JlUlNTUmVhZB1sYXN0Sm9KUlNTUmVhZClwZXJzb25hbEltVGltZVN0YW1wcyNuZXdiaWVUaXBzRW5hYmxlZCFFbmFi" +
+        "bGVDaGF0RmlsdGVyIWVuYWJsZUFuaW1hdGlvbnMlY2hhdFJvb21zTWF4aW1pemVkGW1hc3RlcnlQYWdlcxlhdXRvSm9pbkxpc3QbaGFkSVBXaW5Cb29zdAQH" +
+        "AgIGAQIEAAICAwQDAgIBAgIEAAQAAwMDAwIKB0NmbGV4Lm1lc3NhZ2luZy5pby5BcnJheUNvbGxlY3Rpb24JAwEKI4EDPmNvbS5yaW90Z2FtZXMucGxhdGZv" +
+        "cm0uZ2FtZWNsaWVudC5zdW1tb25lci5tYXN0ZXJpZXMuTWFzdGVyeVBhZ2UJbmFtZQ1wb2ludHMGKVBhZ2UgZGUgbWHDrnRyaXNlcyAxCQcBCiOBBT5jb20u" +
+        "cmlvdGdhbWVzLnBsYXRmb3JtLmdhbWVjbGllbnQuc3VtbW9uZXIubWFzdGVyaWVzLk1hc3RlcnlFbnRyeQlyYW5rEXRhbGVudElkBAMEgVQKDQQEBIFVCg0E" +
+        "BASBXgkBAQI=";
+
+    /// <summary>The empty page a new book starts with, as AIR's own first page; it stays the selected one.</summary>
+    internal const string FirstPageName = "Mastery Page 1";
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's request of 19 December 2026: a new player has the presets from the first session): before AIR logs in,
+    /// the file of <paramref name="name"/> (the account's summoner name, or its login) when there is none yet: AIR's default settings with an
+    /// empty first page (selected) and the presets, marked as done. A file already there is left to <see cref="Apply"/>. One line of what it did;
+    /// never throws for a file problem.
+    /// </summary>
+    internal static string ApplyNewSummoner(string airRoot, string name)
+    {
+        if (name.Length is 0 or > 64 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Trim() != name || name.Trim('.').Length == 0 ||
+            name.StartsWith("shared_", StringComparison.OrdinalIgnoreCase))
+            return "mastery-presets: new summoner: name not usable as a file name";
+        try
+        {
+            var folder = Path.Combine(airRoot, "preferences");
+            var file = Path.Combine(folder, name + ".properties");
+            if (File.Exists(file)) return "mastery-presets: new summoner: the summoner's file is already there";
+            if (NewSummonerFile() is not { } bytes) return "mastery-presets: new summoner: the template was not understood";
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(file + ".tmp", bytes);
+            File.Move(file + ".tmp", file, overwrite: false);
+            File.WriteAllText(file + MarkerSuffix, $"{MarkerVersion}: new summoner, {Presets.Length} preset pages added {DateTime.UtcNow:O}\n");
+            return $"mastery-presets: new summoner: {Presets.Length} preset pages written";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "mastery-presets: new summoner: skipped (" + ex.Message + ")";
+        }
+    }
+
+    /// <summary>The new summoner's file: the template's settings, its book replaced by an empty first page and the presets; null when the
+    /// template does not read back.</summary>
+    internal static byte[]? NewSummonerFile()
+    {
+        var root = new Amf3.Reader(Convert.FromBase64String(NewPrefsTemplate)).Read();
+        if (root is not Amf3.Obj prefs || prefs.Get("masteryPages") is not Amf3.Obj { External: Amf3.Arr list }) return null;
+        var current = prefs.SealedNames.IndexOf("currentMasteryPage");
+        if (current < 0) return null;
+        prefs.SealedValues[current] = new Amf3.Int(0);
+        list.Dense.Clear();
+        list.Dense.Add(NewPage(FirstPageName, []));
+        foreach (var (presetName, points) in Presets) list.Dense.Add(NewPage(presetName, points));
+        var written = Amf3.Writer.Write(root);
+        var check = new Amf3.Reader(written);
+        return Amf3.Same(check.Read(), root) && check.AtEnd ? written : null;
+    }
+
     /// <summary>One summoner's file: the presets added (or why not), the marker written once the file is settled; null when it was left alone.</summary>
     internal static string? ApplyFile(string file, bool addMissing = true)
     {

@@ -89,6 +89,12 @@ public sealed class AirRemoteProxyHandle : IAsyncDisposable
     private readonly AirRemoteInvitation invitation;
     private readonly string? connectionsDirectory;
     private readonly SemaphoreSlim signInGate = new(1, 1);
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, 19 December 2026): called with the account's summoner name when a sign-in from the AIR login returns one,
+    /// before the login-queue answer goes on to AIR (the 132 line writes the summoner's mastery presets there). Its failures are logged only.
+    /// </summary>
+    public Action<string>? SummonerSignedIn { get; set; }
     private readonly object spectateGate = new();
     private readonly ConcurrentDictionary<long, Task> spectateConnections = new();
     private TcpListener? spectatePort;
@@ -306,12 +312,14 @@ public sealed class AirRemoteProxyHandle : IAsyncDisposable
         {
             if (bearer.Length != 0 && bearerLogin == login) return;
             var token = credentials is not null
-                ? await RemoteSignIn.SignInAsync(client, invitation, connectionsDirectory, credentials, cancellationToken).ConfigureAwait(false)
-                : await RemoteSignIn.SignInWithStayAsync(client, invitation, connectionsDirectory, stayToken!, stayUser!, cancellationToken)
+                ? await RemoteSignIn.SignInAsync(client, invitation, connectionsDirectory, credentials, cancellationToken, Summoner).ConfigureAwait(false)
+                : await RemoteSignIn.SignInWithStayAsync(client, invitation, connectionsDirectory, stayToken!, stayUser!, cancellationToken, Summoner)
                     .ConfigureAwait(false);
             bearerLogin = login;
             bearer = token;
             Console.WriteLine("Remote AIR sign-in accepted; the RTMP and chat tunnels carry the account's bearer.");
+            // The summoner name came with the sign-in (an older platform's reply has none); the login too, in case AIR names the file by it.
+            Summoner(credentials?.Username ?? stayUser!);
         }
         catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.TooManyRequests)
         {
@@ -329,6 +337,15 @@ public sealed class AirRemoteProxyHandle : IAsyncDisposable
         finally
         {
             signInGate.Release();
+        }
+    }
+
+    private void Summoner(string name)
+    {
+        try { SummonerSignedIn?.Invoke(name); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine($"air.summoner-step-failed types={AirRemoteProxy.ExceptionTypeChain(error)}");
         }
     }
 

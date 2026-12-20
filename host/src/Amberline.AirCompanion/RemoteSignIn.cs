@@ -34,7 +34,7 @@ public static class RemoteSignIn
             string.Equals(CertificateSha256, invitation.CertificateSha25664hex, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed record SignInReply(string Token, DateTimeOffset Expires);
+    private sealed record SignInReply(string Token, DateTimeOffset Expires, string? Summoner = null);
 
     /// <summary>
     /// Startup: the invitation with the cached bearer when the platform still accepts it, or null. Never asks for a login: without a
@@ -59,9 +59,9 @@ public static class RemoteSignIn
     /// 403 for a wrong login, 429 while the address is throttled.
     /// </summary>
     internal static Task<string> SignInAsync(HttpClient client, AirRemoteInvitation invitation, string? connectionsDirectory,
-        Credentials credentials, CancellationToken cancellationToken) =>
+        Credentials credentials, CancellationToken cancellationToken, Action<string>? summoner = null) =>
         SignInAsync(client, invitation, connectionsDirectory, new { username = credentials.Username, password = credentials.Password },
-            LoginKey(credentials.Username), cancellationToken);
+            LoginKey(credentials.Username), cancellationToken, summoner);
 
     /// <summary>
     /// NOT RETAIL (Amber Classic, 18 December 2026): the same sign-in with a "stay signed in" token (<see cref="StaySignedInFile"/>) instead
@@ -69,11 +69,13 @@ public static class RemoteSignIn
     /// cache knows whose bearer it is, as for a password login.
     /// </summary>
     internal static Task<string> SignInWithStayAsync(HttpClient client, AirRemoteInvitation invitation, string? connectionsDirectory,
-        string stayToken, string user, CancellationToken cancellationToken) =>
-        SignInAsync(client, invitation, connectionsDirectory, new { stayToken }, LoginKey(user), cancellationToken);
+        string stayToken, string user, CancellationToken cancellationToken, Action<string>? summoner = null) =>
+        SignInAsync(client, invitation, connectionsDirectory, new { stayToken }, LoginKey(user), cancellationToken, summoner);
 
+    /// <remarks>NOT RETAIL (Amber Classic, 19 December 2026): <paramref name="summoner"/> gets the account's summoner name when the platform's
+    /// reply carries one (an older platform's does not), once the bearer is stored.</remarks>
     private static async Task<string> SignInAsync(HttpClient client, AirRemoteInvitation invitation, string? connectionsDirectory,
-        object body, string login, CancellationToken cancellationToken)
+        object body, string login, CancellationToken cancellationToken, Action<string>? summoner = null)
     {
         using var response = await client.PostAsJsonAsync(SignInUri(invitation), body, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
@@ -83,6 +85,7 @@ public static class RemoteSignIn
         if (connectionsDirectory is not null)
             WriteCache(CachePath(connectionsDirectory), new CachedToken(reply.Token, reply.Expires, invitation.Host, invitation.Port,
                 invitation.CertificateSha25664hex, login));
+        if (summoner is not null && reply.Summoner is { Length: > 0 and <= 64 } name) summoner(name);
         return reply.Token;
     }
 

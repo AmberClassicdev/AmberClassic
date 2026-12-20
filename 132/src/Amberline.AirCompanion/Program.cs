@@ -155,6 +155,9 @@ public static class Program
                 var cached = await RemoteSignIn.TryCachedTokenAsync(invitation, connections, stop.Token);
                 invitation = cached ?? invitation with { Token64hex = "", Bearer = null };
                 remoteProxy = await AirRemoteProxy.StartWithPortsAsync(invitation, CompanionLine.PlatformHttpPort, CompanionLine.RtmpPort, CompanionLine.ChatPort, stop.Token, connections);
+                // NOT RETAIL (owner, 19 December 2026): a new player's first session has the mastery presets (MasteryPresetFiles.ApplyNewSummoner).
+                var airRoot = stage.AirRoot;
+                remoteProxy.SummonerSignedIn = name => Console.WriteLine(MasteryPresetFiles.ApplyNewSummoner(airRoot, name));
                 var proxyHealth = new Uri($"http://127.0.0.1:{remoteProxy.HttpPort}/health");
                 if (await WaitForHealthAsync(proxyHealth, stop.Token) is int answer) throw RemoteNotReady(answer);
                 Console.WriteLine(cached is null
@@ -826,9 +829,12 @@ public static class Program
         return [.. arguments, .. StaySignedInFile.LaunchArguments(token)];
     }
 
-    /// <summary>NOT RETAIL (Amber Classic): after AIR has closed, a token whose login left the "remember" box unticked is forgotten.</summary>
+    /// <summary>NOT RETAIL (Amber Classic): after AIR has closed, the mastery presets go into the summoner files AIR wrote in that session
+    /// (<see cref="CompanionLine.AfterAir"/>), and a token whose login left the "remember" box unticked is forgotten.</summary>
     internal static async Task AfterSessionAsync(DesktopStage stage)
     {
+        try { Console.WriteLine($"end: AIR closed: {CompanionLine.AfterAir(stage.AirRoot)}"); }
+        catch (Exception exception) when (exception is not OutOfMemoryException) { Console.WriteLine($"end: mastery presets not added ({exception.Message})"); }
         if (stage.RemoteInvitation is not { } invitation) return;
         var connections = Path.Combine(stage.Root, "connections");
         if (!StaySignedInFile.Exists(connections) || StaySignedInFile.RememberLogin(stage.AirRoot) == true) return;
