@@ -86,6 +86,7 @@ public sealed record MapLayout(
             // 1.0.0.150 loads no Harrowing (map 2) nor winter rift (map 6): Summoner's Rift is map 1 alone.
             GameMaps.Normal => SummonersRift(paths),
             GameMaps.CrystalScar => CrystalScar(paths),
+            GameMaps.TwistedTreeline2012 => TwistedTreeline2012(paths),
             _ => FromScene(paths),
         })).Value;
     }
@@ -229,6 +230,47 @@ public sealed record MapLayout(
             ["C"] = ([Beside("Barracks_T1_C1", -218.1754, 288.8053)], [Beside("Barracks_T2_C1", 155.2999, -280.6791)]),
             ["R"] = ([], [Beside("Barracks_T2_R1", -458.7539, 75.8262)]),
         });
+    }
+
+    /// <summary>How far outside its nexus's pathfinding circle a lane spawn that stood inside it is put (<see cref="TwistedTreeline2012"/>).</summary>
+    internal const double SpawnStampClearance = 60.0;
+
+    /// <summary>
+    /// The new Twisted Treeline (map 10): <see cref="FromScene"/>, with every barracks marker that stands inside its own nexus's
+    /// pathfinding circle moved straight away from the nexus to <see cref="SpawnStampClearance"/> outside it.
+    /// <para>
+    /// Map10 puts the Order markers inside HQ_T1's circle (ObjectCFG PathfindingCollisionRadius 352.78): __P_Order_Spawn_Barracks__L01
+    /// 217 units from the nexus, R01 292. The waves spawn there, in cells the stamp blocks. They walk out on their lane route, but a minion
+    /// that loses that route near its spawn (it chases a champion at its base, then the target is gone) asks for a new route from a blocked
+    /// cell, gets none and retries at every scan (MinionAiTargeting.MoveForward). The owner's games of 20 December 2026 on the VPS (exehost):
+    /// from minute 13-16, every Order wave piled on the two marker cells (up to 128 minions, "stacked" and "minion-idle" at (2802, 7091)
+    /// and (2796, 7367)), the steps grew to 200-540 ms and the match fell 19 s behind ("lag at 17 min"; minions "stuck in front of the
+    /// nexus"). The Chaos markers stand outside HQ_T2's 240.78 circle (247 and 309) and are left where they are.
+    /// </para>
+    /// Reconstruction, as Summoner's Rift's centre-lane nudges: the markers and the circle are Riot's files; how Riot's server let its
+    /// minions out of a stamped spawn is unrecovered. The moved spawns lie 412.78 units from the Order nexus: 196 (L01) and 121 (R01) units
+    /// from the markers, on the side of the lane.
+    /// </summary>
+    private static MapLayout TwistedTreeline2012(GameDataPaths paths)
+    {
+        var scene = new SceneFiles(paths);
+        var plain = FromScene(paths);
+        var nudges = new Dictionary<string, Position2>(StringComparer.Ordinal);
+        foreach (var nexus in plain.Nexuses)
+            foreach (var lane in plain.Lanes)
+            {
+                var side = nexus.Team == Team.Order ? "Order" : "Chaos";
+                if (scene.Mesh($"__P_{side}_Spawn_Barracks__{lane}01") is not { } marker) continue;
+                var at = scene.Central(marker);
+                var away = at - nexus.Position;
+                var distance = Math.Sqrt(away.X * away.X + away.Z * away.Z);
+                var wanted = nexus.PathfindingRadius + SpawnStampClearance;
+                if (distance >= wanted || distance < 1e-6) continue;
+                nudges[marker] = new Position2(away.X / distance * wanted - away.X, away.Z / distance * wanted - away.Z);
+            }
+        if (nudges.Count == 0) return plain;
+        Position2 Place(string mesh) => nudges.TryGetValue(mesh, out var nudge) ? scene.Central(mesh) + nudge : scene.Central(mesh);
+        return FromScene(paths, Place, null);
     }
 
     /// <summary>
