@@ -132,9 +132,10 @@ public static class Patch150Wire
         var output = opcode switch
         {
             0x58 => SynchVersion(p),
-            0x99 => Pad(p, 0x2E),
+            0x99 => WorldSendGameNumber(p),
             0x50 => CreateHero(p, units),
-            0xA6 => Cut(p, 74),
+            // CreateTurret: the 150 case (0x823eac) reads the net id at 5, the node at 9 and the name at 0xA only, but Riot's 150 server
+            // still sent the 132's 79 bytes (targetable byte at 0x4A, IsTargetableToTeam at 0x4B; replays of October 2012): unchanged.
             0x3C => SpawnPet(p),
             0x81 => SpawnMinion(p),
             0x67 when p.Length == 323 => CreateNeutral(p, units),
@@ -146,6 +147,12 @@ public static class Patch150Wire
             0x24 => DeathRecap(p),
             0x7C => Cut(p, 41),
             0x26 => Cut(p, 33),
+            // A building's (net id 0xFF......: inhibitors, nexus) visibility packets as Riot's 150 server sent them (LoLReplay replays of
+            // October 2012): EnterVisibility the 7-byte header and an empty item list, 8 bytes; EnterLocalVisibility the header alone, 7.
+            // The server's unit layout (look-at, character stack, movement, health) is not sent for them.
+            0xC3 when IsBuilding(p) && Patch150Movement.EnterVisibility(p) is { Length: >= 7 } building
+                && (BinaryPrimitives.ReadUInt16LittleEndian(building.AsSpan(5)) & 0x7FF) == 0 => Pad(Cut(building, 7), 8),
+            0xB6 when IsBuilding(p) => Pad(Cut(p, 5), 7),
             0xC3 => EnterVisibility(Patch150Movement.EnterVisibility(p)),
             0x65 => Patch150Movement.Group(p, withSpeed: false),
             0x68 => Patch150Movement.Group(p, withSpeed: true),
@@ -162,7 +169,11 @@ public static class Patch150Wire
             0xBE => Insert(p, 9, 1),
             0xC0 => BuffAdd(p, units),
             0x80 => Pad(p, 14),
-            0xD8 => Pad(p, 11),
+            // ShowHealthBar: 0x815700 reads bit 0 of the byte at 5 (show) and, only with bit 1 set, a bar type at 6 and a net id at 7. Riot's
+            // 150 server sent 7 bytes (replays of October 2012); the server's 132 packet (show at 5, 0 or 1) never sets bit 1.
+            0xD8 => Pad(p, 7),
+            // IncrementPlayerScore: the 150 case (0x826f39) reads to the float at 0xC; Riot's 150 server sent 20 bytes, the last 4 zero.
+            0xE3 => Pad(p, 20),
             0x2C => Pad(p, p.Length + 1),
             0x1A or 0x35 or 0x36 or 0x37 => SlotSpellData(p, opcode),
             0x47 => MapPingToClient(p),
@@ -332,6 +343,8 @@ public static class Patch150Wire
         }
         return output;
     }
+
+    private static bool IsBuilding(ReadOnlySpan<byte> p) => p.Length >= 5 && p[4] == 0xFF;
 
     private static byte[] Pad(ReadOnlySpan<byte> p, int length)
     {
@@ -598,8 +611,10 @@ public static class Patch150Wire
         return output;
     }
 
-    // CreateNeutral (132 0x67, 150 0x60, case 0x823bb2): 330 bytes, the 132 packet up to the group number at 0x13E, then BuffSide i32 at
-    // 0x142 and RevealEvent i32 at 0x146 (the 132 behaviour-tree byte at 0x142 is not read). Both go to the camp of that group number
+    // CreateNeutral (132 0x67, 150 0x60, case 0x823bb2): the 132 packet up to the group number at 0x13E, then BuffSide i32 at
+    // 0x142 and RevealEvent i32 at 0x146 (the 132 behaviour-tree byte at 0x142 is not read). The client reads 330 bytes; Riot's 150
+    // server sent 331, a zero byte after RevealEvent (replays of October 2012, every camp), so the packet is 331 bytes. Riot's values
+    // match the ones below: BuffSide 100/200 for the buff camps, 0 otherwise; RevealEvent 0x2A for the Baron camp, 0x42 for the rest. Both go to the camp of that group number
     // (0x9286c0 -> 0x9285b0): a new camp stores them at +0x150 / +0x154; an existing camp takes BuffSide only when it is not 0 and
     // RevealEvent only when it is not 0x42. When the camp empties (NeutralCampEmpty, 0x865590) and the local hero is near, the client
     // plays the camp's RevealEvent if it is not 0x42; otherwise Interactive3DRevealEnemyBuffSteal (0x2C) when BuffSide is the local
@@ -610,7 +625,7 @@ public static class Patch150Wire
     // to the match's Patch150Units; Nashor is the Worm (Riot's 4.17 server sent 42 = 0x2A for the Baron camp, 43 = 0x2B for the Dragon).
     private static byte[] CreateNeutral(ReadOnlySpan<byte> p, Patch150Units units)
     {
-        var output = Pad(Cut(p, 0x142), 0x14A);
+        var output = Pad(Cut(p, 0x142), 0x14B);
         var (buffSide, revealEvent) = units.CampOf(BinaryPrimitives.ReadInt32LittleEndian(p[0x13E..]));
         BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x142), buffSide);
         BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x146), revealEvent);
@@ -630,11 +645,12 @@ public static class Patch150Wire
     // SpawnPet (132 0x3C, 150 0x36, world packet switch 0x8233b0): the 150 case reads the pet's netid at 1 (it deletes any unit of that
     // id, then the pet routine 0x91e6c0 gives the new pet that id and the node at 9) and finds the owner by the id at 5; 132 has them the
     // other way round (owner at 1, pet at 5). The 132 minimap-icon byte at 0x12F is no longer read: 150 takes bit 2 of the flags at 0x10E
-    // (stored at the unit's 0x336F, 132's 0x311E). The rest of the 304 bytes is read at the 132 offsets.
+    // (stored at the unit's 0x336F, 132's 0x311E). The rest is read at the 132 offsets. Riot's 150 server sent 303 bytes, without the
+    // 132 minimap byte (replays of October 2012: Wukong's decoy), so the packet stops at the end of the AI script name (0x12F).
     private static byte[] SpawnPet(ReadOnlySpan<byte> p)
     {
-        var output = p.ToArray();
-        if (p.Length < 9) return output;
+        if (p.Length < 9) return p.ToArray();
+        var output = p[..Math.Min(p.Length, 0x12F)].ToArray();
         p.Slice(1, 4).CopyTo(output.AsSpan(5));
         p.Slice(5, 4).CopyTo(output.AsSpan(1));
         if (p.Length > 0x12F && p[0x12F] != 0) output[0x10E] |= 4;
@@ -642,6 +658,26 @@ public static class Patch150Wire
     }
 
     // 150 sets the auto-attack slot and the critical one; it ignores -1, so a reset keeps the client's current slots.
+    // WorldSendGameNumber (132 0x99 -> 150 0x8F, case 0x825cda): game id u64 at 5, platform char[32] at 0xD, summoner name char[128]
+    // at 0x2D, 173 bytes as Riot's 150 server sent it (replays of October 2012: "EUW1" and the recording player's name). The 132 packet
+    // has the platform at 0xD and, after its NUL, the name (LoadingPackets.WorldSendGameNumber).
+    private static byte[] WorldSendGameNumber(ReadOnlySpan<byte> p)
+    {
+        var output = new byte[173];
+        p[..Math.Min(p.Length, 0xD)].CopyTo(output);
+        if (p.Length <= 0xD) return output;
+        var rest = p[0xD..];
+        var end = rest.IndexOf((byte)0);
+        var platform = end < 0 ? rest : rest[..end];
+        platform[..Math.Min(platform.Length, 31)].CopyTo(output.AsSpan(0xD));
+        if (end < 0) return output;
+        var name = rest[(end + 1)..];
+        var nameEnd = name.IndexOf((byte)0);
+        if (nameEnd >= 0) name = name[..nameEnd];
+        name[..Math.Min(name.Length, 127)].CopyTo(output.AsSpan(0x2D));
+        return output;
+    }
+
     private static byte[] SetAutocast(ReadOnlySpan<byte> p)
     {
         var output = Pad(p, 7);

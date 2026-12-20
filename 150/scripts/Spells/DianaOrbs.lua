@@ -4,6 +4,9 @@
 -- near it. The shield absorbs Effect3 (55/80/105/130/155 at ranks 1-5) + Coefficient2 (0.45) ability power for Effect1 (4) seconds; it is
 -- put back whole when the third orb bursts (the 150 tooltip: "This shield is refreshed if the third sphere detonates").
 SelfExecuteBuildingBlocks = {
+  -- DianaOrbs carries the Instacast flag (SpellData Flags bit 2): the 1.0.0.150 client plays no clip for it, the server plays the data's
+  -- AnimationName (Spell2), blended and unlocked (RiotZed 4.17 replays it from 4.14 captures, kit.authored.record-animation-replay).
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell2", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = true, Lock = false } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "diana_w_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 1, DestVar = "Level" } },
   { Function = BBGetStat, Params = { Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "AbilityPower" } },
