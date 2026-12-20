@@ -328,6 +328,11 @@ public sealed class BuffPayload
     /// </summary>
     public double WireDurationMargin { get; set; }
     /// <summary>
+    /// 1.0.0.150: the package key of the script run that added the buff (BbNativeHandlers.EffectPackage150: "[Character]" with the
+    /// caster's character and skin, "[Item]&lt;id&gt;", "[Shared]"), which BuffAdd2 carries (Patch150Wire.BuffAdd); 0 for an add no script made.
+    /// </summary>
+    public uint WirePackage150 { get; set; }
+    /// <summary>
     /// The add is server-side bookkeeping only: its script's logic needs the buff (<c>BBIfHasBuff</c> names it and its
     /// duration is the marker's) but no packet may carry it to the stock client. Its script's buff template is Riot's
     /// copy-paste of Morgana's Q (<c>BuffName='Dark Binding'</c>, <c>BuffTextureName='FallenAngel_DarkBinding.dds'</c>,
