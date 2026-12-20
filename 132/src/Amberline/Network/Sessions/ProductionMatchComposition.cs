@@ -705,6 +705,10 @@ internal static class ProductionMatchComposition
         spells.SummonerScripts = summonerScripts;
         // Batch 419 (Reconstruction): an effect the wire sends unbound at a dead unit ends with that unit's corpse (SpellSystem.EndEffectWithUnitCorpse).
         delivery.UnboundEffectAtDeadUnit += spells.EndEffectWithUnitCorpse;
+        // Amber Classic (game dcd6bd3c, 19 December 2026): a lifecycle packet that cannot be built is skipped (ReplicationDelivery.TryBuildLifecycle)
+        // and written here, instead of stopping the match.
+        delivery.LifecyclePacketFailed += (victim, ex) => sessionLog?.Write("SESSION", "ERROR", "replication.lifecycle.failed",
+            new Dictionary<string, object?> { ["victim"] = victim, ["error"] = ex.ToString() });
         hooks.SummonerHooks = summonerScripts.Bind(spells, hooks.LoadoutHooks, LogScriptException);
         // Batch 144 step 1: the item copies' own scripts. Its sink has its own slot next to the summoner spells' for
         // the same reason: an item is not a champion script, every hero of every champion buys them, and the ten

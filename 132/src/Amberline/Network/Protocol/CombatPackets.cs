@@ -989,15 +989,17 @@ public static class CombatPackets
     /// </summary>
     public static PlaintextPacket ChampionDie(uint victimNetId, uint killerNetId, float goldGiven, IReadOnlyList<uint> assists)
     {
-        if (assists.Count > 11) throw new ArgumentOutOfRangeException(nameof(assists));
+        // Amber Classic (game dcd6bd3c, 19 December 2026: a champion hit by more than 11 practice dummies stopped the whole match here): the client
+        // asserts mAssistCount below 12, so a longer list is cut to its first 11 assistants instead of throwing.
+        var assistCount = Math.Min(assists.Count, 11);
         using var writer = ProtocolEncoding.Writer(66, out var stream);
         writer.Write((byte)0xAC);
         writer.Write(victimNetId);
         writer.Write(ChampionDieEvent);
         writer.Write(killerNetId == 0 ? victimNetId : killerNetId);
         writer.Write(goldGiven);
-        writer.Write((uint)assists.Count);
-        for (var slot = 0; slot < 12; slot++) writer.Write(slot < assists.Count ? assists[slot] : 0u);
+        writer.Write((uint)assistCount);
+        for (var slot = 0; slot < 12; slot++) writer.Write(slot < assistCount ? assists[slot] : 0u);
         writer.Flush();
         // The references are the catalog row's (offsets 1 and 6); the assists are heroes, which every client holds.
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(victimNetId), Target(killerNetId == 0 ? victimNetId : killerNetId));
