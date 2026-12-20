@@ -72,6 +72,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // (the caster's stop routine), so that send opens no windup and no channel on the server
         // either. Reconstruction (batch 400): follows the batch 393 choice that the caster's client gets the missile alone.
         if (!missileOnlyForCaster) NoteCastWindup(caster, info);
+        info = WithDesignerTimes150(info);
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueCast(new SpellCastReplicationMessage(
@@ -136,6 +137,31 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         if (channel > 0.0 && (info.Flags & 0x01) == 0 && _data.SpellHasUncancellableChannel(name))
             SpellWindup.BeginChannel(caster, castFrame, info.ExtraCastTime + info.DesignerTotalTime,
                 _data.Spell(name).RawFlag("SpellData*CannotBeSuppressed"));
+    }
+
+    /// <summary>
+    /// The designer cast and total times Riot's 1.0.0.150 server put in a spell's cast answer (LoLReplay replays of October 2012, 21 spells
+    /// checked against the records: Overdrive 0.404/1.246, PowerFist 0.522/1.533, AspectOfTheCougar 0.529/2.0, Pounce, Swipe, Volley and
+    /// EzrealEssenceFlux 0.25/1.0): the record's OverrideCastTime when not 0, else SpellDelayCastTime 0.5 x (1 + DelayCastOffsetPercent), and
+    /// SpellDelayTotalTime 2.0 x (1 + DelayTotalTimePercent) (the client's defaults: the 150 release ships no GlobalSpellData, see
+    /// GameData.DesignerTotalTime). Instacast changes neither (the server's own cast delay stays 0 for it). An attack (flags bit 0) and a
+    /// spell with a ChannelDuration (BbChampionModule.Channelled, SummonersRecall: Recall 0.5/8.5, Galio R 0.25/2.25 as Riot's) keep the times
+    /// their sender wrote.
+    /// The server's windup and channel gates read the times before this (NoteCastWindup), which only differ for an Instacast spell, whose
+    /// answer the client hands to its instant-cast routine without a SpellCaster (batch 575).
+    /// </summary>
+    private SpellCastInfo WithDesignerTimes150(SpellCastInfo info)
+    {
+        if ((info.Flags & 0x01) != 0) return info;
+        _spellNamesByHash ??= SpellNamesByHash();
+        if (!_spellNamesByHash.TryGetValue(info.SpellHash, out var name) || _data.SpellChannelDuration(name) > 0.0) return info;
+        SpellData spell;
+        try { spell = _data.Spell(name); }
+        catch (InibinException) { return info; }
+        double Number(string key) => spell.Raw.TryGetValue(InibinReader.KeyHash(key), out var value) && value.IsNumeric ? value.AsDouble() : 0.0;
+        var overrideCast = Number("SpellData*OverrideCastTime");
+        var cast = overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent"));
+        return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)_data.DesignerTotalTime(spell) };
     }
 
     // The cast packet's spell carries the Instacast bit (SpellData*Flags 4), the bit Client_DoCastSpell tests.
