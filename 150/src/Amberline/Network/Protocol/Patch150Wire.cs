@@ -156,6 +156,14 @@ public static class Patch150Wire
             retarget[0] = 0xEB;
             return retarget;
         }
+        // The end of a charged cast has no 132 packet: the server's number becomes the 150 CastSpellAns 0xB2 with isEndCharge (bit 0 @9) set.
+        if (opcode == SpellPackets.EndChargeCastAnswerOpcode && p.Length > 9)
+        {
+            var end = Insert(p, 9, 1);
+            end[0] = 0xB2;
+            end[9] = 1;
+            return end;
+        }
         // SetShopEnabled has no 132 packet either: the server's number becomes the 150 opcode 0xED (ItemsPackets.SetShopEnabled).
         if (opcode == ItemsPackets.SetShopEnabledOpcode && p.Length == 6)
         {
