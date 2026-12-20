@@ -273,11 +273,15 @@ public static class Patch150Wire
     // (0x90d7b0); the cooldown float stays at 6 (10 bytes). The server puts the summoner flag in bit 7, so a summoner cooldown landed on
     // the champion book's slot 0/1 with the VO flag.
     // A slot above 63 has no place in the 150 byte: the packet is dropped, not sent to another slot.
+    // Bit 7 (Riot's 150/151 replays, 1 767 of them): only on the champion book's slot 3, and only when a script sets that cooldown
+    // (BBSetSlotSpellCooldownTime and its Ver2, whatever their BroadcastEvent): Ezreal's and Ryze's cooldown cuts, Skarner, Zilean's
+    // Rewind, the end of Irelia's, Twisted Fate's, Wukong's, Talon's, Riven's, Ahri's, Katarina's, Jarvan's ultimates. The engine's own
+    // R cooldowns (cast, form swap, ammo: Nidalee, Elise, Jayce, Teemo...) leave it clear. It comes as the server's 11th byte.
     private static byte[]? SetCooldown(ReadOnlySpan<byte> p)
     {
         if (p.Length < 10 || (p[5] & 0x40) != 0) return null;
-        var output = p.ToArray();
-        output[5] = (byte)((p[5] & 0x3F) | ((p[5] & 0x80) != 0 ? 0x40 : 0));
+        var output = p[..10].ToArray();
+        output[5] = (byte)((p[5] & 0x3F) | ((p[5] & 0x80) != 0 ? 0x40 : 0) | (p.Length > 10 && p[10] != 0 ? 0x80 : 0));
         return output;
     }
 
@@ -537,15 +541,20 @@ public static class Patch150Wire
 
     // 132 171 bytes -> 150 168: the team u32, flags byte and IsTargetableToTeam become one u16 (bits 0-8 team, 9 ignore collision,
     // 10 ward, 12 behaviour-tree creation); targetability is replicated in 150.
+    // Riot's 1.0.0.150/151 traffic (150/replays: 1 860 spawns of 22 characters, wards, traps, pets, cubes, alone or inside EnterVisibility):
+    // the packet's sender id is the unit's own net id (132: 0), bit 13 of the u16 is always set, and the u32 at 0x20 is always 0x02000000
+    // (TargetableToAll, the cubes and traps included); the rest is the 132 layout.
     private static byte[]? SpawnMinion(ReadOnlySpan<byte> p)
     {
         if (p.Length != 171) return p.ToArray();
         var output = new byte[168];
         p[..0x1E].CopyTo(output);
+        p.Slice(5, 4).CopyTo(output.AsSpan(1));
         var team = BinaryPrimitives.ReadUInt32LittleEndian(p[0x1E..]) & 0x1FF;
         var flags = p[0x22];
-        var bits = team | ((flags & 1u) << 9) | (((flags >> 1) & 1u) << 10) | (((flags >> 2) & 1u) << 12);
+        var bits = team | ((flags & 1u) << 9) | (((flags >> 1) & 1u) << 10) | (((flags >> 2) & 1u) << 12) | (1u << 13);
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(0x1E), (ushort)bits);
+        BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(0x20), CombatPackets.SFlagTargetableToAll);
         p.Slice(0x27, 4).CopyTo(output.AsSpan(0x24));
         p.Slice(0x2B, 128).CopyTo(output.AsSpan(0x28));
         return output;
