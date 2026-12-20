@@ -500,7 +500,9 @@ public static class BbBaseLibrary
         var table = c.Table("SrcVarTable", false);
         if (c.Value("SrcVar") is { } name) text = BbRuntime.Concat(text, BbRuntime.ToStringValue(table[name]));
         var owner = Slot(c, "OwnerVar", "Owner");
-        c.Host.Say(owner, text as string ?? (text is null ? null : BbRuntime.ToStringValue(text)));
+        // FloatTextType150 (Amberline, not a retail parameter): the 150 client's floating text type, for a script written or patched here.
+        var type = c.Value("FloatTextType150") is { } given ? (int)(BbRuntime.NumberOrNull(given) ?? 0.0) : 0;
+        c.Host.Say(owner, text as string ?? (text is null ? null : BbRuntime.ToStringValue(text)), type);
     }
 
     private static void TeleportToPoint(BbCall c)
