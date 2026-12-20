@@ -20,6 +20,7 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirResultChecks.cs" />
     <!-- 1.0.0.150 line: buffs update and end on their holder's pass (Riot replays, 20 December 2026); this project has its own copy. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\AiFullSightProposalChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\NeutralOldLifePendingChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbApBonusTowerChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbBuffActionsScheduleChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\B937PantheonStrikeChecks.cs" />

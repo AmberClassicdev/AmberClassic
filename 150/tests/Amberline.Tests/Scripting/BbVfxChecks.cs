@@ -373,7 +373,9 @@ public static class BbVfxChecks
         var gem = Calls(match, "taricgemstorm.troy");
         TestAssert.Equal(1, gem.Count, "Radiance's own effect");
         TestAssert.Equal((match.Hero.NetId, match.Hero.NetId), (gem[0].Bind, gem[0].Target), "on Taric, target object Taric");
-        TestAssert.Equal(0, Calls(match, "Taric_HammerInternal.troy").Count, "the effect the client has no particle for is not sent");
+        // 1.0.0.150: the name the client has no particle for is sent all the same, as Riot's server (taric_hammerinternal 102 times in the
+        // 150/151 replays).
+        TestAssert.Equal(1, Calls(match, "Taric_HammerInternal.troy").Count, "the effect the client has no particle for is sent, as Riot");
         // The 0x8C packets: the aura names its holder as bind and target object, Radiance's own effect is Taric's, no HammerInternal hash.
         var creates = Packets(wire, 0x8D).Select(Fx).ToList();
         var auraFx = creates.Single(fx => fx.Hash == SpellPackets.BuffNameHash("Taric_GemStorm_Aura"));
@@ -381,8 +383,9 @@ public static class BbVfxChecks
             "0x8C Taric_GemStorm_Aura: bind and target object are the ally, no bone, flag 0x20 (Riot's 150 replays: 0x20 on this effect)");
         var gemFx = creates.Single(fx => fx.Hash == SpellPackets.BuffNameHash("taricgemstorm"));
         TestAssert.Equal((match.Hero.NetId, match.Hero.NetId), (gemFx.Bind, gemFx.Target), "0x8C taricgemstorm: Taric binds and targets himself");
-        TestAssert.False(creates.Any(fx => fx.Hash == SpellPackets.BuffNameHash("Taric_HammerInternal")),
-            "no 0x8C for the hash the client logs 'Match not found' for (0560EECC)");
+        // 1.0.0.150: sent although the client logs 'Match not found' for it, as Riot's server sent it (102 times in the 150/151 replays).
+        TestAssert.True(creates.Any(fx => fx.Hash == SpellPackets.BuffNameHash("Taric_HammerInternal")),
+            "the 0x8C for the hash the client logs 'Match not found' for (0560EECC), as Riot");
         TestAssert.Equal(0x0560EECCu, SpellPackets.BuffNameHash("Taric_HammerInternal"), "that hash is Taric_HammerInternal (owner's r3dlog)");
         // The aura buff is renewed every second for ten seconds: its id must survive every renewal.
         Run(match, wire, 13.0);
@@ -634,10 +637,12 @@ public static class BbVfxChecks
                 }
             }
             match.Advance(3.0);
+            // 1.0.0.150: Taric_HammerInternal.troy (no particle file) is sent, as Riot's server sent it (102 times in the 150/151 replays).
             foreach (var call in match.Log.EffectCalls)
             {
                 created++;
-                if (!known.Contains(Stem(call.Name).ToLowerInvariant())) missing.Add($"{champion}: {call.Name}");
+                if (!known.Contains(Stem(call.Name).ToLowerInvariant()) &&
+                    !call.Name.Equals("Taric_HammerInternal.troy", StringComparison.OrdinalIgnoreCase)) missing.Add($"{champion}: {call.Name}");
             }
             // The scripts' own names too, whether or not a scenario reaches them.
             var resolver = new BbScriptResolver(GameData.Default.Paths).Resolve(champion);
