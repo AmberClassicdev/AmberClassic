@@ -1497,7 +1497,25 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         Position2 facing;
         if (BbSpellHost.Distance(unit.Position, target) <= 1e-6) unit.Facing = facing = new Position2(0.0, 1.0);
         else facing = Geometry.FaceTowards(unit, target);
-        if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendFaceDirection(unit, new Position3(facing.X, 0.0, facing.Z));
+        if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendFaceDirection(unit, FaceVector3(unit, location, target, facing));
+    }
+
+    /// <summary>
+    /// 1.0.0.150: the face packet's vector as Riot's server sent it for a script's BBFaceDirection (150/151 replays: EzrealMysticShot,
+    /// AhriOrbofDeception, Headbutt...): the 3D unit vector from the unit, at its ground height, to the point, at its own height, so it
+    /// carries a small Y wherever the two heights differ (Ezreal -0.003 to 0.001, SightWard up to 0.2). Ours sent a flat vector. The point's
+    /// height is the location's y when the script's table has one, else the ground's.
+    /// </summary>
+    private Position3 FaceVector3(Entity unit, object location, Position2 target, Position2 facing)
+    {
+        if (BbSpellHost.Distance(unit.Position, target) <= 1e-6) return new Position3(facing.X, 0.0, facing.Z);
+        var navigation = Spells.Movement.Navigation;
+        var to = location is BbTable table && table["y"] is { } y ? BbRuntimeNames.Number(y) : navigation.HeightAt(target);
+        var dx = target.X - unit.Position.X;
+        var dy = to - navigation.HeightAt(unit.Position);
+        var dz = target.Z - unit.Position.Z;
+        var length = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        return new Position3(dx / length, dy / length, dz / length);
     }
 
     private void GetCastRange(BbCall call)
