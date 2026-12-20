@@ -142,11 +142,11 @@ public static partial class ChampionLiveRegressionChecks
             var missile = data.Spell("RocketGrabMissile", 5);
             var raw = missile.Raw.Keys.ToDictionary(key => key, key => missile.Raw[key]);
             raw[InibinReader.KeyHash("SpellData*LineWidth")] = InibinValue.FromDouble(120);
-            // The client reads the range of the cast level (SpellData.CastRangeAt), so the injected 800 must replace the level entries too.
+            // The client reads the range of the cast level (SpellData.CastRangeAt), so the injected 600 must replace the level entries too.
             for (var level = 1; level <= SpellData.MaxSpellLevel; level++)
-                raw[InibinReader.KeyHash($"SpellData*CastRange{level}")] = InibinValue.FromDouble(800);
+                raw[InibinReader.KeyHash($"SpellData*CastRange{level}")] = InibinValue.FromDouble(600);
             spells[("RocketGrabMissile", 5)] = missile with
-                { CastRange = 800, MissileSpeed = 400, Raw = new InibinData(raw) };
+                { CastRange = 600, MissileSpeed = 400, Raw = new InibinData(raw) };
             spells[("StaticField", 3)] = data.Spell("StaticField", 3) with { CastRadius = 750 };
             return data;
         }
@@ -169,19 +169,22 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(victim.Health < health, "injected width hits the off-axis victim");
         }
 
-        // Range: a victim 1050 on the axis is beyond the injected 800 (and inside the shipped 1050).
+        // Range: a victim 950 on the axis is beyond the injected 600, even counting the line's width and the victim's radius at the line's
+        // end (600 + 120 + 65), and inside the shipped 1050. The victim stays within 1000 of the hero: a unit set farther from this spot
+        // is moved back by the placement (1050 came back as about 951, which the line's end reached with an injected 800).
         using (var match = new Match("Blitzcrank", Team.Order, data: Injected()))
         {
             var hero = match.Hero(0);
             var far = match.Hero(1);
             hero.SpellRanks[3] = 0;
-            far.Position = hero.Position + new Position2(1050, 0);
+            far.Position = hero.Position + new Position2(950, 0);
             far.SpellBlock = 0;
             far.HealthRegen = 0;
+            TestAssert.Near(950, far.Position.X - hero.Position.X, 1.0, "the victim stays where it was set");
             var health = far.Health;
             match.CastGround(0, far.Position);
             match.Runtime.Tick(3.0);
-            TestAssert.Near(health, far.Health, 1e-9, "the injected range 800 stops the line short of the victim");
+            TestAssert.Near(health, far.Health, 1e-9, "the injected range 600 stops the line short of the victim");
         }
 
         // Static Field: the injected radius 750 reaches a victim 700 away; the damage is 250 + 1.0 AP (the script's DamageByLevel and ratio).
