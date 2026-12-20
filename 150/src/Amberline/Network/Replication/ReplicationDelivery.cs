@@ -248,6 +248,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         RefreshManagedBallProjections();
         QueueHealAnnouncements();
         DropPreDeathStarts();
+        MoveHeroDeathsBehindTheirBuffClears();
         AnnounceCastsBeforeTheirSlotRenames();
         MoveToggleCarriersBehindTheirSlotRenames();
         _queuedTemplateIds.Clear();

@@ -59,6 +59,29 @@ public static class ChangedSpellChecks
         TestAssert.True(match.Runtime.World.Entities.Values.Any(e => e.Name == "HiddenMinion" || e.ChampionName == "OlafAxe"), "the axe lies where it landed");
     }
 
+    // Riot's 1.0.0.150/151 servers: the axe (OlafAxeThrow, cast with the force-casting bit, 0.25 s designer cast time) leaves after Olaf's windup,
+    // not at the click (OlafAxeThrowCast is an Instacast), and a unit the axe passes through and lands beside carries one olafSlow, renewed
+    // (count 1 on all 929 adds and 87 updates in the replays), not two stacked slows.
+    [Check("authored150.olaf-undertow-axe-leaves-after-the-windup-and-slows-once")]
+    public static void OlafUndertowWindupAndOneSlow()
+    {
+        using var match = Arena("Olaf");
+        match.Runtime.HeroStats.Refresh(match.Foe, push: false);
+        var speed = match.Foe.Speed;
+        TestAssert.True(match.Cast(0, at: match.Foe.Position), "Q casts at the foe, the axe lands 50 past it");
+        match.Advance(0.2);
+        TestAssert.True(Buff(match.Foe, "olafSlow") is null, "0.2 s after the click the axe has not left yet (0.25 s windup)");
+        match.Advance(0.8);
+        var slows = match.Foe.Buffs.Where(b => b.Name == "olafSlow").ToList();
+        TestAssert.Equal(1, slows.Count, "one olafSlow on the foe");
+        TestAssert.Equal(1, slows[0].Stacks, "the landing renews the axe's slow instead of stacking a second one");
+        TestAssert.Near(speed * (1 - Effect("OlafAxeThrow", 2, 1) / 100.0), match.Foe.Speed, 0.5, "one slow of Effect2 percent");
+        match.Advance(2.5);
+        TestAssert.True(Buff(match.Foe, "olafSlow") is null, "the slow ends 2.5 s after the renewal");
+        TestAssert.Near(speed, match.Foe.Speed, 0.5, "and the foe's speed is back");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + string.Join(" | ", match.Module.ScriptFailures.Select(f => f.Message)));
+    }
+
     [Check("authored150.olaf-picking-up-the-axe-takes-four-and-a-half-seconds-off-undertow")]
     public static void OlafAxePickup()
     {
