@@ -267,12 +267,24 @@ public sealed partial class GameDataPaths
                         StringComparison.OrdinalIgnoreCase);
                 preloads ??= StubText(stub);
                 if (kept || !preloads.Contains(effect.ToLowerInvariant(), StringComparison.Ordinal)) continue;
+                // A patch that sets the slot itself draws the particle its own way (Morgana's Blackthorn skin swaps DarkBinding_tar for its variant).
+                if (PatchSetsGlobal(name, slot)) continue;
                 var bone = GlobalText(before, index == 1 ? "AutoBuffActivateAttachBoneName" : $"AutoBuffActivateAttachBoneName{index}");
                 (torches ??= []).Add((slot, effect, bone is { Length: > 0 } ? bone : null));
             }
             if (torches is not null) found[name] = torches;
         }
         return found;
+    }
+
+    /// <summary>Whether the patch of <paramref name="scriptFileName"/> (Patches/&lt;Name&gt;.lua) sets the plain global <paramref name="global"/>.</summary>
+    private static bool PatchSetsGlobal(string scriptFileName, string global)
+    {
+        if (PatchFor(scriptFileName) is not { } patch) return false;
+        var patches = LuaTableSource.Load(File.ReadAllText(patch), patch);
+        if (patches.Status != LuaLoadStatus.Success || !patches.Globals.TryGetValue("Patches", out var list)) return false;
+        return Items(list).Any(entry => entry is LuaValue.Map map && Text(map, "Global") == global && Field(map, "Value") is not null &&
+            Field(map, "Function") is null);
     }
 
     private static string? GlobalText(LuaLoadResult loaded, string key) =>
