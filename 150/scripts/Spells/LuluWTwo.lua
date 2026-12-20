@@ -1,6 +1,8 @@
 -- Lulu, Whimsy on an enemy: the bolt and the polymorph (see LuluW.lua). NOT RETAIL: written for Amberline.
 -- The target shows as LuluSquill, is silenced and disarmed, and loses Effect4 movement speed for Effect3 seconds. Reconstruction (RiotZed
 -- 4.17, MIT): the polymorph is a silence that tenacity shortens.
+-- The silence is BBSetStatus SetSilenced, as the shipped Silence buff does it: the add then reaches the client with its Global_Silence torch
+-- and "Polymorphed" popup (Riot's 1.0.0.150/151 replays: BuffAdd LuluWTwo on 41 of 46 hits). With SetCanCast it was kept on the server.
 -- The critter is one of the three the 150 file preloads: LuluSquill, LuluCupcake with Bittersweet Lulu (skin 1), LuluKitty with Wicked
 -- Lulu (skin 2); the 150 files do not say which skin has which, the pairing is the one players know. lulu_w_polymorph_01.troy is on the
 -- critter's bone "root" while it lasts (effect and bone preloaded by the 150 file).
@@ -19,7 +21,7 @@ TargetExecuteBuildingBlocks = {
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Slow", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
-  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanCast } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetSilenced } },
   { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "LuluSkin" } },
   { Function = BBIf, Params = { Src1Var = "LuluSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBPushCharacterData, Params = { SkinName = "LuluCupcake", TargetVar = "Owner", IDVar = "Model", IDVarTable = "InstanceVars",
@@ -40,13 +42,13 @@ OnBuffActivateBuildingBlocks = {
 }
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
-  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanCast } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetSilenced } },
   { Function = BBIncStat, Params = { Stat = IncFlatMovementSpeedMod, TargetVar = "Owner", DeltaVar = "Slow", DeltaVarTable = "InstanceVars",
       Delta = 0 } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanAttack } },
-  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanCast } },
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetSilenced } },
   { Function = BBPopCharacterData, Params = { TargetVar = "Owner", IDVar = "Model", IDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Poof", EffectIDVarTable = "InstanceVars" } },
 }
