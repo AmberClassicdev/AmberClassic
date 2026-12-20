@@ -723,8 +723,14 @@ public sealed class AirXmppHost : IAsyncDisposable
             return;
         }
         var from = RoomJid(roomKey, sender.Nickname);
+        // The room reflects the sender's stanza id (XEP-0045 7.4). The 1.70 client needs it: ChatRoom.sendHiddenMessage
+        // sends lobby state (the invite list, InviteController.broadcastInviteStatus) as a groupchat whose id starts with
+        // "hm_", and ChatRoom.room_groupMessageHandler turns such a message into a PlayerRoomEvent instead of a chat line.
+        // Without the id every member saw the <invitelist> XML as text.
+        var id = stanza.Attribute("id")?.Value;
+        var idAttribute = id is { Length: > 0 and <= 128 } ? $" id='{XmlEscape(id)}'" : "";
         foreach (var member in occupants.Select(x => x.Connection).Distinct())
-            await member.SendAsync($"<message from='{XmlEscape(from)}' to='{XmlEscape(member.FullJid)}' type='groupchat'><body>{XmlEscape(body!)}</body></message>").ConfigureAwait(false);
+            await member.SendAsync($"<message from='{XmlEscape(from)}' to='{XmlEscape(member.FullJid)}' type='groupchat'{idAttribute}><body>{XmlEscape(body!)}</body></message>").ConfigureAwait(false);
     }
 
     private static Task SendMucErrorAsync(Connection connection, string roomKey, string nickname, string code, string condition) =>
