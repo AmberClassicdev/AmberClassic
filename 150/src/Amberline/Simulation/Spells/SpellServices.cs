@@ -332,6 +332,10 @@ public interface ISpellEffectSink
     /// <summary>The 150 FXCreateGroup fourth net id (@0xC of an effect) the next <see cref="CreateEffect"/> records (0: none); Riot's 150
     /// server names the attacker there on a spell's hit effect (BbHookRouter.DrawDefaultEffect).</summary>
     uint EffectFourthNetId { get => 0; set { } }
+    /// <summary>1.0.0.150: marks the start of a cast's hooks (-1: the sink orders nothing; ProtocolSpellEffectSink, ReplicationDelivery.HoldCastHooks).</summary>
+    int CastHooksMark() => -1;
+    /// <summary>1.0.0.150: what <paramref name="caster"/>'s cast hooks queued since <paramref name="mark"/> follows that cast's answer.</summary>
+    void HoldCastHooks(Entity caster, int mark) { }
     void KillEffect(uint effectNetId);
     /// <summary>Batch 726: a persistent effect whose owner ended without removing it stops replaying on late sight; only a copy a late sight
     /// replayed is killed (<c>BbSpellHost.RetireOwnedEffects</c>). Capture-only sinks have no views.</summary>

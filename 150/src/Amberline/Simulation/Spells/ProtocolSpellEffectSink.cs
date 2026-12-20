@@ -54,6 +54,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         _data = data ?? GameData.Default;
     }
 
+    /// <inheritdoc/>
+    public int CastHooksMark() => _queue is Amberline.Network.Replication.ReplicationDelivery delivery ? delivery.CastHooksMark() : -1;
+
+    /// <inheritdoc/>
+    public void HoldCastHooks(Entity caster, int mark)
+    {
+        if (mark >= 0 && _queue is Amberline.Network.Replication.ReplicationDelivery delivery) delivery.HoldCastHooks(caster.NetId, mark);
+    }
+
     public bool IsReferenceReady(Entity unit) => unit.UnitType is not (UnitType.Minion or UnitType.Monster) || unit.Created;
 
     public void SendCast(Entity caster, SpellCastInfo info, long casterPositionSyncId = 0, bool missileOnlyForCaster = false)
@@ -663,6 +672,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, uint> _fourths = new();
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, uint> _buffPackages = new();
+
+    /// <summary>
+    /// The 150 package key of the last buff add sent for this holder's slot, 0 for none (Patch150Units.BuffPackageOfAdd). Riot's 150 server
+    /// fills it on every BuffAdd2: of the 15 642 adds in the 1.0.0.150 replays none carries 0; 7 446 name the caster's character and skin
+    /// ([Character]MissFortune00 on MissFortunePassiveStack), the others an item ([Item]3022), [Shared] or a monster's character.
+    /// </summary>
+    public uint BuffPackageOf(uint holderNetId, byte slot) => _buffPackages.TryGetValue(((ulong)holderNetId << 8) | slot, out var key) ? key : 0;
+
     /// <inheritdoc />
     public uint EffectFourthNetId { get; set; }
 
@@ -687,6 +705,17 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public uint CreateHitEffect(string effectName, Position2 position, uint bindNetId, double height) =>
         CreateEffectAt(effectName, position, bindNetId: bindNetId, flags: 0x08, heightProvider: (x, z) => _height(x, z) + height);
 
+    /// <summary>
+    /// 1.0.0.150: the particles of the shared Taunt buff (DATA/Spells/Taunt.luaobj, which picks one by the taunter's mark), drawn natively
+    /// (BbNativeHandlers.DrawTauntEffects). Riot's server sent them under the [Shared] package with flags 0x20 (EFFCREATE_SIMULATE_WHILE_OFF_SCREEN),
+    /// as a script's effects: replays 150 (26 galio_taunt_unit_indicator) and 151 (62 of it, 100 Global_Taunt_multi_unit, 35 Global_Taunt,
+    /// 86 shen_shadowDash_unit_impact), none under another key. Without it they went out under key 0 with flags 0.
+    /// </summary>
+    private static readonly HashSet<string> TauntParticles150 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "galio_taunt_unit_indicator", "Global_Taunt_multi_unit", "global_taunt", "shen_shadowDash_unit_impact",
+    };
+
     private uint CreateEffectAt(string effectName, Position2 position, Position2? target = null,
         uint targetNetId = 0, uint bindNetId = 0, Position3 direction = default,
         Position2? ownerPosition = null, Team? alliedTeam = null, string? enemyEffectName = null,
@@ -704,6 +733,11 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         }
         var effect = _allocate(UnitType.Missile);
         if (EffectPackage != 0) _packages[effect] = EffectPackage;
+        else if (TauntParticles150.Contains(GameData.ParticleStem(effectName)))
+        {
+            _packages[effect] = Amberline.Network.Protocol.Patch150Wire.PackageHash("[Shared]");
+            flags |= 0x20;
+        }
         if (EffectFourthNetId != 0) _fourths[effect] = EffectFourthNetId;
         // A spell's hit effect (BbHookRouter.DrawDefaultEffect) goes out at the origin with height 0, as Riot's 150 server sent it.
         var atOrigin = EffectFourthNetId != 0 && position.Equals(default(Position2));
@@ -815,12 +849,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         !buff.Payload.ServerOnlyMarker && buff.Type != BuffType.Internal && _data.ClientKnowsBuff(buff.Name);
 
     /// <summary>
-    /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time plus the
-    /// margin a periodically re-added buff is given so its client copy cannot run out before the next re-add reaches it
-    /// (<see cref="BuffPayload.WireDurationMargin"/>). The server's timer still ends where the script's Duration says.
+    /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time, as the script set it.
+    /// 1.0.0.150 (20 December 2026): Riot's server sent the script's duration exactly, with no margin for a periodically re-added buff
+    /// (replays 150/151: SonaHymnofValorAuraB 0.25, AegisoftheLegionAuraFriend and WillOfTheAncientsFriendly 1.0, HeightenedLearning 5.0;
+    /// we sent 0.283, 1.033 and 5.25). Where the client's copy runs out before the re-add, Riot sends the remove and a fresh add in the same
+    /// frame (ReplicationDelivery.LapsedCopyRemove); <see cref="BuffPayload.WireDurationMargin"/> now only marks the server-side hold of the
+    /// expiry for that re-add (BuffLifecycle.TickBuffs), never the wire.
     /// </summary>
     private static float WireDuration(BuffState buff) =>
-        Float(buff.ExpiresAt + buff.Payload.WireDurationMargin);
+        Float(buff.ExpiresAt);
 
     /// <summary>
     /// Batch 909 (owner, 19 November 2026: True Grit's ring "restarts at every +1"). The running time an add carries: how long the buff's timer has
@@ -865,6 +902,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 return;
             }
             var lead = members.OrderByDescending(member => member.ExpiresAt).First();
+            if (lead.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.WireSlot] = lead.Payload.WirePackage150;
             Enqueue(SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.WireSlot),
                 (byte)lead.Type, nameHash,
                 WireDuration(lead), lead.CasterNetId, checked((byte)members.Count),
@@ -872,6 +910,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             if (added) SendBuffTooltip(unit, buff);
             return;
         }
+        if (added && buff.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.Slot] = buff.Payload.WirePackage150;
         var packet = added
             ? SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.Slot),
                 (byte)buff.Type, nameHash,

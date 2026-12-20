@@ -1013,8 +1013,8 @@ public static partial class ChampionLiveRegressionChecks
             {
                 var packet = capture.Packets.Single(p => BuffPacket(p, 0xC0, hash)).Plaintext.Span;
                 TestAssert.Equal((byte)2, packet[6]);
-                // Batch 365 (wire grace): a renewal-type add carries one step of margin on its wire duration.
-                TestAssert.Equal((float)(5 + Amberline.Simulation.Spells.Bb.BbBuffRuntime.WireGraceStep), BinaryPrimitives.ReadSingleLittleEndian(packet[17..]));
+                // 1.0.0.150: the wire duration is the script's, with no margin (Riot's replays; ProtocolSpellEffectSink.WireDuration).
+                TestAssert.Equal(5f, BinaryPrimitives.ReadSingleLittleEndian(packet[17..]));
                 TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(packet[21..]));
             }
             var eye = target.Buffs.Single(buff => buff.Name == "EyeOfTheStorm");
