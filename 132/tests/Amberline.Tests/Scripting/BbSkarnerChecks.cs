@@ -129,25 +129,41 @@ public static class BbSkarnerChecks
     }
 
     /// <summary>
-    /// Batch 371 (owner finding 107, "Skarner R really stuttery when moving the enemy"): Impale's update hook re-issues its <c>BBMove</c> every
-    /// update at 2.6 times the distance. Each re-issue used to restart the victim's dash on the wire, 45 dash packets (opcode 0x67, one per 1/30 s
-    /// update) in one 1.5 s impale, which the client showed as a stutter. The drag is one dash to the caster's side: the victim's Order view gets
-    /// a single dash packet, and the victim is dragged up to him.
+    /// Impale's update hook re-issues its <c>BBMove</c> on the victim at 2.6 times the distance. The recorded 1.0.0.132 games (145 Impales in
+    /// 20 games, 743 distinct 0x68 naming the victim): one new dash per update of the victim, 519 of 605 intervals 7 to 9 server frames (mean
+    /// 0.2597 s), 7 dashes in a full 1.75 s Impale (62 times), and a new dash on every update even when the endpoint did not move. This server
+    /// sent one per 1/30 s step while Skarner walked (the hook carries a BBExecutePeriodically and runs every step) and a single one while he
+    /// stood (batch 371). The dash goes out on the victim's update pass (0.25 s here), in both cases.
     /// </summary>
-    [Check("scripting.bb-skarner-impale-drags-with-one-dash")]
-    public static void ImpaleDragSendsOneDash()
+    [Check("scripting.bb-skarner-impale-drags-once-per-holder-update")]
+    public static void ImpaleDragSendsOneDashPerHolderUpdate()
     {
-        using var match = Arena();
-        var foe = match.Foe;
-        var capture = Observe(match, Team.Order, match.Hero);
-        TestAssert.True(match.Cast(3, foe), "Impale is cast on the victim");
-        for (var step = 0; step < 90; step++) match.Advance(1.0 / 30.0);
-        var sent = ForcedMoveAiChecks.Movement(capture.Packets.Select(item => item.Packet), foe.NetId, 0);
-        TestAssert.Equal(1, sent.Count(item => item.Opcode == VisionPackets.DashOpcode),
-            "the drag is one dash packet, not one per update");
-        var gap = Math.Sqrt(Math.Pow(foe.Position.X - match.Hero.Position.X, 2) + Math.Pow(foe.Position.Z - match.Hero.Position.Z, 2));
-        TestAssert.True(gap < 100.0, $"the victim is dragged up to Skarner ({gap:0} apart, 300 at the cast)");
-        TestAssert.Equal("", Failures(match), "no script failure");
+        foreach (var walking in new[] { false, true })
+        {
+            using var match = Arena();
+            var foe = match.Foe;
+            var capture = Observe(match, Team.Order, match.Hero);
+            TestAssert.True(match.Cast(3, foe), "Impale is cast on the victim");
+            var steps = new List<int>();
+            var seen = 0;
+            for (var step = 0; step < 90; step++)
+            {
+                // Skarner walking at 345 units a second: the endpoint (75 behind him) moves every step.
+                if (walking && Buff(foe, "SkarnerImpale") is not null)
+                    match.Hero.Position = new Position2(match.Hero.Position.X - 345.0 / 30.0, match.Hero.Position.Z);
+                match.Advance(1.0 / 30.0);
+                var dashes = ForcedMoveAiChecks.Movement(capture.Packets.Select(item => item.Packet), foe.NetId, 0)
+                    .Count(item => item.Opcode == VisionPackets.DashOpcode);
+                for (; seen < dashes; seen++) steps.Add(step);
+            }
+            var what = walking ? "Skarner walking" : "Skarner standing";
+            var gaps = steps.Zip(steps.Skip(1), (first, second) => second - first).ToArray();
+            TestAssert.True(steps.Count is >= 6 and <= 8, $"{what}: about 7 dashes in the 1.75 s impale ({steps.Count}: steps {string.Join(",", steps)})");
+            TestAssert.True(gaps.All(gap => gap is 7 or 8), $"{what}: one dash per update pass of the victim, 7 or 8 steps apart ({string.Join(",", gaps)})");
+            var gap = Math.Sqrt(Math.Pow(foe.Position.X - match.Hero.Position.X, 2) + Math.Pow(foe.Position.Z - match.Hero.Position.Z, 2));
+            TestAssert.True(gap < 150.0, $"{what}: the victim is dragged up to Skarner ({gap:0} apart, 300 at the cast)");
+            TestAssert.Equal("", Failures(match), "no script failure");
+        }
     }
 
     /// <summary>Energize (<c>CharScriptSkarner</c> <c>CharOnHitUnit</c>): a basic attack that lands on a champion takes one second off each of his
