@@ -83,7 +83,7 @@ public static class HostInviteChecks
             // friend1: the summoner name left empty, the password made by Amberline.
             var ready = await InviteFormAsync(browser, ("username", "Friend1"), ("summoner", ""), ("mode", "maxed"), ("password", ""));
             TestAssert.True(ready.Contains("<h1>friend1 is ready</h1>", StringComparison.Ordinal) &&
-                ready.Contains("<pre id=invite-link class=message>https://amberline-dev.github.io/Project-Amberline/join/#", StringComparison.Ordinal) &&
+                ready.Contains("<pre id=invite-link class=message>https://amberclassicdev.github.io/amberclassic-150/join/#", StringComparison.Ordinal) &&
                 ready.Contains("<button type=button data-copy=invite-link>Copy invite link</button>", StringComparison.Ordinal) && !ready.Contains("Play file", StringComparison.Ordinal) &&
                 ready.Contains("<button type=button data-copy=message>Copy</button>", StringComparison.Ordinal) &&
                 ready.Contains($"<script src=\"{HostPages.ScriptHref}\" defer></script>", StringComparison.Ordinal) &&

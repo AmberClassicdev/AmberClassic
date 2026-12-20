@@ -359,7 +359,7 @@ public static partial class ChampionLiveRegressionChecks
             if (consume)
                 match.Runtime.Combat.ApplyHit(hero.NetId, enemy.NetId, hero.AttackDamage,
                     sourceKind: DamageSourceKind.Basic);
-            else match.Runtime.Buffs.TickBuffs(hero, 10.01);
+            else match.Runtime.Tick(10.01 + HolderPass150.Lag); // 1.0.0.150: the buff ends on the holder's pass
             match.Runtime.Delivery.Flush();
             AssertYorickQPermission(match, sealedSlot: false);
         }

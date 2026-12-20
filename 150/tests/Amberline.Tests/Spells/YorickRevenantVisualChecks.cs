@@ -36,7 +36,7 @@ public static partial class ChampionLiveRegressionChecks
                         SpellPackets.BuffNameHash("YorickRevenantDeathSound")),
                     "the already-dead revenant emits its death sound once");
             }
-            match.Clear(); runtime.Tick(1.01);
+            match.Clear(); runtime.Tick(1.01 + HolderPass150.Lag); // 1.0.0.150: the delay ends on its holder's pass
             TestAssert.True(target.Buffs.Any(buff => buff.Name == "YorickRAZombie"), "the zombie buff is on the target");
             var zombieFx = YorickTeamEffectId(match, target, "yorick_ult_03_teamID");
             var unlock = SpellPackets.StopAnimation(target.NetId, blend: false).Plaintext.ToArray();

@@ -126,6 +126,9 @@ $repository = Join-Path $emu $Patch
 # The patch line's facts (patch.json). A 0 -RemotePort or -FirstGamePort (the default) takes the line's port.
 $facts = Get-Content -LiteralPath (Join-Path $repository 'patch.json') -Raw | ConvertFrom-Json
 $patchVersion = $facts.label -replace ' \(.*\)$', ''
+# Where the line's releases and Join page are (patch.json releasesPage and joinPage; the 1.0.0.150 line publishes in its own repository).
+$releasesPage = if ($facts.PSObject.Properties['releasesPage']) { [string]$facts.releasesPage } else { 'https://github.com/Amberline-Dev/Project-Amberline/releases' }
+$joinPage = if ($facts.PSObject.Properties['joinPage']) { [string]$facts.joinPage } else { 'https://amberline-dev.github.io/Project-Amberline/join/' }
 # Batch 829: the line's release name, its home install's name (patch.json home.name, FolderMove.HostName): "Amberline" on 126,
 # "Amberline 132" on 132. It names the zip (spaces as hyphens, as HostUpdates.ZipName does), the notes and READ ME FIRST, and the
 # players' per-user folder (FolderMove.PlayerFolder: the name and " Player").
@@ -240,7 +243,7 @@ if ($Layout -eq 'Server') {
     $release = if ($Version -and [version]$Version -ge [version]$first) { $Version } else { $first }
     $json = '{"v":1,"line":"' + $Patch + '","tag":"' + $facts.releaseTagPrefix + $release + '","host":"' + $PublicHost + '","port":' + $RemotePort +
         ',"pin":"' + $pin.ToUpperInvariant() + '","name":"' + $ServerName + '"}'
-    $invite = 'https://amberline-dev.github.io/Project-Amberline/join/#' +
+    $invite = $joinPage + '#' +
         [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)).TrimEnd('=').Replace('+', '-').Replace('/', '_')
     [IO.File]::WriteAllText((Join-Path $destination 'INVITE-LINK.txt'), "$invite`r`n", [Text.Encoding]::ASCII)
 }
@@ -617,7 +620,7 @@ if ($Layout -eq 'Home') {
     $linuxName = "$releaseFile-Player-$Version-linux.sh"
     $linuxPath = Join-Path $destination $linuxName
     $linuxTokens = [ordered]@{ LINE = $Patch; NAME = "$releaseName Player"; SCHEME = $linuxScheme; INSTALL = $releaseName; PLAYERDIR = "$releaseName Player";
-        VERSION = $Version; TAG = $linuxTag; APPFILE = $playerName; APPURL = "https://github.com/Amberline-Dev/Project-Amberline/releases/download/$linuxTag/$playerName";
+        VERSION = $Version; TAG = $linuxTag; APPFILE = $playerName; APPURL = "$releasesPage/download/$linuxTag/$playerName";
         APPSHA256 = $playerSha.ToLowerInvariant() }
     $linux = [IO.File]::ReadAllText((Join-Path $emu 'host/src/Amberline.AirCompanion/player/linux.sh')).Replace("`r`n", "`n")
     foreach ($token in $linuxTokens.Keys) { $linux = $linux.Replace("@$token@", [string]$linuxTokens[$token]) }

@@ -28,7 +28,7 @@ public static class PlatformLine
     /// releases are tagged p132-v0.1.x and are never the project's latest release (that is the 126 line's, owner, 16 November 2026), so
     /// the check lists the releases (one page of 100, newest first) and takes the highest p132-v tag that is not a draft. The 1.0.0.150 line's releases are tagged p150-v0.x.y in the same list.
     /// </summary>
-    public const string ReleaseQuery = "https://api.github.com/repos/Amberline-Dev/Project-Amberline/releases?per_page=100";
+    public const string ReleaseQuery = "https://api.github.com/repos/AmberClassicdev/amberclassic-150/releases?per_page=100";
     public const string ReleaseTagPrefix = "p150-v";
 
     /// <summary>
@@ -39,15 +39,8 @@ public static class PlatformLine
     /// </summary>
     public const string CookiePrefix = "Amberline150";
 
-    /// <summary>
-    /// NOT RETAIL (batch 830, owner 16 November 2026): the 1.0.0.126 line's home install, whose logins this line's setup and Users offer to copy
-    /// (<see cref="HostLoginCopy"/>): its <c>FolderMove.HostName</c> and <c>InstallMarker</c> (<c>126/patch.json</c> "home"). The 1.0.0.126
-    /// line has no such value; its Program.cs offers no copy. NOT RETAIL (batch 856): its friends' port, 8391 (<c>126/patch.json</c> "ports"
-    /// "remote"), where this line's stand-in answers that line's old shortcuts while the host guides them here (<see cref="HostOldShortcuts"/>).
-    /// NOT RETAIL (batch 857, owner 17 November 2026: "126 locks itself"): 0.1.26, the first 1.0.0.126 release whose start locks its install;
-    /// until it is locked, the login copy and the stand-in refuse it and name that release.
-    /// </summary>
-    public static readonly EarlierHome CopyLoginsFrom = new("Amberline", "amberline-install.json", "1.0.0.126", RemotePort: 8391, LocksFrom: "0.1.26");
+    // No CopyLoginsFrom on this line (20 December 2026): the 1.0.0.150 line neither copies a 1.0.0.126 Amberline's logins nor guides that
+    // line's old shortcuts; the 1.0.0.132 line does both.
 
     /// <summary>
     /// NOT RETAIL (batch 923): whether the host's own game (Play on this PC) needs 8.3 short names in <paramref name="gameFolder"/>: always on this line,
