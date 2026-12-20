@@ -312,30 +312,6 @@ Each of these says **so nothing was installed**. The Amberline you have keeps ru
 - **The window of the last update is still open. Let it finish or close it, then try again.** It is the window that an earlier
   **Update now** opened (look on the taskbar).
 
-### Old 1.0.0.126 shortcuts on the Network list
-
-While Amberline guides old 1.0.0.126 shortcuts, these lines appear on the dashboard's **Network** list (see
-[Moving from the 1.0.0.126 line](HOSTING.md#moving-from-the-100126-line)). They are not errors, and they do not appear under
-**Needs your attention**. Amberline checks them again every 5 minutes, and when you choose **Test again**.
-
-- **Your Amberline for 1.0.0.126 was not found**. Guiding uses only the 1.0.0.126 Amberline that your Windows account installed,
-  in `C:\Amberline` or the folder you chose. An install whose folders or files are links does not count. If you uninstalled it,
-  choose **Stop guiding old shortcuts** on **Users**.
-- **Update your Amberline for 1.0.0.126 to 0.1.26 or later and start it once**. Other people who use this PC can still change its
-  files, because it is not locked to your Windows account yet. Version 0.1.26 or later locks its folder when it starts. On its
-  page, choose **Updates**, then **Update now**. After the update has started it, close its window, then choose **Test again**
-  here.
-- **Update your Amberline for 1.0.0.126 to 0.1.26 or later**. Only a 1.0.0.126 Amberline of version 0.1.26 or later can offer
-  the move to old shortcuts. On its page, choose **Updates**, then **Update now**. After the update has started it, close its
-  window, then choose **Test again** here.
-- **Close your Amberline for 1.0.0.126**. Guiding answers on its sign-in port, TCP 8391. Close the 1.0.0.126 window. Guiding starts
-  within 5 minutes, or when you choose **Test again**.
-- **Port 8391 is in use by another program**. The number is the port. Another program on this PC uses TCP port 8391. Close it,
-  then choose **Test again**.
-- **Allow it through Windows Firewall**. Guiding needs its own rule, **Amberline 150 old sign-in**. Choose **Allow through
-  Windows Firewall** on **Users**, then **Yes** when Windows asks ([A-NET-02](#a-net-02)). The dashboard's **Windows Firewall lets
-  players in** check does not change.
-
 ## For players
 
 ### The sign-up page

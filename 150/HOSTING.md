@@ -24,7 +24,6 @@ to date. Words in **bold** are what you see on the screen. Each error has a shor
 - [Only your home network (LAN party)](#only-your-home-network-lan-party)
 - [When your address changes](#when-your-address-changes)
 - [Removing Amberline](#removing-amberline)
-- [Moving from the 1.0.0.126 line](#moving-from-the-100126-line)
 - [Ports](#ports)
 - [A rented server](#a-rented-server)
 
@@ -138,7 +137,7 @@ its `START-HERE.cmd`. With the code download, download the newest code and doubl
 ## The release zip
 
 1. Download `Amberline-150-<version>-win-x64.zip` from the release tagged `p150-v<version>` on this repository's Releases page.
-   This is not the latest release, and not the 1.0.0.126 line's `Amberline-<version>-win-x64.zip`. Check that its SHA-256 matches
+   Check that its SHA-256 matches
    the one listed there. To see it, open PowerShell in the zip's folder and type
    `Get-FileHash .\Amberline-150-<version>-win-x64.zip`.
 2. Unzip the whole zip into a folder. Keep the folders inside it together.
@@ -226,10 +225,7 @@ copied, its size and the free space. It also asks **Delete the original folders 
 
 You play from this PC too, so you need a login of your own.
 
-If this PC also has an Amberline for 1.0.0.126, the step first offers **Copy the logins from your Amberline for 1.0.0.126**, with
-the number of logins found. It adds **yours among them** when your own login there is one of them. **Copy the logins** copies them.
-Then, under **Your login from 1.0.0.126**, type that login's password and choose **Use this login** to make it your own login here.
-See [Moving from the 1.0.0.126 line](#moving-from-the-100126-line). Otherwise, make a new login:
+Make a new login. This line does not copy the logins of an Amberline for another patch line:
 
 - **Username**: 3 to 24 letters (a to z), digits or `_`. You type it when you log in.
 - **Summoner name**: what other players see.
@@ -288,8 +284,7 @@ Amberline running. After a restart, the page comes back by itself. After a stop,
 
 **Online now** lists who is logged in.
 
-**Network** lists five checks, each with a light. A sixth appears while Amberline guides old 1.0.0.126 shortcuts (see
-[Ports, firewall and the guiding line](#ports-firewall-and-the-guiding-line)).
+**Network** lists five checks, each with a light.
 
 1. **Amberline is listening on this PC**.
 2. **Windows Firewall lets players in**.
@@ -311,8 +306,8 @@ A button appears next to a problem only while that problem needs it:
 
 - **Allow through Windows Firewall**: Windows asks once, for a Microsoft program named **Windows Command Processor**. Choose
   **Yes**. The button says **Waiting…** until you answer. Amberline then adds two rules, **Amberline 150 sign-in** and
-  **Amberline 150 games**. While it guides old 1.0.0.126 shortcuts, it adds a third, **Amberline 150 old sign-in**. A 1.0.0.126
-  Amberline keeps its own rules.
+  **Amberline 150 games**. An Amberline for another patch line keeps
+  its own rules.
 - **Test again** runs the network checks again, which takes up to a minute. Use it after you change something on your router.
 - **Copy the new invite link**, **Make a new invite link**, **Hide** and **Open the support log**: see the codes in
   [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
@@ -379,10 +374,6 @@ on). Below them, the **Invite link** box shows the link, or why there is none ye
 **Copy the My account link** copies the address where users can change their own password or delete their login (see
 [My account](#my-account)).
 
-While your Amberline for 1.0.0.126 has a login that is not here yet, **Copy the logins** appears above the list (see
-[Moving from the 1.0.0.126 line](#moving-from-the-100126-line)). While your Amberline for 1.0.0.126 is on this PC, a section
-named **Old 1.0.0.126 shortcuts** also contains **Move my 1.0.0.126 players here** (see
-[Move my 1.0.0.126 players here](#move-my-100126-players-here)).
 
 - **New password**: for a user who lost theirs. The old password stops working immediately, and the user is logged out. The new
   one is shown once, in a message to send.
@@ -606,83 +597,11 @@ The simplest way is **Settings**, **Uninstall Amberline**, or `Uninstall Amberli
 3. Delete the **Amberline 150** icon on your desktop.
 4. Delete the small file `%LOCALAPPDATA%\Amberline 150\install.json`.
 5. If you let Amberline through Windows Firewall, delete its rules in Windows Defender Firewall, **Advanced settings**,
-   **Inbound Rules**: **Amberline 150 sign-in**, **Amberline 150 games** and, if it guided old 1.0.0.126 shortcuts,
-   **Amberline 150 old sign-in**.
+   **Inbound Rules**: **Amberline 150 sign-in** and **Amberline 150 games**.
 
 A 1.0.0.126 or 1.0.0.132 Amberline on the same PC has its own folder, icon, file and rules without "150". Leave them.
 
 The `READ ME.txt` in the install folder lists the same steps, with your folder's exact path.
-
-## Moving from the 1.0.0.126 line
-
-This Amberline is a separate program from an Amberline for 1.0.0.126. Installing it starts fresh. The 1.0.0.126 one, with its
-folder, icon, logins and everything else, stays as it is and keeps working.
-
-- **Copy the logins**: at the setup page's [step 3](#step-3-of-4-your-own-login), and on [Users](#users) while a login there is
-  not here yet, Amberline offers **Copy the logins from your Amberline for 1.0.0.126: N logins found**. It finds the Amberline that
-  your Windows account installed (in `C:\Amberline` or the folder you chose). It only reads its files and never changes them or
-  their permissions. That Amberline counts only once it is locked to your Windows account, so that other people who use this PC
-  cannot change its files. Update it to 0.1.26 or later and start it once to lock its folder. Until then, and for an install whose
-  folders or files are links to another place, the page says what to do and copies nothing.
-- What is copied: each login's username, summoner name and password, so your users keep logging in with the password they
-  have. Also whether it starts at level 30 with everything unlocked or at level 1, and the **Signed up** and **Disabled** marks.
-  Every copied login is a user. Your own login there becomes your own login here once you type its password at the setup page's
-  step 3.
-- What is not copied: progress. What each user owns (champions, skins, IP, RP, runes and rune pages), masteries, match history
-  and ranked stay with the 1.0.0.126 server. Here each copied login starts as a new login. Logins you deleted there, and the
-  server's name, address and settings, are not copied either.
-- A login whose username or summoner name is already used here is not copied, and the page names it. A login Amberline could not
-  read is counted and left out.
-- While the 1.0.0.126 Amberline is running, the page says so. Close its window, then open the page again.
-- Ports: this line has its own ports, sign-in TCP 8591 and games UDP 5419 to 5422 (1.0.0.126: TCP 8391 and UDP 5219 to
-  5222), and its own Windows Firewall rules. If you forwarded the 1.0.0.126 ports on your router by hand, forward these too
-  ([Your router](#your-router)).
-- New users need this server's invite link. The 1.0.0.126 server's link, or its old Play file, is for the 1.0.0.126 server and
-  never plays this one. Send new users this server's invite link (**Copy invite link** on [Users](#users)). While guiding is on, a
-  user who still has the 1.0.0.126 setup is offered this server instead. See [What users see](#what-users-see).
-
-### Move my 1.0.0.126 players here
-
-Amberline can guide your users' old 1.0.0.126 desktop icons to this server. This is called guiding. Each icon then offers to set
-up this server, and the user signs in with the same username and password. While your Amberline for 1.0.0.126 is on this PC,
-[Users](#users) has a section named **Old 1.0.0.126 shortcuts**. Its button, **Move my 1.0.0.126 players here**, copies the logins
-that are not here yet, then turns guiding on.
-
-1. Keep your 1.0.0.126 Amberline installed, updated to 0.1.26 or later, and closed. After updating, start it once and close it
-   again. That start locks its folder to your Windows account, which guiding needs. After that it never needs to run. Leave it in
-   its folder (`C:\Amberline` unless you chose another).
-2. Keep this Amberline running. Guiding works only while it runs. Once guiding is on, it stays on when you restart Amberline,
-   until you choose **Stop guiding old shortcuts**.
-3. Choose **Move my 1.0.0.126 players here**. If the copy is refused, guiding stays off and the page says why. A copy is refused,
-   for example, while your 1.0.0.126 Amberline is running, or when other people on this PC can change its files, or when they are
-   links. If there is nothing to copy, guiding still turns on.
-
-Choosing the button again later copies the logins made on 1.0.0.126 since then. **Stop guiding old shortcuts** (on **Users**, while
-guiding is on) turns guiding off immediately. Old shortcuts can then no longer reach this server. Guiding works only on the PC you
-host from. A rented server cannot do it, because both Amberlines must be on one PC.
-
-### What users see
-
-- Their old desktop icon, or an old 1.0.0.126 Play file, may first update its player tool. Then it shows the server's name and
-  **now runs patch 1.0.0.150 (October 2012).** It asks **Set it up now?** and says **Use the same username and password as
-  before. Your 1.0.0.126 setup is kept.**
-- **Set up** opens the 1.0.0.150 setup window. They give it the 1.0.0.150 client zip, or use the copy you share (see
-  [Game files](#game-files)). Then they sign in with the same username and password.
-- If their PC already has the 1.0.0.150 setup, the dialog asks **It is already set up on this PC. Start it?** and offers **Start it**
-  instead of **Set up**.
-- **Not now** starts nothing.
-
-### Ports, firewall and the guiding line
-
-- Router: while guiding is on, Amberline also asks your router (with UPnP) to forward TCP 8391, the 1.0.0.126 sign-in port, to
-  this PC. If you forwarded the 1.0.0.126 ports by hand, that forwarding already covers TCP 8391.
-- Windows Firewall: **Allow through Windows Firewall** (on **Users** when the guiding line asks for it, or on the dashboard)
-  also adds **Amberline 150 old sign-in**, a rule for TCP 8391. Windows asks once, as before. Without that rule, only the guiding
-  line says so. **Windows Firewall lets players in** does not change.
-- The guiding line: while guiding is on, the dashboard's **Network** list has a sixth line. It shows **Old 1.0.0.126 shortcuts
-  are guided here** with a green light, or the reason it is not working yet. **Users** shows the same line. The reasons, and what
-  to do about each, are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md#old-100126-shortcuts-on-the-network-list). The line is checked
-  again every 5 minutes and when you choose **Test again**.
 
 ## Ports
 
