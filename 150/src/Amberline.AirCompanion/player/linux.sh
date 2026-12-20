@@ -241,10 +241,11 @@ need_app() {
 
 install() {
   command -v python3 > /dev/null 2>&1 || fail "Python 3 is not installed. Install it from your software center, then try again."
-  # 1.0.0.150: GE-Proton, the Steam Linux Runtime and the prefix (about 2.7 GB, measured 20/12/2026), then the client zip (2.6 GB) beside the game it unpacks to (4.5 GB).
+  # 1.0.0.150: GE-Proton, the Steam Linux Runtime and the prefix (about 2.7 GB, measured 20/12/2026), then the client zip beside the game it
+  # unpacks to. Since 20/12/2026 the zip carries the eleven languages (about 6.3 GB, 8.4 GB unpacked): about 17.4 GB, so 18 GB are asked.
   avail=$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')
-  if [ "${avail:-0}" -lt 12582912 ]; then
-    fail "There is not enough free space. $NAME needs about 12 GB free in your home folder."
+  if [ "${avail:-0}" -lt 18874368 ]; then
+    fail "There is not enough free space. $NAME needs about 18 GB free in your home folder."
   fi
   say "Linux support is a test. If something goes wrong, run this file with --collect-logs and send the zip."
   say "Installing $NAME for this user in $KIT."
