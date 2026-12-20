@@ -15,6 +15,8 @@
     <Compile Include="$(HostRoot)tests\Amberline.Tests\**\*.cs" LinkBase="host" />
     <!-- 1.0.0.150 line: AIR 1.70 sends createPracticeGame one PracticeGameConfig; this project has its own copy of the check. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirSpectatorLobbyChecks.cs" />
+    <!-- 1.0.0.150 copy: a model-only character layer may go on one that carries spells (150 copy of BbNativeHandlers.Slots.cs). -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbSlotChecks.cs" />
     <!-- 1.0.0.150 copy: the R slot holds HallucinateGuide while the clone lives (patch notes V1.0.0.141). -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\ShacoCooldownLifecycleChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirResultChecks.cs" />
