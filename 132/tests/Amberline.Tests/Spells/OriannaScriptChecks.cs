@@ -201,7 +201,9 @@ public static partial class ChampionLiveRegressionChecks
         void Stand(double centre)
         {
             hero.Position = new Position2(ball.Position.X - centre, ball.Position.Z);
-            match.Runtime.Tick(.1);
+            // One whole update pass of the ball (a08c8f61: 0.25 s after the last one, at the first 1/30 s step that reaches it, 0.267 s), so
+            // OrianaGhost's hook reads each stand once whatever the phase of the ball's line.
+            match.Runtime.Tick(.3);
         }
 
         // OrianaGhost.BuffOnUpdateActions: Distance > 1125 returns the ball, Distance <= 25 picks it up; the distance is the gap between the bodies.
@@ -219,7 +221,7 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(.6 + 1.0 / 30.0);
         var far = OriannaBall(match, Team.Order);
         hero.Position = new Position2(far.Position.X - (radii + 1126.0), far.Position.Z);
-        match.Runtime.Tick(.1);
+        match.Runtime.Tick(.3);
         TestAssert.True(hero.Buffs.Any(buff => buff.Name == "OrianaGhostSelf"), "a gap of 1126 sends the ball back to her");
     }
 

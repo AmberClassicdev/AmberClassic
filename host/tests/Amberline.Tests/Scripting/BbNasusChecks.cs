@@ -132,7 +132,10 @@ public static class BbNasusChecks
         {
             match.Advance(0.5);
             trace.Add((victim.Speed / baseSpeed).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
-            if (i == 7) late = victim.Speed / baseSpeed; // four and a half seconds after the cast
+            // Five seconds after the cast. The 1.0 s timer is read on the 0.267 s sample of BuffOnUpdateStats (a08c8f61), so the fourth step
+            // no longer falls 4 s after the buff: it falls 4.6 s after the cast while the timer notes the time it ran, 4.3 s if it notes the
+            // time it was due. Either way the slow is whole at 5 s, before Wither ends (about 5.3 s after the cast).
+            if (i == 8) late = victim.Speed / baseSpeed;
         }
         TestAssert.True(late < early - 0.04, $"the slow grows over the duration (every half second: {string.Join(" ", trace)})");
         // Batch 252 (open question 2 of batch 247): Wither's arithmetic. OnBuffActivate sets TimeBetweenTicks = 5 / 5 = 1 s; BuffOnUpdateStats'
@@ -141,7 +144,7 @@ public static class BbNasusChecks
         // UnitStats.inibin's floor halves a speed below 220 (HeroStatCalculator.ApplyMovementSoftCaps).
         double Expected(double mod) => Amberline.Simulation.Stats.HeroStatCalculator.ApplyMovementSoftCaps(baseSpeed * (1.0 + mod)) / baseSpeed;
         TestAssert.Near(Expected(-0.35), early, 0.002, $"half a second in, the slow is the script's 35 percent (every half second: {string.Join(" ", trace)})");
-        TestAssert.Near(Expected(-0.47), late, 0.002, $"four and a half seconds in, the slow is 35 + 4 x 3 = 47 percent (every half second: {string.Join(" ", trace)})");
+        TestAssert.Near(Expected(-0.47), late, 0.002, $"five seconds in, the slow is 35 + 4 x 3 = 47 percent (every half second: {string.Join(" ", trace)})");
         TestAssert.True(Vanishes(match, victim, "Wither", 2.0) > 0.0, "Wither ends after its five seconds");
     }
 
@@ -193,8 +196,10 @@ public static class BbNasusChecks
         var grant = BbM3.Buff(match.Hero, "GodofDeath");
         TestAssert.True(grant is not null && grant.ExpiresAt > 14.0 && grant.ExpiresAt <= 15.0, $"the form lasts fifteen seconds ({grant?.ExpiresAt:0.00} left)");
 
+        // The 1.0 s burn runs on his update pass (a08c8f61: every 0.267 s): it falls on the fourth pass after the one that seeded its timer,
+        // 1.067 to 1.33 s after the cast, and the next one 1.067 s later. One burn falls in the window from 0.3 to 1.5 s.
         var health = victim.Health;
-        match.Advance(1.0);
+        match.Advance(1.2);
         var burn = health - victim.Health;
         TestAssert.Near(0.03 * victim.MaxHealth, burn, 3.0, $"each second takes 3 percent of the foe's maximum health ({burn:0.00} of {victim.MaxHealth:0.00})");
     }

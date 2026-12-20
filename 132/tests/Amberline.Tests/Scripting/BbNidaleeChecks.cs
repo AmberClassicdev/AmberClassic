@@ -264,10 +264,16 @@ public static class BbNidaleeChecks
         match.Foe.Position = new Position2(7650, 7000);
         match.Advance(0.3);
         TestAssert.True(Of(match.Foe, "BushwhackDebuff") is null && trap.Alive, "before 0.9 s the trap is not armed");
+        // The unit's update pass of a08c8f61 (every 0.267 s, one hook run a pass): the trap's hook seeds its 0.9 s timer on its first pass, the
+        // pass that reaches 0.9 s (the fourth, 1.067 s) arms it, and the area test, which stands before the timer in the hook, springs it one pass
+        // later: about 1.35 s after the trap is set at the cast frame (0.25 s), 1.6 s after the press. Recorded 1.0.0.132 games (23 with Nidalee,
+        // 279 springs): no trap sprang sooner than 1.54 s after its cast's 0xBE, and 27 sprang 1.54 to 1.65 s after it.
         match.Advance(0.5);
+        TestAssert.True(Of(match.Foe, "BushwhackDebuff") is null && trap.Alive, "1.2 s after the press the trap has not sprung yet");
+        match.Advance(0.45);
         var debuff = Of(match.Foe, "BushwhackDebuff");
         TestAssert.True(debuff is not null && debuff.CasterNetId == match.Hero.NetId, "the armed trap puts her debuff on the enemy within 150");
-        TestAssert.Near(12.0, debuff!.ExpiresAt, 0.6, "for twelve seconds");
+        TestAssert.Near(12.0, debuff!.ExpiresAt, 0.1, "for twelve seconds");
         TestAssert.False(trap.Alive, "the trap is spent: its buff ends and its 4000-damage hit on itself kills it");
         NearF32(armor * 0.7, match.Foe.Armor, "rank 3: 30 percent less armor");
         NearF32(resistance * 0.7, match.Foe.SpellBlock, "and 30 percent less magic resistance");

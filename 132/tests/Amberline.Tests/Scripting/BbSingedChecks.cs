@@ -103,9 +103,13 @@ public static class BbSingedChecks
         TestAssert.Near(13.0, mana - match.Hero.Mana, 0.01, "the switch-on costs 13 mana at rank one");
         TestAssert.True(Buff(match.Hero, "PoisonTrail") is not null, "he carries the toggle buff");
         var before = match.Hero.Mana;
-        match.Advance(3.2);
-        // Three drains (one a second) less the regeneration of the 3.2 seconds.
-        TestAssert.Near(39.0 - 3.2 * match.Hero.ManaRegen, before - match.Hero.Mana, 0.8, "13 mana a second while it is on");
+        // The 1.0 s drain runs on his update pass (a08c8f61: every 0.267 s), so it falls every fourth pass, 1.067 s: two drains by 3.0 s (2.13 s
+        // after the first pass, which comes up to 0.267 s after the switch-on), the third by 3.47 s, the fourth not before 4.27 s.
+        match.Advance(3.0);
+        TestAssert.Near(26.0 - 3.0 * match.Hero.ManaRegen, before - match.Hero.Mana, 0.8, "two drains of 13 mana in the first three seconds");
+        match.Advance(0.6);
+        // Three drains less the regeneration of the 3.6 seconds.
+        TestAssert.Near(39.0 - 3.6 * match.Hero.ManaRegen, before - match.Hero.Mana, 0.8, "13 mana every fourth update pass while it is on");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 

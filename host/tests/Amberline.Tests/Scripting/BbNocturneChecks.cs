@@ -168,16 +168,18 @@ public static class BbNocturneChecks
         TestAssert.True(match.Cast(2, foe), "E casts on Ezreal");
         var samples = new List<string>();
         var last = foe.Health;
-        for (var step = 1; step <= 6; step++)
+        for (var step = 1; step <= 7; step++)
         {
             match.Advance(0.25);
             if (Math.Abs(foe.Health - last) > 0.5) samples.Add($"{step * 0.25:0.00}s={foe.Health - last:0.00}");
             last = foe.Health;
         }
-        // 12.5 magic at rank one with every 0.75 seconds of the tether, less the foe's magic resistance (100 / (100 + MR)): three ticks by 1.5 seconds.
+        // 12.5 magic at rank one with every 0.75 seconds of the tether, less the foe's magic resistance (100 / (100 + MR)). The timer runs on the
+        // foe's update pass (a08c8f61: every 0.267 s), so a tick falls every third pass, 0.8 s: three ticks by 1.75 seconds (the third 1.6 s after
+        // the first). Recorded 1.0.0.132 games (21 with Nocturne): the ticks were 0.78 s apart (see the next check).
         TestAssert.True(Has(foe, "NocturneUnspeakableHorror"), "the tether is on the foe for up to three seconds");
-        TestAssert.Near(3 * 12.5 * 100.0 / (100.0 + foe.SpellBlock), before - foe.Health + foe.HealthRegen * 1.5, 2.5,
-            "three ticks of 12.5 magic in the first 1.5 seconds: " + string.Join(" ", samples));
+        TestAssert.Near(3 * 12.5 * 100.0 / (100.0 + foe.SpellBlock), before - foe.Health + foe.HealthRegen * 1.75, 2.5,
+            "three ticks of 12.5 magic in the first 1.75 seconds: " + string.Join(" ", samples));
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
@@ -202,8 +204,12 @@ public static class BbNocturneChecks
         var timeline = string.Join(" ", hits.Select(hit => $"{hit.At - cast:0.00}s raw {hit.Raw:0.00} {hit.Kind}"));
         TestAssert.Equal(4, hits.Count, "three ticks and the fear's last hit: " + timeline);
         TestAssert.True(hits.All(hit => Math.Abs(hit.Raw - 12.5) < 1e-6), "each 12.5 magic at rank one: " + timeline);
-        TestAssert.Near(0.75, hits[1].At - hits[0].At, 0.05, "the ticks are 0.75 s apart: " + timeline);
-        TestAssert.Near(2.0, hits[3].At - hits[0].At, 0.05, "the fear's hit comes two seconds after the first: " + timeline);
+        // The two timers run on the foe's update pass (a08c8f61: every 0.267 s): 0.75 s is reached on the third pass (0.8 s) and 2 s on the
+        // eighth (2.133 s). Recorded 1.0.0.132 games (21 with Nocturne): of 33 lone tethers with four hits, 32 had them 0.78, 0.78 and
+        // 0.52 s apart (three, three and two passes of 0.26 s), the fear's hit 2.08 s after the first.
+        TestAssert.Near(0.8, hits[1].At - hits[0].At, 0.01, "the ticks are three update passes apart: " + timeline);
+        TestAssert.Near(0.8, hits[2].At - hits[1].At, 0.01, "the ticks are three update passes apart: " + timeline);
+        TestAssert.Near(8 * 8.0 / 30.0, hits[3].At - hits[0].At, 0.01, "the fear's hit comes eight update passes after the first: " + timeline);
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
