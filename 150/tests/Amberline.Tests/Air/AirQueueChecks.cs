@@ -99,7 +99,8 @@ public static class AirQueueChecks
                 .Where(s => ((string)s["summonerInternalName"]).StartsWith("bot_", StringComparison.Ordinal))
                 .Select(s => (int)s["championId"]).ToArray();
             TestAssert.Equal(9, botChampions.Distinct().Count(), "nine different bot champions");
-            TestAssert.True(botChampions.All(id => ChampionCatalog.ById(id)!.RetailBot), "only retail 126's bot champions");
+            // Owner, 20 December 2026: the Co-op queues play the Amber bots, so any champion the server runs as a bot, not retail's 18.
+            TestAssert.True(botChampions.All(PlatformBots.IsBotEnabled), "champions the server runs as bots");
 
             // A teammate bot's champion is taken; the human picks another, and the launch seats the human first and the nine bots after.
             var taken = botChampions[0];
@@ -113,6 +114,7 @@ public static class AirQueueChecks
             TestAssert.False(roster[0].IsBot);
             TestAssert.Equal("Ezreal", roster[0].Champion);
             TestAssert.Equal(9, roster.Count(p => p.IsBot));
+            TestAssert.True(roster.Where(p => p.IsBot).All(p => p.BotProfile == "normal"), "Beginner plays the normal brain profile");
             TestAssert.Equal(5, roster.Count(p => p.Team == Team.Order));
             var handoff = JsonSerializer.Deserialize<PlatformPendingMatch>(File.ReadAllText(
                 Path.Combine(root, "accounts", "match-handoffs", (int)(double)game["id"] + ".json")), MatchRoster.JsonOptions)!;
