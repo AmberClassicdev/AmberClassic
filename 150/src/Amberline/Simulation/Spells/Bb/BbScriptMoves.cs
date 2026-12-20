@@ -1,5 +1,5 @@
 // NOT RETAIL: the 1.0.0.150 copy of host/src/Amberline/Simulation/Spells/Bb/BbScriptMoves.cs (Compile Remove in Amberline.csproj); the one
-// change is PounceReachedTheMove (Nidalee, 1.0.0.141).
+// change is PounceReachedTheMove (Nidalee and Riven, 1.0.0.141).
 using Amberline.Core;
 using Amberline.Scripting.BuildingBlocks.Runtime;
 using Amberline.Simulation.Buffs;
@@ -163,8 +163,11 @@ internal sealed class BbScriptMoves
         var origin = unit.Position;
         // Reconstruction: BBMoveToUnit exposes no numeric arrival radius (IdealDistance is the distance at the time of the call in the
         // one shipped use that sets it); the move ends in contact, the same body shell the follow solver uses.
-        var arrival = Math.Max(0.0, unit.Radius) + Math.Max(0.0, target.Radius) + movement.Settings.Collision.SkinHighCollider +
-                      Math.Max(0.0, moveBackBy);
+        // 1.0.0.150: Riot's follow dashes carry the script's MoveBackBy alone as their back distance (0 for Paranoia, Twisted Advance and
+        // Resonating Strike) and end on the followed unit (FollowDashArrival).
+        var arrival = movement.Settings.FollowDashEndsInContact
+            ? Math.Max(0.0, unit.Radius) + Math.Max(0.0, target.Radius) + movement.Settings.Collision.SkinHighCollider + Math.Max(0.0, moveBackBy)
+            : Math.Max(0.0, moveBackBy);
         var dx = target.Position.X - origin.X;
         var dz = target.Position.Z - origin.Z;
         var distance = Math.Sqrt(dx * dx + dz * dz);
@@ -177,6 +180,7 @@ internal sealed class BbScriptMoves
         var remaining = timeOverride > 0.0 ? timeOverride : FollowSafetyStop;
         var (source, effect) = Origin(unit);
         var move = new ForcedMoveState(destination, speed, remaining, source, effect, firstCollision: false, target.NetId, track);
+        move.DashFollowBackDistance = arrival;
         var postponed = postpone && unit.UnitType == UnitType.Hero ? PostponedHeroOrders.Capture(unit) : null;
         if (faceMovement) Geometry.FaceTowards(unit, target.Position);
         Supersede(unit);
@@ -455,12 +459,15 @@ internal sealed class BbScriptMoves
     /// "If Pounce's movement extends past Nidalee's current movement order location, that order will be cancelled; she will no longer automatically
     /// walk backwards to that point." A move order whose point lies along the leap, between where she started and where she landed, is not handed
     /// back. Read as: the point's distance along the leap's direction is from 0 to the leap's length (this file's reading of "extends past").
-    /// Only the Pounce buff's move (Pounce.luaobj, POSTPONE_CURRENT_ORDER); every other dash keeps its order.
+    /// The same notes say it of Riven's Broken Wings word for word ("If Broken Wings' movement extends past Riven's current movement order
+    /// location, that order will be cancelled"): its three moves are the only ones of Riven's that postpone the order (RivenTriCleave.luaobj,
+    /// from the spell's own hook, so no buff; Valor cancels it). Only those two; every other dash keeps its order.
     /// </summary>
     private static bool PounceReachedTheMove(BbScriptMove entry, VayneTumbleOrderIntent order)
     {
-        if (order.Kind != VayneTumbleOrderKind.Move ||
-            !string.Equals(entry.Buff?.Name, "Pounce", StringComparison.OrdinalIgnoreCase)) return false;
+        var pounce = string.Equals(entry.Buff?.Name, "Pounce", StringComparison.OrdinalIgnoreCase);
+        var brokenWings = entry.Buff is null && string.Equals(entry.Unit.ChampionName, "Riven", StringComparison.OrdinalIgnoreCase);
+        if (order.Kind != VayneTumbleOrderKind.Move || !(pounce || brokenWings)) return false;
         var landed = entry.Unit.Position;
         double dx = landed.X - entry.Origin.X, dz = landed.Z - entry.Origin.Z;
         var length = Math.Sqrt(dx * dx + dz * dz);

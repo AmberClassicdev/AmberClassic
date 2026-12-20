@@ -83,6 +83,9 @@ public sealed record MovementSettings
     // kernel, terrain clearance and gameplay radii stay unchanged.
     internal double MinionUnitCollisionScale { get; init; } = 1.0;
 
+    /// <summary>Where a follow dash (<c>BBMoveToUnit</c>) ends: see <see cref="FollowDashArrival"/>, which each patch line owns.</summary>
+    public bool FollowDashEndsInContact { get; init; } = FollowDashArrival.EndsInContact;
+
     public void Validate()
     {
         if (!double.IsFinite(FixedTickSeconds) || FixedTickSeconds <= 0.0)
