@@ -282,10 +282,13 @@ public static class Patch150Wire
     /// ends with it, 0x76a7a0: 0x7f4030 over "[Character]", 0x7f3ff0 over the name and over the "%02d" skin number; both run each
     /// byte through tolower). The package manager keeps its packages by this key (0x53f15e).
     /// </summary>
-    public static uint CharacterPackageHash(string character, int skin)
+    public static uint CharacterPackageHash(string character, int skin) => PackageHash($"[Character]{character}{skin:00}");
+
+    /// <summary>The 150 client's key of a resource package by its name (0x76a7a0), e.g. "[Item]3003", "[Shared]", "[Mastery]414".</summary>
+    public static uint PackageHash(string name)
     {
         uint hash = 0;
-        foreach (var letter in $"[Character]{character}{skin:00}")
+        foreach (var letter in name)
             hash = unchecked(hash * 0x1003Fu + char.ToLowerInvariant(letter));
         return hash;
     }
@@ -302,7 +305,9 @@ public static class Patch150Wire
     // unknown key gives the shared package at +0x50). The shared package lists Data/Particles (0x76ae30); a character's package lists its
     // Data/Characters/<name>/Skins/Base and Skins/Skin<NN> Particles folders (0x769ff0) and falls back to the shared one (0x53f12a). So an
     // effect whose file is in a character's folder (Ahri, Elise and her spiders, Kha'Zix, Nidalee in release 0.0.0.133) needs that
-    // character's key; every other effect is found with any key, and gets 0. Patch150Units.FxPackage picks the key.
+    // character's key; every other effect is found with any key. Riot's replays of 1.0.0.150 never send 0: the key is the package of
+    // what created the effect ([Character]<caster><skin>, [Item]<id>, [Shared] for summoner spells, [Mastery]<id>), which the server
+    // notes per effect (ProtocolSpellEffectSink.PackageOf). Patch150Units.FxPackage picks the key.
     //
     // The effect name hash is not the 132 one either: the 150 client's map is keyed by the hash of the listed name with its ".troy"
     // (0x4b6e90), the 132 one by the name cut at the dot (0x4eb6e0). Every effect sent with the 132 hash was unknown to the 150 client
@@ -327,7 +332,9 @@ public static class Patch150Wire
         for (var g = 0; g < groups; g++)
         {
             var name132 = BinaryPrimitives.ReadUInt32LittleEndian(p[from..]);
-            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to), units.FxPackage(name132));
+            var count0 = p[from + group132 - 1];
+            var assigned = count0 > 0 ? BinaryPrimitives.ReadUInt32LittleEndian(p[(from + group132 + 4)..]) : 0;
+            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to), units.FxPackage(name132, assigned));
             p.Slice(from, group132).CopyTo(output.AsSpan(to + 4));
             BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(to + 4), units.FxNameHash?.Invoke(name132) ?? name132);
             var count = p[from + group132 - 1];
@@ -1057,6 +1064,12 @@ public sealed class Patch150Units
     public System.Func<uint, uint?>? FxNameHash { get; set; }
 
     /// <summary>
+    /// The package key of what created an effect, by the effect's assigned net ID (MatchRuntimeNetwork: ProtocolSpellEffectSink.PackageOf);
+    /// 0 when unknown. Used for a particle of Data/Particles, as Riot's server does.
+    /// </summary>
+    public System.Func<uint, uint>? FxPackageOfEffect { get; set; }
+
+    /// <summary>
     /// Notes the character and skin number a packet gives the client for a unit (132 layouts: CreateHero 0x50, SpawnMinion 0x81,
     /// SpawnPet 0x3C, and the character a PushCharacterData 0xA0 puts on a unit, with that unit's skin number). The client makes a
     /// character's package when it loads the character (0x53ed40 from the character loaders), so these are the packages it holds.
@@ -1143,9 +1156,10 @@ public sealed class Patch150Units
     /// particle of a character's folder, the key of that character with the skin number the client was given for it. A particle of
     /// a Skin&lt;NN&gt; folder takes that number. A character the client was never given takes skin 0.
     /// </summary>
-    internal uint FxPackage(uint effectHash)
+    internal uint FxPackage(uint effectHash, uint assignedNetId = 0)
     {
-        if (FxOwners?.Invoke(effectHash) is not { Count: > 0 } owners) return 0;
+        if (FxOwners?.Invoke(effectHash) is not { Count: > 0 } owners)
+            return assignedNetId != 0 && FxPackageOfEffect is { } of ? of(assignedNetId) : 0;
         foreach (var (character, skin) in owners)
             if (_characterSkins.TryGetValue(character, out var given) && (skin < 0 || skin == given))
                 return Patch150Wire.CharacterPackageHash(character, given);
