@@ -50,7 +50,10 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
     private readonly Dictionary<(ReplicationObserver Observer, uint NetId),
         (ForcedMoveState Move, Position2 Position, Position2 Destination, bool TargetVisible)> _leeFollowDashes = new();
     private readonly Dictionary<(ReplicationObserver Observer, uint NetId), bool> _leeDashSent = new();
-    /// <summary>The (client, unit) pairs whose last 0xC9 named that client's hero (<see cref="AggroTargetForObserver"/>).</summary>
+    /// <summary>
+    /// The (client, unit) pairs whose last 0xC9 named that client's hero (<see cref="AggroTargetForObserver"/>). Kept across flushes: the
+    /// unit lets the hero go in a later step. A pair left by a unit that died is at most one entry per client and unit.
+    /// </summary>
     private readonly HashSet<(ReplicationObserver Observer, uint NetId)> _aggroOnHero = new();
 
     public ReplicationDelivery(
@@ -173,7 +176,6 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         _forcedMoveReanchors.Clear();
         _revealedMinionRoutes.Clear();
         _leeDashSent.Clear();
-        _aggroOnHero.Clear();
         _springRevealed.Clear();
         foreach (var packet in _pending.OfType<PacketReplicationMessage>())
         {
