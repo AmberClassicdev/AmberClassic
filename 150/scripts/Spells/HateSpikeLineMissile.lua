@@ -12,7 +12,10 @@
 MissileUpdateDistanceInterval150 = 100
 SpellOnMissileUpdateBuildingBlocks = {
   {Function = BBGetTeamID, Params = {TargetVar = "Owner", DestVar = "TeamID"}},
-  {Function = BBSpellEffectCreate, Params = {EffectName = "evelynn_q_mis.troy", BindObjectVar = "Nothing", PosVar = "MissilePosition",
+  -- Evelynn_Q_mis stands on the ground in Riot's 1.0.0.151 replays (4 024 of 4 175 at 0, the rest within 2); MissilePosition is at the missile's flight
+  -- height, where BBSpellEffectCreate raises an unbound effect, so the effect takes the ground under it.
+  { Function = BBGetGroundHeight, Params = { QueryPosVar = "MissilePosition", GroundPosVar = "EffectGround" } },
+  {Function = BBSpellEffectCreate, Params = {EffectName = "evelynn_q_mis.troy", BindObjectVar = "Nothing", PosVar = "EffectGround",
     TargetObjectVar = "Nothing", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN,
     FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false,
     SpecificUnitOnlyVar = "Nothing"}},
