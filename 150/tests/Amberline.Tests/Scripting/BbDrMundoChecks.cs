@@ -242,10 +242,11 @@ public static class BbDrMundoChecks
         using var match = Ready(1, 400.0);
         match.Hero.SpellCooldowns[1] = 0.0;
         match.Cast(1, match.Hero);
-        match.Advance(0.1);
+        // 1.0.0.150: the aura's first update (which sets its DurationMod) is on Dr. Mundo's first pass after the add.
+        match.Advance(0.4);
         match.Runtime.SpellBuffs.Add(match.Hero, "Silence", BuffType.Silence, 2.0, match.Foe.NetId, null, canMitigateDuration: true);
-        TestAssert.Near(2.0 * 0.9, Span(match, () => Buff(match.Hero, "Silence") is not null, 4.0), 0.08,
-            "a two-second silence on him lasts 1.8 seconds inside his aura at rank one");
+        HolderPass150.Ends(2.0 * 0.9, Span(match, () => Buff(match.Hero, "Silence") is not null, 4.0),
+            "a two-second silence on him lasts 1.8 seconds inside his aura at rank one", before: 0.1);
     }
 
     /// <summary>1.0.0.142 notes: "Burning Agony can now be turned off at low amounts of health." The 132 script refuses the cast under 20 health
