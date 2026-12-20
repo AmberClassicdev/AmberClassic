@@ -26,12 +26,16 @@ public static class BrainPackets
         BrainActionKind.Cast or BrainActionKind.Summoner => Cast(hero, act.Slot, act.Kind == BrainActionKind.Summoner,
             act.Point, height(act.Point), act.End, height(act.End), act.Target),
         BrainActionKind.Upgrade => [0x3E, .. BitConverter.GetBytes(hero), checked((byte)act.Slot)],
+        // 1.0.0.150: the evolve key is the same request with byte 6 set (ProductionGameplayDispatcher, opcode 0x3E).
+        BrainActionKind.Evolve => [0x3E, .. BitConverter.GetBytes(hero), checked((byte)act.Slot), 1],
         BrainActionKind.Buy => [0x88, .. BitConverter.GetBytes(hero), .. BitConverter.GetBytes((uint)act.Item)],
         BrainActionKind.Use => [0x3F, .. BitConverter.GetBytes(hero), .. BitConverter.GetBytes(act.Target)],
         // RemoveItemReq (0x09, 6 bytes): [0x09][hero u32][slot | 0x80 to sell] (ItemsPackets.ParseRemoveItem).
         BrainActionKind.Sell => [0x09, .. BitConverter.GetBytes(hero), checked((byte)(act.Slot | 0x80))],
         // Amber Classic: a pet order (IssueOrderReq with the pet as actor; DuelSession takes 5/6 from the pet's owner).
         BrainActionKind.Pet => ClientGameplayPackets.MoveOrder(unchecked((uint)act.Item), checked((byte)act.Slot), act.Point, act.Target).Plaintext.ToArray(),
+        // 1.0.0.150: the charged cast's release (ChargePackets, as the server reads it after Patch150Wire renames the client's opcode).
+        BrainActionKind.Release => ChargePackets.Build(act.Slot, released: true, (float)act.Point.X, (float)height(act.Point), (float)act.Point.Z),
         _ => null,
     };
 
