@@ -205,6 +205,12 @@ internal static class ProductionMatchComposition
                 foreach (var packet in holder.BuildCombatState(unit))
                     delivery.Enqueue(packet);
             });
+        // Patch 150: the stop that follows a swing which cut a live route (CombatService.HeroSwingStopPath150).
+        combat.HeroSwingStopPath150 = hero =>
+        {
+            if (hero.ForcedMove is null && effects.IsReferenceReady(hero))
+                effects.SendWaypoints(hero, movement.InstallStop(hero), world.Clock.SyncId());
+        };
         var buffVision = new ProtocolBuffVisionSink(world.Get, world.Allocate, delivery);
         var buffEffects = new BuffEffectService(effects, buffVision,
             entity => world.Clock.SyncId());
