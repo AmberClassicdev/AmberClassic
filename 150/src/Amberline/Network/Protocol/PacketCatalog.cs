@@ -222,10 +222,11 @@ public sealed class PacketCatalog
         c.Row(0x2D, "DampenerState", refs: one);
         // New in 132: 132 the client (every AttackableUnit) stores +5 as IsTargetable and +6 as IsTargetableToTeam.
         c.Row(0xF4, "UnitTargetableStatusChanged", refs: one);
-        // Server numbers for 150 packets that have no 132 packet; Patch150Wire gives each its 150 opcode (0xEB, 0xE6, 0xED).
+        // Server numbers for 150 packets that have no 132 packet; Patch150Wire gives each its 150 opcode (0xEB, 0xE6, 0xED, 0xB2).
         c.Row(SpellPackets.ChangeMissileTargetOpcode, "ChangeMissileTarget");
         c.Row(SpawnPackets.CreateMonsterCampOpcode, "CreateMonsterCamp");
         c.Row(ItemsPackets.SetShopEnabledOpcode, "SetShopEnabled", refs: one);
+        c.Row(SpellPackets.EndChargeCastAnswerOpcode, "CastSpellAnsEndCharge", refs: [1, 9 + 0x0F], repeats: [new(9 + 0x2F, 1, 9 + 0x30, 17, 0)]);
 
         // --- Channel 3, replication (parsed by the checker) ---
         c.Row(0xCD, "OnReplication");

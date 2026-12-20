@@ -623,6 +623,14 @@ internal static class ProductionMatchComposition
                 ["script"] = failure.Script, ["hook"] = failure.Hook, ["message"] = failure.Message,
             });
         buffs.Spawned = tibbers.Host;
+        // 1.0.0.150: LuluFairyAI's OnOrder (Pix) answers the script orders, and its Die on the invulnerable Pix is only the NpcDie Riot sent.
+        spells.SpawnedOrder = (unit, target) =>
+            !SpawnedUnitAi.AnswersOrders(unit.AiScript) || tibbers.Host.Order(unit, 202 /* ORDER_MOVETO */, target);
+        LuaAiHooks150.For(tibbers.Engine).Die = (unit, damageSource) =>
+        {
+            if (unit.AnyBuffOrStatus(buff => buff.Payload.Invulnerable)) effects.SendScriptDie(unit, damageSource);
+            else combat.Kill(unit);
+        };
         // Every pet's shipped AI (Pet.luaobj, UncontrollablePet.luaobj, YorickPHPet.luaobj) runs on
         // one host, over the same services the hand-written pet machine drove. The host raises the
         // control events (taunt, fear, the movement and attack bits) through the buff lifecycle.

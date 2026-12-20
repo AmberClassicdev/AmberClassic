@@ -186,7 +186,7 @@ public static class BbDrMundoChecks
         TestAssert.True(!match.CanCast(0).Allowed, "rank three: 70 health is refused");
     }
 
-    /// <summary>Burning Agony switches on with no cooldown, drains ten health a second at rank one (132; 126: twenty) and hurts the enemies in its area once a second.</summary>
+    /// <summary>Burning Agony switches on with a 0.5 s cooldown (1.0.0.139), drains ten health a second at rank one (132; 126: twenty) and hurts the enemies in its area once a second.</summary>
     [Check("scripting.bb-drmundo-burning-agony-toggles-and-drains-twenty-health-a-second")]
     public static void AgonyTogglesAndDrains()
     {
@@ -195,7 +195,9 @@ public static class BbDrMundoChecks
         TestAssert.True(match.Cast(1, match.Hero), "Burning Agony switches on at rank one");
         match.Advance(0.1);
         TestAssert.True(Buff(match.Hero, "BurningAgony") is not null, "the aura is on");
-        TestAssert.Near(0.0, match.Hero.SpellCooldowns[1], 0.01, "the toggle-on press has no cooldown (AdjustCooldown returns 0)");
+        // 1.0.0.139 notes: "Now has a short cooldown upon activation to avoid accidental disabling." Riot's 1.0.0.150 server sends a SetCooldown of
+        // 0.5 s with the cast that turns it on (150/replays: 97 of the 143 casts that add the buff, none of the 126 that remove it).
+        TestAssert.Near(0.4, match.Hero.SpellCooldowns[1], 0.04, "the toggle-on press starts a 0.5 s cooldown (1.0.0.139), 0.1 s ago");
 
         // A window of one second holds exactly one tick, whatever the phase of the periodic execution.
         match.Advance(1.05);
@@ -214,7 +216,7 @@ public static class BbDrMundoChecks
         TestAssert.True(Buff(match.Hero, "BurningAgony") is null, "a second press switches it off");
     }
 
-    /// <summary>While the aura is on, a disable on Dr. Mundo lasts 15 percent less at rank one (BuffOnAllowAdd, DurationMod 0.85); the foe's is not changed.</summary>
+    /// <summary>While the aura is on, a disable on Dr. Mundo lasts 10 percent less at rank one (BuffOnAllowAdd, DurationMod 0.9 since 1.0.0.139; the check keeps its name); the foe's is not changed.</summary>
     [Check("scripting.bb-drmundo-burning-agony-shortens-disables-on-him-by-fifteen-percent-at-rank-one")]
     public static void AgonyShortensDisablesOnHim()
     {
@@ -224,12 +226,59 @@ public static class BbDrMundoChecks
         // 1.0.0.150: the aura's first update (which sets its DurationMod) is on Dr. Mundo's first pass after the add.
         match.Advance(0.4);
         match.Runtime.SpellBuffs.Add(match.Hero, "Stun", BuffType.Stun, 2.0, match.Foe.NetId, null, canMitigateDuration: true);
-        HolderPass150.Ends(2.0 * 0.85, Span(match, () => Buff(match.Hero, "Stun") is not null, 4.0),
-            "a two-second stun on him lasts 1.7 seconds inside his aura at rank one", before: 0.1);
+        HolderPass150.Ends(2.0 * 0.9, Span(match, () => Buff(match.Hero, "Stun") is not null, 4.0),
+            "a two-second stun on him lasts 1.8 seconds inside his aura at rank one (1.0.0.139: 10 percent)", before: 0.1);
 
         match.Runtime.SpellBuffs.Add(match.Foe, "Stun", BuffType.Stun, 2.0, match.Hero.NetId, null, canMitigateDuration: true);
         HolderPass150.Ends(2.0, Span(match, () => Buff(match.Foe, "Stun") is not null, 4.0),
             "the foe's own stun is not shortened by his aura", before: 0.1);
+    }
+
+    /// <summary>1.0.0.139 notes: "Fixed a bug where it was reducing the duration of blinds and silences by more than intended." The 132 script
+    /// multiplies those two by a variable it never sets; the patch gives them the same share as the other disables (0.9 at rank one, 1.0.0.139).</summary>
+    [Check("scripting.150-drmundo-burning-agony-shortens-a-silence-by-its-share-only")]
+    public static void AgonyShortensASilenceByItsShare()
+    {
+        using var match = Ready(1, 400.0);
+        match.Hero.SpellCooldowns[1] = 0.0;
+        match.Cast(1, match.Hero);
+        // 1.0.0.150: the aura's first update (which sets its DurationMod) is on Dr. Mundo's first pass after the add.
+        match.Advance(0.4);
+        match.Runtime.SpellBuffs.Add(match.Hero, "Silence", BuffType.Silence, 2.0, match.Foe.NetId, null, canMitigateDuration: true);
+        HolderPass150.Ends(2.0 * 0.9, Span(match, () => Buff(match.Hero, "Silence") is not null, 4.0),
+            "a two-second silence on him lasts 1.8 seconds inside his aura at rank one", before: 0.1);
+    }
+
+    /// <summary>1.0.0.142 notes: "Burning Agony can now be turned off at low amounts of health." The 132 script refuses the cast under 20 health
+    /// at rank one whether the aura is on or off; the patch allows the cast while it is on.</summary>
+    [Check("scripting.150-drmundo-burning-agony-turns-off-at-low-health")]
+    public static void AgonyTurnsOffAtLowHealth()
+    {
+        using var match = Ready(1, 400.0);
+        match.Hero.SpellCooldowns[1] = 0.0;
+        match.Cast(1, match.Hero);
+        match.Advance(0.7);
+        match.Hero.Health = 15.0;
+        TestAssert.True(Buff(match.Hero, "BurningAgony") is not null, "the aura is on at 15 health (the drain is 10)");
+        TestAssert.True(match.CanCast(1).Allowed, "the press that turns it off is allowed under the turn-on cost");
+        TestAssert.True(match.Cast(1, match.Hero), "and it casts");
+        match.Advance(0.1);
+        TestAssert.True(Buff(match.Hero, "BurningAgony") is null, "the aura is off");
+        match.Hero.SpellCooldowns[1] = 0.0;
+        TestAssert.True(!match.CanCast(1).Allowed, "turning it on at 15 health is still refused");
+    }
+
+    /// <summary>1.0.0.142 notes: "Masochism no longer stops Dr. Mundo from using additional attack animations." Riot's 1.0.0.150 server never
+    /// announces DrMundoMasochismAttack (150/replays: 0 times for 263 casts of Masochism): his swings stay plain attacks.</summary>
+    [Check("scripting.150-drmundo-masochism-leaves-his-attack-alone")]
+    public static void MasochismLeavesHisAttackAlone()
+    {
+        using var match = Ready(1, 300.0);
+        match.Hero.SpellCooldowns[2] = 0.0;
+        TestAssert.True(match.Cast(2, match.Hero), "Masochism casts");
+        match.Advance(0.3);
+        TestAssert.True(Buff(match.Hero, "Masochism") is not null, "the buff is on");
+        TestAssert.True(match.Hero.ScriptAttackOverride is null, $"no attack override ({match.Hero.ScriptAttackOverride?.SpellName})");
     }
 
     /// <summary>Batch 125 reported a toggled-on Burning Agony at 25 health paying its drain down to 1. Its guard ends the aura instead.</summary>

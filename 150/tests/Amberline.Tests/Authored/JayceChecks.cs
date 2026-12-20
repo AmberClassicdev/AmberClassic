@@ -64,7 +64,8 @@ public static class JayceChecks
         TestAssert.True(Buff(match.Hero, "JaycePassiveMeleeAttack") is not null, "the next hammer attack is charged");
         TestAssert.Near(meleeRange, match.Hero.AttackRange, 1, "melee range again");
         TestAssert.Equal("0,1/4", Slots(match), "hammer swings: base attacks and CritAttack");
-        TestAssert.True(match.Hero.ScriptAttackOverride is null, $"no attack override in hammer form ({match.Hero.ScriptAttackOverride?.SpellName})");
+        // The charged hammer attack is the cast spell JaycePassiveMeleeAttack while the charge waits (Riot's 1.0.0.151 server: cast slot 44).
+        TestAssert.Equal("JaycePassiveMeleeAttack", match.Hero.ScriptAttackOverride?.SpellName, "the charged hammer attack is its own spell");
         TestAssert.Equal(0, match.Hero.ScriptAnimationOverrides.Count, "the hammer's own animations");
     }
 

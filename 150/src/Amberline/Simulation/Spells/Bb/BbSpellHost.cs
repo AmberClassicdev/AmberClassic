@@ -1099,6 +1099,9 @@ internal sealed class BbSpellHost : IBbHost
         if (unit.UnitType != UnitType.Hero && kind == BbAiOrder.AI_MOVETO)
         {
             if (!unit.Alive) return;
+            // 1.0.0.150: a spawned unit whose AI script has an OnOrder takes the order there first (LuluFairyAI: Pix, whose OnOrder dies when
+            // it has no owner and refuses the order, Riot 150/151 replays); a refusal leaves it where it is.
+            if (Spells.SpawnedOrder is { } ask && !ask(unit, UnitOrNull(target))) return;
             // Reconstruction (batch 428): a rooted or non-moving unit keeps still (ControlOf reads the same CanMove the movement system reads).
             if (!BuffLifecycle.ControlOf(unit).CouldMove) return;
             var route = Spells.Movement.SetMoveOrder(unit.NetId, Ground(position));

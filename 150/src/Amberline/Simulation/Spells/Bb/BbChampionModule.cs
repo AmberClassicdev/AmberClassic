@@ -926,7 +926,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// <summary>Children whose cast answer Riot's 1.0.0.150 server never sent (see CastChild); a missile child still sends its missile.</summary>
     private static readonly HashSet<string> RiotSendsNoChildCastAnswer = new(StringComparer.OrdinalIgnoreCase)
     {
-        "GravesChargeShotShot", "GravesChargeShotXplode", "CannonBarrageBall",
+        "GravesChargeShotShot", "GravesChargeShotXplode", "CannonBarrageBall", "JaxLeapStrikeAttack", "JaxCounterStrikeAttack",
     };
 
     private void CastChild(BbChildCast child)
@@ -1183,7 +1183,15 @@ public sealed class BbChampionModule : IChampionSpellModule
         // LoL_Audio.fev): inferred, not traced in the client. A child without the bit (Pantheon's Heartseeker) keeps the batch 394 route: no Riot
         // traffic shows what its caster got.
         var casterOnly = missileOnlyForCaster && !child.ForceCastingOrChannelling && _data.SpellChannelDuration(name) <= 0.0;
-        if (!noAnswer && system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
+        // Patch 150: a CastType 0 child cast with FireWithoutCasting reaches no client as a cast answer (and none as a 0x41 either). In Riot's
+        // 1.0.0.150/151 replays (players and spectators) none of these children ever shows a 0xB2 while their parents do: YorickSummonSpectral
+        // (0 for 244 Omen of War casts), YorickRARevive (0 for 27 Omen of Death), JaxCounterStrikeAttack (0 for 307), JaxLeapStrikeAttack
+        // (0 for 314), GGSpray (0 for 122 Gatling Gun), CassiopeiaPetrifyingGazeSpell (0 for 8), CannonBarrageBall (0 for 30),
+        // AlphaStrikeTeleport (0 for 38), VladimirHemoplagueMissile (0 for 22). The children without FireWithoutCasting (XenZhaoThrust,
+        // TrundleQ, the Pick a Card PreAttacks, RenektonExecute, DeathsCaress) are sent as before; the child's script runs the same either way.
+        // The rule is kept to what the replays show, a champion's extra-slot child; a minion's or a pet's own slot cast is announced as before.
+        var unannounced = child.FireWithoutCasting && hero.UnitType == UnitType.Hero && child.SlotType == BbSlotType.ExtraSlots;
+        if (!unannounced && !noAnswer && system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
         IReadOnlyList<Entity> Victims(SpellSystem sys) => type switch
         {
             BbTargetType.TTYPE_Self => [hero],

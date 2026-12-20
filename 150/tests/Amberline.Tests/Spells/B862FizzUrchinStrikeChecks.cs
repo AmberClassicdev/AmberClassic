@@ -143,8 +143,10 @@ public static class B862FizzUrchinStrikeChecks
                 TestAssert.Equal(1, dashes.Count, $"{item.Name}: {who} gets one 0x68 dash");
                 var route = after.Skip(dashes[0].index + 1).FirstOrDefault(packet => packet.Plaintext.Span[0] == VisionPackets.WaypointListOpcode);
                 var points = route is null ? Array.Empty<Position2>() : Points(route);
-                TestAssert.True(points.Length == 1 && Distance(points[0], landing) <= 4.0,
-                    $"{item.Name}: the first route {who} gets after the 0x68 is the landing's stop at the dash's end, not one that cuts the dash: " +
+                // 20 December 2026: a landing on the dash's end sends no stop (as Riot's 1.0.0.150/151 servers), so the first route after the
+                // 0x68, if any, is the walk or chase that starts from the landing; a route that cut the dash would start short of it.
+                TestAssert.True(route is null || points.Length >= 1 && Distance(points[0], landing) <= 4.0,
+                    $"{item.Name}: the first route {who} gets after the 0x68 starts at the dash's end, not one that cuts the dash: " +
                     string.Join(">", points.Select(point => $"({point.X:0},{point.Z:0})")));
             }
             TestAssert.Equal(0, match.Module.ScriptFailures.Count,

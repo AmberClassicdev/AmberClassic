@@ -1544,7 +1544,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
 
     /// <summary>
     /// NOT RETAIL (Amber Classic): the bots' brain profile (the game server's BotTuning): "[easy]", "[normal]" or "[hard]" in a custom game's
-    /// name; in Co-op vs. AI, Beginner plays easy and Intermediate normal; else normal.
+    /// name; in Co-op vs. AI, Beginner plays normal and Intermediate hard (owner, 20 December 2026); else normal.
     /// </summary>
     internal static MatchPlayer[] BotProfiles(Lobby game, MatchPlayer[] bots)
     {
@@ -1553,7 +1553,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         return bots.Select((bot, i) => bot with
         {
             BotProfile = tagged.Success ? tagged.Groups[1].Value.ToLowerInvariant()
-                : game.IsMatchmade && i < skills.Count && skills[i] == 0 ? "easy" : "normal",
+                : game.IsMatchmade && i < skills.Count && skills[i] >= 1 ? "hard" : "normal",
         }).ToArray();
     }
 
@@ -2189,12 +2189,13 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     }
 
     /// <summary>
-    /// The Co-op bots are retail 126's: the 18 champions whose game_bot_ name the client ships (ChampionCatalog.RetailBot), as far as the
-    /// server runs them. Reconstruction: which of them retail chose; here a random one per seat, no champion twice.
+    /// NOT RETAIL (Amber Classic, owner's request of 20 December 2026: the Co-op queues play the Amber bots): the Co-op bots are drawn
+    /// from every champion the server runs as a bot, the "[bots]" custom games' list (FillTaggedBots), not from retail's 18 game_bot_
+    /// champions (ChampionCatalog.RetailBot); a random one per seat, no champion twice.
     /// NOT RETAIL (batch 751): never one the host turned off (PlatformControls); retail had no host switch.
     /// </summary>
     private int[] CoopBotPool() => ChampionCatalog.All
-        .Where(c => c.RetailBot && PlatformBots.IsBotEnabled(c.Id) && accounts.Controls.IsEnabled(c.Id)).Select(c => c.Id).ToArray();
+        .Where(c => PlatformBots.IsBotEnabled(c.Id) && accounts.Controls.IsEnabled(c.Id)).Select(c => c.Id).ToArray();
 
     private void StartQueueGame(QueueRule rule, List<QueueEntry>[] teams)
     {

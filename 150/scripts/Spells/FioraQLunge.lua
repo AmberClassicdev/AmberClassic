@@ -4,18 +4,19 @@
 -- the dash is played as the 1.0.0.132 script IreliaGatotsuDash plays it: the Spell1 clip locked for the dash and released when it ends,
 -- Fiora ghosted meanwhile, and the hit effect shown by a short buff on the target (FioraQLungeParticle, which preloads
 -- fioraqlunge_tar.troy). Bladesurge's clip speed (ScaleTime 0.5) is Irelia's and is not copied.
+-- The clip as Riot's 1.0.0.150/151 servers play it (80 of 80 Lunges): flags 0 (blended, not locked) over 0.4 s, and no animation stop when the
+-- dash ends (0 of 80). Before 20 December 2026 it was locked at its own speed and cut by the unlock's stop at the landing.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "TargetPos", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "DashSpeed", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Damage", RequiredVarTable = "InstanceVars" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "fioraqlunge_dashtrail.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Trail", EffectIDVarTable = "InstanceVars" } },
   { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 0, SpeedVar = "DashSpeed", SpeedVarTable = "InstanceVars", Gravity = 0, IdealDistance = 0, MoveBackBy = 75, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
-  { Function = BBPlayAnimation, Params = { AnimationName = "spell1", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = true } },
+  { Function = BBPlayAnimation, Params = { AnimationName = "spell1", ScaleTime = 0.4, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
   { Function = BBSetStatus, Params = { Status = SetGhosted, TargetVar = "Owner", SrcValue = true } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Trail", EffectIDVarTable = "InstanceVars" } },
-  { Function = BBUnlockAnimation, Params = { OwnerVar = "Owner", Blend = true } },
   { Function = BBSetStatus, Params = { Status = SetGhosted, TargetVar = "Owner", SrcValue = false } },
 }
 BuffOnMoveEndBuildingBlocks = {

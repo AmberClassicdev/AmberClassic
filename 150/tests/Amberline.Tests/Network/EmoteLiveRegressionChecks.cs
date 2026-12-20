@@ -446,3 +446,46 @@ public static partial class ChampionLiveRegressionChecks
             "stats update requests remain restricted to the issuing hero");
     }
 }
+
+public static partial class ChampionLiveRegressionChecks
+{
+    // 1.0.0.150/151 replays: each of Lulu's emotes came with a PlayAnimation of the same clip on Pix, just before her emote packet
+    // ("Dance" flags 1, "Laugh" and "Joke" flags 0).
+    [Check("session-live-lulu-pix-copies-her-emotes")]
+    public static void LuluPixCopiesHerEmotes()
+    {
+        using var match = new Match("Lulu", Team.Order);
+        var hero = match.Hero(0);
+        match.Runtime.Tick(0.5);
+        var pix = match.Runtime.World.Entities.Values.Single(unit =>
+            unit.OwnerNetId == hero.NetId && unit.Name == "LuluFaerie");
+        foreach (var (emote, clip, flags) in new[] { (0u, "Dance", 1u), (2u, "Laugh", 0u), (3u, "Joke", 0u) })
+        {
+            match.Clear();
+            var request = new byte[9]; request[0] = EmotePackets.ClientOpcode;
+            BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(1), hero.NetId);
+            BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(5), emote);
+            var accepted = false;
+            match.Runtime.Session.Receive(1, 1, match.Runtime.Cipher.Encrypt(request), context =>
+                accepted = match.Runtime.Dependencies.Gameplay(context));
+            match.Runtime.Delivery.Flush();
+            TestAssert.True(accepted, "the emote request is accepted");
+            var packets = match.Captures[0].Packets.ToArray();
+            var play = Array.FindIndex(packets, packet => Opcode(packet) == 0xB9 &&
+                BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == pix.NetId);
+            var own = Array.FindIndex(packets, packet => Opcode(packet) == EmotePackets.ServerOpcode);
+            TestAssert.True(play >= 0 && own > play, $"Pix plays {clip} just before Lulu's emote packet");
+            var body = packets[play].Plaintext.Span;
+            TestAssert.Equal(flags, BinaryPrimitives.ReadUInt32LittleEndian(body[5..]), $"{clip} flags");
+            TestAssert.Equal(clip, System.Text.Encoding.ASCII.GetString(body[13..^1]));
+        }
+        // Lulu's death: Pix plays Death, looping (replays: flags 1, 6 of 6 deaths; LuluPassive's BuffOnDeath).
+        match.Clear();
+        TestAssert.True(match.Runtime.Combat.Kill(hero));
+        match.Runtime.Delivery.Flush();
+        TestAssert.True(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0xB9 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == pix.NetId &&
+            BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]) == 1u &&
+            System.Text.Encoding.ASCII.GetString(packet.Plaintext.Span[13..^1]) == "Death"), "Pix plays Death when Lulu dies");
+    }
+}

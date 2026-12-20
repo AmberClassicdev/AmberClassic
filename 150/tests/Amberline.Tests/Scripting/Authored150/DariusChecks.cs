@@ -72,6 +72,26 @@ public static class Authored150DariusChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-darius-hemorrhage-one-stack-four-ticks")]
+    public static void HemorrhageOneStackFourTicks()
+    {
+        // Riot's 1.0.0.150/151 replays: one application bleeds in 4 equal ticks, three 1.25 s apart (1.3 s on the wire) and the
+        // fourth when the 5.1 s DariusHemo ends.
+        using var match = Arena();
+        TestAssert.True(match.Cast(0, match.Foe), "Decimate casts");
+        match.Advance(0.5);
+        var blade = HitsOn(match, "Foe").First(hit => hit.Raw > 100);
+        match.Advance(6.5);
+        var bleed = match.Log.Hits.Where(line => line.Contains("->Foe ", StringComparison.Ordinal) && line.Contains("periodic=True", StringComparison.Ordinal)).ToList();
+        var ticks = HitsOn(match, "Foe").Where(hit => hit.At > blade.At && hit.Raw < 100).ToList();
+        TestAssert.Equal(4, bleed.Count, $"four ticks ({string.Join(" | ", bleed)})");
+        TestAssert.Equal(4, ticks.Count, "four bleed hits");
+        foreach (var tick in ticks) TestAssert.Near(ticks[0].Raw, tick.Raw, 0.01, "equal ticks");
+        for (var i = 1; i < 3; i++) TestAssert.True(ticks[i].At - ticks[i - 1].At >= 1.25 - 1.0 / 30 - 1e-6, $"1.25 s apart (to a frame) ({ticks[i].At - ticks[i - 1].At:0.00})");
+        TestAssert.True(ticks[3].At - blade.At >= 5.1 - 0.05 && ticks[3].At - blade.At < 5.5, $"the last tick when the bleed ends ({ticks[3].At - blade.At:0.00} s)");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-darius-crippling-strike-empowers-and-slows")]
     public static void CripplingStrike()
     {

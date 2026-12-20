@@ -156,6 +156,12 @@ public interface ISpellEffectSink
     /// missile's creation 0x41 alone (batch 582, <see cref="ProtocolSpellEffectSink.SendInstantMissileCast"/>). Offline sinks record a cast.
     /// </summary>
     void SendInstantMissileCast(Entity caster, SpellCastInfo info) => SendCast(caster, info);
+    /// <summary>
+    /// NOT RETAIL (no server source; the packet is Riot's, see <see cref="SpellPackets.CastSpellAnswerEndCharge"/>): the end of a charged cast in
+    /// a champion slot, at its release. Sends the last cast answer of that slot again, aimed at <paramref name="aim"/> (on the ground), flagged isEndCharge.
+    /// Offline sinks send nothing.
+    /// </summary>
+    void SendEndChargeCast(Entity caster, int slot, Position2 aim) { }
     void SendMissile(Entity caster, SpellCastInfo info, Position3 position,
         Position3 direction, Position3 velocity, Position3 startPoint,
         Position3 endPoint, Position3? unitPosition = null,
@@ -249,12 +255,19 @@ public interface ISpellEffectSink
     /// <summary>Patch 150: replicates the hero's <c>mEvolvePoints</c> and <c>mEvolveFlag</c> to its owner (a sink without a client does nothing).</summary>
     void SendEvolve(Entity unit) { }
     void SendFaceDirection(Entity unit, Position3 direction);
+    /// <summary>
+    /// Patch 150: FaceDirection with the 150 packet's doLerp bit (flags @17, bit 0) and lerp time (@18). Riot's 150 server set the bit, time 0,
+    /// on the turns of the new 150 champions' own scripts (Lulu's Glitterlance: Lulu and Pix, 1.0.0.151 replays); a sink without a client
+    /// sends the plain turn.
+    /// </summary>
+    void SendFaceDirection(Entity unit, Position3 direction, bool doLerp, float lerpTime) => SendFaceDirection(unit, direction);
     void PlayEmote(Entity unit, ChampionEmote emote) =>
         throw new NotSupportedException("The spell effect sink does not implement champion emotes.");
     void PlayAnimation(Entity unit, string name, bool loop = false, bool lockAnimation = false,
-        bool blend = true, float duration = 0) =>
+        bool blend = true, float duration = 0, uint extraFlags = 0) =>
         throw new NotSupportedException("The spell effect sink does not implement animation playback.");
-    void StopAnimation(Entity unit, bool blend = true) =>
+    /// <summary><paramref name="name"/>: the one clip to stop (patch 150's named stop, SpellPackets.StopAnimation); empty stops the current clip.</summary>
+    void StopAnimation(Entity unit, bool blend = true, string name = "") =>
         throw new NotSupportedException("The spell effect sink does not implement animation cleanup.");
     void SetAnimationStates(Entity unit, IReadOnlyList<(string Original, string Replacement)> states) =>
         throw new NotSupportedException("The spell effect sink does not implement animation overrides.");
@@ -263,7 +276,7 @@ public interface ISpellEffectSink
     /// <summary>Replicates a forced movement dash to observers.</summary>
     void SendDash(Entity unit, Position2 start, Position2 destination,
         double speed, double gravity, long syncId, uint followNetId = 0,
-        double followDistance = 0.0, double followBackDistance = 0.0) =>
+        double followDistance = 0.0, double followBackDistance = 0.0, bool keepFacing = false) =>
         throw new NotSupportedException("The spell effect sink does not implement dash replication.");
     void SendPushCharacterData(Entity unit, uint changeId, string skinName, bool useSpells = false) =>
         throw new NotSupportedException("The spell effect sink does not implement character-data pushes.");

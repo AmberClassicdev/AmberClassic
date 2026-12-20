@@ -98,7 +98,7 @@ public sealed class ProtocolNeutralPacketSink : INeutralPacketSink
         // 1.0.0.150: a BUFF_Internal buff never reaches the client either (ProtocolSpellEffectSink.ReachesClient).
         if (buff.Payload.ServerOnlyMarker || buff.Type == BuffType.Internal || !_hasClientBuff(buff.Name)) return;
         Enqueue(SpellPackets.AddBuff(new BuffAdd(target.NetId, checked((byte)buff.Slot),
-            (byte)buff.Type, SpellPackets.BuffNameHash(_clientBuffName(buff.Name)), Float(buff.ExpiresAt),
+            buff.Payload.WireBuffType ?? (byte)buff.Type, SpellPackets.BuffNameHash(_clientBuffName(buff.Name)), Float(buff.ExpiresAt),
             buff.CasterNetId, IsHidden: buff.HiddenOnClientByte)));
 
         // The camp buffs' particles (the Ancient Golem's NeutralMonster_buf_blue_defense.troy, the Lizard Elder's buf_red_offense) are no longer

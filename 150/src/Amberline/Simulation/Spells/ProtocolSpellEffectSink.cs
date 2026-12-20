@@ -82,6 +82,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // either. Reconstruction (batch 400): follows the batch 393 choice that the caster's client gets the missile alone.
         if (!missileOnlyForCaster) NoteCastWindup(caster, info);
         info = WithSpellNetId150(WithSelfTarget150(caster, WithDesignerTimes150(info)), answer: true);
+        if (caster.UnitType == UnitType.Hero && info.Slot < ChampionSlots) _lastSlotCasts[(caster.NetId, info.Slot)] = info;
         if (_queue is IReplicationIntentQueue typed)
         {
             typed.EnqueueCast(new SpellCastReplicationMessage(
@@ -90,6 +91,21 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         }
         Enqueue(SpellPackets.CastSpellAnswer(caster.NetId, info,
             checked((int)casterPositionSyncId)));
+    }
+
+    /// <summary>The champion slots (Q, W, E, R) whose last cast answer <see cref="SendEndChargeCast"/> can send again.</summary>
+    private const int ChampionSlots = 4;
+
+    /// <summary>The last cast answer of each hero's champion slot, as sent (<see cref="SendCast"/>).</summary>
+    private readonly Dictionary<(uint Caster, byte Slot), SpellCastInfo> _lastSlotCasts = [];
+
+    public void SendEndChargeCast(Entity caster, int slot, Position2 aim)
+    {
+        if (slot is < 0 or >= ChampionSlots || !_lastSlotCasts.TryGetValue((caster.NetId, (byte)slot), out var info)) return;
+        if (!IsReferenceReady(caster)) return;
+        var at = new Position3(caster.Position.X, _height(caster.Position.X, caster.Position.Z), caster.Position.Z);
+        var target = new Position3(aim.X, _height(aim.X, aim.Z), aim.Z);
+        Enqueue(SpellPackets.CastSpellAnswerEndCharge(caster.NetId, info with { TargetPosition = target, LaunchPosition = at }));
     }
 
     /// <summary>
@@ -177,7 +193,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         catch (InibinException) { return info; }
         double Number(string key) => spell.Raw.TryGetValue(InibinReader.KeyHash(key), out var value) && value.IsNumeric ? value.AsDouble() : 0.0;
         var overrideCast = Number("SpellData*OverrideCastTime");
-        var cast = overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent"));
+        // The shipped script's CastTime global comes first (Jarvan IV: GameData.SpellScriptCastTime).
+        var cast = _data.SpellScriptCastTime(name) ?? (overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent")));
         if (channel > 0.0) return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)(cast + channel) };
         return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)_data.DesignerTotalTime(spell) };
     }
@@ -402,23 +419,26 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void SendFaceDirection(Entity unit, Position3 direction) =>
         Enqueue(SpellPackets.FaceDirection(unit.NetId, direction));
 
+    public void SendFaceDirection(Entity unit, Position3 direction, bool doLerp, float lerpTime) =>
+        Enqueue(SpellPackets.FaceDirection(unit.NetId, direction, doLerp, lerpTime));
+
     public void PlayAnimation(Entity unit, string name, bool loop = false, bool lockAnimation = false,
-        bool blend = true, float duration = 0)
+        bool blend = true, float duration = 0, uint extraFlags = 0)
     {
         unit.AnimationSerial++;
         // A play the client refuses while locked leaves the lock as it was; an accepted one with the lock bit sets it.
         unit.AnimationLocked |= lockAnimation;
-        Enqueue(SpellPackets.PlayAnimation(unit.NetId, name, loop, lockAnimation, blend, duration));
+        Enqueue(SpellPackets.PlayAnimation(unit.NetId, name, loop, lockAnimation, blend, duration, extraFlags));
     }
 
     public void PlayEmote(Entity unit, ChampionEmote emote) =>
         Enqueue(EmotePackets.Play(unit.NetId, emote));
 
-    public void StopAnimation(Entity unit, bool blend = true)
+    public void StopAnimation(Entity unit, bool blend = true, string name = "")
     {
         unit.AnimationSerial++;
         unit.AnimationLocked = false;
-        Enqueue(SpellPackets.StopAnimation(unit.NetId, blend));
+        Enqueue(SpellPackets.StopAnimation(unit.NetId, blend, name));
     }
 
     public void SetAnimationStates(Entity unit, IReadOnlyList<(string Original, string Replacement)> states) =>
@@ -429,7 +449,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     public void SendDash(Entity unit, Position2 start, Position2 destination,
         double speed, double gravity, long syncId, uint followNetId = 0,
-        double followDistance = 0.0, double followBackDistance = 0.0)
+        double followDistance = 0.0, double followBackDistance = 0.0, bool keepFacing = false)
     {
         if (unit.ForcedMove is { Completed: false } move &&
             (move.Destination == destination ||
@@ -440,10 +460,11 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             move.DashFollowDistance = followDistance;
             move.DashFollowBackDistance = followBackDistance;
             move.AnnouncedEnd = followNetId == 0 ? destination : null;
+            DashFacing150.Set(move, keepFacing);
         }
         Enqueue(VisionPackets.Dash(unit.NetId, start, destination, checked((float)speed),
             _bounds, checked((uint)syncId), followNetId, checked((float)followDistance),
-            checked((float)gravity), checked((float)followBackDistance)));
+            checked((float)gravity), checked((float)followBackDistance), keepFacing));
     }
 
     public void SendPushCharacterData(Entity unit, uint changeId, string skinName, bool useSpells = false) =>
@@ -499,6 +520,17 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 position, casterPosition, direction, velocity, startPoint, endPoint,
                 unitPosition, speed, lifePercentage, 0, info,
                 RefreshOnly: true, CasterProjection: projection));
+    }
+
+    /// <summary>
+    /// 1.0.0.150: the NpcDie (0x9B) of an AI script's <c>Die(unit, source)</c> on a unit that does not die (invulnerable). Riot's server
+    /// sent it anyway: Pix (LuluFairyAI) got one every update while Lulu was dead, killer 0, @9 0, @10 the damage source (1,
+    /// DAMAGESOURCE_INTERNALRAW), duration 0 (3 159 packets in 5 games of the 1.0.0.150/151 replays), and stayed alive.
+    /// </summary>
+    public void SendScriptDie(Entity unit, double damageSource)
+    {
+        if (!IsReferenceReady(unit)) return;
+        Enqueue(CombatPackets.NpcDie(unit.NetId, 0, deathDuration: 0f, damageType: (byte)damageSource, noKiller: true));
     }
 
     public void RetireProjectedCaster(uint casterNetId)
@@ -976,9 +1008,57 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             if (unit.Buffs.Contains(buff) && buff.Stacks > 0) SendBuffDelta(unit, buff, added: true, count: buff.Stacks);
     }
 
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): one BBSpellBuffAdd with NumberOfStacks above one goes out as one add that carries the count, as Riot's server
+    /// sent it. Replays 150: IreliaTranscendentBladesSpell 8 adds of count 4, EliseSpiderlingsReady 27 of 2 to 4, TeemoMushrooms 14 of 2 and 3,
+    /// MissileBarrage, EzrealRisingSpellForce, RegenerationPotion; none of those adds is followed by count updates of the same slot in the same
+    /// frame. BbBuffRuntime.Add makes that many applications, one stack each, and each one sent its own delta (an add of count 1 and the
+    /// updates 2, 3, 4 in one frame). While the scope this opens is open, the buff deltas of an add are held per unit and slot and only the last
+    /// one goes out, when the scope closes; a remove in the scope first sends what is held for its slot.
+    /// </summary>
+    public IDisposable BeginStackedAdd()
+    {
+        _stackedAddDepth++;
+        return new StackedAddScope(this);
+    }
+
+    private sealed class StackedAddScope(ProtocolSpellEffectSink sink) : IDisposable
+    {
+        private bool _closed;
+
+        public void Dispose()
+        {
+            if (_closed) return;
+            _closed = true;
+            if (--sink._stackedAddDepth > 0) return;
+            var held = sink._stackedAdds.Values.ToList();
+            sink._stackedAdds.Clear();
+            foreach (var (unit, buff, count) in held) sink.SendBuffDeltaNow(unit, buff, added: true, count);
+        }
+    }
+
+    private int _stackedAddDepth;
+    private readonly Dictionary<(uint Unit, int Slot), (Entity Unit, BuffState Buff, int Count)> _stackedAdds = [];
+
     public void SendBuffDelta(Entity unit, BuffState buff, bool added, int count = 1)
     {
         if (!ReachesClient(buff)) return;
+        if (_stackedAddDepth > 0)
+        {
+            var key = (unit.NetId, buff.Overlapping ? buff.WireSlot : buff.Slot);
+            if (added)
+            {
+                _stackedAdds.Remove(key);
+                _stackedAdds.Add(key, (unit, buff, count));
+                return;
+            }
+            if (_stackedAdds.Remove(key, out var pending)) SendBuffDeltaNow(pending.Unit, pending.Buff, added: true, pending.Count);
+        }
+        SendBuffDeltaNow(unit, buff, added, count);
+    }
+
+    private void SendBuffDeltaNow(Entity unit, BuffState buff, bool added, int count)
+    {
         if (_heldStackDrops.TryGetValue(unit.NetId, out var heldDrops) && heldDrops.Remove(buff) && heldDrops.Count == 0)
             _heldStackDrops.Remove(unit.NetId);
         if (added && !buff.Overlapping && _droppingStack is { } dropping && ReferenceEquals(dropping.Unit, unit) && ReferenceEquals(dropping.Buff, buff))
@@ -1005,7 +1085,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             var lead = members.OrderByDescending(member => member.ExpiresAt).First();
             if (lead.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.WireSlot] = lead.Payload.WirePackage150;
             Enqueue(SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.WireSlot),
-                (byte)lead.Type, nameHash,
+                lead.Payload.WireBuffType ?? (byte)lead.Type, nameHash,
                 WireDuration(lead), lead.CasterNetId, checked((byte)members.Count),
                 IsHidden: lead.HiddenOnClientByte)));
             if (added) SendBuffTooltip(unit, buff);
@@ -1014,7 +1094,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         if (added && buff.Payload.WirePackage150 != 0) _buffPackages[((ulong)unit.NetId << 8) | (byte)buff.Slot] = buff.Payload.WirePackage150;
         var packet = added
             ? SpellPackets.AddBuff(new BuffAdd(unit.NetId, checked((byte)buff.Slot),
-                (byte)buff.Type, nameHash,
+                buff.Payload.WireBuffType ?? (byte)buff.Type, nameHash,
                 WireDuration(buff), buff.CasterNetId, checked((byte)Math.Max(0, count)),
                 IsHidden: buff.HiddenOnClientByte, RunningTime: WireRunning(buff)))
             : SpellPackets.RemoveBuff(unit.NetId, checked((byte)buff.Slot), nameHash);

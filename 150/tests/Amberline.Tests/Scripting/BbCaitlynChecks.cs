@@ -87,8 +87,9 @@ public static class BbCaitlynChecks
             "Peacemaker's damage by rank");
         TestAssert.Equal(new[] { 1.3 }, Blocks(piltover, "TargetExecute").Where(item => item.Function == "BBMath" && item.Text("DestVar") == "BaseDamage")
             .Select(item => item.Number("Src1Value") ?? 0.0).Take(1).ToArray(), "the base damage is 1.3 times the total attack damage");
-        TestAssert.Equal(new[] { 0.85, 0.4 }, Blocks(piltover, "TargetExecute").Where(item => item.Function == "BBMath" && item.Text("DestVar") == "percentOfAttack")
-            .Select(item => item.Number("Src2Value") ?? 0.0).Distinct().ToArray(), "each unit keeps 85 percent of the last, at least 40 percent");
+        // Port 150 (BbScriptOverrides.Line150.AtoI.cs, V1.0.0.147b notes): 0.85 and 0.4 in the 132 script, 0.9 and 0.5 as loaded.
+        TestAssert.Equal(new[] { 0.9, 0.5 }, Blocks(piltover, "TargetExecute").Where(item => item.Function == "BBMath" && item.Text("DestVar") == "percentOfAttack")
+            .Select(item => item.Number("Src2Value") ?? 0.0).Distinct().ToArray(), "each unit keeps 90 percent of the last, at least 50 percent");
 
         var trap = Script("CaitlynYordleTrap");
         TestAssert.Equal(new[] { 3.0, 3.0, 3.0, 3.0, 3.0 }, ByLevel("CaitlynYordleTrap", "SelfExecute", "MaxStacks"), "three traps at once at every rank");
@@ -196,7 +197,7 @@ public static class BbCaitlynChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
-    [Check("scripting.bb-caitlyn-piltover-peacemaker-keeps-eighty-five-percent-after-each-unit")]
+    [Check("scripting.bb-caitlyn-piltover-peacemaker-keeps-ninety-percent-after-each-unit")]
     public static void PiltoverFallsOffAfterEachUnit()
     {
         using var match = new Match("Caitlyn");
@@ -214,11 +215,11 @@ public static class BbCaitlynChecks
         TestAssert.Equal(1, first.Count, "the Foe is hit once");
         TestAssert.Equal(1, second.Count, "the second unit is hit once");
         TestAssert.Equal(1, third.Count, "the third unit is hit once");
-        // percentOfAttack multiplies the whole hit (the rank's 20 and the base part), so each unit takes 85 percent of the last.
+        // percentOfAttack multiplies the whole hit (the rank's 20 and the base part), so each unit takes 90 percent of the last (V1.0.0.147b: 85 in 132).
         var baseHit = 20.0 + 1.3 * attackDamage;
         TestAssert.Near(baseHit, first[0].Raw, 1e-4, "the first unit takes 20 plus 1.3 times the attack damage");
-        TestAssert.Near(baseHit * 0.85, second[0].Raw, 1e-4, "the second takes 85 percent of that");
-        TestAssert.Near(baseHit * 0.85 * 0.85, third[0].Raw, 1e-4, "the third takes 72.25 percent of that");
+        TestAssert.Near(baseHit * 0.9, second[0].Raw, 1e-4, "the second takes 90 percent of that");
+        TestAssert.Near(baseHit * 0.9 * 0.9, third[0].Raw, 1e-4, "the third takes 81 percent of that");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 

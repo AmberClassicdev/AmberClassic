@@ -147,6 +147,13 @@ public static class Patch150MovementChecks
         TestAssert.True(packet.Plaintext.Span[1..].SequenceEqual(wire.AsSpan(1, 16)), "net id and direction unchanged");
         TestAssert.Equal((byte)0, wire[0x11], "no interpolation");
         TestAssert.Equal(0.0f, BinaryPrimitives.ReadSingleLittleEndian(wire.AsSpan(0x12)), "lerp time");
+        // The doLerp form (DoLerp150 of the 150 authored scripts; Riot's turns at Lulu's Glitterlance): flags 1, the time kept.
+        var lerp = SpellPackets.FaceDirection(Hero, new Position3(0.6, 0, 0.8), doLerp: true, lerpTime: 0.25f);
+        var lerpWire = Patch150Wire.ToClient(lerp.Channel, lerp.Plaintext.Span)!;
+        TestAssert.Equal(22, lerpWire.Length);
+        TestAssert.True(wire.AsSpan(1, 16).SequenceEqual(lerpWire.AsSpan(1, 16)), "net id and direction as the plain turn");
+        TestAssert.Equal((byte)1, lerpWire[0x11], "doLerp");
+        TestAssert.Equal(0.25f, BinaryPrimitives.ReadSingleLittleEndian(lerpWire.AsSpan(0x12)), "lerp time");
     }
 
     [Check("protocol.150-waypoint-list")]

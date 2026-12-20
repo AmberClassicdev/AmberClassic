@@ -336,5 +336,7 @@ public static class SpellKnowledge
         ["YorickSpectral"] = new(0, 0, 0, 0, 0, 360, 0, 0, 0, 0, 0, 0, 0.35, 0, false, SpellMove.None, false, false), // Yorick Q
     };
 
-    public static SpellFacts Of(string spell) => Table.TryGetValue(spell, out var facts) ? facts : default;
+    /// <summary>1.0.0.150 line: a spell written for 150 (SpellKnowledge150, from 150/scripts) is read from its own row.</summary>
+    public static SpellFacts Of(string spell) =>
+        SpellKnowledge150.Table.TryGetValue(spell, out var written) ? written : Table.TryGetValue(spell, out var facts) ? facts : default;
 }

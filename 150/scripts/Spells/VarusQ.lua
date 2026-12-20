@@ -123,5 +123,8 @@ OnBuffDeactivateBuildingBlocks = {
         OverrideCastPosition = false, SlotNumber = 0, SlotType = ExtraSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level",
         OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false,
         UpdateAutoAttackTimer = false } },
+    -- Riot's 1.0.0.151 servers then sent VarusQ's cast answer again, aimed at the release and flagged as the end of the charge: the client
+    -- lets go of the bow and closes the cast bar only on it (without it the bow stayed drawn after the shot: owner, 20 December 2026).
+    { Function = BBEndChargeCast150, Params = { OwnerVar = "Owner", SlotNumber = 0, AimVar = "Aim" } },
   } },
 }

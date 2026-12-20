@@ -7,9 +7,13 @@ namespace Amberline.Tests;
 public static partial class ChampionLiveRegressionChecks
 {
     // TRACE150_CHAMPION=<name> (character folder name, e.g. MonkeyKing), TRACE150_GAP=<distance to Annie, default 350>,
+    // TRACE150_WAIT=<seconds after each of the two casts of a slot, default 3> (Lee Sin's second casts need less),
     // TRACE150_SLOTS=<slots, e.g. 02> (default 0123), TRACE150_PRE=<slot cast once first>, TRACE150_SKIN=<n>, TRACE150_MANA=<mana or Ferocity before each cast> (default: full). An allied LeeSin stands behind the champion.
     // Attacks, then each slot cast twice (cooldown and mana refilled) on the first target it accepts among Annie, the ally and itself,
     // then each slot cast on the champion itself, then attacks again.
+    private static double Wait150 => double.TryParse(Environment.GetEnvironmentVariable("TRACE150_WAIT"), System.Globalization.NumberStyles.Float,
+        System.Globalization.CultureInfo.InvariantCulture, out var w) ? w : 3.0;
+
     [Check("trace150.any")]
     public static void TraceAny()
     {
@@ -83,7 +87,7 @@ public static partial class ChampionLiveRegressionChecks
             for (var round = 1; round <= 2; round++)
             {
                 Place(); Refill();
-                Try(slot, annie, ally, hero); Run150(match, 3.0, $"{champion} slot {slot} ({round})");
+                Try(slot, annie, ally, hero); Run150(match, Wait150, $"{champion} slot {slot} ({round})");
             }
         foreach (var slot in slots)
         {
@@ -91,5 +95,12 @@ public static partial class ChampionLiveRegressionChecks
             Try(slot, hero); Run150(match, 3.0, $"{champion} slot {slot} on itself");
         }
         Place(); Attack150(match, 0, annie); Run150(match, 3.0, champion + " attacks after the spells");
+        // TRACE150_HURT=<fraction>: then the champion's health is set to that fraction of its maximum and Annie attacks it for six seconds
+        // (Blitzcrank's Mana Barrier, which a hit below 20% sets off).
+        if (double.TryParse(Environment.GetEnvironmentVariable("TRACE150_HURT"), System.Globalization.CultureInfo.InvariantCulture, out var hurt))
+        {
+            Place(); hero.Health = hero.MaxHealth * hurt; annie.Position = new Position2(hero.Position.X + 300.0, hero.Position.Z);
+            Attack150(match, 1, hero); Run150(match, 6.0, champion + " hurt by Annie");
+        }
     }
 }

@@ -1008,8 +1008,11 @@ public static partial class ChampionLiveRegressionChecks
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[(opcode == 0xC0 ? 9 : 6)..]) == hash;
             match.Clear();
             match.Cast(0, 2, target);
+            // 1.0.0.150 (Patches/EyeOfTheStorm.lua): Riot's 1.0.0.151 server never sent JannaEoTSBuff (109 casts); the damage buff is Internal.
             foreach (var capture in match.Captures)
-            foreach (var hash in new[] { shieldHash, damageHash })
+                TestAssert.False(capture.Packets.Any(p => BuffPacket(p, 0xC0, damageHash)), "the damage buff is not sent");
+            foreach (var capture in match.Captures)
+            foreach (var hash in new[] { shieldHash })
             {
                 var packet = capture.Packets.Single(p => BuffPacket(p, 0xC0, hash)).Plaintext.Span;
                 TestAssert.Equal((byte)2, packet[6]);
@@ -1076,8 +1079,10 @@ public static partial class ChampionLiveRegressionChecks
             runtime.Delivery.Flush();
             TestAssert.Near(baseDamage, target.AttackDamage, 1e-8);
             foreach (var capture in match.Captures)
-            foreach (var hash in new[] { shieldHash, damageHash })
-                TestAssert.Equal(1, capture.Packets.Count(p => BuffPacket(p, 0x80, hash)), "each expiry reaches every visible peer");
+            {
+                TestAssert.Equal(1, capture.Packets.Count(p => BuffPacket(p, 0x80, shieldHash)), "the shield's expiry reaches every visible peer");
+                TestAssert.False(capture.Packets.Any(p => BuffPacket(p, 0x80, damageHash)), "the Internal damage buff's expiry is not sent");
+            }
 
             void AssertEyeTooltip(Capture capture)
             {

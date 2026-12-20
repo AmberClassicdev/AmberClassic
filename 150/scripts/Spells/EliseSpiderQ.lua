@@ -15,10 +15,11 @@ BuffOnUpdateActionsBuildingBlocks = {
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Close", SrcValue = 0 } },
-      { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 1200, Gravity = 10, IdealDistance = 0, MoveBackBy = 65, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
+      -- Elise keeps her facing: Riot's 1.0.0.150 servers send this leap (1200, gravity 10) with the keep-facing flag (34 of 34).
+      { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 1200, Gravity = 10, IdealDistance = 0, MoveBackBy = 65, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING } },
     } },
     { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 2500, Flags = "AffectFriends AffectMinions NotAffectSelf ", IteratorVar = "Pet" }, SubBlocks = {
-      { Function = BBIfHasBuff, Params = { OwnerVar = "Pet", BuffName = "EliseSpiderling", AttackerVar = "Owner" }, SubBlocks = {
+      { Function = BBIfHasBuff, Params = { OwnerVar = "Pet", BuffName = "EliseSpiderlingStats", AttackerVar = "Owner" }, SubBlocks = {
         { Function = BBMove, Params = { UnitVar = "Pet", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 1200, Gravity = 10, IdealDistance = 0, MoveBackBy = 65, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
       } },
     } },

@@ -354,6 +354,13 @@ public sealed class BuffPayload
     /// add itself stays on the server, applied and authoritative.
     /// </summary>
     public bool ServerOnlyMarker { get; set; }
+    /// <summary>
+    /// 1.0.0.150: the type byte this buff's add carries when it is not the type the server applies. Pet.luaobj marks an ordered pet with
+    /// <c>AIScriptSpellBuffAdd(target, me, "PetCommandParticle", 21, 45)</c>, and Riot's 150 server sent that add with type 21
+    /// (<c>BUFF_Fear</c>) on a pet that was not feared (106 adds in the 150/151 replays). The server holds the mark as an aura, which
+    /// controls nothing, and the wire keeps Riot's byte.
+    /// </summary>
+    public byte? WireBuffType { get; set; }
     /// <summary>Source physical-only immunity used by Fortify.</summary>
     public bool PhysicalImmune { get; set; }
     // Dead columns since the Blitzcrank conversion (19 October 2026): his buffs are script buffs now; the recorded corpora still carry

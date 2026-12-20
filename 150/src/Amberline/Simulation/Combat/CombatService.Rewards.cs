@@ -12,11 +12,36 @@ public sealed partial class CombatService
     /// path sends after its award goes out too, from the unit the gold came from (the floating text of Parley's mark). Reconstruction (27 October 2026,
     /// owner finding 20): the shipped scripts do not say what retail sends for script gold; the kill's packet is the one the client shows gold with.
     /// </summary>
+    /// <remarks>
+    /// 1.0.0.150 (owner finding of 20 December 2026, "or x2" on the Twisted Treeline): Riot's server sent script gold from no unit (net id 0) and,
+    /// in a kill, after the kill's own UnitAddGold (replays: Loaded Dice's +2 in 1.0.0.150, the altar's bonus on map 10 in 1.0.0.151; see
+    /// <see cref="IScriptGoldTransport"/>). The engine runs BuffOnKill before the kill's rewards (<see cref="Kill"/>), so the packet of a script's
+    /// gold during a kill waits for the kill's end. The gold itself is added at once, as before.
+    /// </remarks>
     public bool AwardHeroGold(Entity hero, double gold, Entity? source)
     {
         var awarded = AwardHeroProgress(hero, gold: gold);
-        if (source is not null && _transport.IsWireReady(source)) _transport.SendGold(source, hero, gold);
+        if (source is null) return awarded;
+        if (_transport is IScriptGoldTransport scriptGold)
+        {
+            if (_killDepth > 0) _deferredScriptGold.Add((hero, gold));
+            else if (_transport.IsWireReady(hero)) scriptGold.SendScriptGold(hero, gold);
+        }
+        else if (_transport.IsWireReady(source)) _transport.SendGold(source, hero, gold);
         return awarded;
+    }
+
+    private int _killDepth;
+    private readonly List<(Entity Hero, double Gold)> _deferredScriptGold = [];
+
+    /// <summary>The script gold packets held during a kill (<see cref="AwardHeroGold"/>), sent once the outermost kill has paid its own.</summary>
+    private void SendDeferredScriptGold()
+    {
+        if (_killDepth > 0 || _deferredScriptGold.Count == 0 || _transport is not IScriptGoldTransport scriptGold) return;
+        var held = _deferredScriptGold.ToArray();
+        _deferredScriptGold.Clear();
+        foreach (var (hero, gold) in held)
+            if (_transport.IsWireReady(hero)) scriptGold.SendScriptGold(hero, gold);
     }
 
     /// <summary>The total experience a hero needs for <paramref name="level"/> on this match's curve.</summary>

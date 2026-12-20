@@ -26,4 +26,9 @@ BuffOnZombieBuildingBlocks = {
 -- The plant form leaves her death clip played as Underground (ZyraPQueenOfThorns); her next death is her own again.
 BuffOnResurrectBuildingBlocks = {
   { Function = BBClearOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Death" } },
+  -- The plant form faded her body out (ZyraPQueenOfThorns); she comes back seen.
+  { Function = BBIf, Params = { Src1Var = "ZyraFaded", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBPopCharacterFade, Params = { TargetVar = "Owner", IDVar = "ZyraFadeID", IDVarTable = "CharVars" } },
+    { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ZyraFaded", SrcValue = 0 } },
+  } },
 }
