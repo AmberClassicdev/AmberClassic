@@ -180,12 +180,25 @@ public static class SpellPackets
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId));
     }
 
-    public static PlaintextPacket FaceDirection(uint netId, Position3 direction)
+    public static PlaintextPacket FaceDirection(uint netId, Position3 direction) => FaceDirection(netId, direction, false, 0f);
+
+    /// <summary>
+    /// FaceDirection with the 150 tail: flags u8 @17 (bit 0 doLerp; the client's handler calls FaceDirection(facing, lerpTime, flags &amp; 1),
+    /// RiotZed 4.17 sundial/src/core/combat_cast.cpp) and the lerp time f32 @18. Without doLerp the 132 form (17 bytes) is written and
+    /// Patch150Wire pads it with zeros, as before.
+    /// </summary>
+    public static PlaintextPacket FaceDirection(uint netId, Position3 direction, bool doLerp, float lerpTime)
     {
-        using var writer = ProtocolEncoding.Writer(17, out var stream);
+        if (!float.IsFinite(lerpTime) || lerpTime < 0) throw new ArgumentOutOfRangeException(nameof(lerpTime));
+        using var writer = ProtocolEncoding.Writer(doLerp ? 22 : 17, out var stream);
         writer.Write((byte)0x54);
         writer.Write(netId);
         WritePosition(writer, direction);
+        if (doLerp)
+        {
+            writer.Write((byte)1);
+            writer.Write(lerpTime);
+        }
         writer.Flush();
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId));
     }
