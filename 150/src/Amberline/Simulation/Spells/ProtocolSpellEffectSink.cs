@@ -54,6 +54,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         _data = data ?? GameData.Default;
     }
 
+    /// <inheritdoc/>
+    public int CastHooksMark() => _queue is Amberline.Network.Replication.ReplicationDelivery delivery ? delivery.CastHooksMark() : -1;
+
+    /// <inheritdoc/>
+    public void HoldCastHooks(Entity caster, int mark)
+    {
+        if (mark >= 0 && _queue is Amberline.Network.Replication.ReplicationDelivery delivery) delivery.HoldCastHooks(caster.NetId, mark);
+    }
+
     public bool IsReferenceReady(Entity unit) => unit.UnitType is not (UnitType.Minion or UnitType.Monster) || unit.Created;
 
     public void SendCast(Entity caster, SpellCastInfo info, long casterPositionSyncId = 0, bool missileOnlyForCaster = false)
