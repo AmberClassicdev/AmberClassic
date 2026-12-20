@@ -504,6 +504,17 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 RefreshOnly: true, CasterProjection: projection));
     }
 
+    /// <summary>
+    /// 1.0.0.150: the NpcDie (0x9B) of an AI script's <c>Die(unit, source)</c> on a unit that does not die (invulnerable). Riot's server
+    /// sent it anyway: Pix (LuluFairyAI) got one every update while Lulu was dead, killer 0, @9 0, @10 the damage source (1,
+    /// DAMAGESOURCE_INTERNALRAW), duration 0 (3 159 packets in 5 games of the 1.0.0.150/151 replays), and stayed alive.
+    /// </summary>
+    public void SendScriptDie(Entity unit, double damageSource)
+    {
+        if (!IsReferenceReady(unit)) return;
+        Enqueue(CombatPackets.NpcDie(unit.NetId, 0, deathDuration: 0f, damageType: (byte)damageSource, noKiller: true));
+    }
+
     public void RetireProjectedCaster(uint casterNetId)
     {
         if (_queue is IReplicationIntentQueue typed)

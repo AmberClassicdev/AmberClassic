@@ -35,6 +35,12 @@ public static class SpawnedUnitAi
     /// </summary>
     public const string LuluFairyAI = "LuluFairyAI.lua";
 
+    /// <summary>
+    /// Whether the script answers orders: of the spawned-unit host's chunks (Idle, StormIdle, Aggro, Minion, LuluFairyAI) only
+    /// LuluFairyAI.luaobj defines <c>OnOrder</c>.
+    /// </summary>
+    public static bool AnswersOrders(string? script) => string.Equals(script, LuluFairyAI, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Whether the engine runs a controller for the AI script of a spawned unit.</summary>
     public static bool Runs(string? script) => Fights(script) || IsIdle(script);
 
