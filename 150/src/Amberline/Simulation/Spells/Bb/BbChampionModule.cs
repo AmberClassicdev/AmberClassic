@@ -920,6 +920,12 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// itself for Self, <c>TargetVar</c> for Target, the units around the caster or around the cast point for SelfAOE and Area, the units in the cone toward the point for a Cone, none for a
     /// location (Yorick's ghoul summons act in <c>SelfExecute</c>).
     /// </summary>
+    /// <summary>Children whose cast answer Riot's 1.0.0.150 server never sent (see CastChild); a missile child still sends its missile.</summary>
+    private static readonly HashSet<string> RiotSendsNoChildCastAnswer = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "GravesChargeShotShot", "GravesChargeShotXplode", "CannonBarrageBall",
+    };
+
     private void CastChild(BbChildCast child)
     {
         try { CastChampionChild(child); }
@@ -1023,10 +1029,14 @@ public sealed class BbChampionModule : IChampionSpellModule
         // AhriOrbReturn and AhriSeduceMissile; and the Instacast ones already here. Reconstruction: what retail's server sent for them is not in the client.
         var instantMissile = (data.IsInstant || child.FireWithoutCasting && castType == 3) &&
                              !(parentOfChild is { IsInstant: true } && !child.FireWithoutCasting);
+        // 1.0.0.150: Riot's server sent no cast answer for these children to any view (1.0.0.150/151 replays): Graves' GravesChargeShotShot reached
+        // allies and spectators as its missile alone (76 missiles, 0 answers) and GravesChargeShotXplode (CastType 0) as nothing but its effects
+        // (0 of 43 shots); Gangplank's CannonBarrageBall (CastType 0, cast by the barrage's TestCube) likewise (0 answers in 10 barrages).
+        var noAnswer = RiotSendsNoChildCastAnswer.Contains(name);
         void SendChildCast(SpellCastInfo cast)
         {
             if (!system.Effects.IsReferenceReady(hero)) return;
-            if (instantMissile) system.Effects.SendInstantMissileCast(hero, cast);
+            if (instantMissile || noAnswer) system.Effects.SendInstantMissileCast(hero, cast);
             else system.Effects.SendCast(hero, cast, missileOnlyForCaster: missileOnlyForCaster);
         }
         if (castType == 3)
@@ -1174,7 +1184,7 @@ public sealed class BbChampionModule : IChampionSpellModule
         // TrundleQ, the Pick a Card PreAttacks, RenektonExecute, DeathsCaress) are sent as before; the child's script runs the same either way.
         // The rule is kept to what the replays show, a champion's extra-slot child; a minion's or a pet's own slot cast is announced as before.
         var unannounced = child.FireWithoutCasting && hero.UnitType == UnitType.Hero && child.SlotType == BbSlotType.ExtraSlots;
-        if (!unannounced && system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
+        if (!unannounced && !noAnswer && system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
         IReadOnlyList<Entity> Victims(SpellSystem sys) => type switch
         {
             BbTargetType.TTYPE_Self => [hero],

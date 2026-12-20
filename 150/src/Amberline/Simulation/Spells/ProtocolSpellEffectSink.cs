@@ -358,6 +358,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         _queue.EnqueueLifecycle(unit.NetId, 0, _ => CombatPackets.ForceDead(unit.NetId, duration));
     }
 
+    public void SendSay(Entity unit, string text, int floatTextType) =>
+        Enqueue(CombatPackets.MessageToClient(unit.NetId, text, floatTextType));
+
     public void SendShowHealthBar(Entity unit, bool show) =>
         Enqueue(CombatPackets.ShowHealthBar(unit.NetId, show));
 
