@@ -406,6 +406,10 @@ public static class Patch150Wire
         var missileNetId = p.Length >= 0x62 + 23 ? BinaryPrimitives.ReadUInt32LittleEndian(p[(0x62 + 19)..]) : 0u;
         var age = missileNetId != 0 && units.MissileAge is { } ageOf ? ageOf(missileNetId) : 0f;
         BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(0x59), float.IsFinite(age) && age > 0f ? age : 0f);
+        // Riot's 150 replays name the missile in the packet's net id (716 of 721 packets; the server names the caster). The world switch
+        // case (0x82581e) reads the packet from @5 on. Not changed: the cast info's spell net id (@0x6C), which Riot's server allocated
+        // as the missile's id + 1 on every cast; what the client does with it (cast struct +0x290) is not read yet.
+        if (missileNetId != 0) BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(1), missileNetId);
         return output;
     }
 
