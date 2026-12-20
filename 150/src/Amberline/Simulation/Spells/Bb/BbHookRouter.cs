@@ -542,6 +542,10 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // effect, SpellFXOverrideSkins SurprisePartyFiddlesticks). Riot's 1.0.0.151 traffic sends no DarkWind_tar in the five games with Ryze and no
         // Fiddlesticks (hundreds of bounces); the bounce's impact is SpellFlux_tar2, which the script draws.
         if (string.Equals(script.Name, "SpellFluxMissile", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Renekton's Cull the Meek: the RenektonCleave record (132 and 150) names Akali's akali_shadowSwipe_tar.troy as its hit effect and
+        // AnnieBasicAttack_mis.troy as its after effect. Riot's 1.0.0.151 traffic (3 games with Renekton and no Akali, 174 casts) sends neither; the
+        // impact on each unit hit is RenektonSliceDice_tar (169 of 174 casts), which the script draws.
+        if (string.Equals(script.Name, "RenektonCleave", StringComparison.OrdinalIgnoreCase)) return;
         // 1.0.0.150, Volibear's Majestic Roar: the VolibearE record (132 and 150 alike) names Warwick's HuntersCall_eff2.troy as its hit effect. Riot's
         // 1.0.0.151 traffic (150/replays/151: 401 casts, no 151 note on the roar's visuals) sends volibear_E_cas, _cas_blast, both aoe indicators and
         // volibear_E_tar on the units hit, and never HuntersCall_eff2, so the pass skips the roar (the 132 line withheld the same copy, batch 912).
