@@ -6,7 +6,7 @@
 -- LuluFaerie file gives both names the same clip, so only Attack1 is played here. The attacks without it are not told apart in the
 -- replays (Pix away, or a target it does not shoot): here Pix shows the attack when it will shoot.
 -- When Lulu dies Pix plays Death, looping (Riot's 1.0.0.151 replays: a PlayAnimation 0xAD "Death" on Pix, flags 1, in the frame of
--- Lulu's death at 6 of 6 deaths). Pix copies her emotes too (ProductionGameplayDispatcher.PlayEmote: Riot's own server, no script).
+-- Lulu's death at 6 of 6 deaths). The time of Pix's Attack1 is kept (CharVars PixAttackAt) for LuluRobotBuddyPassive. Pix copies her emotes too (ProductionGameplayDispatcher.PlayEmote: Riot's own server, no script).
 BuffOnDeathBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Pix", SrcVar = "Pix", SrcVarTable = "CharVars" } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Death", ScaleTime = 0, TargetVar = "Pix", Loop = true, Blend = true, Lock = false } },
@@ -19,6 +19,7 @@ BuffOnPreAttackBuildingBlocks = {
         { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
         { Function = BBFaceDirection, Params = { TargetVar = "Pix", LocationVar = "TargetPos" } },
         { Function = BBPlayAnimation, Params = { AnimationName = "Attack1", ScaleTime = 0, TargetVar = "Pix", Loop = false, Blend = true, Lock = false } },
+        { Function = BBGetGameTime, Params = { SecondsVar = "PixAttackAt", SecondsVarTable = "CharVars" } },
       } },
     } },
   } },
@@ -28,6 +29,7 @@ BuffOnSpellCastBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "SpellName", Value2 = "luluq", CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Pix", SrcVar = "Pix", SrcVarTable = "CharVars" } },
     { Function = BBPlayAnimation, Params = { AnimationName = "Attack1", ScaleTime = 0, TargetVar = "Pix", Loop = false, Blend = true, Lock = false } },
+    { Function = BBGetGameTime, Params = { SecondsVar = "PixAttackAt", SecondsVarTable = "CharVars" } },
   } },
 }
 BuffOnLaunchAttackBuildingBlocks = {
