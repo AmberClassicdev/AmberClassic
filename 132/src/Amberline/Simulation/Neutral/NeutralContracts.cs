@@ -266,9 +266,13 @@ public static class NeutralStatsCalculator
         var period = Math.Clamp(1.6 * (1.0 + delayOffset) / Math.Max(gameData.LevelConstants.AttackSpeedMultiplierFloor, attackSpeedMod), 0.4, 5.0);
         // The Worm's spawn-time health (2.083 per game second) and regeneration (0.00625 per game second) are
         // Spells/ResistantSkin.luaobj's OnBuffActivate (batch 174 part 2): CharScriptWorm adds that buff when the unit binds.
-        var regen = character.HpRegen;
         var hp = character.BaseHp + healthBonus +
             (NeutralDefinitions.PlayerLevelHealth.TryGetValue(name, out var perLevel) ? perLevel * playerLevel : 0.0);
+        // Recorded 1.0.0.132 Twisted Treeline games (20 December 2026, 12 games, every monster block that carries both fields): the 0xCD
+        // mHPRegenRate is exactly the record's BaseStaticHPRegen (0.5) plus its Data*BaseFactorHPRegen (0.0015) times mMaxHP, the camp's health
+        // bonus included (Ghast 4.025 at 2 350, RabidWolf 4.97 at 2 980), for Ghast, Lizard, RabidWolf, blueDragon and the seven Twisted*
+        // monsters. The Summoner's Rift monsters carry no factor (0 in their records), so their regen is unchanged.
+        var regen = character.HpRegen + Number(character.Raw, "Data*BaseFactorHPRegen", 0.0) * hp;
         // Batch 771 (1.0.0.132): the unit's own experience reward is its record's ExpGivenOnDeath, which the kill path pays
         // (CombatService.NeutralExperienceRecipients, V1.0.0.130). The 132 Summoner's Rift scripts' DefaultNeutralMinionValues pay nothing (the
         // column is 0 for every monster of LEVELS/Map1, Map2 and Map6, and NeutralMinionDeath no longer calls GiveExpToNearHeroesFromNeutral)
