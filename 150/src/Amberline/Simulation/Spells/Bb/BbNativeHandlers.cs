@@ -699,12 +699,14 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
 
     /// <summary>
     /// <c>BBStopCurrentOverrideAnimation</c> (Target, AnimationName, Blend default true): the client body sends the 0x2B unlock packet
-    /// BBUnlockAnimation sends (the clip name is parsed and not put on the wire) and resets the unit's animation state.
+    /// BBUnlockAnimation sends and resets the unit's animation state. In 132 the clip name is parsed and not put on the wire; Riot's 150
+    /// server puts it on the wire (150 opcode 0x28, name after the flags byte: Garen "Spell3" from the shipped GarenBladestorm, Warwick
+    /// "Run" from BloodScent, Wukong and Talon "Spell4", in the replays of October and November 2012), so only that clip stops.
     /// </summary>
     private void StopCurrentOverrideAnimation(BbCall call)
     {
         if (Unit(call, "TargetVar") is not { } unit || !Spells.Effects.IsReferenceReady(unit)) return;
-        Spells.Effects.StopAnimation(unit, Flag(call, "Blend", true));
+        Spells.Effects.StopAnimation(unit, Flag(call, "Blend", true), call.Value("AnimationName") as string ?? "");
     }
 
     /// <summary>
@@ -1757,8 +1759,11 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var scaleTime = Sum(call, "ScaleTime");
         // A held unlock (batch 912) goes out first: the client refuses a play while it still holds the lock.
         Spells.ReleaseHeldUnlock(unit);
+        // NOT RETAIL: Riot150Standup is this project's parameter (the 150 client has no script natives to read a name from). It sets the
+        // flag bit Riot's 150 server sends with Kha'Zix's standup clips (SpellPackets.PlayRiot150Standup).
         Spells.Effects.PlayAnimation(unit, name, loop: loop, lockAnimation: lockAnimation,
-            blend: Flag(call, "Blend", true), duration: (float)scaleTime);
+            blend: Flag(call, "Blend", true), duration: (float)scaleTime,
+            extraFlags: Flag(call, "Riot150Standup", false) ? SpellPackets.PlayRiot150Standup : 0u);
         // Batch 912: a locked clip that ends by itself (no loop, a playback time) is remembered for the timed unlock below.
         if (!loop && lockAnimation && scaleTime > 0.0) _lockedClips[unit.NetId] = (Spells.CurrentTime + scaleTime, unit.AnimationSerial);
         else _lockedClips.Remove(unit.NetId);

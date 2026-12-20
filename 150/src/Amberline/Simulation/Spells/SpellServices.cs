@@ -223,9 +223,10 @@ public interface ISpellEffectSink
     void PlayEmote(Entity unit, ChampionEmote emote) =>
         throw new NotSupportedException("The spell effect sink does not implement champion emotes.");
     void PlayAnimation(Entity unit, string name, bool loop = false, bool lockAnimation = false,
-        bool blend = true, float duration = 0) =>
+        bool blend = true, float duration = 0, uint extraFlags = 0) =>
         throw new NotSupportedException("The spell effect sink does not implement animation playback.");
-    void StopAnimation(Entity unit, bool blend = true) =>
+    /// <summary><paramref name="name"/>: the one clip to stop (patch 150's named stop, SpellPackets.StopAnimation); empty stops the current clip.</summary>
+    void StopAnimation(Entity unit, bool blend = true, string name = "") =>
         throw new NotSupportedException("The spell effect sink does not implement animation cleanup.");
     void SetAnimationStates(Entity unit, IReadOnlyList<(string Original, string Replacement)> states) =>
         throw new NotSupportedException("The spell effect sink does not implement animation overrides.");

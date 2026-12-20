@@ -350,22 +350,22 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Enqueue(SpellPackets.FaceDirection(unit.NetId, direction));
 
     public void PlayAnimation(Entity unit, string name, bool loop = false, bool lockAnimation = false,
-        bool blend = true, float duration = 0)
+        bool blend = true, float duration = 0, uint extraFlags = 0)
     {
         unit.AnimationSerial++;
         // A play the client refuses while locked leaves the lock as it was; an accepted one with the lock bit sets it.
         unit.AnimationLocked |= lockAnimation;
-        Enqueue(SpellPackets.PlayAnimation(unit.NetId, name, loop, lockAnimation, blend, duration));
+        Enqueue(SpellPackets.PlayAnimation(unit.NetId, name, loop, lockAnimation, blend, duration, extraFlags));
     }
 
     public void PlayEmote(Entity unit, ChampionEmote emote) =>
         Enqueue(EmotePackets.Play(unit.NetId, emote));
 
-    public void StopAnimation(Entity unit, bool blend = true)
+    public void StopAnimation(Entity unit, bool blend = true, string name = "")
     {
         unit.AnimationSerial++;
         unit.AnimationLocked = false;
-        Enqueue(SpellPackets.StopAnimation(unit.NetId, blend));
+        Enqueue(SpellPackets.StopAnimation(unit.NetId, blend, name));
     }
 
     public void SetAnimationStates(Entity unit, IReadOnlyList<(string Original, string Replacement)> states) =>
