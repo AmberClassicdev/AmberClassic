@@ -572,14 +572,14 @@ public static class CombatChecks
     {
         var rows = new (TurretTier Tier, Team Team, string Character, double ShippedRange, double EngineRange)[]
         {
-            (TurretTier.Outer, Team.Order, "OrderTurretNormal", 750.0, 800.0),
-            (TurretTier.Outer, Team.Chaos, "ChaosTurretWorm", 750.0, 800.0),
-            (TurretTier.Inner, Team.Order, "OrderTurretNormal2", 750.0, 800.0),
-            (TurretTier.Inner, Team.Chaos, "ChaosTurretWorm2", 750.0, 800.0),
-            (TurretTier.Inhibitor, Team.Order, "OrderTurretDragon", 750.0, 800.0),
-            (TurretTier.Inhibitor, Team.Chaos, "ChaosTurretGiant", 750.0, 800.0),
-            (TurretTier.Nexus, Team.Order, "OrderTurretAngel", 750.0, 800.0),
-            (TurretTier.Nexus, Team.Chaos, "ChaosTurretNormal", 750.0, 800.0),
+            (TurretTier.Outer, Team.Order, "OrderTurretNormal", 750.0, 750.0),
+            (TurretTier.Outer, Team.Chaos, "ChaosTurretWorm", 750.0, 750.0),
+            (TurretTier.Inner, Team.Order, "OrderTurretNormal2", 750.0, 750.0),
+            (TurretTier.Inner, Team.Chaos, "ChaosTurretWorm2", 750.0, 750.0),
+            (TurretTier.Inhibitor, Team.Order, "OrderTurretDragon", 750.0, 750.0),
+            (TurretTier.Inhibitor, Team.Chaos, "ChaosTurretGiant", 750.0, 750.0),
+            (TurretTier.Nexus, Team.Order, "OrderTurretAngel", 750.0, 750.0),
+            (TurretTier.Nexus, Team.Chaos, "ChaosTurretNormal", 750.0, 750.0),
             // Batch 204: the fountain shrines engage at their shipped 2250 (Data*AttackRange and Data*AcquisitionRange, read
             // like the lane turrets'). The owner's 1250 of batch 11 is withdrawn by the owner decision of 25 October 2026.
             (TurretTier.Fountain, Team.Order, "OrderTurretShrine", 2250.0, 2250.0),
@@ -599,13 +599,16 @@ public static class CombatChecks
             TestAssert.Equal(engine, stats.AcquisitionRange, $"{name} engine AcquisitionRange never exceeds its attack reach");
         }
         // Game 584's ".mark": Ezreal (radius 65) at (12645, 4165), the Chaos outer turret at (13459.6, 4284.2), about 823 apart.
-        // With 750 the reach was 818 and the turret held its fire; with the owner's 800 it is 868.
+        // With 750 + 3 the reach was 818 and the turret held its fire; with the owner's 800 it was 868. The recorded 1.0.0.132 games (owner
+        // decision of 20 December 2026) give 750 + the turret's 88.4 + the target's radius: 903.
         var chaos = TurretRules.StatsFor(TurretTier.Outer, Team.Chaos, GameData.Default);
         var tower = new Entity(1, EntityKind.Turret, UnitType.Turret, Team.Chaos, new Position2(13459.6, 4284.2))
-            { AttackRange = chaos.AttackRange, AcquisitionRange = chaos.AcquisitionRange, Radius = 88.4, CombatRadius = 88.4 };
+            { Name = MapDefinitions.Turrets.First(t => t.Team == Team.Chaos && t.Tier == TurretTier.Outer).Name,
+              AttackRange = chaos.AttackRange, AcquisitionRange = chaos.AcquisitionRange, Radius = 88.4, CombatRadius = 88.4 };
         var ezreal = new Entity { UnitType = UnitType.Hero, Team = Team.Order, Radius = 65, CombatRadius = 65, Position = new Position2(12645, 4165) };
         TestAssert.True(CombatService.InRange(tower, ezreal), "the marked Ezreal is inside the outer turret's reach");
         TestAssert.True(CombatService.InAcquisitionRange(tower, ezreal), "and inside its acquisition range");
+        TestAssert.Near(750.0 + 88.4 + 65.0, CombatService.AttackReach(tower, ezreal), 1e-9, "the recorded reach");
     }
 
     [Check("combat.b7-dev02-shrine-ranges")]
