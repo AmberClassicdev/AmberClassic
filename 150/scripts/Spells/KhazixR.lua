@@ -12,8 +12,16 @@ SelfExecuteBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "StealthTime", Effect = 1}},
   {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixR"}, SubBlocks = {
     {Function = BBGetSpellEffect, Params = {DestVar = "Window", Effect = 2}},
-    {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixR", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Window",
+    -- The window's buff as Riot's server sent it (151 traffic, 77 adds): type 26 (BUFF_AmmoStack, for which the client shows the count
+    -- minus one), count 2, or 3 with Active Camouflage evolved, so the icon reads the casts left. The next cast of a two-cast window is
+    -- followed by the buff's removal in that traffic, as here.
+    {Function = BBSetVarInTable, Params = {DestVar = "Charges", SrcValue = 2}},
+    {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 3, DestVar = "Camouflage"}},
+    {Function = BBIf, Params = {Src1Var = "Camouflage", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+      {Function = BBSetVarInTable, Params = {DestVar = "Charges", SrcValue = 3}},
+    }},
+    {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixR", BuffAddType = BUFF_STACKS_AND_RENEWS,
+      StacksExclusive = true, BuffType = BUFF_AmmoStack, MaxStack = 3, NumberOfStacks = 0, NumberOfStacksVar = "Charges", Duration = 0, DurationVar = "Window",
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
     {Function = BBSetVarInTable, Params = {DestVar = "KhazixRCasts", DestVarTable = "CharVars", SrcValue = 1}},
     {Function = BBMath, Params = {Src1Var = "StealthTime", Src1Value = 0, Src2Value = 2, DestVar = "Lockout", MathOp = MO_ADD}},
@@ -33,7 +41,7 @@ SelfExecuteBuildingBlocks = {
     {Function = BBMath, Params = {Src1Var = "KhazixRCasts", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, DestVar = "KhazixRCasts",
       DestVarTable = "CharVars", MathOp = MO_ADD}},
     {Function = BBIf, Params = {Src1Var = "KhazixRCasts", Src1VarTable = "CharVars", Src2Var = "MaxCasts", CompareOp = CO_GREATER_THAN_OR_EQUAL}, SubBlocks = {
-      {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixR", ResetDuration = 0}},
+      {Function = BBSpellBuffClear, Params = {TargetVar = "Owner", BuffName = "KhazixR"}},
     }},
     {Function = BBElse, Params = {}, SubBlocks = {
       {Function = BBMath, Params = {Src1Var = "StealthTime", Src1Value = 0, Src2Value = 2, DestVar = "Lockout", MathOp = MO_ADD}},
@@ -43,7 +51,7 @@ SelfExecuteBuildingBlocks = {
   }},
   {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
     {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+      StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
       TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   }},
   {Function = BBGetSpellEffect, Params = {DestVar = "Haste", Effect = 3}},
