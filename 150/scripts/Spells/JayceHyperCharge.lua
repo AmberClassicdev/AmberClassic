@@ -2,6 +2,8 @@
 -- highest attack speed and deal Effect4 percent of their damage (150 tooltip). From the RiotZed public source (4.16/4.17 traffic): +300% attack
 -- speed (the cap makes them maximum-speed attacks), at most 3.6 s, the cast resets the attack timer, and the shots are
 -- JayceHyperChargeRangedAttack (extra slot 4) through an attack override, which the server sends as casts so the client draws that spell.
+-- The hidden JayceHyperChargeVFX rides with it (same type and 3.6 s, gone when the shots are spent), as RiotZed records from 4.14-4.16
+-- traffic: its 150 file draws the second set of exhaust and weapon-gap effects (AutoBuffActivateEffect 1-4) that JayceHyperCharge's file does not.
 -- When the buff ends the override goes back to the transform's charged shot if it still waits (JaycePassiveRangedAttack), else is removed.
 SelfExecuteBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "Left", DestVarTable = "NextBuffVars", Effect = 1}},
@@ -10,6 +12,9 @@ SelfExecuteBuildingBlocks = {
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceHyperCharge", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 3.6, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+  {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceHyperChargeVFX", BuffAddType = BUFF_REPLACE_EXISTING,
+    StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 3.6, BuffVarsTable = "NextBuffVars",
+    TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
   {Function = BBCancelAutoAttack, Params = {TargetVar = "Owner", Reset = true}},
 }
 OnBuffActivateBuildingBlocks = {
@@ -20,6 +25,7 @@ OnBuffActivateBuildingBlocks = {
   }},
 }
 OnBuffDeactivateBuildingBlocks = {
+  {Function = BBSpellBuffRemove, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceHyperChargeVFX"}},
   {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "JaycePassiveRangedAttack"}, SubBlocks = {
     {Function = BBOverrideAutoAttack, Params = {SpellSlot = 3, SlotType = ExtraSlots, OwnerVar = "Owner", AutoAttackSpellLevel = 1, CancelAttack = false}},
   }},

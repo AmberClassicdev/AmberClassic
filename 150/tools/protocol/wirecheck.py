@@ -114,6 +114,37 @@ def character_package(character, skin):
     return h
 
 
+def inibin_strings(path):
+    """The string values of an inibin version 2 file by key hash (the values of the earlier sections are skipped)."""
+    with open(path, 'rb') as stream:
+        b = stream.read()
+    if not b or b[0] != 2:
+        return {}
+    flags = struct.unpack_from('<H', b, 3)[0]
+    at = 5
+    sizes = {0: 4, 1: 4, 2: 1, 3: 2, 4: 1, 6: 3, 7: 12, 8: 2, 9: 8, 10: 4, 11: 16}
+    for bit in range(13):
+        if not flags & (1 << bit):
+            continue
+        count = struct.unpack_from('<H', b, at)[0]
+        at += 2
+        keys = struct.unpack_from(f'<{count}I', b, at)
+        at += 4 * count
+        if bit == 12:
+            offsets = struct.unpack_from(f'<{count}H', b, at)
+            base = at + 2 * count
+            return {k: b[base + o:b.index(0, base + o)].decode('latin-1') for k, o in zip(keys, offsets)}
+        at += (count + 7) // 8 if bit == 5 else sizes[bit] * count
+    return {}
+
+
+def package_key(text):
+    h = 0
+    for c in text.lower().encode('latin-1'):
+        h = (h * 0x1003F + c) & 0xFFFFFFFF
+    return h
+
+
 class ClientNames:
     """The names the 1.0.0.150 client turns back from a hash, by the lists it reads (read in the 150 exe, 19/12):
     spells - SetSpellData, Spellbook::AvatarInit, the event system (0x90bea0, filled by 0x90b7b0): Data/Spells/ini.filelist only;
@@ -155,6 +186,23 @@ class ClientNames:
         self.items = {int(n) for n in stems(find(data, ['Items']), '.inibin') if n.isdigit()}
         self.item_hashes = {h(str(n)) for n in self.items}
         self.characters = {n.lower() for n in os.listdir(characters)} if characters else set()
+        # A character's package falls back to the package its record names under [Package] FallbackPackage (0x53f0f4, then 0x53ed40
+        # loads it): EliseSpider and EliseSpiderling -> Elise, Nidalee_Cougar -> Nidalee. Riot's 150 server gave the effects and buffs
+        # of Elise's folder the key of EliseSpider or EliseSpiderling when one of them was the caster (replays of October 2012).
+        fallback = {}
+        for character in sorted(os.listdir(characters)) if characters else []:
+            record = find(characters, [character, character + '.inibin'])
+            if record:
+                parent = inibin_strings(record).get(package_key('Package*FallbackPackage'))
+                if parent:
+                    fallback[character.lower()] = parent.lower()
+        self.users = defaultdict(set)
+        for character in sorted(os.listdir(characters)) if characters else []:
+            seen, at = set(), character.lower()
+            while at and at not in seen:
+                seen.add(at)
+                self.users[at].add(character)
+                at = fallback.get(at)
         # Effects of a skin folder only (0x4b70f0 lists them; the package of Data/Particles does not hold them): by the 150 name hash,
         # the characters and the folder's skin number (-1 for Base, which each skin's package lists, 0x769ff0).
         shared = set()
@@ -262,7 +310,7 @@ def buff_add(b):
     owners = CLIENT.folder_buffs.get(name)
     entry = HASHES["BuffAdd2 package"]
     entry[0] += 1
-    if owners and package not in {character_package(c, s) for c in owners for s in range(100)}:
+    if owners and package not in {character_package(u, s) for c in owners for u in CLIENT.users.get(c.lower(), {c}) for s in range(100)}:
         entry[1] += 1
         entry[2] = entry[2] or f"0x{name:08X}"
         return f"buff 0x{name:08X} is kept in {sorted(owners)}'s folder, its package key 0x{package:08X} is not that character's"
@@ -443,6 +491,9 @@ def movement_data(b, at):
 
 
 def enter_visibility(b):
+    if building(b):
+        # A building's EnterVisibility (Riot replays): the 7-byte header with no nested packet and an empty item list, 8 bytes.
+        return None if len(b) == 8 else f"{len(b)} bytes, a building's EnterVisibility is 8 in Riot's replays"
     # 0x49a600: u16 at 5, bits 0-10 = bytes of nested packets; body by the unit's reader (0x81b5f0): u8 item count with
     # 7-byte items (0x921380), u8 look-at flag then 3 floats when set, u32 count of character stack entries (0x923d00:
     # u32 length, name, u8, u32 each). What follows is the movement data (0x8541b0, movement_data above).
@@ -464,6 +515,50 @@ def enter_visibility(b):
             return "character stack entry past the end"
         at += 4 + struct.unpack_from('<I', b, at)[0] + 5
     return movement_data(b, at) if at <= len(b) else "character stack past the end"
+
+
+def building(b):
+    # Riot's 150 server sent the visibility packets of buildings (net ids 0xFF......: inhibitors, nexus) too; replays of October 2012.
+    return len(b) >= 5 and b[4] == 0xFF
+
+
+def enter_local_visibility(b):
+    # 0x49a700: u16 at 5, bits 0-10 = bytes of nested packets, then the unit's body: 8 bytes (two floats) for a unit (0x811130); none
+    # for a building (Riot replays: 7 bytes).
+    if len(b) < 7:
+        return "shorter than 7 bytes"
+    # Riot also sent 7 bytes for a few early units (0x4000011D-0x40000134 in a Rift game, never given EnterVisibility; class not
+    # identified), so a unit may have no body either.
+    nested = 7 + (struct.unpack_from('<H', b, 5)[0] & 0x7FF)
+    allowed = {nested} if building(b) else {nested, nested + 8}
+    return None if len(b) in allowed else f"{len(b)} bytes, the reader needs {' or '.join(map(str, sorted(allowed)))}"
+
+
+def play_animation(b):
+    # Flags u32 at 5, float at 9, NUL-terminated name at 13 (the server's layout and Riot's: "Run" is 17 bytes).
+    if len(b) < 14:
+        return f"{len(b)} bytes, the reader needs at least 14"
+    return None if b.find(0, 13) == len(b) - 1 else "the name at 13 does not end at the packet's last byte"
+
+
+def show_health_bar(b):
+    # 0x815700: bit 0 of 5 = show; only with bit 1 set it reads a bar type at 6 and a net id at 7. Riot sent 7 bytes without bit 1.
+    if len(b) < 6:
+        return f"{len(b)} bytes, the reader needs at least 6"
+    need = 11 if b[5] & 2 else 7
+    return None if len(b) == need else f"{len(b)} bytes, flags {b[5]:02X} need {need}"
+
+
+# Parameters an event's world packet carries (150 ids): the server's own BaseParams (9) and up; events 87 and 96 with 4 bytes as
+# Riot sent them at the start of a game (replays of October 2012).
+EVENT_PARAMS = {87: 4, 96: 4}
+
+
+def on_event_world(b):
+    if len(b) < 10:
+        return f"{len(b)} bytes, shorter than its 10-byte header"
+    need = 0xA + EVENT_PARAMS.get(b[5], 8)
+    return None if len(b) >= need else f"{len(b)} bytes, event {b[5]} needs at least {need}"
 
 
 def respawn_point(b):
@@ -500,7 +595,8 @@ def fx_group(b):
             owners = CLIENT.fx_owners.get(name)
             entry = HASHES["FXCreateGroup package"]
             entry[0] += 1
-            if owners and package not in {character_package(c, n) for c, s in owners for n in (range(100) if s < 0 else [s])}:
+            if owners and package not in {character_package(u, n) for c, s in owners for u in CLIENT.users.get(c.lower(), {c})
+                                          for n in (range(100) if s < 0 else [s])}:
                 entry[1] += 1
                 entry[2] = entry[2] or f"0x{name:08X}"
                 return f"effect 0x{name:08X} is kept in {sorted(owners)}'s skin folder, its package key 0x{package:08X} is not one of theirs"
@@ -564,7 +660,7 @@ READERS = {
     (3, 0x3A): ("MissileReplication", missile_replication, "0x82581e, 0x8fd2c0"),
     (3, 0x3E): ("LevelUp", 7, "combat notes"),
     (3, 0x3F): ("MapPing", 22, "case 0x824922: flags at 0x15"),
-    (3, 0x43): ("OnEventWorld", ('min', 18), "event at 5, source at 6, parameters at 0xA"),
+    (3, 0x43): ("OnEventWorld", on_event_world, "event at 5, source at 6, parameters at 0xA"),
     (3, 0x44): ("ClassicHeroStats", ('min', 9), "ONR exact, relu (7d37285)"),
     (3, 0x47): ("HeroReincarnate", 21, "0x917370"),
     (3, 0x49): ("CreateHero", create_hero, "0x80f760"),
@@ -579,7 +675,7 @@ READERS = {
     (3, 0x5E): ("WaypointGroup", waypoint_group(False), "0x4c0910 -> 0x4c0c90"),
     (4, 0x5E): ("WaypointGroup", waypoint_group(False), "0x4c0910 -> 0x4c0c90"),
     (3, 0x5F): ("StartSpawn", 7, "case 0x82408d: bytes 5 and 6"),
-    (3, 0x60): ("CreateNeutral", 330, "case 0x823bb2"),
+    (3, 0x60): ("CreateNeutral", 331, "case 0x823bb2 reads 330; Riot replays 331 bytes"),
     (3, 0x61): ("WaypointGroupWithSpeed", waypoint_group(True), "0x4c0ad0 -> 0x4c0f80"),
     (4, 0x61): ("WaypointGroupWithSpeed", waypoint_group(True), "0x4c0ad0 -> 0x4c0f80"),
     (3, 0x62): ("ApplyDamage", 18, "0x925900"),
@@ -598,23 +694,23 @@ READERS = {
     (3, 0x83): ("SetCooldown", 10, "0x91c450 -> 0x8eec60"),
     (3, 0x85): ("FXCreateGroup", fx_group, "case 0x824ae7 -> 0x98da10"),
     (3, 0x86): ("QueryStatusAns", 6, "case 0x82380f"),
-    (3, 0x8F): ("WorldSendGameNumber", 46, "case 0x825cda: string at 0x2D"),
-    (3, 0x9A): ("CreateTurret", 74, "relu (7d37285)"),
+    (3, 0x8F): ("WorldSendGameNumber", 173, "case 0x825cda: platform char[32] at 0xD, name char[128] at 0x2D; Riot replays 173"),
+    (3, 0x9A): ("CreateTurret", 79, "case 0x823eac reads to the name at 0xA; Riot replays 79 bytes (132 layout)"),
     (3, 0x9B): ("NpcDie", 17, "0x91b6a0"),
     (3, 0xA0): ("OnEntityEvent", ('min', 10), "event at 5, parameters at 6 (handed raw to the listeners; BaseParams: other net id)"),
     (3, 0x58): ("LevelUpSpell", 9, "0x90f850"),
     (3, 0x26): ("MuteVolumeCategory", 7, "case 0x826b40: category at 5, bit 0 of 6"),
-    (3, 0xAB): ("EnterLocalVisibility", 15, "0x49a700 -> 0x811130"),
-    (3, 0xAD): ("PlayAnimation", ('min', 19), "combat notes"),
+    (3, 0xAB): ("EnterLocalVisibility", enter_local_visibility, "0x49a700 -> 0x811130"),
+    (3, 0xAD): ("PlayAnimation", play_animation, "flags u32 at 5, float at 9, name at 13; Riot replays"),
     (3, 0xAF): ("PushCharacterFade", 15, "combat notes"),
     (3, 0xB2): ("CastSpellAns", cast_spell_ans, "0x8146c0, 0x97ceb0"),
     (3, 0xB4): ("BuffAdd2", buff_add, "0x4b57c0"),
-    (3, 0xB7): ("EnterVisibility", enter_visibility, "0x49a600 -> 0x81b5f0"),
+    (3, 0xB7): ("EnterVisibility", enter_visibility, "0x49a600 -> 0x81b5f0 (units); buildings as Riot replays"),
     (3, 0xBD): ("AiSetTargetHero", 9, "combat notes"),
     (3, 0xBE): ("GameClock", 9, "case 0x823672"),
     (3, 0xC1): ("OnReplication", replication, "case 0x823661 -> 0x971980"),
     (3, 0xC5): ("PopAllCharacterData", 5, "0x814a20"),
-    (3, 0xCB): ("ShowHealthBar", 11, "0x815700"),
+    (3, 0xCB): ("ShowHealthBar", show_health_bar, "0x815700"),
     (3, 0xCD): ("SpawnLevelProp", 179, "case 0x824d7a: prop name at 0x73"),
     (3, 0xCE): ("UpdateLevelProp", 89, "case 0x8251ca: net id at 0x4D, command at 0x55"),
     (3, 0xCF): ("CapturePointEvent", 12, "case 0x825088: command at 0xB"),
@@ -622,7 +718,7 @@ READERS = {
     (3, 0xD1): ("SetGameScore", 13, "case 0x825720"),
     (3, 0xD2): ("RespawnPointCommand", respawn_point, "case 0x825707 -> 0x89c440"),
     (3, 0xD4): ("UnitChangeTeam", 13, "case 0x825a07"),
-    (3, 0xD6): ("IncrementPlayerScore", 16, "case 0x826f39"),
+    (3, 0xD6): ("IncrementPlayerScore", 20, "case 0x826f39 reads 16; Riot replays 20 bytes"),
     (3, 0xD7): ("IncrementPlayerStat", 10, "case 0x826fc5"),
     (3, 0xDD): ("EnterTeamVisibility", 6, "0x499db0"),
     (3, 0xDE): ("LeaveTeamVisibility", 6, "0x499e00"),
@@ -633,7 +729,7 @@ READERS = {
     (3, 0x1F): ("SetAutocast", 7, "0x9106c0: slot at 5, crit slot at 6"),
     (3, 0x2A): ("DampenerState", 7, "0x940a50 (obj_BarracksDampener): u16 at 5"),
     (3, 0x35): ("tutorial text 132 0x3B", 133, "case 0x826549: char[128] at 5"),
-    (3, 0x36): ("SpawnPet", 304, "case 0x8235a8 -> 0x91e6c0: pet at 1, owner at 5, flags at 0x10E"),
+    (3, 0x36): ("SpawnPet", 303, "case 0x8235a8 -> 0x91e6c0: pet at 1, owner at 5, flags at 0x10E; Riot replays 303 bytes"),
     (3, 0x4C): ("tutorial 132 0x53", 10, "case 0x826942: bytes 5, 6 and 9"),
     (3, 0x56): ("tutorial 132 0x5D", 9, "case 0x826440: u32 at 5"),
     (3, 0x70): ("SetCameraPosition", 17, "0x80f0a0 (132 0x77ea90): three floats at 5"),

@@ -12,12 +12,14 @@
 -- (+1.0 to +1.6 per attack damage; the wiki's patch history has 165 % later). Reconstruction: the linear growth.
 -- What the client shows, all named by the 1.0.0.150 stub and the model's clips: VarusQChannel and VarusQChannel2 while he holds the
 -- shot, the clips Spell1_Idle and Spell1_Walk in place of his idle and run, Spell1_Fire at the release (the data's
--- AnimationWinddownName), VarusQExpire when the shot fails.
+-- AnimationWinddownName), VarusQExpire when the shot fails. As Riot's 4.14-4.16 servers sent them (RiotZed kit.varus.traffic-416): the charge
+-- buff hidden from the client, VarusQChannel on BUFFBONE_GLB_CHANNEL_LOC aimed at the bow hand's r_finger_b, VarusQChannel2 on root.
 
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
         OwnerVar = "Owner", Function = GetSlotSpellLevel } },
-  { Function = BBSetVarInTable, Params = { DestVar = "ChargeReleased", DestVarTable = "CharVars", SrcValue = 0 } },
+  -- CharVars.ChargeReleased is cleared by the server when the key is pressed (SpellSystem.NoteChargePress), not here: a key let go
+  -- within the cast's windup has already sent its release, and the charge then fires on its first update.
   { Function = BBSetVarInTable, Params = { DestVar = "Charging", DestVarTable = "CharVars", SrcValue = 1 } },
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBSetVarInTable, Params = { DestVar = "ChargePosition", DestVarTable = "CharVars", SrcVar = "TargetPos" } },
@@ -27,16 +29,16 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Hold", Effect = 5, LevelVar = "Level" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "VarusQ", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Hold", BuffVarsTable = "NextBuffVars", TickRate = 0.05,
-      CanMitigateDuration = false, IsHiddenOnClient = false } },
+      CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Start", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Level", RequiredVarTable = "InstanceVars" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusQChannel.troy", Flags = 0, EffectIDVar = "Channel", EffectIDVarTable = "InstanceVars",
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "BUFFBONE_GLB_CHANNEL_LOC", TargetBoneName = "r_finger_b", EffectName = "VarusQChannel.troy", Flags = 0, EffectIDVar = "Channel", EffectIDVarTable = "InstanceVars",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "VarusQChannel2.troy", Flags = 0, EffectIDVar = "Channel2", EffectIDVarTable = "InstanceVars",
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "root", EffectName = "VarusQChannel2.troy", Flags = 0, EffectIDVar = "Channel2", EffectIDVarTable = "InstanceVars",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
   { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OverrideAnim = "Spell1_Idle", OwnerVar = "Owner" } },

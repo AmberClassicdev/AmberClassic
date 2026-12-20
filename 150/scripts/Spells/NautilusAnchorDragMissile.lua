@@ -1,5 +1,7 @@
 -- Nautilus, Dredge Line: the anchor's flight (see NautilusAnchorDrag.lua). NOT RETAIL: written for Amberline.
 -- The release's stub carries Blitzcrank's leftovers (BuffName LeblancShackleBeam, AutoCooldownByLevel); they are cleared here.
+-- Skins: the 1.0.0.150 stub preloads a variant of these effects per skin; the server picks it by BBGetSkinID (index of the character file:
+-- 1 nautilus_Submarine = _submarine, 2 nautilus_Subterranean = _terranian, 3 nautilus_astronaut = _Astro). A skin without a variant keeps the base name.
 BuffName = nil
 AutoCooldownByLevel = nil
 TargetExecuteBuildingBlocks = {
@@ -35,7 +37,19 @@ TargetExecuteBuildingBlocks = {
     { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Hooked", SrcValue = true } },
     { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Victim", SrcVar = "Target" } },
     { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_DustTrail.troy", BindObjectVar = "Attacker", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Dust", EffectIDVarTable = "NextBuffVars" } },
-    { Function = BBSpellEffectCreate, Params = { EffectName = "nautilus_q_mis_tar_base.troy", BindObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", TargetObjectVar = "Attacker", TargetBoneName = "R_HAND", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Chain", EffectIDVarTable = "NextBuffVars" } },
+    { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "NautilusSkin" } },
+    { Function = BBIf, Params = { Src1Var = "NautilusSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_mis_tar_submarine.troy", BindObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", TargetObjectVar = "Attacker", TargetBoneName = "R_HAND", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Chain", EffectIDVarTable = "NextBuffVars" } },
+    } },
+    { Function = BBElseIf, Params = { Src1Var = "NautilusSkin", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_mis_tar_terranian.troy", BindObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", TargetObjectVar = "Attacker", TargetBoneName = "R_HAND", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Chain", EffectIDVarTable = "NextBuffVars" } },
+    } },
+    { Function = BBElseIf, Params = { Src1Var = "NautilusSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_mis_tar_Astro.troy", BindObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", TargetObjectVar = "Attacker", TargetBoneName = "R_HAND", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Chain", EffectIDVarTable = "NextBuffVars" } },
+    } },
+    { Function = BBElse, Params = {}, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { EffectName = "nautilus_q_mis_tar_base.troy", BindObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", TargetObjectVar = "Attacker", TargetBoneName = "R_HAND", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Chain", EffectIDVarTable = "NextBuffVars" } },
+    } },
     { Function = BBSpellEffectCreate, Params = { EffectName = "nautilus_q_impact_enemy_sound.troy", BindObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Attacker", AttackerVar = "Attacker", BuffName = "NautilusAnchorDrag", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
   } },
@@ -59,7 +73,19 @@ SpellOnMissileUpdateBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "Wall", SrcVar = "AnchorEnd", SrcVarTable = "CharVars" } },
       { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_DustTrail.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Dust", EffectIDVarTable = "NextBuffVars" } },
       { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_impact_terrain_sound.troy", BindObjectVar = "Nothing", PosVar = "Wall", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-      { Function = BBSpellEffectCreate, Params = { EffectName = "nautilus_q_mis_tar_base.troy", BindObjectVar = "Nothing", PosVar = "Wall", BoneName = "", TargetObjectVar = "Owner", TargetBoneName = "R_HAND", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Chain", EffectIDVarTable = "NextBuffVars" } },
+      { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "NautilusSkin" } },
+      { Function = BBIf, Params = { Src1Var = "NautilusSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_mis_tar_submarine.troy", BindObjectVar = "Nothing", PosVar = "Wall", BoneName = "", TargetObjectVar = "Owner", TargetBoneName = "R_HAND", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Chain", EffectIDVarTable = "NextBuffVars" } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "NautilusSkin", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_mis_tar_terranian.troy", BindObjectVar = "Nothing", PosVar = "Wall", BoneName = "", TargetObjectVar = "Owner", TargetBoneName = "R_HAND", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Chain", EffectIDVarTable = "NextBuffVars" } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "NautilusSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_mis_tar_Astro.troy", BindObjectVar = "Nothing", PosVar = "Wall", BoneName = "", TargetObjectVar = "Owner", TargetBoneName = "R_HAND", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Chain", EffectIDVarTable = "NextBuffVars" } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "nautilus_q_mis_tar_base.troy", BindObjectVar = "Nothing", PosVar = "Wall", BoneName = "", TargetObjectVar = "Owner", TargetBoneName = "R_HAND", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Chain", EffectIDVarTable = "NextBuffVars" } },
+      } },
       { Function = BBSpellEffectCreate, Params = { EffectName = "nautilus_q_mis_tar_self.troy", BindObjectVar = "Nothing", PosVar = "Wall", BoneName = "", TargetObjectVar = "Owner", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "NautilusAnchorDrag",
           BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
@@ -82,7 +108,19 @@ SpellOnMissileUpdateBuildingBlocks = {
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "End", SrcVar = "MissilePosition" } },
-      { Function = BBSpellEffectCreate, Params = { EffectName = "nautilus_q_impact_miss.troy", BindObjectVar = "Nothing", PosVar = "End", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "NautilusSkin" } },
+      { Function = BBIf, Params = { Src1Var = "NautilusSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_impact_miss_submarine.troy", BindObjectVar = "Nothing", PosVar = "End", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "NautilusSkin", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_impact_miss_terranian.troy", BindObjectVar = "Nothing", PosVar = "End", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "NautilusSkin", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_impact_miss_Astro.troy", BindObjectVar = "Nothing", PosVar = "End", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "nautilus_q_impact_miss.troy", BindObjectVar = "Nothing", PosVar = "End", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      } },
     } },
   } },
   } },

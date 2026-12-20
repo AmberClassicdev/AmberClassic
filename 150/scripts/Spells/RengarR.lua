@@ -27,19 +27,45 @@ SelfExecuteBuildingBlocks = {
       StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 1,
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Reach", Effect = 3, LevelVar = "Level" } },
-  -- The tracking runs through the wait and the stealth.
+  -- The tracking runs through the wait and the stealth. RengarRTrack goes hidden: its 1.0.0.150 stub is a copy of Twisted Fate's Destiny
+  -- (BuffName Destiny, AutoBuffActivateEffect DestinyEye.troy), so a shown buff would put Destiny's eye and tooltip on the hunted champion;
+  -- the stub's own effect (Rengar_TeamIndicatorR) is sent by the script. Riot's 4.17 server never showed this buff (RiotZed, kit.rengar.r-traffic).
   { Function = BBMath, Params = { Src1Var = "Duration", Src1Value = 0, Src2Value = 1, DestVar = "Duration", MathOp = MO_ADD } },
   { Function = BBSetVarInTable, Params = { DestVar = "Duration", DestVarTable = "NextBuffVars", SrcVar = "Duration" } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Reach",
       Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "RengarRTrack", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Duration",
-        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   } },
 }
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Speed", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetStealthed } },
+  -- RengarREffect (stealth swirls, preloaded by the 1.0.0.150 stub with its Hunter variant inside) on Rengar while he is stealthed. Choice:
+  -- drawn for his own team only, so the effect never shows where an enemy cannot see him.
+  { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarREffect.troy", Flags = 0, EffectIDVar = "StealthFx",
+      EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
+      SpecificTeamOnlyOverrideVar = "TeamID", UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
+      FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
+  -- RengarRSkin (black and red veins, a heart, the RengarR heartbeat sound: Rengar's hunting screen; Hunter Rengar, skin 1, RengarRSkin_skn1)
+  -- on Rengar, for him alone, while he is stealthed. Named by the 1.0.0.150 stubs RengarRTrackSkin and RengarRTrackSkin1 (copies of Destiny,
+  -- so not sent as buffs). Source: Rengar's Champion Spotlight of 21 August 2012 (archive.org youtube-2N-0VSIob0M, 124-127 s): seen from
+  -- Rengar, a red full-screen tint rises about 1 s after he starts to fade, with the red mark over the nearby enemy champion.
+  { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "RengarSkin" } },
+  { Function = BBIf, Params = { Src1Var = "RengarSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarRSkin_skn1.troy", Flags = 0, EffectIDVar = "HuntFx",
+        EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+        UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false,
+        FacesTarget = false } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarRSkin.troy", Flags = 0, EffectIDVar = "HuntFx",
+        EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+        UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false,
+        FacesTarget = false } },
+  } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetStealthed } },
@@ -56,4 +82,6 @@ BuffOnLaunchAttackBuildingBlocks = {
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetStealthed } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "StealthFx", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "HuntFx", EffectIDVarTable = "InstanceVars" } },
 }

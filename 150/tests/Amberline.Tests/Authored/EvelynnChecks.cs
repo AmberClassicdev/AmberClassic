@@ -32,19 +32,21 @@ public static class EvelynnChecks
         using var match = Arena();
         match.Foe.Position = new Position2(9000, 7000);
         match.Advance(5.0);
-        TestAssert.True(Buff(match.Hero, "ShadowWalk") is null, "still revealed 5 s in");
+        TestAssert.True(Buff(match.Hero, "EvelynnStealthMarker") is null, "still revealed 5 s in");
         match.Advance(1.5);
-        TestAssert.True(Buff(match.Hero, "ShadowWalk") is not null, $"stealthed after 6 s ({Names(match.Hero)})");
+        TestAssert.True(Buff(match.Hero, "EvelynnStealthMarker") is not null, $"stealthed after 6 s ({Names(match.Hero)})");
         TestAssert.True(VisibilityRules.IsStealthed(match.Hero), "the stealth status is set");
+        TestAssert.True(match.Log.Effects.Any(line => line.Contains("evelyn_invis_cas.troy", StringComparison.OrdinalIgnoreCase)), "evelyn_invis_cas.troy as she vanishes");
         match.Hero.Mana = 0;
         match.Advance(3.0);
         TestAssert.True(match.Hero.Mana >= 0.029 * match.Hero.MaxMana, $"1% of max mana a second in stealth ({match.Hero.Mana} of {match.Hero.MaxMana})");
         match.Foe.Position = new Position2(7150, 7000);
         TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "attack queued");
         match.Advance(1.0);
-        TestAssert.True(Buff(match.Hero, "ShadowWalk") is null && !VisibilityRules.IsStealthed(match.Hero), "the attack reveals her");
+        TestAssert.True(Buff(match.Hero, "EvelynnStealthMarker") is null && !VisibilityRules.IsStealthed(match.Hero), "the attack reveals her");
         TestAssert.True(Buff(match.Hero, "ShadowWalkRevealedDebuff") is not null, "for 6 s");
         TestAssert.True(Buff(match.Foe, "EvelynnHateSpikeMarker") is not null, "and marks the target for Hate Spike");
+        TestAssert.True(match.Log.Effects.Any(line => line.Contains("evelyn_invis_exit_cas.troy", StringComparison.OrdinalIgnoreCase)), "evelyn_invis_exit_cas.troy as she shows");
     }
 
     [Check("authored150.evelynn-hate-spike-hits-the-line-toward-the-closest-enemy-and-stacks-dark-frenzy")]
@@ -62,6 +64,8 @@ public static class EvelynnChecks
         TestAssert.Near(expected, HitsOn(match, "Foe").Single().Dealt, 0.05, "the closest enemy takes Effect1 + Coefficient x AP + 40% bonus AD");
         TestAssert.Equal(1, HitsOn(match, "Behind").Count, "the line goes on through the unit behind it");
         TestAssert.Equal(0, HitsOn(match, "Aside").Count, "and misses a unit off the line");
+        var spikes = match.Log.Effects.Count(line => line.Contains("evelynn_q_mis.troy", StringComparison.OrdinalIgnoreCase));
+        TestAssert.True(spikes >= 4, $"spikes are raised along the line ({spikes})");
         TestAssert.True(Buff(match.Hero, "EvelynnWPassive") is not null, "a champion hit gives a Dark Frenzy stack");
         match.Advance(0.3);
         var frenzy = Vars(match, match.Hero, "EvelynnWPassive");
@@ -81,14 +85,14 @@ public static class EvelynnChecks
         using var match = Arena();
         match.Foe.Position = new Position2(9000, 7000);
         match.Advance(6.5);
-        var ring = Vars(match, match.Hero, "ShadowWalk");
+        var ring = Vars(match, match.Hero, "EvelynnStealthMarker");
         TestAssert.True(ring["RingOn"] is true && ring["Ring"] is double id && id > 0, "evelynn_ring_green.troy is sent while she is hidden");
         match.Foe.Position = new Position2(7500, 7000);
         match.Advance(0.5);
-        TestAssert.True(Vars(match, match.Hero, "ShadowWalk")["RingOn"] is false, "it goes while an enemy champion is within 700");
+        TestAssert.True(Vars(match, match.Hero, "EvelynnStealthMarker")["RingOn"] is false, "it goes while an enemy champion is within 700");
         match.Foe.Position = new Position2(9000, 7000);
         match.Advance(0.5);
-        TestAssert.True(Vars(match, match.Hero, "ShadowWalk")["RingOn"] is true, "and comes back after");
+        TestAssert.True(Vars(match, match.Hero, "EvelynnStealthMarker")["RingOn"] is true, "and comes back after");
     }
 
     [Check("authored150.evelynn-warning-eye-above-nearby-enemies-and-exclamation-over-her-when-seen")]
@@ -97,13 +101,14 @@ public static class EvelynnChecks
         using var match = Arena();
         match.Foe.Position = new Position2(9000, 7000);
         match.Advance(6.5);
-        TestAssert.True(Buff(match.Hero, "ShadowWalk") is not null, "stealthed");
+        TestAssert.True(Buff(match.Hero, "EvelynnStealthMarker") is not null, "stealthed");
         TestAssert.True(Buff(match.Foe, "EvelynnWarning") is null, "no eye on an enemy champion 2000 away");
         match.Foe.Position = new Position2(7900, 7000);
         match.Advance(0.5);
         var warning = Vars(match, match.Foe, "EvelynnWarning");
         TestAssert.Equal(1.0, warning["Color"], "a yellow eye above the champion 900 away");
         TestAssert.True(warning["Eye"] is double eye && eye > 0, "evelynn_yelloweye.troy is sent");
+        TestAssert.True(match.Foe.Buffs.Single(buff => buff.Name == "EvelynnWarning").Payload.ServerOnlyMarker, "the warning itself never goes on the wire (Riot's never did)");
         TestAssert.True(Buff(match.Hero, "ShadowWalkRevealedWarning") is null, "no exclamation while she is hidden");
         TestAssert.True(VisibilityRules.IsStealthed(match.Hero) && !match.Runtime.Spells.CanSeeTarget(match.Foe, match.Hero), "he does not see her");
         match.Foe.Position = new Position2(7400, 7000);
@@ -130,13 +135,13 @@ public static class EvelynnChecks
         match.Hero.Position = brush;
         match.Foe.Position = brush + new Position2(-3000, 0);
         match.Advance(6.5);
-        TestAssert.True(Buff(match.Hero, "ShadowWalk") is not null, "stealthed in the bush");
+        TestAssert.True(Buff(match.Hero, "EvelynnStealthMarker") is not null, "stealthed in the bush");
         match.Foe.Position = brush + new Position2(-400, 0);
         match.Advance(0.5);
         TestAssert.True(!match.Runtime.Spells.CanSeeTarget(match.Foe, match.Hero), "an enemy 400 away outside the bush does not see her");
         TestAssert.Equal(1.0, Vars(match, match.Foe, "EvelynnWarning")["Color"], "the eye stays yellow");
         TestAssert.True(Buff(match.Hero, "ShadowWalkRevealedWarning") is null, "no exclamation");
-        TestAssert.True(Vars(match, match.Hero, "ShadowWalk")["RingOn"] is true, "the ring stays");
+        TestAssert.True(Vars(match, match.Hero, "EvelynnStealthMarker")["RingOn"] is true, "the ring stays");
         match.Foe.Position = brush + new Position2(-100, 0);
         match.Advance(0.5);
         TestAssert.True(match.Runtime.Spells.CanSeeTarget(match.Foe, match.Hero), "an enemy in the bush with her sees her");
@@ -171,6 +176,7 @@ public static class EvelynnChecks
         match.Advance(0.8);
         var haste = Effect("EvelynnW", 3, 1) / 100.0;
         TestAssert.True(Buff(match.Hero, "EvelynnW") is not null, $"the haste buff is on ({Names(match.Hero)})");
+        TestAssert.True(match.Log.Effects.Any(line => line.Contains("evelynn_w_cas.troy", StringComparison.OrdinalIgnoreCase)), $"the cast effect is sent ({string.Join("; ", match.Log.Effects)})");
         TestAssert.True(match.Log.Animations.Any(line => line.EndsWith(" Spell2")), $"the server plays Spell2 (Instacast: the client plays none) ({string.Join("; ", match.Log.Animations)})");
         TestAssert.Near(before * (1 + haste), match.Hero.Speed, 1.0, $"Effect3 percent movement speed ({before} -> {match.Hero.Speed})");
     }
