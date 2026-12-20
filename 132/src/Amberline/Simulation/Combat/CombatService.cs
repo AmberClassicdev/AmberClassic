@@ -338,9 +338,14 @@ public sealed partial class CombatService : IEndOfGameEngine
             : HeroAttackTimings.ForSwing(attacker, _gameData,
                 // A dodged swing plays its own slot (ProtocolCombatTransport.Attack), so the client times it with that slot's offsets.
                 result.Outcome == BasicAttackOutcome.Dodge ? animation : CombatRules.AttackSlot(result.Outcome, animation));
-        windup = Math.Max(0.0, windup - attacker.AttackLateSeconds);
+        var late = attacker.AttackLateSeconds;
+        windup = Math.Max(0.0, windup - late);
         attacker.AttackLateSeconds = 0.0;
         attacker.AttackCooldown = attacker.UnitType == UnitType.Turret ? TurretRules.LaneShotPeriod(attacker, period, _time) : period;
+        // A lane minion's or camp monster's recorded period (CombatRules.RecordedPeriodDelay), counted from its timer's end so the steps do not
+        // round it up.
+        if (CombatRules.RecordedPeriodDelay(attacker) is var recordedDelay && recordedDelay > 0.0)
+            attacker.AttackCooldown = Math.Max(0.0, period + recordedDelay - late);
         if (result.Damage <= 0.0 && !result.Missed && !result.Dodged)
         {
             // No pending hit carries a cast frame for a zero-damage swing, so it reveals at once.
