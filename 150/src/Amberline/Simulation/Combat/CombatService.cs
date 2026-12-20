@@ -505,7 +505,8 @@ public sealed partial class CombatService : IEndOfGameEngine
         // use keeps its pre-227 handling, and a unit's own self kill (Bushwhack's trap, a ward's expiry) still passes its own invulnerability.
         var shrineHit = sourceKind == DamageSourceKind.InternalRaw && _world.Get(sourceNetId) is { } shrine && TurretRules.IsShrineTurret(shrine);
         var swing = sourceKind == DamageSourceKind.Basic && recapOrigin is null && SwingCarriesAttackBit(_world.Get(sourceNetId), attackOverride);
-        if (IsInvulnerable(target) && !shrineHit && !ownKill || _hooks.IsGodMode(target))
+        var invulnerableAtHit = IsInvulnerable(target);
+        if (invulnerableAtHit && !shrineHit && !ownKill || _hooks.IsGodMode(target))
         {
             // The client shows "Invulnerable" for a 0x68 whose result type is DAMAGEFLOW_INVULNERABLE (0; 1 is the same
             // without the message). Reconstruction: the server sends it for a hit that invulnerability negates (stasis,
@@ -634,7 +635,12 @@ public sealed partial class CombatService : IEndOfGameEngine
         // damage packets of the 1.0.0.150/151 replays (the zero packets there carry result 0, 1, 2 or 5). Mordekaiser's Mace of Spades zeroes
         // the attack and deals its damage as magic: Riot shows the magic hit alone (481 casts), the server also sent a physical 0.
         var zeroHit = amount <= 0.0 && (typeByte & 0x07) is 3 or 4;
-        if (sendDamagePacket && !shieldEaten && !zeroHit && _transport.IsWireReady(target) && (source is null || _transport.IsWireReady(source)))
+        // 1.0.0.150: Riot's server sent no ApplyDamage for the hit by which a script's helper ends itself: none on the 149 Rupture markers,
+        // the 257 Danger Zone markers of Corki's Valkyrie (placemarker cubes, 1000 true damage to themselves) or the 225 Yordle Snap Traps
+        // (invulnerable, 4000) of the 1.0.0.150/151 spectator replays; each just dies (the die packet). The self hits Riot did send are on
+        // units with a health bar (Wukong's and Shaco's clones, Tibbers, Yorick's ghouls, Mordekaiser's ghost: 9999 or 10000).
+        var helperOwnEnd = sourceNetId == targetNetId && (target.Placemarker || ownKill && invulnerableAtHit);
+        if (sendDamagePacket && !shieldEaten && !zeroHit && !helperOwnEnd && _transport.IsWireReady(target) && (source is null || _transport.IsWireReady(source)))
             _transport.SendApplyDamage(sourceNetId, source, target, amount, damageType, BasicAttackBit(typeByte, swing, sourceKind, damageType));
         if (amount > 0.0) target.LastDamageAt = _time;
 
