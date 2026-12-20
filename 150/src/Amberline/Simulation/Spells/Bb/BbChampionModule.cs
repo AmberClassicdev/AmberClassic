@@ -1182,7 +1182,13 @@ public sealed class BbChampionModule : IChampionSpellModule
         // no SpellCaster (above), so Fiora's own client most likely played none of the strike's cast sounds (FioraDanceStrike OnCast and OnHit in
         // LoL_Audio.fev): inferred, not traced in the client. A child without the bit (Pantheon's Heartseeker) keeps the batch 394 route: no Riot
         // traffic shows what its caster got.
-        var casterOnly = missileOnlyForCaster && !child.ForceCastingOrChannelling && _data.SpellChannelDuration(name) <= 0.0;
+        // Patch 150: not for a child that no slot spell casts either (a buff's hook casts it; the swing replacements of BuffOnPreAttack aside). Kha'Zix's
+        // evolutions (KhazixQEvo, KhazixWEvo, KhazixEEvo, KhazixREvo: CastType 0, no missile, no channel, cast by his passive's BuffOnUpdateActions on
+        // extra slot 46) reached his own client as cast answers, 3 of 3 and never as a 0x3A (1.0.0.151 player replay 1cadb5b9, recorded by the
+        // Kha'Zix player), as they reached spectators (6 replays). The answer is what makes the client play the record's clip (Evo2Q, Evo2W, Evo2E,
+        // Evo2R); the 0x41 played none.
+        var castByHook = parentOfChild is null && !swingReplacement && hero.UnitType == UnitType.Hero;
+        var casterOnly = missileOnlyForCaster && !castByHook && !child.ForceCastingOrChannelling && _data.SpellChannelDuration(name) <= 0.0;
         // Patch 150: a CastType 0 child cast with FireWithoutCasting reaches no client as a cast answer (and none as a 0x41 either). In Riot's
         // 1.0.0.150/151 replays (players and spectators) none of these children ever shows a 0xB2 while their parents do: YorickSummonSpectral
         // (0 for 244 Omen of War casts), YorickRARevive (0 for 27 Omen of Death), JaxCounterStrikeAttack (0 for 307), JaxLeapStrikeAttack

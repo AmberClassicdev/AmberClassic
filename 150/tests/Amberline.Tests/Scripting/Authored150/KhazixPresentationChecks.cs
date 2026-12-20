@@ -42,6 +42,8 @@ public static class Authored150KhazixPresentationChecks
         var trail = match.Log.EffectCalls.FirstOrDefault(e => e.Name.Equals("khazix_e_cas.troy", StringComparison.OrdinalIgnoreCase));
         TestAssert.True(trail is not null && trail.Bind == match.Hero.NetId, $"khazix_e_cas.troy on Kha'Zix ({string.Join(", ", Effects(match))})");
         TestAssert.True(Effects(match).Contains("khazix_e_land.troy"), "the landing effect");
+        // Riot's 1.0.0.151 server killed khazix_e_cas at the landing (295 of 295 leaps); Mecha Kha'Zix's rocket glow in it never ends by itself.
+        TestAssert.True(match.Log.Killed.Contains(trail!.Id), "the trail is killed at the landing");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
