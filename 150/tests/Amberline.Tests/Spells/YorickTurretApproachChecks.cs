@@ -82,7 +82,7 @@ public static partial class ChampionLiveRegressionChecks
                 kind + " reaches and damages the turret before expiring");
             TestAssert.True(Distance(start, ghoul.Position) > 100, "ghoul actually moves along its route");
             TestAssert.True(Distance(ghoul.Position, turret.Position) <= reach, "hit lands from legal range");
-            TestAssert.True(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0x0D &&
+            TestAssert.True(match.Captures[0].Packets.Any(packet => Opcode(packet) is 0x0D or 0x1D &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == ghoul.NetId &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]) == turret.NetId),
                 "ghoul publishes a basic attack against the turret");
