@@ -37,15 +37,26 @@ CharOnHitUnitBuildingBlocks = {
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusHemo",
             BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Damage, Duration = 5, MaxStack = 5, NumberOfStacks = 1,
             StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+          -- Hidden: Riot's 1.0.0.150 server never sent DariusHemoInternal to a client (CN 1.0.0.1501 replay ac137bec, two Darius, 22 min).
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusHemoInternal",
             BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 5, MaxStack = 1, NumberOfStacks = 1,
-            StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+            StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
         } },
       } },
     } },
   } },
 }
+-- Apprehend roots Darius himself while he throws the axe: Riot's 1.0.0.150 server added Root (BUFF_Snare, 0.35 s, from Darius) to Darius
+-- at each DariusAxeGrabCone cast, before the pull (38 casts of 38 in the CN 1.0.0.1501 replay ac137bec; 158 of 158 in the 1.0.0.151 ones).
+CharOnSpellCastBuildingBlocks = {
+  { Function = BBGetCastInfo, Params = { DestVar = "Slot", Info = GetSpellSlot } },
+  { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBApplyRoot, Params = { AttackerVar = "Owner", TargetVar = "Owner", Duration = 0.35 } },
+  } },
+}
 -- The 150 character script preloads dariusexecutecastsound.troy, but the client has no such particle file: it is not created.
+-- Riot's server did send it at each R cast (17 of 17, CN 1.0.0.1501 replay; hash of "dariusexecutecastsound.troy"); the 150 client finds no
+-- file for it and draws nothing, so leaving it out changes nothing on screen.
 UpdateSelfBuffStatsBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Bleeding", SrcValue = 0 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 25000,
