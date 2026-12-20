@@ -48,11 +48,11 @@ public static class OldChampionsAtoIChecks
         // Ace in the Hole channels 1 s (1.0.0.142): the patched global, as the cast reads it.
         TestAssert.Near(1.0, GameData.Default.SpellChannelDuration("CaitlynAceintheHole"), 1e-9, "Ace in the Hole channels 1 s");
 
-        // Body Slam's dash speed is read from the 150 spell data (Effect3), not the 132 table.
+        // Body Slam dashes at 900 at every rank (1.0.0.146; Riot's 151 traffic), not the 132 table nor the 150 data's Effect3 (850-1050).
         var slam = Load("GragasBodySlam").Walk().Select(entry => entry.Block).Single(block => block.Text("DestVar") == "DashSpeed" &&
                                                                                           block.Function != "BBRequireVar");
-        TestAssert.Equal("BBGetSpellEffect", slam.Function, "Body Slam's speed is read from the spell data");
-        TestAssert.Equal(3.0, slam.Number("Effect"));
+        TestAssert.Equal("BBSetVarInTable", slam.Function, "Body Slam's speed is a fixed number");
+        TestAssert.Equal(900.0, slam.Number("SrcValue"));
 
         // A stun-spending spell builds no Pyromania stack (1.0.0.138): each stack add sits under Count < 1.
         foreach (var name in new[] { "Disintegrate", "Incinerate", "InfernalGuardian" })
