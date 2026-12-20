@@ -208,6 +208,40 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
                 _attackSequences.Remove(key);
     }
 
+    /// <summary>
+    /// 1.0.0.150 (20 December 2026): a cast that summons a unit in the step it is answered goes out before that unit's creation, as Riot's 150
+    /// server sent it. The creations of the step's new units leave with the visibility refresh, ahead of the queued messages, so the 0xB2 of
+    /// Yorick's YorickSummonRavenous (the child his Ravenous Ghoul's hit casts, whose SelfExecute spawns the ghoul at once) followed the ghoul's
+    /// 0xB7 and its YorickRavenousLogic add. Riot's 150/151 replays: in the frames where both appear, the cast comes first 215 times out of 216
+    /// for YorickSummonRavenous, 2 of 3 for YorickSummonDecayed, 292 of 292 for SightWard and 15 of 15 for VisionWard. A new unit is one that
+    /// no ready observer knew before this step; its summoner is the unit it names as owner (OwnerNetId, WardOwnerNetId). Only the casts of
+    /// those summoners move, in their queued order; everything else keeps its place.
+    /// </summary>
+    private void AnnounceCastsBeforeTheirSummons(ReplicationObserver[] active, IReadOnlyDictionary<Team, TeamVisibilityState> teamState,
+        IReadOnlyDictionary<ReplicationObserver, HashSet<uint>> oldVisible)
+    {
+        if (active.Length == 0 || !_pending.Any(message => message is SpellCastReplicationMessage)) return;
+        HashSet<uint>? summoners = null;
+        foreach (var entity in World.Entities.Values)
+        {
+            if (!entity.Alive || entity.UnitType == UnitType.Hero) continue;
+            var owner = entity.OwnerNetId != 0 ? entity.OwnerNetId : entity.WardOwnerNetId;
+            if (owner == 0 || owner == entity.NetId || active.Any(observer => observer.View.Known.Contains(entity.NetId))) continue;
+            (summoners ??= new HashSet<uint>()).Add(owner);
+        }
+        if (summoners is null) return;
+        var early = _pending.Where(message => message is SpellCastReplicationMessage cast && summoners.Contains(cast.CasterNetId)).ToList();
+        if (early.Count == 0) return;
+        _pending.RemoveAll(message => message is SpellCastReplicationMessage cast && summoners.Contains(cast.CasterNetId));
+        foreach (var message in early)
+            foreach (var observer in active)
+            {
+                var clocked = SpectatorClock(observer);
+                Route(message, observer, teamState[observer.Team], oldVisible[observer]);
+                SpectatorClocked(observer, clocked);
+            }
+    }
+
     public void Flush()
     {
         _castHooks.Clear();
@@ -251,6 +285,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
             ? active.ToDictionary(observer => observer, observer => new HashSet<uint>(observer.View.Known))
             : null;
 
+        AnnounceCastsBeforeTheirSummons(active, teamState, oldVisible);
         foreach (var observer in active)
         {
             var clocked = SpectatorClock(observer);
