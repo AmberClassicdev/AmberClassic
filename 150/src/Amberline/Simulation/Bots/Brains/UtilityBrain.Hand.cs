@@ -146,7 +146,9 @@ public sealed partial class UtilityBrain
         _forced.Clear();
         if (!Tuning.Human)
         {
+            var first = acts.Count;
             Think(o, acts);
+            HoldMirrorImage(o, acts, first);
             Remember(o, acts);
             return;
         }
@@ -169,6 +171,7 @@ public sealed partial class UtilityBrain
         _wanted.Clear();
         try { Think(o, _wanted); }
         finally { o.Enemies = seen; }
+        HoldMirrorImage(o, _wanted, 0);
         var start = acts.Count;
         var fresh = false;
         var cast = false;
