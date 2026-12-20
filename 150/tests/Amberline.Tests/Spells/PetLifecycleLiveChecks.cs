@@ -18,7 +18,7 @@ public static partial class ChampionLiveRegressionChecks
             runtime.HeroStats.Refresh(target);
             target.Health = target.MaxHealth;
             match.Cast(0, 1, target);
-            runtime.Tick(0.5);
+            runtime.Tick(0.5 + HolderPass150.Lag); // 1.0.0.150: the cast's buff work runs on the holder's pass
             var box = runtime.World.Entities.Values.Single(unit => unit.Kind == EntityKind.ShacoBox);
             var spawns = match.Captures.SelectMany(capture => capture.Packets)
                 .Where(packet => Opcode(packet) == 0x81 &&

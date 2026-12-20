@@ -122,5 +122,10 @@ internal static partial class BbScriptOverridesLine
         // Lux. The cooldown counted from the cast is the patch Patches/LuxLightstrikeKugel.lua.
         new("LuxLightstrikeKugel", "SrcValueByLevel", "LSCooldown", [9, 9, 9, 9, 9], [10, 10, 10, 10, 10],
             "Lux/Patch_history V1.0.0.135, Lucent Singularity: \"Cooldown increased to 10 seconds from 9.\" (150 data Cooldown 10)"),
+        // NOT RETAIL, measured: Riot's 1.0.0.150/151 servers sent Dragon Strike's pull to the flag (JarvanIVDragonStrikePH, gravity 1,
+        // IdealDistance 500) as a fixed 0.307 s dash (median of 93, 171 to 708 units), where the shipped 1400 gives 500 / 1400 = 0.357 s;
+        // 500 / 0.3071 = 1628.
+        new("JarvanIVDragonStrikePH", "Speed", null, [1400.0], [1628.0],
+            "NOT RETAIL: Riot 1.0.0.150/151 replays (owner, 20 December 2026): Dragon Strike's pull lasts 0.307 s, 500 / 1628."),
     ];
 }
