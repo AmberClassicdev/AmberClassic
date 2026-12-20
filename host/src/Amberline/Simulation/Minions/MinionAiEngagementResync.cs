@@ -454,6 +454,9 @@ public sealed partial class MinionAiSystem
     private Position2 StopPoint(Entity minion, Entity target)
     {
         var seat = AttackSeatRadius(minion, target);
+        // The 132 line aims a ranged minion's chase inside its range (RangedChaseStopFraction).
+        if (RangedChaseStopFraction > 0.0 && minion.AttackRange > RangedChaseMinimumRange)
+            seat = Math.Max(seat, minion.AttackRange * RangedChaseStopFraction);
         var dx = minion.Position.X - target.Position.X;
         var dz = minion.Position.Z - target.Position.Z;
         var length = Math.Sqrt(dx * dx + dz * dz);
