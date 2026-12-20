@@ -143,6 +143,30 @@ public static class BbMalphiteChecks
         Near(match.Hero.MaxHealth, match.Hero.Health, 0.5, "the respawn heals him to full");
     }
 
+    /// <summary>
+    /// Port 1.0.0.150: "Fixed a bug where Seismic Shard's movement speed was lost if the target died" (1.0.0.138 notes, Malphite's patch history
+    /// on the League of Legends wiki). Malphite keeps the speed he took for the four seconds when the shard kills its target.
+    /// </summary>
+    [Check("scripting.bb-malphite-seismic-shard-keeps-the-stolen-speed-when-the-target-dies")]
+    public static void SeismicShardKeepsTheSpeedWhenTheTargetDies()
+    {
+        using var match = new BbM3.Match("Malphite");
+        match.Learn(1);
+        match.Refill();
+        Full(match);
+        var foeSpeed = match.Foe.Speed;
+        var ownSpeed = match.Hero.Speed;
+        match.Foe.Health = 10;
+        TestAssert.True(match.Cast(0, match.Foe), "Seismic Shard is cast at a foe 300 away");
+        match.Advance(1.0);
+        TestAssert.False(match.Foe.Alive, "the shard killed the foe");
+        Near(0.14 * foeSpeed, match.Hero.Speed - ownSpeed, 1.5, "Malphite still has the speed he took, one second after the kill");
+        match.Advance(2.0);
+        TestAssert.True(match.Hero.Speed > ownSpeed + 0.5 * 0.14 * foeSpeed, "still faster at three seconds");
+        match.Advance(2.0);
+        Near(ownSpeed, match.Hero.Speed, 0.5, "the speed is gone after four seconds");
+    }
+
     [Check("scripting.bb-malphite-seismic-shard-hits-for-70-and-steals-fourteen-percent-of-movement-speed-for-four-seconds")]
     public static void SeismicShardStealsMovementSpeed()
     {
