@@ -20,6 +20,61 @@ public static partial class ChampionLiveRegressionChecks
     /// (e) a hero without the talent keeps Recall's cast time plus 8, (f) a hit cancels the improved channel (its buff and its effect go),
     /// (g) a level-up, a death and the 5 s re-adds keep the slot and send it no second name, and the recall after the respawn is still 7 s.
     /// </summary>
+    /// <summary>
+    /// 1.0.0.150 replays (14aa, 5f6e): at Recall's cast frame Riot sends every client a UseItemAns for the hidden item slot 6 (items 1,
+    /// charges 0), right before the hero's Recall buff. Both seats get it, and it is the packet just before that buff add.
+    /// </summary>
+    [Check("protocol.150-recall-uses-the-recall-item-slot")]
+    public static void RecallUsesItsItemSlot()
+    {
+        using var match = new Match("Annie", Team.Order);
+        var runtime = match.Runtime; var hero = match.Hero(0);
+        runtime.Delivery.Flush(); match.Clear();
+        match.Cast(0, SpellSystem.RecallSlot, hero);
+        runtime.Tick(GameData.Default.Spell("Recall").CastTime + 0.1);
+        runtime.Delivery.Flush();
+        var recall = SpellPackets.BuffNameHash("Recall");
+        foreach (var seat in new[] { 0, 1 })
+        {
+            var packets = match.Captures[seat].Packets.Select(packet => packet.Plaintext.ToArray()).ToList();
+            var buff = packets.FindIndex(bytes => bytes.Length >= 13 && bytes[0] == SpellPackets.BuffAddOpcode &&
+                BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1)) == hero.NetId && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(9)) == recall);
+            TestAssert.True(buff > 0, $"seat {seat}: no Recall buff add after a packet");
+            var use = packets[buff - 1];
+            TestAssert.Equal(8, use.Length);
+            TestAssert.Equal((byte)0xA8, use[0]);
+            TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(use.AsSpan(1)));
+            TestAssert.Equal((byte)6, use[5]);
+            TestAssert.Equal((byte)1, use[6]);
+            TestAssert.Equal((byte)0, use[7]);
+        }
+    }
+
+    /// <summary>
+    /// 1.0.0.150 replays: SetShopEnabled (0xED, the player's own hero, 1) at game time 0 and every 60 s after: 3 in 130 s, own hero only.
+    /// </summary>
+    [Check("protocol.150-shop-enabled-every-minute-to-its-own-hero")]
+    public static void ShopEnabledEveryMinute()
+    {
+        using var match = new Match("Annie", Team.Order);
+        var runtime = match.Runtime;
+        for (var step = 0; step < 1300; step++) runtime.Tick(0.1);
+        runtime.Delivery.Flush();
+        foreach (var seat in new[] { 0, 1 })
+        {
+            // The player's own store gives each client its own hero's only (Match captures what Delivery sends, before that store).
+            var hero = match.Hero(seat);
+            var store = new Amberline.Network.Replication.ClientReplicationStore();
+            var shops = match.Captures[seat].Packets
+                .Select(packet => store.Process(packet, hero.NetId)).OfType<PlaintextPacket>()
+                .Select(packet => Patch150Wire.ToClient(packet.Channel, packet.Plaintext.Span, new Patch150Units()))
+                .Where(bytes => bytes is { Length: 6 } && bytes[0] == 0xED).ToList();
+            TestAssert.Equal(3, shops.Count);
+            TestAssert.True(shops.All(bytes => BinaryPrimitives.ReadUInt32LittleEndian(bytes!.AsSpan(1)) == hero.NetId && bytes![5] == 1),
+                $"seat {seat}: a SetShopEnabled names another hero or 0");
+        }
+    }
+
     [Check("masteries-live-b906-p132-improved-recall-swaps-in-the-seven-second-recall")]
     public static void B906ImprovedRecall()
     {

@@ -575,10 +575,15 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// hit); Garen's Courage, Warwick's HuntersCall_eff2.troy as for HecarimW above (151: 0 of 49); Lee Sin's Tempest, Cripple and Iron Will,
     /// globalhit_orange_tar.troy, HungeringStrike_tar.troy and BlindShot_tar.troy (151: 0 of 444, 0 of 284, 0 of 224; no 1.0.0.151 note
     /// for Lee Sin). The same pass on Lee Sin's Dragon's Rage and Garen's Decisive Strike is sent by Riot (53 of 55, 132 of 138) and stays.
+    /// Pantheon's Grand Skyfall (Jump, Fall and the root record) names Annie's infernalguardian_tar.troy: Riot's 1.0.0.152 spectator replays
+    /// (150/replays/152, the 150 protocol; no 150 replay has Pantheon and the three 1.0.0.151 ones that list him hold no game data) send it on none of 15 jumps and 13 falls,
+    /// while pantheon_grandskyfall_cas, _tar_green, _up and _land go out (owner, 20 December 2026: an effect of another champion copied into a
+    /// record and never sent by Riot is removed).
     /// </summary>
     private static readonly HashSet<string> RecordHitNotSentByRiot = new(StringComparer.OrdinalIgnoreCase)
     {
         "GalioRighteousGustMissile", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
+        "Pantheon_GrandSkyfall", "Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall",
     };
 
     /// <param name="world">

@@ -106,6 +106,22 @@ public static class Patch150WireChecks
         TestAssert.Equal(1200f, BinaryPrimitives.ReadSingleLittleEndian(fresh.AsSpan(0x5D)), "fresh speed");
     }
 
+    [Check("protocol.150-neutral-camp-empty-names-the-clearer")]
+    public static void NeutralCampEmptyNamesTheChampionThatClearedTheCamp()
+    {
+        // Riot's 150 server (replays of October 2012): 0xC0, 14 bytes, the clearing champion's net id at 5, the camp at 9, the flag at 13.
+        var packet = SpawnPackets.NeutralCampEmpty(7, 11);
+        var units = new Patch150Units { CampKiller = camp => camp == 11 ? Hero : 0 };
+        var wire = Wire(packet, units);
+        TestAssert.Equal(14, wire.Length);
+        TestAssert.Equal((byte)0xC0, wire[0]);
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)), "the champion that cleared camp 11");
+        TestAssert.Equal(11, BinaryPrimitives.ReadInt32LittleEndian(wire.AsSpan(9)), "camp");
+        TestAssert.Equal((byte)0, wire[13], "flag");
+        TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(Wire(SpawnPackets.NeutralCampEmpty(7, 12), units).AsSpan(5)),
+            "a camp nobody cleared names no champion");
+    }
+
     [Check("protocol.150-channels-outside-the-enum")]
     public static void ChannelZeroAndLoadingKeepTheirNumbers()
     {
@@ -962,6 +978,56 @@ public static class Patch150WireChecks
         TestAssert.Equal(1, store.Batch(Route(Hero, 1, 1000)).Count);
         TestAssert.Equal(0, store.Batch(Route(Hero, 20, 1000)).Count);
         TestAssert.Equal(1, store.TakeBatch(5.0).Count, "the step ends: the group goes");
+    }
+
+    [Check("protocol.150-batches-walk-back-to-their-packets")]
+    public static void BatchesHoldTheirPacketsInOrder()
+    {
+        // Riot's layout (150/tools/protocol/replaycap.py): a batch reads back to the same packets, in order.
+        byte[] Packet(byte opcode, uint netId, int body)
+        {
+            var bytes = new byte[5 + body];
+            bytes[0] = opcode;
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1), netId);
+            for (var index = 5; index < bytes.Length; index++) bytes[index] = (byte)(index * 7 + opcode);
+            return bytes;
+        }
+        var packets = new List<byte[]>
+        {
+            Packet(0x85, Hero, 60), Packet(0x85, Hero + 3, 10), Packet(0x33, Hero - 100, 1), Packet(0x33, 0xFF000001, 0),
+            Packet(0xC1, Minion, 63), Packet(0xC1, Minion + 1, 250),
+        };
+        for (var index = 0; index < 40; index++) packets.Add(Packet(0x1C, Minion + (uint)index, 14));
+        var sent = Patch150Batch.Build(packets);
+        TestAssert.True(sent.Count > 1, "more than 512 bytes: several batches");
+        var read = new List<byte[]>();
+        foreach (var bytes in sent)
+        {
+            TestAssert.True(bytes.Length <= Patch150Batch.MaxBytes || bytes[0] != Patch150Batch.Opcode);
+            if (bytes[0] != Patch150Batch.Opcode) { read.Add(bytes); continue; }
+            var split = Patch150Batch.Split(bytes);
+            TestAssert.True(split is not null, "the batch walks to its exact end");
+            read.AddRange(split!);
+        }
+        TestAssert.Equal(packets.Count, read.Count);
+        for (var index = 0; index < packets.Count; index++)
+            TestAssert.True(packets[index].AsSpan().SequenceEqual(read[index]), $"packet {index}");
+        // One packet stays as it is.
+        var alone = Patch150Batch.Build([packets[0]]);
+        TestAssert.True(ReferenceEquals(packets[0], alone[0]));
+        TestAssert.False(Patch150Batch.Fits(new byte[256]), "a size byte holds 255 at most");
+    }
+
+    [Check("protocol.150-chain-missile-sync-as-riot")]
+    public static void ChainMissileSyncCarriesItsTargetsOnly()
+    {
+        // Riot's 150 replays: 0x69 is 13 + 4 x count bytes (Sivir's Ricochet 37 with 6, Master Yi's Alpha Strike 29 with 4).
+        var wire = Wire(SpellPackets.ChainMissileSync(0x40003000, Hero, [Minion, Minion + 1, Minion + 2]), new Patch150Units());
+        TestAssert.Equal((byte)0x69, wire[0]);
+        TestAssert.Equal(25, wire.Length);
+        TestAssert.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(5)));
+        TestAssert.Equal(Hero, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(9)));
+        TestAssert.Equal(Minion + 2, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(21)));
     }
 
     private sealed class NullCombatQueue : Amberline.Simulation.Combat.ICombatPacketQueue

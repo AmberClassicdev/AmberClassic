@@ -110,6 +110,18 @@ public static class Patch150Wire
         // SpawnLevelProp branch 0 (132 byte 0x34, 150 0x32) creates a LevelPropAI (150 case 0x824d7a -> 0x81b8b0), whose tables differ.
         if (opcode == 0xDA && p.Length > 0x34 && p[0x34] == 0)
             units.Remember(BinaryPrimitives.ReadUInt32LittleEndian(p[5..]), UnitKind.LevelProp);
+        // ChainMissileSync (132 0x70 -> 150 0x69): Riot's 150 replays send it as [op][missile][count u32 @5][owner @9][count net ids @13],
+        // 13 + 4 x count bytes (Sivir's Ricochet 37 bytes with 6, Master Yi's Alpha Strike 29 with 4), not padded to the 32 slots built here.
+        if (opcode == SpellPackets.ChainMissileSyncOpcode && p.Length == 13 + 4 * SpellPackets.ChainMissileTargetSlots)
+        {
+            var targets = BinaryPrimitives.ReadInt32LittleEndian(p[5..]);
+            if (targets is >= 0 and <= SpellPackets.ChainMissileTargetSlots)
+            {
+                var chain = p[..(13 + 4 * targets)].ToArray();
+                chain[0] = 0x69;
+                return chain;
+            }
+        }
         if (opcode == 0xCD) return Replication(p, units);
         if (opcode == 0xF4) return Targetable(p, units);
         // PopAllCharacterData: 132 sends it as the 5-byte 0x6B; 150 registers it on its own opcode 0xC5 (PKT_S2C_PopAllCharacterData_s,
@@ -119,6 +131,16 @@ public static class Patch150Wire
             var all = p.ToArray();
             all[0] = 0xC5;
             return all;
+        }
+        // NeutralCampEmpty (132 0xCC, 150 0xC0, 0x865590): Riot's 150 server named at 5 the champion that cleared the camp, a net id (any team's;
+        // replays of October 2012), and the client looks that hero up (0x984960) to play its "camp cleared" voice. The server's packet carries the
+        // recipient's client id there, which names no hero.
+        if (opcode == 0xCC && p.Length == 14 && units.CampKiller is { } campKiller)
+        {
+            var empty = p.ToArray();
+            BinaryPrimitives.WriteUInt32LittleEndian(empty.AsSpan(5), campKiller(BinaryPrimitives.ReadInt32LittleEndian(p[9..])));
+            empty[0] = 0xC0;
+            return empty;
         }
         // The monster camp packet has no 132 packet either: the server's number becomes the 150 opcode 0xE6 (SpawnPackets.CreateMonsterCamp).
         if (opcode == SpawnPackets.CreateMonsterCampOpcode && p.Length == 84)
@@ -133,6 +155,13 @@ public static class Patch150Wire
             var retarget = p.ToArray();
             retarget[0] = 0xEB;
             return retarget;
+        }
+        // SetShopEnabled has no 132 packet either: the server's number becomes the 150 opcode 0xED (ItemsPackets.SetShopEnabled).
+        if (opcode == ItemsPackets.SetShopEnabledOpcode && p.Length == 6)
+        {
+            var shop = p.ToArray();
+            shop[0] = 0xED;
+            return shop;
         }
         var target = To150[opcode];
         if (target == None) return null;
@@ -1223,6 +1252,9 @@ public sealed class Patch150Units
     /// <summary>The match's camps as its level script sets them: camp number, GroupBuffSide and the RevealEvent name.</summary>
     public void UseCamps(System.Collections.Generic.IEnumerable<(int Number, int BuffSide, string RevealEvent)> camps) =>
         _camps = camps.ToDictionary(camp => camp.Number, camp => (camp.BuffSide, Patch150Wire.RevealEventId(camp.RevealEvent)));
+
+    /// <summary>The champion that cleared a camp (NeutralCampState.LastKillerNetId), 0 for none; null leaves NeutralCampEmpty as it is.</summary>
+    public Func<int, uint>? CampKiller { get; set; }
 
     internal (int BuffSide, int RevealEvent) CampOf(int number) =>
         _camps.TryGetValue(number, out var camp) ? camp : (0, Patch150Wire.NoRevealEvent);

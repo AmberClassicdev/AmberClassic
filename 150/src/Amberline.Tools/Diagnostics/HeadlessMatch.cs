@@ -1368,13 +1368,26 @@ public static class HeadlessMatch
             foreach (var due in receiver.View.Store.Batch(processed, hold: receiver.Ready)) DeliverWire(peer, now, due);
         }
 
-        /// <summary>MatchRuntimeNetwork.SendReplicationBatches, after each step.</summary>
+        /// <summary>MatchRuntimeNetwork.SendReplicationBatches and SendBatches, after each step.</summary>
         private void DeliverReplicationBatches()
         {
             var now = Runtime.World.Clock.Now();
             var seats = Runtime.Session.Participants;
             for (var peer = 0; peer < seats.Count; peer++)
                 foreach (var due in seats[peer].View.Store.TakeBatch(now)) DeliverWire(peer, now, due);
+            foreach (var peer in _heldWire.Keys.ToArray()) WriteHeldWire(peer, now);
+        }
+
+        // Per peer: the channel-3 packets (150 layout) held for the step's batch, as MatchRuntimeNetwork holds them.
+        private readonly Dictionary<int, List<byte[]>> _heldWire = new();
+
+        private void WriteHeldWire(int peer, double now)
+        {
+            if (_wire150 is null || !_heldWire.TryGetValue(peer, out var held) || held.Count == 0) return;
+            foreach (var bytes in Amberline.Network.Protocol.Patch150Batch.Build(held))
+                _wire150.WriteLine(FormattableString.Invariant(
+                    $"{now:0.000} {peer} 3 {(bytes[0] == 0xFF ? "FF" : "--")} {bytes.Length} {Convert.ToHexString(bytes)}"));
+            held.Clear();
         }
 
         private void DeliverWire(int peer, double now, PlaintextPacket packet)
@@ -1385,8 +1398,20 @@ public static class HeadlessMatch
                 // The same call MatchRuntimeNetwork.Send makes before the cipher (PlaintextPacket.ToWireBytes), with the same unit table.
                 var translated = Amberline.Network.Protocol.Patch150Wire.ToClient(packet.Channel, packet.Plaintext.Span, _units150);
                 var source = packet.Plaintext.Span;
-                _wire150.WriteLine(FormattableString.Invariant(
-                    $"{now:0.000} {peer} {packet.Channel} {(source.Length == 0 ? "--" : source[0].ToString("X2", CultureInfo.InvariantCulture))} {source.Length} {(translated is null ? "-" : Convert.ToHexString(translated))}"));
+                // MatchRuntimeNetwork.SendWire: a channel-3 reliable packet waits for the step's batch (Patch150Batch).
+                if (translated is not null && packet.Channel == LeagueProtocolConstants.CombatChannel &&
+                    packet.Reliability == LeaguePacketReliability.Reliable && packet.Encrypt &&
+                    Amberline.Network.Protocol.Patch150Batch.Fits(translated))
+                {
+                    if (!_heldWire.TryGetValue(peer, out var held)) _heldWire[peer] = held = new List<byte[]>();
+                    held.Add(translated);
+                }
+                else
+                {
+                    if (packet.Channel == LeagueProtocolConstants.CombatChannel) WriteHeldWire(peer, now);
+                    _wire150.WriteLine(FormattableString.Invariant(
+                        $"{now:0.000} {peer} {packet.Channel} {(source.Length == 0 ? "--" : source[0].ToString("X2", CultureInfo.InvariantCulture))} {source.Length} {(translated is null ? "-" : Convert.ToHexString(translated))}"));
+                }
             }
             _options.PacketSink?.Invoke(peer, packet);
             var plaintext = packet.Plaintext.Span;
