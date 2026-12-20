@@ -1,8 +1,12 @@
 -- NOT RETAIL. Ravage, 1.0.0.150 (kit remade in 1.0.0.143, range 185 -> 225 in 1.0.0.146). The globals are the 150 file's. Evelynn slashes her
 -- target twice (1.0.0.143 notes), each strike EvelynnE Effect1 (+ Coefficient x ability power) (+ 40% of bonus attack damage, the notes'
 -- number; the 150 data has no field for it) magic damage, then gains EvelynnE Effect4 percent attack speed for Effect2 seconds (this script's
--- buff, EvelynnE). Both strikes land at once: the notes give no delay between them. A champion hit adds a Dark Frenzy stack.
+-- buff, EvelynnE). A champion hit adds a Dark Frenzy stack per strike.
 -- Dark Frenzy's passive (EvelynnWPassive.lua): a champion hit adds a stack once W is learned.
+-- Riot's 1.0.0.151 traffic (12 games with Evelynn, no 151 change to her; 172 casts): at the hit, the EvelynnE buff, then the first strike,
+-- then both Dark Frenzy stacks on a champion (two counts in the frame), Evelynn_E_tar.troy twice (this create, flags 0x20 on the unit, and the
+-- record's hit effect at spine with Evelynn as the fourth id: BbHookRouter.RecordHitBesideScript); the second strike, same amount, comes
+-- 0.08 to 0.26 s later (median 0.15 over the visible casts, spectator timestamps): EvelynnEStrike.lua, 0.15 s (choice, no finer source).
 local Frenzy = {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "WLevel", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
     OwnerVar = "Owner", Function = GetSlotSpellLevel}},
@@ -28,9 +32,6 @@ TargetExecuteBuildingBlocks = {
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "evelynn_e_tar.troy", Flags = 0, EffectIDVar = "Hit",
     TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
-  Strike,
-  Strike,
-  Frenzy,
   {Function = BBGetSpellEffect, Params = {DestVar = "Speed", Effect = 4}},
   {Function = BBMath, Params = {Src1Var = "Speed", Src1Value = 0, Src2Value = 100, DestVar = "AttackSpeed", DestVarTable = "NextBuffVars", MathOp = MO_DIVIDE}},
   {Function = BBGetSpellEffect, Params = {DestVar = "SpeedTime", Effect = 2}},
@@ -39,6 +40,16 @@ TargetExecuteBuildingBlocks = {
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "EvelynnE", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "SpeedTime",
     BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+  Strike,
+  Frenzy,
+  Frenzy,
+  {Function = BBGetStat, Params = {Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "AbilityPower"}},
+  {Function = BBMath, Params = {Src1Var = "AbilityPower", Src2Var = "APRatio", Src1Value = 0, Src2Value = 0, DestVar = "APDamage", MathOp = MO_MULTIPLY}},
+  {Function = BBMath, Params = {Src1Var = "Damage", Src2Var = "APDamage", Src1Value = 0, Src2Value = 0, DestVar = "Damage", DestVarTable = "NextBuffVars",
+    MathOp = MO_ADD}},
+  {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "EvelynnEStrike", BuffAddType = BUFF_STACKS_AND_OVERLAPS,
+    StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 100, NumberOfStacks = 1, Duration = 0.15, BuffVarsTable = "NextBuffVars",
+    TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
 }
 OnBuffActivateBuildingBlocks = {
   {Function = BBRequireVar, Params = {RequiredVar = "AttackSpeed", RequiredVarTable = "InstanceVars"}},

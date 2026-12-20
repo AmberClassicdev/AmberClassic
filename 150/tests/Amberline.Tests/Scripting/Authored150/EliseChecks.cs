@@ -28,7 +28,13 @@ public static class Authored150EliseChecks
     }
 
     private static List<Entity> Spiderlings(Match match) =>
-        match.Runtime.World.Entities.Values.Where(entity => entity.Alive && Buff(entity, "EliseSpiderling") is not null).ToList();
+        match.Runtime.World.Entities.Values.Where(entity => entity.Alive && Buff(entity, "EliseSpiderlingStats") is not null).ToList();
+
+    private static int Stacks(Entity unit, string name)
+    {
+        var buffs = unit.Buffs.Where(buff => buff.Name == name).ToList();
+        return buffs.Count == 0 ? 0 : Math.Max(buffs.Count, buffs.Max(buff => buff.Stacks));
+    }
 
     [Check("scripting.authored150-elise-closure-loads")]
     public static void ClosureLoads()
@@ -108,18 +114,27 @@ public static class Authored150EliseChecks
         TestAssert.Equal("EliseSpiderQCast", match.Module.SpellName(match.Hero, 0), "the spider's Q");
         TestAssert.Equal("EliseRSpider", match.Module.SpellName(match.Hero, 3), "the spider's R");
         TestAssert.Equal(1, Spiderlings(match).Count, "one spiderling is summoned");
-        TestAssert.Equal(0, Ready(match.Hero), "none is left ready");
+        // Riot's 1.0.0.150 server kept EliseSpiderlingsReady on Elise in Spider Form and added a hidden EliseSpiderling stack per spiderling
+        // whose caster is that spiderling (replays of 150/replays).
+        TestAssert.Equal(1, Ready(match.Hero), "the brood count stays on Elise in Spider Form");
+        TestAssert.Equal(1, Stacks(match.Hero, "EliseSpiderling"), "one EliseSpiderling stack on Elise");
+        TestAssert.True(Buff(match.Hero, "EliseSpiderling") is { HiddenOnClientByte: 1 } stack && stack.CasterNetId == Spiderlings(match)[0].NetId, "hidden, its caster the spiderling");
+        TestAssert.True(Buff(Spiderlings(match)[0], "EliseSpiderlingFade") is null, "the 0.25 s fade-in buff is over");
         TestAssert.Near(armor + 20, match.Hero.Armor, 0.5, "+20 armor at R rank 3");
         TestAssert.True(match.Hero.SpellCooldowns[3] > 3.0, $"R waits its 4 s ({match.Hero.SpellCooldowns[3]:0.00})");
         TestAssert.True(match.Hero.SpellCooldowns[0] < 0.01, $"the spider's Q keeps its own cooldown, not Neurotoxin's ({match.Hero.SpellCooldowns[0]:0.00})");
         match.Advance(4.0);
         match.Refill();
         TestAssert.True(match.Cast(3), "Human Form casts");
+        match.Advance(0.5);
+        TestAssert.Equal(1, Spiderlings(match).Count, "the spiderling is fading, not gone yet");
+        TestAssert.True(Buff(Spiderlings(match)[0], "EliseSpiderlingFadeOut2") is not null, "under EliseSpiderlingFadeOut2");
         match.Advance(1.0);
         TestAssert.True(match.Hero.ScriptCharacterData is null, "Elise is human again");
         TestAssert.Equal("EliseHumanQ", match.Module.SpellName(match.Hero, 0), "the human Q");
         TestAssert.Equal(0, Spiderlings(match).Count, "the spiderling is gone");
-        TestAssert.Equal(1, Ready(match.Hero), "the living spiderling is ready again");
+        TestAssert.Equal(1, Ready(match.Hero), "the brood count is unchanged");
+        TestAssert.Equal(0, Stacks(match.Hero, "EliseSpiderling"), "EliseSpiderling left Elise with the spiderling");
         TestAssert.Near(armor, match.Hero.Armor, 0.5, "the armor bonus is gone");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
@@ -145,6 +160,31 @@ public static class Authored150EliseChecks
         match.Advance(4.0);
         var bites = match.Log.Hits.Where(line => line.Contains("->Foe ", StringComparison.Ordinal) && !line.Contains("Elise->", StringComparison.Ordinal)).ToList();
         TestAssert.True(bites.Count > 0, $"the spiderlings attack the foe ({string.Join(" | ", match.Log.Hits.TakeLast(8))})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-a-killed-spiderling-leaves-the-brood")]
+    public static void SpiderlingKilled()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(0, match.Foe), "Neurotoxin casts");
+        match.Advance(1.0);
+        match.Refill();
+        TestAssert.True(match.Cast(2, at: match.Foe.Position), "Cocoon casts");
+        match.Advance(1.0);
+        match.Foe.Position = new Position2(9500, 9500);
+        match.Refill();
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        var brood = Spiderlings(match);
+        TestAssert.Equal(2, brood.Count, "two spiderlings");
+        TestAssert.Equal(2, Stacks(match.Hero, "EliseSpiderling"), "two EliseSpiderling stacks on Elise");
+        match.Runtime.Combat.ApplyHit(match.Foe.NetId, brood[0].NetId, 10000, DamageType.True);
+        match.Advance(0.5);
+        // Riot's 1.0.0.150 traffic: a spiderling's death takes one off both counts on Elise (replay 1501_ac137bec, 195.6 s).
+        TestAssert.Equal(1, Spiderlings(match).Count, "one spiderling left");
+        TestAssert.Equal(1, Ready(match.Hero), "the brood count went down");
+        TestAssert.Equal(1, Stacks(match.Hero, "EliseSpiderling"), "and so did EliseSpiderling");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
