@@ -3,6 +3,10 @@
 -- ZiggsPassiveAttack); each spell he casts takes 4 s off the wait (patch notes; 4 s until V6.9). The tower bonus came in V1.0.0.151 and is
 -- not here.
 CharOnActivateBuildingBlocks = {
+  -- Riot's 151 server: ZiggsPassiveBuff first, then ZiggsShortFuse, at the spawn (ZiggsPassiveBuff.lua).
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ZiggsPassiveBuff", BuffAddType = BUFF_RENEW_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ZiggsShortFuse", BuffAddType = BUFF_RENEW_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
       TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
