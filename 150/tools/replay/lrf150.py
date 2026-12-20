@@ -20,7 +20,7 @@ Spectator recording (spectatorMode true): records alternate HTTP request /
   Blowfish-ECB (PKCS5) with key = BF(gameId as text).decrypt(b64 header key),
   then gzip. Inside: blocks [marker][time][len][type][param][content]
   (marker 0x80 time u8 delta else float; 0x10 len u8 else u32; 0x40 no type
-  byte; 0x20 param u8 delta else u32; low nibble = channel).
+  byte; 0x20 param signed int8 delta else u32; low nibble = channel).
 """
 import base64, gzip, json, struct, sys
 from Crypto.Cipher import Blowfish
@@ -135,7 +135,7 @@ def chunk_blocks(c):
         if m & 0x10: l = c[p]; p += 1
         else: l = struct.unpack('<I', c[p:p + 4])[0]; p += 4
         if not m & 0x40: typ = c[p]; p += 1
-        if m & 0x20: prm += c[p]; p += 1
+        if m & 0x20: prm = (prm + struct.unpack('b', c[p:p + 1])[0]) & 0xFFFFFFFF; p += 1
         else: prm = struct.unpack('<I', c[p:p + 4])[0]; p += 4
         yield t, m & 0x0F, typ, prm, c[p:p + l]
         p += l
