@@ -298,7 +298,7 @@ public static class WirePacketDecoder
         0xD8 => Fixed(p, 6, (d, o) => new() { ["netid"] = U32(d, 1), ["show"] = d[5] != 0 }),
         0x5F => Fixed(p, 9, (d, o) => new() { ["netid"] = U32(d, 1), ["slot"] = I32(d, 5) }),
         // 132: a 6-byte packet with u8 flags (126: 9 bytes, u32 flags with 0x40 lock clear); SpellPackets.StopAnimation.
-        0x2B => Fixed(p, 6, (d, o) => new() { ["netid"] = U32(d, 1), ["flags"] = d[5] }),
+        0x2B => Fixed(p, 6, (d, o) => new() { ["netid"] = U32(d, 1), ["flags"] = d[5], ["name"] = CString(d, 6, 64) }),
         // 132 UnitTargetableStatusChanged (CombatPackets.UnitTargetableStatus): IsTargetable u8 at 5, IsTargetableToTeam at 6.
         0xF4 => Fixed(p, 10, (d, o) => new() { ["netid"] = U32(d, 1), ["targetable"] = d[5] != 0, ["targetable_to_team"] = U32(d, 6) }),
         0x9F => Fixed(p, 70, (d, o) => new() { ["netid"] = U32(d, 1), ["reset"] = d[5] != 0, ["voice"] = CString(d, 6, 64) }),

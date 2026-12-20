@@ -69,6 +69,8 @@ BuffOnUpdateActionsBuildingBlocks = {
           { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_knock_up_impact.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
               SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
               UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Lift" } },
+          { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Center" } },
+          { Function = BBSetVarInTable, Params = { DestVar = "Center", DestVarTable = "NextBuffVars", SrcVar = "Center" } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "LuluRBoom",
               BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5,
               BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },

@@ -150,11 +150,12 @@ public static class B899FizzChecks
             for (var step = 0; step < 45 && hero.ForcedMove is null; step++) match.Advance(Step);
             TestAssert.True(hero.ForcedMove is { Effect: "FizzPiercingStrike" }, $"{name}: the dash runs");
             for (var step = 0; step < 45 && hero.ForcedMove is not null; step++) match.Advance(Step);
-            var about = own.Packets.Skip(from).Select(entry => entry.Packet).Where(packet => About(packet) == hero.NetId).ToList();
+            var timed = own.Packets.Skip(from).Where(entry => About(entry.Packet) == hero.NetId).ToList();
+            var about = timed.Select(entry => entry.Packet).ToList();
             var unlock = about.FindIndex(packet => packet.Plaintext.Span[0] == 0x2B);
             var cast = about.FindIndex(packet => packet.Plaintext.Span[0] == SpellPackets.CastSpellAnswerOpcode);
             var clip = about.FindIndex(packet => Clip(packet) == "Spell1");
-            var landing = about.FindIndex(packet => packet.Plaintext.Span[0] == VisionPackets.WaypointListOpcode);
+            var landing = Landing(timed, match.Now);
             TestAssert.True(unlock >= 0 && cast > unlock && clip > cast && landing > clip,
                 $"{name}: the slam's unlock, then the cast, Spell1 and the landing: {Show(about)}");
             TestAssert.Equal(0, about.Skip(clip + 1).Take(landing - clip - 1).Count(packet => packet.Plaintext.Span[0] is StopAttackOpcode or 0x2B),
@@ -246,13 +247,15 @@ public static class B899FizzChecks
             TestAssert.True(hero.ForcedMove is { Effect: "FizzPiercingStrike" }, $"{item.Name}: the dash runs");
             for (var step = 0; step < 45 && hero.ForcedMove is not null; step++) match.Advance(Step);
             TestAssert.True(hero.ForcedMove is null, $"{item.Name}: Fizz lands");
+            var landedAt = match.Now;
             for (var index = 0; index < 2; index++)
             {
                 var (who, packets) = index == 0 ? ("Fizz's client", own.Packets) : ("the enemy's client", enemy.Packets);
-                var about = packets.Skip(from[index]).Select(entry => entry.Packet).Where(packet => About(packet) == hero.NetId).ToList();
+                var timed = packets.Skip(from[index]).Where(entry => About(entry.Packet) == hero.NetId).ToList();
+                var about = timed.Select(entry => entry.Packet).ToList();
                 var dash = about.FindIndex(packet => packet.Plaintext.Span[0] == VisionPackets.DashOpcode);
                 var clip = about.FindIndex(packet => Clip(packet) == "Spell1");
-                var landing = about.FindIndex(packet => packet.Plaintext.Span[0] == VisionPackets.WaypointListOpcode);
+                var landing = Landing(timed, landedAt);
                 TestAssert.True(dash >= 0 && clip > dash && landing > clip, $"{item.Name}: {who} gets the dash, Spell1, then the landing: {Show(about)}");
                 // Between the clip and the landing's stop nothing may stop the clip: no 0x39 and no 0x2B.
                 var cutting = about.Skip(clip + 1).Take(landing - clip - 1).Where(packet => packet.Plaintext.Span[0] is StopAttackOpcode or 0x2B).ToList();
@@ -265,5 +268,17 @@ public static class B899FizzChecks
             TestAssert.Equal(victim.NetId, hero.AttackTarget ?? 0u, $"{item.Name}: the script's attack order on the champion stands");
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"{item.Name}: no script failed");
         }
+    }
+
+    /// <summary>
+    /// Where the landing is in a client's packets: its stop when one was sent, else the first packet of the step Fizz landed in. 20 December
+    /// 2026: a dash that lands on its announced end sends no stop (as Riot's 1.0.0.150/151 servers; BbScriptMoves.Finish).
+    /// </summary>
+    private static int Landing(List<(double At, PlaintextPacket Packet)> timed, double landedAt)
+    {
+        var stop = timed.FindIndex(entry => entry.Packet.Plaintext.Span[0] == VisionPackets.WaypointListOpcode);
+        if (stop >= 0) return stop;
+        var after = timed.FindIndex(entry => entry.At >= landedAt - 1e-9);
+        return after >= 0 ? after : timed.Count;
     }
 }
