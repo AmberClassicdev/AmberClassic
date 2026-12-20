@@ -177,7 +177,8 @@ internal static class CompanionLine
     /// 1.0.0.150 line: only the saved password (AIR 1.70 still reads lol.properties' savePassword, ClientConfig in lib\ClientLibSystem). The
     /// other three are AIR 1.52 patches and are off here until each is redone for 1.70, one by one (owner, 19 December 2026: the Amber additions
     /// come later): the map name and login label edit 1.52's assets\locale\resources-&lt;locale&gt;.swf bundles, which 1.70 does not have, and the
-    /// mastery presets write 1.52's local mastery pages, which 1.70 keeps on the server (masteryBookService, PlatformMasteryBooks).
+    /// mastery presets write 1.52's local mastery pages, which 1.70 keeps on the server (masteryBookService): the 1.0.0.150 line gives
+    /// its role presets there instead (PlatformMasteryBooks.RolePresets, 20 December 2026).
     internal static string PrepareAir(string airRoot)
     {
         string savePassword;
