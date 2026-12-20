@@ -2,14 +2,23 @@
 -- script: Katarina teleports just past the target unit, friend or foe. An enemy takes KatarinaE Effect1 (+ Coefficient x ability power)
 -- magic damage. She then takes Effect2 percent less damage for 3 s (KatarinaEReduction): "reduced damage for 3 seconds" (150 tooltip,
 -- fontconfig_en_US 0.0.0.112; the 1.0.0.145 notes say the same, 20% fixed to the intended 15% in 1.0.0.146; 1.5 s only from V3.01).
+-- Sandstorm Katarina (skin 6: DesertKatarina, the seventh skin mesh of Katarina.inibin) gets the _sand variants the 150 file preloads.
 SelfExecuteBuildingBlocks = {
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "katarina_shadowStep_cas.troy", Flags = 0, EffectIDVar = "Smoke",
     TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "CastPos"}},
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "CastPos", EffectName = "katarina_shadowStep_return.troy", Flags = 0,
-    EffectIDVar = "Return", TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
-    FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "KatarinaSkin"}},
+  {Function = BBIf, Params = {Src1Var = "KatarinaSkin", Value2 = 6, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "CastPos", EffectName = "katarina_shadowstep_sand_return.troy", Flags = 0,
+      EffectIDVar = "Return", TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+      FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  }},
+  {Function = BBElse, Params = {}, SubBlocks = {
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "CastPos", EffectName = "katarina_shadowStep_return.troy", Flags = 0,
+      EffectIDVar = "Return", TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+      FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  }},
 }
 TargetExecuteBuildingBlocks = {
   {Function = BBFaceDirection, Params = {TargetVar = "Owner", LocationVar = "Target"}},

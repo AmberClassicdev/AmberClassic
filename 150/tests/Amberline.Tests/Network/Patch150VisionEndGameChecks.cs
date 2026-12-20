@@ -46,8 +46,6 @@ public static class Patch150VisionEndGameChecks
         ("BuildingDie ONR 0x872b10 / 0x939c20, killer @5", CombatPackets.BuildingDie(Building, Hero), 0x87),
         ("FadeMinions 0x7fe410 / 0x826c6e, team u8 @5, f32 @6 @0xA", CombatPackets.FadeMinions(Team.Order, 0.5f, 2f), 0xC8),
         ("SetGameScore 0x7fcc18 / 0x825720, team @5, score @9", DominionPackets.SetGameScore(Team.Chaos, 300), 0xD1),
-        ("IncrementPlayerScore 0x7fe655 / 0x826f39, @9 @0xA, bit 0 @0xB, f32 @0xC",
-            DominionPackets.IncrementPlayerScore(Hero, DominionPackets.ObjectiveScore, 45, true, 10f), 0xD6),
         ("IncrementPlayerStat 0x7fe6ee / 0x826fc5, stat u8 @9 (same 10 names, 0xad48ac / 0xbba0dc)",
             DominionPackets.IncrementPlayerStat(Hero, DominionPackets.NodeCaptureStat), 0xD7),
         ("MusicCueCommand ONR 0x77ed60 / 0x80f360, command u8 @5, cue u32 @6", CombatPackets.MusicCueCommand(Hero, MusicCueAction.Begin, 7), 0xD9),
@@ -70,6 +68,20 @@ public static class Patch150VisionEndGameChecks
             TestAssert.Equal(source.Length, wire.Length, name + " length");
             TestAssert.True(source.AsSpan(1).SequenceEqual(wire.AsSpan(1)), name + " body");
         }
+    }
+
+    [Check("protocol.150-increment-player-score")]
+    public static void IncrementPlayerScoreHasRiotsTwentyBytes()
+    {
+        // 0x7fe655 / 0x826f39: @9 @0xA, bit 0 @0xB, f32 @0xC, the same offsets; Riot's 150 server sent 20 bytes, the last 4 zero
+        // (LoLReplay replays of October 2012).
+        var packet = DominionPackets.IncrementPlayerScore(Hero, DominionPackets.ObjectiveScore, 45, true, 10f);
+        var source = packet.Plaintext.ToArray();
+        var wire = Wire(packet);
+        TestAssert.Equal((byte)0xD6, wire[0]);
+        TestAssert.Equal(20, wire.Length);
+        TestAssert.True(source.AsSpan(1).SequenceEqual(wire.AsSpan(1, source.Length - 1)), "body at the 132 offsets");
+        TestAssert.True(wire.AsSpan(16).IndexOfAnyExcept((byte)0) < 0, "zero tail");
     }
 
     [Check("protocol.150-perception-bubbles")]

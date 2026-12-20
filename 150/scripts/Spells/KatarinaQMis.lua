@@ -1,5 +1,8 @@
 -- NOT RETAIL. A bounce of Bouncing Blade (1.0.0.150), fired by KatarinaQ or by the previous bounce; same hit as KatarinaQ (see it).
 -- The globals are the 150 file's.
+-- Each unit hit shows katarina_bouncingBlades_tar bound to it (the 150 file preloads it; RiotZed 4.17 traffic: every victim, bounces
+-- included). KatarinaQMis has no hit effect in its record, so without this the bounces showed nothing.
+-- Sandstorm Katarina (skin 6: DesertKatarina, the seventh skin mesh of Katarina.inibin) gets the _sand variants the 150 file preloads.
 TargetExecuteBuildingBlocks = {
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
     OwnerVar = "Owner", Function = GetSlotSpellLevel}},
@@ -20,6 +23,17 @@ TargetExecuteBuildingBlocks = {
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "KatarinaQMark", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 4, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
+  {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "KatarinaSkin"}},
+  {Function = BBIf, Params = {Src1Var = "KatarinaSkin", Value2 = 6, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "katarina_bouncingblades_tar_sand.troy", Flags = 0, EffectIDVar = "Impact",
+      TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+      FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  }},
+  {Function = BBElse, Params = {}, SubBlocks = {
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", EffectName = "katarina_bouncingBlades_tar.troy", Flags = 0, EffectIDVar = "Impact",
+      TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+      FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+  }},
   {Function = BBMath, Params = {Src1Var = "Bounces", Src1Value = 0, Src2Value = 1, DestVar = "KatarinaQBounces", DestVarTable = "CharVars", MathOp = MO_ADD}},
   {Function = BBIf, Params = {Src1Var = "Bounces", Value2 = 4, CompareOp = CO_LESS_THAN}, SubBlocks = {
     {Function = BBGetUnitPosition, Params = {UnitVar = "Target", PositionVar = "BouncePos"}},

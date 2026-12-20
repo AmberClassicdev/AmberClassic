@@ -10,7 +10,33 @@
 -- Rengar's trophy lines: the 1.0.0.150 stub RengarTrophy6Check preloads rengar_vo_trophy4.troy and RengarTrophy9Bonus rengar_vo_trophy5.troy,
 -- played on Rengar when the count reaches 6 and 9 (their stubs' names; never while he is dead, V1.0.0.147b: "Rengar can no longer speak his
 -- VO lines when he is dead"). RengarTrophy also preloads rengar_vo_trophy1-3; nothing tells at which count they play, so they are not sent.
-local TrophyLine = {
+OnActivateBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVar = "Trophies", DestVarTable = "InstanceVars", SrcValue = 0 } },
+}
+ItemOnKillBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "Trophies", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, DestVar = "Trophies",
+        DestVarTable = "InstanceVars", MathOp = MO_ADD } },
+    { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
+      { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
+      { Function = BBIf, Params = { Src1Var = "Trophies", Src1VarTable = "InstanceVars", Value2 = 6, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "rengar_vo_trophy4.troy", Flags = 0, EffectIDVar = "Line",
+            TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+            FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
+            FollowsGroundTilt = false, FacesTarget = false } },
+      } },
+      { Function = BBIf, Params = { Src1Var = "Trophies", Src1VarTable = "InstanceVars", Value2 = 9, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "rengar_vo_trophy5.troy", Flags = 0, EffectIDVar = "Line",
+            TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+            FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
+            FollowsGroundTilt = false, FacesTarget = false } },
+      } },
+    } },
+  } },
+}
+ItemOnAssistBuildingBlocks = {
+  { Function = BBMath, Params = { Src1Var = "Trophies", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, DestVar = "Trophies",
+      DestVarTable = "InstanceVars", MathOp = MO_ADD } },
   { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
     { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
     { Function = BBIf, Params = { Src1Var = "Trophies", Src1VarTable = "InstanceVars", Value2 = 6, CompareOp = CO_EQUAL }, SubBlocks = {
@@ -26,21 +52,6 @@ local TrophyLine = {
           FollowsGroundTilt = false, FacesTarget = false } },
     } },
   } },
-}
-OnActivateBuildingBlocks = {
-  { Function = BBSetVarInTable, Params = { DestVar = "Trophies", DestVarTable = "InstanceVars", SrcValue = 0 } },
-}
-ItemOnKillBuildingBlocks = {
-  { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
-    { Function = BBMath, Params = { Src1Var = "Trophies", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, DestVar = "Trophies",
-        DestVarTable = "InstanceVars", MathOp = MO_ADD } },
-    TrophyLine[1],
-  } },
-}
-ItemOnAssistBuildingBlocks = {
-  { Function = BBMath, Params = { Src1Var = "Trophies", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, DestVar = "Trophies",
-      DestVarTable = "InstanceVars", MathOp = MO_ADD } },
-  TrophyLine[1],
 }
 ItemOnDeathBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "Trophies", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, DestVar = "Trophies",
