@@ -103,10 +103,10 @@ public static class BbB884VolibearChecks
             var effect = held.Payload.FxNetId;
             if (effect == 0 || !wire.Packets.Any(item => EffectNamed(item.Packet, "Global_Fear", "global_fear")))
                 failures.Add($"{name}: no Global_Fear.troy reached Volibear's client (effect id {effect})");
-            match.Advance(2.0);
+            match.Advance(2.0 + HolderPass150.Lag + 0.1); // 1.0.0.150: a buff ends on its holder's pass at or past its duration
             if (unit.Buffs.Any(buff => buff.Name == "Fear")) failures.Add($"{name}: the fear outlived its 2 s");
             var kill = FxPackets.Kill(effect).Plaintext;
-            if (effect != 0 && !wire.Packets.Any(item => item.Packet.Plaintext.Span.SequenceEqual(kill.Span)))
+            if (effect != 0 && !wire.Packets.Any(item => KillsEffect(item.Packet.Plaintext.Span, kill.Span)))
                 failures.Add($"{name}: the fear particle was not removed with the fear");
             if (match.Module.ScriptFailures.Count != 0) failures.Add($"{name}: {match.Module.ScriptFailures.Count} script failures");
         }
@@ -152,7 +152,7 @@ public static class BbB884VolibearChecks
             match.Advance(0.5);
             if (unit.Alive) failures.Add($"{name}: fixture: the unit survived");
             var kill = FxPackets.Kill(effect).Plaintext;
-            if (!wire.Packets.Any(item => item.Packet.Plaintext.Span.SequenceEqual(kill.Span)))
+            if (!wire.Packets.Any(item => KillsEffect(item.Packet.Plaintext.Span, kill.Span)))
                 failures.Add($"{name}: the fear particle was not removed at the death");
             var late = Observe(match, Team.Order, match.Ally, id: 9002);
             match.Advance(0.5);
@@ -210,6 +210,11 @@ public static class BbB884VolibearChecks
         match.Hero.Waypoints.Clear();
         return monster;
     }
+
+    // The FXKill of an effect, whatever unit its header names: 1.0.0.150 puts the unit the effect was bound to there (Riot replays, c8a7c9f).
+    private static bool KillsEffect(ReadOnlySpan<byte> packet, ReadOnlySpan<byte> kill) =>
+        packet.Length == kill.Length && packet[0] == kill[0] && packet[5..].SequenceEqual(kill[5..]);
+
 
     private static bool IsCampMember(Entity unit) =>
         unit.Kind == EntityKind.Neutral && unit.Alive && unit.NeutralMember == 1 && unit.CampId is >= 1 and <= 12;

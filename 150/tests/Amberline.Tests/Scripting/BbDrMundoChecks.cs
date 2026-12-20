@@ -228,8 +228,8 @@ public static class BbDrMundoChecks
             "a two-second stun on him lasts 1.7 seconds inside his aura at rank one", before: 0.1);
 
         match.Runtime.SpellBuffs.Add(match.Foe, "Stun", BuffType.Stun, 2.0, match.Hero.NetId, null, canMitigateDuration: true);
-        TestAssert.Near(2.0, Span(match, () => Buff(match.Foe, "Stun") is not null, 4.0), 0.1,
-            "the foe's own stun is not shortened by his aura");
+        HolderPass150.Ends(2.0, Span(match, () => Buff(match.Foe, "Stun") is not null, 4.0),
+            "the foe's own stun is not shortened by his aura", before: 0.1);
     }
 
     /// <summary>Batch 125 reported a toggled-on Burning Agony at 25 health paying its drain down to 1. Its guard ends the aura instead.</summary>
