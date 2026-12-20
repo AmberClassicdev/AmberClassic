@@ -91,6 +91,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
         // The 150 client keys an effect name by the hash of "name.troy", the 132 one by the hash of "name" (Patch150Wire.FxCreateGroup).
         var particleNames = runtime.GameData.Paths.ParticleNameHashes150();
         units.FxNameHash = hash => particleNames.TryGetValue(hash, out var name150) ? name150 : null;
+        // Riot's 150 server names, on every effect, the package of what created it (Patch150Wire.FxCreateGroup).
+        if (runtime.Spells.Effects is Amberline.Simulation.Spells.ProtocolSpellEffectSink sink) units.FxPackageOfEffect = sink.PackageOf;
         // The 150 client throws on a slot spell name it has no record for: such a name is not sent.
         units.ClientHasSpell = runtime.GameData.Paths.ClientHasSpellRecord;
         // The 150 client unhashes a SetSpellData spell from Data/Spells/ini.filelist only: a character-folder spell goes out by name, and a

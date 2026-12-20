@@ -8,7 +8,7 @@
 -- with the growth's first update lulu_r_cas.troy on the grown ally, ended with the growth, and lulu_r_forward.troy left to finish;
 -- lulu_r_knock_up_impact.troy on each enemy lifted; lulu_r_expire.troy when the growth ends.
 -- The LuluR record is an instant cast (SpellData Flags bit 2): the client does not play its AnimationName (Spell4) by itself, so the
--- script plays it at the cast, unlocked and blended (RiotZed 4.17 traffic: Riot's server played the record's clip in the cast's frame).
+-- script plays it at the cast, unlocked and blended (Riot's own 1.0.0.150/151 replays: PlayAnimation of the record's clip in the CastSpellAns's frame; RiotZed 4.17 traffic too).
 SelfExecuteBuildingBlocks = {
   {Function = BBPlayAnimation, Params = {AnimationName = "Spell4", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
 }

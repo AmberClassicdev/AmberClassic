@@ -6,8 +6,10 @@
 -- Jayce plays Ranged_Passive when the charge starts and ends, the hit shows jayce_charged_hit_ranged.troy (preloaded by this buff's 150 file)
 -- and a structure takes neither.
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
+-- The start plays the clip looped, the end once (Riot's 1.0.0.151 server: PlayAnimation flags 0x81 at the start, 0x80 at the end; replays of
+-- 151 games, Jayce has no change in 151).
 OnBuffActivateBuildingBlocks = {
-  {Function = BBPlayAnimation, Params = {AnimationName = "Ranged_Passive", TargetVar = "Owner", Blend = false, Lock = false}},
+  {Function = BBPlayAnimation, Params = {AnimationName = "Ranged_Passive", TargetVar = "Owner", Loop = true, Blend = false, Lock = false}},
   {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "JayceHyperCharge"}, SubBlocks = {
     {Function = BBOverrideAutoAttack, Params = {SpellSlot = 3, SlotType = ExtraSlots, OwnerVar = "Owner", AutoAttackSpellLevel = 1, CancelAttack = false}},
   }},
