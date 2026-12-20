@@ -56,10 +56,17 @@ public static class SummonerDotPhaseLiveChecks
             dot.Payload.Has(BuffPayloadField.PeriodElapsed),
             "the engine ticker keeps neither a pulse count nor a clock for a script-scheduled DoT");
 
+        // The pulses ride the target's update pass (SpellSystem.StepSelfUpdate): the script's one-second period is met at the first pass
+        // that reaches it, 1.0 s to 1.0 s plus one pass after the previous pulse (recorded 1.0.0.132 games: median 1.043 s between two
+        // Ignite hits), never earlier than the script's period and never twice.
+        var sinceCast = 1.0 / 30.0;
         for (var period = 0; period < 4; period++)
         {
             match.Clear();
-            match.Runtime.Tick(1.0);
+            var waited = match.StepUntilDamaged(target, 1.0 + LiveMatch.UpdatePass);
+            sinceCast += waited;
+            TestAssert.True(waited >= 1.0 - 1e-9 && waited <= 1.0 + LiveMatch.UpdatePass + 1e-9,
+                $"delayed pulse {period + 2} comes one period after the previous one, at the target's update pass: {waited}");
             TestAssert.Near(beforeDamage + amount * (period + 2),
                 target.MatchStatistics.TotalDamageTaken, 1e-9,
                 $"delayed pulse {period + 2} applies once");
@@ -68,7 +75,7 @@ public static class SummonerDotPhaseLiveChecks
         }
 
         match.Clear();
-        match.Runtime.Tick(0.95);
+        match.Runtime.Tick(4.95 - sinceCast);
         TestAssert.Near(beforeDamage + amount * 5, target.MatchStatistics.TotalDamageTaken, 1e-9,
             "no sixth pulse arrives before expiry");
         TestAssert.Equal(0, match.DamagePackets(1, target.NetId),
@@ -101,7 +108,10 @@ public static class SummonerDotPhaseLiveChecks
                 "caster death is accepted");
             for (var pulse = 0; pulse < 4; pulse++)
             {
-                match.Runtime.Tick(1.0);
+                // One period after the previous pulse, at the target's update pass (see spells-live-summoner-dot-phase).
+                var waited = match.StepUntilDamaged(target, 1.0 + LiveMatch.UpdatePass);
+                TestAssert.True(waited >= 1.0 - 1e-9 && waited <= 1.0 + LiveMatch.UpdatePass + 1e-9,
+                    $"pulse {pulse + 2} keeps the script's period after caster death: {waited}");
                 TestAssert.Near(beforeDeath + amount * (pulse + 1),
                     target.MatchStatistics.TotalDamageTaken, 1e-9,
                     $"pulse {pulse + 2} survives caster death");
@@ -268,9 +278,17 @@ public static class SummonerDotPhaseLiveChecks
             "replacement resets completed pulse count");
         TestAssert.Near(beforeReplacement, target.MatchStatistics.TotalDamageTaken, 1e-9,
             "replacement cast has no synchronous damage");
-        match.Runtime.Tick(1.0 / 30.0);
+        // The replacement's first pulse comes at the target's next update pass, at most one pass after the cast (recorded 1.0.0.132
+        // games: the first Ignite hit lands 0 to 0.25 s after the buff's add), and the next one a whole period after it.
+        var first = match.StepUntilDamaged(target, LiveMatch.UpdatePass);
+        TestAssert.True(first <= LiveMatch.UpdatePass + 1e-9, $"replacement's first pulse comes within one update pass: {first}");
         TestAssert.Near(beforeReplacement + amount, target.MatchStatistics.TotalDamageTaken, 1e-9,
             "replacement receives one first-update pulse");
+        var second = match.StepUntilDamaged(target, 1.0 + LiveMatch.UpdatePass);
+        TestAssert.True(second >= 1.0 - 1e-9 && second <= 1.0 + LiveMatch.UpdatePass + 1e-9,
+            $"replacement's second pulse is a whole period after its first, on its own fresh clock: {second}");
+        TestAssert.Near(beforeReplacement + amount * 2, target.MatchStatistics.TotalDamageTaken, 1e-9,
+            "replacement's second pulse applies once");
     }
 
     /// <summary>
@@ -475,6 +493,26 @@ public static class SummonerDotPhaseLiveChecks
                 accepted = Runtime.Dependencies.Gameplay(context));
             Runtime.Delivery.Flush();
             return accepted;
+        }
+
+        /// <summary>
+        /// One pass of a unit's update line: 0.25 s after the previous pass, at the first 1/30 s step that reaches it (8 steps).
+        /// </summary>
+        public const double UpdatePass = 8.0 / 30.0;
+
+        /// <summary>
+        /// Steps 1/30 s at a time until the unit's damage taken moves or <paramref name="limit"/> has passed; returns the time stepped.
+        /// </summary>
+        public double StepUntilDamaged(Entity unit, double limit)
+        {
+            var before = unit.MatchStatistics.TotalDamageTaken;
+            var steps = 0;
+            while (unit.MatchStatistics.TotalDamageTaken == before && steps / 30.0 < limit - 1e-9)
+            {
+                Runtime.Tick(1.0 / 30.0);
+                steps++;
+            }
+            return steps / 30.0;
         }
 
         public int DamagePackets(int observerSeat, uint targetNetId) =>

@@ -41,12 +41,15 @@ public static class PetLifecycleChecks
             {
                 victim.Health = victim.MaxHealth * .1 + 1;
                 // YorickRAZombie.BuffOnUpdateActions: BBExecutePeriodically every 0.95 s of the world clock (buff ticks alone do not move it), and the
-                // run that finds health <= 10 percent + 1 removes the buff. The buff has lived 10 - ExpiresAt seconds; tick to 0.94 and then past 0.95.
+                // run that finds health <= 10 percent + 1 removes the buff. The buff has lived 10 - ExpiresAt seconds; tick to 0.94 and then on to the scan.
                 var lived = 10.0 - victim.Buffs.Single(buff => buff.Name == "YorickRAZombie").ExpiresAt;
                 runtime.Tick(.94 - lived);
                 TestAssert.True(victim.Alive, "no early scan before .95 seconds");
                 TestAssert.Near(victim.MaxHealth * .1 + 1, victim.Health, 0, "scan does not decay health");
-                runtime.Tick(.06);
+                // The hook rides the zombie's update pass (0.25 s after the last one, at the first 1/30 s step that reaches it: 8 steps), and
+                // its periodic counts from the run that seeded it: the scan comes at the first pass 0.95 s or more after the hook's first run,
+                // at most two passes past the 0.95 s of the buff's life.
+                for (var step = 0; step < 1 + 2 * 8 && victim.Alive; step++) runtime.Tick(1.0 / 30.0);
             }
             else
             {

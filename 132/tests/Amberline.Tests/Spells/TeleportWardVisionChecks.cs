@@ -64,8 +64,12 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(match.TryCastGround(0, 4, wardPoint));
             var ward = runtime.World.Entities.Values.Single(unit => unit.IsWard &&
                 unit.WardOwnerNetId == first.NetId && unit.Position == wardPoint);
-            // VIS-02, 27 Sept 2026 base-game sweep: Teleport starts on a mature ward.
-            runtime.Tick(2.0);
+            // VIS-02, 27 Sept 2026 base-game sweep: Teleport starts on a mature ward. SightWard.luaobj adds Stealth in its BuffOnUpdateActions
+            // once LifeTime >= 2.0, on the ward's update pass (0.25 s after the last one, at the first 1/30 s step that reaches it): the first
+            // pass at or after two seconds (recorded 1.0.0.132 games: Stealth follows the ward's own buff by 2.08 s, median of 4 211 sight wards).
+            runtime.Tick(1.95);
+            TestAssert.False(VisibilityRules.IsStealthed(ward), "the ward is not stealthed before its two seconds");
+            runtime.Tick(.05 + 8.0 / 30.0);
             first.Position = new Position2(6000, 7000);
             second.Position = new Position2(6200, 7000);
             enemy.Position = new Position2(7400, 7000);
@@ -170,8 +174,12 @@ public static partial class ChampionLiveRegressionChecks
             // that answered for it in BbSpellHost.SpellBuffCount is gone with it.
             TestAssert.True(ward.Buffs.Any(buff => buff.Name == "SharedWardBuff"),
                 "item ward carries the scripted shared ward marker");
-            // VIS-02, 27 Sept 2026 base-game sweep: Teleport starts on a mature ward.
-            runtime.Tick(2.0);
+            // VIS-02, 27 Sept 2026 base-game sweep: Teleport starts on a mature ward. SightWard.luaobj adds Stealth in its BuffOnUpdateActions
+            // once LifeTime >= 2.0, on the ward's update pass (0.25 s after the last one, at the first 1/30 s step that reaches it): the first
+            // pass at or after two seconds (recorded 1.0.0.132 games: Stealth follows the ward's own buff by 2.08 s, median of 4 211 sight wards).
+            runtime.Tick(1.95);
+            TestAssert.False(VisibilityRules.IsStealthed(ward), "the ward is not stealthed before its two seconds");
+            runtime.Tick(.05 + 8.0 / 30.0);
             first.Position = new Position2(6000, 7000);
             second.Position = new Position2(6200, 7000);
             enemy.Position = new Position2(7400, 7000);

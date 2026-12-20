@@ -121,10 +121,13 @@ public static partial class ChampionLiveRegressionChecks
             var actor = WaitForSummon(match, champion);
             // Restated in batch 263 (bundle 4 red from batch 254's seat): the summon is placed on the requested point without client-grid
             // snapping (the spawn packet's position is floats). A unit that is then given a path stands on that path's first point, the
-            // point's two-unit lattice anchor (the client's path install): Tibbers gets its spawn's one-point path
-            // and a ghoul its first Pet.lua order in the spawn's tick, both before the observer's create goes out at the flush, so the
-            // spawn packet carries the anchor too. The Jack In The Box gets no path and keeps the point.
-            var stands = champion == "Shaco" ? requested : runtime.Movement.ClientAnchor(requested);
+            // point's two-unit lattice anchor (the client's path install): Tibbers gets its spawn's one-point path before the observer's
+            // create goes out at the flush, so its spawn packet carries the anchor too. The Jack In The Box gets no path and keeps the point.
+            // A ghoul's first Pet.lua order comes with the ghoul's first update pass, the step after the one it appeared in (a buff on a unit
+            // with no update line yet waits for the unit's first pass): its spawn packet carries the requested point, as the recorded
+            // 1.0.0.132 games' do (2 637 ghoul spawns, none on the lattice), and the ghoul takes the anchor with that first order.
+            var anchor = runtime.Movement.ClientAnchor(requested);
+            var stands = champion == "Annie" ? anchor : requested;
             TestAssert.Equal(stands, actor.Position,
                 $"{champion}: a legal requested point is preserved without client-grid snapping until the unit's first path");
             AssertSummonSpawnWire(match, actor);
@@ -136,6 +139,12 @@ public static partial class ChampionLiveRegressionChecks
                 _ => "yorick_necroExplosion.troy",
             };
             AssertSummonEffectWire(match, effect, requested);
+            if (champion == "Yorick")
+            {
+                // The first order: within one update pass of the spawn (0.25 s, at the first 1/30 s step that reaches it: 8 steps).
+                for (var step = 0; step < 8 && actor.Position != anchor; step++) runtime.Tick(1.0 / 30.0);
+                TestAssert.Equal(anchor, actor.Position, "Yorick: the ghoul's first path seats it on the point's anchor");
+            }
         }
     }
 

@@ -576,8 +576,9 @@ public static class SummonerCoreChecks
     }
 
     /// <summary>
-    /// Batch 551: the mastery's Smite gold shows its floating text. <c>BBIncGold</c> sends the kill rewards' 0x25 (UnitAddGold)
-    /// from the hook's Target, the smitten unit (owner finding 20, batch 376), so the client draws the gold over the monster.
+    /// Batch 551: the mastery's Smite gold shows its floating text. <c>BBIncGold</c> sends the kill rewards' 0x25 (UnitAddGold).
+    /// It named the hook's Target, the smitten unit (owner finding 20, batch 376); the recorded 1.0.0.132 games carry a source of 0
+    /// for a script's gold (20 December 2026), which is what this check now expects.
     /// Batch 770: in 1.0.0.132 the gold is Summoner's Resolve's (Talents/311.luaobj writes AvatarVars.defensiveMastery = 1):
     /// the 132 SummonerSmite.luaobj TargetExecute ends with <c>BBIf AvatarVars.defensiveMastery == 1 → BBIncGold Owner 10</c>
     /// (126's Plentiful Bounty 126 paid 5 through SmiteGoldBonus).
@@ -606,8 +607,12 @@ public static class SummonerCoreChecks
             .Select(packet => (From: BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[9..]),
                 Gold: BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[13..])))
             .ToArray();
-        TestAssert.True(texts.Any(text => text.From == monster.NetId && Math.Abs(text.Gold - 10.0f) < 1e-6),
-            "a 0x25 of 10 gold from the monster reaches the caster's client: " + string.Join(",", texts));
+        // Recorded 1.0.0.132 games: a script's gold (BBIncGold) goes out in a 0x25 whose source is 0, not the unit the hook ran on
+        // (Smite 10, Second Sight 2, Parley 4 to 8). Exactly one such packet, and none naming the monster.
+        TestAssert.Equal(1, texts.Count(text => text.From == 0u && Math.Abs(text.Gold - 10.0f) < 1e-6),
+            "one 0x25 of 10 gold with source 0 reaches the caster's client: " + string.Join(",", texts));
+        TestAssert.False(texts.Any(text => text.From == monster.NetId),
+            "the script's gold does not name the monster as its source: " + string.Join(",", texts));
     }
 
     /// <summary>

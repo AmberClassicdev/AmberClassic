@@ -109,8 +109,9 @@ public static partial class ChampionLiveRegressionChecks
                     TestAssert.True(runtime.Pets.Command(hero, 11, tibbers.Position), "hold Tibbers to isolate aura damage");
                     var beforeAura = enemies.Select(unit => unit.Health).ToArray();
                     // The aura is InfernalGuardianBurning's one-second BBExecutePeriodically (batch 86), not TibbersAiSystem.PulseAura: the first tick
-                    // comes one second after the landing, so the clock has to run past it.
-                    Advance(match, 1.2);
+                    // comes one second after the landing, so the clock has to run past it. The hook rides Tibbers' update pass (0.25 s after the
+                    // last one, at the first 1/30 s step that reaches it): the tick comes at the first pass a second or more after the hook's first run.
+                    Advance(match, 1.0 + 2 * 8.0 / 30.0 + .05);
                     for (var i = 0; i < enemies.Length; i++)
                         TestAssert.True(enemies[i].Health < beforeAura[i], "Tibbers aura still includes eligible units");
                 }
