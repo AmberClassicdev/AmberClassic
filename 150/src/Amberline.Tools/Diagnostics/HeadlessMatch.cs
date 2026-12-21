@@ -988,6 +988,12 @@ public static class HeadlessMatch
                 (seat, unit) => seat.View.Visible.Contains(unit.NetId))
             {
                 Height = point => navigation.HeightAt(point),
+                // As ProductionMatchComposition: without the map the brains play every map as Summoner's Rift.
+                Map = options.MapId,
+                Jungle = Runtime.Jungle,
+                Treeline = Runtime.Treeline,
+                Brush = BrainSeats.BrushPatches(navigation),
+                Walkable = point => navigation.IsMovementWalkable(point),
                 ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, options.GameMode ?? GameMaps.ModeOf(options.MapId)), options.MapId),
                 CanShop = hero => MapDefinitions.TeamSpawn(hero.Team) is var spawn &&
                     Math.Sqrt(Math.Pow(hero.Position.X - spawn.X, 2) + Math.Pow(hero.Position.Z - spawn.Z, 2)) < 1000.0 || !hero.Alive,
@@ -1016,7 +1022,12 @@ public static class HeadlessMatch
             foreach (var team in seats.GroupBy(index => participants[index].Team))
             {
                 var members = team.ToList();
-                var lanes = BrainSeats.AssignLanes(members.Select(index => participants[index].ChampionName).ToList());
+                var lanes = MapDefinitions.Lanes.Count switch
+                {
+                    1 => Enumerable.Repeat(1, members.Count).ToArray(),
+                    2 => BrainSeats.AssignTwoLanes(0, members.Count),
+                    _ => BrainSeats.AssignLanes(members.Select(index => participants[index].ChampionName).ToList()),
+                };
                 for (var k = 0; k < members.Count; k++)
                 {
                     var index = members[k];

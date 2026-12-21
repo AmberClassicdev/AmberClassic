@@ -136,6 +136,8 @@ public sealed class MatchRuntime : IDisposable
         Pets = graph.Pets;
         Minions = graph.Minions;
         Waves = graph.Waves;
+        Jungle = graph.Jungle;
+        Treeline = graph.Treeline;
         _simulationSpeed = graph.SimulationSpeed;
         MovementTrace = graph.MovementTrace;
         _fidelityTrace = graph.FidelityTrace;
@@ -233,6 +235,8 @@ public sealed class MatchRuntime : IDisposable
     /// <summary>Production-only minion AI and wave scheduler; null for injected legacy graphs.</summary>
     public MinionAiSystem? Minions { get; }
     public WaveScheduler? Waves { get; }
+    public Amberline.Simulation.Neutral.JungleScheduler? Jungle { get; }
+    public Amberline.Simulation.Maps.TwistedTreelineScript? Treeline { get; }
     internal CollisionDiagnosticSink? MovementTrace { get; }
 
     public void Dispose()
