@@ -958,6 +958,8 @@ public sealed class BbChampionModule : IChampionSpellModule
     private static readonly HashSet<string> RiotSendsNoChildCastAnswer = new(StringComparer.OrdinalIgnoreCase)
     {
         "GravesChargeShotShot", "GravesChargeShotXplode", "CannonBarrageBall", "JaxLeapStrikeAttack", "JaxCounterStrikeAttack",
+        // The thorn a Thorn Spitter is born with: a 0x3A alone, 35 plants of 35 (replays of 1.0.0.150-152).
+        "ZyraThornPlantMissileOnSpawn", "ZyraThornPlantMissileSpawnF",
     };
 
     private void CastChild(BbChildCast child)
@@ -1074,6 +1076,8 @@ public sealed class BbChampionModule : IChampionSpellModule
         void SendChildCast(SpellCastInfo cast)
         {
             if (!system.Effects.IsReferenceReady(hero)) return;
+            // A homing child without an answer: no view tracks its missile yet, so the flight's own first 0x41 creates it.
+            if (noAnswer && castType == 1) return;
             if (instantMissile || noAnswer) system.Effects.SendInstantMissileCast(hero, cast);
             else system.Effects.SendCast(hero, cast, missileOnlyForCaster: missileOnlyForCaster);
         }

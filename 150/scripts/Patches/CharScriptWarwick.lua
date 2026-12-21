@@ -10,6 +10,10 @@
 -- hit on the same unit raises the count (0x1C: 2, then 3, then 3 again).
 -- Each landed attack on a unit other than a turret stacks the buff (3 at most, 4.1 s), then deals the amount per stack times the stacks as magic
 -- damage to that unit and heals Warwick for the same.
+--
+-- Tooltip (150 client): Infinite Duress "(+@f1@)" is twice Warwick's bonus attack damage, which the 1.0.0.132 script never writes (the client
+-- showed +0). Riot's 1.0.0.150 replay 5f6e5c45: buying Madred's Razors (+15 attack damage) raised Warwick's R @f1@ by 30, and Madred's Bloodrazor
+-- in its place (+25 more) by 50; the 1.0.0.134 patch note gives the same ratio ("+2.0 bonus attack damage", InfiniteDuress patch).
 Patches = {
   { Global = "SetVarsByLevelBuildingBlocks", Function = "BBSetVarInTable", Where = { DestVar = "LifeStealAmount" },
     Set = { SrcValueByLevel = { 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 } } },
@@ -27,5 +31,10 @@ Patches = {
       { Function = BBApplyDamage, Params = { AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0, DamageVar = "LifeStealToHeal",
         DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0,
         IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
+    } },
+  { Global = "UpdateSelfBuffActionsBuildingBlocks", Append = {
+    { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
+    { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 2, MathOp = MO_MULTIPLY, DestVar = "DuressBonus" } },
+    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "DuressBonus", Index = 1, SlotNumber = 3, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
     } },
 }
