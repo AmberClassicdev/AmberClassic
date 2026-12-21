@@ -7,7 +7,11 @@
 -- follow Riot's server (1.0.0.151 spectator replays, 588 casts: RengarQBuff 5 s and the Internal buff 6 s at the cast; the hit removes the
 -- Internal buff and adds RengarQBuffBonus, or RengarQBuffBonusMAX, 3 s; the Internal buffs always carry the hidden byte). The 151 notes
 -- list no Rengar change.
+-- Savagery resets his attack timer: Riot's server (1.0.0.151 spectator replays, 887 casts) followed 703 casts with an attack within 0.1 s,
+-- 488 of them with his previous attack under 0.8 s earlier; Wild Cry (W) 12 %, Bola Strike (E) none (Discord report of 21 December 2026:
+-- "Q doesnt AA reset"). As Darius' Crippling Strike (DariusNoxianTacticsONH.lua), the cast stops the swing and makes the next one available.
 SelfExecuteBuildingBlocks = {
+  { Function = BBCancelAutoAttack, Params = { TargetVar = "Owner", Reset = true } },
   -- Empowered cast: each basic ability gets back what was left of its cooldown (CharScriptRengar.lua, RengarManager.lua).
   { Function = BBIf, Params = { Src1Var = "RestoreBasic", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "RestoreBasic", DestVarTable = "CharVars", SrcValue = 0 } },
