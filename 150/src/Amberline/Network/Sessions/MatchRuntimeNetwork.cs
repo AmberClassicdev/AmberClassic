@@ -347,7 +347,10 @@ public sealed class MatchRuntimeNetwork : IDisposable
                             @event.Payload,
                             _runtime.Dependencies.Gameplay);
                         Send(outputs);
+                        // Not in the settle time of the hero's last cast: its client may still be inside the cast by up to one step.
                         if (click && _observers.TryGetValue(receivePeer.ConnectionId, out var clicker) &&
+                            _runtime.World.Get(clicker.HeroNetId) is { } clicked &&
+                            !Amberline.Simulation.Spells.SpellWindup.IsWindingUp(clicked, settled: true) &&
                             _runtime.Delivery.SendClickRoute(clicker, queued))
                             foreach (var route in clicker.View.Store.TakeRoutes()) SendWire(receivePeer, route);
                         if (@event.Channel == 1 && plain.Length == 5 && plain[0] == 0x5A &&

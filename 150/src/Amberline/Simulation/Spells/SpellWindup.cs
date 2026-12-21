@@ -51,20 +51,27 @@ internal static class SpellWindup
             ? milliseconds / 1000.0
             : 0.005;
 
-    // 1.0.0.150 copy: the heroes whose cast packet has not left yet. A packet leaves at the end of a step (the delivery flush), and the client's
-    // window starts at its receipt, so the countdown starts on the step after the one that sends it. A press read between two steps (the
-    // network pump, a robot's order) used to lose a step here: its window ended 33 ms before the client's, which the 0.1 s margin hid.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Entity, object> Unsent = new();
-    private static readonly object Mark = new();
+    // 1.0.0.150 copy: how the windows of a hero stand to the packet that opened them. A packet leaves at the end of a step (the delivery
+    // flush) and the client's window starts at its receipt. A press read between two steps (the network pump, a robot's order) leaves with the
+    // next step, whose Tick already counts: the client's window ends one step after this one's, and a held order waits that step too.
+    private enum Sending { Queued, StepLate }
+    private const double StepSeconds = 1.0 / 30.0;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Entity, object> Sent = new();
 
-    /// <summary>The step that sends the queued cast packets is over (its deferred orders included): the windows count from the next step.</summary>
-    internal static void StepSent(Entity hero) => Unsent.Remove(hero);
+    private static double SettleOf(Entity hero) =>
+        Sent.TryGetValue(hero, out var state) && state is Sending.StepLate ? SettleSeconds + StepSeconds : SettleSeconds;
+
+    /// <summary>The step that sends the queued cast packets is over (its deferred orders included): a cast made in it, after its Tick, is on time.</summary>
+    internal static void StepSent(Entity hero)
+    {
+        if (Sent.TryGetValue(hero, out var state) && state is Sending.Queued) Sent.Remove(hero);
+    }
 
     /// <summary>A cast packet that starts a windup of <paramref name="seconds"/> (the later end wins when windups overlap).</summary>
     internal static void Begin(Entity caster, double seconds)
     {
         caster.CastWindupRemaining = Math.Max(caster.CastWindupRemaining, seconds);
-        Unsent.AddOrUpdate(caster, Mark);
+        Sent.AddOrUpdate(caster, Sending.Queued);
     }
 
     /// <summary>
@@ -76,7 +83,7 @@ internal static class SpellWindup
         caster.CastChannelOpensIn = opensIn;
         caster.CastChannelEndsIn = endsIn;
         caster.CastChannelCannotBeSuppressed = cannotBeSuppressed;
-        Unsent.AddOrUpdate(caster, Mark);
+        Sent.AddOrUpdate(caster, Sending.Queued);
     }
 
     /// <summary>
@@ -93,30 +100,30 @@ internal static class SpellWindup
     {
         unit.CastWindupRemaining = -SettleSeconds;
         unit.CastChannelEndsIn = null;
-        Unsent.Remove(unit);
+        Sent.Remove(unit);
     }
 
-    /// <summary>Counts both windows down by one step; each runs on to <c>-SettleSeconds</c> and stays there. The step that sends the cast packet
-    /// does not count (<see cref="StepSent"/>).</summary>
+    /// <summary>Counts both windows down by one step; each runs on to the end of its settle time and stays there.</summary>
     internal static void Tick(Entity hero, double dt)
     {
-        if (Unsent.Remove(hero)) return;
-        if (hero.CastWindupRemaining > -SettleSeconds)
-            hero.CastWindupRemaining = Math.Max(-SettleSeconds, hero.CastWindupRemaining - dt);
-        if (hero.CastChannelEndsIn is { } ends && ends > -SettleSeconds)
+        if (Sent.TryGetValue(hero, out var state) && state is Sending.Queued) Sent.AddOrUpdate(hero, Sending.StepLate);
+        var settle = SettleOf(hero);
+        if (hero.CastWindupRemaining > -settle)
+            hero.CastWindupRemaining = Math.Max(-settle, hero.CastWindupRemaining - dt);
+        if (hero.CastChannelEndsIn is { } ends && ends > -settle)
         {
             hero.CastChannelOpensIn -= dt;
-            hero.CastChannelEndsIn = Math.Max(-SettleSeconds, ends - dt);
+            hero.CastChannelEndsIn = Math.Max(-settle, ends - dt);
         }
     }
 
     /// <summary>
     /// Whether the hero's client still refuses a stop. With <paramref name="settled"/> the hold of an order already waiting also
-    /// covers the <see cref="SettleSeconds"/> after the server's window. <paramref name="lead"/>: whether it still will that many seconds from now.
+    /// covers the settle time after the server's window (<see cref="SettleSeconds"/>, and a step for a cast sent a step late).
     /// </summary>
-    internal static bool IsWindingUp(Entity hero, bool settled = false, double lead = 0.0)
+    internal static bool IsWindingUp(Entity hero, bool settled = false)
     {
-        var floor = (settled ? -SettleSeconds : 0.0) + lead;
+        var floor = settled ? -SettleOf(hero) : 0.0;
         return hero.CastWindupRemaining > floor || ChannelRefuses(hero, floor);
     }
 
