@@ -356,8 +356,9 @@ internal static class ProductionMatchComposition
             effects, itemTransport, navigation, data);
         var itemVision = new ItemVisionService(world);
         holder.ItemVision = itemVision;
+        // Read as the question walks it, not copied into a list first (same providers, same order).
         IEnumerable<VisionProvider> TeamVision(Team team) =>
-            VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
+            VisibilityRules.EnumerateTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
         var passives = new ItemPassiveService(world, data, buffs, buffEffects,
             spellCombat, effects, stats, rng);
         var damage = new ItemDamageService(world, buffs, buffEffects, passives,
