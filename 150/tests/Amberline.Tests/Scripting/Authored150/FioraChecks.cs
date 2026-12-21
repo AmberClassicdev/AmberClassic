@@ -31,6 +31,21 @@ public static class Authored150FioraChecks
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
     }
 
+    [Check("scripting.authored150-fiora-tooltips-show-the-bonus-damage-and-the-regeneration")]
+    public static void Tooltips()
+    {
+        using var match = Arena();
+        match.Advance(0.8);
+        var duelist = Buff(match.Hero, "FioraDuelist");
+        TestAssert.True(duelist is not null, "Duelist is on Fiora");
+        TestAssert.Near(7 + match.Hero.Level, duelist!.Payload.TooltipValue1, 1e-3, "Duelist @f1@ = 7 + level");
+        var q = match.Hero.ScriptSpellTooltips[0][0];
+        var r = match.Hero.ScriptSpellTooltips[3][0];
+        TestAssert.True(q > 0, $"Lunge (+@f1@) is not 0 ({q:0.00}), Riposte's attack damage is bonus attack damage");
+        TestAssert.Near(2 * q, r, 1e-3, $"Blade Waltz (+@f1@) = 1.2 / 0.6 of Lunge's ({r:0.00} against {q:0.00})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-fiora-lunge-dashes-hits-and-recasts")]
     public static void Lunge()
     {
