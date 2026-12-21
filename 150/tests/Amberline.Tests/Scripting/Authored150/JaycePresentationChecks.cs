@@ -63,7 +63,8 @@ public static class Authored150JaycePresentationChecks
         match.Advance(2.5);
         TestAssert.True(match.Log.Killed.Contains(glow.Id), "the transform's glow ends with the haste");
         TestAssert.True(match.Log.Buffs.Any(b => b.Contains("JaycePassiveDebuff")), $"the first cannon attack shreds ({string.Join(" | ", match.Log.Buffs)})");
-        Shown(match, "jarvandragonstrike_debuff.troy", "jarvandragonstrike_hit.troy");
+        TestAssert.False(match.Log.EffectCalls.Any(e => e.Name.StartsWith("jarvandragonstrike", StringComparison.OrdinalIgnoreCase)),
+            "without Jarvan's two effects, which the stub preloads and Riot's server never sent (0 of 73 adds)");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
     // RiotZed kit.jayce.e-gate-effects-416 (PlayAnimation ranged_spell3 flags 0 at each gate) and kit.jayce.traffic-416 (a hidden
