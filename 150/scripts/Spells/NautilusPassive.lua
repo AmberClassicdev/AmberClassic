@@ -76,3 +76,18 @@ BuffOnHitUnitBuildingBlocks = {
     } },
   } },
 }
+-- Staggering Blow's tooltip (Riot's replays, Nautilus's buff slot 1: 8, 14, 20 ... then 0.5 s, 0.75 s from level 7): @f1@ = 2 + 6 x level, @f2@ = the root.
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBGetLevel, Params = { TargetVar = "Owner", DestVar = "TipLevel" } },
+  { Function = BBMath, Params = { Src1Var = "TipLevel", Src1Value = 0, Src2Value = 6, MathOp = MO_MULTIPLY, DestVar = "TipDamage" } },
+  { Function = BBMath, Params = { Src1Var = "TipDamage", Src1Value = 0, Src2Value = 2, MathOp = MO_ADD, DestVar = "TipDamage" } },
+  { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "TipDamage", Index = 1 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "TipRoot", SrcValue = 0.5 } },
+  { Function = BBIf, Params = { Src1Var = "TipLevel", Value2 = 7, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "TipRoot", SrcValue = 0.75 } },
+  } },
+  { Function = BBIf, Params = { Src1Var = "TipLevel", Value2 = 13, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "TipRoot", SrcValue = 1 } },
+  } },
+  { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "TipRoot", Index = 2 } },
+}
