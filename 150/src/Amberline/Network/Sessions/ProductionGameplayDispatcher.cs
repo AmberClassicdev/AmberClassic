@@ -51,6 +51,11 @@ internal sealed class ProductionGameplayDispatcher
     private bool Locked(uint flag) => InputLocks is { } locks && (locks() & flag) != 0;
     // Reconstruction: an order received inside an uncancellable spell windup (SpellWindup), applied when the windup is over.
     private readonly Dictionary<uint, SessionGameplayContext> _windupQueued = new();
+    // 1.0.0.150: the instant spells pressed before the cast frame of another spell, oldest first and one per slot (ApplyHeldInstants).
+    private readonly Dictionary<uint, List<(int Slot, SessionGameplayContext Press)>> _heldInstants = new();
+    private bool _castingHeldInstants;
+    // AMBERLINE_HOLD_INSTANTS=0 in the server's environment: an instant spell goes off at once inside another spell's windup, as before.
+    private static readonly bool HoldInstants = Environment.GetEnvironmentVariable("AMBERLINE_HOLD_INSTANTS") != "0";
     // Batch 929: the held orders given during the hero's own dash, and whether their landing has been seen (ApplyQueuedWindupOrders).
     private readonly Dictionary<uint, bool> _heldBehindDash = new();
     private readonly MovementSystem _movement;
@@ -509,7 +514,8 @@ internal sealed class ProductionGameplayDispatcher
                 // wins in both directions: a held cast replaces a held click or an earlier held cast, and a later click, Stop or
                 // non-instant cast replaces it (a cast queued behind a dash is not held here and a later click no longer replaces it,
                 // batch 929, above). An
-                // instacast creates no SpellCaster on the client, so it acts at once and leaves a held cast alone. A champion slot is
+                // instacast creates no SpellCaster on the client and leaves a held cast alone; a champion's waits for the cast frame
+                // in a list of its own (1.0.0.150, below), and a summoner spell acts at once. A champion slot is
                 // held only if the spellbook's CanUseSpell (rank, cooldown, the cast bit, then the unit's OnCanUseSpell:
                 // control state and mana) passes now: the client sends no press its own gate refuses, so a refused one is refused at once
                 // (batch 343: LeBlanc's Mimic pressed during her Q's windup was held whatever its rank, cooldown, mana or stun) and leaves
@@ -524,13 +530,29 @@ internal sealed class ProductionGameplayDispatcher
                     Hold(context, click: false);
                     return true;
                 }
+                // 1.0.0.150 copy: a champion's instant spell pressed before the cast frame of another spell goes off after that frame too.
+                // Riot's 1.0.0.150 and 1.0.0.151 replays: in 3 056 pairs of a spell with CantCancelWhileWindingUp and a second one that is
+                // an instacast, the second was answered more than 60 ms before the first one's cast frame 3 times (KatarinaW, ZyraSeed and
+                // LuxMaliceCannon, one each; the replay times are good to about 35 ms); the pairs with a second normal spell (2 344) spread the
+                // same way after the frame. A summoner spell did go off inside (16 of 453), so it is not held. The 150 client sends the press
+                // (0x910eb0 refuses only the spell that is winding up).
+                // Reconstruction: the press is kept until the frame. The replays show the earliest answer, not whether Riot's server kept a
+                // press or dropped it. Only the windup counts: no replay was read for a press inside an uncancellable channel.
+                if (HoldInstants && !request.Value.IsSummoner && request.Value.Slot < SpellSystem.ChampionSlotCount && context.Hero.Alive &&
+                    SpellWindup.IsBeforeCastFrame(context.Hero))
+                {
+                    if (!_spells.CanUseSpell(context.Hero, request.Value.Slot, _spells.CurrentTime).Allowed) return false;
+                    HoldInstant(context, request.Value.Slot);
+                    return true;
+                }
                 var cast = _spells.HandleCastRequest(context.Hero, payload, _spells.CurrentTime);
                 if (cast)
                 {
                     ForgetEmote(context.Hero.NetId);
                     // The newest command wins: an accepted cast supersedes the order held through a windup (a cast refused leaves it).
                     // A held cast survives an instacast, which is not an order of the same queue.
-                    if (queues || !_windupQueued.TryGetValue(context.Hero.NetId, out var held) || held.Payload.Span[0] == 0x76)
+                    // A held instacast going off now is older than the click held after it, which stays (HoldInstant dropped an older one).
+                    if (queues || !_castingHeldInstants && (!_windupQueued.TryGetValue(context.Hero.NetId, out var held) || held.Payload.Span[0] == 0x76))
                         ReleaseHeld(context.Hero);
                 }
                 return cast;
@@ -547,6 +569,7 @@ internal sealed class ProductionGameplayDispatcher
     /// </summary>
     public void ApplyQueuedWindupOrders()
     {
+        ApplyHeldInstants();
         if (_windupQueued.Count == 0) return;
         foreach (var (netId, held) in _windupQueued.ToArray())
         {
@@ -571,6 +594,36 @@ internal sealed class ProductionGameplayDispatcher
             ReleaseHeld(hero);
             Dispatch(held);
         }
+    }
+
+    /// <summary>
+    /// Casts the instant spells pressed before the cast frame of another spell, in the order of the presses, on the step that would release a
+    /// held order and ahead of it: an instacast is not an order of that queue, so a click or a normal spell pressed after it does not replace
+    /// it. Each press goes through <see cref="Dispatch"/> again, which checks it like a fresh one. A hero that died loses them.
+    /// </summary>
+    private void ApplyHeldInstants()
+    {
+        if (_heldInstants.Count == 0) return;
+        foreach (var (netId, presses) in _heldInstants.ToArray())
+        {
+            var hero = presses[0].Press.Hero;
+            var gone = !hero.Alive || _world.Get(netId) != hero;
+            if (!gone && SpellWindup.IsBeforeCastFrame(hero, settled: true)) continue;
+            _heldInstants.Remove(netId);
+            if (gone) continue;
+            _castingHeldInstants = true;
+            try { foreach (var (_, press) in presses) Dispatch(press); }
+            finally { _castingHeldInstants = false; }
+        }
+    }
+
+    /// <summary>Keeps an instant press for <see cref="ApplyHeldInstants"/>; like an instacast answered at once, it drops a click held before it.</summary>
+    private void HoldInstant(SessionGameplayContext context, int slot)
+    {
+        if (_windupQueued.TryGetValue(context.Hero.NetId, out var held) && held.Payload.Span[0] == 0x76) ReleaseHeld(context.Hero);
+        if (!_heldInstants.TryGetValue(context.Hero.NetId, out var presses)) _heldInstants[context.Hero.NetId] = presses = new();
+        presses.RemoveAll(press => press.Slot == slot);
+        presses.Add((slot, context with { Payload = context.Payload.ToArray() }));
     }
 
     /// <summary>

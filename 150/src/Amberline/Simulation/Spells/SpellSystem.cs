@@ -91,6 +91,8 @@ public sealed partial class SpellSystem
     private readonly HeroStatsService? _heroStats;
     private HeroAttackOrderSystem? _heroOrders;
     private double _time;
+    // 1.0.0.150: whether the clock already stands at the step whose packets leave next (from this step's Tick to EndStep).
+    private bool _stepOpen;
     // Batch 404: actions due at a later match time (RunAt), run in the order they were queued once the step's clock reaches them.
     private readonly List<(double At, Action Run)> _timedActions = new();
     // Batch 246: each holder's self-buff poll line (Bb.BbSelfUpdate) and whether this step is on it. Batch 720: every unit keeps one, the
@@ -156,6 +158,23 @@ public sealed partial class SpellSystem
     /// cube's corpse is killed then, BbBuffRuntime.OnUnitDeath).
     /// </summary>
     public void RunAt(double at, Action action) => _timedActions.Add((at, action));
+
+    /// <summary>
+    /// 1.0.0.150: the step is over, its deferred orders included, and its packets leave now. A cast made in it started its client's window with
+    /// it (<see cref="SpellWindup.StepSent"/>).
+    /// </summary>
+    internal void EndStep()
+    {
+        _stepOpen = false;
+        foreach (var hero in _world.Entities.Values)
+            if (hero.UnitType == UnitType.Hero) SpellWindup.StepSent(hero);
+    }
+
+    /// <summary>
+    /// 1.0.0.150: how much later than this clock the packets queued now leave: a cast made between two steps (a press the network pump read, a
+    /// robot's order) leaves at the end of the next one, so its cast frame on the client comes a step later than this clock counts.
+    /// </summary>
+    private double SendLead => _stepOpen ? 0.0 : 1.0 / 30.0;
 
     /// <summary>
     /// Reconstruction (batch 419, batch 418 evidence): an effect the wire sent unbound because its unit was dead (ReplicationDelivery.OnWire) is killed
@@ -652,6 +671,7 @@ public sealed partial class SpellSystem
     {
         if (!double.IsFinite(dt) || dt < 0.0) throw new ArgumentOutOfRangeException(nameof(dt));
         _time += dt;
+        _stepOpen = true;
         // The projectile phase's own queued lines (a windup's cast frame runs SelfExecute there) wait for the next phase too.
         LineLaunchWindowOpen = true;
         // Missiles and delayed impacts share one insertion-ordered phase. This
@@ -1083,7 +1103,7 @@ public sealed partial class SpellSystem
         {
             // Batch 807: an attack order is postponed for a windup spell and handed back after its cast frame (batch 929: a walk too).
             if (!droppedScriptOrder)
-                PostponedHeroOrders.PostponeForCast(this, hero, OrderHandBackDelay(hero, slot, data), _time, keepWalk: !_castEndsApproach);
+                PostponedHeroOrders.PostponeForCast(this, hero, OrderHandBackDelay(hero, slot, data), _time + SendLead, keepWalk: !_castEndsApproach);
             _combat.InterruptBasicAttack(hero);
             hero.Waypoints.Clear();
             hero.Target = null;
@@ -1183,7 +1203,7 @@ public sealed partial class SpellSystem
     /// </summary>
     internal void InterruptOrderForChildWindup(Entity hero, SpellData data)
     {
-        PostponedHeroOrders.PostponeForCast(this, hero, data.CastDelay, _time);
+        PostponedHeroOrders.PostponeForCast(this, hero, data.CastDelay, _time + SendLead);
         _combat.InterruptBasicAttack(hero);
         hero.Waypoints.Clear();
         hero.Target = null;
