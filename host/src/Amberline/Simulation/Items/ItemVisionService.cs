@@ -20,23 +20,28 @@ public sealed class ItemVisionService
 
     public IReadOnlyList<VisionProvider> Providers(Team team) => Providers(team, includeTimed: true);
 
-    public IReadOnlyList<VisionProvider> Providers(Team team, bool includeTimed)
+    public IReadOnlyList<VisionProvider> Providers(Team team, bool includeTimed) =>
+        new List<VisionProvider>(EnumerateProviders(team, includeTimed));
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, garbage collection, 20 December 2026): <see cref="Providers(Team, bool)"/> in the same order, read as the
+    /// caller walks it (VisibilityRules.EnumerateTeamProviders). Walk it only while the world does not change.
+    /// </summary>
+    public IEnumerable<VisionProvider> EnumerateProviders(Team team, bool includeTimed = true)
     {
-        var result = new List<VisionProvider>();
         if (includeTimed)
             foreach (var bubble in _world.TimedVisionBubbles)
                 // A bubble that reveals one unit gives no sight of the ground (VisibilityRules.SpecificReveal). A position bubble
                 // (0x7B) has no IsUnit flag, so the client's fog lights its whole disc (VisionProvider.IsUnit).
                 if (bubble.Team == team && bubble.Remaining > 0.0 && bubble.RevealUnitNetId == 0 &&
                     TimedPosition(bubble) is { } position)
-                    result.Add(new VisionProvider(position, bubble.Radius, isUnit: bubble.AnchorNetId != 0));
-        foreach (var ward in _world.Entities.Values.Where(entity => entity.Alive && entity.IsWard &&
-                     !entity.IsSummonerBeacon && entity.Team == team))
-            result.Add(new VisionProvider(ward.Position, VisibilityRules.WardVisionRange));
+                    yield return new VisionProvider(position, bubble.Radius, isUnit: bubble.AnchorNetId != 0);
+        foreach (var ward in _world.Entities.Values)
+            if (ward.Alive && ward.IsWard && !ward.IsSummonerBeacon && ward.Team == team)
+                yield return new VisionProvider(ward.Position, VisibilityRules.WardVisionRange);
         // Batch 550: the Lightbringer mark (OdinLightbringer: 3185's hit, 3187's spell damage, HextechSweeperArea) has no rule here. Its sight is
         // its own script's two unit bubbles (OnBuffActivate: 400 without, 50 with RevealSteath; OnBuffDeactivate removes both), read above as
         // timed bubbles; the Python-era buff-name rule that also gave a 400 disc was a duplicate, as Lee Sin's were (6704fa64).
-        return result;
     }
 
     public bool RevealsStealthAt(Team team, Position2 position)
