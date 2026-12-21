@@ -115,8 +115,12 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(0.3);
         TestAssert.False(HasBuff150(rengar, "RengarR"), "not stealthed yet: the stealth comes about a second after the cast");
         TestAssert.True(HasBuff150(rengar, "RengarR_Internal"), "the wait is running");
+        TestAssert.Equal(1, rengar.ScriptFades.Count, "the cast fades the model (Riot: 0.2 over 0.75 s)");
         match.Runtime.Tick(1.0);
         TestAssert.True(HasBuff150(rengar, "RengarR"), "stealthed");
+        TestAssert.Equal(2, rengar.ScriptFades.Count, "the stealth fades it again (0.2 over 0.1 s)");
+        TestAssert.True(rengar.ScriptFades.All(layer => Math.Abs(layer.Item2 - 0.2) < 1e-6), "both fades go to 0.2");
+        TestAssert.True(HasBuff150(annie, "RengarRTrack") && annie.Alive, "the mark is on Annie");
         TestAssert.True(HasBuff150(annie, "RengarRTrack"), "Annie is tracked");
         Drops150(match, annie, 2.0);
         TestAssert.True(rengar.Mana >= 2.0, "Ferocity builds: " + rengar.Mana);
@@ -124,6 +128,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(Cast150(match, rengar, 0, rengar.Position), "Savagery");
         match.Runtime.Tick(0.1);
         TestAssert.False(HasBuff150(rengar, "RengarR"), "an ability ends the hunt");
+        TestAssert.True(rengar.ScriptFades.Count == 1 && rengar.ScriptFades[0].Item2 >= 1.0f, "the end gives the opacity back (1 over 0.5 s replaces the layers)");
     }
 
     [Check("scripting.authored150-rengar-leaps-from-stealth-at-his-target")]
