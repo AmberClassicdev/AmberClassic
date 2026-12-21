@@ -162,12 +162,11 @@ internal static class CompanionLine
         string audio;
         try { audio = "audio: " + AudioListenerFile.Apply(gameRelease); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { audio = "audio: Audio.ini not written (" + exception.Message + ")"; }
-        // NOT RETAIL (owner, 20 December 2026: a smoother picture): DXVK's d3d9.dll beside the game (GameDxvk). Never stops a start.
+        // Owner, 21 December 2026: no DXVK. The d3d9.dll and state file an earlier build put are taken off (GameDxvk.Remove). Never stops a start.
         string dxvk;
-        try { dxvk = "dxvk: " + GameDxvk.Apply(gameRelease); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or
-            DllNotFoundException or EntryPointNotFoundException)
-        { dxvk = "dxvk: not used this start (" + exception.Message + ")"; }
+        try { dxvk = "dxvk: " + GameDxvk.Remove(gameRelease); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        { dxvk = "dxvk: not removed this start (" + exception.Message + ")"; }
         return hud + "; " + audio + "; " + dxvk + "; runtimes: " + GameRuntimes.Ensure(gameRelease).Log;
     }
 
