@@ -71,7 +71,8 @@ public sealed class PlaintextPacket
     {
         var plaintext = units is null ? _plaintext : Patch150Wire.ToClient(Channel, _plaintext, units);
         if (plaintext is null) return Array.Empty<byte>();
-        if (!Encrypt || plaintext.Length < LegacyBlowfish.BlockSize)
+        // The 150 client decrypts by length alone (receive 0x7ae735, 0x987a70: every packet of eight bytes or more), so for it Encrypt is not asked.
+        if ((!Encrypt && units is null) || plaintext.Length < LegacyBlowfish.BlockSize)
             return plaintext;
         ArgumentNullException.ThrowIfNull(cipher);
         return cipher.Encrypt(plaintext);
