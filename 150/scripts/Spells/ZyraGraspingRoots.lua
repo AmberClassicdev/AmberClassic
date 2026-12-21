@@ -35,13 +35,13 @@ SelfExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "ZyraSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_E_sequence_impact_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing",
         PosVar = "Vine0", OrientTowardsVar = "Ahead", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
-        FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false,
+        FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = true,
         UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_E_sequence_impact.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing",
         PosVar = "Vine0", OrientTowardsVar = "Ahead", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
-        FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false,
+        FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = true,
         UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
   } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsNext", SrcValue = 1 } },

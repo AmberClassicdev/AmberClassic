@@ -8,29 +8,29 @@ OnBuffActivateBuildingBlocks = {
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 3, DestVar = "Camouflage"}},
   {Function = BBIf, Params = {Src1Var = "Claws", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
     {Function = BBIf, Params = {Src1Var = "Camouflage", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
-      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_l_evor.troy", Flags = 0, EffectIDVar = "Left", EffectIDVarTable = "InstanceVars", BoneName = "L_BUFFBONE_GLB_HAND_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_l_evor.troy", Flags = 0, EffectIDVar = "Left", EffectIDVarTable = "InstanceVars", BoneName = "L_BUFFBONE_GLB_HAND_LOC", TargetBoneName = "weapon_b1", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
-      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_r_evor.troy", Flags = 0, EffectIDVar = "Right", EffectIDVarTable = "InstanceVars", BoneName = "R_BUFFBONE_GLB_HAND_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_r_evor.troy", Flags = 0, EffectIDVar = "Right", EffectIDVarTable = "InstanceVars", BoneName = "R_BUFFBONE_GLB_HAND_LOC", TargetBoneName = "weapon_b1", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     }},
     {Function = BBElse, Params = {}, SubBlocks = {
-      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_l_evo.troy", Flags = 0, EffectIDVar = "Left", EffectIDVarTable = "InstanceVars", BoneName = "L_BUFFBONE_GLB_HAND_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_l_evo.troy", Flags = 0, EffectIDVar = "Left", EffectIDVarTable = "InstanceVars", BoneName = "L_BUFFBONE_GLB_HAND_LOC", TargetBoneName = "weapon_b1", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
-      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_r_evo.troy", Flags = 0, EffectIDVar = "Right", EffectIDVarTable = "InstanceVars", BoneName = "R_BUFFBONE_GLB_HAND_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_r_evo.troy", Flags = 0, EffectIDVar = "Right", EffectIDVarTable = "InstanceVars", BoneName = "R_BUFFBONE_GLB_HAND_LOC", TargetBoneName = "weapon_b1", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     }},
   }},
   {Function = BBElse, Params = {}, SubBlocks = {
     {Function = BBIf, Params = {Src1Var = "Camouflage", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
-      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_l_r.troy", Flags = 0, EffectIDVar = "Left", EffectIDVarTable = "InstanceVars", BoneName = "L_BUFFBONE_GLB_HAND_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_l_r.troy", Flags = 0, EffectIDVar = "Left", EffectIDVarTable = "InstanceVars", BoneName = "L_BUFFBONE_GLB_HAND_LOC", TargetBoneName = "weapon_b1", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
-      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_r_r.troy", Flags = 0, EffectIDVar = "Right", EffectIDVarTable = "InstanceVars", BoneName = "R_BUFFBONE_GLB_HAND_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_r_r.troy", Flags = 0, EffectIDVar = "Right", EffectIDVarTable = "InstanceVars", BoneName = "R_BUFFBONE_GLB_HAND_LOC", TargetBoneName = "weapon_b1", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     }},
     {Function = BBElse, Params = {}, SubBlocks = {
-      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_l.troy", Flags = 0, EffectIDVar = "Left", EffectIDVarTable = "InstanceVars", BoneName = "L_BUFFBONE_GLB_HAND_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_l.troy", Flags = 0, EffectIDVar = "Left", EffectIDVarTable = "InstanceVars", BoneName = "L_BUFFBONE_GLB_HAND_LOC", TargetBoneName = "weapon_b1", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
-      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_r.troy", Flags = 0, EffectIDVar = "Right", EffectIDVarTable = "InstanceVars", BoneName = "R_BUFFBONE_GLB_HAND_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+      {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_p_damage_buf_r.troy", Flags = 0, EffectIDVar = "Right", EffectIDVarTable = "InstanceVars", BoneName = "R_BUFFBONE_GLB_HAND_LOC", TargetBoneName = "weapon_b1", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     }},
   }},

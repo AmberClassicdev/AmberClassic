@@ -523,7 +523,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         {
             var surprise = attacker?.SkinId == 6;
             fear.Payload.FxNetId = Spells.Effects.CreateEffect(surprise ? "GlobalFear_Surprise.troy" : "Global_Fear.troy", target.Position,
-                target.Position, targetNetId: target.NetId, bindNetId: target.NetId, persistent: true);
+                target.Position, targetNetId: target.NetId, bindNetId: target.NetId, persistent: true,
+                flags: 0x0020); // the script-made form (SpellEffectCreate below): 1242 of 1242 Global_Fear in Riot's 1.0.0.150/151 replays
             if (surprise && Spells.Effects.IsReferenceReady(attacker!))
                 fear.Payload.ExtraFxNetId = Spells.Effects.CreateEffect("Party_HornConfetti_Instant.troy", attacker!.Position, attacker.Position,
                     targetNetId: attacker.NetId, bindNetId: attacker.NetId, boneName: "BUFFBONE_CSTM_HORN", flags: 0x0080);
@@ -1099,7 +1100,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // OrientTowardsVar names the point or unit the create turns to: Cassiopeia's CassDeathDust, Galio's wind tunnel rune and Nocturne's frost path name
         // a point, Oriana's ghosts and Riven's trails name the owner. The 0x8C direction is the flat unit vector from the effect to it. Batch 582 decoded
         // the client's use: a non-zero direction becomes the emitter's frame (local z = the
-        // direction, y = up) and a zero one leaves the emitter unturned; flag 0x40 (FollowsGroundTilt; not sent: Galio's create sets it false) would first project it on
+        // direction, y = up) and a zero one leaves the emitter unturned; flag 0x40 (FollowsGroundTilt; Galio's create sets it false) would first project it on
         // the ground's normal. Galio's wind tunnel leaves (galio_windTunnel_rune: e-local-orient, p-vel (0, 0, 700)) blow along that
         // local z, so the zero direction sent before batch 364 laid the tunnel along the world axis (owner finding 18, game of 26 October).
         var direction = FlatDirection(position, PositionOf(PositionOperand(call, "OrientTowardsVar")));
@@ -1226,7 +1227,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 // 0x20 (EFFCREATE_SIMULATE_WHILE_OFF_SCREEN; 150 exe 0x9a03fc sets the emitter's render bit 2): Riot's 150 server set it on the
                 // script-made effects (LoLReplay replays of October 2012: 0x20 or 0xA0 with FacesTarget on 97% of them; 0 mostly on the engine's
                 // own hit effects). The 132 scripts pass no Flags of their own (0 in every SpellEffectCreate of release 0.0.0.68).
-                flags: (ushort)(0x0020 | (faces || facesOrientation ? 0x0080 : 0) | (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
+                // 0x40 (FollowsGroundTilt): the two 132 scripts that set it, Kog'Maw's Void Ooze and Nocturne's Duskbringer, went out with 0x60 on every
+                // create (162 and 898 in Riot's 1.0.0.150/151 replays), as did Jayce's landing (63).
+                flags: (ushort)(0x0020 | (Flag(call, "FollowsGroundTilt", false) ? 0x0040 : 0) | (faces || facesOrientation ? 0x0080 : 0) |
+                    (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
                 fowTeam: EffectTeam(call, "FOWTeam", "FOWTeamOverrideVar") ?? placemarker?.Team,
                 fowRadius: call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
             Spells.Effects.EffectPackage = 0;

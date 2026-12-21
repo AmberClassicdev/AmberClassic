@@ -18,7 +18,7 @@ SelfExecuteBuildingBlocks = {
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "OwnerPos" } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell3_cast", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Syndra_ECast.troy", Flags = 0, EffectIDVar = "CastFx",
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Syndra_ECast.troy", BoneName = "top", Flags = 0, EffectIDVar = "CastFx",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false,
       FacesTarget = false } },

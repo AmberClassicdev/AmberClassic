@@ -23,7 +23,7 @@ OnBuffActivateBuildingBlocks = {
     EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
     FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false,
     FacesTarget = false } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "xenZiou_SelfShield_01.troy", Flags = 0, EffectIDVar = "ArmorShield",
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "xenZiou_SelfShield_01.troy", BoneName = "C_BUFFBONE_GLB_CENTER_LOC", Flags = 0, EffectIDVar = "ArmorShield",
     EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
     FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false,
     FacesTarget = false } },
