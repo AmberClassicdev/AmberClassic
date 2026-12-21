@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Amberline.Data;
 using Amberline.Host;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
@@ -149,6 +150,9 @@ public static class Program
         var publicRegistrationUrl = settings.PublicRegistrationUrl is { } value ? new Uri(value, UriKind.Absolute) : null;
         Environment.SetEnvironmentVariable("GAME_DATA_ROOT", settings.DataRoot);
         // 1.0.0.150 line: the gameplay scripts the client ships without code come with the 1.0.0.150 installation (ServerScripts).
+        if (!await ServerScriptsDownload.EnsureAsync(string.IsNullOrWhiteSpace(settings.DataRoot) ? GameDataPaths.ResolveRoot() : Path.GetFullPath(settings.DataRoot), Console.WriteLine))
+            throw new InvalidOperationException("The game's server scripts (release 0.0.0.68) are missing and could not be downloaded: summoner spells, older champions, items and " +
+                "masteries would do nothing in your games. Check your internet connection, or install from the client zip. " + ServerScripts.Describe(settings.DataRoot));
         Console.WriteLine(ServerScripts.Describe(settings.DataRoot));
         var airRoot = Path.GetFullPath(settings.AirRoot ?? Path.Combine(AppContext.BaseDirectory, "..", "air"));
         // ChampionCatalog reads its rows from this AIR client (AirChampionData.ResolveSwf).
