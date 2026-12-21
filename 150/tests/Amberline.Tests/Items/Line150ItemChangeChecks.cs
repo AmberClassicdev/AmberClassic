@@ -1,7 +1,9 @@
+using System;
 using System.Linq;
 using Amberline.Core;
 using Amberline.Network.Sessions;
 using Amberline.Simulation;
+using Amberline.Core.Buffs;
 using Amberline.Simulation.Combat;
 
 namespace Amberline.Tests.Items;
@@ -74,6 +76,86 @@ public static class Line150ItemChangeChecks
         TestAssert.True(holder.Buffs.Any(buff => buff.Name == "DeathfireGrasp"), "the item keeps its window buff");
         production.HeroStats.Refresh(holder);
         TestAssert.Near(0.0, holder.CooldownMod, 1e-9, "Deathfire Grasp gives no cooldown reduction in 1.0.0.150");
+    }
+
+    [Check("items.line150.abyssal-scepter-aura-ends-at-600")]
+    public static void AbyssalScepterAura()
+    {
+        var (fixture, holder, other) = Duel("Annie", 3001);
+        using var production = fixture.Runtime;
+        bool Aura() => other.Buffs.Any(buff => buff.Name == "AbyssalScepterAura");
+        other.Position = new Position2(7550, 7000);
+        production.Tick(1.5);
+        TestAssert.True(Aura(), "an enemy at 550 is in the aura");
+        other.Position = new Position2(7800, 7000);
+        production.Tick(1.0);
+        TestAssert.False(Aura(), "an enemy at 800 has left it");
+    }
+
+    [Check("items.line150.item-tooltips-show-the-bonus")]
+    public static void ItemTooltips()
+    {
+        void Shows(string champion, int item, int index, Func<Entity, double> expected)
+        {
+            var (fixture, holder, _) = Duel(champion, item);
+            using var production = fixture.Runtime;
+            production.Tick(1.0);
+            production.Tick(1.0);
+            TestAssert.True(holder.ScriptSpellTooltips.TryGetValue(4, out var values), $"{item}: the item's slot has tooltip values");
+            TestAssert.True(expected(holder) > 0, $"{item}: the expected value is a real one");
+            TestAssert.Near(expected(holder), values![index - 1], 1e-2, $"{item}: @f{index}@");
+        }
+
+        Shows("Annie", 3003, 2, hero => 0.03 * hero.MaxMana);
+        Shows("Annie", 3004, 2, hero => 0.02 * hero.MaxMana);
+        Shows("Garen", 3005, 2, hero => 0.015 * hero.MaxHealth);
+        Shows("Garen", 3109, 2, hero => 0.0175 * hero.MaxHealth);
+        Shows("Annie", 3128, 2, hero => 15 + 0.05 * hero.AbilityPower);
+        Shows("Garen", 3143, 2, hero => 1 + 0.005 * (hero.Armor + hero.SpellBlock));
+        Shows("Ashe", 3153, 1, hero => 0.5 * hero.AttackDamage);
+    }
+
+    [Check("items.line150.guardian-angel-cooldown-shows-on-the-item")]
+    public static void GuardianAngelCooldown()
+    {
+        var (fixture, holder, other) = Duel("Annie", 3026);
+        using var production = fixture.Runtime;
+        holder.Inventory = [null, null, new InventorySlot(3026), null, null, null];
+        production.Tick(0.5);
+        TestAssert.True(production.Combat.ApplyHit(other.NetId, holder.NetId, 100000, DamageType.True), "the lethal hit lands");
+        TestAssert.True(holder.Buffs.Any(buff => buff.Name == "GuardianAngel"), "the revival starts");
+        TestAssert.Near(0, holder.ItemCooldowns[2], 1e-9, "no cooldown during the revival");
+        for (var step = 0; step < 50 && holder.Buffs.Any(buff => buff.Name == "GuardianAngel"); step++) production.Tick(0.1);
+        TestAssert.Near(300, holder.ItemCooldowns[2], 0.2, "300 s on the item's slot when the revival ends");
+        TestAssert.Equal(BuffType.Internal, holder.Buffs.Single(buff => buff.Name == "HasBeenRevived").Type, "the marker is not a shown buff");
+    }
+
+    [Check("items.line150.tear-cooldown-shows-when-the-last-charge-goes")]
+    public static void TearCooldown()
+    {
+        using var match = new BbM3.Match("Annie");
+        var hero = match.Hero;
+        match.Learn(1);
+        hero.Inventory = [null, new InventorySlot(3070), null, null, null, null];
+        match.Advance(8);
+        void Use()
+        {
+            match.Refill();
+            TestAssert.True(match.Cast(2), "Molten Shield is cast");
+        }
+
+        Use();
+        TestAssert.Near(0, hero.ItemCooldowns[1], 1e-9, "a charge is left: nothing on the item");
+        match.Advance(0.1);
+        Use();
+        var wait = hero.ItemCooldowns[1];
+        TestAssert.True(wait is > 0 and <= 3, $"the last charge goes: the wait for the next is on the item ({wait:0.00})");
+        match.Advance(wait - 0.2);
+        Use();
+        TestAssert.Near(0.2, hero.ItemCooldowns[1], 0.05, "a cast without a charge does not restart it");
+        match.Advance(0.6);
+        Use();
+        TestAssert.True(hero.ItemCooldowns[1] is > 2 and <= 3, "the new charge goes in its turn");
     }
 
     private sealed class FixedRandomSource(double value) : IRandomSource
