@@ -1473,7 +1473,14 @@ public sealed class BbChampionModule : IChampionSpellModule
         // Reconstruction left: which stop and packets the retail server sent). The shared queue has already removed the entry and destroyed a
         // launched missile.
         var refunded = 0;
-        foreach (var flight in _flights.Where(item => ReferenceEquals(item.Caster, hero) && item.TargetNetId == targetNetId).ToArray())
+        // Runs for every hero at every death (DestroyTargetedProjectiles): most often no flight matches, and then nothing is allocated.
+        BbSpellProjectile[]? matching = null;
+        var count = 0;
+        foreach (var item in _flights)
+            if (ReferenceEquals(item.Caster, hero) && item.TargetNetId == targetNetId)
+                (matching ??= new BbSpellProjectile[_flights.Count])[count++] = item;
+        if (matching is null) return 0;
+        foreach (var flight in matching.AsSpan(0, count))
             if (flight.RefundOnTargetLoss(system)) refunded++;
             // A launched missile the queue took out for an untargetable target is over (its target's death keeps it flying to the corpse).
             else if (reason == TargetedFlightRetirement.Untargetable) flight.EndRetired(system);
