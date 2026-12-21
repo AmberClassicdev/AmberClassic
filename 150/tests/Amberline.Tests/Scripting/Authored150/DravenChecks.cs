@@ -205,6 +205,7 @@ public static class Authored150DravenChecks
         for (var i = 0; i < 40 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
         match.Hero.HeroAutoAcquire = false;
         match.Hero.Target = null;
+        match.Hero.AttackTarget = null; // stop swinging: the next swing would spend the axe the moment it is caught
         match.Foe.Position = new Position2(7400, 7600);
         var hitAt = match.Now;
         match.Advance(0.1);
@@ -276,6 +277,36 @@ public static class Authored150DravenChecks
             TestAssert.True(casts.Any(packet => Holds(packet, spell)), $"{axes} axe(s), crit {crit}: the swing is cast as {spell} ({casts.Count} casts)");
             foreach (var other in new[] { "DravenSpinningAttack", "DravenSpinningAttackCrit", "DravenSpinningAttack2", "DravenSpinningAttack2Crit" })
                 if (other != spell) TestAssert.True(!casts.Any(packet => Holds(packet, other)), $"{axes} axe(s), crit {crit}: no cast of {other}");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
+        }
+    }
+
+    [Check("scripting.authored150-draven-attack-without-an-axe-is-the-attack-missile-spell")]
+    public static void PlainAttackIsAttackP()
+    {
+        // 0.1.27 report: attacks without the Spinning Axe showed no axe. Riot's server (1.0.0.151 replays) launched DravenAttackP_R / _L, and
+        // DravenAttackP_RC for a critical strike, never the DravenBasicAttack record (a copy of Sivir's attack).
+        static bool Holds(ReadOnlySpan<byte> packet, string spell)
+        {
+            Span<byte> hash = stackalloc byte[4];
+            BitConverter.TryWriteBytes(hash, Amberline.Simulation.Spells.SpellSystem.ProtocolHash(spell));
+            return packet.IndexOf(hash) >= 0;
+        }
+        foreach (var (crit, spell) in new[] { (false, "DravenAttackP_R"), (true, "DravenAttackP_RC") })
+        {
+            using var match = Arena();
+            var foes = Observe(match, match.Foe.Team, match.Foe);
+            match.Hero.CritChance = crit ? 1.0 : 0.0;
+            match.Hero.HeroAutoAcquire = true;
+            match.Hero.AttackTarget = match.Foe.NetId;
+            for (var i = 0; i < 60 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
+            match.Hero.HeroAutoAcquire = false;
+            match.Hero.AttackTarget = null;
+            var casts = ((IEnumerable<(double At, Amberline.Network.Protocol.PlaintextPacket Packet)>)((dynamic)foes).Packets)
+                .Where(entry => entry.Packet.Plaintext.Span[0] == 0xBE).Select(entry => entry.Packet.Plaintext.ToArray()).ToList();
+            TestAssert.True(casts.Any(packet => Holds(packet, spell)), $"crit {crit}: the swing is cast as {spell} ({casts.Count} casts)");
+            TestAssert.True(!casts.Any(packet => Holds(packet, "DravenBasicAttack")), "never as DravenBasicAttack");
+            TestAssert.True(HitsOn(match, "Foe").Count >= 1, "the swing lands");
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
         }
     }
