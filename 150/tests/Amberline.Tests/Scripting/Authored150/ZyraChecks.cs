@@ -249,8 +249,9 @@ public static partial class ChampionLiveRegressionChecks
     [Check("scripting.authored150-zyra-e-draws-its-vines-along-the-line")]
     public static void ZyraEVines()
     {
-        // The record's missile (Zyra_Dummy_Controller.troy) draws nothing: the vines are Zyra_E_sequence_impact set on the ground at each
-        // 140-unit update of the line, 8 over its 1150 range, with or without a unit hit, and none bound to a unit.
+        // The record's missile (Zyra_Dummy_Controller.troy) draws nothing: the vines are Zyra_E_sequence_impact set on the ground, with or
+        // without a unit hit and none bound to a unit. Riot's 1.0.0.150/152 servers (208 casts in the replays) send six, 140 units apart, the
+        // first in the frame the cast ends (0.26 s after the CastSpellAns) and then one every 0.124 s, from 927 units out back to 227.
         using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
         var zyra = match.Hero(0);
         match.Hero(1).Position = new Position2(1000.0, 13000.0);
@@ -258,8 +259,12 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(Cast150(match, zyra, 2, new Position2(zyra.Position.X + 1150.0, zyra.Position.Z)), "Grasping Roots is cast");
         var lines = new List<string>();
         for (var i = 0; i < 60; i++) { match.Runtime.Tick(1.0 / 30.0); lines.AddRange(Trace150(match)); }
-        var vines = lines.Count(l => l.Contains("@6=Zyra_E_sequence_impact.troy"));
-        TestAssert.Equal(8, vines, "eight vine segments along the line:\n" + string.Join("\n", lines));
+        var vines = lines.Where(l => l.Contains("@6=Zyra_E_sequence_impact.troy")).ToList();
+        TestAssert.Equal(6, vines.Count, "six vine segments along the line:\n" + string.Join("\n", lines));
+        var cast = double.Parse(lines.First(l => l.Contains("CastSpellAns")).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0], System.Globalization.CultureInfo.InvariantCulture);
+        double At(string l) => double.Parse(l.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0], System.Globalization.CultureInfo.InvariantCulture);
+        TestAssert.True(At(vines[0]) - cast is > 0.15 and < 0.35, $"the first vine as the cast ends ({At(vines[0]) - cast:0.00} s)");
+        TestAssert.True(At(vines[5]) - At(vines[0]) is > 0.5 and < 0.75, $"the last one 0.62 s later ({At(vines[5]) - At(vines[0]):0.00} s)");
     }
 
     [Check("scripting.authored150-zyra-passive-plant-form-shows-a-seed-then-a-plant")]
