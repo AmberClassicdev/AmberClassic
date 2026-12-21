@@ -33,9 +33,13 @@ BuffOnPreAttackBuildingBlocks = {
   } },
   { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 0, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
     { Function = BBOverrideAutoAttack, Params = { OwnerVar = "Owner", SlotType = ExtraSlots, SpellSlot = 0, SpellSlotVar = "Slot", CancelAttack = false, AutoAttackSpellLevel = 1 } },
+    -- Riot's 1.0.0.151 and 152 servers named the base attack (0x0C/0x1A slot byte 0x40) for each of these swings, and drew between the two
+    -- attacks of the record only for the others.
+    { Function = BBSetAttackSlots150, Params = { TargetVar = "Owner", Slot1 = 0 } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
     { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },
+    { Function = BBSetAttackSlots150, Params = { TargetVar = "Owner", Clear = true } },
   } },
 }
 BuffOnHitUnitBuildingBlocks = {

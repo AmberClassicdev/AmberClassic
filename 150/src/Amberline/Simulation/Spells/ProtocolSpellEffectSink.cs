@@ -457,7 +457,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void PlayEmote(Entity unit, ChampionEmote emote) =>
         Enqueue(EmotePackets.Play(unit.NetId, emote));
 
-    public void StopAnimation(Entity unit, bool blend = false, string name = "")
+    public void StopAnimation(Entity unit, bool blend = true, string name = "")
     {
         unit.AnimationSerial++;
         unit.AnimationLocked = false;
@@ -1130,6 +1130,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 WireDuration(buff), buff.CasterNetId, checked((byte)Math.Max(0, count)),
                 IsHidden: buff.HiddenOnClientByte, RunningTime: WireRunning(buff)))
             : SpellPackets.RemoveBuff(unit.NetId, checked((byte)buff.Slot), nameHash);
+        if (added && (buff.Payload.WireRenews || buff.Payload.WireMeetsLapsed))
+            packet = packet.AsBuffRenewal(buff.Payload.WireRenews, buff.Payload.WireMeetsLapsed);
         // Batch 405: a toggle carrier's add names the slot it toggles, so the delivery can send it behind that slot's swap.
         if (added && buff.Payload.ToggleSlot is { } toggleSlot) _queue.EnqueueToggleCarrier(packet, unit.NetId, toggleSlot);
         else Enqueue(packet);

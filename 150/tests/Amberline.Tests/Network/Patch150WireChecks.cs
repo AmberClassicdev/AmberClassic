@@ -480,7 +480,7 @@ public static class Patch150WireChecks
     {
         // 150 has 0x41-0x43 ExtraAttack1-3, 0x44 CritAttack, 0x45-0x47 ExtraCritAttack1-3, and no miss or dodge slot.
         var units = new Patch150Units();
-        foreach (var (from, to) in new (byte, byte)[] { (0, 0), (0x42, 0x42), (0x44, 0x44), (0x45, 0), (0x46, 0), (0x47, 0x45), (0x49, 0x47) })
+        foreach (var (from, to) in new (byte, byte)[] { (0, 0x40), (0x42, 0x42), (0x44, 0x44), (0x45, 0x40), (0x46, 0x40), (0x47, 0x45), (0x49, 0x47) })
         {
             var attack = WithNetId(0x0D, Hero, 15);
             attack[14] = from;
