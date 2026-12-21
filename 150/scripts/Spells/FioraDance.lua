@@ -3,11 +3,13 @@
 -- is a cast of FioraDanceStrike (ExtraSpell2 of the 150 record: a spell on Fiora herself, clip Spell4a, OverrideCastTime 0.3): Fiora is put
 -- beside the unit, the strike is cast, and it lands when its 0.3 s cast time has passed (FioraDanceStrike), which casts the next one. That
 -- chain is the RiotZed 4.17 kit's reading; the 150 server's own calls are not in the client. The first strike is on the target; the next on
--- a random enemy champion within 400 (CastRange) of her (the tooltip: "striking random champions"); the last returns to the first target
+-- a random enemy champion within 600 of her (the tooltip: "striking random champions"); the last returns to the first target
 -- when it lives within 800. Each strike deals Effect2 (160/330/500) + 1.15 bonus attack damage physical damage; a unit struck before takes
 -- Effect3 (25)%. The ratio is 1.15, the figure of Riot's tooltip (replays 787ad450, 8356812b: Blade Waltz's (+@f1@) is 1.15 bonus AD); the
 -- wiki's patch history (wiki.leagueoflegends.com/en-us/Fiora/Patch_history) says 120% until V4.20; the 150 record's Coefficient (0.75) is not the tooltip's ratio (its @f1@ is
 -- script-computed). The 800 is a judgement.
+-- The 600 is measured: in 111 intermediate hops of Riot's 150/151/152 replays (CastSpellAns positions of FioraDanceStrike) 95% are
+-- under 565 and the longest reach 609-634, which the record's CastRange 400 (the first target's range) cannot give. The 800 is a judgement.
 -- fiora_dance_cas.troy is FioraDanceStatus's (its 150 file preloads it).
 TargetExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVarTable = "CharVars", DestVar = "FioraDanceStrikes", Effect = 1 } },
@@ -18,7 +20,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Repeat", Effect = 3 } },
   { Function = BBMath, Params = { Src1Var = "Repeat", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVarTable = "CharVars", DestVar = "FioraDanceRepeat" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "FioraDanceFirst", SrcVar = "Target" } },
-  { Function = BBGetSpellEffect, Params = { DestVarTable = "CharVars", DestVar = "FioraDanceRange", Effect = 0, DataField = "CastRange" } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "FioraDanceRange", SrcValue = 600 } },
   { Function = BBMath, Params = { Src1Var = "FioraDanceStrikes", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 0.4, MathOp = MO_MULTIPLY, DestVar = "Duration" } },
   { Function = BBMath, Params = { Src1Var = "Duration", Src1Value = 0, Src2Value = 0.5, MathOp = MO_ADD, DestVar = "Duration" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraDanceStatus", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 0, DurationVar = "Duration", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
