@@ -8,6 +8,8 @@
 -- or the stealth; it was renewed every frame at 0.5 s before.
 -- The Bonetooth Necklace trophies are not here.
 BuffOnUpdateActionsBuildingBlocks = {
+  -- Unseen Predator's tooltip (Riot's replays, Rengar's buff slot 0): @f1@ = the leap range, 600.
+  { Function = BBSetBuffToolTipVar, Params = { Value = 600, Index = 1 } },
   { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "RengarNewPassiveBuffDash" }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Hidden", SrcValue = false } },
     { Function = BBIsInBrush, Params = { UnitVar = "Owner", ResultVar = "Hidden" } },

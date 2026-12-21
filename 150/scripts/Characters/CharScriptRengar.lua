@@ -59,8 +59,17 @@ CharOnSpellCastBuildingBlocks = {
 -- own spellbook): Savagery @f1@ = the Ferocity bonus damage, RengarQ's Effect2 share of his total attack damage (what
 -- RengarQBuffBonusInternal adds), Thrill of the Hunt @f1@ = how long it lasts, RengarR's Effect2 (5 s in 130 of Riot's 150 samples, 8 s in
 -- the 20 with Bonetooth Necklace's 14 trophies, +3 s as RengarR.lua adds).
+-- Battle Roar's cooldown line is @f2@ (Riot: 7.01 to 15 s, the rank's cooldown x (1 + cooldown stat)).
 -- Without these writes the client shows +0 whatever Rengar owns.
 UpdateSelfBuffActionsBuildingBlocks = {
+  { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 1, DestVar = "WLevel" } },
+  { Function = BBIf, Params = { Src1Var = "WLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "WCooldown", SpellName = "RengarW", DataField = "Cooldown", DataFieldByLevel = true, LevelVar = "WLevel" } },
+    { Function = BBGetStat, Params = { Stat = GetPercentCooldownMod, TargetVar = "Owner", DestVar = "CooldownStat" } },
+    { Function = BBMath, Params = { Src2Var = "CooldownStat", Src1Value = 1, Src2Value = 0, DestVar = "Multiplier", MathOp = MO_ADD } },
+    { Function = BBMath, Params = { Src1Var = "WCooldown", Src2Var = "Multiplier", Src1Value = 0, Src2Value = 0, DestVar = "WCooldown", MathOp = MO_MULTIPLY } },
+    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "WCooldown", Index = 2, SlotNumber = 1, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  } },
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 0, DestVar = "QLevel" } },
   { Function = BBIf, Params = { Src1Var = "QLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
     { Function = BBGetSpellEffect, Params = { DestVar = "QRatio", SpellName = "RengarQ", Effect = 2, LevelVar = "QLevel" } },

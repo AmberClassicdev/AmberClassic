@@ -28,6 +28,12 @@ BuffOnSpellCastBuildingBlocks = {
   } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
+  -- Wicked Blades' tooltip (Riot's replays, Draven's buff slot 2): @f1@ = 30 + 4 x level, the bleed's total (CharScriptDraven), @f2@ = its 4 seconds.
+  { Function = BBGetLevel, Params = { TargetVar = "Owner", DestVar = "TipLevel" } },
+  { Function = BBMath, Params = { Src1Var = "TipLevel", Src1Value = 0, Src2Value = 4, MathOp = MO_MULTIPLY, DestVar = "TipBleed" } },
+  { Function = BBMath, Params = { Src1Var = "TipBleed", Src1Value = 0, Src2Value = 30, MathOp = MO_ADD, DestVar = "TipBleed" } },
+  { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "TipBleed", Index = 1 } },
+  { Function = BBSetBuffToolTipVar, Params = { Value = 4, Index = 2 } },
   { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "RecallSoundAt", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
     { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
     { Function = BBIf, Params = { Src1Var = "Now", Src2VarTable = "CharVars", Src2Var = "RecallSoundAt", CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {

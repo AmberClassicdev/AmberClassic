@@ -103,6 +103,13 @@ local Voice = {Function = BBIf, Params = {Value1 = 1, Value2 = 1, CompareOp = CO
   }},
 }}
 BuffOnUpdateActionsBuildingBlocks = {
+  -- Unseen Threat's tooltip (Riot's replays, Kha'Zix's buff slot 2): @f1@ = the bonus damage by level (CharVars.UnseenThreatDamage), @f2@ = its 0.5 ability power, @f3@ = the slow, Effect2.
+  {Function = BBSetBuffToolTipVar, Params = {Value = 0, ValueVar = "UnseenThreatDamage", ValueVarTable = "CharVars", Index = 1}},
+  {Function = BBGetStat, Params = {Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "TipAP"}},
+  {Function = BBMath, Params = {Src1Var = "TipAP", Src1Value = 0, Src2Value = 0.5, MathOp = MO_MULTIPLY, DestVar = "TipBonus"}},
+  {Function = BBSetBuffToolTipVar, Params = {Value = 0, ValueVar = "TipBonus", Index = 2}},
+  {Function = BBGetSpellEffect, Params = {DestVar = "TipSlow", Effect = 2, SpellName = "KhazixPassive"}},
+  {Function = BBSetBuffToolTipVar, Params = {Value = 0, ValueVar = "TipSlow", Index = 3}},
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 0, DestVar = "Evolved"}},
   {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
     {Function = BBGetSlotSpellInfo, Params = {DestVar = "Name", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
