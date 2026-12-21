@@ -90,6 +90,7 @@ public static class Authored150DianaChecks
         match.Foe.Position = new Position2(7150, 7000);
         TestAssert.True(match.Cast(1, match.Hero), "Pale Cascade casts");
         match.Advance(0.2);
+        TestAssert.True(!match.Cast(1, match.Hero), "a second press while the orbs are out is refused");
         TestAssert.True(Buff(match.Hero, "DianaShield") is not null, "Diana is shielded");
         match.Advance(3.5);
         var hits = HitsOn(match, "Foe");
