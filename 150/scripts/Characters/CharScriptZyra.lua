@@ -15,7 +15,7 @@ CharOnActivateBuildingBlocks = {
 }
 -- Tooltip numbers (the 150 client fills them from the script; Riot's 1.0.0.150 replay f71e8496 of Zyra, SpellTooltipVariables of her own
 -- spellbook): Deadly Bloom and Grasping Roots (+@f3@) = what a plant deals, 6 x her level + 8 (68 at level 10 up to 116 at level 18, +6 at
--- each level-up); the plants' own damage in ZyraGraspingPlantAttack and ZyraThornPlantMissile is 6 x level + 26, left as it is.
+-- each level-up); the plants' own damage follows it (ZyraGraspingPlantAttack, ZyraThornPlantMissile).
 -- Rampant Growth @f1@ = the seconds a seed takes to be stored, ZyraSeed's Effect1 x (1 + cooldown stat) (16.32 at rank 1, 12.6 at rank 5 with
 -- the cooldown reduction of the game). Without these writes the client shows +0.
 UpdateSelfBuffActionsBuildingBlocks = {
