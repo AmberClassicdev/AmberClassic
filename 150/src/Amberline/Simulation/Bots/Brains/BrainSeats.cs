@@ -1159,6 +1159,8 @@ public sealed class BrainSeats
             view.DisplayRange = BbChampionModule.RawCount(spell, "SpellData*CastRangeDisplayOverride");
             view.Radius = spell.CastRadius;
             view.LineWidth = BbChampionModule.RawCount(spell, "SpellData*LineWidth");
+            view.ConeAngle = spell.Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*CastConeAngle"), out var coneAngle) && coneAngle.IsNumeric ? coneAngle.AsDouble() : 45.0;
+            view.ConeDistance = view.Targeting == 3 ? spell.Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*CastConeDistance"), out var coneDistance) && coneDistance.IsNumeric ? coneDistance.AsDouble() : 400.0 : 0.0;
             view.MissileSpeed = spell.MissileSpeed;
             view.CastType = BbChampionModule.CastType(spell);
             view.CastTime = spell.CastTime;

@@ -3635,6 +3635,51 @@ public static partial class BrainChecks
         TestAssert.Near(6000 + edge + 600, Goal(retreat: true, still: 2.0).X, 1.0, "a stuck retreat aims 600 beyond it");
     }
 
+    [Check("brain.utility-returning-clears-a-held-edge")]
+    public static void UtilityReturningWalkClearsAHeldTurretEdge()
+    {
+        // Sundial server.bot.utility.retreat-home (RiotZed 4ad76616): a long walk home repeatedly clipped to the held edge waits 3 s, then aims 600 beyond.
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        Position2 Goal(bool returning, double still)
+        {
+            var o = Rift(hp: 0.5, at: 7100);
+            o.Structures.Add(Turret(700, Team.Chaos, 6000));
+            o.Structures[0].AttackRange = 775;
+            var brain = new UtilityBrain(0, NoHand);
+            typeof(UtilityBrain).GetField("_turretHeld", Private)!.SetValue(brain, 700u);
+            typeof(UtilityBrain).GetField("_progressTime", Private)!.SetValue(brain, o.Time - still);
+            if (returning) { var rest = typeof(UtilityBrain).GetField("_rest", Private)!; rest.SetValue(brain, Enum.ToObject(rest.FieldType, 1)); }
+            return (Position2)typeof(UtilityBrain).GetMethod("AvoidTurrets", Private)!.Invoke(brain, [o, new Position2(3000, 0)])!;
+        }
+        var edge = 775 + 88 + 65 + 120 + 100;
+        TestAssert.Near(6000 + edge, Goal(returning: true, still: 2.0).X, 1.0, "a returning walk settles for 3 s at the edge");
+        TestAssert.Near(6000 + edge + 600, Goal(returning: true, still: 3.5).X, 1.0, "then aims 600 beyond it");
+        TestAssert.Near(6000 + edge, Goal(returning: false, still: 3.5).X, 1.0, "an ordinary hold keeps the edge");
+    }
+
+    [Check("brain.utility-sidesteps-a-blocking-minion")]
+    public static void UtilityStalledWalkStepsAroundABlockingMinion()
+    {
+        // Sundial server.bot.blocked-move (RiotZed 4ad76616): no headway for a second with one minion ahead in contact: a 180-unit step across the route.
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        List<BrainAction> Step(double stalled, bool blocked)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Self.Unit.Path.Add(new Position2(4000, 0));
+            if (blocked) o.Minions.Add(new UnitView { Id = 900, Kind = UnitKind.Minion, Team = Team.Chaos, Position = new Position2(3000 + o.Self.Unit.Radius + 20 + 20, 0), Radius = 20, Health = 400, MaxHealth = 400 });
+            var brain = new UtilityBrain(0, NoHand);
+            typeof(UtilityBrain).GetField("_goal", Private)!.SetValue(brain, (Position2?)new Position2(4000, 0));
+            typeof(UtilityBrain).GetField("_progressTime", Private)!.SetValue(brain, o.Time - stalled);
+            var acts = new List<BrainAction>();
+            typeof(UtilityBrain).GetMethod("SidestepBlocker", Private)!.Invoke(brain, [o, acts]);
+            return acts;
+        }
+        var step = Step(1.5, blocked: true).Single(a => a.Kind == BrainActionKind.Move);
+        TestAssert.Near(180, Math.Abs(step.Point.Z), 1.0, "steps 180 across the route");
+        TestAssert.True(Step(0.5, blocked: true).Count == 0, "not before a second without headway");
+        TestAssert.True(Step(1.5, blocked: false).Count == 0, "not with nothing ahead");
+    }
+
     [Check("brain.utility-jungler-free-time")]
     public static void JunglerGanksOrInvadesWhileItsCampsRespawn()
     {
