@@ -5,6 +5,73 @@ namespace Amberline.Tests;
 public static class GameLanguageChecks
 {
     /// <summary>
+    /// 1.0.0.150 line (owner, 21 December 2026): a player with English only is offered the languages the host has a pack for (with the pack's size),
+    /// picking one calls the fetch, a failed fetch keeps the current language, and a pack's zip unpacks whole into the projects folder.
+    /// </summary>
+    [Check("air.game-language-pack-on-demand")]
+    public static void APackTheHostHasIsOfferedFetchedAndUnpacked()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "language-pack-" + Guid.NewGuid().ToString("N"));
+        var projects = Path.Combine(temp, "game", "projects");
+        var game = Path.Combine(projects, "lol_game_client", "releases", "0.0.0.51");
+        var air = Path.Combine(temp, "air");
+        var before = LanguagePacks.Pins;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(game, "DATA", "CFG"));
+            Directory.CreateDirectory(Path.Combine(air, "assets", "locale"));
+            Directory.CreateDirectory(Path.Combine(projects, "lol_game_client_en_us", "releases", "0.0.0.112", "DATA", "Menu"));
+            File.WriteAllText(Path.Combine(projects, "lol_game_client_en_us", "releases", "0.0.0.112", "DATA", "Menu", "fontconfig_en_US.txt"), "en");
+            foreach (var name in new[] { "en_US", "fr_FR", "tr_TR" }) File.WriteAllText(Path.Combine(air, "assets", "locale", $"resources-{name}.swf"), name);
+            TestAssert.Equal("en_US", string.Join(", ", GameLanguage.Offered(game, air).Select(choice => choice.Locale)), "no pack on the host: English only");
+
+            LanguagePacks.Pins = new Dictionary<string, LanguagePacks.Pin> { ["fr_FR"] = new(150_000_000, "00", 300_000_000) };
+            var offered = GameLanguage.Offered(game, air);
+            TestAssert.Equal("en_US, fr_FR", string.Join(", ", offered.Select(choice => choice.Locale)), "tr_TR has no pack, fr_FR has");
+            TestAssert.True(offered.Single(choice => choice.Locale == "fr_FR").Label.Contains("download"), "the window says it downloads");
+
+            GameLanguage.Fetch = (_, _) => false;
+            try
+            {
+                TestAssert.Equal("en_US", GameLanguage.Apply(game, air, (list, _) => list.Single(choice => choice.Locale == "fr_FR"), _ => { }), "a failed fetch keeps English");
+                var fetched = new List<string>();
+                GameLanguage.Fetch = (folder, choice) =>
+                {
+                    fetched.Add(choice.Locale);
+                    Directory.CreateDirectory(Path.Combine(projects, "lol_game_client_fr_fr", "releases", "0.0.0.99", "DATA", "Menu"));
+                    File.WriteAllText(Path.Combine(projects, "lol_game_client_fr_fr", "releases", "0.0.0.99", "DATA", "Menu", "fontconfig_fr_FR.txt"), "fr");
+                    return true;
+                };
+                TestAssert.Equal("fr_FR", GameLanguage.Apply(game, air, (list, _) => list.Single(choice => choice.Locale == "fr_FR"), _ => { }));
+                TestAssert.Equal("fr_FR", string.Join(",", fetched));
+            }
+            finally { GameLanguage.Fetch = null; }
+
+            TestAssert.Equal(projects, LanguagePacks.ProjectsFolder(game), "the pack goes beside the other language projects");
+            var zip = Path.Combine(temp, "pack.zip");
+            using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var entry = archive.CreateEntry("projects/lol_game_client_de_de/releases/0.0.0.95/DATA/Menu/fontconfig_de_DE.txt").Open()) entry.WriteByte(100);
+            }
+            LanguagePacks.Unpack(zip, projects, CancellationToken.None);
+            TestAssert.True(File.Exists(Path.Combine(projects, "lol_game_client_de_de", "releases", "0.0.0.95", "DATA", "Menu", "fontconfig_de_DE.txt")), "unpacked");
+            TestAssert.True(!Directory.Exists(Path.Combine(projects, ".language-staging")), "no staging left");
+            var evil = Path.Combine(temp, "evil.zip");
+            using (var archive = System.IO.Compression.ZipFile.Open(evil, System.IO.Compression.ZipArchiveMode.Create))
+                using (var entry = archive.CreateEntry("projects/../../escape.txt").Open()) entry.WriteByte(1);
+            var refused = false;
+            try { LanguagePacks.Unpack(evil, projects, CancellationToken.None); } catch (InvalidDataException) { refused = true; }
+            TestAssert.True(refused, "a path that leaves the folder is refused");
+            TestAssert.True(!File.Exists(Path.Combine(temp, "escape.txt")));
+        }
+        finally
+        {
+            LanguagePacks.Pins = before;
+            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// 1.0.0.150 line (owner, 20 December 2026: the language asked at each start). Only the languages whose game project (beside the game) and AIR
     /// bundle are both there are offered, en_US always; the answer goes to the game's Data\Cfg\Locale.cfg (the file the 1.0.0.150 game reads) and to
     /// AIR's locale.properties; the next start offers the last answer first; a closed window keeps it; a language whose files are gone falls back to

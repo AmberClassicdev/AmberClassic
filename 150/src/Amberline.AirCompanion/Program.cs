@@ -36,7 +36,7 @@ public static class Program
         // NOT RETAIL (1.0.0.150 line, owner's choice of 20 December 2026): the starts a person opens (the player's shortcut and Play.cmd, the host's own
         // Play) ask the language in a window each time (GameLanguage.Apply); the checks and the other modes never open one.
         if (OperatingSystem.IsWindows() && Environment.UserInteractive && new[] { "--play", "--shortcut", "--desktop" }.Any(mode => args.Contains(mode, StringComparer.OrdinalIgnoreCase)))
-            GameLanguage.Ask = PlayerInstallWindow.AskLanguage;
+            (GameLanguage.Ask, GameLanguage.Fetch) = (PlayerInstallWindow.AskLanguage, PlayerInstallWindow.FetchLanguage);
         // NOT RETAIL: the player's bring-your-own-clients mode (PlayerMode.cs), started by the Play.cmd beside the tool (player/Play.cmd).
         if (args.Contains("--play", StringComparer.OrdinalIgnoreCase))
             return await PlayerMode.RunAsync(args);
