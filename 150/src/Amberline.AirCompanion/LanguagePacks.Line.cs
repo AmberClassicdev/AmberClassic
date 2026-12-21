@@ -16,8 +16,8 @@ internal static partial class LanguagePacks
         pins["ro_RO"] = new(402287961, "C13D81B18C65E8913186A1182EE538F9C7DCF34C7AAEF3F1D49C6036A30934D0", 430950544);
         pins["tr_TR"] = new(137212435, "950DC0A496FE69AC84AA786B1BB0D02F5B74730A8C08EF70CE8770308FEA40AD", 149595450);
         // Riot's tournament realm (tmnt, solution lol_game_client_sln 0.0.0.69: the same 1.0.0.150 executable): game projects zh_cn 0.0.0.14 and
-        // zh_tw 0.0.0.6, the realm's own zh files of the game (fonts, word filters, loading screens) and of AIR 1.70 (lol_air_client 0.0.0.63).
-        pins["zh_CN"] = new(132622987, "0EFB1D0698E108FB0DE534D6122A928B459336C473553C7F54DB72C9D911E974", 142910093);
-        pins["zh_TW"] = new(392743219, "F6A1B6E2F5B65310C9F4C9BC6807863384EE697D9FA477788B5FC079F8BEB9AC", 423432357);
+        // zh_tw 0.0.0.6, the realm's own zh files of the game (fonts, word filters, loading screens) and of AIR 1.70 (lol_air_client 0.0.0.63); built by 150/tools/archive/langpacks/build_chinese.py.
+        pins["zh_CN"] = new(142949893, "FF6411E5D41DDE9124DCD1058BB233B4AB7118B48C78CA96130076588AB552A5", 142910093);
+        pins["zh_TW"] = new(423496019, "6D271CCE113524462FADA2DAF1CCC672BDFEE8A346144DB28EBA4543F02D9BB2", 423432357);
     }
 }
