@@ -242,6 +242,15 @@ public static class Authored150DravenChecks
         TestAssert.True(x > match.Hero.Position.X + 1500, $"the new end is ahead of the axes on their line (x {x:0})");
         var wire = Amberline.Network.Protocol.Patch150Wire.ToClient(3, bytes);
         TestAssert.True(wire is { Length: 21 } && wire[0] == 0xEB, "the 150 client gets it as 0xEB");
+        // The 150 client decrypts every packet of eight bytes or more (receive 0x7ae735): sent in clear, the turn was garbage to it and the
+        // axes' model flew straight on while the server's came back.
+        TestAssert.True(retarget[0].Packet.Encrypt, "the turn leaves encrypted");
+        var cipher = match.Runtime.Cipher;
+        var sent = retarget[0].Packet.ToWireBytes(cipher, new Amberline.Network.Protocol.Patch150Units());
+        TestAssert.True(cipher.Decrypt(sent).AsSpan(0, 21).SequenceEqual(wire), "what the client decrypts is the turn");
+        // Whatever its builder asked, a packet of eight bytes or more never leaves in clear for the 150 client.
+        var clear = new Amberline.Network.Protocol.PlaintextPacket(3, bytes, encrypt: false, Amberline.Network.Protocol.LeaguePacketReliability.Reliable);
+        TestAssert.True(clear.ToWireBytes(cipher, new Amberline.Network.Protocol.Patch150Units()).AsSpan().SequenceEqual(sent), "encrypted by length");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
     }
     [Check("scripting.authored150-draven-axe-attacks-are-cast-by-hand-and-crit")]
