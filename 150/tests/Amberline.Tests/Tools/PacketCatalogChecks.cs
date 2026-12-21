@@ -82,6 +82,9 @@ public static class PacketCatalogChecks
         yield return new("SpawnPackets.SyncSimTimeFinal", SpawnPackets.SyncSimTimeFinal(1f, 0.1f));
         yield return new("SpawnPackets.SwitchNexusesToIdleParticles", SpawnPackets.SwitchNexusesToIdleParticles());
         yield return new("SpawnPackets.ToggleFow", SpawnPackets.ToggleFow());
+        yield return new("SpawnPackets.SetFowStatus", SpawnPackets.SetFowStatus(true));
+        yield return new("SpawnPackets.SetFrequency", SpawnPackets.SetFrequency(2f));
+        yield return new("SpawnPackets.StartGameDeterministic", SpawnPackets.StartGameDeterministic());
         yield return new("SpawnPackets.AddPerceptionBubble", SpawnPackets.AddPerceptionBubble(bubble));
         yield return new("SpawnPackets.AddUnitPerceptionBubble", SpawnPackets.AddUnitPerceptionBubble(A, 100f, 1f, 5));
         yield return new("SpawnPackets.RemovePerceptionBubble", SpawnPackets.RemovePerceptionBubble(5));

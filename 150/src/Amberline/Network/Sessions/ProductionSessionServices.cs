@@ -83,7 +83,7 @@ internal sealed class ProductionCheatService : ISessionCheatService
 
 /// <summary>
 /// Relays chat on channel 5 (all and team). DIAGNOSTICS: the slash commands it answers privately (/cheats /gold /level /cooldowns
-/// /god /mana /revive /win /speed /dummy, and .mark) are this server's playtest tools; retail has none of them. The stock client's
+/// /god /mana /revive /win /speed /dummy /debug /fog /clientspeed /deterministic, and .mark) are this server's playtest tools; retail has none of them. The stock client's
 /// own slash commands (/pause, /resume, /surrender, /ff, /nosurrender, /noff) are sent as packets and never reach chat.
 /// </summary>
 internal sealed class ProductionChatService : ISessionChatService
@@ -100,6 +100,9 @@ internal sealed class ProductionChatService : ISessionChatService
 
     /// <summary>NOT RETAIL (Amber Classic): a person's relayed chat line (sender, team line, text), for the bot brains.</summary>
     public Action<SessionParticipant, bool, string>? Heard { get; set; }
+
+    /// <summary>The game clock packet at the current HUD time, null before the match starts (/clientspeed sets the client's clock again).</summary>
+    public Func<PlaintextPacket?>? Clock { get; set; }
 
     public ProductionChatService(CombatService combat, ProtocolSpellEffectSink effects,
         ProductionSimulationSpeed speed, WorldState world, HeroStatsService stats,
@@ -147,10 +150,13 @@ internal sealed class ProductionChatService : ISessionChatService
                         ChatPackets.Envelope(participant.ClientId, teamChat,
                             "Invalid command."u8))]
                     : Array.Empty<SessionOutboundPacket>();
-            var reply = allowCommands ? HandleCommand(participant, text) : "The match is paused."u8.ToArray();
+            // The packets of a debug command go to the author's own connection only, after the reply.
+            var debug = new List<PlaintextPacket>();
+            var reply = allowCommands ? HandleCommand(participant, text, debug) : "The match is paused."u8.ToArray();
             return participant.ConnectionId is long connectionId
                 ? [new SessionOutboundPacket(connectionId,
-                    ChatPackets.Envelope(participant.ClientId, teamChat, reply))]
+                    ChatPackets.Envelope(participant.ClientId, teamChat, reply)),
+                    .. debug.Select(packet => new SessionOutboundPacket(connectionId, packet))]
                 : Array.Empty<SessionOutboundPacket>();
         }
 
@@ -171,7 +177,7 @@ internal sealed class ProductionChatService : ISessionChatService
         return outputs;
     }
 
-    private byte[] HandleCommand(SessionParticipant participant, byte[] text)
+    private byte[] HandleCommand(SessionParticipant participant, byte[] text, List<PlaintextPacket> debug)
     {
         if (_combat.GameOver) return "The match has ended."u8.ToArray();
         var hero = participant.Hero;
@@ -186,7 +192,7 @@ internal sealed class ProductionChatService : ISessionChatService
         return command switch
         {
             "/cheats" => argument is null
-                ? "Cheats: /cheats /gold [n] /level [n] /cooldowns [on|off] /god [on|off] /mana [on|off] /revive /win /speed [n] /dummy /help"u8.ToArray()
+                ? "Cheats: /gold [n] /level [n] /cooldowns [on|off] /god [on|off] /mana [on|off] /revive /win /speed [n] /dummy /debug /help"u8.ToArray()
                 : "Use /cheats without arguments."u8.ToArray(),
             "/gold" => Gold(hero, argument),
             "/level" => Level(hero, argument),
@@ -197,6 +203,12 @@ internal sealed class ProductionChatService : ISessionChatService
             "/win" => Win(hero, argument),
             "/speed" => Speed(argument),
             "/dummy" => Dummy(hero, argument),
+            "/debug" => argument is null
+                ? "Debug, your client only: /fog [on|off] /clientspeed [0.1-10] /deterministic"u8.ToArray()
+                : "Use /debug without arguments."u8.ToArray(),
+            "/fog" => Fog(argument, debug),
+            "/clientspeed" => ClientSpeed(argument, debug),
+            "/deterministic" => Deterministic(argument, debug),
             _ => "Unknown command."u8.ToArray(),
         };
     }
@@ -354,6 +366,50 @@ internal sealed class ProductionChatService : ISessionChatService
             return "Speed must be a number from 0.1 to 10."u8.ToArray();
         _speed.ClockResyncPending = true;
         return System.Text.Encoding.ASCII.GetBytes($"Speed set to {value:g}x.");
+    }
+
+    // The three debug commands drive functions the 1.0.0.150 client already has. The server keeps no state for them: a client that is
+    // started again has all three off.
+    private static byte[] Fog(string? argument, List<PlaintextPacket> debug)
+    {
+        switch (argument?.ToLowerInvariant())
+        {
+            case null:
+                debug.Add(SpawnPackets.ToggleFow());
+                return "Fog of war display switched."u8.ToArray();
+            case "on":
+                debug.Add(SpawnPackets.SetFowStatus(true));
+                return "Fog of war shown."u8.ToArray();
+            case "off":
+                debug.Add(SpawnPackets.SetFowStatus(false));
+                return "Fog of war hidden. /fog on brings it back."u8.ToArray();
+            default:
+                return "Use /fog on or off."u8.ToArray();
+        }
+    }
+
+    private byte[] ClientSpeed(string? argument, List<PlaintextPacket> debug)
+    {
+        var value = 1.0;
+        if (argument is not null &&
+            (!double.TryParse(argument, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out value) || value is not (>= 0.1 and <= 10.0)))
+            return "Client speed must be a number from 0.1 to 10."u8.ToArray();
+        debug.Add(SpawnPackets.SetFrequency((float)value));
+        // Another speed has moved the client's clock away from the server's: the clock is set again with every change.
+        if (Clock?.Invoke() is { } clock) debug.Add(clock);
+        return System.Text.Encoding.ASCII.GetBytes(value == 1.0
+            ? "Client speed is normal (1x)."
+            : FormattableString.Invariant($"Client speed set to {value:g}x. /clientspeed brings 1x back."));
+    }
+
+    private static byte[] Deterministic(string? argument, List<PlaintextPacket> debug)
+    {
+        if (argument is null)
+            return "Cannot be undone: only closing the game ends it. A 25 or 30 FPS cap may freeze it. /deterministic confirm"u8.ToArray();
+        if (!argument.Equals("confirm", StringComparison.OrdinalIgnoreCase)) return "Use /deterministic confirm."u8.ToArray();
+        debug.Add(SpawnPackets.StartGameDeterministic());
+        return "Deterministic mode sent. Close the game and reconnect to end it."u8.ToArray();
     }
 
     private static bool TryParse(ReadOnlySpan<byte> payload, out bool teamChat,
