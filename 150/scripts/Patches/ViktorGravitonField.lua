@@ -12,4 +12,11 @@ Patches = {
   } },
   -- The 1.0.0.150 release's own stub of this script sets NonDispellable = true; the 1.0.0.132 script has no such global.
   { Global = "NonDispellable", Value = true, New = true },
+  -- The field is bound to and aimed at nothing on Riot's server (1.0.0.148 game, 26 of 26); the 132 script aims it at the cast's target, Viktor.
+  { Global = "OnBuffActivateBuildingBlocks", Function = "BBSpellEffectCreate", Where = { EffectName = "Viktor_Catalyst_green.troy" },
+    Set = { TargetObjectVar = "Nothing" } },
+  { Global = "OnBuffActivateBuildingBlocks", Function = "BBSpellEffectCreate", Where = { EffectName = "Viktor_Catalyst_Fullmachine_green.troy" },
+    Set = { TargetObjectVar = "Nothing" } },
+  { Global = "OnBuffActivateBuildingBlocks", Function = "BBSpellEffectCreate", Where = { EffectName = "Viktor_Catalyst_Prototype_green.troy" },
+    Set = { TargetObjectVar = "Nothing" } },
 }

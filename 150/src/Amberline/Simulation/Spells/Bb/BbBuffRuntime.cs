@@ -1546,7 +1546,10 @@ internal sealed class BbBuffRuntime
             ApplyForeign(instance, taken.Foreign);
         }
         // 1.0.0.150: the lower count goes out on the holder's next pass (ProtocolSpellEffectSink.BeginStackDrop), the server's count now.
-        var holdsCount = _host.Spells.Buffs.ExpiresOnHolderPass && double.IsFinite(_host.Spells.SelfUpdateNextAt(target));
+        // A drop made on that pass itself is not held for the one after: Shen's Ki Strike countdown (ShenWayOfTheNinjaCooldown, 150 replay) reads 8 at
+        // 1.02 to 1.17 s and 1 at 8.19 s, the seconds left on the pass that sent it.
+        var onHisPass = _host.HasFrame && _host.Frame.Hook == "BuffOnUpdateActions" && _host.Spells.SelfUpdateDue(target);
+        var holdsCount = !onHisPass && _host.Spells.Buffs.ExpiresOnHolderPass && double.IsFinite(_host.Spells.SelfUpdateNextAt(target));
         if (holdsCount) _host.Spells.Effects.BeginStackDrop(target, buff);
         bool dropped;
         try { dropped = _host.Spells.Buffs.DropScriptStack(target, buff, sample?.Payload ?? new BuffPayload(), count); }

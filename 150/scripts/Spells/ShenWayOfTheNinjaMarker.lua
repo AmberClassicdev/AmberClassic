@@ -6,13 +6,15 @@
 -- and the 150 tooltip (game_buff_tooltip_Shen_Passive_Marker: "Each time Shen attacks a minion or champion, Ki Strike's cooldown is reduced by
 -- 1.5 seconds"; Feint: "his attacks reduce Ki Strike's cooldown by an additional @Effect5Amount@ seconds").
 -- Ready: ShenWayOfTheNinjaAura (1.0.0.132 script: the next attack is ShenKiAttack). Spent: ShenWayOfTheNinjaCooldown, 9 s, started by
--- ShenKiAttack. Reconstruction: the cooldown is the buff's remaining time; an attack on a minion or champion (any AI unit but a turret) takes
--- 1.5 s off it, Feint's Effect5 more while Feint holds. The Ki Strike hit itself does not count (the timer starts on it).
--- ShenWayOfTheNinjaAura is BUFF_Internal: Riot's server never sends it (no BuffAdd2 of that name in the 1.0.0.151 replays' 903 Ki Strike
--- attacks; of Shen's passive only IsNinja is sent), the ready state shows through shen_kiStrike_ready_indicator.troy.
+-- ShenKiAttack. An attack on a minion or champion (any AI unit but a turret) takes 1.5 s off it, Feint's Effect5 more while Feint holds. The Ki
+-- Strike hit itself does not count (the timer starts on it).
+-- What the client sees, from Riot's 1.0.0.150 server (the 150 replay with Shen, 83 Ki Strikes): ShenWayOfTheNinjaAura is a BUFF_Aura of 25000 s
+-- while the strike is ready; ShenWayOfTheNinjaCooldown is a BUFF_CombatEnchancer of 25000 s added with 9 stacks, whose stack count is the seconds
+-- left, rounded up, written on Shen's pass (9, 8 at 1.05 s, 7 at 2.09 s ... 1 at 8.19 s, over at 9.23 s without an attack; 9, 8 at 1.02 s, 7 at
+-- 1.28 s after a hit, 6 at 1.55 s, 4 at 2.59 s after the next). CharVars KiReadyAt is the game time the strike comes back.
 OnBuffActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaAura", BuffAddType = BUFF_RENEW_EXISTING,
-    StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
+    StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
     CanMitigateDuration = false, IsHiddenOnClient = false } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
@@ -48,12 +50,47 @@ BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBGetStat, Params = { Stat = GetFlatHPPoolMod, TargetVar = "Owner", DestVar = "BonusHealth" } },
   { Function = BBMath, Params = { Src1Var = "BonusHealth", Src1Value = 0, Src2Value = 0.1, DestVar = "HealthDamage", MathOp = MO_MULTIPLY } },
   { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "HealthDamage", Index = 3 } },
+  -- The cooldown: its stacks follow the seconds left.
+  { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown" }, SubBlocks = {
+    { Function = BBGetGameTime, Params = { SecondsVar = "KiNow" } },
+    { Function = BBMath, Params = { Src1Var = "KiReadyAt", Src1VarTable = "CharVars", Src2Var = "KiNow", Src1Value = 0, Src2Value = 0, DestVar = "KiLeft", MathOp = MO_SUBTRACT } },
+    { Function = BBMath, Params = { Src1Var = "KiLeft", Src1Value = 0, Src2Value = 0, DestVar = "KiStacks", MathOp = MO_ROUNDUP } },
+    { Function = BBIf, Params = { Src1Var = "KiStacks", Value2 = 0, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+      { Function = BBSpellBuffClear, Params = { TargetVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown" } },
+    } },
+    { Function = BBElse, Params = {}, SubBlocks = {
+      { Function = BBGetBuffCountFromCaster, Params = { DestVar = "KiCount", TargetVar = "Owner", CasterVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown" } },
+      { Function = BBMath, Params = { Src1Var = "KiCount", Src2Var = "KiStacks", Src1Value = 0, Src2Value = 0, DestVar = "KiSpent", MathOp = MO_SUBTRACT } },
+      -- The block takes a constant count only (NumStacks): a pass takes 1 second and an attack or two at most.
+      { Function = BBIf, Params = { Src1Var = "KiSpent", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown", NumStacks = 1 } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "KiSpent", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown", NumStacks = 2 } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "KiSpent", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown", NumStacks = 3 } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "KiSpent", Value2 = 4, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown", NumStacks = 4 } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "KiSpent", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown", NumStacks = 5 } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "KiSpent", Value2 = 6, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown", NumStacks = 6 } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "KiSpent", Value2 = 7, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown", NumStacks = 7 } },
+      } },
+    } },
+  } },
   -- The cooldown is over: Ki Strike is ready again.
   { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
     { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown" }, SubBlocks = {
       { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "ShenWayOfTheNinjaAura" }, SubBlocks = {
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaAura", BuffAddType = BUFF_RENEW_EXISTING,
-          StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
+          StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
           CanMitigateDuration = false, IsHiddenOnClient = false } },
       } },
     } },
@@ -77,19 +114,8 @@ BuffOnHitUnitBuildingBlocks = {
         { Function = BBGetSpellEffect, Params = { DestVar = "FeintExtra", SpellName = "ShenFeint", Effect = 5, LevelVar = "FeintLevel" } },
         { Function = BBMath, Params = { Src1Var = "Reduction", Src2Var = "FeintExtra", Src1Value = 0, Src2Value = 0, DestVar = "Reduction", MathOp = MO_ADD } },
       } },
-      { Function = BBGetBuffRemainingDuration, Params = { DestVar = "Remaining", TargetVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown" } },
-      { Function = BBMath, Params = { Src1Var = "Remaining", Src2Var = "Reduction", Src1Value = 0, Src2Value = 0, DestVar = "Remaining", MathOp = MO_SUBTRACT } },
-      { Function = BBIf, Params = { Src1Var = "Remaining", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
-        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown", BuffAddType = BUFF_RENEW_EXISTING,
-          StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Remaining",
-          BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
-      } },
-      { Function = BBElse, Params = {}, SubBlocks = {
-        { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaCooldown" } },
-        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ShenWayOfTheNinjaAura", BuffAddType = BUFF_RENEW_EXISTING,
-          StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
-          CanMitigateDuration = false, IsHiddenOnClient = false } },
-      } },
+      { Function = BBMath, Params = { Src1Var = "KiReadyAt", Src1VarTable = "CharVars", Src2Var = "Reduction", Src1Value = 0, Src2Value = 0, DestVar = "KiReadyAt",
+        DestVarTable = "CharVars", MathOp = MO_SUBTRACT } },
     } },
   } },
   } },
