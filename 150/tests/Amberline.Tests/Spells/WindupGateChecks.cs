@@ -10,7 +10,7 @@ public static partial class ChampionLiveRegressionChecks
     /// <summary>
     /// The windup gate (<c>SpellWindup</c>, 18 October 2026) on the production dispatcher, read off the wire: a move click inside the
     /// uncancellable windup of a cast sends the client no route (it would walk the hero in the cast pose), a second click replaces it,
-    /// an accepted cast replaces it, and the click acts 0.1 s after the cast frame. Recall (batch 47) is the same rule.
+    /// an accepted cast replaces it, and the click acts on the first step past the client's cast frame (SpellWindup.SettleSeconds). Recall (batch 47) is the same rule.
     /// </summary>
     [Check("spells-windup-gate-holds-a-click-and-applies-it-after-the-cast-frame")]
     public static void AClickInsideAnUncancellableWindupReachesTheClientAfterIt()
@@ -40,9 +40,9 @@ public static partial class ChampionLiveRegressionChecks
 
             // A newer click replaces the held one.
             match.Move(0, hero.Position + new Position2(0, -300));
-            match.Runtime.Tick(windup + 0.05);
+            match.Runtime.Tick(windup + 0.02);
             // (The module's own cast-completion packets, Ezreal's stop among them, may reach the client here: only the route is judged.)
-            TestAssert.True(hero.Waypoints.Count == 0 && hero.Target is null, $"{kind}: still held until 0.1 s after the cast frame");
+            TestAssert.True(hero.Waypoints.Count == 0 && hero.Target is null, $"{kind}: still held until the client's cast frame (the cast left with the step after the press)");
             match.Runtime.Tick(0.1);
             TestAssert.True(HeroWire(match, hero), $"{kind}: the held click reaches the client after the cast frame");
             TestAssert.True(hero.Waypoints.Count > 0 || hero.Target is not null, $"{kind}: and installs its route");
@@ -83,7 +83,7 @@ public static partial class ChampionLiveRegressionChecks
     /// Ezreal's Q and W parents are instacasts (<c>SpellData*Flags</c> 347140, bit 4 set) whose scripts cast the normal children
     /// <c>EzrealMysticShotMissile</c> and <c>EzrealEssenceFluxMissile</c> (flags 115712 and 76800, no instacast bit), and the child's cast
     /// packet is what makes the client's SpellCaster. A press inside R's one second windup is therefore held like any non-instant spell
-    /// and cast 0.1 s after R goes out (owner decision, 18 October 2026, evening); the module's pending state used to refuse it.
+    /// and cast once R has gone out (owner decision, 18 October 2026, evening); the module's pending state used to refuse it.
     /// </summary>
     [Check("spells-windup-gate-holds-ezreal-q-and-w-pressed-inside-r-and-casts-them-after-it")]
     public static void EzrealQAndWPressedInsideTheRWindupAreCastAfterIt()
