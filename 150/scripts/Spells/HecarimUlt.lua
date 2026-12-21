@@ -10,7 +10,7 @@
 SelfExecuteBuildingBlocks = {
   -- Riot's server sent Gragas's gragas_bodySlam_cas.troy on Hecarim at each cast (1.0.0.151 spectator replays: 41 of 41, bound to him,
   -- 0.01 s after the cast); a copied effect, but it is what the players saw.
-  { Function = BBSpellEffectCreate, Params = { EffectName = "gragas_bodySlam_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "gragas_bodySlam_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Fx", EffectIDVarTable = "NextBuffVars" } },
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
   { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "TargetPos", DestVar = "Reach" } },
@@ -18,6 +18,10 @@ SelfExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 1000, MathOp = MO_MIN, DestVar = "Reach" } },
   -- Riot's 1.0.0.151 traffic (49 casts): the charge stops 55 short of the clamped point (945 at most).
   { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 55, MathOp = MO_SUBTRACT, DestVar = "Reach" } },
+  -- gragas_bodySlam_cas.troy ends when the charge does: Riot killed it 0.03-0.72 s after making it (160 of 160 in the 150/151 replays),
+  -- which is the charge's length at 1100 a second (245 to 945 units). A hidden timer buff with no client script carries the kill.
+  { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 1100, MathOp = MO_DIVIDE, DestVar = "ChargeTime" } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimUltFx", IsHiddenOnClient = true, BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 0, DurationVar = "ChargeTime", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Reach", OffsetAngle = 0, PositionVar = "Landing" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Landing", SrcVar = "Landing" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Rider", Effect = 1 } },
