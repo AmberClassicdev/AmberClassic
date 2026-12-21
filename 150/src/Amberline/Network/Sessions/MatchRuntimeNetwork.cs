@@ -12,7 +12,7 @@ namespace Amberline.Network.Sessions;
 /// A host and all of its peers are owned by the creating thread; callers must
 /// invoke <see cref="Pump"/> from that same thread.
 /// </summary>
-public sealed class MatchRuntimeNetwork : IDisposable
+public sealed partial class MatchRuntimeNetwork : IDisposable
 {
     public const double AuthenticationTimeoutSeconds = 10.0;
 
@@ -149,6 +149,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
     public void Tick(double dt)
     {
         EnsureUsable();
+        _instantCastsThisStep = 0;
         _runtime.Tick(dt);
         var send = System.Diagnostics.Stopwatch.GetTimestamp();
         if (dt > 1e-12) SendReconnectStates();
@@ -340,6 +341,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
                     {
                         // The answer to a click on the ground may leave now (ReplicationDelivery.SendClickRoute, 132 0x76: the hero's order).
                         var click = @event.Channel == 1 && plain.Length >= 22 && plain[0] == 0x76;
+                        var press = @event.Channel == 1 && plain.Length >= 34 && plain[0] == 0xA3;
                         var queued = _runtime.Delivery.QueueMark;
                         var outputs = _runtime.Session.Receive(
                             receivePeer.ConnectionId,
@@ -353,6 +355,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
                             !Amberline.Simulation.Spells.SpellWindup.IsWindingUp(clicked, settled: true) &&
                             _runtime.Delivery.SendClickRoute(clicker, queued))
                             foreach (var route in clicker.View.Store.TakeRoutes()) SendWire(receivePeer, route);
+                        if (press) SendInstantCast(receivePeer.ConnectionId, queued);
                         if (@event.Channel == 1 && plain.Length == 5 && plain[0] == 0x5A &&
                             _runtime.Session.BuildClassicHeroStatsRefreshBurst(
                                 receivePeer.ConnectionId, plain) is { Count: > 0 } classicStats)
