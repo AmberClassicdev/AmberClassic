@@ -57,7 +57,7 @@ BuffOnTakeDamageBuildingBlocks = {
     { Function = BBIf, Params = { Src1Var = "Attacker", Src2Var = "Shen", CompareOp = CO_SAME_TEAM }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "LifeTapMod", DestVarTable = "NextBuffVars", SrcVar = "LifeTapMod", SrcVarTable = "InstanceVars" } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Attacker", AttackerVar = "Shen", BuffName = "ShenVorpalStarHeal", BuffAddType = BUFF_REPLACE_EXISTING,
-        StacksExclusive = true, BuffType = BUFF_Heal, MaxStack = 1, NumberOfStacks = 1, Duration = 2.9, BuffVarsTable = "NextBuffVars", TickRate = 0,
+        StacksExclusive = true, BuffType = BUFF_Heal, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars", TickRate = 0,
         CanMitigateDuration = false, IsHiddenOnClient = false } },
     } },
   } },
