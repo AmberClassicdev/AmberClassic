@@ -43,7 +43,9 @@ public static partial class ChampionLiveRegressionChecks
         var plants = WithBuff150(match, "ZyraThorn");
         TestAssert.Equal(1, plants.Count, "a Thorn Spitter stands");
         match.Runtime.Delivery.Flush();
-        TestAssert.True(PlantCameUp150(Trace150(match), "ZyraThornPlant"), "it comes up out of the seed (up, as Riot's 152 server played it)");
+        var born = Trace150(match);
+        TestAssert.True(born.Any(l => l.Contains("PlayAnimation") && l.Contains("[ZyraThornPlant]") && l.Contains("'Attack1'")) &&
+                        !PlantCameUp150(born, "ZyraThornPlant"), "born with Annie in reach, it shoots at once (Attack1, not up):\n" + string.Join("\n", born));
         var shots = Drops150(match, annie, 3.0);
         var shot = Mitigated150((8.0 + 6.0 * zyra.Level) + zyra.AbilityPower * GameData.Default.Spell("ZyraQFissure").Coefficient2,
             annie.SpellBlock);
@@ -72,6 +74,54 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, WithBuff150(match, "ZyraGraspingPlant").Count, "a Vine Lasher stands");
         match.Runtime.Delivery.Flush();
         TestAssert.True(PlantCameUp150(Trace150(match), "ZyraGraspingPlant"), "it comes up out of the seed (up, as Riot's 152 server played it)");
+    }
+
+    [Check("scripting.authored150-zyra-plants-shoot-as-riots-server-did")]
+    public static void ZyraPlantShots()
+    {
+        // Five replays of 1.0.0.150-152 with a Zyra (287 plants, 826 shots): a plant without an enemy champion in reach at its birth comes up
+        // ("up"), then casts every 1.30 s (five 0.26 s passes) with a 0.25 s windup before the hit, and is not turned by the server.
+        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+        var zyra = match.Hero(0);
+        var annie = match.Hero(1);
+        var spot = new Position2(zyra.Position.X + 500.0, zyra.Position.Z);
+        annie.Position = new Position2(1000.0, 13000.0);
+        RealHealth150(match, annie);
+        TestAssert.True(Cast150(match, zyra, 1, spot), "a seed is planted");
+        match.Runtime.Tick(0.3);
+        TestAssert.True(Cast150(match, zyra, 0, new Position2(spot.X + 150.0, spot.Z)), "Deadly Bloom grows it");
+        var lines = new List<string>();
+        void Run(double seconds)
+        {
+            for (var t = 0.0; t < seconds - 1e-9; t += 1.0 / 30.0) { match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush(); lines.AddRange(Trace150(match)); }
+        }
+        Run(1.2);
+        TestAssert.True(PlantCameUp150(lines, "ZyraThornPlant"), "it comes up out of the seed (up)");
+        lines.Clear();
+        annie.Position = new Position2(spot.X + 300.0, spot.Z);
+        Run(4.5);
+        double At(string l) => double.Parse(l.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0], System.Globalization.CultureInfo.InvariantCulture);
+        var casts = lines.Where(l => l.Contains("CastSpellAns") && l.Contains("ZyraThornPlantMissile")).Select(At).ToList();
+        var hits = lines.Where(l => l.Contains("Zyra_Q_plant_tar.troy")).Select(At).ToList();
+        var all = string.Join("\n", lines);
+        TestAssert.True(casts.Count >= 3 && hits.Count >= 2, $"casts and hits:\n{all}");
+        for (var i = 1; i < casts.Count; i++) TestAssert.Near(1.3, casts[i] - casts[i - 1], 0.08, $"a shot every 1.30 s:\n{all}");
+        TestAssert.True(hits[0] - casts[0] is > 0.35 and < 0.65, $"the hit comes after the 0.25 s windup and the flight ({hits[0] - casts[0]:0.00} s)");
+        TestAssert.False(lines.Any(l => l.Contains("FaceDirection") && l.Contains("[ZyraThornPlant]")), "the server does not turn the plant");
+
+        // Born with an enemy champion in reach (35 plants of 35): a first thorn at once, a bare missile, and a full period before the first cast.
+        for (var slot = 0; slot < 2; slot++) zyra.SpellCooldowns[slot] = 0.0;
+        zyra.Mana = zyra.MaxMana;
+        TestAssert.True(Cast150(match, zyra, 1, new Position2(spot.X, spot.Z + 200.0)), "another seed");
+        Run(0.3);
+        TestAssert.True(Cast150(match, zyra, 0, new Position2(spot.X + 150.0, spot.Z + 200.0)), "Deadly Bloom grows it");
+        lines.Clear();
+        Run(1.6);
+        all = string.Join("\n", lines);
+        var plant = lines.FindIndex(l => l.Contains("SpawnMinion") && l.Contains("ZyraThornPlant"));
+        var thorn = lines.FindIndex(l => l.Contains("MissileReplication") && l.Contains("ZyraThornPlantMissileOnSpawn"));
+        TestAssert.True(plant >= 0 && thorn > plant && At(lines[thorn]) - At(lines[plant]) < 0.05, $"the thorn it is born with, behind its creation:\n{all}");
+        TestAssert.False(lines.Any(l => l.Contains("CastSpellAns") && l.Contains("ZyraThornPlantMissileOnSpawn")), $"no cast answer for it:\n{all}");
     }
 
     // The trace prints names of 4 letters or more: the 2-letter "up" is known by its PlayAnimation's length (14 + 2).
