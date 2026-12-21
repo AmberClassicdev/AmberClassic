@@ -301,7 +301,7 @@ public sealed class ServerRuntimeHost
         if (_network.Runtime.ConsumeClockResyncPending())
         {
             _network.Runtime.Delivery.Enqueue(
-                SpawnPackets.GameClock((float)(_network.Runtime.Session.HudTime ?? 0.0)),
+                _network.Runtime.Session.ClockPacket((float)(_network.Runtime.Session.HudTime ?? 0.0)),
                 global: true);
             _network.FlushDelivery();
         }
