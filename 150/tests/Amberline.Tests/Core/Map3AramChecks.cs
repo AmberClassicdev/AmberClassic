@@ -1,6 +1,7 @@
 using Amberline.Core;
 using Amberline.Data;
 using Amberline.Simulation.Ai;
+using Amberline.Simulation.Minions;
 
 namespace Amberline.Tests.Core;
 
@@ -51,6 +52,43 @@ public static class Map3AramChecks
             TestAssert.True(items.AllowsPurchase(3089), "Rabadon's Deathcap is sold");
             TestAssert.Equal(2007, GameData.Default.ExtraSummonerItemId, "Map3's extra summoner item outside the tutorial is 2007 (TeleportHomeDisabled)");
             TestAssert.False(new ItemCatalog(paths).Get(2007)?.SpellName is { Length: > 0 }, "item 2007 names no spell: no Recall in ARAM");
+        }
+        finally
+        {
+            GameMaps.AramMatch = false;
+            GameData.ConfigureDefault(previous);
+        }
+    }
+
+    /// <summary>
+    /// The minions of ARAM grow with the match: Map3's UpgradeMinionTimer, every 150 s outside the tutorial, raises entry 1 of the script's
+    /// bonus lists, the one GetMinionSpawnInfo reads for its single lane. Riot's ARAM game (1.0.0.151 replay 8ee38b94) paid 26, 26.5, 27,
+    /// 27.5 gold for the melee minions of its successive 150 s and 19, 19.5, 20, 20.5 for the casters.
+    /// </summary>
+    [Check("map3.aram-minions-grow-every-150-seconds", Serial = true)]
+    public static void AramMinionsGrowEvery150Seconds()
+    {
+        var previous = GameData.Default.Paths;
+        GameMaps.AramMatch = true;
+        var paths = GameDataPaths.Default.ForMap(GameMaps.Tutorial);
+        GameData.ConfigureDefault(paths);
+        try
+        {
+            var level = new Amberline.Simulation.Ai.LevelScriptHost(new WorldState(), new Amberline.Simulation.Ai.AiScriptCatalog(paths));
+            level.OnLevelInit(0.0);
+            foreach (var (time, upgrades) in new[] { (149.0, 0), (151.0, 1), (301.0, 2), (751.0, 5) })
+            {
+                level.AdvanceTo(time);
+                foreach (var team in new[] { Team.Order, Team.Chaos })
+                {
+                    var melee = level.EconomyOf(team, "C").StatsOf(MinionType.Melee, team);
+                    var caster = level.EconomyOf(team, "C").StatsOf(MinionType.Caster, team);
+                    TestAssert.Near(26.0 + 0.5 * upgrades, melee.GoldReward, 1e-9, $"{team} melee gold at {time} s");
+                    TestAssert.Near(19.0 + 0.5 * upgrades, caster.GoldReward, 1e-9, $"{team} caster gold at {time} s");
+                    TestAssert.Near(MinionDefinitions.BaseStats(MinionType.Melee, team).MaxHealth + 20.0 * upgrades, melee.MaxHealth, 1e-6,
+                        $"{team} melee health at {time} s (MELEE_HEALTH_UPGRADE 20)");
+                }
+            }
         }
         finally
         {

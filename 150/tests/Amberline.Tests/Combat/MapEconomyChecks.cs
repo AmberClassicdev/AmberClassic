@@ -28,7 +28,20 @@ public static class MapEconomyChecks
         // ai_AmbientGoldDelay 90, ai_AmbientGoldInterval 5, ai_AmbientGoldAmount 28 (Map8/Constants.var:71-73): 5.6 gold a second.
         var (combat, _, hero) = CreateMatch(8);
         Tick(combat, from: 0.0, to: 100.0);
-        TestAssert.Near(56.0, hero.Gold, 1e-3, "map 8 pays 5.6 gold a second from 90 s, 56 gold by 100 s");
+        TestAssert.Near(58.8, hero.Gold, 1e-3, "map 8 pays 2.8 gold every 0.5 s from 90 s, 21 payments by 100 s");
+    }
+
+    [Check("combat.aram-ambient-gold-is-riots-half-second-payment")]
+    public static void AramPaysAmbientGoldAsRiotsServerDid()
+    {
+        // 1.0.0.150 LEVELS/Map3/Constants.var: ai_AmbientGoldDelay 60, 22 every 5 s. Riot's ARAM game (replay 8ee38b94): +2.2 every 0.5 s, the
+        // first at 60 s. The size of the server's steps, or one long step after a stall, changes nothing.
+        foreach (var step in new[] { 1.0 / 30.0, 0.7, 8.0 / 30.0, 200.0 })
+        {
+            var (combat, _, hero) = CreateMatch(GameMaps.Tutorial);
+            while (combat.CurrentTime < 160.0 - 1e-9) combat.CombatTick(Math.Min(step, 160.0 - combat.CurrentTime), regenerate: false);
+            TestAssert.Near(201 * 2.2, hero.Gold, 1e-6, $"4.4 gold a second from 60 s, 201 payments by 160 s, in steps of {step:0.###} s");
+        }
     }
 
     [Check("combat.map-8-experience-curve-is-its-own-shipped-curve")]
@@ -160,7 +173,7 @@ public static class MapEconomyChecks
 
         var (goldCombat, _, goldHero) = CreateMatch(1);
         Tick(goldCombat, from: 0.0, to: 100.0);
-        TestAssert.Near(13.0, goldHero.Gold, 1e-3, "Summoner's Rift pays 6.5 gold per 5 s from 90 s: 13 gold by 100 s");
+        TestAssert.Near(13.65, goldHero.Gold, 1e-3, "Summoner's Rift pays 0.65 gold every 0.5 s from 90 s: 21 payments by 100 s");
 
         var (deathCombat, _, deathHero) = CreateMatch(1);
         deathHero.Alive = false;
