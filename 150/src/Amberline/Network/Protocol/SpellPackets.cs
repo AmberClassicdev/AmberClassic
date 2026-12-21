@@ -787,7 +787,9 @@ public static class SpellPackets
         writer.Write((float)point.Y);
         writer.Write((float)point.Z);
         writer.Flush();
-        return Packet(stream, LeaguePacketReliability.Reliable, false, Effect(missileNetId));
+        // Encrypted: the client's receive (0x7ae735) decrypts every packet of eight bytes or more (0x987a70). Sent in clear until 21 December 2026,
+        // these 21 bytes were garbage to it, so the axes turned on the server only and their model flew straight on.
+        return Packet(stream, LeaguePacketReliability.Reliable, Effect(missileNetId));
     }
 
     public static PlaintextPacket DestroyMissile(uint missileNetId)
