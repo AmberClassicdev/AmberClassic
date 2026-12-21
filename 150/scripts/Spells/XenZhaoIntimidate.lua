@@ -3,10 +3,11 @@
 -- game_buff_tooltip_XinZhaoIntimidate "This unit's armor has been reduced"). Added by XenZhaoPuncture (attacks) and XenZhaoSweep (Audacious Charge).
 BuffTextureName = "XinZhao_TirelessWarrior.dds"
 BuffName = "XinZhaoIntimidate"
+-- The mark names no bone: 1 765 marks of 1 765 in the 1.0.0.151/152 replays (a bone the unit lacks, as Zyra's plants do, leaves it misplaced).
 OnBuffActivateBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "xen_ziou_intimidate.troy", Flags = 0, EffectIDVar = "Mark",
-    EffectIDVarTable = "InstanceVars", BoneName = "C_BUFFBONE_GLB_HEAD_LOC", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner",
+    EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner",
     SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10,
     SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
 }
