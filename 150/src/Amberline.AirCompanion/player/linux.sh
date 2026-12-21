@@ -90,8 +90,7 @@ print(len(files))
 '
 
 # DIAGNOSTICS: KIT_DRY_RUN=1 prints the Wine commands instead of running them; KIT_CACHE=<dir> takes the downloads from there (checks only).
-# Direct3D 9: the game takes the DXVK d3d9.dll the player tool puts beside it (GameDxvk.cs, d3d9=n,b below), taken off by itself after a crash with it;
-# without that file it runs on Proton's wined3d. KIT_DXVK=1 is a tester switch: every program of the prefix on Proton's own DXVK (never the default).
+# Direct3D 9: the game runs on Proton's wined3d (DXVK is no longer put beside it; the player tool deletes the file earlier builds put, GameDxvk.cs). KIT_DXVK=1 is a tester switch: every program of the prefix on Proton's own DXVK (never the default).
 # KIT_GUI=1 (set by the AppImage): the output is zenity --progress input (a number is the bar's percent, a "# " line its text).
 GUI="${KIT_GUI:-0}"
 
