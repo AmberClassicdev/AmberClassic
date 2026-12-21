@@ -3,8 +3,8 @@
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
 BuffOnMoveEndBuildingBlocks = {
   -- Two stops at the landing, flags 2 then 3: Riot's 150/151 servers send both (63 of the 65 flat leaps of the replays).
-  {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = true}},
   {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = false}},
+  {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = true}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Radius", DataField = "CastRadiusSecondary", SpellName = "JayceToTheSkies"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "BaseDamage", Effect = 1, SpellName = "JayceToTheSkies", LevelVar = "Level", LevelVarTable = "InstanceVars"}},
   {Function = BBGetSpellCoefficient, Params = {DestVar = "ADRatio", Coefficient = 1, SpellName = "JayceToTheSkies"}},

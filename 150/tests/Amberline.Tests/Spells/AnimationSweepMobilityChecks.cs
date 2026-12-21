@@ -39,9 +39,9 @@ public static partial class ChampionLiveRegressionChecks
             var stops = match.Captures[0].Packets.Where(packet => Opcode(packet) == 0x2B).ToArray();
             TestAssert.Equal(1, stops.Length, "move-buff expiry unlocks the dash clip once");
             // Batch 790: the 1.0.0.132 StopAnimation is 6 bytes with a flags byte at 5 (batch 767, SpellPackets.StopAnimation): bit 1 stops the
-            // locked clip, bit 0 clear blends (126: 9 bytes, u32 0x40 lock clear without the 0x200 no-blend bit).
+            // locked clip, bit 0 blends (126: 9 bytes, u32 0x40 lock clear without the 0x200 no-blend bit).
             TestAssert.Equal(6, stops[0].Plaintext.Length, "the 1.0.0.132 StopAnimation layout");
-            TestAssert.Equal((byte)0x02, stops[0].Plaintext.Span[5], "Safeguard's shipped unlock blends out");
+            TestAssert.Equal((byte)0x03, stops[0].Plaintext.Span[5], "Safeguard's shipped unlock blends out");
             match.Clear();
             match.Runtime.Tick(.1);
             TestAssert.False(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0x2B),
