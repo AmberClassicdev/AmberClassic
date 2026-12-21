@@ -1261,6 +1261,11 @@ public sealed class Patch150Units
     /// </summary>
     public System.Func<uint, System.Collections.Generic.IReadOnlyList<string>?>? BuffOwners { get; set; }
 
+    // The common controls load with the client's shared scripts, before any champion's: Riot's 1.0.0.150/151 server keyed every add of them
+    // [Shared], whoever's script made it (Taunt 7 803, Stun 3 166, Silence 1 101, NearSight 249, Flee 49, and Stealth 581; none under a champion).
+    private static readonly System.Collections.Generic.HashSet<uint> SharedControls150 =
+        new[] { "Stun", "Silence", "Taunt", "Flee", "Fear", "NearSight", "Root", "Stealth" }.Select(name => SpellPackets.BuffNameHash(name)).ToHashSet();
+
     /// <summary>
     /// The package key BuffAdd2 carries for a buff (Patch150Wire.BuffAdd). For a buff of a character's Spells folder, that character's key
     /// with the skin number the client was given for it (skin 0 when it was never given that character, whose package it then does not
@@ -1271,6 +1276,7 @@ public sealed class Patch150Units
     /// </summary>
     internal uint BuffPackage(uint buffHash, uint holderNetId = 0, byte slot = 0)
     {
+        if (SharedControls150.Contains(buffHash)) return SharedPackage;
         if (BuffOwners?.Invoke(buffHash) is not { Count: > 0 } owners)
             return holderNetId != 0 && BuffPackageOfAdd is { } of && of(holderNetId, slot) is var added and not 0 ? added : SharedPackage;
         foreach (var character in owners)

@@ -889,6 +889,9 @@ public static class Patch150WireChecks
         var missFortune = Patch150Wire.CharacterPackageHash("MissFortune", 0);
         units.BuffPackageOfAdd = (holder, slot) => holder == 0x40000002 && slot == 3 ? missFortune : 0;
         TestAssert.Equal(missFortune, BinaryPrimitives.ReadUInt32LittleEndian(Sent(stack).AsSpan(13)), "the adding script's package");
+        units.BuffPackageOfAdd = (_, _) => missFortune;
+        TestAssert.Equal(0xd553ffbdu, BinaryPrimitives.ReadUInt32LittleEndian(Sent(SpellPackets.BuffNameHash("Stun")).AsSpan(13)),
+            "a common control stays under [Shared] whoever adds it");
         TestAssert.Equal(Patch150Wire.CharacterPackageHash("Elise", 0), BinaryPrimitives.ReadUInt32LittleEndian(Sent(cocoon).AsSpan(13)),
             "a folder buff keeps its folder's package");
         units.BuffPackageOfAdd = null;
