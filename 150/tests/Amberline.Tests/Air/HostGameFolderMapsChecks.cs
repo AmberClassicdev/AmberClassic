@@ -39,4 +39,20 @@ public static class HostGameFolderMapsChecks
         }
         finally { Directory.Delete(root, true); }
     }
+
+    [Check("server.host-game-folder-150-server-scripts-warning")]
+    public static void AGameFolderWithoutServerScriptsIsWarnedAbout()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "amberline-scripts-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var game = Path.Combine(root, "projects", "lol_game_client", "releases", "0.0.0.51");
+            Directory.CreateDirectory(game);
+            TestAssert.True(HostFolders.ServerScriptsWarning(game) is { } warning && warning.Contains("summoner spells", StringComparison.Ordinal),
+                "no server scripts beside the game: a warning");
+            Directory.CreateDirectory(Path.Combine(root, "projects", "lol_game_client", "releases", "0.0.0.68", "DATA", "Spells"));
+            TestAssert.True(HostFolders.ServerScriptsWarning(game) is null, "the release 0.0.0.68 beside the game: no warning");
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }
