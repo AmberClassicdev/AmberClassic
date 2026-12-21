@@ -110,7 +110,12 @@ internal sealed class ExeHostProcess : IDisposable
     internal int ProcessId => _process.Id;
 
     /// <summary>One request and its reply. The reply is valid until the next call.</summary>
-    internal ReadOnlyMemory<byte> Call(uint op, ReadOnlySpan<byte> payload) => Exchange(op, payload, CallTimeout);
+    internal ReadOnlyMemory<byte> Call(uint op, ReadOnlySpan<byte> payload)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { return Exchange(op, payload, CallTimeout); }
+        finally { ExeHostTiming.Add(System.Diagnostics.Stopwatch.GetTimestamp() - started); }
+    }
 
     private ReadOnlyMemory<byte> Exchange(uint? op, ReadOnlySpan<byte> payload, TimeSpan timeout)
     {
@@ -174,4 +179,26 @@ internal sealed class ExeHostProcess : IDisposable
         try { if (!_process.WaitForExit(1000)) _process.Kill(); } catch (InvalidOperationException) { }
         _process.Dispose();
     }
+}
+
+/// <summary>
+/// DIAGNOSTICS (owner playtest diagnostic, not retail): the wall time spent waiting on the exehost helper (requests and replies), for the
+/// server's <c>server.health</c> line. One server process runs one match, so process-wide counters are that match's.
+/// </summary>
+public static class ExeHostTiming
+{
+    private static long _ticks;
+    private static long _calls;
+
+    internal static void Add(long elapsedTicks)
+    {
+        Interlocked.Add(ref _ticks, elapsedTicks);
+        Interlocked.Increment(ref _calls);
+    }
+
+    /// <summary>Total milliseconds spent in exehost calls since the process started.</summary>
+    public static double Milliseconds => Interlocked.Read(ref _ticks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+
+    /// <summary>Exehost calls since the process started.</summary>
+    public static long Calls => Interlocked.Read(ref _calls);
 }

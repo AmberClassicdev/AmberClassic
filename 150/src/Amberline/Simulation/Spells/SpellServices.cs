@@ -11,6 +11,8 @@ public interface ISpellCombatService
 {
     /// <summary>The match is over (a Nexus fell or a team surrendered): the end-game ceremony runs and every unit's AI is halted. False for a service with no match.</summary>
     bool GameOver => false;
+    /// <summary>NOT RETAIL, patch 150: a basic attack that lands at once, with no attack packet (BBLeapAttack150). False when it cannot.</summary>
+    bool LeapAttack150(Entity attacker, Entity target) => false;
     bool IsTargetable(Entity target, Entity? observer);
     /// <summary>Returns the live incoming-heal multiplier for a unit.</summary>
     double HealingMultiplier(Entity target);
@@ -374,6 +376,9 @@ public interface ISpellEffectSink
     /// <summary>The 150 FXCreateGroup fourth net id (@0xC of an effect) the next <see cref="CreateEffect"/> records (0: none); Riot's 150
     /// server names the attacker there on a spell's hit effect (BbHookRouter.DrawDefaultEffect).</summary>
     uint EffectFourthNetId { get => 0; set { } }
+    /// <summary>How far above the ground the next <see cref="CreateEffect"/> stands (0: on the ground). A script's effect at a raised point (a
+    /// missile's end, a placemarker spawned there) stands at the point's height: BbNativeHandlers.SpellEffectCreate sets it around the create.</summary>
+    double EffectHeightAboveGround { get => 0.0; set { } }
     /// <summary>1.0.0.150: marks the start of a cast's hooks (-1: the sink orders nothing; ProtocolSpellEffectSink, ReplicationDelivery.HoldCastHooks).</summary>
     int CastHooksMark() => -1;
     /// <summary>1.0.0.150: what <paramref name="caster"/>'s cast hooks queued since <paramref name="mark"/> follows that cast's answer.</summary>

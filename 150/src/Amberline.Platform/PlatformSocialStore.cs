@@ -19,7 +19,15 @@ public sealed class PlatformSocialStore : IDisposable
     public sealed record Contact(long OwnerId, long ContactId, string Group, string Subscription, bool Ask, string? Note = null);
     public sealed record Block(long OwnerId, long BlockedId);
 
-    private sealed record State(Contact[] Contacts, Block[] Blocks);
+    /// <summary>
+    /// NOT RETAIL (owner's ask, 20 December 2026: every player is on every other player's friend list): a pair of accounts the chat host has
+    /// already made friends on its own (<see cref="LinkEveryone"/>), smaller id first. A pair is made once: a player who later removes or blocks
+    /// the other keeps that choice.
+    /// </summary>
+    public sealed record AutoPair(long Low, long High);
+
+    // AutoPairs is missing from a store written before the automatic friends: null there, read as none.
+    private sealed record State(Contact[] Contacts, Block[] Blocks, AutoPair[]? AutoPairs = null);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.General)
     {
@@ -122,6 +130,41 @@ public sealed class PlatformSocialStore : IDisposable
         });
     }
 
+    /// <summary>
+    /// NOT RETAIL (owner's ask, 20 December 2026): makes <paramref name="accountId"/> and each of <paramref name="others"/> friends both ways
+    /// (subscription both, no pending request), once per pair. A pair already made before, a block either way, or a full list on either side
+    /// (<see cref="MaxContacts"/>) is skipped; a pair skipped for a full list is tried again at the next call. An existing row keeps its group
+    /// and note. Returns the accounts linked now; the file is written only when one was.
+    /// </summary>
+    public long[] LinkEveryone(long accountId, IEnumerable<long> others)
+    {
+        if (accountId <= 0) throw new ArgumentException("Invalid account identity.", nameof(accountId));
+        lock (_gate)
+        {
+            var contacts = _state.Contacts.ToList();
+            var pairs = (_state.AutoPairs ?? []).ToHashSet();
+            var linked = new List<long>();
+            foreach (var other in others.Where(id => id > 0 && id != accountId).Distinct())
+            {
+                var pair = new AutoPair(Math.Min(accountId, other), Math.Max(accountId, other));
+                if (pairs.Contains(pair)) continue;
+                if (_state.Blocks.Any(x => x.OwnerId == accountId && x.BlockedId == other || x.OwnerId == other && x.BlockedId == accountId))
+                    continue;
+                var mine = contacts.FirstOrDefault(x => x.OwnerId == accountId && x.ContactId == other);
+                var theirs = contacts.FirstOrDefault(x => x.OwnerId == other && x.ContactId == accountId);
+                if (mine is null && contacts.Count(x => x.OwnerId == accountId) >= MaxContacts) continue;
+                if (theirs is null && contacts.Count(x => x.OwnerId == other) >= MaxContacts) continue;
+                contacts.RemoveAll(x => x == mine || x == theirs);
+                contacts.Add(new Contact(accountId, other, mine?.Group ?? "General", "both", false, mine?.Note));
+                contacts.Add(new Contact(other, accountId, theirs?.Group ?? "General", "both", false, theirs?.Note));
+                pairs.Add(pair);
+                linked.Add(other);
+            }
+            if (linked.Count > 0) Save(_state with { Contacts = [.. contacts], AutoPairs = [.. pairs] });
+            return [.. linked];
+        }
+    }
+
     public Block[] Blocks(long ownerId)
     {
         lock (_gate) return _state.Blocks.Where(x => x.OwnerId == ownerId).ToArray();
@@ -163,8 +206,9 @@ public sealed class PlatformSocialStore : IDisposable
         {
             var contacts = _state.Contacts.Where(x => x.OwnerId != accountId && x.ContactId != accountId).ToArray();
             var blocks = _state.Blocks.Where(x => x.OwnerId != accountId && x.BlockedId != accountId).ToArray();
-            if (contacts.Length != _state.Contacts.Length || blocks.Length != _state.Blocks.Length)
-                Save(_state with { Contacts = contacts, Blocks = blocks });
+            var pairs = (_state.AutoPairs ?? []).Where(x => x.Low != accountId && x.High != accountId).ToArray();
+            if (contacts.Length != _state.Contacts.Length || blocks.Length != _state.Blocks.Length || pairs.Length != (_state.AutoPairs?.Length ?? 0))
+                Save(_state with { Contacts = contacts, Blocks = blocks, AutoPairs = pairs });
         }
     }
 
@@ -198,6 +242,8 @@ public sealed class PlatformSocialStore : IDisposable
             throw new InvalidDataException("Invalid social block.");
         if (state.Blocks.Distinct().Count() != state.Blocks.Length)
             throw new InvalidDataException("Duplicate social block.");
+        if (state.AutoPairs is { } pairs && (pairs.Any(x => x.Low <= 0 || x.Low >= x.High) || pairs.Distinct().Count() != pairs.Length))
+            throw new InvalidDataException("Invalid automatic friend pair.");
     }
 
     public void Dispose() => _lease.Dispose();

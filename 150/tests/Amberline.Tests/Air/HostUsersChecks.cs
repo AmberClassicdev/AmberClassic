@@ -844,7 +844,7 @@ public static class HostUsersChecks
             var sessions = new PlatformSessions(accounts, activity: loop.Activity);
             var manager = new GameManager(new HostSettings(root, Environment.ProcessPath!, BindAddress: "127.0.0.1"), Path.Combine(root, "games"));
             var games = new PlatformGames(accounts, manager, "127.0.0.1", activity: loop.Activity) { Push = (_, _) => { } };
-            var chat = new AirXmppHost(accounts, sessions, Path.Combine(paths.Data, "social"), 0);
+            var chat = new AirXmppHost(accounts, sessions, Path.Combine(paths.Data, "social"), 0) { AutoFriends = false };
             var access = new AirRemoteAccess(Path.Combine(paths.Data, "remote"));
             var port = AirManagementChecks.FreePort();
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [] });

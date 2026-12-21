@@ -71,7 +71,7 @@ SelfExecuteBuildingBlocks = {
   {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Nothing", PosVar = "TargetPos", EndPosVar = "TargetPos",
     OverrideCastPosition = false, SlotNumber = 5, SlotType = ExtraSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true,
     FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_e_cas.troy", Flags = 0, EffectIDVar = "Trail", BoneName = "root", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_e_cas.troy", Flags = 0, EffectIDVar = "Trail", EffectIDVarTable = "NextBuffVars", BoneName = "root", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
     UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixE", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
@@ -96,6 +96,10 @@ BuffOnUpdateActionsBuildingBlocks = {
   }},
 }
 BuffOnMoveEndBuildingBlocks = {
+  -- Riot's 1.0.0.151 server killed khazix_e_cas at the landing, just before Khazix_E_land (295 of 295 leaps in 7 games, 0.26 to 0.58 s
+  -- after the cast). The file's Mecha Kha'Zix emitters (Rocket_Glow_L/R, skin KhazixDroid) never end by themselves (e-life 65535), so
+  -- without the kill a Mecha Kha'Zix kept his rocket glow for the rest of the game.
+  {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Trail", EffectIDVarTable = "InstanceVars"}},
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 2, DestVar = "Wings"}},
   {Function = BBIf, Params = {Src1Var = "Wings", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
     {Function = BBPlayAnimation, Params = {AnimationName = "spell3_evo_standup", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false, Riot150Standup = true}},
@@ -126,4 +130,9 @@ BuffOnMoveEndBuildingBlocks = {
       FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},
   {Function = BBSpellBuffRemoveCurrent, Params = {TargetVar = "Owner"}},
+}
+-- A leap that ends without its landing (the buff's 3 s run out, Kha'Zix dies) takes the trail down too; an effect already removed at
+-- the landing is not killed twice (BbSpellHost).
+OnBuffDeactivateBuildingBlocks = {
+  {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Trail", EffectIDVarTable = "InstanceVars"}},
 }

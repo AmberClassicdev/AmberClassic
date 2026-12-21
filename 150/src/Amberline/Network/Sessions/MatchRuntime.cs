@@ -140,6 +140,8 @@ public sealed class MatchRuntime : IDisposable
         MovementTrace = graph.MovementTrace;
         _fidelityTrace = graph.FidelityTrace;
         PlaytestDiagnostics = graph.PlaytestDiagnostics;
+        RouteDrift = new RouteDrift(World, (unit, route) => Effects.SendWaypoints(unit, route, World.Clock.SyncId()));
+        Delivery.RouteDrift = RouteDrift;
         Dependencies.Simulation.Attach(this);
     }
 
@@ -206,6 +208,9 @@ public sealed class MatchRuntime : IDisposable
     public LegacyBlowfishCipher Cipher { get; }
     public MovementSystem Movement { get; }
     public ReplicationDelivery Delivery { get; }
+
+    /// <summary>Re-sends the route of a unit the server walked more than 40 units away from where the clients draw it.</summary>
+    public RouteDrift RouteDrift { get; }
     public HeroStatsService HeroStats { get; }
     public ProtocolCombatTransport CombatTransport { get; }
     public CombatService Combat { get; }
@@ -291,18 +296,48 @@ public sealed class MatchRuntime : IDisposable
     private void RunSimulationStep(double dt)
     {
         var startedBefore = Session.Started;
+        var phase = System.Diagnostics.Stopwatch.GetTimestamp();
         Dependencies.Simulation.Tick(dt);
+        phase = StepPhaseTiming.Add(StepPhaseTiming.Phase.Simulation, phase);
         if (!startedBefore && !Session.Started)
             return;
         SendShopEnabled();
+        // The routes of units the server walked away from the clients' drawing go out again before this step's flush (RouteDrift).
+        RouteDrift.Step(dt);
         // Visibility is a source simulation phase. Flush it before the
         // lifecycle monitor so each fixed/remaining step gets one observer
         // refresh, one fidelity publication, and one lifecycle scan. The
         // network shell only flushes ENet after the complete call.
         Delivery.Flush();
+        phase = StepPhaseTiming.Add(StepPhaseTiming.Phase.Delivery, phase);
         if (Lifecycle.ShouldScan)
             Lifecycle.Check(Combat.CurrentTime);
+        StepPhaseTiming.Add(StepPhaseTiming.Phase.Lifecycle, phase);
     }
+}
+
+/// <summary>
+/// DIAGNOSTICS (owner playtest diagnostic, not retail): wall time of the phases of the server's simulation steps, for the
+/// <c>server.health</c> line: the simulation (ProductionSimulationDriver.Tick), the observer flush (visibility and replication,
+/// ReplicationDelivery.Flush), the lifecycle scan, and the network send (MatchRuntimeNetwork.Tick: batches, encryption, ENet flush).
+/// One server process runs one match, so process-wide counters are that match's. Single simulation thread.
+/// </summary>
+public static class StepPhaseTiming
+{
+    public enum Phase { Simulation, Delivery, Lifecycle, Send }
+
+    private static readonly long[] Ticks = new long[4];
+
+    /// <summary>Adds the time since <paramref name="started"/> to the phase; returns the current timestamp, the next phase's start.</summary>
+    public static long Add(Phase phase, long started)
+    {
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        Ticks[(int)phase] += now - started;
+        return now;
+    }
+
+    /// <summary>Total milliseconds spent in the phase since the process started.</summary>
+    public static double Milliseconds(Phase phase) => Ticks[(int)phase] * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 }
 
 /// <summary>Concrete session movement adapter over the authoritative pathfinder.</summary>
@@ -459,6 +494,8 @@ internal sealed class CombatSpellAdapter : ISpellCombatService
         _combat = combat ?? throw new ArgumentNullException(nameof(combat));
 
     public bool GameOver => _combat.GameOver;
+
+    public bool LeapAttack150(Entity attacker, Entity target) => _combat.LeapAttack150(attacker, target);
 
     public bool IsTargetable(Entity target, Entity? observer = null) =>
         _combat.IsTargetable(target, observer);

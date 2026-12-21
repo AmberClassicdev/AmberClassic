@@ -330,10 +330,11 @@ internal sealed partial class BbNativeHandlers
         if (!send) return;
         if (Spells.Effects.IsReferenceReady(unit))
         {
+            // 1.0.0.150: the pop (0x64, 0x814a60) erases only the first entry of the stack that carries this id (0x923c20) and the client shows
+            // the new top again; PopAll has its own opcode (0xC5). The layer under it (Elise's spider once Lulu's polymorph ends) is still on the
+            // client's stack, so it is not pushed again: a second entry with the same id stayed after the R's pop, and Elise kept the spider model
+            // with the human book (report of 20/12 on 0.1.20). In 132 both pop handlers sat on 0x6B and every pop cleared the whole stack.
             Spells.Effects.SendPopCharacterData(unit, layer.Id);
-            // 1.0.0.150 copy: the client's 0x6A clears its whole stack (batch 256), so a layer with spells that shows again (Elise's spider once the
-            // polymorph ends) is pushed again under its own id; otherwise the client would show the base character and its book.
-            if (revealed is { OverrideSpells: true }) Spells.Effects.SendPushCharacterData(unit, revealed.Id, revealed.SkinName, true);
         }
         if (layer.OverrideSpells || revealed is { OverrideSpells: true }) RefreshSpellbookStats(unit);
     }

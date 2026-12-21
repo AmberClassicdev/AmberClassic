@@ -90,7 +90,8 @@ print(len(files))
 '
 
 # DIAGNOSTICS: KIT_DRY_RUN=1 prints the Wine commands instead of running them; KIT_CACHE=<dir> takes the downloads from there (checks only).
-# KIT_DXVK=1 is a tester switch: it runs with Proton's DXVK instead of wined3d (never the default).
+# Direct3D 9: the game takes the DXVK d3d9.dll the player tool puts beside it (GameDxvk.cs, d3d9=n,b below), taken off by itself after a crash with it;
+# without that file it runs on Proton's wined3d. KIT_DXVK=1 is a tester switch: every program of the prefix on Proton's own DXVK (never the default).
 # KIT_GUI=1 (set by the AppImage): the output is zenity --progress input (a number is the bar's percent, a "# " line its text).
 GUI="${KIT_GUI:-0}"
 
@@ -181,7 +182,7 @@ wine_run() { # wine_run <program> [arguments]: a Windows path, never a Unix path
   wined3d=1
   if [ "${KIT_DXVK:-0}" = 1 ]; then wined3d=0; fi
   WINEPREFIX="$PREFIX" GAMEID=umu-default PROTONPATH="$KIT/$PROTON" PROTON_VERB=$verb PROTON_USE_WINED3D=$wined3d PROTON_USE_XALIA=0 \
-    WINEDLLOVERRIDES="winemenubuilder.exe=d;d3dx9_39=n,b" python3 "$KIT/umu/umu-run" "$@" >> "$KIT/umu.log" 2>&1
+    WINEDLLOVERRIDES="winemenubuilder.exe=d;d3dx9_39=n,b;d3d9=n,b" python3 "$KIT/umu/umu-run" "$@" >> "$KIT/umu.log" 2>&1
 }
 
 user_dir() { # user_dir <XDG name> <folder name>: xdg-user-dir answers HOME itself when the user has no setting for it
@@ -241,10 +242,11 @@ need_app() {
 
 install() {
   command -v python3 > /dev/null 2>&1 || fail "Python 3 is not installed. Install it from your software center, then try again."
-  # 1.0.0.150: GE-Proton, the Steam Linux Runtime and the prefix (about 2.7 GB, measured 20/12/2026), then the client zip (2.6 GB) beside the game it unpacks to (4.5 GB).
+  # 1.0.0.150: GE-Proton, the Steam Linux Runtime and the prefix (about 2.7 GB, measured 20/12/2026), then the client zip beside the game it
+  # unpacks to. Since 20/12/2026 the zip carries the eleven languages (about 6.3 GB, 8.4 GB unpacked): about 17.4 GB, so 18 GB are asked.
   avail=$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')
-  if [ "${avail:-0}" -lt 12582912 ]; then
-    fail "There is not enough free space. $NAME needs about 12 GB free in your home folder."
+  if [ "${avail:-0}" -lt 18874368 ]; then
+    fail "There is not enough free space. $NAME needs about 18 GB free in your home folder."
   fi
   say "Linux support is a test. If something goes wrong, run this file with --collect-logs and send the zip."
   say "Installing $NAME for this user in $KIT."

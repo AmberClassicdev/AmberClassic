@@ -68,14 +68,14 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Warned", DestVarTable = "InstanceVars", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Shown", DestVarTable = "InstanceVars", SrcValue = 1 } },
   { Function = BBIf, Params = { Src1Var = "QLevel", Src1VarTable = "InstanceVars", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "root", EffectName = "Syndra_DarkSphere5_idle.troy",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "spine", TargetBoneName = "root", EffectName = "Syndra_DarkSphere5_idle.troy",
         EffectNameForOtherTeam = "Syndra_DarkSphere5_Enemy_idle.troy", Flags = 0, EffectIDVar = "Idle", EffectIDVarTable = "InstanceVars", EffectID2Var = "Idle2",
         EffectID2VarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWTeamOverrideVarTable = "InstanceVars",
         FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "root", EffectName = "Syndra_DarkSphere_idle.troy",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "spine", TargetBoneName = "root", EffectName = "Syndra_DarkSphere_idle.troy",
         EffectNameForOtherTeam = "Syndra_DarkSphere_Enemy_idle.troy", Flags = 0, EffectIDVar = "Idle", EffectIDVarTable = "InstanceVars", EffectID2Var = "Idle2",
         EffectID2VarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWTeamOverrideVarTable = "InstanceVars",
@@ -92,7 +92,7 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBGetBuffRemainingDuration, Params = { TargetVar = "Owner", BuffName = "SyndraQSpell", DestVar = "Left" } },
       { Function = BBIf, Params = { Src1Var = "Left", Value2 = 2, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "Warned", DestVarTable = "InstanceVars", SrcValue = 1 } },
-        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "root", EffectName = "Syndra_DarkSphere_TimeWarning.troy",
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "spine", TargetBoneName = "root", EffectName = "Syndra_DarkSphere_TimeWarning.troy",
             EffectNameForOtherTeam = "Syndra_DarkSphere_TimeWarningRed.troy", Flags = 0, EffectIDVar = "Warn", EffectIDVarTable = "InstanceVars", EffectID2Var = "Warn2",
             EffectID2VarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN,
             UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWTeamOverrideVarTable = "InstanceVars",
