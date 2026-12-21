@@ -325,6 +325,32 @@ public static class Authored150DravenChecks
         }
     }
 
+    [Check("scripting.authored150-draven-an-axe-is-caught-as-it-lands-or-lost")]
+    public static void AxeIsCaughtAsItLandsOrLost()
+    {
+        // Riot's traffic: every catch at the landing (1.2 s after the hit), from up to 145 away. A late arrival finds nothing.
+        foreach (var (away, late, caught) in new[] { (140.0, false, true), (150.0, false, false), (400.0, true, false) })
+        {
+            using var match = Arena();
+            TestAssert.True(match.Cast(0, match.Hero), "Spinning Axe casts");
+            match.Advance(0.1);
+            match.Hero.HeroAutoAcquire = true;
+            for (var i = 0; i < 40 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
+            match.Hero.HeroAutoAcquire = false;
+            match.Hero.Target = null;
+            match.Foe.Position = new Position2(9000, 7000);
+            match.Advance(0.05);
+            var axe = match.Module.Buffs!.Find(match.Hero, "DravenSpinningReturnCatch")!;
+            var land = (Amberline.Scripting.BuildingBlocks.Runtime.BbTable)(axe.Stacks.Count > 0 ? axe.Stacks[^1].Vars : axe.InstanceVars)["LandPos"]!;
+            var point = new Position2(Convert.ToDouble(land["x"]), Convert.ToDouble(land["z"]));
+            match.Hero.Position = point + new Position2(0, away);
+            match.Advance(1.3);
+            if (late) { match.Hero.Position = point; match.Advance(0.6); }
+            TestAssert.Equal(caught, Buff(match.Hero, "DravenSpinningAttack") is not null, $"{away} from the axe, late {late}, at {match.Hero.Position}, axe {point}");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
+        }
+    }
+
     [Check("scripting.authored150-draven-one-attack-spends-one-axe-of-two")]
     public static void OneAxePerAttack()
     {
