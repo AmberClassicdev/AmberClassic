@@ -107,8 +107,8 @@ BuffOnMoveEndBuildingBlocks = {
   {Function = BBElse, Params = {}, SubBlocks = {
     {Function = BBPlayAnimation, Params = {AnimationName = "Spell3_standup", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false, Riot150Standup = true}},
   }},
-  {Function = BBStopCurrentOverrideAnimation, Params = {TargetVar = "Owner", AnimationName = "Spell3", Blend = false}},
-  {Function = BBStopCurrentOverrideAnimation, Params = {TargetVar = "Owner", AnimationName = "Spell3_landing", Blend = false}},
+  {Function = BBStopCurrentOverrideAnimation, Params = {TargetVar = "Owner", AnimationName = "Spell3", Blend = true}},
+  {Function = BBStopCurrentOverrideAnimation, Params = {TargetVar = "Owner", AnimationName = "Spell3_landing", Blend = true}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Radius", DataField = "CastRadius", SpellName = "KhazixE"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "BaseDamage", Effect = 1, SpellName = "KhazixE", LevelVar = "Level", LevelVarTable = "InstanceVars"}},
   {Function = BBGetSpellCoefficient, Params = {DestVar = "ADRatio", Coefficient = 1, SpellName = "KhazixE"}},
