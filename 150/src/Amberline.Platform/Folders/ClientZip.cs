@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
@@ -63,8 +64,8 @@ internal static class ClientZip
     internal static string StagingFor(string install) => FolderMove.Full(install) + ".client-zip";
 
     /// <summary>
-    /// Unpacks into <paramref name="staging"/> what an install uses: the game's release folder, its one language project (the install's own rule,
-    /// <see cref="FolderMove.LanguageFolder"/>, read from the unpacked game), the AIR client's own entries (<see cref="FolderMove.AirEntries"/>) without
+    /// Unpacks into <paramref name="staging"/> what an install uses: the game's release folder, every language project beside it (1.0.0.150 line,
+    /// 20 December 2026; before, only the one of the game's own locale, <see cref="FolderMove.LanguageFolder"/>), the AIR client's own entries (<see cref="FolderMove.AirEntries"/>) without
     /// its <c>logs</c> folder, and with <paramref name="launcher"/> the 2011 launcher's own files (<see cref="ClassicLauncherFiles.Required"/> and its
     /// <c>releasemanifest</c>). The staging folder is laid out as the install is (<c>game\projects\...</c>, <c>air</c>, <c>launcher</c>). A leftover of an
     /// interrupted run is removed and redone first. Every refusal is an <see cref="InstallRefusedException"/> with one plain sentence; after a refusal,
@@ -89,17 +90,19 @@ internal static class ClientZip
         var launcherFiles = launcher && layout.Launcher is { } found ? Under(found, "launcher/", rest =>
             rest.Equals("releasemanifest", StringComparison.OrdinalIgnoreCase) ||
             ClassicLauncherFiles.Required.Any(file => rest.Equals(file.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase))) : [];
-        // The language project is known only once the game's own locale is unpacked, so the space it needs is the largest project beside the game.
         // Port 1.0.0.150: the server scripts' release beside the game (the host's install moves it in, ClientPlan.Make).
         var scripts = Under(layout.Game + ServerScripts, "game/" + ServerScripts);
-        var largestLanguage = entries.Where(item => item.Name.StartsWith(layout.Game + "projects/", StringComparison.OrdinalIgnoreCase))
-            .Select(item => (Project: item.Name[(layout.Game.Length + "projects/".Length)..].Split('/')[0], item.Entry.Length))
-            .Where(item => !item.Project.Equals("lol_game_client", StringComparison.OrdinalIgnoreCase))
-            .GroupBy(item => item.Project, StringComparer.OrdinalIgnoreCase).Select(project => project.Sum(item => item.Length)).DefaultIfEmpty(0).Max();
+        // 1.0.0.150 line (owner's choice of 20 December 2026, every language in the client bundle; the start asks one, GameLanguage): every language
+        // project beside the game (game/projects/lol_game_client_<xx_yy>/), not only the one of the game's own locale.
+        var languages = entries.Where(item => item.Name.StartsWith(layout.Game + "projects/", StringComparison.OrdinalIgnoreCase))
+            .Select(item => item.Name[(layout.Game.Length + "projects/".Length)..].Split('/')[0])
+            .Where(project => Regex.IsMatch(project, "^lol_game_client_[A-Za-z]{2}_[A-Za-z]{2}$", RegexOptions.CultureInvariant))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(project => Under(layout.Game + "projects/" + project + "/", "game/projects/" + project + "/")).ToList();
         Prepare(staging);
         try
         {
-            var meter = new Meter(progress) { Total = Bytes(game) + Bytes(scripts) + Bytes(air) + Bytes(launcherFiles) + largestLanguage };
+            var meter = new Meter(progress) { Total = Bytes(game) + Bytes(scripts) + Bytes(air) + Bytes(launcherFiles) + Bytes(languages) };
             // The space the unpacked files take. The install that follows renames them on this drive, so it needs none of its own (MakePlan and
             // ClientPlan still check theirs).
             var root = Path.GetPathRoot(staging)!;
@@ -118,9 +121,7 @@ internal static class ClientZip
             }
             Extract(game);
             var stagedGame = Path.Combine(staging, FolderMove.GameRelease);
-            var language = FolderMove.LanguageFolder(stagedGame) is { } name ? Under(layout.Game + "projects/" + name + "/", "game/projects/" + name + "/") : [];
-            meter.Total += Bytes(language) - largestLanguage;
-            Extract(language);
+            Extract(languages);
             Extract(scripts);
             Extract(air);
             Extract(launcherFiles);

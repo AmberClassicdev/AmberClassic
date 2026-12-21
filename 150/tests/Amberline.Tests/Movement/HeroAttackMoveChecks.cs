@@ -46,8 +46,11 @@ public static partial class ChampionLiveRegressionChecks
             {
                 var stopped = capture.Packets.Where(packet => Opcode(packet) == 0x39 &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == hero.NetId).ToArray();
-                TestAssert.Equal(launched ? 0 : 1, stopped.Length,
-                    "only the canceled attack receives the native instant-stop packet");
+                // Patch 150: a launched swing whose period still runs gets the stop after the hit (0x03: no DestroyMissile, the shot flies on)
+                // before the move's route, as Riot's 1.0.0.150 server sent it (ProtocolSpellEffectSink.HeroSwingStillPlaying); a cut windup its 0x11.
+                TestAssert.Equal(1, stopped.Length, "one stop-attack before the move");
+                TestAssert.Equal(launched ? CombatPackets.StandingSwingFlags : CombatPackets.CancelWindupFlags, stopped[0].Plaintext.Span[5],
+                    "the launched swing keeps its hit; only the cut one destroys its missile");
             }
             var health = enemy.Health;
             match.Runtime.Combat.CombatTick(1);
@@ -331,8 +334,12 @@ public static partial class ChampionLiveRegressionChecks
                 var route = AnnieSent(0xC2);
                 TestAssert.False(swing && route,
                     $"{team} step {step}: Annie's route/stop shares the flush of her 0x0D");
-                TestAssert.False(route && windingBefore && !AnnieSent(0x39),
-                    $"{team} step {step}: Annie's route/stop lands inside an uncancelled windup");
+                // Patch 150: the one-point stop of the walk the swing cut comes one step after the swing, inside its windup, as Riot's
+                // 1.0.0.150 server sent it (CombatService.HeroSwingStopPath150); a walk still may not.
+                var walked = match.Captures[0].Packets.Any(packet => IsOpcode(packet, 0xC2) && (packet.Plaintext.Length - 9) / 8 >= 2 &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == annie.NetId);
+                TestAssert.False(walked && windingBefore && !AnnieSent(0x39),
+                    $"{team} step {step}: Annie's route lands inside an uncancelled windup");
                 if (swing) swings.Add(step);
                 var routed = annie.Target is not null || annie.Waypoints.Count > 1 ||
                     annie.Waypoints.Count == 1 && Distance(annie.Position, annie.Waypoints[0]) > 3.0;

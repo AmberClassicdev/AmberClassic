@@ -457,6 +457,8 @@ public sealed class PlatformServices
                 // shows others' pages); saving and selecting are the session's own.
                 case ("masteryBookService", "getMasteryBook"):
                     var bookOwner = BySummoner(N(0));
+                    // NOT RETAIL: the role presets, given once to each summoner at level 30, new and old accounts alike (RolePresets).
+                    masteryBooks.GivePresets(bookOwner.SummonerId, AirDtos.KnownTalents(bookOwner.Loadout.Masteries), bookOwner.Loadout.SummonerLevel);
                     return PlatformMasteryBooks.Book(bookOwner.SummonerId,
                         masteryBooks.For(bookOwner.SummonerId, AirDtos.KnownTalents(bookOwner.Loadout.Masteries)));
                 case ("masteryBookService", "saveMasteryBook"):
@@ -560,7 +562,7 @@ public sealed class PlatformServices
     /// <c>promoGamesPlayedLastUpdated</c>), and SummonerProfileController.onRetrieveLifetimeStatsSuccess reads
     /// <c>playerStats.promoGamesPlayed</c> from any non-null answer (it builds an empty PlayerStats only when the whole answer is null).
     /// Without it the handler stopped on a null reference before <c>isSummonerStatsLoaded</c> ("Uncaught error: null" then
-    /// TypeError #1009 in Teddy's log of 19/12 each time the profile opened), and the summary kept its spinner.
+    /// TypeError #1009 in the owner's log of 19/12 each time the profile opened), and the summary kept its spinner.
     /// Reconstruction: the count is 0 and the date absent. The client shows it only under the loyalty promotion
     /// (<c>loyalty_promo_button_label</c>, platform switch <c>displayPromotionalGamesEnabled</c>), which this server does not set.
     /// </summary>
