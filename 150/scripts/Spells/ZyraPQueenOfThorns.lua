@@ -45,8 +45,10 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBShowHealthBar, Params = { UnitVar = "Owner", Show = false } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Death", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = true } },
   { Function = BBOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Idle1", OverrideAnim = "Underground" } },
-  -- What the player sees of the form: a seed (ZyraPQueenOfThornsSpawn) takes her place and the Vengeful Plant grows out of it. Riot sends no
-  -- fade on her body, so none is pushed here (ZyraFaded stays 0).
+  -- What the player sees of the form: her body fades out over 1.75 s while a seed (ZyraPQueenOfThornsSpawn) takes her place and grows the
+  -- Vengeful Plant. The fade is lifted when she comes back (ZyraPassiveDeathDisplay's BuffOnResurrect).
+  { Function = BBPushCharacterFade, Params = { TargetVar = "Owner", FadeAmount = 0, fadeTime = 1.75, IDVar = "ZyraFadeID", IDVarTable = "CharVars" } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ZyraFaded", SrcValue = 1 } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "DeathPos" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "DeathPos", SrcVar = "DeathPos" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ZyraPlantUp", SrcValue = 0 } },
