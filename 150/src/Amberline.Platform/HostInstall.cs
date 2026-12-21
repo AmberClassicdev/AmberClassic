@@ -47,7 +47,7 @@ public sealed record HostClients(string? Game, string? Air, bool DeleteOriginals
 
 /// <summary>
 /// The picked game and AIR client brought into a one-folder install, with the player installer's move code (<see cref="FolderMove"/>):
-/// the game's release folder and its language project beside it go to <c>game\projects\...</c>, and only the AIR client's own files
+/// the game's release folder and its language projects beside it go to <c>game\projects\...</c>, and only the AIR client's own files
 /// (<see cref="FolderMove.AirEntries"/>, never anything else of its folder) to <c>air</c>. A picked folder inside the install is used
 /// where it is, and one the install has its own copy of stays as it is. With the host's yes the originals go: a rename on one drive;
 /// on another drive, or with a no, a copy whose every file is checked first. All or none. Folders a player install on this PC runs
@@ -81,7 +81,8 @@ internal sealed record ClientPlan(IReadOnlyList<FolderMove.Move> Moves, IReadOnl
                 if (RetailClients.GameProblem(pickedGame, pins.Game) is { } wrong) throw new InstallRefusedException($"Amberline cannot bring in that game folder: {wrong}.");
                 var source = FolderMove.Full(pickedGame);
                 moves.Add(new("game", source, target));
-                if (FolderMove.LanguageProject(source) is { } language)
+                // 1.0.0.150 line: every language project beside the game, not only the game's own.
+                foreach (var language in FolderMove.LanguageProjects(source))
                 {
                     var languageTarget = Path.Combine(folder, "game", "projects", Path.GetFileName(language));
                     FolderMove.NotThere(languageTarget, "game's language files");

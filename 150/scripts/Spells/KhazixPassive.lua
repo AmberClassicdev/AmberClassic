@@ -8,6 +8,8 @@
 -- the rank; the cooldown left is put back, since BBSetSpell clears it; the RiotZed public source swaps the same way). Evolved Q adds KhazixQ Effect5 to his attack range (150 tooltip). Evolved E
 -- resets Leap's cooldown on a champion kill or assist (150 tooltip). Each evolved slot also gets its 150 buff (KhazixQEvo, KhazixWEvo,
 -- KhazixEEvo, KhazixREvo: the icon and tooltip of the evolution, and for R the evolved camouflage's own effect); CharScriptKhazix preloads them.
+-- Those buffs are BUFF_Aura (type 1), as Riot's 1.0.0.151 server sent them (19 of 19 adds, after the evolution's cast and voice): a
+-- BUFF_Internal buff never reaches the client, and the evolution's icon never showed.
 -- The Hunt is On!: once Kha'Zix and an enemy Rengar are both level 16 (contemporary player reports, September 2012; no 150 file gives the
 -- moment), Kha'Zix gets KhazixHunt and Rengar KhazixHuntEnemy (KhazixHunt.lua says who wins what).
 -- Isolated enemies near him are marked for his client (KhazixQAlone.lua).
@@ -16,6 +18,90 @@
 -- take their _evo clips, the evolution's spell (KhazixQEvo ..., whose 150 record plays Evo2Q ...) is put in the free extra slot
 -- (ExtraSpell5, empty in the 150 character file) and cast, and a ready Unseen Threat is added again so that its hands show the new pair.
 -- Unseen Threat's hit draws khazix_p_tar.troy where the target stands (preloaded by the KhazixPDamage 150 file).
+-- Riot's 1.0.0.151 server changed Kha'Zix's voice at each evolution (ChangeCharacterVoice, in the frame of the evolution's cast): "_evo_Q",
+-- then "_evo_QW", "_evo_QWE", "_evo_QE", "_evo_QER", "_evo_QR" (19 evolutions in 7 games). Every game evolved Q first, so whether the letters
+-- follow the slots or the order of the evolutions is not shown; they follow the slots here (a choice).
+local Voice = {Function = BBIf, Params = {Value1 = 1, Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {
+  {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 0, DestVar = "Voice0"}},
+  {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 1, DestVar = "Voice1"}},
+  {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 2, DestVar = "Voice2"}},
+  {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 3, DestVar = "Voice3"}},
+  {Function = BBIf, Params = {Src1Var = "Voice0", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBIf, Params = {Src1Var = "Voice1", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+      {Function = BBIf, Params = {Src1Var = "Voice2", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+        {Function = BBIf, Params = {Src1Var = "Voice3", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_QWER"}},
+        }},
+        {Function = BBElse, Params = {}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_QWE"}},
+        }},
+      }},
+      {Function = BBElse, Params = {}, SubBlocks = {
+        {Function = BBIf, Params = {Src1Var = "Voice3", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_QWR"}},
+        }},
+        {Function = BBElse, Params = {}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_QW"}},
+        }},
+      }},
+    }},
+    {Function = BBElse, Params = {}, SubBlocks = {
+      {Function = BBIf, Params = {Src1Var = "Voice2", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+        {Function = BBIf, Params = {Src1Var = "Voice3", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_QER"}},
+        }},
+        {Function = BBElse, Params = {}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_QE"}},
+        }},
+      }},
+      {Function = BBElse, Params = {}, SubBlocks = {
+        {Function = BBIf, Params = {Src1Var = "Voice3", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_QR"}},
+        }},
+        {Function = BBElse, Params = {}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_Q"}},
+        }},
+      }},
+    }},
+  }},
+  {Function = BBElse, Params = {}, SubBlocks = {
+    {Function = BBIf, Params = {Src1Var = "Voice1", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+      {Function = BBIf, Params = {Src1Var = "Voice2", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+        {Function = BBIf, Params = {Src1Var = "Voice3", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_WER"}},
+        }},
+        {Function = BBElse, Params = {}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_WE"}},
+        }},
+      }},
+      {Function = BBElse, Params = {}, SubBlocks = {
+        {Function = BBIf, Params = {Src1Var = "Voice3", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_WR"}},
+        }},
+        {Function = BBElse, Params = {}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_W"}},
+        }},
+      }},
+    }},
+    {Function = BBElse, Params = {}, SubBlocks = {
+      {Function = BBIf, Params = {Src1Var = "Voice2", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+        {Function = BBIf, Params = {Src1Var = "Voice3", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_ER"}},
+        }},
+        {Function = BBElse, Params = {}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_E"}},
+        }},
+      }},
+      {Function = BBElse, Params = {}, SubBlocks = {
+        {Function = BBIf, Params = {Src1Var = "Voice3", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+          {Function = BBSetVoiceOverride, Params = {TargetVar = "Owner", OverrideSuffix = "_evo_R"}},
+        }},
+        {Function = BBElse, Params = {}, SubBlocks = {
+        }},
+      }},
+    }},
+  }},
+}}
 BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 0, DestVar = "Evolved"}},
   {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
@@ -95,14 +181,15 @@ BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 0, DestVar = "Evolved"}},
   {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
     {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixQEvo"}, SubBlocks = {
-      {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixQEvo", BuffAddType = BUFF_REPLACE_EXISTING,
-        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
-        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
       {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Hide_Claws", OverrideAnim = "NONE", OwnerVar = "Owner"}},
       {Function = BBSetSpell, Params = {SlotNumber = 4, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "KhazixQEvo", TargetVar = "Owner"}},
       {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Owner", PosVar = "Owner", EndPosVar = "Owner", OverrideCastPosition = false,
         SlotNumber = 4, SlotType = ExtraSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true, FireWithoutCasting = false,
         UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
+      Voice,
+      {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixQEvo", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
       {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
         {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
           StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
@@ -113,15 +200,16 @@ BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 1, DestVar = "Evolved"}},
   {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
     {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixWEvo"}, SubBlocks = {
-      {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixWEvo", BuffAddType = BUFF_REPLACE_EXISTING,
-        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
-        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
       {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell2", OverrideAnim = "Spell2_evo", OwnerVar = "Owner"}},
       {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Hide_Spikes", OverrideAnim = "NONE", OwnerVar = "Owner"}},
       {Function = BBSetSpell, Params = {SlotNumber = 4, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "KhazixWEvo", TargetVar = "Owner"}},
       {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Owner", PosVar = "Owner", EndPosVar = "Owner", OverrideCastPosition = false,
         SlotNumber = 4, SlotType = ExtraSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true, FireWithoutCasting = false,
         UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
+      Voice,
+      {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixWEvo", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
       {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
         {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
           StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
@@ -132,9 +220,6 @@ BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 2, DestVar = "Evolved"}},
   {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
     {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixEEvo"}, SubBlocks = {
-      {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixEEvo", BuffAddType = BUFF_REPLACE_EXISTING,
-        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
-        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
       {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Hide_Wings", OverrideAnim = "NONE", OwnerVar = "Owner"}},
       {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell3", OverrideAnim = "Spell3_evo", OwnerVar = "Owner"}},
       {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Spell3_landing", OverrideAnim = "Spell3_evo_landing", OwnerVar = "Owner"}},
@@ -143,6 +228,10 @@ BuffOnUpdateActionsBuildingBlocks = {
       {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Owner", PosVar = "Owner", EndPosVar = "Owner", OverrideCastPosition = false,
         SlotNumber = 4, SlotType = ExtraSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true, FireWithoutCasting = false,
         UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
+      Voice,
+      {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixEEvo", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
       {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
         {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
           StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
@@ -153,13 +242,14 @@ BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 3, DestVar = "Evolved"}},
   {Function = BBIf, Params = {Src1Var = "Evolved", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
     {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixREvo"}, SubBlocks = {
-      {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixREvo", BuffAddType = BUFF_REPLACE_EXISTING,
-        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
-        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
       {Function = BBSetSpell, Params = {SlotNumber = 4, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "KhazixREvo", TargetVar = "Owner"}},
       {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Owner", PosVar = "Owner", EndPosVar = "Owner", OverrideCastPosition = false,
         SlotNumber = 4, SlotType = ExtraSlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true, FireWithoutCasting = false,
         UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
+      Voice,
+      {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixREvo", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
       {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
         {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage", BuffAddType = BUFF_REPLACE_EXISTING,
           StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
@@ -230,3 +320,25 @@ local Wings = {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_
 }}
 BuffOnKillBuildingBlocks = {Wings}
 BuffOnAssistBuildingBlocks = {Wings}
+-- Unseen Threat's attack clip, as Riot's 1.0.0.151 server played it (6 spectator games, 114 times): Attack1 and Attack2 take
+-- Attack1_Passive in the frame where Kha'Zix starts an attack on an enemy champion while Unseen Threat is ready, and the next attack he
+-- starts, on any target, takes the clips back (113 of 113). None of his ~1 300 attacks on a minion or a monster played it, so the ready
+-- buff alone does not change the clip (Discord report of 20 December 2026: "Basic attacks uses the crit animation").
+BuffOnPreAttackBuildingBlocks = {
+  {Function = BBSetVarInTable, Params = {DestVar = "ThreatSwing", SrcValue = false}},
+  {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
+    {Function = BBIf, Params = {Src1Var = "Owner", Src2Var = "Target", CompareOp = CO_DIFFERENT_TEAM}, SubBlocks = {
+      {Function = BBIfHasBuff, Params = {OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "KhazixPDamage"}, SubBlocks = {
+        {Function = BBSetVarInTable, Params = {DestVar = "ThreatSwing", SrcValue = true}},
+      }},
+    }},
+  }},
+  {Function = BBIf, Params = {Src1Var = "ThreatSwing", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Attack1", OverrideAnim = "Attack1_Passive", OwnerVar = "Owner"}},
+    {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Attack2", OverrideAnim = "Attack1_Passive", OwnerVar = "Owner"}},
+  }},
+  {Function = BBElse, Params = {}, SubBlocks = {
+    {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Attack1", OwnerVar = "Owner"}},
+    {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Attack2", OwnerVar = "Owner"}},
+  }},
+}

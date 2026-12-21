@@ -19,7 +19,7 @@ public static partial class AirSocialChecks
         Authenticate(accounts, sessions, alice, "alice");
         Authenticate(accounts, sessions, bob, "bob");
         var social = Path.Combine(directory, "social");
-        await using (var host = new AirXmppHost(accounts, sessions, social, 0))
+        await using (var host = new AirXmppHost(accounts, sessions, social, 0) { AutoFriends = false })
         {
             await host.StartAsync();
             await using var a = await SocialClient.ConnectAsync(host.Port, alice, sessions, "alice");
@@ -47,7 +47,7 @@ public static partial class AirSocialChecks
             await a.SendAsync($"<presence to='{Jid(bob)}' type='subscribe'/>");
             await a.RosterAsync("pending-before-restart");
         }
-        await using (var host = new AirXmppHost(accounts, sessions, social, 0))
+        await using (var host = new AirXmppHost(accounts, sessions, social, 0) { AutoFriends = false })
         {
             await host.StartAsync();
             await using var b = await SocialClient.ConnectAsync(host.Port, bob, sessions, "bob");
@@ -78,7 +78,7 @@ public static partial class AirSocialChecks
         Authenticate(accounts, sessions, alice, "alice");
         Authenticate(accounts, sessions, bob, "bob");
         var bobToken = sessions.Require("bob").Token;
-        await using var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0);
+        await using var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0) { AutoFriends = false };
         await host.StartAsync();
         await using var a = await SocialClient.ConnectAsync(host.Port, alice, sessions, "alice");
         await using var b = await SocialClient.ConnectAsync(host.Port, bob, sessions, "bob");
@@ -107,7 +107,7 @@ public static partial class AirSocialChecks
         var bob = accounts.RegisterPublic("parkedtokenbob", "testing-password", "Bob");
         Authenticate(accounts, sessions, bob, "bob");
         var parkedChat = sessions.Require("bob").ChatToken;
-        await using var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0);
+        await using var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0) { AutoFriends = false };
         await host.StartAsync();
         await using var b = await SocialClient.ConnectAsync(host.Port, bob, sessions, "bob");
         sessions.Suspend("bob");
@@ -134,7 +134,7 @@ public static partial class AirSocialChecks
         Authenticate(accounts, sessions, alice, "alice");
         Authenticate(accounts, sessions, bob, "bob");
 
-        await using (var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0))
+        await using (var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0) { AutoFriends = false })
         {
             await host.StartAsync();
             await using (var unauthenticated = await SocialClient.OpenAsync(host.Port))
@@ -199,6 +199,11 @@ public static partial class AirSocialChecks
             TestAssert.True(roomInfo.Contains("muc#roominfo_occupants", StringComparison.Ordinal) && roomInfo.Contains("><value>2</value>", StringComparison.Ordinal), "MUC disco reports the bounded occupant count");
             await a.SendAsync($"<message to='{room}' type='groupchat'><body>room hello</body></message>", split: true);
             TestAssert.True((await b.ReadUntilAsync("room hello")).Contains("groupchat", StringComparison.Ordinal), "MUC relays bounded group messages");
+            // 1.70 ChatRoom.sendHiddenMessage: lobby state (the <invitelist> of InviteController.broadcastInviteStatus) goes out as a
+            // groupchat with a CDATA body and an "hm_" stanza id; room_groupMessageHandler hides it only if the id comes back.
+            await a.SendAsync($"<message to='{room}' id='hm_42' type='groupchat'><body><![CDATA[<body><invitelist><invitee name=\"Bob\" status=\"ACCEPTED\" /></invitelist></body>]]></body></message>", split: true);
+            var hidden = await b.ReadUntilAsync("invitelist");
+            TestAssert.True(hidden.Contains("id='hm_42'", StringComparison.Ordinal), "MUC keeps the sender's stanza id so 1.70 hidden lobby messages stay hidden");
 
             await a.SendAsync($"<iq type='set' id='block'><query xmlns='{AirXmppHost.PrivacyNamespace}'><list name='LOL'><item type='jid' value='{bobJid}' action='deny' order='1'/></list></query></iq>");
             await a.ReadUntilAsync("id='block'");

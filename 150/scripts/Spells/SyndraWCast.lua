@@ -45,18 +45,18 @@ local Throw = {
   -- Riot (replay 1.0.0.1501 ac137bec, 62 throws): Syndra_W_tar1 and Syndra_W_tar2 on the thrown object aimed at Syndra (W5 at rank 5);
   -- they and Syndra_W_cas are killed when the object lands (three FXKill at the landing). Left alive they stayed drawn on a living object.
   { Function = BBIf, Params = { Src1Var = "Level", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W5_tar1.troy", Flags = 0, EffectIDVar = "ThrowFx1", EffectIDVarTable = "NextBuffVars",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", BoneName = "spine", TargetBoneName = "Bird_head", EffectName = "Syndra_W5_tar1.troy", Flags = 0, EffectIDVar = "ThrowFx1", EffectIDVarTable = "NextBuffVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W5_tar2.troy", Flags = 0, EffectIDVar = "ThrowFx2", EffectIDVarTable = "NextBuffVars",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", BoneName = "spine", TargetBoneName = "Bird_head", EffectName = "Syndra_W5_tar2.troy", Flags = 0, EffectIDVar = "ThrowFx2", EffectIDVarTable = "NextBuffVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W_tar1.troy", Flags = 0, EffectIDVar = "ThrowFx1", EffectIDVarTable = "NextBuffVars",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", BoneName = "spine", TargetBoneName = "Bird_head", EffectName = "Syndra_W_tar1.troy", Flags = 0, EffectIDVar = "ThrowFx1", EffectIDVarTable = "NextBuffVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", EffectName = "Syndra_W_tar2.troy", Flags = 0, EffectIDVar = "ThrowFx2", EffectIDVarTable = "NextBuffVars",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", BoneName = "spine", TargetBoneName = "Bird_head", EffectName = "Syndra_W_tar2.troy", Flags = 0, EffectIDVar = "ThrowFx2", EffectIDVarTable = "NextBuffVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   } },

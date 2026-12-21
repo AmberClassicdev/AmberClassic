@@ -529,6 +529,15 @@ public static class DominionProps
     /// Sends each stage's 0xDA once, on the first tick at or after its start. The client seeks a clip to "now minus start", so a send
     /// at the start shows the clip from its first frame, and the frame-0 closing sound starts with it (batch 715). Each stage holds its last
     /// frame until the next one lands (<see cref="ClipFlags"/>).
+    /// <para>
+    /// A stage that would start before <see cref="SpawnHoldStart"/> is not sent with that start: the client asserts on a clip whose start is
+    /// not above 0.00001 while its duration is (LevelPropComponent::PlayAnimation and RenderableMeshComponent::PlayAnimation, owner's
+    /// r3dlog of 20 December 2026), and plays it from a seek past its end. That happens when the four stages (75 s) do not fit before the
+    /// release: the 150's shipped 45 s release put Close1 at -30 s and Close2 at -15 s. A stage that has ended by then is skipped (the next
+    /// clip's frame 0 is its last frame, so the pose is the same); a stage still running then plays its whole clip from
+    /// <see cref="SpawnHoldStart"/> to its planned end. Reconstruction (owner's rule of 19 December 2026: choose and say so); the 132's 80 s
+    /// release starts Close1 at 5 s and is unchanged.
+    /// </para>
     /// </summary>
     public sealed class StairAnimator
     {
@@ -541,9 +550,19 @@ public static class DominionProps
             var stages = StairStages(release);
             for (var index = 0; index < stages.Count; index++)
             {
-                if (_sent[index] || now < stages[index].Start) continue;
-                _sent[index] = true;
                 var (name, start, duration) = stages[index];
+                if (start < SpawnHoldStart)
+                {
+                    var end = start + duration;
+                    if (end <= SpawnHoldStart)
+                    {
+                        _sent[index] = true;
+                        continue;
+                    }
+                    (start, duration) = (SpawnHoldStart, end - SpawnHoldStart);
+                }
+                if (_sent[index] || now < start) continue;
+                _sent[index] = true;
                 packets.Add(LevelPropPackets.Animation(OrderStairsNetId, name, (float)start, PacketSeconds(duration), ClipFlags));
                 packets.Add(LevelPropPackets.Animation(ChaosStairsNetId, name, (float)start, PacketSeconds(duration), ClipFlags));
             }

@@ -204,12 +204,11 @@ public sealed partial class ReplicationDelivery
             if (observer.View.CharacterData.Add(key)) Send(observer, model.Packet);
             return;
         }
-        // Batch 256: every 0x6A runs both of the client's pop handlers (one clears the stack, the other erases the id), so a pop of one
-        // held layer leaves the client with none of the unit's layers: the view forgets them all, and the repair pass of Flush pushes back, in id
-        // order, the ones the ledger still holds (a buried layer under a popped top, a live layer beside a stale one).
-        // Reconstruction: the retail wire of a pop is this 9-byte packet; whether the retail server pushed the remaining layers again is server-side.
-        if (!observer.View.CharacterData.Contains(key)) return;
-        observer.View.CharacterData.RemoveWhere(held => held.Actor == model.Actor);
+        // 1.0.0.150: the 9-byte pop (0x64, handler 0x814a60) erases only the first entry of the stack with this id (0x923c20); the other layers
+        // of the unit stay on the client, so the view forgets only this one. (In 132 both pop handlers sat on 0x6B and a pop cleared the whole
+        // stack; forgetting them all here made the repair pass of Flush push the remaining layers a second time, and the next pop of such a
+        // layer left its duplicate on the client.)
+        if (!observer.View.CharacterData.Remove(key)) return;
         Send(observer, model.Packet);
     }
 
