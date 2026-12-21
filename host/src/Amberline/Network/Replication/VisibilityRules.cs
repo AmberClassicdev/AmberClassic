@@ -398,10 +398,38 @@ public static class VisibilityRules
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(balls);
         ArgumentNullException.ThrowIfNull(additionalProviders);
-        var providers = new List<VisionProvider>();
+        return new List<VisionProvider>(TeamProviders(world, team, additionalProviders));
+    }
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, CPU and garbage collection, 20 December 2026): the same providers as <see cref="BuildTeamProviders"/>, in the
+    /// same order, read from the world as the caller walks them instead of copied into a list first. A cloud bench of a v1 game put 36 % of the
+    /// server's allocations in those lists, built afresh for each "does this team see that unit" question; a question that stops at the first
+    /// provider that sees the unit now reads only the providers before it. Walk it only while the world does not change.
+    /// </summary>
+    public static IEnumerable<VisionProvider> EnumerateTeamProviders(
+        WorldState world,
+        Team team,
+        IEnumerable<BallProjection> balls,
+        Func<Team, IEnumerable<VisionProvider>> additionalProviders)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(balls);
+        ArgumentNullException.ThrowIfNull(additionalProviders);
+        return TeamProviders(world, team, additionalProviders);
+    }
+
+    private static IEnumerable<VisionProvider> TeamProviders(
+        WorldState world,
+        Team team,
+        Func<Team, IEnumerable<VisionProvider>> additionalProviders)
+    {
         if (team is Team.Order or Team.Chaos)
-            providers.Add(new(MapDefinitions.ShopPosition(team), ShopVisionRange, 0.0, isUnit: false));
-        AddAttackReveals(world, team, providers);
+            yield return new(MapDefinitions.ShopPosition(team), ShopVisionRange, 0.0, isUnit: false);
+        // The bubble an enemy attacker shows (AddAttackReveals), before the team's own bubbles.
+        foreach (var entity in world.Entities.Values)
+            if (entity.Alive && entity.AttackRevealRemaining[(int)team] > 0.0)
+                yield return new(entity.AttackRevealPosition[(int)team], 400.0, entity.SelectionRadius);
 
         foreach (var entity in world.Entities.Values)
         {
@@ -413,14 +441,13 @@ public static class VisibilityRules
             // grass-check radius: a turret's SelectionRadius, 0 for an inhibitor or nexus.
             var grassRadius = !IsBuilding(entity) ? entity.SelectionRadius
                 : entity.Kind == EntityKind.Turret || entity.UnitType == UnitType.Turret ? TurretBody(entity).Selection : 0.0;
-            providers.Add(new(entity.Position, radius, grassRadius));
+            yield return new(entity.Position, radius, grassRadius);
         }
 
         // The Orianna ball also has the timed bubble its OrianaGhostMinion script adds (BBAddPosPerceptionBubble, 225); additionalProviders
         // carries it. Since batch 306 the ball unit sees its own OriannaBall bubble (700) too, as above.
-
-        providers.AddRange(additionalProviders(team));
-        return providers;
+        foreach (var provider in additionalProviders(team))
+            yield return provider;
     }
 
     /// <summary>Whether Paranoia's nearsight holds on the unit (NearSight.luaobj's SetNearSight, the NearSight buff).</summary>

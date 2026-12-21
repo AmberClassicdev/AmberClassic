@@ -84,7 +84,10 @@ public sealed class SpatialIndex<T>
         var maxColumn = ToCellCoordinate(x + radius);
         var minRow = ToCellCoordinate(z - radius);
         var maxRow = ToCellCoordinate(z + radius);
-        var hits = new List<Entry>();
+        // NOT RETAIL (Amber Classic, garbage collection, 20 December 2026): the hits gather in a list kept per thread, cleared at each query;
+        // only the answer array is new. Query calls nothing back, so a list is never in use twice at once.
+        var hits = _scratch ??= new List<Entry>();
+        hits.Clear();
 
         for (var column = minColumn;; column++)
         {
@@ -108,8 +111,13 @@ public sealed class SpatialIndex<T>
         }
 
         hits.Sort(static (left, right) => left.Sequence.CompareTo(right.Sequence));
-        return hits.Select(static entry => entry.Item).ToArray();
+        var items = hits.Count == 0 ? Array.Empty<T>() : new T[hits.Count];
+        for (var index = 0; index < items.Length; index++) items[index] = hits[index].Item;
+        hits.Clear();
+        return items;
     }
+
+    [ThreadStatic] private static List<Entry>? _scratch;
 
     private Cell GetCell(double x, double z) => new(ToCellCoordinate(x), ToCellCoordinate(z));
 

@@ -205,6 +205,12 @@ internal static class ProductionMatchComposition
                 foreach (var packet in holder.BuildCombatState(unit))
                     delivery.Enqueue(packet);
             });
+        // Patch 150: the stop that follows a swing which cut a live route (CombatService.HeroSwingStopPath150).
+        combat.HeroSwingStopPath150 = hero =>
+        {
+            if (hero.ForcedMove is null && effects.IsReferenceReady(hero))
+                effects.SendWaypoints(hero, movement.InstallStop(hero), world.Clock.SyncId());
+        };
         var buffVision = new ProtocolBuffVisionSink(world.Get, world.Allocate, delivery);
         var buffEffects = new BuffEffectService(effects, buffVision,
             entity => world.Clock.SyncId());
@@ -350,8 +356,9 @@ internal static class ProductionMatchComposition
             effects, itemTransport, navigation, data);
         var itemVision = new ItemVisionService(world);
         holder.ItemVision = itemVision;
+        // Read as the question walks it, not copied into a list first (same providers, same order).
         IEnumerable<VisionProvider> TeamVision(Team team) =>
-            VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
+            VisibilityRules.EnumerateTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
         var passives = new ItemPassiveService(world, data, buffs, buffEffects,
             spellCombat, effects, stats, rng);
         var damage = new ItemDamageService(world, buffs, buffEffects, passives,
@@ -361,245 +368,250 @@ internal static class ProductionMatchComposition
         var boxes = new ShacoBoxService(world, movement, combat, effects, rng, navigation, data);
         // Recipient callbacks retain their legacy order; hero ticks follow world order.
         var dispatcher = new ChampionSpellDispatcher([
-            new BbChampionModule("Shaco", data),
+            new BbChampionModule("Shaco", data, eager: false),
             // BuildingBlocks engine (M2): Soraka runs from her shipped scripts. Her hooks join the match only when she is in it.
             // Phase 3 (19 October 2026): Annie is the pilot conversion, her shipped scripts are the only Annie (the hand-written module is gone).
-            new BbChampionModule("Annie", data), new BbChampionModule("Soraka", data),
+            new BbChampionModule("Annie", data, eager: false), new BbChampionModule("Soraka", data, eager: false),
             // Phase 3 (19 October 2026, W27): Blitzcrank runs from his shipped scripts; the hand-written module is gone.
-            new BbChampionModule("Blitzcrank", data),
+            new BbChampionModule("Blitzcrank", data, eager: false),
             // Phase 3 (19 October 2026, W36): Orianna runs from her shipped scripts, the ball included (a spawned placemarker); the hand-written module is gone.
-            new BbChampionModule("Orianna", data),
+            new BbChampionModule("Orianna", data, eager: false),
             // Phase 3 (19 October 2026, W32): Lee Sin's shipped scripts are the only Lee Sin (the hand-written module is gone).
-            new BbChampionModule("LeeSin", data),
+            new BbChampionModule("LeeSin", data, eager: false),
             // BuildingBlocks engine (M3): the next script-driven champions, each registered once its whole kit runs.
-            new BbChampionModule("Taric", data), new BbChampionModule("Kayle", data), new BbChampionModule("Ryze", data),
-            new BbChampionModule("Sivir", data),
+            new BbChampionModule("Taric", data, eager: false), new BbChampionModule("Kayle", data, eager: false), new BbChampionModule("Ryze", data, eager: false),
+            new BbChampionModule("Sivir", data, eager: false),
             // Phase 3 (19 October 2026): Janna and Vayne run from their shipped scripts too (the hand-written modules are gone).
-            new BbChampionModule("Janna", data),
-            new BbChampionModule("Vayne", data),
+            new BbChampionModule("Janna", data, eager: false),
+            new BbChampionModule("Vayne", data, eager: false),
             // Phase 3 (19 October 2026): Ezreal runs from his shipped scripts (the hand-written module is gone).
-            new BbChampionModule("Ezreal", data),
+            new BbChampionModule("Ezreal", data, eager: false),
             // Phase 3 (19 October 2026): Yorick runs from his shipped scripts, the ghouls and the revenant among them (the hand-written module is gone).
-            new BbChampionModule("Yorick", data),
+            new BbChampionModule("Yorick", data, eager: false),
             // Phase 3 (19 October 2026): Nidalee runs from her shipped scripts too (the hand-written module is gone).
-            new BbChampionModule("Nidalee", data),
+            new BbChampionModule("Nidalee", data, eager: false),
             // Phase 3, new champions (19 October 2026, W37): Kassadin runs from his shipped scripts (wave 1, no engine work planned).
-            new BbChampionModule("Kassadin", data),
+            new BbChampionModule("Kassadin", data, eager: false),
             // Phase 3, new champions (19 October 2026, wave 1, W38): Udyr runs from his shipped scripts (no hand-written module ever existed).
-            new BbChampionModule("Udyr", data),
+            new BbChampionModule("Udyr", data, eager: false),
             // Phase 3, new champions (19 October 2026, W33c): Morgana runs from her shipped scripts (wave 2; the E01 render and call-for-help statuses are the batch 110 no-ops).
-            new BbChampionModule("Morgana", data),
+            new BbChampionModule("Morgana", data, eager: false),
             // Phase 3, new champions (19 October 2026, wave 2, W32c): Xin Zhao runs from his shipped scripts (no hand-written module ever existed).
-            new BbChampionModule("XinZhao", data),
+            new BbChampionModule("XinZhao", data, eager: false),
             // Phase 3, new champions (19 October 2026, wave 3, W23b): Amumu runs from his shipped scripts (no hand-written module ever existed).
-            new BbChampionModule("Amumu", data),
+            new BbChampionModule("Amumu", data, eager: false),
             // Phase 3, new champions (19 October 2026, W26d): Alistar runs from his shipped scripts (wave 3; one of the 13 retail bots).
-            new BbChampionModule("Alistar", data),
+            new BbChampionModule("Alistar", data, eager: false),
             // Phase 3, new champions (19 October 2026, wave 2, W19f): Brand runs from his shipped scripts (no hand-written module ever existed).
-            new BbChampionModule("Brand", data),
+            new BbChampionModule("Brand", data, eager: false),
             // Phase 3, new champions (19 October 2026, wave 5, W24b): Twisted Fate runs from his shipped scripts (no hand-written module ever existed).
-            new BbChampionModule("TwistedFate", data),
+            new BbChampionModule("TwistedFate", data, eager: false),
             // Phase 3, new champions (19 October 2026, wave 8, W35c): Tryndamere runs from his shipped scripts (the rage pool is the engine's E20/E14 work of batch 125).
-            new BbChampionModule("Tryndamere", data),
+            new BbChampionModule("Tryndamere", data, eager: false),
             // Phase 3, new champions (19 October 2026, W31c): Riven runs from her shipped scripts (wave 2; the engine bundle is batch 110, the reset duration batch 116).
-            new BbChampionModule("Riven", data),
+            new BbChampionModule("Riven", data, eager: false),
             // Phase 3, new champions (19 October 2026, wave 2, W30b): Zilean runs from his shipped scripts (no hand-written module ever existed).
-            new BbChampionModule("Zilean", data),
+            new BbChampionModule("Zilean", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 214): Garen runs from his shipped scripts (no hand-written module ever existed).
-            new BbChampionModule("Garen", data),
+            new BbChampionModule("Garen", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 215, wave 4): Master Yi runs from his shipped scripts (Meditate is a channel with the
             // wave 4 hooks, Highlander the kill and assist hooks of wave 3; the retail bot runs the shipped Bot and Task scripts).
-            new BbChampionModule("MasterYi", data),
+            new BbChampionModule("MasterYi", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 4, batch 216): Miss Fortune runs from her shipped scripts (E08 channel, E13 cast adjusters; a retail bot).
-            new BbChampionModule("MissFortune", data),
+            new BbChampionModule("MissFortune", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 4, batch 224): Shen runs from his shipped scripts (E07 Vorpal Blade, E08 Stand United; a retail bot).
-            new BbChampionModule("Shen", data),
+            new BbChampionModule("Shen", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 6, batch 237): Ashe runs from her shipped scripts (E02, E04, E06 and E12 of the wave plan; a retail bot).
-            new BbChampionModule("Ashe", data),
+            new BbChampionModule("Ashe", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 238): Cho'Gath runs from his shipped scripts (a retail bot; E06 kill hooks, E07 CharOnMiss, E16 scale).
-            new BbChampionModule("Chogath", data),
+            new BbChampionModule("Chogath", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 239, wave 4): Warwick runs from his shipped scripts (Eternal Thirst, Hungering Strike, Hunter's
             // Call, Blood Scent, Infinite Duress: the Suppression global E03 and the channel E08); a retail bot on the generic Bot scripts (batch 160).
-            new BbChampionModule("Warwick", data),
+            new BbChampionModule("Warwick", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 240, wave 4): Nunu runs from his shipped scripts (E08 Absolute Zero, the channel; a retail bot).
-            new BbChampionModule("Nunu", data),
+            new BbChampionModule("Nunu", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 5, batch 243): Malphite runs from his shipped scripts (no hand-written module ever existed; a retail bot).
-            new BbChampionModule("Malphite", data),
+            new BbChampionModule("Malphite", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 5, batch 245): Trundle runs from his shipped scripts (E02 ghost-proof pillar, E07 nearby-death hook; a retail bot).
-            new BbChampionModule("Trundle", data),
+            new BbChampionModule("Trundle", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 7, batch 247): Nasus runs from his shipped scripts (E01 statuses, E16 model scale; a retail bot).
-            new BbChampionModule("Nasus", data),
+            new BbChampionModule("Nasus", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 6, batch 249): Maokai runs from his shipped scripts (Sap Magic and the saplings are wave 6's
             // bundle; a retail bot, seated through this module and the generic Bot scripts).
-            new BbChampionModule("Maokai", data),
+            new BbChampionModule("Maokai", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 250, wave 8): Renekton runs from his shipped scripts (the fury pool, E16 scale, E21 colour; a retail bot).
-            new BbChampionModule("Renekton", data),
+            new BbChampionModule("Renekton", data, eager: false),
             // Phase 3, new champions (26 October 2026, wave 8, batch 251): Akali runs from her shipped scripts (E14 ammo buff, E20 energy pool,
             // the kill and assist hooks; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Akali", data),
+            new BbChampionModule("Akali", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 8, batch 255): Corki runs from his shipped scripts (the Missile Barrage ammo of E14 and E29,
             // the Valkyrie trail of the zone buffs; no hand-written module ever existed; not a retail bot).
-            new BbChampionModule("Corki", data),
+            new BbChampionModule("Corki", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 257, wave 8): Dr. Mundo runs from his shipped scripts (the health-cost pool E20, Burning Agony's
             // AdjustCooldown E13; not a retail bot, so the generic bot template seats him).
-            new BbChampionModule("DrMundo", data),
+            new BbChampionModule("DrMundo", data, eager: false),
             // Phase 3, new champions (26 October 2026, wave 8, batch 260): Rumble runs from his shipped scripts (the heat pool E20, the Danger Zone and
             // Overheat states, the Equalizer's drag aim E21; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Rumble", data),
+            new BbChampionModule("Rumble", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 258, waves 7 and 8): Karma runs from her shipped scripts (E14 Mantra charges,
             // E17 Spirit Bond's link and rectangle, E29 stacked adds, E21 spell level; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Karma", data),
+            new BbChampionModule("Karma", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 8, batch 261): Vladimir runs from his shipped scripts (the health-cost pool, the
             // Tides of Blood heal hook, Blood Gorged's max health; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Vladimir", data),
+            new BbChampionModule("Vladimir", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 262, wave 4): FiddleSticks runs from his shipped scripts (Drain and Crowstorm are the E08
             // channels, Dark Wind a bouncing crow; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("FiddleSticks", data),
+            new BbChampionModule("FiddleSticks", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 266, wave 4): Katarina runs from her shipped scripts (E08 Death Lotus, the channel;
             // E06 Voracity and E09 Grievous Wound of the earlier waves; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Katarina", data),
+            new BbChampionModule("Katarina", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 267, wave 4): Swain runs from his shipped scripts (Ravenous Flock's E13 cooldown adjuster,
             // the Carrion Renewal kill hook E06, Decrepify's beam statuses E01; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Swain", data),
+            new BbChampionModule("Swain", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 265, wave 4): Gragas runs from his shipped scripts (the channelled Drunken Rage, E08; the Barrel
             // Roll's detonation, the Body Slam dash and the Explosive Cask's knock-back; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Gragas", data),
+            new BbChampionModule("Gragas", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 268, wave 4): Tristana runs from her shipped scripts (E13 Buster Shot's AdjustCastInfo,
             // E06 Draw a Bead's kill and assist hooks, E09 Grievous Wound; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Tristana", data),
+            new BbChampionModule("Tristana", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 272, wave 3): Irelia runs from her shipped scripts (Ionian Duelist's enemy count and CC
             // reduction, Bladesurge's dash and kill reset, Hiten Style's heal and true damage, Equilibrium Strike, Transcendent Blades' four charges; not a
             // retail bot, so the generic bot template applies).
-            new BbChampionModule("Irelia", data),
+            new BbChampionModule("Irelia", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 273, wave 3): Jax runs from his shipped scripts (Counter Strike's dodge hook E07,
             // the Equipment Mastery aura of the character script; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Jax", data),
+            new BbChampionModule("Jax", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 275, wave 3): Poppy runs from her shipped scripts (the Valiant Fighter damage share, the
             // Paragon stacks on a hit and on being hit (E07), Devastating Blow's bonus, Heroic Charge's push and wall stun, Diplomatic Immunity's
             // target filter; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Poppy", data),
+            new BbChampionModule("Poppy", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 278, wave 3): Rammus runs from his shipped scripts (Spiked Shell's armour damage, Powerball's
             // roll with the RammusPB form, Defensive Ball Curl's RammusDBC form and damage return, Puncturing Taunt's taunt and armour debuff, Tremors'
             // timed area; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Rammus", data),
+            new BbChampionModule("Rammus", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 282, wave 3): Sona runs from her shipped scripts (Hymn of Valor, Aria of Perseverance and Song
             // of Discord are toggles that override the basic attack; Power Chord's every-third-spell upgrade; Crescendo's stun; not a retail bot, so the generic template applies).
-            new BbChampionModule("Sona", data),
+            new BbChampionModule("Sona", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 280, wave 3): Sion runs from his shipped scripts (Feel No Pain's block on
             // basic attacks (E07), Enrage's kill and assist stacks (E06), Cannibalism, Death's Caress and Cryptic Gaze; not a retail bot,
             // so the generic bot template applies).
-            new BbChampionModule("Sion", data),
+            new BbChampionModule("Sion", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 283, wave 3): Twitch runs from his shipped scripts (Deadly Venom's stacks on a hit (E07),
             // Ambush's stealth break on a launch (E12), Venom Cask, Expunge, Spray and Pray; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Twitch", data),
+            new BbChampionModule("Twitch", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 285, wave 2): Urgot runs from his shipped scripts (Zaun-Touched Bolt Augmenter
             // on his attacks and Acid Hunter, Acid Hunter and its homing child, Terror Capacitor, Noxian Corrosive Charge with its boom and
             // corrosive debuff, Hyper-Kinetic Position Reverser with its swap and suppression; not a retail bot, so the generic template applies).
-            new BbChampionModule("Urgot", data),
+            new BbChampionModule("Urgot", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 290, wave 2): Kennen runs from his shipped scripts (Mark of the Storm, Thundering
             // Shuriken, Electrical Surge with its empowered attack, Lightning Rush, Slicing Maelstrom; not a retail bot, so the generic template applies).
-            new BbChampionModule("Kennen", data),
+            new BbChampionModule("Kennen", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 289, wave 2): Singed runs from his shipped scripts (Empowered Bulwark, Poison Trail
             // with its applicators and marker, Mega Adhesive with its pool and slow, Fling, Insanity Potion; not a retail bot, so the generic template applies).
-            new BbChampionModule("Singed", data),
+            new BbChampionModule("Singed", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 294, wave 5): Evelynn runs from her shipped scripts (Hate Spike, Shadow Walk with its
             // stealth and next-hit slow, Ravage, Malice and Spite, and the passive Determined Killer; not a retail bot, so the generic template applies).
-            new BbChampionModule("Evelynn", data),
+            new BbChampionModule("Evelynn", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 295, wave 5): Pantheon runs from his shipped scripts (Aegis Protection,
             // Spear Shot, Aegis of Zeonia, Heartseeker Strike, Grand Skyfall; not a retail bot, so the generic template applies).
-            new BbChampionModule("Pantheon", data),
+            new BbChampionModule("Pantheon", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 299, wave 6): Galio runs from his shipped scripts (E04 and E18 of wave 6,
             // E08 channel, E10 spell hit; not a retail bot, so the generic template applies).
-            new BbChampionModule("Galio", data),
+            new BbChampionModule("Galio", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 300, wave 6): Teemo runs from his shipped scripts (Blinding Dart, Move Quick with its
             // passive and speed, Toxic Shot with its applicator, Noxious Trap with its mushrooms, Camouflage; not a retail bot, so the generic template applies).
-            new BbChampionModule("Teemo", data),
+            new BbChampionModule("Teemo", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 304, wave 6): Gangplank runs from his shipped scripts (E01, E04 and E06
             // of wave 6 are on master; not a retail bot, so the generic template applies).
-            new BbChampionModule("Gangplank", data),
+            new BbChampionModule("Gangplank", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 308, wave 6): Veigar runs from his shipped scripts (Baleful Strike with its kill
             // ability power, Dark Matter with its sight bubble and delayed area, Event Horizon with its marker ring, Primordial Burst, Equilibrium;
             // not a retail bot, so the generic template applies).
-            new BbChampionModule("Veigar", data),
+            new BbChampionModule("Veigar", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 312, wave 6): Caitlyn runs from her shipped scripts (E02, E04, E08,
             // E11 and E29 of wave 6 are on master; not a retail bot, so the generic template applies).
-            new BbChampionModule("Caitlyn", data),
+            new BbChampionModule("Caitlyn", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 313, wave 6): Nocturne runs from his shipped scripts (Umbra Blades, Duskbringer and its Dusk
             // Trail, Shroud of Darkness, Unspeakable Horror, Paranoia and its dash; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Nocturne", data),
+            new BbChampionModule("Nocturne", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 317, wave 6): Cassiopeia runs from her shipped scripts (Noxious Blast with its delayed
             // poison area and haste, Miasma with its growing cloud, Twin Fang with its poisoned-target refund, Petrifying Gaze with its front stun;
             // Deadly Cadence is her passive; not a retail bot, so the generic template applies).
-            new BbChampionModule("Cassiopeia", data),
+            new BbChampionModule("Cassiopeia", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 321, wave 6): Talon runs from his shipped scripts (Mercy, Noxian Diplomacy,
             // Rake, Cutthroat, Shadow Assault; E01, E02 and E18 of wave 6; not a retail bot, so the generic template applies).
-            new BbChampionModule("Talon", data),
+            new BbChampionModule("Talon", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 318, wave 6): Skarner runs from his shipped scripts (Crystal Slash with its
             // energy and slow, Crystalline Exoskeleton, Fracture with its missile, Impale with its stun, suppression and sight bubble;
             // not a retail bot, so the generic template applies).
-            new BbChampionModule("Skarner", data),
+            new BbChampionModule("Skarner", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 319, wave 6): Leona runs from her shipped scripts (E01, E02, E04, E15 and
             // E21 of wave 6 are on master; not a retail bot, so the generic template applies).
-            new BbChampionModule("Leona", data),
+            new BbChampionModule("Leona", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 7, batch 328): Karthus runs from his shipped scripts (Lay Waste, Wall of Pain, Defile, Requiem
             // and the Death Defied zombie life; E01, E04, E06, E08, E11, E17 and E18 of wave 7 are on master; not a retail bot, so the generic template applies).
-            new BbChampionModule("Karthus", data),
+            new BbChampionModule("Karthus", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 327, wave 7): Olaf runs from his shipped scripts (Undertow with its axe, Berserker Rage,
             // Vicious Strikes, Reckless Swing, Ragnarok; E01, E04, E07 and E16 of wave 7; not a retail bot, so the generic template applies).
-            new BbChampionModule("Olaf", data),
+            new BbChampionModule("Olaf", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 330, wave 7): Anivia runs from her shipped scripts (Flash Frost with its second press and
             // its flight's end, Crystallize's wall of ice blocks, Frostbite, Glacial Storm's toggle, Rebirth's egg; not a retail bot, so the generic
             // template applies).
-            new BbChampionModule("Anivia", data),
+            new BbChampionModule("Anivia", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 326, wave 6): Kog'Maw runs from his shipped scripts (Caustic Spittle, Bio-Arcane
             // Barrage, Void Ooze, Living Artillery; Icathian Surprise is his passive, the zombie life of E11). Not a retail bot, so the generic
             // bot template applies.
-            new BbChampionModule("KogMaw", data),
+            new BbChampionModule("KogMaw", data, eager: false),
             // Phase 3, new champions (25 October 2026, wave 7, batch 333): Lux runs from her shipped scripts (Light Binding, Prismatic Barrier,
             // Lucent Singularity, Final Spark and the Illumination passive; E01, E17 and E18 of wave 7 are on master; not a retail bot, so the generic template applies).
-            new BbChampionModule("Lux", data),
+            new BbChampionModule("Lux", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 334, wave 7): Xerath runs from his shipped scripts (Arcanopulse, Locus of Power, Mage Chains,
             // Arcane Barrage, Ascended Form; E01, E02, E03, E04, E17, E18, E24 and E29 of wave 7 are on master; not a retail bot, so the generic template applies).
-            new BbChampionModule("Xerath", data),
+            new BbChampionModule("Xerath", data, eager: false),
             // Phase 3, new champions (26 October 2026, wave 7, batch 332): Jarvan IV runs from his shipped scripts (Martial Cadence, Dragon Strike,
             // Golden Aegis, Demacian Standard and Cataclysm; E01, E02, E04 and E17 of wave 7 are on master; not a retail bot, so the generic template applies).
-            new BbChampionModule("JarvanIV", data),
+            new BbChampionModule("JarvanIV", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 337, wave 9): LeBlanc runs from her shipped scripts (Sigil of Silence and its mark,
             // Distortion and its return, Ethereal Chains, Mimic, Mirror Image's clone through LeblancMI); not a retail bot, so the generic template applies.
-            new BbChampionModule("Leblanc", data),
+            new BbChampionModule("Leblanc", data, eager: false),
             // Phase 3, new champions (25 October 2026, batch 338, wave 9): Wukong (MonkeyKing) runs from his shipped scripts (Crushing Blow, Decoy,
             // Nimbus Strike, Cyclone; Stone Skin is his passive). Not a retail bot, so the generic bot template applies.
-            new BbChampionModule("MonkeyKing", data),
+            new BbChampionModule("MonkeyKing", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 342, wave 9): Malzahar runs from his shipped scripts (Call of the Void with its two
             // portals, Null Zone, Malefic Visions, Nether Grasp, the Summon Voidling passive with its UncontrollablePet voidlings; not a retail bot,
             // so the generic template applies).
-            new BbChampionModule("Malzahar", data),
+            new BbChampionModule("Malzahar", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 339, wave 9): Heimerdinger runs from his shipped scripts (H-28G Evolution Turret with its
             // Minion.lua turrets, Hextech Micro-Rockets, CH-1 Concussion Grenade, UPGRADE!!! and Techmaturgical Repair Bots; E01, E02, E10 and E19 are on
             // master; not a retail bot, so the generic bot template applies).
-            new BbChampionModule("Heimerdinger", data),
+            new BbChampionModule("Heimerdinger", data, eager: false),
             // Phase 3, new champions (26 October 2026, batch 341, wave 9): Mordekaiser runs from his shipped scripts (Iron Man's shield pool,
             // Mace of Spades, Creeping Death, Siphon of Destruction, Children of the Grave with its ghost, a clone pet of the E19 family; not
             // a retail bot, so the generic template applies).
-            new BbChampionModule("Mordekaiser", data),
+            new BbChampionModule("Mordekaiser", data, eager: false),
             // Patch 1.0.0.132 (batch 769, 14 November 2026): the seven champions the 132 game data adds, each from its shipped scripts (the natives
             // and constants they need are BbNativeHandlers.Patch132.cs, BUFF_Shred, CO_IS_CLONE and SetImmovable; Viktor's Chaos Storm is a
             // BBSpawnPet of its own AI script, StormIdle.luaobj). None is a retail bot, so the generic bot template applies.
-            new BbChampionModule("Graves", data),
-            new BbChampionModule("Fizz", data),
-            new BbChampionModule("Volibear", data),
-            new BbChampionModule("Shyvana", data),
-            new BbChampionModule("Ahri", data),
-            new BbChampionModule("Viktor", data),
-            new BbChampionModule("Sejuani", data),
+            new BbChampionModule("Graves", data, eager: false),
+            new BbChampionModule("Fizz", data, eager: false),
+            new BbChampionModule("Volibear", data, eager: false),
+            new BbChampionModule("Shyvana", data, eager: false),
+            new BbChampionModule("Ahri", data, eager: false),
+            new BbChampionModule("Viktor", data, eager: false),
+            new BbChampionModule("Sejuani", data, eager: false),
             // NOT RETAIL: the fifteen champions 1.0.0.150 adds have no shipped gameplay script; their kits are written for Amberline
             // (150/scripts). Each joins ChampionCatalog's playable roster when its kit is written. Elise and Kha'Zix join this list with their
             // written character script: the release keeps theirs outside Characters/<name>/Scripts, so their closure has none until then.
-            new BbChampionModule("Darius", data), new BbChampionModule("Diana", data), new BbChampionModule("Draven", data),
-            new BbChampionModule("Elise", data), new BbChampionModule("Fiora", data), new BbChampionModule("Hecarim", data),
-            new BbChampionModule("Jayce", data), new BbChampionModule("Khazix", data), new BbChampionModule("Lulu", data),
-            new BbChampionModule("Nautilus", data), new BbChampionModule("Rengar", data), new BbChampionModule("Syndra", data),
-            new BbChampionModule("Varus", data), new BbChampionModule("Ziggs", data), new BbChampionModule("Zyra", data)]);
+            new BbChampionModule("Darius", data, eager: false), new BbChampionModule("Diana", data, eager: false), new BbChampionModule("Draven", data, eager: false),
+            new BbChampionModule("Elise", data, eager: false), new BbChampionModule("Fiora", data, eager: false), new BbChampionModule("Hecarim", data, eager: false),
+            new BbChampionModule("Jayce", data, eager: false), new BbChampionModule("Khazix", data, eager: false), new BbChampionModule("Lulu", data, eager: false),
+            new BbChampionModule("Nautilus", data, eager: false), new BbChampionModule("Rengar", data, eager: false), new BbChampionModule("Syndra", data, eager: false),
+            new BbChampionModule("Varus", data, eager: false), new BbChampionModule("Ziggs", data, eager: false), new BbChampionModule("Zyra", data, eager: false)]);
+        // NOT RETAIL (server start time, 20 December 2026): the champions of this match read their scripts now, so a broken closure still stops the
+        // start and no seat's first cast pays for the read; every other module reads its own the first time it is asked (BbChampionModule.Load).
+        foreach (var champion in (roster?.Select(seat => seat.ChampionName) ?? []).Append(orderChampion).Append(chaosChampion)
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+            (dispatcher.FindModule(champion) as BbChampionModule)?.Load();
         var spells = new SpellSystem(world, movement, spellCombat, effects,
             spellBuffs, hooks, dispatcher, data, rng, HeroOrderVisible,
             heroStats: stats);
@@ -837,71 +849,6 @@ internal static class ProductionMatchComposition
             {
                 ["script"] = failure.Script, ["hook"] = failure.Hook, ["message"] = failure.Message,
             });
-        // NOT RETAIL (Amber Classic practice tool, owner's request of 18 December 2026): the chat commands of the seats that may cheat
-        // ("[practice]" games give it to every human seat). /champ swaps the hero's champion in place (SwapChampion below).
-        var swaps = 0u;
-        PracticeTool? practice = null;
-        string? SwapChampion(Entity hero, string name)
-        {
-            if (hero.UnitType != UnitType.Hero || !hero.Alive) return "A living champion is required.";
-            if (hero.ScriptCharacterData is not null || hero.BuriedCharacterLayers.Count > 0)
-                return "Leave your current form first (transformation or stance).";
-            var champion = data.Champion(name);
-            // The old champion's own script buffs on the hero (its passive and what its spells put on it) leave with it; the buffs of items,
-            // masteries, summoner spells and other champions' scripts are kept.
-            if (dispatcher.FindModule(hero.ChampionName) is BbChampionModule old && old.Buffs is { } oldBuffs)
-                foreach (var instance in oldBuffs.OfUnit(hero).Where(instance => instance.CasterNetId == hero.NetId).ToArray())
-                    oldBuffs.RemoveAll(hero, instance.Name, hero);
-            var health = hero.MaxHealth > 0.0 ? hero.Health / hero.MaxHealth : 1.0;
-            var mana = hero.MaxMana > 0.0 ? hero.Mana / hero.MaxMana : 1.0;
-            hero.ChampionName = name;
-            hero.SkinId = 0;
-            hero.ActiveSpellNames.Clear();
-            hero.Radius = champion.PathfindingRadius;
-            hero.CombatRadius = champion.CombatRadius;
-            hero.SelectionRadius = champion.SelectionRadius;
-            hero.Target = null;
-            hero.AttackTarget = null;
-            stats.Refresh(hero);
-            HeroAttackTimings.Apply(hero, data);
-            hero.Health = Math.Max(1.0, hero.MaxHealth * health);
-            hero.Mana = hero.MaxMana * mana;
-            if (dispatcher.FindModule(name) is BbChampionModule scripted)
-            {
-                if (!scripted.IsBound)
-                {
-                    scriptHooks.Add(scripted.Bind(spells, LogScriptException));
-                    hooks.ScriptHooks = scriptHooks;
-                }
-                scripted.ActivateHero(hero);
-            }
-            // The client draws the new champion and builds its spellbook from it: the same character push with spells a transformation sends
-            // (BBPushCharacterData OverrideSpells, Nidalee's cougar). Its ids start far above the scripts' own.
-            effects.SendPushCharacterData(hero, 0x4000_0000u + ++swaps, name, useSpells: true);
-            practice?.ResetSkills(hero);
-            stats.Push(hero);
-            sessionLog?.Write("GAMEPLAY", "INFO", "practice.champion", new Dictionary<string, object?> { ["hero"] = hero.NetId, ["champion"] = name });
-            return null;
-        }
-        practice = new PracticeTool(world, data, combat, stats, effects, navigation, buffs, shopModel, waves, scheduler, heroOrders, spells,
-            SwapChampion);
-        practice.Participants = session.Participants;
-        // The greeting goes the way the slash commands' answers and the bots' lines go (the session's outbound path, DuelSession.QueuePrivateChat):
-        // a channel-5 chat envelope queued for one observer of the replication path never showed in the client (game 614, 18 December).
-        practice.Whisper = (seat, text) => session.QueuePrivateChat(seat, System.Text.Encoding.ASCII.GetBytes(text));
-        chat.Practice = practice;
-        chat.CommandHeard = (seat, line) => sessionLog?.Write("GAMEPLAY", "INFO", "practice.command",
-            new Dictionary<string, object?> { ["player"] = seat.PlayerId, ["text"] = line.Length > 128 ? line[..128] : line });
-        // A practice step that throws never ends the game: the tool stops for the rest of the match.
-        bots.PracticeTick = () =>
-        {
-            try { practice.Tick(); }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                bots.PracticeTick = null;
-                sessionLog?.Write("GAMEPLAY", "ERROR", "practice.tick.failed", new Dictionary<string, object?> { ["error"] = ex.ToString() });
-            }
-        };
         var gameplay = new ProductionGameplayDispatcher(movement, combat, spells,
             stats, items, world, effects, pets, heroOrders, HeroOrderVisible, fidelityTrace, collisionTrace, playtest, mapId)
         {

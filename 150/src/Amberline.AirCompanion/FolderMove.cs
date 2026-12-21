@@ -354,6 +354,41 @@ internal static class FolderMove
     }
 
     /// <summary>
+    /// NOT RETAIL (1.0.0.150 line, owner's choice of 20 December 2026: every language in the client bundle, the language asked at each start,
+    /// GameLanguage): every language project an install, a host's share and the client zip carry with the game: the game's own
+    /// (<see cref="LanguageProject"/>) first, then each other <c>lol_game_client_&lt;xx_yy&gt;</c> found the same way (the folder of the game's own, else
+    /// beside the game), with a release that holds DATA.
+    /// </summary>
+    internal static IReadOnlyList<string> LanguageProjects(string game)
+    {
+        var found = new List<string>();
+        var own = LanguageProject(game);
+        if (own is not null) found.Add(own);
+        var releases = Directory.GetParent(game);
+        var project = releases?.Parent;
+        var stock = releases is not null && project is not null && project.Parent is not null && releases.Name.Equals("releases", StringComparison.OrdinalIgnoreCase) &&
+            project.Name.Equals("lol_game_client", StringComparison.OrdinalIgnoreCase);
+        var parent = Directory.GetParent(Path.GetFullPath(game))?.FullName;
+        string[] folders = own is not null ? [Path.GetDirectoryName(own)!]
+            : stock ? [project!.Parent!.FullName]
+            : parent is null ? [] : [Path.Combine(parent, "projects"), parent];
+        foreach (var folder in folders.Where(Directory.Exists))
+            foreach (var candidate in Directory.EnumerateDirectories(folder).Order(StringComparer.OrdinalIgnoreCase))
+                if (Regex.IsMatch(Path.GetFileName(candidate), "^lol_game_client_[A-Za-z]{2}_[A-Za-z]{2}$", RegexOptions.CultureInvariant) &&
+                    !found.Any(language => Path.GetFileName(language).Equals(Path.GetFileName(candidate), StringComparison.OrdinalIgnoreCase)) &&
+                    HasLanguageRelease(candidate))
+                    found.Add(candidate);
+        return found;
+    }
+
+    private static bool HasLanguageRelease(string language)
+    {
+        var languageReleases = Path.Combine(language, "releases");
+        return Directory.Exists(languageReleases) &&
+               Directory.EnumerateDirectories(languageReleases).Any(release => Directory.Exists(Path.Combine(release, "DATA")));
+    }
+
+    /// <summary>
     /// The name of the game's language project folder, <c>lol_game_client_&lt;locale&gt;</c> by the game's own locale; null when the locale is no
     /// xx_YY name. <see cref="LanguageProject"/>'s rule, also the one the client zip (batch 765) unpacks its language project by.
     /// </summary>
