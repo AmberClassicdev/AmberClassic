@@ -1,0 +1,118 @@
+using Amberline.Core;
+using Amberline.Simulation.Bots.Brains;
+
+namespace Amberline.Tests.Bots;
+
+/// <summary>Owner, 21 December 2026: the Twisted Treeline junglers struggle, the ARAM bots leave the health relics; "use the grid".</summary>
+public static partial class BrainChecks
+{
+    [Check("brain.utility-150-aram-health-relic")]
+    public static void AramBotTakesTheHealthRelic()
+    {
+        Observation Bridge(double hp)
+        {
+            var o = Lane(hp: hp, at: 3000);
+            o.Map = GameMaps.Tutorial;
+            o.Relics.Add(new UnitView { Id = 650, Kind = UnitKind.Monster, Team = Team.Neutral, Position = new Position2(2500, 300), Health = 100, MaxHealth = 100 });
+            return o;
+        }
+        string Task(Observation o) { var brain = new UtilityBrain(0, NoHand); Run(brain, o); return brain.Task; }
+        TestAssert.Equal("relic", Task(Bridge(0.6)), "hurt, with nobody near: the relic");
+        TestAssert.False(Task(Bridge(1.0)) == "relic", "not at full health");
+        var shared = Bridge(0.6);
+        var worse = Ally(5, 2600, 0);
+        worse.Health = 0.2 * worse.MaxHealth;
+        shared.Allies.Add(worse);
+        TestAssert.False(Task(shared) == "relic", "left to a teammate worse off beside it");
+        var guarded = Bridge(0.4);
+        guarded.Enemies.Add(Hero(88, 2700, health: 600));
+        TestAssert.False(Task(guarded) == "relic", "not one an enemy hero stands on");
+    }
+
+    [Check("brain.utility-150-camps-walls-and-return")]
+    public static void JunglerReadsWallsAndTimesItsCamps()
+    {
+        Observation Treeline(double time)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Map = GameMaps.TwistedTreeline2012;
+            o.Time = time;
+            o.Jungler = true;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Self.Unit.Position = new Position2(2000, 0);
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -600), Own = true, RespawnDelay = 50, Monsters = [new CampMonster(300, 5, 0, 0.6)] });
+            return o;
+        }
+        double Marked(Observation o)
+        {
+            var brain = new UtilityBrain(0, NoHand);
+            Run(brain, o);
+            return brain.Marks.Where(m => m.Camp == 2).Select(m => m.Until).DefaultIfEmpty(0.0).Max();
+        }
+        TestAssert.True(Marked(Treeline(300)) > 300, "a site in sight with no monster is empty");
+        var walled = Treeline(300);
+        walled.Walkable = p => p.Z > -200 || p.Z < -400;
+        TestAssert.Equal(0.0, Marked(walled), "one behind a wall is not");
+        var timed = Treeline(300);
+        timed.Camps[0].BackAt = 330;
+        TestAssert.Equal(330.0, Marked(timed), "a camp seen falling is back at its time");
+        // It walks to it in time, not after another scout: 3 s before its return, 2100 away.
+        var soon = Treeline(327);
+        soon.Self.Unit.Position = new Position2(2000, 1500);
+        soon.Camps[0].BackAt = 330;
+        var brain = new UtilityBrain(0, NoHand);
+        Run(brain, soon);
+        TestAssert.Equal("jungle", brain.Task, "on its way to a camp back as it gets there");
+    }
+
+    [Check("brain.utility-150-treeline-camp-order")]
+    public static void TreelineJunglerKillsTheSmallOnesFirst()
+    {
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+        UnitView Beast(uint id, double x, double health) => new()
+        {
+            Id = id, Kind = UnitKind.Monster, Team = Team.Neutral, Lane = 1, Position = new Position2(x, 100), Health = health, MaxHealth = health,
+            AttackDamage = 15, AttackPeriod = 1.6, Radius = 40,
+        };
+        var o = Rift(hp: 1.0, at: 1000);
+        o.Map = GameMaps.TwistedTreeline2012;
+        o.Self.Unit.AttackRange = 500;
+        o.Monsters.Add(Beast(530, 1100, 600));
+        o.Monsters.Add(Beast(531, 1150, 200));
+        var pick = (UnitView)typeof(UtilityBrain).GetMethod("CampTarget", Hidden)!.Invoke(null, [o, 1])!;
+        TestAssert.Equal(531u, pick.Id, "equal damage: the one that dies first");
+        o.Monsters[1] = Beast(531, 1900, 400);
+        pick = (UnitView)typeof(UtilityBrain).GetMethod("CampTarget", Hidden)!.Invoke(null, [o, 1])!;
+        TestAssert.Equal(530u, pick.Id, "one out of reach waits, unless it is far weaker");
+    }
+
+    /// <summary>The whole server: the relics of a bots' ARAM are taken (they are camps of the map's script, which the bots took for jungle monsters).</summary>
+    [Check("brain.150-aram-bots-take-health-relics", Serial = true, TimeoutSeconds = 900)]
+    public static void AramBotsTakeHealthRelics()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "amberline-aram-relics-" + Guid.NewGuid().ToString("N"));
+        var taken = false;
+        Entity? relic = null;
+        try
+        {
+            Amberline.Tools.Diagnostics.HeadlessMatch.Run(new Amberline.Tools.Diagnostics.HeadlessMatchOptions(9, root, 9.0)
+            {
+                MapId = GameMaps.Tutorial,
+                GameMode = GameMaps.AramMode,
+                Brain = "utility",
+                OnStep = runtime =>
+                {
+                    relic ??= runtime.World.Entities.Values.FirstOrDefault(unit => unit.Alive && unit.Name == "OdinShieldRelic");
+                    taken = relic is { Alive: false };
+                },
+                StopWhen = () => taken,
+            });
+            TestAssert.True(taken, "a bot takes a health relic within nine minutes");
+        }
+        finally
+        {
+            GameMaps.AramMatch = false;
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+}

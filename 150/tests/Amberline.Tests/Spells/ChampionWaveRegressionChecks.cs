@@ -130,9 +130,9 @@ public static partial class ChampionLiveRegressionChecks
             runtime.Tick(1);
             var stop = match.Captures[0].Packets.Single(packet => Opcode(packet) == 0x2B).Plaintext.Span;
             // 1.0.0.132 StopAnimation is 6 bytes, a flags byte at 5 (batch 767, SpellPackets.StopAnimation; 126: 9 bytes, u32 0x40):
-            // bit 1 stops a locked animation (126's lock clear), no bit 0 (126's no-blend 0x200), so it blends.
+            // bit 1 stops a locked animation (126's lock clear), bit 0 blends (Riot's 150/151 servers: 3 on 2498 Lee Sin stops).
             TestAssert.Equal(6, stop.Length, "native unlock packet length");
-            TestAssert.Equal((byte)0x02, stop[5], "unlock and blend on landing/death");
+            TestAssert.Equal((byte)0x03, stop[5], "unlock and blend on landing/death");
             TestAssert.True(match.Captures[1].Packets.Any(packet => Opcode(packet) == 0x2B),
                 "an observer that saw the dash receives cleanup even after going out of vision");
             TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => Opcode(packet) == FxPackets.KillOpcode &&
