@@ -33,7 +33,15 @@ internal sealed class ProductionServices
     public IEnumerable<VisionProvider> TeamSightAdditions(Team team)
     {
         _missileSight ??= new Amberline.Simulation.Spells.MissileSight150(_world, _data);
-        return ItemVision.Providers(team).Concat(_missileSight.Providers(Spells, team));
+        return Sight(team, _missileSight);
+    }
+
+    // The same providers in the same order as ItemVision.Providers(team) then the missiles, read as the caller walks them: the list
+    // copies were a large share of the server's allocations (garbage collection pass, 21 December 2026).
+    private IEnumerable<VisionProvider> Sight(Team team, Amberline.Simulation.Spells.MissileSight150 missiles)
+    {
+        foreach (var provider in ItemVision.EnumerateProviders(team)) yield return provider;
+        foreach (var provider in missiles.Providers(Spells, team)) yield return provider;
     }
     public JungleScheduler? Scheduler { get; set; }
     public DuelSession? Session { get; set; }

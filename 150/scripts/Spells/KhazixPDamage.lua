@@ -1,6 +1,6 @@
 -- NOT RETAIL. Unseen Threat ready (1.0.0.150), on Kha'Zix until his next basic attack on an enemy champion spends it (KhazixPassive.lua).
--- The globals are the 150 file's. While it lasts his hands glow and his attacks play Attack1_Passive (a clip of the 150 animation file;
--- the RiotZed public source's 4.17 notes have the same override of both attack clips and the glow on the two hand buff bones). The 150
+-- The globals are the 150 file's. While it lasts his hands glow (the RiotZed public source's 4.17 notes put the glow on the same two hand
+-- buff bones). His attack clip is not changed here: KhazixPassive.lua plays Attack1_Passive only on the attack that spends it. The 150
 -- file preloads four pairs of glows; which pair shows follows their names: _evo with Enlarged Claws evolved, _r with Active Camouflage
 -- evolved, _evor with both.
 OnBuffActivateBuildingBlocks = {
@@ -34,12 +34,8 @@ OnBuffActivateBuildingBlocks = {
         UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     }},
   }},
-  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Attack1", OverrideAnim = "Attack1_Passive", OwnerVar = "Owner"}},
-  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Attack2", OverrideAnim = "Attack1_Passive", OwnerVar = "Owner"}},
 }
 OnBuffDeactivateBuildingBlocks = {
   {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Left", EffectIDVarTable = "InstanceVars"}},
   {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Right", EffectIDVarTable = "InstanceVars"}},
-  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Attack1", OwnerVar = "Owner"}},
-  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Attack2", OwnerVar = "Owner"}},
 }
