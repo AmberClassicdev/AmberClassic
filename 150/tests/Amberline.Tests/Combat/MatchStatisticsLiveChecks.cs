@@ -170,11 +170,10 @@ public static partial class ChampionLiveRegressionChecks
         combat.CombatTick(89.0 - combat.CurrentTime, regenerate: false);
         gold = enemy.Gold;
         combat.CombatTick(2.0, regenerate: false);
-        // Batch 161 (retail footage — the Xerath champion spotlight, October 2011): ambient income is continuous
-        // (ai_AmbientGoldAmount / ai_AmbientGoldInterval = 1.3 g/s), so the 89..91 window earns exactly one second
-        // of it — the second after the 90-second gate — along with the GP10 accrual of that second.
-        TestAssert.Near(gold + 1.3 * 1.0 +
-            (0.5 + 0.1 * enemy.LoadoutGoldPer10) * 1.0, enemy.Gold, 1e-8,
-            "GP10 and ambient income accrue only for the second after the 90-second gate");
+        // The income is paid every 0.5 s from 90 s (CombatService.IncomeStepSeconds, 1.0.0.150 replay ef6436cb), so the 89..91 window
+        // holds three payments, 90, 90.5 and 91 s: 1.5 s of ambient income (1.3 g/s) and of the GP10 income.
+        TestAssert.Near(gold + 1.3 * 1.5 +
+            (0.5 + 0.1 * enemy.LoadoutGoldPer10) * 1.5, enemy.Gold, 1e-8,
+            "GP10 and ambient income are paid at 90, 90.5 and 91 s");
     }
 }
