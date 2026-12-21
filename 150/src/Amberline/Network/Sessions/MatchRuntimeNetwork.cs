@@ -338,12 +338,18 @@ public sealed class MatchRuntimeNetwork : IDisposable
                     }
                     if ((uint)@event.Channel <= byte.MaxValue)
                     {
+                        // The answer to a click on the ground may leave now (ReplicationDelivery.SendClickRoute, 132 0x76: the hero's order).
+                        var click = @event.Channel == 1 && plain.Length >= 22 && plain[0] == 0x76;
+                        var queued = _runtime.Delivery.QueueMark;
                         var outputs = _runtime.Session.Receive(
                             receivePeer.ConnectionId,
                             (byte)@event.Channel,
                             @event.Payload,
                             _runtime.Dependencies.Gameplay);
                         Send(outputs);
+                        if (click && _observers.TryGetValue(receivePeer.ConnectionId, out var clicker) &&
+                            _runtime.Delivery.SendClickRoute(clicker, queued))
+                            foreach (var route in clicker.View.Store.TakeRoutes()) SendWire(receivePeer, route);
                         if (@event.Channel == 1 && plain.Length == 5 && plain[0] == 0x5A &&
                             _runtime.Session.BuildClassicHeroStatsRefreshBurst(
                                 receivePeer.ConnectionId, plain) is { Count: > 0 } classicStats)
