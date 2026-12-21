@@ -16,6 +16,16 @@ internal static class Fx150TargetPoint
         "ZiggsQExplosion", "Zyra_E_sequence_impact", "zyra_seed_death_sound",
     ];
 
+    // Bound effects whose 1.0.0.132 script names PosVar, and two unbound ones, that Riot's 150/151 server sent without a direction (3 587
+    // creates of 3 587).
+    private static readonly HashSet<string> Unturned = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Ahri_Orb_tar.troy", "VoidlingFlash.troy", "akali_shadowDance_tar.troy", "blindmonk_resonatingstrike_tar_sound.troy",
+        "bloodLust_flame.troy", "irelia_gotasu_tar.troy", "monkeyKing_Q_unit_tar.troy", "xenZiou_ult_cas.troy", "Jayce_Jump_Reticle.troy", "zyra_seed_death_sound.troy",
+    };
+
+    internal static bool HasNoDirection(string effect) => Unturned.Contains(effect);
+
     internal static bool IsOrigin(string effect) =>
         !Array.Exists(OwnPoint, stem => effect.StartsWith(stem, StringComparison.OrdinalIgnoreCase));
 }
