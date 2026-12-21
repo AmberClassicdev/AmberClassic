@@ -5,6 +5,14 @@
 -- put back whole when the third orb bursts (the 150 tooltip: "This shield is refreshed if the third sphere detonates").
 -- Riot's own 1.0.0.150 server (NA spectator replay 97b41d48, 29 casts): with the cast it added the DianaOrbs buff on Diana (4 s, shown)
 -- and set the W cooldown to 0; the buff left when the third orb burst (or at 4 s) and the full cooldown was set then.
+-- Not again while the DianaOrbs buff is on her: the cast sets the W cooldown to 0 (Riot 150), so a quick second press would add a second shield and
+-- three more orbs. The buff leaves when the third orb bursts or at 4 s, and the full cooldown starts then (OnBuffDeactivate below).
+CanCastBuildingBlocks = {
+  { Function = BBSetReturnValue, Params = { SrcValue = true } },
+  { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Nothing", BuffName = "DianaOrbs" }, SubBlocks = {
+    { Function = BBSetReturnValue, Params = { SrcValue = false } },
+  }},
+}
 SelfExecuteBuildingBlocks = {
   -- DianaOrbs carries the Instacast flag (SpellData Flags bit 2): the 1.0.0.150 client plays no clip for it, the server plays the data's
   -- AnimationName (Spell2), blended and unlocked (RiotZed 4.17 replays it from 4.14 captures, kit.authored.record-animation-replay).
