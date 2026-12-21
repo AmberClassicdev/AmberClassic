@@ -12,12 +12,11 @@ namespace Amberline.Tests;
 /// </summary>
 public static class BbB901VisualsChecks
 {
-    // ViktorDeathRay's OnBuffActivate binds ViktorEntropicBeam_tar_beam.troy (the burning trench) and ViktorEntropicBeam_tar.troy to the
-    // unit (TestCubeRender on 150) the cast slides along the drag. That unit is a placemarker the script hides (ViktorExpirationTimer: SetNoRender with
-    // SetForceRenderParticles) of a character the client renders, so the client draws particles bound to it: both effects must stay bound to it
-    // on the wire (sent unbound they stood at the drag start and drew no trench along the path).
-    [Check("scripting.b901-viktor-death-ray-trench-is-bound-to-its-moving-beam")]
-    public static void ViktorDeathRayTrenchIsBoundToItsMovingBeam()
+    // 1.0.0.150 (21 December 2026): Death Ray is the line missile ViktorDeathRayFixMissile, whose own particle draws the ground along the path, and
+    // ViktorEntropicBeam_beam bound to and aimed at Viktor (Riot's server, a 1.0.0.148 game, 102 casts). The 1.0.0.132 trench unit and its two effects
+    // are gone. A unit on the line is struck once, when the beam reaches it (780 per second).
+    [Check("scripting.b901-viktor-death-ray-is-the-missile-of-150")]
+    public static void ViktorDeathRayIsTheMissileOf150()
     {
         using var match = new Match("Viktor", foeChampion: "Orianna");
         match.Runtime.Waves!.AutomaticSpawningEnabled = false;
@@ -25,30 +24,23 @@ public static class BbB901VisualsChecks
         match.Learn(2);
         match.Refill();
         var wire = Observe(match, Team.Order, match.Hero);
-        // The enemy watches too: unbound, both effects reached every view; bound, each view must know the sproutling to get them.
         var enemy = Observe(match, Team.Chaos, match.Foe, id: 9002);
         match.Advance(0.2);
+        var before = match.Foe.Health;
         TestAssert.True(match.Cast(2, at: match.Foe.Position), "Death Ray is cast: " + match.CanCast(2, match.Foe).Reason);
-        Entity? beam = null;
-        for (var step = 0; step < 10 && beam is null; step++)
-        {
-            match.Advance(Step);
-            beam = match.Runtime.World.Entities.Values.FirstOrDefault(unit => unit.Name == "TestCubeRender" && unit.Alive);
-        }
-        TestAssert.True(beam is not null, "the Death Ray spawns its beam unit");
-        match.Advance(0.3);
+        match.Advance(1.2);
+        TestAssert.True(match.Foe.Health < before, "the beam strikes the unit on its line");
+        var spell = SpellSystem.ProtocolHash("ViktorDeathRayFixMissile");
         foreach (var (client, capture) in new[] { ("Viktor's", wire), ("the enemy's", enemy) })
-            foreach (var name in new[] { "ViktorEntropicBeam_tar_beam", "ViktorEntropicBeam_tar" })
-            {
-                var create = capture.Packets.Select(item => item.Packet).FirstOrDefault(packet => EffectNamed(packet, name));
-                TestAssert.True(create is not null, $"{name}.troy reached {client} client");
-                var bind = BinaryPrimitives.ReadUInt32LittleEndian(create!.Plaintext.Span[29..]);
-                TestAssert.Equal(beam!.NetId, bind, $"{name}.troy is bound to the moving beam unit on {client} client (bind net id)");
-            }
-        // The beam from Viktor's hand keeps its own bind (Viktor) and its target (the sproutling): unchanged by the rule.
+        {
+            TestAssert.Equal(1, capture.Packets.Count(item => MissileOf(item.Packet) is { } missile && missile.Spell == spell), $"{client} client gets one beam missile");
+            TestAssert.Equal(1, capture.Packets.Count(item => EffectNamed(item.Packet, "ViktorEntropicBeam_hit")), $"{client} client sees one hit");
+            foreach (var gone in new[] { "ViktorEntropicBeam_tar_beam", "ViktorEntropicBeam_tar" })
+                TestAssert.True(!capture.Packets.Any(item => EffectNamed(item.Packet, gone)), $"{gone}.troy is not sent");
+        }
         var ray = wire.Packets.Select(item => item.Packet).First(packet => EffectNamed(packet, "ViktorEntropicBeam_beam"));
         TestAssert.Equal(match.Hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(ray.Plaintext.Span[29..]), "the beam is bound to Viktor");
-        TestAssert.Equal(beam!.NetId, BinaryPrimitives.ReadUInt32LittleEndian(ray.Plaintext.Span[21..]), "the beam targets the sproutling");
+        TestAssert.Equal(match.Hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(ray.Plaintext.Span[21..]), "the beam is aimed at Viktor");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 

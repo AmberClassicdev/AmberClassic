@@ -6,7 +6,7 @@
 --   kit.nautilus.r-traffic; the 0.25 s cadence is chosen to match those steps, Riot's own is not recorded);
 -- - every 0.25 s, from its spawn, it leaves Nautilus_R_sequence_impact.troy and its _02 twin where it is, bound to nothing (the same
 --   traffic; the AstroNautilus pair for skin 3, preloaded by the 150 stub). Riot's 151 replay 079770ba (3 casts): one pair at the end
---   of the cast, then one every 0.20-0.26 s, the last one with the eruption (was every 0.1 s here: far too many, Teddy 20/12);
+--   of the cast, then one every 0.20-0.26 s, the last one with the eruption (was every 0.1 s here: far too many, the owner 20/12);
 -- - each enemy within 125 of it (the spell's LineWidth), other than the target, is hit once (NautilusGrandLineHit);
 -- - within 100 of the target (choice: about a champion's size) at one of those 0.25 s steps, it erupts: Nautilus_R_tar_impact.troy on the ground under the target
 --   (unbound, as on Riot's server), Effect2 + Coefficient2 * AP magic damage, NautilusKnockUp for Effect5 seconds.
