@@ -8,3 +8,11 @@ BuffOnUpdateStatsBuildingBlocks = {
     { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0, DeltaVar = "Penetration" } },
   } },
 }
+-- Honed Blade's tooltip (the 150 client fills it from the script; Riot's replays, Darius's buff slot 4: 5, 10 ... 25): @f1@ = the percent, Effect1.
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "TipLevel" } },
+  { Function = BBIf, Params = { Src1Var = "TipLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "TipPenetration", Effect = 1, SpellName = "DariusAxeGrabCone", LevelVar = "TipLevel" } },
+    { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "TipPenetration", Index = 1 } },
+  } },
+}
