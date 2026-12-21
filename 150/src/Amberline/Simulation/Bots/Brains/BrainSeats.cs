@@ -559,6 +559,23 @@ public sealed class BrainSeats
         Reporting?.Invoke(Report(final: false));
     }
 
+    /// <summary>
+    /// NOT RETAIL (server time, 21 December 2026): what a team sees, asked of one unchanged world: the same answers as <c>_sees</c>, with the team's
+    /// sight read once instead of once for each unit a bot looks at (half of a ten-champion match's simulation time). Null asks <c>_sees</c>.
+    /// </summary>
+    public Func<Team, Func<Entity, bool>>? SightNow { get; init; }
+
+    // The sight of each team and its answers so far, dropped at each Tick and after every order a bot gives (the world may have changed).
+    private readonly Dictionary<Team, (Func<Entity, bool> Sees, Dictionary<uint, bool> Answers)> _sightNow = new();
+
+    private bool Sees(SessionParticipant seat, Entity unit)
+    {
+        if (SightNow is null) return _sees(seat, unit);
+        if (!_sightNow.TryGetValue(seat.Team, out var sight)) _sightNow[seat.Team] = sight = (SightNow(seat.Team), new Dictionary<uint, bool>());
+        if (!sight.Answers.TryGetValue(unit.NetId, out var seen)) sight.Answers[unit.NetId] = seen = sight.Sees(unit);
+        return seen;
+    }
+
     /// <summary>One step after the simulation's: the brains due now decide on the same state, then their acts go out in seat order.</summary>
     public void Tick()
     {
@@ -569,6 +586,7 @@ public sealed class BrainSeats
         WatchPings(now);
         TrackPositions(now);
         FlushReplies(now, all: false);
+        _sightNow.Clear();
         foreach (var seat in _seats.Values)
         {
             if (now + 1e-9 < seat.NextDecision || seat.Participant.Hero is not { } hero) continue;
@@ -617,6 +635,7 @@ public sealed class BrainSeats
                     Say?.Invoke(seat.Participant, line, false);
                 }
             seat.Results.Clear();
+            if (_acts.Count > 0) _sightNow.Clear();
             foreach (var act in _acts)
             {
                 var payload = BrainPackets.Encode(hero.NetId, act, Height);
@@ -906,7 +925,7 @@ public sealed class BrainSeats
                         o.Allies.Add(ally);
                     }
                     else if (!unit.Alive) { o.EnemiesDead++; o.DeadEnemies.Add(unit.NetId); }
-                    else if (_sees(participant, unit))
+                    else if (Sees(participant, unit))
                     {
                         var sighted = View(hero, unit, visible: true);
                         sighted.FlashDown = FlashSeen(hero.Team, unit, o.Time);
@@ -915,18 +934,18 @@ public sealed class BrainSeats
                     break;
                 case EntityKind.Minion when unit.Alive && unit.MinionLane is not null:
                     if (unit.Team == hero.Team) o.Minions.Add(View(hero, unit, visible: true));
-                    else if (_sees(participant, unit)) o.Minions.Add(View(hero, unit, visible: true));
+                    else if (Sees(participant, unit)) o.Minions.Add(View(hero, unit, visible: true));
                     break;
                 // A health relic: the Crystal Scar's, and ARAM's on Map3 (Amber Classic, the same OdinShieldRelic character). 1.0.0.150: before
                 // the camps' monsters, because ARAM's relics are camps of the map's neutral script (EntityKind.Neutral): filed with the
                 // monsters, no ARAM bot ever went for one (owner, 21 December 2026).
                 case EntityKind.Minion or EntityKind.Monster or EntityKind.Neutral when unit.Alive && Map is GameMaps.CrystalScar or GameMaps.Tutorial &&
                                             unit.Buffs.Any(buff => buff.Name == "OdinShieldRelicAura"):
-                    if (_sees(participant, unit)) o.Relics.Add(View(hero, unit, visible: true));
+                    if (Sees(participant, unit)) o.Relics.Add(View(hero, unit, visible: true));
                     break;
                 // The jungle's camps spawn their monsters as EntityKind.Neutral (JungleScheduler); a script's monster is EntityKind.Monster.
                 case EntityKind.Monster or EntityKind.Neutral when unit.Alive && Jungle is not null && Jungle.TryGetMember(unit.NetId, out var member):
-                    if (_sees(participant, unit))
+                    if (Sees(participant, unit))
                     {
                         var monster = View(hero, unit, visible: true);
                         monster.Lane = member.CampId;
@@ -938,7 +957,7 @@ public sealed class BrainSeats
                     break;
                 case EntityKind.Turret or EntityKind.Inhibitor or EntityKind.Nexus:
                     // Structures always appear, as the client draws them in fog; an enemy one's live values only while seen.
-                    var seen = unit.Team == hero.Team || _sees(participant, unit);
+                    var seen = unit.Team == hero.Team || Sees(participant, unit);
                     o.Structures.Add(View(hero, unit, seen));
                     break;
             }
@@ -1048,7 +1067,7 @@ public sealed class BrainSeats
         var living = Jungle!.MembersForCamp(camp.Definition.Number).Where(member => member.Entity.Alive).ToList();
         if (living.Count > 0)
         {
-            if (living.Any(member => _sees(participant, member.Entity))) _campSeen[key] = now;
+            if (living.Any(member => Sees(participant, member.Entity))) _campSeen[key] = now;
             if (!_campMonsters.TryGetValue(camp.Definition.Number, out var known) || known.First != camp.MemberNetIds[0])
                 _campMonsters[camp.Definition.Number] = (camp.MemberNetIds[0], living.Select(member => new CampMonster(member.Entity.MaxHealth,
                     member.Entity.AttackDamage, member.Entity.Armor, member.Stats.AttackPeriod > 0.0 ? 1.0 / member.Stats.AttackPeriod : 0.6)).ToArray());
