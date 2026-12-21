@@ -23,6 +23,7 @@ public static class GameLanguageChecks
             Directory.CreateDirectory(Path.Combine(projects, "lol_game_client_en_us", "releases", "0.0.0.112", "DATA", "Menu"));
             File.WriteAllText(Path.Combine(projects, "lol_game_client_en_us", "releases", "0.0.0.112", "DATA", "Menu", "fontconfig_en_US.txt"), "en");
             foreach (var name in new[] { "en_US", "fr_FR", "tr_TR" }) File.WriteAllText(Path.Combine(air, "assets", "locale", $"resources-{name}.swf"), name);
+            LanguagePacks.Pins = new Dictionary<string, LanguagePacks.Pin>();
             TestAssert.Equal("en_US", string.Join(", ", GameLanguage.Offered(game, air).Select(choice => choice.Locale)), "no pack on the host: English only");
 
             LanguagePacks.Pins = new Dictionary<string, LanguagePacks.Pin> { ["fr_FR"] = new(150_000_000, "00", 300_000_000) };
@@ -72,6 +73,58 @@ public static class GameLanguageChecks
     }
 
     /// <summary>
+    /// 1.0.0.150 line (owner, 21 December 2026: both Chinese languages). The AIR 1.70 client has no Chinese files: the pack brings them in its
+    /// project's air folder. It is offered without the AIR bundle, its zip unpacks whole, the start places the AIR files that are missing (again in a
+    /// new AIR copy) and never writes one that is there; a pack without its AIR files is not taken for installed.
+    /// </summary>
+    [Check("air.game-language-chinese-pack")]
+    public static void AChinesePackBringsItsAirFiles()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "chinese-pack-" + Guid.NewGuid().ToString("N"));
+        var projects = Path.Combine(temp, "game", "projects");
+        var game = Path.Combine(projects, "lol_game_client", "releases", "0.0.0.51");
+        var air = Path.Combine(temp, "air");
+        var before = LanguagePacks.Pins;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(game, "DATA", "CFG"));
+            Directory.CreateDirectory(Path.Combine(projects, "lol_game_client_en_us", "releases", "0.0.0.112", "DATA"));
+            Directory.CreateDirectory(Path.Combine(air, "css"));
+            File.WriteAllText(Path.Combine(air, "locale.properties"), "locale=en_US\r\n");
+            LanguagePacks.Pins = new Dictionary<string, LanguagePacks.Pin> { ["zh_CN"] = new(132_000_000, "00", 142_000_000), ["fr_FR"] = new(1, "00", 1) };
+            TestAssert.Equal("en_US, zh_CN", string.Join(", ", GameLanguage.Offered(game, air).Select(choice => choice.Locale)),
+                "zh_CN brings its AIR files; fr_FR needs AIR's own");
+
+            Directory.CreateDirectory(Path.Combine(projects, "lol_game_client_zh_cn", "releases", "0.0.0.14", "DATA"));
+            TestAssert.True(GameLanguage.Offered(game, air).Single(choice => choice.Locale == "zh_CN").DownloadBytes > 0, "a project without its AIR files is fetched again");
+
+            var zip = Path.Combine(temp, "pack.zip");
+            using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+                foreach (var name in new[] { "releases/0.0.0.14/DATA/Menu/fontconfig_zh_CN.txt", "air/assets/locale/resources-zh_CN.swf", "air/css/fonts_zh_CN.swf" })
+                    using (var entry = archive.CreateEntry("projects/lol_game_client_zh_cn/" + name).Open()) entry.WriteByte(100);
+            GameLanguage.Fetch = (_, _) => { LanguagePacks.Unpack(zip, projects, CancellationToken.None); return true; };
+            GameLanguage.Choice Chinese(IReadOnlyList<GameLanguage.Choice> list, GameLanguage.Choice _) => list.Single(choice => choice.Locale == "zh_CN");
+            File.WriteAllText(Path.Combine(air, "css", "fonts_zh_CN.swf"), "kept");
+            TestAssert.Equal("zh_CN", GameLanguage.Apply(game, air, Chinese, _ => { }));
+            TestAssert.True(File.Exists(Path.Combine(air, "assets", "locale", "resources-zh_CN.swf")), "AIR has its Chinese bundle");
+            TestAssert.Equal("kept", File.ReadAllText(Path.Combine(air, "css", "fonts_zh_CN.swf")), "a file already there is not written");
+            TestAssert.Equal("locale=zh_CN\r\n", File.ReadAllText(Path.Combine(air, "locale.properties")));
+
+            Directory.Delete(air, recursive: true);
+            Directory.CreateDirectory(air);
+            TestAssert.Equal(0L, GameLanguage.Offered(game, air).Single(choice => choice.Locale == "zh_CN").DownloadBytes, "nothing to download again");
+            TestAssert.Equal("zh_CN", GameLanguage.Apply(game, air, null, _ => { }), "a new AIR copy keeps the language");
+            TestAssert.True(File.Exists(Path.Combine(air, "css", "fonts_zh_CN.swf")), "and gets the files again");
+        }
+        finally
+        {
+            GameLanguage.Fetch = null;
+            LanguagePacks.Pins = before;
+            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// 1.0.0.150 line (owner, 20 December 2026: the language asked at each start). Only the languages whose game project (beside the game) and AIR
     /// bundle are both there are offered, en_US always; the answer goes to the game's Data\Cfg\Locale.cfg (the file the 1.0.0.150 game reads) and to
     /// AIR's locale.properties; the next start offers the last answer first; a closed window keeps it; a language whose files are gone falls back to
@@ -85,8 +138,10 @@ public static class GameLanguageChecks
         var air = Path.Combine(temp, "air");
         var properties = Path.Combine(air, "locale.properties");
         var locale = Path.Combine(game, "DATA", "CFG", "Locale.cfg");
+        var before = LanguagePacks.Pins;
         try
         {
+            LanguagePacks.Pins = new Dictionary<string, LanguagePacks.Pin>(); // the installed languages only: no pack to download
             Directory.CreateDirectory(Path.Combine(game, "DATA", "CFG"));
             Directory.CreateDirectory(Path.Combine(air, "assets", "locale"));
             File.WriteAllText(properties, "host=127.0.0.1\r\nlocale=en_US\r\n");
@@ -136,7 +191,11 @@ public static class GameLanguageChecks
             TestAssert.Equal("en_US", GameLanguage.Apply(game, air, null, _ => { }), "nothing asks: the current language");
             TestAssert.True(asked is null);
         }
-        finally { if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true); }
+        finally
+        {
+            LanguagePacks.Pins = before;
+            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        }
     }
 
     /// <summary>
