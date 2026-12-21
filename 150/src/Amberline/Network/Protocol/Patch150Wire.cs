@@ -817,14 +817,14 @@ public static class Patch150Wire
         return output;
     }
 
-    // The attack slot byte at 14 (0 the base attack, else 0x40 + slot). 132: 0x41-0x43 the extra attacks, 0x44 the crit, 0x45 the
+    // The attack slot byte at 14 (0 the base attack, else 0x40 + slot; Riot's 150 server wrote the base attack 0x40, 60 374 times against 32). 132: 0x41-0x43 the extra attacks, 0x44 the crit, 0x45 the
     // miss (the server's dodge is 0x46). 150 (BasicAttackSlotToIniString 0x8dd950, the spell names 0x8dcc70): 0x41-0x43 ExtraAttack1-3,
     // 0x44 CritAttack, 0x45-0x47 ExtraCritAttack1-3, no miss or dodge slot. The miss and dodge play the base attack; the server's slots
     // 7-9 (0x47-0x49 in the 132 layout, past every 132 slot) are the 150 extra crits.
     private static byte[] AttackSlot(ReadOnlySpan<byte> p)
     {
         var output = p.ToArray();
-        output[14] = p[14] switch { 0x45 or 0x46 => 0, >= 0x47 and <= 0x49 => (byte)(p[14] - 2), var slot => slot };
+        output[14] = p[14] switch { 0x00 or 0x45 or 0x46 => 0x40, >= 0x47 and <= 0x49 => (byte)(p[14] - 2), var slot => slot };
         return output;
     }
 

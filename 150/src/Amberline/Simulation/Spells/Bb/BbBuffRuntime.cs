@@ -878,6 +878,17 @@ internal sealed class BbBuffRuntime
     /// </summary>
     internal uint WirePackageOverride150 { get; set; }
 
+    /// <summary>
+    /// 1.0.0.150: a renewing or replacing add meets a buff of its name that ran out and still waits for its holder's pass, and renews it. The
+    /// units take their pass in the order of their net ids, so whether an aura finds the lapsed buff is a matter of that order. Riot's 150 to 152
+    /// replays, Sona's three auras (0.25 s, every 0.26 s) on allies: holder before her, 25 024 remove-and-add pairs and 78 renewals; holder
+    /// after her, 0 pairs and 31 582 renewals. HecarimDefileLifeLeech alike: 378 and 0, 0 and 625. A buff its own holder renews on its pass
+    /// is kept (RenektonRageReady, 8 900 renewals and 4 pairs), as is one on a unit whose pass falls at another time (a minion's). Ours ended the
+    /// lapsed buff before every such add, so RenektonRageReady left and came back every other pass.
+    /// </summary>
+    private static bool MeetsLapsed(BbBuffRequest request) =>
+        (BbBuffAddType)request.AddType is BbBuffAddType.BUFF_RENEW_EXISTING or BbBuffAddType.BUFF_REPLACE_EXISTING;
+
     public BuffState? Add(BbBuffRequest request, ICollection<BuffState>? landed = null)
     {
         // BBBreakSpellShields: the marker add pops every shield the unit holds, those of other champions' scripts and Banshee's Veil
@@ -904,8 +915,9 @@ internal sealed class BbBuffRuntime
         }
         var services = _host.Spells.Buffs;
         // 1.0.0.150 (Riot 150 replays): a buff of this name that ran out and waits for its holder's pass ends before this add, so the add
-        // is a new one (remove 0x79 then add 0xB4 in the same frame), never a renewal of the lapsed buff (BuffLifecycle.EndLapsed).
-        services.EndLapsed(request.Target, request.Name);
+        // is a new one (remove 0x79 then add 0xB4 in the same frame), but for the renewing and replacing adds (MeetsLapsed).
+        var meetsLapsed = MeetsLapsed(request);
+        if (!meetsLapsed) services.EndLapsed(request.Target, request.Name);
         // The buff's own script: the closure's, else the shipped Spells/<name>.luaobj. The summoner spells name buffs
         // that are not members of their closure (GrievousWound, FortifyBuff, Teleport_Target ...), and their hooks have
         // to run the same way a champion's closure buffs' do.
@@ -1069,6 +1081,8 @@ internal sealed class BbBuffRuntime
         // Riot's 150 server names, on every buff add, the package of the script run that made it (ProtocolSpellEffectSink.BuffPackageOf).
         if (WirePackageOverride150 != 0) payload.WirePackage150 = WirePackageOverride150;
         else if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
+        payload.WireMeetsLapsed = meetsLapsed;
+        payload.WireRenews = addType == BbBuffAddType.BUFF_RENEW_EXISTING;
         if (fromPoll) payload.WireDurationMargin = PollWireMargin;
         if (ReplicatesWithGraceMargin(addType))
             payload.WireDurationMargin = Math.Max(payload.WireDurationMargin, WireGraceStep);
