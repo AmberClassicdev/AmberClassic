@@ -1,6 +1,9 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- Draven: the passive buff (DravenPassive), Wicked Blades on critical strikes (DravenDot) and the Spinning Axe on attack hits
 -- (one axe spent per attack hit, see Spells/DravenSpinningAttack.lua).
+-- Soul Reaver Draven (skin 1) has his own impacts: the 150 client preloads draven_basicattack_tar_shadow, draven_crit_tar_shadow and draven_q_tar_shadow in the stubs of DravenAttackP_* and
+-- DravenSpinningAttack* beside the base ones and ships the files, drawn
+-- with the skin's own textures. No replay shows the skin: that the variant takes the base one's place, same bone, is a choice.
 CharOnActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "APBonusDamageToTowers", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
@@ -26,10 +29,22 @@ CharOnHitUnitBuildingBlocks = {
   -- critical strike (1.0.0.151 replays, Draven unchanged in 151: 1136 and 118; the attack records name no hit effect).
   { Function = BBIf, Params = { Src1Var = "Axes", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "HitResult", Value2 = HIT_Critical, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBSpellEffectCreate, Params = { EffectName = "Draven_crit_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "DravenSkin" } },
+      { Function = BBIf, Params = { Src1Var = "DravenSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Draven_crit_tar_shadow.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Draven_crit_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      } },
     } },
     { Function = BBElseIf, Params = { Src1Var = "HitResult", Value2 = HIT_Miss, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
-      { Function = BBSpellEffectCreate, Params = { EffectName = "Draven_BasicAttack_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "DravenSkin" } },
+      { Function = BBIf, Params = { Src1Var = "DravenSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Draven_BasicAttack_tar_shadow.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Draven_BasicAttack_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+      } },
     } },
   } },
   { Function = BBIf, Params = { Src1Var = "Axes", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
@@ -42,7 +57,13 @@ CharOnHitUnitBuildingBlocks = {
           { Function = BBMath, Params = { Src1Var = "TotalAD", Src1Value = 0, Src2Var = "BonusPercent", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "Bonus" } },
           { Function = BBMath, Params = { Src1Var = "Bonus", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVar = "Bonus" } },
           { Function = BBMath, Params = { Src1Var = "DamageAmount", Src1Value = 0, Src2Var = "Bonus", Src2Value = 0, MathOp = MO_ADD, DestVar = "DamageAmount" } },
-          { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+          { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "DravenSkin" } },
+          { Function = BBIf, Params = { Src1Var = "DravenSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+            { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_tar_shadow.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+          } },
+          { Function = BBElse, Params = {}, SubBlocks = {
+            { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+          } },
           { Function = BBGetLevel, Params = { TargetVar = "Owner", DestVar = "OwnerLevel" } },
           { Function = BBMath, Params = { Src1Var = "OwnerLevel", Src1Value = 0, Src2Value = 4, MathOp = MO_MULTIPLY, DestVar = "DotTotal" } },
           { Function = BBMath, Params = { Src1Var = "DotTotal", Src1Value = 0, Src2Value = 30, MathOp = MO_ADD, DestVar = "DotTotal" } },
