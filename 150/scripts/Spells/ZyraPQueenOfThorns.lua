@@ -56,6 +56,7 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSpawnMinion, Params = { Name = "Seed", Skin = "ZyraSeed", AiScript = "idle.lua", PosVar = "DeathPos", Team = TEAM_NEUTRAL,
       TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = true, Invulnerable = true, MagicImmune = true, IgnoreCollision = true,
       Placemarker = false, VisibilitySize = 0, DestVar = "DeathSeed", GoldRedirectTargetVar = "Owner" } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "DeathSeed", SrcVar = "DeathSeed" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "DeathSeed", AttackerVar = "Owner", BuffName = "ZyraPQueenOfThornsSpawn",
       BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 8.06,
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
@@ -81,6 +82,10 @@ BuffOnUpdateActionsBuildingBlocks = {
           BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000,
           BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
       { Function = BBPlayAnimation, Params = { AnimationName = "up", ScaleTime = 1, TargetVar = "Plant", Loop = false, Blend = false, Lock = false } },
+      -- NOT RETAIL (Riot keeps the seed 8 s): the bud opens (Death2) and its work is done when the plant is up, so it ends here. Wanted by the
+      -- project owner after a test; the Champion Spotlight shows the open plant and no bud.
+      { Function = BBSetVarInTable, Params = { DestVar = "Seed", SrcVar = "DeathSeed", SrcVarTable = "InstanceVars" } },
+      { Function = BBSpellBuffRemove, Params = { TargetVar = "Seed", AttackerVar = "Owner", BuffName = "ZyraPQueenOfThornsSpawn", ResetDuration = 0 } },
     } },
   } },
 }
