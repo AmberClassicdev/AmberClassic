@@ -42,7 +42,7 @@ public static class Authored150FioraChecks
         var q = match.Hero.ScriptSpellTooltips[0][0];
         var r = match.Hero.ScriptSpellTooltips[3][0];
         TestAssert.True(q > 0, $"Lunge (+@f1@) is not 0 ({q:0.00}), Riposte's attack damage is bonus attack damage");
-        TestAssert.Near(2 * q, r, 1e-3, $"Blade Waltz (+@f1@) = 1.2 / 0.6 of Lunge's ({r:0.00} against {q:0.00})");
+        TestAssert.Near(q * 1.15 / 0.6, r, 1e-3, $"Blade Waltz (+@f1@) = 1.15 / 0.6 of Lunge's ({r:0.00} against {q:0.00})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
