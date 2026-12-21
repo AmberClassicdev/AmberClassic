@@ -1,3 +1,4 @@
+using Amberline.Simulation.Combat;
 using System.Buffers.Binary;
 using Amberline.Core;
 using Amberline.Core.Buffs;
@@ -27,25 +28,34 @@ public static partial class ChampionLiveRegressionChecks
             var runtime = match.Runtime;
             var hero = match.Hero(0); var enemy = match.Hero(1); var ally = match.Hero(2);
 
-            // A drunk Health Potion heals from Spells/Potion_Internal.luaobj's own one-second
-            // BBExecutePeriodically (ExecuteImmediately false): the first buff update after the drink seeds its
-            // InstanceVars clock, and each later second runs its BBIncHealth(Owner, +10). Batch 149 step 3: that
-            // periodic is the restore now, so the check drives the spell clock and the buff update the way a
-            // match's steps do; a coarse TickBuffs alone leaves the script clock standing and heals nothing (the
-            // hand-written Period/HpPerTick row it used to catch up in one call is gone with the cast script).
+            // 1.0.0.150 (150/scripts/Patches/Potion_Internal.lua, from Riot's replays): a drunk Health Potion is regeneration, +10 a second, and
+            // regeneration is not announced.
             hero.Inventory = [new(2003, count: 2), null, null, null, null, null];
-            hero.MaxHealth = 5000; hero.Health = 4000;
+            hero.Health = 50;
+            var regen = hero.HealthRegen;
             DrinkPotion(match, 0);
             match.Clear();
             PotionUpdate(runtime, hero, 1.0 / 30);
             PotionUpdate(runtime, hero, 1.0);
-            PotionUpdate(runtime, hero, 1.0);
+            TestAssert.Near(regen + 10, hero.HealthRegen, 1e-5, "the potion raises the regeneration");
+            var low = hero.Health;
+            runtime.Combat.CombatTick(1, regenerate: true);
+            TestAssert.True(hero.Health >= low + 10, "the potion restores");
             runtime.Delivery.Flush();
-            TestAssert.Near(4020, hero.Health, 1e-9, "two potion ticks restored 10 each");
+            TestAssert.Equal(0, match.Captures.Sum(capture => HandlerPackets(capture, HealOpcode, hero.NetId).Length),
+                "the potion sends no announcement");
+
+            // A script's IncHealth (Healing.Apply) is announced, one packet per heal.
+            hero.MaxHealth = 5000; hero.Health = 4000;
+            match.Clear();
+            Healing.Apply(hero, 10, hero);
+            Healing.Apply(hero, 10, hero);
+            runtime.Delivery.Flush();
+            TestAssert.Near(4020, hero.Health, 1e-9, "two heals restored 10 each");
             foreach (var capture in match.Captures)
             {
                 var heals = HandlerPackets(capture, HealOpcode, hero.NetId);
-                TestAssert.Equal(2, heals.Length, $"{team}: one announcement per heal tick");
+                TestAssert.Equal(2, heals.Length, $"{team}: one announcement per heal");
                 foreach (var heal in heals)
                 {
                     TestAssert.Equal(13, heal.Plaintext.Length);
@@ -58,7 +68,7 @@ public static partial class ChampionLiveRegressionChecks
             // IncHealth sends the heal it was asked for, not the part that fitted under the maximum.
             hero.Health = 4995;
             match.Clear();
-            PotionUpdate(runtime, hero, 1.0);
+            Healing.Apply(hero, 10, hero);
             runtime.Delivery.Flush();
             TestAssert.Near(5000, hero.Health, 1e-9, "clamped at the maximum");
             foreach (var capture in match.Captures)
@@ -69,7 +79,7 @@ public static partial class ChampionLiveRegressionChecks
 
             // A heal that raises nothing (already full) sends nothing: IncHealth returns before the send.
             match.Clear();
-            PotionUpdate(runtime, hero, 1.0);
+            Healing.Apply(hero, 10, hero);
             runtime.Delivery.Flush();
             TestAssert.Equal(0, match.Captures.Sum(capture => HandlerPackets(capture, HealOpcode, hero.NetId).Length),
                 "full health");
@@ -109,18 +119,12 @@ public static partial class ChampionLiveRegressionChecks
         using var match = new Match("Annie", Team.Order);
         var runtime = match.Runtime;
         var hero = match.Hero(0); var enemy = match.Hero(1);
-        hero.Inventory = [new(2003, count: 1), null, null, null, null, null];
         hero.MaxHealth = 5000; hero.Health = 4000;
         enemy.Position = new Position2(1500, 13000);
         runtime.Delivery.Flush();
         TestAssert.False(runtime.Session.Participants[1].View.Visible.Contains(hero.NetId), "the enemy lost sight");
-        DrinkPotion(match, 0);
         match.Clear();
-        // Batch 149 step 3: the heal is Spells/Potion_Internal.luaobj's own one-second periodic (see the
-        // other check above), so the clock it tracks is driven here too — one update to seed it and one second
-        // on for the single tick this visibility window is about.
-        PotionUpdate(runtime, hero, 1.0 / 30);
-        PotionUpdate(runtime, hero, 1.0);
+        Healing.Apply(hero, 10, hero);
         runtime.Delivery.Flush();
         TestAssert.Equal(1, HandlerPackets(match.Captures[0], HealOpcode, hero.NetId).Length, "owner sees its heal");
         TestAssert.Equal(0, HandlerPackets(match.Captures[1], HealOpcode, hero.NetId).Length, "fogged enemy gets none");
@@ -241,7 +245,7 @@ public static partial class ChampionLiveRegressionChecks
         var runtime = match.Runtime;
         var hero = match.Hero(0);
         hero.Inventory = [new(2003, count: 2), null, null, null, null, null];
-        hero.MaxHealth = 5000; hero.Health = 3000;
+        hero.Health = 50;
         match.Clear();
         DrinkPotion(match, 0);
         foreach (var capture in match.Captures)
@@ -252,6 +256,7 @@ public static partial class ChampionLiveRegressionChecks
         }
         var buff = hero.Buffs.Single(item => item.Name == "RegenerationPotion");
         hero.ItemCooldowns[0] = 0;
+        hero.Health = 50;
         match.Clear();
         DrinkPotion(match, 0);
         TestAssert.Equal(2, buff.Stacks, "second potion stacks");
