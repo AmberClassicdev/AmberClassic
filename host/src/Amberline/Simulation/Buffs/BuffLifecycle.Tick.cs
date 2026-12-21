@@ -32,6 +32,9 @@ public sealed partial class BuffLifecycle
         _stepOpen = true;
     }
 
+    // The type of Guardian Angel's HasBeenRevived marker (GuardianAngel.luaobj: BUFF_CombatEnchancer). Each line's copy of this file sets its own.
+    private const BuffType RevivedMarkerType = BuffType.CombatEnhancer;
+
     // Batch 906: between BeginTick and EndTick (a simulation step of the driver). A pass outside a step counts every timer.
     private bool _stepOpen;
 

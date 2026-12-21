@@ -72,24 +72,15 @@ public static class ItemAcceptanceFollowupChecks
                     hero.Health = hero.MaxHealth - 100;
                     hero.Mana = 50;
                 }
+                var (health, mana) = (hero.HealthRegen, hero.ManaRegen);
                 TestAssert.True(Use(), context + " the script CanCast accepts the drink");
                 TestAssert.True(hero.Inventory[0] is null, context + " the accepted drink spends its charge");
-                var health = hero.Health;
-                // Batch 149 step 3: the restore is Spells/Potion_Internal.luaobj's own one-second
-                // BBExecutePeriodically (BBIncHealth +10 while a health potion row is up, BBIncPAR +5 for a mana
-                // one) and not a payload row a coarse buff tick catches up. The spell phase advances that clock
-                // and the buff phase runs the hook, the way a match's steps do: the drink's next update seeds it
-                // (ExecuteImmediately false), the two seconds after it fire the two ticks these numbers read.
-                // BBIncPAR picks the pool by its PARType and leaves a unit without that pool alone, so the energy
-                // hero's drunk mana potion is consumed and restores nothing at all.
-                runtime.Spells.Tick(1.0 / 30);
-                runtime.Buffs.TickBuffs(hero, 1.0 / 30);
-                runtime.Spells.Tick(1.0);
-                runtime.Buffs.TickBuffs(hero, 1.0);
-                runtime.Spells.Tick(1.0);
-                runtime.Buffs.TickBuffs(hero, 1.0);
-                TestAssert.Near(item == 2004 && usesMana ? 60 : 50, hero.Mana, 1e-9, context);
-                TestAssert.Near(health + (item == 2003 ? 20 : 0), hero.Health, 1e-9, context + " health");
+                // 1.0.0.150 (150/scripts/Patches/Potion_Internal.lua, from Riot's replays): the restore is regeneration on the hero's stats, +10
+                // health or +6.667 mana a second while a row of that potion is up. BBIncFlatPARRegenMod picks the pool by its PARType, so the
+                // energy hero's drunk mana potion is consumed and restores nothing at all.
+                runtime.Tick(1.0);
+                TestAssert.Near(mana + (item == 2004 && usesMana ? 20.0 / 3.0 : 0), hero.ManaRegen, 1e-5, context + " mana regeneration");
+                TestAssert.Near(health + (item == 2003 ? 10 : 0), hero.HealthRegen, 1e-5, context + " health regeneration");
             }
             else if (item is 3010 or 3027)
             {
