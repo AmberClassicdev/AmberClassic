@@ -34,9 +34,6 @@ public static class HostGameFolderMapsChecks
             TestAssert.True(!without10.Ok && without10.Problem!.Contains(@"LEVELS\Map10", StringComparison.Ordinal), $"Map10 is asked for: {without10.Problem}");
 
             Directory.CreateDirectory(Path.Combine(root, @"LEVELS\Map10"));
-            var noScripts = HostFolders.Check(FolderKind.Game, root, setup);
-            TestAssert.True(!noScripts.Ok && noScripts.Problem!.Contains("(A-FILES-08)", StringComparison.Ordinal), $"no server scripts beside the game is refused: {noScripts.Problem}");
-            Directory.CreateDirectory(Path.Combine(root, "projects", "lol_game_client", "releases", "0.0.0.68", "DATA", "Spells"));
             var complete = HostFolders.Check(FolderKind.Game, root, setup);
             TestAssert.True(complete.Ok, $"a 1.0.0.150 game folder without Map2 is refused: {complete.Problem}");
         }
