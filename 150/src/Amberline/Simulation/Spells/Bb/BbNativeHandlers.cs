@@ -1104,6 +1104,11 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // the ground's normal. Galio's wind tunnel leaves (galio_windTunnel_rune: e-local-orient, p-vel (0, 0, 700)) blow along that
         // local z, so the zero direction sent before batch 364 laid the tunnel along the world axis (owner finding 18, game of 26 October).
         var direction = FlatDirection(position, PositionOf(PositionOperand(call, "OrientTowardsVar")));
+        // Riot's 1.0.0.150/151 server left OrientTowardsVar at the world origin when the script names none, and sent the direction to that point
+        // for every effect that is not bound to a unit or whose script names PosVar (51 000 creates of the replays; Lux, Corki, Gragas, Vayne's
+        // Tumble ...). An effect that only follows its unit has no direction (367 000 creates).
+        var towardsOrigin = call.Value("OrientTowardsVar") is null && (sourceOperand is not null || bound is null || IsPlacemarkerCube(bound));
+        if (towardsOrigin && !Fx150TargetPoint.HasNoDirection(effect)) direction = FlatDirection(position, default(Position2));
         // 1.0.0.150 (20 December 2026): a name the client has no particle file for is sent all the same, as Riot's 150 server sent it (the
         // client logs it and draws nothing). 150/151 replays: volibear_r_lasthit_sound 283, dariusexecutecastsound 123 (every Noxian
         // Guillotine), taric_hammerinternal 102, vlad_bloodking_blood_skin 88, fiora_parry_block_sound with every parry. Owner rule (20 December):
