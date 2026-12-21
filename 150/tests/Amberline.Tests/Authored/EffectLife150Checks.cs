@@ -122,6 +122,28 @@ public static class EffectLife150Checks
         NoFailure(match);
     }
 
+    [Check("authored150.hecarim-two-rampage-stacks-light-the-weapon-twice")]
+    public static void HecarimGlow()
+    {
+        using var match = Arena("Hecarim", 200);
+        TestAssert.True(match.Cast(0, match.Hero), "Rampage casts");
+        match.Advance(1.0);
+        TestAssert.Equal(0, Ids(match, "Hecarim_Q_buf.troy").Count, "one stack lights nothing");
+        match.Refill();
+        TestAssert.True(match.Cast(0, match.Hero), "the second Rampage casts");
+        match.Advance(0.51);
+        TestAssert.Equal(1, Ids(match, "Hecarim_Q_buf.troy").Count, "the first stack's glow within half a second");
+        match.Advance(0.35);
+        var glows = Ids(match, "Hecarim_Q_buf.troy").Concat(Ids(match, "hecarim_headless_q_weapon_buf.troy")).ToList();
+        TestAssert.Equal(4, glows.Count, "the second stack's glow half a second later, each with the headless one");
+        match.Advance(4.0);
+        TestAssert.Equal(4, Ids(match, "Hecarim_Q_buf.troy").Count + Ids(match, "hecarim_headless_q_weapon_buf.troy").Count, "and no more");
+        TestAssert.False(glows.Any(match.Log.Killed.Contains), "lit while the stacks last");
+        match.Advance(2.5);
+        TestAssert.True(glows.All(match.Log.Killed.Contains), "out with the stacks");
+        NoFailure(match);
+    }
+
     [Check("authored150.lux-second-press-of-lucent-singularity-costs-nothing")]
     public static void LuxDetonation()
     {
