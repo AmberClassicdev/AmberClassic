@@ -22,7 +22,7 @@ public static class BbGangplankChecks
     public static void ModuleReadsTheClosureAndTheRankRules()
     {
         var module = new BbChampionModule("Gangplank");
-        foreach (var name in new[] { "CharScriptGangplank", "Parley", "RemoveScurvy", "RaiseMorale", "RaiseMoraleTeamBuff", "CannonBarrage", "CannonBarrageBall", "Scurvy", "ScurvyStrike", "PirateScurvy" })
+        foreach (var name in new[] { "CharScriptGangplank", "Parley", "RemoveScurvy", "RaiseMorale", "RaiseMoraleTeamBuff", "CannonBarrage", "CannonBarrageBall", "Scurvy", "ScurvyStrike" })
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Gangplank");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
@@ -161,7 +161,7 @@ public static class BbGangplankChecks
         match.Refill();
         match.Hero.Health = 300.0; // a level-one bar is 576 (the health is clamped to it)
         match.Advance(0.5);
-        TestAssert.True(Buff(match.Hero, "PirateScurvy") is not null, "Remove Scurvy is ready, so its marker is on");
+        TestAssert.True(Buff(match.Hero, "RemoveScurvy") is not null, "Remove Scurvy is ready, so its marker is on");
         match.Runtime.Buffs.AddBuff(match.Hero, "AcceptanceStun", BuffType.Stun, 10.0, match.Foe.NetId, canMitigateDuration: false);
         match.Runtime.Buffs.AddBuff(match.Hero, "AcceptanceSlow", BuffType.Slow, 10.0, match.Foe.NetId, canMitigateDuration: false);
         var before = match.Hero.Health;
@@ -171,7 +171,7 @@ public static class BbGangplankChecks
         TestAssert.True(Buff(match.Hero, "AcceptanceSlow") is null, "the slow is removed");
         // Half a second of health regeneration (about 0.5) lands in the same window: the heal itself is 80.
         TestAssert.Near(80.0, match.Hero.Health - before, 1.0, $"the heal is 80 at rank one (no ability power): before {before}, after {match.Hero.Health}, W level {match.Hero.SpellRanks[1]}");
-        TestAssert.True(Buff(match.Hero, "PirateScurvy") is null, "the marker is spent");
+        TestAssert.True(Buff(match.Hero, "RemoveScurvy") is null, "the marker is spent");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
