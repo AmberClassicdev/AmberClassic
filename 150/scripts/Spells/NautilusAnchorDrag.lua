@@ -57,7 +57,7 @@ OnBuffActivateBuildingBlocks = {
 }
 OnBuffDeactivateBuildingBlocks = {
   -- One stop without a clip name (flags 2): Riot's 150/151 servers end the drag with that packet alone (33 of the 36 drags of the replays).
-  { Function = BBUnlockAnimation, Params = { OwnerVar = "Owner", Blend = true } },
+  { Function = BBUnlockAnimation, Params = { OwnerVar = "Owner", Blend = false } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Chain", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Dust", EffectIDVarTable = "InstanceVars" } },
   { Function = BBIf, Params = { Src1Var = "Hooked", Src1VarTable = "InstanceVars", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {

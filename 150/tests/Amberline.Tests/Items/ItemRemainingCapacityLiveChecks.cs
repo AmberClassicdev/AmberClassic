@@ -72,7 +72,7 @@ public static partial class ChampionLiveRegressionChecks
                 TestAssert.True(target.Health < hp,
                     $"{item}: committed hit remains when the optional slow cannot fit");
                 TestAssert.Equal(used == 63,
-                    target.Buffs.Any(buff => buff.Name == "BilgewaterCutlass"));
+                    target.Buffs.Any(buff => buff.Name == SlowOf(item)));
                 TestAssert.True(hero.ItemCooldowns[0] > 0.0);
                 if (item == 3146)
                     TestAssert.Equal(1, damaged.Captures[0].Packets.Count(packet =>

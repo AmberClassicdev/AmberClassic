@@ -212,9 +212,8 @@ amberline_enet_clear_event (LeagueEnetEvent * event)
 
 /* NOT STOCK ENET (1.0.0.150, 21 December 2026): the server never thins out unreliable packets.
    ENet lowers a peer's throttle by 2/32 for every acknowledgement slower than the calm of the last 5 seconds, and drops unreliable
-   packets by it. The 150 client's routes (0x5E) and replication (0xC1) are unsequenced, so a ping that rose from 18 to 60 ms, or a
-   client that fell from 100 to 16 frames a second (the game in the background), lost every one of them for 3 to 9 seconds, while the
-   server counted them as delivered. Only this side's own peer is changed: nothing is sent to the client. Without the drops, a game sends
+   packets by it. The 150 client's routes (0x5E) and replication (0xC1) are unsequenced, so a ping that rose from 18 to 60 ms
+   lost nearly every one of them for 3 to 9 seconds (bench, one client), while the server counted them as delivered. Only this side's own peer is changed: nothing is sent to the client. Without the drops, a game sends
    about 60 small packets a second to a client, far below what the throttle is meant for.
    AMBERLINE_ENET_THROTTLE=1 in the environment keeps ENet's own behaviour. */
 static void
