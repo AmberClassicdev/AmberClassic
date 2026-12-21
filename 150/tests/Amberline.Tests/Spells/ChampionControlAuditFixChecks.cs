@@ -185,13 +185,13 @@ public static partial class ChampionLiveRegressionChecks
                     Opcode(packet) == 0xC2 && packet.Plaintext.Length >= 5 &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == annie.NetId),
                     "E's harmless shield buff must not stop the ongoing W cone");
-            // Batch 801: E's answer reaches Annie's client while W winds up, and the client's cast handler force-stops W's caster with its
-            // cast frame (Client_DoCastSpell, vt+0x10 ForceStop(0, 1, 0), the client), so W's cone goes off with E and no W
-            // windup is left to hold an order. The server runs the same order (BbChampionModule.FireWindupCastFrames). Was: "E keeps the
-            // original W windup live".
-            TestAssert.False(SpellWindup.IsWindingUp(annie),
-                "E runs W's cast frame at once, as the client does: no W windup is left");
-            TestAssert.True(annie.SpellCooldowns[1] > 0.0, "W's cone went off with E (its cooldown runs)");
+            // 1.0.0.150 (Riot's replays, ProductionGameplayDispatcher case 0xA3): E waits for W's cast frame, so W keeps its whole windup. Before,
+            // E's answer reached Annie's client while W wound up, which force-stops W's caster with its cast frame (batch 801), and W's cone went off
+            // early with E.
+            TestAssert.True(SpellWindup.IsWindingUp(annie), "W's windup goes on under the held E");
+            TestAssert.Equal(0.0, annie.SpellCooldowns[2], "E is held, not cast");
+            match.Runtime.Tick(0.4);
+            TestAssert.True(annie.SpellCooldowns[1] > 0.0 && annie.SpellCooldowns[2] > 0.0, "W's cone went off at its cast frame, then E");
 
             match.Clear();
             TestAssert.True(match.Runtime.Buffs.AddBuff(annie, "Stun", BuffType.Stun,

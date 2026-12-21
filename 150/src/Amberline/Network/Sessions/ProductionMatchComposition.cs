@@ -1013,7 +1013,7 @@ internal static class ProductionMatchComposition
             pets, boxes, shopModel, passives, heroOrders, bots, fidelityTrace,
             visibilityBaseline, minionFidelity, collisionTrace)
         {
-            ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); },
+            ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); spells.EndStep(); },
             PlaytestDiagnostics = playtest,
             Quests = quests,
             MapScript = training is not null ? training.Tick : treeline is not null ? treeline.Tick : null,
@@ -1045,7 +1045,9 @@ internal static class ProductionMatchComposition
                 Map = mapId,
                 Treeline = treeline,
                 Brush = Amberline.Simulation.Bots.Brains.BrainSeats.BrushPatches(navigation),
-                Walkable = point => navigation.IsMovementWalkable(point),
+                // 1.0.0.150 (owner, 21 December 2026: "use the grid for the bots"): the floor a champion's path can use, 65 off the walls, not the
+                // bare floor: a waypoint picked in that margin ended the path short of it, and the bot stood there for seconds.
+                Walkable = point => navigation.IsPathingWalkable(point),
                 People = session.Participants.Where(seat => !seat.IsBot).ToList(),
                 CanShop = shopModel.CanShop,
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
