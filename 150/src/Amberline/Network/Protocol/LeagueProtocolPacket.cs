@@ -34,6 +34,10 @@ public sealed class PlaintextPacket
     private readonly byte[] _plaintext;
     private readonly IReadOnlyList<LeaguePacketEntityReference> _entityReferences;
 
+    /// <summary>The same buff add with the marks its delivery reads (<see cref="RenewsBuff"/>, <see cref="MeetsLapsedBuff"/>).</summary>
+    internal PlaintextPacket AsBuffRenewal(bool renews, bool meetsLapsed) =>
+        new(Channel, _plaintext, Encrypt, Reliability, _entityReferences) { RenewsBuff = renews, MeetsLapsedBuff = meetsLapsed };
+
     internal PlaintextPacket(
         byte channel,
         byte[] plaintext,
@@ -57,6 +61,19 @@ public sealed class PlaintextPacket
     public bool Encrypt { get; }
 
     public LeaguePacketReliability Reliability { get; }
+
+    /// <summary>
+    /// 1.0.0.150: set on a buff add a script made with BUFF_RENEW_EXISTING. The delivery then renews the copy a client holds with the count
+    /// packet (0x1C on the 150 wire) instead of the replace one (0x2F): in Riot's 150 to 152 replays the buffs the scripts add that way were
+    /// renewed 1 245 775 times by the first and 220 by the second.
+    /// </summary>
+    public bool RenewsBuff { get; init; }
+
+    /// <summary>
+    /// 1.0.0.150: set on a buff add that meets, on the server, the copy whose time ran out and that waits for its holder's pass
+    /// (<c>BbBuffRuntime.MeetsLapsed</c>): the client still holds that copy, so the delivery renews it.
+    /// </summary>
+    public bool MeetsLapsedBuff { get; init; }
 
     public IReadOnlyList<LeaguePacketEntityReference> EntityReferences => _entityReferences;
 

@@ -610,7 +610,7 @@ public sealed partial class SpellSystem
         ReleaseHeldUnlock(hero);
         if (!hero.CastClipActive || SpellWindup.IsWindingUp(hero)) return;
         hero.CastClipActive = false;
-        if (_effects.IsReferenceReady(hero)) _effects.StopAnimation(hero);
+        if (_effects.IsReferenceReady(hero)) _effects.StopAnimation(hero, blend: false);
     }
 
     /// <summary>
@@ -645,7 +645,7 @@ public sealed partial class SpellSystem
     internal void ReleaseHeldUnlock(Entity unit)
     {
         if (!_heldUnlocks.Remove(unit.NetId, out var clipEnd) || _time >= clipEnd) return;
-        if (_effects.IsReferenceReady(unit)) _effects.StopAnimation(unit, blend: true);
+        if (_effects.IsReferenceReady(unit)) _effects.StopAnimation(unit);
     }
 
     public void Tick(double dt)

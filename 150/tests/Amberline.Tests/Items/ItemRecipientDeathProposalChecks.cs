@@ -105,14 +105,14 @@ public static partial class ChampionLiveRegressionChecks
                 IsLightbringerRemoval(packet, target)),
                 "fatal basic deactivates the existing exact Lightbringer mark");
             // The renewal of a mark the client already holds is not a 0xBF add: it goes out as
-            // NpcBuffReplace (0x32), which restarts the live instance's timer and leaves its
+            // the count packet (0x1F, Riot's choice for a BUFF_RENEW_EXISTING), which restarts its timer and leaves its
             // count and slot alone (ReplicationDelivery; TryBuffRenewal in ItemRenewalLiveChecks).
             TestAssert.False(match.Captures[1].Packets.Any(packet =>
                 IsBuffAdd(packet, target, "OdinLightbringer")),
                 "fatal basic renews its mark in place instead of adding a second one");
             TestAssert.True(match.Captures[1].Packets.Any(packet =>
-                IsBuffReplace(packet, target, markSlot)),
-                "the fatal basic's renewal reaches the client as NpcBuffReplace");
+                IsBuffRenewal(packet, target, markSlot)),
+                "the fatal basic's renewal reaches the client as the count packet");
         }
     }
 
@@ -140,10 +140,10 @@ public static partial class ChampionLiveRegressionChecks
     }
 
     // NpcBuffReplace (0x32): target @1, slot @5, caster @14. It keeps the held buff's name hash and count.
-    private static bool IsBuffReplace(Amberline.Network.Protocol.PlaintextPacket packet,
+    private static bool IsBuffRenewal(Amberline.Network.Protocol.PlaintextPacket packet,
         Entity target, int slot) =>
-        packet.Plaintext.Length >= 18 &&
-        packet.Plaintext.Span[0] == Amberline.Network.Protocol.SpellPackets.BuffReplaceOpcode &&
+        packet.Plaintext.Length >= 19 &&
+        packet.Plaintext.Span[0] == Amberline.Network.Protocol.SpellPackets.BuffUpdateCountOpcode &&
         BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == target.NetId &&
         packet.Plaintext.Span[5] == slot;
 }

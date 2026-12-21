@@ -41,13 +41,14 @@ public sealed partial class ReplicationDelivery
         // Batch 909: the running time the add carries (ProtocolSpellEffectSink.WireRunning, the time the buff's timer has run) goes out on the
         // 0x1F only, where it keeps the HUD ring's total over a count change; a fresh add (0xBF) and a renewal (0x32) still carry 0, as before
         // (Reconstruction: their client effect with a non-zero running time, the late-sight ring and the 0x32's torch anchor, is unconfirmed).
-        if (!IsHeldRenewal(view, packet.Plaintext.Span, out var add, out var held))
+        if (!IsHeldRenewal(view, packet, out var add, out var held))
             return add.RunningTime > 0f ? SpellPackets.AddBuff(add with { RunningTime = 0f }) : packet;
         // 1.0.0.150 (20 December 2026): a renewal of a stacked copy (count above 1, a stack held at its cap included) goes out as the 0x1F
         // (0x1C on the 150 wire) carrying the unchanged count, never as the 0x32 (0x2F): replays 150/1501/151, 0 renewals 0x2F of a copy
         // whose count was above 1, against 10 062 count packets with an unchanged count for GravesPassiveGrit, 1 908 VolibearWStats,
         // 1 099 JaxRelentlessAssaultAS, Warwick's passive and Poppy's W alike. Single-count renewals keep the choice below (Riot used both).
-        return held.Count != add.Count || add.Count > 1 || ClientActivationFx(add)
+        // 1.0.0.150: a script's BUFF_RENEW_EXISTING is the count packet whatever its count (PlaintextPacket.RenewsBuff).
+        return packet.RenewsBuff || held.Count != add.Count || add.Count > 1 || ClientActivationFx(add)
             ? SpellPackets.UpdateBuffCount(add.TargetNetId, add.Slot, add.Count, add.Duration,
                 add.CasterNetId, add.RunningTime)
             : SpellPackets.RenewBuff(add.TargetNetId, add.Slot, add.Duration, add.CasterNetId, 0f);
@@ -68,7 +69,7 @@ public sealed partial class ReplicationDelivery
             !view.Buffs.TryGetValue((BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]), bytes[5]), out var held))
             return null;
         var hash = BinaryPrimitives.ReadUInt32LittleEndian(bytes[9..]);
-        if (held.Hash != hash || SimulationTime() < held.EndsAt) return null;
+        if (held.Hash != hash || SimulationTime() < held.EndsAt + OwnPassGrace(packet)) return null;
         return SpellPackets.RemoveBuff(BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]), bytes[5], hash);
     }
 
@@ -78,17 +79,22 @@ public sealed partial class ReplicationDelivery
     /// not a live instance to renew: both silent handlers return at once when the slot's stack list is empty, so the add stays an add and re-presents
     /// the buff. The periodic re-adds must not land here (BuffPayload.WireDurationMargin keeps the copy alive across the interval).
     /// </summary>
-    private bool IsHeldRenewal(ReplicationView view, ReadOnlySpan<byte> bytes, out BuffAdd add,
+    private bool IsHeldRenewal(ReplicationView view, PlaintextPacket packet, out BuffAdd add,
         out (uint Hash, byte Count, double EndsAt) held)
     {
         held = default;
+        var bytes = packet.Plaintext.Span;
         return SpellPackets.TryReadBuffAdd(bytes, out add) &&
             add.Count != 0 && float.IsFinite(add.Duration) && add.Duration >= 0f &&
             float.IsFinite(add.RunningTime) &&
             view.Buffs.TryGetValue((add.TargetNetId, add.Slot), out held) &&
             held.Hash == add.BuffNameHash &&
-            SimulationTime() < held.EndsAt;
+            SimulationTime() < held.EndsAt + OwnPassGrace(packet);
     }
+
+    // 1.0.0.150: how long past its sent end a copy is still the one the server renews. The server's own expiry comes on the holder's pass, up to
+    // 0.27 s after that end, and its remove clears the copy, so a copy held here is one the server still has (BbBuffRuntime.MeetsLapsed).
+    private static double OwnPassGrace(PlaintextPacket packet) => packet.MeetsLapsedBuff ? 0.3 : 0.0;
 
     /// <summary>
     /// Reconstruction (batch 389): pairs this flush's buff adds and removes of one name on one unit. Two buff packets pair when they are adjacent for their
