@@ -48,9 +48,9 @@ SelfExecuteBuildingBlocks = {
     { Function = BBIf, Params = { Src1Var = "Stacks", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_Q_buf.troy", BindObjectVar = "Owner", BoneName = "WEAPON", TargetBoneName = "WEAPON", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "RampageGlow", EffectIDVarTable = "CharVars" } },
       -- The 1.0.0.150 stub of HecarimRapidSlash2 also preloads hecarim_headless_q_weapon_buf.troy. Riot's server sent it with the base glow
-      -- on every skin, bound to Hecarim without a bone (1.0.0.151 spectator replays: 179 of 179 glows, skins 0 and 2; the base glow on its
-      -- bone). The 151 notes list no Hecarim change.
-      { Function = BBSpellEffectCreate, Params = { EffectName = "hecarim_headless_q_weapon_buf.troy", BindObjectVar = "Owner", BoneName = "",
+      -- on every skin, bound to Hecarim, his weapon named as the target bone only (1.0.0.150/151 replays: 383 of 383 glows; the base glow
+      -- names it as both bones). The 151 notes list no Hecarim change.
+      { Function = BBSpellEffectCreate, Params = { EffectName = "hecarim_headless_q_weapon_buf.troy", BindObjectVar = "Owner", BoneName = "", TargetBoneName = "WEAPON",
           Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0,
           SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner",
           EffectIDVar = "RampageGlowHeadless", EffectIDVarTable = "CharVars" } },

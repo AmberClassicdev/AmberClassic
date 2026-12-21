@@ -7,6 +7,6 @@ Patches = {
     Block = { Function = BBSetVarInTable, Params = { DestVar = "WishFxDrawnAbove", SrcValue = 0 } } },
   { Global = "TargetExecuteBuildingBlocks", Function = "BBIf", Where = { Src1Var = "Temp1" },
     Before = {
-      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "Wish_tar.troy", Flags = 0, EffectIDVar = "Infuse", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true } },
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "Wish_tar.troy", Flags = 0, BindFlexToOwnerPAR = true, EffectIDVar = "Infuse", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true } },
     } },
 }
