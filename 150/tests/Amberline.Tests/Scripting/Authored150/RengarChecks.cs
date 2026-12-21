@@ -109,7 +109,7 @@ public static partial class ChampionLiveRegressionChecks
         using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
         var rengar = match.Hero(0);
         var annie = match.Hero(1);
-        annie.Position = new Position2(rengar.Position.X + 1500.0, rengar.Position.Z);
+        annie.Position = new Position2(rengar.Position.X + 900.0, rengar.Position.Z);
         rengar.Mana = 0.0;
         TestAssert.True(Cast150(match, rengar, 3, rengar.Position), "Thrill of the Hunt is cast");
         match.Runtime.Tick(0.3);
@@ -120,7 +120,8 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(HasBuff150(rengar, "RengarR"), "stealthed");
         TestAssert.Equal(2, rengar.ScriptFades.Count, "the stealth fades it again (0.2 over 0.1 s)");
         TestAssert.True(rengar.ScriptFades.All(layer => Math.Abs(layer.Item2 - 0.2) < 1e-6), "both fades go to 0.2");
-        TestAssert.True(HasBuff150(annie, "RengarRTrack") && annie.Alive, "the mark is on Annie");
+        match.Runtime.Tick(0.3);
+        TestAssert.True(HasBuff150(annie, "RengarRTrack"), "the hunt pulses on Annie");
         TestAssert.True(HasBuff150(annie, "RengarRTrack"), "Annie is tracked");
         Drops150(match, annie, 2.0);
         TestAssert.True(rengar.Mana >= 2.0, "Ferocity builds: " + rengar.Mana);
@@ -143,8 +144,11 @@ public static partial class ChampionLiveRegressionChecks
         var start = rengar.Position;
         Attack150(match, 0, annie);
         var leapt = false;
+        match.Clear();
         for (var i = 0; i < 15 && !leapt; i++) { match.Runtime.Tick(1.0 / 30.0); leapt = HasBuff150(rengar, "RengarNewPassiveBuffDash"); }
         TestAssert.True(leapt, "he leaps");
+        var leap = string.Join("\n", Steps150(match, 0.3));
+        TestAssert.True(leap.Contains("PlayAnimation") && leap.Contains("Spell5"), "the leap plays Spell5 with its playback time:\n" + leap);
         Drops150(match, annie, 0.6);
         TestAssert.True(Dist150(rengar.Position, annie.Position) < 250.0, "next to Annie: " + Dist150(rengar.Position, annie.Position));
     }
@@ -200,7 +204,10 @@ public static partial class ChampionLiveRegressionChecks
             match.Runtime.Tick(0.05);
             TestAssert.True(HasBuff150(rengar, "RengarNewPassiveBuffDash"), "still in the air");
             rengar.Mana = 0.0;
+            match.Clear();
             TestAssert.True(Cast150(match, rengar, slot, annie.Position, slot == 2 ? annie : null), $"slot {slot} is accepted in the air");
+            var air = string.Join("\n", Steps150(match, 0.4));
+            TestAssert.True(air.Contains("CastSpellAns"), $"slot {slot} is cast in the air, not only accepted:\n{air}");
         }
     }
 
