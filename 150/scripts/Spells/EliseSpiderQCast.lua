@@ -3,6 +3,14 @@
 -- that stops 65 short, the speed and stop of the RiotZed 4.17 kit (git.riotzed.com/RiotZed/server-public, MIT)); at the execute she bites it for Effect1 (50-230) magic damage plus 8% (+ Coefficient (0.02) % per ability power) of its missing health, the
 -- percentage part at most Effect2 (60-300) against monsters. The 8% is the tooltip's text. Her spiderlings leap with her (the 4.17 kit's
 -- behaviour).
+-- Not while Rappel (EliseSpiderE) holds her: in Riot's 150/151 replays no spell of hers but the descent is cast during any of 50 Rappels
+-- (RiotZed 4.17 blocks them the same way). Without it a Human Form cast in Rappel left the spider E in her human book.
+CanCastBuildingBlocks = {
+  { Function = BBSetReturnValue, Params = { SrcValue = true } },
+  { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Nothing", BuffName = "EliseSpiderE" }, SubBlocks = {
+    { Function = BBSetReturnValue, Params = { SrcValue = false } },
+  }},
+}
 TargetExecuteBuildingBlocks = {
   -- 1.0.0.150: Riot's server turned the caster here (0x4D in the cast's frame, 251 of 251 of the 150/151 replays).
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "Target" } },

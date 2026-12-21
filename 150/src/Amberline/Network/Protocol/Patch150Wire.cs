@@ -74,7 +74,7 @@ public static class Patch150Wire
     /// read here), bytes 20-27 = the player id encrypted in place with the session key's Blowfish ([client+0xe4], 0x987b00, 8
     /// bytes); bytes 1-3 and 28-31 are never written. It sends the 0x20 bytes reliably on channel 0 (0x7ad300, 0x7adae0). The
     /// 132 client sends 24 bytes with the Blowfish block at byte 16; a 150 client's key check was rejected as "invalid" and the
-    /// client stopped after "Timeout while waiting for client ID" (Teddy's game of 19/12/2026). The client's answer (registry
+    /// client stopped after "Timeout while waiting for client ID" (the owner's game of 19/12/2026). The client's answer (registry
     /// entry, action byte, client id at 4, player id at 8) is read as in 132.
     /// </para>
     /// </summary>
@@ -184,6 +184,7 @@ public static class Patch150Wire
             0x81 => SpawnMinion(p),
             0x67 when p.Length == 323 => CreateNeutral(p, units),
             0xDA => SpawnLevelProp(p),
+            0xDB when p.Length == LevelPropPackets.AnimationLength && p[0x55] == 0 => LevelPropAnimation(p),
             0xDF when p.Length == 11 && p[5] == 0 => RespawnPointCreate(p),
             0x7E when p.Length == 138 => PlayVoAudioEvent(p),
             0x1C => FloatingText(p),
@@ -699,6 +700,25 @@ public static class Patch150Wire
         return output;
     }
 
+    // UpdateLevelProp, command 0 (132 0xDB, 150 0xCE, case 0x8251ca): the play flags at 0x51 reach the animation graph (LevelPropComponent::
+    // PlayAnimation 0x938b60 -> 0x84bf..: time-synced 0x7aad10, else 0x7a9d50 -> 0x7aabe0 -> 0x7a6c80). Bit 0x4 there (0x7a6df6 -> 0x7a5cf0
+    // -> 0x7a4ab0) queues the clip behind the one playing when that one has not ended, instead of playing it (0x7a4420). The shared Crystal Scar
+    // props send every clip with 0x4 | 0x200 (DominionProps.ClipFlags), and the crystals and stairs hold Raised_Idle for 10 000 000 s: the fall's
+    // Death and Explode went into that queue and never played, so the nexus never shattered (owner, 20 December 2026, "Dominion nexus
+    // n'explose pas"). Riot's server (1.0.0.152 spectator replay of a Crystal Scar game, the 150 protocol) sends 1 for the looping clips (Open,
+    // Idle2, PeckA-C, Raised_Idle) and 2 for the others (Close1-4, Raise, Death, Explode), so a clip replaces the one playing at once.
+    private static byte[] LevelPropAnimation(ReadOnlySpan<byte> p)
+    {
+        var output = p.ToArray();
+        var name = p.Slice(5, 64);
+        var end = name.IndexOf((byte)0);
+        var text = System.Text.Encoding.ASCII.GetString(end < 0 ? name : name[..end]);
+        var looping = text.Equals("Open", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("Idle", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Peck", StringComparison.OrdinalIgnoreCase);
+        BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(0x51), looping ? 1u : 2u);
+        return output;
+    }
+
     // CreateNeutral (132 0x67, 150 0x60, case 0x823bb2): the 132 packet up to the group number at 0x13E, then BuffSide i32 at
     // 0x142 and RevealEvent i32 at 0x146 (the 132 behaviour-tree byte at 0x142 is not read). The client reads 330 bytes; Riot's 150
     // server sent 331, a zero byte after RevealEvent (replays of October 2012, every camp), so the packet is 331 bytes. Riot's values
@@ -852,7 +872,7 @@ public static class Patch150Wire
     /// @0x18D: 401 bytes. 132: 3 padding bytes after the opcode and 4 after the two sizes (408 bytes).</item>
     /// </list>
     /// Sent unpacked, the 150 client read the order team size from bytes 1-4 (0x06000000) and copied that many roster ids past the
-    /// packet's end (ACCESS_VIOLATION during loading, Teddy's games of 19/12/2026), and found no name for its loading card
+    /// packet's end (ACCESS_VIOLATION during loading, the owner's games of 19/12/2026), and found no name for its loading card
     /// ("not connected").
     /// </summary>
     private static byte[] LoadingToClient(ReadOnlySpan<byte> p)

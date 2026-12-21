@@ -6,10 +6,24 @@
 -- Effect4 against monsters (150 tooltip), counted before the hit.
 TargetExecuteBuildingBlocks = {
   {Function = BBSetVarInTable, Params = {DestVar = "Isolated", SrcValue = true}},
-  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Target", CenterVar = "Target", Range = 350,
-    Flags = "AffectFriends AffectMinions AffectHeroes AffectTurrets ", IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
-    {Function = BBIf, Params = {Src1Var = "Unit", Src2Var = "Target", CompareOp = CO_NOT_EQUAL}, SubBlocks = {
-      {Function = BBSetVarInTable, Params = {DestVar = "Isolated", SrcValue = false}},
+  -- A monster's camp mates are neutral friends, which an area scan takes only with AffectNeutral (BbSpellTargeting.TeamOk): without
+  -- it every monster read as isolated (Discord report of 20 December 2026: "His Q deals the passive damage regardless if there's 1 or more
+  -- monsters"). A champion or minion target keeps the scan without it, so a nearby camp does not count as its ally.
+  {Function = BBGetTeamID, Params = {TargetVar = "Target", DestVar = "IsolationTeam"}},
+  {Function = BBIf, Params = {Src1Var = "IsolationTeam", Value2 = TEAM_NEUTRAL, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Target", CenterVar = "Target", Range = 350,
+      Flags = "AffectFriends AffectNeutral AffectMinions AffectHeroes AffectTurrets ", IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
+      {Function = BBIf, Params = {Src1Var = "Unit", Src2Var = "Target", CompareOp = CO_NOT_EQUAL}, SubBlocks = {
+        {Function = BBSetVarInTable, Params = {DestVar = "Isolated", SrcValue = false}},
+      }},
+    }},
+  }},
+  {Function = BBElse, Params = {}, SubBlocks = {
+    {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Target", CenterVar = "Target", Range = 350,
+      Flags = "AffectFriends AffectMinions AffectHeroes AffectTurrets ", IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
+      {Function = BBIf, Params = {Src1Var = "Unit", Src2Var = "Target", CompareOp = CO_NOT_EQUAL}, SubBlocks = {
+        {Function = BBSetVarInTable, Params = {DestVar = "Isolated", SrcValue = false}},
+      }},
     }},
   }},
   {Function = BBGetTotalAttackDamage, Params = {TargetVar = "Owner", DestVar = "TotalAD"}},

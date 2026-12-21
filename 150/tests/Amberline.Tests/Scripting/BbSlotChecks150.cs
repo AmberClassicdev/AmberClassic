@@ -299,6 +299,28 @@ public static class BbSlotChecks
         TestAssert.Equal(0, probe.Failures.Count(failure => failure.Hook != "TargetExecute" || failure.Script != "SlotProbe"), "only the probe's refusals failed");
     }
 
+    [Check("scripting.bb-character-data-pop-of-a-model-on-a-spell-layer-sends-only-the-pop")]
+    public static void PopOfAModelOnASpellLayerSendsOnlyThePop()
+    {
+        // 1.0.0.150: the client's pop (0x64, 0x814a60) erases only the first entry with its id (0x923c20) and shows the new top. Lulu's Whimsy on
+        // Elise's spider: the popped polymorph reveals the spider, which the client still holds; pushing it again left a second spider entry, and the
+        // R's pop then left the spider model with the human book (report of 20/12 on 0.1.20).
+        using var probe = new Probe("Soraka");
+        var match = probe.Match;
+        var hero = match.Hero;
+        probe.Run(null, Push("Nidalee_Cougar", true, "Spider"), Push("OriannaNoBall", false, "Critter"));
+        var spider = (uint)(double)match.Module.CharVars(hero)["Spider"]!;
+        var critter = (uint)(double)match.Module.CharVars(hero)["Critter"]!;
+        var before = probe.Calls.Count;
+        probe.Run(null, Pop("Critter"));
+        TestAssert.Equal(spider, hero.ScriptCharacterData!.Id, "the spell layer shows again");
+        TestAssert.Equal(new[] { $"SendPopCharacterData({hero.NetId:X8},{critter})" }, probe.Calls.Skip(before).ToArray(), "only the pop goes out");
+        before = probe.Calls.Count;
+        probe.Run(null, Pop("Spider"));
+        TestAssert.True(hero.ScriptCharacterData is null, "then the spell layer pops");
+        TestAssert.Equal(new[] { $"SendPopCharacterData({hero.NetId:X8},{spider})" }, probe.Calls.Skip(before).ToArray(), "with its own pop");
+    }
+
     [Check("scripting.bb-character-data-model-layers-stack-like-the-clients-stack")]
     public static void ModelOnlyLayersStackAndPopInOrder()
     {

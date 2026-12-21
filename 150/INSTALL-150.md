@@ -129,6 +129,12 @@ Chaque joueur a besoin de quatre choses :
    en manque encore un, l'application du joueur télécharge chez Microsoft (download.microsoft.com, fichiers vérifiés) ce qui manque et
    l'installe. Windows demande alors l'autorisation, éditeur « Microsoft » : le joueur répond **Oui**. Si c'est refusé, le jeu risque
    de ne pas démarrer, et la question revient au lancement suivant.
+5. **DXVK (image plus fluide, Windows et Linux)**. À chaque lancement, si la carte graphique a Vulkan 1.3, l'application pose le `d3d9.dll`
+   32 bits de DXVK 2.7.1 à côté de `League of Legends.exe` (archive officielle de GitHub, 10 Mo, vérifiée par SHA-256) : le
+   Direct3D 9 du jeu passe par Vulkan. Si une partie plante avec lui, ou si le jeu écrit une erreur Direct3D dans son r3dlog, il est
+   retiré et le fichier `amberline-dxvk.txt` à côté du jeu passe à `off` : supprimer ce fichier pour réessayer. Un `d3d9.dll` posé
+   par le joueur lui-même n'est jamais touché. Sous Linux (AppImage), même fichier et mêmes règles dans Proton ; sans lui, le jeu
+   reste sur wined3d comme avant.
 
 L'application du joueur s'installe dans son propre dossier (`Amberline 150 Player`), avec sa propre icône : un joueur qui a déjà
 Amberline 132 Player garde les deux.
