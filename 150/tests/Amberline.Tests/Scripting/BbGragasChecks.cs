@@ -68,7 +68,8 @@ public static class BbGragasChecks
 
     /// <summary>
     /// The barrel's explosion is drawn on the barrel: <c>GragasBarrelRollBoom</c> names the barrel as <c>PosVar='Attacker'</c>, so the 0x8C source is the
-    /// barrel's position (500 ahead of Gragas), while the third position stays on Gragas, the create's target object (the client moves that object to it).
+    /// barrel's position, 500 ahead of Gragas. No target object: Riot's 1.0.0.150/151 server sent target 0 and the third position on the barrel
+    /// too (138 of 138).
     /// </summary>
     [Check("scripting.bb-gragas-barrel-boom-is-drawn-on-the-barrel")]
     public static void BoomIsDrawnOnTheBarrel()
@@ -86,8 +87,12 @@ public static class BbGragasChecks
             .Where(packet => EffectNamed(packet, "gragas_barrelboom", "gragas_barrelboom_classy")).ToArray();
         TestAssert.True(booms.Length > 0, "the explosion reaches the caster's client");
         var (dx, dz) = EffectDelta(booms[0], 33, 49);
-        TestAssert.Near(500.0, dx, 2.5, $"the explosion is drawn on the barrel, 500 ahead of Gragas (source minus Gragas, x; got {dx:0.#})");
-        TestAssert.Near(0.0, dz, 2.5, "and on his line (z)");
+        TestAssert.Near(0.0, dx, 2.5, "the third position is the barrel's as well (x)");
+        TestAssert.Near(0.0, dz, 2.5, "the third position is the barrel's as well (z)");
+        // The second position is the world's origin, so the first less the second is where the explosion stands.
+        (dx, dz) = EffectDelta(booms[0], 33, 41);
+        TestAssert.Near(7500.0, dx, 2.5, "the explosion is drawn on the barrel, 500 ahead of Gragas (x)");
+        TestAssert.Near(7000.0, dz, 2.5, "and on his line (z)");
     }
 
     /// <summary>The barrel's fuse is five seconds from its landing: the blast comes then, and the cooldown is eleven less the five seconds.</summary>
