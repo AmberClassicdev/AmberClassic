@@ -12,6 +12,18 @@ public static partial class ChampionLiveRegressionChecks
         GameData.Default.Spell(spell).Raw.TryGetValue(InibinReader.KeyHash($"SpellData*Effect{effect}Level{rank}Amount"), out var value)
             ? value.AsDouble() : throw new InvalidDataException($"{spell} effect {effect}");
 
+    [Check("scripting.authored150-rengar-tooltips-show-the-ferocity-bonus-and-the-stealth-time")]
+    public static void RengarTooltips150()
+    {
+        using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+        var rengar = match.Hero(0);
+        match.Runtime.Tick(0.5);
+        var q = rengar.ScriptSpellTooltips[0][0];
+        var r = rengar.ScriptSpellTooltips[3][0];
+        TestAssert.True(q > 0, $"Savagery @f1@ is the Ferocity bonus ({q:0.00})");
+        TestAssert.Near(5, r, 1e-3, "Thrill of the Hunt @f1@ is 5 seconds (Riot's 130 of 150 samples)");
+    }
+
     [Check("scripting.authored150-rengar-q-empowers-the-next-attack-and-gives-ferocity")]
     public static void RengarQ()
     {
