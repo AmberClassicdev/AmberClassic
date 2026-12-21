@@ -1127,7 +1127,10 @@ internal sealed class BbSpellHost : IBbHost
         // Reconstruction: the script orders the attack unconditionally (retail's order-service refusal is native and not recovered); the emulator's order service takes no order on an unseen, untargetable
         // or dead target (the same three tests the hand-written Rocket Grab applies).
         if (UnitOrNull(target) is { Alive: true } victim && Spells.CanSeeTarget(unit, victim) && Spells.Combat.IsTargetable(victim, unit))
+        {
             Spells.HeroOrders?.StartAttack(unit, victim);
+            Spells.NoteScriptAttackOrder(unit, victim);
+        }
     }
     public void DefUpdateAura(object? center, double? range, double? unitScan, string? buffName) => throw Unbound("DefUpdateAura", "M3");
 
