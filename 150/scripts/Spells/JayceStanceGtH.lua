@@ -5,7 +5,6 @@
 -- and his animations to the hammer's (the cannon's overrides cleared). A cannon attack override still set (Hyper Charge) is removed.
 SelfExecuteBuildingBlocks = {
   {Function = BBSetAttackSlots150, Params = {TargetVar = "Owner", Slot1 = 0, Slot2 = 1, CritSlot = 4}},
-  {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = true}},
   {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Idle1", OwnerVar = "Owner"}},
   {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Run", OwnerVar = "Owner"}},
   {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Run_fast", OwnerVar = "Owner"}},
