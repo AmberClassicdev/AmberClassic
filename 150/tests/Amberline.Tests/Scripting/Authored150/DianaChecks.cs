@@ -61,6 +61,30 @@ public static class Authored150DianaChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-diana-strikes-swing-her-three-attacks-in-turn-and-lapse")]
+    public static void StrikesSwingInTurn()
+    {
+        // Riot's 1.0.0.150/151 replays: the first strike in attack slot 0x40 (the server's 0), the second in 0x41 and every swing under
+        // DianaArcReady in 0x42 (952 of 952); without a strike for 3.3 to 4.3 s the count is dropped and DianaArcReady with it.
+        using var match = Arena();
+        var capture = Observe(match, match.Hero.Team, match.Hero);
+        match.Foe.Position = new Position2(7120, 7000);
+        match.Hero.HeroAutoAcquire = true;
+        List<int> Swings() => capture.Packets.Select(p => p.Packet.Plaintext.ToArray()).Where(b => b.Length >= 15 && b[0] is 0x0D or 0x1D &&
+            BitConverter.ToUInt32(b, 1) == match.Hero.NetId).Select(b => (int)b[14]).ToList();
+        for (var i = 0; i < 200 && Swings().Count < 7; i++) match.Advance(0.05);
+        TestAssert.True(Swings().Take(7).SequenceEqual([0, 0x41, 0x42, 0, 0x41, 0x42, 0]), $"three attacks in turn ({string.Join(" ", Swings().Select(s => s.ToString("X2")))})");
+        for (var i = 0; i < 200 && Buff(match.Hero, "DianaArcReady") is null; i++) match.Advance(0.05);
+        match.Hero.HeroAutoAcquire = false;
+        match.Hero.Target = null;
+        match.Foe.Position = new Position2(9500, 7000);
+        match.Advance(2.5);
+        TestAssert.True(Buff(match.Hero, "DianaArcReady") is not null, "the third strike is still ready 2.5 s after the second");
+        match.Advance(2.2);
+        TestAssert.True(Buff(match.Hero, "DianaArcReady") is null, "and lapsed 4.7 s after it");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-diana-closure-loads")]
     public static void ClosureLoads()
     {
