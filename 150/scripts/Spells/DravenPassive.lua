@@ -13,6 +13,12 @@
 -- (ExtraSpell3 and ExtraSpell5), so the left-hand pair is named into the same two slots (BBSetSpell). That the left axe leaves first when
 -- both hands are full is the RiotZed 4.17 kit's reading (no 2012 source).
 OnBuffActivateBuildingBlocks = {
+  -- Without an axe in hand the attack is DravenAttackP_R / DravenAttackP_L (and DravenAttackP_RC for a critical strike), as Riot's server did
+  -- (1.0.0.151 replays, Draven unchanged in 151: it renamed one extra slot to DravenAttackP_L or _R before each swing and launched that
+  -- spell's missile). DravenBasicAttack in the 150 data is a copy of Sivir's. Reconstruction: the hand alternates here (Riot's pick looks random).
+  { Function = BBSetSpell, Params = { SlotNumber = 2, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "DravenAttackP_R", TargetVar = "Owner" } },
+  { Function = BBSetSpell, Params = { SlotNumber = 4, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "DravenAttackP_RC", TargetVar = "Owner" } },
+  { Function = BBOverrideAutoAttack, Params = { OwnerVar = "Owner", SlotType = ExtraSlots, SpellSlot = 2, CriticalSpellSlot = 4, CancelAttack = false, AutoAttackSpellLevel = 1 } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ShownAxes", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RecallSoundAt", SrcValue = 0 } },
 }
@@ -71,7 +77,9 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinning", ResetDuration = 0 } },
       { Function = BBStopCurrentOverrideAnimation, Params = { AnimationName = "spell1_spin_right", TargetVar = "Owner", Blend = true } },
       { Function = BBSpellEffectRemove, Params = { EffectIDVar = "AxeRight", EffectIDVarTable = "CharVars" } },
-      { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },
+      { Function = BBSetSpell, Params = { SlotNumber = 2, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "DravenAttackP_R", TargetVar = "Owner" } },
+      { Function = BBSetSpell, Params = { SlotNumber = 4, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "DravenAttackP_RC", TargetVar = "Owner" } },
+      { Function = BBOverrideAutoAttack, Params = { OwnerVar = "Owner", SlotType = ExtraSlots, SpellSlot = 2, CriticalSpellSlot = 4, CancelAttack = false, AutoAttackSpellLevel = 1 } },
     } },
   } },
   { Function = BBIf, Params = { Src1Var = "Count", Src2VarTable = "CharVars", Src2Var = "ShownAxes", CompareOp = CO_NOT_EQUAL }, SubBlocks = {
