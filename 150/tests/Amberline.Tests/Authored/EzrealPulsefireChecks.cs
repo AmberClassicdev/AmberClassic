@@ -5,7 +5,7 @@ namespace Amberline.Tests;
 
 /// <summary>
 /// NOT RETAIL. Pulsefire Ezreal (skin 5) as Riot's 1.0.0.151 replays show him (150/scripts/Patches/CharScriptEzreal.lua): the effects of a
-/// rank-up and of a minion's death. The other skins send none of them.
+/// rank-up with its model, and of a minion's death. The other skins send none of them.
 /// </summary>
 public static class EzrealPulsefireChecks
 {
@@ -41,8 +41,11 @@ public static class EzrealPulsefireChecks
                 TestAssert.Equal(expected, Count(capture, "Ezreal_Pulsefire_TrueShot_Activate"), $"skin {skin}: the Trueshot flare at rank {rank}");
                 TestAssert.Equal(expected, Count(capture, "Ezreal_Pulsefire_Upgrayedd"), $"skin {skin}: the upgrade effect at rank {rank}");
                 TestAssert.Equal(expected, Count(capture, "Ezreal_Pulsefire_Model1_Flare"), $"skin {skin}: the gun flare at rank {rank}");
+                TestAssert.Equal(skin == 5 ? "Ezreal_cyber_" + rank : null, match.Hero.ScriptCharacterData?.SkinName, $"skin {skin}: the model at rank {rank}");
+                TestAssert.Equal(expected, capture.Packets.Count(entry => entry.Packet.Plaintext.Span[0] == 0xA0), $"skin {skin}: one model change at rank {rank}");
                 for (var model = 1; model <= 3; model++)
                 {
+                    TestAssert.Equal(model == rank ? expected : 0, Count(capture, "Ezreal_cyberezreal_upgrade" + model), $"skin {skin}: voice line {model} at rank {rank}");
                     TestAssert.Equal(model == rank ? expected : 0, Count(capture, "Ezreal_Pulsefire_UpGraeddd_Model" + model), $"skin {skin}: model {model} at rank {rank}");
                     TestAssert.Equal(model == rank ? 2 * expected : 0, Count(capture, "Ezreal_Pulsefire_Shldr_Flare" + model), $"skin {skin}: shoulder flare {model} at rank {rank}");
                 }

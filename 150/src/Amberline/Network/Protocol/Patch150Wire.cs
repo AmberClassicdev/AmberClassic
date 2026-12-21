@@ -208,7 +208,7 @@ public static class Patch150Wire
             0x22 => SetAutocast(p),
             // ChangeCharacterData (132 0xA0, 150 0x94): Riot's 150 server ends the packet at the character name's NUL (Udyr's stances 20 to
             // 22 bytes, EliseSpider 22, ZedShadow 20: 1 763 of 1 763 in the 1.0.0.151 replays); the server's 132 form pads the name to 64.
-            0xA0 when p.Length > 11 && p[10..].IndexOf((byte)0) is >= 0 and var nameEnd => Cut(p, 11 + nameEnd),
+            0xA0 when p.Length > 11 && p[10..].IndexOf((byte)0) is >= 0 and var nameEnd => CharacterData(p, nameEnd),
             0x49 => Cut(p, 6),
             0x54 => Pad(p, 22),
             0x57 => ItemAnswer(p),
@@ -431,6 +431,21 @@ public static class Patch150Wire
         var output = new byte[Math.Max(length, p.Length)];
         p.CopyTo(output);
         return output;
+    }
+
+    /// <summary>
+    /// ChangeCharacterData. The byte at 9 is useSpells in 132 and a set of flags in 150 (0x814c7c reads bit 0 and bit 1 apart). Bit 1 goes to the unit's
+    /// skin change with the model's name (0x923c60, 0x923ab0); no 150 file names it. Riot's server sets it for the models of Lulu's Whimsy (80 of 80)
+    /// and of Pulsefire Ezreal's upgrades (25 of 25), and for none of Udyr, Orianna, Rammus, Shyvana, Swain, Kog'Maw, Anivia, Cassiopeia (0),
+    /// Nidalee, Elise and Heimerdinger's turrets (1). Cupcake Lulu has no replay: her model is read as the other two of the same spell.
+    /// </summary>
+    private static byte[] CharacterData(ReadOnlySpan<byte> p, int nameEnd)
+    {
+        var packet = Cut(p, 11 + nameEnd);
+        if (System.Text.Encoding.ASCII.GetString(p.Slice(10, nameEnd)).ToLowerInvariant() is "lulusquill" or "lulukitty" or "lulucupcake" or
+            "ezreal_cyber_1" or "ezreal_cyber_2" or "ezreal_cyber_3")
+            packet[9] |= 2;
+        return packet;
     }
 
     private static byte[] Cut(ReadOnlySpan<byte> p, int length) => p[..Math.Min(length, p.Length)].ToArray();
@@ -1246,6 +1261,11 @@ public sealed class Patch150Units
     /// </summary>
     public System.Func<uint, System.Collections.Generic.IReadOnlyList<string>?>? BuffOwners { get; set; }
 
+    // The common controls load with the client's shared scripts, before any champion's: Riot's 1.0.0.150/151 server keyed every add of them
+    // [Shared], whoever's script made it (Taunt 7 803, Stun 3 166, Silence 1 101, NearSight 249, Flee 49, and Stealth 581; none under a champion).
+    private static readonly System.Collections.Generic.HashSet<uint> SharedControls150 =
+        new[] { "Stun", "Silence", "Taunt", "Flee", "Fear", "NearSight", "Root", "Stealth" }.Select(name => SpellPackets.BuffNameHash(name)).ToHashSet();
+
     /// <summary>
     /// The package key BuffAdd2 carries for a buff (Patch150Wire.BuffAdd). For a buff of a character's Spells folder, that character's key
     /// with the skin number the client was given for it (skin 0 when it was never given that character, whose package it then does not
@@ -1256,6 +1276,7 @@ public sealed class Patch150Units
     /// </summary>
     internal uint BuffPackage(uint buffHash, uint holderNetId = 0, byte slot = 0)
     {
+        if (SharedControls150.Contains(buffHash)) return SharedPackage;
         if (BuffOwners?.Invoke(buffHash) is not { Count: > 0 } owners)
             return holderNetId != 0 && BuffPackageOfAdd is { } of && of(holderNetId, slot) is var added and not 0 ? added : SharedPackage;
         foreach (var character in owners)
