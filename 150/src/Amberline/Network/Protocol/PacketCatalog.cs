@@ -316,6 +316,8 @@ public sealed class PacketCatalog
         c.Row(0x7A, "SyncSimTimeFinal");
         c.Row(0xCB, "SyncMissionStartTime");
         c.Row(0x83, "ToggleFoW");
+        c.Row(SpawnPackets.SetFowStatusOpcode, "SetFoWStatus");
+        c.Row(SpawnPackets.SetFrequencyOpcode, "SetFrequency");
         c.Row(0x04, "SwitchNexusesToIdleParticles");
         c.Row(0xCC, "NeutralCampEmpty");
         c.Row(0x78, "SetNexusSkin");
