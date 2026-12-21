@@ -19,7 +19,7 @@ public static class CheatCommandChecks
     public static void CheatsCommandListsEverySupportedSlashCommandPrivately()
     {
         using var runtime = NewRuntime();
-        var expected = "Cheats: /cheats /gold [n] /level [n] /cooldowns [on|off] /god [on|off] /mana [on|off] /revive /win /speed [n] /dummy /help";
+        var expected = "Cheats: /cheats /gold [n] /level [n] /cooldowns [on|off] /god [on|off] /mana [on|off] /revive /win /speed [n] /dummy [team]";
         TestAssert.True(Encoding.ASCII.GetByteCount(expected) <= ChatPackets.MaxTextBytes);
         TestAssert.Equal(expected, ReadChatText(SendChat(runtime, "/cheats").Plaintext.Span));
         TestAssert.Equal("Use /cheats without arguments.",
