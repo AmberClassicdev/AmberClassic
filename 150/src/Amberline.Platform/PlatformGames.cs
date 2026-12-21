@@ -28,6 +28,14 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// </summary>
     public TimeSpan PopAcceptTime { get; init; }
 
+    /// <summary>
+    /// Whether a human seat (by account id) may use the cheat commands, asked as each game starts; bot seats never may. The default is the
+    /// operator's start: every human seat. Home mode replaces it with <see cref="HostSettingsPage.CheatRule"/>: only the logins Settings'
+    /// Cheat commands list ticks. The practice tool stays out of this line (owner, 20 December 2026); the cheat commands are back for the
+    /// ticked logins in every custom game (owner, 21 December 2026).
+    /// </summary>
+    public Func<long, bool> MayCheat { get; set; } = _ => true;
+
     public const int NormalQueueId = 2;
     /// <summary>Co-op vs. AI, Summoner's Rift 5v5: the stock play menu's PVE_root leaf for both difficulties (ChooseGameFlowViewLayoutDefinition.as:130-141).</summary>
     public const int CoopVsAiQueueId = 7;
@@ -2264,9 +2272,9 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             Champion = AirGameDtos.ChampionNames[m.Champion], Team = m.Team, SkinId = m.Skin,
             SummonerSpell1 = offered[m.Spell1], SummonerSpell2 = offered[m.Spell2],
             PlayerId = checked((int)m.Account.SummonerId),
-            // Owner, 20 December 2026: "Retire le practice tool du build, totalement": the 150 line has no practice tool, and no seat of an
-            // AIR game gets the playtest cheat commands, whatever the game's name or Settings' Cheat commands list.
-            CanCheat = false
+            // Owner, 20 December 2026: no practice tool in the 150 line ("[practice]" no longer counts). Owner, 21 December 2026: the cheat
+            // commands work again in every custom game for the logins Settings' Cheat commands list ticks (MayCheat).
+            CanCheat = MayCheat(m.Account.Id)
         }).ToArray();
         // Bot seats follow the humans, so member index + 1 stays each human's seat number.
         // NOT RETAIL: roster names must be unique here, so the same champion on both teams gets a
