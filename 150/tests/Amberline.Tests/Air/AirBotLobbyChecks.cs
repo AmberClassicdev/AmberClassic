@@ -312,8 +312,8 @@ public static class AirBotLobbyChecks
                     var offered = AirGameDtos.SkinIds(ids[p.Champion], skinsOff: false).Select(skin => skin % 1000).ToArray();
                     return offered.Length == 0 ? p.SkinId == 0 : offered.Contains(p.SkinId);
                 }), "every bot plays one of its champion's offered skins: " + string.Join(", ", roster.Skip(1).Select(p => $"{p.Champion} {p.SkinId}")));
-            // Owner, 20 December 2026: no practice tool and no cheat commands in the 150 line's AIR games.
-            TestAssert.False(roster[0].CanCheat, "a human seat may not cheat");
+            // Owner, 21 December 2026: the operator's start lets every human seat cheat (MayCheat); bots never do.
+            TestAssert.True(roster[0].CanCheat, "a human seat may cheat at the operator's start");
             TestAssert.False(roster.Skip(1).Any(p => p.CanCheat), "no bot seat may cheat");
             TestAssert.Equal(10, roster.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count(), "roster names are unique");
             TestAssert.True(roster.Any(p => p.Name == "Annie Bot") && roster.Any(p => p.Name == "Annie Bot 2"),
@@ -361,18 +361,24 @@ public static class AirBotLobbyChecks
     }
 
     /// <summary>
-    /// 1.0.0.150 line (owner, 20 December 2026: "Retire le practice tool du build, totalement"): no AIR game gives the practice or cheat
-    /// commands, whatever its name ("[practice]" no longer counts) and whatever Settings' Cheat commands list ticks. Bots never cheat.
+    /// 1.0.0.150 line (owner, 21 December 2026: the cheat commands work again in every custom game, for the logins Settings' Cheat commands
+    /// list ticks; the practice tool stays out, so "[practice]" gives nothing). Bots never cheat.
     /// </summary>
     [Check("server.host-cheats-off-by-default")]
     public static void HomeGamesGiveCheatsOnlyToTheLoginsSettingsTicks() => HomeCheatsAsync().GetAwaiter().GetResult();
 
     private static async Task HomeCheatsAsync()
     {
-        TestAssert.Equal((false, false), await CheatSeatsAsync(null), "the operator's start: nobody");
-        TestAssert.Equal((false, false), await CheatSeatsAsync((host, friend) => new { hostAccount = host, cheatAccounts = new[] { friend, host } }),
-            "both ticked in Settings: nobody");
-        TestAssert.Equal((false, false), await CheatSeatsAsync(null, "Training [practice]"), "a game named with [practice]: nobody");
+        TestAssert.Equal((true, true), await CheatSeatsAsync(null), "the operator's start: every human seat");
+        TestAssert.Equal((false, false), await CheatSeatsAsync((host, _) => new { hostAccount = host }), "a platform.json with no list: nobody");
+        TestAssert.Equal((false, true), await CheatSeatsAsync((host, friend) => new { hostAccount = host, cheatAccounts = new[] { friend } }),
+            "a saved list: its friend only");
+        TestAssert.Equal((true, true), await CheatSeatsAsync((host, friend) => new { hostAccount = host, cheatAccounts = new[] { friend, host } }),
+            "both ticked in Settings: both");
+        TestAssert.Equal((false, false), await CheatSeatsAsync((host, _) => new { hostAccount = host, cheatAccounts = Array.Empty<long>() }),
+            "a saved empty list: nobody");
+        TestAssert.Equal((false, false), await CheatSeatsAsync((host, _) => new { hostAccount = host }, "Training [practice]"),
+            "a game named with [practice]: nobody, the practice tool is out");
     }
 
     /// <summary>
@@ -394,6 +400,7 @@ public static class AirBotLobbyChecks
             {
                 var file = Path.Combine(root, "platform.json");
                 File.WriteAllText(file, settings(owner.Id, friend.Id) is string text ? text : JsonSerializer.Serialize(settings(owner.Id, friend.Id)));
+                games.MayCheat = HostSettingsPage.CheatRule(file);
             }
             var lobby = Id(games.Create(owner, name, "", 1, 10, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
             games.Join(friend, lobby, "");
