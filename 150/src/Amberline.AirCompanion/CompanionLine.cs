@@ -158,10 +158,10 @@ internal static class CompanionLine
         string hud;
         try { hud = "hud: " + HudChatRestore.Apply(gameRelease); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { hud = "hud: HudChat.gfx not restored (" + exception.Message + ")"; }
-        // NOT RETAIL (owner, 20 December 2026): softer stereo, the sound listener raised (AudioListenerFile). Never stops a start.
+        // Owner, 21 December 2026: the sound listener is at the game's own height again; an earlier build's Audio.ini is removed. Never stops a start.
         string audio;
-        try { audio = "audio: " + AudioListenerFile.Apply(gameRelease); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { audio = "audio: Audio.ini not written (" + exception.Message + ")"; }
+        try { audio = "audio: " + AudioListenerFile.Restore(gameRelease); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { audio = "audio: Audio.ini not removed (" + exception.Message + ")"; }
         // Owner, 21 December 2026: no DXVK. The d3d9.dll and state file an earlier build put are taken off (GameDxvk.Remove). Never stops a start.
         string dxvk;
         try { dxvk = "dxvk: " + GameDxvk.Remove(gameRelease); }

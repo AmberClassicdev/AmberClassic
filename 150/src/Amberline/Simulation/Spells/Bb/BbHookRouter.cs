@@ -598,7 +598,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// </summary>
     private static readonly HashSet<string> RecordHitNotSentByRiot = new(StringComparer.OrdinalIgnoreCase)
     {
-        "GalioRighteousGustMissile", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
+        "GalioRighteousGustMissile", "GalioRGMGatekeeper", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
         "Pantheon_GrandSkyfall", "Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall",
         "EliseR", "EliseRSpider", "EliseRDummy", "AhriTumbleMissile",
         // Malphite's Ground Slam: globalhit_orange_tar.troy on no unit hit (150: 0 of 97 casts, 151: 0 of 353), Landslide_nova and the

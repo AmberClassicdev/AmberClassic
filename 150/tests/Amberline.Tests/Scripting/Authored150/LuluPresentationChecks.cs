@@ -57,7 +57,7 @@ public static class Authored150LuluPresentationChecks
         Shown(match, "lulu_w_cast_enemy-audio.troy", "lulu_w_polymorph_01.troy");
         var poof = match.Log.EffectCalls.First(e => e.Name.Equals("lulu_w_polymorph_01.troy", StringComparison.OrdinalIgnoreCase));
         match.Advance(3.0);
-        TestAssert.True(match.Log.Killed.Contains(poof.Id), "the polymorph's effect ends with it");
+        TestAssert.False(match.Log.Killed.Contains(poof.Id), "the polymorph's effect plays to its end (Riot's server removed none of 99)");
         match.Refill();
         TestAssert.True(match.Cast(3, match.Hero), "Wild Growth casts");
         match.Advance(1.0);

@@ -5,23 +5,26 @@ namespace Amberline.Tests;
 public static class AudioListenerFileChecks
 {
     /// <summary>
-    /// The softer stereo (AudioListenerFile): a game with no DATA\CFG\Audio.ini gets one that names only the listener height, a second run
-    /// changes nothing, a file of the player's own is left alone, and a game without DATA\CFG is reported.
+    /// The sound listener's own height (AudioListenerFile): the Audio.ini an earlier build wrote is removed, a second run changes nothing, and
+    /// a file of the player's own is left alone, including one that differs from ours only by its height.
     /// </summary>
     [Check("air.audio-listener-file")]
-    public static void AudioListenerFileIsWrittenOnlyWhenAbsent()
+    public static void OnlyTheEarlierBuildsAudioFileIsRemoved()
     {
         var folder = Path.Combine(Path.GetTempPath(), "audio-listener-" + Guid.NewGuid().ToString("N"));
         try
         {
-            TestAssert.Equal("no DATA\\CFG", AudioListenerFile.Apply(folder));
+            const string absent = "no Audio.ini (the game's own listener height)";
+            TestAssert.Equal(absent, AudioListenerFile.Restore(folder), "no DATA\\CFG");
             var cfg = Directory.CreateDirectory(Path.Combine(folder, "DATA", "CFG")).FullName;
             var path = Path.Combine(cfg, "Audio.ini");
-            TestAssert.Equal($"Audio.ini written (listener height {AudioListenerFile.ListenerHeight})", AudioListenerFile.Apply(folder));
-            TestAssert.Equal($"[Setup]\r\nListenerHeight={AudioListenerFile.ListenerHeight}\r\n", File.ReadAllText(path));
-            TestAssert.Equal($"Audio.ini ready (listener height {AudioListenerFile.ListenerHeight})", AudioListenerFile.Apply(folder), "a second run changes nothing");
+            TestAssert.Equal(absent, AudioListenerFile.Restore(folder));
+            File.WriteAllText(path, "[Setup]\r\nListenerHeight=600\r\n");
+            TestAssert.Equal("Audio.ini of an earlier build removed (the game's own listener height)", AudioListenerFile.Restore(folder));
+            TestAssert.Equal(false, File.Exists(path));
+            TestAssert.Equal(absent, AudioListenerFile.Restore(folder), "a second run changes nothing");
             File.WriteAllText(path, "[Setup]\r\nListenerHeight=1200\r\n");
-            TestAssert.Equal("Audio.ini left as it is (the player's own file)", AudioListenerFile.Apply(folder));
+            TestAssert.Equal("Audio.ini left as it is (the player's own file)", AudioListenerFile.Restore(folder));
             TestAssert.Equal("[Setup]\r\nListenerHeight=1200\r\n", File.ReadAllText(path), "the player's value is kept");
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
