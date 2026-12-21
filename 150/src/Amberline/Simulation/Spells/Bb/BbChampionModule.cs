@@ -26,9 +26,17 @@ public sealed class BbChampionModule : IChampionSpellModule
     private static readonly ConcurrentDictionary<string, BbScriptSet> Closures = new(StringComparer.Ordinal);
 
     private readonly GameData _data;
-    private readonly BbScriptSet _scripts;
-    private readonly string[] _spellNames;
-    private readonly SlotSpell[] _defaults;
+    // NOT RETAIL (server start time, owner's report of 20 December 2026: "les parties mettent un peu de temps avant de se lancer"): the
+    // production composition registers a module for every champion but reads only the closures of the match's own champions at the start
+    // (Load, called by ProductionMatchComposition for the roster). Reading all of them took about 2.5 of the 3.4 seconds the server needed
+    // before it was ready here, and more on the VPS. Any other champion's closure is read, the same way, the first time something asks for it
+    // (the practice tool's /champ). The three fields are set once by EnsureLoaded; the rest of the module reads them through Scripts,
+    // SpellNames and Defaults. The checks still replace _scripts (and read _defaults) by reflection on a module built eagerly.
+    private BbScriptSet _scripts = null!;
+    private string[] _spellNames = null!;
+    private SlotSpell[] _defaults = null!;
+    private volatile bool _loaded;
+    private readonly object _loadGate = new();
     private readonly ConcurrentDictionary<(string Name, int Slot), SlotSpell> _swapped = new();
     private readonly List<BbSpellProjectile> _flights = new();
     private readonly List<BbLineMissile> _lines = new();
@@ -36,24 +44,47 @@ public sealed class BbChampionModule : IChampionSpellModule
     private readonly List<BbCircleMissile> _circles = new();
     private BbSpellHost? _host;
 
-    public BbChampionModule(string champion, GameData? data = null)
+    public BbChampionModule(string champion, GameData? data = null, bool eager = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(champion);
         _data = data ?? GameData.Default;
         ChampionName = champion;
-        _scripts = Closures.GetOrAdd(_data.Paths.Root + "|" + champion, _ =>
-        {
-            var closure = new BbScriptResolver(_data.Paths).Resolve(champion);
-            if (closure.Diagnostics.Count > 0)
-                throw new InvalidDataException($"{champion} closure has diagnostics: {closure.Diagnostics[0].Message}");
-            return new BbScriptSet(closure, _data.Paths);
-        });
-        _spellNames = _data.Champion(champion).SpellNames.ToArray();
-        // The same rank counts SpellSystem.BeginChampionCast reads: the retail spellbook limit of the slot (five ranks for Q, W and E, three
-        // for R, or the character's Data*MaxLevels); a spell whose ManaCost keys are stored as booleans (Soraka's Infuse costs nothing) still
-        // has its ranks.
-        _defaults = _spellNames.Select((name, slot) => BuildSlotSpell(name, slot)).ToArray();
+        // A check or tool that builds a module on its own reads the closure at once, as before (a broken closure throws here).
+        if (eager) Load();
     }
+
+    /// <summary>Reads the champion's closure and slot spells now if they are not read yet. A broken closure throws here.</summary>
+    public void Load() => EnsureLoaded();
+
+    /// <summary>Whether the closure has been read (see <see cref="Load"/>).</summary>
+    public bool IsLoaded => _loaded;
+
+    private void EnsureLoaded()
+    {
+        if (_loaded) return;
+        lock (_loadGate)
+        {
+            if (_loaded) return;
+            var champion = ChampionName;
+            _scripts = Closures.GetOrAdd(_data.Paths.Root + "|" + champion, _ =>
+            {
+                var closure = new BbScriptResolver(_data.Paths).Resolve(champion);
+                if (closure.Diagnostics.Count > 0)
+                    throw new InvalidDataException($"{champion} closure has diagnostics: {closure.Diagnostics[0].Message}");
+                return new BbScriptSet(closure, _data.Paths);
+            });
+            _spellNames = _data.Champion(champion).SpellNames.ToArray();
+            // The same rank counts SpellSystem.BeginChampionCast reads: the retail spellbook limit of the slot (five ranks for Q, W and E, three
+            // for R, or the character's Data*MaxLevels); a spell whose ManaCost keys are stored as booleans (Soraka's Infuse costs nothing) still
+            // has its ranks.
+            _defaults = _spellNames.Select((name, slot) => BuildSlotSpell(name, slot)).ToArray();
+            _loaded = true;
+        }
+    }
+
+    private BbScriptSet Scripts { get { EnsureLoaded(); return _scripts; } }
+    private string[] SpellNames { get { EnsureLoaded(); return _spellNames; } }
+    private SlotSpell[] Defaults { get { EnsureLoaded(); return _defaults; } }
 
     /// <summary>
     /// Everything the module derives from the spell in one slot, built once per spell name and slot. A slot holds the character's
@@ -133,7 +164,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     private SlotSpell Current(Entity hero, int slot)
     {
         var name = SpellName(hero, slot);
-        var fallback = _defaults[slot];
+        var fallback = Defaults[slot];
         return string.Equals(name, fallback.Name, StringComparison.OrdinalIgnoreCase)
             ? fallback : _swapped.GetOrAdd((name.ToLowerInvariant(), slot), _ => BuildSlotSpell(name, slot));
     }
@@ -165,7 +196,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     public string ChampionName { get; }
 
     /// <summary>The scripts of the champion's closure; the checks use it to compare against the shipped tables.</summary>
-    public IReadOnlyList<string> ScriptNames => _scripts.Closure.ScriptNames.ToArray();
+    public IReadOnlyList<string> ScriptNames => Scripts.Closure.ScriptNames.ToArray();
 
     /// <summary>
     /// Binds the module to a match: builds the host, buff runtime and hook router over its services and returns the sink
@@ -179,10 +210,10 @@ public sealed class BbChampionModule : IChampionSpellModule
         // Another champion's extra slot this champion's script renames is put back once the child has left (BbSpellHost.OwnerChampion).
         host.OwnerChampion = ChampionName;
         host.ItemSlotRestores = new();
-        var router = new BbHookRouter(host, _scripts);
+        var router = new BbHookRouter(host, Scripts);
         host.Router = router;
         router.FailureSink = failureSink;
-        host.Buffs = new BbBuffRuntime(host, _scripts, router);
+        host.Buffs = new BbBuffRuntime(host, Scripts, router);
         _host = host;
         Router = router;
         return router;
@@ -218,7 +249,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// of the spell: its rank limit and rank gates stay those of the character's slot.
     /// </summary>
     public string SpellName(Entity hero, int slot) =>
-        (uint)slot < (uint)hero.ActiveSpellNames.Count && hero.ActiveSpellNames[slot] is { Length: > 0 } live ? live : _spellNames[slot];
+        (uint)slot < (uint)hero.ActiveSpellNames.Count && hero.ActiveSpellNames[slot] is { Length: > 0 } live ? live : SpellNames[slot];
     /// <summary>
     /// The normal child an instacast slot spell casts from its <c>SelfExecute</c> (Sivir's Spiral Blade, Blitzcrank's Rocket Grab: the
     /// parent is an instacast, the child's cast packet creates the SpellCaster with the child's windup), or null. This is what makes a
@@ -229,7 +260,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// </summary>
     public string? CasterChildSpell(Entity hero, int slot)
     {
-        if ((uint)slot >= (uint)_defaults.Length) return null;
+        if ((uint)slot >= (uint)Defaults.Length) return null;
         var current = Current(hero, slot);
         if (!current.Data.IsInstant || current.Script?.Event("SelfExecute") is not { } selfExecute) return null;
         if (FirstCasterChild(selfExecute.Blocks, hero.SkinId, new Dictionary<string, double>(StringComparer.Ordinal)) is not { } block) return null;
@@ -286,7 +317,7 @@ public sealed class BbChampionModule : IChampionSpellModule
         return null;
     }
 
-    public int MaxRank(Entity hero, int slot) => _defaults[slot].Data.MaxRank;
+    public int MaxRank(Entity hero, int slot) => Defaults[slot].Data.MaxRank;
     // The spellbook's level requirement: the table of the stock executable, or the character's own Data*SpellsUpLevels row (Udyr: R is a normal rank-five spell).
     public int RankGate(Entity hero, int slot, int rank) => _data.SpellRankGate(ChampionName, slot, rank);
     public bool OwnsCooldown(Entity hero, int slot) => false;
@@ -943,7 +974,7 @@ public sealed class BbChampionModule : IChampionSpellModule
         var name = host.ChildSpellName(hero, child.SlotType, child.ExtraIndex)
             ?? throw new BbRuntimeException($"{(hero.UnitType == UnitType.Hero ? hero.ChampionName : hero.Name)} has no " +
                                             $"{(child.SlotType == BbSlotType.SpellSlots ? "spell" : "extra spell")} {child.ExtraIndex + 1}");
-        var script = _scripts.Find(name) ?? throw new BbRuntimeException($"{name} has no script in the {ChampionName} closure");
+        var script = Scripts.Find(name) ?? throw new BbRuntimeException($"{name} has no script in the {ChampionName} closure");
         // A spell a BuffOnPreAttack hook casts (Xin Zhao's Three Talon Strike) stands in for the swing: it reads the swing's roll as its HitResult.
         if (hero.UnitType == UnitType.Hero && string.Equals(child.Frame.Hook, "BuffOnPreAttack", StringComparison.Ordinal)) hero.SwingReplacedBy = name;
         var data = _data.Spell(name, 5);
@@ -1182,7 +1213,13 @@ public sealed class BbChampionModule : IChampionSpellModule
         // no SpellCaster (above), so Fiora's own client most likely played none of the strike's cast sounds (FioraDanceStrike OnCast and OnHit in
         // LoL_Audio.fev): inferred, not traced in the client. A child without the bit (Pantheon's Heartseeker) keeps the batch 394 route: no Riot
         // traffic shows what its caster got.
-        var casterOnly = missileOnlyForCaster && !child.ForceCastingOrChannelling && _data.SpellChannelDuration(name) <= 0.0;
+        // Patch 150: not for a child that no slot spell casts either (a buff's hook casts it; the swing replacements of BuffOnPreAttack aside). Kha'Zix's
+        // evolutions (KhazixQEvo, KhazixWEvo, KhazixEEvo, KhazixREvo: CastType 0, no missile, no channel, cast by his passive's BuffOnUpdateActions on
+        // extra slot 46) reached his own client as cast answers, 3 of 3 and never as a 0x3A (1.0.0.151 player replay 1cadb5b9, recorded by the
+        // Kha'Zix player), as they reached spectators (6 replays). The answer is what makes the client play the record's clip (Evo2Q, Evo2W, Evo2E,
+        // Evo2R); the 0x41 played none.
+        var castByHook = parentOfChild is null && !swingReplacement && hero.UnitType == UnitType.Hero;
+        var casterOnly = missileOnlyForCaster && !castByHook && !child.ForceCastingOrChannelling && _data.SpellChannelDuration(name) <= 0.0;
         // Patch 150: a CastType 0 child cast with FireWithoutCasting reaches no client as a cast answer (and none as a 0x41 either). In Riot's
         // 1.0.0.150/151 replays (players and spectators) none of these children ever shows a 0xB2 while their parents do: YorickSummonSpectral
         // (0 for 244 Omen of War casts), YorickRARevive (0 for 27 Omen of Death), JaxCounterStrikeAttack (0 for 307), JaxLeapStrikeAttack
@@ -1191,6 +1228,19 @@ public sealed class BbChampionModule : IChampionSpellModule
         // TrundleQ, the Pick a Card PreAttacks, RenektonExecute, DeathsCaress) are sent as before; the child's script runs the same either way.
         // The rule is kept to what the replays show, a champion's extra-slot child; a minion's or a pet's own slot cast is announced as before.
         var unannounced = child.FireWithoutCasting && hero.UnitType == UnitType.Hero && child.SlotType == BbSlotType.ExtraSlots;
+        // Patch 150: a hook's windup child that cannot be cancelled stops the hero as a windup slot cast does (SpellSystem.InterruptOrderForChildWindup):
+        // Kha'Zix stood for the 2.0 s of each evolution in Riot's replay (1cadb5b9, 3 of 3); ours walked on through it.
+        if (castByHook && wait > 1e-9 && !unannounced && _data.SpellHasUncancellableWindup(name))
+        {
+            var attackingNow = hero.AttackTarget is not null;
+            var dashingNow = hero.ForcedMove is { Completed: false };
+            system.InterruptOrderForChildWindup(hero, data);
+            if (!dashingNow && system.Effects.IsReferenceReady(hero))
+            {
+                if (attackingNow) system.Effects.SendStopAttack(hero);
+                system.Effects.SendWaypoints(hero, system.Movement.InstallStop(hero), system.World.Clock.SyncId());
+            }
+        }
         if (!unannounced && !noAnswer && system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, landing, missileOnlyForCaster: casterOnly);
         IReadOnlyList<Entity> Victims(SpellSystem sys) => type switch
         {
@@ -1423,7 +1473,14 @@ public sealed class BbChampionModule : IChampionSpellModule
         // Reconstruction left: which stop and packets the retail server sent). The shared queue has already removed the entry and destroyed a
         // launched missile.
         var refunded = 0;
-        foreach (var flight in _flights.Where(item => ReferenceEquals(item.Caster, hero) && item.TargetNetId == targetNetId).ToArray())
+        // Runs for every hero at every death (DestroyTargetedProjectiles): most often no flight matches, and then nothing is allocated.
+        BbSpellProjectile[]? matching = null;
+        var count = 0;
+        foreach (var item in _flights)
+            if (ReferenceEquals(item.Caster, hero) && item.TargetNetId == targetNetId)
+                (matching ??= new BbSpellProjectile[_flights.Count])[count++] = item;
+        if (matching is null) return 0;
+        foreach (var flight in matching.AsSpan(0, count))
             if (flight.RefundOnTargetLoss(system)) refunded++;
             // A launched missile the queue took out for an untargetable target is over (its target's death keeps it flying to the corpse).
             else if (reason == TargetedFlightRetirement.Untargetable) flight.EndRetired(system);

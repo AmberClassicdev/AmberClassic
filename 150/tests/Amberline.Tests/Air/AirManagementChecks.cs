@@ -264,7 +264,7 @@ public static class AirManagementChecks
             const string hostileLobby = "<img src=x onerror=alert(1)>";
             var lobby = (AsObject)games.Create(alpha, hostileLobby, "", 1, 4, 1, "CLASSIC", "NONE");
             games.Join(bravo, Convert.ToInt32(lobby["id"]), "");
-            await using var chat = new AirXmppHost(accounts, sessions, Path.Combine(root, "social"), 0);
+            await using var chat = new AirXmppHost(accounts, sessions, Path.Combine(root, "social"), 0) { AutoFriends = false };
             clock.Advance(TimeSpan.FromSeconds(20));
 
             var rows = PlatformManagement.Online(accounts, sessions, games, chat, clock).ToDictionary(row => row.Username);

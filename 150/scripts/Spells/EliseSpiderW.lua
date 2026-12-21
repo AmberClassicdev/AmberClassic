@@ -3,6 +3,14 @@
 -- (EliseSpiderWSpiderling, the duration of Riot's 1.0.0.150 traffic; EliseSpiderlingStats holds the passive Effect5%); while it lasts she
 -- heals Effect1 + Coefficient ability power when she or a spiderling attacks (EliseR and EliseSpiderlingStats). The 150 record's Effect1 is 4 at every rank and its Coefficient 0.02: the heal is small;
 -- the tooltip names the same fields.
+-- Not while Rappel (EliseSpiderE) holds her: in Riot's 150/151 replays no spell of hers but the descent is cast during any of 50 Rappels
+-- (RiotZed 4.17 blocks them the same way). Without it a Human Form cast in Rappel left the spider E in her human book.
+CanCastBuildingBlocks = {
+  { Function = BBSetReturnValue, Params = { SrcValue = true } },
+  { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Nothing", BuffName = "EliseSpiderE" }, SubBlocks = {
+    { Function = BBSetReturnValue, Params = { SrcValue = false } },
+  }},
+}
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 4 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "EliseSpiderW", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Haste, Duration = 0, DurationVar = "Duration", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },

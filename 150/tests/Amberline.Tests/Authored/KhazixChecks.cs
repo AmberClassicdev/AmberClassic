@@ -46,6 +46,27 @@ public static class KhazixChecks
             "with a teammate 250 away: Effect1 + Coefficient x bonus AD");
     }
 
+    // Discord report of 20 December 2026: the Q dealt its isolated damage to a monster standing in its camp. Camp mates are neutral friends,
+    // which the isolation scan has to take with AffectNeutral.
+    [Check("authored150.khazix-q-monster-with-a-camp-mate-is-not-isolated")]
+    public static void TasteTheirFearOnACamp()
+    {
+        using var match = Arena();
+        var monster = Enemy(match, "Wolf", new Position2(7150, 7300), UnitType.Monster, Team.Neutral);
+        monster.Armor = 0.0;
+        TestAssert.True(match.Cast(0, monster), "Q casts on the lone monster");
+        match.Advance(1.0);
+        var isolated = Effect("KhazixQ", 2, 1) + Ratio("KhazixQ", 2) * BonusAD(match);
+        TestAssert.Near(isolated, HitsOn(match, "Wolf").Single(hit => hit.Kind.StartsWith("Spell")).Dealt, 0.05, "a lone monster is isolated");
+        Enemy(match, "Wolfmate", new Position2(7350, 7300), UnitType.Monster, Team.Neutral);
+        match.Refill();
+        TestAssert.True(match.Cast(0, monster), "Q casts again");
+        match.Advance(1.0);
+        var normal = Effect("KhazixQ", 1, 1) + Ratio("KhazixQ") * BonusAD(match);
+        TestAssert.Near(normal, HitsOn(match, "Wolf").Where(hit => hit.Kind.StartsWith("Spell")).Last().Dealt, 0.05,
+            "with a camp mate 200 away the monster is not isolated");
+    }
+
     [Check("authored150.khazix-isolated-enemies-are-marked-for-him-while-alone")]
     public static void IsolationMark()
     {

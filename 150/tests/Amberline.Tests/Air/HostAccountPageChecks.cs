@@ -554,7 +554,7 @@ public static class HostAccountPageChecks
             var manager = new GameManager(new HostSettings(GameData.Default.Paths.Root, HostActivityChecks.ServerExecutable(),
                 FirstGamePort: gamePort, MaxGames: 1, BindAddress: "127.0.0.1"), Path.Combine(root, "games"));
             var games = new PlatformGames(accounts, manager, "127.0.0.1", clock, loop.Activity) { Push = (_, _) => { } };
-            var chat = new AirXmppHost(accounts, sessions, Path.Combine(paths.Data, "social"), 0);
+            var chat = new AirXmppHost(accounts, sessions, Path.Combine(paths.Data, "social"), 0) { AutoFriends = false };
             var access = new AirRemoteAccess(Path.Combine(paths.Data, "remote"));
             var page = new HostAccountPage(loop, accounts, sessions, access, games, chat, remotePort: 0);
             var port = AirManagementChecks.FreePort();
