@@ -593,6 +593,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// record and never sent by Riot is removed).
     /// Elise's Spider Form and Human Form (EliseR, EliseRSpider; EliseRDummy has the same field) name Swain's swain_metamorph.troy: Riot's
     /// 1.0.0.150 and 1.0.0.151 traffic sends it on none of 125 + 124 and 113 + 111 casts (spellcompare, 20 December 2026).
+    /// Kha'Zix's Void Spike (KhazixW, KhazixWLong) names Nunu's AbsoluteZero_tar.troy: none of the 629 in Riot's replays came from a hit pass.
     /// Spirit Rush's bolts (AhriTumbleMissile): the 132 record's Ahri_SpiritRush_tar.troy is drawn by its patch (Patches/AhriTumbleMissile.lua),
     /// which picks Foxfire Ahri's variant as Riot's server did; the pass would add the base particle beside it.
     /// Swain's Ravenous Flock and Torment (SwainMetaNuke, SwainTorment): their patches draw swain_ult_tar.troy and the script swain_torment_tar.troy,
@@ -601,7 +602,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
     private static readonly HashSet<string> RecordHitNotSentByRiot = new(StringComparer.OrdinalIgnoreCase)
     {
         "SwainMetaNuke", "SwainTorment",
-        "GalioRighteousGustMissile", "GalioRGMGatekeeper", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
+        "GalioRighteousGustMissile", "GalioRGMGatekeeper", "KhazixW", "KhazixWLong", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
         "Pantheon_GrandSkyfall", "Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall",
         "EliseR", "EliseRSpider", "EliseRDummy", "AhriTumbleMissile",
         // Malphite's Ground Slam: globalhit_orange_tar.troy on no unit hit (150: 0 of 97 casts, 151: 0 of 353), Landslide_nova and the
@@ -643,16 +644,8 @@ internal sealed partial class BbHookRouter : IBbHookSink
         "SwainMetamorphism",
     };
 
-    /// <param name="world">
-    /// Batch 582 (owner finding 124, "Veigar R post-hit VFX weird placement"): the hit effect is placed the way the stock client places one in its
-    /// own hit pass (the cast routine, for an attack): the effect routine with flags 8 (no attachment, the world's orientation), at
-    /// the point, which is the hit bone's world position when the spell has HaveHitBone, else the unit's own position (a hero's or a
-    /// minion's offset is 0). Sent bound to the bone, the effect took the joint's orientation (the attachment's
-    /// orientation, which uses the bone's matrix): Ezreal's <c>root</c> stands 95 above his feet (86.3 times SkinScale 1.1) with its local up nearly level
-    /// (Ezreal.skl), so Primordial Burst's upward flash (permission_mana_flare_tar, post-offsets and velocities along +y) went sideways from his hip.
-    /// Reconstruction: the server has no animated skeleton, so the bone's point is its bind-pose height above the unit (GameData.JointHeight) times
-    /// the unit's model scale; the after effect stays attached to the unit, as the client's second create (flags 0) is.
-    /// </param>
+    /// <param name="world">The hit effect, drawn at the spell's hit bone with its three points at the origin; false for the after effect, which stands on
+    /// the unit.</param>
     private void DrawDefaultEffect(string effect, string? bone, Entity target, BbHookFrame frame, bool world = false, bool besideScript = false)
     {
         if (!_host.Spells.Data.HasClientParticle(effect)) return;
@@ -660,32 +653,22 @@ internal sealed partial class BbHookRouter : IBbHookSink
         if (!besideScript && frame.Effects.Any(done => done.Unit == target.NetId &&
                                       string.Equals(done.Name.Contains('.') ? done.Name[..done.Name.LastIndexOf('.')] : done.Name, stem,
                                           StringComparison.OrdinalIgnoreCase))) return;
-        // Reconstruction: the server's order of a lethal hit and its death/effect delivery is not recovered; a lethal hit has taken the target's health before this pass runs, and the replication layer delivers the
-        // target's death ahead of the effect, so the client would bind the particle to a unit that is already dead. Owner playtest
-        // of 17 October (Kayle E, game 8ff36171): the nova and hit flash showed on every attacked unit except the one that died,
-        // and the log shows each of those killing blows sent as Die, then the bound effect. A dying target gets the effect at its
-        // position instead, bound to nothing. Retail draws the pair on the client (the cast routine).
-        var dying = !target.Alive || target.Health <= 0.0;
         var effects = _host.Spells.Effects;
         // 1.0.0.150 (Riot's LoLReplay replays of October 2012, AlphaStrike_tar, BlindShot_tar, corki_gatlin_impact_buf, Dazzle_tar,
         // permission_shadowbolt_tar, permission_mana_flare_tar): the hit effect names the attacker's package, is bound to the unit hit at the
         // spell's hit bone (root for Veigar's Primordial Burst), has no target object, flags 0, the attacker as the fourth net id (@0xC) and
-        // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height) on a living target.
+        // all three positions at the origin.
         effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World, _host.Spells.Data.Paths, scriptLoadOrder: false);
         effects.EffectFourthNetId = (frame.Caster ?? frame.Owner)?.NetId ?? 0;
         try
         {
-            if (world && dying)
-            {
-                var character = target.ScriptCharacterData?.SkinName ?? (target.UnitType == UnitType.Hero ? target.ChampionName : target.BoundCharacter ?? target.Name);
-                var height = bone is null ? 0.0 : (_host.Spells.Data.JointHeight(character, target.SkinId, bone) ?? 0.0) * Amberline.Simulation.Buffs.ModelScale.Of(target);
-                effects.CreateHitEffect(effect, target.Position, 0u, height);
-            }
-            else if (world)
+            // A lethal hit draws the same: Riot's death packet comes first and the effect bound to the dying unit follows it in the same frame
+            // (115 of 115 in 25 replays of 1.0.0.151; flags 8, the unattached form of 132, is on none of 452 000 creates).
+            if (world)
                 effects.CreateEffect(effect, default, target: default, bindNetId: target.NetId, ownerPosition: default, boneName: bone);
             else
-                effects.CreateEffect(effect, target.Position, targetNetId: dying ? 0u : target.NetId,
-                    bindNetId: dying ? 0u : target.NetId, boneName: dying ? null : bone);
+                // The after effect: no target object, the second point at the origin (28 098 of 28 098 creates with flags 0).
+                effects.CreateEffect(effect, target.Position, target: default, bindNetId: target.NetId, ownerPosition: target.Position, boneName: bone);
         }
         finally
         {

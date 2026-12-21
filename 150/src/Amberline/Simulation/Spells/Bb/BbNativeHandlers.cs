@@ -1089,7 +1089,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             return;
         }
         var bound = Unit(call, "BindObjectVar");
-        var targetObject = Unit(call, "TargetObjectVar");
+        var targetObject = Fx150TargetPoint.HasNoTarget(effect) ? null : Unit(call, "TargetObjectVar");
         // PosVar and TargetPosVar name a point or a unit, read as the client's shared position getter reads them (BbSpellHost.Ground) and as
         // SpawnPosition reads a spawn's PosVar. A unit names its own position: Gragas's barrel boom names the barrel (PosVar 'Attacker') and Vladimir's nova
         // the victim (PosVar 'Target'). Without PosVar the source falls back to the bind object, then the target object, then the owner; without TargetPosVar
@@ -1212,8 +1212,9 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 : null;
             Spells.Effects.EffectPackage = package150;
             // The fourth net id Riot's 150 server gave these names (Fx150FourthNetId): the script's caster, else its owner.
-            Spells.Effects.EffectFourthNetId = _host.HasFrame && Fx150FourthNetId.Names.Contains(effect)
-                ? (_host.Frame.Caster ?? _host.Frame.Owner)?.NetId ?? 0 : 0;
+            // A script run by a placemarker names the hero behind it (Gragas's barrel, 327 of 327; Gangplank's cannonballs, 346 of 346).
+            var author = _host.HasFrame && Fx150FourthNetId.Names.Contains(effect) ? _host.Frame.Caster ?? _host.Frame.Owner ?? bound : null;
+            Spells.Effects.EffectFourthNetId = author is null ? 0 : author.OwnerNetId != 0 && IsPlacemarkerCube(author) ? author.OwnerNetId : author.NetId;
             // An unbound effect stands at its point's height, as the stock create reads the script's 3D point: a missile's end (MissileEndPosition)
             // is its flight height above the ground, a placemarker spawned there keeps it. Riot's 1.0.0.151 spectator replays (Summoner's
             // Rift, ground from the map's navigation grid): ZiggsW_mis_ground, ZiggsWRing and ZiggsW_tar 100 above the ground (55 of 59),

@@ -24,6 +24,22 @@ internal static class Fx150TargetPoint
         "bloodLust_flame.troy", "irelia_gotasu_tar.troy", "monkeyKing_Q_unit_tar.troy", "xenZiou_ult_cas.troy", "Jayce_Jump_Reticle.troy", "zyra_seed_death_sound.troy",
     };
 
+    // Creates of 1.0.0.132 scripts that name a target object (the caster, mostly) and that Riot's 150/151 server sent with target 0: 4 200 of
+    // 4 200 (gragas_barrelfoam 189, KogMawVoidOoze_red 279, LayWaste_tar 125, LuxLightstrike_mis 588, Riftwalk_Flash 134 ...).
+    private static readonly HashSet<string> Targetless = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "gragas_barrelboom.troy", "gragas_barrelfoam.troy", "gragas_bodySlam_cas_03.troy", "gragas_barrelboom_classy.troy",
+        "gragas_barrelfoam_classy.troy", "gragas_caskboom_classy.troy", "GangPlank_SpecialForces_R_point.troy", "GangPlank_SpecialForces_R_tar.troy",
+        "GangPlank_SpecialForces_R_SpotLight.troy", "GangPlank_SpecialForces_R_Indicator_Green.troy", "GangPlank_SpecialForces_R_Indicator_Red.troy", "JarvanCataclysm_tar.troy",
+        "KogMawVoidOoze_green.troy", "KogMawVoidOoze_red.troy", "LayWaste_point.troy", "LayWaste_tar.troy",
+        "leBlanc_slide_impact_self.troy", "leBlanc_slide_impact_self_ult.troy", "LuxBlitz_nova.troy", "LuxLightstrike_mis.troy",
+        "LuxLightstrike_tar_green.troy", "LuxLightstrike_tar_red.troy", "pirate_cannonBarrage_aoe_indicator_green.troy",
+        "pirate_cannonBarrage_aoe_indicator_red.troy", "pirate_cannonBarrage_point.troy", "pirate_cannonBarrage_tar.troy",
+        "Riftwalk_Flash.troy", "Riftwalk_Flashback.troy",
+    };
+
+    internal static bool HasNoTarget(string effect) => Targetless.Contains(effect);
+
     internal static bool HasNoDirection(string effect) => Unturned.Contains(effect);
 
     internal static bool IsOrigin(string effect) =>
