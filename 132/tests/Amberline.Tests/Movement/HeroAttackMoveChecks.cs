@@ -42,8 +42,9 @@ public static partial class ChampionLiveRegressionChecks
             {
                 var stopped = capture.Packets.Where(packet => Opcode(packet) == 0x39 &&
                     BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == hero.NetId).ToArray();
-                TestAssert.Equal(launched ? 0 : 1, stopped.Length,
-                    "only the canceled attack receives the native instant-stop packet");
+                // Recorded 1.0.0.132 games (20 December 2026): a champion's walk after a swing has a 0x39 between the swing and the walk in
+                // 25 159 of 25 404 cases, so a launched swing gets one too (its flags keep the hit: CombatPackets.StopAttack).
+                TestAssert.Equal(1, stopped.Length, "the walk stops the client's attack once, launched or not");
             }
             var health = enemy.Health;
             match.Runtime.Combat.CombatTick(1);
@@ -327,8 +328,12 @@ public static partial class ChampionLiveRegressionChecks
                 var route = AnnieSent(0xC2);
                 TestAssert.False(swing && route,
                     $"{team} step {step}: Annie's route/stop shares the flush of her 0x0D");
-                TestAssert.False(route && windingBefore && !AnnieSent(0x39),
-                    $"{team} step {step}: Annie's route/stop lands inside an uncancelled windup");
+                // A walk inside an uncancelled windup needs its 0x39 first. A one-point stop does not: recorded 1.0.0.132 games (20 December
+                // 2026) send it inside the windup, a median 0.06 s after the swing of a champion that swung while walking.
+                var walked = match.Captures[0].Packets.Any(packet => Opcode(packet) == 0xC2 && packet.Plaintext.Length > 17 &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == annie.NetId);
+                TestAssert.False(walked && windingBefore && !AnnieSent(0x39),
+                    $"{team} step {step}: Annie's walk lands inside an uncancelled windup");
                 if (swing) swings.Add(step);
                 var routed = annie.Target is not null || annie.Waypoints.Count > 1 ||
                     annie.Waypoints.Count == 1 && Distance(annie.Position, annie.Waypoints[0]) > 3.0;

@@ -388,6 +388,18 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
             Sinks.OnBasicAttackSent(attacker, target, missileNetId);
     }
 
+    /// <summary>
+    /// The stop of a champion that swung while walking (CombatService plants the swing and clears the route without publishing a stop), one
+    /// step after the swing. Recorded 1.0.0.132 games (20 Summoner's Rift games): a one-point route follows such a swing in 18 285 of 25 172
+    /// cases. The stop's one-point path is installed on receipt: seated on its anchor. A forced move owns the route and is left alone.
+    /// </summary>
+    public void OnWalkingSwingSent(Entity attacker)
+    {
+        if (attacker.UnitType != UnitType.Hero || attacker.ForcedMove is not null || attacker.Waypoints.Count > 0 ||
+            !Effects.IsReferenceReady(attacker)) return;
+        Effects.SendWaypoints(attacker, Spells.Movement.InstallStop(attacker), World.Clock.SyncId());
+    }
+
     public void OnBasicAttackDodge(Entity attacker, Entity target) =>
         // Talents/127.luaobj CharOnDodge: BBSpellBuffAdd(Nimbleness, BUFF_REPLACE_EXISTING, BUFF_Haste). The add is
         // what the script asked for, with the payload the Nimbleness buff's own script collects (batch 140).

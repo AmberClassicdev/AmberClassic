@@ -137,6 +137,11 @@ public interface ICombatHooks
     bool SendAttackAsCast(Entity attacker, Entity target, uint missileNetId) => false;
     /// <summary>Runs right after the attack packet and its missile went out (a scripted chain attack tells the client its hops).</summary>
     void OnBasicAttackSent(Entity attacker, Entity target, uint missileNetId) { }
+    /// <summary>
+    /// The step after a champion's swing that the combat tick planted while the champion was still walking (its route cleared without a stop).
+    /// The 132 line publishes the stop here (recorded 1.0.0.132 games); offline hooks and the 126 line do nothing.
+    /// </summary>
+    void OnWalkingSwingSent(Entity attacker) { }
     /// <summary>Runs when windup completes, including attacks with no windup.</summary>
     void OnBasicAttackLaunch(Entity attacker) { }
     /// <summary>

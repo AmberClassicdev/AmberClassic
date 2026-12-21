@@ -246,14 +246,19 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// walks it and deals nothing (Tibbers chasing a target inside his 100-unit cancel band, which Pet.lua turns neither on nor off).
     /// The lane minions' and the monsters' own natives stop before they walk (MinionAiSystem.StopAttack, NeutralLuaAiEngine.CloseToTarget);
     /// every other route of a non-hero unit is published here. <see cref="CombatPackets.StopAttack"/> sends the stop only to a client
-    /// still in that state, so a unit already stopped costs nothing. A one-point path is a stop, not a walk, and a hero has no such
-    /// repeat (its stop also ends a channel), so neither gets one. Reconstruction: where retail's native sent its stop is unrecovered;
-    /// The client shows it must precede the walk.
+    /// still in that state, so a unit already stopped costs nothing. A one-point path is a stop, not a walk, and gets none.
+    /// Reconstruction: where retail's native sent its stop is unrecovered; the client shows it must precede the walk.
+    /// </para>
+    /// <para>
+    /// A champion gets the same stop before a walk while its client is in an attack (<see cref="Entity.ClientAttackArmed"/>: a 0x0D or 0x1D
+    /// sent and no 0x39 since). Recorded 1.0.0.132 games (20 Summoner's Rift games, 20 December 2026): a champion's walk after a swing has a
+    /// 0x39 between the swing and the walk in 8 380 of 8 440 cases when it goes back to the same target (7 146 before the walk, the rest at
+    /// most 0.05 s after) and in 25 159 of 25 404 otherwise. The stop also clears the attack state, so the next swing is a 0x1D.
     /// </para>
     /// </summary>
     public void SendWaypoints(Entity unit, IReadOnlyList<Position2> points, long syncId)
     {
-        if (points.Count > 1 && unit.UnitType != UnitType.Hero && unit.ClientAttackArmed) SendStopAttack(unit);
+        if (points.Count > 1 && unit.ClientAttackArmed) SendStopAttack(unit);
         Enqueue(VisionPackets.WaypointList(unit.NetId, points, checked((uint)syncId)));
     }
 

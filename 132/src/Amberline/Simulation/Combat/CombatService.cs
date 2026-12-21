@@ -103,6 +103,10 @@ public sealed partial class CombatService : IEndOfGameEngine
     private readonly HashSet<uint> _routedHeroes = new();
     // Hero -> target of a swing planted in range for the next combat step.
     private readonly Dictionary<uint, uint> _plantedHeroSwings = new();
+    // Heroes whose planted swing was planted while they still had a route (not one that ended this step): their swing is followed by a stop.
+    private readonly HashSet<uint> _walkingHeroSwings = new();
+    // Heroes whose swing planted while walking was sent last step: their stop goes out this step.
+    private readonly HashSet<uint> _walkingSwingStops = new();
     private long _deathRecapGeneration;
     private double _lastHeroStatsSend;
     private double _time;
@@ -1104,6 +1108,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         ProcessPierceLines(dt);
         var resolved = ProcessPendingHits(dt);
         var deathsBefore = _world.Entities.Values.Count(entity => !entity.Alive);
+        _walkingSwingStops.RemoveWhere(netId => _world.Get(netId) is not { Alive: true });
         foreach (var attacker in _world.Entities.Values.Where(entity => entity.Alive).ToArray())
         {
             if (_gameOver) break;
@@ -1123,6 +1128,10 @@ public sealed partial class CombatService : IEndOfGameEngine
             else if (isHero) heroRouteEnded = _routedHeroes.Remove(attacker.NetId);
             // A planted swing is valid for exactly the next step.
             var plantedTarget = _plantedHeroSwings.Remove(attacker.NetId, out var planted) ? planted : 0u;
+            var plantedWhileWalking = _walkingHeroSwings.Remove(attacker.NetId);
+            // The stop of last step's walking swing, unless a new route was given since (a stop would cut it).
+            if (_walkingSwingStops.Remove(attacker.NetId) && attacker.Alive && attacker.Waypoints.Count == 0 && attacker.Target is null)
+                _hooks.OnWalkingSwingSent(attacker);
             if (attacker.Kind.IsAttackingPet())
             {
                 // The pet services own target choice and swings (QueueBasicAttack); only the aggro outline is
@@ -1229,12 +1238,19 @@ public sealed partial class CombatService : IEndOfGameEngine
                 // start range against a target that walked on for one step.
                 if (isHero && (heroRouteEnded || attacker.Waypoints.Count > 0 || attacker.Target is not null))
                 {
+                    if (attacker.Waypoints.Count > 0 || attacker.Target is not null) _walkingHeroSwings.Add(attacker.NetId);
+                    else _walkingHeroSwings.Remove(attacker.NetId);
                     attacker.Waypoints.Clear();
                     attacker.Target = null;
                     _routedHeroes.Remove(attacker.NetId);
                     _plantedHeroSwings[attacker.NetId] = target.NetId;
                 }
-                else QueueBasicAttack(attacker, target, null, committed);
+                // Recorded 1.0.0.132 games (20 Summoner's Rift games, 20 December 2026): a champion that swings while its last route is still being
+                // walked gets a one-point route (a stop) in 18 968 of 25 172 swings, after the swing in 18 285 of those (median 0.06 s; one
+                // step of 1/30 s is the most frequent delay, 5 322 times, against 2 416 in the same instant). The stop goes out on the step
+                // after the swing that was planted while walking, so it never shares the swing's flush (playtest B2 AE7).
+                else if (QueueBasicAttack(attacker, target, null, committed) && committed && plantedWhileWalking)
+                    _walkingSwingStops.Add(attacker.NetId);
             }
         }
         var deathsAfter = _world.Entities.Values.Count(entity => !entity.Alive);
