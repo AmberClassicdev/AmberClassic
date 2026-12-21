@@ -96,6 +96,12 @@ internal sealed class BbMissileFlight
     public Position2 Position { get; private set; }
     /// <summary>Batch 713: how far above the terrain the missile flies (a line's launch height, <see cref="BbLineMissile"/>); its script points carry it.</summary>
     public double Height { get; init; }
+    /// <summary>
+    /// What a line's end adds to its flight height (<c>SpellData*LineMissileTargetHeightAugment</c>): MissileEndPosition is the ground at the end plus
+    /// <see cref="Height"/> plus this. Riot's 1.0.0.151 replays: Galio's Resolute Smite (-150) puts galio_concussiveBlast_mis_tar 50 below the
+    /// ground (51 of 55), the lines without one 100 above it.
+    /// </summary>
+    public double EndHeightAugment { get; init; }
     public bool Launched { get; private set; }
     /// <summary>
     /// The missile's own <c>SpellVars</c>, kept from launch to end (batch 772). The client runs a missile's hooks on the cast data the missile

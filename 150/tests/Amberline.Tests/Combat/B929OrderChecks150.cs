@@ -260,9 +260,10 @@ public static class B929OrderChecks
     }
 
     /// <summary>
-    /// Orbwalking (NOT REPRODUCED, pinned): a move ordered after the swing's cast frame keeps the hit (no 0x39 between the move and the next
-    /// swing, no stop of the walk), and an attack ordered again starts the next swing as soon as the period allows. A ranged and a melee
-    /// champion, the move at every third step from the cast frame to the end of the period.
+    /// Orbwalking (NOT REPRODUCED, pinned): a move ordered after the swing's cast frame keeps the hit (no stop that destroys the swing between
+    /// the move and the next swing, no stop of the walk), and an attack ordered again starts the next swing as soon as the period allows. A
+    /// ranged and a melee champion, the move at every third step from the cast frame to the end of the period. Patch 150: the move's route
+    /// follows the stop after the hit (0x03, no DestroyMissile) while the period runs, as Riot's 1.0.0.150 server sent it.
     /// </summary>
     [Check("attacks.b929-orbwalk-move-after-the-hit-keeps-the-hit-and-the-period")]
     public static void OrbwalkMoveAfterTheHitKeepsTheHitAndThePeriod()
@@ -287,7 +288,8 @@ public static class B929OrderChecks
             for (var step = 0; step < 90 && Sent(match, capture, 0x0D, t0).Count == 0; step++) match.Advance(Step);
             var context = $"{champion}: move {offset} steps after the cast frame of the swing of {t0:0.000}";
             var next = Sent(match, capture, 0x0D, t0).FirstOrDefault(double.NaN);
-            TestAssert.True(Sent(match, capture, 0x39, t0).All(at => at > next - 1e-9), $"{context}: no stop of the swing that hit");
+            TestAssert.True(capture.Packets.Where(entry => entry.At > t0 + 1e-9 && entry.At < next - 1e-9 && Hero(match, entry.Packet, 0x39))
+                    .All(entry => entry.Packet.Plaintext.Span[5] == CombatPackets.StandingSwingFlags), $"{context}: no stop that destroys the swing that hit");
             var walk = Routes(match, capture, moved - 1e-6);
             TestAssert.True(walk.Count > 0 && walk[0].Points >= 2 && walk[0].At <= moved + Step + 1e-6, $"{context}: the move walks at once");
             TestAssert.True(walk.Where(route => route.At < attackAt - 1e-9).All(route => route.Points >= 2), $"{context}: nothing stops the walk");

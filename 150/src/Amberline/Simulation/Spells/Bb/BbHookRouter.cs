@@ -538,6 +538,12 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // effect, SpellFXOverrideSkins SurprisePartyFiddlesticks). Riot's 1.0.0.151 traffic sends no DarkWind_tar in the five games with Ryze and no
         // Fiddlesticks (hundreds of bounces); the bounce's impact is SpellFlux_tar2, which the script draws.
         if (string.Equals(script.Name, "SpellFluxMissile", StringComparison.OrdinalIgnoreCase)) return;
+        // 1.0.0.150, Vilemaw's Vile Stings: the TT_SpiderbossAttack2 and TT_SpiderbossAttack3 records name globalhit_bloodslash.troy as their hit
+        // effect, and Riot's server never sent it (1.0.0.151 spectator replay 0b45a6be: two pairs of stings on Galio and Ryze, each with only the
+        // TT_Spider_Hit_Ground.troy its script draws at the struck point).
+        if (script.Name is { } sting && (sting.Equals("TT_SpiderbossAttack2", StringComparison.OrdinalIgnoreCase) ||
+            sting.Equals("TT_SpiderbossAttack3", StringComparison.OrdinalIgnoreCase)))
+            return;
         // 1.0.0.150, Renekton's Cull the Meek: the RenektonCleave record (132 and 150) names Akali's akali_shadowSwipe_tar.troy as its hit effect and
         // AnnieBasicAttack_mis.troy as its after effect. Riot's 1.0.0.151 traffic (3 games with Renekton and no Akali, 174 casts) sends neither; the
         // impact on each unit hit is RenektonSliceDice_tar (169 of 174 casts), which the script draws.
@@ -1844,8 +1850,13 @@ internal sealed partial class BbHookRouter : IBbHookSink
     // IBbHookSink: each forward is a safety boundary (a sink that raised would stall the simulation tick)
     // ------------------------------------------------------------------------------------------------------------
 
-    public void OnBuffTick(Entity unit, BuffState buff, double dt) =>
-        Guard("sink", "OnBuffTick", () => Buffs.OnTick(unit, buff, dt));
+    // The guard is written out here, not through Guard: this hook runs for every buff of every unit at each step, and the closure and
+    // delegate Guard takes were 11 % of a v1 game's allocations on a cloud bench (20 December 2026). Same catch, same report.
+    public void OnBuffTick(Entity unit, BuffState buff, double dt)
+    {
+        try { Buffs.OnTick(unit, buff, dt); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException)) { Fail("sink", "OnBuffTick", ex); }
+    }
 
     // A hook that raised allows the add (RunAllowAdd runs it guarded), so a broken shield never blocks a unit's buffs for good.
     public bool AllowBuffAdd(Entity target, Entity adder, string name, ref double duration, double type, double maxStack) =>
@@ -1866,8 +1877,11 @@ internal sealed partial class BbHookRouter : IBbHookSink
         return result;
     }
 
-    public void OnTakeDamage(Entity target, Entity? source, double amount, DamageSourceKind? kind, bool periodic) =>
-        Guard("sink", "OnTakeDamage", () => Buffs.OnTakeDamage(target, source, amount, kind, periodic));
+    public void OnTakeDamage(Entity target, Entity? source, double amount, DamageSourceKind? kind, bool periodic)
+    {
+        try { Buffs.OnTakeDamage(target, source, amount, kind, periodic); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException)) { Fail("sink", "OnTakeDamage", ex); }
+    }
 
     public double OnPreMitigationDamage(Entity target, Entity? source, double amount, DamageType type, DamageSourceKind? kind)
     {

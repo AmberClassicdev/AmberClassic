@@ -9,6 +9,10 @@
 -- from Vilemaw's first spawn (600 s, as the Ancient Golem's spawnTime 101 is its own); the wiki's 5011 and 143 are its readings of a
 -- live Vilemaw, not reproduced exactly.
 CharOnActivateBuildingBlocks = {
+  -- The rotation's state (TT_ActionTimer, TT_ActionTimer2): fighting (Aggro_Idle1), a pair of stings done since the last Smash series, slams left.
+  { Function = BBSetVarInTable, Params = { DestVar = "Aggro", DestVarTable = "CharVars", SrcValue = false } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Stung", DestVarTable = "CharVars", SrcValue = false } },
+  { Function = BBSetVarInTable, Params = { DestVar = "SmashesLeft", DestVarTable = "CharVars", SrcValue = 0 } },
   -- The 1.0.0.150 stub preloads ResistantSkinDragon: Vilemaw carries the Dragon's resistant skin, added as 1.0.0.132's CharScriptDragon adds it
   -- (CharOnActivate, BUFF_Aura, 25000 s). It refuses the crowd control of enemies (stun, slow, suppression, ...) and keeps Force of Will
   -- (SyndraW.lua) from seizing Vilemaw (owner, 20 December 2026: "Syndra can grab the epic monsters").
@@ -43,10 +47,14 @@ UpdateSelfBuffStatsBuildingBlocks = {
   } },
 }
 -- The rotation starts on the first damage Vilemaw takes (CharScriptWorm's CharOnPreDamage answers the same way) and then runs while Vilemaw lives.
--- Reconstruction: the first timer is CharScriptWorm's 0.5 s ActionTimer poll (Spells/ActionTimer.luaobj, 1.0.0.132).
+-- Reconstruction: the first timer is CharScriptWorm's 0.5 s ActionTimer poll (Spells/ActionTimer.luaobj, 1.0.0.132). The Vortex waits 20 s from
+-- the first hit (TT_SpiderbossVortexCD): Riot's Vilemaw did not cast it in a 12 s fight (replay 1.0.0.151 0b45a6be), see TT_ActionTimer.
 CharOnPreDamageBuildingBlocks = {
   { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "TT_ActionTimer" }, SubBlocks = {
     { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "TT_ActionTimer2" }, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "TT_SpiderbossVortexCD", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 20, BuffVarsTable = "NextBuffVars", TickRate = 0,
+        CanMitigateDuration = false, IsHiddenOnClient = true } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "TT_ActionTimer", BuffAddType = BUFF_REPLACE_EXISTING,
         StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars", TickRate = 0,
         CanMitigateDuration = false, IsHiddenOnClient = true } },

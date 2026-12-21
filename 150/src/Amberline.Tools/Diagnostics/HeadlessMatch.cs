@@ -1408,7 +1408,9 @@ public static class HeadlessMatch
                 }
                 else
                 {
-                    if (packet.Channel == LeagueProtocolConstants.CombatChannel) WriteHeldWire(peer, now);
+                    if (packet.Channel == LeagueProtocolConstants.CombatChannel ||
+                        _heldWire.TryGetValue(peer, out var before) && Amberline.Network.Protocol.Patch150Batch.HeldBeforeRoute(packet, before))
+                        WriteHeldWire(peer, now);
                     _wire150.WriteLine(FormattableString.Invariant(
                         $"{now:0.000} {peer} {packet.Channel} {(source.Length == 0 ? "--" : source[0].ToString("X2", CultureInfo.InvariantCulture))} {source.Length} {(translated is null ? "-" : Convert.ToHexString(translated))}"));
                 }

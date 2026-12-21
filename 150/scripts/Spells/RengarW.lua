@@ -78,4 +78,22 @@ SelfExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "Cooldown", Src2Var = "Multiplier", Src1Value = 0, Src2Value = 0, DestVar = "Cooldown", MathOp = MO_MULTIPLY } },
   { Function = BBSetSlotSpellCooldownTimeVer2, Params = { Src = 0, SrcVar = "Cooldown", SlotNumber = 1, SlotType = SpellSlots,
       SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = false } },
+  -- Empowered cast: each basic ability gets back what was left of its cooldown (CharScriptRengar.lua, RengarManager.lua), after the
+  -- roar's own cooldown above.
+  { Function = BBIf, Params = { Src1Var = "RestoreBasic", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "RestoreBasic", DestVarTable = "CharVars", SrcValue = 0 } },
+    { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+    { Function = BBMath, Params = { Src1Var = "BasicReady0", Src1VarTable = "CharVars", Src2Var = "Now", Src1Value = 0, Src2Value = 0, DestVar = "Left",
+        MathOp = MO_SUBTRACT } },
+    { Function = BBSetSlotSpellCooldownTimeVer2, Params = { Src = 0, SrcVar = "Left", SlotNumber = 0, SlotType = SpellSlots,
+        SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = false } },
+    { Function = BBMath, Params = { Src1Var = "BasicReady1", Src1VarTable = "CharVars", Src2Var = "Now", Src1Value = 0, Src2Value = 0, DestVar = "Left",
+        MathOp = MO_SUBTRACT } },
+    { Function = BBSetSlotSpellCooldownTimeVer2, Params = { Src = 0, SrcVar = "Left", SlotNumber = 1, SlotType = SpellSlots,
+        SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = false } },
+    { Function = BBMath, Params = { Src1Var = "BasicReady2", Src1VarTable = "CharVars", Src2Var = "Now", Src1Value = 0, Src2Value = 0, DestVar = "Left",
+        MathOp = MO_SUBTRACT } },
+    { Function = BBSetSlotSpellCooldownTimeVer2, Params = { Src = 0, SrcVar = "Left", SlotNumber = 2, SlotType = SpellSlots,
+        SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = false } },
+  } },
 }

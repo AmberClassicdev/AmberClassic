@@ -55,6 +55,11 @@ public sealed class ProtocolReplicationServices : IReplicationServices
             ? _creation(entity, observer).Where(packet => packet.Plaintext.Span[0] is 0x67 or SpawnPackets.CreateMonsterCampOpcode).ToArray()
             : Array.Empty<PlaintextPacket>();
 
+    // 1.0.0.150: a camp the observer cannot see gets its baseline (CreateNeutral) and nothing more, as in Riot's 150 replays (a camp created
+    // out of sight gets neither 0xB7 nor 0x4E until it is seen). The client does not hold a CreateNeutral in its visibility list, so the 132
+    // line's leave after the baseline failed there ("Trying to erase object that does not exist!", owner's TT r3dlogs of 20 December 2026).
+    public bool LeaveUnseenNeutralBaseline => false;
+
     public IReadOnlyList<PlaintextPacket> BuildEntityStats(Entity entity, ReplicationObserver observer) =>
         VisibilityRules.IsShrine(entity)
             ? Array.Empty<PlaintextPacket>()

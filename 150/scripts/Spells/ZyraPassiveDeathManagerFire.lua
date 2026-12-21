@@ -2,6 +2,11 @@
 -- A line through every enemy on it (zyra_passive_plant_mis_fire.troy in the 150 record), true damage 99 + 25 per level of Zyra's; one thorn per plant form.
 SelfExecuteBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ZyraThornFired", SrcValue = 1 } },
+  -- The Vengeful Plant fires it: Riot 152 plays its Attack1 (locked, no blend) 0.52 s after Zyra's CastSpellAns (ZyraPQueenOfThorns).
+  { Function = BBIf, Params = { Src1Var = "ZyraPlantUp", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Plant", SrcVar = "ZyraVengefulPlant", SrcVarTable = "CharVars" } },
+    { Function = BBPlayAnimation, Params = { AnimationName = "Attack1", ScaleTime = 0, TargetVar = "Plant", Loop = false, Blend = false, Lock = true } },
+  } },
   { Function = BBSetSlotSpellCooldownTimeVer2, Params = { OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SlotNumber = 0, Src = 10, BroadcastEvent = false } },
   { Function = BBSetSlotSpellCooldownTimeVer2, Params = { OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SlotNumber = 1, Src = 10, BroadcastEvent = false } },
   { Function = BBSetSlotSpellCooldownTimeVer2, Params = { OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SlotNumber = 2, Src = 10, BroadcastEvent = false } },
