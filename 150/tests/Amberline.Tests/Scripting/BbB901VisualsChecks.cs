@@ -13,7 +13,7 @@ namespace Amberline.Tests;
 public static class BbB901VisualsChecks
 {
     // ViktorDeathRay's OnBuffActivate binds ViktorEntropicBeam_tar_beam.troy (the burning trench) and ViktorEntropicBeam_tar.troy to the
-    // MaokaiSproutling the cast slides 500 along the drag. That unit is a placemarker the script hides (ViktorExpirationTimer: SetNoRender with
+    // unit (TestCubeRender on 150) the cast slides along the drag. That unit is a placemarker the script hides (ViktorExpirationTimer: SetNoRender with
     // SetForceRenderParticles) of a character the client renders, so the client draws particles bound to it: both effects must stay bound to it
     // on the wire (sent unbound they stood at the drag start and drew no trench along the path).
     [Check("scripting.b901-viktor-death-ray-trench-is-bound-to-its-moving-beam")]
@@ -33,9 +33,9 @@ public static class BbB901VisualsChecks
         for (var step = 0; step < 10 && beam is null; step++)
         {
             match.Advance(Step);
-            beam = match.Runtime.World.Entities.Values.FirstOrDefault(unit => unit.Name == "MaokaiSproutling" && unit.Alive);
+            beam = match.Runtime.World.Entities.Values.FirstOrDefault(unit => unit.Name == "TestCubeRender" && unit.Alive);
         }
-        TestAssert.True(beam is not null, "the Death Ray spawns its MaokaiSproutling");
+        TestAssert.True(beam is not null, "the Death Ray spawns its beam unit");
         match.Advance(0.3);
         foreach (var (client, capture) in new[] { ("Viktor's", wire), ("the enemy's", enemy) })
             foreach (var name in new[] { "ViktorEntropicBeam_tar_beam", "ViktorEntropicBeam_tar" })
@@ -43,7 +43,7 @@ public static class BbB901VisualsChecks
                 var create = capture.Packets.Select(item => item.Packet).FirstOrDefault(packet => EffectNamed(packet, name));
                 TestAssert.True(create is not null, $"{name}.troy reached {client} client");
                 var bind = BinaryPrimitives.ReadUInt32LittleEndian(create!.Plaintext.Span[29..]);
-                TestAssert.Equal(beam!.NetId, bind, $"{name}.troy is bound to the moving MaokaiSproutling on {client} client (bind net id)");
+                TestAssert.Equal(beam!.NetId, bind, $"{name}.troy is bound to the moving beam unit on {client} client (bind net id)");
             }
         // The beam from Viktor's hand keeps its own bind (Viktor) and its target (the sproutling): unchanged by the rule.
         var ray = wire.Packets.Select(item => item.Packet).First(packet => EffectNamed(packet, "ViktorEntropicBeam_beam"));

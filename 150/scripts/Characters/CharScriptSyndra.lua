@@ -3,7 +3,7 @@
 CharOnActivateBuildingBlocks = {
   -- The three spheres that orbit her (SyndraRVisual.lua).
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraRVisual", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
+      StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
       TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraPassive", BuffAddType = BUFF_RENEW_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",

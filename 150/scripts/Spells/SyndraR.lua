@@ -92,7 +92,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SyndraOrbit3b", EffectIDVarTable = "CharVars" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SyndraRTimer", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
-      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Syndra_R_ready.troy", Flags = 0, EffectIDVar = "ReadyFx",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
       FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },

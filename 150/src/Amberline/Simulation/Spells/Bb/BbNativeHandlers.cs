@@ -1056,6 +1056,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     // bound to it while the unit itself stays hidden (the stock draw routine's ForceRenderParticles test). ViktorEntropicBeam_tar_beam.troy
     // (the "trench" and dirt emitters, e-rate 60 while the emitter moves) is bound to that unit as it slides 500 along the drag: sent unbound
     // at the drag start, the burned trench of the retail footage (2011-12-29 Viktor spotlight, 89.5-92 s) never left the start point.
+    // The same goes for a NeverRender character that is not ServerOnly (TestCubeRender, the beam's unit from 1.0.0.145 to 1.0.0.150): it has a
+    // replication manager, so the word reaches the client. Riot's server binds the trench to it (1.0.0.145 game, 44 beams of 44).
     private bool IsPlacemarkerCube(Entity unit) => (unit.Placemarker || unit.Name is "TestCube" or "SpellBook1" || IsTestCubeCharacter(unit)) &&
         ((Amberline.Simulation.Buffs.CharacterState.ActionWord(unit) & Amberline.Simulation.Buffs.CharacterState.NoRenderBit) != 0 ||
          unit.ChampionName is { } character && Spells.Data.OptionalChampion(character) is { NeverRender: true, ServerOnly: true }) &&
@@ -1063,7 +1065,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
 
     private bool DrawsBoundParticles(Entity unit) =>
         (Amberline.Simulation.Buffs.CharacterState.ActionWord(unit) & Amberline.Simulation.Buffs.CharacterState.ForceRenderParticlesBit) != 0 &&
-        unit.ChampionName is { } character && Spells.Data.OptionalChampion(character) is { NeverRender: false };
+        unit.ChampionName is { } character && Spells.Data.OptionalChampion(character) is { } record && !(record.NeverRender && record.ServerOnly);
 
     // Batch 668: Dominion's opening barrier keeps the script's bind (OdinOpeningBarrierParticle.luaobj, BindObjectVar Owner). Batch 521 sent it
     // unbound to keep the blur after the camera looks away, but the client drops the particles of any system that leaves the view unless the troy
