@@ -36,10 +36,10 @@ public static class BbB912Checks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 
-    // AhriFoxFire plays Spell2 (Lock, ScaleTime 0.71) and adds UnlockAnimation for 0.25 s. Standing still, the unlock's stop (0x2B) cut the spin at
-    // 0.25 s on the client; held, the whole gesture plays (the 2011 spotlight's look). An order inside the gesture sends the held stop at once, once.
-    [Check("scripting.b912-ahri-fox-fire-gesture-plays-out-while-she-stands-and-an-order-cuts-it")]
-    public static void FoxFireGesturePlaysOutAndAnOrderCutsIt()
+    // AhriFoxFire plays Spell2 (Lock, ScaleTime 0.71) and adds UnlockAnimation for 0.25 s. 1.0.0.150: Riot's servers sent that unlock after each of
+    // 455 gestures, 0 to 0.52 s after the cast, whether she stands or not; an order inside the gesture sends no second one.
+    [Check("scripting.b912-ahri-fox-fire-unlock-goes-out-while-she-stands-and-once")]
+    public static void FoxFireUnlockGoesOutWhileSheStands()
     {
         using var match = new Match("Ahri", foeChampion: "Orianna");
         match.Runtime.Waves!.AutomaticSpawningEnabled = false;
@@ -49,34 +49,12 @@ public static class BbB912Checks
         match.Advance(0.2);
         own.Packets.Clear();
         TestAssert.True(match.Cast(1), "W is cast: " + match.CanCast(1).Reason);
-        var cast = match.Now;
-        match.Advance(0.4);
+        match.Advance(0.34 + HolderPass150.Lag);
         TestAssert.True(own.Packets.Any(item => item.Packet.Plaintext.Span[0] == 0xB9), "fixture: the Spell2 gesture is played");
-        var early = Stops(own, match.Hero).Select(at => R(at - cast)).ToArray();
-        TestAssert.Equal(0, early.Length, "no stop cuts the gesture while she stands (0x2B at " + string.Join(",", early) + " s)");
-        match.Runtime.Spells.CancelOrder(match.Hero);
-        match.Advance(Step);
-        TestAssert.Equal(1, Stops(own, match.Hero).Length, "an order inside the gesture sends the held stop first");
+        TestAssert.Equal(1, Stops(own, match.Hero).Length, "the timed unlock goes out");
         match.Runtime.Spells.CancelOrder(match.Hero);
         match.Advance(Step);
         TestAssert.Equal(1, Stops(own, match.Hero).Length, "and only once");
-
-        // A cast inside the gesture: the held stop goes out before the cast's answer (the client refuses a play under the lock).
-        match.Hero.CooldownsDisabled = true;
-        match.Advance(6.0);
-        match.Refill();
-        own.Packets.Clear();
-        TestAssert.True(match.Cast(1), "W again: " + match.CanCast(1).Reason);
-        match.Advance(0.4);
-        TestAssert.Equal(0, Stops(own, match.Hero).Length, "fixture: no stop yet");
-        TestAssert.True(match.Cast(0, at: new Position2(match.Hero.Position.X + 500.0, match.Hero.Position.Z)), "Q inside the gesture: " +
-            match.CanCast(0).Reason);
-        match.Advance(Step);
-        var qHash = Amberline.Simulation.Spells.SpellSystem.ProtocolHash("AhriOrbofDeception");
-        var stop = own.Packets.FindIndex(item => item.Packet.Plaintext.Span[0] == 0x2B);
-        var answer = own.Packets.FindIndex(item => item.Packet.Plaintext.Span[0] == 0xBE && item.Packet.Plaintext.Length > 15 &&
-            System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(item.Packet.Plaintext.Span[11..]) == qHash);
-        TestAssert.True(stop >= 0 && answer >= 0 && stop < answer, $"the held stop precedes Q's cast answer (stop #{stop}, answer #{answer})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 
