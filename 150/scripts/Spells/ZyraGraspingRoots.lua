@@ -5,32 +5,33 @@
 -- The vines: the record's missile is Zyra_Dummy_Controller.troy, an empty effect, so the client draws no line of its own. What the
 -- player sees is Zyra_E_sequence_impact (a vine mesh, zyra_E_vines_v2, the effect the 1.0.0.150 stub preloads) set on the ground along
 -- the line, not bound to a unit. Riot's 1.0.0.150/152 servers (208 casts in the replays: 14aa14e8, 73f62efa, f71e8496 ...) send six of
--- them per cast, 140 units apart, but from the FAR end back toward Zyra: 927, 787, 648, 508, 368 and 228 units from where she cast,
--- along the line to the target, each turned toward her (orientation = minus the cast direction); the first in the frame the cast ends
--- (0.26 s after her CastSpellAns) and then one every 0.124 s (0.092-0.137 s on the 30 Hz tick). So they are not set by the missile's
--- updates (those come every 0.106 s at its 1325 speed, outward) but by ZyraGraspingRootsVines, a hidden buff on Zyra that sets one per
--- 0.1236 s. Riot's 4.14 traffic (RiotZed claim kit.zyra.e-traffic) says eight outward from the launch point; the 150 replays differ,
+-- them per cast, 140 units apart, 227, 367, 507, 647, 787 and 927 units from Zyra, from her outward to the end of the line, each turned
+-- along the cast direction; the first in the frame the cast ends (0.26 s after her CastSpellAns) and then one every 0.124 s (0.092-0.137 s
+-- on the 30 Hz tick). (The replays' CastSpellAns start/end fields had been read the wrong way round in an earlier version, which put the
+-- vines from the far end back toward her; the project owner said the real order is outward.) They are not set by the missile's updates
+-- (those come every 0.106 s at its 1325 speed) but by ZyraGraspingRootsVines, a hidden buff on Zyra that sets one per 0.1236 s. Riot's
+-- 4.14 traffic (RiotZed claim kit.zyra.e-traffic) says eight outward from the launch point; the 150 replays show six, so six it is,
 -- and the replays win.
 SelfExecuteBuildingBlocks = {
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 5000, OffsetAngle = 180, PositionVar = "Ahead" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 5000, OffsetAngle = 0, PositionVar = "Ahead" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsAhead", SrcVar = "Ahead" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Launch" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsLast", SrcVar = "Launch" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "ZyraSkin" } },
   -- Where the five later vines go, from where she stands as the cast ends (she may walk off before they are set).
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 787, OffsetAngle = 0, PositionVar = "Vine1" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 367, OffsetAngle = 0, PositionVar = "Vine1" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsVine1", SrcVar = "Vine1" } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 647, OffsetAngle = 0, PositionVar = "Vine2" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 507, OffsetAngle = 0, PositionVar = "Vine2" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsVine2", SrcVar = "Vine2" } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 507, OffsetAngle = 0, PositionVar = "Vine3" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 647, OffsetAngle = 0, PositionVar = "Vine3" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsVine3", SrcVar = "Vine3" } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 367, OffsetAngle = 0, PositionVar = "Vine4" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 787, OffsetAngle = 0, PositionVar = "Vine4" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsVine4", SrcVar = "Vine4" } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 227, OffsetAngle = 0, PositionVar = "Vine5" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 927, OffsetAngle = 0, PositionVar = "Vine5" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsVine5", SrcVar = "Vine5" } },
-  -- The first vine is set in the frame the cast ends, at the far end.
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 927, OffsetAngle = 0, PositionVar = "Vine0" } },
+  -- The first vine is set in the frame the cast ends, nearest to her.
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 227, OffsetAngle = 0, PositionVar = "Vine0" } },
   { Function = BBIf, Params = { Src1Var = "ZyraSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_E_sequence_impact_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing",
         PosVar = "Vine0", OrientTowardsVar = "Ahead", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
