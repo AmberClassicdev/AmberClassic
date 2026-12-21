@@ -27,7 +27,7 @@ public static partial class ChampionLiveRegressionChecks
     {
         var low = RawEffect150("VarusQ", 1, 1);
         var high = RawEffect150("VarusQ", 2, 1);
-        return low + (high - low) * charge + varus.AttackDamage * GameData.Default.Spell("VarusQ").Coefficient * (1.0 + 0.6 * charge);
+        return low + (high - low) * charge + varus.AttackDamage * GameData.Default.Spell("VarusQ").Coefficient * (1.0 + 0.65 * charge);
     }
 
     [Check("scripting.authored150-varus-tooltips-show-the-arrow-and-hail-damage")]
