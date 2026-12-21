@@ -243,10 +243,8 @@ public static partial class ChampionLiveRegressionChecks
             "Awareness (443 at 2: 2.5%) applies to production hero XP");
 
         // Playtest B3 #12 (26 Sept 2026): loadout gold-per-10 now shares the
-        // ambient 90-second start gate. Measure just past it (batch 161: ambient
-        // income is continuous at 1.3 g/s from the gate — retail footage, the
-        // Xerath champion spotlight, October 2011 — so its 0.325 of the quarter
-        // second is part of the window and Greed's 0.05 sits beside it: 432 at 4 is 2 gold per 10 s).
+        // ambient 90-second start gate. Measure just past it: one payment of 0.5 s (CombatService.IncomeStepSeconds) holds 0.65 of
+        // ambient income and Greed's 0.1 beside it (432 at 4 is 2 gold per 10 s).
         var goldBefore = hero.Gold;
         runtime.Combat.CombatTick(1.0, regenerate: false);
         TestAssert.Near(0.0, hero.Gold - goldBefore, 1e-9,
@@ -254,9 +252,9 @@ public static partial class ChampionLiveRegressionChecks
         runtime.Combat.CombatTick(CombatService.PassiveGoldDelay - runtime.Combat.CurrentTime,
             regenerate: false);
         goldBefore = hero.Gold;
-        runtime.Combat.CombatTick(0.25, regenerate: false);
-        TestAssert.Near(0.05 + 1.3 * 0.25, hero.Gold - goldBefore, 1e-9,
-            "Greed is continuous and remains separate from item GP10");
+        runtime.Combat.CombatTick(0.5, regenerate: false);
+        TestAssert.Near(0.1 + 0.65, hero.Gold - goldBefore, 1e-9,
+            "Greed is paid with the ambient income and remains separate from item GP10");
 
         hero.Alive = false;
         hero.Health = 0.0;

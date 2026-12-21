@@ -1317,11 +1317,15 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
     /// The bonus table one barracks keeps. <c>OrderBarracksBonuses</c>/<c>ChaosBarracksBonuses</c>
     /// are <c>{OrderBarrack0, OrderBarrack1, OrderBarrack2}</c> and Lua indexes them at
     /// <c>barrackId + 1</c> (LevelScript.txt proto 0.6 pc0028-0034), so lane "R" is
-    /// <c>Barrack0</c>.
+    /// <c>Barrack0</c>. 1.0.0.150 ARAM (LEVELS/Map3) has one lane and never uses the lane number: its GetMinionSpawnInfo,
+    /// UpgradeMinionTimer and inhibitor bonuses all read and write entry 1 of the two lists, <c>Barrack0</c>, although the lane is "C".
+    /// Read as Barrack1, the minions kept their first wave's health, damage, armor, experience and gold for the whole match, where
+    /// Riot's grew every 150 s (1.0.0.151 ARAM replay 8ee38b94: 26, 26.5, 27 ... and 19, 19.5, 20 ... gold).
     /// </summary>
     private LuaTable BarracksTable(Team team, string lane)
     {
-        var name = (team == Team.Order ? "OrderBarrack" : "ChaosBarrack") + (int)ScriptLaneId(lane);
+        var entry = GameMaps.AramMatch && _catalog.Paths.MapId == GameMaps.Tutorial ? 0 : (int)ScriptLaneId(lane);
+        var name = (team == Team.Order ? "OrderBarrack" : "ChaosBarrack") + entry;
         return _state.TryGetGlobal(name, out var value) && value.Type == LuaType.Table
             ? value.AsTable
             : throw new InvalidOperationException($"LevelScript defines no {name} table.");

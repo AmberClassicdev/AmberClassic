@@ -39,12 +39,10 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(combat.RespawnImmediately(hero));
             TestAssert.Equal(1475.0, stats.GoldEarned, "respawn does not award starting gold again");
 
-            // Batch 161 (retail footage — the Xerath champion spotlight, October 2011 — over the Constants.var tick
-            // comment): ambient income is continuous at 1.3 g/s from the 90-second gate
-            // (ai_AmbientGoldAmount / ai_AmbientGoldInterval), so a step onto the gate earns only its own tail and
-            // there is no 6.5 payment on the boundary any more.
+            // Ambient income: 0.65 gold every 0.5 s, the first payment at 90 s (CombatService.IncomeStepSeconds, 1.0.0.150 replay ef6436cb).
+            double Ambient() => 0.65 * (Math.Floor((combat.CurrentTime - 90.0) / 0.5 + 1e-6) + 1.0);
             combat.CombatTick(90, regenerate: false);
-            TestAssert.Near(1475.0 + 1.3 * (combat.CurrentTime - 90.0), stats.GoldEarned, 1e-8);
+            TestAssert.Near(1475.0 + Ambient(), stats.GoldEarned, 1e-8);
             hero.Inventory = [new InventorySlot(3096), new InventorySlot(3096), null, null, null, null];
             // Batch 149 step 5: a gold item's income is the window buff its copy opens, not the inventory row (no
             // shipped item record carries FlatGoldPer10Mod). Items/3096.luaobj's OnBuffActivate adds
@@ -58,7 +56,7 @@ public static partial class ChampionLiveRegressionChecks
             combat.CombatTick(5, regenerate: false);
             TestAssert.Near(earnedBefore + 1.3 * 5.0 + 0.5 * 5.0, stats.GoldEarned, 1e-8,
                 "ambient income and one unique gp10 item");
-            var ambient = 1.3 * (combat.CurrentTime - 90.0);
+            var ambient = Ambient();
             var income = stats.GoldEarned;
             var turret = runtime.World.Entities.Values.First(unit => unit.Kind == EntityKind.Turret && unit.Team == enemy.Team);
             TestAssert.True(combat.Kill(turret, hero.NetId));
