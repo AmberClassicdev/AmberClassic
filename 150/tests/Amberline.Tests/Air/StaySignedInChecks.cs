@@ -219,9 +219,11 @@ public static class StaySignedInChecks
         var root = NewRoot();
         var folder = Path.Combine(root, "assets", "locale", "login");
         Directory.CreateDirectory(folder);
-        foreach (var (file, _, _) in AirLoginLabel.Labels) File.Copy(Path.Combine(stock, file), Path.Combine(folder, file));
-        TestAssert.Equal($"login label: {AirLoginLabel.Labels.Length} changed, 0 ready, 0 left as they are", AirLoginLabel.Apply(root), "every stock 1.70 bundle changes");
-        TestAssert.Equal($"login label: 0 changed, {AirLoginLabel.Labels.Length} ready, 0 left as they are", AirLoginLabel.Apply(root), "a second start changes nothing");
+        // The Chinese bundles come in their language packs, not in the stock client.
+        var labels = AirLoginLabel.Labels.Where(entry => !entry.File.Contains("zh_") || File.Exists(Path.Combine(stock, entry.File))).ToArray();
+        foreach (var (file, _, _) in labels) File.Copy(Path.Combine(stock, file), Path.Combine(folder, file));
+        TestAssert.Equal($"login label: {labels.Length} changed, 0 ready, 0 left as they are", AirLoginLabel.Apply(root), "every stock 1.70 bundle changes");
+        TestAssert.Equal($"login label: 0 changed, {labels.Length} ready, 0 left as they are", AirLoginLabel.Apply(root), "a second start changes nothing");
     }
 
     /// <summary>A minimal compressed SWF: one DoABC whose pool is the key and <paramref name="value"/>, and code that pushes them in turn.</summary>
