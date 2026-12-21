@@ -1038,6 +1038,12 @@ internal static class ProductionMatchComposition
                 (seat, unit) => unit.Team == seat.Team || TeamSight(seat.Team, unit))
             {
                 TuningSource = tuning.Source,
+                SightNow = team =>
+                {
+                    var providers = VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
+                    return unit => unit.Team == team || VisibilityRules.RevealsEntity(world, team, environment, providers,
+                        point => holder.ItemVision.RevealsStealthAt(team, point), unit);
+                },
                 // NOT SUNDIAL (Amber Classic, owner, 18 December 2026): what past games taught the bots about their attacks.
                 Memory = new Amberline.Simulation.Bots.Brains.BotMemory(Amberline.Simulation.Bots.Brains.BotMemory.Find(logFolder)),
                 Height = point => navigation.HeightAt(point),
