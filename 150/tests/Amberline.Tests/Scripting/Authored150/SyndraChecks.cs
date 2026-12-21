@@ -13,6 +13,16 @@ public static partial class ChampionLiveRegressionChecks
     private static List<Entity> Spheres150(Match match) => match.Runtime.World.Entities.Values
         .Where(u => u.Alive && u.Buffs.Any(b => b.Name.Equals("SyndraQSpell", StringComparison.OrdinalIgnoreCase))).ToList();
 
+    [Check("scripting.authored150-syndra-tooltips-show-how-long-force-of-will-slows")]
+    public static void SyndraTooltips150()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+        var syndra = match.Hero(0);
+        match.Runtime.Tick(0.5);
+        var w = syndra.ScriptSpellTooltips[1];
+        TestAssert.True(w[1] >= 1.5 - 1e-3, $"Force of Will (@f2@) is the slow time, 1.5 s or more ({w[1]:0.00})");
+    }
+
     [Check("scripting.authored150-syndra-q-hits-and-leaves-a-sphere")]
     public static void SyndraQ()
     {
