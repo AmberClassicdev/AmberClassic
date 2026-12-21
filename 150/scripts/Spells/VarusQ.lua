@@ -108,7 +108,7 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBMath, Params = { Src1Var = "Low", Src1Value = 0, Src2Var = "Gap", Src2Value = 0, DestVar = "Damage", MathOp = MO_ADD } },
     { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TotalAD" } },
     { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "VarusQ", DataField = "Coefficient" } },
-    { Function = BBMath, Params = { Src1Var = "Charge", Src1Value = 0, Src2Value = 0.6, DestVar = "Growth", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "Charge", Src1Value = 0, Src2Value = 0.65, DestVar = "Growth", MathOp = MO_MULTIPLY } },
     { Function = BBMath, Params = { Src1Var = "Growth", Src1Value = 0, Src2Value = 1, DestVar = "Growth", MathOp = MO_ADD } },
     { Function = BBMath, Params = { Src1Var = "Ratio", Src1Value = 0, Src2Var = "Growth", Src2Value = 0, DestVar = "Ratio", MathOp = MO_MULTIPLY } },
     { Function = BBMath, Params = { Src1Var = "TotalAD", Src1Value = 0, Src2Var = "Ratio", Src2Value = 0, DestVar = "ADPart", MathOp = MO_MULTIPLY } },
