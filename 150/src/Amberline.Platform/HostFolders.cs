@@ -339,11 +339,6 @@ public static class HostFolders
                 $@"folder from the download for version {RetailClients.Version} ({RetailClients.GameFolderHint}). (A-FILES-02)", []);
         if (GameFolders.FirstOrDefault(name => !Directory.Exists(Path.Combine(folder, name))) is { } missing)
             return new(folder, $"The game folder is incomplete: {missing} is missing. Download it again. (A-FILES-03)", []);
-        // 1.0.0.150 line: without the server scripts every game this host starts has summoner spells, older champions, items and masteries
-        // that do nothing, and nothing says so in game. Refused here, where the host can still pick another folder or the client zip.
-        if (ServerScriptsWarning(folder) is not null)
-            return new(folder, "This game folder has no server scripts beside it (projects\\lol_game_client\\releases\\0.0.0.68), so summoner spells, older champions, " +
-                "items and masteries would do nothing in your games. Use the client zip (Use the client zip...) instead of choosing the game folder, or put that folder beside the game. (A-FILES-08)", []);
         return new(folder, null, GameWarnings(folder));
     }
 
@@ -375,6 +370,7 @@ public static class HostFolders
                 _ => $"The game may not start from this folder because its path has letters the {RetailClients.Year} game cannot read. Move it to a folder whose " +
                     "name has only plain letters and digits.",
             });
+        if (ServerScriptsWarning(folder) is { } noScripts) warnings.Add(noScripts);
         // The client builds its spell list through short file names unless it runs from the managed layout (the 1.0.0.126 line's, for this folder shape).
         if (ShortNamesMissing(folder)) warnings.Add(NoShortNames + " " + PlatformLine.ShortNamesAdvice);
         return warnings;
@@ -383,8 +379,7 @@ public static class HostFolders
     /// <summary>
     /// 1.0.0.150 line: the game's server scripts (the release 0.0.0.68 beside the game, <see cref="Amberline.Data.GameDataPaths.FindServerScripts"/>)
     /// are missing for <paramref name="folder"/>. Without them the summoner spells, the older champions, the items and the masteries have no
-    /// code, so a game starts and these do nothing. A host who picks the folders by hand (and not the client zip) meets it; the game folder
-    /// check refuses such a folder (A-FILES-08). Null when found.
+    /// code, so a game starts and these do nothing. A host who picks the folders by hand (and not the client zip) meets it. Null when found.
     /// </summary>
     public static string? ServerScriptsWarning(string folder) =>
         Amberline.Data.GameDataPaths.FindServerScripts(folder) is not null ? null
