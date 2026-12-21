@@ -23,6 +23,9 @@ internal static class GameLanguage
         public string Label => DownloadBytes > 0 ? $"{Name} (download, {FolderMove.Gigabytes(DownloadBytes)} GB)" : Name;
     }
 
+    /// <summary>What the start is in: the language of the texts, and the one of the voices, null for the texts' own (<see cref="GameVoices"/>).</summary>
+    internal sealed record Selection(Choice Text, Choice? Voices);
+
     /// <summary>The live solution's eleven languages, then the two Chinese ones (<see cref="LanguagePacks.CarriesAir"/>), in the order the list shows them.</summary>
     internal static readonly IReadOnlyList<Choice> All =
     [
@@ -42,10 +45,10 @@ internal static class GameLanguage
     ];
 
     /// <summary>
-    /// How the start asks: the languages it can offer and the one picked first; the answer, or null to keep the first one (the window closed). Null
-    /// when nothing asks (the checks; a start with no window).
+    /// How the start asks: the languages it can offer, the ones it can offer for the voices, and the ones picked first; the answer, or null to keep
+    /// the first ones (the window closed). Null when nothing asks (the checks; a start with no window).
     /// </summary>
-    internal static Func<IReadOnlyList<Choice>, Choice, Choice?>? Ask { get; set; }
+    internal static Func<IReadOnlyList<Choice>, IReadOnlyList<Choice>, Selection, Selection?>? Ask { get; set; }
 
     /// <summary>
     /// NOT RETAIL (owner, 21 December 2026: "un bouton en plus" on the language window): set by the language window's Switch account button. The
@@ -112,14 +115,18 @@ internal static class GameLanguage
     /// <summary>
     /// The start's language step, before the game's language pack is deployed (Program.PrepareGameFolder) and before AIR opens: asks (with <paramref name="ask"/>,
     /// <see cref="Ask"/> for a start, when more than one language is there), then writes the answer for the game and for AIR. A read-only or locked file
-    /// is logged and the start goes on. The answer, for the log.
+    /// is logged and the start goes on. The voices' language (owner, 21 December 2026) is the game's alone: AIR has one language for its texts and its
+    /// sounds. The texts' language, for the log.
     /// </summary>
-    internal static string Apply(string gameDirectory, string airRoot, Func<IReadOnlyList<Choice>, Choice, Choice?>? ask, Action<string>? write = null)
+    internal static string Apply(string gameDirectory, string airRoot, Func<IReadOnlyList<Choice>, IReadOnlyList<Choice>, Selection, Selection?>? ask, Action<string>? write = null)
     {
         write ??= Console.WriteLine;
         var offered = Offered(gameDirectory, airRoot);
         var current = Current(gameDirectory, offered);
-        var picked = offered.Count > 1 && ask is not null ? ask(offered, current) ?? current : current;
+        var voicesOffered = GameVoices.Offered(gameDirectory);
+        var before = new Selection(current, GameVoices.Current(gameDirectory, voicesOffered));
+        var answer = offered.Count > 1 && ask is not null ? ask(offered, voicesOffered, before) ?? before : before;
+        var picked = answer.Text;
         if (picked.DownloadBytes > 0)
         {
             var fetched = Fetch is not null && Fetch(gameDirectory, picked);
@@ -143,6 +150,7 @@ internal static class GameLanguage
         try { AirOverlay.SetLocale(airRoot, picked.Locale); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         { write($"language: AIR's locale.properties is not set to {picked.Locale} ({exception.GetType().Name}); AIR starts as it is"); }
+        GameVoices.Apply(gameDirectory, answer.Voices, before.Voices, write);
         write($"language: {picked.Locale} ({offered.Count} offered: {string.Join(", ", offered.Select(choice => choice.Locale))})");
         return picked.Locale;
     }
