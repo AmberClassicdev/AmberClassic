@@ -23,6 +23,16 @@ public static class Authored150DravenChecks
 
     private static double Dist(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 
+    [Check("scripting.authored150-draven-tooltips-show-the-spinning-axe-bonus")]
+    public static void Tooltips()
+    {
+        using var match = Arena();
+        match.Advance(0.8);
+        var q = match.Hero.ScriptSpellTooltips[0];
+        TestAssert.Near(0.85 * match.Hero.AttackDamage, q[0], 1e-3, $"Spinning Axe @f1@ is 85% (rank 5) of his total attack damage ({q[0]:0.00}, AD {match.Hero.AttackDamage:0.00})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-draven-recall-sends-his-recall-sound")]
     public static void RecallSound()
     {

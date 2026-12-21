@@ -31,6 +31,17 @@ public static class Authored150DariusChecks
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
     }
 
+    [Check("scripting.authored150-darius-tooltips-show-the-maximum-guillotine")]
+    public static void Tooltips()
+    {
+        using var match = Arena();
+        match.Advance(0.8);
+        var r = match.Hero.ScriptSpellTooltips[3];
+        TestAssert.Near(0, r[0], 1e-3, "Guillotine (+@f1@) is 0.75 bonus AD, none without an item");
+        TestAssert.Near(680, r[2], 1e-3, "@f3@ is the maximum: (340 + bonus) doubled by five stacks of Hemorrhage (Riot's series is 2 x (base + f1))");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-darius-decimate-blade-hits-harder-and-bleeds")]
     public static void DecimateBlade()
     {

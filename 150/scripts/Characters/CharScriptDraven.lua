@@ -70,3 +70,22 @@ PreLoadBuildingBlocks = {
   { Function = BBPreloadSpell, Params = { Name = "championchampiondelta" } },
   { Function = BBPreloadSpell, Params = { Name = "dravenpassive" } },
 }
+-- Tooltip numbers (the 150 client fills them from the script; read off Riot's 1.0.0.150/151 replays, SpellTooltipVariables of Draven's
+-- own spellbook): Spinning Axe @f1@ = DravenSpinning's Effect2 % of his total attack damage (the bonus DravenSpinningAttack deals),
+-- Stand Aside (+@f1@) = 0.5 bonus attack damage and Whirling Death (+@f1@) = 1.1 (Riot's two series are exactly 1 : 2.2 in 327 samples).
+-- Without these writes the client shows +0 whatever Draven owns.
+UpdateSelfBuffActionsBuildingBlocks = {
+  { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
+  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 0.5, MathOp = MO_MULTIPLY, DestVar = "EBonus" } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "EBonus", Index = 1, SlotNumber = 2, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 1.1, MathOp = MO_MULTIPLY, DestVar = "RBonus" } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "RBonus", Index = 1, SlotNumber = 3, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 0, DestVar = "QLevel" } },
+  { Function = BBIf, Params = { Src1Var = "QLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "QPercent", Effect = 2, SpellName = "DravenSpinning", LevelVar = "QLevel" } },
+    { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TotalAD" } },
+    { Function = BBMath, Params = { Src1Var = "TotalAD", Src1Value = 0, Src2Var = "QPercent", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "QBonus" } },
+    { Function = BBMath, Params = { Src1Var = "QBonus", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVar = "QBonus" } },
+    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "QBonus", Index = 1, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  } },
+}
