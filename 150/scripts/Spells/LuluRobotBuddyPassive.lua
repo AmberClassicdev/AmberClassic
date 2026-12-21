@@ -52,7 +52,7 @@ BuffOnUpdateActionsBuildingBlocks = {
           UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "BlinkOut" } },
       { Function = BBGetUnitPosition, Params = { UnitVar = "Follow", PositionVar = "FollowPos" } },
       { Function = BBTeleportToPosition, Params = { OwnerVar = "Owner", CastPositionName = "FollowPos" } },
-      { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+      { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
           SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
           UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "BlinkIn" } },
     } },
