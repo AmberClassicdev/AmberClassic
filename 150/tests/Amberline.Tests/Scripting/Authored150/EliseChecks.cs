@@ -309,5 +309,86 @@ public static class Authored150EliseChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-elise-rappel-holds-her-other-spells")]
+    public static void RappelHoldsHerOtherSpells()
+    {
+        // Riot 150/151 replays: during 50 Rappels Elise cast nothing but the descent. Ours took Human Form in the air, and Rappel's end then put
+        // the spider E back in her human book (report of 20/12 on 0.1.20: "kit humain en araignée", "le E change quand même").
+        using var match = Arena();
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        match.Refill();
+        TestAssert.True(match.Cast(2, at: new Position2(6800, 7000)), "Rappel casts on the ground");
+        match.Advance(0.3);
+        match.Hero.SpellCooldowns[0] = match.Hero.SpellCooldowns[1] = match.Hero.SpellCooldowns[3] = 0;
+        TestAssert.False(match.Cast(3), "no Human Form in the air");
+        TestAssert.False(match.Cast(0, match.Foe), "no Venomous Bite in the air");
+        TestAssert.False(match.Cast(1), "no Skittering Frenzy in the air");
+        TestAssert.True(match.Cast(2, match.Foe), "the descent still casts");
+        match.Advance(1.0 + HolderPass150.Lag);
+        TestAssert.True(Buff(match.Hero, "EliseSpiderE") is null, "she is down");
+        TestAssert.Equal("EliseSpiderEInitial", match.Module.SpellName(match.Hero, 2), "Rappel is back");
+        match.Hero.SpellCooldowns[3] = 0;
+        TestAssert.True(match.Cast(3), "Human Form casts once she is down");
+        match.Advance(0.5);
+        TestAssert.True(match.Hero.ScriptCharacterData is null, "she is human");
+        TestAssert.Equal("EliseHumanE", match.Module.SpellName(match.Hero, 2), "with her human E");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-spiderlings-have-the-150-health")]
+    public static void SpiderlingHealth()
+    {
+        // 1.0.0.150: a spiderling has 125 to 550 health, 100 (its record's BaseHP) + 25 per level of Elise's (V3.10 notes: "Spiderling health
+        // reduced to 90 - 260 from 125 - 550"); Riot's 150 spiderlings took up to 444 damage. The server gave them a flat 100, so a turret's
+        // shot killed one at once ("spiderlings ne tank pas").
+        using var match = Arena();
+        match.Hero.Level = 10;
+        TestAssert.True(match.Cast(0, match.Foe), "Neurotoxin casts");
+        match.Advance(1.0);
+        match.Foe.Position = new Position2(9500, 9500);
+        match.Refill();
+        TestAssert.True(match.Cast(3), "Spider Form casts");
+        match.Advance(0.5);
+        var spiderling = Spiderlings(match).Single();
+        TestAssert.Near(350, spiderling.MaxHealth, 0.5, $"100 + 25 x 10 ({spiderling.MaxHealth:0})");
+        TestAssert.Near(350, spiderling.Health, 0.5, $"summoned at full health ({spiderling.Health:0})");
+        TestAssert.Near(30, spiderling.Armor, 0.5, "armor 30 (the record's, flat in 150)");
+        match.Hero.Level = 18;
+        match.Advance(0.5);
+        TestAssert.Near(550, spiderling.MaxHealth, 0.5, $"Elise's level 18 ({spiderling.MaxHealth:0})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    [Check("scripting.authored150-elise-spider-form-is-learnt-at-level-one")]
+    public static void SpiderFormIsLearntAtLevelOne()
+    {
+        // 1.0.0.150: Elise's R is learnt at levels 1, 6, 11 and 16 (Data*SpellsUpLevels4, a byte vector 10 60 110 160) and has four ranks
+        // (Data*MaxLevels 5 5 5 4). The server read only string rows: R needed level 6 and stopped at rank 3 ("think elise R is broken").
+        using var match = new Match("Elise", foeChampion: "Ezreal");
+        var hero = match.Hero;
+        hero.Level = 1;
+        for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = 0;
+        hero.SkillPoints = 1;
+        TestAssert.True(match.Runtime.Spells.RankUp(hero, 3), "R is learnt at level 1");
+        TestAssert.Equal(1, hero.SpellRanks[3], "R rank 1");
+        match.Refill();
+        TestAssert.True(match.Cast(3), "Spider Form casts at level 1");
+        match.Advance(0.2);
+        TestAssert.True(Buff(hero, "EliseR") is not null, "she is in spider form");
+        TestAssert.Equal("EliseRSpider", match.Module.SpellName(hero, 3), "the spider's R");
+        hero.SkillPoints = 1;
+        TestAssert.False(match.Runtime.Spells.RankUp(hero, 3), "rank 2 waits for level 6");
+        foreach (var (level, rank) in new[] { (6, 2), (11, 3), (16, 4) })
+        {
+            hero.Level = level; hero.SkillPoints = 1;
+            TestAssert.True(match.Runtime.Spells.RankUp(hero, 3), $"rank {rank} at level {level}");
+            TestAssert.Equal(rank, hero.SpellRanks[3], $"R rank {rank}");
+        }
+        hero.Level = 18; hero.SkillPoints = 1;
+        TestAssert.False(match.Runtime.Spells.RankUp(hero, 3), "no fifth rank");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     private static double Dist(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 }

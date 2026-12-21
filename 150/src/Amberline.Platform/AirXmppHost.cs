@@ -64,6 +64,11 @@ public sealed class AirXmppHost : IAsyncDisposable
 
     public int Port => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? _requestedPort;
     public Func<long, string?>? ActiveChampion { get; set; }
+    /// <summary>
+    /// NOT RETAIL (owner's ask, 20 December 2026): every chat login becomes friends with every other login (<see cref="LinkEveryoneAsync"/>).
+    /// On by default; the checks of the stock request-and-accept flow turn it off.
+    /// </summary>
+    public bool AutoFriends { get; init; } = true;
     /// <summary>Whether an account may enter a room, by the room's name before the '@' (<see cref="PlatformGames.MayEnterRoom"/>); null admits all.</summary>
     public Func<long, string, bool>? RoomAccess { get; set; }
 
@@ -234,7 +239,43 @@ public sealed class AirXmppHost : IAsyncDisposable
         // (shouldAttemptReconnectImmediately = false). Without it the older client kept a half-working stream until the
         // session sweep and then retried with a stale password.
         foreach (var old in previous) _ = old.ConflictAsync();
-        _ = SendInitialPresenceAsync(connection);
+        _ = ReadyAsync(connection, accountId);
+    }
+
+    private async Task ReadyAsync(Connection connection, long accountId)
+    {
+        await LinkEveryoneAsync(accountId).ConfigureAwait(false);
+        await SendInitialPresenceAsync(connection).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// NOT RETAIL (owner's ask, 20 December 2026: "tous les joueurs ajoutés en liste d'amis automatiquement"): at each chat login the
+    /// account becomes friends with every other active login (<see cref="PlatformSocialStore.LinkEveryone"/>: once per pair, blocks and
+    /// removals kept). Retail only made friends through a request the other player accepted. The online players linked now get their
+    /// roster pushed at once. This player's own list needs no push: the store is written before the first await (RegisterReady runs at the
+    /// session iq, and a roster query is only answered once the stream is ready), so the client's roster query already reads it. A login
+    /// whose access the host removed is left out.
+    /// </summary>
+    private async Task LinkEveryoneAsync(long accountId)
+    {
+        if (!AutoFriends) return;
+        long[] linked;
+        try
+        {
+            var others = _accounts.ListAccounts().Where(x => x.AccessRemovedAt is null && x.Id != accountId).Select(x => x.Id);
+            linked = _store.LinkEveryone(accountId, others);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Console.Error.WriteLine($"Chat: automatic friends for account {accountId} not written: {error.Message}");
+            return;
+        }
+        if (linked.Length == 0) return;
+        try
+        {
+            foreach (var other in linked) await PushRosterTo(other).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is IOException or SocketException or ObjectDisposedException) { }
     }
 
     private async Task SendInitialPresenceAsync(Connection connection)
@@ -723,8 +764,14 @@ public sealed class AirXmppHost : IAsyncDisposable
             return;
         }
         var from = RoomJid(roomKey, sender.Nickname);
+        // The room reflects the sender's stanza id (XEP-0045 7.4). The 1.70 client needs it: ChatRoom.sendHiddenMessage
+        // sends lobby state (the invite list, InviteController.broadcastInviteStatus) as a groupchat whose id starts with
+        // "hm_", and ChatRoom.room_groupMessageHandler turns such a message into a PlayerRoomEvent instead of a chat line.
+        // Without the id every member saw the <invitelist> XML as text.
+        var id = stanza.Attribute("id")?.Value;
+        var idAttribute = id is { Length: > 0 and <= 128 } ? $" id='{XmlEscape(id)}'" : "";
         foreach (var member in occupants.Select(x => x.Connection).Distinct())
-            await member.SendAsync($"<message from='{XmlEscape(from)}' to='{XmlEscape(member.FullJid)}' type='groupchat'><body>{XmlEscape(body!)}</body></message>").ConfigureAwait(false);
+            await member.SendAsync($"<message from='{XmlEscape(from)}' to='{XmlEscape(member.FullJid)}' type='groupchat'{idAttribute}><body>{XmlEscape(body!)}</body></message>").ConfigureAwait(false);
     }
 
     private static Task SendMucErrorAsync(Connection connection, string roomKey, string nickname, string code, string condition) =>

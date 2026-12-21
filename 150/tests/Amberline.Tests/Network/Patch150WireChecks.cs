@@ -347,6 +347,35 @@ public static class Patch150WireChecks
         TestAssert.Equal((byte)'B', wire[0x73], "PropName");
     }
 
+    [Check("protocol.150-level-prop-clip-flags")]
+    public static void LevelPropClipsPlayAtOnceAsRiotSentThem()
+    {
+        // 150 0x7a4ab0: flag 0x4 queues a clip behind one still playing, so the Crystal Scar fall's Death and Explode waited behind the
+        // 10 000 000 s Raised_Idle hold and the nexus never shattered. Riot (1.0.0.152 Crystal Scar replay): 2 for a clip, 1 for an idle.
+        var units = new Patch150Units();
+        var death = Patch150Wire.ToClient(3, LevelPropPackets.Animation(0xFF02251F, "Death", 980.25f, 4.03f, 0x204).Plaintext.Span, units)!;
+        TestAssert.Equal((byte)0xCE, death[0]);
+        TestAssert.Equal(89, death.Length);
+        TestAssert.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(death.AsSpan(0x51)), "Death flags");
+        TestAssert.Equal(0xFF02251Fu, BinaryPrimitives.ReadUInt32LittleEndian(death.AsSpan(0x4D)), "netid");
+        TestAssert.Equal(980.25f, BinaryPrimitives.ReadSingleLittleEndian(death.AsSpan(0x45)), "start");
+        foreach (var clip in new[] { "Explode", "Close1", "Close4", "Raise" })
+        {
+            var wire = Patch150Wire.ToClient(3, LevelPropPackets.Animation(1, clip, 1f, 2f, 0x204).Plaintext.Span, units)!;
+            TestAssert.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(0x51)), clip);
+        }
+        foreach (var idle in new[] { "Raised_Idle", "Idle2", "PeckA", "Open" })
+        {
+            var wire = Patch150Wire.ToClient(3, LevelPropPackets.Animation(1, idle, 1f, 2f, 0x204).Plaintext.Span, units)!;
+            TestAssert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(wire.AsSpan(0x51)), idle);
+        }
+        // The other 89-byte 0xDB command (1, the capture flex value) keeps its bytes.
+        var flex = DominionPackets.CapturePropFlexValue(0x40000010, 7).Plaintext.ToArray();
+        var flexWire = Patch150Wire.ToClient(3, flex, units)!;
+        TestAssert.Equal((byte)0xCE, flexWire[0]);
+        TestAssert.Equal(Convert.ToHexString(flex.AsSpan(1)), Convert.ToHexString(flexWire.AsSpan(1)), "flex value unchanged");
+    }
+
     [Check("protocol.150-floating-text-types")]
     public static void FloatingTextTypesFollowThe150Enum()
     {
@@ -1004,6 +1033,33 @@ public static class Patch150WireChecks
         TestAssert.Equal(1, store.Batch(Route(Hero, 1, 1000)).Count);
         TestAssert.Equal(0, store.Batch(Route(Hero, 20, 1000)).Count);
         TestAssert.Equal(1, store.TakeBatch(5.0).Count, "the step ends: the group goes");
+    }
+
+    [Check("protocol.150-reliable-routes-switch", Serial = true)]
+    public static void ReliableRoutesSwitchSendsTheGroupReliable()
+    {
+        // The owner's test switch (AMBERLINE_RELIABLE_ROUTES): the same group, reliable on channel 4; off, unsequenced as Riot's.
+        var before = Amberline.Network.Replication.ClientReplicationStore.ReliableRoutes;
+        try
+        {
+            foreach (var reliable in new[] { true, false })
+            {
+                Amberline.Network.Replication.ClientReplicationStore.ReliableRoutes = reliable;
+                var store = new Amberline.Network.Replication.ClientReplicationStore(_ => false)
+                {
+                    RouteBounds = new NavigationBounds(0, 14000, 0, 14000),
+                };
+                TestAssert.Equal(0, store.Batch(VisionPackets.WaypointList(Hero, [new Position2(1000, 1000), new Position2(1300, 1200)], 10)).Count);
+                var group = store.TakeBatch(1.0).Single();
+                TestAssert.Equal(VisionPackets.TeleportOpcode, group.Plaintext.Span[0]);
+                TestAssert.Equal(LeagueProtocolConstants.LowPriorityChannel, group.Channel);
+                TestAssert.Equal(reliable ? LeaguePacketReliability.Reliable : LeaguePacketReliability.Unsequenced, group.Reliability);
+            }
+        }
+        finally
+        {
+            Amberline.Network.Replication.ClientReplicationStore.ReliableRoutes = before;
+        }
     }
 
     [Check("protocol.150-batches-walk-back-to-their-packets")]
