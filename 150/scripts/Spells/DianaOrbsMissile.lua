@@ -2,7 +2,7 @@
 -- A Pale Cascade orb (a circle missile round Diana, 150 from her). Every 75 units flown (the record's update interval) it counts one; from
 -- the third count on it looks for an enemy within 165: it bursts on it (the enemies within 165 of the orb take the orb's damage,
 -- CharVars.OrbDamage) and ends. The burst shows diana_w_orb_end.troy where the orb was and diana_w_tar.troy on each enemy (the _valkyrie
--- names for skin 1); the third burst puts the shield back (diana_w_shield_refreshed.troy).
+-- names for skin 1); the third burst puts the shield back (diana_w_shield_refreshed.troy, which Riot killed 0.05-4.2 s after it, with the shield: DianaShield removes it).
 -- The count: in Riot's 1.0.0.150 and 1.0.0.151 replays (150/replays) no orb bursts sooner than 0.55 s after the cast, and on a unit Diana is
 -- attacking the first burst comes at 0.55-0.58 s in 171 of 212 casts, often two or three orbs at once. Three updates of 75 units at the
 -- record's 2.6 rad/s round a 150 circle take 0.58 s; the shipped Fox-Fire orb (AhriFoxFireMissile, same record numbers) counts
@@ -43,7 +43,7 @@ SpellOnMissileUpdateBuildingBlocks = {
     { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "OrbsBurst", Value2 = 3, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "ShieldAmount", SrcVar = "OrbShield", SrcVarTable = "CharVars" } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DianaShield", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0, DurationVar = "OrbShieldDuration", DurationVarTable = "CharVars", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
-      { Function = BBSpellEffectCreate, Params = { EffectName = "diana_w_shield_refreshed.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
+      { Function = BBSpellEffectCreate, Params = { EffectName = "diana_w_shield_refreshed.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing", EffectIDVar = "RefreshFx", EffectIDVarTable = "CharVars" } },
       { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DianaOrbs", ResetDuration = 0 } },
     } },
     { Function = BBDestroyMissile, Params = { MissileIDVar = "MissileNetworkID" } },
