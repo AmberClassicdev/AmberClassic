@@ -16,6 +16,22 @@ OnBuffActivateBuildingBlocks = {
     CanMitigateDuration = false, IsHiddenOnClient = false } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
+  -- Vorpal Blade's tooltip (the 150 client fills it from the script; Riot's 1.0.0.150 and 1.0.0.151 replays, Shen's own spellbook):
+  -- @f2@ = Effect3 % of his maximum health, @f1@ = Effect2 + @f2@ (the heal ShenVorpalStar gives), @f3@ = a third of @f1@ (the kill's
+  -- heal; Riot's series is 0.3331 of @f1@ in every sample, the script heals 0.33 of it). Without these writes the client shows +0.
+  { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 0, DestVar = "QLevel" } },
+  { Function = BBIf, Params = { Src1Var = "QLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "QHealBase", SpellName = "ShenVorpalStar", Effect = 2, LevelVar = "QLevel" } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "QHealPercent", SpellName = "ShenVorpalStar", Effect = 3, LevelVar = "QLevel" } },
+    { Function = BBGetPAROrHealth, Params = { DestVar = "QMaxHealth", OwnerVar = "Owner", Function = GetMaxHealth, PARType = PAR_MANA } },
+    { Function = BBMath, Params = { Src1Var = "QMaxHealth", Src2Var = "QHealPercent", Src1Value = 0, Src2Value = 0, DestVar = "QHealth", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "QHealth", Src1Value = 0, Src2Value = 0.01, DestVar = "QHealth", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "QHealth", Src2Var = "QHealBase", Src1Value = 0, Src2Value = 0, DestVar = "QHeal", MathOp = MO_ADD } },
+    { Function = BBMath, Params = { Src1Var = "QHeal", Src1Value = 0, Src2Value = 3, DestVar = "QKillHeal", MathOp = MO_DIVIDE } },
+    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "QHeal", Index = 1, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "QHealth", Index = 2, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "QKillHeal", Index = 3, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  } },
   -- Tooltip: @f1@ the level damage (4 + 4 x level), @f2@ the energy, @f3@ the bonus health part (10% of bonus health).
   { Function = BBGetLevel, Params = { TargetVar = "Owner", DestVar = "Level" } },
   { Function = BBMath, Params = { Src1Var = "Level", Src1Value = 0, Src2Value = 4, DestVar = "LevelDamage", MathOp = MO_MULTIPLY } },

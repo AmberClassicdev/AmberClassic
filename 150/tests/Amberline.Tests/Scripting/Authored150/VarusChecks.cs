@@ -30,6 +30,18 @@ public static partial class ChampionLiveRegressionChecks
         return low + (high - low) * charge + varus.AttackDamage * GameData.Default.Spell("VarusQ").Coefficient * (1.0 + 0.6 * charge);
     }
 
+    [Check("scripting.authored150-varus-tooltips-show-the-arrow-and-hail-damage")]
+    public static void VarusTooltips150()
+    {
+        using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
+        var varus = match.Hero(0);
+        match.Runtime.Tick(0.5);
+        var q = varus.ScriptSpellTooltips[0];
+        TestAssert.Near(varus.AttackDamage * GameData.Default.Spell("VarusQ").Coefficient, q[0], 1.0, $"Piercing Arrow (+@f1@) = total attack damage x Coefficient ({q[0]:0.00})");
+        TestAssert.Near(q[0] * 1.65, q[1], 1e-3, "(+@f2@) = 1.65 times that (Riot's series)");
+        TestAssert.True(varus.ScriptSpellTooltips[2][0] >= 0, "Hail of Arrows @f1@ is written");
+    }
+
     [Check("scripting.authored150-varus-q-charges-and-fires-on-the-150-release-packet")]
     public static void VarusQRelease()
     {
