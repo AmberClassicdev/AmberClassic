@@ -11,6 +11,7 @@ public static partial class AirSocialChecks
 
     private static async Task PendingRequestsAsync()
     {
+        if (PlatformLine.AllAccountsAreFriends) return; // on this line every account is already a friend (server.air-xmpp-all-accounts-are-friends)
         var directory = Path.Combine(Path.GetTempPath(), "league-air-social-pending-" + Guid.NewGuid().ToString("N"));
         using var accounts = new PlatformAccounts(Path.Combine(directory, "accounts"));
         var sessions = new PlatformSessions(accounts);
@@ -62,6 +63,35 @@ public static partial class AirSocialChecks
         }
     }
 
+    // Owner, 21 December 2026: every account is a friend of every other, disabled ones included, and none can be removed for now.
+    [Check("server.air-xmpp-all-accounts-are-friends")]
+    public static void AllAccountsAreFriends() => AllFriendsAsync().GetAwaiter().GetResult();
+
+    private static async Task AllFriendsAsync()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "league-air-social-all-" + Guid.NewGuid().ToString("N"));
+        using var accounts = new PlatformAccounts(Path.Combine(directory, "accounts"));
+        var sessions = new PlatformSessions(accounts);
+        var alice = accounts.RegisterPublic("allalice", "testing-password", "Alice");
+        var bob = accounts.RegisterPublic("allbob", "testing-password", "Bob");
+        var carol = accounts.RegisterPublic("allcarol", "testing-password", "Carol");
+        Authenticate(accounts, sessions, alice, "alice");
+        Authenticate(accounts, sessions, bob, "bob");
+        await using var host = new AirXmppHost(accounts, sessions, Path.Combine(directory, "social"), 0);
+        await host.StartAsync();
+        await using var a = await SocialClient.ConnectAsync(host.Port, alice, sessions, "alice");
+        await using var b = await SocialClient.ConnectAsync(host.Port, bob, sessions, "bob");
+        var roster = await a.RosterAsync("all");
+        TestAssert.True(roster.Contains(Jid(bob), StringComparison.Ordinal) && roster.Contains("subscription='both'", StringComparison.Ordinal),
+            "a logged-in account sees another as a friend with no request");
+        TestAssert.True(roster.Contains(Jid(carol), StringComparison.Ordinal), "an account that never logged in is a friend too");
+        await a.SendAsync($"<iq type='set' id='rm'><query xmlns='jabber:iq:roster'><item jid='{Jid(bob)}' subscription='remove'/></query></iq>");
+        await a.ReadUntilAsync("id='rm'");
+        TestAssert.True((await a.RosterAsync("after-remove")).Contains(Jid(bob), StringComparison.Ordinal), "a friend cannot be removed for now");
+        await a.SendAsync($"<presence to='{Jid(bob)}' type='unsubscribed'/>");
+        TestAssert.True((await b.RosterAsync("after-unsub")).Contains(Jid(alice), StringComparison.Ordinal), "unsubscribing does not remove a friend either");
+    }
+
     // Batch 436 (friend accept): a friend's RTMP connection drops around the accept and the stock client reconnects at once.
     // While that session was parked, the next stanza on the friend's XMPP stream aborted it (SessionIsValid), the chat
     // reconnect failed with kind=authentication, and the stock client showed "disconnected from PvP.net".
@@ -82,9 +112,12 @@ public static partial class AirSocialChecks
         await host.StartAsync();
         await using var a = await SocialClient.ConnectAsync(host.Port, alice, sessions, "alice");
         await using var b = await SocialClient.ConnectAsync(host.Port, bob, sessions, "bob");
-        await a.SendAsync($"<presence to='{Jid(bob)}' type='subscribe'/>");
-        await b.ReadUntilAsync("type='subscribe'");
-        await b.SendAsync($"<presence to='{Jid(alice)}' type='subscribed'/>");
+        if (!PlatformLine.AllAccountsAreFriends)
+        {
+            await a.SendAsync($"<presence to='{Jid(bob)}' type='subscribe'/>");
+            await b.ReadUntilAsync("type='subscribe'");
+            await b.SendAsync($"<presence to='{Jid(alice)}' type='subscribed'/>");
+        }
 
         // The RTMP connection drops; the session is parked until the stock client's reconnect resumes it.
         sessions.Suspend("bob");
@@ -146,14 +179,24 @@ public static partial class AirSocialChecks
             await using var b = await SocialClient.ConnectAsync(host.Port, bob, sessions, "bob");
 
             var bobJid = Jid(bob);
-            await a.SendAsync($"<presence to='{bobJid}' type='subscribe'/>", split: true);
-            var request = await b.ReadUntilAsync("type='subscribe'");
-            TestAssert.True(request.Contains(Jid(alice), StringComparison.Ordinal), "friend requests use canonical sender JIDs");
-            TestAssert.True(request.Contains("to='" + Jid(bob) + "/xiff'", StringComparison.Ordinal), "server presence requests target the bound recipient");
+            if (!PlatformLine.AllAccountsAreFriends)
+            {
+                await a.SendAsync($"<presence to='{bobJid}' type='subscribe'/>", split: true);
+                var request = await b.ReadUntilAsync("type='subscribe'");
+                TestAssert.True(request.Contains(Jid(alice), StringComparison.Ordinal), "friend requests use canonical sender JIDs");
+                TestAssert.True(request.Contains("to='" + Jid(bob) + "/xiff'", StringComparison.Ordinal), "server presence requests target the bound recipient");
 
-            await b.SendAsync($"<presence to='{Jid(alice)}' type='subscribed'/>");
-            var reciprocal = await b.ReadUntilAsync("subscription='both'");
-            TestAssert.True(reciprocal.Contains(Jid(alice), StringComparison.Ordinal), "accepted friendship is reciprocal in the roster");
+                await b.SendAsync($"<presence to='{Jid(alice)}' type='subscribed'/>");
+                var reciprocal = await b.ReadUntilAsync("subscription='both'");
+                TestAssert.True(reciprocal.Contains(Jid(alice), StringComparison.Ordinal), "accepted friendship is reciprocal in the roster");
+            }
+            else
+            {
+                // Every account is already a friend of every other (owner, 21 December 2026): no request, no acceptance.
+                await b.SendAsync("<iq type='get' id='already'><query xmlns='jabber:iq:roster'/></iq>");
+                await b.ReadUntilAsync("id='already'");
+                TestAssert.True((await b.ReadUntilAsync("</iq>")).Contains("subscription='both'", StringComparison.Ordinal), "accounts are friends with no request");
+            }
             await a.SendAsync("<presence><show>chat</show><status>I'm here</status><priority>5</priority></presence>", split: true);
             var presence = await b.ReadUntilAsync("here");
             TestAssert.True(presence.Contains(Jid(alice) + "/xiff", StringComparison.Ordinal), "presence sender cannot be spoofed");

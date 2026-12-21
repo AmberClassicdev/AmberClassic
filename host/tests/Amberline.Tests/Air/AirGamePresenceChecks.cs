@@ -24,9 +24,12 @@ public static partial class AirSocialChecks
         await host.StartAsync();
         await using var a = await SocialClient.ConnectAsync(host.Port, alice, sessions, "alice");
         await using var b = await SocialClient.ConnectAsync(host.Port, bob, sessions, "bob");
-        await a.SendAsync($"<presence to='{Jid(bob)}' type='subscribe'/>");
-        await b.ReadUntilAsync("type='subscribe'");
-        await b.SendAsync($"<presence to='{Jid(alice)}' type='subscribed'/>");
+        if (!PlatformLine.AllAccountsAreFriends)
+        {
+            await a.SendAsync($"<presence to='{Jid(bob)}' type='subscribe'/>");
+            await b.ReadUntilAsync("type='subscribe'");
+            await b.SendAsync($"<presence to='{Jid(alice)}' type='subscribed'/>");
+        }
         await b.ReadUntilAsync("subscription='both'");
 
         // No tracked platform game is not proof that a fresh client-reported

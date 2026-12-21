@@ -234,7 +234,41 @@ public sealed class AirXmppHost : IAsyncDisposable
         // (shouldAttemptReconnectImmediately = false). Without it the older client kept a half-working stream until the
         // session sweep and then retried with a stale password.
         foreach (var old in previous) _ = old.ConflictAsync();
-        _ = SendInitialPresenceAsync(connection);
+        _ = ReadyAsync(connection, accountId);
+    }
+
+    private async Task ReadyAsync(Connection connection, long accountId)
+    {
+        if (PlatformLine.AllAccountsAreFriends)
+        {
+            var changed = EnsureAllFriends(accountId);
+            foreach (var other in changed) await PushRosterTo(other).ConfigureAwait(false);
+        }
+        await SendInitialPresenceAsync(connection).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// NOT RETAIL (owner, 21 December 2026): on a line with <see cref="PlatformLine.AllAccountsAreFriends"/> every account is a friend of every
+    /// other, disabled ones included, and nobody removes one for now. Run when an account's chat stream is ready, so accounts created later
+    /// join at their first login. Returns the other accounts whose roster changed.
+    /// </summary>
+    private List<long> EnsureAllFriends(long accountId)
+    {
+        var changed = new List<long>();
+        foreach (var other in _accounts.ListAccounts())
+        {
+            if (other.Id == accountId) continue;
+            try
+            {
+                if (_store.TryGetContact(accountId, other.Id, out var mine) && mine.Subscription == "both" && !mine.Ask &&
+                    _store.TryGetContact(other.Id, accountId, out var theirs) && theirs.Subscription == "both" && !theirs.Ask) continue;
+                SetRelationship(accountId, other.Id, "both", false);
+                SetRelationship(other.Id, accountId, "both", false);
+                changed.Add(other.Id);
+            }
+            catch (InvalidOperationException) { /* a full roster on either side: skipped, as a subscribe is */ }
+        }
+        return changed;
     }
 
     private async Task SendInitialPresenceAsync(Connection connection)
@@ -398,6 +432,7 @@ public sealed class AirXmppHost : IAsyncDisposable
                 break;
             case "unsubscribe":
             case "unsubscribed":
+                if (PlatformLine.AllAccountsAreFriends) break;
                 _store.RemoveContact(senderId, targetId);
                 _store.RemoveContact(targetId, senderId);
                 await DeliverPresence(targetId, JidFor(senderId), type).ConfigureAwait(false);
@@ -432,6 +467,7 @@ public sealed class AirXmppHost : IAsyncDisposable
                 if (!TryResolveJid(item.Attribute("jid")?.Value, out var contactId, out _)) continue;
                 if (string.Equals(item.Attribute("subscription")?.Value, "remove", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (PlatformLine.AllAccountsAreFriends) continue;
                     _store.RemoveContact(ownerId, contactId);
                     _store.RemoveContact(contactId, ownerId);
                     await PushRosterRemoval(ownerId, contactId).ConfigureAwait(false);
