@@ -126,13 +126,12 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(running ? 1 : 0, adds.Count, $"{context}: the Recall buff added at the reveal only for a running recall");
         if (running && SpellPackets.TryReadBuffAdd(adds[0].Plaintext.Span, out var replayed))
             TestAssert.Near(buffLeft, replayed.Duration, 0.01, $"{context}: the replayed buff carries the time it has left");
-        // The end: a cancel removes the effect from every client that holds it (ChannelingCancelStop's BBSpellEffectRemove). A completion
-        // removes nothing (ChannelingSuccessStop has no remove): the copy a client saw created runs out on its own clock, the copy a reveal
-        // replayed (it started late) ends with the channel.
+        // The end: a cancel removes the effect from every client that holds it (ChannelingCancelStop's BBSpellEffectRemove), and so
+        // does a completion in 1.0.0.150 (150/scripts/Patches/Recall.lua: Riot's server sent the removal with every finished recall).
         var holds = running || seenAtStart;
-        var expectedKills = !holds ? 0 : end != RecallEnd.Complete ? 1 : running ? 1 : 0;
+        var expectedKills = holds ? 1 : 0;
         TestAssert.Equal(expectedKills, kills, $"{context}: TeleportHome kills");
-        TestAssert.Equal(end == RecallEnd.Complete ? 0 : 1, CountKill(own, id), $"{context}: the recaller's own copy");
+        TestAssert.Equal(1, CountKill(own, id), $"{context}: the recaller's own copy");
         TestAssert.False(view.Effects.Contains(id), $"{context}: the observer's view keeps no record of an ended TeleportHome");
     }
 
