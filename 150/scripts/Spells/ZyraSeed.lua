@@ -21,7 +21,11 @@ SelfExecuteBuildingBlocks = {
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Range", OffsetAngle = 0,
         PositionVar = "TargetPos" } },
   } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_W_cas.troy", Flags = 0, EffectIDVar = "CastFx",
+  -- Both hand effects of the cast, on her left hand (1.0.0.150/151 replays: 61 of 61 casts send the pair, L_HAND as both bones).
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_W_cas.troy", BoneName = "L_HAND", TargetBoneName = "L_HAND", Flags = 0, EffectIDVar = "CastFx",
+      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_W_cas_02.troy", BoneName = "L_HAND", TargetBoneName = "L_HAND", Flags = 0, EffectIDVar = "CastFx2",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   -- At most 4 seeds planted (1.0.0.150 tooltip): a fifth replaces the one with the least time left, the oldest.
