@@ -16,7 +16,11 @@ internal static class GameLanguage
     public const string DefaultLocale = GameLanguagePack.DefaultLocale;
 
     /// <summary>A language the start can offer: its locale and its name as its own speakers write it.</summary>
-    internal sealed record Choice(string Locale, string Name);
+    internal sealed record Choice(string Locale, string Name, long DownloadBytes = 0)
+    {
+        /// <summary>The text the language window shows: the name, and the size of the pack still to come when the project is not on the PC.</summary>
+        public string Label => DownloadBytes > 0 ? $"{Name} (download, {FolderMove.Gigabytes(DownloadBytes)} GB)" : Name;
+    }
 
     /// <summary>The solution's eleven languages, in the order the list shows them.</summary>
     internal static readonly IReadOnlyList<Choice> All =
@@ -46,6 +50,24 @@ internal static class GameLanguage
             (GameLanguagePack.FindNewestRelease(gameDirectory, choice.Locale) is not null &&
              File.Exists(Path.Combine(airRoot, "assets", "locale", $"resources-{choice.Locale}.swf"))))
         .ToList();
+
+    /// <summary>
+    /// <see cref="Installed"/> plus the languages the host has a pack for (<see cref="LanguagePacks"/>) whose AIR bundle is on the PC: those carry the
+    /// pack's size, and picking one fetches it (<see cref="Fetch"/>).
+    /// </summary>
+    internal static IReadOnlyList<Choice> Offered(string gameDirectory, string airRoot) => All
+        .Select(choice =>
+        {
+            if (choice.Locale == DefaultLocale) return choice;
+            if (!File.Exists(Path.Combine(airRoot, "assets", "locale", $"resources-{choice.Locale}.swf"))) return null;
+            if (GameLanguagePack.FindNewestRelease(gameDirectory, choice.Locale) is not null) return choice;
+            return LanguagePacks.Pins.TryGetValue(choice.Locale, out var pin) ? choice with { DownloadBytes = pin.Size } : null;
+        })
+        .OfType<Choice>()
+        .ToList();
+
+    /// <summary>How the start fetches a pack that is not there: the game folder and the language; true when the project is on the PC after it.</summary>
+    internal static Func<string, Choice, bool>? Fetch { get; set; }
 
     /// <summary>The offered language the game is set to (Locale.cfg, then game.cfg), else en_US.</summary>
     internal static Choice Current(string gameDirectory, IReadOnlyList<Choice> offered)
@@ -77,9 +99,15 @@ internal static class GameLanguage
     internal static string Apply(string gameDirectory, string airRoot, Func<IReadOnlyList<Choice>, Choice, Choice?>? ask, Action<string>? write = null)
     {
         write ??= Console.WriteLine;
-        var offered = Installed(gameDirectory, airRoot);
+        var offered = Offered(gameDirectory, airRoot);
         var current = Current(gameDirectory, offered);
         var picked = offered.Count > 1 && ask is not null ? ask(offered, current) ?? current : current;
+        if (picked.DownloadBytes > 0)
+        {
+            var fetched = Fetch is not null && Fetch(gameDirectory, picked);
+            write($"language: the pack of {picked.Locale} {(fetched ? "was downloaded" : "could not be downloaded; the start keeps " + current.Locale)}");
+            if (!fetched) picked = current.DownloadBytes > 0 ? All[0] : current;
+        }
         try { Write(gameDirectory, picked.Locale); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         { write($"language: the game's Locale.cfg is not set to {picked.Locale} ({exception.GetType().Name}); the game starts as it is"); }

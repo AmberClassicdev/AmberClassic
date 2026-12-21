@@ -23,6 +23,51 @@ internal static partial class PlayerInstallWindow
         return answer;
     }
 
+    /// <summary>
+    /// Downloads the picked language's pack (<see cref="LanguagePacks"/>) in a small window with a bar and Cancel, on its own Windows thread
+    /// (<see cref="GameLanguage.Fetch"/>); true when the language's project is on the PC afterwards.
+    /// </summary>
+    internal static bool FetchLanguage(string game, GameLanguage.Choice choice)
+    {
+        var profile = PlayerProfile.Current();
+        var work = Path.Combine(profile.PlayerFolder, "language-packs");
+        var done = false;
+        OnWindowsThread(() =>
+        {
+            using var stop = new CancellationTokenSource();
+            using var window = new Form
+            {
+                Text = "Language", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = true,
+                StartPosition = FormStartPosition.CenterScreen, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, TopMost = true,
+            };
+            window.AutoScaleDimensions = new SizeF(96F, 96F);
+            window.AutoScaleMode = AutoScaleMode.Dpi;
+            window.Font = UiFont();
+            var text = $"Downloading {choice.Name}…";
+            var line = Named(new Label { Text = text, AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 0, 0, 8) }, "Status", text);
+            var bar = Named(new ProgressBar { Style = ProgressBarStyle.Continuous, Width = 360, Maximum = 100 }, "Progress", "Download progress.");
+            var cancel = Action("&Cancel", "Cancel", "Stops the download; the start keeps the current language.");
+            var panel = Named(new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Padding = new Padding(16) },
+                "Language download", text);
+            panel.Controls.AddRange([line, bar, cancel]);
+            window.Controls.Add(panel);
+            cancel.Click += (_, _) => { cancel.Enabled = false; stop.Cancel(); };
+            var report = new Progress<InstallProgress>(step =>
+            {
+                line.Text = line.AccessibleDescription = step.Text;
+                if (step.Percent is { } percent) bar.Value = Math.Clamp(percent, 0, 100);
+            });
+            window.Shown += async (_, _) =>
+            {
+                try { done = await LanguagePacks.EnsureAsync(game, choice.Locale, work, report, stop.Token, text => PlayerInstall.Log(profile, text)); }
+                catch (Exception exception) when (exception is not OutOfMemoryException) { PlayerInstall.Log(profile, "language pack: " + exception); }
+                window.Close();
+            };
+            Application.Run(window);
+        });
+        return done && GameLanguagePack.FindNewestRelease(game, choice.Locale) is not null;
+    }
+
     internal sealed class LanguageWindow : Form
     {
         private readonly ListBox list;
@@ -60,10 +105,10 @@ internal static partial class PlayerInstallWindow
             {
                 IntegralHeight = true, Width = width, Height = (int)(offered.Count * (Font.Height + 4) + 8), Margin = new Padding(0, 6, 0, 6),
                 BorderStyle = BorderStyle.FixedSingle,
-            }, "Languages", "The languages installed on this PC.");
-            foreach (var choice in offered) list.Items.Add(choice.Name);
+            }, "Languages", "The languages installed on this PC, and the ones that download when picked.");
+            foreach (var choice in offered) list.Items.Add(choice.Label);
             list.SelectedIndex = Math.Max(0, offered.ToList().FindIndex(choice => choice.Locale == current.Locale));
-            var play = Action("&Play", "Play", "Starts in the selected language.");
+            var play = Action("&Play", "Play", "Starts in the selected language; one that is not on this PC downloads first.");
             play.Font = UiFont(FontStyle.Bold);
             var rows = Rows((heading, null), (note, null), (list, null), (Buttons(play), null));
             Named(rows, "Language", AccessibleDescription);
