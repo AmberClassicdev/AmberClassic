@@ -3680,6 +3680,23 @@ public static partial class BrainChecks
         TestAssert.True(Step(1.5, blocked: false).Count == 0, "not with nothing ahead");
     }
 
+    [Check("brain.utility-tt-sidesteps-a-blocking-minion")]
+    public static void UtilityTreelineStalledWalkStepsAroundABlockingMinion()
+    {
+        // 21 December 2026: on the Twisted Treeline too the stall recovery steps around a minion in contact (Decide calls SidestepBlocker there).
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var o = Lane(hp: 1.0, at: 3000);
+        o.Map = 10;
+        o.Self.Unit.Path.Add(new Position2(4000, 0));
+        o.Minions.Add(new UnitView { Id = 900, Kind = UnitKind.Minion, Team = Team.Chaos, Position = new Position2(3000 + o.Self.Unit.Radius + 40, 0), Radius = 20, Health = 400, MaxHealth = 400 });
+        var brain = new UtilityBrain(0, NoHand);
+        typeof(UtilityBrain).GetField("_goal", Private)!.SetValue(brain, (Position2?)new Position2(4000, 0));
+        typeof(UtilityBrain).GetField("_progressTime", Private)!.SetValue(brain, o.Time - 1.5);
+        var acts = new List<BrainAction>();
+        typeof(UtilityBrain).GetMethod("SidestepBlocker", Private)!.Invoke(brain, [o, acts]);
+        TestAssert.Near(180, Math.Abs(acts.Single(a => a.Kind == BrainActionKind.Move).Point.Z), 1.0, "steps 180 across the route on the Treeline");
+    }
+
     [Check("brain.utility-jungler-free-time")]
     public static void JunglerGanksOrInvadesWhileItsCampsRespawn()
     {
