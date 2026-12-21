@@ -5,6 +5,8 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { Status = SetCanMove, TargetVar = "Owner", SrcValue = false } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  -- Riot killed the landing indicator (Elise_spider_E_enemy_spiderindicator.troy, which lasts 4.2 s on its own) about when she landed.
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "DescentIndicator", EffectIDVarTable = "CharVars" } },
   { Function = BBSetStatus, Params = { Status = SetTargetable, TargetVar = "Owner", SrcValue = true } },
   { Function = BBSetStatus, Params = { Status = SetCanMove, TargetVar = "Owner", SrcValue = true } },
   { Function = BBUnlockAnimation, Params = { OwnerVar = "Owner", Blend = true } },
