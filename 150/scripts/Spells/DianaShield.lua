@@ -6,6 +6,7 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBIncreaseShield, Params = { UnitVar = "Owner", AmountVar = "ShieldAmount", AmountVarTable = "InstanceVars", Amount = 0, MagicShield = true, PhysicalShield = true } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "RefreshFx", EffectIDVarTable = "CharVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
   { Function = BBRemoveShield, Params = { UnitVar = "Owner", AmountVar = "ShieldAmount", AmountVarTable = "InstanceVars", Amount = 0, MagicShield = true, PhysicalShield = true } },
 }
