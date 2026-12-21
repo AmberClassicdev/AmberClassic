@@ -212,8 +212,9 @@ Amberline checks each folder. The game must be patch 1.0.0.150 and complete. The
 version (1.70). A wrong folder shows the reason and its code. A note under the game folder, for example about missing voices and fonts,
 matters only for [Play on this PC](#play-on-this-pc). Hosting works either way. The note about the game's server scripts is the
 exception: without them, summoner spells, older champions, items and masteries do nothing in every game you host. Install from the
-client zip, which brings them, or put the `lol_game_client\releases\0.0.0.68` folder beside the game. The start log shows
-`Server scripts: NOT FOUND` when they are missing.
+client zip, which brings them, or put the `lol_game_client\releases\0.0.0.68` folder beside the game. If they are missing at start,
+the Platform downloads them (5 MB, checked by SHA-256) from files.amberclassic.dev and puts them beside the game; if that fails, the
+start stops and says so, instead of hosting games where these spells do nothing.
 
 If the folders are outside your install folder, the page asks **Copy your game files into C:\Amberline 150?** It shows what is
 copied, its size and the free space. It also asks **Delete the original folders you picked?** **No** is selected by default.
