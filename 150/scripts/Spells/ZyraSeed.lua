@@ -120,12 +120,12 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
       { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "ZyraSkin" } },
       { Function = BBIf, Params = { Src1Var = "ZyraSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_w_seedTrap_trigger_hellvine.troy", Flags = 0, EffectIDVar = "TrapFx",
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Owner", EffectName = "Zyra_w_seedTrap_trigger_hellvine.troy", Flags = 0, EffectIDVar = "TrapFx",
             TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
               FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
       } },
       { Function = BBElse, Params = {}, SubBlocks = {
-        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_w_seedTrap_trigger.troy", Flags = 0, EffectIDVar = "TrapFx",
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Nothing", PosVar = "Owner", EffectName = "Zyra_w_seedTrap_trigger.troy", Flags = 0, EffectIDVar = "TrapFx",
             TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
               FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
       } },
