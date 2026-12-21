@@ -7,9 +7,10 @@
 -- frames) played locked without blend, then Idle1 played as Idle2 and Death as Death2. Riot's seed died 8.05 and 8.08 s after it was made.
 OnBuffActivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { Status = SetTargetable, TargetVar = "Owner", SrcValue = false } },
-  { Function = BBPlayAnimation, Params = { AnimationName = "Death2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = true } },
+  { Function = BBPlayAnimation, Params = { AnimationName = "Death", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = true } },
   { Function = BBOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Idle1", OverrideAnim = "Idle2" } },
-  { Function = BBOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Death", OverrideAnim = "Death2" } },
+  -- NOT RETAIL: Riot plays Death2 (Zyra_plant_ball_death3, 300 frames) and maps Death to it; the project owner asked for the bud clip
+  -- Zyra_Plant_Ball_Death (the "Death" clip, 60 frames), so Death is played as itself and not mapped.
 }
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBIncScaleSkinCoef, Params = { OwnerVar = "Owner", Scale = 1.5 } },
