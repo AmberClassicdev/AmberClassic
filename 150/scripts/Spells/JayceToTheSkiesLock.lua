@@ -18,12 +18,12 @@ BuffOnMoveEndBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "SlowTime", Effect = 5, SpellName = "JayceToTheSkies", LevelVar = "Level", LevelVarTable = "InstanceVars"}},
   {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "JayceSkin"}},
   {Function = BBIf, Params = {Src1Var = "JayceSkin", Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "Owner", EffectName = "jayce_jump_land_skn1.troy", Flags = 0, EffectIDVar = "Land",
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "Owner", EffectName = "jayce_jump_land_skn1.troy", Flags = 0, FollowsGroundTilt = true, EffectIDVar = "Land",
       TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
       FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},
   {Function = BBElse, Params = {}, SubBlocks = {
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "Owner", EffectName = "jayce_jump_land.troy", Flags = 0, EffectIDVar = "Land",
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "Owner", EffectName = "jayce_jump_land.troy", Flags = 0, FollowsGroundTilt = true, EffectIDVar = "Land",
       TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
       FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},

@@ -616,6 +616,15 @@ internal sealed class BbSpellHost : IBbHost
             // GetPercentCooldownMod. Nothing is sent: the minion's LOCAL1 table has no mPercentCooldownMod,
             // only the hero's.
             case "PercentCooldownMod": pet.CooldownMod += delta; return;
+            // YoumusBlade (item 3142's own buff, +20) on a clone that wears its hero's items. A clone is made with its source's penetration
+            // outside buffs, this permanent amount included (SharedCloneService), so it would count twice; any other unit takes it on its seed.
+            case "FlatArmorPenetrationMod":
+                if (pet.PetState is { CloneSourceNetId: > 0 }) return;
+                var seed = pet.PenetrationBaseline ??= (pet.ArmorPenetrationFlat, pet.ArmorPenetrationPercent, pet.MagicPenetrationFlat, pet.MagicPenetrationPercent);
+                seed.Item1 += delta;
+                pet.PenetrationBaseline = seed;
+                BuffLifecycle.RecomputeNpcPenetration(pet);
+                return;
             default: throw Unbound($"{stat} on a non-hero unit", "M3");
         }
         if (Spells.Effects.IsReferenceReady(pet)) Spells.Effects.SendStats(pet);

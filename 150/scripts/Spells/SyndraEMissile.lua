@@ -13,7 +13,7 @@ TargetExecuteBuildingBlocks = {
           OwnerVar = "Attacker", Function = GetSlotSpellLevel } },
       { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "SyndraE", Effect = 1, LevelVar = "ELevel" } },
       { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "SyndraE", DataField = "Coefficient" } },
-      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "Syndra_E_hit.troy", Flags = 0, EffectIDVar = "HitFx",
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", PosVar = "Target", EffectName = "Syndra_E_hit.troy", Flags = 0, EffectIDVar = "HitFx",
             TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
             FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false,
             FacesTarget = false } },

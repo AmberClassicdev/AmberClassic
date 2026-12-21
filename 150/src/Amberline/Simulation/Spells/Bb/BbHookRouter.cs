@@ -632,6 +632,12 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // Heimerdinger's CH-1 Concussion Grenade: the record's heimerdinger_CH1_grenade__temp_tar.troy on no unit hit (151: 0 of 99 casts); the
         // script's own effects and the TestCubeRender went out.
         "CH1ConcussionGrenade",
+        // Tryndamere's Bloodlust: Tryndamere_Heal.troy goes out once per cast, in the script's form (1.0.0.150/151: 72 of 72, flags 0x20, bound to
+        // and aimed at him); the pass added a second one.
+        "Bloodlust",
+        // Swain's Metamorphism: swain_metamorph.troy in the script's form only (1.0.0.151: 6 of 6 over 3 transformations, one as the form starts
+        // and one as it ends); the pass added one on root at each press.
+        "SwainMetamorphism",
     };
 
     /// <param name="world">
@@ -720,6 +726,10 @@ internal sealed partial class BbHookRouter : IBbHookSink
             // keeps the 132 record's effect (GameDataPaths.KeepDefaultEffectsOfTheScript: Starcall's falling star).
             var kept = Amberline.Data.GameDataPaths.ScriptDefaultEffects(spellName);
             var hit = data.DefaultHitEffect ?? kept?.Hit;
+            // Twisted Fate's Wild Cards: the 150 script (not shipped) draws the card's impact in the pass's own form but on no bone, where the 132
+            // record named spine (1.0.0.151 replays: 797 of 797 Roulette_hit.troy, flags 0, bound to the unit hit, Twisted Fate as the fourth id).
+            if (data.DefaultHitEffect is null && hit is { } card && spellName.Equals("SealFateMissile", StringComparison.OrdinalIgnoreCase))
+                hit = (card.Effect, null);
             var after = data.DefaultAfterEffect ?? kept?.After;
             if (hit is not null || after is not null)
                 result = new DefaultEffectData(hit, after);
