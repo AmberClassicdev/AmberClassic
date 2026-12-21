@@ -163,6 +163,50 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, hits, "one attack in the second after the landing: the next one waits for his attack timer");
     }
 
+    // Discord report of 21 December 2026 ("E cant be cast mid air"). Riot's 1.0.0.151 server took Q, W and E casts during a leap (16 casts in
+    // 141 leaps of the replays), and the leap clip (Spell5, Lock false) does not hold a cast.
+    [Check("scripting.authored150-rengar-casts-during-his-leap")]
+    public static void RengarCastsDuringHisLeap()
+    {
+        foreach (var slot in new[] { 2, 0, 1 })
+        {
+            using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+            var rengar = match.Hero(0);
+            var annie = match.Hero(1);
+            annie.Position = new Position2(rengar.Position.X + 600.0, rengar.Position.Z);
+            TestAssert.True(Cast150(match, rengar, 3, rengar.Position), "Thrill of the Hunt is cast");
+            match.Runtime.Tick(1.3);
+            Attack150(match, 0, annie);
+            var leapt = false;
+            for (var i = 0; i < 15 && !leapt; i++) { match.Runtime.Tick(1.0 / 30.0); leapt = HasBuff150(rengar, "RengarNewPassiveBuffDash"); }
+            TestAssert.True(leapt, "he leaps");
+            match.Runtime.Tick(0.05);
+            TestAssert.True(HasBuff150(rengar, "RengarNewPassiveBuffDash"), "still in the air");
+            rengar.Mana = 0.0;
+            TestAssert.True(Cast150(match, rengar, slot, annie.Position, slot == 2 ? annie : null), $"slot {slot} is accepted in the air");
+        }
+    }
+
+    // Discord report of 21 December 2026 ("Q doesnt AA reset"). Riot's 1.0.0.151 server followed 703 of 887 Savagery casts with an attack
+    // packet within 0.1 s (488 of them with his previous attack under 0.8 s earlier); Wild Cry 12 %, Bola Strike 0.
+    [Check("scripting.authored150-rengar-q-resets-his-attack")]
+    public static void RengarQResetsHisAttack()
+    {
+        using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+        var rengar = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(rengar.Position.X + 120.0, rengar.Position.Z);
+        RealHealth150(match, annie);
+        Attack150(match, 0, annie);
+        var hit = Drops150(match, annie, 2.0);
+        TestAssert.True(hit.Count >= 1, "his first attack lands");
+        // Just after a hit, the next attack is a whole attack interval away; the Q must bring it forward.
+        match.Runtime.Tick(0.1);
+        TestAssert.True(Cast150(match, rengar, 0, rengar.Position), "Savagery is cast");
+        var after = Drops150(match, annie, 0.4);
+        TestAssert.True(after.Count >= 1, "an attack lands within 0.4 s of the Q: " + string.Join(", ", after));
+    }
+
     [Check("scripting.authored150-rengar-bonetooth-necklace-counts-trophies")]
     public static void RengarBonetooth()
     {
