@@ -32,6 +32,9 @@ internal static class AirLoginLabel
         ("login-pt_BR.swf", "Lembrar Nome de Usuário", "Manter conectado"),
         ("login-ro_RO.swf", "Reține utilizator", "Rămâi conectat"),
         ("login-tr_TR.swf", "Kullanıcı Adını Hatırla", "Oturumu açık tut"),
+        // Only in the Chinese packs (LanguagePacks.DeployAir), read from the tmnt realm's 1.70 bundles; both labels are Reconstruction.
+        ("login-zh_CN.swf", "记住用户名", "保持登录状态"),
+        ("login-zh_TW.swf", "記住帳號", "保持登入狀態"),
     ];
 
     internal static string Apply(string airRoot)

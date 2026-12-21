@@ -7,7 +7,8 @@ namespace Amberline.AirCompanion;
 /// without a new 6 GB bundle): one language's game project (text and voices, <c>projects\lol_game_client_&lt;xx_yy&gt;</c>) comes as its own small
 /// zip from the bundle's host, pinned by size and SHA-256 (<see cref="Pins"/>, in <c>LanguagePacks.Line.cs</c>), when the language is picked in the
 /// start's language window and its project is not on the PC. The zip is fetched with the bundle's own download (<see cref="ClientBundleDownload"/>:
-/// continues where it stopped, checked before use), unpacked beside the other language projects, and deleted. AIR already has the eleven languages.
+/// continues where it stopped, checked before use), unpacked beside the other language projects, and deleted. AIR already has the live solution's eleven
+/// languages; the Chinese packs bring AIR's files too, in the project's <c>air</c> folder (<see cref="DeployAir"/>).
 /// </summary>
 internal static partial class LanguagePacks
 {
@@ -20,6 +21,39 @@ internal static partial class LanguagePacks
     internal static IReadOnlyDictionary<string, Pin> Pins { get; set; } = LinePins();
 
     internal static Uri AddressOf(string locale) => new(Host, $"langue-{locale}-150.zip");
+
+    /// <summary>The languages whose AIR files are not in the AIR 1.70 client and come in the pack, under <c>projects/lol_game_client_xx_yy/air</c>.</summary>
+    internal static bool CarriesAir(string locale) => locale is "zh_CN" or "zh_TW";
+
+    /// <summary>The AIR files the language's project on the PC brings, laid out as in the AIR client; null when it brings none.</summary>
+    internal static string? AirFolder(string game, string locale)
+    {
+        if (!CarriesAir(locale) || GameLanguagePack.FindNewestRelease(game, locale) is not { } release) return null;
+        var folder = Path.Combine(Directory.GetParent(release)!.Parent!.FullName, "air");
+        return File.Exists(Path.Combine(folder, "assets", "locale", $"resources-{locale}.swf")) ? folder : null;
+    }
+
+    /// <summary>
+    /// Puts the AIR files the language's project brings into <paramref name="airRoot"/>, only those that are missing: a file already there is never
+    /// written. The locale's resources bundle goes last, so an interrupted copy is completed by the next start. How many were placed.
+    /// </summary>
+    internal static int DeployAir(string game, string airRoot, string locale)
+    {
+        if (AirFolder(game, locale) is not { } source) return 0;
+        var bundle = Path.Combine(source, "assets", "locale", $"resources-{locale}.swf");
+        var placed = 0;
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories).OrderBy(file => file == bundle))
+        {
+            var destination = Path.Combine(airRoot, Path.GetRelativePath(source, file));
+            if (File.Exists(destination)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            var temporary = destination + ".langpack.tmp";
+            File.Copy(file, temporary, overwrite: true);
+            File.Move(temporary, destination);
+            placed++;
+        }
+        return placed;
+    }
 
     /// <summary>Where the packs' projects go: beside the game's other language projects (the English one is always there), else as FolderMove finds them.</summary>
     internal static string? ProjectsFolder(string game)
