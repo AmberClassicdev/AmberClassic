@@ -314,6 +314,8 @@ public static class Program
         if (stage.RemoteInvitation is null && stage.AirSource is null) return;
         GameLanguage.AccountKept = stage.RemoteInvitation is not null && StaySignedInFile.Exists(Path.Combine(stage.Root, "connections"));
         GameLanguage.Apply(Path.GetDirectoryName(Path.GetFullPath(stage.StockExecutable))!, stage.AirRoot, GameLanguage.Ask);
+        // A Chinese pack's login bundle can have come just now, after PrepareAir renamed the others' box.
+        if (stage.RemoteInvitation is not null) AirLoginLabel.Apply(stage.AirRoot);
     }
 
     private static async Task<int> RunManageAsync(string stageRoot)

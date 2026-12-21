@@ -2,7 +2,7 @@ namespace Amberline.AirCompanion;
 
 internal static partial class LanguagePacks
 {
-    /// <summary>The ten packs on files.amberclassic.dev/150-langues (size, SHA-256, unpacked bytes), published on 21 December 2026, each checked by MD5 against its release manifest.</summary>
+    /// <summary>The packs on files.amberclassic.dev/150-langues (size, SHA-256, unpacked bytes), each checked by MD5 against its release manifest.</summary>
     static partial void LinePinsInto(Dictionary<string, Pin> pins)
     {
         pins["de_DE"] = new(394577323, "A52FD32D0D04FA25CCBF705748E0C29D067BFC4FA9293EE2F96CC270B1795702", 427723457);
@@ -15,5 +15,9 @@ internal static partial class LanguagePacks
         pins["pt_BR"] = new(415033296, "93E7FD74F35D8B700766DA48E9144F9A9C75C6462343915661170765521C4661", 447097076);
         pins["ro_RO"] = new(402287961, "C13D81B18C65E8913186A1182EE538F9C7DCF34C7AAEF3F1D49C6036A30934D0", 430950544);
         pins["tr_TR"] = new(137212435, "950DC0A496FE69AC84AA786B1BB0D02F5B74730A8C08EF70CE8770308FEA40AD", 149595450);
+        // Riot's tournament realm (tmnt, solution lol_game_client_sln 0.0.0.69: the same 1.0.0.150 executable): game projects zh_cn 0.0.0.14 and
+        // zh_tw 0.0.0.6, the realm's own zh files of the game (fonts, word filters, loading screens) and of AIR 1.70 (lol_air_client 0.0.0.63).
+        pins["zh_CN"] = new(132622987, "0EFB1D0698E108FB0DE534D6122A928B459336C473553C7F54DB72C9D911E974", 142910093);
+        pins["zh_TW"] = new(392743219, "F6A1B6E2F5B65310C9F4C9BC6807863384EE697D9FA477788B5FC079F8BEB9AC", 423432357);
     }
 }
