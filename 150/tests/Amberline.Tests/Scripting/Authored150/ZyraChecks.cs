@@ -289,7 +289,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, seeds.Count, "a seed where she fell");
         TestAssert.True(Dist150(seeds[0].Position, zyra.Position) < 50.0, $"on her spot ({Dist150(seeds[0].Position, zyra.Position):0.0})");
         TestAssert.False(match.Runtime.Combat.IsTargetable(seeds[0], annie), "the seed is out of reach");
-        TestAssert.True(PlayedOn("ZyraSeed", "Death2"), "the seed opens (Death2):\n" + string.Join("\n", lines));
+        TestAssert.True(PlayedOn("ZyraSeed", "Death"), "the seed opens (Death):\n" + string.Join("\n", lines));
         TestAssert.Equal(0, WithBuff150(match, "ZyraVengefulPlant").Count, "no plant yet");
         Run(1.4);
         TestAssert.Equal(0, WithBuff150(match, "ZyraVengefulPlant").Count, "no plant at 1.4 s");
