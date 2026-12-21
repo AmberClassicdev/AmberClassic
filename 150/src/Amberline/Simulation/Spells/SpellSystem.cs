@@ -576,12 +576,25 @@ public sealed partial class SpellSystem
     /// <summary>Batch 480b: the hero whose capture channel is aimed at <paramref name="guardian"/> on <paramref name="team"/>'s side, or null.</summary>
     public Entity? CapturerOf(Entity guardian, Team team) => SummonerScripts?.CapturerOf(guardian, team);
 
+    // Heroes whose current attack order was given by a script's BBIssueOrder AI_ATTACKTO (Talon's Cutthroat), hero net id to target net id.
+    private readonly Dictionary<uint, uint> _scriptAttackOrders = new();
+
+    /// <summary>
+    /// Notes that a script ordered <paramref name="hero"/> to attack <paramref name="target"/> (BBIssueOrder AI_ATTACKTO). Reconstruction (owner,
+    /// 21 December 2026, "E then R on Talon makes his R vanish"): the order is the script's, not the player's, and the next spell the hero
+    /// casts replaces it (the same rule as the queued cast in BbSpellHost.IssueOrder), so it is not handed back after the cast. Without this the
+    /// attack Cutthroat ordered came 0.3 s after Shadow Assault and ended its stealth. A player's attack order is still handed back (batch 807).
+    /// </summary>
+    internal void NoteScriptAttackOrder(Entity hero, Entity target)
+        => _scriptAttackOrders[hero.NetId] = target.NetId;
+
     public void CancelOrder(Entity hero)
     {
         ArgumentNullException.ThrowIfNull(hero);
         // Any player order lifts the post-cast idle-attack hold (playtest B2 AE6).
         hero.AutoAttackResumeAt = 0.0;
         hero.CastPostponedOrder = null;
+        _scriptAttackOrders.Remove(hero.NetId);
         StopCastGesture(hero);   // also sends a held unlock (batch 912)
         if (hero.PendingCast is not null) hero.PendingCast = null;
         // Every fresh order is the stop source Move/Attack of a running script channel (Janna's Monsoon).
@@ -1056,10 +1069,21 @@ public sealed partial class SpellSystem
             hero.Mana -= manaCost;
             hero.SpellCooldowns[slot] = cooldown;
         }
+        // A script's attack order (Cutthroat's) is replaced by the next cast, instant or not, and is not handed back after it.
+        var droppedScriptOrder = _scriptAttackOrders.Remove(hero.NetId, out var scriptTarget) && hero.AttackTarget == scriptTarget;
+        if (droppedScriptOrder && !interruptOrder)
+        {
+            var attackingNow = hero.AttackTarget is not null;
+            hero.AttackTarget = null;
+            hero.HeroPursuit = null;
+            hero.HeroAutoAcquire = false;
+            if (attackingNow && _effects.IsReferenceReady(hero)) _effects.SendStopAttack(hero);
+        }
         if (interruptOrder)
         {
             // Batch 807: an attack order is postponed for a windup spell and handed back after its cast frame (batch 929: a walk too).
-            PostponedHeroOrders.PostponeForCast(this, hero, OrderHandBackDelay(hero, slot, data), _time, keepWalk: !_castEndsApproach);
+            if (!droppedScriptOrder)
+                PostponedHeroOrders.PostponeForCast(this, hero, OrderHandBackDelay(hero, slot, data), _time, keepWalk: !_castEndsApproach);
             _combat.InterruptBasicAttack(hero);
             hero.Waypoints.Clear();
             hero.Target = null;
