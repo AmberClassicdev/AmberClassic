@@ -74,7 +74,7 @@ public static class BbSonaChecks
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Sona");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
-        TestAssert.Equal(57, closure.ScriptNames.Count(), "the closure is 57 scripts (bb-coverage): her four spells, passive, the missiles and attacks, the auras, the checks and the system buffs");
+        TestAssert.Equal(58, closure.ScriptNames.Count(), "the closure is 58 scripts (bb-coverage): her four spells, passive, the missiles and attacks, the auras, the checks and the system buffs");
 
         var hero = new Entity { ChampionName = "Sona" };
         TestAssert.Equal(new[] { "SonaHymnofValor", "SonaAriaofPerseverance", "SonaSongofDiscord", "SonaCrescendo" },

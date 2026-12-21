@@ -42,7 +42,7 @@ public static partial class ChampionLiveRegressionChecks
             var damage = 300.0 * CombatRules.ResistanceMultiplier(target.SpellBlock);
             match.Cast(0, 4, target);
             TestAssert.Near(hp, target.Health, 0, "Gunblade damage waits for flight");
-            TestAssert.False(target.Buffs.Any(buff => buff.Name == "BilgewaterCutlass"));
+            TestAssert.False(target.Buffs.Any(buff => buff.Name == "HextechGunbladeDebuff"));
             uint missileId = 0;
             foreach (var capture in match.Captures)
             {
@@ -76,9 +76,9 @@ public static partial class ChampionLiveRegressionChecks
             var hit = ending is "impact" or "caster-death";
             if (ending != "target-death")
                 TestAssert.Near(hit ? hp - damage : hp, target.Health, 1e-6);
-            TestAssert.Equal(hit, target.Buffs.Any(buff => buff.Name == "BilgewaterCutlass"));
+            TestAssert.Equal(hit, target.Buffs.Any(buff => buff.Name == "HextechGunbladeDebuff"));
             if (hit)
-                TestAssert.Near(3.0, target.Buffs.Single(buff => buff.Name == "BilgewaterCutlass").ExpiresAt, 0);
+                TestAssert.Near(3.0, target.Buffs.Single(buff => buff.Name == "HextechGunbladeDebuff").ExpiresAt, 0);
             if (ending == "shield")
                 TestAssert.True(target.Buffs.Any(buff => buff.Name == "BansheesVeilTimer"));
             var deadTargetImpacts = 0;
