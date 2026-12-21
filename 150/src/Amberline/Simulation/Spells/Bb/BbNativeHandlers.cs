@@ -1217,6 +1217,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             // sent with y 0 (and a marker spawned at it) reads as below the ground, where Riot's effects at a cast point stood on it.
             Spells.Effects.EffectHeightAboveGround = Math.Max(0.0, placemarker is not null ? placemarker.Height
                 : bound is null && sourceOperand is BbTable ? _host.HeightAbove(sourceOperand) : 0.0);
+            Spells.Effects.EffectTargetAtOrigin = postTarget is null && (placemarker is null ? targetObject is null : beam is null) &&
+                Fx150TargetPoint.IsOrigin(effect);
             var id = sent ? Spells.Effects.CreateEffect(effect, placemarker?.Position ?? position, target: beam is not null || postTarget is not null ? targetPoint : placemarker?.Position ?? targetPoint,
                 targetNetId: placemarker is null ? (targetObject?.NetId ?? 0) : (beam?.NetId ?? 0), bindNetId: placemarker is null ? (bound?.NetId ?? 0) : 0, direction: direction,
                 ownerPosition: placemarker is null ? targetObject?.Position : (beam ?? postTarget)?.Position,
@@ -1236,6 +1238,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             Spells.Effects.EffectPackage = 0;
             Spells.Effects.EffectFourthNetId = 0;
             Spells.Effects.EffectHeightAboveGround = 0.0;
+            Spells.Effects.EffectTargetAtOrigin = false;
             // Batch 398 (Reconstruction): an unbound placemarker effect the script never removes ends with its cube. The client's bound emitter ends with its
             // unit, and this effect is sent unbound, so BbBuffRuntime.OnUnitDeath kills it when the cube's corpse goes (batch 404).
             // Batch 419 (Reconstruction, batch 418 evidence): a cube that is already dead has had its OnUnitDeath, so its effect ends with its corpse from here.
@@ -1832,6 +1835,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         Spells.Effects.PlayAnimation(unit, name, loop: loop, lockAnimation: lockAnimation,
             blend: Flag(call, "Blend", true), duration: (float)scaleTime,
             extraFlags: Flag(call, "Riot150Standup", false) ? SpellPackets.PlayRiot150Standup : 0u);
+        if (loop && !lockAnimation && _host.Frame.Hook == "CharOnActivate" && unit.UnitType == UnitType.Hero)
+            unit.ActivationLoops.Add((name, Flag(call, "Blend", true)));
         // Batch 912: a locked clip that ends by itself (no loop, a playback time) is remembered for the timed unlock below.
         if (!loop && lockAnimation && scaleTime > 0.0) _lockedClips[unit.NetId] = (Spells.CurrentTime + scaleTime, unit.AnimationSerial);
         else _lockedClips.Remove(unit.NetId);

@@ -5,4 +5,10 @@ Patches = {
   { Global = "UpdateSelfBuffActionsBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffName = "SonaHymnofValorAura", Duration = 2 }, Set = { Duration = 1 } },
   { Global = "UpdateSelfBuffActionsBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffName = "SonaAriaofPerseveranceAura", Duration = 2 }, Set = { Duration = 1 } },
   { Global = "UpdateSelfBuffActionsBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffName = "SonaSongofDiscordAura", Duration = 2 }, Set = { Duration = 1 } },
+  -- Riot's replays: she carries SonaPassive (aura, icon Sona_PowerChordCharged, kept through death) from the start of the game.
+  { Global = "CharOnActivateBuildingBlocks", Append = {
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "SonaPassive", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
+      CanMitigateDuration = false, IsHiddenOnClient = false } },
+  } },
 }
