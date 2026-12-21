@@ -22,7 +22,7 @@ BuffOnHitUnitBuildingBlocks = {
 -- server named (replays of 151 games; Jayce has no change in 151). The 150 file of this buff preloads it; the lifetime (the stance's) is this
 -- file's choice.
 OnBuffActivateBuildingBlocks = {
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "jayce_stance_melee.troy", Flags = 0, EffectIDVar = "Glow", EffectIDVarTable = "InstanceVars",
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", PosVar = "Owner", EffectName = "jayce_stance_melee.troy", Flags = 0, EffectIDVar = "Glow", EffectIDVarTable = "InstanceVars",
     BoneName = "R_ShoudlerPad", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
     FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
 }

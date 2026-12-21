@@ -26,7 +26,7 @@ internal static class Fx150FourthNetId
         "Khazix_P_Damage_buf_R_EvoR.troy", "Khazix_P_tar.troy", "Khazix_Q_Alone_buf.troy", "Khazix_Q_Alone_buf_minion.troy",
         "Khazix_Q_Alone_ring.troy", "Khazix_Q_alone_tar.troy", "Khazix_Q_evolved_alone_tar.troy", "Khazix_Q_evolved_tar.troy",
         "Khazix_Q_tar.troy", "Khazix_R_evo_invis_cas.troy", "Khazix_R_invis_cas.troy", "Khazix_R_invis_end.troy", "Khazix_W_detonate.troy",
-        "Khazix_W_detonate_enhanced.troy", "Khazix_W_heal.troy", "KogMawCausticSpatter_tar.troy", "KogMawSpatter_crit.troy",
+        "Khazix_W_detonate_enhanced.troy", "Khazix_W_heal.troy", "Khazix_Stealth_Evolved.troy", "KogMawCausticSpatter_tar.troy", "KogMawSpatter_crit.troy",
         "Lulu_E_shield_01.troy", "Lulu_E_tar.troy", "Lulu_R_cas.troy", "Lulu_R_expire.troy", "Lulu_W_buf_01.troy", "Lulu_W_buf_02.troy",
         "Lulu_W_polymorph_01.troy", "Lulu_W_tar_01.troy", "Maokai_Heal.troy", "Nautilus_W_aoe_dot_impact.troy",
         "Nautilus_passive_impact.troy", "Nautilus_passive_root_02.troy", "Null_Lance_tar.troy", "PirateCutlass_trail.troy",

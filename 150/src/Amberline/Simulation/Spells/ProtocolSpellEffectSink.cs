@@ -805,6 +805,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// <inheritdoc />
     public double EffectHeightAboveGround { get; set; }
 
+    /// <inheritdoc/>
+    public bool EffectTargetAtOrigin { get; set; }
+
     /// <summary>The 150 fourth net id recorded for an effect, 0 for none (Patch150Units.FxFourthOfEffect).</summary>
     public uint FourthOf(uint effectNetId) => _fourths.TryGetValue(effectNetId, out var unit) ? unit : 0;
 
@@ -868,6 +871,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // explicit ownerPosition, and leave unbound effects' legacy field alone.
         var targetObjectPosition = ownerPosition ??
             (targetNetId != 0 ? target : null) ?? position;
+        var targetAtOrigin = EffectTargetAtOrigin;
         var packet = CreatePacket(effectName, position, target, targetObjectPosition);
         if (_queue is IReplicationIntentQueue typed)
         {
@@ -920,8 +924,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             // stem is the name the create can resolve to.
             var hashName = GameData.ParticleStem(name);
             return FxPackets.CreateGroup(SpellPackets.BuffNameHash(hashName), effect,
-                position: source, bounds: _bounds, heightProvider: atOrigin ? static (_, _) => 0f : height,
-                targetPosition: targetPoint, ownerPosition: targetAnchor,
+                position: source, bounds: _bounds, heightProvider: atOrigin ? static (_, _) => 0f
+                    : targetAtOrigin ? (x, z) => x == 0.0 && z == 0.0 ? 0.0 : height(x, z) : height,
+                targetPosition: targetAtOrigin ? default(Position2) : targetPoint, ownerPosition: targetAnchor,
                 targetNetId: targetNetId, bindNetId: bindNetId, flags: flags,
                 direction: direction,
                 boneHash: boneName is null ? 0 : SpellPackets.BuffNameHash(boneName),

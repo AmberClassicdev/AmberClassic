@@ -18,7 +18,7 @@ SelfExecuteBuildingBlocks = {
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "OwnerPos" } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell3_cast", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Syndra_ECast.troy", Flags = 0, EffectIDVar = "CastFx",
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Syndra_ECast.troy", BoneName = "top", Flags = 0, EffectIDVar = "CastFx",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false,
       FacesTarget = false } },
@@ -263,8 +263,13 @@ SelfExecuteBuildingBlocks = {
     { Function = BBIf, Params = { Src1Var = "Angle", Src2Var = "Half", CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
       { Function = BBIf, Params = { Src1Var = "Angle", Src2Var = "MinusHalf", CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
         { Function = BBGetUnitPosition, Params = { UnitVar = "Sphere", PositionVar = "SpherePos" } },
-        { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 1250, OffsetAngle = 0, OffsetAngleVar = "Angle",
-            PositionVar = "PushEnd" } },
+        -- Riot's spheres (same replay, 12 pushes whose cast is known) end on the line from Syndra through them: 1190 from her when they
+        -- start 420 or more away (6 on open ground), 836 from their start when nearer (the 2 at 193 and 264), the wall before that.
+        { Function = BBDistanceBetweenPoints, Params = { DestVar = "PushReach", Point1Var = "OwnerPos", Point2Var = "SpherePos" } },
+        { Function = BBMath, Params = { Src1Var = "PushReach", Src1Value = 0, Src2Value = 836, DestVar = "PushReach", MathOp = MO_ADD } },
+        { Function = BBMath, Params = { Src1Var = "PushReach", Src1Value = 0, Src2Value = 1190, DestVar = "PushReach", MathOp = MO_MIN } },
+        { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "PushReach", OffsetAngle = 0,
+            OffsetAngleVar = "Angle", PositionVar = "PushEnd" } },
         -- Riot's spheres flew at 2000/s with no missile of their own (1.0.0.1501 traffic); SyndraEMarker stuns what they meet.
         { Function = BBSetVarInTable, Params = { DestVar = "PushSpeed", SrcValue = 2000 } },
         { Function = BBDistanceBetweenPoints, Params = { DestVar = "PushLength", Point1Var = "SpherePos", Point2Var = "PushEnd" } },

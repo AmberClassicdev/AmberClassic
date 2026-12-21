@@ -379,6 +379,9 @@ public interface ISpellEffectSink
     /// <summary>How far above the ground the next <see cref="CreateEffect"/> stands (0: on the ground). A script's effect at a raised point (a
     /// missile's end, a placemarker spawned there) stands at the point's height: BbNativeHandlers.SpellEffectCreate sets it around the create.</summary>
     double EffectHeightAboveGround { get => 0.0; set { } }
+
+    /// <summary>1.0.0.150: the next create's target point is the world origin, height 0 (<see cref="Bb.Fx150TargetPoint"/>).</summary>
+    bool EffectTargetAtOrigin { get => false; set { } }
     /// <summary>1.0.0.150: marks the start of a cast's hooks (-1: the sink orders nothing; ProtocolSpellEffectSink, ReplicationDelivery.HoldCastHooks).</summary>
     int CastHooksMark() => -1;
     /// <summary>1.0.0.150: what <paramref name="caster"/>'s cast hooks queued since <paramref name="mark"/> follows that cast's answer.</summary>

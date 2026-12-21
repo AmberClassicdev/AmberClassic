@@ -5,7 +5,10 @@
 -- at least 0. Not done: "Grants vision while in flight" (no source for the bubble's size).
 -- The 132 script adds its own buff (no BuffName) as BUFF_Internal; Riot's 1.0.0.150 server sent LuxLightstrikeKugel as BUFF_CombatEnchancer (type 2,
 -- hidden byte clear, 5 s: 543 adds in Riot's 1.0.0.151 replays). A BUFF_Internal buff never reaches the 150 client, so the add carries Riot's type.
+-- The 132 file's torch LuxLightstrike_mis.troy stayed on Lux while the singularity stood: Riot's server sent that effect only unbound, at the
+-- singularity (1.0.0.150/151 replays: 588 of 588), so the slot is turned off.
 Patches = {
+  { Global = "AutoBuffActivateEffect", Value = "" },
   { Global = "SpellOnMissileEndBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffType = "BUFF_Internal" },
     Set = { BuffType = BUFF_CombatEnchancer, BuffName = "LuxLightstrikeKugel" } },
   { Global = "SelfExecuteBuildingBlocks", Append = {

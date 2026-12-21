@@ -523,7 +523,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         {
             var surprise = attacker?.SkinId == 6;
             fear.Payload.FxNetId = Spells.Effects.CreateEffect(surprise ? "GlobalFear_Surprise.troy" : "Global_Fear.troy", target.Position,
-                target.Position, targetNetId: target.NetId, bindNetId: target.NetId, persistent: true);
+                target.Position, targetNetId: target.NetId, bindNetId: target.NetId, persistent: true,
+                flags: 0x0020); // the script-made form (SpellEffectCreate below): 1242 of 1242 Global_Fear in Riot's 1.0.0.150/151 replays
             if (surprise && Spells.Effects.IsReferenceReady(attacker!))
                 fear.Payload.ExtraFxNetId = Spells.Effects.CreateEffect("Party_HornConfetti_Instant.troy", attacker!.Position, attacker.Position,
                     targetNetId: attacker.NetId, bindNetId: attacker.NetId, boneName: "BUFFBONE_CSTM_HORN", flags: 0x0080);
@@ -1099,10 +1100,15 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // OrientTowardsVar names the point or unit the create turns to: Cassiopeia's CassDeathDust, Galio's wind tunnel rune and Nocturne's frost path name
         // a point, Oriana's ghosts and Riven's trails name the owner. The 0x8C direction is the flat unit vector from the effect to it. Batch 582 decoded
         // the client's use: a non-zero direction becomes the emitter's frame (local z = the
-        // direction, y = up) and a zero one leaves the emitter unturned; flag 0x40 (FollowsGroundTilt; not sent: Galio's create sets it false) would first project it on
+        // direction, y = up) and a zero one leaves the emitter unturned; flag 0x40 (FollowsGroundTilt; Galio's create sets it false) would first project it on
         // the ground's normal. Galio's wind tunnel leaves (galio_windTunnel_rune: e-local-orient, p-vel (0, 0, 700)) blow along that
         // local z, so the zero direction sent before batch 364 laid the tunnel along the world axis (owner finding 18, game of 26 October).
         var direction = FlatDirection(position, PositionOf(PositionOperand(call, "OrientTowardsVar")));
+        // Riot's 1.0.0.150/151 server left OrientTowardsVar at the world origin when the script names none, and sent the direction to that point
+        // for every effect that is not bound to a unit or whose script names PosVar (51 000 creates of the replays; Lux, Corki, Gragas, Vayne's
+        // Tumble ...). An effect that only follows its unit has no direction (367 000 creates).
+        var towardsOrigin = call.Value("OrientTowardsVar") is null && (sourceOperand is not null || bound is null || IsPlacemarkerCube(bound));
+        if (towardsOrigin && !Fx150TargetPoint.HasNoDirection(effect)) direction = FlatDirection(position, default(Position2));
         // 1.0.0.150 (20 December 2026): a name the client has no particle file for is sent all the same, as Riot's 150 server sent it (the
         // client logs it and draws nothing). 150/151 replays: volibear_r_lasthit_sound 283, dariusexecutecastsound 123 (every Noxian
         // Guillotine), taric_hammerinternal 102, vlad_bloodking_blood_skin 88, fiora_parry_block_sound with every parry. Owner rule (20 December):
@@ -1216,6 +1222,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             // sent with y 0 (and a marker spawned at it) reads as below the ground, where Riot's effects at a cast point stood on it.
             Spells.Effects.EffectHeightAboveGround = Math.Max(0.0, placemarker is not null ? placemarker.Height
                 : bound is null && sourceOperand is BbTable ? _host.HeightAbove(sourceOperand) : 0.0);
+            Spells.Effects.EffectTargetAtOrigin = postTarget is null && (placemarker is null ? targetObject is null : beam is null) &&
+                Fx150TargetPoint.IsOrigin(effect);
             var id = sent ? Spells.Effects.CreateEffect(effect, placemarker?.Position ?? position, target: beam is not null || postTarget is not null ? targetPoint : placemarker?.Position ?? targetPoint,
                 targetNetId: placemarker is null ? (targetObject?.NetId ?? 0) : (beam?.NetId ?? 0), bindNetId: placemarker is null ? (bound?.NetId ?? 0) : 0, direction: direction,
                 ownerPosition: placemarker is null ? targetObject?.Position : (beam ?? postTarget)?.Position,
@@ -1226,12 +1234,16 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 // 0x20 (EFFCREATE_SIMULATE_WHILE_OFF_SCREEN; 150 exe 0x9a03fc sets the emitter's render bit 2): Riot's 150 server set it on the
                 // script-made effects (LoLReplay replays of October 2012: 0x20 or 0xA0 with FacesTarget on 97% of them; 0 mostly on the engine's
                 // own hit effects). The 132 scripts pass no Flags of their own (0 in every SpellEffectCreate of release 0.0.0.68).
-                flags: (ushort)(0x0020 | (faces || facesOrientation ? 0x0080 : 0) | (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
+                // 0x40 (FollowsGroundTilt): the two 132 scripts that set it, Kog'Maw's Void Ooze and Nocturne's Duskbringer, went out with 0x60 on every
+                // create (162 and 898 in Riot's 1.0.0.150/151 replays), as did Jayce's landing (63).
+                flags: (ushort)(0x0020 | (Flag(call, "FollowsGroundTilt", false) ? 0x0040 : 0) | (faces || facesOrientation ? 0x0080 : 0) |
+                    (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
                 fowTeam: EffectTeam(call, "FOWTeam", "FOWTeamOverrideVar") ?? placemarker?.Team,
                 fowRadius: call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
             Spells.Effects.EffectPackage = 0;
             Spells.Effects.EffectFourthNetId = 0;
             Spells.Effects.EffectHeightAboveGround = 0.0;
+            Spells.Effects.EffectTargetAtOrigin = false;
             // Batch 398 (Reconstruction): an unbound placemarker effect the script never removes ends with its cube. The client's bound emitter ends with its
             // unit, and this effect is sent unbound, so BbBuffRuntime.OnUnitDeath kills it when the cube's corpse goes (batch 404).
             // Batch 419 (Reconstruction, batch 418 evidence): a cube that is already dead has had its OnUnitDeath, so its effect ends with its corpse from here.
@@ -1828,6 +1840,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         Spells.Effects.PlayAnimation(unit, name, loop: loop, lockAnimation: lockAnimation,
             blend: Flag(call, "Blend", true), duration: (float)scaleTime,
             extraFlags: Flag(call, "Riot150Standup", false) ? SpellPackets.PlayRiot150Standup : 0u);
+        if (loop && !lockAnimation && _host.Frame.Hook == "CharOnActivate" && unit.UnitType == UnitType.Hero)
+            unit.ActivationLoops.Add((name, Flag(call, "Blend", true)));
         // Batch 912: a locked clip that ends by itself (no loop, a playback time) is remembered for the timed unlock below.
         if (!loop && lockAnimation && scaleTime > 0.0) _lockedClips[unit.NetId] = (Spells.CurrentTime + scaleTime, unit.AnimationSerial);
         else _lockedClips.Remove(unit.NetId);

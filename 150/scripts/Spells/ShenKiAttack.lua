@@ -5,7 +5,7 @@
 -- {{pp|3|10|20|30|1|7|13}} energy"). Then the passive waits 9 s (V1.0.0.140b) on ShenWayOfTheNinjaCooldown.
 TargetExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_AI }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "globalhit_red.troy", Flags = 0, TargetObjectVar = "Target",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", PosVar = "Target", EffectName = "globalhit_red.troy", Flags = 0, TargetObjectVar = "Target",
       SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0,
       SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
   } },

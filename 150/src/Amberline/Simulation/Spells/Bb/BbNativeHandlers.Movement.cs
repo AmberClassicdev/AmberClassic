@@ -108,8 +108,13 @@ internal sealed partial class BbNativeHandlers
         var requested = distance <= 1e-9 ? origin : new Position2(origin.X + dx / distance * travel, origin.Z + dz / distance * travel);
         var (type, postpone, face) = MoveOptions(call);
         var gravity = Sum(call, "Gravity");
+        // A summoned unit of the caster's own side (a Dark Sphere under Scatter the Weak) keeps its ray: the body-fitted placement is for a body
+        // pulled onto a point, and it sent the sphere up to 11 degrees off its path when that point had no room. Riot's 13 pushed spheres
+        // (1.0.0.1501, CN replay ac137bec) all end on the ray, within 0.2 degree, at its furthest walkable point, 10 to 36 units from the wall.
+        var ownPush = unit.UnitType is UnitType.Minion or UnitType.Monster && _host.HasFrame && _host.Frame.Caster is { } caster &&
+                      !ReferenceEquals(caster, unit) && caster.Team == unit.Team;
         _host.Moves.Start(unit, requested, IdealSpeed(Sum(call, "Speed"), travel, ideal, gravity), gravity, type, postpone, face,
-            fitBody: !(ideal > 0.0 && targetValue is not Entity), sizedTravel: ideal > 0.0 && travel > 0.0 ? travel : 0.0);
+            fitBody: !(ideal > 0.0 && targetValue is not Entity) && !ownPush, sizedTravel: ideal > 0.0 && travel > 0.0 ? travel : 0.0);
     }
 
     /// <summary>

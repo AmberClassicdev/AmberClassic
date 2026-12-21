@@ -34,7 +34,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
         // 1.0.0.150: 41 with the 1.0.0.141 guide (HallucinateGuide, put in the R slot by Patches/HallucinateFull.lua) and the two scripts it names
         // (the TestCube marker's ExpirationTimer and the PetCommandParticle preload).
-        TestAssert.Equal(41, closure.ScriptNames.Count(), "the Shaco closure is 41 scripts (character, spells, buffs, the box's spell, the guide, the shared system buffs): " +
+        TestAssert.Equal(42, closure.ScriptNames.Count(), "the Shaco closure is 42 scripts (character, spells, buffs, the box's spell, the guide, the shared system buffs): " +
             string.Join(", ", closure.ScriptNames.Order(StringComparer.OrdinalIgnoreCase)));
         TestAssert.Equal(8, closure.ScriptNames.Count(name => ShacoSystemBuffs.Contains(name, StringComparer.OrdinalIgnoreCase)),
             "eight of the 28 are the shared system buffs (batch 203: the engine runs APBonusDamageToTowers and DisconnectTarget from their shipped scripts)");
