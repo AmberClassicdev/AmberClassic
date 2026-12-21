@@ -242,7 +242,7 @@ public sealed record MapLayout(
     /// Map10 puts the Order markers inside HQ_T1's circle (ObjectCFG PathfindingCollisionRadius 352.78): __P_Order_Spawn_Barracks__L01
     /// 217 units from the nexus, R01 292. The waves spawn there, in cells the stamp blocks. They walk out on their lane route, but a minion
     /// that loses that route near its spawn (it chases a champion at its base, then the target is gone) asks for a new route from a blocked
-    /// cell, gets none and retries at every scan (MinionAiTargeting.MoveForward). The owner's games of 20 December 2026 on the VPS (exehost):
+    /// cell, gets none and retries at every scan (MinionAiTargeting.MoveForward). the owner's games of 20 December 2026 on the VPS (exehost):
     /// from minute 13-16, every Order wave piled on the two marker cells (up to 128 minions, "stacked" and "minion-idle" at (2802, 7091)
     /// and (2796, 7367)), the steps grew to 200-540 ms and the match fell 19 s behind ("lag at 17 min"; minions "stuck in front of the
     /// nexus"). The Chaos markers stand outside HQ_T2's 240.78 circle (247 and 309) and are left where they are.
