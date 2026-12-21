@@ -1046,7 +1046,7 @@ internal static class ProductionMatchComposition
                 People = session.Participants.Where(seat => !seat.IsBot).ToList(),
                 CanShop = shopModel.CanShop,
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
-                    GameMaps.ClientModeOf(mapId, GameMaps.ModeOf(mapId))),
+                    GameMaps.ClientModeOf(mapId, GameMaps.ModeOf(mapId)), mapId),
                 // NOT RETAIL (Amber Classic): a bot's team chat call goes to its team's clients as the seat's own line (channel 5, team).
                 Say = (seat, line, all) =>
                 {
