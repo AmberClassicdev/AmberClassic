@@ -220,6 +220,8 @@ public sealed class ServerRuntimeHost
             ["simulationSpeed"] = _options.SimulationSpeed,
             // NOT RETAIL: the owner's test switch (ClientReplicationStore.ReliableRoutes), so a game's log says which way its routes went.
             ["reliable_routes"] = Amberline.Network.Replication.ClientReplicationStore.ReliableRoutes,
+            // True: ENet may drop routes and replication when a ping rises. Read by the ENet bridge itself (amberline_enet_bridge.c, amberline_enet_hold_throttle_open).
+            ["enet_throttle"] = Environment.GetEnvironmentVariable("AMBERLINE_ENET_THROTTLE") == "1",
         });
         // The file sink writes at most every 0.25 s and only when a new line arrives, so match.composed and server.start, logged within
         // 0.25 s of exehost.started (3.4 s in on the 1.0.0.132 exe), stayed in memory while the server waited for its client: the
