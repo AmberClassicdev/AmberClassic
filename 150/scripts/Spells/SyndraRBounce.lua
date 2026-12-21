@@ -14,5 +14,8 @@ TargetExecuteBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Sphere", AttackerVar = "Attacker", BuffName = "SyndraQSpell",
       BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
       DurationVar = "Life", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
-
+  -- Hidden mark: this volley does not fire the sphere again (SyndraRWillFire.lua).
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Sphere", AttackerVar = "Attacker", BuffName = "SyndraRBounce",
+      BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 2,
+      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
