@@ -23,3 +23,9 @@ BuffOnAssistBuildingBlocks = {
       StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 6, BuffVarsTable = "NextBuffVars", TickRate = 0,
       CanMitigateDuration = false, IsHiddenOnClient = false } },
 }
+-- Living Vengeance's tooltip: @f1@ the attack speed after a minion kill (20), @f2@ after a champion kill or assist (40); Riot's 1.0.0.150/151
+-- replays send (20, 40) on Varus's passive buff, and the wiki of 25/10/2012 gives the same percentages.
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBSetBuffToolTipVar, Params = { Value = 20, Index = 1 } },
+  { Function = BBSetBuffToolTipVar, Params = { Value = 40, Index = 2 } },
+}

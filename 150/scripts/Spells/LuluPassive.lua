@@ -43,3 +43,21 @@ BuffOnLaunchAttackBuildingBlocks = {
     } },
   } },
 }
+-- Pix's tooltip ("dealing @f1@ magic damage total"): Riot's 1.0.0.150 replays send @f1@ = 15 + 9 x (L - 1 - floor(L / 4)) for Lulu's level L
+-- (15, 24, 33, 33, 42, 51 from level 1 to 6; the 1.0.0.151 replays have 12 as the base) and @f2@ = 3 + 3 x floor(L / 2). The damage itself is
+-- LuluPassiveMissile's (15 + 9 per two levels, from the wiki of 08/10/2012), which grows slower than this tooltip: see the note there.
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBGetLevel, Params = { TargetVar = "Owner", DestVar = "HeroLevel" } },
+  { Function = BBMath, Params = { Src1Var = "HeroLevel", Src1Value = 0, Src2Value = 4, MathOp = MO_DIVIDE, DestVar = "Quarter" } },
+  { Function = BBMath, Params = { Src1Var = "Quarter", Src1Value = 0, Src2Value = 0, MathOp = MO_ROUNDDOWN, DestVar = "Quarter" } },
+  { Function = BBMath, Params = { Src1Var = "HeroLevel", Src1Value = 0, Src2Value = 1, MathOp = MO_SUBTRACT, DestVar = "Steps" } },
+  { Function = BBMath, Params = { Src1Var = "Steps", Src2Var = "Quarter", Src1Value = 0, Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "Steps" } },
+  { Function = BBMath, Params = { Src1Var = "Steps", Src1Value = 0, Src2Value = 9, MathOp = MO_MULTIPLY, DestVar = "PixTotal" } },
+  { Function = BBMath, Params = { Src1Var = "PixTotal", Src1Value = 0, Src2Value = 15, MathOp = MO_ADD, DestVar = "PixTotal" } },
+  { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "PixTotal", Index = 1 } },
+  { Function = BBMath, Params = { Src1Var = "HeroLevel", Src1Value = 0, Src2Value = 2, MathOp = MO_DIVIDE, DestVar = "Half" } },
+  { Function = BBMath, Params = { Src1Var = "Half", Src1Value = 0, Src2Value = 0, MathOp = MO_ROUNDDOWN, DestVar = "Half" } },
+  { Function = BBMath, Params = { Src1Var = "Half", Src1Value = 0, Src2Value = 3, MathOp = MO_MULTIPLY, DestVar = "PixTotal2" } },
+  { Function = BBMath, Params = { Src1Var = "PixTotal2", Src1Value = 0, Src2Value = 3, MathOp = MO_ADD, DestVar = "PixTotal2" } },
+  { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "PixTotal2", Index = 2 } },
+}
