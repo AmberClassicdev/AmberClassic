@@ -6,7 +6,36 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   -- Riot's server (1.0.0.151 replays, 137 leaps): Spell5, then Rengar_LeapSound on him in the same frame, Rengar_LeapStart (grass
   -- thrown up) beside it only on a leap out of the brush (77 of 137; none from the stealth of Thrill of the Hunt).
-  { Function = BBPlayAnimation, Params = { AnimationName = "Spell5", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
+  -- The clip's playback time, as Riot's server sent it with Spell5 (the float of its 0xAD, 242 leaps): a straight line of the leap's time
+  -- (length / speed) for each gravity band, 0.2-0.9 s for leaps of 0.15-0.46 s (fits: 150 and 75 and 65 within 0.003 s, 60 and 55 within
+  -- 0.09 s, 0.9 flat for the longest). Sent as 0 before, the clip played at its own length and looked slow and wrong (Discord report of 21
+  -- December 2026: "Leap animation looks weird and its too slow").
+  { Function = BBSetVarInTable, Params = { DestVar = "LandingPos", SrcVar = "Landing", SrcVarTable = "InstanceVars" } },
+  { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "LandingPos", DestVar = "Length" } },
+  { Function = BBIf, Params = { Src1Var = "Length", Value2 = 238, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "Length", Src1Value = 0, Src2Value = 0.00083, DestVar = "ClipTime", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "ClipTime", Src1Value = 0, Src2Value = 0.073, DestVar = "ClipTime", MathOp = MO_ADD } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 363, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "Length", Src1Value = 0, Src2Value = 0.000944, DestVar = "ClipTime", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "ClipTime", Src1Value = 0, Src2Value = 0.072, DestVar = "ClipTime", MathOp = MO_ADD } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 449, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "Length", Src1Value = 0, Src2Value = 0.001048, DestVar = "ClipTime", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "ClipTime", Src1Value = 0, Src2Value = 0.079, DestVar = "ClipTime", MathOp = MO_ADD } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 556, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "Length", Src1Value = 0, Src2Value = 0.001092, DestVar = "ClipTime", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "ClipTime", Src1Value = 0, Src2Value = 0.092, DestVar = "ClipTime", MathOp = MO_ADD } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Length", Value2 = 700, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "Length", Src1Value = 0, Src2Value = 0.001162, DestVar = "ClipTime", MathOp = MO_MULTIPLY } },
+    { Function = BBMath, Params = { Src1Var = "ClipTime", Src1Value = 0, Src2Value = 0.105, DestVar = "ClipTime", MathOp = MO_ADD } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "ClipTime", SrcValue = 0.9 } },
+  } },
+  { Function = BBPlayAnimation, Params = { AnimationName = "Spell5", TargetVar = "Owner", ScaleTime = 0, ScaleTimeVar = "ClipTime", Loop = false, Blend = false, Lock = false } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Rengar_LeapSound.troy", Flags = 0, EffectIDVar = "SoundFx",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
@@ -23,8 +52,6 @@ OnBuffActivateBuildingBlocks = {
   -- edges below are the middles of the overlaps (700 lies in a gap without a leap). The speed is the median of each band: 1478, 1511,
   -- 1502, 1474, 1569, 1698. Before, the bands were those of RiotZed's 4.17 traffic (1600/75 under 400, 1500/65, 1470/60, 1675/55 under
   -- 750, 1880/50). IdealDistance 0: the speed is the speed.
-  { Function = BBSetVarInTable, Params = { DestVar = "LandingPos", SrcVar = "Landing", SrcVarTable = "InstanceVars" } },
-  { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "LandingPos", DestVar = "Length" } },
   { Function = BBIf, Params = { Src1Var = "Length", Value2 = 238, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1478, Gravity = 150,
         MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = POSTPONE_CURRENT_ORDER,
