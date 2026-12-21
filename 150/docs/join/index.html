@@ -93,7 +93,9 @@ p{max-width:65ch;margin:0 0 14px}
 <script>
 /* Amberline 150 join page (the 1.0.0.150 line's own repository, AmberClassicdev/amberclassic-150): one file that asks for nothing. It reads the invite after the # of its own address, checks it, and
    shows the server name as text only. The invite is never sent anywhere. */
-const RELEASES = "https://github.com/AmberClassicdev/amberclassic-150/releases/download/";
+/* The player apps are served by the project's file host, not by GitHub releases. LATEST is the newest app there; an invite that names a newer tag gets that one. */
+const PLAYER_FILES = "https://files.amberclassic.dev/150-player/";
+const LATEST = "0.1.22";
 const DAMAGED = "This invite link is damaged. Ask the host to copy it again.";
 const NEWER = "This invite needs a newer Amberline Player. Download it from the invite page.";
 const OLD_LINUX = "This invite is from an Amberline version without Linux steps. Ask the host to update, then send you a new invite link.";
@@ -156,10 +158,15 @@ function decodeInvite(text) {
   return valid ? { invite: invite, encoded: encoded } : { error: DAMAGED };
 }
 
-/* The release's own player: the asset of the invite's tag (126 v<version>, 132 p132-v<version>). */
+/* The newest of the invite's tag version and LATEST. */
+function playerVersion(invite) {
+  const version = LINES[invite.line].tag.exec(invite.tag)[1];
+  return compareVersions(version, LATEST) > 0 ? version : LATEST;
+}
+
+/* The player app the file host serves for this invite. */
 function downloadUrl(invite) {
-  const line = LINES[invite.line];
-  return RELEASES + invite.tag + "/" + line.asset + line.tag.exec(invite.tag)[1] + ".exe";
+  return PLAYER_FILES + LINES[invite.line].asset + playerVersion(invite) + ".exe";
 }
 
 function joinUrl(invite, encoded) {
@@ -177,10 +184,10 @@ function compareVersions(a, b) {
 /* The Linux file of the invite's tag ({ name, url }), or null when that release predates the line's first Linux file. */
 function linuxFile(invite) {
   const line = LINES[invite.line];
-  const version = line.tag.exec(invite.tag)[1];
+  const version = playerVersion(invite);
   if (compareVersions(version, line.linuxFirst) < 0) return null;
   const name = line.asset + version + "-linux.sh";
-  return { name: name, url: RELEASES + invite.tag + "/" + name };
+  return { name: name, url: PLAYER_FILES + name };
 }
 
 function isLinux(agent) {
