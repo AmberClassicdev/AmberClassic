@@ -3680,6 +3680,25 @@ public static partial class BrainChecks
         TestAssert.True(Step(1.5, blocked: false).Count == 0, "not with nothing ahead");
     }
 
+    [Check("brain.utility-hold-stands-still-without-an-enemy-hero")]
+    public static void UtilityHoldStandsStillWithoutAnEnemyHero()
+    {
+        // 21 December 2026 (Twisted Treeline game 6fffb36b): a bot holding next to a wave went back and forth 120 units every 0.6 s.
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        List<BrainAction> Hold(bool hero)
+        {
+            var o = Lane(hp: 1.0, at: 3000);
+            o.Map = 4;
+            if (hero) o.Enemies.Add(Hero(77, 3800, health: 600));
+            var brain = new UtilityBrain(0, NoHand);
+            var acts = new List<BrainAction>();
+            typeof(UtilityBrain).GetMethod("Hold", Private)!.Invoke(brain, [o, o.Self.Unit.Position, acts]);
+            return acts;
+        }
+        TestAssert.True(Hold(hero: false).Count == 0, "no order with no enemy hero near");
+        TestAssert.True(Hold(hero: true).Count == 1, "the side step stays with an enemy hero near");
+    }
+
     [Check("brain.utility-jungler-free-time")]
     public static void JunglerGanksOrInvadesWhileItsCampsRespawn()
     {

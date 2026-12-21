@@ -2161,6 +2161,15 @@ public sealed partial class UtilityBrain : IBrain
     private void Hold(Observation o, Position2 point, List<BrainAction> acts)
     {
         if (Distance(o.Self.Unit.Position, point) > 1000.0) { MoveOnLane(o, point, acts); return; }
+        // Amber Classic (owner, 21 December 2026, Twisted Treeline game 6fffb36b: "stuck on the minion, going back and forth on the spot"): the
+        // 120-unit side step is a dodge, so it is only made with an enemy hero within 1600; otherwise a hold at the spot it stands on is no order.
+        var heroNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, o.Self.Unit.Position) < 1600.0);
+        if (!heroNear)
+        {
+            if (Distance(o.Self.Unit.Position, point) < 150.0 && o.Self.Unit.Path.Count == 0) return;
+            Move(o, point, acts);
+            return;
+        }
         if (o.Time - _holdTime >= 0.6)
         {
             _holdSide = -_holdSide;
