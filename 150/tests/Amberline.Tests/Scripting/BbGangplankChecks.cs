@@ -118,7 +118,7 @@ public static class BbGangplankChecks
         var killed = match.Hero.Gold - second;
         TestAssert.True(!victim.Alive, "the shot kills the minion");
         TestAssert.Near(4.0, killed - living, 1e-6, "the kill adds the rank-one gold (4) and nothing else");
-        TestAssert.Near(4.0, match.Hero.ScriptSpellTooltips.Single(row => row.Value.Length > 1 && row.Value[1] > 0.0).Value[1], 1e-6, "and the tooltip's Total Gold Plundered (@f2@)");
+        TestAssert.Near(4.0, match.Hero.ScriptSpellTooltips[0][1], 1e-6, "and the tooltip's Total Gold Plundered (@f2@)");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
