@@ -6,15 +6,15 @@ using static Amberline.Tests.BbM3;
 namespace Amberline.Tests;
 
 /// <summary>
-/// NOT RETAIL. Garen's and Sona's passives as written for 1.0.0.150 in 150/scripts: Perseverance's 10 s delay that lane minions do not
-/// reset (150 passive text, 1.0.0.145 notes), and Power Chord's 8 + 10 x level bonus (1.0.0.136 notes).
+/// NOT RETAIL. Garen's and Sona's passives as written for 1.0.0.150 in 150/scripts: Perseverance's 9 s delay that lane minions do not
+/// reset (1.0.0.145 notes, Riot's 1.0.0.151 replays), and Power Chord's 8 + 10 x level bonus (1.0.0.136 notes).
 /// </summary>
 public static class PassiveChecks150
 {
     private static ISpellCombatService Combat(Match match) => (ISpellCombatService)typeof(SpellSystem).GetField("_combat",
         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(match.Runtime.Spells)!;
 
-    [Check("authored150.garen-perseverance-regenerates-and-waits-10-s-after-champion-damage-not-minion-damage")]
+    [Check("authored150.garen-perseverance-regenerates-and-waits-9-s-after-champion-damage-not-minion-damage")]
     public static void Perseverance()
     {
         using var match = new Match("Garen", foeChampion: "Orianna");
@@ -40,10 +40,10 @@ public static class PassiveChecks150
         match.Advance(2.0);
         var without = match.Hero.Health - before;
         TestAssert.Near(2 * 0.005 * match.Hero.MaxHealth, withPassive - without, 1.0, $"0.5% of max health a second over the natural regeneration ({withPassive} - {without})");
-        match.Advance(7.2);
-        TestAssert.True(Buff(match.Hero, "GarenRecouperate1") is null, "still stopped 9.5 s later");
-        match.Advance(1.0);
-        TestAssert.True(Buff(match.Hero, "GarenRecouperate1") is not null, "back after 10 s");
+        match.Advance(6.4);
+        TestAssert.True(Buff(match.Hero, "GarenRecouperate1") is null, "still stopped 8.7 s later");
+        match.Advance(1.8);
+        TestAssert.True(Buff(match.Hero, "GarenRecouperate1") is not null, "back 9 to 10 s after the hit (the timer is looked at once a second)");
     }
 
     [Check("authored150.sona-power-chord-deals-8-plus-10-per-level")]
