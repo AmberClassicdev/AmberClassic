@@ -3,7 +3,7 @@
 -- the end of their range) or after 40 s; then the axes count as turned and R's cooldown starts, minus the time since the cast.
 -- It is also the spell in the R slot while the axes fly out: an instant cast (the 150 file's Instacast flag) that turns them.
 SelfExecuteBuildingBlocks = {
-  { Function = BBTurnLineMissile, Params = { MissileIDVarTable = "CharVars", MissileIDVar = "RMissile", MissileID = 0, Lead = 835 } },
+  { Function = BBTurnLineMissile, Params = { SpellName = "DravenR", OwnerVar = "Owner", MissileID = 0, Lead = 835 } },
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenRDoublecast", ResetDuration = 0 } },
 }
 BuffOnLaunchMissileBuildingBlocks = {
