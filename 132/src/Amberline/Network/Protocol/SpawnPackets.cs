@@ -412,6 +412,8 @@ public static class SpawnPackets
     /// (<c>average = 0.8 * average + 0.1 * roundTrip</c>), which the next 0xC9 adds to the server time it sets the clock to. +13
     /// (<c>time_convergence</c>) is never read.
     /// </summary>
+    public const byte SyncSimTimeFinalChannel = 2;
+
     public static PlaintextPacket SyncSimTimeFinal(float timeLastClient, float roundTrip)
     {
         using var writer = ProtocolEncoding.Writer(17, out var stream);
@@ -421,7 +423,8 @@ public static class SpawnPackets
         writer.Write(roundTrip);
         writer.Write(0.0f);
         writer.Flush();
-        return Packet(stream, LeaguePacketReliability.Reliable);
+        // 1.0.0.132 replays: retail sent it on channel 2 (1,196 of 1,196), away from the game traffic of channel 3.
+        return ProtocolEncoding.Packet(SyncSimTimeFinalChannel, ProtocolEncoding.Finish(stream), encrypt: true, LeaguePacketReliability.Reliable);
     }
 
     /// <summary>

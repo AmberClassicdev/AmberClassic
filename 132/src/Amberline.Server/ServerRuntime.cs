@@ -165,6 +165,10 @@ public sealed class ServerRuntimeHost
         _options = options.Validate();
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _lastTimestamp = Stopwatch.GetTimestamp();
+        // The 0xC9 game clock carries the time the client should show now. While the loop owes simulation steps, the
+        // simulated time lags the wall clock by that debt; the sent value adds it back (1.0.0.132 replays: retail's
+        // clock values stayed within 50 ms of its ENet send time).
+        _network.Runtime.Session.ClockLead = () => _simulationAccumulator;
     }
 
     public MatchRuntimeNetwork Network => _network;
@@ -245,6 +249,18 @@ public sealed class ServerRuntimeHost
         }
     }
 
+    /// <summary>
+    /// How long the network pump may wait for a packet: 0 while a step is owed, otherwise the wall time left until the next
+    /// step is due, rounded up, at most 16 ms. A fixed 16 ms wait could start the next step up to 16 ms late.
+    /// </summary>
+    internal static int PumpTimeoutMilliseconds(double accumulator, double speed)
+    {
+        if (accumulator >= FixedStepSeconds) return 0;
+        if (!double.IsFinite(speed) || speed <= 0.0 || !double.IsFinite(accumulator)) return 16;
+        var milliseconds = Math.Ceiling((FixedStepSeconds - accumulator) / speed * 1000.0);
+        return (int)Math.Clamp(milliseconds, 1.0, 16.0);
+    }
+
     /// <summary>Runs one production host iteration with an injected elapsed interval for checks.</summary>
     internal void RunIteration(double elapsed)
     {
@@ -256,7 +272,7 @@ public sealed class ServerRuntimeHost
                 _network.Runtime.SimulationSpeed, out var accumulated))
             _logger.Warning("server.simulation-accumulator-reset");
         _simulationAccumulator = accumulated;
-        var timeout = _simulationAccumulator >= FixedStepSeconds ? 0 : 16;
+        var timeout = PumpTimeoutMilliseconds(_simulationAccumulator, _network.Runtime.SimulationSpeed);
         var pumpStarted = Stopwatch.GetTimestamp();
         _network.Pump(timeout, _options.MaxEvents, flushDelivery: false,
             drainBudgetMilliseconds: MatchRuntimeNetwork.DefaultDrainBudgetMilliseconds);

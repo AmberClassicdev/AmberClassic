@@ -26,10 +26,14 @@ public sealed partial class ReplicationDelivery
         // Batch 847: not the spectator. Each team sees its own shrine, so the union view always holds both, and this phase would write the
         // shrine's attack target from a view that is no team's.
         var active = _observers.Where(observer => observer.Ready && !observer.Spectator).ToArray();
+        // NOT RETAIL (Amber Classic, garbage collection, 20 December 2026): one list per team for this pass, not one per observer; nothing
+        // below changes what a team sees (the shrine's attack target and the views' Visible sets are not sight providers).
+        var teamProviders = new Dictionary<Team, IReadOnlyList<VisionProvider>>(2);
         foreach (var observer in active)
         {
-            var providers = VisibilityRules.BuildTeamProviders(
-                World, observer.Team, Balls, AdditionalProviders);
+            if (!teamProviders.TryGetValue(observer.Team, out var providers))
+                teamProviders[observer.Team] = providers = VisibilityRules.BuildTeamProviders(
+                    World, observer.Team, Balls, AdditionalProviders);
             foreach (var shrine in World.Entities.Values.Where(IsEnemyShrine(observer.Team)))
             {
                 // Who sees the shrine is the client's turret line-of-sight test, as for any turret (batch 244).

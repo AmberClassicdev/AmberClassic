@@ -48,11 +48,11 @@ public static partial class P1NetworkChecks
     public static void MinionsSpawnIsAnnouncedOnceAtTheFirstWave()
     {
         var (runtime, session) = StartedThreeSeatMatch();
-        session.RunSchedulers();
+        var startPass = session.RunSchedulers();
         TestAssert.True(session.Started);
-        runtime.Tick(1.25);
-        TestAssert.True(session.RunSchedulers().Any(packet => packet.Packet.Plaintext.Span[0] == 0xCA),
+        TestAssert.True(startPass.Any(packet => packet.Packet.Plaintext.Span[0] == 0xCA),
             "the HUD clock sync arms the announcements");
+        runtime.Tick(1.25);
         TestAssert.Equal(new[] { CombatPackets.StartGameMessage1, CombatPackets.StartGameMessage2, CombatPackets.MinionsSpawn }, session.Announcements.Select(item => item.EventId).ToArray(),
             "pending announcements in time order");
         TestAssert.Near(90.0, session.Announcements[2].HudTime, 1e-9, "OnMinionsSpawn is due with the first wave");

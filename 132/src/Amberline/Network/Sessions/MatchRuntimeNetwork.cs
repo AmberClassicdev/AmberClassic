@@ -992,7 +992,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
     // Route sync ids are the game clock's milliseconds (GameClock.SyncId), shared by every unit, so a group's id is its highest one; a route
     // whose id is far from the group's (a builder's own small id) goes in another group, so no unit's gate moves far ahead.
     private const uint GroupSyncSpread = 2000;
-    private const int RouteGroupMaxBytes = 900;
+    // 1.0.0.132 replays (24 games): the largest retail 0x65 group was 745 bytes (the largest seen, not a known retail rule).
+    private const int RouteGroupMaxBytes = 745;
 
     private bool AddToRoutes(LeagueEnetPeer peer, PlaintextPacket packet)
     {

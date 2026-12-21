@@ -69,6 +69,18 @@ public sealed partial class DuelSession
     private double? _firstHumanConnectionAt;
     private readonly double _readySettleSeconds;
     private double? _clockAt;
+    // The next periodic game clock (0xCA), in the combat clock; null before the start's first one.
+    private double? _nextClockSyncAt;
+    /// <summary>Retail's period of the game clock (0xCA): every 10 s of game time (1.0.0.132 replays).</summary>
+    public const double ClockSyncPeriodSeconds = 10.0;
+
+    /// <summary>
+    /// The simulation time the server still owes the wall clock (its accumulated steps not yet run), set by the server's loop. The periodic
+    /// game clock and the round trip of its answer count it, so a clock sent while the server catches up does not set the client back.
+    /// </summary>
+    public Func<double>? ClockLead { get; set; }
+
+    private double ClockLeadSeconds() => ClockLead?.Invoke() is double lead && double.IsFinite(lead) && lead > 0.0 ? lead : 0.0;
     private double? _protectAt;
     // Reconstruction: per-seat structure-protection resend after a reconnect (see BuildReconnectReadyPackets); retail's reconnect resend is not recovered.
     private readonly Dictionary<ulong, double> _reconnectProtectAt = new();
@@ -1026,7 +1038,7 @@ public sealed partial class DuelSession
         var lastServer = BitConverter.ToSingle(plaintext, 9);
         var lastClient = BitConverter.ToSingle(plaintext, 13);
         if (!float.IsFinite(lastServer) || !float.IsFinite(lastClient)) return;
-        var hudNow = Math.Max(0.0, _combatClock() - (_hudOrigin ?? _startClock));
+        var hudNow = Math.Max(0.0, _combatClock() - (_hudOrigin ?? _startClock)) + ClockLeadSeconds();
         var roundTrip = Math.Clamp(hudNow - lastServer, 0.0, 5.0);
         output.Add(new SessionOutboundPacket(connectionId, SpawnPackets.SyncSimTimeFinal(
             lastClient, ProtocolEncoding.Float32(roundTrip, nameof(roundTrip)))));
@@ -1273,17 +1285,22 @@ public sealed partial class DuelSession
                 if (!_loadingExpiries.Any(queued => queued.PlayerId == late.PlayerId && queued.ConnectionId == late.ConnectionId))
                     _loadingExpiries.Add(new LoadingExpiry(late.PlayerId, late.ConnectionId, Late: true));
             TurretRebindDone = true;
-            // Reconstruction: the first 0xC9 follows the start by 1 s so it lands after the client's first game-loop pass
-            // (the HUD zero is whenever that packet lands; see SyncMissionStartTime).
-            _clockAt = now + 1.0;
+            // 1.0.0.132 replays (24 Summoner's Rift recordings, 20 December 2026; analyses/reseau-v1-revue): retail sent the game clock (0xCA)
+            // with the start, 0.01 to 0.03 s after StartGame, followed by a SyncMissionStartTime (0xCB) of the same value, which sets the HUD
+            // zero explicitly, so the clock no longer waits a second for the client's first game-loop pass.
+            _clockAt = now;
             // Map1 LevelScript.luaobj instructions 0082-0086: InitTimer('AllowDamageOnBuildings', 10.0, false) is the
             // retail server's own 10-second timer for the building protection (CombatService.EngageProtection).
             _protectAt = now + 10.0;
         }
 
-        if (_clockAt is double clockAt && now + 1e-9 >= clockAt)
+        // 1.0.0.132 replays (24 recordings, 2,377 sends): retail sent the game clock again every 10 s of game time (median 10.0145 s
+        // between two values), all game long; the client sets its clock to it (plus its latency estimate) and answers each one (0x08).
+        if (_clockAt is null && _nextClockSyncAt is double syncAt && now + 1e-9 >= syncAt)
         {
-            var hudTime = Math.Max(0.0, _combatClock() - _startClock);
+            // The value is the game time the wall clock is at: the server's own time plus the steps it still owes (ClockLead), as retail's
+            // game time kept to its server's clock (its 0xCA values against the ENet send times: within about 50 ms over whole games).
+            var hudTime = Math.Max(0.0, _combatClock() - (_hudOrigin ?? _startClock)) + ClockLeadSeconds();
             var clock = SpawnPackets.GameClock(ProtocolEncoding.Float32(hudTime, nameof(hudTime)));
             foreach (var participant in _participants)
             {
@@ -1291,6 +1308,26 @@ public sealed partial class DuelSession
                     output.Add(new SessionOutboundPacket(connectionId, clock));
             }
             Spectator?.Record(clock);
+            _nextClockSyncAt = now + ClockSyncPeriodSeconds;
+        }
+
+        if (_clockAt is double clockAt && now + 1e-9 >= clockAt)
+        {
+            var hudTime = Math.Max(0.0, _combatClock() - _startClock);
+            var clockValue = ProtocolEncoding.Float32(hudTime, nameof(hudTime));
+            var clock = SpawnPackets.GameClock(clockValue);
+            var origin = SpawnPackets.SyncMissionStartTime(clockValue);
+            foreach (var participant in _participants)
+            {
+                if (participant.Spawned && participant.Ready && participant.ConnectionId is long connectionId)
+                {
+                    output.Add(new SessionOutboundPacket(connectionId, clock));
+                    output.Add(new SessionOutboundPacket(connectionId, origin));
+                }
+            }
+            Spectator?.Record(clock);
+            Spectator?.Record(origin);
+            _nextClockSyncAt = now + ClockSyncPeriodSeconds;
             // Synchronization is delayed for client readiness. It must not
             // discard simulation time already elapsed since StartGame.
             _hudOrigin = _startClock;

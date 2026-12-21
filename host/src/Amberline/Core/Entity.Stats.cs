@@ -8,8 +8,11 @@ public sealed partial class Entity
     /// <summary>Typed six-slot equipment state owned by a hero entity.</summary>
     public IReadOnlyList<InventorySlot?> Inventory { get; set; } = Amberline.Simulation.Inventory.Empty();
 
-    /// <summary>Typed active buffs; lifecycle and replication remain separate.</summary>
-    public IList<BuffState> Buffs { get; } = new List<BuffState>();
+    /// <summary>
+    /// Typed active buffs; lifecycle and replication remain separate. A <see cref="List{T}"/> (it was always one), so a <c>foreach</c> over it
+    /// takes the list's own enumerator and allocates nothing (Amber Classic, garbage collection, 20 December 2026).
+    /// </summary>
+    public List<BuffState> Buffs { get; } = new List<BuffState>();
 
     /// <summary>
     /// The statuses scripts set on this unit with no buff to hold them (batch 201; <c>BbBuffRuntime</c> writes it): one payload that

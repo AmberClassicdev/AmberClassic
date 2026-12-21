@@ -365,7 +365,11 @@ internal static class ProductionMatchComposition
         // list is built once and kept until they are done; outside that window every call builds it afresh, as before.
         IEnumerable<VisionProvider> TeamVision(Team team)
         {
-            if (!brainWindow) return VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.ItemVision.Providers);
+            // Outside that window the list is read as the question walks it (VisibilityRules.EnumerateTeamProviders): same providers, same
+            // order, no copy (20 December 2026: these copies were 36 % of a v1 game's allocations on a cloud bench).
+            if (!brainWindow)
+                return VisibilityRules.EnumerateTeamProviders(world, team, delivery.Balls,
+                    vision => holder.ItemVision.EnumerateProviders(vision));
             if (brainVision.TryGetValue(team, out var kept)) return kept;
             var built = VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.ItemVision.Providers);
             brainVision[team] = built;
