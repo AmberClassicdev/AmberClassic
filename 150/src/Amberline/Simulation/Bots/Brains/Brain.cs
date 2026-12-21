@@ -371,7 +371,18 @@ public sealed class CampView
     /// <summary>Amber Classic (owner, 18 December 2026: "Renekton calls Dragon, the Dragon was dead"): for Dragon and Baron, whose kills are
     /// announced to both teams, the time they come back while they are down (the camp's next spawn); 0 when up or unknown.</summary>
     public double DownUntil;
+    /// <summary>1.0.0.150: when the camp comes back, known only while its team saw its last monster fall (a player times it from there); 0
+    /// when up or unknown.</summary>
+    public double BackAt;
+    /// <summary>1.0.0.150 (owner, 21 December 2026: "use the grid for the bots"): the walk to it over the map's navigation grid (the client's
+    /// own AIPath.aimesh_ngrid), in units; 0 without the grid.</summary>
+    public double Walk;
+    /// <summary>1.0.0.150: its monsters' statistics (the last generation that came up), empty before the first spawn or unknown.</summary>
+    public IReadOnlyList<CampMonster> Monsters = [];
 }
+
+/// <summary>One monster of a camp: its health, attack damage, armour and attacks a second.</summary>
+public readonly record struct CampMonster(double Hp, double Ad, double Armor, double Hits);
 
 /// <summary>An enemy line missile in flight: where it is, its unit direction, speed, width and the distance it still flies.</summary>
 /// <summary>An enemy line shot: where it is (or will start), its heading, speed, width, distance left, and the seconds before it flies.</summary>
