@@ -720,8 +720,8 @@ public static class PolishChecks
     {
         var m = new Match(); var hero = m.Hero(0);
         hero.Inventory = [new(2003, count: 9), null, null, null, null, null];
-        hero.MaxHealth = 5000; hero.Health = 500;
-        void Drink() { hero.ItemCooldowns[0] = 0; TestAssert.True(m.Cast(4, hero), "the potion is drunk"); }
+        // 1.0.0.150: the potion is regeneration, so its stat refresh puts the hero's own maximum back; each drink starts low.
+        void Drink() { hero.Health = 50; hero.ItemCooldowns[0] = 0; TestAssert.True(m.Cast(4, hero), "the potion is drunk"); }
         Drink(); m.Runtime.Tick(1.0); Drink();
         var buff = hero.Buffs.Single(b => b.Name == "RegenerationPotion");
         TestAssert.Equal(2, buff.Stacks, "second potion stacks");
@@ -759,7 +759,8 @@ public static class PolishChecks
         // so the checkpoints sit at 7.5, 22.5 and 37.5 s (the middle of each window) and the end 2 s past the third window's 45 s.
         var m = new Match(); var hero = m.Hero(0);
         hero.Inventory = [new(2003, count: 9), null, null, null, null, null];
-        hero.MaxHealth = 5000; hero.Health = 500;
+        // 1.0.0.150: the potion is regeneration, so its stat refresh puts the hero's own maximum back (no 5000 of the check's here).
+        hero.Health = 50;
         for (var i = 0; i < 3; i++) { hero.ItemCooldowns[0] = 0; TestAssert.True(m.Cast(4, hero), "the potion is drunk"); }
         int Stacks() => hero.Buffs.Where(b => b.Name == "RegenerationPotion").Sum(b => b.Stacks);
         void Run(double seconds) { for (var t = 0.0; t < seconds - 1e-9; t += 0.25) m.Runtime.Tick(0.25); }
@@ -770,12 +771,40 @@ public static class PolishChecks
         TestAssert.Equal(2, Stacks(), "second window: count - 1 stacks");
         Run(15.0);
         TestAssert.Equal(1, Stacks(), "third window");
+        hero.Health = 50;
         var before = hero.Health;
         Run(5.0);
         TestAssert.True(hero.Health - before >= 45.0, $"Potion_Internal still heals 10 a second in the third window ({hero.Health - before:0.0})");
         Run(4.5);
         TestAssert.Equal(0, Stacks(), "the third window is the last");
         TestAssert.False(hero.Buffs.Any(b => b.Name == "Potion_Internal"), "and the healing buff has left");
+    }
+
+    [Check("items.line150.potions-restore-150-health-and-100-mana-as-regeneration")]
+    public static void PotionsRestoreTheirTotalAsRegeneration()
+    {
+        // 1.0.0.150 (150/scripts/Patches/Potion_Internal.lua): +10 health or +6.667 mana regeneration a second for 15 s, as in Riot's replays.
+        foreach (var (item, perSecond, total) in new[] { (2003, 10.0, 150.0), (2004, 20.0 / 3.0, 100.0) })
+        {
+            double Restored(bool drink)
+            {
+                var m = new Match(); var hero = m.Hero(0);
+                hero.Inventory = [new(item), null, null, null, null, null];
+                m.Runtime.Tick(0.5);
+                hero.Health = 100; hero.Mana = 10;
+                double Regen() => item == 2003 ? hero.HealthRegen : hero.ManaRegen;
+                var regen = Regen();
+                if (drink) TestAssert.True(m.Cast(4, hero), $"{item} is drunk");
+                var before = item == 2003 ? hero.Health : hero.Mana;
+                m.Runtime.Tick(1.0);
+                TestAssert.Near(drink ? perSecond : 0.0, Regen() - regen, 1e-4, $"{item}: the regeneration {(drink ? "rises" : "stays")}");
+                for (var i = 0; i < 64; i++) m.Runtime.Tick(0.25);
+                TestAssert.Near(regen, Regen(), 1e-4, $"{item}: the regeneration is back after the window");
+                return (item == 2003 ? hero.Health : hero.Mana) - before;
+            }
+
+            TestAssert.Near(total, Restored(true) - Restored(false), 0.03 * total, $"{item} restores {total} over its 15 seconds");
+        }
     }
 
     [Check("items-live-potion-drunk-as-the-last-one-expires-runs-its-full-window")]
@@ -796,7 +825,7 @@ public static class PolishChecks
         {
             var m = new Match(); var hero = m.Hero(0);
             hero.Inventory = [new(item, count: 5), null, null, null, null, null];
-            hero.MaxHealth = 5000; hero.Health = 500; hero.Mana = 10;
+            hero.Health = 50; hero.Mana = 10; // the hero's own maximum: the potion's stat refresh would put it back (1.0.0.150: regeneration)
             double Restored() => item == 2003 ? hero.Health : hero.Mana;
             var label = $"{name}, {stepsLeft} steps left";
             hero.ItemCooldowns[0] = 0; TestAssert.True(m.Cast(4, hero), $"{label}: the first potion is drunk");
@@ -805,6 +834,7 @@ public static class PolishChecks
                 m.Runtime.Tick(0.25);
             TestAssert.True(stepsLeft == 0 ? Row() is null : Row() is not null, $"{label}: the first window is where it should be (row ends at {Row()?.ExpiresAt.ToString("0.000") ?? "none"}, game time {m.Runtime.Combat.CurrentTime:0.000})");
             var count = hero.Inventory[0]!.Count;
+            hero.Health = 50; hero.Mana = 10;
             hero.ItemCooldowns[0] = 0; TestAssert.True(m.Cast(4, hero), $"{label}: the second potion is drunk");
             TestAssert.Equal(count - 1, hero.Inventory[0]!.Count, $"{label}: the second potion is used up");
             var before = Restored();
