@@ -645,7 +645,7 @@ public sealed partial class SpellSystem
     internal void ReleaseHeldUnlock(Entity unit)
     {
         if (!_heldUnlocks.Remove(unit.NetId, out var clipEnd) || _time >= clipEnd) return;
-        if (_effects.IsReferenceReady(unit)) _effects.StopAnimation(unit);
+        if (_effects.IsReferenceReady(unit)) _effects.StopAnimation(unit, blend: true);
     }
 
     public void Tick(double dt)
