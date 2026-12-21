@@ -121,4 +121,19 @@ public static class EffectLife150Checks
         TestAssert.True(match.Log.Killed.Contains(terror[0].Id), "gone with the flee");
         NoFailure(match);
     }
+
+    [Check("authored150.brand-second-attack-runs-its-own-script")]
+    public static void BrandAttacks()
+    {
+        // Riot's servers: BrandBasicAttack marks the chest (245 of 245), BrandBasicAttack2 the spine (85 of 85).
+        using var match = Arena("Brand", 400);
+        match.Hero.CritChance = 0;
+        match.Hero.HeroAutoAcquire = true;
+        match.Hero.AttackTarget = match.Foe.NetId;
+        match.Advance(25.0);
+        var bones = match.Log.EffectCalls.Where(call => string.Equals(call.Name, "BrandBasicAttack_tar.troy", StringComparison.OrdinalIgnoreCase))
+            .Select(call => call.Bone).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        TestAssert.True(bones.SetEquals(["C_BUFFBONE_GLB_CHEST_LOC", "Spine"]), $"both bones ({string.Join(", ", bones)})");
+        NoFailure(match);
+    }
 }

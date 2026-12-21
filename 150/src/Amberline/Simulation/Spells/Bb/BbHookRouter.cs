@@ -657,32 +657,23 @@ internal sealed partial class BbHookRouter : IBbHookSink
         if (!besideScript && frame.Effects.Any(done => done.Unit == target.NetId &&
                                       string.Equals(done.Name.Contains('.') ? done.Name[..done.Name.LastIndexOf('.')] : done.Name, stem,
                                           StringComparison.OrdinalIgnoreCase))) return;
-        // Reconstruction: the server's order of a lethal hit and its death/effect delivery is not recovered; a lethal hit has taken the target's health before this pass runs, and the replication layer delivers the
-        // target's death ahead of the effect, so the client would bind the particle to a unit that is already dead. Owner playtest
-        // of 17 October (Kayle E, game 8ff36171): the nova and hit flash showed on every attacked unit except the one that died,
-        // and the log shows each of those killing blows sent as Die, then the bound effect. A dying target gets the effect at its
-        // position instead, bound to nothing. Retail draws the pair on the client (the cast routine).
-        var dying = !target.Alive || target.Health <= 0.0;
+        // 1.0.0.150: a killing blow's effect is bound to the dying unit like any other. Riot's server sent the death first and the bound effect
+        // after it (3 922 hit effects in the 1.0.0.150-152 replays, none unbound). The 132 line sent it unbound at the unit's place instead
+        // (owner playtest of 17 October, Kayle's E on the 132 client).
         var effects = _host.Spells.Effects;
         // 1.0.0.150 (Riot's LoLReplay replays of October 2012, AlphaStrike_tar, BlindShot_tar, corki_gatlin_impact_buf, Dazzle_tar,
         // permission_shadowbolt_tar, permission_mana_flare_tar): the hit effect names the attacker's package, is bound to the unit hit at the
         // spell's hit bone (root for Veigar's Primordial Burst), has no target object, flags 0, the attacker as the fourth net id (@0xC) and
-        // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height) on a living target.
+        // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height).
         effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World, _host.Spells.Data.Paths, scriptLoadOrder: false);
         effects.EffectFourthNetId = (frame.Caster ?? frame.Owner)?.NetId ?? 0;
         try
         {
-            if (world && dying)
-            {
-                var character = target.ScriptCharacterData?.SkinName ?? (target.UnitType == UnitType.Hero ? target.ChampionName : target.BoundCharacter ?? target.Name);
-                var height = bone is null ? 0.0 : (_host.Spells.Data.JointHeight(character, target.SkinId, bone) ?? 0.0) * Amberline.Simulation.Buffs.ModelScale.Of(target);
-                effects.CreateHitEffect(effect, target.Position, 0u, height);
-            }
-            else if (world)
+            // Bound to the unit hit, aimed at no unit: 26 872 of 26 872 bound effects with flags 0 in the replays, hit and after effects alike.
+            if (world)
                 effects.CreateEffect(effect, default, target: default, bindNetId: target.NetId, ownerPosition: default, boneName: bone);
             else
-                effects.CreateEffect(effect, target.Position, targetNetId: dying ? 0u : target.NetId,
-                    bindNetId: dying ? 0u : target.NetId, boneName: dying ? null : bone);
+                effects.CreateEffect(effect, target.Position, target: default, bindNetId: target.NetId, ownerPosition: target.Position, boneName: bone);
         }
         finally
         {
@@ -1200,6 +1191,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
         _hitAttacks.Remove(attacker.NetId);
         // The swing's spell is the one it left with (TakeLaunchedAttack), even when the override ended in flight; a plain swing takes its entry too.
         var launched = TakeLaunchedAttack(attacker, target);
+        _landingSlots[attacker.NetId] = TakeLaunchedSlot(attacker, target);
         var fired = attackOverride && Owns(attacker) ? launched ?? attacker.ScriptAttackOverride : null;
         if (fired is not null) _hitAttacks[attacker.NetId] = fired;
         var probe = attackOverride
@@ -1396,6 +1388,13 @@ internal sealed partial class BbHookRouter : IBbHookSink
         var name = outcome == BasicAttackOutcome.Critical
             ? Name("Data*CritAttack", string.Empty)
             : Name("Data*BaseAttack", attacker.ChampionName + "BasicAttack");
+        // Patch 150: a second to fourth attack runs its own spell's script where it has one (BrandBasicAttack2 marks the spine, 85 of 85 in the
+        // replays, BrandBasicAttack the chest, 245 of 245).
+        if (outcome != BasicAttackOutcome.Critical && _landingSlots.GetValueOrDefault(attacker.NetId) is >= 1 and <= 3 and var slot)
+        {
+            var extra = Name($"Data*ExtraAttack{slot}", $"{attacker.ChampionName}BasicAttack{slot + 1}");
+            if (extra.Length > 0 && AttackScript(extra) is { } own && own.Event("TargetExecute") is not null) name = extra;
+        }
         return name.Length == 0 || AttackScript(name) is not { } script || script.Event("TargetExecute") is null ? null : script;
     }
 
@@ -1467,11 +1466,34 @@ internal sealed partial class BbHookRouter : IBbHookSink
     private void RecordLaunchedAttack(Entity attacker, Entity target, uint missileNetId)
     {
         var started = _startedAttacks.Remove(missileNetId, out var swing) ? swing.Attack : null;
+        RecordLaunchedSlot(attacker, target);
         if ((started ?? attacker.ScriptAttackOverride) is not { } attack || !Owns(attacker)) return;
         var now = _host.Spells.CurrentTime;
         if (!_launchedAttacks.TryGetValue(attacker.NetId, out var launched)) _launchedAttacks[attacker.NetId] = launched = new();
         launched.RemoveAll(item => now - item.At > ChainPlanLifetime);
         launched.Add((target.NetId, now, attack));
+    }
+
+    // Patch 150: the attack slot (Entity.SwingSlot150) of each plain swing in flight, and of the one that is landing.
+    private readonly Dictionary<uint, List<(uint Target, double At, int Slot)>> _launchedSlots = new();
+    private readonly Dictionary<uint, int> _landingSlots = new();
+
+    private void RecordLaunchedSlot(Entity attacker, Entity target)
+    {
+        if (attacker.UnitType != UnitType.Hero || attacker.SwingSlot150 < 0 || !Owns(attacker)) return;
+        var now = _host.Spells.CurrentTime;
+        if (!_launchedSlots.TryGetValue(attacker.NetId, out var launched)) _launchedSlots[attacker.NetId] = launched = new();
+        launched.RemoveAll(item => now - item.At > ChainPlanLifetime);
+        launched.Add((target.NetId, now, attacker.SwingSlot150));
+    }
+
+    private int TakeLaunchedSlot(Entity attacker, Entity target)
+    {
+        if (!_launchedSlots.TryGetValue(attacker.NetId, out var launched) ||
+            launched.FindIndex(item => item.Target == target.NetId) is not (>= 0 and var index)) return 0;
+        var slot = launched[index].Slot;
+        launched.RemoveAt(index);
+        return slot;
     }
 
     /// <summary>The override the swing reaching <paramref name="target"/> left with (the earliest one still flying there), taken once.</summary>
