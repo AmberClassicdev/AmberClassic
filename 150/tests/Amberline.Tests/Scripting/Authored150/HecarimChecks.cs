@@ -111,6 +111,37 @@ public static class Authored150HecarimChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    // the owner, 20/12 (0.1.20): "Hecarim passive doesn't update". The buff tooltip's @f1@ (AD bonus) and @f2@ (share in %) and the Q/E/R
+    // spell tooltip values were never set. Riot's 1.0.0.151 traffic (replay 462aa71d1f, Hecarim 0x4000001c): buff (AD, %, 0), Q (0.6, 1.0 x
+    // bonus AD), E (0.5, 1.0 x), R (1.0 x).
+    [Check("scripting.authored150-hecarim-warpath-tooltips-follow-the-speed")]
+    public static void WarpathTooltips()
+    {
+        using var match = Arena();
+        match.Advance(0.6);
+        var passive = Buff(match.Hero, "HecarimPassive");
+        TestAssert.True(passive is not null, "Warpath is on Hecarim");
+        var percent = 100 * (0.1 + 0.025 * Math.Floor(match.Hero.Level / 3.0));
+        TestAssert.Near(percent, passive!.Payload.TooltipValue2, 1e-3, $"@f2@ is the share in percent at level {match.Hero.Level}");
+        TestAssert.Near(0, passive.Payload.TooltipValue1, 1e-3, "no bonus speed, no AD bonus");
+        var baseAd = match.Hero.AttackDamage;
+        TestAssert.True(match.Cast(2, match.Hero), "Devastating Charge casts");
+        match.Advance(1.0);
+        var bonusAd = match.Hero.AttackDamage - baseAd;
+        TestAssert.True(passive.Payload.TooltipValue1 > 5, $"@f1@ follows the charge's speed ({passive.Payload.TooltipValue1:0.00}, speed {match.Hero.Speed:0})");
+        TestAssert.Near(bonusAd, passive.Payload.TooltipValue1, 2.0, $"@f1@ is the AD Warpath gives (bonus AD {bonusAd:0.00})");
+        var q = match.Hero.ScriptSpellTooltips[0];
+        var e = match.Hero.ScriptSpellTooltips[2];
+        var r = match.Hero.ScriptSpellTooltips[3];
+        TestAssert.Near(0.6 * bonusAd, q[0], 2.0, $"Q (+@f1@) = 0.6 bonus AD ({q[0]:0.00})");
+        TestAssert.Near(0.5 * bonusAd, e[0], 2.0, $"E (+@f1@) = 0.5 bonus AD ({e[0]:0.00})");
+        TestAssert.Near(bonusAd, e[1], 2.0, $"E (+@f2@) = 1.0 bonus AD ({e[1]:0.00})");
+        TestAssert.Near(bonusAd, r[0], 2.0, $"R value 1 = bonus AD ({r[0]:0.00})");
+        match.Advance(4.0);
+        TestAssert.True(passive.Payload.TooltipValue1 < 1, $"@f1@ falls back when the charge ends ({passive.Payload.TooltipValue1:0.00})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-hecarim-onslaught-charges-strikes-and-makes-flee")]
     public static void Onslaught()
     {
@@ -141,6 +172,59 @@ public static class Authored150HecarimChecks
         var hits = HitsOn(match, "Foe");
         TestAssert.True(hits.Count == 2, $"one rider hit and the shockwave ({string.Join(" | ", match.Log.Hits)})");
         TestAssert.True(hits.Any(h => Math.Abs(h.Raw - 300) < 1) && hits.Any(h => Math.Abs(h.Raw - 200) < 1), "300 from the riders, 200 from the shockwave at rank 3");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    // the owner, 20/12 (0.1.20, TT 17:41): "mon E d'hecarim a passe a travers yi sans le pousser". The charged attack that starts just before
+    // Devastating Charge's 4 s run out still lands as the charge's hit, with its knockback.
+    [Check("scripting.authored150-hecarim-charge-knocks-back-at-any-gap")]
+    public static void ChargeKnocksBackAtAnyGap()
+    {
+        foreach (var gap in new[] { 300.0, 150.0, 90.0, 40.0, 5.0 })
+        foreach (var late in new[] { 1.0, 3.85 })
+        {
+            using var match = Arena();
+            match.Foe.Position = new Position2(9000, 7000);
+            match.Advance(0.3);
+            TestAssert.True(match.Cast(2, match.Hero), "Devastating Charge casts");
+            match.Advance(late);
+            match.Foe.Position = new Position2(match.Hero.Position.X + gap, match.Hero.Position.Z + 1);
+            var foeBefore = match.Foe.Position;
+            match.Hero.HeroAutoAcquire = true;
+            for (var i = 0; i < 40 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
+            var heroAtHit = match.Hero.Position;
+            match.Advance(0.6);
+            var moved = Dist(foeBefore, match.Foe.Position);
+            TestAssert.True(HitsOn(match, "Foe").Count >= 1, $"gap {gap}: Hecarim hits the foe");
+            TestAssert.True(moved > 200, $"gap {gap} at {late} s: the foe is knocked back ({moved:0})");
+        }
+    }
+
+    // Riot's 1.0.0.151 traffic (150/replays/151, 197 casts): the speed rises by 5 % at each pass of the holder, 30 % at once and 75 % from the
+    // tenth pass (about 2.35 s), and Hecarim_E_speed_buf is made twice, at the sixth pass (about 1.34 s) and the tenth.
+    [Check("scripting.authored150-hecarim-charge-speed-rises-in-steps-with-two-effects")]
+    public static void ChargeSpeedSteps()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(3000, 9000);
+        match.Advance(0.3);
+        var baseSpeed = match.Hero.Speed;
+        TestAssert.True(match.Cast(2, match.Hero), "Devastating Charge casts");
+        var steps = new List<(double T, double Speed)>();
+        for (var t = 0.0; t < 4.5; t += 1.0 / 30.0)
+        {
+            match.Advance(1.0 / 30.0);
+            if (steps.Count == 0 || Math.Abs(steps[^1].Speed - match.Hero.Speed) > 0.01) steps.Add((t, match.Hero.Speed));
+        }
+        var shown = string.Join(" ", steps.Select(s => $"{s.T:0.00}:{s.Speed:0.0}"));
+        TestAssert.True(steps[0].T < 0.1 && steps[0].Speed > baseSpeed * 1.25, $"the first step at once ({shown})");
+        var top = steps.Max(s => s.Speed);
+        var reached = steps.First(s => s.Speed > top - 0.01).T;
+        TestAssert.True(reached > 2.0 && reached < 2.8, $"the top speed from about the tenth pass ({reached:0.00} s: {shown})");
+        var rising = steps.TakeWhile(s => s.Speed > baseSpeed + 1).Count();
+        TestAssert.True(rising >= 9 && rising <= 11, $"ten steps ({rising}: {shown})");
+        var effects = match.Log.EffectCalls.Where(e => e.Name.Equals("hecarim_e_speed_buf.troy", StringComparison.OrdinalIgnoreCase)).ToList();
+        TestAssert.Equal(2, effects.Count, "two speed effects");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 }

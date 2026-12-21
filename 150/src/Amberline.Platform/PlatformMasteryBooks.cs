@@ -17,19 +17,93 @@ public sealed class PlatformMasteryBooks
 {
     public sealed record Page(long PageId, string Name, bool Current, Dictionary<int, int> Talents, DateTime CreatedAt);
 
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's request of 20 December 2026: "presets masteries pour chaque rôle", for every account, new and old):
+    /// one ready-made page per role, on the 1.0.0.150 tree (DATA\Talents\TalentTree.xml, ids 211-463, 30 points; each checked with
+    /// MasteryPage.Create). The 1.0.0.132 line wrote its presets into AIR 1.52's local preferences (AirCompanion MasteryPresetFiles); AIR 1.70
+    /// keeps the pages here, so the presets are given here (<see cref="GivePresets"/>). The pages are this project's choice of usual season 2
+    /// pages (bruiser 9/21/0, tank jungle 9/21/0, AP 21/0/9, AD carry 21/9/0, support 0/9/21), not a retail source.
+    /// </summary>
+    public static readonly (string Name, (int Talent, int Rank)[] Points)[] RolePresets =
+    [
+        // Brute Force 3, Butcher 1, Alacrity 4, Weapon Expertise 1 / Resistance 3, Hardiness 3, Tough Skin 2, Durability 4, Vigor 1,
+        // Indomitable 1, Veteran's Scars 1, Bladed Armor 1, Initiator 1, Honor Guard 3, Juggernaut 1.
+        ("Preset Top", [(212, 3), (214, 1), (222, 4), (232, 1),
+            (312, 3), (313, 3), (314, 2), (322, 4), (323, 1), (331, 1), (332, 1), (334, 1), (342, 1), (352, 3), (362, 1)]),
+        // Brute Force 2, Butcher 2, Alacrity 4, Weapon Expertise 1 / Summoner's Resolve 1 (Smite +10 gold), Resistance 3, Hardiness 3,
+        // Tough Skin 2, Durability 4, Indomitable 2, Veteran's Scars 1, Bladed Armor 1, Honor Guard 3, Juggernaut 1.
+        ("Preset Jungle", [(212, 2), (214, 2), (222, 4), (232, 1),
+            (311, 1), (312, 3), (313, 3), (314, 2), (322, 4), (331, 2), (332, 1), (334, 1), (352, 3), (362, 1)]),
+        // Mental Force 4, Sorcery 4, Arcane Knowledge 1, Havoc 3, Blast 4, Archmage 4, Executioner 1 / Summoner's Insight 1 (Flash),
+        // Good Hands 2, Expanded Mind 3, Meditation 3.
+        ("Preset Mid", [(213, 4), (223, 4), (233, 1), (234, 3), (243, 4), (253, 4), (262, 1),
+            (411, 1), (412, 2), (413, 3), (423, 3)]),
+        // Brute Force 3, Butcher 1, Alacrity 4, Deadliness 4, Weapon Expertise 1, Lethality 1, Vampirism 3, Sunder 3, Executioner 1 /
+        // Resistance 3, Hardiness 3, Durability 3.
+        ("Preset ADC", [(212, 3), (214, 1), (222, 4), (231, 4), (232, 1), (241, 1), (242, 3), (252, 3), (262, 1),
+            (312, 3), (313, 3), (322, 3)]),
+        // Summoner's Resolve 1 (Heal), Resistance 3, Hardiness 3, Durability 2 / Summoner's Insight 1, Expanded Mind 3, Meditation 3,
+        // Scout 1, Greed 4, Wealth 2, Awareness 2, Strength of Spirit 1, Intelligence 3, Mastermind 1.
+        ("Preset Support", [(311, 1), (312, 3), (313, 3), (322, 2),
+            (411, 1), (413, 3), (423, 3), (424, 1), (432, 4), (442, 2), (443, 2), (452, 1), (453, 3), (463, 1)]),
+    ];
+
+    /// <summary>The level from which the presets are given: they spend 30 points, and the launch refuses a page over the summoner's level.</summary>
+    public const int PresetLevel = 30;
+
     private readonly object _gate = new();
     private readonly string? _path;
+    private readonly string? _presetsPath;
     private readonly Dictionary<long, Page[]> _books;
+    /// <summary>The summoners who were given the presets once (mastery-presets.json): a preset page the player deletes stays deleted.</summary>
+    private readonly HashSet<long> _presetsGiven;
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     public PlatformMasteryBooks(string? directory = null)
     {
-        if (directory is null) { _books = []; return; }
+        if (directory is null) { _books = []; _presetsGiven = []; return; }
         Directory.CreateDirectory(directory);
         _path = Path.Combine(directory, "mastery-books.json");
         _books = File.Exists(_path)
             ? JsonSerializer.Deserialize<Dictionary<long, Page[]>>(File.ReadAllText(_path), Json) ?? []
             : [];
+        _presetsPath = Path.Combine(directory, "mastery-presets.json");
+        _presetsGiven = File.Exists(_presetsPath)
+            ? JsonSerializer.Deserialize<HashSet<long>>(File.ReadAllText(_presetsPath), Json) ?? []
+            : [];
+    }
+
+    /// <summary>
+    /// NOT RETAIL (<see cref="RolePresets"/>): once per summoner at level <see cref="PresetLevel"/>, adds the role presets the book lacks (by
+    /// name, case ignored) after its pages, up to <see cref="AirLine.MaximumMasteryPages"/>. The current page stays current, a page the player
+    /// made is never changed, and a summoner who was given them once is never given them again. Returns how many pages were added.
+    /// </summary>
+    public int GivePresets(long summonerId, IReadOnlyDictionary<int, int>? matchMasteries, int summonerLevel)
+    {
+        if (summonerLevel < PresetLevel) return 0;
+        lock (_gate)
+        {
+            if (_presetsGiven.Contains(summonerId)) return 0;
+            var pages = For(summonerId, matchMasteries).ToList();
+            var names = new HashSet<string>(pages.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+            var nextId = pages.Max(p => p.PageId) + 1;
+            var added = 0;
+            foreach (var (name, points) in RolePresets)
+            {
+                if (names.Contains(name) || pages.Count >= AirLine.MaximumMasteryPages) continue;
+                pages.Add(new Page(nextId++, name, false, points.ToDictionary(p => p.Talent, p => p.Rank), DateTime.UtcNow));
+                added++;
+            }
+            if (added > 0)
+            {
+                var current = pages.FirstOrDefault(p => p.Current) ?? pages[0];
+                _books[summonerId] = pages.Select(p => p with { Current = p.PageId == current.PageId }).ToArray();
+                Persist();
+            }
+            _presetsGiven.Add(summonerId);
+            PersistPresets();
+            return added;
+        }
     }
 
     /// <summary>The summoner's pages, by page id; the stored ones, else the one page made from <paramref name="matchMasteries"/>.</summary>
@@ -64,6 +138,14 @@ public sealed class PlatformMasteryBooks
         var pages = For(summonerId, matchMasteries);
         if (pages.All(p => p.PageId != pageId)) throw new ArgumentException("This mastery page does not exist.");
         return Save(summonerId, pages.Select(p => p with { Current = p.PageId == pageId }).ToArray());
+    }
+
+    private void PersistPresets()
+    {
+        if (_presetsPath is null) return;
+        var temporary = _presetsPath + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(_presetsGiven.Order(), Json));
+        File.Move(temporary, _presetsPath, overwrite: true);
     }
 
     private void Persist()

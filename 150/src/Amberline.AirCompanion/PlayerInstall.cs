@@ -306,7 +306,8 @@ internal static class PlayerInstall
             notes.Add("Game client: " + HostUsesFolder + " A copy is made in the install folder, where the game can start.");
             NotThere(gameRun, "game client");
             moves.Add(new("game client", game, gameRun, KeepSource: true));
-            if (LanguageProject(game) is { } language)
+            // 1.0.0.150 line: every language project beside the game (FolderMove.LanguageProjects), not only the game's own.
+            foreach (var language in LanguageProjects(game))
             {
                 var target = Path.Combine(install, "game", "projects", Path.GetFileName(language));
                 NotThere(target, "game's language files");
@@ -321,7 +322,8 @@ internal static class PlayerInstall
             // renamed: a rename keeps files without short names, and only files made on the system drive get them (StartsInPlace).
             moves.Add(new("game client", game, gameRun, Copy: CompanionLine.SystemDriveInstall && !StartsInPlace(profile, game)));
             // The voice-over and UI text project beside the game (GameLanguagePack reads it from any ancestor of the game folder).
-            if (LanguageProject(game) is { } language && !host.Any(folder => Overlaps(folder, language)))
+            // 1.0.0.150 line: every language project beside the game (FolderMove.LanguageProjects), not only the game's own.
+            foreach (var language in LanguageProjects(game).Where(language => !host.Any(folder => Overlaps(folder, language))))
             {
                 var target = Path.Combine(install, "game", "projects", Path.GetFileName(language));
                 CheckMovable(language, install, "game's language files", running);
@@ -402,7 +404,7 @@ internal static class PlayerInstall
 
     /// <summary>NOT RETAIL (batch 923): what <see cref="MoveGame"/> copies: the game and its language files.</summary>
     internal static long GameBytes(string game) =>
-        TreeBytes(game, "game client") + (LanguageProject(game) is { } language ? TreeBytes(language, "game's language files") : 0);
+        TreeBytes(game, "game client") + LanguageProjects(game).Sum(language => TreeBytes(language, "game's language files"));
 
     /// <summary>
     /// NOT RETAIL (batch 923): the shortcut's repair of an install whose game cannot start where it is (<see cref="PlayerMode"/>): the game and its language
@@ -417,7 +419,7 @@ internal static class PlayerInstall
         if (Directory.Exists(home) && Directory.EnumerateFiles(home, "*", SearchOption.AllDirectories).Any())
             throw new InstallRefusedException($"{home} already contains files. Delete that folder, then start again.");
         List<Move> moves = [new("game client", record.Game, target, Copy: true)];
-        if (LanguageProject(record.Game) is { } language) moves.Add(new("game's language files", language, Path.Combine(home, "projects", Path.GetFileName(language)), Copy: true));
+        foreach (var language in LanguageProjects(record.Game)) moves.Add(new("game's language files", language, Path.Combine(home, "projects", Path.GetFileName(language)), Copy: true));
         Log(profile, $"repair: the game moves from {record.Game} to {target}");
         var leftovers = FolderMove.Execute(moves, deleteOriginals: true, progress, options);
         var moved = record with { Game = target };
@@ -630,7 +632,8 @@ internal static class PlayerInstall
         {
             host = connection.Host, port = connection.Port, certificateSha256 = connection.CertificateSha25664hex, name, shortcut,
             folderShortcut = copy,
-            // NOT RETAIL (Amber Classic): kept across a new invite, so the "switch account" shortcut is made once (EnsureSwitchShortcut).
+            // NOT RETAIL (Amber Classic): an earlier install's "switch account" shortcut, kept across a new invite so the next call of
+            // EnsureSwitchShortcut (just below) finds and deletes it; that call then drops the record.
             switchShortcut = Text(stored, "switchShortcut"),
         });
         PlayerMode.WriteJson(Path.Combine(folder, "stage.json"), new
@@ -656,43 +659,43 @@ internal static class PlayerInstall
     internal const string SwitchAccountArgument = "--switch-account";
 
     /// <summary>
-    /// NOT RETAIL (Amber Classic, owner's request of 18 December 2026): beside the server's shortcut, "&lt;server&gt; - Switch account" on the
-    /// desktop: the same start after forgetting the kept "stay signed in" token (<see cref="StaySignedInFile"/>), so AIR opens on its login
-    /// form. Made once per server: the server's install and an existing install's next start both call this, and server.json records it,
-    /// so a shortcut the player deleted is not made again. Never stops a start or an install. Null when there was nothing to make.
+    /// NOT RETAIL (Amber Classic, owner's request of 18 December 2026): the 1.0.0.126 and 1.0.0.132 lines put "&lt;server&gt; - Switch account" on
+    /// the desktop, the same start after forgetting the kept "stay signed in" token (<see cref="StaySignedInFile"/>). 1.0.0.150 line (owner,
+    /// 20 December 2026: "enlève le switch account"): no such shortcut is made; one an earlier install made (recorded in server.json, or under
+    /// its usual name on the desktop, ours only) is deleted, and the record goes. Unticking the login form's "stay signed in" box still forgets
+    /// the token when AIR closes, so the next start opens on the login form. The <c>--switch-account</c> argument of an old shortcut
+    /// still forgets the token (PlayerMode). Never stops a start or an install. Always null: nothing is made.
     /// </summary>
     internal static string? EnsureSwitchShortcut(PlayerProfile profile, string install, string id)
     {
-        if (!CompanionLine.StaySignedIn) return null;
         var folder = Path.Combine(install, "servers", id);
         var file = Path.Combine(folder, "server.json");
         try
         {
-            if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file)) is not System.Text.Json.Nodes.JsonObject server) return null;
-            if (server["switchShortcut"] is System.Text.Json.Nodes.JsonValue recorded && recorded.TryGetValue<string>(out var made) && made.Length > 0) return null;
+            if (!File.Exists(file) || System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file)) is not System.Text.Json.Nodes.JsonObject server) return null;
             var name = server["name"]?.GetValue<string>() ?? DefaultServerName;
-            var tool = Path.Combine(install, ToolFolder);
-            var record = ReadRecord(profile);
-            var icon = record is null ? Path.Combine(tool, WindowlessName) : Path.Combine(record.Game, GameExecutable);
-            string? path = null;
-            for (var number = 1; number < 100 && path is null; number++)
+            var candidates = new List<string>();
+            if (server["switchShortcut"] is System.Text.Json.Nodes.JsonValue recorded && recorded.TryGetValue<string>(out var made) && made.Length > 0)
+                candidates.Add(made);
+            candidates.Add(Path.Combine(profile.Desktop, $"{name} - Switch account.lnk"));
+            foreach (var path in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+                if (IsOurSwitchShortcut(path, id))
+                {
+                    File.Delete(path);
+                    Log(profile, $"switch-account shortcut: removed {path}");
+                }
+            if (server.ContainsKey("switchShortcut"))
             {
-                var candidate = Path.Combine(profile.Desktop, (number == 1 ? $"{name} - Switch account" : $"{name} - Switch account {number}") + ".lnk");
-                if (!File.Exists(candidate) || IsOurSwitchShortcut(candidate, id)) path = candidate;
+                server.Remove("switchShortcut");
+                PlayerMode.WriteJson(file, server);
             }
-            if (path is null) return null;
-            ShellLink.Write(path, new ShellLink.Link(Path.Combine(tool, WindowlessName), $"--shortcut {id} {SwitchAccountArgument}", tool, icon, 0,
-                $"Forget the kept sign-in for {name} and open the login screen"));
-            server["switchShortcut"] = path;
-            PlayerMode.WriteJson(file, server);
-            return path;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
                                               or InvalidOperationException or System.Runtime.InteropServices.COMException or ArgumentException)
         {
-            Log(profile, $"switch-account shortcut: not made ({exception.Message})");
-            return null;
+            Log(profile, $"switch-account shortcut: not removed ({exception.Message})");
         }
+        return null;
     }
 
     internal static bool IsOurSwitchShortcut(string path, string id)

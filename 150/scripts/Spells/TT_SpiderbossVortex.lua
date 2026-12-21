@@ -3,7 +3,8 @@
 -- units into him" (mobafire guide, January 2013). The record: a homing web (CastType 1, MissileEffect TT_spider_mis.troy, MissileSpeed 1300)
 -- at one unit within CastRange 1500, the WebReel animation, ChannelDuration 1.4, the stub flags NotSingleTargetSpell and IsDamagingSpell and
 -- preloads TT_SpiderbossVortexStun (whose stub preloads tt_spider_webreel_beam.troy); TT_SpiderbossVortexCaster preloads tt_spider_webreel.troy.
--- When the web lands, every enemy unit within CastRange in the cone in front of Vilemaw (CastConeAngle, the whole opening) is reeled in
+-- When the web lands, every enemy unit within CastRange in the cone in front of Vilemaw (which never turns: Riot's server sent no facing for it
+-- in its one replayed fight, 1.0.0.151 0b45a6be; the rotation casts the Vortex only at a champion inside the cone) (CastConeAngle, the whole opening) is reeled in
 -- (TT_SpiderbossVortexStun) for ChannelDuration. Reconstruction: the cone is the record's CastConeAngle (45, the field's default: the spell
 -- targets a unit, TargettingType 1), the reel lasts the channel, and the spell deals no damage (the records hold no amount).
 TargetExecuteBuildingBlocks = {
@@ -12,7 +13,6 @@ TargetExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Reel", SpellName = "TT_SpiderbossVortex", DataField = "ChannelDuration" } },
   { Function = BBMath, Params = { Src1Var = "Cone", Src1Value = 0, Src2Value = 0.5, DestVar = "Half", MathOp = MO_MULTIPLY } },
   { Function = BBMath, Params = { Src1Var = "Cone", Src1Value = 0, Src2Value = -0.5, DestVar = "NegHalf", MathOp = MO_MULTIPLY } },
-  { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "Target" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "tt_spider_webreel.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0,
       FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false,
       FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },

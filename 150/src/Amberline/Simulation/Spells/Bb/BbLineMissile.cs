@@ -109,7 +109,11 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
         _fromStart = BbChampionModule.RawCount(data, "SpellData*LineMissileCollisionFromStartPoint") != 0;
         _tracked = tracked is not null && Tracks(data) ? tracked : null;
         _position = _origin = launchFrom ?? caster.Position;
-        _flight = new BbMissileFlight(host, script, spellName, caster, slot, rank, 0.0, castInfo, data) { Height = _height };
+        _flight = new BbMissileFlight(host, script, spellName, caster, slot, rank, 0.0, castInfo, data)
+        {
+            Height = _height,
+            EndHeightAugment = ChampionSpellSupport.RawNumber(data, "SpellData*LineMissileTargetHeightAugment"),
+        };
     }
 
     /// <summary>

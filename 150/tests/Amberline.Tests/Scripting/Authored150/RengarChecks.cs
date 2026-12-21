@@ -132,6 +132,37 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(Dist150(rengar.Position, annie.Position) < 250.0, "next to Annie: " + Dist150(rengar.Position, annie.Position));
     }
 
+    // Discord report of 20 December 2026 ("Passive Jump doesnt count as a Autoattack"): Riot's 1.0.0.151 server dealt the attack's damage as
+    // Rengar landed (230 of 247 leaps), with no attack packet and no windup after the landing.
+    [Check("scripting.authored150-rengar-leap-lands-his-attack")]
+    public static void RengarLeapAttack()
+    {
+        using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+        var rengar = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(rengar.Position.X + 500.0, rengar.Position.Z);
+        RealHealth150(match, annie);
+        TestAssert.True(Cast150(match, rengar, 3, rengar.Position), "Thrill of the Hunt is cast");
+        match.Runtime.Tick(1.3);
+        Attack150(match, 0, annie);
+        int? landed = null, hit = null;
+        var hits = 0;
+        var was = false;
+        var health = annie.Health;
+        for (var frame = 0; frame < 45; frame++)
+        {
+            match.Runtime.Tick(1.0 / 30.0);
+            var dashing = HasBuff150(rengar, "RengarNewPassiveBuffDash");
+            if (was && !dashing) landed ??= frame;
+            was = dashing;
+            if (health - annie.Health > 1.0) { hit ??= frame; hits++; }
+            health = annie.Health;
+        }
+        TestAssert.True(landed is not null, "he leaps and lands");
+        TestAssert.True(hit is not null && hit - landed <= 1, $"the attack lands with him (landed frame {landed}, hit frame {hit})");
+        TestAssert.Equal(1, hits, "one attack in the second after the landing: the next one waits for his attack timer");
+    }
+
     [Check("scripting.authored150-rengar-bonetooth-necklace-counts-trophies")]
     public static void RengarBonetooth()
     {
@@ -162,5 +193,58 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.HeroStats.Refresh(rengar);
         TestAssert.Equal(9, Stacks150(rengar, "RengarTrophyStacks"), "nine trophies");
         TestAssert.Near(speed + 25.0, rengar.Speed, 1.0, "+25 movement speed from six trophies");
+    }
+
+    // Riot 1.0.0.151 spectator replays (16 with Rengar): icon byte 0 on Q/W/E every 0.25 s below five Ferocity; at five, byte 1 on the
+    // ranked slots and a 0.25 s cooldown on the three, whatever was left on them; the empowered cast puts the icons back in its own
+    // frame and gives each basic ability back what was left of its cooldown (wiki 13/11/2012: the two sets do not share cooldowns).
+    [Check("scripting.authored150-rengar-five-ferocity-swaps-the-icons")]
+    public static void RengarEmpoweredIcons()
+    {
+        using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+        var rengar = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(rengar.Position.X + 300.0, rengar.Position.Z);
+        rengar.SpellRanks[0] = 1; rengar.SpellRanks[1] = 0; rengar.SpellRanks[2] = 1;
+        rengar.Mana = 0.0;
+        match.Runtime.Tick(0.3);
+        byte Icon(int slot) => rengar.SpellSlotIcons.TryGetValue((byte)slot, out var icon) ? icon : (byte)0xFF;
+        for (var slot = 0; slot < 3; slot++) TestAssert.Equal((byte)0, Icon(slot), $"slot {slot} normal below five Ferocity");
+
+        rengar.SpellCooldowns[0] = 6.0; rengar.SpellCooldowns[1] = 0.0; rengar.SpellCooldowns[2] = 0.0;
+        rengar.Mana = 5.0;
+        match.Runtime.Tick(0.27);
+        TestAssert.Equal((byte)1, Icon(0), "Q empowered");
+        TestAssert.Equal((byte)0, Icon(1), "W not ranked: no empowered icon");
+        TestAssert.Equal((byte)1, Icon(2), "E empowered");
+        for (var slot = 0; slot < 3; slot++)
+            TestAssert.True(rengar.SpellCooldowns[slot] > 0.0 && rengar.SpellCooldowns[slot] <= 0.25, $"slot {slot} locked 0.25 s, Q's 6 s too: {rengar.SpellCooldowns[slot]}");
+
+        rengar.SpellRanks[1] = 1;
+        match.Runtime.Tick(0.3);
+        TestAssert.Equal((byte)1, Icon(1), "W ranked while full");
+
+        TestAssert.True(Cast150(match, rengar, 1, rengar.Position), "an empowered roar while Q's basic cooldown runs");
+        for (var slot = 0; slot < 3; slot++) TestAssert.Equal((byte)0, Icon(slot), $"slot {slot} back to normal");
+        TestAssert.Near(0.0, rengar.Mana, 0.01, "Ferocity spent");
+        // The roar's cast frame gives the cooldowns back.
+        match.Runtime.Tick(0.3);
+        // Q: 6 s minus the ~0.9 s since five; W and E: ready (the empowered roar costs W nothing).
+        TestAssert.Near(5.1, rengar.SpellCooldowns[0], 0.2, "Q's basic cooldown back");
+        TestAssert.Near(0.0, rengar.SpellCooldowns[1], 0.05, "W free: the empowered roar has no cooldown");
+        TestAssert.Near(0.0, rengar.SpellCooldowns[2], 0.05, "E ready");
+        TestAssert.True(Cast150(match, rengar, 1, rengar.Position), "the basic roar right after the empowered one");
+        TestAssert.True(rengar.SpellCooldowns[1] > 10.0, "the basic roar has its cooldown: " + rengar.SpellCooldowns[1]);
+
+        // The bola the same way: an empowered E while the basic one still has 4 s left leaves it 4 s minus the time at five.
+        rengar.SpellCooldowns[0] = 0.0; rengar.SpellCooldowns[2] = 4.0;
+        rengar.Mana = 5.0;
+        match.Runtime.Tick(0.3);
+        TestAssert.True(rengar.SpellCooldowns[2] <= 0.25, "E locked 0.25 s: " + rengar.SpellCooldowns[2]);
+        match.Runtime.Tick(0.3);
+        TestAssert.True(Cast150(match, rengar, 2, annie.Position, annie), "an empowered bola while the basic one recharges");
+        match.Runtime.Tick(0.5);
+        TestAssert.Near(0.0, rengar.Mana, 1.01, "Ferocity spent (the bola may give one back)");
+        TestAssert.True(rengar.SpellCooldowns[2] is > 2.0 and < 3.8, "E's basic cooldown back: " + rengar.SpellCooldowns[2]);
     }
 }

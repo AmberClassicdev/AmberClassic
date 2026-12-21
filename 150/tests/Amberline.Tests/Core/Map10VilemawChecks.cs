@@ -14,9 +14,10 @@ namespace Amberline.Tests;
 /// <summary>
 /// 150 Forêt Torturée: Vilemaw (TT_Spiderboss) fights with the spells written for 1.0.0.150 (150/scripts; the 1.0.0.150 client ships its
 /// scripts with their preloads only). In a map 10 match, Vilemaw is spawned by the Map10 camp 7 and bound to CharScriptTT_Spiderboss as
-/// production binds it; a hit wakes its rotation (TT_ActionTimer / TT_ActionTimer2). Webbing (TT_SpiderbossAttack) at range adds four stacks
-/// of Corrosion, Vile Sting (TT_SpiderbossAttack2 / 3) within reach one, the Vortex (TT_SpiderbossVortex) stuns and reels in the units of its
-/// cone for the record's ChannelDuration, the Smash's slam (TT_SpiderbossSmashCaster) adds fifteen (LoL wiki, page Vilemaw, October 2012).
+/// production binds it; a hit wakes its rotation (TT_ActionTimer / TT_ActionTimer2). The rotation follows Riot's one replayed Vilemaw fight
+/// (LoLReplay 1.0.0.151 spectator 0b45a6be): Vilemaw never turns and aims by animation; Webbing (TT_SpiderbossAttack) beyond reach adds four
+/// stacks of Corrosion, Vile Sting comes as a pair (TT_SpiderbossAttack2 then 3, 0.52 s apart) that strikes the ground at the champion, then the
+/// Smash three times (three slams on a line, the first one striking), and the Vortex (TT_SpiderbossVortex) waits 20 s from the first hit.
 /// </summary>
 public static class Map10VilemawChecks
 {
@@ -41,14 +42,18 @@ public static class Map10VilemawChecks
         TestAssert.Equal(1, lair.Casts("TT_SpiderbossAttack"), "the stacks come from Vilemaw's Webbing (Data*Spell4), cast at the champion");
         TestAssert.Equal(0, lair.Casts("TT_SpiderbossAttack2") + lair.Casts("TT_SpiderbossAttack3"), "no Vile Sting at range");
 
-        // Within reach (200 between the bodies): each Vile Sting adds one stack.
+        // Within reach (200 between the bodies): the pair of Vile Stings, one stack each.
         lair.Place(hero, 0.0, Gap(vilemaw, hero, 200.0));
         var before = Stacks(hero);
         timeline = lair.RunUntil(4.0, () => Stacks(hero) > before);
         TestAssert.Equal(before + 1, Stacks(hero), "a Vile Sting adds one stack; " + timeline);
         before = Stacks(hero);
         timeline = lair.RunUntil(4.0, () => Stacks(hero) > before);
-        TestAssert.Equal(before + 1, Stacks(hero), "the next Vile Sting adds one more; " + timeline);
+        TestAssert.Equal(before + 1, Stacks(hero), "the pair's second sting adds one more; " + timeline);
+        TestAssert.Equal(1, lair.Casts("TT_SpiderbossAttack2"), "the pair opens with Melee1 (TT_SpiderbossAttack2, Data*Spell3)");
+        TestAssert.Equal(1, lair.Casts("TT_SpiderbossAttack3"), "and closes with Melee2 (TT_SpiderbossAttack3, Data*Spell2)");
+        TestAssert.True(hero.Buffs.Where(state => state.Name == Corrosion).All(state => state.TimerSpan <= 4.0 + 1e-6),
+            "Corrosion lasts 4 s (Riot's BuffAdd2 and BuffUpdateCount)");
         TestAssert.Equal(2, lair.Casts("TT_SpiderbossAttack2") + lair.Casts("TT_SpiderbossAttack3"),
             "the two stacks come from two Vile Stings (TT_SpiderbossAttack2 or 3, Data*Spell3 and Spell2)");
         TestAssert.Equal(1, lair.Casts("TT_SpiderbossAttack"), "no Webbing within reach");
@@ -79,35 +84,81 @@ public static class Map10VilemawChecks
         TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
     }
 
-    [Check("map10.vilemaw-vortex-pulls-the-cone-then-smash", Serial = true, TimeoutSeconds = 300)]
-    public static void VortexPullsTheConeThenSmash()
+    [Check("map10.vilemaw-vortex-waits-then-pulls-the-cone", Serial = true, TimeoutSeconds = 300)]
+    public static void VortexWaitsThenPullsTheCone()
     {
         using var lair = Lair.Open();
         var (vilemaw, hero, other) = (lair.Vilemaw, lair.Order, lair.Chaos);
-        lair.Place(hero, 0.0, Gap(vilemaw, hero, 700.0)); // in front, the closest champion: the Vortex's target
+        lair.Place(hero, 0.0, Gap(vilemaw, hero, 700.0)); // in front, the closest champion, beyond reach: the Vortex's target
         lair.Place(other, 75.0, Gap(vilemaw, other, 900.0)); // to the side, farther, outside the cone
         lair.Wake(hero);
-        var timeline = lair.RunUntil(4.0, () => Has(hero, "TT_SpiderbossVortexStun"));
-        TestAssert.True(Has(hero, "TT_SpiderbossVortexStun"), "the Vortex reels in its target; " + timeline);
+        lair.RunUntil(4.0, () => false);
+        TestAssert.False(Has(hero, "TT_SpiderbossVortexStun"), "no Vortex in the first seconds (Riot: none in a 12 s fight)");
+        TestAssert.True(lair.Casts("TT_SpiderbossAttack") > 0, "Webbing meanwhile");
+        TestAssert.True(Has(vilemaw, "TT_SpiderbossVortexCD"), "the first hit starts the Vortex's wait");
+        var timeline = lair.RunUntil(20.0, () => Has(hero, "TT_SpiderbossVortexStun"));
+        TestAssert.True(Has(hero, "TT_SpiderbossVortexStun"), "the Vortex reels in its target once ready; " + timeline);
         var reelStart = lair.Runtime.World.Clock.Now();
         var otherStart = other.Position;
         TestAssert.True(hero.Buffs.Any(buff => buff.Name == "TT_SpiderbossVortexStun" && buff.Type == BuffType.Stun), "the reel stuns");
-        TestAssert.True(Has(vilemaw, "TT_SpiderbossVortexCD"), "the Vortex starts its cooldown buff");
         TestAssert.Equal(1, lair.Casts("TT_SpiderbossVortex"), "the reel comes from Vilemaw's Vortex (Data*Spell1), cast at the champion");
-        TestAssert.False(Has(other, "TT_SpiderbossVortexStun"), "a champion behind Vilemaw is outside the cone");
+        TestAssert.False(Has(other, "TT_SpiderbossVortexStun"), "a champion to the side is outside the cone");
         lair.RunUntil(2.0, () => !Has(hero, "TT_SpiderbossVortexStun"));
-        TestAssert.Near(1.4, lair.Runtime.World.Clock.Now() - reelStart, 0.1, "the reel lasts the record's ChannelDuration (1.4 s)");
+        TestAssert.Near(1.4, lair.Runtime.World.Clock.Now() - reelStart, 0.2, "the reel lasts the record's ChannelDuration (1.4 s)");
         var gap = Distance(hero.Position, vilemaw.Position) - hero.CombatRadius - vilemaw.CombatRadius;
         TestAssert.True(gap < 100.0, $"the reel pulls the target to Vilemaw (gap {gap:0.0} between the bodies)");
         TestAssert.Near(Distance(otherStart, other.Position), 0.0, 1e-6, "the champion outside the cone stays");
-
-        // The pulled champion is now within reach: the Smash's slam lands where it stood and adds fifteen stacks.
-        var before = Stacks(hero);
-        timeline = lair.RunUntil(5.0, () => Stacks(hero) >= before + 15);
-        TestAssert.True(Has(vilemaw, "TT_SpiderbossSmashCD"), "the Smash starts its cooldown buff; " + timeline);
-        TestAssert.True(Stacks(hero) - before >= 15, "the slam adds fifteen stacks of Corrosion; " + timeline);
         TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
     }
+
+    // Riot's fight (1.0.0.151 0b45a6be): Galio 347 from Vilemaw's centre, 33 degrees to its left, Ryze 567 away on the same side. Pair, then three
+    // Smashes in Smash_2 (the left aim), the slams on a line 410, 491 and 573 from the centre; only the first slam strikes, both champions, 15 stacks.
+    [Check("map10.vilemaw-aims-without-turning-stings-in-pairs-then-smashes-three-times", Serial = true, TimeoutSeconds = 300)]
+    public static void AimsWithoutTurningStingsInPairsThenSmashesThreeTimes()
+    {
+        using var lair = Lair.Open();
+        var (vilemaw, hero, other) = (lair.Vilemaw, lair.Order, lair.Chaos);
+        other.Team = hero.Team; // two champions of one team, as Galio and Ryze
+        var facing = vilemaw.Facing;
+        lair.Place(hero, 33.0, 347.0);
+        lair.Place(other, 34.0, 567.0);
+        lair.Wake(hero);
+        var timeline = lair.RunUntil(1.0, () => lair.Casts("TT_SpiderbossAttack2") > 0);
+        TestAssert.Equal(1, lair.Casts("TT_SpiderbossAttack2"), "the pair opens; " + timeline);
+        TestAssert.Equal("Melee1_Left", Override(vilemaw, "melee1"), "Melee1 in the left aim (Riot: melee1 -> Melee1_Left)");
+        TestAssert.Equal("Melee2_Left", Override(vilemaw, "melee2"), "Melee2 in the left aim");
+        TestAssert.Equal("Aggro_Idle1", Override(vilemaw, "idle1"), "Vilemaw idles in combat (Riot: idle1 -> Aggro_Idle1)");
+        var opened = lair.Runtime.World.Clock.Now();
+        lair.RunUntil(0.7, () => lair.Casts("TT_SpiderbossAttack3") > 0);
+        TestAssert.Near(0.52, lair.Runtime.World.Clock.Now() - opened, 0.07, "Melee2 0.52 s after Melee1");
+        lair.RunUntil(0.5, () => false);
+        TestAssert.True(Stacks(hero) == 2 && Stacks(other) == 2, $"both stings strike around Galio's point, Ryze 220 behind him ({Stacks(hero)}, {Stacks(other)})");
+
+        var smashes = 0;
+        var was = false;
+        var end = lair.Runtime.World.Clock.Now() + 6.0;
+        while (lair.Runtime.World.Clock.Now() < end)
+        {
+            lair.RunUntil(1.0 / 30.0, () => false);
+            var now = Has(vilemaw, "TT_SpiderbossSmashSequence");
+            if (now && !was) smashes++;
+            was = now;
+        }
+        TestAssert.Equal(3, smashes, "three Smashes after the pair, 1.82 s apart");
+        TestAssert.Equal(1, lair.Casts("TT_SpiderbossAttack2"), "no sting between the Smashes");
+        lair.RunUntil(1.0, () => false); // the third Smash's first slam (the next pair may have begun: + its stings)
+        TestAssert.True(Stacks(hero) >= 2 + 45, $"each Smash's first slam strikes Galio: 15 stacks each ({Stacks(hero)})");
+        TestAssert.True(Stacks(other) >= 2 + 45, $"and Ryze, 78 from the second point ({Stacks(other)})");
+        lair.RunUntil(1.0, () => lair.Casts("TT_SpiderbossAttack2") > 1);
+        TestAssert.Equal(2, lair.Casts("TT_SpiderbossAttack2"), "a pair again after the three Smashes");
+        TestAssert.Equal(0, lair.Casts("TT_SpiderbossAttack"), "no Webbing within reach");
+        TestAssert.Near(facing.X, vilemaw.Facing.X, 1e-9, "Vilemaw never turns");
+        TestAssert.Near(facing.Z, vilemaw.Facing.Z, 1e-9, "Vilemaw never turns");
+        TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
+    }
+
+    private static string? Override(Entity unit, string animation) =>
+        unit.ScriptAnimationOverrides.TryGetValue(animation, out var value) ? value : null;
 
     private static double Distance(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 

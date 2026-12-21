@@ -1090,6 +1090,7 @@ public sealed partial class UtilityBrain : IBrain
         WatchMissing(o);
         if (Turrets(o, acts)) return;
         if (Skyfall(o, acts)) return;
+        if (Paranoia(o, acts)) return;
         var rift = o.Lanes.Count == 3;
         // Sundial server.bot.utility.sr-chase: a chase of a hero out of reach into its fountain or turret cover is stopped.
         if (rift && !me.Dead && !o.Self.Casting && Enemy(o, me.AttackTarget) is { } chased && !Dive(o, chased) &&
@@ -1726,8 +1727,8 @@ public sealed partial class UtilityBrain : IBrain
             Task = "retreat";
             var t = Progress(o, me.Position) - 0.08;
             // Sundial server.bot.utility.retreat-home: far off its lane with a hero just seen, the fountain stays the goal.
-            var offLane = o.Lanes.Count == 3 && Distance(LanePoint(o, Progress(o, me.Position)), me.Position) > 1200.0 &&
-                o.Time - _faced < RecallSettle;
+            // Amber Classic: on the Twisted Treeline too (its lane is one of the two side lanes, see Retreat's OffLane).
+            var offLane = (o.Lanes.Count == 3 || Tt(o)) && OffLane(o, me.Position) && o.Time - _faced < RecallSettle;
             if (onFoot || offLane || t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain))
                 Move(o, o.OwnFountain, acts);
             else
@@ -3359,6 +3360,11 @@ public sealed partial class UtilityBrain : IBrain
                 if (ulted) return true;
                 continue;
             }
+            if (Feast(o, s, slot, monster is null ? focusTarget : null, acts) is bool fed)
+            {
+                if (fed) return true;
+                continue;
+            }
             if (Forms150(o, s, slot, monster is null ? focusTarget : null, chaser, escaping, acts) is bool swapped)
             {
                 if (swapped) return true;
@@ -3698,8 +3704,8 @@ public sealed partial class UtilityBrain : IBrain
     }
 
     /// <summary>
-    /// Amber Classic (owner, 18 December 2026: "ultimates by kind"): executions go only when the data's damage kills (Cho'Gath's Feast:
-    /// Effect2 300-650 + 0.7 AP, true; Garen's Judgment: Effect1 175-525 + 1 per Effect2 (3.5-2.5) missing health, magic; Veigar's
+    /// Amber Classic (owner, 18 December 2026: "ultimates by kind"): executions go only when the data's damage kills (Cho'Gath's Feast
+    /// has its own rule: UtilityBrain.Feast.cs; Garen's Judgment: Effect1 175-525 + 1 per Effect2 (3.5-2.5) missing health, magic; Veigar's
     /// Primordial Burst: Effect1 250-500 + 1.2 AP, magic); channels (Miss Fortune, Nunu, Galio, Katarina) only on two champions in their
     /// area or a held one; Karthus's Requiem and Soraka's Wish reach the whole map (GlobalUltimate).
     /// </summary>
@@ -3707,7 +3713,7 @@ public sealed partial class UtilityBrain : IBrain
 
     private static UltKind? UltimateKind(string name) => name switch
     {
-        "Feast" or "GarenJustice" or "VeigarPrimordialBurst" => UltKind.Execute,
+        "GarenJustice" or "VeigarPrimordialBurst" => UltKind.Execute,
         "MissFortuneBulletTime" or "AbsoluteZero" or "GalioIdolOfDurand" or "DeathLotus" => UltKind.Channel,
         _ => null,
     };
@@ -3718,7 +3724,6 @@ public sealed partial class UtilityBrain : IBrain
         var magic = 100.0 / (100.0 + Math.Max(0.0, target.SpellBlock));
         var damage = s.Name switch
         {
-            "Feast" => s.Amount2 + s.Coefficient * me.AbilityPower,
             "GarenJustice" => (s.Amount + (s.Amount2 > 0.0 ? (target.MaxHealth - target.Health) / s.Amount2 : 0.0)) * magic,
             _ => (s.Amount + s.Coefficient * me.AbilityPower) * magic,
         };
@@ -4275,7 +4280,10 @@ public sealed partial class UtilityBrain : IBrain
                 // Amber Classic (owner, 18 December 2026: "learn what is relevant"; a player: "bait and dodge"): how often this spell hit a
                 // hero at this distance, moving or standing (BotMemory.HitRate, from 20 throws): under a quarter it is not thrown (unless the
                 // hero is held); from half, the 600 rule below is lifted.
-                var throwKey = target.Kind == UnitKind.Hero && leads ? BotMemory.ThrowKey(s.Name, Distance(me.Position, target.Position), target.Path.Count > 0) : null;
+                // Amber Classic (owner, 20 December 2026: "Ashe's E, a vision spell, is counted as a missed throw, so the bot stops casting
+                // it"): a throw is judged a hit by the spell's damage on the hero (BrainSeats.WatchHit), so only a spell the table shows
+                // dealing damage is kept in that memory; one without (Ashe's Hawkshot) is neither learned nor held back by it.
+                var throwKey = target.Kind == UnitKind.Hero && leads && s.Facts.Damage > 0.0 ? BotMemory.ThrowKey(s.Name, Distance(me.Position, target.Position), target.Path.Count > 0) : null;
                 var rate = throwKey is null ? null : o.Memory?.HitRate(throwKey);
                 if (rate < 0.25 && !target.Immobile) return null;
                 if (leads && s.LineWidth > 0.0 && target.Kind == UnitKind.Hero && !target.Immobile && target.Path.Count > 0)
@@ -4601,8 +4609,12 @@ public sealed partial class UtilityBrain : IBrain
                     Task = "xp-hold";
                     break;
                 }
+                // Amber Classic (owner, 20 December 2026, Twisted Treeline game f70c57a3 at 6:05: Master Yi, top laner, retreated from the
+                // enemy's altar side toward their base and died there): far off its lane, its place on the lane is the route's nearest point,
+                // which can be the far end in the enemy's base; walking back along the lane from there goes through it. It walks home.
                 var t = Math.Min(Progress(o, me.Position) - 0.08, front - 0.06);
-                if (t <= 0.0 || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain)) Move(o, o.OwnFountain, acts);
+                if (t <= 0.0 || OffLane(o, me.Position) || Distance(LanePoint(o, t), o.OwnFountain) >= Distance(me.Position, o.OwnFountain))
+                    Move(o, o.OwnFountain, acts);
                 else MoveOnLane(o, KeepOutOfTurrets(o, LanePoint(o, t)), acts);
                 break;
             }
@@ -6042,6 +6054,9 @@ public sealed partial class UtilityBrain : IBrain
             if (e.Id == id) return e;
         return null;
     }
+
+    /// <summary>More than 1200 from its lane's route (Sundial's retreat-home distance).</summary>
+    private static bool OffLane(Observation o, Position2 p) => o.Lane.Count >= 2 && Distance(LanePoint(o, Progress(o, p)), p) > 1200.0;
 
     private static bool NearLane(Observation o, Position2 p)
     {

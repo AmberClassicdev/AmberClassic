@@ -126,9 +126,13 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
     /// </summary>
     public event Action<uint, uint>? UnboundEffectAtDeadUnit;
     public IReadOnlyList<ReplicationObserver> Observers => _observers;
+    /// <summary>Follows the routes queued for every client (MatchRuntime sets it); null in checks that build a delivery alone.</summary>
+    public RouteDrift? RouteDrift { get; set; }
+
     public void Enqueue(ReplicationMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
+        if (RouteDrift is { } drift && message is PacketReplicationMessage { ObserverId: null } routed) drift.Note(routed.Packet);
         if (message is EffectCreateReplicationMessage { Persistent: true, EffectNetId: not 0 } effect)
             _persistentEffects[effect.EffectNetId] = (effect, SimulationTime());
         else if (message is EffectDestroyReplicationMessage destroy)
@@ -248,6 +252,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         RefreshManagedBallProjections();
         QueueHealAnnouncements();
         DropPreDeathStarts();
+        MoveHeroDeathsBehindTheirBuffClears();
         AnnounceCastsBeforeTheirSlotRenames();
         MoveToggleCarriersBehindTheirSlotRenames();
         _queuedTemplateIds.Clear();
@@ -331,8 +336,8 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         var layers = _characterData.Values.OrderBy(model => model.Change).ToArray();
         foreach (var observer in active)
         {
-            // Repair both a missed push and a missed pop after fog/reconnect. A pop clears the client's whole stack of the unit (SendCharacterData),
-            // so the pushes follow it, oldest first: the newest layer ends on top.
+            // Repair both a missed push and a missed pop after fog/reconnect. A pop erases only its own layer on the 150 client (SendCharacterData);
+            // missing pushes follow, oldest first.
             foreach (var key in observer.View.CharacterData.Where(key =>
                          observer.View.Visible.Contains(key.Actor) && !_characterData.ContainsKey(key)).ToArray())
                 SendCharacterData(observer, new(key.Actor, key.Change, null));
@@ -438,8 +443,10 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         TeamVisibilityState teamState,
         IReadOnlySet<uint> oldVisible)
     {
-        var routeVisible = new HashSet<uint>(oldVisible);
-        routeVisible.UnionWith(observer.View.Visible);
+        // NOT RETAIL (Amber Classic, garbage collection, 20 December 2026): the union of the two sets is read in place instead of copied for
+        // every message and every observer (a cloud bench of a v1 game: 5 % of the allocations). Route only asks Contains, and nothing it
+        // calls changes the view's Visible set (the shrines change it before the messages are routed).
+        var routeVisible = new UnionSet(oldVisible, observer.View.Visible);
         switch (message)
         {
             case CharacterDataReplicationMessage model:
@@ -719,4 +726,32 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         IReadOnlyList<VisionProvider> Providers,
         HashSet<uint> Raw,
         HashSet<uint> VisibleBalls);
+}
+
+/// <summary>
+/// NOT RETAIL (Amber Classic, garbage collection): the union of two sets, read in place (ReplicationDelivery.Route). Contains reads both;
+/// any other member copies the union once.
+/// </summary>
+internal sealed class UnionSet(IReadOnlySet<uint> first, IReadOnlySet<uint> second) : IReadOnlySet<uint>
+{
+    private HashSet<uint>? _copy;
+
+    private HashSet<uint> Copy()
+    {
+        if (_copy is not null) return _copy;
+        var copy = new HashSet<uint>(first);
+        copy.UnionWith(second);
+        return _copy = copy;
+    }
+
+    public bool Contains(uint item) => first.Contains(item) || second.Contains(item);
+    public int Count => Copy().Count;
+    public IEnumerator<uint> GetEnumerator() => Copy().GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    public bool IsProperSubsetOf(IEnumerable<uint> other) => Copy().IsProperSubsetOf(other);
+    public bool IsProperSupersetOf(IEnumerable<uint> other) => Copy().IsProperSupersetOf(other);
+    public bool IsSubsetOf(IEnumerable<uint> other) => Copy().IsSubsetOf(other);
+    public bool IsSupersetOf(IEnumerable<uint> other) => Copy().IsSupersetOf(other);
+    public bool Overlaps(IEnumerable<uint> other) => Copy().Overlaps(other);
+    public bool SetEquals(IEnumerable<uint> other) => Copy().SetEquals(other);
 }

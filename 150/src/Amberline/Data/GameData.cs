@@ -714,18 +714,29 @@ public sealed partial class GameData
     /// the loader that fills them was not. The shipped keys are <c>Data*SpellsUpLevels1</c> to <c>4</c> (the key hashes of the four
     /// <c>fea777fc</c> to <c>fea777ff</c> entries of the character inibins match those names), each a string of six space-separated levels:
     /// Udyr "1 3 5 7 9 99" in all four slots (his R is a normal rank-five spell), Karma Q, W and E "1 3 5 7 9 11" and R "1 95 96 97 98 99".
+    /// A row whose levels all fit a byte tenth is stored as a byte vector instead (the client reads it divided by ten,
+    /// <see cref="InibinValue.AsClientVector"/>): in 1.0.0.150 Elise, EliseSpider and Jayce R "1 6 11 16" (raw 10 60 110 160, with
+    /// Data*MaxLevels 5 5 5 4), Syndra and Zilean R "6 11 16". Before this was read, Elise and Jayce could not take R at level 1 nor a fourth rank.
     /// </summary>
     public int SpellRankGate(string championName, int slot, int rank)
     {
         if ((uint)slot >= (uint)NormalSpellRankGates.Length) throw new ArgumentOutOfRangeException(nameof(slot));
         if (rank < 1) throw new ArgumentOutOfRangeException(nameof(rank));
-        if (Champion(championName).Raw.TryGetValue(InibinReader.KeyHash($"Data*SpellsUpLevels{slot + 1}"), out var value) &&
-            value.Kind == InibinValueKind.String)
+        if (Champion(championName).Raw.TryGetValue(InibinReader.KeyHash($"Data*SpellsUpLevels{slot + 1}"), out var value))
         {
-            var levels = value.AsString().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (rank <= levels.Length && int.TryParse(levels[rank - 1], System.Globalization.NumberStyles.Integer,
-                    System.Globalization.CultureInfo.InvariantCulture, out var level))
-                return level;
+            if (value.Kind == InibinValueKind.String)
+            {
+                var levels = value.AsString().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (rank <= levels.Length && int.TryParse(levels[rank - 1], System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out var level))
+                    return level;
+            }
+            else if (value.Vector is not null)
+            {
+                var levels = value.AsClientVector();
+                if (rank <= levels.Count)
+                    return (int)Math.Round(levels[rank - 1], MidpointRounding.AwayFromZero);
+            }
         }
         var row = NormalSpellRankGates[slot];
         return rank <= row.Length ? row[rank - 1] : 99;

@@ -5,6 +5,7 @@ using Amberline.Network.Protocol;
 using Amberline.Network.Replication;
 using Amberline.Network.Sessions;
 using Amberline.Simulation.Maps;
+using Amberline.Simulation.Spells;
 
 namespace Amberline.Tests;
 
@@ -63,6 +64,23 @@ public static class Map10TreelineWireChecks
                 runtime.Tick(step);
             }
             TestAssert.Equal(Team.Order, west.Owner, "Order takes the West altar");
+
+            // The altars' buffs as Riot's server sent them (1.0.0.151 Twisted Treeline replays 0b45a6be, 6204835c, 8c52f4f3): the capture's
+            // TreelineLanternCap hidden and cast by the altar, the tier buff shown and cast by its holder, both under [Character]TT_Buffplat_L00.
+            var ofCapture = sent.Skip(from).Select(packet => packet.Bytes).ToList();
+            var capAdd = ofCapture.FirstOrDefault(bytes => IsAddOf(bytes, hero.NetId, "TreelineLanternCap"));
+            TestAssert.True(capAdd is not null, "the capturing champion gets TreelineLanternCap");
+            TestAssert.Equal(1, (int)capAdd![8], "TreelineLanternCap is hidden (no icon in the buff bar)");
+            TestAssert.Equal(west.Unit!.NetId, BinaryPrimitives.ReadUInt32LittleEndian(capAdd.AsSpan(21)), "TreelineLanternCap is cast by the altar");
+            var tierAdd = ofCapture.FirstOrDefault(bytes => IsAddOf(bytes, hero.NetId, "TreelineMasterBuffT1Left"));
+            TestAssert.True(tierAdd is not null, "Order gets TreelineMasterBuffT1Left");
+            TestAssert.Equal(0, (int)tierAdd![8], "the tier buff is shown");
+            TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(tierAdd.AsSpan(21)), "the tier buff is cast by its holder");
+            var sink = runtime.Spells.Effects as ProtocolSpellEffectSink;
+            TestAssert.True(sink is not null, "the production match sends effects through ProtocolSpellEffectSink");
+            var altarPackage = Patch150Wire.CharacterPackageHash("TT_Buffplat_L", 0);
+            TestAssert.Equal(altarPackage, sink!.BuffPackageOf(hero.NetId, capAdd[5]), "TreelineLanternCap goes under [Character]TT_Buffplat_L00");
+            TestAssert.Equal(altarPackage, sink.BuffPackageOf(hero.NetId, tierAdd[5]), "the tier buff goes under [Character]TT_Buffplat_L00");
             var meter = sent.Skip(from).Where(packet => IsManaOf(packet.Bytes, west.Unit!.NetId))
                 .Select(packet => (packet.At, Mana: BinaryPrimitives.ReadSingleLittleEndian(packet.Bytes.AsSpan(19)))).ToList();
             var rising = meter.TakeWhile(update => update.Mana > 40000f).ToList();
@@ -98,6 +116,10 @@ public static class Map10TreelineWireChecks
             GameData.ConfigureDefault(GameDataPaths.Default);
         }
     }
+
+    private static bool IsAddOf(byte[] bytes, uint netId, string buff) =>
+        bytes.Length >= 25 && bytes[0] == SpellPackets.BuffAddOpcode && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1)) == netId &&
+        BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(9)) == SpellPackets.BuffNameHash(buff);
 
     /// <summary>
     /// The 1.0.0.150 client does not hold a camp monster's CreateNeutral in its visibility list, so a leave (0x55, 150 0x4E) for a camp it never
