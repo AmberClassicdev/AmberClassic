@@ -90,7 +90,7 @@ BuffOnUpdateActionsBuildingBlocks = {
     { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
         SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
         UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Growth", EffectIDVarTable = "InstanceVars" } },
-    { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_forward.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+    { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_forward.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
         SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
         UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Forward" } },
   } },
@@ -98,7 +98,7 @@ BuffOnUpdateActionsBuildingBlocks = {
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Growth", EffectIDVarTable = "InstanceVars" } },
-  { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_expire.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+  { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_expire.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
       SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
       UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Expire" } },
 }
