@@ -17,3 +17,11 @@ CharOnDisconnectBuildingBlocks = {
     SlotNumber = 6, SlotType = InventorySlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true, FireWithoutCasting = false,
     UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
 }
+-- Hate Spike and Ravage tooltips (the 150 client fills "(+@f1@)" from the script; Riot's 1.0.0.151 replays carry 0.4 x bonus attack damage in
+-- both, and the wiki of 11/11/2012 gives "+40% bonus AD" for both). Without these writes the client shows 0.
+UpdateSelfBuffActionsBuildingBlocks = {
+  { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
+  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 0.4, MathOp = MO_MULTIPLY, DestVar = "EvelynnBonus" } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "EvelynnBonus", Index = 1, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "EvelynnBonus", Index = 1, SlotNumber = 2, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+}
