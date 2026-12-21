@@ -28,10 +28,10 @@ public sealed partial class CombatService : IEndOfGameEngine
     public static readonly double PassiveGoldDelay = Map1Constant("ai_AmbientGoldDelay");
     public static readonly double PassiveGoldInterval = Map1Constant("ai_AmbientGoldInterval");
     public static readonly double PassiveGoldAmount = Map1Constant("ai_AmbientGoldAmount");
-    // NOT RETAIL: the shipped Constants.var says ai_AmbientGoldAmount 6.5 "granted on ambient gold tick" every ai_AmbientGoldInterval 5
-    // seconds. The owner keeps the continuous rate from period footage (batch 161; owner decision, 25 October 2026): 6.5 / 5 = 1.3 gold
-    // per second, paid continuously. See the income grant in CombatTick.
+    // 6.5 / 5 = 1.3 gold a second, paid in IncomeStepSeconds steps (0.65 each), as Riot's 1.0.0.150 servers did. See CombatTick.
     public static readonly double PassiveGoldPerSecond = PassiveGoldAmount / PassiveGoldInterval;
+    /// <summary>The step of match time in which the income is paid (1.0.0.150/151 replays; the constructor names them).</summary>
+    public const double IncomeStepSeconds = 0.5;
     // Map1 Constants.var ai_DisableAmbientGoldWhileDead ("Disable ambient gold while dead"). Map1 ships 0, so a dead
     // hero keeps its ambient income; the gate is read here so another map's value is honoured.
     public static readonly bool DisableAmbientGoldWhileDead = Map1Constant("ai_DisableAmbientGoldWhileDead") != 0.0;
@@ -78,8 +78,7 @@ public sealed partial class CombatService : IEndOfGameEngine
     private readonly double _passiveGoldDelay;
     private readonly double _passiveGoldPerSecond;
     private readonly bool _disableAmbientGoldWhileDead;
-    // Batch 522: the step the income is paid in (0 = every combat step, as on Summoner's Rift) and the game time it is paid up to.
-    private readonly double _incomeTickSeconds;
+    // The game time the income is paid up to (IncomeStepSeconds).
     private double _incomePaidUntil;
     private readonly double _ambientXpDelay;
     private readonly double _ambientXpPerSecond;
@@ -166,14 +165,10 @@ public sealed partial class CombatService : IEndOfGameEngine
         _passiveGoldDelay = constants["ai_AmbientGoldDelay"];
         _passiveGoldPerSecond = AmbientRate(constants, "ai_AmbientGoldAmount", "ai_AmbientGoldInterval");
         _disableAmbientGoldWhileDead = constants["ai_DisableAmbientGoldWhileDead"] != 0.0;
-        // Reconstruction (batch 522): on The Crystal Scar the income is paid every 0.5 s. A 1.0.0.125 Dominion video (owner,
-        // 31 October 2026) shows the HUD gold rising 3 gold once every 0.5 s (6 a second); the wiki's V1.0.0.126 notes say
-        // "Ambient gold gain reduced by 7%" for Dominion, and 6 x 0.93 = 5.58 is the shipped Map8 Constants.var rate
-        // (ai_AmbientGoldAmount 28 every ai_AmbientGoldInterval 5 = 5.6 a second), so the rate stays the shipped one and only
-        // the payment step is the video's: 2.8 gold a step, the fraction kept, so the whole-gold HUD moves +3 (now and then +2).
-        // The start stays the shipped ai_AmbientGoldDelay 90 s (after the owner's 80 s release, so no conflict).
-        _incomeTickSeconds = _gameData.Paths.MapName == GameDataPaths.MapFolder(GameMaps.CrystalScar) ? 0.5 : 0.0;
-        _incomePaidUntil = _passiveGoldDelay;
+        // 1.0.0.150: the income is paid in 0.5 s steps, the first one at ai_AmbientGoldDelay itself. Riot's servers did so in the
+        // 1.0.0.150/151 spectator replays: +0.65 every 0.5 s from 90 s on Summoner's Rift (ef6436cb), +2.2 every 0.5 s from 60 s in ARAM
+        // (8ee38b94), a gold-per-10 item's or rune's share in the same step. A 1.0.0.125 Dominion video shows the same 0.5 s step on map 8.
+        _incomePaidUntil = _passiveGoldDelay - IncomeStepSeconds;
         _ambientXpDelay = constants["ai_AmbientXPDelay"];
         _ambientXpPaidUntil = _ambientXpDelay;
         // 1.0.0.150: the Basic Tutorial pays Map3's ai_AmbientXPAmountTutorial (0) where the ARAM game pays ai_AmbientXPAmount (5 a second).
@@ -1066,7 +1061,6 @@ public sealed partial class CombatService : IEndOfGameEngine
     public CombatTickResult CombatTick(double dt, bool regenerate = true)
     {
         if (!double.IsFinite(dt) || dt < 0.0) throw new ArgumentOutOfRangeException(nameof(dt));
-        var previousTime = _time;
         _time += dt;
         TickCombatAwareness(dt);
         if (_gameOver)
@@ -1079,20 +1073,10 @@ public sealed partial class CombatService : IEndOfGameEngine
             return new CombatTickResult(0, 0, _endGameSent);
         }
 
-        // NOT RETAIL: the Constants.var comment speaks of ambient gold "ticks" (ai_AmbientGoldAmount every ai_AmbientGoldInterval),
-        // which retail would pay in 6.5-gold steps. The owner keeps the continuous rate from period footage (batch 161): the Xerath
-        // champion spotlight (October 2011) shows the HUD gold rising one gold at a time about once a second (estimated ~15 gold in 10 s;
-        // the shipped 6.5 per 5 s is 13 in 10 s). Owner decision, 25 October 2026: keep paying continuously, so the rate is prorated:
-        // ai_AmbientGoldAmount / ai_AmbientGoldInterval per second. Item and loadout gold-per-10 share the ambient
-        // 90-second start gate and this continuous clock. Batch 522: on map 8 the same prorated income is paid in whole
-        // _incomeTickSeconds steps instead of every combat step (see the constructor), so the HUD moves every 0.5 s.
-        var incomeSeconds = previousTime >= _passiveGoldDelay
-            ? dt : Math.Max(0.0, _time - _passiveGoldDelay);
-        if (_incomeTickSeconds > 0.0)
-        {
-            incomeSeconds = _incomeTickSeconds * Math.Floor((_time - _incomePaidUntil) / _incomeTickSeconds);
-            if (incomeSeconds > 0.0) _incomePaidUntil += incomeSeconds; else incomeSeconds = 0.0;
-        }
+        // ai_AmbientGoldAmount / ai_AmbientGoldInterval a second, with the item and loadout gold-per-10 on the same clock, paid in whole
+        // IncomeStepSeconds steps of match time (see the constructor). A long server step pays every step it covers, once.
+        var incomeSeconds = IncomeStepSeconds * Math.Max(0.0, Math.Floor((_time - _incomePaidUntil) / IncomeStepSeconds + 1e-6));
+        _incomePaidUntil += incomeSeconds;
         foreach (var hero in _world.Heroes())
         {
             // Ambient income continues while dead (Map1's ai_DisableAmbientGoldWhileDead is 0) and is independent
