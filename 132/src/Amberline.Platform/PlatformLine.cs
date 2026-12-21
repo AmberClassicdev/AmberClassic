@@ -9,6 +9,9 @@ namespace Amberline.Platform;
 /// </summary>
 public static class PlatformLine
 {
+    /// <summary>NOT RETAIL (owner, 21 December 2026): every account is a friend of every other and none can be removed for now (<see cref="AirXmppHost"/>).</summary>
+    public static readonly bool AllAccountsAreFriends = true;
+
     public const int HttpPort = 8490;
     public const int RemotePort = 8491;
     public const int RtmpPort = 2199;
