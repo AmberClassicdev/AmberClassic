@@ -93,6 +93,19 @@ public static class ShenChecks150
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
 
+    /// <summary>Vorpal Blade's tooltip: @f2@ is a share of his maximum health, @f1@ the base heal plus it, @f3@ a third of that (Riot's replays).</summary>
+    [Check("authored150.shen-vorpal-blade-tooltip-shows-the-heal-it-gives")]
+    public static void VorpalTooltip()
+    {
+        using var match = Arena();
+        match.Learn(1);
+        match.Advance(1.0);
+        var q = match.Hero.ScriptSpellTooltips[0];
+        TestAssert.True(q[1] > 0, $"@f2@ is the health share ({q[1]:0.00})");
+        TestAssert.Near(q[0] / 3.0, q[2], 1e-3, "@f3@ is a third of @f1@");
+        TestAssert.True(q[0] > q[1], "@f1@ adds the base heal to the share");
+    }
+
     /// <summary>Vorpal Blade: an allied champion that damages the marked unit heals over time; Shen's own blade does not trigger the mark.</summary>
     [Check("authored150.shen-vorpal-blade-mark-heals-allies-that-hit-it")]
     public static void VorpalBlade()
