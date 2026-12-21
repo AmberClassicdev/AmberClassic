@@ -988,7 +988,7 @@ public static class HeadlessMatch
                 (seat, unit) => seat.View.Visible.Contains(unit.NetId))
             {
                 Height = point => navigation.HeightAt(point),
-                ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, options.GameMode ?? GameMaps.ModeOf(options.MapId))),
+                ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, options.GameMode ?? GameMaps.ModeOf(options.MapId)), options.MapId),
                 CanShop = hero => MapDefinitions.TeamSpawn(hero.Team) is var spawn &&
                     Math.Sqrt(Math.Pow(hero.Position.X - spawn.X, 2) + Math.Pow(hero.Position.Z - spawn.Z, 2)) < 1000.0 || !hero.Alive,
                 // The seat's entry the production server uses for its bot seats (DuelSession.DispatchSeatGameplay and its shop),
