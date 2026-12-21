@@ -31,6 +31,8 @@
          item; this line's copies of the chat host and of its store read and keep them. -->
     <Compile Remove="$(HostRoot)src\Amberline.Platform\AirXmppHost.cs" />
     <Compile Remove="$(HostRoot)src\Amberline.Platform\PlatformSocialStore.cs" />
+    <!-- 1.0.0.150 maps: the setup page's game folder check lists this line's maps (Map1, 3, 4, 8, 10; no Map2); this line's copy of HostFolders.cs. -->
+    <Compile Remove="$(HostRoot)src\Amberline.Platform\HostFolders.cs" />
     <!-- 1.0.0.150 line (owner's ask, 20 December 2026): Settings warns when the shared game has no voice bank (HasVoices); this line's copy. -->
     <Compile Remove="$(HostRoot)src\Amberline.Platform\HostFileShare.cs" />
     <!-- The setup page's folder checks (HostFolders.cs) use the companion's own client pins, AIR layout, folder hazards and language
