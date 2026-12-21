@@ -74,7 +74,7 @@ BuffOnUpdateActionsBuildingBlocks = {
     { Function = BBMath, Params = { Src1Var = "Now", Src2Var = "PixAttackAt", Src2VarTable = "CharVars", Src1Value = 0, Src2Value = -100,
         DestVar = "SinceAttack", MathOp = MO_SUBTRACT } },
     { Function = BBIf, Params = { Src1Var = "SinceAttack", Value2 = 1.0, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
-      { Function = BBStopCurrentOverrideAnimation, Params = { TargetVar = "Owner", AnimationName = "Attack1", Blend = false } },
+      { Function = BBStopCurrentOverrideAnimation, Params = { TargetVar = "Owner", AnimationName = "Attack1", Blend = true } },
     } },
     { Function = BBIssueOrder, Params = { WhomToOrderVar = "Owner", TargetOfOrderVar = "Anchor", Order = AI_MOVETO } },
   } },
