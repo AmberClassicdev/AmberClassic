@@ -773,10 +773,9 @@ public static class CombatChecks
     [Check("combat.b7-dev05-ambient-cadence")]
     public static void AmbientGoldUsesShippedSpendableCadence()
     {
-        // Batch 161 (retail footage over the Constants.var comment — the Xerath champion spotlight, October 2011):
-        // the HUD gold rises one gold at a time about once a second, never in 6-7 gold jumps, so ambient income is
-        // continuous at the shipped rate ai_AmbientGoldAmount / ai_AmbientGoldInterval (6.5 / 5 s = 1.3 g/s) from
-        // ai_AmbientGoldDelay, including while dead (Map1's ai_DisableAmbientGoldWhileDead is 0).
+        // Riot's 1.0.0.150 server (replay ef6436cb): 0.65 gold every 0.5 s, the first at 90 s: the shipped rate ai_AmbientGoldAmount /
+        // ai_AmbientGoldInterval (6.5 / 5 s = 1.3 g/s) from ai_AmbientGoldDelay, including while dead (Map1's
+        // ai_DisableAmbientGoldWhileDead is 0).
         foreach (var alive in new[] { true, false })
         foreach (var coarse in new[] { true, false })
         {
@@ -792,12 +791,12 @@ public static class CombatChecks
                 for (var second = 90; second <= 95; second++)
                 {
                     combat.CombatTick(1, regenerate: false);
-                    TestAssert.Near(475.0 + 1.3 * (second - 90), hero.Gold, 1e-8, $"spendable gold at {second}");
+                    TestAssert.Near(475.65 + 1.3 * (second - 90), hero.Gold, 1e-8, $"spendable gold at {second}");
                     combat.CombatTick(0, regenerate: false);
-                    TestAssert.Near(475.0 + 1.3 * (second - 90), hero.Gold, 1e-8, "no income at a zero-length step");
+                    TestAssert.Near(475.65 + 1.3 * (second - 90), hero.Gold, 1e-8, "no income at a zero-length step");
                 }
             }
-            TestAssert.Near(481.5, hero.Gold, 1e-8, "five seconds of continuous income including while dead");
+            TestAssert.Near(482.15, hero.Gold, 1e-8, "the payment at 90 s and ten more by 95 s, including while dead");
             TestAssert.Equal(alive, hero.Alive);
         }
     }
@@ -2995,9 +2994,7 @@ public static class CombatChecks
     [Check("combat.passive-gold-schedule")]
     public static void PassiveGoldUsesMap1DelayAndRate()
     {
-        // Batch 161 (retail footage — the Xerath champion spotlight, October 2011 — over the Constants.var tick
-        // comment): ambient income is continuous at ai_AmbientGoldAmount / ai_AmbientGoldInterval (6.5 / 5 s =
-        // 1.3 g/s) from ai_AmbientGoldDelay, so the HUD rises one gold at a time rather than 6-7 every five seconds.
+        // Riot's 1.0.0.150 server (replay ef6436cb): 0.65 gold every 0.5 s from ai_AmbientGoldDelay itself (6.5 / 5 s = 1.3 g/s).
         // DEV-05, 27 Sept 2026 base-game sweep: the coarse step must earn exactly what the fine steps do.
         foreach (var team in new[] { Team.Order, Team.Chaos })
         foreach (var alive in new[] { true, false })
@@ -3012,11 +3009,11 @@ public static class CombatChecks
                 combat.CombatTick(110.0, regenerate: false);
             else
             {
-                // Seconds of income accrued so far: a step ending exactly on the gate earns nothing.
+                // Seconds of income paid so far: a step ending exactly on the gate pays the first half second.
                 foreach (var (dt, seconds) in new[]
                 {
-                    (89.999, 0.0), (0.001, 0.0), (0.0, 0.0),
-                    (4.999, 4.999), (0.001, 5.0), (15.0, 20.0),
+                    (89.999, 0.0), (0.001, 0.5), (0.0, 0.5),
+                    (4.999, 5.0), (0.001, 5.5), (15.0, 20.5),
                 })
                 {
                     combat.CombatTick(dt, regenerate: false);
@@ -3024,7 +3021,7 @@ public static class CombatChecks
                         $"{team} alive={alive} ambient gold at {combat.CurrentTime}");
                 }
             }
-            TestAssert.Near(501.0, hero.Gold, 1e-8, "twenty seconds of continuous income through 110 seconds");
+            TestAssert.Near(501.65, hero.Gold, 1e-8, "the payment at 90 s and forty more through 110 seconds");
             TestAssert.Equal(alive, hero.Alive, "income does not change life state");
         }
     }
@@ -3065,19 +3062,18 @@ public static class CombatChecks
         combat.CombatTick(79.999, regenerate: false);
         TestAssert.Near(475.0, hero.Gold, 1e-8, "no item or ambient income before 90 seconds");
         combat.CombatTick(0.001, regenerate: false);
-        // Batch 161 (retail footage — the Xerath champion spotlight, October 2011): ambient income is continuous
-        // at 1.3 g/s from the gate, so the boundary itself grants nothing and only the seconds after it accrue,
-        // independent of item ownership.
-        TestAssert.Near(475.0, hero.Gold, 1e-8, "the gate instant grants nothing; income accrues after it");
+        // Riot 1.0.0.150 replay ef6436cb: income is paid every half second of match time and the first payment
+        // lands on the gate itself, item income in the same payment.
+        TestAssert.Near(475.0 + (1.3 + 1.0) * 0.5, hero.Gold, 1e-8, "the gate instant pays the first half second");
         combat.CombatTick(4.0, regenerate: false);
-        TestAssert.Near(475.0 + (1.3 + 1.0) * 4.0, hero.Gold, 1e-8,
+        TestAssert.Near(475.0 + (1.3 + 1.0) * 4.5, hero.Gold, 1e-8,
             "item income and ambient income accrue independently");
         // What ends the income is the window's own expiry: Items/3096.luaobj's add is Duration 10 and only its
         // 9-second UpdateSelfBuffActions renewal keeps it up, so a sale stops the renewal and the window pays on
         // for the rest of its ten seconds. This service has no buff clock, so the expiry is the removal here.
         SetWindows(false);
         combat.CombatTick(1.0, regenerate: false);
-        TestAssert.Near(475.0 + (1.3 + 1.0) * 4.0 + 1.3, hero.Gold, 1e-8,
+        TestAssert.Near(475.0 + (1.3 + 1.0) * 4.5 + 1.3, hero.Gold, 1e-8,
             "ambient income continues at the shipped rate after the window closes");
     }
 
