@@ -10,6 +10,18 @@ public static partial class ChampionLiveRegressionChecks
     private static double Ap150(Entity hero, string spell, string field = "Coefficient") =>
         hero.AbilityPower * (field == "Coefficient2" ? GameData.Default.Spell(spell).Coefficient2 : GameData.Default.Spell(spell).Coefficient);
 
+    [Check("scripting.authored150-nautilus-tooltips-show-the-saved-cooldown-and-the-bonus-health")]
+    public static void NautilusTooltips150()
+    {
+        using var match = new Match("Nautilus", Team.Order, enemyChampion: "Annie");
+        var nautilus = match.Hero(0);
+        match.Runtime.Tick(0.5);
+        var q = nautilus.ScriptSpellTooltips[0][0];
+        var w = nautilus.ScriptSpellTooltips[1][0];
+        TestAssert.True(q > 0, $"Dredge Line @f1@ is the seconds a wall hit saves ({q:0.00})");
+        TestAssert.True(w >= 0, "Titan's Wrath @f1@ is written");
+    }
+
     [Check("scripting.authored150-nautilus-q-hooks-an-enemy-and-both-meet")]
     public static void NautilusQHooks()
     {

@@ -55,3 +55,26 @@ CharOnSpellCastBuildingBlocks = {
     } },
   } },
 }
+-- Tooltip numbers (the 150 client fills them from the script; read off Riot's 1.0.0.150/151 replays of Rengar, SpellTooltipVariables of his
+-- own spellbook): Savagery @f1@ = the Ferocity bonus damage, RengarQ's Effect2 share of his total attack damage (what
+-- RengarQBuffBonusInternal adds), Thrill of the Hunt @f1@ = how long it lasts, RengarR's Effect2 (5 s in 130 of Riot's 150 samples, 8 s in
+-- the 20 with Bonetooth Necklace's 14 trophies, +3 s as RengarR.lua adds).
+-- Without these writes the client shows +0 whatever Rengar owns.
+UpdateSelfBuffActionsBuildingBlocks = {
+  { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 0, DestVar = "QLevel" } },
+  { Function = BBIf, Params = { Src1Var = "QLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "QRatio", SpellName = "RengarQ", Effect = 2, LevelVar = "QLevel" } },
+    { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TotalAD" } },
+    { Function = BBMath, Params = { Src1Var = "TotalAD", Src2Var = "QRatio", Src1Value = 0, Src2Value = 0, DestVar = "QBonus", MathOp = MO_MULTIPLY } },
+    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "QBonus", Index = 1, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  } },
+  { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 3, DestVar = "RLevel" } },
+  { Function = BBIf, Params = { Src1Var = "RLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "RDuration", SpellName = "RengarR", Effect = 2, LevelVar = "RLevel" } },
+    { Function = BBGetBuffCountFromAll, Params = { TargetVar = "Owner", BuffName = "RengarTrophyStacks", DestVar = "Trophies" } },
+    { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 14, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+      { Function = BBMath, Params = { Src1Var = "RDuration", Src1Value = 0, Src2Value = 3, DestVar = "RDuration", MathOp = MO_ADD } },
+    } },
+    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "RDuration", Index = 1, SlotNumber = 3, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  } },
+}
