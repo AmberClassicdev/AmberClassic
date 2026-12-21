@@ -71,6 +71,9 @@ public sealed partial class DuelSession
     private double? _clockAt;
     private double? _nextClockSync;
     private const double ClockSyncPeriod = 10.0;
+    // 1.0.0.150: when each game clock value sent last left on the wall clock, for the round trip HandleClockSync answers; the oldest goes first.
+    private readonly List<(float Time, long SentAt)> _clocksSent = new();
+    private const int ClocksKept = 8;
     private double? _protectAt;
     // Reconstruction: per-seat structure-protection resend after a reconnect (see BuildReconnectReadyPackets); retail's reconnect resend is not recovered.
     private readonly Dictionary<ulong, double> _reconnectProtectAt = new();
@@ -1019,7 +1022,9 @@ public sealed partial class DuelSession
     /// own code. The retail server answered with 0x79 (<see cref="SpawnPackets.SyncSimTimeFinal"/>): the client time and the
     /// round trip. The digest is an anti-tamper value this server does not check.
     /// <para>
-    /// The round trip is the HUD time now minus the echoed server time. The client's 0x79 case folds +9 into its
+    /// The round trip is the wall time since the echoed server time was sent (<see cref="ClockPacket"/>). 1.0.0.150: it was the HUD time now
+    /// minus the echoed one, and the HUD time only moves at a step, so it came in multiples of 33 ms (a match of 21 December 2026: 33 or 67 for
+    /// a player at 19 ms). Riot's 150 server sent it to the millisecond (four player replays: medians 86, 94, 129 and 203 ms). The client's 0x79 case folds +9 into its
     /// average latency (0.8 old + 0.1 new, the two averaging constants), which the next 0xC9 adds to the server time it sets its clock to,
     /// so the average settles at half its input, the one-way latency. Its own check, the overlay's "last convergence dt", is that
     /// average minus half of its clock now minus the echoed <c>time_LastClient</c>: zero exactly when +9 is the round trip
@@ -1035,10 +1040,27 @@ public sealed partial class DuelSession
         var lastServer = BitConverter.ToSingle(plaintext, 9);
         var lastClient = BitConverter.ToSingle(plaintext, 13);
         if (!float.IsFinite(lastServer) || !float.IsFinite(lastClient)) return;
-        var hudNow = Math.Max(0.0, _combatClock() - (_hudOrigin ?? _startClock));
-        var roundTrip = Math.Clamp(hudNow - lastServer, 0.0, 5.0);
+        // A server time this session did not send lately (no stock client echoes one) keeps the simulation clock's reading.
+        var sent = _clocksSent.FindLastIndex(clock => clock.Time == lastServer);
+        var elapsed = sent >= 0
+            ? (WallTimestamp() - _clocksSent[sent].SentAt) / (double)System.Diagnostics.Stopwatch.Frequency
+            : Math.Max(0.0, _combatClock() - (_hudOrigin ?? _startClock)) - lastServer;
+        var roundTrip = Math.Clamp(elapsed, 0.0, 5.0);
         output.Add(new SessionOutboundPacket(connectionId, SpawnPackets.SyncSimTimeFinal(
             lastClient, ProtocolEncoding.Float32(roundTrip, nameof(roundTrip)))));
+    }
+
+    /// <summary>The wall clock the round trip is measured with (a check sets its own).</summary>
+    internal Func<long> WallTimestamp { get; set; } = System.Diagnostics.Stopwatch.GetTimestamp;
+
+    /// <summary>The game clock packet (150 0xBE), its sending noted for the round trip (<see cref="HandleClockSync"/>). It leaves with the
+    /// flush of the same network pass.</summary>
+    public PlaintextPacket ClockPacket(float hudTime)
+    {
+        _clocksSent.RemoveAll(clock => clock.Time == hudTime);
+        if (_clocksSent.Count >= ClocksKept) _clocksSent.RemoveAt(0);
+        _clocksSent.Add((hudTime, WallTimestamp()));
+        return SpawnPackets.GameClock(hudTime);
     }
 
     private void MarkActivity(SessionParticipant participant)
@@ -1293,7 +1315,7 @@ public sealed partial class DuelSession
         if (_clockAt is double clockAt && now + 1e-9 >= clockAt)
         {
             var hudTime = Math.Max(0.0, _combatClock() - _startClock);
-            var clock = SpawnPackets.GameClock(ProtocolEncoding.Float32(hudTime, nameof(hudTime)));
+            var clock = ClockPacket(ProtocolEncoding.Float32(hudTime, nameof(hudTime)));
             foreach (var participant in _participants)
             {
                 if (participant.Spawned && participant.Ready && participant.ConnectionId is long connectionId)
@@ -1359,7 +1381,7 @@ public sealed partial class DuelSession
             if (!_combatGameOver() && hudNow + 1e-9 >= _nextClockSync)
             {
                 _nextClockSync += ClockSyncPeriod * (Math.Floor((hudNow - _nextClockSync.Value + 1e-9) / ClockSyncPeriod) + 1);
-                var clock = SpawnPackets.GameClock(ProtocolEncoding.Float32(Math.Max(0.0, hudNow), nameof(hudNow)));
+                var clock = ClockPacket(ProtocolEncoding.Float32(Math.Max(0.0, hudNow), nameof(hudNow)));
                 foreach (var participant in _participants)
                 {
                     if (participant.Spawned && participant.Ready && participant.ConnectionId is long connectionId)
@@ -1516,7 +1538,7 @@ public sealed partial class DuelSession
         // 0xCA, SyncMissionStartTime, sets the origin explicitly; zero is the origin in the clock
         // domain of that 0xC9.
         packets.Add(SpawnPackets.SyncMissionStartTime(0.0f));
-        packets.Add(SpawnPackets.GameClock(
+        packets.Add(ClockPacket(
             ProtocolEncoding.Float32(Math.Clamp(hudTime, 0.0, float.MaxValue), nameof(hudTime))));
         // Reconstruction: retail's reconnect burst is not recovered. That same 0xC9 jumps the client's clock from 0, and the map script's timers
         // advance by clock deltas (the map script's update), so every timer elapses at once, including

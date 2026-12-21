@@ -1,4 +1,5 @@
 using Amberline.Core;
+using Amberline.Simulation;
 using Amberline.Simulation.Spells.Bb;
 using static Amberline.Tests.BbM3;
 
@@ -98,6 +99,22 @@ public static class Authored150PassiveTooltipChecks
             twitch.Advance(0.8);
             TestAssert.True(twitch.Hero.ScriptSpellTooltips[2][0] >= 0, "Expunge @f1@ is written");
         }
+    }
+
+    [Check("scripting.authored150-warwick-infinite-duress-tooltip-is-twice-the-bonus-attack-damage")]
+    public static void WarwickDuress()
+    {
+        // Riot's 1.0.0.150 replay 5f6e5c45: Madred's Razors (+15 attack damage) raised Warwick's R @f1@ by 30, Madred's Bloodrazor (+25 more) by 50.
+        using var warwick = new Match("Warwick", foeChampion: "Annie");
+        warwick.Learn(3);
+        warwick.Advance(0.8);
+        var before = warwick.Hero.ScriptSpellTooltips[3][0];
+        // Madred's Razors (3106): +15 attack damage.
+        warwick.Hero.Inventory = [new InventorySlot(3106), null, null, null, null, null];
+        warwick.Runtime.HeroStats.Refresh(warwick.Hero, push: false);
+        warwick.Advance(0.8);
+        var after = warwick.Hero.ScriptSpellTooltips[3][0];
+        TestAssert.Near(30, after - before, 1e-2, $"15 bonus attack damage raise @f1@ by 30 ({before:0.00} -> {after:0.00})");
     }
 
     [Check("scripting.authored150-heimerdinger-jayce-lulu-varus-tooltips-follow-riot")]
