@@ -17,9 +17,9 @@ public static class ClientBundleDownloadChecks
     public static void TheLinePinsThePublishedBundle()
     {
         var source = ClientBundleDownload.ForLine() ?? throw new InvalidOperationException("the 1.0.0.150 line has no client bundle");
-        TestAssert.Equal("https://files.amberclassic.dev/patch-1.0.0.150-client-bundle.zip", source.Address.AbsoluteUri, "the bundle's address");
+        TestAssert.Equal("https://files.amberclassic.dev/150-v2/patch-1.0.0.150-client-bundle.zip", source.Address.AbsoluteUri, "the bundle's address");
         TestAssert.Equal(RetailClients.ClientBundleName, Path.GetFileName(source.Address.AbsolutePath), "the bundle's file name");
-        TestAssert.Equal(6_295_797_329L, source.Size, "the bundle's size (0.1.6 with the eleven languages)");
+        TestAssert.Equal(6_297_009_025L, source.Size, "the bundle's size (0.1.6 with the eleven languages)");
         TestAssert.True(source.Sha256.Length == 64 && source.Sha256.All(char.IsAsciiHexDigit), "the bundle's SHA-256");
         TestAssert.True(source.Unpacked > source.Size, "what the bundle unpacks to");
     }
