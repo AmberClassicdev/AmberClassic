@@ -251,6 +251,11 @@ public static class Authored150DravenChecks
         // Whatever its builder asked, a packet of eight bytes or more never leaves in clear for the 150 client.
         var clear = new Amberline.Network.Protocol.PlaintextPacket(3, bytes, encrypt: false, Amberline.Network.Protocol.LeaguePacketReliability.Reliable);
         TestAssert.True(clear.ToWireBytes(cipher, new Amberline.Network.Protocol.Patch150Units()).AsSpan().SequenceEqual(sent), "encrypted by length");
+        // Riot sent no 0x57 for axes it had turned (36 of 36): the clients end them at Draven.
+        var missile = BitConverter.ToUInt32(bytes, 1);
+        match.Advance(4.0);
+        TestAssert.Equal(0, own.Packets.Count(entry => entry.Packet.Plaintext.Span[0] == 0x5E && BitConverter.ToUInt32(entry.Packet.Plaintext.Span[1..]) == missile),
+            "the returned axes are not destroyed by a packet");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
     }
     [Check("scripting.authored150-draven-axe-attacks-are-cast-by-hand-and-crit")]

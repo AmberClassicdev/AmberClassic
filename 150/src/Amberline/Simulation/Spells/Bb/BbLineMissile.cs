@@ -53,6 +53,8 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
     private int _bounces;
     private bool _launched;
     private bool _returning;
+    // The clients were told where the line turns (ChangeMissileTarget).
+    private bool _turnTold;
     // 1.0.0.150 LineMissileUsesAccelerationForBounce (new since 132; only DravenR sets it): the line brakes by MissileAccel before its end
     // point, turns there and speeds up again on its way back.
     private readonly bool _bounceByAccel;
@@ -418,6 +420,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
                 var end = ChampionSpellSupport.Raised(ChampionSpellSupport.Ground(system,
                     _origin + new Position2(_direction.X * _range, _direction.Z * _range)), _height);
                 system.Effects.SendMissileRetarget(_missileNetId, end);
+                _turnTold = true;
             }
         }
         if (dt <= 0.0) return 0.0;
@@ -540,7 +543,14 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
     private bool Finish(SpellSystem system, Entity? reached = null)
     {
         // A destroyed missile's client object went at the call; the natural end tells the client now.
-        if (_missileNetId != 0 && !_flight.Destroyed) system.Effects.SendDestroyMissile(_missileNetId);
+        // Draven's Whirling Death back at its caster: the clients end the axes themselves there. Riot 1.0.0.151 sent no 0x57 for any of the 36
+        // DravenR it had turned (0xEB), one for each of the 2 it had not (replays 079770ba, 211df6cf, 707c7a20, 8975ee14). Only a view that got the
+        // missile late is told.
+        if (_missileNetId != 0 && !_flight.Destroyed)
+        {
+            if (_turnTold && _returning) system.Effects.RetireCastMissile(_missileNetId);
+            else system.Effects.SendDestroyMissile(_missileNetId);
+        }
         // Batch 695: only a projection that stands for no unit of the entity paths is retired with its line. A world unit they serve (any but an
         // un-announced placemarker: Janna's TestCube is announced, Entity.Announced) stays on the clients until its own death, which they send;
         // retiring it put an 0xA6 on the wire while it lived, and the next visibility refresh created it a second time.
