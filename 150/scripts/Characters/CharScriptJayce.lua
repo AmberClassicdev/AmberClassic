@@ -30,3 +30,15 @@ CharOnDisconnectBuildingBlocks = {
     SlotNumber = 6, SlotType = InventorySlots, OverrideForceLevel = 1, OverrideCoolDownCheck = true, FireWithoutCasting = false,
     UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false}},
 }
+-- Hyper Charge's tooltip ("These attacks deal @Effect4Amount@% (@f1@) damage"): @f1@ is that percentage of his total attack damage, the number the
+-- shots deal. Riot's 1.0.0.151 replays send it in Jayce's W slot (45.6 to 296 growing with his attack damage). Without this write the client shows 0.
+UpdateSelfBuffActionsBuildingBlocks = {
+  { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 1, DestVar = "WLevel" } },
+  { Function = BBIf, Params = { Src1Var = "WLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "ShotPercent", SpellName = "JayceHyperCharge", Effect = 4, LevelVar = "WLevel" } },
+    { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TotalAD" } },
+    { Function = BBMath, Params = { Src1Var = "TotalAD", Src2Var = "ShotPercent", Src1Value = 0, Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "ShotDamage" } },
+    { Function = BBMath, Params = { Src1Var = "ShotDamage", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVar = "ShotDamage" } },
+    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "ShotDamage", Index = 1, SlotNumber = 1, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  } },
+}
