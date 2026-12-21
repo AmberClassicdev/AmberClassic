@@ -806,12 +806,14 @@ public sealed partial class BehaviorTreeQuestHost : IDominionControl
 internal sealed class NamedLocations
 {
     private readonly string _scene;
+    private readonly int _mapId;
     private readonly Dictionary<string, string> _meshes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Position3?> _points = new(StringComparer.Ordinal);
 
     public NamedLocations(GameDataPaths map)
     {
         _scene = map.Under("LEVELS", map.MapName, "Scene");
+        _mapId = map.MapId;
         var table = map.Under("LEVELS", map.MapName, "Locations.dat");
         if (!File.Exists(table)) return;
         foreach (var line in File.ReadLines(table))
@@ -832,7 +834,7 @@ internal sealed class NamedLocations
         var mesh = Mesh(name);
         var meshPath = CaseInsensitivePaths.Resolve(Path.Combine(_scene, mesh + ".SCB"));
         if (File.Exists(meshPath))
-            point = SceneMesh.CentralPoint(meshPath);
+            point = SceneMesh.PlacementPoint(meshPath, _mapId);
         _points[name] = point;
         return point;
     }
