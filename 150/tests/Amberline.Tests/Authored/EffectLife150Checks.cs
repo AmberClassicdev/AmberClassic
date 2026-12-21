@@ -121,4 +121,63 @@ public static class EffectLife150Checks
         TestAssert.True(match.Log.Killed.Contains(terror[0].Id), "gone with the flee");
         NoFailure(match);
     }
+
+    [Check("authored150.lux-second-press-of-lucent-singularity-costs-nothing")]
+    public static void LuxDetonation()
+    {
+        using var match = Arena("Lux", 600);
+        TestAssert.True(match.Cast(2, match.Foe), "Lucent Singularity casts");
+        match.Advance(1.0);
+        var held = match.Hero.Mana;
+        TestAssert.True(match.Cast(2, match.Hero), "the detonation casts");
+        match.Advance(0.1);
+        TestAssert.True(match.Hero.Mana >= held, "no mana for the second press");
+        match.Refill();
+        match.Advance(12.0);
+        held = match.Hero.Mana;
+        TestAssert.True(match.Cast(2, match.Foe), "the next singularity casts");
+        match.Advance(0.3);
+        TestAssert.True(match.Hero.Mana < held, "and costs again");
+        NoFailure(match);
+    }
+
+    [Check("authored150.jayce-leap-reticle-goes-at-the-landing")]
+    public static void JayceReticle()
+    {
+        using var match = Arena("Jayce", 400);
+        TestAssert.True(match.Cast(0, match.Foe), "To the Skies casts");
+        match.Advance(0.2);
+        var reticle = Ids(match, "jayce_jump_reticle.troy");
+        TestAssert.Equal(1, reticle.Count, "one reticle");
+        TestAssert.False(match.Log.Killed.Contains(reticle[0]), "shown during the leap");
+        match.Advance(0.6);
+        TestAssert.True(match.Log.Killed.Contains(reticle[0]), "gone at the landing");
+        NoFailure(match);
+    }
+
+    [Check("network.150-an-effect-created-and-killed-in-one-flush-is-not-sent")]
+    public static void UnseenEffect()
+    {
+        var create = new byte[6 + 19 + 2 * 56];
+        create[0] = 0x85;
+        create[5] = 1;
+        create[6 + 18] = 2;
+        BitConverter.TryWriteBytes(create.AsSpan(6 + 19 + 4), 11u);
+        BitConverter.TryWriteBytes(create.AsSpan(6 + 19 + 56 + 4), 12u);
+        static byte[] Kill(uint id)
+        {
+            var kill = new byte[9];
+            kill[0] = 0x37;
+            BitConverter.TryWriteBytes(kill.AsSpan(5), id);
+            return kill;
+        }
+        var other = new byte[] { 0x5E, 0, 0, 0, 0 };
+        var sent = Amberline.Network.Protocol.Patch150Batch.GroupEffects([create, Kill(11), Kill(9), other]);
+        TestAssert.Equal(1, sent.Count(packet => packet[0] == 0x37), "only the kill of the older effect");
+        var effects = sent.Single(packet => packet[0] == 0x85);
+        TestAssert.Equal(6 + 19 + 56, effects.Length, "one effect left");
+        TestAssert.Equal(12u, BitConverter.ToUInt32(effects, 6 + 19 + 4), "the one that lives");
+        sent = Amberline.Network.Protocol.Patch150Batch.GroupEffects([create, Kill(11), Kill(12), other]);
+        TestAssert.Equal(1, sent.Count, "nothing but the last packet");
+    }
 }
