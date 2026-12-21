@@ -244,6 +244,17 @@ internal sealed partial class BbNativeHandlers
     /// </summary>
     private void TurnLineMissile(BbCall call)
     {
+        // NOT RETAIL: with SpellName and OwnerVar, every live missile of that spell launched by that unit turns, whatever id a script kept. Draven's
+        // recast used to read the id a BuffOnLaunchMissile stored, and that hook fires for any missile of the hero (an attack or the axe's return
+        // thrown between the buff and the axes' launch), so the id could be another missile's and the recast turned nothing.
+        if (call.Value("SpellName") is string spellName && Unit(call, "OwnerVar") is { } owner)
+        {
+            var lead = Sum(call, "Lead");
+            foreach (var flight in _host.Router.Missiles.Live)
+                if (ReferenceEquals(flight.Caster, owner) && string.Equals(flight.SpellName, spellName, StringComparison.OrdinalIgnoreCase))
+                    flight.RequestTurn(lead);
+            return;
+        }
         var id = IdParam(call, "MissileID");
         if (id != 0 && _host.Router.Missiles.Find(id) is { } missile) missile.RequestTurn(Sum(call, "Lead"));
     }
