@@ -811,7 +811,8 @@ public sealed class BrainSeats
         foreach (var person in People) if (person.Team != hero.Team) o.EnemyChampions.Add(person.ChampionName);
         foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team) o.EnemyChampions.Add(other.Participant.ChampionName);
         o.Shop = ShopFor?.Invoke(hero);
-        self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
+        // An order given now leaves at the end of this step, so a window that ends in it holds nothing back (SpellWindup.StepSent).
+        self.Casting = SpellWindup.IsWindingUp(hero, lead: 1.0 / 30.0) || hero.PendingCast is not null;
         self.Channeling = hero.ActiveScriptChannels > 0 || hero.CastChannelEndsIn is > 0.0;
         self.Zombie = hero.YorickRevival is not null;
         self.AttackWindup = hero.AttackTarget is uint swing && _world.Get(swing) is { } swung && _combat.HasCommittedWindup(hero, swung);

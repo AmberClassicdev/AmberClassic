@@ -424,6 +424,7 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
             }
         }
         _pending.Clear();
+        _sentToOwner.Clear();
         _buffPartners.Clear();
         _queuedTemplateIds.Clear();
         _freshReplication.Clear();
@@ -458,6 +459,8 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
                 break;
             case PacketReplicationMessage packet:
                 if (packet.ObserverId is ulong observerId && observer.ObserverId != observerId)
+                    break;
+                if (_sentToOwner.Count != 0 && _sentToOwner.TryGetValue(packet, out var owner) && ReferenceEquals(owner, observer))
                     break;
                 // Creation, visibility, and terrain packets are reconstructed
                 // by RefreshObserver for each recipient.  The source flush

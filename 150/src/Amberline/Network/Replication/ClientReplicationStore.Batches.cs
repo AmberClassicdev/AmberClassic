@@ -83,6 +83,9 @@ public sealed partial class ClientReplicationStore
         return output;
     }
 
+    /// <summary>The routes held since the last packet, for one that leaves between two steps (ReplicationDelivery.SendClickRoute).</summary>
+    public IReadOnlyList<PlaintextPacket> TakeRoutes() => DrainRoutes();
+
     private void ClearBatch()
     {
         _routes.Clear();

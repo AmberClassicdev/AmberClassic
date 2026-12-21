@@ -83,6 +83,15 @@ public static class ClockSyncAndEarlyReadyChecks
         TestAssert.Equal(1.0f, BinaryPrimitives.ReadSingleLittleEndian(answer[5..]), "the client time it sent comes back");
         TestAssert.True(BinaryPrimitives.ReadSingleLittleEndian(answer[9..]) >= 0.0f, "a round trip, never negative");
 
+        // 1.0.0.150: the round trip of a clock this session sent is the wall time since it went out, not a multiple of the 33 ms step.
+        var wall = 1_000_000L;
+        session.WallTimestamp = () => wall;
+        var clock = session.ClockPacket(12.5f);
+        wall += (long)(0.0194 * System.Diagnostics.Stopwatch.Frequency);
+        BinaryPrimitives.WriteSingleLittleEndian(reply.AsSpan(9), BinaryPrimitives.ReadSingleLittleEndian(clock.Plaintext.Span[5..]));
+        var measured = BinaryPrimitives.ReadSingleLittleEndian(session.Receive(1, 2, Wire()).Single().Packet.Plaintext.Span[9..]);
+        TestAssert.True(Math.Abs(measured - 0.0194f) < 1e-4f, $"the round trip is the wall time since the clock left ({measured})");
+
         reply[0] = 0x09;
         TestAssert.Equal(0, session.Receive(1, 2, Wire()).Count, "only the 0x08 reply is answered");
     }

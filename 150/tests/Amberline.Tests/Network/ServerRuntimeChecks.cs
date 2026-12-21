@@ -349,7 +349,7 @@ public static class ServerRuntimeChecks
             TestAssert.True(lines.Length >= 1, "a step past the health window logs server.health");
             var health = lines[0];
             foreach (var field in new[] { "hud", "steps", "step_mean_ms", "step_max_ms", "steps_over_33ms", "pump_ms", "pump_max_ms",
-                         "gc0", "gc1", "gc2", "gc_pause_ms", "sim_ms", "delivery_ms", "lifecycle_ms", "send_ms", "exehost_ms", "exehost_calls", "route_resyncs", "route_gaps_100", "alloc_mb", "heap_mb", "units", "alive", "minions", "debt_ms" })
+                         "gc0", "gc1", "gc2", "gc_pause_ms", "sim_ms", "delivery_ms", "lifecycle_ms", "send_ms", "exehost_ms", "exehost_calls", "route_resyncs", "route_gaps_100", "click_routes", "click_routes_held", "alloc_mb", "heap_mb", "units", "alive", "minions", "debt_ms" })
                 TestAssert.True(health.TryGetProperty(field, out _), $"server.health carries {field}");
             TestAssert.Equal(1, health.GetProperty("steps").GetInt32(), "the first line counts the one step of its window");
             TestAssert.True(health.GetProperty("alive").GetInt32() >= 1, "the solo hero is a live unit");
