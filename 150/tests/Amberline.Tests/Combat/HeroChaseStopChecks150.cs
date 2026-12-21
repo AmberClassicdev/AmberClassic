@@ -9,7 +9,7 @@ using Amberline.Simulation.Minions;
 namespace Amberline.Tests;
 
 /// <summary>
-/// Patch 150, a hero chasing what it attacks (Teddy, 20 December 2026: "auto attack en chassant quelqu'un marche mal"). Riot's 1.0.0.150
+/// Patch 150, a hero chasing what it attacks (owner, 20 December 2026: "auto attack en chassant quelqu'un marche mal"). Riot's 1.0.0.150
 /// server (spectator replay 97b41d48, player replays 14aa14e8, 5f6e5c45, ac137bec) stopped the hero's attack on the clients (0x33, 0x02)
 /// before the route that takes it after its target again, and stopped the walk (a one-point route) right after a swing that cut it.
 /// These run the production composition and read the delivered bytes.

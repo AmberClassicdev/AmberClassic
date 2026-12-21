@@ -5,7 +5,7 @@ namespace Amberline.Tests;
 
 /// <summary>
 /// The new Twisted Treeline (map 10): no lane wave spawns inside its own nexus's pathfinding circle (<c>MapLayout.TwistedTreeline2012</c>).
-/// Map10's Order barracks markers stand inside HQ_T1's 352.78-unit circle; on Teddy's VPS games of 20 December 2026 the Order waves piled
+/// Map10's Order barracks markers stand inside HQ_T1's 352.78-unit circle; on the owner's VPS games of 20 December 2026 the Order waves piled
 /// on those blocked cells from minute 13-16 and the match fell 19 s behind.
 /// </summary>
 public static class Map10SpawnChecks

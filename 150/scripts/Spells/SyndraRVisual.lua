@@ -6,7 +6,7 @@
 -- spheres away while they fly (SyndraR.lua) and SyndraRTimer puts this buff back.
 -- Riot (LoLReplay 1.0.0.150/1501/151, every orbit and death effect seen): each effect is three creates, one per orbiting bone of
 -- Syndra.skl (Buffbone_CSTM_Orb_1, _2, _3), target bone Bird_head (not on her skeleton, sent as Riot sent it), flags 0x20. Sent once
--- with no bone, the client drew a single sphere at her feet (Teddy, 20/12).
+-- with no bone, the client drew a single sphere at her feet (owner, 20/12).
 PersistsThroughDeath = true
 OnBuffActivateBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },

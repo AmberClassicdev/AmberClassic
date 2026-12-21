@@ -74,7 +74,7 @@ public static class Patch150Wire
     /// read here), bytes 20-27 = the player id encrypted in place with the session key's Blowfish ([client+0xe4], 0x987b00, 8
     /// bytes); bytes 1-3 and 28-31 are never written. It sends the 0x20 bytes reliably on channel 0 (0x7ad300, 0x7adae0). The
     /// 132 client sends 24 bytes with the Blowfish block at byte 16; a 150 client's key check was rejected as "invalid" and the
-    /// client stopped after "Timeout while waiting for client ID" (Teddy's game of 19/12/2026). The client's answer (registry
+    /// client stopped after "Timeout while waiting for client ID" (the owner's game of 19/12/2026). The client's answer (registry
     /// entry, action byte, client id at 4, player id at 8) is read as in 132.
     /// </para>
     /// </summary>
@@ -872,7 +872,7 @@ public static class Patch150Wire
     /// @0x18D: 401 bytes. 132: 3 padding bytes after the opcode and 4 after the two sizes (408 bytes).</item>
     /// </list>
     /// Sent unpacked, the 150 client read the order team size from bytes 1-4 (0x06000000) and copied that many roster ids past the
-    /// packet's end (ACCESS_VIOLATION during loading, Teddy's games of 19/12/2026), and found no name for its loading card
+    /// packet's end (ACCESS_VIOLATION during loading, the owner's games of 19/12/2026), and found no name for its loading card
     /// ("not connected").
     /// </summary>
     private static byte[] LoadingToClient(ReadOnlySpan<byte> p)
