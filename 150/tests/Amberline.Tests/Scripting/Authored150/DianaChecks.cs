@@ -24,6 +24,19 @@ public static class Authored150DianaChecks
 
     private static string Hits(Match match) => string.Join(" | ", match.Log.Hits);
 
+    [Check("scripting.authored150-diana-passive-tooltip-shows-the-cleave-and-the-attack-speed")]
+    public static void PassiveTooltip()
+    {
+        using var match = Arena();
+        match.Advance(0.8);
+        var passive = Buff(match.Hero, "DianaPassive");
+        TestAssert.True(passive is not null, "Moonsilver Blade is on Diana");
+        TestAssert.Near(20, passive!.Payload.TooltipValue1, 1e-3, "@f1@ is the cleave's base at level 1");
+        TestAssert.Near(0.6 * (match.Hero.AbilityPower), passive.Payload.TooltipValue2, 1e-3, "@f2@ is 0.6 ability power");
+        TestAssert.Near(20, passive.Payload.TooltipValue3, 1e-3, "@f3@ is the attack speed");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-diana-moonsilver-kill-still-sends-the-attack-damage-without-bit-3")]
     public static void MoonsilverKillSendsTheAttackDamage()
     {

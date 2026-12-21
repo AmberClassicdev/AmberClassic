@@ -19,3 +19,13 @@ BuffOnSpellCastBuildingBlocks = {
     } },
   } },
 }
+-- Moonsilver Blade's tooltip (the 150 client fills it from the script; Riot's 1.0.0.150/151 replays, Diana's own buff slot 0): @f1@ =
+-- the cleave's base by level (20 to 290, CharScriptDiana's table), @f2@ = 0.6 ability power (Riot's series jumps by 24 for 40 ability
+-- power, 12 for 20), @f3@ = the attack speed, 20. Without these writes the client shows 0.
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "CleaveBase", ValueVarTable = "CharVars", Index = 1 } },
+  { Function = BBGetStat, Params = { Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "AbilityPower" } },
+  { Function = BBMath, Params = { Src1Var = "AbilityPower", Src1Value = 0, Src2Value = 0.6, MathOp = MO_MULTIPLY, DestVar = "CleaveBonus" } },
+  { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "CleaveBonus", Index = 2 } },
+  { Function = BBSetBuffToolTipVar, Params = { Value = 20, Index = 3 } },
+}
