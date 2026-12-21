@@ -350,6 +350,22 @@ public static class SessionChecks
         TestAssert.False(session.Disconnect(12));
     }
 
+    [Check("session.first-spawn-starts-an-other-pool-empty")]
+    public static void FirstSpawnStartsAnOtherPoolEmpty()
+    {
+        // Rengar's Ferocity (PARType Other) starts at 0, as at every respawn; a mana pool starts full. The first spawn used to fill both, so
+        // Rengar began with five Ferocity (the glow on his arms, an already full bar).
+        var participants = new[] { ("Rengar", Team.Order), ("Annie", Team.Chaos) }
+            .Select((seat, index) => new SessionParticipant(new SessionParticipantDefinition(
+                (ulong)index + 1, (uint)index, seat.Item1, seat.Item1, seat.Item2))).ToArray();
+        var service = new SessionSpawnService(new WorldState(), GameData.Default,
+            CreateHeroStats(GameData.Default), new ReplicationSyncCounter());
+        var heroes = service.CreateHeroes(participants);
+        TestAssert.Equal(0.0, heroes[0].Mana, "Rengar starts with no Ferocity");
+        TestAssert.True(heroes[0].MaxMana >= 5.0, "his pool holds five");
+        TestAssert.True(heroes[1].Mana > 0.0 && heroes[1].Mana == heroes[1].MaxMana, "Annie starts with full mana");
+    }
+
     [Check("session.initial-spell-rank-hydration")]
     public static void InitialSpellRankHydration()
     {

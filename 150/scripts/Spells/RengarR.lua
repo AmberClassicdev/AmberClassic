@@ -17,6 +17,9 @@ SelfExecuteBuildingBlocks = {
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
       FollowsGroundTilt = false, FacesTarget = false } },
+  -- Fade, as Riot's 1.0.0.150/151 server sent it (73 casts): at the cast a fade to 0.2 over 0.75 s (the stealth buff comes ~0.85 s later);
+  -- without it the client has no model fade and Rengar stays opaque (the stealth status only hides him from the enemy's view).
+  { Function = BBPushCharacterFade, Params = { TargetVar = "Owner", FadeAmount = 0.2, fadeTime = 0.75, IDVar = "CastFade", IDVarTable = "CharVars" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Speed", Effect = 1, LevelVar = "Level" } },
   { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 0.01, DestVar = "Speed", DestVarTable = "NextBuffVars", MathOp = MO_MULTIPLY } },
   -- The stealth comes about a second after the cast (LoL Wikia, Rengar/Strategy, revision before 2012-11-13: "not immediately turn
@@ -42,6 +45,8 @@ SelfExecuteBuildingBlocks = {
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Speed", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetStealthed } },
+  -- At the buff: 0.2 again over 0.1 s (Riot, 73 of 73).
+  { Function = BBPushCharacterFade, Params = { TargetVar = "Owner", FadeAmount = 0.2, fadeTime = 0.1, IDVar = "StealthFade", IDVarTable = "CharVars" } },
   -- As he disappears, as Riot's server (1.0.0.151 replays, 68 stealths): RengarRVanish on the ground where he stands (target Rengar, bound to
   -- nothing), then RengarREffect (stealth swirls, preloaded by the 1.0.0.150 stub with its Hunter variant inside) on him while he is
   -- stealthed. Riot sent RengarREffect to both teams (a Chaos Rengar's reached the spectator stream, which is Order's); it was ours
@@ -89,6 +94,8 @@ BuffOnLaunchAttackBuildingBlocks = {
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetStealthed } },
+  -- Back to 1 over 0.5 s as the buff goes (Riot, every cast).
+  { Function = BBPushCharacterFade, Params = { TargetVar = "Owner", FadeAmount = 1, fadeTime = 0.5, IDVar = "EndFade", IDVarTable = "CharVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "StealthFx", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "HuntFx", EffectIDVarTable = "InstanceVars" } },
 }
