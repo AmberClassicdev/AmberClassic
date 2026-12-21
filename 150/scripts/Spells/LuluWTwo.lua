@@ -35,7 +35,7 @@ OnBuffActivateBuildingBlocks = {
     { Function = BBPushCharacterData, Params = { SkinName = "LuluSquill", TargetVar = "Owner", IDVar = "Model", IDVarTable = "InstanceVars",
         OverrideSpells = false } },
   } },
-  { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_polymorph_01.troy", BindObjectVar = "Owner", BoneName = "root", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+  { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_polymorph_01.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "root", Flags = 0, FOWTeam = TEAM_UNKNOWN,
       SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
       UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Poof" } },
   { Function = BBApplyAssistMarker, Params = { Duration = 10, TargetVar = "Owner", SourceVar = "Attacker" } },

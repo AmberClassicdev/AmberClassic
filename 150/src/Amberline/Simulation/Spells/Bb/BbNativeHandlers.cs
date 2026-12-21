@@ -1087,7 +1087,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             return;
         }
         var bound = Unit(call, "BindObjectVar");
-        var targetObject = Unit(call, "TargetObjectVar");
+        var targetObject = Fx150TargetPoint.HasNoTarget(effect) ? null : Unit(call, "TargetObjectVar");
         // PosVar and TargetPosVar name a point or a unit, read as the client's shared position getter reads them (BbSpellHost.Ground) and as
         // SpawnPosition reads a spawn's PosVar. A unit names its own position: Gragas's barrel boom names the barrel (PosVar 'Attacker') and Vladimir's nova
         // the victim (PosVar 'Target'). Without PosVar the source falls back to the bind object, then the target object, then the owner; without TargetPosVar
@@ -1210,8 +1210,9 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 : null;
             Spells.Effects.EffectPackage = package150;
             // The fourth net id Riot's 150 server gave these names (Fx150FourthNetId): the script's caster, else its owner.
-            Spells.Effects.EffectFourthNetId = _host.HasFrame && Fx150FourthNetId.Names.Contains(effect)
-                ? (_host.Frame.Caster ?? _host.Frame.Owner)?.NetId ?? 0 : 0;
+            // A script run by a placemarker names the hero behind it (Gragas's barrel, 327 of 327; Gangplank's cannonballs, 346 of 346).
+            var author = _host.HasFrame && Fx150FourthNetId.Names.Contains(effect) ? _host.Frame.Caster ?? _host.Frame.Owner ?? bound : null;
+            Spells.Effects.EffectFourthNetId = author is null ? 0 : author.OwnerNetId != 0 && IsPlacemarkerCube(author) ? author.OwnerNetId : author.NetId;
             // An unbound effect stands at its point's height, as the stock create reads the script's 3D point: a missile's end (MissileEndPosition)
             // is its flight height above the ground, a placemarker spawned there keeps it. Riot's 1.0.0.151 spectator replays (Summoner's
             // Rift, ground from the map's navigation grid): ZiggsW_mis_ground, ZiggsWRing and ZiggsW_tar 100 above the ground (55 of 59),
@@ -1267,6 +1268,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 if (shown is { } seconds) Spells.RunAt(Spells.CurrentTime + seconds, () => { if (_host.KilledEffects.Add(id)) Spells.Effects.KillEffect(id); });
             }
             if (sent && _host.HasFrame) _host.Frame.Effects.Add((effect, bound?.NetId ?? targetObject?.NetId ?? 0u));
+            if (id != 0u && _host.HasFrame) _createdByRun.GetOrCreateValue(_host.Frame).Add(id);
             if (call.Value("EffectIDVar") is { } idName)
             {
                 var table = call.Table("EffectIDVarTable", create: true);
@@ -1275,7 +1277,11 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 // it ends; the overwritten id is kept with the buff and killed when the buff goes (BbBuffRuntime.OnRemoved).
                 if (id != 0u && _host.HasFrame && _host.Frame.Buff is { } instance && ReferenceEquals(table, instance.InstanceVars) &&
                     table[idName] is double old && old > 0.0 && (uint)old != id && !_host.KilledEffects.Contains((uint)old) &&
-                    !instance.SupersededEffects.Contains((uint)old))
+                    !instance.SupersededEffects.Contains((uint)old) &&
+                    // 1.0.0.150: only an earlier stack's id. An id the same run stored and overwrote (Battle Cry's five effects in BattleCryPH, Three
+                    // Talon Strike's), or a later hook's (Volibear's lightning), is lost to the script, and Riot's server never removed those:
+                    // xen_ziou_battleCry_cas_05 0 of 458, xenZiou_ChainAttack_01 0 of 544, volibear_R_chain_lighting_01 0 of 1161 in the replays.
+                    _host.Frame.Hook == "OnBuffActivate" && !_createdByRun.GetOrCreateValue(_host.Frame).Contains((uint)old))
                     instance.SupersededEffects.Add((uint)old);
                 table[idName] = (double)id;
                 // Batch 726: the instance whose table keeps the id owns a persistent effect; its end retires one it left (BbSpellHost.RetireOwnedEffects).
@@ -1289,6 +1295,9 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
 
         bool RemovedLater(string key) => call.Value(key) is string name && _host.Router.RemovesEffectVar(_host.Frame.ScriptName, name);
     }
+
+    /// <summary>The effect ids each hook run created (BBSpellEffectCreate), while the run lives.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<BbHookFrame, HashSet<uint>> _createdByRun = new();
 
     /// <summary>An ordinary unit whose create the wire has not sent yet. A placemarker is never premature: it is announced with its spawn
     /// (<see cref="Entity.Announced"/>), and the ball by its own projection.</summary>

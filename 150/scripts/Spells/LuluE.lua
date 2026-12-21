@@ -25,7 +25,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBFaceDirection, Params = { TargetVar = "Pix", LocationVar = "TargetPos" } },
   { Function = BBTeleportToPosition, Params = { OwnerVar = "Pix", CastPositionName = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Pix", LocationVar = "PixWas" } },
-  { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Pix", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+  { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Pix", TargetObjectVar = "Pix", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
       SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
       UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "BlinkIn" } },
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
