@@ -99,4 +99,43 @@ public static class Authored150PassiveTooltipChecks
             TestAssert.True(twitch.Hero.ScriptSpellTooltips[2][0] >= 0, "Expunge @f1@ is written");
         }
     }
+
+    [Check("scripting.authored150-heimerdinger-jayce-lulu-varus-tooltips-follow-riot")]
+    public static void RemainingTooltips()
+    {
+        // Riot's 1.0.0.150/151 replays: Heimerdinger's turret health 260 at level 1 and 15 more per level (335 at level 6); Jayce Hyper Charge @f1@ = 70% of
+        // his attack damage at rank 1; Pix @f1@ 15 + 9 x (L - 1 - floor(L / 4)) (33 at level 3, 33 at level 4) and @f2@ 3 + 3 x floor(L / 2); Varus (20, 40).
+        using (var heimer = new Match("Heimerdinger", foeChampion: "Annie"))
+        {
+            heimer.Learn(1);
+            heimer.Hero.Level = 6;
+            heimer.Advance(0.8);
+            TestAssert.Near(335, heimer.Hero.ScriptSpellTooltips[0][1], 1e-3, "turret health at level 6");
+        }
+        using (var jayce = new Match("Jayce", foeChampion: "Annie"))
+        {
+            jayce.Learn(1);
+            jayce.Advance(0.8);
+            TestAssert.Near(0.7 * jayce.Hero.AttackDamage, jayce.Hero.ScriptSpellTooltips[1][0], 1e-2, "Hyper Charge @f1@ is 70% of attack damage");
+        }
+        using (var lulu = new Match("Lulu", foeChampion: "Annie"))
+        {
+            lulu.Learn(1);
+            lulu.Hero.Level = 4;
+            lulu.Advance(0.8);
+            var pix = Buff(lulu.Hero, "LuluPassive");
+            TestAssert.True(pix is not null, "Pix's buff is on Lulu");
+            TestAssert.Near(33, pix!.Payload.TooltipValue1, 1e-3, "@f1@ at level 4");
+            TestAssert.Near(9, pix.Payload.TooltipValue2, 1e-3, "@f2@ at level 4");
+        }
+        using (var varus = new Match("Varus", foeChampion: "Annie"))
+        {
+            varus.Learn(1);
+            varus.Advance(0.8);
+            var passive = Buff(varus.Hero, "VarusPassiveBuff");
+            TestAssert.True(passive is not null, "Living Vengeance is on Varus");
+            TestAssert.Near(20, passive!.Payload.TooltipValue1, 1e-3, "@f1@ after a minion kill");
+            TestAssert.Near(40, passive.Payload.TooltipValue2, 1e-3, "@f2@ after a champion kill");
+        }
+    }
 }
