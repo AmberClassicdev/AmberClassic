@@ -87,3 +87,28 @@ PreLoadBuildingBlocks = {
   { Function = BBPreloadSpell, Params = { Name = "dariusrecalloverridebuff" } },
   { Function = BBPreloadSpell, Params = { Name = "dariusaxegrabarmorpen" } },
 }
+-- Tooltip numbers (the 150 client fills them from the script; read off Riot's 1.0.0.150/151 replays, SpellTooltipVariables of Darius's
+-- own spellbook): Decimate (+@f2@) = 0.7 bonus attack damage (@f1@, 1.05, is not drawn by the text), Noxian Guillotine (+@f1@) = 0.75 bonus
+-- attack damage (the ratio DariusExecute uses) and @f3@ = its maximum, (base + that) doubled by five stacks of Hemorrhage (Effect3 x 5).
+-- Without these writes the client shows +0 whatever Darius owns.
+UpdateSelfBuffActionsBuildingBlocks = {
+  { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
+  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 1.05, MathOp = MO_MULTIPLY, DestVar = "QFirst" } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "QFirst", Index = 1, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 0.7, MathOp = MO_MULTIPLY, DestVar = "QBonus" } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "QBonus", Index = 2, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "BonusAD", Index = 1, SlotNumber = 2, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 0.75, MathOp = MO_MULTIPLY, DestVar = "RBonus" } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "RBonus", Index = 1, SlotNumber = 3, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 3, DestVar = "RLevel" } },
+  { Function = BBIf, Params = { Src1Var = "RLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "RBase", Effect = 1, SpellName = "DariusExecute", LevelVar = "RLevel" } },
+    { Function = BBGetSpellEffect, Params = { DestVar = "RStack", Effect = 3, SpellName = "DariusExecute", LevelVar = "RLevel" } },
+    { Function = BBMath, Params = { Src1Var = "RStack", Src1Value = 0, Src2Value = 5, MathOp = MO_MULTIPLY, DestVar = "RMore" } },
+    { Function = BBMath, Params = { Src1Var = "RMore", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVar = "RMore" } },
+    { Function = BBMath, Params = { Src1Var = "RMore", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVar = "RFactor" } },
+    { Function = BBMath, Params = { Src1Var = "RBase", Src1Value = 0, Src2Var = "RBonus", Src2Value = 0, MathOp = MO_ADD, DestVar = "RTotal" } },
+    { Function = BBMath, Params = { Src1Var = "RTotal", Src1Value = 0, Src2Var = "RFactor", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "RMax" } },
+    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "RMax", Index = 3, SlotNumber = 3, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  } },
+}
