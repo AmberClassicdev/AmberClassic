@@ -16,3 +16,10 @@ SelfExecuteBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinning", IsHiddenOnClient = true, BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 5.75, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinningAttack", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 5.75, MaxStack = 2, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
 }
+-- An axe that runs out unused ends with draven_spinning_buff_end_sound.troy on Draven, once whatever the number of axes (1.0.0.151 replays: 63,
+-- each in the packet of the DravenSpinning and DravenSpinningAttack removals that no attack or catch goes with).
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Expired", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { EffectName = "draven_spinning_buff_end_sound.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  } },
+}

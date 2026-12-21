@@ -168,7 +168,8 @@ public static partial class ChampionLiveRegressionChecks
             void AssertAttachments(string phase)
             {
                 var hash = champion == "Janna" ? 0x0AA4B2C6u : 0x0C156CD9u;
-                var bone = champion == "Janna" ? 0x0006EB74u : 0x00079664u;
+                // Riot's 1.0.0.150/151 server named no bone for Zephyr's effect (47 of 47).
+                var bone = champion == "Janna" ? 0u : 0x00079664u;
                 for (var index = 0; index < match.Captures.Count; index++)
                 {
                     var packets = match.Captures[index].Packets.Where(packet => Opcode(packet) == 0x8D &&

@@ -10,7 +10,7 @@
 -- khazix_q_alone_fear.troy is not used, since no source says when it plays; Riot's spectator traffic never shows _fear_self.
 OnBuffActivateBuildingBlocks = {
   {Function = BBIf, Params = {Src1Var = "Owner", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_q_alone_buf.troy", Flags = 0, EffectIDVar = "Mark",
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_q_alone_buf.troy", BoneName = "C_BUFFBONE_GLB_CENTER_LOC", TargetBoneName = "weapon_b1", Flags = 0, EffectIDVar = "Mark",
       EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Attacker", SpecificTeamOnly = TEAM_UNKNOWN,
       UseSpecificUnit = true, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "khazix_q_alone_ring.troy", Flags = 0, EffectIDVar = "Ring",

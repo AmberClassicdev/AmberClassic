@@ -482,8 +482,19 @@ public sealed partial class DuelSession
             throw new InvalidOperationException("Both fixed seats must be spawned and ready first.");
         if (!_mapReadySent.Add(participant.PlayerId))
             throw new InvalidOperationException("Map-ready packets were already built for this seat.");
-        return _spawn.BuildMapReadyBurst(participant, MapEntities);
+        return [.. _spawn.BuildMapReadyBurst(participant, MapEntities), .. ActivationLoopPackets()];
     }
+
+    /// <summary>
+    /// The looping clips the heroes' character scripts play at the start of the game, right after StartGame: Riot's 1.0.0.150/151 server sent
+    /// them to everyone when the game began, whether the hero was in sight or not (Renekton shoulderpads, Zilean clockspin, Varus weapon_mask,
+    /// Draven Idle_backup, Dark Valkyrie Diana skin1mask). Reconstruction: a reconnect gets them again.
+    /// </summary>
+    private IEnumerable<PlaintextPacket> ActivationLoopPackets() =>
+        from member in _participants
+        where member.Hero is not null
+        from clip in member.Hero!.ActivationLoops
+        select SpellPackets.PlayAnimation(member.Hero!.NetId, clip.Name, loop: true, lockAnimation: false, blend: clip.Blend);
 
     public IReadOnlyList<PlaintextPacket> BuildLoadingBurst(long connectionId)
     {
@@ -751,6 +762,7 @@ public sealed partial class DuelSession
             if (member.Hero is { } hero) view.Known.Add(hero.NetId);
         foreach (var entity in MapEntities) view.Known.Add(entity.NetId);
         packets.AddRange(_spawn.BuildMapReadyBurst(view, null, MapEntities));
+        packets.AddRange(ActivationLoopPackets());
         return packets;
     }
 
@@ -1461,6 +1473,7 @@ public sealed partial class DuelSession
         foreach (var entity in MapEntities)
             participant.View.Known.Add(entity.NetId);
         var packets = _spawn.BuildMapReadyBurst(participant, MapEntities).ToList();
+        packets.AddRange(ActivationLoopPackets());
         if (_nexusIdleParticlesSent)
             packets.Add(SpawnPackets.SwitchNexusesToIdleParticles());
         foreach (var structure in MapEntities)

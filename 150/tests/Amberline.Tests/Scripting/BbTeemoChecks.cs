@@ -76,7 +76,7 @@ public static class BbTeemoChecks
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Teemo");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
-        TestAssert.Equal(64, closure.ScriptNames.Count(), "the closure is 64 scripts (audit bb-coverage: 836 blocks, 71 functions, nothing dangling)");
+        TestAssert.Equal(65, closure.ScriptNames.Count(), "the closure is 65 scripts (audit bb-coverage: 836 blocks, 71 functions, nothing dangling)");
 
         var hero = new Entity { ChampionName = "Teemo" };
         TestAssert.Equal(["BlindingDart", "MoveQuick", "ToxicShot", "BantamTrap"], Enumerable.Range(0, 4).Select(slot => module.SpellName(hero, slot)).ToArray(),
@@ -245,7 +245,7 @@ public static class BbTeemoChecks
         foe.Position = new Position2(7250, 7000);
         TestAssert.True(Swing(match, hero, foe), "Teemo swings");
         match.Advance(0.5);
-        TestAssert.True(Buff(hero, "CamouflageBuff") is not null, "the attack speed buff follows the attack that leaves the stealth");
+        TestAssert.True(Buff(hero, "TeemoCamouflageStealthTT") is not null, "the attack speed buff follows the attack that leaves the stealth");
         TestAssert.Near(baseSpeed + 0.4, hero.AttackSpeedMod, 1e-6, "the attack keeps the +0.4 (it does not stack)");
     }
 

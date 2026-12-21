@@ -89,7 +89,14 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBGetSpellEffect, Params = { DestVar = "Radius", Effect = 0, DataField = "CastRadius", SpellName = "EliseHumanW" } },
       { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "BlastPos" } },
       { Function = BBGetTeamID, Params = { TargetVar = "Elise", DestVar = "TeamID" } },
-      { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_human_volatile_detonate.troy", BindObjectVar = "Nothing", PosVar = "BlastPos", TargetObjectVar = "Nothing", TargetPosVar = "BlastPos", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 200, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
+      -- The spiderling is the effect's target, unbound (1.0.0.150/151 replays: 198 of 198); skin 1 has its own burst (85, no base one).
+      { Function = BBGetSkinID, Params = { UnitVar = "Elise", SkinIDVar = "EliseSkin" } },
+      { Function = BBIf, Params = { Src1Var = "EliseSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_human_volatile_detonate_skin01.troy", BindObjectVar = "Nothing", PosVar = "BlastPos", TargetObjectVar = "Owner", TargetPosVar = "BlastPos", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 200, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_human_volatile_detonate.troy", BindObjectVar = "Nothing", PosVar = "BlastPos", TargetObjectVar = "Owner", TargetPosVar = "BlastPos", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 200, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
+      } },
       { Function = BBSetVarInTable, Params = { DestVar = "Struck", SrcValue = 0 } },
       { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Elise", CenterVar = "Owner", Range = 0, RangeVar = "Radius", Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
         { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },

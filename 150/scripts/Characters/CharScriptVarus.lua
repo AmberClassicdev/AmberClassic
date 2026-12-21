@@ -10,6 +10,11 @@ CharOnActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
       CanMitigateDuration = false, IsHiddenOnClient = false } },
+  -- Riot's replays: the looping mask of his weapon, at the start and at each respawn.
+  { Function = BBPlayAnimation, Params = { AnimationName = "weapon_mask", ScaleTime = 0, TargetVar = "Owner", Loop = true, Blend = false, Lock = false } },
+}
+CharOnResurrectBuildingBlocks = {
+  { Function = BBPlayAnimation, Params = { AnimationName = "weapon_mask", ScaleTime = 0, TargetVar = "Owner", Loop = true, Blend = false, Lock = false } },
 }
 -- Tooltip numbers (the 150 client fills them from the script; Riot's replays, SpellTooltipVariables of Varus's own spellbook, 1.0.0.151,
 -- no 150 replay has him): Piercing Arrow (+@f1@) to (+@f2@) = his total attack damage x the record's Coefficient (1.0), and x 1.65 for

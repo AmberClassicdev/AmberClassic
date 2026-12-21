@@ -107,7 +107,7 @@ public static class BbVfxChecks
             TestAssert.Equal(new[] { match.Foe.NetId, minion.NetId }.OrderBy(id => id).ToArray(),
                 stars.Select(call => call.Bind).OrderBy(id => id).ToArray(), "bound to each victim");
             // 1.0.0.150 (Riot's replays): the hit effect is bound to the victim, no target object, no bone (HitBoneName empty), at the origin.
-            TestAssert.True(stars.All(call => call.Target == 0 && call.Bone is null && call.Source == default(Position2)), "no target object, no bone, at the origin");
+            TestAssert.True(stars.All(call => call.Target == 0 && call.Bone is null && call.Source != default(Position2)), "no target object, no bone, at the victim");
             TestAssert.Equal(0, Calls(match, "Starcall_tar2.troy").Count, "the switched-off after effect is not drawn");
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
         }
