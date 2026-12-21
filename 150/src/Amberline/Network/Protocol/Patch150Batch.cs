@@ -168,11 +168,12 @@ public static class Patch150Batch
     /// events and before its replication (0xC1) and movement (0x5E) packets. Replays 150: 3 143 spectator frames with an effect, one 0x85
     /// each, the last packet of the frame in 3 079; player replays 14aa and 5f6e: 5 984 frames, 9 with two 0x85, the packets after it
     /// 0xC1 and 0x5E above all. Ours sent one 0x85 per effect where the event made it, so Kha'Zix's E missile (0x3A) followed its
-    /// Khazix_E_cas. The merged packet keeps at most 255 bytes (a batch member); the rest starts a second one. A flush that kills one of
-    /// its moved creations (FXKill 0x37 after it) or whose creations carry different net id headers keeps its packets as they are.
+    /// Khazix_E_cas. The merged packet keeps at most 255 bytes (a batch member); the rest starts a second one. A flush whose
+    /// creations carry different net id headers, or with a kill among them, keeps its packets as they are.
     /// </summary>
     internal static IReadOnlyList<byte[]> GroupEffects(IReadOnlyList<byte[]> packets)
     {
+        packets = WithoutUnseenEffects(packets);
         var first = -1;
         var count = 0;
         for (var index = 0; index < packets.Count; index++)
@@ -245,6 +246,70 @@ public static class Patch150Batch
         output.AddRange(merged);
         for (var index = end; index < packets.Count; index++) output.Add(packets[index]);
         return output;
+    }
+
+    /// <summary>
+    /// An effect created and killed in one flush is not sent at all: 7 of the 187 417 FXKill of Riot's 1.0.0.150/151 replays name an effect
+    /// created in the same frame, against 97 of 3 740 in ours (Kennen's kennen_ds_proc at the end of a charged attack, his marks, Leona's
+    /// Sunlight), which the client could play for a moment.
+    /// </summary>
+    private static IReadOnlyList<byte[]> WithoutUnseenEffects(IReadOnlyList<byte[]> packets)
+    {
+        HashSet<uint>? created = null;
+        HashSet<uint>? unseen = null;
+        foreach (var packet in packets)
+        {
+            if (packet.Length > 6 && packet[0] == FxCreateGroup150)
+            {
+                if (!ForEachEffect(packet, static (_, _, id, ids) => ids.Add(id), created ??= new HashSet<uint>())) return packets;
+            }
+            else if (packet.Length == 9 && packet[0] == FxKill150 && created is not null && BitConverter.ToUInt32(packet, 5) is var killed && created.Contains(killed))
+                (unseen ??= new HashSet<uint>()).Add(killed);
+        }
+        if (unseen is null) return packets;
+        var output = new List<byte[]>(packets.Count);
+        foreach (var packet in packets)
+        {
+            if (packet.Length == 9 && packet[0] == FxKill150 && unseen.Contains(BitConverter.ToUInt32(packet, 5))) continue;
+            if (packet.Length <= 6 || packet[0] != FxCreateGroup150) { output.Add(packet); continue; }
+            var groups = new List<(byte[] Header, List<byte[]> Entries)>();
+            ForEachEffect(packet, (header, entry, id, held) =>
+            {
+                if (unseen.Contains(id)) return;
+                if (held.Count == 0 || held[^1].Header != header) held.Add((header, new List<byte[]>()));
+                held[^1].Entries.Add(entry);
+            }, groups);
+            if (groups.Count == 0) continue;
+            var bytes = new List<byte>(packet.Length);
+            bytes.AddRange(packet.AsSpan(0, 5));
+            bytes.Add((byte)groups.Count);
+            foreach (var (header, entries) in groups)
+            {
+                bytes.AddRange(header);
+                bytes.Add((byte)entries.Count);
+                foreach (var entry in entries) bytes.AddRange(entry);
+            }
+            output.Add(bytes.ToArray());
+        }
+        return output;
+    }
+
+    /// <summary>Reads the entries of one FXCreateGroup, each with its group's header and its effect id (@4); false when the bytes do not walk to their end.</summary>
+    private static bool ForEachEffect<T>(byte[] packet, Action<byte[], byte[], uint, T> visit, T state)
+    {
+        var at = 6;
+        for (var group = 0; group < packet[5]; group++)
+        {
+            if (at + 19 > packet.Length || at + 19 + 56 * packet[at + 18] > packet.Length) return false;
+            var header = packet.AsSpan(at, 18).ToArray();
+            for (var entry = 0; entry < packet[at + 18]; entry++)
+            {
+                var bytes = packet.AsSpan(at + 19 + 56 * entry, 56).ToArray();
+                visit(header, bytes, BitConverter.ToUInt32(bytes, 4), state);
+            }
+            at += 19 + 56 * packet[at + 18];
+        }
+        return at == packet.Length;
     }
 
     /// <summary>The packets of a batch (the client's reading of it); null when the bytes do not walk to their exact end.</summary>

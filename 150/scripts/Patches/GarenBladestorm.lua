@@ -7,8 +7,9 @@
 -- already ghosts him; the penalty is added: while an enemy minion stands within 100 of him (a choice: the notes give no distance; 100 is
 -- about the sum of the two collision radii, so "through" a minion), his movement speed is 20% lower.
 -- The end of the spin fades out of Spell3: the shipped call says Blend = false, Riot's 1.0.0.150/151 servers sent the blended stop
--- (0x28 flags 3) every time.
+-- (0x28 flags 3) every time. The clip itself is not locked: flags 0x81 on 739 of 739 plays (the shipped call says Lock = true, 0xA1).
 Patches = {
+  { Global = "BuffOnUpdateActionsBuildingBlocks", Function = "BBPlayAnimation", Where = { AnimationName = "Spell3" }, Set = { Lock = false } },
   { Global = "OnBuffDeactivateBuildingBlocks", Function = "BBStopCurrentOverrideAnimation", Where = { AnimationName = "Spell3" }, Set = { Blend = true } },
   { Global = "BuffOnUpdateActionsBuildingBlocks", Function = "BBMath", Where = { DestVar = "RatioDamage" },
     Blocks = {
