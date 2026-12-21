@@ -134,9 +134,6 @@ public static class BrainBuilds
     /// Amber Classic (owner, 18 December 2026: "replace Riot's lists where the 2012 guides say otherwise, with sources"): Summoner's Rift
     /// builds that replace the client's RecItemsCLASSIC list, only where the 2012 guides agree with each other and not with it.
     /// <list type="bullet">
-    /// <item>Gragas: the client lists a tank (Aegis, Randuin's, Banshee's, Sunfire). 2012 guides build him AP: Abyssal Scepter, Rabadon's,
-    /// Rod of Ages (MOBAFire "Biggie Gragas AP tank", March 2012); Deathfire Grasp and Lich Bane discussed (MOBAFire "Competitive
-    /// Gragas", comments January 2012).</item>
     /// <item>Galio: the client lists Chalice, Mercury's, Aegis, Banshee's, Guardian Angel, no ability power. 2012 guides keep him tanky with
     /// ability power: Chalice, Mercury's, Spirit Visage, Aegis, Guardian Angel, then Banshee's, Abyssal Scepter (the Chalice sold for it)
     /// and Zhonya's (MOBAFire "Galio the AP tank and Junglio", March 2012); Mercury's, Banshee's, Rabadon's, Abyssal (MOBAFire "Galionson").
@@ -148,12 +145,12 @@ public static class BrainBuilds
     /// (MOBAFire "This Tank has Some Bite", March 2012, and its comments: Sheen before Frozen Heart; "Nasus solo lane": Shurelya's,
     /// Mercury's, Trinity, Frozen Heart, Force of Nature, Guardian Angel).</item>
     /// </list>
-    /// Not replaced, the 2012 guides disagreeing among themselves: Teemo (on-hit AD as Riot lists, or AP), Mordekaiser, Ryze, Sion (AD or AP).
+    /// Gragas is no longer replaced: the 1.0.0.150 client's own list is the AP build the 2012 guides gave (Doran's Ring, Rod of Ages, Rabadon's,
+    /// Lich Bane, Abyssal Scepter), where 1.0.0.132's was a tank. Not replaced, the 2012 guides disagreeing among themselves: Teemo (on-hit AD as Riot lists, or AP), Mordekaiser, Ryze, Sion (AD or AP).
     /// The CLG guides of February 2012 (web.archive.org) could not be read from here.
     /// </summary>
     public static readonly Dictionary<string, int[]> Season2 = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Gragas"] = [1056, 3020, 3027, 3128, 3089, 3001],
         ["Galio"] = [3028, 3111, 3105, 3001, 3102, 3157],
         ["Blitzcrank"] = [3132, 3096, 3111, 3105, 3069, 3110],
         ["Nasus"] = [1054, 3078, 3111, 3110, 3069, 3109, 3026],
@@ -288,7 +285,7 @@ public static class BrainBuilds
 }
 
 /// <summary>The shop as the hero's client knows it: the item catalog's prices and recipes, its own inventory counted.</summary>
-public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data.GameDataPaths? paths = null, string mode = "CLASSIC") : IBrainShop
+public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data.GameDataPaths? paths = null, string mode = "CLASSIC", int mapId = 0) : IBrainShop
 {
     private static readonly Dictionary<string, IReadOnlyList<int>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -297,13 +294,15 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
         get
         {
             if (paths is null) return [];
-            var key = $"{hero.ChampionName}/{mode}";
+            // 1.0.0.150: the new Twisted Treeline has its own lists (RecItemsCLASSICMap10), none of them the Summoner's Rift list.
+            var suffix = mode == "CLASSIC" && mapId == Core.GameMaps.TwistedTreeline2012 ? "Map10" : "";
+            var key = $"{hero.ChampionName}/{mode}{suffix}";
             lock (Cache)
             {
                 if (!Cache.TryGetValue(key, out var list))
-                    Cache[key] = list = mode == "CLASSIC" && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2)
+                    Cache[key] = list = mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2)
                         ? season2.Where(item => catalog.Get(item) is { InStore: true } data && data.HasShippedStoreFlag).ToList()
-                        : RecommendedItems.Read(paths, catalog, hero.ChampionName, mode);
+                        : RecommendedItems.Read(paths, catalog, hero.ChampionName, mode + suffix);
                 return list;
             }
         }
@@ -343,7 +342,10 @@ public static class RecommendedItems
     {
         try
         {
+            // 1.0.0.150 keeps the files in Characters/<name>/defaults/, except for Ahri, Elise, Kha'Zix and Nidalee (no defaults folder:
+            // the files sit beside the champion's inibin; with the 132 path alone these four had no recommended list).
             var path = paths.Data($"Characters/{champion}/defaults/RecItems{mode}.inibin");
+            if (!File.Exists(path)) path = paths.Data($"Characters/{champion}/RecItems{mode}.inibin");
             if (!File.Exists(path)) return [];
             var data = Data.InibinReader.Load(path);
             var ids = new List<int>();
