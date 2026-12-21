@@ -1,5 +1,14 @@
 -- NOT RETAIL. Perseverance's regeneration, 1.0.0.150 (GarenRecouperateOn.lua runs the passive): 0.5% of Garen's maximum health each second
--- (150 passive text), from one second after it starts.
+-- (150 passive text), from one second after it starts. garen_heal.troy shows on Garen while it runs (Riot's 1.0.0.151 replays: 102 adds,
+-- 102 effects, each killed with the buff; the 150 stub preloads it).
+OnBuffActivateBuildingBlocks = {
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", TargetObjectVar = "Owner", EffectName = "garen_heal.troy", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+    SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false,
+    UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Part", EffectIDVarTable = "InstanceVars"}},
+}
+OnBuffDeactivateBuildingBlocks = {
+  {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Part", EffectIDVarTable = "InstanceVars"}},
+}
 BuffOnUpdateActionsBuildingBlocks = {
   {Function = BBExecutePeriodically, Params = {TimeBetweenExecutions = 1, TrackTimeVar = "LastHeal", TrackTimeVarTable = "InstanceVars",
     ExecuteImmediately = false}, SubBlocks = {

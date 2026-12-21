@@ -10,4 +10,12 @@ Patches = {
   { Global = "OnBuffDeactivateBuildingBlocks", Function = "BBIf", Where = { Src1Var = "Owner", CompareOp = "CO_IS_NOT_DEAD" }, Before = {
       { Function = BBPlayAnimation, Params = { AnimationName = "Spell2_close", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
     } },
+  -- While the barrier is up she swings in her fourth attack slot (0x43 of 0x0C/0x1A in Riot's 1.0.0.150 and 1.0.0.151 replays: 277 of 302 attacks, against
+  -- 232 of 991 without it).
+  { Global = "OnBuffActivateBuildingBlocks", Append = {
+      { Function = BBSetAttackSlots150, Params = { TargetVar = "Owner", Slot1 = 3, CritSlot = 4 } },
+    } },
+  { Global = "OnBuffDeactivateBuildingBlocks", Append = {
+      { Function = BBSetAttackSlots150, Params = { TargetVar = "Owner", Clear = true } },
+    } },
 }
