@@ -220,6 +220,8 @@ public sealed class ServerRuntimeHost
             ["simulationSpeed"] = _options.SimulationSpeed,
             // NOT RETAIL: the owner's test switch (ClientReplicationStore.ReliableRoutes), so a game's log says which way its routes went.
             ["reliable_routes"] = Amberline.Network.Replication.ClientReplicationStore.ReliableRoutes,
+            // True: ENet may drop routes and replication when a ping rises. Read by the ENet bridge itself (amberline_enet_bridge.c, amberline_enet_hold_throttle_open).
+            ["enet_throttle"] = Environment.GetEnvironmentVariable("AMBERLINE_ENET_THROTTLE") == "1",
         });
         // The file sink writes at most every 0.25 s and only when a new line arrives, so match.composed and server.start, logged within
         // 0.25 s of exehost.started (3.4 s in on the 1.0.0.132 exe), stayed in memory while the server waited for its client: the
@@ -301,7 +303,7 @@ public sealed class ServerRuntimeHost
         if (_network.Runtime.ConsumeClockResyncPending())
         {
             _network.Runtime.Delivery.Enqueue(
-                SpawnPackets.GameClock((float)(_network.Runtime.Session.HudTime ?? 0.0)),
+                _network.Runtime.Session.ClockPacket((float)(_network.Runtime.Session.HudTime ?? 0.0)),
                 global: true);
             _network.FlushDelivery();
         }
@@ -404,6 +406,9 @@ public sealed class ServerRuntimeHost
             // RouteDrift: routes sent again because a unit had left the clients' drawing by 40 units, and those found 100 or more off.
             ["route_resyncs"] = Amberline.Network.Replication.RouteDrift.Resyncs - window.RouteResyncs,
             ["route_gaps_100"] = Amberline.Network.Replication.RouteDrift.LargeGaps - window.RouteLargeGaps,
+            // Clicks whose route left at once, and clicks whose answer waited for the step (ReplicationDelivery.SendClickRoute).
+            ["click_routes"] = Amberline.Network.Replication.ReplicationDelivery.ClickRoutesSent - window.ClickRoutes,
+            ["click_routes_held"] = Amberline.Network.Replication.ReplicationDelivery.ClickRoutesHeld - window.ClickRoutesHeld,
             ["alloc_mb"] = Math.Round((GC.GetTotalAllocatedBytes(precise: true) - window.Allocated) / 1048576.0, 1),
             ["heap_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1),
             ["units"] = world.Count,
@@ -420,7 +425,7 @@ public sealed class ServerRuntimeHost
         public int Steps, StepsOverBudget, Gc0, Gc1, Gc2;
         public double StepMs, StepMaxMs, PumpMs, PumpMaxMs;
         public TimeSpan GcPause;
-        public long Allocated, ExeHostCalls, RouteResyncs, RouteLargeGaps;
+        public long Allocated, ExeHostCalls, RouteResyncs, RouteLargeGaps, ClickRoutes, ClickRoutesHeld;
         public double ExeHostMs;
         public double[] PhaseMs = new double[4];
 
@@ -431,6 +436,7 @@ public sealed class ServerRuntimeHost
             GcPause = GC.GetTotalPauseDuration(), Allocated = GC.GetTotalAllocatedBytes(precise: true),
             ExeHostMs = Amberline.Simulation.Movement.ExeHostTiming.Milliseconds, ExeHostCalls = Amberline.Simulation.Movement.ExeHostTiming.Calls,
             RouteResyncs = Amberline.Network.Replication.RouteDrift.Resyncs, RouteLargeGaps = Amberline.Network.Replication.RouteDrift.LargeGaps,
+            ClickRoutes = Amberline.Network.Replication.ReplicationDelivery.ClickRoutesSent, ClickRoutesHeld = Amberline.Network.Replication.ReplicationDelivery.ClickRoutesHeld,
             PhaseMs = [.. Enum.GetValues<StepPhaseTiming.Phase>().Select(StepPhaseTiming.Milliseconds)],
         };
 
