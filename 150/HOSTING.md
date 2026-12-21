@@ -210,10 +210,10 @@ used on this line. See [The 2011 launcher](#the-2011-launcher).
 
 Amberline checks each folder. The game must be patch 1.0.0.150 and complete. The AIR client must be the matching October 2012
 version (1.70). A wrong folder shows the reason and its code. A note under the game folder, for example about missing voices and fonts,
-matters only for [Play on this PC](#play-on-this-pc). Hosting works either way. The note about the game's server scripts is the
-exception: without them, summoner spells, older champions, items and masteries do nothing in every game you host. Install from the
-client zip, which brings them, or put the `lol_game_client\releases\0.0.0.68` folder beside the game. The start log shows
-`Server scripts: NOT FOUND` when they are missing.
+matters only for [Play on this PC](#play-on-this-pc). Hosting works either way. The game's server scripts are the
+exception: without them, summoner spells, older champions, items and masteries do nothing in every game you host, so the page
+refuses a game folder that has none (A-FILES-08). Install from the client zip, which brings them, or put the
+`lol_game_client\releases\0.0.0.68` folder beside the game. The start log shows `Server scripts: NOT FOUND` when they are missing.
 
 If the folders are outside your install folder, the page asks **Copy your game files into C:\Amberline 150?** It shows what is
 copied, its size and the free space. It also asks **Delete the original folders you picked?** **No** is selected by default.
