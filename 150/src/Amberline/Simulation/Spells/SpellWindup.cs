@@ -128,6 +128,12 @@ internal static class SpellWindup
     }
 
     /// <summary>
+    /// The windup half of <see cref="IsWindingUp"/>: the cast frame of an uncancellable spell is still to come, whatever its channel does after.
+    /// </summary>
+    internal static bool IsBeforeCastFrame(Entity hero, bool settled = false) =>
+        hero.CastWindupRemaining > (settled ? -SettleOf(hero) : 0.0);
+
+    /// <summary>
     /// The channel branch of <c>IsCancelBlocked</c>: refused while the channel is open, unless the caster is suppressed or cannot cast and
     /// the spell is not <c>CannotBeSuppressed</c> (the branch A of the listing: only the windup flag refuses then).
     /// </summary>
