@@ -190,7 +190,7 @@ public sealed class BrainSeats
 
     /// <summary>The map's brush patches by inner cell (<see cref="BrushPatches"/>), shared by every seat.</summary>
     public IReadOnlyList<IReadOnlyList<Position2>> Brush { get; init; } = [];
-    /// <summary>Amber Classic: whether a point of the map is walkable ground (the navigation grid's movement cells); null = unknown.</summary>
+    /// <summary>Amber Classic: whether a champion can walk to a point of the map (the navigation grid, 65 off the walls); null = unknown.</summary>
     public Func<Position2, bool>? Walkable { get; init; }
 
     /// <summary>
@@ -491,18 +491,46 @@ public sealed class BrainSeats
         _seats.Values.Select(seat => seat.Stats.Row(seat.Participant, seat.LaneId, seat.Jungler,
             seat.Brain is UtilityBrain u ? u.Tuning.Name : seat.Brain.GetType().Name) with { Learned = LearnedOf(seat) }).ToList(),
         People.Where(person => person.Hero is not null).Select(person => new BrainPersonRow(person.Name, person.ChampionName, person.Team.ToString(),
-            person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList()) { Positions = _positions.ToList() };
+            person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList()) { Positions = _positions.ToList(), Camps = CampRows() };
+
+    // 1.0.0.150 (owner, 21 December 2026: "the Twisted Treeline junglers struggle, the ARAM bots don't take the heals"): how long each camp
+    // (the health relics are camps too) stood waiting and how often it was taken, sampled with the positions.
+    private readonly Dictionary<int, (bool Up, int Spawned, int Taken, double UpSeconds)> _campTrack = new();
+
+    private void TrackCamps()
+    {
+        if (Jungle is null) return;
+        foreach (var camp in Jungle.Camps.Values)
+        {
+            var up = Jungle.MembersForCamp(camp.Definition.Number).Any(member => member.Entity.Alive);
+            _campTrack.TryGetValue(camp.Definition.Number, out var track);
+            if (up && !track.Up) track.Spawned++;
+            if (!up && track.Up) track.Taken++;
+            if (up) track.UpSeconds += PositionSeconds;
+            track.Up = up;
+            _campTrack[camp.Definition.Number] = track;
+        }
+    }
+
+    private List<BrainCampRow> CampRows() => Jungle is null ? [] : Jungle.Camps.Values
+        .Where(camp => camp.Definition.SpawnPoints.Count > 0 && _campTrack.ContainsKey(camp.Definition.Number))
+        .Select(camp => (camp.Definition, Track: _campTrack[camp.Definition.Number]))
+        .Select(row => new BrainCampRow(row.Definition.Number, string.Join(",", row.Definition.Roster),
+            Math.Round(row.Definition.GroupPosition.X), Math.Round(row.Definition.GroupPosition.Z), row.Definition.RespawnDelay,
+            row.Track.Spawned, row.Track.Taken, row.Track.UpSeconds)).ToList();
 
     // Amber Classic (owner, 18 December 2026: "add a way to see the allies' and enemies' positions in your reports"): every hero of both
     // teams, bots and persons, every 2 s of game time, the last 30 minutes. One line per hero: "Champion|Team|x|z|health %", "dead" in
     // place of the health while dead.
     private readonly List<BrainPositions> _positions = new();
     private double _nextPositions;
+    private const double PositionSeconds = 2.0;
 
     private void TrackPositions(double now)
     {
         if (now < _nextPositions) return;
-        _nextPositions = now + 2.0;
+        _nextPositions = now + PositionSeconds;
+        TrackCamps();
         var heroes = new List<string>();
         foreach (var unit in _world.Entities.Values)
         {
@@ -829,6 +857,9 @@ public sealed class BrainSeats
                     Index = definition.Number, Position = at,
                     Own = MinimalBrain.Distance(at, o.OwnFountain) < MinimalBrain.Distance(at, o.EnemyFountain),
                     RespawnDelay = definition.RespawnDelay,
+                    BackAt = CampBackAt(participant, camp),
+                    Walk = seat.Jungler ? CampWalk(definition.Number, at, hero.Position) : 0.0,
+                    Monsters = MonstersOf(definition),
                     DownUntil = !camp.Active && camp.NextSpawnAt is { } next &&
                         definition.Roster.Any(name => name.Contains("Dragon", StringComparison.OrdinalIgnoreCase) ||
                             name.Contains("Worm", StringComparison.OrdinalIgnoreCase) || name.Contains("Spiderboss", StringComparison.OrdinalIgnoreCase)) ? next : 0.0,
@@ -886,6 +917,13 @@ public sealed class BrainSeats
                     if (unit.Team == hero.Team) o.Minions.Add(View(hero, unit, visible: true));
                     else if (_sees(participant, unit)) o.Minions.Add(View(hero, unit, visible: true));
                     break;
+                // A health relic: the Crystal Scar's, and ARAM's on Map3 (Amber Classic, the same OdinShieldRelic character). 1.0.0.150: before
+                // the camps' monsters, because ARAM's relics are camps of the map's neutral script (EntityKind.Neutral): filed with the
+                // monsters, no ARAM bot ever went for one (owner, 21 December 2026).
+                case EntityKind.Minion or EntityKind.Monster or EntityKind.Neutral when unit.Alive && Map is GameMaps.CrystalScar or GameMaps.Tutorial &&
+                                            unit.Buffs.Any(buff => buff.Name == "OdinShieldRelicAura"):
+                    if (_sees(participant, unit)) o.Relics.Add(View(hero, unit, visible: true));
+                    break;
                 // The jungle's camps spawn their monsters as EntityKind.Neutral (JungleScheduler); a script's monster is EntityKind.Monster.
                 case EntityKind.Monster or EntityKind.Neutral when unit.Alive && Jungle is not null && Jungle.TryGetMember(unit.NetId, out var member):
                     if (_sees(participant, unit))
@@ -894,11 +932,6 @@ public sealed class BrainSeats
                         monster.Lane = member.CampId;
                         o.Monsters.Add(monster);
                     }
-                    break;
-                // A health relic: the Crystal Scar's, and ARAM's on Map3 (Amber Classic, the same OdinShieldRelic character).
-                case EntityKind.Minion or EntityKind.Monster when unit.Alive && Map is GameMaps.CrystalScar or GameMaps.Tutorial &&
-                                            unit.Buffs.Any(buff => buff.Name == "OdinShieldRelicAura") && _sees(participant, unit):
-                    o.Relics.Add(View(hero, unit, visible: true));
                     break;
                 case EntityKind.Ward when unit.Alive && unit.Team == hero.Team:
                     o.Wards.Add(new Position2(unit.Position.X, unit.Position.Z));
@@ -999,6 +1032,95 @@ public sealed class BrainSeats
             return id;
         }
         return null;
+    }
+
+    // 1.0.0.150 (owner, 21 December 2026): what a player knows of the camps: when a team last saw one of a camp's monsters alive, and the
+    // statistics of the monsters that last came up there.
+    private readonly Dictionary<(Team Team, int Camp), double> _campSeen = new();
+    private readonly Dictionary<int, (uint First, CampMonster[] Rows)> _campMonsters = new();
+
+    /// <summary>When a camp comes back, for the team that had one of its monsters in sight as the last one fell; 0 when it is up or the team
+    /// did not see it fall.</summary>
+    private double CampBackAt(SessionParticipant participant, Amberline.Simulation.Neutral.NeutralCampState camp)
+    {
+        var now = _combat.CurrentTime;
+        var key = (participant.Team, camp.Definition.Number);
+        var living = Jungle!.MembersForCamp(camp.Definition.Number).Where(member => member.Entity.Alive).ToList();
+        if (living.Count > 0)
+        {
+            if (living.Any(member => _sees(participant, member.Entity))) _campSeen[key] = now;
+            if (!_campMonsters.TryGetValue(camp.Definition.Number, out var known) || known.First != camp.MemberNetIds[0])
+                _campMonsters[camp.Definition.Number] = (camp.MemberNetIds[0], living.Select(member => new CampMonster(member.Entity.MaxHealth,
+                    member.Entity.AttackDamage, member.Entity.Armor, member.Stats.AttackPeriod > 0.0 ? 1.0 / member.Stats.AttackPeriod : 0.6)).ToArray());
+            return 0.0;
+        }
+        if (camp.Active || camp.NextSpawnAt is not { } next || !_campSeen.TryGetValue(key, out var seen)) return 0.0;
+        // Seen within two decisions of its fall.
+        return next - camp.Definition.RespawnDelay - seen <= CampSeenLate ? next : 0.0;
+    }
+
+    private const double CampSeenLate = 1.0;
+
+    /// <summary>The camp's monsters as they last came up; before the first time, their character records'.</summary>
+    private CampMonster[] MonstersOf(Amberline.Simulation.Neutral.CampDefinition camp)
+    {
+        if (_campMonsters.TryGetValue(camp.Number, out var known)) return known.Rows;
+        var rows = camp.Roster.Select(name => Amberline.Simulation.Neutral.NeutralStatsCalculator.Calculate(Amberline.Data.GameData.Default, name))
+            .Select(stats => new CampMonster(stats.Hp, stats.AttackDamage, stats.Armor, 1.0 / stats.AttackPeriod)).ToArray();
+        _campMonsters[camp.Number] = (0, rows);
+        return rows;
+    }
+
+    // 1.0.0.150 (owner, 21 December 2026: "use the grid for the bots"): the walk to each camp from anywhere, over the server's navigation
+    // grid (the client's own file): one distance field a camp, worked out once, on cells of 100.
+    private readonly Dictionary<int, float[]> _campFields = new();
+    private const double FieldCell = 100.0, FieldFrom = -500.0;
+    private const int FieldSide = 170;
+
+    internal double CampWalk(int camp, Position2 at, Position2 from)
+    {
+        if (Walkable is null) return 0.0;
+        if (!_campFields.TryGetValue(camp, out var field)) _campFields[camp] = field = WalkField(at, Walkable);
+        var cell = FieldIndex(from);
+        var best = float.MaxValue;
+        // A hero by a wall may stand in a cell whose middle is not walkable: its neighbours count too.
+        for (var dj = -1; dj <= 1; dj++)
+            for (var di = -1; di <= 1; di++)
+            {
+                var (i, j) = (cell % FieldSide + di, cell / FieldSide + dj);
+                if (i >= 0 && j >= 0 && i < FieldSide && j < FieldSide && field[j * FieldSide + i] is var walk && walk < float.MaxValue)
+                    best = Math.Min(best, walk + (di == 0 && dj == 0 ? 0f : (float)FieldCell));
+            }
+        return best < float.MaxValue ? Math.Max(best, MinimalBrain.Distance(from, at)) : 0.0;
+    }
+
+    private static int FieldIndex(Position2 p) =>
+        Math.Clamp((int)((p.Z - FieldFrom) / FieldCell), 0, FieldSide - 1) * FieldSide + Math.Clamp((int)((p.X - FieldFrom) / FieldCell), 0, FieldSide - 1);
+
+    private static float[] WalkField(Position2 to, Func<Position2, bool> walkable)
+    {
+        var field = new float[FieldSide * FieldSide];
+        Array.Fill(field, float.MaxValue);
+        var open = new PriorityQueue<int, float>();
+        var start = FieldIndex(to);
+        field[start] = 0f;
+        open.Enqueue(start, 0f);
+        while (open.TryDequeue(out var c, out var cost))
+        {
+            if (cost > field[c]) continue;
+            for (var dj = -1; dj <= 1; dj++)
+                for (var di = -1; di <= 1; di++)
+                {
+                    var (i, j) = (c % FieldSide + di, c / FieldSide + dj);
+                    if ((di == 0 && dj == 0) || i < 0 || j < 0 || i >= FieldSide || j >= FieldSide) continue;
+                    var next = cost + (float)FieldCell * (di != 0 && dj != 0 ? 1.4142f : 1f);
+                    var n = j * FieldSide + i;
+                    if (next >= field[n] || !walkable(new Position2(FieldFrom + (i + 0.5) * FieldCell, FieldFrom + (j + 0.5) * FieldCell))) continue;
+                    field[n] = next;
+                    open.Enqueue(n, next);
+                }
+        }
+        return field;
     }
 
     private UnitView View(Entity observer, Entity unit, bool visible)
@@ -1543,7 +1665,13 @@ public sealed record BrainReport(int Map, double Time, bool Final, string Tuning
 {
     /// <summary>Amber Classic: every hero's place every 2 s (the last 30 minutes), for the operator's review.</summary>
     public IReadOnlyList<BrainPositions>? Positions { get; init; }
+
+    /// <summary>1.0.0.150: every camp, health relics included: how often it came up, how often it was taken, how long it stood untaken.</summary>
+    public IReadOnlyList<BrainCampRow>? Camps { get; init; }
 }
+
+/// <summary>One camp's game (see <see cref="BrainReport.Camps"/>): its number, its monsters, its spot and its respawn delay.</summary>
+public sealed record BrainCampRow(int Camp, string Monsters, double X, double Z, double RespawnDelay, int Spawned, int Taken, double UpSeconds);
 
 /// <summary>The heroes at one moment: "Champion|Team|x|z|health %" (or "dead").</summary>
 public sealed record BrainPositions(double Time, IReadOnlyList<string> Heroes);
