@@ -754,6 +754,9 @@ public static class Patch150WireChecks
         TestAssert.Equal((byte)1, push[9], "use spells");
         TestAssert.Equal("EliseSpider", System.Text.Encoding.ASCII.GetString(push, 10, 11));
         TestAssert.Equal((byte)0, push[21]);
+        // Riot's flags at 9: 2 for Lulu's Whimsy and Pulsefire Ezreal's upgrades, 0 for the other models without spells (1.0.0.150 to 154 replays).
+        foreach (var (model, flags) in new[] { ("LuluSquill", 2), ("LuluKitty", 2), ("Ezreal_cyber_1", 2), ("Ezreal_cyber_3", 2), ("OriannaNoBall", 0), ("UdyrPhoenix", 0) })
+            TestAssert.Equal((byte)flags, Wire(SpellPackets.PushCharacterData(elise, 2, model), new Patch150Units())[9], $"flags of {model}");
         var pushed = Wire(FxPackets.CreateGroup(spider, 0x40000901, new(100, 200), new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), other);
         TestAssert.Equal(Patch150Wire.CharacterPackageHash("EliseSpider", 1), BinaryPrimitives.ReadUInt32LittleEndian(pushed.AsSpan(6)));
         Wire(SpellPackets.PushCharacterData(nidalee, 1, "Nidalee_Cougar", useSpells: true), units);
