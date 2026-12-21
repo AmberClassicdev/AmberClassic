@@ -6,8 +6,10 @@
 -- (VarusQMissile, extra slot 0) flies toward the aim. Charge = time held / the data's ChannelDuration, at most 1. The range grows from
 -- the data's CastRange to its CastRangeGrowthMax over its CastRangeGrowthDuration (the figures the 1.0.0.150 client draws its growing
 -- aim line with: 925 to 1600 in 1.3 s); the damage goes from Effect1 to Effect2, and the total attack damage ratio from
--- Coefficient (100 %) to 160 %. Each enemy after the first takes Effect3 % less, down to 33 % (VarusQMissile). Held Effect5 seconds
--- without a release, the shot fails and Effect4 % of the mana cost comes back.
+-- Coefficient (100 %) to 160 %. Each enemy after the first takes Effect3 % less, down to 33 % (VarusQMissile). Held too long
+-- without a release, the shot fails and Effect4 % of the mana cost comes back. The tooltip says 4 s (Effect5); Riot's servers announced VarusQ
+-- for 5 s (435 of 435 in the 1.0.0.151 and 152 replays), let shots go 4.25, 4.35 and 4.49 s after the charge effect and failed the two that were
+-- never let go 4.66 s after it.
 -- Sources: the 1.0.0.150 tooltip (20 % slow, 4 s, half the mana back, minimum 33 %); a guide of September 2012 quoting the tooltip
 -- (+1.0 to +1.6 per attack damage; the wiki's patch history has 165 % later). Reconstruction: the linear growth.
 -- What the client shows, all named by the 1.0.0.150 stub and the model's clips: VarusQChannel and VarusQChannel2 while he holds the
@@ -26,7 +28,6 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetGameTime, Params = { SecondsVar = "Start" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Start", DestVarTable = "NextBuffVars", SrcVar = "Start" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Hold", Effect = 5, LevelVar = "Level" } },
   -- Riot's 1.0.0.151 servers (Varus unchanged by 151's notes; 163 casts in 73 replays): the clip Spell1 at the cast, VarusQ (hidden),
   -- VarusQLaunch (shown, 4 s, taken off at the release) and VarusQLaunchSound (hidden, 4 s, left to run out).
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell1", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
@@ -37,7 +38,7 @@ SelfExecuteBuildingBlocks = {
       StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 4, BuffVarsTable = "NextBuffVars", TickRate = 0,
       CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "VarusQ", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Hold", BuffVarsTable = "NextBuffVars", TickRate = 0.05,
+      StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 5, BuffVarsTable = "NextBuffVars", TickRate = 0.05,
       CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
 OnBuffActivateBuildingBlocks = {
@@ -58,6 +59,11 @@ BuffOnUpdateStatsBuildingBlocks = {
 }
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "ChargeReleased", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
+  } },
+  { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+  { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Var = "Start", Src2VarTable = "InstanceVars", Src2Value = 0, DestVar = "Held", MathOp = MO_SUBTRACT } },
+  { Function = BBIf, Params = { Src1Var = "Held", Value2 = 4.63, CompareOp = CO_GREATER_THAN }, SubBlocks = {
     { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
   } },
 }
