@@ -22,6 +22,9 @@
     <Compile Remove="$(HostRoot)src\Amberline\Core\MapDefinitions.cs" />
     <!-- also: the Basic Tutorial reads Map3's tutorial health values (bar_MaxHPTutorial, mMaxHPTutorial). -->
     <Compile Remove="$(HostRoot)src\Amberline\Core\MapLayout.cs" />
+    <!-- Map 10 places its scene objects at their .sco point (SceneMesh.PlacementPoint) and the map scripts' named locations follow: 150's copies. -->
+    <Compile Remove="$(HostRoot)src\Amberline\Data\SceneMesh.cs" />
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\BehaviorTrees\BehaviorTreeQuestHost.cs" />
     <!-- Port 150: the AI script instance with the natives the 1.0.0.150 AI scripts name (flee, leash orientation, bounds distance). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Ai\LuaAiInstance.cs" />
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Ai\MapScriptData.cs" />
