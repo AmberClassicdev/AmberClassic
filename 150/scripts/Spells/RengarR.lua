@@ -26,21 +26,11 @@ SelfExecuteBuildingBlocks = {
   -- invisible but after about a second"). The 1.0.0.150 client names the buff that waits: RengarR_Internal (it preloads RengarR).
   -- Choice: exactly 1 s, and the Effect2 seconds count from the stealth.
   { Function = BBSetVarInTable, Params = { DestVar = "Duration", DestVarTable = "NextBuffVars", SrcVar = "Duration" } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "Reach", Effect = 3, LevelVar = "Level" } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Reach", DestVarTable = "NextBuffVars", SrcVar = "Reach" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR_Internal", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 1,
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Reach", Effect = 3, LevelVar = "Level" } },
-  -- The tracking runs through the wait and the stealth. RengarRTrack goes hidden: its 1.0.0.150 stub is a copy of Twisted Fate's Destiny
-  -- (BuffName Destiny, AutoBuffActivateEffect DestinyEye.troy), so a shown buff would put Destiny's eye and tooltip on the hunted champion;
-  -- the stub's own effect (Rengar_TeamIndicatorR) is sent by the script. Riot's 4.17 server never showed this buff (RiotZed, kit.rengar.r-traffic).
-  { Function = BBMath, Params = { Src1Var = "Duration", Src1Value = 0, Src2Value = 1, DestVar = "Duration", MathOp = MO_ADD } },
-  { Function = BBSetVarInTable, Params = { DestVar = "Duration", DestVarTable = "NextBuffVars", SrcVar = "Duration" } },
-  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Reach",
-      Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
-    { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "RengarRTrack", BuffAddType = BUFF_REPLACE_EXISTING,
-        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "Duration",
-        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
-  } },
 }
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Speed", RequiredVarTable = "InstanceVars" } },
@@ -84,6 +74,20 @@ BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", DeltaVar = "Speed", DeltaVarTable = "InstanceVars", Delta = 0 } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
+  -- The hunt, as Riot's server ran it (RiotZed kit.rengar.r-traffic, 4.17 replay: the 1.0.0.150 replays do not show the other team's
+  -- units): while RengarR lasts, every 0.26 s each enemy champion within the warning radius gets a mark on its head that is replaced by
+  -- the next one and lives 0.52 s (the pulse of the hunt) and Rengar sees it (RengarRTrack). The radius is the spell's Effect3;
+  -- Riot's alert stopped at about 1245. The 4.17 alert sound (rengar_base_r_alert_sound) has no 150 file.
+  { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.26, TrackTimeVar = "LastPulse", TrackTimeVarTable = "InstanceVars",
+      ExecuteImmediately = true }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Duration", DestVarTable = "NextBuffVars", SrcValue = 0.52 } },
+    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Reach",
+        RangeVarTable = "InstanceVars", Flags = "AffectEnemies AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "RengarRTrack", BuffAddType = BUFF_REPLACE_EXISTING,
+          StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.52,
+          BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
+    } },
+  } },
   { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.75, TrackTimeVar = "LastPoint", TrackTimeVarTable = "InstanceVars",
       ExecuteImmediately = false }, SubBlocks = {
     { Function = BBIncPAR, Params = { TargetVar = "Owner", Delta = 1, PARType = PAR_OTHER } },
