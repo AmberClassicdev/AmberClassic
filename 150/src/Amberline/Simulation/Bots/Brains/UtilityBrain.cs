@@ -1164,6 +1164,18 @@ public sealed partial class UtilityBrain : IBrain
             _progressAnchor = me.Position;
             _progressTime = o.Time;
         }
+        // Amber Classic (owner, 21 December 2026, Twisted Treeline game c3061fb9 at 2:30: the Chaos Darius stood 40 s in a dead end at
+        // (3532, 10313), "mobbed" and retreating, and died there): the planner plans around units, so with the way out filled by enemy
+        // minions every retreat order came back as a one-point stop. A retreating bot that has not moved for 2.5 s with an enemy in reach
+        // fights its way out instead of repeating the order.
+        if (_option == Option.Retreat && o.Time > 30.0 && o.Time - _progressTime > 2.5 && !o.Self.Casting && !me.Immobile &&
+            o.Enemies.Concat(o.Minions.Where(m => m.Team != me.Team)).Where(e => !e.Dead && e.Targetable && Distance(e.Position, me.Position) < 700.0)
+                .OrderBy(e => Distance(e.Position, me.Position)).FirstOrDefault() is { } cornering)
+        {
+            Orbwalk(o, cornering, acts);
+            Task = "cornered";
+            return;
+        }
         // Waiting at a camp or a pit (a jungle trip, an objective) is no stall.
         else if (o.Time > 60.0 && o.Time - _progressTime > 8.0 && _camp == 0 && !(o.Jungler && o.Time < JungleUntil) && _altar < 0)
         {

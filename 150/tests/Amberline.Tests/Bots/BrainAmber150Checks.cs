@@ -74,6 +74,30 @@ public static partial class BrainChecks
         r.Name = name; r.Rank = 1; r.Ready = true; r.Range = 2000; r.Targeting = name == "NocturneParanoia2" ? 1 : 4; r.Flags = 0x1C400;
     }
 
+    [Check("brain.utility-150-cornered-retreat-fights-out")]
+    public static void CorneredRetreatFightsOut()
+    {
+        // A retreating bot whose orders do not move it (the way out is full of enemy minions) attacks the nearest one after 2.5 s.
+        var brain = new UtilityBrain(0, NoHand);
+        var option = typeof(UtilityBrain).GetField("_option", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var retreat = Enum.Parse(option.FieldType, "Retreat");
+        string Step(double time)
+        {
+            var o = Rift(hp: 0.9, at: 1000);
+            o.Time = time;
+            o.Minions.Add(Minion(300, Team.Chaos, 1100));
+            o.Minions.Add(Minion(301, Team.Chaos, 1150));
+            option.SetValue(brain, retreat);
+            var acts = new List<BrainAction>();
+            brain.Decide(o, acts);
+            return brain.Task + (acts.Any(a => a.Kind == BrainActionKind.Attack) ? "+attack" : "");
+        }
+        var first = Step(100.0);
+        var second = Step(101.5);
+        TestAssert.True(first != "cornered+attack" && second != "cornered+attack", $"not cornered before 2.5 s ({first}, {second})");
+        TestAssert.Equal("cornered+attack", Step(103.0), "3 s without moving: it fights the minion in reach");
+    }
+
     private static List<BrainAction> Decided(Observation o)
     {
         var acts = new List<BrainAction>();
