@@ -284,7 +284,7 @@ public static partial class ChampionLiveRegressionChecks
         // A clip played on the seed or the plant (the trace prints names of 4 letters or more; a shorter one is known by the packet's length).
         bool PlayedOn(string who, string clip) => lines.Any(l => l.Contains("PlayAnimation") && l.Contains($"[{who}]") &&
             (clip.Length >= 4 ? l.Contains($"'{clip}'") : l.Contains($"len {14 + clip.Length} ")));
-        TestAssert.True(zyra.ScriptFades.Any(f => f.Opacity == 0.0f), "her body fades out");
+        TestAssert.Equal(0, zyra.ScriptFades.Count, "Riot sends no fade on her body");
         var seeds = WithBuff150(match, "ZyraPQueenOfThornsSpawn");
         TestAssert.Equal(1, seeds.Count, "a seed where she fell");
         TestAssert.True(Dist150(seeds[0].Position, zyra.Position) < 50.0, $"on her spot ({Dist150(seeds[0].Position, zyra.Position):0.0})");
