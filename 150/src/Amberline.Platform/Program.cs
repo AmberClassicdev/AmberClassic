@@ -197,6 +197,8 @@ public static class Program
         spectators.MayWatch = (gameId, account) => games.MaySpectate(gameId, account, sessions.IsLocalAccount);
         // Batch 854: AIR 1.52 asks the grid for a drop-in spectator's end of game (AIR 1.45 never does; the 1.0.0.126 line sets none).
         spectators.EndOfGameStats = (gameId, account) => games.SpectatorEndOfGame(gameId, account, sessions.IsLocalAccount);
+        // Owner, 21 December 2026: in home mode only the logins Settings' Cheat commands list ticks get the cheat commands.
+        if (host is not null) games.MayCheat = HostSettingsPage.CheatRule(host.Paths.Settings);
         // 1.0.0.150 line: AIR 1.70's mastery pages, kept beside the accounts (PlatformMasteryBooks).
         var services = new PlatformServices(accounts, sessions, games, settings.HttpPort, new PlatformMasteryBooks(home),
             new PlatformKudos(home));
