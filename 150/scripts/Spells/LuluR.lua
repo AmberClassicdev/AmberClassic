@@ -60,26 +60,30 @@ BuffOnUpdateStatsBuildingBlocks = {
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Owner", CompareOp = CO_IS_NOT_DEAD }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Slow", DestVarTable = "NextBuffVars", SrcVar = "Slow", SrcVarTable = "InstanceVars" } },
-    { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Radius",
-        RangeVarTable = "InstanceVars", Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit",
-        InclusiveBuffFilter = true }, SubBlocks = {
-      -- The first update lifts the enemies around (the growth's start).
-      { Function = BBIf, Params = { Src1Var = "Lifted", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-        { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
-          { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_knock_up_impact.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
-              SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
-              UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Lift" } },
-          { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Center" } },
-          { Function = BBSetVarInTable, Params = { DestVar = "Center", DestVarTable = "NextBuffVars", SrcVar = "Center" } },
-          { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "LuluRBoom",
-              BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5,
-              BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+    -- Twice a second: Riot's 1.0.0.150/151 servers renewed the slow, and drew its effect, every 0.52 s (338 measured) on a unit that stayed near.
+    { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0.5, TrackTimeVar = "LastSlow", TrackTimeVarTable = "InstanceVars",
+        ExecuteImmediately = true }, SubBlocks = {
+      { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Radius",
+          RangeVarTable = "InstanceVars", Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit",
+          InclusiveBuffFilter = true }, SubBlocks = {
+        -- The first update lifts the enemies around (the growth's start).
+        { Function = BBIf, Params = { Src1Var = "Lifted", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+          { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+            { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_r_knock_up_impact.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+                SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
+                UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Lift" } },
+            { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Center" } },
+            { Function = BBSetVarInTable, Params = { DestVar = "Center", DestVarTable = "NextBuffVars", SrcVar = "Center" } },
+            { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "LuluRBoom",
+                BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Stun, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5,
+                BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+          } },
         } },
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "LuluRSlow", BuffAddType = BUFF_REPLACE_EXISTING,
+            StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "SlowTime",
+            DurationVarTable = "InstanceVars", BuffVarsTable = "NextBuffVars",
+            TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
       } },
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Attacker", BuffName = "LuluRSlow", BuffAddType = BUFF_REPLACE_EXISTING,
-          StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "SlowTime",
-          DurationVarTable = "InstanceVars", BuffVarsTable = "NextBuffVars",
-          TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
     } },
   } },
   { Function = BBIf, Params = { Src1Var = "Lifted", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
