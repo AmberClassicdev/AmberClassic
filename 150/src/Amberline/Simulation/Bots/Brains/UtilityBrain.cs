@@ -104,6 +104,8 @@ public sealed partial class UtilityBrain : IBrain
     private double _lastUpgrade = -100;
     private Position2 _progressAnchor;
     private double _progressTime = -100;
+    private double _recoverUntil = -100, _recallStart = -100;
+    private bool _wasRecalling;
     // Sundial 93af415c (sr-policy): the enemy turret whose reach it stands in, held until it is clear of that reach.
     private uint _turretHeld;
     private double _tradeUntil = -100, _tradeRest = -100;
@@ -1158,12 +1160,26 @@ public sealed partial class UtilityBrain : IBrain
         if (CatchAxe(o, acts)) return;
         if (AnswerIntruder(o, acts)) return;
         // A stationary, idle bot recovers with a short step back along its lane (casts, wind-ups and crowd control excepted).
-        if (_progressTime < 0 || Distance(me.Position, _progressAnchor) > 20.0 || o.Self.Casting || o.Self.AttackWindup ||
+        // Sundial server.bot.utility.sr-footwork and roster-hints (RiotZed 1c064842..4ad76616): on the Rift, small shifts at a deep hold (past
+        // 55% of the route, no enemy within 1100, no turret on it) are no progress (100 units, recovery after 4 s); at a held turret edge
+        // the radius is 60 to catch small corrections; a Rift laner's recovery step is 600 toward its fountain, not 3% of the lane.
+        var riftLaner = o.Lanes.Count == 3 && !Tt(o) && !(o.Jungler && o.Time < JungleUntil);
+        var deepHold = riftLaner && _option is Option.Group or Option.Farm && me.AttackTarget == 0 && Progress(o, me.Position) > 0.55 &&
+            !MinimalBrain.TurretTargetsMe(o) && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1100.0);
+        if (_recoverUntil > 0)
+        {
+            if (deepHold && o.Time < _recoverUntil && me.Path.Count > 0 && !me.Dead && !me.Immobile && !me.Recalling && !o.Self.Casting &&
+                !o.Self.AttackWindup) return;
+            _recoverUntil = -100;
+        }
+        var shift = deepHold ? 100.0 : _turretHeld != 0 && riftLaner ? 60.0 : 20.0;
+        if (_progressTime < 0 || Distance(me.Position, _progressAnchor) > shift || o.Self.Casting || o.Self.AttackWindup ||
             me.Immobile || o.Self.CanShop)
         {
             _progressAnchor = me.Position;
             _progressTime = o.Time;
         }
+        if (riftLaner && SidestepBlocker(o, acts)) return;
         // Amber Classic (owner, 21 December 2026, Twisted Treeline game c3061fb9 at 2:30: the Chaos Darius stood 40 s in a dead end at
         // (3532, 10313), "mobbed" and retreating, and died there): the planner plans around units, so with the way out filled by enemy
         // minions every retreat order came back as a one-point stop. A retreating bot that has not moved for 2.5 s with an enemy in reach
@@ -1177,8 +1193,9 @@ public sealed partial class UtilityBrain : IBrain
             return;
         }
         // Waiting at a camp or a pit (a jungle trip, an objective) is no stall.
-        else if (o.Time > 60.0 && o.Time - _progressTime > 8.0 && _camp == 0 && !(o.Jungler && o.Time < JungleUntil) && _altar < 0)
+        else if (o.Time > 60.0 && o.Time - _progressTime > (deepHold ? 4.0 : 8.0) && _camp == 0 && !(o.Jungler && o.Time < JungleUntil) && _altar < 0)
         {
+            if (deepHold) _recoverUntil = o.Time + 1.5;
             Task = "unstick";
             _goal = null;
             _attacking = 0;
@@ -1194,6 +1211,7 @@ public sealed partial class UtilityBrain : IBrain
                 Move(o, _backOffPoint, acts, avoidTurrets: false);
                 Task = "back-off";
             }
+            else if (riftLaner) Move(o, Toward(me.Position, o.OwnFountain, 600.0), acts);
             else MoveOnLane(o, LanePoint(o, Math.Max(0.0, Progress(o, me.Position) - 0.03)), acts);
             _progressTime = o.Time;
             return;
@@ -1333,6 +1351,19 @@ public sealed partial class UtilityBrain : IBrain
                 best = i;
                 bestScore = _scores[i];
             }
+        }
+        // Sundial server.bot.utility.hysteresis (RiotZed 4ad76616): on the Rift an all-in already scored against a hero at or below 35% health
+        // interrupts a commitment (and the current option's keep bonus) when a ready basic spell reaches or its attack range is 0.6 s away.
+        // Burst, survival and turret checks already ran in Score; defence and an emergency retreat below still win.
+        if (o.Lanes.Count == 3 && !Tt(o) && _allinTarget != 0 && _scores[(int)Option.Allin] > 0.5 && Enemy(o, _allinTarget) is { } finish && !finish.Dead &&
+            finish.Health <= 0.35 * finish.MaxHealth)
+        {
+            var self = o.Self.Unit;
+            var gap = Distance(self.Position, finish.Position);
+            if (gap <= self.AttackRange + self.Radius + finish.Radius + 0.6 * self.MoveSpeed ||
+                o.Self.Spells.Any(sp => sp.Slot < 3 && sp.Rank > 0 && sp.Ready && sp.ManaCost <= self.Mana && EffectiveRange(sp) > 0.0 &&
+                    sp.Targeting != 0 && gap <= EffectiveRange(sp) + finish.Radius))
+                best = (int)Option.Allin;
         }
         // The turret covers one extra opponent: a defender groups at its post (an emergency retreat still wins below).
         if (post is not null) best = (int)Option.Group;
@@ -1713,6 +1744,40 @@ public sealed partial class UtilityBrain : IBrain
         }
         if (_rest != Rest.Returning) return false;
         Task = "recall";
+        // Sundial server.bot.utility.recall (RiotZed 4ad76616): channelling Recall on the Rift, a visible mobile enemy hero that can reach
+        // basic attack range before the channel ends (its walk time plus a quarter second under the time left) breaks it with a move away.
+        if (o.Lanes.Count == 3 && !Tt(o) && me.Recalling)
+        {
+            if (!_wasRecalling) _recallStart = o.Time;
+            _wasRecalling = true;
+            var remaining = RecallChannel - (o.Time - _recallStart);
+            foreach (var e in o.Enemies)
+            {
+                if (e.Dead || !e.Visible || e.Immobile) continue;
+                var gap = Distance(e.Position, me.Position);
+                var reach = e.AttackRange + e.Radius + me.Radius;
+                var walkTo = 0.0;
+                if (gap > reach)
+                {
+                    if (e.Path.Count == 0 || e.MoveSpeed <= 0.0) continue;
+                    var route = new List<Position2>(e.Path.Count + 1) { e.Position };
+                    route.AddRange(e.Path);
+                    var (along, off) = AlongRoute(route, me.Position);
+                    if (off > reach) continue;
+                    walkTo = Math.Max(gap - reach, along - Math.Sqrt(reach * reach - off * off));
+                }
+                if (walkTo / Math.Max(1.0, e.MoveSpeed) + 0.25 >= remaining) continue;
+                var scale = 700.0 / Math.Max(1.0, gap);
+                var away = gap < 1.0 ? o.OwnFountain
+                    : new Position2(me.Position.X + (me.Position.X - e.Position.X) * scale, me.Position.Z + (me.Position.Z - e.Position.Z) * scale);
+                acts.Add(BrainAction.Move(away));
+                _goal = null;
+                _attacking = 0;
+                break;
+            }
+            return true;
+        }
+        _wasRecalling = false;
         if (o.Self.Casting) return true;
         var safe = o.Time - _damaged >= 2.0 && o.Time - _faced >= RecallSettle;
         foreach (var e in o.Enemies)
@@ -2058,6 +2123,12 @@ public sealed partial class UtilityBrain : IBrain
         var me = o.Self.Unit;
         var walking = me.Path.Count != 0;
         var reclick = walking && Distance(me.Position, point) > 600.0 && o.Time - _goalTime >= 0.7;
+        // Sundial server.bot.utility.click-rate (RiotZed 4ad76616): two nearby holds can route around opposite sides of a wall. A detour that
+        // leads away from its goal keeps its first 0.6 s before a click within 600 of that goal replaces it (a hit or turret fire overrides).
+        if (!force && o.Lanes.Count == 3 && !Tt(o) && _option == Option.Group && _goal is Position2 detourGoal && _attacking == 0 &&
+            o.Time - _damaged >= 3.0 && !MinimalBrain.TurretTargetsMe(o) && me.Path.Count > 2 && o.Time - _goalTime < 0.6 &&
+            Distance(detourGoal, point) < 600.0 && Distance(me.Path[1], detourGoal) > Distance(me.Position, detourGoal))
+            return;
         // Amber Classic (owner's choice 2, 17 December 2026): a side step is always sent; the repeat guards below held 60 of 60 at the bench.
         if (!force && _goal is Position2 goal && Distance(goal, point) < 150.0 && (walking || Distance(me.Position, point) < 100.0) &&
             _attacking == 0 && !reclick)
@@ -2099,6 +2170,19 @@ public sealed partial class UtilityBrain : IBrain
         var vz = o.EnemyFountain.Z - o.OwnFountain.Z;
         var length = Math.Sqrt(vx * vx + vz * vz);
         if (length > 0.0) point = new Position2(point.X - vz / length * 120.0 * _holdSide, point.Z + vx / length * 120.0 * _holdSide);
+        // Sundial server.bot.utility.sr-footwork (RiotZed 4ad76616): a short holding step can land inside a stationary minion; the opposite
+        // side first, then a 120-unit step back.
+        var here = o.Self.Unit.Position;
+        if (o.Lanes.Count == 3 && !Tt(o) && Distance(here, point) <= 150.0)
+        {
+            bool Blocked(Position2 at) => o.Minions.Any(m => !m.Dead && Distance(at, m.Position) < o.Self.Unit.Radius + m.Radius);
+            if (Blocked(point))
+            {
+                var other = new Position2(2 * here.X - point.X, 2 * here.Z - point.Z);
+                if (!Blocked(other)) point = other;
+                else if (Toward(here, point, -120.0) is var clear && !Blocked(clear)) point = clear;
+            }
+        }
         Move(o, point, acts);
     }
 
@@ -3344,6 +3428,12 @@ public sealed partial class UtilityBrain : IBrain
         }
         // Sundial (server.bot.utility.roster-hints): a fight is its fight, or a hero (or the camp's monster) within 900.
         var inFight = fighting || (focusTarget is not null && Distance(focusTarget.Position, me.Position) < 900.0);
+        // Sundial server.bot.utility.lane-mana (RiotZed 4ad76616, an invention, not Riot): a Rift laner keeps enough mana for its most
+        // expensive learned basic spell after a routine poke or wave clear; an all-in, an escape, the ultimate, a heal or a shield spend it.
+        var laneReserve = 0.0;
+        if (o.Lanes.Count == 3 && !Tt(o) && !o.Jungler && o.Self.UsesMana)
+            foreach (var basic in o.Self.Spells)
+                if (basic.Rank > 0 && basic.Slot < Ultimate) laneReserve = Math.Max(laneReserve, basic.ManaCost);
         foreach (var slot in order)
         {
             var s = o.Self.Spells[slot];
@@ -3436,6 +3526,8 @@ public sealed partial class UtilityBrain : IBrain
                 if (mana < Tuning.ManaReserve && s.ManaCost > 0.0 && slot != Ultimate && _option != Option.Allin) continue;
                 var enemies = (s.Flags & AffectEnemies) != 0;
                 var friendsOnly = (s.Flags & AffectFriends) != 0 && !enemies;
+                if (laneReserve > 0.0 && s.ManaCost > 0.0 && me.Mana - s.ManaCost < laneReserve && slot != Ultimate && _option != Option.Allin &&
+                    !escaping && monster is null && enemies && !friendsOnly) continue;
                 var target = focusTarget;
                 // Amber Classic (owner, 18 December 2026: teamwork): the hero diving its carry, or the one to grab onto a teammate's trap.
                 var forced = false;
@@ -4314,6 +4406,22 @@ public sealed partial class UtilityBrain : IBrain
                     Blocked(o, me.Position, aim, s.LineWidth))
                     return null;
                 if (s.Targeting is Cone or Direction && reach < AimFloor) aim = Toward(me.Position, aim, AimFloor);
+                // Sundial server.bot.utility.cast-rules and server.spell.cone-target-execute (RiotZed 4ad76616): a cone ultimate needs a visible
+                // hero whose centre is in the aimed sector both now and at the predicted end of the cast (cast distance, half angle on each
+                // side), as a lead inside cast range can leave every hero outside the real cone. Radius grazes do not count.
+                if (s.Slot == 3 && s.Targeting == Cone && s.ConeDistance > 0.0)
+                {
+                    var cosine = Math.Cos(s.ConeAngle * 0.017453292);
+                    var along = Distance(me.Position, aim);
+                    bool Inside(Position2 p)
+                    {
+                        var gap = Distance(me.Position, p);
+                        var dot = (p.X - me.Position.X) * (aim.X - me.Position.X) + (p.Z - me.Position.Z) * (aim.Z - me.Position.Z);
+                        return gap <= s.ConeDistance && dot > along * gap * cosine;
+                    }
+                    if (!o.Enemies.Any(x => x.Kind == UnitKind.Hero && !x.Dead && x.Visible && x.Targetable && Inside(x.Position) &&
+                            Inside(Predict(x, s.CastTime)))) return null;
+                }
                 return s.Targeting == UnitOrLocation && target.Targetable && !leads
                     ? BrainAction.Cast(s.Slot, target.Position, target.Id)
                     : BrainAction.Cast(s.Slot, aim);
@@ -4479,6 +4587,44 @@ public sealed partial class UtilityBrain : IBrain
                  Distance(me.Position, held.Position) >= held.AttackRange + held.Radius + me.Radius + 2 * TurretMargin + 100.0)
             _turretHeld = 0;
     }
+
+    /// <summary>
+    /// Sundial server.bot.blocked-move (RiotZed clear_path, 4ad76616): a walk that makes no headway for a second because one living minion
+    /// of either team stands ahead within 35 of contact steps 180 across the route, to the side with more room, outside enemy turret reach.
+    /// </summary>
+    private bool SidestepBlocker(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (_goal is not Position2 goal || me.Path.Count == 0 || o.Time - _progressTime < 1.0 || me.Dead || me.Immobile || o.Self.Casting ||
+            o.Self.AttackWindup || o.Time - _sidestepAt < 1.0) return false;
+        var gap = Distance(goal, me.Position);
+        if (gap < 100.0) return false;
+        double dx = (goal.X - me.Position.X) / gap, dz = (goal.Z - me.Position.Z) / gap;
+        if (!o.Minions.Any(m => !m.Dead && (m.Position.X - me.Position.X) * dx + (m.Position.Z - me.Position.Z) * dz > 0.0 &&
+                Distance(me.Position, m.Position) < me.Radius + m.Radius + 35.0)) return false;
+        Position2? step = null;
+        var bestSpace = 0.0;
+        foreach (var side in new[] { 180.0, -180.0 })
+        {
+            var point = new Position2(me.Position.X - side * dz, me.Position.Z + side * dx);
+            var space = 300.0;
+            foreach (var m in o.Minions)
+                if (!m.Dead) space = Math.Min(space, Distance(point, m.Position) - me.Radius - m.Radius);
+            if (space <= bestSpace || o.Structures.Any(t => !t.Dead && t.Team != me.Team && t.Kind == UnitKind.Turret &&
+                    Distance(point, t.Position) < t.AttackRange + t.Radius + me.Radius + 100.0)) continue;
+            bestSpace = space;
+            step = point;
+        }
+        if (step is not Position2 target) return false;
+        acts.Add(BrainAction.Move(target));
+        _sidestepAt = o.Time;
+        _goal = null;
+        _attacking = 0;
+        Task = "sidestep";
+        return true;
+    }
+
+    private double _sidestepAt = -100;
 
     /// <summary>
     /// Sundial f252daa6 (idle_hold, server.bot.utility.minion-aggro and options): grouping or farming, standing still for over a second
@@ -6099,8 +6245,18 @@ public sealed partial class UtilityBrain : IBrain
             o.Structures.Any(s => s.Kind == UnitKind.Turret && s.Team != me.Team && !s.Dead && s.Id != inside.Id &&
                 Crosses(s, me.Position, point, s.AttackRange + s.Radius + me.Radius + TurretMargin)))
             return point;
-        return MinimalBrain.AvoidTurretsOf(o, point, _turretHeld, (s, edge) => !Tt(o) && _option == Option.Retreat &&
-            s.Id == _turretHeld && (o.Time - _progressTime > 1.0 || Distance(o.Self.Unit.Position, s.Position) > edge + 20.0));
+        // Sundial server.bot.utility.retreat-home (RiotZed 4ad76616): a long step (over 200) repeatedly clipped near the held edge needs the
+        // same clearance as a retreat: three seconds to settle, then 600 beyond the edge, until the turret is released.
+        var requested = point;
+        var returning = _rest == Rest.Returning;
+        return MinimalBrain.AvoidTurretsOf(o, point, _turretHeld, (s, edge) =>
+        {
+            if (Tt(o) || s.Id != _turretHeld) return false;
+            var retreat = _option == Option.Retreat;
+            var blocked = (returning || o.Time - _progressTime > 8.0) && Distance(requested, me.Position) > 200.0 &&
+                Distance(me.Position, s.Position) > edge - 60.0;
+            return (retreat || blocked) && (o.Time - _progressTime > (retreat ? 1.0 : 3.0) || Distance(me.Position, s.Position) > edge + 20.0);
+        });
     }
 
     /// <summary>The walk from <paramref name="a"/> to <paramref name="b"/> passes within <paramref name="reach"/> of the unit.</summary>

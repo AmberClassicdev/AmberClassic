@@ -133,6 +133,8 @@ public sealed class SpellView
     public double DisplayRange;
     public double Radius;
     public double LineWidth;
+    /// <summary>CastConeAngle (half angle, degrees) and CastConeDistance of a cone spell (Sundial server.spell.cone-target-execute).</summary>
+    public double ConeAngle = 45.0, ConeDistance;
     public double MissileSpeed;
     public int CastType;
     public double CastTime;
