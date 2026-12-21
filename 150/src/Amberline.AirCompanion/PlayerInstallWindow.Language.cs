@@ -6,7 +6,7 @@ namespace Amberline.AirCompanion;
 /// <summary>
 /// NOT RETAIL (1.0.0.150 line, owner's choice of 20 December 2026: "Question à chaque lancement"): the start's language window. It opens before AIR,
 /// on top of the start window, with the last language picked: Enter or Play starts in it, a double-click on another starts in that one, and closing
-/// the window keeps the picked one (the start never stops here).
+/// the window keeps the picked one (the start never stops here). Its Switch account button starts the same way and also forgets the kept sign-in.
 /// </summary>
 internal static partial class PlayerInstallWindow
 {
@@ -110,12 +110,15 @@ internal static partial class PlayerInstallWindow
             list.SelectedIndex = Math.Max(0, offered.ToList().FindIndex(choice => choice.Locale == current.Locale));
             var play = Action("&Play", "Play", "Starts in the selected language; one that is not on this PC downloads first.");
             play.Font = UiFont(FontStyle.Bold);
-            var rows = Rows((heading, null), (note, null), (list, null), (Buttons(play), null));
+            var switchAccount = Action("&Switch account", "Switch account",
+                "Starts in the selected language and forgets the kept sign-in, so the game asks for a user name and password.");
+            var rows = Rows((heading, null), (note, null), (list, null), (Buttons(GameLanguage.AccountKept ? [play, switchAccount] : [play]), null));
             Named(rows, "Language", AccessibleDescription);
             Controls.Add(rows);
             AcceptButton = play;
             play.Click += (_, _) => Pick();
             list.DoubleClick += (_, _) => Pick();
+            switchAccount.Click += (_, _) => { GameLanguage.SwitchAccountRequested = true; Pick(); };
             if (Theme(this, [heading], play)) (list.BackColor, list.ForeColor) = (Tokens.Field, Tokens.Text);
             ResumeLayout(false);
             PerformLayout();

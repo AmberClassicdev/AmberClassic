@@ -44,6 +44,16 @@ internal static class GameLanguage
     /// </summary>
     internal static Func<IReadOnlyList<Choice>, Choice, Choice?>? Ask { get; set; }
 
+    /// <summary>
+    /// NOT RETAIL (owner, 21 December 2026: "un bouton en plus" on the language window): set by the language window's Switch account button. The
+    /// usual start then forgets the kept "stay signed in" token (here and on the server) before AIR opens, so AIR shows its login form
+    /// (<see cref="Program.UsualStartArgumentsAsync"/>). Read once.
+    /// </summary>
+    internal static bool SwitchAccountRequested { get; set; }
+
+    /// <summary>Whether this PC keeps a "stay signed in" token for the server: the language window shows its Switch account button only then (set by <see cref="Program.ApplyLanguage"/>).</summary>
+    internal static bool AccountKept { get; set; }
+
     /// <summary>The languages whose game project (beside the game, as GameLanguagePack finds it) and AIR bundle are both there; en_US always.</summary>
     internal static IReadOnlyList<Choice> Installed(string gameDirectory, string airRoot) => All
         .Where(choice => choice.Locale == DefaultLocale ||

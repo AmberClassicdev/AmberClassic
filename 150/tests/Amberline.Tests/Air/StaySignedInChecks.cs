@@ -165,6 +165,15 @@ public static class StaySignedInChecks
                 "the box unticked: no partner login");
             TestAssert.False(StaySignedInFile.Exists(Path.Combine(root, "connections")), "and the token is forgotten");
 
+            // The language window's Switch account button: the kept token goes (ticked box or not), the login form shows, and it is asked once.
+            WriteKept(Path.Combine(root, "connections"), token, invitation);
+            WritePrefs(air, true);
+            Amberline.AirCompanion.GameLanguage.SwitchAccountRequested = true;
+            TestAssert.Equal(new[] { "--savePassword=false" }, await Amberline.AirCompanion.Program.UsualStartArgumentsAsync(stage, CancellationToken.None),
+                "Switch account: the login form, not the kept login");
+            TestAssert.False(StaySignedInFile.Exists(Path.Combine(root, "connections")), "Switch account forgets the token");
+            TestAssert.False(Amberline.AirCompanion.GameLanguage.SwitchAccountRequested, "and the request is used up");
+
             // The arguments reach the client: a packaged client takes them as they are (ADL takes them after "--").
             await File.WriteAllBytesAsync(Path.Combine(air, "LolClient.exe"), [0x4D, 0x5A]);
             var start = Amberline.AirCompanion.Program.CreateAirStartInfo(air, ["--savePassword=false", StaySignedInFile.Scheme, token]);
