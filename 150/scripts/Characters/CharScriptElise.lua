@@ -7,6 +7,9 @@ CharOnActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "APBonusDamageToTowers", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ElisePassive", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Aura, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+  -- Spider Form is learnt for free at the start: every 1.0.0.150 Riot replay with Elise (6 of 8) sends LevelUpSpell for slot 3 at game time 0,
+  -- and none of her skill-point packets ever carries R rank 1 (her level-1 point goes to Q, W or E; R rank 2 comes at level 6).
+  { Function = BBIncSpellLevel, Params = { SpellSlotOwnerVar = "Owner", SpellSlot = 3, SlotType = SpellSlots } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ReadyH0", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ReadyH1", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "ReadyH2", SrcValue = 0 } },
