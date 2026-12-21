@@ -55,4 +55,27 @@ public static class HostGameFolderMapsChecks
         }
         finally { Directory.Delete(root, true); }
     }
+
+    [Check("server.host-150-server-scripts-are-fetched-when-missing")]
+    public static void MissingServerScriptsAreFetchedAndChecked()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "amberline-fetch-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(root);
+            var zip = Path.Combine(root, "scripts.zip");
+            var seed = Path.Combine(root, "seed.txt");
+            File.WriteAllText(seed, "x");
+            using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+                System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(archive, seed, "projects/lol_game_client/releases/0.0.0.68/DATA/Spells/placeholder.txt");
+            var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip)));
+            var game = Path.Combine(root, "game", "projects", "lol_game_client", "releases", "0.0.0.133");
+            Directory.CreateDirectory(game);
+            var log = new List<string>();
+            TestAssert.True(!ServerScriptsDownload.EnsureAsync(game, log.Add, new Uri(zip), new string('0', 64)).GetAwaiter().GetResult(), "a zip with another SHA-256 is refused");
+            TestAssert.True(ServerScriptsDownload.EnsureAsync(game, log.Add, new Uri(zip), sha).GetAwaiter().GetResult(), $"the pinned zip is unpacked beside the game: {string.Join("; ", log)}");
+            TestAssert.True(HostFolders.ServerScriptsWarning(game) is null, "the scripts are found afterwards");
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }
