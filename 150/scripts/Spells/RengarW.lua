@@ -19,7 +19,7 @@ SelfExecuteBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Max", SrcVar = "Empowered", SrcVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Max", DestVarTable = "NextBuffVars", SrcVar = "Max" } },
   { Function = BBIf, Params = { Src1Var = "Max", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarWRoarMax.troy", Flags = 0, EffectIDVar = "RoarFx",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", PosVar = "Owner", EffectName = "RengarWRoarMax.troy", Flags = 0, EffectIDVar = "RoarFx",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
         FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
         FollowsGroundTilt = false, FacesTarget = false } },

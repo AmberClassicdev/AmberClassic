@@ -9,7 +9,7 @@
 -- tick each drained unit sends HecarimWVFX (ExtraSpell6, the syphon) to Hecarim.
 SelfExecuteBuildingBlocks = {
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell2_Upperbody", TargetVar = "Owner", ScaleTime = 0, Lock = false, Blend = true, Loop = false } },
-  { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_W_cas.troy", BindObjectVar = "Owner", BoneName = "L_Hand", TargetBoneName = "L_Hand", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_W_cas.troy", BindObjectVar = "Owner", PosVar = "Owner", BoneName = "L_Hand", TargetBoneName = "L_Hand", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Total", Effect = 2 } },
   { Function = BBGetSpellCoefficient, Params = { DestVar = "Ratio", Coefficient = 1 } },
   { Function = BBGetStat, Params = { Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "AbilityPower" } },
