@@ -312,6 +312,7 @@ public static class Program
     internal static void ApplyLanguage(DesktopStage stage)
     {
         if (stage.RemoteInvitation is null && stage.AirSource is null) return;
+        GameLanguage.AccountKept = stage.RemoteInvitation is not null && StaySignedInFile.Exists(Path.Combine(stage.Root, "connections"));
         GameLanguage.Apply(Path.GetDirectoryName(Path.GetFullPath(stage.StockExecutable))!, stage.AirRoot, GameLanguage.Ask);
     }
 
@@ -859,6 +860,15 @@ public static class Program
         string[] arguments = ["--savePassword=false"];
         if (stage.RemoteInvitation is not { } invitation) return arguments;
         var connections = Path.Combine(stage.Root, "connections");
+        if (GameLanguage.SwitchAccountRequested)
+        {
+            // The language window's Switch account button: the kept token is forgotten (here and on the server), so AIR shows its login form.
+            GameLanguage.SwitchAccountRequested = false;
+            Console.WriteLine(StaySignedInFile.Exists(connections)
+                ? await StaySignedInFile.ForgetAsync(connections, invitation, stop) + " (Switch account)"
+                : "stay-signed-in: nothing kept (Switch account)");
+            return arguments;
+        }
         if (!StaySignedInFile.Exists(connections)) return arguments;
         if (StaySignedInFile.RememberLogin(stage.AirRoot) != true)
         {
