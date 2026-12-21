@@ -10,6 +10,10 @@
 -- chogath_battlecast_vorpal_cas.troy): each volley plays the clip VorpalSpikes (PlayAnimation flags 0x80, 466 times in the two 151
 -- replays with the skin) and draws Chogath_Battlecast_Vorpal_Cas.troy on L_ShoulderArmor and R_ShoulderArmor (466 pairs); learning the
 -- spell plays VorpalShoulder (flags 0x01, with the UpgradeSpellAns in both replays). The other skins send neither.
+-- His lines, also preloaded by that stub: Chogath_Battlecast_audio_revive.troy when he is back alive (4 respawns of 4, 2 ms after the
+-- respawn packet) and Chogath_Battlecast_audio_level6.troy with level 6 (14 ms after the level packet), both bound to him without a bone,
+-- in the one spectator replay with the skin (1.0.0.152). The two 1.0.0.151 player recordings show neither over ten respawns (why is not
+-- known; the names are in the 150 stub). _level11, _level15 and _level18 were not seen: sent by the same rule.
 Patches = {
   { Global = "CharOnHitUnitBuildingBlocks", Function = "BBSpellCast", Where = { FireWithoutCasting = true }, Blocks = {
     { Function = BBGetBuffCountFromCaster, Params = { CasterVar = "Owner", BuffName = "Feast", DestVar = "SpikeStacks", TargetVar = "Owner" } },
@@ -84,6 +88,30 @@ Patches = {
     { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "ChogathSkin" } },
     { Function = BBIf, Params = { Src1Var = "ChogathSkin", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBPlayAnimation, Params = { AnimationName = "VorpalShoulder", ScaleTime = 0, TargetVar = "Owner", Loop = true, Blend = true, Lock = false } },
+    } },
+  } },
+  { Global = "CharOnResurrectBuildingBlocks", Append = {
+    { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "ChogathSkin" } },
+    { Function = BBIf, Params = { Src1Var = "ChogathSkin", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Chogath_Battlecast_audio_revive.troy", Flags = 0, EffectIDVar = "BattlecastAudio", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
+    } },
+  } },
+  { Global = "CharOnLevelUpBuildingBlocks", Append = {
+    { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "ChogathSkin" } },
+    { Function = BBIf, Params = { Src1Var = "ChogathSkin", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBGetLevel, Params = { TargetVar = "Owner", DestVar = "BattlecastLevel" } },
+      { Function = BBIf, Params = { Src1Var = "BattlecastLevel", Value2 = 6, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Chogath_Battlecast_audio_level6.troy", Flags = 0, EffectIDVar = "BattlecastAudio", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "BattlecastLevel", Value2 = 11, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Chogath_Battlecast_audio_level11.troy", Flags = 0, EffectIDVar = "BattlecastAudio", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "BattlecastLevel", Value2 = 15, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Chogath_Battlecast_audio_level15.troy", Flags = 0, EffectIDVar = "BattlecastAudio", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
+      } },
+      { Function = BBElseIf, Params = { Src1Var = "BattlecastLevel", Value2 = 18, CompareOp = CO_EQUAL }, SubBlocks = {
+        { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Chogath_Battlecast_audio_level18.troy", Flags = 0, EffectIDVar = "BattlecastAudio", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
+      } },
     } },
   } },
 }
