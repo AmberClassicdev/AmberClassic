@@ -19,7 +19,7 @@ public static class CheatCommandChecks
     public static void CheatsCommandListsEverySupportedSlashCommandPrivately()
     {
         using var runtime = NewRuntime();
-        var expected = "Cheats: /cheats /gold [n] /level [n] /cooldowns [on|off] /god [on|off] /mana [on|off] /revive /win /speed [n] /dummy /help";
+        var expected = "Cheats: /gold [n] /level [n] /cooldowns [on|off] /god [on|off] /mana [on|off] /revive /win /speed [n] /dummy /debug /help";
         TestAssert.True(Encoding.ASCII.GetByteCount(expected) <= ChatPackets.MaxTextBytes);
         TestAssert.Equal(expected, ReadChatText(SendChat(runtime, "/cheats").Plaintext.Span));
         TestAssert.Equal("Use /cheats without arguments.",
@@ -56,27 +56,70 @@ public static class CheatCommandChecks
         TestAssert.Equal(beforeKills, hero.ChampionKills, "/revive does not add a kill");
     }
 
+    [Check("server.cheat-debug-commands")]
+    public static void DebugCommandsReachOnlyTheirAuthorAsThe150ClientReadsThem()
+    {
+        var runtime = TwoSeats();
+        // The 150 bytes of what a command sends besides its reply; every packet goes to the author's connection.
+        byte[][] Sent(string command, string reply)
+        {
+            var output = SendAll(runtime, 1, command);
+            TestAssert.True(output.All(packet => packet.ConnectionId == 1), $"{command}: the author only");
+            TestAssert.Equal(reply, ReadChatText(output[0].Packet.Plaintext.Span), command);
+            foreach (var packet in output.Skip(1))
+            {
+                // The client decrypts whatever has 8 bytes or more: the wire bytes must read back as the packet, padded to whole blocks.
+                var expected = Patch150Wire.ToClient(packet.Packet.Channel, packet.Packet.Plaintext.Span)!;
+                var wire = packet.Packet.ToWireBytes(runtime.Cipher, new Patch150Units());
+                TestAssert.True((wire.Length < 8 ? wire : runtime.Cipher.Decrypt(wire)).AsSpan().StartsWith(expected),
+                    $"{command}: the client reads the packet");
+                TestAssert.True(PacketCatalog.Default.TryGet(packet.Packet.Plaintext.Span[0], packet.Packet.Channel, out var row) &&
+                    row.Reliable == (packet.Packet.Reliability == LeaguePacketReliability.Reliable), $"{command}: a catalog row");
+            }
+            return output.Skip(1).Select(packet =>
+                Patch150Wire.ToClient(packet.Packet.Channel, packet.Packet.Plaintext.Span)!).ToArray();
+        }
+        static string Hex(byte[][] packets) => string.Join(" ", packets.Select(Convert.ToHexString));
+
+        TestAssert.Equal("", Hex(Sent("/debug", "Debug, your client only: /fog [on|off] /clientspeed [0.1-10] /deterministic")));
+        TestAssert.Equal("7C00000000", Hex(Sent("/fog", "Fog of war display switched.")));
+        TestAssert.Equal("A80000000000", Hex(Sent("/fog off", "Fog of war hidden. /fog on brings it back.")));
+        TestAssert.Equal("A80000000001", Hex(Sent("/fog on", "Fog of war shown.")));
+        TestAssert.Equal("", Hex(Sent("/fog maybe", "Use /fog on or off.")));
+
+        var fast = Sent("/clientspeed 2.5", "Client speed set to 2.5x. /clientspeed brings 1x back.");
+        TestAssert.Equal(2, fast.Length, "the speed, then the clock");
+        TestAssert.Equal("120000000000002040", Convert.ToHexString(fast[0]));
+        TestAssert.Equal((byte)0xBE, fast[1][0], "the client's clock is set again");
+        TestAssert.Equal("12000000000000803F", Convert.ToHexString(Sent("/clientspeed", "Client speed is normal (1x).")[0]));
+        foreach (var refused in new[] { "0", "0.09", "10.1", "-1", "NaN", "Infinity", "fast" })
+            TestAssert.Equal("", Hex(Sent($"/clientspeed {refused}", "Client speed must be a number from 0.1 to 10.")),
+                $"{refused}: 0 would stop the client's clock");
+
+        TestAssert.Equal("", Hex(Sent("/deterministic",
+            "Cannot be undone: only closing the game ends it. A 25 or 30 FPS cap may freeze it. /deterministic confirm")), "a warning first");
+        TestAssert.Equal("", Hex(Sent("/deterministic on", "Use /deterministic confirm.")));
+        TestAssert.Equal("590000000002", Hex(Sent("/deterministic confirm",
+            "Deterministic mode sent. Close the game and reconnect to end it.")));
+
+        foreach (var command in new[] { "/debug", "/fog off", "/clientspeed 2", "/deterministic confirm" })
+        {
+            var refused = SendAll(runtime, 2, command);
+            TestAssert.Equal(1, refused.Count, $"{command} without the cheats sends nothing but the reply");
+            TestAssert.Equal("Unknown command.", ReadChatText(refused[0].Packet.Plaintext.Span));
+        }
+    }
+
+    private static IReadOnlyList<SessionOutboundPacket> SendAll(MatchRuntime runtime, long connection, string command) =>
+        runtime.Session.Receive(connection, ChatPackets.Channel, runtime.Cipher.Encrypt(
+            ChatPackets.Envelope((uint)connection, false, Encoding.ASCII.GetBytes(command)).Plaintext.Span));
+
     [Check("server.cheat-host-seat-only")]
     public static void CheatCommandsAndPacketsWorkOnlyForASeatWhoseRosterAllowsThem()
     {
         TestAssert.True(new SessionParticipantDefinition(1, 1, "Solo", "Annie", Team.Order).CanCheat,
             "a roster without the flag keeps every seat able to cheat (tools and developer matches)");
-        var roster = new[]
-        {
-            // A seat played on this PC may cheat; a seat that came through a remote tunnel may not (its roster says CanCheat false).
-            new SessionParticipantDefinition(1, 1, "Local", "Annie", Team.Order, CanCheat: true),
-            new SessionParticipantDefinition(2, 2, "Tunnel", "Ashe", Team.Chaos, CanCheat: false),
-        };
-        var runtime = MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(), GameData.Default, solo: false,
-            readySettleSeconds: 0.0, roster: roster);
-        runtime.World.Clock.SetVirtual(0.0);
-        foreach (var seat in new long[] { 1, 2 })
-        {
-            TestAssert.True(runtime.Session.Authenticate(seat, runtime.Session.BuildKeyCheck((ulong)seat)) is not null);
-            runtime.Session.Spawn(seat);
-            TestAssert.True(runtime.Session.MarkReady(seat));
-        }
-        TestAssert.True(runtime.Session.Start());
+        var runtime = TwoSeats();
         var host = runtime.Session.Participant(1)!.Hero!;
         var guest = runtime.Session.Participant(2)!.Hero!;
         var hostGold = host.Gold;
@@ -155,6 +198,27 @@ public static class CheatCommandChecks
             runtime.Session.BuildKeyCheck(1)) is not null);
         runtime.Session.Spawn(1);
         TestAssert.True(runtime.Session.MarkReady(1));
+        TestAssert.True(runtime.Session.Start());
+        return runtime;
+    }
+
+    private static MatchRuntime TwoSeats()
+    {
+        var roster = new[]
+        {
+            // A seat played on this PC may cheat; a seat that came through a remote tunnel may not (its roster says CanCheat false).
+            new SessionParticipantDefinition(1, 1, "Local", "Annie", Team.Order, CanCheat: true),
+            new SessionParticipantDefinition(2, 2, "Tunnel", "Ashe", Team.Chaos, CanCheat: false),
+        };
+        var runtime = MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(), GameData.Default, solo: false,
+            readySettleSeconds: 0.0, roster: roster);
+        runtime.World.Clock.SetVirtual(0.0);
+        foreach (var seat in new long[] { 1, 2 })
+        {
+            TestAssert.True(runtime.Session.Authenticate(seat, runtime.Session.BuildKeyCheck((ulong)seat)) is not null);
+            runtime.Session.Spawn(seat);
+            TestAssert.True(runtime.Session.MarkReady(seat));
+        }
         TestAssert.True(runtime.Session.Start());
         return runtime;
     }

@@ -343,6 +343,14 @@ public static class SpawnPackets
     public static PlaintextPacket StartGame()
         => Global(new byte[] { 0x60, 0, 0, 0, 0, 0 }, encrypt: false);
 
+    /// <summary>
+    /// StartGame with bit 1 of the byte at +5 set: the 1.0.0.150 client (case 0x82425d, tested at 0x8245bb) turns on its "Deterministic
+    /// Mode" (0x7f5a10), where its clock counts drawn frames (0.0333433 s each) and no longer the time. Only closing the client ends it. The
+    /// client also runs its start-of-game steps again, as for any StartGame.
+    /// </summary>
+    public static PlaintextPacket StartGameDeterministic()
+        => Global(new byte[] { 0x60, 0, 0, 0, 0, 2 }, encrypt: false);
+
     public static PlaintextPacket GameClock(float gameTime = 0.0f)
     {
         using var writer = ProtocolEncoding.Writer(9, out var stream);
@@ -375,6 +383,32 @@ public static class SpawnPackets
 
     public static PlaintextPacket ToggleFow()
         => Global(new byte[] { 0x83, 0, 0, 0, 0 }, encrypt: false);
+
+    /// <summary>
+    /// SetFoWStatus (150 0xA8; the world switch case 0x82603e): bit 0 of the byte at +5 draws the client's fog of war (it clears the global
+    /// "no fog" flag 0xe71f0c that ToggleFoW, 0x826028, flips). Drawing only: which units a client is told about is the server's vision.
+    /// </summary>
+    public const byte SetFowStatusOpcode = 0xB5;
+
+    public static PlaintextPacket SetFowStatus(bool enabled)
+        => Global(new byte[] { SetFowStatusOpcode, 0, 0, 0, 0, (byte)(enabled ? 1 : 0) }, encrypt: false);
+
+    /// <summary>
+    /// SetFrequency (150 0x12; the world switch case 0x826334): the float at +5 is the speed of the client's game clock, 1 normal, and the
+    /// client writes "Freq %.2f" on the screen. The client limits it to 0 to 10 (0x79aa30) and 0 stops its clock, so 0 is refused here.
+    /// </summary>
+    public const byte SetFrequencyOpcode = 0x13;
+
+    public static PlaintextPacket SetFrequency(float frequency)
+    {
+        if (!float.IsFinite(frequency) || frequency is < 0.1f or > 10f) throw new ArgumentOutOfRangeException(nameof(frequency));
+        using var writer = ProtocolEncoding.Writer(9, out var stream);
+        writer.Write(SetFrequencyOpcode);
+        writer.Write(0u);
+        writer.Write(frequency);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable);
+    }
 
     /// <summary>
     /// AddPerceptionBubble (0x7C in 132, 0x7B in 126; 49 bytes): the client's packet switch reads the type at +5 (a 0-based

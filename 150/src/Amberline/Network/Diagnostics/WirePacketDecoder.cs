@@ -19,6 +19,7 @@ public static class WirePacketDecoder
             [0x04] = "SwitchNexusesToIdleParticles", [0x66] = "StartSpawn",
             [0x50] = "CreateHero", [0xA6] = "CreateTurret", [0x12] = "EndSpawn",
             [0x60] = "StartGame", [0xCA] = "GameClock", [0x7A] = "SyncSimTimeFinal", [0xCB] = "SyncMissionStartTime", [0x83] = "ToggleFoW",
+            [0xB5] = "SetFoWStatus", [0x13] = "SetFrequency",
             [0x7C] = "AddPerceptionBubble", [0x38] = "RemovePerceptionBubble",
             [0x2C] = "AvatarInfo", [0xB6] = "EnterLocalVisibility",
             [0xC3] = "EnterVisibility", [0x55] = "LeaveVisibility",
