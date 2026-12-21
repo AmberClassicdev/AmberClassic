@@ -11,12 +11,13 @@ namespace Amberline.AirCompanion;
 internal static partial class PlayerInstallWindow
 {
     /// <summary>Asks the language on its own Windows thread (<see cref="GameLanguage.Ask"/>); null when the window was closed.</summary>
-    internal static GameLanguage.Choice? AskLanguage(IReadOnlyList<GameLanguage.Choice> offered, GameLanguage.Choice current)
+    internal static GameLanguage.Selection? AskLanguage(IReadOnlyList<GameLanguage.Choice> offered, IReadOnlyList<GameLanguage.Choice> voices,
+        GameLanguage.Selection current)
     {
-        GameLanguage.Choice? answer = null;
+        GameLanguage.Selection? answer = null;
         OnWindowsThread(() =>
         {
-            using var window = new LanguageWindow(offered, current);
+            using var window = new LanguageWindow(offered, voices, current);
             Application.Run(window);
             answer = window.Answer;
         });
@@ -70,22 +71,22 @@ internal static partial class PlayerInstallWindow
 
     internal sealed class LanguageWindow : Form
     {
-        private readonly ListBox list;
-        private readonly IReadOnlyList<GameLanguage.Choice> offered;
+        private readonly ListBox list, voiceList;
+        private readonly IReadOnlyList<GameLanguage.Choice> offered, voices;
 
-        /// <summary>The picked language once Play was chosen; null while the window is open or when it was closed.</summary>
-        public GameLanguage.Choice? Answer { get; private set; }
+        /// <summary>The picked languages once Play was chosen; null while the window is open or when it was closed.</summary>
+        public GameLanguage.Selection? Answer { get; private set; }
 
-        internal LanguageWindow(IReadOnlyList<GameLanguage.Choice> offered, GameLanguage.Choice current)
+        internal LanguageWindow(IReadOnlyList<GameLanguage.Choice> offered, IReadOnlyList<GameLanguage.Choice> voices, GameLanguage.Selection current)
         {
-            this.offered = offered;
+            (this.offered, this.voices) = (offered, voices);
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = UiFont();
             Text = "Language";
             AccessibleName = Text;
-            AccessibleDescription = "Choose the language of the game and of the AIR client for this start.";
+            AccessibleDescription = "Choose the language of the texts and of the voices for this start.";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -94,32 +95,43 @@ internal static partial class PlayerInstallWindow
             ShowInTaskbar = true;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            var width = (int)(360 * Font.SizeInPoints / 10F);
+            var width = (int)(560 * Font.SizeInPoints / 10F);
 
             var heading = Line("Language", "", width);
             heading.Font = UiFont(FontStyle.Bold, 2);
             heading.Text = "Choose your language";
             var note = Line("What the language changes", "", width);
-            note.Text = note.AccessibleDescription = "The game's text and voices and the AIR client use it. Your choice is kept for the next start.";
-            list = Named(new ListBox
+            note.Text = note.AccessibleDescription = "Text is for the game and the AIR client. Voices are the announcer and the champions in game. Your choices are kept for the next start.";
+            ListBox Languages(string name, string description, IEnumerable<string> labels, int selected)
             {
-                IntegralHeight = true, Width = width, Height = (int)(offered.Count * (Font.Height + 4) + 8), Margin = new Padding(0, 6, 0, 6),
-                BorderStyle = BorderStyle.FixedSingle,
-            }, "Languages", "The languages installed on this PC, and the ones that download when picked.");
-            foreach (var choice in offered) list.Items.Add(choice.Label);
-            list.SelectedIndex = Math.Max(0, offered.ToList().FindIndex(choice => choice.Locale == current.Locale));
+                var box = Named(new ListBox
+                {
+                    IntegralHeight = true, Width = width / 2 - 6, Height = (Math.Max(offered.Count, voices.Count + 1) * (Font.Height + 4)) + 8,
+                    Margin = new Padding(0, 0, 12, 6), BorderStyle = BorderStyle.FixedSingle, HorizontalScrollbar = true,
+                }, name, description);
+                foreach (var label in labels) box.Items.Add(label);
+                box.SelectedIndex = Math.Max(0, selected);
+                box.DoubleClick += (_, _) => Pick();
+                return box;
+            }
+            list = Languages("Text", "The languages of the texts: those on this PC, and the ones that download when picked.",
+                offered.Select(choice => choice.Label), offered.ToList().FindIndex(choice => choice.Locale == current.Text.Locale));
+            voiceList = Languages("Voices", "The language of the voices in game: the text's own, or another one.",
+                voices.Select(choice => choice.Label).Prepend("Same as the text"),
+                current.Voices is { } voice ? voices.ToList().FindIndex(choice => choice.Locale == voice.Locale) + 1 : 0);
+            Label Title(string text) => new() { Text = text, AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 6, 12, 2) };
             var play = Action("&Play", "Play", "Starts in the selected language; one that is not on this PC downloads first.");
             play.Font = UiFont(FontStyle.Bold);
             var switchAccount = Action("&Switch account", "Switch account",
                 "Starts in the selected language and forgets the kept sign-in, so the game asks for a user name and password.");
-            var rows = Rows((heading, null), (note, null), (list, null), (Buttons(GameLanguage.AccountKept ? [play, switchAccount] : [play]), null));
+            var rows = Rows((heading, null), (note, null), (Title("Text"), Title("Voices")), (list, voiceList), (Buttons(GameLanguage.AccountKept ? [play, switchAccount] : [play]), null));
+            foreach (Control control in rows.Controls) if (rows.GetColumn(control) == 1) control.Anchor = AnchorStyles.Left | AnchorStyles.Top;
             Named(rows, "Language", AccessibleDescription);
             Controls.Add(rows);
             AcceptButton = play;
             play.Click += (_, _) => Pick();
-            list.DoubleClick += (_, _) => Pick();
             switchAccount.Click += (_, _) => { GameLanguage.SwitchAccountRequested = true; Pick(); };
-            if (Theme(this, [heading], play)) (list.BackColor, list.ForeColor) = (Tokens.Field, Tokens.Text);
+            if (Theme(this, [heading], play)) foreach (var box in new[] { list, voiceList }) (box.BackColor, box.ForeColor) = (Tokens.Field, Tokens.Text);
             ResumeLayout(false);
             PerformLayout();
         }
@@ -133,7 +145,7 @@ internal static partial class PlayerInstallWindow
 
         private void Pick()
         {
-            if (list.SelectedIndex >= 0) Answer = offered[list.SelectedIndex];
+            if (list.SelectedIndex >= 0) Answer = new(offered[list.SelectedIndex], voiceList.SelectedIndex > 0 ? voices[voiceList.SelectedIndex - 1] : null);
             Close();
         }
     }
