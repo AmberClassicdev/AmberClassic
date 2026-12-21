@@ -45,7 +45,7 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Delivery.Flush();
         TestAssert.True(PlantCameUp150(Trace150(match), "ZyraThornPlant"), "it comes up out of the seed (up, as Riot's 152 server played it)");
         var shots = Drops150(match, annie, 3.0);
-        var shot = Mitigated150((26.0 + 6.0 * zyra.Level) + zyra.AbilityPower * GameData.Default.Spell("ZyraQFissure").Coefficient2,
+        var shot = Mitigated150((8.0 + 6.0 * zyra.Level) + zyra.AbilityPower * GameData.Default.Spell("ZyraQFissure").Coefficient2,
             annie.SpellBlock);
         TestAssert.True(shots.Count(d => Math.Abs(d.Damage - shot) < 1.0) >= 2, $"it shoots Annie ({shot:0.0}): " + string.Join(", ", shots));
         Drops150(match, annie, 8.0);

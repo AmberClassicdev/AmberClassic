@@ -4,16 +4,16 @@
 -- beside the unit, the strike is cast, and it lands when its 0.3 s cast time has passed (FioraDanceStrike), which casts the next one. That
 -- chain is the RiotZed 4.17 kit's reading; the 150 server's own calls are not in the client. The first strike is on the target; the next on
 -- a random enemy champion within 400 (CastRange) of her (the tooltip: "striking random champions"); the last returns to the first target
--- when it lives within 800. Each strike deals Effect2 (160/330/500) + 1.2 bonus attack damage physical damage; a unit struck before takes
--- Effect3 (25)%. The 1.2 ratio is the League of Legends wiki's patch history (wiki.leagueoflegends.com/en-us/Fiora/Patch_history: 120%
--- bonus AD from release until V4.20, when it became 90%); the 150 record's Coefficient (0.75) is not the tooltip's ratio (its @f1@ is
+-- when it lives within 800. Each strike deals Effect2 (160/330/500) + 1.15 bonus attack damage physical damage; a unit struck before takes
+-- Effect3 (25)%. The ratio is 1.15, the figure of Riot's tooltip (replays 787ad450, 8356812b: Blade Waltz's (+@f1@) is 1.15 bonus AD); the
+-- wiki's patch history (wiki.leagueoflegends.com/en-us/Fiora/Patch_history) says 120% until V4.20; the 150 record's Coefficient (0.75) is not the tooltip's ratio (its @f1@ is
 -- script-computed). The 800 is a judgement.
 -- fiora_dance_cas.troy is FioraDanceStatus's (its 150 file preloads it).
 TargetExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVarTable = "CharVars", DestVar = "FioraDanceStrikes", Effect = 1 } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", Effect = 2 } },
   { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
-  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 1.2, MathOp = MO_MULTIPLY, DestVar = "Bonus" } },
+  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 1.15, MathOp = MO_MULTIPLY, DestVar = "Bonus" } },
   { Function = BBMath, Params = { Src1Var = "Damage", Src1Value = 0, Src2Var = "Bonus", Src2Value = 0, MathOp = MO_ADD, DestVarTable = "CharVars", DestVar = "FioraDanceDamage" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Repeat", Effect = 3 } },
   { Function = BBMath, Params = { Src1Var = "Repeat", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVarTable = "CharVars", DestVar = "FioraDanceRepeat" } },
