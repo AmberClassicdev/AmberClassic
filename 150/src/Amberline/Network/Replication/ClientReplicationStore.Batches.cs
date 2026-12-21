@@ -57,12 +57,12 @@ public sealed partial class ClientReplicationStore
         if (_held.Count == 0 || hold && !_sendHeldFirst)
         {
             _sendHeldFirst = false;
-            if (routes is null) return [packet];
-            return [routes, packet];
+            if (routes.Count == 0) return [packet];
+            return [.. routes, packet];
         }
         _sendHeldFirst = false;
         var output = new List<PlaintextPacket>();
-        if (routes is not null) output.Add(routes);
+        output.AddRange(routes);
         output.AddRange(Drain());
         output.Add(packet);
         return output;
@@ -75,11 +75,10 @@ public sealed partial class ClientReplicationStore
     public IReadOnlyList<PlaintextPacket> TakeBatch(double now, bool force = false)
     {
         var routes = DrainRoutes();
-        if (!force && now - _lastBatch < BatchInterval - 1e-6) return routes is null ? [] : [routes];
+        if (!force && now - _lastBatch < BatchInterval - 1e-6) return routes;
         _lastBatch = now;
-        if (_held.Count == 0) return routes is null ? [] : [routes];
-        var output = new List<PlaintextPacket>();
-        if (routes is not null) output.Add(routes);
+        if (_held.Count == 0) return routes;
+        var output = new List<PlaintextPacket>(routes);
         output.AddRange(Drain());
         return output;
     }
