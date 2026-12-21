@@ -468,7 +468,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Enqueue(SpellPackets.SetAnimationStates(unit.NetId, states));
 
     public void SetAutoAttackSpellSlot(Entity unit, int slot) =>
-        Enqueue(SpellPackets.SetAutoAttackSpellSlot(unit.NetId, slot));
+        Enqueue(SpellPackets.SetAutoAttackSpellSlot(unit.NetId, slot, slot < 0 ? null : unit.CritAttackOverride150?.Slot));
 
     public void SendDash(Entity unit, Position2 start, Position2 destination,
         double speed, double gravity, long syncId, uint followNetId = 0,

@@ -203,16 +203,17 @@ public sealed partial class SpellSystem
     // BuildingBlocksBase.luaobj of 1.0.0.150, function 92: track = track + period, one run per call) has no drift of its own: the
     // drift of the periodics is the pass's. The old line advanced by whole intervals from the last one and alternated 7 and 8 steps
     // (0.233/0.267 s): a 0.25 s buff re-added on it was still alive one time in two.
-    // Riot also gives a unit made during the game its first pass one interval after its creation (~0.26 s), not at once.
+    // Riot spreads the units over the interval: a unit made during the game takes its first pass 0 to 0.27 s after its creation, evenly
+    // (replays, delay from the cast: Noxious Blast's poison 0.50 to 0.77 s, Pillar of Flame's hit 0.77 to 1.03 s, Twilight Shroud's first
+    // buffs 0.25 to 0.50 s, each flat over its range), where one fixed delay would give a single value.
     // Batch 256: a bound non-champion unit (Bb.BbUnitCharacterModule) steps its own line here too, and forgets it when unbound.
     internal bool StepSelfUpdate(Entity unit)
     {
         // A hero is there from the game's start and takes its first pass at once; a unit made during the game (a minion, a ward, a
-        // placemarker cube, a pet) one interval after its first step (Cassiopeia's Noxious Blast and Miasma poisons from their cubes come
-        // 0.12 to 0.16 s later at Riot than at its 0.5/0.43 s delay).
+        // placemarker cube, a pet) takes it on one of the steps of the interval, drawn from its net id.
         if (!_updateLines.TryGetValue(unit, out var line))
             _updateLines.Add(unit, line = new UpdateLine
-                { NextAt = unit.UnitType == UnitType.Hero ? _time : _time + Bb.BbSelfUpdate.Interval });
+                { NextAt = unit.UnitType == UnitType.Hero ? _time : _time + FirstPassStep(unit.NetId) / 30.0 });
         line.SteppedAt = _time;
         line.Due = _time + 1e-9 >= line.NextAt;
         if (line.Due) line.NextAt = _time + Bb.BbSelfUpdate.Interval;
@@ -220,6 +221,9 @@ public sealed partial class SpellSystem
         if (line.Due) _effects.OnHolderPass(unit);
         return line.Due;
     }
+
+    /// <summary>The step of a new unit's first pass, 0 to 7, spread evenly over consecutive net ids (golden-ratio hash) and the same on every run.</summary>
+    internal static int FirstPassStep(uint netId) => (int)(unchecked(netId * 2654435769u) >> 29);
 
     internal void ForgetSelfUpdate(Entity unit) => _updateLines.Remove(unit);
 

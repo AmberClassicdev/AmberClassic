@@ -41,7 +41,7 @@ CharOnHitUnitBuildingBlocks = {
           -- Hidden: Riot's 1.0.0.150 server never sent DariusHemoInternal to a client (CN 1.0.0.1501 replay ac137bec, two Darius, 22 min).
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusHemoInternal",
             BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 5.1, MaxStack = 1, NumberOfStacks = 1,
-            StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+            StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0.03, IsHiddenOnClient = true } },
         } },
       } },
     } },

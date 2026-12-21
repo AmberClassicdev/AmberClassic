@@ -1,13 +1,13 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
 -- Draven: the passive buff (DravenPassive), Wicked Blades on critical strikes (DravenDot) and the Spinning Axe on attack hits
--- (one axe spent per attack hit, see Spells/DravenSpinningAttack.lua).
+-- (one axe spent per attack, as it leaves: Spells/DravenPassive.lua).
 -- Soul Reaver Draven (skin 1) has his own impacts: the 150 client preloads draven_basicattack_tar_shadow, draven_crit_tar_shadow and draven_q_tar_shadow in the stubs of DravenAttackP_* and
 -- DravenSpinningAttack* beside the base ones and ships the files, drawn
 -- with the skin's own textures. No replay shows the skin: that the variant takes the base one's place, same bone, is a choice.
 CharOnActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "APBonusDamageToTowers", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenPassive", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Aura, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenPassive", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Aura, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0.03 } },
   -- Riot's replays: his axes' idle loop, once, at the start.
   { Function = BBPlayAnimation, Params = { AnimationName = "Idle_backup", ScaleTime = 0, TargetVar = "Owner", Loop = true, Blend = true, Lock = false } },
 }
@@ -24,7 +24,8 @@ CharOnHitUnitBuildingBlocks = {
       } },
     } },
   } },
-  { Function = BBGetBuffCountFromCaster, Params = { DestVar = "Axes", TargetVar = "Owner", CasterVar = "Owner", BuffName = "DravenSpinningAttack" } },
+  -- Whether this attack left with an axe (DravenPassive's BuffOnLaunchAttack, which spent it).
+  { Function = BBSetVarInTable, Params = { DestVar = "Axes", SrcVarTable = "CharVars", SrcVar = "AxeThrown", SrcValue = 0 } },
   -- An attack without an axe: Draven_BasicAttack_tar.troy at the chest of whatever it hits, turrets included, or Draven_crit_tar.troy on a
   -- critical strike (1.0.0.151 replays, Draven unchanged in 151: 1136 and 118; the attack records name no hit effect).
   { Function = BBIf, Params = { Src1Var = "Axes", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
@@ -82,7 +83,6 @@ CharOnHitUnitBuildingBlocks = {
           { Function = BBSpawnMinion, Params = { Name = "DravenAxeLanding", Skin = "TestCubeRender", AiScript = "idle.lua", PosVar = "LandPos", Team = TEAM_NEUTRAL, TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = false, Invulnerable = true, MagicImmune = true, IgnoreCollision = true, Placemarker = true, VisibilitySize = 0, DestVar = "Landing", GoldRedirectTargetVar = "Owner" } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Landing", AttackerVar = "Owner", BuffName = "ExpirationTimer", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 2.6, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
           { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Landing", PosVar = "LandPos", EndPosVar = "LandPos", OverrideCastPosVar = "TargetPos", OverrideCastPosition = true, SlotType = ExtraSlots, SlotNumber = 3, OverrideForceLevel = 0, OverrideForceLevelVar = "Level", OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false } },
-          { Function = BBSpellBuffRemoveStacks, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenSpinningAttack", NumStacks = 1 } },
         } },
       } },
     } },

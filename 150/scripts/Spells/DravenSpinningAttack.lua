@@ -9,16 +9,8 @@
 -- The returning axe is DravenSpinningReturn (ExtraSpell4), a missile that homes on a unit (CastType 1): it flies from the unit struck to a
 -- placemarker spawned on the landing point, the TestCubeRender and ExpirationTimer that the 150 DravenSpinningReturn file preloads.
 -- The axes in hand are drawn by DravenPassive (spin clips, glow, attack missile).
--- The hit itself is CharScriptDraven's CharOnHitUnit: one attack spends one axe whatever the number in hand. A BuffOnHitUnit here that
+-- The axe is spent as the attack leaves (DravenPassive's BuffOnLaunchAttack) and the hit itself is CharScriptDraven's CharOnHitUnit: one
+-- attack spends one axe whatever the number in hand. A BuffOnHitUnit here that
 -- removes a stack of this buff runs once per stack (BbBuffRuntime.RunsPerStack, retail's one entry per stack), so with two axes in
 -- hand one attack threw both and dealt both bonuses (0.1.17: 270 % instead of 185 %). Riot's traffic (1.0.0.151 replays, Draven unchanged
 -- in 151) shows one DravenSpinningReturn per attack.
--- The right-hand axe leaves (one axe in hand; with two the left goes first): Spell1_RWpn_off, looped and unblended (flags 0x81), as the
--- attack leaves. Riot's traffic (1.0.0.151 replays): 0.22 s after the cast of DravenSpinningAttack / ...Crit, never with the left-hand pair,
--- and the catch clip is the next one (411 of 593), else the next spin.
-BuffOnLaunchAttackBuildingBlocks = {
-  { Function = BBGetBuffCountFromCaster, Params = { DestVar = "Axes", TargetVar = "Owner", CasterVar = "Owner", BuffName = "DravenSpinningAttack" } },
-  { Function = BBIf, Params = { Src1Var = "Axes", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_RWpn_off", ScaleTime = 0, TargetVar = "Owner", Loop = true, Blend = false, Lock = false } },
-  } },
-}
