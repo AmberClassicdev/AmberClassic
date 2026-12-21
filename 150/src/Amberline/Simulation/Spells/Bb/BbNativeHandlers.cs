@@ -1269,6 +1269,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 if (shown is { } seconds) Spells.RunAt(Spells.CurrentTime + seconds, () => { if (_host.KilledEffects.Add(id)) Spells.Effects.KillEffect(id); });
             }
             if (sent && _host.HasFrame) _host.Frame.Effects.Add((effect, bound?.NetId ?? targetObject?.NetId ?? 0u));
+            if (id != 0u && _host.HasFrame) _createdByRun.GetOrCreateValue(_host.Frame).Add(id);
             if (call.Value("EffectIDVar") is { } idName)
             {
                 var table = call.Table("EffectIDVarTable", create: true);
@@ -1277,7 +1278,11 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 // it ends; the overwritten id is kept with the buff and killed when the buff goes (BbBuffRuntime.OnRemoved).
                 if (id != 0u && _host.HasFrame && _host.Frame.Buff is { } instance && ReferenceEquals(table, instance.InstanceVars) &&
                     table[idName] is double old && old > 0.0 && (uint)old != id && !_host.KilledEffects.Contains((uint)old) &&
-                    !instance.SupersededEffects.Contains((uint)old))
+                    !instance.SupersededEffects.Contains((uint)old) &&
+                    // 1.0.0.150: only an earlier stack's id. An id the same run stored and overwrote (Battle Cry's five effects in BattleCryPH, Three
+                    // Talon Strike's), or a later hook's (Volibear's lightning), is lost to the script, and Riot's server never removed those:
+                    // xen_ziou_battleCry_cas_05 0 of 458, xenZiou_ChainAttack_01 0 of 544, volibear_R_chain_lighting_01 0 of 1161 in the replays.
+                    _host.Frame.Hook == "OnBuffActivate" && !_createdByRun.GetOrCreateValue(_host.Frame).Contains((uint)old))
                     instance.SupersededEffects.Add((uint)old);
                 table[idName] = (double)id;
                 // Batch 726: the instance whose table keeps the id owns a persistent effect; its end retires one it left (BbSpellHost.RetireOwnedEffects).
@@ -1291,6 +1296,9 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
 
         bool RemovedLater(string key) => call.Value(key) is string name && _host.Router.RemovesEffectVar(_host.Frame.ScriptName, name);
     }
+
+    /// <summary>The effect ids each hook run created (BBSpellEffectCreate), while the run lives.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<BbHookFrame, HashSet<uint>> _createdByRun = new();
 
     /// <summary>An ordinary unit whose create the wire has not sent yet. A placemarker is never premature: it is announced with its spawn
     /// (<see cref="Entity.Announced"/>), and the ball by its own projection.</summary>
