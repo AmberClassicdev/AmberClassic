@@ -482,7 +482,7 @@ public sealed partial class BuffLifecycle
             if (UsesMana(unit))
                 unit.Mana = Math.Min(unit.MaxMana, unit.Mana + buff.Payload.ReviveMp);
             if (emitWire) _services.Effects.CompleteGuardianRevival(unit);
-            AddBuff(unit, "HasBeenRevived", BuffType.CombatEnhancer, 300.0,
+            AddBuff(unit, "HasBeenRevived", RevivedMarkerType, 300.0,
                 unit.NetId, canMitigateDuration: false);
         }
         if (unit.Alive && IsLaneMinion(unit))

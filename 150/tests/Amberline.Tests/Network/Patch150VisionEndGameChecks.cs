@@ -25,6 +25,8 @@ public static class Patch150VisionEndGameChecks
         ("LeaveTeamVisibility ONR 0x41da10 / 0x499e00, team u8 @5", VisionPackets.LeaveTeamVisibility(Hero, 1), 0xDE),
         ("RemovePerceptionBubble 0x7fcda1 / 0x8258bf, id @5", SpawnPackets.RemovePerceptionBubble(77), 0x32),
         ("ToggleFoW 0x7fd8a9 / 0x826028", SpawnPackets.ToggleFow(), 0x7C),
+        ("SetFoWStatus 0x82603e", SpawnPackets.SetFowStatus(true), 0xA8),
+        ("SetFrequency 0x826334", SpawnPackets.SetFrequency(2f), 0x12),
         ("UnitSetMinimapIcon 0x7fce94 / 0x825a49, unit @5, name @9", SpawnPackets.UnitSetMinimapIcon(Hero, "Relic"), 0xD5),
         ("UnitChangeTeam 0x7fce5b / 0x825a07, unit @5, team @9", SpawnPackets.UnitChangeTeam(Hero, Team.Chaos), 0xD4),
         ("GameClock 0x7fb0b6 / 0x823672, f32 @5", SpawnPackets.GameClock(12.5f), 0xBE),
