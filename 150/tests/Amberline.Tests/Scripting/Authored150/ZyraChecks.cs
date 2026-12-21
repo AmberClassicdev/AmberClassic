@@ -10,6 +10,17 @@ public static partial class ChampionLiveRegressionChecks
     private static List<Entity> WithBuff150(Match match, string buff) => match.Runtime.World.Entities.Values
         .Where(u => u.Alive && u.Buffs.Any(b => b.Name.Equals(buff, StringComparison.OrdinalIgnoreCase))).ToList();
 
+    [Check("scripting.authored150-zyra-tooltips-show-the-plant-damage-and-the-seed-time")]
+    public static void ZyraTooltips150()
+    {
+        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+        var zyra = match.Hero(0);
+        match.Runtime.Tick(0.5);
+        TestAssert.Near(6 * zyra.Level + 8, zyra.ScriptSpellTooltips[0][2], 1e-3, "Deadly Bloom @f3@ = 6 x level + 8 (Riot's replay)");
+        TestAssert.Near(6 * zyra.Level + 8, zyra.ScriptSpellTooltips[2][2], 1e-3, "Grasping Roots @f3@ = 6 x level + 8");
+        TestAssert.True(zyra.ScriptSpellTooltips[1][0] > 0, $"Rampant Growth @f1@ is the seed time ({zyra.ScriptSpellTooltips[1][0]:0.00})");
+    }
+
     [Check("scripting.authored150-zyra-q-bursts-and-grows-a-spitter-that-shoots")]
     public static void ZyraQ()
     {
