@@ -390,5 +390,20 @@ public static class Authored150EliseChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-elise-starts-with-spider-form-at-rank-one")]
+    public static void StartsWithSpiderForm()
+    {
+        // The 150 replays: Elise gets LevelUpSpell slot 3 at game time 0, with no skill point spent.
+        using var match = new Match("Elise", foeChampion: "Ezreal");
+        var hero = match.Hero;
+        var points = hero.SkillPoints;
+        for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = 0;
+        match.Module.Router!.ActivateHero(hero);
+        TestAssert.Equal(1, hero.SpellRanks[3], "R starts at rank 1");
+        TestAssert.Equal(0, hero.SpellRanks[0] + hero.SpellRanks[1] + hero.SpellRanks[2], "Q, W and E start unlearnt");
+        TestAssert.Equal(points, hero.SkillPoints, "no skill point spent");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     private static double Dist(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 }
