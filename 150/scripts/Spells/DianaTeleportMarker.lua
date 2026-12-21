@@ -2,6 +2,7 @@
 -- Lunar Rush's dash (see DianaTeleport); the target is the buff's caster. The dash ends with diana_r_end.troy on Diana (preloaded by
 -- the 150 DianaTeleport script); the hit and the refresh effects have _valkyrie names for skin 1. Shapes as Riot's 150 server sent them
 -- (NA spectator replay 97b41d48, 6 dashes): diana_r_tar unbound at the target's point (no bind, no target), diana_r_end on Diana.
+-- diana_r_cas (made by DianaTeleport on Diana) is killed on arrival, just before those two (0x37 in the replay), so its glow does not stay.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "TargetPos", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Distance", RequiredVarTable = "InstanceVars" } },
@@ -11,9 +12,11 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 0, SpeedVar = "DashSpeed", SpeedVarTable = "InstanceVars", Gravity = 0, IdealDistance = 0, IdealDistanceVar = "Distance", IdealDistanceVarTable = "InstanceVars", MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "CastFx", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { Status = SetGhosted, TargetVar = "Owner", SrcValue = false } },
 }
 BuffOnMoveEndBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "CastFx", EffectIDVarTable = "InstanceVars" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "diana_r_end.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
   { Function = BBSpellBuffClear, Params = { TargetVar = "Owner", BuffName = "DianaTeleportMarker" } },
