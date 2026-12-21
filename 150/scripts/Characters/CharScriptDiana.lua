@@ -4,7 +4,7 @@
 -- are script-computed). The table and the 0.6 are a 2012 guide's (mobafire.com build 236151: "20 / 25 / 30 / 40 / 50 / 65 / 80 / 95 /
 -- 110 / 125 / 140 / 155 / 175 / 195 / 215 / 240 / 265 / 290 (+0.6 per ability power)"), which the wiki's patch history confirms: V3.7
 -- lowered the table from 20/25/30/40/50/65..., V4.4 raised the ratio to 0.8 from 0.6 (wiki.leagueoflegends.com/en-us/Diana/Patch_history).
--- DianaArcReady shows after the second strike: Riot sent it as an Aura (type 1, 25000 s; 914 adds in the 150/151 replays).
+-- DianaArcReady (Riot's empty icon after the second strike) is deliberately not sent: the project owner asked for no buff with nothing in it.
 SetVarsByLevelBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "CleaveBase", SrcValueByLevel = { 20, 25, 30, 40, 50, 65, 80, 95, 110, 125, 140, 155, 175, 195, 215, 240, 265, 290 } } },
 }
@@ -17,12 +17,8 @@ CharOnActivateBuildingBlocks = {
 CharOnHitUnitBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "HitResult", Value2 = HIT_Miss, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
     { Function = BBMath, Params = { Src1Var = "Strikes", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVarTable = "CharVars", DestVar = "Strikes" } },
-    { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "Strikes", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DianaArcReady", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Aura, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
-    } },
     { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "Strikes", Value2 = 3, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "Strikes", SrcValue = 0 } },
-      { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DianaArcReady", ResetDuration = 0 } },
       { Function = BBGetStat, Params = { Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "AbilityPower" } },
       { Function = BBMath, Params = { Src1Var = "AbilityPower", Src1Value = 0, Src2Value = 0.6, MathOp = MO_MULTIPLY, DestVar = "Bonus" } },
       { Function = BBMath, Params = { Src1Var = "CleaveBase", Src1VarTable = "CharVars", Src1Value = 0, Src2Var = "Bonus", Src2Value = 0, MathOp = MO_ADD, DestVar = "Cleave" } },
