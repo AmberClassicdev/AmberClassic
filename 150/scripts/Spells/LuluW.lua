@@ -13,7 +13,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Target", CompareOp = CO_SAME_TEAM }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_cast_ally-audio.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+    { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_cast_ally-audio.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
         SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
         UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Sound" } },
     { Function = BBGetSpellEffect, Params = { DestVar = "Speed", Effect = 1, LevelVar = "Level" } },
@@ -26,7 +26,7 @@ TargetExecuteBuildingBlocks = {
         BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_cast_enemy-audio.troy", BindObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+    { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_cast_enemy-audio.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
         SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
         UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Sound" } },
     { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
