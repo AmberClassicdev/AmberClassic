@@ -29,10 +29,12 @@ TargetExecuteBuildingBlocks = {
     { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_cast_enemy-audio.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
         SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
         UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Sound" } },
+    -- LuluWTwo keeps its own 0.242 s windup: Riot's cast answer carries the forced-casting flag (0x04, 62 of 62 in the 1.0.0.151 replays) and the
+    -- polymorph lands 0.26 s + distance / 2000 after the press. Fired without its windup it landed a quarter second early.
     { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
     { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Target", PosVar = "TargetPos", EndPosVar = "TargetPos",
         OverrideCastPosition = false, SlotNumber = 5, SlotType = ExtraSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level",
-        OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false,
+        OverrideCoolDownCheck = true, FireWithoutCasting = false, UseAutoAttackSpell = false, ForceCastingOrChannelling = true,
         UpdateAutoAttackTimer = false } },
   } },
 }
