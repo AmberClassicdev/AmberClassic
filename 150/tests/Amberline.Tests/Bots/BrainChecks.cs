@@ -11,7 +11,7 @@ namespace Amberline.Tests.Bots;
 /// NOT RETAIL (Sundial port, step 1): the minimal brain on hand-built observations, and its acts as the packets the 132 client sends,
 /// read back by the server's own parsers. No game data: a straight lane from (0, 0) to (10000, 0), Order's fountain at (-500, 0).
 /// </summary>
-public static class BrainChecks
+public static partial class BrainChecks
 {
     private const uint Me = 0x40000001;
     /// <summary>The utility brain alone: its decisions as acts, without the human brain's hand (checked on its own below).</summary>
@@ -1682,14 +1682,14 @@ public static class BrainChecks
             TestAssert.True(third.Throws(far) is { N: 20, Good: 3 } && Math.Abs(third.ThreatFactor(kind) - 1.5) < 1e-9, "kept for the next game");
 
             // In the brain: a line spell that missed 20 times out of 20 at this distance on a standing hero is not thrown.
-            List<BrainAction> Throw(BotMemory? memory)
+            List<BrainAction> Throw(BotMemory? memory, string name = "TestLine", bool damages = true)
             {
                 var o = Rift(hp: 1.0, at: 4000);
                 o.Time = 400.0; o.Self.Unit.Level = 6;
                 o.Memory = memory;
                 var line = o.Self.Spells[0];
-                line.Rank = 1; line.Ready = true; line.Name = "TestLine"; line.Targeting = 7; line.Flags = 0x400 | 0x10000; line.Range = 1000;
-                line.LineWidth = 60; line.MissileSpeed = 1200; line.CastType = 1; line.RankDamage = 100; line.Facts = SpellKnowledge.Of("BrandBlaze");
+                line.Rank = 1; line.Ready = true; line.Name = name; line.Targeting = 7; line.Flags = 0x400 | 0x10000; line.Range = 1000;
+                line.LineWidth = 60; line.MissileSpeed = 1200; line.CastType = 1; line.RankDamage = damages ? 100 : 0; line.Facts = damages ? SpellKnowledge.Of("BrandBlaze") : default;
                 o.Enemies.Add(Hero(77, 4500, health: 500));
                 var brain = new UtilityBrain(0, NoHand);
                 const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
@@ -1703,6 +1703,12 @@ public static class BrainChecks
             var missed = new BotMemory(null);
             for (var i = 0; i < 20; i++) missed.Thrown(BotMemory.ThrowKey("TestLine", 500, moving: false), hit: false);
             TestAssert.False(Throw(missed).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "kept after 20 misses out of 20");
+            // Owner, 20 December 2026: "Ashe's E, a vision spell, is counted as a missed throw, so the bot stops casting it". A hit is a
+            // spell's damage on the hero, so a line spell without damage (the table shows none) is neither held back by misses nor recorded.
+            for (var i = 0; i < 20; i++) missed.Thrown(BotMemory.ThrowKey("TestVision", 500, moving: false), hit: false);
+            TestAssert.True(Throw(missed, "TestVision", damages: false).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }),
+                "a spell without damage is thrown whatever the memory says");
+            TestAssert.True(SpellKnowledge.Of("AsheSpiritOfTheHawk").Damage == 0.0, "Ashe's Hawkshot deals no damage in the table");
         }
         finally { Directory.Delete(data.Parent!.FullName, recursive: true); }
     }
@@ -3911,6 +3917,51 @@ public static class BrainChecks
         TestAssert.True(darius.Count == 1 && darius[0].Target == 88, "two Hemorrhage stacks (+40%) do");
     }
 
+    [Check("brain.summoner-names-that-are-no-spell")]
+    public static void BrainReadsSummonerSlotsThatHoldNoSpell()
+    {
+        // Owner's game 599f0195 (20 December 2026): Karma (a person) channelled Teleport, her slot read "TeleportCancel", and the brain's
+        // view of her threw ("Unknown summoner spell 'TeleportCancel'"): every bot went back to the scripts for the rest of the game.
+        // The brain reads the slots with the lookup that returns null (BrainSeats: own summoners, Smite, Flash seen).
+        TestAssert.True(Amberline.Core.SummonerLoadout.TryCanonicalFromDisplay("TeleportCancel") is null, "not a summoner spell");
+        TestAssert.Equal("SummonerFlash", Amberline.Core.SummonerLoadout.TryCanonicalFromDisplay("SummonerFlash"), "Flash still read");
+    }
+
+    [Check("brain.utility-chogath-feast")]
+    public static void UtilityChogathFeast()
+    {
+        // Owner, 20 December 2026: "Cho'Gath never casts his ultimate (0 times in 3 games out of 3)". Feast (server script Feast.luaobj):
+        // 300/475/650 + 0.7 AP true damage on a champion, 1000 + 0.7 AP on anything else, a stack per kill (six at most).
+        List<BrainAction> Feast(Action<Observation> world, uint focus = 0)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Self.Unit.Mana = o.Self.Unit.MaxMana = 400;
+            var r = o.Self.Spells[3];
+            r.Name = "Feast"; r.Rank = 1; r.Ready = true; r.Targeting = 1; r.Range = 150; r.Amount = 100; r.Amount2 = 300; r.Coefficient = 0.7;
+            r.ManaCost = 100; r.Flags = 0x1C400;
+            world(o);
+            var brain = new UtilityBrain(0, NoHand);
+            if (focus != 0)
+                typeof(UtilityBrain).GetField("_focus", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .SetValue(brain, focus);
+            var acts = new List<BrainAction>();
+            Call(brain, "CastSpells", o, acts, null);
+            return acts.Where(a => a.Kind == BrainActionKind.Cast && a.Slot == 3).ToList();
+        }
+        TestAssert.Equal(0, Feast(o => o.Enemies.Add(Hero(88, 1150, 400))).Count, "300 does not kill a champion at 400");
+        var kill = Feast(o => { o.Enemies.Add(Hero(77, 1200, 600)); o.Enemies.Add(Hero(88, 1150, 250)); }, focus: 77);
+        TestAssert.True(kill.Count == 1 && kill[0].Target == 88, "the low champion in reach, not only the fight's target");
+        TestAssert.Equal(0, Feast(o => o.Enemies.Add(Hero(88, 1400, 100))).Count, "out of its 150 reach");
+        var stack = Feast(o => { o.Minions.Add(Minion(8, Team.Chaos, 1120, 300)); o.Minions.Add(Minion(9, Team.Chaos, 1130, 700)); });
+        TestAssert.True(stack.Count == 1 && stack[0].Target == 9, "a stack on the toughest minion in reach with no champion near");
+        TestAssert.Equal(0, Feast(o => { o.Minions.Add(Minion(9, Team.Chaos, 1130, 700)); o.Enemies.Add(Hero(88, 2000, 600)); }).Count,
+            "kept for champions while one is near");
+        TestAssert.Equal(0, Feast(o => { o.Minions.Add(Minion(9, Team.Chaos, 1130, 700)); o.Self.FeastStacks = 6; }).Count, "six stacks: kept");
+        TestAssert.Equal(0, Feast(o => { o.Minions.Add(Minion(9, Team.Chaos, 1130, 700)); o.Self.Unit.Mana = 200; }).Count,
+            "a third of its mana kept after the cost");
+        TestAssert.Equal(0, Feast(o => o.Minions.Add(Minion(9, Team.Order, 1130, 700))).Count, "never its own minion");
+    }
+
     [Check("brain.utility-150-forms-ferocity-evolutions-and-axes")]
     public static void Utility150ChampionMechanics()
     {
@@ -4426,6 +4477,39 @@ public static class BrainChecks
         var quiet = new UtilityBrain(0, NoHand);
         Run(quiet, withPerson);
         TestAssert.False(quiet.Said.Any(l => l.Contains("Dragon")) || quiet.Task == "objective", $"a person in the team: the people call it ({quiet.Task} | {string.Join(" | ", quiet.Said)})");
+    }
+
+    [Check("brain.tt-retreat-off-lane-walks-home")]
+    public static void TwistedTreelineRetreatOffLaneWalksHome()
+    {
+        // Owner's game f70c57a3 (20 December 2026, 6:05): Master Yi, laning top, fought by the enemy's altar, off both lanes; his retreat
+        // took the top route's nearest point (its far end, in the enemy base) for his place on the lane and walked on toward their base.
+        var o = Lane(hp: 0.3, at: 0);
+        o.Time = 365.0;
+        o.Map = GameMaps.TwistedTreeline2012;
+        o.OwnFountain = new Position2(-6000, 0);
+        o.EnemyFountain = new Position2(26000, 0);
+        o.SideLanes[0] = [new Position2(0, 3000), new Position2(20000, 3000), new Position2(21000, 500)];
+        o.SideLanes[2] = [new Position2(0, -3000), new Position2(20000, -3000), new Position2(21000, -500)];
+        o.LaneId = 0;
+        o.Lane.Clear();
+        o.Lane.AddRange(o.SideLanes[0]);
+        o.Minions.Clear();
+        var me = o.Self.Unit;
+        me.Position = new Position2(18000, -1500);
+        foreach (var (id, x) in new[] { (77u, 18300.0), (78u, 18500.0), (79u, 18700.0) })
+        {
+            var e = Hero(id, x, health: 600);
+            e.Position = new Position2(x, -1500);
+            e.Level = 8;
+            o.Enemies.Add(e);
+        }
+        var b = new UtilityBrain(0, NoHand);
+        var acts = Run(b, o);
+        TestAssert.True(acts.Any(a => a.Kind == BrainActionKind.Move), $"it moves ({b.Task}: {string.Join(" ", acts.Select(a => $"{a.Kind}({a.Point.X:0},{a.Point.Z:0})"))})");
+        var move = acts.First(a => a.Kind == BrainActionKind.Move);
+        TestAssert.True(move.Point.X < me.Position.X - 100.0,
+            $"it walks home, not on toward the route's far end in the enemy base ({b.Task}: {string.Join(" ", acts.Select(a => $"{a.Kind}({a.Point.X:0},{a.Point.Z:0})"))})");
     }
 
     [Check("brain.tt-altars")]

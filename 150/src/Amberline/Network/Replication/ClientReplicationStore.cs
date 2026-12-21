@@ -50,6 +50,11 @@ public sealed partial class ClientReplicationStore
     /// <summary>Bytes those packets and the unchanged fields of the packets that were sent would have taken.</summary>
     public long SavedBytes { get; private set; }
 
+    /// <summary>
+    /// Fields sent a second time because their first copy went in an unsequenced batch (ClientReplicationStore.Batches, MarkUnconfirmed).
+    /// </summary>
+    public long RepeatedFields { get; private set; }
+
     /// <summary>Fields left out of the packets that were sent.</summary>
     public long OmittedFields { get; private set; }
 
@@ -333,6 +338,15 @@ public sealed partial class ClientReplicationStore
                 {
                     keep[registry] |= 1u << bit;
                     unit.Values(registry)[bit] = value;
+                    unit.Repeat[registry] &= ~(1u << bit);
+                }
+                else if ((unit.Unconfirmed[registry] & (1u << bit)) != 0)
+                {
+                    // Sent once in an unsequenced batch (Batches.Drain), which the client may never have received: sent again, once.
+                    keep[registry] |= 1u << bit;
+                    unit.Unconfirmed[registry] &= ~(1u << bit);
+                    unit.Repeat[registry] |= 1u << bit;
+                    RepeatedFields++;
                 }
             }
             unit.Applied[registry] |= mask[registry];
@@ -413,6 +427,10 @@ public sealed partial class ClientReplicationStore
     {
         public readonly uint[] Sync = new uint[Registries];
         public readonly uint[] Applied = new uint[Registries];
+        // Fields last sent in an unsequenced batch with a new value: the next block that carries them sends them once more.
+        public readonly uint[] Unconfirmed = new uint[Registries];
+        // Fields a kept block carries only as that second copy, so the batch that sends them does not ask for a third.
+        public readonly uint[] Repeat = new uint[Registries];
         private readonly uint[]?[] _values = new uint[]?[Registries];
 
         /// <summary>The values of one registry; a unit uses two or three of the five, so the arrays are made on first use.</summary>

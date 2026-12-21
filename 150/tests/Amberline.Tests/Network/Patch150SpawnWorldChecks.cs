@@ -103,7 +103,8 @@ public static class Patch150SpawnWorldChecks
         TestAssert.Equal(1.0f, BinaryPrimitives.ReadSingleLittleEndian(animation.AsSpan(0x45)), "0x90ea07");
         TestAssert.Equal(2.0f, BinaryPrimitives.ReadSingleLittleEndian(animation.AsSpan(0x49)), "0x90ea10");
         TestAssert.Equal(0xFF02251Fu, BinaryPrimitives.ReadUInt32LittleEndian(animation.AsSpan(0x4D)), "0x8251ce");
-        TestAssert.Equal(0x204u, BinaryPrimitives.ReadUInt32LittleEndian(animation.AsSpan(0x51)), "0x90e9fa");
+        // The server's hold flags (0x4 queues, 0x7a4ab0) become Riot's loop flag for an idle (protocol.150-level-prop-clip-flags).
+        TestAssert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(animation.AsSpan(0x51)), "0x90e9fa");
         TestAssert.Equal((byte)0, animation[0x55], "command (0x82522c)");
 
         var capture = Wire(DominionPackets.CapturePointEvent(0x40030000, 7, 2, parFlex: false));

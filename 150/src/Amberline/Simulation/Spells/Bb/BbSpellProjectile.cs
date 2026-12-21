@@ -123,8 +123,14 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
         _position = _origin;
         _direction = direction;
         _aim = aim;
+        // A missile flown at a point ends at its flight height, the line's 100 above the ground (BbLineMissile.LaunchHeightWithoutJoint), which
+        // MissileEndPosition carries: Riot's 1.0.0.151 replays put the effects the stock scripts create there (LuxLightstrikeKugel's
+        // LuxLightstrike_mis/_tar, Ziggs's Satchel Charge) 100 above the ground, 825 of 859. A homing missile ends at the unit it reached.
         if (missileNetId != 0)
-            _flight = new BbMissileFlight(host, script, cast.Data.Name, caster, slot, rank, cast.ManaCost, castInfo, cast.Data, targetNetId);
+            _flight = new BbMissileFlight(host, script, cast.Data.Name, caster, slot, rank, cast.ManaCost, castInfo, cast.Data, targetNetId)
+            {
+                Height = _homing ? 0.0 : caster.Height + BbLineMissile.LaunchHeightWithoutJoint,
+            };
     }
 
     public Entity Caster { get; }
