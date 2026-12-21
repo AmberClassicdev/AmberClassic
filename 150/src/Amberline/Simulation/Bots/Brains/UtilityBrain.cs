@@ -1179,7 +1179,9 @@ public sealed partial class UtilityBrain : IBrain
             _progressAnchor = me.Position;
             _progressTime = o.Time;
         }
-        if (riftLaner && SidestepBlocker(o, acts)) return;
+        // Amber Classic (owner, 21 December 2026, Twisted Treeline: "bots got stuck on minions again"): the step around a blocking minion also
+        // runs on the Twisted Treeline (Sundial's clear_path leaves it out).
+        if ((riftLaner || (Tt(o) && !(o.Jungler && o.Time < JungleUntil))) && SidestepBlocker(o, acts)) return;
         // Amber Classic (owner, 21 December 2026, Twisted Treeline game c3061fb9 at 2:30: the Chaos Darius stood 40 s in a dead end at
         // (3532, 10313), "mobbed" and retreating, and died there): the planner plans around units, so with the way out filled by enemy
         // minions every retreat order came back as a one-point stop. A retreating bot that has not moved for 2.5 s with an enemy in reach
@@ -2173,7 +2175,7 @@ public sealed partial class UtilityBrain : IBrain
         // Sundial server.bot.utility.sr-footwork (RiotZed 4ad76616): a short holding step can land inside a stationary minion; the opposite
         // side first, then a 120-unit step back.
         var here = o.Self.Unit.Position;
-        if (o.Lanes.Count == 3 && !Tt(o) && Distance(here, point) <= 150.0)
+        if ((o.Lanes.Count == 3 || Tt(o)) && Distance(here, point) <= 150.0)
         {
             bool Blocked(Position2 at) => o.Minions.Any(m => !m.Dead && Distance(at, m.Position) < o.Self.Unit.Radius + m.Radius);
             if (Blocked(point))
