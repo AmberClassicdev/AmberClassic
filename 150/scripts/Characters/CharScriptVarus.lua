@@ -13,7 +13,7 @@ CharOnActivateBuildingBlocks = {
 }
 -- Tooltip numbers (the 150 client fills them from the script; Riot's replays, SpellTooltipVariables of Varus's own spellbook, 1.0.0.151,
 -- no 150 replay has him): Piercing Arrow (+@f1@) to (+@f2@) = his total attack damage x the record's Coefficient (1.0), and x 1.65 for
--- the full charge (the series' ratio is 1.65 in all 3 900 samples; VarusQ.lua's damage grows to 1.6, left as it is), Hail of Arrows
+-- the full charge (the series' ratio is 1.65 in all 3 900 samples; VarusQ.lua's damage grows to it as well), Hail of Arrows
 -- (+@f1@) = 0.6 bonus attack damage (2.1 at the start, +6 for 10 more attack damage). Without these writes the client shows +0.
 UpdateSelfBuffActionsBuildingBlocks = {
   { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TotalAD" } },
