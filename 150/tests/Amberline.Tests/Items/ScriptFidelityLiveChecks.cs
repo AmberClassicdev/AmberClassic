@@ -162,6 +162,8 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.False(match.TryCast(0, 4, hero), $"{team} {spell}: second use inside the cooldown");
             TestAssert.Equal(2, hero.Inventory[0]!.Count, $"{team} {spell}: rejected use keeps the charge");
             runtime.Tick(cooldown);
+            hero.Health = hero.MaxHealth * 0.5; // the potion's stat refresh put the hero's own maximum back
+            hero.Mana = hero.MaxMana * 0.5;
             TestAssert.True(match.TryCast(0, 4, hero), $"{team} {spell}: usable again after the cooldown");
             TestAssert.Equal(1, hero.Inventory[0]!.Count, $"{team} {spell}: second drink spends a charge");
 

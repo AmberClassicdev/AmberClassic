@@ -13,3 +13,9 @@ ItemOnHitUnitBuildingBlocks = {
     { Function = BBIncHealth, Params = { TargetVar = "Owner", HealerVar = "Owner", Delta = 0, DeltaVar = "Heal" } },
   } },
 }
+-- The tooltip's "150 (+@f1@)": half of total attack damage, what SwordOfFeastAndFamine adds, unrounded, as in Riot's 1.0.0.150/151 replays.
+UpdateSelfBuffActionsBuildingBlocks = {
+  { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TooltipAttackDamage" } },
+  { Function = BBMath, Params = { Src1Var = "TooltipAttackDamage", Src1Value = 0, Src2Value = 0.5, DestVar = "TooltipBonus", MathOp = MO_MULTIPLY } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "TooltipBonus", Index = 1, SlotNumber = 0, SlotNumberVar = "Slot", SlotType = InventorySlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Attacker" } },
+}

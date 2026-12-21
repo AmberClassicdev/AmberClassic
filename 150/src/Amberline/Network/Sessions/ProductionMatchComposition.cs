@@ -697,6 +697,7 @@ internal static class ProductionMatchComposition
         session.GroundHeight = point => navigation.HeightAt(point);
         // Batch 691b: a returning client is sent the level script's input locks again.
         session.ScriptInputLocks = () => level.InputLocks;
+        chat.Clock = () => session.Started ? session.ClockPacket((float)(session.HudTime ?? 0.0)) : null;
         holder.Session = session;
         // NOT RETAIL: production safety (the same contract as BbHookRouter.Fail). A script that raises loses that one
         // hook run and writes an ERROR record; the match keeps going.

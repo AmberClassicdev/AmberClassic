@@ -383,3 +383,18 @@ chaque image (0x837e20) envoie la visée (0x837cc0 -> 0x9c0f70) tant que [+6] es
 appelle 0x837d50 et le tir part. Le relâchement de la touche (0x838740, argument vrai) met [+6] à 0. Le bit 7 est donc
 envoyé quand le joueur lâche la touche. Non déterminé : si la pression de départ envoie aussi une demande de sort 0xA3
 (le serveur en a besoin pour commencer la charge). À vérifier en jeu.
+
+## Commandes de débogage du client (21/12)
+
+Trois commandes de chat pilotent des fonctions déjà présentes dans le client 150. Il faut les triches (`CanCheat`) ; les paquets ne
+partent que vers la connexion de l'auteur. Lu dans l'exe, pas encore vu en jeu par ces commandes. Contrôle : `server.cheat-debug-commands`.
+
+| Commande | Paquet 150 | Effet côté client |
+|---|---|---|
+| `/fog` | 0x7C, 5 octets (0x826028) | inverse le drapeau 0xe71f0c (1 = pas de brouillard) |
+| `/fog on`, `/fog off` | 0xA8, 6 octets (0x82603e) | bit 0 de l'octet 5 : 1 = brouillard affiché |
+| `/clientspeed [0.1-10]` | 0x12, 9 octets (0x826334 -> 0x79aa30), puis 0xBE | vitesse de l'horloge du client, « Freq » à l'écran ; sans valeur : 1 ; 0 est refusé (horloge arrêtée) |
+| `/deterministic confirm` | 0x59, 6 octets, bit 1 de l'octet 5 (0x8245bb -> 0x7f5a10) | horloge comptée en images (0,0333433 s) ; fin seulement à la fermeture du client |
+
+`/fog off` ne change que le dessin : le serveur n'envoie toujours pas les unités que l'équipe ne voit pas. 0x59 rejoue aussi la séquence de
+départ du client. La grille de déplacement (drapeau 0xe71f04) et l'horloge de simulation (0xe71eae) n'ont pas de paquet.
