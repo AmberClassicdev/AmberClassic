@@ -21,13 +21,13 @@ public static class AuthoredClientNameChecks
         Directory.EnumerateFiles(data, pattern, SearchOption.AllDirectories).Select(f => Path.GetFileNameWithoutExtension(f)!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The ASCII words of a character's .blnd files: its clip names are among them.</summary>
+    /// <summary>The ASCII words of a character's .blnd files: its clip names are among them (two letters and up: ZyraThornPlant's Up).</summary>
     private static HashSet<string> Clips(string characterFolder)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // A character kept one folder per skin (Khazix, Elise ...) has its .blnd under Skins/<skin>.
         foreach (var file in Directory.EnumerateFiles(characterFolder, "*.blnd", SearchOption.AllDirectories))
-            foreach (Match word in Regex.Matches(System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(file)), "[A-Za-z0-9_]{3,}"))
+            foreach (Match word in Regex.Matches(System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(file)), "[A-Za-z0-9_]{2,}"))
                 names.Add(word.Value);
         return names;
     }
@@ -67,7 +67,9 @@ public static class AuthoredClientNameChecks
             if (built.Script is null) continue;
             // The characters a clip of this script may belong to: those whose name starts the script's name (SyndraQSpell: Syndra,
             // and SyndraSphere would be asked by its own name).
-            var owners = characters.Where(c => subject.StartsWith(c, StringComparison.OrdinalIgnoreCase)).ToArray();
+            // A champion's own units count too (ZyraSeed and ZyraThornPlant for Zyra's scripts: the passive's seed and plant play their clips).
+            var heads = characters.Where(c => subject.StartsWith(c, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var owners = characters.Where(c => heads.Any(h => c.StartsWith(h, StringComparison.OrdinalIgnoreCase))).ToArray();
             foreach (var (hook, block) in built.Script.Walk())
             {
                 foreach (var key in Effects)

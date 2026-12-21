@@ -256,6 +256,9 @@ public sealed partial class UtilityBrain
             if (why is null) continue;
             // Game 626 (owner: "Malzahar tells me 'gank bot' while we are top"): the lane named is the one the enemy stands in, not the
             // bot's assigned lane (Malzahar, assigned bottom, had gone top to help Mordekaiser).
+            // Amber Classic (owner's game f70c57a3, 20 December 2026: Master Yi said "Gank top" at Kog'Maw by the bottom altar): on the
+            // Twisted Treeline a hero off both lanes (the jungle) is on no lane to gank; LaneAt would name the bot's own lane.
+            if (Tt(o) && SideLaneBeside(o, e.Position) < 0) continue;
             var at = LaneAt(o, e.Position);
             var lane = LaneLabel(o, at);
             Say(o, "gank-call-" + at, $"Gank {lane} possible: {Pretty(e.Champion)} {(why == "low" ? "low" : "sans Flash")}",

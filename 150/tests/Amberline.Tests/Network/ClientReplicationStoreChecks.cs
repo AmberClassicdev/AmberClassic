@@ -89,6 +89,36 @@ public static class ClientReplicationStoreChecks
         TestAssert.True(store.DroppedPackets == 1 && store.SavedBytes > 0);
     }
 
+    [Check("replication.delta-resends-once-what-an-unsequenced-batch-carried")]
+    public static void FieldsOfAnUnsequencedBatchGoOutOnceMore()
+    {
+        // The batch goes unsequenced (Riot's channel 4): if it is lost, a field sent only there would stay stale on the client until it
+        // changes again. A sealed then unsealed spell slot (mCanCastBits1, CLIENT_ONLY bit 1) left Garen's Q greyed (20 December 2026).
+        var store = new ClientReplicationStore(_ => false);
+        PlaintextPacket? Send(uint sync, uint castBits, uint gold)
+        {
+            var sent = store.Process(Block(sync, Unit, [(0, 0b11u, [gold, castBits])]), Unit);
+            if (sent is not null) TestAssert.Equal(0, store.Batch(sent).Count, "held for the batch");
+            var batch = store.TakeBatch(sync * 1.0);
+            return batch.Count == 0 ? null : batch[0];
+        }
+        uint Mask(PlaintextPacket packet) => BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[15..]);
+
+        var first = Send(1, 0xFFFFFFFE, 100)!;
+        TestAssert.Equal(LeaguePacketReliability.Unsequenced, first.Reliability);
+        TestAssert.Equal(0b11u, Mask(first), "the unit's first block");
+        TestAssert.Equal(0b11u, Mask(Send(2, 0xFFFFFFFE, 100)!), "the same values once more: the first batch may be lost");
+        TestAssert.True(Send(3, 0xFFFFFFFE, 100) is null, "then nothing, as before");
+        var unsealed = Send(4, 0xFFFFFFFF, 100)!;
+        TestAssert.Equal(0b10u, Mask(unsealed), "the slot's bit back");
+        var again = Send(5, 0xFFFFFFFF, 110)!;
+        TestAssert.Equal(0b11u, Mask(again), "the changed gold, and the cast bits once more");
+        TestAssert.Equal(0xFFFFFFFFu, BinaryPrimitives.ReadUInt32LittleEndian(again.Plaintext.Span[23..]));
+        TestAssert.Equal(0b01u, Mask(Send(6, 0xFFFFFFFF, 110)!), "the gold once more, the cast bits no third time");
+        TestAssert.True(Send(7, 0xFFFFFFFF, 110) is null);
+        TestAssert.Equal(4L, store.RepeatedFields);
+    }
+
     [Check("replication.delta-skips-blocks-the-client-would-drop")]
     public static void StaleSyncIdsAreNotSent()
     {

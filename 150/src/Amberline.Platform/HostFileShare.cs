@@ -13,7 +13,7 @@ namespace Amberline.Platform;
 /// <see cref="Prefix"/>, the manifest (each file's path in the player's install, size and SHA-256), and <c>/files/&lt;path&gt;</c>, one
 /// file of that manifest with ranges, so a download resumes. Nothing else of the host reaches that port (<see cref="Serves"/>).
 /// <list type="bullet">
-/// <item>The manifest is exactly the game's release folder, its language project beside it (as <see cref="FolderMove.LanguageProject"/>
+/// <item>The manifest is exactly the game's release folder, its language projects beside it (as <see cref="FolderMove.LanguageProjects"/>
 /// takes it) and the AIR client's own entries (<see cref="FolderMove.AirEntries"/>), less what the clients write as they run (their logs,
 /// crash dumps and the game's last command line, which names a match's server and key: <see cref="Private"/>). NOT RETAIL (batch 761, task 8):
 /// while the host's 2011 launcher folder holds the accepted files, that release's files and its file list are listed too, under <c>launcher/</c>,
@@ -236,7 +236,8 @@ public sealed class HostFileShare(HostLoop loop, string game, string air, int re
         if (RetailClients.GameProblem(game, pins.Game) is { } gameProblem) return Refused($"the game folder: {gameProblem}.");
         if (RetailClients.AirProblem(air, pins.Air) is { } airProblem) return Refused($"the AIR client folder: {airProblem}.");
         var roots = new List<(string Source, string Path, bool Release)> { (game, GameRoot, true) };
-        if (FolderMove.LanguageProject(game) is { } language) roots.Add((language, "game/projects/" + Path.GetFileName(language), false));
+        // 1.0.0.150 line: every language project beside the game (the language is asked at each start), not only the game's own.
+        foreach (var language in FolderMove.LanguageProjects(game)) roots.Add((language, "game/projects/" + Path.GetFileName(language), false));
         // The AIR client's own entries only; its logs hold the host's own logins.
         foreach (var entry in FolderMove.AirEntries.Where(entry => entry != "logs"))
             if (File.Exists(Path.Combine(air, entry)) || Directory.Exists(Path.Combine(air, entry))) roots.Add((Path.Combine(air, entry), AirRoot + "/" + entry, false));

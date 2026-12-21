@@ -572,13 +572,16 @@ public static partial class AirDtos
 
     // Shipped SpellGeneratedData.as (minLevel), the AIR 1.52 client (batch 798; SpellGeneratedData.as:32-47): Surge (SummonerBattleCry) 1 and
     // Promote (SummonerPromoteSR) 8 are new, Garrison is 1 (was 4; wiki 129.46), 1.45's SummonerOdinPromote is gone.
+    // 1.0.0.150: AIR 1.70's SpellGeneratedData.fillSpellData (AirGeneratedContent.swf) adds Barrier (21, SummonerBarrier) at minLevel 1;
+    // without it a Barrier pick threw "Unsupported summoner spell" (owner report, 20 December 2026).
     public static int SpellMinimumLevel(string canonicalName) => canonicalName.ToLowerInvariant() switch
     {
         "summonerboost" => 2, "summonerclairvoyance" => 10, "summonerdot" => 7,
         "summonerflash" => 12, "summonerfortify" => 4, "summonermana" => 6,
         "summonerrally" => 8, "summonerpromotesr" => 8,
         "summonerexhaust" or "summonerhaste" or "summonerheal" or "summonerrevive" or
-            "summonersmite" or "summonerteleport" or "summonerodingarrison" or "summonerbattlecry" => 1,
+            "summonersmite" or "summonerteleport" or "summonerodingarrison" or "summonerbattlecry" or
+            "summonerbarrier" => 1,
         _ => throw new ArgumentException("Unsupported summoner spell.")
     };
 

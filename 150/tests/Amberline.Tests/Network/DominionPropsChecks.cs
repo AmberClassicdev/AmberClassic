@@ -95,13 +95,23 @@ public static class DominionPropsChecks
             TestAssert.Near(stages[index - 1].Start + stages[index - 1].Duration, stages[index].Start, 1e-9, "each stage starts when the previous one ends");
         TestAssert.Near(release, stages[3].Start + stages[3].Duration, 1e-9, "Close4 ends at the release");
 
-        // Each stage goes out once, on the first call at or after its start.
+        // Each stage goes out once, on the first call at or after its start. With the shipped 45 s release Close1 (-30 s to -15 s) and Close2
+        // (-15 s to 5 s) start before the game: Close1 is never sent, Close2 plays from SpawnHoldStart to its planned end (owner's r3dlog of
+        // 20 December 2026: a negative start made the client assert in PlayAnimation).
         var animator = new DominionProps.StairAnimator();
-        TestAssert.Equal(0, animator.Due(stages[0].Start - 0.01, DominionPropFacing.Z, release).Count, "before Close1: nothing");
-        TestAssert.Equal(2, animator.Due(stages[0].Start, DominionPropFacing.Z, release).Count, "at Close1's start: both stairs");
-        TestAssert.Equal(0, animator.Due(stages[0].Start + 0.5, DominionPropFacing.Z, release).Count, "a stage goes out once");
-        TestAssert.Equal(6, animator.Due(release, DominionPropFacing.Z, release).Count, "the rest go out at their starts, two stairs each");
+        TestAssert.Equal(0, animator.Due(DominionProps.SpawnHoldStart - 0.01, DominionPropFacing.Z, release).Count, "before the hold start: nothing");
+        var second = animator.Due(DominionProps.SpawnHoldStart, DominionPropFacing.Z, release);
+        TestAssert.Equal(2, second.Count, "at the hold start: Close2 on both stairs, Close1 (over before the game) skipped");
+        TestAssert.Equal("Close2", Ascii(second[0].Plaintext.Span, 5, 64), "Close2 is the first clip sent");
+        TestAssert.Equal((float)DominionProps.SpawnHoldStart, BinaryPrimitives.ReadSingleLittleEndian(second[0].Plaintext.Span.Slice(69, 4)), "Close2 starts at the hold start (above 0.00001)");
+        TestAssert.Near(stages[1].Start + stages[1].Duration - DominionProps.SpawnHoldStart,
+            BinaryPrimitives.ReadSingleLittleEndian(second[0].Plaintext.Span.Slice(73, 4)), 1e-3, "Close2 still ends where it was planned to");
+        TestAssert.Equal(0, animator.Due(DominionProps.SpawnHoldStart + 0.5, DominionPropFacing.Z, release).Count, "a stage goes out once");
+        TestAssert.Equal(4, animator.Due(release, DominionPropFacing.Z, release).Count, "the rest go out at their starts, two stairs each");
         TestAssert.Equal(0, animator.Due(release + 5.0, DominionPropFacing.Z, release).Count, "after the last one: nothing more");
+        TestAssert.True(new DominionProps.StairAnimator().Due(release, DominionPropFacing.Z, release)
+                .All(packet => BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span.Slice(69, 4)) > 0.00001f),
+            "no stage goes out with a start the client refuses");
 
         // The flags are written at raw 81 (the hold bit is not identified, so the default is 0).
         var flagged = LevelPropPackets.Animation(0x1u, "Close1", 40.0f, 9.5f, 0x20u).Plaintext.Span;
@@ -135,8 +145,8 @@ public static class DominionPropsChecks
     {
         var animator = new DominionProps.StairAnimator();
         var release = OpeningCeremonyTiming.ReleaseSeconds;
-        var first = animator.Due(DominionProps.StairStages(release)[0].Start, DominionPropFacing.Z, release);
-        TestAssert.Equal(2, first.Count, "Close1 goes out for both stairs");
+        var first = animator.Due(Math.Max(DominionProps.SpawnHoldStart, DominionProps.StairStages(release)[0].Start), DominionPropFacing.Z, release);
+        TestAssert.Equal(2, first.Count, "the first stage sent goes out for both stairs");
         TestAssert.Equal(0x204u, BinaryPrimitives.ReadUInt32LittleEndian(first[0].Plaintext.Span.Slice(81, 4)),
             "the stairs' stage flags at raw 81: hold the last frame (0x4), full weight (0x200)");
     }

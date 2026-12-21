@@ -5,6 +5,7 @@ using Amberline.Network.Protocol;
 using Amberline.Network.Replication;
 using Amberline.Network.Sessions;
 using Amberline.Simulation.Maps;
+using Amberline.Simulation.Spells;
 
 namespace Amberline.Tests;
 
@@ -63,6 +64,23 @@ public static class Map10TreelineWireChecks
                 runtime.Tick(step);
             }
             TestAssert.Equal(Team.Order, west.Owner, "Order takes the West altar");
+
+            // The altars' buffs as Riot's server sent them (1.0.0.151 Twisted Treeline replays 0b45a6be, 6204835c, 8c52f4f3): the capture's
+            // TreelineLanternCap hidden and cast by the altar, the tier buff shown and cast by its holder, both under [Character]TT_Buffplat_L00.
+            var ofCapture = sent.Skip(from).Select(packet => packet.Bytes).ToList();
+            var capAdd = ofCapture.FirstOrDefault(bytes => IsAddOf(bytes, hero.NetId, "TreelineLanternCap"));
+            TestAssert.True(capAdd is not null, "the capturing champion gets TreelineLanternCap");
+            TestAssert.Equal(1, (int)capAdd![8], "TreelineLanternCap is hidden (no icon in the buff bar)");
+            TestAssert.Equal(west.Unit!.NetId, BinaryPrimitives.ReadUInt32LittleEndian(capAdd.AsSpan(21)), "TreelineLanternCap is cast by the altar");
+            var tierAdd = ofCapture.FirstOrDefault(bytes => IsAddOf(bytes, hero.NetId, "TreelineMasterBuffT1Left"));
+            TestAssert.True(tierAdd is not null, "Order gets TreelineMasterBuffT1Left");
+            TestAssert.Equal(0, (int)tierAdd![8], "the tier buff is shown");
+            TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(tierAdd.AsSpan(21)), "the tier buff is cast by its holder");
+            var sink = runtime.Spells.Effects as ProtocolSpellEffectSink;
+            TestAssert.True(sink is not null, "the production match sends effects through ProtocolSpellEffectSink");
+            var altarPackage = Patch150Wire.CharacterPackageHash("TT_Buffplat_L", 0);
+            TestAssert.Equal(altarPackage, sink!.BuffPackageOf(hero.NetId, capAdd[5]), "TreelineLanternCap goes under [Character]TT_Buffplat_L00");
+            TestAssert.Equal(altarPackage, sink.BuffPackageOf(hero.NetId, tierAdd[5]), "the tier buff goes under [Character]TT_Buffplat_L00");
             var meter = sent.Skip(from).Where(packet => IsManaOf(packet.Bytes, west.Unit!.NetId))
                 .Select(packet => (packet.At, Mana: BinaryPrimitives.ReadSingleLittleEndian(packet.Bytes.AsSpan(19)))).ToList();
             var rising = meter.TakeWhile(update => update.Mana > 40000f).ToList();
@@ -92,6 +110,63 @@ public static class Map10TreelineWireChecks
                 "one add of the shrine's buff");
             TestAssert.True(ofHero.Count(bytes => bytes[0] == 0x1F) >= 4, "its renewals go out as 0x1F");
             TestAssert.Equal(0, ofHero.Count(bytes => bytes[0] == 0x32), "no 0x32 renewal re-lights its effect");
+        }
+        finally
+        {
+            GameData.ConfigureDefault(GameDataPaths.Default);
+        }
+    }
+
+    private static bool IsAddOf(byte[] bytes, uint netId, string buff) =>
+        bytes.Length >= 25 && bytes[0] == SpellPackets.BuffAddOpcode && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1)) == netId &&
+        BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(9)) == SpellPackets.BuffNameHash(buff);
+
+    /// <summary>
+    /// The 1.0.0.150 client does not hold a camp monster's CreateNeutral in its visibility list, so a leave (0x55, 150 0x4E) for a camp it never
+    /// saw enter fails there ("Trying to erase object that does not exist!", owner's TT r3dlog of 20 December 2026, when the camps came up at
+    /// 1:35). Riot's 150 replays send a camp created out of sight neither enter nor leave until it is seen. So no camp monster gets a leave
+    /// before an enter.
+    /// </summary>
+    [Check("map10.unseen-camps-get-no-leave-before-an-enter", Serial = true, TimeoutSeconds = 300)] // Serial: the match reads the process's map.
+    public static void UnseenCampsGetNoLeaveBeforeAnEnter()
+    {
+        var map10 = GameDataPaths.Default.ForMap(GameMaps.TwistedTreeline2012);
+        GameData.ConfigureDefault(map10);
+        try
+        {
+            SessionParticipantDefinition[] roster = [new(1, 0, "Order", "Annie", Team.Order), new(2, 1, "Chaos", "Annie", Team.Chaos)];
+            using var runtime = MatchRuntime.CreateProduction(NavigationGrid.Load(map10), GameData.Default,
+                readySettleSeconds: 0.0, roster: roster, mapId: GameMaps.TwistedTreeline2012);
+            runtime.World.Clock.SetVirtual(0.0);
+            runtime.Session.CreateWorld();
+            for (var index = 0; index < roster.Length; index++)
+            {
+                var connection = 100L + index;
+                TestAssert.True(runtime.Session.Authenticate(connection, runtime.Session.BuildKeyCheck(roster[index].PlayerId)) is not null, "authenticate");
+                runtime.Session.Spawn(connection);
+                TestAssert.True(runtime.Session.MarkReady(connection), "ready");
+            }
+            runtime.Session.RunSchedulers();
+            TestAssert.True(runtime.Session.Started, "the map 10 match starts");
+            var sent = new List<(double At, byte[] Bytes)>();
+            var seat = runtime.Session.Participants[0];
+            runtime.Delivery.AddObserver(MatchRuntimeNetwork.NewObserver(runtime, seat, new Tap(runtime, seat, sent)));
+            const double step = 1.0 / 30.0;
+            while (runtime.Combat.CurrentTime < 130.0) runtime.Tick(step);
+
+            var camps = runtime.World.Entities.Values.Where(unit => unit.Kind == EntityKind.Neutral).Select(unit => unit.NetId).ToHashSet();
+            TestAssert.True(camps.Count >= 10, $"the camps are up by 2:10 ({camps.Count} monsters)");
+            var entered = new HashSet<uint>();
+            var early = new List<uint>();
+            foreach (var (_, bytes) in sent)
+            {
+                if (bytes.Length < 5) continue;
+                var netId = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1));
+                if (!camps.Contains(netId)) continue;
+                if (bytes[0] == 0xC3) entered.Add(netId);
+                else if (bytes[0] == VisionPackets.LeaveVisibilityOpcode && !entered.Contains(netId)) early.Add(netId);
+            }
+            TestAssert.Equal(0, early.Count, $"no camp monster is told it left a sight it never entered ({string.Join(", ", early.Select(id => $"0x{id:X8}"))})");
         }
         finally
         {

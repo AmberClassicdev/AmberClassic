@@ -9,7 +9,7 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </summary>
 internal sealed partial class BbNativeHandlers
 {
-    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150", "BBGetOrbitCenter150", "BBSpotSeenByTeam150", "BBEndChargeCast150" };
+    private static readonly HashSet<string> Authored150Bound = new(StringComparer.Ordinal) { "BBGetSpellEffect", "BBGetSpellCoefficient", "BBTurnLineMissile", "BBGetAttackTarget", "BBGateCrossing150", "BBIsLargeMinion", "BBPredictUnitPosition", "BBGetAttackRange150", "BBGetOrbitCenter150", "BBSpotSeenByTeam150", "BBEndChargeCast150", "BBLeapAttack150" };
 
     private bool ExecuteAuthored150(BbCall call)
     {
@@ -26,6 +26,7 @@ internal sealed partial class BbNativeHandlers
             case "BBGetOrbitCenter150": GetOrbitCenter150(call); return true;
             case "BBSpotSeenByTeam150": SpotSeenByTeam150(call); return true;
             case "BBEndChargeCast150": EndChargeCast150(call); return true;
+            case "BBLeapAttack150": LeapAttack150(call); return true;
             default: return false;
         }
     }
@@ -99,6 +100,17 @@ internal sealed partial class BbNativeHandlers
         var unit = Unit(call, "UnitVar");
         var target = unit?.AttackTarget is { } id ? Spells.World.Get(id) : null;
         StoreOut(call, "Dest", target is { Alive: true } ? target : BbScope.NothingUnit);
+    }
+
+    /// <summary>
+    /// NOT RETAIL <c>BBLeapAttack150</c> (<c>AttackerVar</c>, <c>TargetVar</c>): <c>AttackerVar</c>'s basic attack lands on <c>TargetVar</c> at once,
+    /// without a windup or an attack packet (<see cref="Combat.CombatService.LeapAttack150"/>). Rengar's Unseen Predator (150/scripts) calls it
+    /// where his leap lands: Riot's server dealt the attack's damage there. The shipped scripts have no native that makes a unit attack.
+    /// </summary>
+    private void LeapAttack150(BbCall call)
+    {
+        if (Unit(call, "AttackerVar") is not { } attacker || Unit(call, "TargetVar") is not { } target) return;
+        Spells.Combat.LeapAttack150(attacker, target);
     }
 
     /// <summary>
