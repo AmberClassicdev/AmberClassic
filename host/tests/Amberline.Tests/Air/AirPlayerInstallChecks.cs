@@ -149,6 +149,44 @@ public static partial class AirPlayerInstallChecks
         TestAssert.Equal(2, Directory.GetDirectories(Path.Combine(fixture.Install, "servers")).Length);
     });
 
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner's request of 20 December 2026): the "switch account" desktop shortcut is no longer made, and the one
+    /// an older tool made is deleted on the next install or start; a player's own file with that name stays.
+    /// </summary>
+    [Check("server.air-player-install-no-switch-account", TimeoutSeconds = 300)]
+    public static void TheSwitchAccountShortcutIsGone() => WithRoot("league-air-install-no-switch", root =>
+    {
+        var fixture = Fixture.Make(root);
+        var first = PlayerInstall.Install(fixture.Profile, fixture.Plan(), Connection("one.example.test", PinA), "Alpha", fixture.Tool);
+        TestAssert.Equal(new[] { "Alpha.lnk" }, Directory.GetFiles(fixture.Profile.Desktop).Select(path => Path.GetFileName(path)).ToArray(),
+            "a new install made more than the server's shortcut");
+        if (!CompanionLine.StaySignedIn) return;
+
+        // As an older tool left it: its shortcut on the desktop, named in server.json, and a player's own file under the next name.
+        var id = PlayerInstall.ServerId(PinA);
+        var tool = Path.Combine(fixture.Install, PlayerInstall.ToolFolder);
+        var old = Path.Combine(fixture.Profile.Desktop, "Alpha - Switch account.lnk");
+        ShellLink.Write(old, new ShellLink.Link(Path.Combine(tool, PlayerInstall.WindowlessName), $"--shortcut {id} {PlayerInstall.SwitchAccountArgument}",
+            tool, Path.Combine(first.Record.Game, "League of Legends.exe"), 0, "older tool"));
+        var own = Path.Combine(fixture.Profile.Desktop, "Alpha - Switch account 2.lnk");
+        File.WriteAllText(own, "the player's own file");
+        var serverJson = Path.Combine(first.Server, "server.json");
+        var server = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(serverJson))!;
+        server["switchShortcut"] = old;
+        File.WriteAllText(serverJson, server.ToJsonString());
+
+        // The start's call deletes ours, keeps the player's file and forgets the record.
+        TestAssert.Equal(new[] { old }, PlayerInstall.RemoveSwitchShortcut(fixture.Profile, fixture.Install, id).ToArray(), "the deleted shortcuts");
+        TestAssert.False(File.Exists(old), "the old switch-account shortcut is still on the desktop");
+        TestAssert.True(File.Exists(own), "the player's own file was deleted");
+        TestAssert.False(File.ReadAllText(serverJson).Contains("switchShortcut", StringComparison.Ordinal), "server.json still names the shortcut");
+
+        // Opening the invite again makes none.
+        PlayerInstall.Install(fixture.Profile, fixture.Plan(), Connection("one.example.test", PinA), "Alpha", fixture.Tool);
+        TestAssert.Equal(new[] { "Alpha - Switch account 2.lnk", "Alpha.lnk" },
+            Directory.GetFiles(fixture.Profile.Desktop).Select(path => Path.GetFileName(path)).Order().ToArray(), "the desktop after a new invite");
+    });
+
     [Check("server.air-player-install-shortcut", TimeoutSeconds = 300)]
     public static void ShortcutStartsTheWindowlessToolWithTheGameIcon() => WithRoot("league-air-install-shortcut", root =>
     {
