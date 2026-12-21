@@ -38,7 +38,7 @@ public sealed partial class UtilityBrain : IBrain
     private const double OwnEffect = 0.05, HealRoom = 0.7, HealBelow = 0.65, UltHealFight = 0.5, UltHealAlone = 0.4, UltHealAlly = 0.4;
     private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08, MobCostFor = 0.15;
     private const double WaveNear = 900.0, WaveStandoff = 800.0, WaveHome = 0.2;
-    private const double LastHitSoon = 2.0, LastHitWalk = 400.0;
+    private const double LastHitWalk = 400.0;
     private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 800.0, IgniteAllin = 0.5, FlashChased = 0.35, FlashKill = 0.25;
     private const double AimFloor = 300.0, TemperLow = 0.7, TemperHigh = 1.4, PressBelow = 0.5, PressLead = 0.2;
     private const double HuntHealth = 0.5, HuntNear = 1500.0, HuntSeconds = 5.0, HuntBeyond = 700.0;
@@ -1090,6 +1090,7 @@ public sealed partial class UtilityBrain : IBrain
         Toggle(o, acts);
         if (PlaceWard(o, acts)) return;
         WatchMissing(o);
+        if (LeaveBoss(o, acts)) return;
         if (Turrets(o, acts)) return;
         if (Skyfall(o, acts)) return;
         if (Paranoia(o, acts)) return;
@@ -2399,7 +2400,7 @@ public sealed partial class UtilityBrain : IBrain
             if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) ||
                 Distance(m.Position, me.Position) > me.AttackRange + me.Radius + m.Radius || LeavesWave(o, m))
                 continue;
-            if (LastHitNow(me, m) && !Slips(m.Id) && (kill is null || m.Health < kill.Health)) kill = m;
+            if (LastHitNow(me, m) && !Slips(m.Id) && (kill is null || LostSooner(m, kill))) kill = m;
         }
         if (kill is null)
         {
@@ -2409,7 +2410,7 @@ public sealed partial class UtilityBrain : IBrain
             {
                 if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) || LeavesWave(o, m)) continue;
                 var d = Distance(m.Position, me.Position);
-                if (d > me.AttackRange + me.Radius + m.Radius + LastHitWalk || m.HealthAtAttack > Hit(me, m)) continue;
+                if (d > me.AttackRange + me.Radius + m.Radius + LastHitWalk || !LastHitNow(me, m) || Slips(m.Id)) continue;
                 var spot = Toward(m.Position, me.Position, me.AttackRange + me.Radius + m.Radius - 30.0);
                 if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, spot) < e.AttackRange + e.Radius + me.Radius + 100.0)) continue;
                 if (soon is null || m.Health < soon.Health) soon = m;
@@ -5045,30 +5046,45 @@ public sealed partial class UtilityBrain : IBrain
             Hold(o, KeepOutOfTurrets(o, LanePoint(o, foremost - WaveStandoff / LaneLength(o))), acts);
             return;
         }
+        // 1.0.0.150 (owner, 21 December 2026: smarter bots): on five bot matches more than a quarter of the minions lost near a laner had been
+        // struck by it a moment too early: its next swing came after they were dead. It looks one swing ahead: it does not strike a minion
+        // while the swing would leave this one, or another in reach, to die before the next.
         UnitView? kill = null, weakest = null, next = null;
+        var wait = Math.Max(0.0, o.Self.AttackWait);
+        var period = me.AttackPeriod > 0.05 ? me.AttackPeriod : 1.5;
+        UnitView? later = null;
+        double nextStart = double.MaxValue, laterStart = double.MaxValue;
         foreach (var m in o.Minions)
         {
             if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) ||
                 LeavesWave(o, m)) continue;
-            var d = Distance(m.Position, me.Position);
-            var hit = Hit(me, m);
-            if (d <= me.AttackRange + me.Radius + m.Radius + LastHitWalk && m.HealthAtAttack <= LastHitSoon * hit &&
-                (next is null || m.Health < next.Health))
-                next = m;
-            if (d > me.AttackRange + me.Radius + m.Radius + 300.0) continue;
+            var gap = Distance(m.Position, me.Position) - me.AttackRange - me.Radius - m.Radius;
+            if (gap > LastHitWalk) continue;
+            var slips = Slips(m.Id);
             // Amber Classic (owner, 18 December 2026: farming): a last hit is swung only from within reach (+50); one further away is walked
             // to as the next (the forecast counts the wind-up and the flight, not a walk, so it died on the way).
-            if (d <= me.AttackRange + me.Radius + m.Radius + 50.0 && LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
-            if (weakest is null || m.Health < weakest.Health) weakest = m;
+            if (!slips && gap <= 50.0 && wait <= SwingReady && LastHitNow(me, m) && (kill is null || LostSooner(m, kill))) kill = m;
+            // A minion it does not follow well (LastHitSlip) neither holds its swing back nor is waited for, and is let go at its last hit.
+            if (slips && m.HealthAtAttack <= Hit(me, m)) continue;
+            if (!slips && LastHitStart(me, m, wait) is { } start)
+            {
+                if (start < nextStart && (start <= WaitForHit || m.HealthAt(wait + period + m.LandsIn) <= 0.0)) (next, nextStart) = (m, start);
+                if (start < laterStart) (later, laterStart) = (m, start);
+            }
+            if (gap > 300.0) continue;
+            var left = m.HealthAt(wait + period + m.LandsIn) - Hit(me, m);
+            if ((slips || left > 0.0) && (weakest is null || m.Health < weakest.Health)) weakest = m;
         }
         var heroesNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 800.0);
         if (kill is not null) Orbwalk(o, kill, acts);
-        else if (next is not null)
+        else if (next is not null || ((weakest is null || heroesNear) && later is not null))
         {
+            // With nothing else worth a swing it waits for the soonest one, however far off.
+            if (next is null) (next, nextStart) = (later!, laterStart);
             var reach = me.AttackRange + me.Radius + next.Radius;
-            if (Distance(next.Position, me.Position) > reach - 40.0)
+            if (Distance(next.Position, me.Position) > reach - 10.0)
                 Hold(o, KeepOutOfTurrets(o, Toward(next.Position, me.Position, reach - 60.0)), acts);
-            else if (_attacking == 0 || o.Minions.All(m => m.Id != _attacking)) Hold(o, me.Position, acts);
+            else StandReady(o, nextStart, acts);
         }
         else if (weakest is not null && !heroesNear) Orbwalk(o, weakest, acts);
         else if (!heroesNear && o.Minions.Where(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId && Hittable(o, m) &&
@@ -5078,6 +5094,85 @@ public sealed partial class UtilityBrain : IBrain
             Hold(o, KeepOutOfTurrets(o, Toward(wave.Position, me.Position, me.AttackRange + me.Radius + wave.Radius)), acts);
         else if (_attacking == 0 || o.Minions.All(m => m.Id != _attacking)) Hold(o, KeepOutOfTurrets(o, stand), acts);
     }
+
+    /// <summary>
+    /// 1.0.0.150 (owner, 21 December 2026: junglers struggling): a champion standing idle near the Dragon, Baron or Vilemaw strikes it on its
+    /// own (the idle scan takes any enemy in acquisition range), and a Warwick waiting beside the Dragon died to it alone at six minutes.
+    /// Fighting one it is on no trip for, above 70% of its health and with no ally on it, the bot walks away towards its side.
+    /// </summary>
+    private bool LeaveBoss(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting || o.Allies.Any(a => a.Player)) return false;
+        var rift = o.Lanes.Count == 3;
+        var dragon = o.DragonCamp >= 0 ? o.DragonCamp : rift ? 6 : -1;
+        var baron = o.BaronCamp >= 0 ? o.BaronCamp : rift ? 12 : -1;
+        var boss = o.Monsters.FirstOrDefault(m => !m.Dead && m.Lane >= 0 && (m.Lane == dragon || m.Lane == baron) && m.Lane != _camp &&
+            m.Id != _attacking && m.Health > 0.7 * m.MaxHealth && (me.AttackTarget == m.Id || m.AttackTarget == me.Id) && Distance(m.Position, me.Position) < 1200.0);
+        if (boss is null || o.Allies.Any(a => !a.Dead && a.AttackTarget == boss.Id) ||
+            o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 900.0)) return false;
+        Task = "leave-boss";
+        MoveOnLane(o, Toward(me.Position, o.OwnFountain, 1000.0), acts);
+        return true;
+    }
+
+    /// <summary>A swing is as good as ready; a minion due within this time is waited for.</summary>
+    private const double SwingReady = 0.15, WaitForHit = 0.5;
+
+    /// <summary>Of two minions a swing kills now, the one that would be lost first; the weaker when neither dies soon.</summary>
+    private static bool LostSooner(UnitView a, UnitView b)
+    {
+        double Death(UnitView m)
+        {
+            var health = m.Health;
+            foreach (var (at, damage) in m.Incoming)
+                if ((health -= damage) <= 0.0) return at;
+            return double.MaxValue;
+        }
+        double x = Death(a), y = Death(b);
+        return x == y ? a.Health < b.Health : x < y;
+    }
+
+    /// <summary>In how many seconds a swing at the minion would be its last hit (0: now), or null when its forecast shows no such moment.</summary>
+    private static double? LastHitStart(UnitView me, UnitView m, double wait)
+    {
+        var hit = Hit(me, m);
+        var lands = wait + m.LandsIn;
+        var health = m.HealthAt(lands);
+        if (health <= 0.0) return null;
+        if (health <= hit) return wait;
+        foreach (var (at, damage) in m.Incoming)
+        {
+            if (at <= lands) continue;
+            health -= damage;
+            if (health <= 0.0) return null;
+            if (health <= hit) return at - m.LandsIn;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Waiting in reach for a minion to come down to its last hit: a champion left on its target, or standing idle, swings on its own, and
+    /// that swing is the one it lacks a moment later. It presses stop, as a player does; with a hero near and time left it steps aside.
+    /// </summary>
+    private void StandReady(Observation o, double start, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (o.Self.AttackWindup) return;
+        if (start > 0.8 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0))
+        {
+            Hold(o, me.Position, acts);
+            return;
+        }
+        if (me.AttackTarget == 0 && me.Path.Count == 0) return;
+        if (o.Time - _stoodAt < 0.3) return;
+        _stoodAt = o.Time;
+        _attacking = 0;
+        _goal = null;
+        acts.Add(BrainAction.Stop(me.Position));
+    }
+
+    private double _stoodAt = -100.0;
 
     /// <summary>An enemy wave it would face alone and that would cost it too much.</summary>
     private static bool Outwaved(Observation o)
