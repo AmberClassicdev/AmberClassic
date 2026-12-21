@@ -51,6 +51,8 @@ internal sealed class ProductionMatchGraph
     public required PetAiService Pets { get; init; }
     public required MinionAiSystem Minions { get; init; }
     public required WaveScheduler Waves { get; init; }
+    public JungleScheduler? Jungle { get; init; }
+    public Amberline.Simulation.Maps.TwistedTreelineScript? Treeline { get; init; }
     public required ProductionSimulationSpeed SimulationSpeed { get; init; }
     public CollisionDiagnosticSink? MovementTrace { get; init; }
     public FidelityTrace? FidelityTrace { get; init; }
@@ -1156,7 +1158,7 @@ internal static class ProductionMatchComposition
             Session = session, SessionMovement = sessionMovement,
             SessionCombat = sessionCombat, SessionEffects = sessionEffects,
             Tibbers = tibbers, Clones = clones, Pets = pets,
-            Minions = minions, Waves = waves,
+            Minions = minions, Waves = waves, Jungle = scheduler, Treeline = treeline,
             SimulationSpeed = speed,
             MovementTrace = collisionTrace, FidelityTrace = fidelityTrace,
         };
