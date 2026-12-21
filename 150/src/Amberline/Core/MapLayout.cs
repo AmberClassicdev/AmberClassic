@@ -334,10 +334,12 @@ public sealed record MapLayout(
         private readonly string _folder;
         private readonly string[] _meshes;
         private readonly string _map;
+        private readonly int _mapId;
 
         public SceneFiles(GameDataPaths paths)
         {
             _map = paths.MapName;
+            _mapId = paths.MapId;
             _folder = paths.Under("LEVELS", paths.MapName, "Scene");
             _meshes = CaseInsensitivePaths.EnumerateFiles(_folder, "*.SCB").Select(path => Path.GetFileNameWithoutExtension(path)).ToArray();
         }
@@ -350,7 +352,7 @@ public sealed record MapLayout(
 
         public Position2 Central(string mesh)
         {
-            var central = SceneMesh.CentralPoint(CaseInsensitivePaths.Resolve(Path.Combine(_folder, mesh + ".SCB")));
+            var central = SceneMesh.PlacementPoint(CaseInsensitivePaths.Resolve(Path.Combine(_folder, mesh + ".SCB")), _mapId);
             return new Position2(central.X, central.Z);
         }
 
