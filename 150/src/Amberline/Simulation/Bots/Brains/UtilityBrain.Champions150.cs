@@ -324,13 +324,13 @@ public sealed partial class UtilityBrain
         return true;
     }
 
-    // --- Draven's Spinning Axes (1.0.0.150: an axe lands 1.2 s after the hit and lies 1.2 s; standing within 100 of it catches it) ---
+    // --- Draven's Spinning Axes (1.0.0.150: an axe lands 1.2 s after the hit and is caught at that instant by a Draven within 144 of it) ---
 
     private readonly Dictionary<uint, (Position2 Point, double Lands)> _axes = new();
 
     /// <summary>
     /// Amber Classic (owner, 20 December 2026: "Draven's axes"): Draven walks under the axes he throws (DravenSpinningReturnCatch.lua: within
-    /// 100 of the point, from its landing until 1.2 s later) unless he is getting away, the point is under an enemy turret he does not dive,
+    /// 144 of the point when it lands) unless he is getting away, the point is under an enemy turret he does not dive,
     /// or the walk would bring him within reach of two enemy champions while under half health. He leaves for it at the last moment (the
     /// walk takes the time left before it lands, with 0.15 s spare) and does not start an attack meanwhile; once there he waits for it.
     /// </summary>
@@ -338,7 +338,7 @@ public sealed partial class UtilityBrain
     {
         foreach (var (missile, point, landsIn) in o.Axes) _axes[missile] = (point, o.Time + landsIn);
         var holding = o.Self.Buffs.Contains("DravenSpinningReturnCatch");
-        foreach (var gone in _axes.Where(a => !holding || o.Time > a.Value.Lands + AxeLies).Select(a => a.Key).ToList()) _axes.Remove(gone);
+        foreach (var gone in _axes.Where(a => !holding || o.Time > a.Value.Lands).Select(a => a.Key).ToList()) _axes.Remove(gone);
         if (_axes.Count == 0) return false;
         var me = o.Self.Unit;
         if (me.Dead || me.Immobile || o.Self.Casting || o.Self.AttackWindup || _option == Option.Retreat) return false;
@@ -347,13 +347,13 @@ public sealed partial class UtilityBrain
         {
             var gap = Distance(point, me.Position);
             var walk = Math.Max(0.0, gap - AxeCatch) / speed;
-            if (o.Time + walk > lands + AxeLies) { _axes.Remove(key); continue; }
+            if (o.Time + walk > lands) { _axes.Remove(key); continue; }
             if (UnderEnemyTurret(o, point, 0.0) && !UnderEnemyTurret(o, me.Position, 0.0)) continue;
             if (me.HealthFraction < 0.5 && o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero &&
                     Distance(e.Position, point) < e.AttackRange + e.Radius + me.Radius + 100.0) >= 2) continue;
             if (gap <= AxeCatch)
             {
-                if (o.Time >= lands) return false; // caught this decision (the buff's next update)
+                if (o.Time >= lands) return false; // caught this decision (the buff's end)
                 // Under it before it lands: an attack on a unit in reach still goes out (he does not move for it), nothing else.
                 if (o.Time + o.Self.AttackWait < lands - 0.3 && (Enemy(o, _attacking) ?? o.Minions.FirstOrDefault(m => m.Id == _attacking && m.Team != me.Team)) is { Dead: false } swing &&
                     Distance(swing.Position, me.Position) <= me.AttackRange + me.Radius + swing.Radius)
@@ -371,8 +371,8 @@ public sealed partial class UtilityBrain
         return false;
     }
 
-    /// <summary>How long an axe lies (DravenSpinningReturnCatch.lua) and how near it Draven stands to catch it (DravenSpinningReturn's CastRadius).</summary>
-    private const double AxeLies = 1.2, AxeCatch = 70.0;
+    /// <summary>How near the landing point Draven stands to catch an axe (inside the 144 of DravenSpinningReturnCatch.lua).</summary>
+    private const double AxeCatch = 110.0;
 
     /// <summary>
     /// Amber Classic (owner, 20 December 2026: no impossible casts): self-centred spells of 1.0.0.150 whose data range is not their reach, so
