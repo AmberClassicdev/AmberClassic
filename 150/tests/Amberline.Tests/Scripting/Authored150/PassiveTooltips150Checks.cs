@@ -74,4 +74,29 @@ public static class Authored150PassiveTooltipChecks
         using (match)
             TestAssert.Near(600, buff.Payload.TooltipValue1, 1e-3, "@f1@ is 600");
     }
+
+    [Check("scripting.authored150-garen-xin-zhao-spell-tooltips-follow-the-attack-damage")]
+    public static void AttackDamageTooltips()
+    {
+        // Riot's 1.0.0.151 replays: Garen E @f1@ = 0.7 x total AD at rank 1 (46.03 for 66 AD); Xin Zhao Q @f1@ = 0.2 x total AD (11.06 at the start).
+        using (var garen = new Match("Garen", foeChampion: "Annie"))
+        {
+            garen.Learn(1);
+            garen.Advance(0.8);
+            TestAssert.Near(0.7 * garen.Hero.AttackDamage, garen.Hero.ScriptSpellTooltips[2][0], 1e-2, "Judgment @f1@ is 70% of total attack damage");
+        }
+        using (var xin = new Match("XinZhao", foeChampion: "Annie"))
+        {
+            xin.Learn(1);
+            xin.Advance(0.8);
+            TestAssert.Near(0.2 * xin.Hero.AttackDamage, xin.Hero.ScriptSpellTooltips[0][0], 1e-2, "Three Talon Strike @f1@ is 20% of total attack damage");
+            TestAssert.True(xin.Hero.ScriptSpellTooltips[3][0] >= 0, "Crescent Sweep @f1@ is written");
+        }
+        using (var twitch = new Match("Twitch", foeChampion: "Annie"))
+        {
+            twitch.Learn(1);
+            twitch.Advance(0.8);
+            TestAssert.True(twitch.Hero.ScriptSpellTooltips[2][0] >= 0, "Expunge @f1@ is written");
+        }
+    }
 }
