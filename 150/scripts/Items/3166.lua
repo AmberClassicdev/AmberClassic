@@ -12,6 +12,8 @@
 -- VO lines when he is dead"). RengarTrophy also preloads rengar_vo_trophy1-3; nothing tells at which count they play, so they are not sent.
 OnActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Trophies", DestVarTable = "InstanceVars", SrcValue = 0 } },
+  -- UpdateSelfBuffStats can run before the first UpdateSelfBuffActions, which writes the real value.
+  { Function = BBSetVarInTable, Params = { DestVar = "Effective", DestVarTable = "InstanceVars", SrcValue = 0 } },
 }
 ItemOnKillBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {

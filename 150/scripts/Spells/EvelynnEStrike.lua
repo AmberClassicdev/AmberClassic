@@ -1,6 +1,6 @@
 -- NOT RETAIL. Ravage's second strike (1.0.0.150), added by EvelynnE.lua on the unit struck: when it ends, Evelynn deals InstanceVars.Damage
 -- (the first strike's amount, ability power included) as magic spell damage. Riot's 1.0.0.151 traffic sends the second 0x62 0.08 to 0.26 s
--- after the first (median 0.15), same amount and type; the 0.15 s is that median (choice). Internal: Riot never sends such a buff.
+-- after the first (median 0.15), same amount and type: the unit's next pass (EvelynnE.lua). Internal: Riot never sends such a buff.
 OnBuffActivateBuildingBlocks = {
   {Function = BBRequireVar, Params = {RequiredVar = "Damage", RequiredVarTable = "InstanceVars"}},
 }
