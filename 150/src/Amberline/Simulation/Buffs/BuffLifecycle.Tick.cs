@@ -32,6 +32,10 @@ public sealed partial class BuffLifecycle
         _stepOpen = true;
     }
 
+    // The type of Guardian Angel's HasBeenRevived marker. Riot's 1.0.0.150/151 replays never send it, the 300 s are on the item's slot
+    // (150/scripts/Patches/GuardianAngel.lua); the 1.0.0.132 script adds it as BUFF_CombatEnchancer.
+    private const BuffType RevivedMarkerType = BuffType.Internal;
+
     // Batch 906: between BeginTick and EndTick (a simulation step of the driver). A pass outside a step counts every timer.
     private bool _stepOpen;
 
