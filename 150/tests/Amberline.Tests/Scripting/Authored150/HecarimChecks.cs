@@ -111,7 +111,7 @@ public static class Authored150HecarimChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
-    // owner, 20/12 (0.1.20): "Hecarim passive doesn't update". The buff tooltip's @f1@ (AD bonus) and @f2@ (share in %) and the Q/E/R
+    // the owner, 20/12 (0.1.20): "Hecarim passive doesn't update". The buff tooltip's @f1@ (AD bonus) and @f2@ (share in %) and the Q/E/R
     // spell tooltip values were never set. Riot's 1.0.0.151 traffic (replay 462aa71d1f, Hecarim 0x4000001c): buff (AD, %, 0), Q (0.6, 1.0 x
     // bonus AD), E (0.5, 1.0 x), R (1.0 x).
     [Check("scripting.authored150-hecarim-warpath-tooltips-follow-the-speed")]
@@ -175,7 +175,7 @@ public static class Authored150HecarimChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
-    // owner, 20/12 (0.1.20, TT 17:41): "mon E d'hecarim a passe a travers yi sans le pousser". The charged attack that starts just before
+    // the owner, 20/12 (0.1.20, TT 17:41): "mon E d'hecarim a passe a travers yi sans le pousser". The charged attack that starts just before
     // Devastating Charge's 4 s run out still lands as the charge's hit, with its knockback.
     [Check("scripting.authored150-hecarim-charge-knocks-back-at-any-gap")]
     public static void ChargeKnocksBackAtAnyGap()

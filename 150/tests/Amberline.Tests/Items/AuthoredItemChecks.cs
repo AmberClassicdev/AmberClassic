@@ -69,7 +69,7 @@ public static class AuthoredItemChecks
         }
     }
 
-    // owner, 20/12 (0.1.20): "check heart of gold et si il marche, le tooltip s'update pas". The 1.0.0.150 tooltips of the four gold items
+    // the owner, 20/12 (0.1.20): "check heart of gold et si il marche, le tooltip s'update pas". The 1.0.0.150 tooltips of the four gold items
     // count "Gold Earned: @f1@"; the 132 scripts never set it (Patches/3093, 3096, 3098, 3132). Riot 150 (replay 5f6e5c45): +1 about every 2 s.
     [Check("items.gold-per-ten-items-pay-and-count-their-gold")]
     public static void GoldItemsPayAndCount()
