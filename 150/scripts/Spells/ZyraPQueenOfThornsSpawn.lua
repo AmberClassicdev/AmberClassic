@@ -7,10 +7,21 @@
 -- frames) played locked without blend, then Idle1 played as Idle2 and Death as Death2. Riot's seed died 8.05 and 8.08 s after it was made.
 OnBuffActivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { Status = SetTargetable, TargetVar = "Owner", SrcValue = false } },
-  { Function = BBPlayAnimation, Params = { AnimationName = "Death", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = true } },
-  { Function = BBOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Idle1", OverrideAnim = "Idle2" } },
-  -- NOT RETAIL: Riot plays Death2 (Zyra_plant_ball_death3, 300 frames) and maps Death to it; the project owner asked for the bud clip
-  -- Zyra_Plant_Ball_Death (the "Death" clip, 60 frames), so Death is played as itself and not mapped.
+  { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "SeedSkin" } },
+  { Function = BBIf, Params = { Src1Var = "SeedSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    -- Wildfire Zyra: the seed wears the Hellvine ball (Zyra_Hellvine_Plant_Ball.skl); it plays Riot's Death2 (Death mapped to it), which Riot
+    -- 152 sent for it (replay aaa4bb8d). Playing the older Zyra_Plant_Ball_Death clip on this skeleton is the suspected cause of the missing bud
+    -- seen in game with this skin (not verified).
+    { Function = BBPlayAnimation, Params = { AnimationName = "Death2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = true } },
+    { Function = BBOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Idle1", OverrideAnim = "Idle2" } },
+    { Function = BBOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Death", OverrideAnim = "Death2" } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    -- NOT RETAIL: Riot plays Death2 (Zyra_plant_ball_death3, 300 frames) and maps Death to it; the project owner asked for the bud clip
+    -- Zyra_Plant_Ball_Death (the "Death" clip, 60 frames), so for the base skin Death is played as itself and not mapped.
+    { Function = BBPlayAnimation, Params = { AnimationName = "Death", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = true } },
+    { Function = BBOverrideAnimation, Params = { OwnerVar = "Owner", ToOverrideAnim = "Idle1", OverrideAnim = "Idle2" } },
+  } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBIncScaleSkinCoef, Params = { OwnerVar = "Owner", Scale = 1.5 } },
