@@ -79,7 +79,11 @@ public sealed class UnitView
     public int StormMarks;
     /// <summary>Amber Classic: a champion's buffs by name (its marks and debuffs: poison, Ablaze, Sonic Wave...), shown to all; empty for other units.</summary>
     public HashSet<string> Buffs = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Amber Classic (Crystal Scar): the point (guardian id) this hero is channeling a capture on, 0 when none.</summary>
+    /// <summary>
+    /// Amber Classic (owner, 20 December 2026: Cho'Gath's Feast on the big minions and monsters): a siege or super minion, or a camp's large
+    /// monster (Rift: GiantWolf, Golem, Wraith, AncientGolem, LizardElder, Dragon, Worm; Treeline: the Twisted ones of the same kinds).
+    /// </summary>
+    public bool Big;    /// <summary>Amber Classic (Crystal Scar): the point (guardian id) this hero is channeling a capture on, 0 when none.</summary>
     public uint Capturing;
     /// <summary>A hero's Sundial class (support, marksman, ...), for the roles Sundial reads (BotRole::support and carry).</summary>
     public ChampionClass? Class;
@@ -130,6 +134,11 @@ public sealed class SpellView
     public double Range;
     public double DisplayRange;
     public double Radius;
+    /// <summary>
+    /// SpellData*CastRangeUseBoundingBoxes: the server measures a unit cast edge to edge (range + both radii, SpellSystem.UnitCastReach),
+    /// not centre to centre. Cho'Gath's Feast: range 100, true.
+    /// </summary>
+    public bool BoundingBoxes;
     public double LineWidth;
     public double MissileSpeed;
     public int CastType;
@@ -181,6 +190,8 @@ public sealed class SelfView
     public List<ItemView> Actives = new();
     /// <summary>Its buffs' names.</summary>
     public List<string> Buffs = new();
+    /// <summary>Amber Classic: its buffs' stack counts by name (Cho'Gath's Feast, 6 at most).</summary>
+    public Dictionary<string, int> BuffStacks = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Orianna's ball on the ground (its unit), when there is one.</summary>
     public Position2? Ball;
     /// <summary>Its resource is mana (not energy, fury, heat or none).</summary>

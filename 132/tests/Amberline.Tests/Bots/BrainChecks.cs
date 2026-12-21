@@ -725,6 +725,23 @@ public static class BrainChecks
                                     Amount = 175, Amount2 = 3.5 };
         TestAssert.True(R(Fight(garen, 300)), "Judgment on a champion it kills (175 + 700/3.5 = 375 > 300)");
         TestAssert.False(R(Fight(garen, 600)), "not on one it does not");
+        // Owner, 20 December 2026 ("Cho'Gath never casts his ultimate, 0 times in 3 games out of 3"): Feast (1.0.0.132 data: range 100,
+        // CastRangeUseBoundingBoxes, Effect2 300-650 + 0.7 AP, true damage). Cho'Gath (radius 80, attack range 130) fights from 275 of a
+        // radius-65 champion's centre; the server takes Feast within 245 and walks in from farther.
+        List<BrainAction> Feast(double gap, double targetHealth)
+        {
+            var feast = new SpellView { Slot = 3, Name = "Feast", Rank = 1, Ready = true, Targeting = 1, Range = 100, BoundingBoxes = true,
+                                        Flags = 0x1C400, Amount = 100, Amount2 = 300, Coefficient = 0.7 };
+            return Fight(feast, targetHealth, o =>
+            {
+                o.Self.Unit.Radius = 80; o.Self.Unit.AttackRange = 130;
+                o.Enemies[^1].Position = new Position2(o.Self.Unit.Position.X + gap, 0);
+            });
+        }
+        TestAssert.True(R(Feast(240, 250)), "Feast at 240 on a champion it kills (edge to edge: 100 + 80 + 65 = 245)");
+        TestAssert.True(R(Feast(275, 250)), "Feast from its attack reach (275): cast, the server walks it in");
+        TestAssert.False(R(Feast(240, 400)), "not on one it does not kill (300 true damage)");
+        TestAssert.False(R(Feast(700, 250)), "not from 700: out of its reach and of the walk-in");
         var mf = new SpellView { Slot = 3, Name = "MissFortuneBulletTime", Rank = 1, Ready = true, Targeting = 3, Range = 1400, Radius = 400, Flags = 0x400 | 0x10000 };
         TestAssert.False(R(Fight(mf, 300)), "Bullet Time not on one lone champion");
         TestAssert.True(R(Fight(mf, 300, o => o.Enemies.Add(Hero(78, 3400, health: 500)))), "Bullet Time on two");
@@ -740,6 +757,79 @@ public static class BrainChecks
         var hurt = Ally(2, 8000, 0, 100, 600); soraka.Allies.Add(hurt);
         soraka.Enemies.Add(Hero(77, 8300, health: 500));
         TestAssert.True(R(Run(new UtilityBrain(0, NoHand), soraka)), "Wish for an ally under 25% in a fight far away");
+    }
+
+    [Check("brain.utility-feast-stacks-and-hawkshot-sight")]
+    public static void UtilityFeastsForStacksAndHawksForSight()
+    {
+        // Owner, 20 December 2026 ("1 Oui. 2 Oui."): Cho'Gath's Feast on the big minions and monsters for stacks (Feast.luaobj: 1000 + 0.7 AP
+        // off heroes, 6 stacks at most), kept for champions in sight; Ashe's Hawkshot (a 1000 sight bubble for 8 s, no damage) for sight,
+        // not at a champion already seen.
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        static bool R(List<BrainAction> acts, uint target) => acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 3 } && a.Target == target);
+        Observation Cho(double minionHealth, bool big, int stacks = 0, bool heroNear = false)
+        {
+            var o = Rift(hp: 1.0, at: 4000);
+            o.Time = 700.0; o.Self.Unit.Level = 6; o.Self.Unit.Radius = 80; o.Self.Unit.AttackRange = 130;
+            o.Self.Spells[3] = new SpellView { Slot = 3, Name = "Feast", Rank = 1, Ready = true, Targeting = 1, Range = 100, BoundingBoxes = true,
+                                               Flags = 0x1C400, Amount = 100, Amount2 = 300, Coefficient = 0.7 };
+            if (stacks > 0) o.Self.BuffStacks["Feast"] = stacks;
+            var cannon = Minion(501, Team.Chaos, 4250, health: minionHealth);
+            cannon.MaxHealth = 700; cannon.Big = big;
+            o.Minions.Add(cannon);
+            if (heroNear) o.Enemies.Add(Hero(77, 5000, health: 600));
+            return o;
+        }
+        TestAssert.True(R(Run(new UtilityBrain(0, NoHand), Cho(600, big: true)), 501), "Feast on a cannon minion it kills (1000 off heroes)");
+        TestAssert.False(R(Run(new UtilityBrain(0, NoHand), Cho(600, big: false)), 501), "not on a small minion");
+        TestAssert.False(R(Run(new UtilityBrain(0, NoHand), Cho(1200, big: true)), 501), "not on one it does not kill");
+        TestAssert.False(R(Run(new UtilityBrain(0, NoHand), Cho(600, big: true, stacks: 6)), 501), "not with six stacks");
+        TestAssert.False(R(Run(new UtilityBrain(0, NoHand), Cho(600, big: true, heroNear: true)), 501), "kept with an enemy champion in sight within 1500");
+        var dragon = Rift(hp: 1.0, at: 4000);
+        dragon.Time = 1200.0; dragon.Self.Unit.Level = 9; dragon.Self.Unit.Radius = 80;
+        dragon.Self.Spells[3] = new SpellView { Slot = 3, Name = "Feast", Rank = 2, Ready = true, Targeting = 1, Range = 100, BoundingBoxes = true, Flags = 0x1C400 };
+        dragon.Monsters.Add(new UnitView { Id = 601, Kind = UnitKind.Monster, Team = Team.Neutral, Position = new Position2(4300, 0), Health = 900,
+                                           MaxHealth = 3500, HealthAtAttack = 900, Radius = 100, Big = true, Lane = 6 });
+        TestAssert.True(R(Run(new UtilityBrain(0, NoHand), dragon), 601), "Feast finishes a Dragon under 1000");
+
+        // Hawkshot: not at a champion in sight; at the place one was seen 1.0 s ago within 1500.
+        Observation Ashe(double time, bool seen)
+        {
+            var o = Rift(hp: 1.0, at: 4000);
+            o.Time = time; o.Self.Unit.Level = 6;
+            var hawk = o.Self.Spells[2];
+            hawk.Rank = 1; hawk.Ready = true; hawk.Name = "AsheSpiritOfTheHawk"; hawk.Targeting = 6; hawk.Flags = 0x14000; hawk.Range = 2500;
+            hawk.Radius = 299.3; hawk.MissileSpeed = 1400; hawk.CastType = 3; hawk.CastTime = 0.25;
+            if (seen) o.Enemies.Add(Hero(77, 4900, health: 500));
+            return o;
+        }
+        static bool E(List<BrainAction> acts) => acts.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 });
+        var ashe = new UtilityBrain(0, NoHand);
+        var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+        option.SetValue(ashe, Enum.ToObject(option.FieldType, 3));
+        typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(ashe, 77u);
+        typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(ashe, 77u);
+        TestAssert.False(E(Run(ashe, Ashe(600.0, seen: true))), "not at a champion in sight");
+        var vanished = Run(ashe, Ashe(601.0, seen: false));
+        TestAssert.True(vanished.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 } && Math.Abs(a.Point.X - 4900) < 1.0),
+            $"at the place it vanished ({ashe.Task})");
+        var once = new UtilityBrain(0, NoHand);
+        Run(once, Ashe(600.0, seen: true));
+        TestAssert.False(E(Run(once, Ashe(605.0, seen: false))), "not 5 s after it vanished");
+
+        // On the way to Dragon: at the pit from 800 to its range, without a ward or an ally there.
+        var pit = Rift(hp: 1.0, at: 4000);
+        pit.Time = 900.0;
+        pit.DragonCamp = 6;
+        pit.Camps.Add(new CampView { Index = 6, Position = new Position2(6000, 0) });
+        var pitHawk = pit.Self.Spells[2];
+        pitHawk.Rank = 1; pitHawk.Ready = true; pitHawk.Name = "AsheSpiritOfTheHawk"; pitHawk.Targeting = 6; pitHawk.Flags = 0x14000; pitHawk.Range = 2500;
+        var hawkPit = typeof(UtilityBrain).GetMethod("HawkPit", Hidden)!;
+        var pitActs = new List<BrainAction>();
+        TestAssert.True((bool)hawkPit.Invoke(new UtilityBrain(0, NoHand), [pit, 6, pitActs])! &&
+            pitActs.Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 } && Math.Abs(a.Point.X - 6000) < 1.0), "Hawkshot at the Dragon pit from 2000");
+        pit.Wards.Add(new Position2(5800, 0));
+        TestAssert.False((bool)hawkPit.Invoke(new UtilityBrain(0, NoHand), [pit, 6, new List<BrainAction>()])!, "not with a ward of its team at the pit");
     }
 
     [Check("brain.utility-spell-conditions-2")]
@@ -1735,6 +1825,31 @@ public static class BrainChecks
             var missed = new BotMemory(null);
             for (var i = 0; i < 20; i++) missed.Thrown(BotMemory.ThrowKey("TestLine", 500, moving: false), hit: false);
             TestAssert.False(Throw(missed).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 0 }), "kept after 20 misses out of 20");
+
+            // Owner, 20 December 2026 ("Ashe's E, a vision spell, is counted as a missed throw"): a hit is the spell's damage on the hero, so a
+            // line spell with no enemies bit and no damage (Hawkshot's data: CastType 3, flags 0x14000; here a test spell, as Hawkshot itself
+            // now goes only for sight) is not tallied: 20 "misses" from before do not keep it, and a throw leaves nothing to watch.
+            List<BrainAction> Sight(BotMemory? memory, UtilityBrain brain)
+            {
+                var o = Rift(hp: 1.0, at: 4000);
+                o.Time = 400.0; o.Self.Unit.Level = 6;
+                o.Memory = memory;
+                var sight = o.Self.Spells[2];
+                sight.Rank = 1; sight.Ready = true; sight.Name = "TestSight"; sight.Targeting = 6; sight.Flags = 0x14000; sight.Range = 2500;
+                sight.Radius = 299.3; sight.MissileSpeed = 1400; sight.CastType = 3; sight.CastTime = 0.25;
+                o.Enemies.Add(Hero(77, 4500, health: 500));
+                const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var option = typeof(UtilityBrain).GetField("_option", Hidden)!;
+                option.SetValue(brain, Enum.ToObject(option.FieldType, 3));
+                typeof(UtilityBrain).GetField("_focus", Hidden)!.SetValue(brain, 77u);
+                typeof(UtilityBrain).GetField("_allinTarget", Hidden)!.SetValue(brain, 77u);
+                return Run(brain, o);
+            }
+            var sightMissed = new BotMemory(null);
+            for (var i = 0; i < 20; i++) sightMissed.Thrown(BotMemory.ThrowKey("TestSight", 500, moving: false), hit: false);
+            var thrower = new UtilityBrain(0, NoHand);
+            TestAssert.True(Sight(sightMissed, thrower).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 }), "a no-damage line spell still thrown after 20 old misses");
+            TestAssert.True(thrower.TakeAim(2) is null, "its throw is not watched as a hit or a miss");
         }
         finally { Directory.Delete(data.Parent!.FullName, recursive: true); }
     }

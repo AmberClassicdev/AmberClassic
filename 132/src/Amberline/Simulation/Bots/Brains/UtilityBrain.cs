@@ -1108,6 +1108,8 @@ public sealed partial class UtilityBrain : IBrain
         Toggle(o, acts);
         if (PlaceWard(o, acts)) return;
         WatchMissing(o);
+        if (FeastStack(o, acts)) return;
+        if (HawkVanished(o, acts)) return;
         if (Turrets(o, acts)) return;
         if (Skyfall(o, acts)) return;
         var rift = o.Lanes.Count == 3;
@@ -1328,7 +1330,7 @@ public sealed partial class UtilityBrain : IBrain
                     if (CastSummoners(o, acts) || CastSpells(o, acts, boss)) return;
                     Attack(o, boss.Id, boss.Position, acts);
                 }
-                else if (WardPit(o, _camp, acts)) { }
+                else if (WardPit(o, _camp, acts) || HawkPit(o, _camp, acts)) { }
                 else if (!o.Self.Casting && !o.Self.AttackWindup) Move(o, Sneak(o, Apart(o, trip.Point)), acts);
                 return;
             }
@@ -3537,7 +3539,7 @@ public sealed partial class UtilityBrain : IBrain
             if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
                 s.Name == CougarSpell || LastStands.Contains(s.Name) || s.Name == "KarmaChakra" ||
                 // Amber Classic (owner, 18 December 2026): Sivir's Spell Shield only against a spell about to hit her (SpellShieldUp).
-                s.Name == "SpellShield" || !RecastNow(o, s, escaping, monster is not null) ||
+                s.Name == "SpellShield" || s.Name == Hawkshot || !RecastNow(o, s, escaping, monster is not null) ||
                 (RunningSpells.Contains(s.Name) && o.Self.Buffs.Contains(s.Name)) ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
@@ -3741,7 +3743,7 @@ public sealed partial class UtilityBrain : IBrain
                         _ => true,
                     };
                     if (!ok) continue;
-                    if (kind == UltKind.Execute) { act = Aim(o, s, target); goto aimed; }
+                    if (kind == UltKind.Execute) { act = Aim(o, s, target) ?? ExecuteWalkIn(o, s, target); goto aimed; }
                 }
                 // Amber Classic (spells review): Cassiopeia's Twin Fang on a poisoned champion (its short cooldown) or one nearly dead.
                 if (hero && s.Name.Equals("CassiopeiaTwinFang", StringComparison.OrdinalIgnoreCase) &&
@@ -3928,6 +3930,130 @@ public sealed partial class UtilityBrain : IBrain
         "MissFortuneBulletTime" or "AbsoluteZero" or "GalioIdolOfDurand" or "DeathLotus" => UltKind.Channel,
         _ => null,
     };
+
+    /// <summary>
+    /// The centre distance within which the brain casts a unit spell at <paramref name="target"/>: the range plus the target's radius, and the
+    /// caster's own radius too when the server measures edge to edge (<see cref="SpellView.BoundingBoxes"/>). Amber Classic (owner, 20 December
+    /// 2026: "Cho'Gath never casts his ultimate, 0 times in 3 games out of 3"): Feast (range 100, bounding boxes) was cast within 165 of the
+    /// target's centre only, while the server takes it within 245 (100 + 80 + 65) and Cho'Gath fights from his attack reach, 275
+    /// (130 + 80 + 65): the brain never found him close enough.
+    /// </summary>
+    private static double UnitReach(SpellView s, UnitView me, UnitView target) =>
+        EffectiveRange(s) + target.Radius + (s.BoundingBoxes ? me.Radius : 0.0);
+
+    /// <summary>
+    /// An execution that kills, cast at a target a little beyond its reach (up to <see cref="ExecuteWalk"/> more): the server walks the
+    /// caster in and fires it (a pending cast, as for a player's click), so a melee caster that stands at its attack reach is not kept
+    /// out of a short one (Feast's 245 against Cho'Gath's 275).
+    /// </summary>
+    private static BrainAction? ExecuteWalkIn(Observation o, SpellView s, UnitView target)
+    {
+        var me = o.Self.Unit;
+        if (s.Targeting != Unit || !target.Targetable || (s.Flags & AffectEnemies) == 0) return null;
+        return Distance(me.Position, target.Position) <= UnitReach(s, me, target) + ExecuteWalk
+            ? BrainAction.Cast(s.Slot, target.Position, target.Id) : null;
+    }
+
+    private const double ExecuteWalk = 200.0;
+
+    // --- Cho'Gath's Feast for stacks, Ashe's Hawkshot for sight (owner, 20 December 2026: "1 Oui. 2 Oui.") ---
+
+    /// <summary>
+    /// Feast.luaobj (1.0.0.132), TargetExecute: on a unit that is not a hero FeastBase is 1000 at every rank (300/475/650 on a hero), plus 0.7
+    /// ability power, true damage; a unit at or under that health is executed, and the kill adds a Feast stack (BUFF_STACKS_AND_RENEWS,
+    /// MaxStack 6, 90/120/150 health each by rank, kept through death).
+    /// </summary>
+    private const double FeastOffHeroes = 1000.0, FeastAp = 0.7;
+    private const int FeastMaxStacks = 6;
+
+    /// <summary>
+    /// Cho'Gath's Feast on a siege or super minion, or a camp's large monster (Dragon and Baron included), that it kills, for a stack, while
+    /// it holds fewer than six: with no enemy champion in sight within 1500 (its 60 s cooldown is kept for them otherwise), outside a trade,
+    /// an all in or a retreat, never under an enemy turret. The nearest such unit within its reach plus the walk-in.
+    /// </summary>
+    private bool FeastStack(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        var r = o.Self.Spells[Ultimate];
+        if (me.Dead || o.Self.Casting || o.Self.AttackWindup || r.Name != "Feast" || !r.Ready || r.Rank == 0 || r.Targeting != Unit ||
+            o.Time - _slotTried[Ultimate] < 1.0 || o.Time - _slotRefused[Ultimate] < 2.0) return false;
+        if (o.Self.BuffStacks.GetValueOrDefault("Feast") >= FeastMaxStacks) return false;
+        if (_option is Option.Trade or Option.Allin or Option.Retreat) return false;
+        if (o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && e.Visible && Distance(e.Position, me.Position) <= 1500.0)) return false;
+        var kills = 0.95 * (FeastOffHeroes + FeastAp * me.AbilityPower);
+        UnitView? best = null;
+        foreach (var u in o.Minions.Concat(o.Monsters))
+        {
+            if (u.Dead || !u.Big || !u.Visible || !u.Targetable || u.Team == me.Team || u.Health > kills) continue;
+            if (_castRefusedOn.TryGetValue((Ultimate, u.Id), out var refused) && o.Time - refused < 30.0) continue;
+            var gap = Distance(u.Position, me.Position);
+            if (gap > UnitReach(r, me, u) + ExecuteWalk || UnderEnemyTurret(o, u.Position, 0.0)) continue;
+            if (best is null || gap < Distance(best.Position, me.Position)) best = u;
+        }
+        if (best is null) return false;
+        acts.Add(BrainAction.Cast(Ultimate, best.Position, best.Id));
+        _slotTried[Ultimate] = o.Time;
+        Task = "feast-stack";
+        return true;
+    }
+
+    private const string Hawkshot = "AsheSpiritOfTheHawk";
+
+    /// <summary>
+    /// AsheSpiritOfTheHawk (1.0.0.132): a location missile (speed 1400, cast range 2500-5500 by rank) whose end adds AsheSpiritOfTheHawkBubble,
+    /// a 1000-radius sight bubble at that point for 8 s; it deals no damage. It is not cast at a hero already in sight (CastSpells skips it).
+    /// Here, an enemy champion that was in sight within 1500 of Ashe and went out of it 0.3-3 s ago (into a brush, behind a wall, out of
+    /// range): the hawk goes to the brush point it vanished into (RememberBrush) or where it was last seen, unless it was recalling or died.
+    /// </summary>
+    private bool HawkVanished(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (me.Dead || o.Self.Casting || o.Self.AttackWindup) return false;
+        if (o.Self.Spells.FirstOrDefault(x => x.Name == Hawkshot) is not { } s || !s.Ready || s.Rank == 0 ||
+            o.Time - _slotTried[s.Slot] < 1.0 || o.Time - _slotRefused[s.Slot] < 2.0) return false;
+        foreach (var (id, seen) in _lastSeen)
+        {
+            var gone = o.Time - seen.Time;
+            if (gone < 0.3 || gone > 3.0 || o.Enemies.Any(e => e.Id == id) || o.DeadEnemies.Contains(id)) continue;
+            if (_recalled.TryGetValue(id, out var recall) && seen.Time - recall < 1.0) continue;
+            if (_hawked.TryGetValue(id, out var at) && at >= seen.Time) continue;
+            if (Distance(seen.At, me.Position) > 1500.0) continue;
+            var point = _missing is { } hid && hid.Id == id ? _brushPoint : seen.At;
+            if (Distance(point, me.Position) > s.Range) continue;
+            _hawked[id] = seen.Time;
+            acts.Add(BrainAction.Cast(s.Slot, point));
+            _slotTried[s.Slot] = o.Time;
+            Task = "hawk";
+            return true;
+        }
+        return false;
+    }
+    private readonly Dictionary<uint, double> _hawked = new();
+
+    /// <summary>
+    /// Ashe's Hawkshot on the way to Dragon or Baron (the trip WardPit wards): at the pit from 800 to its cast range, when no ward of its team
+    /// stands within 1200 of the pit, no ally is within 700 of it and the pit's monster is not in sight; once every 30 s per pit.
+    /// </summary>
+    private bool HawkPit(Observation o, int camp, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (camp != o.DragonCamp && camp != o.BaronCamp || camp <= 0 || me.Dead || o.Self.Casting || o.Self.AttackWindup) return false;
+        if (o.Self.Spells.FirstOrDefault(x => x.Name == Hawkshot) is not { } s || !s.Ready || s.Rank == 0 ||
+            o.Time - _slotTried[s.Slot] < 1.0 || o.Time - _slotRefused[s.Slot] < 2.0) return false;
+        if (o.Camps.FirstOrDefault(c => c.Index == camp) is not { } site) return false;
+        var gap = Distance(site.Position, me.Position);
+        if (gap < 800.0 || gap > s.Range) return false;
+        if (_hawkPit.TryGetValue(camp, out var at) && o.Time - at < 30.0) return false;
+        if (o.Wards.Any(w => Distance(w, site.Position) < 1200.0)) return false;
+        if (o.Allies.Any(a => !a.Dead && Distance(a.Position, site.Position) < 700.0)) return false;
+        if (o.Monsters.Any(m => !m.Dead && m.Lane == camp)) return false;
+        _hawkPit[camp] = o.Time;
+        acts.Add(BrainAction.Cast(s.Slot, site.Position));
+        _slotTried[s.Slot] = o.Time;
+        Task = "hawk";
+        return true;
+    }
+    private readonly Dictionary<int, double> _hawkPit = new();
 
     private static bool ExecuteKills(Observation o, SpellView s, UnitView target)
     {
@@ -4457,7 +4583,7 @@ public sealed partial class UtilityBrain : IBrain
                     : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
             case Unit:
                 // Amber Classic (game 584: Pantheon's Aegis leap never cast): a unit spell whose data names no side is for enemies.
-                if ((enemies || (!friends && !helps)) && target.Targetable && d <= range + target.Radius) return BrainAction.Cast(s.Slot, target.Position, target.Id);
+                if ((enemies || (!friends && !helps)) && target.Targetable && d <= UnitReach(s, me, target)) return BrainAction.Cast(s.Slot, target.Position, target.Id);
                 if (friends && !enemies && me.HealthFraction < 0.7 && !NoSelf.Contains(s.Name)) return BrainAction.Cast(s.Slot, me.Position, me.Id);
                 // Amber Classic (spells audit, 18 December 2026: Nunu's Blood Boil and Mordekaiser's Creeping Death were never cast): a
                 // friends-only spell that neither heals nor shields is a fight buff: in a trade or an all-in, on the allied champion within its
@@ -4493,7 +4619,11 @@ public sealed partial class UtilityBrain : IBrain
                 // Amber Classic (owner, 18 December 2026: "learn what is relevant"; a player: "bait and dodge"): how often this spell hit a
                 // hero at this distance, moving or standing (BotMemory.HitRate, from 20 throws): under a quarter it is not thrown (unless the
                 // hero is held); from half, the 600 rule below is lifted.
-                var throwKey = target.Kind == UnitKind.Hero && leads ? BotMemory.ThrowKey(s.Name, Distance(me.Position, target.Position), target.Path.Count > 0) : null;
+                // Amber Classic (owner, 20 December 2026: "Ashe's E, a vision spell, is counted as a missed throw"): a hit is the spell's
+                // damage on the hero (BrainSeats.WatchHit), so a spell that cannot hurt it is not tallied: no enemies bit in its data and no
+                // damage in its script (Ashe's Hawkshot, 0x14000). Javelin Toss and Sonic Wave carry the enemies bit and stay counted.
+                var hurts = (s.Flags & AffectEnemies) != 0 || s.Facts.Damage > 0.0;
+                var throwKey = target.Kind == UnitKind.Hero && leads && hurts ? BotMemory.ThrowKey(s.Name, Distance(me.Position, target.Position), target.Path.Count > 0) : null;
                 var rate = throwKey is null ? null : o.Memory?.HitRate(throwKey);
                 if (rate < 0.25 && !target.Immobile) return null;
                 if (leads && s.LineWidth > 0.0 && target.Kind == UnitKind.Hero && !target.Immobile && target.Path.Count > 0)
