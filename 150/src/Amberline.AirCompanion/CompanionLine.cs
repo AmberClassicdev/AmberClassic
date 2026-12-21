@@ -154,12 +154,21 @@ internal static class CompanionLine
     /// </summary>
     internal static string PrepareGame(string gameRelease)
     {
-        var hud = "hud: " + HudPracticePanel.Apply(gameRelease);
+        // Owner, 20 December 2026: no practice tool on this line; a chat movie an earlier build changed gets its stock file back.
+        string hud;
+        try { hud = "hud: " + HudChatRestore.Apply(gameRelease); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { hud = "hud: HudChat.gfx not restored (" + exception.Message + ")"; }
         // NOT RETAIL (owner, 20 December 2026): softer stereo, the sound listener raised (AudioListenerFile). Never stops a start.
         string audio;
         try { audio = "audio: " + AudioListenerFile.Apply(gameRelease); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { audio = "audio: Audio.ini not written (" + exception.Message + ")"; }
-        return hud + "; " + audio + "; runtimes: " + GameRuntimes.Ensure(gameRelease).Log;
+        // NOT RETAIL (owner, 20 December 2026: a smoother picture): DXVK's d3d9.dll beside the game (GameDxvk). Never stops a start.
+        string dxvk;
+        try { dxvk = "dxvk: " + GameDxvk.Apply(gameRelease); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or
+            DllNotFoundException or EntryPointNotFoundException)
+        { dxvk = "dxvk: not used this start (" + exception.Message + ")"; }
+        return hud + "; " + audio + "; " + dxvk + "; runtimes: " + GameRuntimes.Ensure(gameRelease).Log;
     }
 
     /// <summary>
@@ -174,16 +183,18 @@ internal static class CompanionLine
     /// (<see cref="AirMapNames"/>), the mastery presets in each summoner's preferences (<see cref="MasteryPresetFiles"/>), and (18 December 2026)
     /// "stay signed in": the login box's label (<see cref="AirLoginLabel"/>) and the saved password for the classic start
     /// (<see cref="AirOverlay.SetSavePassword"/>).</summary>
-    /// 1.0.0.150 line: only the saved password (AIR 1.70 still reads lol.properties' savePassword, ClientConfig in lib\ClientLibSystem). The
-    /// other three are AIR 1.52 patches and are off here until each is redone for 1.70, one by one (owner, 19 December 2026: the Amber additions
-    /// come later): the map name and login label edit 1.52's assets\locale\resources-&lt;locale&gt;.swf bundles, which 1.70 does not have, and the
-    /// mastery presets write 1.52's local mastery pages, which 1.70 keeps on the server (masteryBookService, PlatformMasteryBooks).
+    /// 1.0.0.150 line: the login label (owner, 20 December 2026: 1.70's login bundles are assets\locale\login\login-&lt;locale&gt;.swf) and the
+    /// saved password (AIR 1.70 still reads lol.properties' savePassword, ClientConfig in lib\ClientLibSystem). The map name and the mastery
+    /// presets are AIR 1.52 patches and stay off here until each is redone for 1.70 (owner, 19 December 2026: the Amber additions come later):
+    /// the map name edits 1.52's resources bundles, and the mastery presets write 1.52's local mastery pages, which 1.70 keeps on the server:
+    /// the 1.0.0.150 line gives its role presets there instead (masteryBookService, PlatformMasteryBooks.RolePresets, 20 December 2026).
     internal static string PrepareAir(string airRoot)
     {
         string savePassword;
         try { AirOverlay.SetSavePassword(airRoot); savePassword = "savePassword: on for the classic start"; }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { savePassword = "savePassword: skipped (" + exception.Message + ")"; }
-        return "map names, login label, mastery presets: off on the 1.0.0.150 line (AIR 1.52 patches)" + Environment.NewLine + savePassword;
+        return AirLoginLabel.Apply(airRoot) + Environment.NewLine + "map names, mastery presets: off on the 1.0.0.150 line (AIR 1.52 patches)" +
+               Environment.NewLine + savePassword;
     }
 
     internal const string NoShortNamesWarning = "game.folder: WARNING this volume has no 8.3 short names: the loose 1.0.0.132 client builds no spell index without them and stops at hero creation (\"Avatar spell not found!\"). Keep the game on a volume with short names (C: has them).";

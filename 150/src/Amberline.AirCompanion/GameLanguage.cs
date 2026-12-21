@@ -1,0 +1,92 @@
+namespace Amberline.AirCompanion;
+
+/// <summary>
+/// NOT RETAIL (1.0.0.150 line, owner's asks of 20 December 2026: "les autres langues ... et donner le choix", then "Question à chaque lancement"):
+/// the language of a player's (or the host's own) start. Retail's launcher wrote the player's language into AIR's <c>locale.properties</c> and the
+/// game's <c>Data\Cfg\Locale.cfg</c>; here the start asks it each time (<see cref="PlayerInstallWindow.AskLanguage"/>), the last answer already
+/// picked, and writes the same two files before AIR opens. The game's language pack (<see cref="GameLanguagePack"/>) then follows Locale.cfg.
+/// <para>The languages are the eleven of the game's solution (<c>lol_game_client_sln</c> 0.0.0.197, the one of game release 0.0.0.133): exactly the
+/// AIR 1.70 client's <c>assets\locale\resources-&lt;locale&gt;.swf</c> bundles. Only a language whose game project and AIR bundle are both on the
+/// PC is offered; en_US always is, as the start ran in English before (an install without the other projects still starts as it did).</para>
+/// <para>Verified in the 1.0.0.150 executable (0x797be0): the game reads <c>[General] LanguageLocaleRegion</c> from <c>Data/Cfg/Locale.cfg</c>,
+/// en_US when it is empty.</para>
+/// </summary>
+internal static class GameLanguage
+{
+    public const string DefaultLocale = GameLanguagePack.DefaultLocale;
+
+    /// <summary>A language the start can offer: its locale and its name as its own speakers write it.</summary>
+    internal sealed record Choice(string Locale, string Name);
+
+    /// <summary>The solution's eleven languages, in the order the list shows them.</summary>
+    internal static readonly IReadOnlyList<Choice> All =
+    [
+        new("en_US", "English (United States)"),
+        new("en_GB", "English (United Kingdom)"),
+        new("fr_FR", "Français"),
+        new("de_DE", "Deutsch"),
+        new("es_ES", "Español"),
+        new("pl_PL", "Polski"),
+        new("pt_BR", "Português (Brasil)"),
+        new("ro_RO", "Română"),
+        new("el_GR", "Ελληνικά"),
+        new("ko_KR", "한국어"),
+        new("tr_TR", "Türkçe"),
+    ];
+
+    /// <summary>
+    /// How the start asks: the languages it can offer and the one picked first; the answer, or null to keep the first one (the window closed). Null
+    /// when nothing asks (the checks; a start with no window).
+    /// </summary>
+    internal static Func<IReadOnlyList<Choice>, Choice, Choice?>? Ask { get; set; }
+
+    /// <summary>The languages whose game project (beside the game, as GameLanguagePack finds it) and AIR bundle are both there; en_US always.</summary>
+    internal static IReadOnlyList<Choice> Installed(string gameDirectory, string airRoot) => All
+        .Where(choice => choice.Locale == DefaultLocale ||
+            (GameLanguagePack.FindNewestRelease(gameDirectory, choice.Locale) is not null &&
+             File.Exists(Path.Combine(airRoot, "assets", "locale", $"resources-{choice.Locale}.swf"))))
+        .ToList();
+
+    /// <summary>The offered language the game is set to (Locale.cfg, then game.cfg), else en_US.</summary>
+    internal static Choice Current(string gameDirectory, IReadOnlyList<Choice> offered)
+    {
+        var locale = GameLanguagePack.ResolveLocale(gameDirectory);
+        return offered.FirstOrDefault(choice => choice.Locale.Equals(locale, StringComparison.OrdinalIgnoreCase)) ?? All[0];
+    }
+
+    /// <summary>
+    /// Writes <paramref name="locale"/> as the launcher wrote it: <c>Data\Cfg\Locale.cfg</c> (created when missing) and, where it exists,
+    /// <c>Data\Cfg\defaults\locale.cfg</c>, each a <c>[General]</c> section with that one line.
+    /// </summary>
+    internal static void Write(string gameDirectory, string locale)
+    {
+        var text = $"[General]\r\nLanguageLocaleRegion={locale}\r\n";
+        var folder = Path.Combine(gameDirectory, "DATA", "CFG");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "Locale.cfg");
+        if (!File.Exists(path) || File.ReadAllText(path) != text) File.WriteAllText(path, text);
+        var defaults = Path.Combine(folder, "defaults", "locale.cfg");
+        if (File.Exists(defaults) && File.ReadAllText(defaults) != text) File.WriteAllText(defaults, text);
+    }
+
+    /// <summary>
+    /// The start's language step, before the game's language pack is deployed (Program.PrepareGameFolder) and before AIR opens: asks (with <paramref name="ask"/>,
+    /// <see cref="Ask"/> for a start, when more than one language is there), then writes the answer for the game and for AIR. A read-only or locked file
+    /// is logged and the start goes on. The answer, for the log.
+    /// </summary>
+    internal static string Apply(string gameDirectory, string airRoot, Func<IReadOnlyList<Choice>, Choice, Choice?>? ask, Action<string>? write = null)
+    {
+        write ??= Console.WriteLine;
+        var offered = Installed(gameDirectory, airRoot);
+        var current = Current(gameDirectory, offered);
+        var picked = offered.Count > 1 && ask is not null ? ask(offered, current) ?? current : current;
+        try { Write(gameDirectory, picked.Locale); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        { write($"language: the game's Locale.cfg is not set to {picked.Locale} ({exception.GetType().Name}); the game starts as it is"); }
+        try { AirOverlay.SetLocale(airRoot, picked.Locale); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        { write($"language: AIR's locale.properties is not set to {picked.Locale} ({exception.GetType().Name}); AIR starts as it is"); }
+        write($"language: {picked.Locale} ({offered.Count} offered: {string.Join(", ", offered.Select(choice => choice.Locale))})");
+        return picked.Locale;
+    }
+}

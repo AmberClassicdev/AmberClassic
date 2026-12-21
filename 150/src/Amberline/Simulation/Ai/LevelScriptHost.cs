@@ -591,18 +591,6 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
             if (timer.Closure is null) timer.Stopped = true;
     }
 
-    /// <summary>NOT RETAIL (Amber Classic practice tool, /camps): every armed camp respawn runs on the next step. Returns how many.</summary>
-    public int HurryNeutralCampTimers()
-    {
-        var count = 0;
-        foreach (var timer in _timers.Where(timer => timer.Closure is not null && !timer.Stopped && timer.Name == "neutral-camp"))
-        {
-            timer.ForceNext = true;
-            count++;
-        }
-        return count;
-    }
-
     /// <summary>Makes every live timer run on the next step and keep its phase from that step.</summary>
     public void RephaseTimers()
     {

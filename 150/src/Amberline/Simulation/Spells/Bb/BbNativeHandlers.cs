@@ -1206,6 +1206,16 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             // The fourth net id Riot's 150 server gave these names (Fx150FourthNetId): the script's caster, else its owner.
             Spells.Effects.EffectFourthNetId = _host.HasFrame && Fx150FourthNetId.Names.Contains(effect)
                 ? (_host.Frame.Caster ?? _host.Frame.Owner)?.NetId ?? 0 : 0;
+            // An unbound effect stands at its point's height, as the stock create reads the script's 3D point: a missile's end (MissileEndPosition)
+            // is its flight height above the ground, a placemarker spawned there keeps it. Riot's 1.0.0.151 spectator replays (Summoner's
+            // Rift, ground from the map's navigation grid): ZiggsW_mis_ground, ZiggsWRing and ZiggsW_tar 100 above the ground (55 of 59),
+            // LuxLightstrike_mis/_tar 100 (770 of 800), cryo_FlashFrost_tar, Khazix_W_detonate, talon_ult_blade_hold, Jayce_Range_Q_XP 100; the
+            // effects the scripts put at a cast point or a unit stay on the ground (Nautilus_E_impact, Diana_Q_end, ZiggsE_mis_groundhit 0).
+            // Sent on the ground, the 150 client drew no lying Satchel Charge (Discord report of 20 December 2026, « Ziggs W bomb becomes
+            // invisible once it hits the ground »). A bound effect follows its unit and is left as it was. Only a raise: a cast point the client
+            // sent with y 0 (and a marker spawned at it) reads as below the ground, where Riot's effects at a cast point stood on it.
+            Spells.Effects.EffectHeightAboveGround = Math.Max(0.0, placemarker is not null ? placemarker.Height
+                : bound is null && sourceOperand is BbTable ? _host.HeightAbove(sourceOperand) : 0.0);
             var id = sent ? Spells.Effects.CreateEffect(effect, placemarker?.Position ?? position, target: beam is not null || postTarget is not null ? targetPoint : placemarker?.Position ?? targetPoint,
                 targetNetId: placemarker is null ? (targetObject?.NetId ?? 0) : (beam?.NetId ?? 0), bindNetId: placemarker is null ? (bound?.NetId ?? 0) : 0, direction: direction,
                 ownerPosition: placemarker is null ? targetObject?.Position : (beam ?? postTarget)?.Position,
@@ -1221,6 +1231,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 fowRadius: call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
             Spells.Effects.EffectPackage = 0;
             Spells.Effects.EffectFourthNetId = 0;
+            Spells.Effects.EffectHeightAboveGround = 0.0;
             // Batch 398 (Reconstruction): an unbound placemarker effect the script never removes ends with its cube. The client's bound emitter ends with its
             // unit, and this effect is sent unbound, so BbBuffRuntime.OnUnitDeath kills it when the cube's corpse goes (batch 404).
             // Batch 419 (Reconstruction, batch 418 evidence): a cube that is already dead has had its OnUnitDeath, so its effect ends with its corpse from here.
