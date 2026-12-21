@@ -143,16 +143,46 @@ def chunk_blocks(c):
         raise ValueError('chunk overrun')
 
 
+def http_exchanges(raw):
+    """(request line, response body) pairs of a spectator recording.
+
+    Two layouts exist: one record per request and one per bare response body
+    (LoLReplay 0.7.9), or the response as captured TCP segments, starting with
+    the HTTP status line and headers, split over several records (0.8.0).
+    """
+    req, parts = None, []
+    def flush():
+        if req is None:
+            return None
+        resp = b''.join(parts)
+        if resp.startswith(b'HTTP/'):
+            end = resp.find(b'\r\n\r\n')
+            head = resp[:end].decode('latin1').lower()
+            resp = resp[end + 4:]
+            for line in head.split('\r\n'):
+                if line.startswith('content-length:'):
+                    resp = resp[:int(line.split(':', 1)[1])]
+        return req, resp
+    for _, d in records(raw, False):
+        if d.startswith(b'GET '):
+            x = flush()
+            if x:
+                yield x
+            req, parts = d.split(b'\r\n', 1)[0].decode('latin1'), []
+        else:
+            parts.append(d)
+    x = flush()
+    if x:
+        yield x
+
+
 def spectator_packets(raw, b64key, game_id):
     x = Blowfish.new(str(game_id).encode(), Blowfish.MODE_ECB).decrypt(base64.b64decode(b64key))
     key = x[:-x[-1]]
-    recs = [d for _, d in records(raw, False)]
-    for i in range(0, len(recs) - 1, 2):
-        req = recs[i].decode('latin1')
+    for req, body in http_exchanges(raw):
         if '/getGameDataChunk/' not in req and '/getKeyFrame/' not in req:
             continue
-        src = ('chunk' if 'Chunk' in req else 'keyframe') + req.split('/')[-2]
-        body = recs[i + 1]
+        src = ('chunk' if 'Chunk' in req else 'keyframe') + req.split()[1].split('/')[-2]
         try:
             y = Blowfish.new(key, Blowfish.MODE_ECB).decrypt(body)
             plain = gzip.decompress(y[:-y[-1]])

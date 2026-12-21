@@ -15,6 +15,8 @@
     <Compile Include="$(HostRoot)tests\Amberline.Tests\**\*.cs" LinkBase="host" />
     <!-- 1.0.0.150 line: AIR 1.70 sends createPracticeGame one PracticeGameConfig; this project has its own copy of the check. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirSpectatorLobbyChecks.cs" />
+    <!-- 1.0.0.150 line (20 December 2026): the client zip unpacks every language project; this line's copy of the zip checks. -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\ClientZipChecks.cs" />
     <!-- 1.0.0.150 copy: a dash that lands on its announced end sends no landing stop (20 December 2026). -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbB916Checks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\EzrealForeignDashWireChecks.cs" />

@@ -33,6 +33,10 @@ public static class Program
             PrintUsage();
             return 0;
         }
+        // NOT RETAIL (1.0.0.150 line, owner's choice of 20 December 2026): the starts a person opens (the player's shortcut and Play.cmd, the host's own
+        // Play) ask the language in a window each time (GameLanguage.Apply); the checks and the other modes never open one.
+        if (OperatingSystem.IsWindows() && Environment.UserInteractive && new[] { "--play", "--shortcut", "--desktop" }.Any(mode => args.Contains(mode, StringComparer.OrdinalIgnoreCase)))
+            GameLanguage.Ask = PlayerInstallWindow.AskLanguage;
         // NOT RETAIL: the player's bring-your-own-clients mode (PlayerMode.cs), started by the Play.cmd beside the tool (player/Play.cmd).
         if (args.Contains("--play", StringComparer.OrdinalIgnoreCase))
             return await PlayerMode.RunAsync(args);
@@ -135,6 +139,8 @@ public static class Program
         if (string.IsNullOrWhiteSpace(stage.StockExecutable))
             throw new ArgumentException("The staged remote client has no stock executable. Select the game executable in the guest launcher first.");
         if (stage.AirSource is not null) PrepareHostAir(stage);
+        // Before the language pack is deployed (PrepareGameFolder reads the game's locale) and before AIR opens.
+        ApplyLanguage(stage);
         PrepareGameFolder(stage.StockExecutable);
         // Loopback-only font server for the AIR pages; lives until the companion ends and never blocks the launch.
         await using var fonts = await FrizFontServer.StartAsync(stage.AirRoot, Console.WriteLine);
@@ -167,10 +173,10 @@ public static class Program
                 await AfterSessionAsync(stage);
                 return classicExit;
             }
-            ResetLanguageToEnglish(stage);
             maestro = CreateMaestro(stage.MaestroPort, stage.StockExecutable, stage.RemoteInvitation?.Host ?? stage.GameHost, remoteProxy);
             await maestro.StartAsync(stop.Token);
-            var exitCode = await RunAirAsync(maestro, CreateAirStartInfo(stage.AirRoot, await UsualStartArgumentsAsync(stage, stop.Token)), stop.Token, clientShown);
+            var exitCode = await RunAirAsync(maestro, CreateAirStartInfo(stage.AirRoot, await UsualStartArgumentsAsync(stage, stop.Token)), stop.Token, clientShown,
+                stage.Root);
             await AfterSessionAsync(stage);
 
             if (maestro.HasOwnedGame)
@@ -260,8 +266,8 @@ public static class Program
         { write($"language-pack: not deployed ({exception.GetType().Name}); the game starts without it"); }
         // After the language pack, which adds files under DATA. The release line's step (batch 795): 1.0.0.132 builds no managed layout.
         CompanionLine.PrepareLayout(directory, write);
-        // NOT RETAIL (Amber Classic practice tool, owner's report of 19 December 2026: the host's own play showed the practice greeting but no
-        // button): the line's readying of the game, which only the player's start ran (PlayerMode.PrepareGame). Never stops a start.
+        // NOT RETAIL (19 December 2026): the line's readying of the game, which only the player's start ran (PlayerMode.PrepareGame), on the
+        // host's own play too. Never stops a start.
         try { write($"game ready: {CompanionLine.PrepareGame(directory)}"); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         { write($"the game could not be readied ({exception.Message}); it plays as it is"); }
@@ -297,21 +303,16 @@ public static class Program
     }
 
     /// <summary>
-    /// NOT RETAIL: the usual start of a player (the shortcut, --play, the fallback) or of the host's own Play runs in English (design 2026-11-12 §6).
-    /// Retail's game used whatever language its launcher wrote into AIR's locale.properties and the game's locale.cfg; the usual start offers no
-    /// language choice, so both go back to en_US before AIR opens. START-AIR (the operator's stage: no invitation and no AIR source) keeps its files,
-    /// as the spec's Non-goals say. The classic start never calls this: its launcher sets the player's language itself. A read-only or locked file
-    /// is logged and the start goes on.
+    /// NOT RETAIL: the language of the usual start of a player (the shortcut, --play, the fallback) or of the host's own Play. Retail's game used
+    /// whatever language its launcher wrote into AIR's locale.properties and the game's Locale.cfg. Until 20 December 2026 this line put both back to
+    /// en_US (design 2026-11-12 §6); since the owner's asks of that day it asks the language at each start and writes the answer to both
+    /// (<see cref="GameLanguage.Apply"/>). START-AIR (the operator's stage: no invitation and no AIR source) keeps its files, as the spec's Non-goals
+    /// say. A read-only or locked file is logged and the start goes on.
     /// </summary>
-    internal static void ResetLanguageToEnglish(DesktopStage stage)
+    internal static void ApplyLanguage(DesktopStage stage)
     {
         if (stage.RemoteInvitation is null && stage.AirSource is null) return;
-        try { AirOverlay.SetLocale(stage.AirRoot); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        { Console.WriteLine($"language: AIR's locale.properties is not set to English ({exception.GetType().Name}); AIR starts as it is"); }
-        try { GameLanguagePack.ResetLocaleCfg(Path.GetDirectoryName(Path.GetFullPath(stage.StockExecutable))!); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        { Console.WriteLine($"language: the game's locale.cfg is not set to English ({exception.GetType().Name}); the game starts as it is"); }
+        GameLanguage.Apply(Path.GetDirectoryName(Path.GetFullPath(stage.StockExecutable))!, stage.AirRoot, GameLanguage.Ask);
     }
 
     private static async Task<int> RunManageAsync(string stageRoot)
@@ -521,16 +522,20 @@ public static class Program
         }
     }
 
-    private static async Task<int> RunAirAsync(MaestroServer maestro, ProcessStartInfo airStart, CancellationToken stop, Action? clientShown = null)
+    private static async Task<int> RunAirAsync(MaestroServer maestro, ProcessStartInfo airStart, CancellationToken stop, Action? clientShown = null,
+        string? logRoot = null)
     {
         using var airCopyLease = PrepareAirCopy(airStart);
         if (airCopyLease is null) return 0;
 
+        // DIAGNOSTICS (1.0.0.150 line, 20 December 2026): the player app is a windowless program, so the AIR client's own output (its uncaught
+        // errors among it) was lost on a player's computer; the desktop launch keeps it in a file of the stage (AirClientLog).
+        using var clientLog = AirClientLog.Open(logRoot);
         using var air = new Process { StartInfo = airStart };
-        air.OutputDataReceived += (_, output) => { if (output.Data is not null) Console.WriteLine("air: " + output.Data); };
+        air.OutputDataReceived += (_, output) => { if (output.Data is not null) { Console.WriteLine("air: " + output.Data); clientLog?.Write("air: ", output.Data); } };
         // ADL writes ordinary trace output to stderr too. Keep every line,
         // but don't turn those traces into PowerShell NativeCommandError records.
-        air.ErrorDataReceived += (_, output) => { if (output.Data is not null) Console.WriteLine("air.stderr: " + output.Data); };
+        air.ErrorDataReceived += (_, output) => { if (output.Data is not null) { Console.WriteLine("air.stderr: " + output.Data); clientLog?.Write("air.stderr: ", output.Data); } };
         if (!air.Start()) throw new IOException("The disposable AIR client could not be started.");
         air.BeginOutputReadLine();
         air.BeginErrorReadLine();

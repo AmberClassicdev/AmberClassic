@@ -120,7 +120,9 @@ SpellOnMissileUpdateBuildingBlocks = {
           SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = false } },
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
-      { Function = BBSetVarInTable, Params = { DestVar = "End", SrcVar = "MissilePosition" } },
+      -- The miss effect stands on the ground under the hook (Riot's 1.0.0.151 replays: Nautilus_Q_impact_miss 0 above the ground, 10 of 10);
+      -- MissilePosition is at the line's flight height, where BBSpellEffectCreate now raises an unbound effect.
+      { Function = BBGetGroundHeight, Params = { QueryPosVar = "MissilePosition", GroundPosVar = "End" } },
       { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "NautilusSkin" } },
       { Function = BBIf, Params = { Src1Var = "NautilusSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
         { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_impact_miss_submarine.troy", BindObjectVar = "Nothing", PosVar = "End", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },

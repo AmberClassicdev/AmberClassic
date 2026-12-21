@@ -183,6 +183,8 @@ public sealed class SelfView
     public List<ItemView> Actives = new();
     /// <summary>Its buffs' names.</summary>
     public List<string> Buffs = new();
+    /// <summary>Cho'Gath's Feast stacks on itself (0 to 6).</summary>
+    public int FeastStacks;
     /// <summary>Orianna's ball on the ground (its unit), when there is one.</summary>
     public Position2? Ball;
     /// <summary>Its resource is mana (not energy, fury, heat or none).</summary>
