@@ -595,9 +595,12 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// 1.0.0.150 and 1.0.0.151 traffic sends it on none of 125 + 124 and 113 + 111 casts (spellcompare, 20 December 2026).
     /// Spirit Rush's bolts (AhriTumbleMissile): the 132 record's Ahri_SpiritRush_tar.troy is drawn by its patch (Patches/AhriTumbleMissile.lua),
     /// which picks Foxfire Ahri's variant as Riot's server did; the pass would add the base particle beside it.
+    /// Swain's Ravenous Flock and Torment (SwainMetaNuke, SwainTorment): their patches draw swain_ult_tar.troy and the script swain_torment_tar.troy,
+    /// or Grand Admiral Swain's variants; the pass added the base particle beside the skin's.
     /// </summary>
     private static readonly HashSet<string> RecordHitNotSentByRiot = new(StringComparer.OrdinalIgnoreCase)
     {
+        "SwainMetaNuke", "SwainTorment",
         "GalioRighteousGustMissile", "GarenCommand", "BlindMonkEOne", "BlindMonkETwo", "BlindMonkWTwo",
         "Pantheon_GrandSkyfall", "Pantheon_GrandSkyfall_Jump", "Pantheon_GrandSkyfall_Fall",
         "EliseR", "EliseRSpider", "EliseRDummy", "AhriTumbleMissile",
