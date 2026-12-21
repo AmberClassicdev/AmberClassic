@@ -14,7 +14,7 @@ TargetExecuteBuildingBlocks = {
     StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
   {Function = BBPlayAnimation, Params = {AnimationName = "Spell1", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = true}},
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "Target", EffectName = "jayce_jump_reticle.troy", Flags = 0, EffectIDVar = "Reticle", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "Target", EffectName = "jayce_jump_reticle.troy", Flags = 0, EffectIDVar = "Reticle", EffectIDVarTable = "CharVars", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
     UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "From"}},
   {Function = BBGetUnitPosition, Params = {UnitVar = "Target", PositionVar = "To"}},
