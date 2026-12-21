@@ -32,7 +32,7 @@ public static class Map10VilemawChecks
         lair.Runtime.SpellBuffs.Add(vilemaw, "TT_SpiderbossVortexCD", BuffType.Internal, 100.0, vilemaw.NetId);
         lair.Runtime.SpellBuffs.Add(vilemaw, "TT_SpiderbossSmashCD", BuffType.Internal, 100.0, vilemaw.NetId);
         lair.Place(other, 0.0, 3000.0); // far out of the lair
-        lair.Place(hero, 0.0, Gap(vilemaw, hero, 800.0)); // 800 between the bodies: Webbing
+        lair.Place(hero, 0.0, 650.0); // beyond the stings' reach, before the lair's wall (it stands 750 from Vilemaw's centre): Webbing
         var health = hero.Health;
         lair.Wake(hero);
         var timeline = lair.RunUntil(4.0, () => Stacks(hero) > 0);
@@ -89,7 +89,7 @@ public static class Map10VilemawChecks
     {
         using var lair = Lair.Open();
         var (vilemaw, hero, other) = (lair.Vilemaw, lair.Order, lair.Chaos);
-        lair.Place(hero, 0.0, Gap(vilemaw, hero, 700.0)); // in front, the closest champion, beyond reach: the Vortex's target
+        lair.Place(hero, 0.0, 650.0); // in front, the closest champion, beyond reach: the Vortex's target
         lair.Place(other, 75.0, Gap(vilemaw, other, 900.0)); // to the side, farther, outside the cone
         lair.Wake(hero);
         lair.RunUntil(4.0, () => false);
@@ -104,7 +104,7 @@ public static class Map10VilemawChecks
         TestAssert.Equal(1, lair.Casts("TT_SpiderbossVortex"), "the reel comes from Vilemaw's Vortex (Data*Spell1), cast at the champion");
         TestAssert.False(Has(other, "TT_SpiderbossVortexStun"), "a champion to the side is outside the cone");
         lair.RunUntil(2.0, () => !Has(hero, "TT_SpiderbossVortexStun"));
-        TestAssert.Near(1.4, lair.Runtime.World.Clock.Now() - reelStart, 0.2, "the reel lasts the record's ChannelDuration (1.4 s)");
+        TestAssert.Near(1.4, lair.Runtime.World.Clock.Now() - reelStart, 0.27, "the reel lasts the record's ChannelDuration (1.4 s), to the carrier's pass (0.267 s)");
         var gap = Distance(hero.Position, vilemaw.Position) - hero.CombatRadius - vilemaw.CombatRadius;
         TestAssert.True(gap < 100.0, $"the reel pulls the target to Vilemaw (gap {gap:0.0} between the bodies)");
         TestAssert.Near(Distance(otherStart, other.Position), 0.0, 1e-6, "the champion outside the cone stays");
