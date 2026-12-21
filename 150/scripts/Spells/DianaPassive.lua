@@ -28,4 +28,18 @@ BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "AbilityPower", Src1Value = 0, Src2Value = 0.6, MathOp = MO_MULTIPLY, DestVar = "CleaveBonus" } },
   { Function = BBSetBuffToolTipVar, Params = { Value = 0, ValueVar = "CleaveBonus", Index = 2 } },
   { Function = BBSetBuffToolTipVar, Params = { Value = 20, Index = 3 } },
+  -- The strikes lapse: a one-second pass drops them, and DianaArcReady, once the last strike is old enough. Riot's 1.0.0.150/151 replays:
+  -- 113 removals of DianaArcReady without a strike, on one-second marks of the game, 3.27 to 4.30 s after her last hit, evenly spread, so the
+  -- pass looks for 3.25 s (choice: the smallest value that gives that spread); the next swing is then the first strike again (slot 0x40).
+  { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 1, TrackTimeVar = "LastStrikeCheck", TrackTimeVarTable = "InstanceVars", ExecuteImmediately = false }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "Strikes", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+      { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+      { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Var = "LastStrike", Src2VarTable = "CharVars", Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "SinceStrike" } },
+      { Function = BBIf, Params = { Src1Var = "SinceStrike", Value2 = 3.25, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "Strikes", SrcValue = 0 } },
+        { Function = BBSetAttackSlots150, Params = { TargetVar = "Owner", Slot1 = 0, CritSlot = 0 } },
+        { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DianaArcReady", ResetDuration = 0 } },
+      } },
+    } },
+  } },
 }
