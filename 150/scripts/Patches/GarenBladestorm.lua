@@ -6,7 +6,10 @@
 -- Same notes: "Ignores unit collision during Judgment but takes a 20% movement speed penalty when spinning through minions". The 132 script
 -- already ghosts him; the penalty is added: while an enemy minion stands within 100 of him (a choice: the notes give no distance; 100 is
 -- about the sum of the two collision radii, so "through" a minion), his movement speed is 20% lower.
+-- The end of the spin fades out of Spell3: the shipped call says Blend = false, Riot's 1.0.0.150/151 servers sent the blended stop
+-- (0x28 flags 3) every time.
 Patches = {
+  { Global = "OnBuffDeactivateBuildingBlocks", Function = "BBStopCurrentOverrideAnimation", Where = { AnimationName = "Spell3" }, Set = { Blend = true } },
   { Global = "BuffOnUpdateActionsBuildingBlocks", Function = "BBMath", Where = { DestVar = "RatioDamage" },
     Blocks = {
       { Function = BBMath, Params = { Src2Var = "Level", Src1Value = 0.05, Src2Value = 0, DestVar = "TickRatio", MathOp = MO_MULTIPLY } },
