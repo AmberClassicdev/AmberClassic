@@ -69,25 +69,47 @@ public sealed partial class ClientReplicationStore
         return true;
     }
 
-    private PlaintextPacket? DrainRoutes()
+    // The largest WaypointGroup seen in the 1.0.0.150 spectator replays is 732 bytes (players' 502-614). It is the largest seen, not a rule
+    // the client is known to follow; a group that would grow past it is sent as several, the routes kept in order.
+    private const int RouteGroupBytes = 745;
+
+    private List<PlaintextPacket> DrainRoutes()
     {
-        if (_routes.Count == 0 || RouteBounds is not { } bounds) return null;
-        using var writer = ProtocolEncoding.Writer(11 + _routes.Sum(route => 9 + route.Points.Length * 4), out var stream);
+        var packets = new List<PlaintextPacket>();
+        if (_routes.Count == 0 || RouteBounds is not { } bounds) return packets;
+        var routes = _routes.ToArray();
+        _routes.Clear();
+        var sync = _routeSync;
+        _routeSync = 0;
+        AddRouteGroups(packets, routes, sync, bounds);
+        return packets;
+    }
+
+    private void AddRouteGroups(List<PlaintextPacket> packets, ReadOnlySpan<(uint NetId, Position2[] Points)> routes, uint sync,
+        NavigationBounds bounds)
+    {
+        using var writer = ProtocolEncoding.Writer(11 + routes.Length * 12, out var stream);
         writer.Write(VisionPackets.TeleportOpcode); // 132 WaypointGroup (150 0x5E); teleports use the same packet
         writer.Write(0u);
-        writer.Write(_routeSync);
-        writer.Write((short)_routes.Count);
-        var references = new List<LeaguePacketEntityReference>(_routes.Count);
-        foreach (var (netId, points) in _routes)
+        writer.Write(sync);
+        writer.Write((short)routes.Length);
+        var references = new List<LeaguePacketEntityReference>(routes.Length);
+        foreach (var (netId, points) in routes)
         {
             VisionPackets.WriteWaypointEntry(writer, netId, points, bounds);
             references.Add(new LeaguePacketEntityReference(LeaguePacketEntityRole.Hero, netId));
         }
         writer.Flush();
-        _routes.Clear();
-        _routeSync = 0;
+        var bytes = ProtocolEncoding.Finish(stream);
+        if (routes.Length > 1 && bytes.Length > RouteGroupBytes)
+        {
+            var half = routes.Length / 2;
+            AddRouteGroups(packets, routes[..half], sync, bounds);
+            AddRouteGroups(packets, routes[half..], sync, bounds);
+            return;
+        }
         RouteGroups++;
-        return ProtocolEncoding.Packet(LeagueProtocolConstants.LowPriorityChannel, ProtocolEncoding.Finish(stream), _routeEncrypt,
-            ReliableRoutes ? LeaguePacketReliability.Reliable : LeaguePacketReliability.Unsequenced, [.. references]);
+        packets.Add(ProtocolEncoding.Packet(LeagueProtocolConstants.LowPriorityChannel, bytes, _routeEncrypt,
+            ReliableRoutes ? LeaguePacketReliability.Reliable : LeaguePacketReliability.Unsequenced, [.. references]));
     }
 }
