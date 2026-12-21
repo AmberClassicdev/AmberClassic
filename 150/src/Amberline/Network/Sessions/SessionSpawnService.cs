@@ -454,7 +454,9 @@ public sealed class SessionSpawnService
             Health = levelOne.MaxHp,
             MaxHealth = levelOne.MaxHp,
             // The mana pool's Init(BaseMP, BaseMP) clamps a negative maximum to 0 (Vladimir's -10000, Dr. Mundo's -100000: no pool at all).
-            Mana = Math.Max(0.0, levelOne.MaxMp),
+            // A Shield or Other pool (Rengar's Ferocity, rage, heat, flow, Mordekaiser's shield) starts empty, as it does at every respawn
+            // (CombatService.RespawnImmediately); the first spawn used to fill it, so Rengar began with five Ferocity and the glow on his arms.
+            Mana = champion.PrimaryResource.StartsLifeEmpty() ? 0.0 : Math.Max(0.0, levelOne.MaxMp),
             MaxMana = Math.Max(0.0, levelOne.MaxMp),
             Radius = champion.PathfindingRadius,
             CombatRadius = champion.CombatRadius,
