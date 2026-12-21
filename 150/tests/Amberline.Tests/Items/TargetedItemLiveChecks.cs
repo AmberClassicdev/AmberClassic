@@ -63,8 +63,10 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
+    private static string SlowOf(int item) => item == 3146 ? "HextechGunbladeDebuff" : "BilgewaterCutlass";
+
     [Check("items-live-cutlass-gunblade-shared-slow")]
-    public static void CutlassAndGunbladeRefreshTheSameUnmitigatedSlow()
+    public static void CutlassAndGunbladeSlowsAreUnmitigated()
     {
         foreach (var team in new[] { Team.Order, Team.Chaos })
         foreach (var first in new[] { 3144, 3146 })
@@ -77,14 +79,14 @@ public static partial class ChampionLiveRegressionChecks
             enemy.MaxHealth = enemy.Health = 10000;
             match.Cast(0, 4, enemy);
             var firstFlight = first == 3146 ? AdvanceGunbladeToRetirement(match) : 0.0;
-            TestAssert.Near(3, enemy.Buffs.Single(b => b.Name == "BilgewaterCutlass").ExpiresAt, 0);
+            TestAssert.Near(3, enemy.Buffs.Single(b => b.Name == SlowOf(first)).ExpiresAt, 0);
             match.Runtime.Buffs.TickBuffs(enemy, 1);
             enemy.Hardness = .75;
             enemy.MaxHealth = enemy.Health = 10000;
             match.Cast(0, 5, enemy);
             var secondFlight = first == 3144 ? AdvanceGunbladeToRetirement(match) : 0.0;
-            var slow = enemy.Buffs.Single(b => b.Type == BuffType.Slow);
-            TestAssert.Equal("BilgewaterCutlass", slow.Name);
+            // 1.0.0.150: each item has its own slow (HextechGunbladeDebuff is new), so the second does not renew the first.
+            var slow = enemy.Buffs.Single(b => b.Name == SlowOf(first == 3144 ? 3146 : 3144));
             TestAssert.Near(3, slow.ExpiresAt, 0);
             TestAssert.Near(-.5, slow.Payload.MoveSpeedMult, 0);
             TestAssert.Near(60 - firstFlight - secondFlight, hero.ItemCooldowns[0], 1e-9);
@@ -138,7 +140,7 @@ public static partial class ChampionLiveRegressionChecks
                     $"{item} wire damage is flat at AD={attackDamage}, AP={abilityPower}");
 
             var slow = enemy.Buffs.Single(buff => buff.Type == BuffType.Slow);
-            TestAssert.Equal("BilgewaterCutlass", slow.Name, $"{item} keeps shared slow name");
+            TestAssert.Equal(item == 3146 ? "HextechGunbladeDebuff" : "BilgewaterCutlass", slow.Name, $"{item} slows under its own buff name (Riot 1.0.0.150)");
             TestAssert.Near(-0.5, slow.Payload.MoveSpeedMult, 0,
                 $"{item} keeps shared slow strength");
         }

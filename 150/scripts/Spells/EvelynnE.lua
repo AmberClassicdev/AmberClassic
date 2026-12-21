@@ -6,7 +6,8 @@
 -- Riot's 1.0.0.151 traffic (12 games with Evelynn, no 151 change to her; 172 casts): at the hit, the EvelynnE buff, then the first strike,
 -- then both Dark Frenzy stacks on a champion (two counts in the frame), Evelynn_E_tar.troy twice (this create, flags 0x20 on the unit, and the
 -- record's hit effect at spine with Evelynn as the fourth id: BbHookRouter.RecordHitBesideScript); the second strike, same amount, comes
--- 0.08 to 0.26 s later (median 0.15 over the visible casts, spectator timestamps): EvelynnEStrike.lua, 0.15 s (choice, no finer source).
+-- 0.03 to 0.29 s later, spread evenly (median 0.15): the target's next pass, every 0.26 s, whatever its phase. EvelynnEStrike.lua therefore
+-- ends at the first pass after the strike (0.01 s); with 0.15 s of its own it struck 0.15 to 0.42 s later.
 local Frenzy = {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "WLevel", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
     OwnerVar = "Owner", Function = GetSlotSpellLevel}},
@@ -48,7 +49,7 @@ TargetExecuteBuildingBlocks = {
   {Function = BBMath, Params = {Src1Var = "Damage", Src2Var = "APDamage", Src1Value = 0, Src2Value = 0, DestVar = "Damage", DestVarTable = "NextBuffVars",
     MathOp = MO_ADD}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "EvelynnEStrike", BuffAddType = BUFF_STACKS_AND_OVERLAPS,
-    StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 100, NumberOfStacks = 1, Duration = 0.15, BuffVarsTable = "NextBuffVars",
+    StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 100, NumberOfStacks = 1, Duration = 0.01, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
 }
 OnBuffActivateBuildingBlocks = {

@@ -68,7 +68,7 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
         "BushwhackDebuff", "VayneSilveredDebuff", "VayneSilverParticle1",
         "VayneHunted", "OdinLightbringer", "WormAttack", "WrathDamage", "WrathDebuff",
         "Burning", "DragonBurning", "EntropyBurning", "Mourning", "Slow", "Cripple", "BlackOmen",
-        "MaladyCounter", "BlackCleaver", "ItemSlow", "BilgewaterCutlass",
+        "MaladyCounter", "BlackCleaver", "ItemSlow", "BilgewaterCutlass", "HextechGunbladeDebuff",
         "AbyssalScepterAura", "RallyingBanner", "FrozenHeartAura",
     ];
 
