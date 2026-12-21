@@ -251,7 +251,7 @@ public static partial class ChampionLiveRegressionChecks
     {
         // The record's missile (Zyra_Dummy_Controller.troy) draws nothing: the vines are Zyra_E_sequence_impact set on the ground, with or
         // without a unit hit and none bound to a unit. Riot's 1.0.0.150/152 servers (208 casts in the replays) send six, 140 units apart, the
-        // first in the frame the cast ends (0.26 s after the CastSpellAns) and then one every 0.124 s, from 927 units out back to 227.
+        // first in the frame the cast ends (0.26 s after the CastSpellAns) and then one every 0.124 s, from 227 units out to 927 (outward from Zyra).
         using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
         var zyra = match.Hero(0);
         match.Hero(1).Position = new Position2(1000.0, 13000.0);
