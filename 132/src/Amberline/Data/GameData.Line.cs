@@ -17,4 +17,11 @@ public sealed partial class GameData
         "jarvanivdemacianstandard" => 0.115,
         _ => null,
     };
+
+    /// <summary>
+    /// The 1.0.0.132 client's record fix-up after the load (0x822fb0) keeps <c>MissileSpeed</c> within 0 to 5000. Hate Spike's bolt ships 10000,
+    /// the only record over the cap, and the recorded games (265 games, 22 December 2026) fly it at 5000: with a server step of 1/30 s its hit
+    /// waits one step from 167 units on (212 of 234 hits at 165 to 330 units, 3 of 171 under 165).
+    /// </summary>
+    static partial void LineMissileSpeed(ref double speed) => speed = Math.Clamp(speed, 0.0, 5000.0);
 }
