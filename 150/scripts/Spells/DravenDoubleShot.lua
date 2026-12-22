@@ -17,5 +17,7 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetOffsetAngle, Params = { UnitVar = "Owner", OffsetPointVar = "TargetPos", OutputAngleVar = "ThrowAngle" } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 1000000, OffsetAngle = 90, OffsetAngleVar = "ThrowAngle", PositionVar = "ESideOne", PositionVarTable = "CharVars" } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 1000000, OffsetAngle = -90, OffsetAngleVar = "ThrowAngle", PositionVar = "ESideTwo", PositionVarTable = "CharVars" } },
-  { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "TargetPos", EndPosVar = "TargetPos", OverrideCastPosition = false, SlotType = ExtraSlots, SlotNumber = 0, OverrideForceLevel = 0, OverrideForceLevelVar = "Level", OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false } },
+  -- The axes leave the ground at his feet: all 104 missile packets of Riot's 1.0.0.151 replays have the launch position bit (0x08 of the
+  -- cast info) and his own ground position. Without the bit the client starts them at the hand bone.
+  { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "TargetPos", EndPosVar = "TargetPos", OverrideCastPosition = true, OverrideCastPosVar = "Owner", SlotType = ExtraSlots, SlotNumber = 0, OverrideForceLevel = 0, OverrideForceLevelVar = "Level", OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false } },
 }
