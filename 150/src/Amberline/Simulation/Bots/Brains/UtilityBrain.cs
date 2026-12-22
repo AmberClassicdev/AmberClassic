@@ -5049,7 +5049,7 @@ public sealed partial class UtilityBrain : IBrain
             if (m.Team == me.Team || m.Dead || !m.Targetable || UnderEnemyTurret(o, m.Position, 0.0) || Exposed(o, m.Position)) continue;
             if (Distance(m.Position, me.Position) > 3500.0 || BehindTheirTurret(o, m)) continue;
             // The team's plan keeps it on the group's lane.
-            if (_plan != Plan.None && m.Lane >= 0 && m.Lane != o.LaneId) continue;
+            if ((_plan != Plan.None || Waved(o)) && m.Lane >= 0 && m.Lane != o.LaneId || TooDeep(o, m)) continue;
             if (best is null || Distance(m.Position, me.Position) < Distance(best.Position, me.Position)) best = m;
         }
         _lateWave = best?.Id ?? 0;
@@ -5079,7 +5079,7 @@ public sealed partial class UtilityBrain : IBrain
         foreach (var m in o.Minions)
         {
             if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) ||
-                LeavesWave(o, m)) continue;
+                LeavesWave(o, m) || TooDeep(o, m)) continue;
             var gap = Distance(m.Position, me.Position) - me.AttackRange - me.Radius - m.Radius;
             if (gap > LastHitWalk) continue;
             var slips = Slips(m.Id);
@@ -5115,7 +5115,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         else if (weakest is not null && !heroesNear) Orbwalk(o, weakest, acts);
         else if (!heroesNear && o.Minions.Where(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId && Hittable(o, m) &&
-                     !LeavesWave(o, m)).OrderBy(m => Distance(m.Position, me.Position)).FirstOrDefault() is { } wave &&
+                     !LeavesWave(o, m) && !TooDeep(o, m)).OrderBy(m => Distance(m.Position, me.Position)).FirstOrDefault() is { } wave &&
                  Distance(wave.Position, me.Position) > me.AttackRange + me.Radius + wave.Radius + 300.0)
             // A wave out of reach (Farm starts at 1600 now): it walks up to it rather than holding back.
             Hold(o, KeepOutOfTurrets(o, Toward(wave.Position, me.Position, me.AttackRange + me.Radius + wave.Radius)), acts);
