@@ -22,6 +22,9 @@ public sealed partial class UtilityBrain
         var me = o.Self.Unit;
         _errand = o.Mind!.OrdersOf(me.Id);
         _call = o.Mind.FightOf(me.Id);
+        // Weaker players do not all answer the team's call (BotTuning.Teamwork): this one stays with its lane for this structure or boss.
+        if (_errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss or TeamMind.Errand.Defend && !Cooperates("errand", _errand.Target, o.Time, 40.0))
+            _errand = new TeamMind.Orders(TeamMind.Errand.Lane, _lane, 0, me.Position, 0.55, "own");
         _plan = Plan.None;
         _planLane = -1;
         if (o.Map == CrystalScar)
