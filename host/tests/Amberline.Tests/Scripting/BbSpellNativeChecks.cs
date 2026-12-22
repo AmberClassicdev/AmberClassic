@@ -63,7 +63,8 @@ public static class BbSpellNativeChecks
     /// Batch 256: the cone's four planes (the two sides at the half angle, a front plane through the origin and a far plane at
     /// the cone distance) admit a unit while every plane's distance plus <c>0.5 * max(BBox.Size.x, BBox.Size.z) + 0.001</c> is positive.
     /// The box is the unit's bound-box recalculation: SkinScale times the mean of the skin's X and Z vertex extents, times
-    /// the model scale. So a unit whose centre is outside a side plane, or behind the caster, by less than that half width is hit.
+    /// the model scale. So a unit whose centre is outside a side plane, or behind the caster, by less than that half width is hit. On a line whose
+    /// <c>CombatRules.ConeWidthIsSelectionRadius</c> is set the half width is half the unit's selection radius.
     /// </summary>
     [Check("scripting.bb-cone-planes-widen-by-the-units-bounding-box")]
     public static void ConePlanesWidenByTheUnitsBoundingBox()
@@ -75,7 +76,9 @@ public static class BbSpellNativeChecks
         var foe = match.Foe;
         var spell = match.Runtime.Spells.SpellDataOf(hero, 1);
         var halfAngle = spell.Raw.TryGetValue(0x8a05f8b9, out var raw) && raw.IsNumeric ? raw.AsDouble() : 24.76;
-        var widen = GameData.Default.SkinHalfWidth(foe.ChampionName, foe.SkinId) + 0.001;
+        TestAssert.True(foe.SelectionRadius > 0.0, "the foe has a selection radius");
+        var widen = (Amberline.Simulation.Combat.CombatRules.ConeWidthIsSelectionRadius
+            ? 0.5 * foe.SelectionRadius : GameData.Default.SkinHalfWidth(foe.ChampionName, foe.SkinId)) + 0.001;
         Console.WriteLine($"cone: foe {foe.ChampionName} skin {foe.SkinId} widen {widen:0.000}, half angle {halfAngle}");
         TestAssert.True(widen > 5.0, $"a champion's half width is tens of units ({widen})");
         var origin = hero.Position;

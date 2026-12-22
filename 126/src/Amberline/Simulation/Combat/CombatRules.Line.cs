@@ -17,4 +17,7 @@ public static partial class CombatRules
 
     /// <summary>Whether a unit under a script's own invulnerability (Kayle's Intervention) can still be targeted. Not checked for 1.0.0.126.</summary>
     public const bool InvulnerableStaysTargetable = false;
+
+    /// <summary>Whether a cone spell widens a unit by half its selection radius instead of its mesh's box. Not checked for 1.0.0.126.</summary>
+    public const bool ConeWidthIsSelectionRadius = false;
 }
