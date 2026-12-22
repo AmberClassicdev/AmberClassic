@@ -2,19 +2,13 @@
 -- back with their kept cooldowns (HammerReady0-2), the cannon's are kept (GunReady0-2), Jayce gains JayceStanceHammer (armor and magic
 -- resist), his next hammer attack is charged (JaycePassiveMeleeAttack) and he gets the same haste for 1.5 s (Riot's 1.0.0.151 server: 1.5 s on the change to the hammer, 1.25 s to the
 -- cannon; the 150 passive text gives 1.25 s; Jayce has no change in 151). His attack slots go back to the hammer's (BBSetAttackSlots150)
--- and his animations to the hammer's (the cannon's overrides cleared). A cannon attack override still set (Hyper Charge) is removed.
+-- and his animations to the hammer's (Idle1, Run and Spell1 given back in the cast's frame, as Riot's server did; JayceRunSpeed.lua). A cannon attack override still set (Hyper Charge) is removed.
 SelfExecuteBuildingBlocks = {
   {Function = BBSetAttackSlots150, Params = {TargetVar = "Owner", Slot1 = 0, Slot2 = 1, CritSlot = 4}},
   {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Idle1", OwnerVar = "Owner"}},
   {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Run", OwnerVar = "Owner"}},
-  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Run_fast", OwnerVar = "Owner"}},
-  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Attack1", OwnerVar = "Owner"}},
-  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Attack2", OwnerVar = "Owner"}},
-  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Crit", OwnerVar = "Owner"}},
+  {Function = BBSetVarInTable, Params = {DestVar = "RunAnim", DestVarTable = "CharVars", SrcValue = 1}},
   {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Spell1", OwnerVar = "Owner"}},
-  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Spell2", OwnerVar = "Owner"}},
-  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Spell3", OwnerVar = "Owner"}},
-  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Spell4", OwnerVar = "Owner"}},
   {Function = BBGetGameTime, Params = {SecondsVar = "Now"}},
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "Left", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
     OwnerVar = "Owner", Function = GetSlotSpellCooldownTime}},
