@@ -11,7 +11,8 @@ public sealed partial class TeamMind
     public enum Errand { None, Lane, Press, Defend, Boss, Take, Keep, Come }
 
     /// <param name="Depth">How far along its lane it may go without the team (1: no limit).</param>
-    public readonly record struct Orders(Errand Kind, int Lane = -1, uint Target = 0, Position2 At = default, double Depth = 1.0, string Why = "");
+    /// <param name="Bare">The turret falls to those sent before its shots take half their health, sooner than with a wave (BareSeconds).</param>
+    public readonly record struct Orders(Errand Kind, int Lane = -1, uint Target = 0, Position2 At = default, double Depth = 1.0, string Why = "", bool Bare = false);
 
     private readonly Dictionary<uint, Orders> _orders = new();
     private readonly Dictionary<uint, double> _orderedAt = new();
@@ -126,6 +127,21 @@ public sealed partial class TeamMind
         var near = o.Minions.Where(m => m.Team == _team && !m.Dead && MinimalBrain.Distance(m.Position, s.Position) < 1100.0).ToList();
         static double Dps(IEnumerable<UnitView> wave) => wave.Sum(m => m.AttackDamage * (m.AttackPeriod > 0.05 ? 1.0 / m.AttackPeriod : 0.6) * 0.7);
         if (near.Count >= 2) return (near.Count, 0.0, Dps(near));
+        // The lane's route ends at the door of the base, 3000 short of the nexus on the Rift: a wave there read as one already at the nexus's
+        // turrets, and the team went to them without it. Inside, where the lanes meet, the nearest wave of any lane is the one that comes.
+        if (_tuning.Breaches && s.RoleLane < 0 && lane.Route.Count > 1)
+        {
+            var length = MinimalBrain.Distance(lane.Route[^1], s.Position);
+            var ours = o.Minions.Where(m => m.Team == _team && !m.Dead && MinimalBrain.Distance(m.Position, s.Position) < length + 1500.0)
+                .OrderBy(m => MinimalBrain.Distance(m.Position, s.Position)).ToList();
+            if (ours.Count > 0)
+            {
+                var head = ours[0].Position;
+                var with = ours.Where(m => MinimalBrain.Distance(m.Position, head) < 900.0).ToList();
+                var against = o.Minions.Count(m => m.Team != _team && !m.Dead && MinimalBrain.Distance(m.Position, head) < 1300.0);
+                return (with.Count, Math.Clamp(Math.Max(0.0, MinimalBrain.Distance(head, s.Position) - 900.0) / 325.0 + against * 1.2, 0.0, 60.0), Dps(with));
+            }
+        }
         var front = PointAt(lane.Route, lane.Ours);
         var first = o.Minions.Where(m => m.Team == _team && !m.Dead && m.Lane == lane.Id && MinimalBrain.Distance(m.Position, front) < 1300.0).ToList();
         if (first.Count == 0) return (0, 60.0, 0.0);
@@ -133,6 +149,9 @@ public sealed partial class TeamMind
         var blocked = o.Minions.Count(m => m.Team != _team && !m.Dead && m.Lane == lane.Id && MinimalBrain.Distance(m.Position, front) < 1300.0);
         return (first.Count, Math.Clamp(way / 325.0 + blocked * 1.2, 0.0, 60.0), Dps(first));
     }
+
+    /// <summary>For the checks: the seconds until the wave of the lane that leads to a structure is there.</summary>
+    internal double WaveArrives(Observation o, UnitView s) => Wave(o, Lanes(o).First(l => l.Next?.Id == s.Id), s).Eta;
 
     /// <summary>Seconds a group and its wave take to bring a structure down with their attacks.</summary>
     private static double TakeSeconds(UnitView s, IReadOnlyCollection<UnitView> by, bool with, double wave = 0.0)
@@ -451,6 +470,7 @@ public sealed partial class TeamMind
         var bestLane = -1;
         var bestScore = 0.0;
         List<UnitView>? team = null;
+        _pressBare = false;
         foreach (var lane in lanes)
         {
             if (lane.Next is not { } s) continue;
@@ -531,7 +551,7 @@ public sealed partial class TeamMind
                 // And one it already stands at is worth more than its time says: nobody has to walk.
                 : _steady && arrive < 5.0 ? 1.5 : 1.0) * (sure || finish ? 1.0 : part);
             if (score <= bestScore) continue;
-            (best, bestLane, bestScore, team, _ending) = (s, lane.Id, score, going.Select(g => g.Unit).ToList(), end);
+            (best, bestLane, bestScore, team, _ending, _pressBare) = (s, lane.Id, score, going.Select(g => g.Unit).ToList(), end, sure && bare < 1e5 && bare <= with + 2.0);
         }
         if (best is null)
         {
@@ -564,8 +584,12 @@ public sealed partial class TeamMind
             // They arrive together: one ahead of the others waits for half of them as far as he alone may go.
             var lane = lanes.First(l => l.Id == bestLane);
             var with = team.Where(m => Gap(m, u) < 1800.0).ToList();
-            var ahead = with.Count < Math.Max(2, (team.Count + 1) / 2) && with.Count < team.Count && !_ending;
-            orders[u.Id] = new Orders(Errand.Press, bestLane, best.Id, best.Position, ahead ? SafeDepth(o, lane, with) : 1.0, _ending ? "end" : Lead > 0 ? "numbers" : baron ? "baron" : "lead");
+            // One who comes up behind the others is not ahead of them. Counted so (game of 22 December 2026, 17:50 to 19:50), two stood 2300 short
+            // of three who waited for them at the door of the base.
+            var there = !_tuning.Breaches ? with.Count
+                : team.Count(m => Gap(m, u) < 1800.0 || MinimalBrain.Distance(m.Position, best.Position) < MinimalBrain.Distance(u.Position, best.Position));
+            var ahead = there < Math.Max(2, (team.Count + 1) / 2) && with.Count < team.Count && !_ending;
+            orders[u.Id] = new Orders(Errand.Press, bestLane, best.Id, best.Position, ahead ? SafeDepth(o, lane, with) : 1.0, _ending ? "end" : Lead > 0 ? "numbers" : baron ? "baron" : "lead", _pressBare);
             free.Remove(u.Id);
         }
     }
@@ -578,6 +602,8 @@ public sealed partial class TeamMind
 
     /// <summary>The structure gone for is the nexus, and it falls first whoever comes.</summary>
     private bool _ending;
+    /// <summary>The turret gone for is taken without waiting for a wave.</summary>
+    private bool _pressBare;
 
     private int _boss = -1;
     private double _bossUntil = -100.0;
