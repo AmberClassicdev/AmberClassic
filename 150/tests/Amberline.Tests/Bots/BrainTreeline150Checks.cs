@@ -115,4 +115,60 @@ public static partial class BrainChecks
             try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
+
+    [Check("brain.utility-150-treeline-structure-lanes")]
+    public static void TreelineStructuresBelongToTheirLane()
+    {
+        // Map 10's own places, and the two lanes in short.
+        List<Position2> top = [new(2981, 7283), new(2136, 9264), new(4427, 9726), new(10995, 9728), new(13291, 9261), new(12380, 7290)];
+        List<Position2> bottom = [new(2981, 7283), new(2130, 5241), new(4646, 4718), new(10776, 4715), new(13298, 5259), new(12380, 7290)];
+        int? Of(EntityKind kind, TurretTier? tier, double x, double z) => BrainSeats.LaneOnTreeline(kind, tier, new Position2(x, z), top, bottom);
+        TestAssert.Equal(0, Of(EntityKind.Turret, TurretTier.Inhibitor, 2136, 9264), "Order's top inhibitor turret (C_06)");
+        TestAssert.Equal(2, Of(EntityKind.Turret, TurretTier.Inhibitor, 2130, 5241), "Order's bottom inhibitor turret (C_07)");
+        TestAssert.Equal(2, Of(EntityKind.Turret, TurretTier.Outer, 10776, 4715), "Chaos's bottom outer turret");
+        TestAssert.Equal(0, Of(EntityKind.Inhibitor, null, 13285, 8408), "Chaos's top inhibitor");
+        TestAssert.Equal(-1, Of(EntityKind.Turret, TurretTier.Nexus, 2408, 7289), "a nexus turret is the base's");
+        TestAssert.Equal(-1, Of(EntityKind.Turret, TurretTier.Fountain, 1060, 7298), "so is the fountain's");
+        TestAssert.Equal(-1, Of(EntityKind.Nexus, null, 12380, 7290), "and the nexus");
+    }
+
+    [Check("brain.team-150-fountain-turret-and-seen-health")]
+    public static void TheTeamLeavesTheFountainTurretAndRemembersATurretsHealth()
+    {
+        Observation Open(double time)
+        {
+            var o = Rift(hp: 1.0, at: 9000);
+            o.Time = time;
+            o.Allies.Add(Ally(2, 9000, 100));
+            o.Allies.Add(Ally(3, 9000, -100));
+            var fountain = Turret(901, Team.Chaos, 10400);
+            (fountain.Shrine, fountain.Health, fountain.MaxHealth) = (true, 9999, 9999);
+            o.Structures.Add(fountain);
+            o.Structures.Add(new UnitView { Id = 902, Kind = UnitKind.Nexus, Team = Team.Chaos, Position = new Position2(10000, 0), Health = 5000, MaxHealth = 5000 });
+            return o;
+        }
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(Open(1500));
+        TestAssert.Equal(902u, mind.OrdersOf(2).Target, "with the base's turrets down, the nexus, never the fountain's turret");
+
+        Observation Siege(double time, bool seen)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Time = time;
+            var turret = Turret(903, Team.Chaos, 7000);
+            turret.RoleLane = 1;
+            turret.Visible = seen;
+            if (seen) turret.Health = 400;
+            o.Structures.Add(turret);
+            return o;
+        }
+        mind = new TeamMind(Team.Order, null);
+        var fresh = Siege(100, seen: false);
+        mind.See(fresh);
+        TestAssert.Equal(1300.0, fresh.Structures[0].Health, "one never seen is taken for whole");
+        mind.See(Siege(101, seen: true));
+        var hidden = Siege(102, seen: false);
+        mind.See(hidden);
+        TestAssert.Equal(400.0, hidden.Structures[0].Health, "out of sight it keeps the health it was last seen with");
+    }
 }

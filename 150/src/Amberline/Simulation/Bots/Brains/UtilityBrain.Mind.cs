@@ -22,6 +22,9 @@ public sealed partial class UtilityBrain
         var me = o.Self.Unit;
         _errand = o.Mind!.OrdersOf(me.Id);
         _call = o.Mind.FightOf(me.Id);
+        // Weaker players do not all answer the team's call (BotTuning.Teamwork): this one stays with its lane for this structure or boss.
+        if (_errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss or TeamMind.Errand.Defend && !Cooperates("errand", _errand.Target, o.Time, 40.0))
+            _errand = new TeamMind.Orders(TeamMind.Errand.Lane, _lane, 0, me.Position, 0.55, "own");
         _plan = Plan.None;
         _planLane = -1;
         if (o.Map == CrystalScar)
@@ -58,6 +61,13 @@ public sealed partial class UtilityBrain
     /// <summary>Its lane phase over, it clears waves as fast as it can: the wave pushed is what takes turrets, and the gold is the same.</summary>
     private bool Shoving(Observation o) => Minded(o) && o.Map != CrystalScar && !o.Mind!.Laning &&
         _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press or TeamMind.Errand.Defend;
+
+    /// <summary>The team's mind has given it a lane's waves to take.</summary>
+    private bool Waved(Observation o) => Minded(o) && Tuning.Waves && !o.Mind!.Laning && _errand.Kind == TeamMind.Errand.Lane;
+
+    /// <summary>A minion further along the lane than the team's mind holds safe for it; one it reaches from where it may stand is not.</summary>
+    private bool TooDeep(Observation o, UnitView m) => Waved(o) &&
+        Progress(o, m.Position) > _errand.Depth + (o.Self.Unit.AttackRange + 150.0) / LaneLength(o);
 
     private void TakeLane(Observation o, int lane)
     {

@@ -88,6 +88,8 @@ public sealed class UnitView
     public int RoleLane = -1;
     /// <summary>A Crystal Scar capture point's guardian held by the other team: it shoots like a turret but cannot be attacked.</summary>
     public bool Guardian;
+    /// <summary>A fountain's turret: nothing ever takes it, so it is neither a goal nor something to hold.</summary>
+    public bool Shrine;
     /// <summary>Amber Classic (Crystal Scar): a point under its own team's Garrison (SummonerOdinGarrison) or the other's (the debuff).</summary>
     public bool Garrisoned, GarrisonDebuffed;
     /// <summary>Amber Classic: Twitch's Deadly Venom stacks on this unit (BBGetBuffCountFromAll DeadlyVenom), shown over the unit to all.</summary>
