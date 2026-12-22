@@ -1,4 +1,5 @@
 using Amberline.Core;
+using Amberline.Core.Buffs;
 using Amberline.Data;
 using Amberline.Simulation;
 using Amberline.Simulation.Combat;
@@ -405,6 +406,65 @@ public static partial class ChampionLiveRegressionChecks
             for (var i = 0; i < 30 && HasBuff150(rengar, "RengarNewPassiveBuffDash"); i++) match.Runtime.Tick(1.0 / 30.0);
             TestAssert.False(HasBuff150(rengar, "RengarNewPassiveBuffDash"), "he lands");
             TestAssert.Equal(expected, rengar.ScriptAnimationOverrides.GetValueOrDefault("attack1"), $"Q ready {ready}: the landing hit changes nothing");
+        }
+    }
+
+    // Riot's 1.0.0.150/151 replays: run1_fast from 390 movement speed (381.1 and 388.5 keep the plain run), Run2 while he is stealthed, sent again
+    // on every pass, and the clip of his speed after the hunt.
+    [Check("scripting.authored150-rengar-run-clip-follows-his-speed")]
+    public static void RengarRun()
+    {
+        foreach (var skin in new[] { 0, 1 })
+        {
+            using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+            var rengar = match.Hero(0);
+            rengar.SkinId = skin;
+            match.Hero(1).Position = new Position2(rengar.Position.X + 3000.0, rengar.Position.Z);
+            string? Run() => rengar.ScriptAnimationOverrides.GetValueOrDefault("run");
+            void SpeedUpTo(double speed)
+            {
+                if (rengar.Buffs.FirstOrDefault(b => b.Name == "ProbeHaste") is { } old) match.Runtime.Buffs.RemoveBuff(rengar, old.Slot);
+                match.Runtime.Tick(0.1);
+                if (speed > rengar.Speed)
+                    match.Runtime.Buffs.AddBuff(rengar, "ProbeHaste", BuffType.Haste, 60.0, rengar.NetId, new BuffPayload { MoveSpeedPercent = speed / rengar.Speed - 1.0 });
+                match.Runtime.Tick(0.6);
+            }
+            match.Runtime.Tick(0.6);
+            TestAssert.Equal(null, Run(), $"skin {skin}: the plain run at {rengar.Speed}");
+            SpeedUpTo(388.5);
+            TestAssert.Near(388.5, rengar.Speed, 0.1, "the haste");
+            TestAssert.Equal(null, Run(), $"skin {skin}: the plain run at 388.5");
+            SpeedUpTo(390.1);
+            TestAssert.Near(390.1, rengar.Speed, 0.1, "the haste");
+            TestAssert.Equal("run1_fast", Run(), $"skin {skin}: the fast run at 390.1");
+            match.Clear();
+            match.Runtime.Tick(2.0);
+            TestAssert.False(string.Join("\n", Steps150(match, 0.5)).Contains("SetAnimStates"), $"skin {skin}: sent once, not on every pass");
+            foreach (var fast in new[] { true, false })
+            {
+                if (!fast) SpeedUpTo(0.0);
+                rengar.SpellCooldowns[3] = 0.0;
+                TestAssert.True(Cast150(match, rengar, 3, rengar.Position), "Thrill of the Hunt is cast");
+                match.Runtime.Tick(1.6);
+                TestAssert.True(HasBuff150(rengar, "RengarR"), "stealthed");
+                TestAssert.Equal("Run2", Run(), $"skin {skin}, fast {fast}: the stalking run");
+                match.Clear();
+                var sent = string.Join("\n", Steps150(match, 1.04)).Split("SetAnimStates").Length - 1;
+                TestAssert.True(sent is 3 or 4 or 5, $"skin {skin}, fast {fast}: sent on every pass ({sent} in 1.04 s)");
+                rengar.SpellCooldowns[1] = 0.0;
+                TestAssert.True(Cast150(match, rengar, 1, rengar.Position), "Battle Roar ends the hunt");
+                match.Runtime.Tick(0.4);
+                TestAssert.False(HasBuff150(rengar, "RengarR"), "the hunt is over");
+                TestAssert.Equal(fast ? "run1_fast" : null, Run(), $"skin {skin}, fast {fast}: the clip of his speed again ({rengar.Speed})");
+            }
+            // The stub says PersistsThroughDeath: still followed after a death.
+            rengar.Alive = false;
+            rengar.Health = 0.0;
+            match.Runtime.Combat.ScheduleRespawn(rengar);
+            for (var t = 0; t < 90 && !rengar.Alive; t++) match.Runtime.Tick(1.0);
+            TestAssert.True(rengar.Alive, "Rengar is back alive");
+            SpeedUpTo(420.0);
+            TestAssert.Equal("run1_fast", Run(), $"skin {skin}: the fast run after a death");
         }
     }
 
