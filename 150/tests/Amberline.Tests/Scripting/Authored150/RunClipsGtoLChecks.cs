@@ -1,6 +1,7 @@
 using Amberline.Core;
 using Amberline.Core.Buffs;
 using Amberline.Simulation;
+using Amberline.Simulation.Combat;
 using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
@@ -235,6 +236,48 @@ public static class Authored150RunClipsGtoLChecks
             TestAssert.Equal(clip, Clip(match, "run"), $"skin {skin}: the run during Raise Morale");
             match.Advance(7.0);
             TestAssert.Equal(null, Clip(match, "run"), $"skin {skin}: the plain run after it");
+        }
+    }
+
+    /// <summary>The effects that wait for a hit or for a unit that is no champion, which a duel of champions never shows (all in Riot's replays).</summary>
+    [Check("scripting.authored150-g-to-l-effects-of-a-struck-shield-and-of-a-minion")]
+    public static void EffectsOnAHit()
+    {
+        void Seen(Match match, WireCapture wire, string effect) =>
+            TestAssert.True(wire.Packets.Any(p => EffectNamed(p.Packet, effect)), $"{match.Champion}: {effect} is sent");
+        using (var match = Arena("Galio"))
+        {
+            var wire = Observe(match, Team.Order, match.Hero);
+            TestAssert.True(match.Cast(1, match.Hero), "Bulwark on himself");
+            match.Advance(0.5);
+            Seen(match, wire, "galio_bullwark_target_shield_01_self");
+            match.Runtime.Combat.ApplyHit(match.Foe.NetId, match.Hero.NetId, 100.0, DamageType.Magic, DamageSourceKind.Spell);
+            match.Advance(0.3);
+            Seen(match, wire, "galio_bullwark_shield_activate_self");
+            Seen(match, wire, "galio_bulwark_heal");
+        }
+        using (var match = Arena("LeeSin"))
+        {
+            var wire = Observe(match, Team.Order, match.Hero);
+            TestAssert.True(match.Cast(1, match.Hero), "Safeguard on himself");
+            match.Advance(0.5);
+            match.Runtime.Combat.ApplyHit(match.Foe.NetId, match.Hero.NetId, 900.0, DamageType.Magic, DamageSourceKind.Spell);
+            match.Advance(0.3);
+            Seen(match, wire, "blindMonk_W_shield_block");
+        }
+        using (var match = Arena("Leona"))
+        {
+            match.Ally.Position = new Position2(7100, 7100);
+            var minion = LaneMinion(match, new Position2(7500, 7000));
+            minion.Health = minion.MaxHealth = 5000;
+            var wire = Observe(match, Team.Order, match.Hero);
+            TestAssert.True(match.Cast(2, at: minion.Position), "Zenith Blade through a minion");
+            match.Advance(1.0);
+            Seen(match, wire, "Leona_ZenithBlade_sound");
+            Seen(match, wire, "Leona_Sunlight");
+            match.Runtime.Combat.ApplyHit(match.Ally.NetId, minion.NetId, 10.0, DamageType.Magic, DamageSourceKind.Spell);
+            match.Advance(0.3);
+            Seen(match, wire, "LeonaPassive_tar");
         }
     }
 }
