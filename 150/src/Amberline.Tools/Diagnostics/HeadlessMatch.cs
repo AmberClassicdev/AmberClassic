@@ -1034,7 +1034,8 @@ public static class HeadlessMatch
                 {
                     IBrain brain = options.Brain == "utility"
                         ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index)),
-                            tuning[participants[index].Team == Team.Order ? options.OrderProfile : options.ChaosProfile])
+                            tuning[participants[index].Team == Team.Order ? options.OrderProfile : options.ChaosProfile,
+                                BotTuning.ModeOf(options.MapId, GameMaps.IsAram(options.MapId, options.GameMode))])
                         : new MinimalBrain();
                     if (junglers.Contains(index)) brains.Attach(participants[index], brain, GameMaps.IsTreeline(options.MapId) ? 0 : 1, jungler: true);
                     else brains.Attach(participants[index], brain, lanes[members.IndexOf(index)]);
