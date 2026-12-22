@@ -74,7 +74,8 @@ public static partial class ChampionLiveRegressionChecks
         enemy.Position = new Position2(7400, 7000);
         match.Runtime.Tick(1.0);
         TestAssert.True(match.TryCastGround(0, 0, enemy.Position), "Dark Binding is accepted");
-        match.Runtime.Tick(0.5);
+        // The cast time (0.25 s) and the flight to the target's centre (400 units at 1200 per second), where the line hits (BbLineMissile.Contact).
+        match.Runtime.Tick(0.65);
         var net = enemy.Buffs.FirstOrDefault(buff => buff.Type == BuffType.Net);
         TestAssert.True(net is not null, "the target is netted by Dark Binding");
         TestAssert.True(net!.ExpiresAt >= 1.0, $"the net lasts its duration ({net.ExpiresAt} s left at rank 1)");

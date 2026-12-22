@@ -11,8 +11,8 @@ namespace Amberline.Simulation.Spells.Bb;
 /// in the shared projectile queue. It starts when the parent's windup ends, flies straight at the missile speed for the child's cast
 /// range and, because the child's <c>LineMissileBounces</c> is set, turns back toward its caster and flies home; every unit the
 /// swept line meets takes the child script's <c>TargetExecute</c> once per pass (the hit list is emptied at the turn: the spell
-/// text says it damages "each way"). The geometry mirrors the hand-written line missiles (contact radius = LineWidth + the unit's
-/// combat radius, <c>Geometry.SweptContact</c>), the turn mirrors the missile's update routine:
+/// text says it damages "each way"). A unit is met when the head passes its centre, no farther than LineWidth + the unit's combat radius to
+/// the side of the path (<see cref="Contact"/>), the turn mirrors the missile's update routine:
 /// at the end of its range a missile with a non-zero bounce count sets the bounced flag and aims at its caster's current position.
 /// Two more data rules of the same function: <c>LineMissileTrackUnits</c> (the line chases the unit its cast named, see <see cref="Track"/>) and
 /// <c>LineMissileCollisionFromStartPoint</c> (the swept contact starts at the launch point, see <see cref="Advance"/>).
@@ -45,6 +45,8 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
     private readonly double _width;
     private readonly HashSet<string> _flags;
     private readonly HashSet<uint> _hit = new();
+    // The units whose centre was still in front of the head at the end of the last step of this pass (Contact).
+    private readonly HashSet<uint> _ahead = new();
     // The script-visible life of the missile: launch, update and end hooks, BBDestroyMissile.
     private readonly BbMissileFlight _flight;
     // The worldless caster the replication layer builds for a line cast by a unit the clients never saw (Janna's TestCube); null otherwise.
@@ -208,6 +210,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
                 _bounces--;
                 _returning = true;
                 _hit.Clear();
+                _ahead.Clear();
             }
             else
             {
@@ -377,18 +380,25 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         // UrgotSwapMissile2: LineWidth 1200, CastRange 800, the only shipped lines this wide) are cast at the other champion about 800 away, and their
         // TargetExecute destroys them on the unit that holds UrgotSwapMarker; with the round end (1200 + 65) every arrow met that champion on its
         // first step and its 0x5D left in the flush of its 0x41, so no arrow flew. The owner's retail look: the arrows fly from one champion to the
-        // other. Retail's contact geometry is server-only; narrower lines keep the round end.
+        // other. The recorded games hold too few of these arrows to check the rule, so it stays as it was; every other line takes Contact's.
         var square = _width >= _range;
+        var heading = Heading(old, next);
         // A tracking line meets the unit it tracks on arrival only (Track, batch 707).
         var hits = system.World.Entities.Values
             .Where(unit => !_hit.Contains(unit.NetId) && !ReferenceEquals(unit, _tracked) && Admissible(system, unit))
             .Select(unit => (Unit: unit, Contact: square
                 ? Geometry.SweptHeadContact(old, next, unit.Position, _width + unit.CombatRadius, unit.CombatRadius)
-                : Geometry.SweptContact(old, next, unit.Position, _width + unit.CombatRadius)))
+                : Contact(old, heading, Math.Max(0.0, (next.X - old.X) * heading.X + (next.Z - old.Z) * heading.Z), unit)))
             .Where(item => item.Contact is not null)
             .OrderBy(item => item.Contact!.Value).ThenBy(item => item.Unit.NetId)
             .ToArray();
         _position = next;
+        if (!square)
+        {
+            _ahead.Clear();
+            foreach (var unit in system.World.Entities.Values)
+                if ((unit.Position.X - next.X) * heading.X + (unit.Position.Z - next.Z) * heading.Z > 0.0) _ahead.Add(unit.NetId);
+        }
         _flight.Move(next);
         foreach (var (unit, _) in hits)
         {
@@ -396,6 +406,44 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
             if (!unit.Alive || _flight.Destroyed) continue;
             Strike(system, unit);
         }
+    }
+
+    /// <summary>
+    /// Where in this step (its distance along it) the head meets <paramref name="unit"/>, or null. Recorded 1.0.0.132 games (238 Summoner's
+    /// Rift games, 45 803 passes of a line by a unit, 22 December 2026) show both parts of the rule:
+    /// <list type="bullet">
+    /// <item>Beside the path, the reach is LineWidth plus the unit's combat radius, as before (minions 48, champions 65 and 80).</item>
+    /// <item>Along the path, the hit comes when the head passes the unit's centre, not when the head's circle first touches the unit: the
+    /// damage follows that instant by 22 ms at the median for Mystic Shot (246 hits on standing units) and Spiral Blade (441), and comes 17 ms
+    /// before it for Howling Gale (97), where the first touch would be 54, 102 and 220 ms before it. So a line also stops hitting at its range
+    /// (a unit whose centre is beyond the end is missed; the circle reached LineWidth plus the radius farther), and a unit behind the start is
+    /// missed.</item>
+    /// </list>
+    /// Reconstruction: a unit that walks toward the head can step over it between two steps; one that was in front at the last step and is now
+    /// behind by no more than its radius is met at the start of this one. What retail does there is not measured.
+    /// </summary>
+    private double? Contact(Position2 from, Position2 heading, double step, Entity unit)
+    {
+        // A line with no direction at all has no path to be on.
+        if (heading.X == 0.0 && heading.Z == 0.0) return null;
+        var dx = unit.Position.X - from.X;
+        var dz = unit.Position.Z - from.Z;
+        var along = dx * heading.X + dz * heading.Z;
+        if (Math.Abs(dx * heading.Z - dz * heading.X) > _width + unit.CombatRadius || along > step + ContactSlack) return null;
+        if (along >= -ContactSlack) return Math.Max(0.0, along);
+        return along >= -unit.CombatRadius && _ahead.Contains(unit.NetId) ? 0.0 : null;
+    }
+
+    // The rounding of a position on the path: a unit exactly at the end point of the line is on it.
+    private const double ContactSlack = 1e-6;
+
+    /// <summary>The direction of a step; a step of no length keeps the line's own.</summary>
+    private Position2 Heading(Position2 from, Position2 to)
+    {
+        var dx = to.X - from.X;
+        var dz = to.Z - from.Z;
+        var length = Math.Sqrt(dx * dx + dz * dz);
+        return length > 1e-9 ? new Position2(dx / length, dz / length) : _direction;
     }
 
     private bool Admissible(SpellSystem system, Entity unit) =>

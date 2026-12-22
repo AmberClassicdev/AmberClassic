@@ -214,7 +214,8 @@ public static class ProgressionAssistCompositionChecks
         var ally = AddHero(runtime, 21, "Janna", Team.Order, new(5050, 5000));
         var victim = AddHero(runtime, 22, "Blitzcrank", Team.Chaos, new(5100, 5000));
         TestAssert.True(runtime.Spells.HandleCastRequest(ezreal,
-            Cast(1, ezreal.Position, ally.NetId), 0.0),
+            // Aimed at the ally: a cast at his own feet leaves from a rounded position and flies away from her.
+            Cast(1, ally.Position, ally.NetId), 0.0),
             "Ezreal W production cast accepted");
         runtime.Spells.Tick(0.3);
         runtime.Spells.Tick(0.5);

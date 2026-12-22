@@ -45,6 +45,16 @@ public static partial class CombatRules
     public const bool InvulnerableStaysTargetable = true;
 
     /// <summary>
+    /// Whether a cone spell widens a unit by half its <c>Data*SelectionRadius</c> (the client's mOverrideCollisionRadius) instead of half its
+    /// mesh's box. Recorded 1.0.0.132 games (238 Summoner's Rift games, 22 December 2026, the cast lists of Feral Scream, Force Pulse, Incinerate,
+    /// Heavenly Wave and Syphon of Destruction): the measured half width is 57 for a selection radius of 115, 70 for 140, 50 for 100 and 68 to 72
+    /// for 135. Where the two widths disagree on a standing unit, this one is right for 83 of 96 minions, 22 of 23 champions and 7 of 8 monsters.
+    /// A unit without the key (the wolves: 81 to 88 measured, mesh 88.6) keeps the mesh. Reconstruction: a unit's model scale is not applied to the
+    /// selection radius; its effect is not measured.
+    /// </summary>
+    public const bool ConeWidthIsSelectionRadius = true;
+
+    /// <summary>
     /// Seconds a lane minion's or camp monster's attack timer runs past its period. Recorded 1.0.0.132 games (48 Summoner's Rift games,
     /// autoattaques.md A6, 20 December 2026): the median time between two hits of one unit on the recording player was 0.845 s for a melee
     /// minion (period 0.800), 1.502 for a caster (1.493), 1.035 for a cannon (1.000), 1.495 for a super minion (1.440), 1.508 for the wolves

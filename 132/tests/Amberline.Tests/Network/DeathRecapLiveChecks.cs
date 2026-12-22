@@ -721,8 +721,10 @@ public static class DeathRecapLiveChecks
         caster.AbilityPower = 0.0;
         // Restore the production stat/passive state before measuring the
         // expected resolved amount. The initial champion tick installs
-        // Orianna's self-ball defense before the delayed W is cast.
+        // Orianna's self-ball defense before the delayed W is cast. A second, not one step: her ball's own aura takes up to that long to
+        // reach her, and the W, which now lands when its head passes her centre, comes after it.
         match.Runtime.Tick(0.01);
+        match.Runtime.Tick(1.0);
         match.Runtime.HeroStats.Refresh(victim);
         var preImpactSpellBlock = victim.SpellBlock;
         TestAssert.True(preImpactSpellBlock > 0.0,

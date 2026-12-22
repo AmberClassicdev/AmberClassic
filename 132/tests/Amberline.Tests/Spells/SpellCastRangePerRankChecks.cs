@@ -179,14 +179,15 @@ public static partial class ChampionLiveRegressionChecks
         // from a base-first table (index 0 is CastRange),
         // and the cast packet carries the level as rank - 1, so rank 1 flies the base 1100 and rank 5 flies CastRange4, 1200.
         // Batch 433 restated this check: it expected 1200 at rank 1, the rank read as the table index.
+        // Restated 22 December 2026 (recorded 1.0.0.132 games, BbLineMissile.Contact): the line meets a unit whose centre its head passes, so it
+        // stops hitting at its reach; it expected a target 100 past the reach to be touched by the circle around the head.
         foreach (var (rank, reach) in new[] { (1, 1100.0), (5, 1200.0) })
-        foreach (var distance in new[] { reach + 100.0, reach + 131.0 })
+        foreach (var distance in new[] { reach - 5.0, reach + 5.0 })
         {
             using var match = new Match("Ezreal", Team.Order, enemyChampion: "Vayne");
             var hero = match.Hero(0); var target = match.Hero(1);
             hero.SpellRanks[0] = rank;
             TestAssert.Near(65, target.CombatRadius, 0);
-            // Width 60 + combat radius 65 = 125: a target 100 past the reach is touched, one 131 past it is not.
             target.Position = hero.Position + new Position2(distance, 0);
             SpellStep(match, 0);
             var health = target.Health;
@@ -194,7 +195,7 @@ public static partial class ChampionLiveRegressionChecks
             SpellStep(match, GameData.Default.Spell("EzrealMysticShot", 5).CastTime + .01);
             TestAssert.Equal(1, EzrealFlights.InFlight(match.Runtime.Spells, hero).Length, $"rank {rank}: one missile in the air");
             SpellStep(match, 2);
-            TestAssert.Equal(distance < reach + 125.0, target.Health < health, $"rank {rank}, target at {distance}");
+            TestAssert.Equal(distance < reach, target.Health < health, $"rank {rank}, target at {distance}");
         }
     }
 }

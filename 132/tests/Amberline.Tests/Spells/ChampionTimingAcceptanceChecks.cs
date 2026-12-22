@@ -757,7 +757,8 @@ public static partial class ChampionLiveRegressionChecks
             runtime.Tick(.001);
             foreach (var capture in match.Captures)
                 TestAssert.False(capture.Packets.Any(p => Opcode(p) == 0x5E), $"{champion}: no retirement on caster death");
-            runtime.Tick(.6);
+            // Howling Gale reaches the enemy's centre, 600 units away at 900 per second, after 0.67 s (BbLineMissile.Contact).
+            runtime.Tick(.7);
             foreach (var capture in match.Captures)
             {
                 var hit = capture.Packets.Single(p => Opcode(p) == 0x69).Plaintext.Span;
