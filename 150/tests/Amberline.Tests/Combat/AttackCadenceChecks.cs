@@ -215,7 +215,7 @@ public static class AttackCadenceChecks
         const double Window = 12.0;
         try
         {
-            foreach (var mapId in new[] { GameMaps.Normal, GameMaps.Tutorial, GameMaps.TwistedTreeline, GameMaps.CrystalScar })
+            foreach (var mapId in new[] { GameMaps.Normal, GameMaps.Tutorial, GameMaps.TwistedTreeline, GameMaps.CrystalScar }.Concat(Core.RiftScenesChecks.Present()))
             {
                 var paths = GameDataPaths.Default.ForMap(mapId);
                 using var runtime = StartTwoSeatMatch(mapId);

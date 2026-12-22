@@ -1357,7 +1357,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         // Amber Classic (owner, 17 December 2026): the Twisted Treeline too, for a team of three or more.
         var launchMap = LaunchMap(game).MapId;
         var twistedTreeline = GameMaps.IsTreeline(launchMap);
-        if (!(launchMap == GameMaps.Normal || twistedTreeline) ||
+        if (!(GameMaps.IsRift(launchMap) || twistedTreeline) ||
             game.GameMode == GameMaps.TutorialMode || !AirGameDtos.SpellNamesFor(launchMap).Values.Contains("SummonerSmite"))
             return bots;
         static bool Smite(MatchPlayer p) => p.SummonerSpell1 == "SummonerSmite" || p.SummonerSpell2 == "SummonerSmite";

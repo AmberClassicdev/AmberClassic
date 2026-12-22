@@ -23,8 +23,14 @@ public static class DominionMapPacketChecks
         TestAssert.Equal("CLASSIC", ModeOf(LoadingPackets.SynchVersionS2C(mapId: GameMaps.TwistedTreeline2012)), "the Twisted Treeline keeps CLASSIC");
         TestAssert.Equal("ARAM", ModeOf(LoadingPackets.SynchVersionS2C(mapId: GameMaps.Tutorial, mode: GameMaps.AramMode)),
             "the Proving Grounds' ARAM is Map3 in ARAM");
-        // 1.0.0.150 plays no Harrowing rift (2), old Twisted Treeline (4) or winter rift (6).
-        foreach (var refused in new[] { 2, 4, 6, 9 })
+        // NOT RETAIL (owner): the old Twisted Treeline (4) and Summoner's Rift in autumn (2) and winter (6), the maps the client loads by this id.
+        foreach (var added in new[] { 2, 4, 6 })
+        {
+            var packet = LoadingPackets.SynchVersionS2C(mapId: added);
+            TestAssert.Equal(added, MapIdOf(packet), $"map {added}'s id");
+            TestAssert.Equal("CLASSIC", ModeOf(packet), $"map {added} is CLASSIC");
+        }
+        foreach (var refused in new[] { 5, 7, 9 })
             TestAssert.Throws<ArgumentOutOfRangeException>(() => LoadingPackets.SynchVersionS2C(mapId: refused));
     }
 

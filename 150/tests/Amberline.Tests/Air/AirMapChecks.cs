@@ -10,9 +10,8 @@ namespace Amberline.Tests.Air;
 /// <summary>
 /// The maps of 1.0.0.150's custom games in AIR 1.70. AIR 1.70's own map table (AirGeneratedContent.swf, MapGeneratedData.fillMapData) and
 /// its CreatePracticeGameController.createGame: Summoner's Rift (1, CLASSIC), the Proving Grounds' ARAM (7, ARAM), The Crystal Scar (8,
-/// ODIN) and the new Twisted Treeline (10, CLASSIC, six players). The Harrowing and winter rifts (2, 6) and the old Twisted Treeline (4)
-/// are not offered (owner, 19 December 2026: the client listed "**SummonersRiftWinter", the name of a map with no map_displayname_ text),
-/// and the game servers refuse them. The normal queue plays Summoner's Rift.
+/// ODIN) and the new Twisted Treeline (10, CLASSIC, six players). NOT RETAIL (owner, 22 December 2026): Summoner's Rift in autumn (2) and in
+/// winter (6) are offered when the host's game folder has them; the old Twisted Treeline (4) has no tile. The normal queue plays Summoner's Rift.
 /// </summary>
 public static class AirMapChecks
 {
@@ -26,13 +25,17 @@ public static class AirMapChecks
         RunQueueAsync().GetAwaiter().GetResult();
 
     /// <summary>The parts of the map list that need no account: AIR 1.70's map rows, the refusals, the launch map, the spells, All Random's config.</summary>
-    [Check("server.air150-map-table-launch-and-spells")]
+    [Check("server.air150-map-table-launch-and-spells", Serial = true)] // Serial: it sets which maps the host has.
     public static void TheMapTableLaunchAndSpells()
     {
-        TestAssert.Equal(new[] { 1, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(), "gameMapEnabledDTOList names maps 1, 7, 8 and 10");
+        WithHostMaps([], () => TestAssert.Equal(new[] { 1, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(),
+            "without the autumn and winter folders gameMapEnabledDTOList names maps 1, 7, 8 and 10"));
+        WithHostMaps([6], () => TestAssert.Equal(new[] { 1, 6, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(), "each comes with its own folder"));
+        WithHostMaps([2, 6], () => TestAssert.Equal(new[] { 1, 2, 6, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(), "and both with both"));
         foreach (var (map, name, display, players_) in new[]
                  {
-                     (1, "SummonersRift", "Summoner's Rift", 10), (7, "ProvingGroundsARAM", "The Proving Grounds", 10),
+                     (1, "SummonersRift", "Summoner's Rift", 10), (2, "SummonersRiftWinter", "Summoner's Rift (Autumn)", 10),
+                     (6, "SummonersRiftXmas", "Summoner's Rift (Winter)", 10), (7, "ProvingGroundsARAM", "The Proving Grounds", 10),
                      (8, "CrystalScar", "The Crystal Scar", 10), (10, "TwistedTreeline", "The Twisted Treeline", 6),
                  })
         {
@@ -42,7 +45,14 @@ public static class AirMapChecks
             TestAssert.Equal(players_, Convert.ToInt32(row["totalPlayers"]), $"map {map}'s size is AIR 1.70's");
         }
         foreach (var map in new[] { 2, 6 })
-            TestAssert.False(Amberline.Core.GameMaps.IsSupported(map), $"the game server refuses map {map}");
+        {
+            TestAssert.True(Amberline.Core.GameMaps.IsSupported(map), $"NOT RETAIL: the game server plays map {map}");
+            TestAssert.Equal((map, (string?)null), PlatformGames.LaunchMap(new PlatformGames.Lobby(1, "Launch", "", 1, 10) { MapId = map, Mode = "CLASSIC" }),
+                $"map {map} launches as itself");
+            TestAssert.Equal("Map" + map, Amberline.Data.GameDataPaths.MapFolder(map), $"from LEVELS/Map{map}");
+            TestAssert.Equal(AirGameDtos.SpellNamesFor(1).Values.Order(StringComparer.Ordinal).ToArray(),
+                AirGameDtos.SpellNamesFor(map).Values.Order(StringComparer.Ordinal).ToArray(), $"map {map} offers Summoner's Rift's summoner spells");
+        }
         TestAssert.True(Amberline.Core.GameMaps.IsSupported(4), "NOT RETAIL: the game server plays the old Twisted Treeline (map 4)");
 
         PlatformGames.Lobby Custom(int map, string mode) => new(1, "Launch", "", 1, 10) { MapId = map, Mode = mode };
@@ -78,8 +88,51 @@ public static class AirMapChecks
         TestAssert.Equal("Map4", Amberline.Data.GameDataPaths.MapFolder(Amberline.Core.GameMaps.TwistedTreeline), "from LEVELS/Map4");
     }
 
-    [Check("server.air150-custom-game-maps-are-1-7-8-10")]
-    public static void TheCustomGameMapsAreAir170s() => RunOfferAsync().GetAwaiter().GetResult();
+    [Check("server.air150-custom-game-maps-are-1-7-8-10", Serial = true)] // Serial: it sets which maps the host has.
+    public static void TheCustomGameMapsAreAir170s() => WithHostMaps([], () => RunOfferAsync().GetAwaiter().GetResult());
+
+    /// <summary>NOT RETAIL (owner, 22 December 2026): the autumn and winter rifts, created and searched like Summoner's Rift.</summary>
+    [Check("server.air150-custom-games-offer-the-autumn-and-winter-rifts", Serial = true)]
+    public static void TheAutumnAndWinterRiftsAreOffered() => WithHostMaps([2, 6], () => RunRiftScenesAsync().GetAwaiter().GetResult());
+
+    private static async Task RunRiftScenesAsync()
+    {
+        var root = TemporaryDirectory("league-air150-rift-scenes");
+        try
+        {
+            using var accounts = new PlatformAccounts(Path.Combine(root, "accounts"));
+            await using var manager = NonLaunchingManager(root);
+            var games = new PlatformGames(accounts, manager, "127.0.0.1", new MovableClock(OutsideWindow));
+            var sessions = new PlatformSessions(accounts);
+            var rpc = new PlatformServices(accounts, sessions, games);
+            var players = Enumerable.Range(1, 3).Select(index =>
+                accounts.RegisterPublic("scenes" + index, "testing-password", "Scenes " + index)).ToArray();
+            Login(sessions, "first", players[0]);
+            TestAssert.Equal(new[] { 1, 2, 6, 7, 8, 10 }, MapIds(rpc), "getGameMapSet offers both");
+            foreach (var (map, name, player) in new[] { (2, "SummonersRiftWinter", players[1]), (6, "SummonersRiftXmas", players[2]) })
+            {
+                TestAssert.Equal(map, ServerOptions.Parse(["--map-id", map.ToString(System.Globalization.CultureInfo.InvariantCulture)]).MapId, $"--map-id {map} is accepted");
+                TestAssert.Throws<ArgumentException>(() => games.Create(player, "Odin " + map, "", map, 10, AirGameDtos.BlindPickConfigId, "ODIN", "NONE"),
+                    $"map {map} is refused in ODIN");
+                var lobby = (AsObject)games.Create(player, "Scene " + map, "", map, 10, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE");
+                TestAssert.Equal(map, MapIdOf(lobby), $"a lobby on map {map} reports it");
+                TestAssert.Equal("CLASSIC", GameModeOf(lobby), "in CLASSIC");
+                TestAssert.Equal(name, ((AsObject)Searched(games, lobby)["gameMap"])["name"], $"the lobby search names map {map}");
+            }
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    private static void WithHostMaps(int[] maps, Action run)
+    {
+        var before = RiftScenesDownload.HasMap;
+        RiftScenesDownload.HasMap = maps.Contains;
+        try { run(); }
+        finally { RiftScenesDownload.HasMap = before; }
+    }
 
     private static async Task RunOfferAsync()
     {
@@ -97,9 +150,7 @@ public static class AirMapChecks
 
             TestAssert.Equal(new[] { 1, 7, 8, 10 }, MapIds(rpc), "getGameMapSet offers Summoner's Rift, the Proving Grounds, The Crystal Scar and the Twisted Treeline");
             TestAssert.Equal(new[] { 1, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(), "and so does gameMapEnabledDTOList");
-            foreach (var map in new[] { 2, 6 })
-                TestAssert.Throws<ArgumentException>(() => ServerOptions.Parse(["--map-id", map.ToString(System.Globalization.CultureInfo.InvariantCulture)]),
-                    $"--map-id {map} is refused");
+            TestAssert.Throws<ArgumentException>(() => ServerOptions.Parse(["--map-id", "5"]), "--map-id 5 is refused");
             TestAssert.Equal(4, ServerOptions.Parse(["--map-id", "4"]).MapId, "NOT RETAIL: --map-id 4, the old Twisted Treeline, is accepted");
             foreach (var map in new[] { 2, 3, 4, 6 })
                 TestAssert.Throws<ArgumentException>(() => games.Create(players[1], "Refused " + map, "", map, 2, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"),
@@ -166,9 +217,9 @@ public static class AirMapChecks
         }
     }
 
-    [Check("server.air-dominion-map-offered-and-created-only-with-odin")]
+    [Check("server.air-dominion-map-offered-and-created-only-with-odin", Serial = true)] // Serial: it sets which maps the host has.
     public static void TheCrystalScarIsOfferedAndCreatableOnlyInOdinMode() =>
-        RunDominionAsync().GetAwaiter().GetResult();
+        WithHostMaps([], () => RunDominionAsync().GetAwaiter().GetResult());
 
     // Batch 443 (owner decision, 28 October 2026: Dominion for custom games only, no bots at first): The Crystal Scar (LEVELS/Map8) is
     // offered and created only in its own mode, ODIN (AIR GameMode.DOMINION). Summoner's Rift and the Twisted Treeline stay CLASSIC and refuse ODIN.

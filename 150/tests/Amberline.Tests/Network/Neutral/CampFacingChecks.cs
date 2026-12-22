@@ -5,8 +5,8 @@ using Amberline.Simulation.Neutral;
 namespace Amberline.Tests.Network.Neutral;
 
 /// <summary>
-/// 1.0.0.150 line: the camp facing check of the 132 line's HarrowingUrfCampChecks, without the Harrowing rift (map 2), which the 1.0.0.150
-/// data does not ship (its Urf checks are not part of this line). Summoner's Rift and LEVELS/Map4's camps are read.
+/// 1.0.0.150 line: the camp facing check of the 132 line's HarrowingUrfCampChecks, without its Urf checks: the autumn rift of this line has
+/// Summoner's Rift's camps. Summoner's Rift, LEVELS/Map4's camps and, where the game data has them, the autumn and winter rifts' are read.
 /// </summary>
 public static class CampFacingChecks
 {
@@ -20,7 +20,7 @@ public static class CampFacingChecks
     public static void CampSpawnFacingIsNeverVertical()
     {
         var failures = new List<string>();
-        foreach (var map in new[] { GameMaps.Normal, GameMaps.TwistedTreeline })
+        foreach (var map in new[] { GameMaps.Normal, GameMaps.TwistedTreeline }.Concat(Core.RiftScenesChecks.Present()))
         {
             var paths = GameDataPaths.Default.ForMap(map);
             var jungle = new JungleScheduler(new WorldState(), new GameData(paths), navigation: NavigationGrid.Load(paths));
