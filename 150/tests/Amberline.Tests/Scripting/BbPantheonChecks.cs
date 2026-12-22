@@ -263,7 +263,8 @@ public static class BbPantheonChecks
         var hits = SpellHits(match, "Foe");
         TestAssert.Equal(1, hits.Count, "one leap hit");
         TestAssert.Near(50.0, hits[0].Raw, 0.01, "50 magic damage at rank one");
-        TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 150.0, "he lands beside the foe");
+        // 40 short of contact (65 + 65): 65 of 73 leaps of Riot's 1.0.0.152 replays.
+        TestAssert.Near(170.0, Dist(match.Hero.Position, match.Foe.Position), 12.0, "he lands 40 short of contact with the foe");
         match.Advance(1.2);
         TestAssert.True(Buff(match.Foe, "Stun") is null, "the stun lasts one second");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));

@@ -98,4 +98,25 @@ public static class OldChampionsRyzeRammusChecks
         TestAssert.Equal([70.0, 80.0, 90.0, 100.0, 110.0], GameData.Default.Spell("PowerBall", 5).ManaCosts.ToArray(), "Powerball's 1.0.0.150 mana costs");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
+
+    /// <summary>Powerball's impact is one effect on Rammus whatever the number of units hit: 207 of 207 hits of Riot's 1.0.0.151/152 replays.</summary>
+    [Check("authored150.rammus-powerball-shows-one-impact-for-all-the-units-it-hits")]
+    public static void PowerballShowsOneImpact()
+    {
+        using var match = new Match("Rammus");
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7300, 7000);
+        match.Ally.Position = new Position2(3000, 3000);
+        match.Learn(1);
+        match.Refill();
+        var minions = new[] { LaneMinion(match, new Position2(7350, 7100)), LaneMinion(match, new Position2(7350, 6900)) };
+        TestAssert.True(match.Cast(0, match.Hero), "Powerball");
+        match.Advance(0.3);
+        match.Hero.Position = new Position2(7260, 7000);
+        match.Advance(0.4);
+        TestAssert.True(Buff(match.Foe, "PowerBallSlow") is not null, "the foe is hit: " + Names(match.Foe));
+        TestAssert.True(minions.All(minion => Buff(minion, "PowerBallSlow") is not null), "the two minions are hit");
+        TestAssert.Equal(1, match.Log.EffectCalls.Count(call => string.Equals(call.Name, "PowerballHit.troy", StringComparison.OrdinalIgnoreCase)), "one impact");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
 }
