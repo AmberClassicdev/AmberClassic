@@ -72,9 +72,9 @@ SelfExecuteBuildingBlocks = {
     } },
     { Function = BBSetVarInTable, Params = { DestVar = "SyndraHeldGolem", DestVarTable = "CharVars", SrcValue = 0 } },
     { Function = BBIf, Params = { Src1Var = "Found", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraWBuff", BuffAddType = BUFF_REPLACE_EXISTING,
-          StacksExclusive = true, BuffType = BUFF_Suppression, MaxStack = 1, NumberOfStacks = 1, Duration = 5, BuffVarsTable = "NextBuffVars",
-          TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Held", AttackerVar = "Held", BuffName = "SyndraWBuff", BuffAddType = BUFF_REPLACE_EXISTING,
+          StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 5, BuffVarsTable = "NextBuffVars",
+          TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
       { Function = BBGetUnitSkinName, Params = { TargetVar = "Held", DestVar = "HeldName" } },
       { Function = BBIf, Params = { Src1Var = "HeldName", Value2 = "AncientGolem", CompareOp = CO_EQUAL }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "SyndraHeldGolem", DestVarTable = "CharVars", SrcValue = 1 } },

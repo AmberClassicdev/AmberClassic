@@ -22,6 +22,10 @@ BuffOnUpdateActionsBuildingBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "Source", DestVarTable = "NextBuffVars", SrcVar = "Owner" } },
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Varus", BuffName = "VarusRSecondary", BuffAddType = BUFF_REPLACE_EXISTING,
             StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars", TickRate = 0,
+            CanMitigateDuration = false, IsHiddenOnClient = true } },
+        -- What the champion sees of it (Riot replays 1.0.0.151 and 152, 23 of 23): VarusRSecondary is hidden, VarusRTooltip is the icon.
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Varus", BuffName = "VarusRTooltip", BuffAddType = BUFF_REPLACE_EXISTING,
+            StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars", TickRate = 0,
             CanMitigateDuration = false, IsHiddenOnClient = false } },
       } },
     } },
