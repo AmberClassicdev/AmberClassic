@@ -123,9 +123,10 @@ SelfExecuteBuildingBlocks = {
       } },
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
-      -- A held sphere does not run out in her grip: its Dark Sphere buff is renewed past the hold, and again for its full time when it
-      -- lands or is dropped (SyndraWCast.lua, SyndraWTooltip.lua).
-      { Function = BBSpellBuffRenew, Params = { TargetVar = "Held", BuffName = "SyndraQSpell", ResetDuration = 12 } },
+      -- The grab gives the sphere its full time again, and only the grab: in Riot's replays (20 of the 23 grabbed spheres of 1.0.0.150 to 152 that
+      -- lived to their end) it goes 6.0 to 6.25 s after the grab, held for 1 or for 4 s, thrown or not.
+      { Function = BBGetSpellEffect, Params = { DestVar = "Life", SpellName = "SyndraQ", Effect = 2 } },
+      { Function = BBSpellBuffRenew, Params = { TargetVar = "Held", BuffName = "SyndraQSpell", ResetDuration = 0, ResetDurationVar = "Life" } },
       { Function = BBIf, Params = { Src1Var = "Level", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
         { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Held", BoneName = "spine", EffectName = "Syndra_W5_tar1.troy", Flags = 0, EffectIDVar = "SyndraHeldFx1", EffectIDVarTable = "CharVars",
             TargetObjectVar = "Held", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
