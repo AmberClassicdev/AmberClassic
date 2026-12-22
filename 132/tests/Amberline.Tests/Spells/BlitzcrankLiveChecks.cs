@@ -121,8 +121,9 @@ public static partial class ChampionLiveRegressionChecks
                 10000, DamageType.True, DamageSourceKind.Spell), "barrier absorbs part of lethal damage");
             match.Runtime.Delivery.Flush();
             TestAssert.False(hero.Alive, "remaining damage is lethal");
+            // The barrier's start has no team to give its hit effect to, so Riot's server sends none (ChampionCapacityProposalChecks, the replay counts).
             foreach (var capture in match.Captures)
-                TestAssert.Equal(1, capture.Packets.Count(packet => IsNamedVisual(packet, "SteamGolemShield_hit")));
+                TestAssert.Equal(0, capture.Packets.Count(packet => IsNamedVisual(packet, "SteamGolemShield_hit")));
         }
     }
 

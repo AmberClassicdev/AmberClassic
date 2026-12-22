@@ -798,7 +798,8 @@ public static partial class ChampionLiveRegressionChecks
             DamageSourceKind.Proc);
         runtime.Delivery.Flush();
         TestAssert.True(HasEffect(match.Captures[0], "SteamGolemShield"), "barrier persists");
-        TestAssert.True(HasEffect(match.Captures[0], "SteamGolemShield_hit"), "trigger hit flashes");
+        // Only the hits the shield absorbs send it (ChampionCapacityProposalChecks, the replay counts).
+        TestAssert.False(HasEffect(match.Captures[0], "SteamGolemShield_hit"), "the trigger sends no hit effect");
         match.Clear();
         runtime.Combat.ApplyHit(near.NetId, hero.NetId, 10, DamageType.True,
             DamageSourceKind.Proc);
