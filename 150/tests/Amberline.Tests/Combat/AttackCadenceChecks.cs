@@ -79,6 +79,9 @@ public static class AttackCadenceChecks
         return (starts[^1] - starts[1]) / (starts.Count - 2);
     }
 
+    /// <summary>1.0.0.150: the time between two attacks on Riot's server (AttackTimer150), the record's period rounded up to its next look.</summary>
+    private static double Recorded(MatchRuntime runtime, Entity attacker, double period) => AttackTimer150.Period(attacker, period, runtime.World);
+
     private static void AssertCadence(string label, double period, double interval)
     {
         // The step rounds a period up to whole steps: the measured interval is the first whole step at or after the period. Batch 670: a period of
@@ -133,7 +136,7 @@ public static class AttackCadenceChecks
             TestAssert.Near(period * RecordCastFraction(skin), minion.AttackWindup, 1e-9, skin + " windup from its record");
             var target = match.Runtime.World.Register(new Entity(match.Runtime.World.Allocate(UnitType.Minion), EntityKind.Minion, UnitType.Minion,
                 team == Team.Order ? Team.Chaos : Team.Order, new Position2(7060, 7300)) { Health = 1e7, MaxHealth = 1e7, Name = "Dummy" });
-            AssertCadence(skin, period, MeanInterval(match, minion, 10.0, () => match.Runtime.Combat.QueueBasicAttack(minion, target)));
+            AssertCadence(skin, Recorded(match.Runtime, minion, period), MeanInterval(match, minion, 10.0, () => match.Runtime.Combat.QueueBasicAttack(minion, target)));
             minion.Alive = false;
             target.Alive = false;
         }
@@ -169,7 +172,7 @@ public static class AttackCadenceChecks
         hero.Position = new Position2(turret.Position.X + dx / length * 450.0, turret.Position.Z + dz / length * 450.0);
         foreach (var other in new[] { match.Ally, match.Foe, match.FarFoe })
             other.Position = other.Team == Team.Order ? new Position2(400, 400) : new Position2(13900, 14000);
-        AssertCadence(turret.Name, RecordPeriod(character), MeanInterval(match, turret, 12.0));
+        AssertCadence(turret.Name, Recorded(match.Runtime, turret, RecordPeriod(character)), MeanInterval(match, turret, 12.0));
         TestAssert.True(BbM3.Buff(turret, "PersonalTurretAssistBonus") is not null, $"{turret.Name} still holds PersonalTurretAssistBonus");
         AssertShownAttackSpeed(match.Runtime, turret, character, 1.3, 1.0, "");
         TestAssert.Near(1.083, Math.Round(ClientTargetBarAttackSpeed(character, TurretBlockAttackSpeed(match.Runtime, turret)), 3), 1e-9,
@@ -177,7 +180,7 @@ public static class AttackCadenceChecks
 
         // Batch 759: Fortify's own +1.0 still joins the turret's attack speed and leaves with the buff; batch 760: on top of the shown 1.3 too.
         TestAssert.True(BbM3.ScriptBuff(match.Runtime, turret, "SummonerFortify", 7.0) is not null, "SummonerFortify's buff is added to the turret");
-        AssertCadence(turret.Name + " under SummonerFortify", RecordPeriod(character, 2.0), MeanInterval(match, turret, 6.0));
+        AssertCadence(turret.Name + " under SummonerFortify", Recorded(match.Runtime, turret, RecordPeriod(character, 2.0)), MeanInterval(match, turret, 6.0));
         AssertShownAttackSpeed(match.Runtime, turret, character, 2.3, 2.0, " under SummonerFortify");
         match.Advance(2.0);
         TestAssert.True(BbM3.Buff(turret, "SummonerFortify") is null, "SummonerFortify's buff has run out");
@@ -188,7 +191,7 @@ public static class AttackCadenceChecks
         minion.Waypoints.Clear();
         var dummy = match.Runtime.World.Register(new Entity(match.Runtime.World.Allocate(UnitType.Minion), EntityKind.Minion, UnitType.Minion,
             Team.Chaos, new Position2(7060, 7000)) { Health = 1e7, MaxHealth = 1e7, Name = "Dummy" });
-        AssertCadence(minion.Name, RecordPeriod(minion.Name),
+        AssertCadence(minion.Name, Recorded(match.Runtime, minion, RecordPeriod(minion.Name)),
             MeanInterval(match, minion, 8.0, () => match.Runtime.Combat.QueueBasicAttack(minion, dummy)));
     }
 
@@ -261,7 +264,7 @@ public static class AttackCadenceChecks
                                       $"({1.0 / period:0.000}/s) ours {interval:0.0000} s over {swings.Count} swings, AttackPeriod {turret.AttackPeriod:0.0000}, " +
                                       $"mAttackSpeedMod {block}, target bar {ClientTargetBarAttackSpeed(character, block):0.000}/s, wind-up {turret.AttackWindup:0.0000} s");
                     TestAssert.True(swings.Count >= 3, $"map {mapId} {turret.Name} ({character}) swings at least three times in {Window} s ({swings.Count})");
-                    AssertCadence($"map {mapId} {turret.Name} ({character}, {tier})", period, interval);
+                    AssertCadence($"map {mapId} {turret.Name} ({character}, {tier})", Recorded(runtime, turret, period), interval);
                     AssertShownAttackSpeed(runtime, turret, character, assisted ? 1.3 : 1.0, 1.0, $" (map {mapId}, {character})");
                     if (assisted)
                         TestAssert.Near(1.083, Math.Round(ClientTargetBarAttackSpeed(character, block), 3), 1e-9,

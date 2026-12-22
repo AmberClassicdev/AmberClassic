@@ -355,7 +355,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // sent as a cast (Sivir's Ricochet) carries its own cast and total times in the cast packet (BbHookRouter), which keep the base attack's.
         var (period, windup) = sentAsCast ? (attacker.AttackPeriod, attacker.AttackWindup)
             : HeroAttackTimings.ForSwing(attacker, _gameData, AttackSlots150.Slot(attacker, result.Outcome, animation));
-        attacker.AttackCooldown = Math.Max(0.0, period - lateness);
+        attacker.AttackCooldown = Math.Max(0.0, AttackTimer150.Period(attacker, period, _world) - lateness);
         windup = Math.Max(0.0, windup - lateness);
         if (result.Damage <= 0.0 && !result.Missed && !result.Dodged)
         {
