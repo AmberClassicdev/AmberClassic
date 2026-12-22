@@ -725,7 +725,7 @@ public sealed class TriageAnalysis
         "target-chase" or "march-reanchor" or "congestion-route" or "collision-resync" or "control-release-lane" or
         "lane-merge-yield" or "lane-merge-resume" or "reveal-anchor" or "hero-order" or "hero-order-wait" or
         "hero-automatic" or "prediction-resync" or "blocked-route-recovery" or "lane-return" or "spawn" or
-        "unattributed" or "stop" or "hold" or "target-acquired" or "plant-stop" or "wave-spawn" or "target-lost" or
+        "unattributed" or "stop" or "hold" or "target-acquired" or "plant-stop" or "wave-spawn" or "target-lost" or "swing-stop" or
         "committed-attack-stop" or "hero-action-locked" or "overlap-declip" or "target-lost-wait-for-lane" or
         "hero-emote-stop" ? reason : "other";
     private static void Increment(Dictionary<string, long> map, string key) => map[key] = map.GetValueOrDefault(key) + 1;
