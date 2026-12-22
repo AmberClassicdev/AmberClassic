@@ -179,7 +179,10 @@ public sealed partial class UtilityBrain
             case TeamMind.Stance.Leave:
                 if (Finishing(o) && Enemy(o, _allinTarget) is { } last && Distance(last.Position, me.Position) <= Strike(last) + 100.0) return;
                 bestAllin = bestTrade = 0.0;
-                if (nearest < 700.0 && _scores[retreat] < 0.88) { _scores[retreat] = 0.88; RetreatWhy = "team-leave"; }
+                // The weaker of a lane keeps farming out of his reach: it does not run from its wave each time he is in sight (2,600 such starts
+                // in sixteen lane phases, most under a second long). Outnumbered or hurt, it leaves as anywhere else.
+                var room = Tuning.Waves && Laned(o) && InLaningPhase(o) && !o.Jungler && _call.Theirs <= _call.Ours && hp >= 0.4 && !TurretTargetsMe(o) ? 250.0 : 700.0;
+                if (nearest < room && _scores[retreat] < 0.88) { _scores[retreat] = 0.88; RetreatWhy = "team-leave"; }
                 return;
             case TeamMind.Stance.Even:
                 // No fight to the death on a coin's toss; a kill it has in hand stays one.
