@@ -18,4 +18,10 @@ public sealed partial class Entity
     /// CriticalSpellSlot), or null: the crit then swings as the override's own spell.
     /// </summary>
     public ScriptAttackOverride? CritAttackOverride150 { get; set; }
+
+    /// <summary>
+    /// Patch 150: the attack slot the current swing was sent with (<see cref="Simulation.Combat.CombatRules.AttackSlot"/>: 0-3 normal, 4
+    /// critical, 5 miss, 6 dodge), or -1 for a swing sent as the cast of a script's attack override. The launch hooks read it as AttackSlot.
+    /// </summary>
+    public int SwingSlot150 { get; set; }
 }
