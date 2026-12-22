@@ -618,13 +618,15 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// at once with no SpellCaster, so a channelling child (Drain, Infinite Duress) needs it; for slots 0 to 3 it changes nothing, and the recorded
     /// 1.0.0.132 games (20 December 2026) show retail never set it there (Drain, Crowstorm, Pantheon's and Shen's ultimates: flags 0; DrainChannel,
     /// slot 42: 0x04), so only an extra slot gets it. The cast time in the total is the designer one (Drain: 0.25 + 6.0 = 6.25 s in those games).
+    /// The total time follows the script's <c>ChannelDuration</c> alone, channel hook or not: Drain names 6.0 and has no channel hook (its child
+    /// DrainChannel channels), and 938 of 938 recorded Drains carry 6.25 s. The flag still needs a real channel.
     /// </summary>
     internal static SpellCastInfo Channelled(BbScript script, SpellCastInfo info) =>
-        BbScriptChannels.DurationOf(script) is > 0.0 and var length
+        script.Global("ChannelDuration") is BbValue.Number { Value: > 0.0 and var length }
             ? info with
             {
                 DesignerTotalTime = (float)(info.DesignerCastTime + length),
-                Flags = info.Slot >= 4 ? (byte)(info.Flags | ChannellingFlag) : info.Flags,
+                Flags = info.Slot >= 4 && BbScriptChannels.DurationOf(script) > 0.0 ? (byte)(info.Flags | ChannellingFlag) : info.Flags,
             }
             : info;
 
