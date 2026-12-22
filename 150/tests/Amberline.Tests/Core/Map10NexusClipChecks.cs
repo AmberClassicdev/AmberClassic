@@ -52,6 +52,9 @@ public static class Map10NexusClipChecks
             }
             // The order a move click gives (the wire order 2).
             void Click(Position2 point) => runtime.Spells.HeroOrders!.StartMove(hero, point);
+            // No waves: the champion never dies here, so with the client's meshes in the data 54 enemy minions ended up surrounding it and it could
+            // no longer walk round the nexus. What is under test is the nexus, not a crowd.
+            runtime.Waves!.AutomaticSpawningEnabled = false;
             Run(30);
             foreach (var nexus in MapLayout.For(map10).Nexuses)
             {
