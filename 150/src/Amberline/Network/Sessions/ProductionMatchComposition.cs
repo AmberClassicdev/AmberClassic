@@ -1100,7 +1100,7 @@ internal static class ProductionMatchComposition
                 var laneOf = MapDefinitions.Lanes.Count == 1 ? Enumerable.Repeat(1, laners.Count).ToArray()
                     : MapDefinitions.Lanes.Count == 2
                     ? Amberline.Simulation.Bots.Brains.BrainSeats.AssignTwoLanes(people.Count, laners.Count)
-                    : Amberline.Simulation.Bots.Brains.BrainSeats.AssignLanes(people, laners.Select(seat => seat.ChampionName).ToList());
+                    : brainSeats.ComposeLanes(humans, laners, jungler >= 0 ? members[jungler] : null);
                 for (var k = 0; k < members.Count; k++)
                 {
                     Amberline.Simulation.Bots.Brains.IBrain brain = brainKind == "utility"

@@ -246,16 +246,18 @@ public sealed partial class UtilityBrain : IBrain
     private bool Turrets(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
-        if (me.Dead || o.Self.Casting || o.Self.AttackWindup || _option == Option.Retreat || o.Time - _turretPlaced < 1.5) return false;
-        // His ultimate (UPGRADE!!!) goes off when an enemy hero comes within 900 of his turrets (it upgrades them and his next spell).
-        if (o.Self.Spells[Ultimate] is { Ready: true, Rank: > 0 } upgrade && upgrade.Name.StartsWith("UPGRADE", StringComparison.Ordinal) &&
-            TurretNest(o) is { } nest && o.Enemies.Any(e => !e.Dead && e.Targetable && Distance(e.Position, nest) < 900.0))
+        var upgrade = o.Self.Spells[Ultimate];
+        var upgrades = upgrade.Ready && upgrade.Rank > 0 && upgrade.Name.StartsWith("UPGRADE", StringComparison.Ordinal);
+        if (me.Dead || o.Self.Casting || o.Self.AttackWindup || (_option == Option.Retreat && !(upgrades && Tuning.CastSense)) || o.Time - _turretPlaced < 1.5) return false;
+        // 1.0.0.150 (owner, 22 December 2026: "Heimer's R goes off anyhow"): only where it is worth its cooldown (UpgradeNow), a chase included.
+        if (upgrades && UpgradeNow(o))
         {
             acts.Add(BrainAction.Cast(upgrade.Slot, me.Position, me.Id));
             _slotTried[upgrade.Slot] = o.Time;
             Task = "cast-3";
             return true;
         }
+        if (_option == Option.Retreat) return false;
         var q = o.Self.Spells.FirstOrDefault(s => s.Name == TurretSpell);
         // The H-28G casts only with a stocked turret (its CanCast: HeimerdingerTurretReady); without one the server refuses it (the champions
         // bench of 18 December 2026: 362 refused casts in 20 minutes).
@@ -659,7 +661,6 @@ public sealed partial class UtilityBrain : IBrain
     private const double CaptureStand = 380.0, CaptureReach = 480.0, CaptureSettle = 100.0, ShareWave = 2000.0;
     private const double GankTravelLimit = 40.0;
     private const double JungleUntil = 1200.0, GankStay = 6.0, GankFollow = 1500.0, GankChase = 0.25, GankHold = 3.0, GankPause = 30.0, JungleIdleWait = 15.0;
-    private const double BrushVanish = 250.0, BrushReach = 100.0, BrushShotMana = 0.1;
     private double _gankUntil = -100, _nextGank = -100, _escapeUntil = -100, _gankStarted = -100;
     private Position2 _gankPoint, _escapeFrom;
     // Amber Classic (owner, 17 December 2026: "ganks through the river, in the fog of war, not down the middle of the lane"; "ganks top and
@@ -671,12 +672,6 @@ public sealed partial class UtilityBrain : IBrain
     private const double GankReach = 5500.0, RequestReach = 2500.0, RequestWait = 40.0, EntryNear = 450.0, EntryFar = 1600.0, EntryOffLane = 400.0;
     private IReadOnlyList<IReadOnlyList<Position2>>? _brushFor;
     private Position2[] _brushCenters = [];
-    // Sundial server.bot.utility.sr-brush: last decision's nearby heroes and the search for one gone into brush.
-    private readonly List<(uint Id, Position2 At, double Health, int Level)> _nearby = new();
-    private (uint Id, Position2 At, double Health, int Level)? _missing;
-    private double _seenAt = -100, _brushUntil = -100;
-    private int _seenDead;
-    private Position2 _brushPoint;
     // 1.0.0.150: the Twisted Treeline is map 10 (GameMaps.TwistedTreeline2012); the old one, map 4, is played too (NOT RETAIL, owner's
     // request of 20 December 2026), with the 132 line's rules for its camps (BuffCamp, FirstSpawn).
     private const int TwistedTreeline = GameMaps.TwistedTreeline2012, OldTwistedTreeline = GameMaps.TwistedTreeline, CrystalScar = GameMaps.CrystalScar;
@@ -794,11 +789,18 @@ public sealed partial class UtilityBrain : IBrain
         // Per kind: calm, teasing, chatty (English); the French set after them.
         ["thanks"] = [["ty", "thx"], ["ty ;)", "I know", "thx"], ["thanks!", "ty :)", "thank you!"],
                       ["merci", "mci"], ["merci ;)", "je sais"], ["merci !", "merci :)"]],
-        ["gg"] = [["gg"], ["gg", "gg, next time"], ["gg wp!", "ggwp", "gg, fun game"],
-                  ["gg"], ["gg", "gg ;)"], ["gg wp !", "gg, bien joue"]],
-        ["taunt"] = [["gg", "sorry"], ["too slow", "nice try", "thanks for the gold", "not today", "see you in a bit"],
-                     ["got you!", "close one", "that was fun", "almost had me"],
-                     ["dsl", "gg"], ["trop lent", "bien tente", "merci pour l'or", "pas aujourd'hui"], ["eu !", "c'etait serre", "pas mal"]],
+        // Only the answer to a person's own "gg". What speaks of the whole game waits for its end ("gg-end").
+        ["gg"] = [["gg"], ["gg", "gg ;)"], ["gg wp!", "ggwp"],
+                  ["gg"], ["gg", "gg ;)"], ["gg wp !", "ggwp"]],
+        ["gg-end"] = [["gg"], ["gg", "gg, next time"], ["gg wp!", "ggwp", "gg, fun game"],
+                      ["gg"], ["gg", "gg ;)"], ["gg wp !", "gg, bien joue"]],
+        // Owner, 22 December 2026 ("the Heimerdinger bot says gg for nothing"): a kill is no "gg", which ends a game.
+        ["taunt"] = [["sorry", "unlucky"], ["too slow", "nice try", "thanks for the gold", "not today", "see you in a bit"],
+                     ["got you!", "that was fun"],
+                     ["dsl", "pas de chance"], ["trop lent", "bien tente", "merci pour l'or", "pas aujourd'hui"], ["eu !", "pas mal"]],
+        // The same kill, by one that came out of it nearly dead: "close one" after a kill in full health meant nothing.
+        ["taunt-close"] = [["close one", "sorry"], ["nice try", "not today"], ["close one", "almost had me"],
+                           ["c'etait juste", "dsl"], ["bien tente", "pas aujourd'hui"], ["c'etait serre", "tu m'as presque eu"]],
     };
 
     /// <summary>
@@ -1041,6 +1043,8 @@ public sealed partial class UtilityBrain : IBrain
     {
         o.PersonThreat = Tuning.PersonThreat;
         o.PersonBurst = Tuning.PersonBurst;
+        if (!Tuning.CastSense)
+            foreach (var u in o.Enemies.Concat(o.Allies).Append(o.Self.Unit)) (u.UndyingFor, u.InvulnerableFor, u.RevivesFor, u.Stasis) = (0.0, 0.0, 0.0, false);
         Mistakes(o);
         if (Minded(o)) o.Mind!.See(o);
         _crash = CrashWanted(o) || (Shoving(o) && (!o.Self.UsesMana || o.Self.Unit.Mana >= 0.3 * o.Self.Unit.MaxMana));
@@ -1081,6 +1085,7 @@ public sealed partial class UtilityBrain : IBrain
         Route(o);
         CoverTwoLanes(o);
         UpdatePlan(o);
+        RememberBrush(o);
         if (o.Self.Zombie && !me.Dead) { Zombie(o, acts); return; }
         // A channel runs to its end: no order (each would stop it), unless it is about to die.
         if (o.Self.Channeling && !me.Dead && me.HealthFraction >= 0.15)
@@ -1089,7 +1094,8 @@ public sealed partial class UtilityBrain : IBrain
             return;
         }
         if (LastStand(o, acts)) return;
-        if (EscapeCast(o, acts)) return;
+        if (Rage(o, acts)) return;
+        if (!Untouchable(o) && EscapeCast(o, acts)) return;
         if (SpellShieldUp(o, acts)) return;
         if (GlobalUltimate(o, acts)) return;
         if (Interrupt(o, acts)) return;
@@ -1154,7 +1160,7 @@ public sealed partial class UtilityBrain : IBrain
             }
         }
         // Amber Classic (game 610): the walk home of a hurt bot (Sustain) gives way to a hero it kills now under its own turret (TurnOn).
-        if ((me.Dead || TurnOn(o) is null) && Sustain(o, acts, withdraw)) return;
+        if ((me.Dead || (TurnOn(o) is null && !Untouchable(o))) && Sustain(o, acts, withdraw)) return;
         if (me.Dead)
         {
             Task = "dead";
@@ -1239,9 +1245,10 @@ public sealed partial class UtilityBrain : IBrain
             Move(o, relic.Position, acts);
             return;
         }
+        if (ShootsBrush(o, acts)) return;
         if (o.Map == CrystalScar && Minded(o))
         {
-            if (PlayPoint(o, acts)) return;
+            if (!GoesIntoBrush && PlayPoint(o, acts)) return;
         }
         else if (o.Map == CrystalScar && o.Capture != 0)
         {
@@ -1286,7 +1293,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         // Sundial server.bot.utility.sr-pit / sr-contest / tt-policy: Dragon and Baron trips (not off an all-in on a hero still in reach).
         uint contest = 0;
-        var chasing = _option == Option.Allin && Enemy(o, _focus) is { } prey && Distance(me.Position, prey.Position) < 1200.0;
+        var chasing = _option == Option.Allin && Enemy(o, _focus) is { } prey && Distance(me.Position, prey.Position) < 1200.0 || GoesIntoBrush;
         if (SetupBoxes(o, acts)) return;
         // Amber Classic: the Twisted Treeline's Shadow Altars (UtilityBrain.Altars.cs), before a Dragon or Vilemaw trip of its own.
         if (Tt(o) && !chasing && (_camp == 0 || o.Jungler && _camp != o.DragonCamp && _camp != o.BaronCamp))
@@ -1457,8 +1464,9 @@ public sealed partial class UtilityBrain : IBrain
             Task = _option.ToString().ToLowerInvariant();
         }
         else if (Drink(o, acts)) return;
+        if (HuntBrush(o, acts)) return;
         if (MindJoin(o, acts)) return;
-        if (Hunt(o, acts)) { if (Task != "brush") Task = "hunt"; return; }
+        if (Hunt(o, acts)) { Task = "hunt"; return; }
         if (o.Self.AttackWindup && _option != Option.Retreat) return;
         // A defender coming back to its post from behind takes a ready last hit on the way.
         var covered = post is Position2 at && _option == Option.Group && me.HealthFraction >= 0.6 &&
@@ -1542,8 +1550,11 @@ public sealed partial class UtilityBrain : IBrain
             var order = new[] { 0, 1, 2 }.OrderBy(s => (sp[s].Flags & AffectEnemies) != 0 ? 0 : 1).ThenBy(s => sp[s].Rank1Cooldown).ToArray();
             // Owner, 18 December 2026: a jungle Shaco takes Jack in the Box first, for the boxes he sets up at his first camp.
             if (o.Jungler && sp[1].Name == BoxSpell && sp[1].Rank == 0) order = [1, .. order.Where(s => s != 1)];
-            foreach (var s in order)
+            // 1.0.0.150: the order the jungle's players learnt them in, and the one they raised them in.
+            var habit = Habit(o);
+            foreach (var s in habit?.First ?? order)
                 if (slot is null && sp[s].Rank == 0 && sp[s].Upgradeable && !_upgradeRefused[s]) slot = s;
+            order = habit?.Raised ?? order;
             foreach (var s in order)
                 if (slot is null && sp[s].Upgradeable && !_upgradeRefused[s]) slot = s;
         }
@@ -1574,6 +1585,8 @@ public sealed partial class UtilityBrain : IBrain
         // A jungler's start, as players of the time opened the jungle: Cloth Armor and five potions; a tank or ability-power jungler,
         // Regrowth Pendant and a potion (Season 2's Philosopher's Stone path).
         var starter = o.Jungler && ApJungle(o) && JungleGold(o) == PhilosophersStone ? RegrowthPendant : ClothArmor;
+        // 1.0.0.150: Elise's players opened with boots and three potions.
+        if (Habit(o) is { Starter: not 0 } own) starter = own.Starter;
         if (o.Jungler && o.Time < 90.0 && o.Shop is { } opening && !owned.Contains(starter) && opening.Cost(starter) is double startCost &&
             o.Self.Gold >= startCost && !(_itemRefused.TryGetValue(starter, out var startRefused) && o.Time - startRefused < 30.0))
         {
@@ -1610,7 +1623,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         // Amber Classic (owner, 18 December 2026: "wards"): a Sight Ward (2044, 75 gold) a visit on Summoner's Rift once its build item of the
         // visit is bought or out of reach (two for a support), while a slot is free.
-        if (Laned(o) && o.Brush.Count > 0 && o.Time > 60.0 && o.Shop is { } wardShop && wardShop.Cost(BrainSeats.SightWard) is double wardCost &&
+        if (o.Lanes.Count == 3 && o.Brush.Count > 0 && o.Time > 60.0 && o.Shop is { } wardShop && wardShop.Cost(BrainSeats.SightWard) is double wardCost &&
             o.Self.Gold >= wardCost && owned.Take(6).Count(i => i == BrainSeats.SightWard) < (PlaysSupport(o) ? 2 : 1) &&
             (slotsFree >= 1 || owned.Take(6).Contains(BrainSeats.SightWard)) && _wardsBought < (PlaysSupport(o) ? 2 : 1) &&
             !(_itemRefused.TryGetValue(BrainSeats.SightWard, out var wardRefused) && o.Time - wardRefused < 30.0))
@@ -1619,7 +1632,7 @@ public sealed partial class UtilityBrain : IBrain
             _wardsBought++;
             return;
         }
-        if (_potions >= (o.Jungler && o.Time < 90.0 ? JunglerPotions : PotionsAVisit) || o.Time >= PotionsUntil || o.Self.Gold < 35.0) return;
+        if (_potions >= (o.Jungler && o.Time < 90.0 ? Habit(o)?.Potions ?? JunglerPotions : PotionsAVisit) || o.Time >= PotionsUntil || o.Self.Gold < 35.0) return;
         if (_itemRefused.TryGetValue(BrainSeats.HealthPotion, out var refused) && o.Time - refused < 30.0) return;
         if (!owned.Take(6).Any(i => i == BrainSeats.HealthPotion) && slotsFree <= 1) return;
         acts.Add(BrainAction.Buy(BrainSeats.HealthPotion));
@@ -1732,6 +1745,7 @@ public sealed partial class UtilityBrain : IBrain
         var dry = o.Self.UsesMana && me.MaxMana > 0.0 && (mana < 0.12 ||
             (o.Self.Spells.Any(s => s.Slot != Ultimate && s.Rank > 0 && s.ManaCost > 0.0) &&
              o.Self.Spells.Where(s => s.Slot != Ultimate && s.Rank > 0 && s.ManaCost > 0.0).All(s => me.Mana < s.ManaCost)));
+        if (ClearsWithoutMana(o)) dry = false;
         if (!dry) _drySince = -100;
         else if (_drySince < 0) _drySince = o.Time;
         var outOfMana = dry && ((hp < 0.5) || (o.Time - _drySince >= 15.0 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0)));
@@ -2323,7 +2337,7 @@ public sealed partial class UtilityBrain : IBrain
     private bool PlaceWard(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
-        if (me.Dead || o.Self.Casting || o.Brush.Count == 0 || !Laned(o) || o.Jungler && o.Time < JungleUntil ||
+        if (me.Dead || o.Self.Casting || o.Brush.Count == 0 || o.Lanes.Count != 3 || o.Jungler && o.Time < JungleUntil ||
             _option is not (Option.Farm or Option.Group or Option.Push) ||
             o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 900.0)) return false;
         var ward = o.Self.Actives.FirstOrDefault(i => i.Item == BrainSeats.SightWard);
@@ -2600,6 +2614,7 @@ public sealed partial class UtilityBrain : IBrain
             // Owner, 17 December 2026: the "X is fed, careful" line is gone.
             Up(0.72, "ahead");
         }
+        if (Untouchable(o)) retreat = 0.0;
         _scores[(int)Option.Retreat] = retreat;
         RetreatWhy = retreat > 0.0 ? why : "";
 
@@ -2800,6 +2815,7 @@ public sealed partial class UtilityBrain : IBrain
             _scores[(int)Option.Retreat] = Math.Min(_scores[(int)Option.Retreat], 0.5);
         }
         if (_turnOn == 0) MindFight(o, ref bestAllin, ref bestTrade);
+        RageScore(o, ref bestAllin, ref bestTrade);
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
 
@@ -3246,7 +3262,9 @@ public sealed partial class UtilityBrain : IBrain
             physical += 2.0 * a.AttackDamage;
             magic += 20.0 * a.Level;
         }
-        return (physical * 100.0 / (100.0 + Math.Max(0.0, target.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, target.SpellBlock))) * o.DamageRead;
+        var dealt = (physical * 100.0 / (100.0 + Math.Max(0.0, target.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, target.SpellBlock))) * o.DamageRead;
+        // 1.0.0.150 (22 December 2026): nobody dies under Undying Rage, nor is hurt under an Intervention or an Hourglass; the last second of either is none.
+        return target.InvulnerableFor > 1.0 ? 0.0 : target.UndyingFor > 1.0 ? Math.Min(dealt, Math.Max(0.0, target.Health - 1.0)) : dealt;
     }
 
     /// <summary>What the visible enemy heroes within 1100 of a point can take off it in a few seconds (Sundial's threat).</summary>
@@ -3402,13 +3420,14 @@ public sealed partial class UtilityBrain : IBrain
                     var chased = hp < FlashChased && closest is not null && near < 500.0 && closest.AttackTarget == me.Id;
                     if (_option == Option.Retreat && ((hp < 0.2 && near < 450.0) || doomed || chased))
                     {
-                        var to = Toward(me.Position, o.OwnFountain, 400.0);
+                        // 1.0.0.150: onto ground it can stand on, over the wall that lengthens the chase if there is one.
+                        if ((Tuning.CastSense ? WayOut(o, 400.0) : Toward(me.Position, o.OwnFountain, 400.0)) is not { } to) break;
                         act = self with { Point = to, End = to };
                         why = doomed ? "escape-doomed" : chased ? "escape-chased" : "escape-low";
                     }
                     else if (_option == Option.Allin && target is not null && target.Health < FlashKill * target.MaxHealth && FlashKillWorth(o, target))
                     {
-                        var to = Toward(me.Position, target.Position, 400.0);
+                        if ((Tuning.CastSense ? Landing(o, Toward(me.Position, target.Position, 400.0), 400.0) : Toward(me.Position, target.Position, 400.0)) is not { } to) break;
                         act = self with { Point = to, End = to };
                         why = "kill";
                     }
@@ -3532,6 +3551,11 @@ public sealed partial class UtilityBrain : IBrain
                 if (grabbed) return true;
                 continue;
             }
+            if (Crowstorm(o, s, slot, acts) is bool crows)
+            {
+                if (crows) return true;
+                continue;
+            }
             if (Ultimate150(o, s, slot, focusTarget, monster, chaser, escaping, acts) is bool ulted)
             {
                 if (ulted) return true;
@@ -3540,6 +3564,11 @@ public sealed partial class UtilityBrain : IBrain
             if (Feast(o, s, slot, monster is null ? focusTarget : null, acts) is bool fed)
             {
                 if (fed) return true;
+                continue;
+            }
+            if (EliseCamp(o, s, slot, monster, acts) is bool turned)
+            {
+                if (turned) return true;
                 continue;
             }
             if (Forms150(o, s, slot, monster is null ? focusTarget : null, chaser, escaping, acts) is bool swapped)
@@ -3559,11 +3588,13 @@ public sealed partial class UtilityBrain : IBrain
                 (RunningSpells.Contains(s.Name) && o.Self.Buffs.Contains(s.Name)) ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
+            // 1.0.0.150: a spell its players keep for champions (Elise's Cocoon, Wukong's Decoy, Nautilus' Dredge Line).
+            if (monster is not null && KeptFromCamps(o, s)) continue;
             var dash = IsDash(s);
             BrainAction? act;
             if (monster is null && !escaping && SetupTrap(o, s, slot, acts)) return true;
             // Sundial server.bot.utility.heals-shields: a heal or a shield the table shows goes first where it is wanted.
-            if (monster is null && Protect(o, s, slot, enemiesNear) is BrainAction care)
+            if (monster is null && !(s.Name == "Bloodlust" && me.UndyingFor > RageHeal) && Protect(o, s, slot, enemiesNear) is BrainAction care)
             {
                 acts.Add(care);
                 _slotTried[slot] = o.Time;
@@ -3592,8 +3623,7 @@ public sealed partial class UtilityBrain : IBrain
                 }
                 // Retreating: only a dash, toward home, with a hero close and its health low.
                 if (chaser is null || !dash || hp >= 0.4) continue;
-                var to = Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0)));
-                act = BrainAction.Cast(slot, to);
+                act = DashAway(o, s);
             }
             else
             {
@@ -3756,6 +3786,7 @@ public sealed partial class UtilityBrain : IBrain
                 // Amber Classic (spells review): Cassiopeia's Twin Fang on a poisoned champion (its short cooldown) or one nearly dead.
                 if (hero && s.Name.Equals("CassiopeiaTwinFang", StringComparison.OrdinalIgnoreCase) &&
                     !target.Buffs.Any(b => b.Contains("Poison", StringComparison.OrdinalIgnoreCase)) && target.HealthFraction >= 0.2) continue;
+                if (Tuning.CastSense && s.Name.Equals("Drain", StringComparison.OrdinalIgnoreCase) && !DrainNow(o, s, target)) continue;
                 // Annie: with her stun ready (Pyromania), her spells go to champions only.
                 if (!hero && o.Self.Buffs.Contains("Pyromania_particle")) continue;
                 act = Aim(o, s, target);
@@ -3769,6 +3800,13 @@ public sealed partial class UtilityBrain : IBrain
                 var off = AimSlop(chosen.Point);
                 var (dx, dz) = (off.X - chosen.Point.X, off.Z - chosen.Point.Z);
                 if (dx != 0.0 || dz != 0.0) chosen = chosen with { Point = off, End = new Position2(chosen.End.X + dx, chosen.End.Z + dz) };
+            }
+            // 1.0.0.150 (owner, 22 December 2026: "Tryndamere dashed into a wall he cannot cross"): a dash or a leap lands on ground it can stand on.
+            if (Tuning.CastSense && !escaping && chosen is { Kind: BrainActionKind.Cast, Target: 0 } && (s.Facts.Move & (SpellMove.Dash | SpellMove.Blink)) != 0 &&
+                !NoWayOut.Contains(s.Name) && chosen.Point != me.Position)
+            {
+                if (Landing(o, chosen.Point, Math.Min(EffectiveRange(s), LongestDash)) is not { } spot) continue;
+                if (spot != chosen.Point) chosen = chosen with { Point = spot, End = spot };
             }
             acts.Add(chosen);
             if (focusTarget is { Kind: UnitKind.Hero } && !fighting && !escaping) _lastPoke = o.Time;
@@ -3863,7 +3901,7 @@ public sealed partial class UtilityBrain : IBrain
                      Distance(chaser.Position, me.Position) <= EffectiveRange(s) + chaser.Radius && CondemnNow(o, s, chaser))
                 act = BrainAction.Cast(s.Slot, chaser.Position, chaser.Id);
             else if (IsDash(s) && s.Name != "Gate")
-                act = BrainAction.Cast(s.Slot, Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0))));
+                act = DashAway(o, s);
             else if (s.Name.Equals("JarvanIVDemacianStandard", StringComparison.OrdinalIgnoreCase) &&
                      o.Self.Spells.Any(q => q.Ready && q.Rank > 0 && q.Name.Equals("JarvanIVDragonStrike", StringComparison.OrdinalIgnoreCase) &&
                          (!o.Self.UsesMana || me.Mana >= s.ManaCost + q.ManaCost)))
@@ -4604,8 +4642,6 @@ public sealed partial class UtilityBrain : IBrain
 
     private bool Hunt(Observation o, List<BrainAction> acts)
     {
-        RememberBrush(o);
-        if (_missing is not null) return HuntBrush(o, acts);
         var me = o.Self.Unit;
         var seen = Enemy(o, _prey);
         if (seen is not null) _huntUntil = -100;
@@ -5841,6 +5877,7 @@ public sealed partial class UtilityBrain : IBrain
         if (!FullClearOn(o) || o.Time > 600.0) return null;
         int[] route = o.Self.Unit.Team == Team.Order ? [1, 2, 3, 4, 5] : [7, 8, 9, 10, 11];
         double Until(Dictionary<int, double> times, int camp) => times.TryGetValue(camp, out var t) ? t : 0.0;
+        var me = o.Self.Unit;
         var spawned = o.Time >= AllSpawned(o) + 5.0;
         var left = new List<int>();
         foreach (var camp in route)
@@ -5858,6 +5895,9 @@ public sealed partial class UtilityBrain : IBrain
         // stands, but a camp the jungler cannot clear with its health now (CampDamage, from the 1.0.0.132 monster stats) waits for a later
         // pass; with none clearable, the one that costs least. The camp it fights stays its camp.
         if (_camp != 0 && left.Contains(_camp)) return _camp;
+        // 1.0.0.150: the blue buff first at level one with Smite and full health, as their players took it (BotTuning.BlueOpeners).
+        if (left[0] == route[0] && me.Level == 1 && me.HealthFraction >= 0.8 && Tuning.OpensAtBlue(o.Self.Champion) &&
+            o.Self.Summoners.Any(s => s.Name == "SummonerSmite" && s.Ready)) return left[0];
         foreach (var camp in left)
             if (CampClearable(o, camp)) return camp;
         return left.OrderBy(c => CampDamage(o, c)).First();
@@ -6465,114 +6505,6 @@ public sealed partial class UtilityBrain : IBrain
         for (var i = 1; i < steps; i++)
             if (!walkable(new Position2(from.X + (to.X - from.X) * i / steps, from.Z + (to.Z - from.Z) * i / steps))) return false;
         return true;
-    }
-
-    // --- brush (Sundial's remember_brush / hunt_brush, server.bot.utility.sr-brush, without wards) ---
-
-    private void RememberBrush(Observation o)
-    {
-        var me = o.Self.Unit;
-        if (_missing is { } gone && (o.Time >= _brushUntil || Enemy(o, gone.Id) is not null || o.EnemiesDead != _seenDead || me.Dead))
-        {
-            _missing = null;
-            _brushUntil = -100;
-        }
-        if (o.Brush.Count > 0 && !me.Dead && o.EnemiesDead == _seenDead && o.Time - _seenAt < 1.0)
-        {
-            var nearest = 1200.0;
-            foreach (var last in _nearby)
-            {
-                var gap = Distance(me.Position, last.At);
-                if (gap > nearest || Enemy(o, last.Id) is not null) continue;
-                var best = BrushVanish;
-                foreach (var patch in o.Brush)
-                    foreach (var cell in patch)
-                    {
-                        var d = Distance(last.At, cell);
-                        if (d >= best) continue;
-                        best = d;
-                        nearest = gap;
-                        _missing = last;
-                        _brushPoint = cell;
-                        _brushUntil = o.Time + 2.5;
-                        _prey = 0;
-                    }
-            }
-        }
-        _nearby.Clear();
-        _seenAt = o.Time;
-        _seenDead = o.EnemiesDead;
-        foreach (var e in o.Enemies)
-            if (!me.Dead && !e.Dead && e.Kind == UnitKind.Hero && e.MaxHealth > 0 && Distance(me.Position, e.Position) <= 1200.0)
-                _nearby.Add((e.Id, e.Position, e.Health / e.MaxHealth, e.Level));
-    }
-
-    private bool HuntBrush(Observation o, List<BrainAction> acts)
-    {
-        var me = o.Self.Unit;
-        var gone = _missing!.Value;
-        bool Nearby(UnitView u) => !u.Dead && Distance(u.Position, _brushPoint) <= 1200.0;
-        var friends = o.Allies.Count(a => Nearby(a) && a.Health >= 0.5 * a.MaxHealth && Distance(a.Position, me.Position) <= 1200.0);
-        var foes = o.Enemies.Count(Nearby);
-        var gap = Distance(me.Position, _brushPoint);
-        var hp = me.HealthFraction;
-        if (_option is Option.Retreat or Option.Allin or Option.Trade || UnderEnemyTurret(o, me.Position, TurretMargin) || gap < BrushReach || gap > 1300.0)
-        {
-            _missing = null;
-            _brushUntil = -100;
-            return false;
-        }
-        Task = "brush";
-        if (o.Self.Casting || o.Self.AttackWindup) return true;
-        if (hp < 0.5 || friends < foes || me.Level + 1 < gone.Level || (friends == 0 && gap < 600.0 && hp + 0.2 < gone.Health) ||
-            UnderEnemyTurret(o, _brushPoint, TurretMargin))
-        {
-            Move(o, Toward(me.Position, _brushPoint, -450.0), acts);
-            _missing = null;
-            _brushUntil = -100;
-            return true;
-        }
-        if (BlindShot(o, _brushPoint, acts))
-        {
-            _missing = null;
-            _brushUntil = -100;
-            return true;
-        }
-        if (hp >= 0.6 && me.Level >= gone.Level && friends > foes && gap <= 1200.0)
-        {
-            Move(o, _brushPoint, acts);
-            return true;
-        }
-        if (gap < 350.0)
-        {
-            Move(o, Toward(_brushPoint, me.Position, 450.0), acts);
-            return true;
-        }
-        _brushUntil = Math.Min(_brushUntil, o.Time + 1.0);
-        if (me.Path.Count != 0 || _attacking != 0)
-        {
-            acts.Add(BrainAction.Stop(me.Position));
-            _goal = null;
-            _attacking = 0;
-        }
-        return true;
-    }
-
-    /// <summary>Its first ready area, line or cone spell with an enemy effect at a point it reaches, for a tenth of its mana at most.</summary>
-    private bool BlindShot(Observation o, Position2 at, List<BrainAction> acts)
-    {
-        var me = o.Self.Unit;
-        foreach (var s in o.Self.Spells)
-        {
-            if (s.Slot >= Ultimate || !s.Ready || s.Rank == 0 || (s.Flags & AffectEnemies) == 0 || Passives.Contains(s.Name) ||
-                IsDash(s) || s.Targeting is not (Area or Cone or Location or Direction)) continue;
-            if (o.Self.UsesMana && s.ManaCost > BrushShotMana * me.MaxMana) continue;
-            if (Distance(me.Position, at) > EffectiveRange(s)) continue;
-            acts.Add(BrainAction.Cast(s.Slot, at));
-            _slotTried[s.Slot] = o.Time;
-            return true;
-        }
-        return false;
     }
 
     // --- what it reads of the world ---

@@ -48,9 +48,19 @@ public sealed class BrainSeats
     private readonly Dictionary<Seat, int> _kills = new();
     private readonly Dictionary<Seat, double> _tauntedAt = new();
     private int _turn;
-    private static readonly System.Text.RegularExpressions.Regex Praise = new(
-        @"(^|[^a-z])(gj|gg|wp|ggwp|nice|good game|well played|bien jou[eé]|bj)([^a-z]|$)",
+    private readonly Dictionary<Seat, double> _killedAt = new();
+    private static readonly System.Text.RegularExpressions.Regex GoodGame = new(
+        @"(^|[^a-z])(gg+|gg ?wp|good game)([^a-z]|$)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex Praise = new(
+        @"(^|[^a-z])(gj|wp|nice(?! try)|well played|bien jou[eé]|bj)([^a-z]|$)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>What a person's chat line gets from a bot: "gg" for a "gg", "thanks" for praise, nothing for the rest.</summary>
+    internal static string? AnswerTo(string text) => GoodGame.IsMatch(text) ? "gg" : Praise.IsMatch(text) ? "thanks" : null;
+
+    /// <summary>The line of a kill of a person, by how much health the killer has left.</summary>
+    internal static string TauntOf(double healthLeft) => healthLeft is > 0.0 and < 0.3 ? "taunt-close" : "taunt";
     // Owner, 17 December 2026: "an option to cancel a gank, tell him to go back to the jungle".
     private static readonly System.Text.RegularExpressions.Regex CancelAsk = new(
         @"(no gank|stop gank|cancel|annule|back to (the )?jungle|go jungle|retourne (en |a la |à la )?jungle|va jungle|farm (ta |your )?jungle)",
@@ -101,15 +111,18 @@ public sealed class BrainSeats
                     if (seat.Participant.Team == from.Team && seat.Brain is UtilityBrain brain) brain.HearOrder(order.Kind, order.Lane, now);
             return;
         }
-        if (!Praise.IsMatch(lower)) return;
-        var gg = lower.Contains("gg");
+        if (AnswerTo(lower) is not { } answer) return;
+        if (answer == "gg" && _combat.GameOver) answer = "gg-end";
         var teams = team ? new[] { from.Team } : new[] { Team.Order, Team.Chaos };
         foreach (var side in teams)
         {
             var candidates = _seats.Values.Where(seat => seat.Participant.Team == side && seat.Brain is UtilityBrain).ToList();
             if (candidates.Count == 0) continue;
-            var seat = candidates[(_turn++ & 0x7fffffff) % candidates.Count];
-            if (((UtilityBrain)seat.Brain).Line(gg ? "gg" : "thanks", _turn) is { } line)
+            var turned = candidates[(_turn++ & 0x7fffffff) % candidates.Count];
+            // Praise is for the one who has just killed, when one has: another's "ty" is for nothing.
+            var seat = answer == "thanks" && candidates.Where(c => _killedAt.TryGetValue(c, out var at) && now - at < 20.0).MaxBy(c => _killedAt[c]) is { } praised
+                ? praised : turned;
+            if (((UtilityBrain)seat.Brain).Line(answer, _turn) is { } line)
                 _replies.Add((seat, line, !team, now + 1.2 + (_turn % 4) * 0.6));
         }
     }
@@ -217,9 +230,10 @@ public sealed class BrainSeats
             var kills = hero.ChampionKills;
             var before = _kills.TryGetValue(seat, out var k) ? k : kills;
             _kills[seat] = kills;
+            if (kills > before) _killedAt[seat] = now;
             if (kills <= before || !died.Contains(seat.Participant.Team == Team.Order ? Team.Chaos : Team.Order)) continue;
             if (_tauntedAt.TryGetValue(seat, out var at) && now - at < 60.0) continue;
-            if (seat.Brain is UtilityBrain brain && brain.Line("taunt", ++_turn) is { } line)
+            if (seat.Brain is UtilityBrain brain && brain.Line(TauntOf(hero.MaxHealth > 0.0 ? hero.Health / hero.MaxHealth : 0.0), ++_turn) is { } line)
             {
                 _tauntedAt[seat] = now;
                 _replies.Add((seat, line, true, now + 1.0 + (_turn % 3) * 0.5));
@@ -295,13 +309,15 @@ public sealed class BrainSeats
     /// <summary>What past games learned about the bots' attacks (bots-memory.json); none to keep nothing.</summary>
     public BotMemory? Memory { get; init; }
 
-    /// <summary>This game's learning into the memory, merged into its file (every report: each minute and at the end).</summary>
-    private void SaveMemory()
+    /// <summary>This game's learning into the memory, merged into its file (every report: each minute away from the match's thread, and at the end,
+    /// where it is written before the match goes on).</summary>
+    private void SaveMemory(bool final)
     {
         if (Memory is null) return;
         foreach (var learner in _hits.Values)
             if (learner.Samples >= 3) Memory.Learn(learner.Key, learner.Factor, learner.Samples);
-        Memory.Save();
+        if (final) Memory.Save();
+        else Memory.SaveInBackground();
     }
 
     /// <summary>
@@ -494,6 +510,29 @@ public sealed class BrainSeats
     public static bool HasSmite(SessionParticipant seat) =>
         seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) || seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase);
 
+    // The lane each person's champion is read on at the start (ComposeLanes), until the brain has seen where the person stands.
+    private readonly Dictionary<ulong, int> _peopleLanes = new();
+
+    /// <summary>
+    /// NOT SUNDIAL (Amber Classic, owner, 22 December 2026: "a viable composition"): the laners' lanes on a three-lane map, by the places the
+    /// whole team's champions fit best (<see cref="TeamComposition.Assign"/>), the rule the platform draws the bots' champions with: Lux goes
+    /// mid when the team has a support, Corki bottom. The people's places count, a person with Smite jungles. A team over five keeps
+    /// <see cref="AssignLanes(IReadOnlyList{string}, IReadOnlyList{string})"/>.
+    /// </summary>
+    public int[] ComposeLanes(IReadOnlyList<SessionParticipant> people, IReadOnlyList<SessionParticipant> laners, SessionParticipant? jungler)
+    {
+        var count = people.Count + laners.Count + (jungler is null ? 0 : 1);
+        if (count is 0 or > TeamComposition.FullTeam)
+            return AssignLanes(people.Where(seat => !HasSmite(seat)).Select(seat => seat.ChampionName).ToList(), laners.Select(seat => seat.ChampionName).ToList());
+        var seats = people.Select(seat => new TeamSeat(seat.ChampionName, Person: true, HasSmite(seat)))
+            .Concat(laners.Select(seat => new TeamSeat(seat.ChampionName, Person: false)));
+        if (jungler is not null) seats = seats.Append(new TeamSeat(jungler.ChampionName, Person: false, Smite: true));
+        var lanes = TeamComposition.Assign(seats.ToArray()).Select(TeamComposition.LaneOf).ToArray();
+        for (var i = 0; i < people.Count; i++)
+            if (!HasSmite(people[i])) _peopleLanes[people[i].PlayerId] = lanes[i];
+        return lanes[people.Count..(people.Count + laners.Count)];
+    }
+
     public static int[] AssignLanes(IReadOnlyList<string> people, IReadOnlyList<string> bots) =>
         AssignLanes(people.Concat(bots).Select(BotController.RoleLaneIndex).ToList(), MapDefinitions.Lanes.Count == 3)[people.Count..];
 
@@ -608,13 +647,13 @@ public sealed class BrainSeats
         {
             if (_finalReport) return;
             _finalReport = true;
-            SaveMemory();
+            SaveMemory(final: true);
             Reporting?.Invoke(Report(final: true));
             return;
         }
         if (_combat.CurrentTime < _nextReport) return;
         _nextReport = _combat.CurrentTime + ReportSeconds;
-        SaveMemory();
+        SaveMemory(final: false);
         Reporting?.Invoke(Report(final: false));
     }
 
@@ -662,6 +701,7 @@ public sealed class BrainSeats
             seat.Stats.Sample(hero, now);
             var observation = Observe(seat, hero, now);
             seat.Kit = observation.Self.Spells;
+            if (BotTrace.On) { TraceChannel(seat, observation.Self, now); TraceRage(seat, observation, now); }
             _acts.Clear();
             seat.Brain.Decide(observation, _acts);
             seat.Stats.Decisions++;
@@ -719,11 +759,48 @@ public sealed class BrainSeats
                     {
                         var key = $"{"QWER"[act.Slot]} {kit[act.Slot].Name} at {CastAtKind(hero, act.Target)}";
                         seat.Stats.CastAt[key] = seat.Stats.CastAt.GetValueOrDefault(key) + 1;
+                        if (BotTrace.On) TraceCast(seat, observation, act, kit[act.Slot].Name, now);
                     }
                 }
                 else if (act.Kind == BrainActionKind.Summoner && act.Slot is 0 or 1) seat.Stats.Summoners[act.Slot]++;
             }
         }
+    }
+
+    private readonly Dictionary<Seat, (double Since, string Task)> _channels = new();
+
+    private readonly Dictionary<Seat, (double At, int Kills, int Down, double Health, bool Ended, double Gap)> _rages = new();
+
+    /// <summary>The bench's line for an Undying Rage: how near the enemy was as it ended, whom it took, and whether he outlived it by four seconds.</summary>
+    private void TraceRage(Seat seat, Observation o, double now)
+    {
+        var me = o.Self.Unit;
+        if (me.UndyingFor > 0.0 && !_rages.ContainsKey(seat)) _rages[seat] = (now, me.Kills, o.EnemiesDead, me.HealthFraction, false, 0.0);
+        if (!_rages.TryGetValue(seat, out var rage)) return;
+        if (!rage.Ended && me.UndyingFor <= 0.0)
+            _rages[seat] = rage = rage with { Ended = true, At = now, Down = o.EnemiesDead - rage.Down, Gap = o.Enemies.Where(e => !e.Dead).Select(e => MinimalBrain.Distance(e.Position, me.Position)).DefaultIfEmpty(9999.0).Min() };
+        if (!rage.Ended || (!me.Dead && now - rage.At < 4.0)) return;
+        _rages.Remove(seat);
+        BotTrace.Line(FormattableString.Invariant($"{now:0.0} {me.Team} RAGE {o.Self.Champion} from-hp {rage.Health:0.00} kills {me.Kills - rage.Kills} down {rage.Down} gap {rage.Gap:0} lived {(me.Dead ? 0 : 1)} hp {me.HealthFraction:0.00}"));
+    }
+
+    /// <summary>The bench's line for a channel that has ended: how long it ran, and its caster's health.</summary>
+    private void TraceChannel(Seat seat, SelfView self, double now)
+    {
+        if (self.Channeling) { if (!_channels.ContainsKey(seat)) _channels[seat] = (now, seat.Brain.Task); return; }
+        if (!_channels.Remove(seat, out var ran)) return;
+        BotTrace.Line(FormattableString.Invariant($"{now:0.0} {self.Unit.Team} CHANNEL {self.Champion} {ran.Task} ran {now - ran.Since:0.0} hp {self.Unit.HealthFraction:0.00} held {(self.Unit.Immobile ? 1 : 0)} dead {(self.Unit.Dead ? 1 : 0)}"));
+    }
+
+    /// <summary>The bench's line for an accepted cast: who, what, at what, how far, how hurt, and who stands around.</summary>
+    private void TraceCast(Seat seat, Observation o, BrainAction act, string name, double now)
+    {
+        var me = o.Self.Unit;
+        var at = act.Target != 0 && act.Target != me.Id ? o.Enemies.Concat(o.Allies).Concat(o.Minions).Concat(o.Monsters).FirstOrDefault(u => u.Id == act.Target) : null;
+        var spot = at?.Position ?? act.Point;
+        int Near(IEnumerable<UnitView> units, Position2 p, double reach) => units.Count(u => !u.Dead && MinimalBrain.Distance(u.Position, p) < reach);
+        BotTrace.Line(FormattableString.Invariant(
+            $"{now:0.0} {me.Team} CAST {o.Self.Champion} {"QWER"[act.Slot]} {name} at {at?.Champion ?? CastAtKind(_world.Entities[me.Id], act.Target).Replace(' ', '-')} hp {me.HealthFraction:0.00} his {at?.HealthFraction ?? 1.0:0.00} gap {MinimalBrain.Distance(me.Position, spot):0} from {me.Position.X:0},{me.Position.Z:0} to {spot.X:0},{spot.Z:0} open {(Walkable?.Invoke(spot) == false ? 0 : 1)} foes {Near(o.Enemies, me.Position, 1000)}/{Near(o.Enemies, spot, 600)} mates {Near(o.Allies, me.Position, 1000)} pets {o.Self.Pets.Count(p => o.Enemies.Any(e => !e.Dead && MinimalBrain.Distance(e.Position, p) < 600.0))}/{o.Self.Pets.Count} rage {me.UndyingFor:0.0} task {seat.Brain.Task} why {(seat.Brain as UtilityBrain)?.RetreatWhy}"));
     }
 
     /// <summary>What a cast went at, for the report: ground, self, ally hero, enemy hero, minion, neutral, turret or other.</summary>
@@ -768,7 +845,7 @@ public sealed class BrainSeats
             LaneId = seat.LaneId,
             Map = Map,
             Jungler = seat.Jungler,
-            Brush = RiftMap(Map) ? Brush : [],
+            Brush = Brush,
             Walkable = Walkable,
             Walks = Walks,
             Mind = MindOf(hero.Team),
@@ -958,7 +1035,10 @@ public sealed class BrainSeats
         {
             if (ReferenceEquals(unit, hero)) continue;
             if (unit.Alive && unit.OwnerNetId == hero.NetId && unit.Kind != EntityKind.Hero)
+            {
                 o.Self.Pets.Add(new Position2(unit.Position.X, unit.Position.Z));
+                o.Self.PetHealth.Add(unit.Health / Math.Max(1.0, unit.MaxHealth));
+            }
             if (unit.Alive && unit.OwnerNetId == hero.NetId && unit.PetState?.Kind is Amberline.Simulation.Pets.CloneKind.ShacoClone or
                     Amberline.Simulation.Pets.CloneKind.LeblancImage or Amberline.Simulation.Pets.CloneKind.MordekaiserGhost)
             {
@@ -979,6 +1059,7 @@ public sealed class BrainSeats
                             // Amber Classic (owner, game 587): a person who brings Smite jungles, so no lane counts him (Lee Sin kept the
                             // Vayne bot out of the empty top lane).
                             if (HasSmite(person)) { ally.Jungler = true; ally.RoleLane = -1; }
+                            else if (_peopleLanes.TryGetValue(person.PlayerId, out var peopleLane)) ally.RoleLane = peopleLane;
                         }
                         else
                             foreach (var other in _seats.Values)
@@ -1304,7 +1385,15 @@ public sealed class BrainSeats
         view.Immobile = unit.ForcedMove is { Completed: false, Effect: not "Fear" } ||
             unit.AnyBuffOrStatus(buff => buff.Payload.MovementDisabled ||
                 buff.Type is BuffType.Stun or BuffType.Snare or BuffType.Sleep or BuffType.Net or BuffType.Suppression);
-        if (unit.Kind == EntityKind.Hero) foreach (var buff in unit.Buffs) view.Buffs.Add(buff.Name);
+        if (unit.Kind == EntityKind.Hero)
+            foreach (var buff in unit.Buffs)
+            {
+                view.Buffs.Add(buff.Name);
+                if (buff.Name == "UndyingRage") view.UndyingFor = Math.Max(view.UndyingFor, buff.ExpiresAt);
+                else if (buff.Name == "ChronoShift") view.RevivesFor = Math.Max(view.RevivesFor, buff.ExpiresAt);
+                else if (buff.Name == "ZhonyasRingShield") (view.InvulnerableFor, view.Stasis) = (Math.Max(view.InvulnerableFor, buff.ExpiresAt), true);
+                else if (buff.Type == BuffType.Invulnerability || buff.Payload.Invulnerable) view.InvulnerableFor = Math.Max(view.InvulnerableFor, buff.ExpiresAt);
+            }
         view.Venom = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "DeadlyVenom", StringComparison.OrdinalIgnoreCase))
             .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
         view.StormMarks = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "KennenMarkofStorm", StringComparison.OrdinalIgnoreCase))
