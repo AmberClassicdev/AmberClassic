@@ -109,7 +109,7 @@ public static partial class BrainChecks
     [Check("brain.utility-150-upgrade-with-a-turret-that-shoots")]
     public static void UpgradeWithATurretThatShoots()
     {
-        List<BrainAction> Nest(BotTuning tuning, double foe, double foeHealth, uint strikes, double turretHealth = 1.0)
+        List<BrainAction> Nest(BotTuning tuning, double foe, double foeHealth, uint strikes, double turretHealth = 1.0, bool again = false)
         {
             var o = Rift(hp: 1.0, at: 5000);
             o.Time = 1000.0;
@@ -119,13 +119,19 @@ public static partial class BrainChecks
             var e = Hero(77, foe, foeHealth);
             e.AttackTarget = strikes;
             o.Enemies.Add(e);
-            return Run(new UtilityBrain(0, tuning), o);
+            var brain = new UtilityBrain(0, tuning);
+            if (!again) return Run(brain, o);
+            Run(brain, o);
+            o.Time += 0.4;
+            return Run(brain, o);
         }
         TestAssert.True(CastOf(Nest(Before, 5900, 600, 0), 3) is not null, "the rule off: on a hero his turrets do not reach");
         TestAssert.True(CastOf(Nest(NoHand, 5900, 600, 0), 3) is null, "kept while no turret reaches the hero");
         TestAssert.True(CastOf(Nest(NoHand, 5500, 600, 0), 3) is null, "kept while the hero only walks by");
         TestAssert.True(CastOf(Nest(NoHand, 5500, 250, Me), 3) is not null, "on a hurt hero who fights him in their reach");
         TestAssert.True(CastOf(Nest(NoHand, 5500, 600, Me, turretHealth: 0.3), 3) is not null, "to mend a turret under fire");
+        TestAssert.True(CastOf(Nest(Before, 5500, 250, Me, again: true), 3) is not null, "the rule off: pressed again while it is being cast");
+        TestAssert.True(CastOf(Nest(NoHand, 5500, 250, Me, again: true), 3) is null, "pressed once");
     }
 
     [Check("brain.utility-150-fiddlesticks-drains-and-crows-where-it-pays")]
@@ -177,6 +183,43 @@ public static partial class BrainChecks
         TestAssert.True(Crows(Scarecrow(700, foeHealth: 400)).Count == 1, "on one the crows kill");
         pair.Structures.Add(Turret(900, Team.Chaos, 6200));
         TestAssert.True(Crows(pair).Count == 0, "not under their turret");
+    }
+
+    [Check("brain.utility-150-singed-is-not-chased-through-his-trail")]
+    public static void SingedIsNotChasedThroughHisTrail()
+    {
+        Observation Singed(double gap, double health, bool trail, bool leaves)
+        {
+            var o = Barbarian(1.0, gap, health);
+            o.Walkable = _ => true;
+            var singed = o.Enemies[0];
+            (singed.Champion, singed.MoveSpeed, singed.AttackTarget) = ("Singed", 345, 0);
+            if (trail) singed.Buffs.Add("PoisonTrail");
+            if (leaves) singed.Path.Add(new Position2(9000, 0));
+            o.Self.Spells[2] = new SpellView { Slot = 2 };
+            return o;
+        }
+        bool Lured(Observation o) => (bool)Call(new UtilityBrain(0, NoHand), "Lures", o, o.Enemies[0])!;
+        TestAssert.True(Lured(Singed(600, 1400, trail: true, leaves: true)), "he walks off with his trail on: left");
+        TestAssert.False(Lured(Singed(600, 1400, trail: false, leaves: true)), "without it he is a hero like another");
+        TestAssert.False(Lured(Singed(600, 1400, trail: true, leaves: false)), "he comes: he is fought");
+        TestAssert.False(Lured(Singed(200, 1400, trail: true, leaves: true)), "in reach: he is struck");
+        TestAssert.True(Lured(Singed(600, 100, trail: true, leaves: true)), "a kill he cannot catch is none");
+        var caught = Singed(600, 100, trail: true, leaves: true);
+        Known(caught, 2, "slashCast", 6, 650);
+        TestAssert.False(Lured(caught), "one his dash takes him to is finished");
+
+        string Task(BotTuning tuning)
+        {
+            var o = Singed(400, 500, trail: true, leaves: true);
+            var brain = new UtilityBrain(0, tuning);
+            Run(brain, o);
+            o.Time += 0.5;
+            Run(brain, o);
+            return brain.Task;
+        }
+        TestAssert.True(Task(Before) == "allin", "the rule off: after him");
+        TestAssert.True(Task(NoHand) is not ("allin" or "trade" or "hunt"), "left for the rest of the game");
     }
 
     [Check("brain.team-mind-150-knows-who-cannot-die")]
