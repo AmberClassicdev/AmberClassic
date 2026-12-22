@@ -29,7 +29,7 @@ public sealed partial class CombatService
         // 1 - GetPARPercent), which Items/3028.luaobj's nine-second window keeps alive; it reaches this tick as
         // hero.ManaRegen. The hand-written missing-fraction multiplier that stood in for it is gone — it doubled
         // the same bonus once the window was script-bound.
-        hpGain = _hooks.ModifyHealthRegeneration(hero, hpGain, dt) * HealingMultiplier(hero);
+        hpGain = _hooks.ModifyHealthRegeneration(hero, hpGain, dt) * RegenerationFactor(HealingMultiplier(hero));
         manaGain = _hooks.ModifyManaRegeneration(hero, manaGain, dt);
         // Natural regeneration is not a script IncHealth (Reconstruction: no UnitApplyHeal).
         Healing.Apply(hero, hpGain, announce: false);

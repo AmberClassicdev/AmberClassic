@@ -76,10 +76,9 @@ public static partial class ChampionLiveRegressionChecks
             // raises the pool by 15 percent the same way it raises life steal.
             var spellVampFactor = visage ? 1.15 : 1;
             // The one received-heal stage is the scripts' own too: the window's BuffOnHeal returns Health * 1.15 for a
-            // heal whose target is the holder, and the wound's own BuffOnHeal halves it. A life-steal or
-            // regeneration heal carries this stage as well as the stat change above, so the shipped scripts touch those
-            // twice (1.15 raised then 1.15 amplified, 0.5 cut then 0.5 reduced) — kept as the scripts write it and
-            // listed as an open question in docs/maintenance/2026-09-21-healing-order.md.
+            // heal whose target is the holder, and the wound's own BuffOnHeal halves it. A life-steal heal
+            // carries this stage as well as the stat change above (1.15 raised then 1.15 amplified, 0.5 cut then 0.5
+            // reduced), kept as the scripts write it; regeneration carries the stat change alone, as on Riot's servers.
             var stage = (woundSource == "none" ? 1 : .5) * (visage ? 1.15 : 1);
             TestAssert.Near(baseRegen * regenFactor, hero.HealthRegen, 1e-8,
                 $"{team}/{visageCopies}/{woundSource}: the window and the shipped wound move regeneration in one accumulator");
@@ -114,7 +113,8 @@ public static partial class ChampionLiveRegressionChecks
             // 0.333 AoE ratio; spell callers no longer pre-scale it.
             Gain(1000 * baseVamp * .333 * spellVampFactor * stage, () => match.Runtime.Combat.ApplyHit(
                 hero.NetId, enemy.NetId, 1000, DamageType.True, DamageSourceKind.SpellAoe));
-            Gain(baseRegen * regenFactor * stage, () => match.Runtime.Combat.CombatTick(1, regenerate: true));
+            // The regeneration takes the stat change alone (see CombatService.Regeneration.cs).
+            Gain(baseRegen * regenFactor, () => match.Runtime.Combat.CombatTick(1, regenerate: true));
 
             // A controlled periodic heal exercises the same path as potions
             // and buff-based item heals, including the user's 200 -> 115 case.
@@ -138,7 +138,7 @@ public static partial class ChampionLiveRegressionChecks
 
             // Warmog's growth and Force of Nature's percent heal share one second of sustain before the one
             // incoming-heal stage: the growth is already inside itemRegen (the window's and the wound's own
-            // regeneration rows are too, and the stage multiplies the lot), while the heal is
+            // regeneration rows are too), while the heal is
             // Spells/ForceofNature.luaobj's own BuffOnUpdateActions — a one-second BBExecutePeriodically of
             // 0.0035 * max health (ExecuteImmediately false, so its first pulse lands a second after the row
             // Items/3109.luaobj opens on activate). It is a heal from that hook and not a regeneration stat, so
@@ -201,6 +201,34 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
+    // The recorded 1.0.0.132 games: the health gained is the replicated regeneration, whatever heal factor the holder carries.
+    [Check("items.a-heal-factor-does-not-touch-regeneration")]
+    public static void HealFactorsLeaveRegenerationAlone()
+    {
+        foreach (var buff in new[] { "none", "GrievousWound", "SpiritVisage" })
+        {
+            using var match = new Match("Nidalee", Team.Order);
+            var hero = match.Hero(0);
+            if (buff == "SpiritVisage") hero.Inventory = [new(3065), null, null, null, null, null];
+            if (buff == "GrievousWound")
+            {
+                match.Hero(1).SummonerSpells[0] = "SummonerDot";
+                match.Cast(1, 0, hero, summoner: true);
+                match.Runtime.Buffs.RemoveBuff(hero, hero.Buffs.Single(b => b.Name == "SummonerDot").Slot);
+            }
+            Advance(match, .5);
+            match.Runtime.HeroStats.Refresh(hero);
+            var scale = match.Runtime.Combat.HealingReceivedMultiplier(hero);
+            TestAssert.Near(buff == "none" ? 1 : buff == "GrievousWound" ? .5 : 1.15, scale, 1e-9, $"{buff}: the heal factor");
+            hero.MaxHealth = 5000;
+            hero.Health = 100;
+            var regen = hero.HealthRegen;
+            TestAssert.True(regen > 0.5, $"{buff}: the hero regenerates ({regen:0.00})");
+            match.Runtime.Combat.CombatTick(1, regenerate: true);
+            TestAssert.Near(100 + regen, hero.Health, 1e-6, $"{buff}: one second gains the regeneration sent to the client");
+        }
+    }
+
     [Check("items-live-healing-recipient-and-blocks")]
     public static void AlliedHealingUsesRecipientModifiersAndPreservesHealingBlocks()
     {
@@ -219,9 +247,9 @@ public static partial class ChampionLiveRegressionChecks
         // The first pulse comes when the 0.25 s windup ends (ChannelingStart), the next two every 0.5 s after it; the runtime also regenerates a
         // little, hence the tolerance.
         match.Cast(0, 3, caster);
-        // The ally also regenerates continuously under the same recipient multiplier (Visage, the wound), so the expected health carries that
-        // regeneration exactly instead of hiding it in a tolerance. The window's own +0.15 to HP regeneration is already in the live stat.
-        var regenPerSecond = ally.HealthRegen * match.Runtime.Combat.HealingReceivedMultiplier(ally);
+        // The ally also regenerates continuously, at its live stat (no heal factor), so the expected health carries that
+        // regeneration exactly instead of hiding it in a tolerance. The window's own +0.15 to HP regeneration is already in the stat.
+        var regenPerSecond = ally.HealthRegen;
         TestAssert.Near(.5 * 1.15, match.Runtime.Combat.HealingReceivedMultiplier(ally), 0,
             "the recipient's window multiplies the heal after the wound, once");
         Advance(match, .3);
