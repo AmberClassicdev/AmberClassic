@@ -1110,6 +1110,13 @@ public static partial class BrainChecks
             TestAssert.Equal(2.0, modes["hard", "aram"].FightOdds, "over the profile's");
             TestAssert.Equal(BotTuning.Hard.TeamEngage, modes["hard", "rift"].TeamEngage, "not in another mode");
             TestAssert.Equal(BotTuning.Normal.TeamEngage, modes["normal", "aram"].TeamEngage, "nor for another profile");
+            // Where the team's mind has not beaten the former bots they keep playing, at every level; a file may say otherwise for one.
+            foreach (var mode in BotTuning.Modes)
+                foreach (var level in new[] { "easy", "normal", "hard" })
+                    TestAssert.Equal(!BotTuning.WithoutMind.Contains(mode), BotTuning.BuiltIn()[level, mode].TeamMind, $"{level} on {mode}");
+            File.WriteAllText(Path.Combine(folder, "bots-tuning.json"),
+                """{ "profiles": { "hard@rift": { "TeamMind": false }, "hard@aram": { "TeamMind": true } } }""");
+            TestAssert.Equal((false, true), (BotTuning.Load(path)["hard", "rift"].TeamMind, BotTuning.Load(path)["hard", "aram"].TeamMind), "a file's word on one mode");
             File.WriteAllText(Path.Combine(folder, "bots-tuning.json"), """{ "profiles": { "hard@moon": { "TeamEngage": 0.7 } } }""");
             TestAssert.True(BotTuning.Load(path).Error is not null, "an unknown mode is said");
             File.WriteAllText(Path.Combine(folder, "bots-tuning.json"), """{ "profiles": { "hard": { "Nonsense": 1 } } }""");
