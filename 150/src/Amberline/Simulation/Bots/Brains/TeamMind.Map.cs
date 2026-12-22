@@ -105,10 +105,28 @@ public sealed partial class TeamMind
         _ => s.RoleLane < 0 ? 4.0 : openLane ? 1.6 : 1.0,
     };
 
-    /// <summary>Seconds a group takes to bring a structure down with its attacks.</summary>
-    private static double TakeSeconds(UnitView s, IReadOnlyCollection<UnitView> by, bool with)
+    /// <summary>
+    /// Our minions that push on a structure: those by it, or the lane's foremost, and the seconds until those are there (their own minions in
+    /// the way have to be cut down first). A wave is what takes turrets: it bears the shots, opens the armour, and twenty minions strike as
+    /// hard as two heroes.
+    /// </summary>
+    private (int Count, double Eta, double Dps) Wave(Observation o, LaneNow lane, UnitView s)
     {
-        var dps = by.Sum(u => (u.AttackDamage + 0.4 * u.AbilityPower) * (u.AttackPeriod > 0.05 ? 1.0 / u.AttackPeriod : 0.7) * 0.8);
+        var near = o.Minions.Where(m => m.Team == _team && !m.Dead && MinimalBrain.Distance(m.Position, s.Position) < 1100.0).ToList();
+        static double Dps(IEnumerable<UnitView> wave) => wave.Sum(m => m.AttackDamage * (m.AttackPeriod > 0.05 ? 1.0 / m.AttackPeriod : 0.6) * 0.7);
+        if (near.Count >= 2) return (near.Count, 0.0, Dps(near));
+        var front = PointAt(lane.Route, lane.Ours);
+        var first = o.Minions.Where(m => m.Team == _team && !m.Dead && m.Lane == lane.Id && MinimalBrain.Distance(m.Position, front) < 1300.0).ToList();
+        if (first.Count == 0) return (0, 60.0, 0.0);
+        var way = Math.Max(0.0, Along(lane.Route, s.Position) - lane.Ours) * RouteLength(lane.Route);
+        var blocked = o.Minions.Count(m => m.Team != _team && !m.Dead && m.Lane == lane.Id && MinimalBrain.Distance(m.Position, front) < 1300.0);
+        return (first.Count, Math.Clamp(way / 325.0 + blocked * 1.2, 0.0, 60.0), Dps(first));
+    }
+
+    /// <summary>Seconds a group and its wave take to bring a structure down with their attacks.</summary>
+    private static double TakeSeconds(UnitView s, IReadOnlyCollection<UnitView> by, bool with, double wave = 0.0)
+    {
+        var dps = wave + by.Sum(u => (u.AttackDamage + 0.4 * u.AbilityPower) * (u.AttackPeriod > 0.05 ? 1.0 / u.AttackPeriod : 0.7) * 0.8);
         // A turret with none of our minions by it takes far less (TurretAssistManager's 150 of armour).
         var armor = Math.Max(0.0, s.Armor);
         if (s.Kind == UnitKind.Turret) armor = with ? Math.Min(armor, 120.0) : Math.Max(armor, 200.0);
@@ -193,19 +211,29 @@ public sealed partial class TeamMind
             var going = fit.Where(u => free.Contains(u.Id) || u.Player && MinimalBrain.Distance(u.Position, s.Position) < 2500.0)
                 .Select(u => (Unit: u, Eta: Math.Max(0.0, Walk(u.Position, s.Position) - 900.0) / Math.Max(200.0, u.MoveSpeed)))
                 .Where(x => x.Eta <= limit).OrderBy(x => x.Eta).ToList();
-            if (going.Count < (Laning ? 1 : 2) && Lead < 2) continue;
             if (going.Count == 0) continue;
             var arrive = going[going.Count / 2].Eta;
-            var under = o.Minions.Count(m => m.Team == _team && !m.Dead && MinimalBrain.Distance(m.Position, s.Position) < 1500.0);
-            var wave = under >= 3 ? 0.0 : Math.Clamp((Along(lane.Route, s.Position) - lane.Ours) * RouteLength(lane.Route) / 325.0, 0.0, 40.0);
+            var wave = Wave(o, lane, s);
             var units = going.Select(g => g.Unit).ToList();
-            var take = TakeSeconds(s, units, with: true);
-            var done = Math.Min(Math.Max(arrive, wave) + take, arrive + TakeSeconds(s, units, with: false));
+            // With its wave from the moment it is there, or bare-handed at once, whichever is sooner done.
+            var with = Math.Max(arrive, wave.Eta) + TakeSeconds(s, units, with: true, wave.Dps);
+            var bare = arrive + TakeSeconds(s, units, with: false);
+            var done = Math.Min(with, bare);
+            var covered = wave.Count >= 4 && wave.Eta <= arrive + 6.0;
             var them = Answers(o, s.Position).Where(a => a.Eta <= done).Select(a => Strength(a.Foe, Math.Max(0.0, Math.Min(5.0, a.Eta - arrive)))).ToList();
             var heroes = them.Count;
-            if (s.Kind == UnitKind.Turret) them.Add(Turret(s));
+            if (going.Count < (Laning ? 1 : 2) && Lead < 2 && heroes > 0) continue;
+            // The wave bears the turret's shots until a hero strikes a hero.
+            if (s.Kind == UnitKind.Turret) them.Add(Turret(s) with { Weight = covered ? 0.4 : 1.0 });
             var edge = Judge(going.Select(g => Strength(g.Unit, Math.Min(4.0, Math.Max(0.0, g.Eta - arrive)))).ToList(), them);
-            var sure = heroes == 0 ? under >= 2 || going.Count >= 2 || take < 8.0 : edge >= (s.Id == _press ? 0.0 : Lead > 0 || baron ? 0.3 : !Laning && going.Count >= (lanes.Count == 3 ? 4 : lanes.Count == 1 ? 3 : 2) ? 0.5 : 0.9);
+            // A siege behind a wave needs no fight won beforehand, only one not lost: who engages under it is judged when it comes
+            // (ReadFights). Without a wave the fight has to be won.
+            var group = lanes.Count == 3 ? 4 : lanes.Count == 1 ? 3 : 2;
+            var needed = s.Id == _press ? covered ? -0.35 : 0.0
+                : covered && !Laning && going.Count >= Math.Min(group, 3) ? -0.1
+                : Lead > 0 || baron ? 0.3
+                : !Laning && going.Count >= group ? 0.5 : 0.9;
+            var sure = heroes == 0 ? wave.Count >= 2 && wave.Eta <= arrive + 10.0 || going.Count >= 2 || bare - arrive < 8.0 : edge >= needed;
             if (!sure) continue;
             var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? 1.4 : 1.0);
             if (score <= bestScore) continue;
@@ -296,12 +324,21 @@ public sealed partial class TeamMind
     {
         var left = bots.Where(b => free.Contains(b.Id)).ToList();
         if (left.Count == 0) return;
-        if (_groupLane < 0 || lanes.All(l => l.Id != _groupLane) || o.Time - _groupSince > 60.0)
+        // The lane whose next structure is worth the most for the time until the team and a wave of ours are there: twenty minions of ours stood
+        // at a side lane's turret while the team walked up and down the middle.
+        if (_groupLane < 0 || lanes.All(l => l.Id != _groupLane) || o.Time - _groupSince > 8.0)
         {
-            double Value(LaneNow l) => o.Structures.Count(s => s.Team != _team && s.Dead && s.RoleLane == l.Id) * 0.5 +
-                (lanes.Count == 3 && l.Id == 1 ? 0.7 : 0.0) + (l.Id == _groupLane ? 0.6 : 0.0) +
-                (l.Next is { Kind: not UnitKind.Turret } ? 1.5 : 0.0);
-            _groupLane = lanes.OrderByDescending(Value).First().Id;
+            double Value(LaneNow l)
+            {
+                if (l.Next is not { } s) return 0.0;
+                var walks = left.Select(b => Walk(b.Position, s.Position) / Math.Max(200.0, b.MoveSpeed)).Order().ToList();
+                var wave = Wave(o, l, s);
+                var there = Math.Max(walks[walks.Count / 2], wave.Eta + (wave.Count < 4 ? 15.0 : 0.0));
+                return Worth(s, false) / (there + 20.0) * (l.Id == _groupLane ? 1.35 : 1.0) * (lanes.Count == 3 && l.Id == 1 ? 1.15 : 1.0);
+            }
+            var lane = lanes.OrderByDescending(Value).First().Id;
+            if (lane != _groupLane) _togetherUntil = -100.0;
+            _groupLane = lane;
             _groupSince = o.Time;
         }
         var hidden = Unseen(o).Count();

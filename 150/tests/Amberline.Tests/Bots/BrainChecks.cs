@@ -1102,6 +1102,16 @@ public static partial class BrainChecks
             TestAssert.Equal(BotTuning.Easy.ThinkEvery, set["test"].ThinkEvery, "on its base");
             TestAssert.Equal("normal", set[null].Name, "no profile: normal");
             TestAssert.Equal("normal", set["unknown"].Name, "unknown: normal");
+            File.WriteAllText(Path.Combine(folder, "bots-tuning.json"),
+                """{ "profiles": { "hard": { "FightOdds": 2.0 }, "hard@aram": { "TeamEngage": 0.7 } } }""");
+            var modes = BotTuning.Load(path);
+            TestAssert.True(modes.Error is null, $"a mode's numbers load ({modes.Error})");
+            TestAssert.Equal(0.7, modes["hard", "aram"].TeamEngage, "the mode's own number");
+            TestAssert.Equal(2.0, modes["hard", "aram"].FightOdds, "over the profile's");
+            TestAssert.Equal(BotTuning.Hard.TeamEngage, modes["hard", "rift"].TeamEngage, "not in another mode");
+            TestAssert.Equal(BotTuning.Normal.TeamEngage, modes["normal", "aram"].TeamEngage, "nor for another profile");
+            File.WriteAllText(Path.Combine(folder, "bots-tuning.json"), """{ "profiles": { "hard@moon": { "TeamEngage": 0.7 } } }""");
+            TestAssert.True(BotTuning.Load(path).Error is not null, "an unknown mode is said");
             File.WriteAllText(Path.Combine(folder, "bots-tuning.json"), """{ "profiles": { "hard": { "Nonsense": 1 } } }""");
             var bad = BotTuning.Load(path);
             TestAssert.True(bad.Error is not null && bad["hard"].FightOdds == BotTuning.Hard.FightOdds, "a bad file keeps the built-in profiles");
