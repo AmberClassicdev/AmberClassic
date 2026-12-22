@@ -611,6 +611,95 @@ public static class CombatChecks
         TestAssert.Near(750.0 + 88.4 + 65.0, CombatService.AttackReach(tower, ezreal), 1e-9, "the recorded reach");
     }
 
+    /// <summary>Recorded 1.0.0.132 games (TurretRules.LaneTurretRange): a lane turret reaches 750 + its own 88.4 + the target's gameplay radius.</summary>
+    [Check("combat.lane-turret-reach-uses-the-gameplay-radius")]
+    public static void LaneTurretReachUsesTheGameplayRadius()
+    {
+        var name = MapDefinitions.Turrets.First(t => t.Team == Team.Chaos && t.Tier == TurretTier.Outer).Name;
+        var tower = new Entity(1, EntityKind.Turret, UnitType.Turret, Team.Chaos, Position2.Zero)
+            { Name = name, AttackRange = 750, AcquisitionRange = 750, Radius = 88.4, CombatRadius = 88.4 };
+        foreach (var (type, radius, combatRadius) in new[]
+                 { (UnitType.Minion, 35.74, 48.0), (UnitType.Minion, 55.74, 65.0), (UnitType.Hero, 8.5, 65.0), (UnitType.Hero, 35.45, 80.0) })
+        {
+            var target = new Entity { UnitType = type, Team = Team.Order, Radius = radius, CombatRadius = combatRadius };
+            var reach = 750.0 + 88.4 + combatRadius;
+            TestAssert.Near(reach, CombatService.AttackReach(tower, target), 1e-9, $"{type} of gameplay radius {combatRadius}");
+            target.Position = new(reach - .01, 0);
+            TestAssert.True(CombatService.InRange(tower, target) && CombatService.InAcquisitionRange(tower, target), "inside the reach");
+            target.Position = new(reach + .01, 0);
+            TestAssert.False(CombatService.InRange(tower, target) || CombatService.InAcquisitionRange(tower, target), "past the reach");
+        }
+        var building = new Entity { UnitType = UnitType.Structure, Radius = 200, CombatRadius = 120 };
+        TestAssert.Near(750.0 + 88.4 + 200.0, CombatService.AttackReach(tower, building), 1e-9, "a building keeps its attack geometry");
+    }
+
+    /// <summary>
+    /// The camps the scheduler really spawns take the recorded time between two hits (CombatRules.RecordedPeriodDelay). Read from the spawned
+    /// units, so a name the rule misspells fails here.
+    /// </summary>
+    [Check("combat.camp-monsters-take-their-recorded-period")]
+    public static void CampMonstersTakeTheirRecordedPeriod()
+    {
+        var recorded = new Dictionary<string, double>
+        {
+            ["wolf"] = 1.556, ["GiantWolf"] = 1.508, ["AncientGolem"] = 1.677, ["LizardElder"] = 1.630, ["YoungLizard"] = 1.500,
+            ["Wraith"] = 1.605, ["LesserWraith"] = 1.608, ["Golem"] = 1.680, ["SmallGolem"] = 1.680,
+        };
+        var world = new WorldState();
+        var jungle = new JungleScheduler(world, GameData.Default);
+        jungle.Start();
+        jungle.Tick(200);
+        var seen = new HashSet<string>();
+        foreach (var monster in world.Entities.Values)
+        {
+            if (!recorded.TryGetValue(monster.Name, out var period)) continue;
+            seen.Add(monster.Name);
+            TestAssert.Near(period, monster.AttackPeriod + CombatRules.RecordedPeriodDelay(monster), 0.003, monster.Name);
+        }
+        TestAssert.Equal(string.Join(",", recorded.Keys.Order()), string.Join(",", seen.Order()), "every recorded monster is spawned");
+    }
+
+    /// <summary>
+    /// Recorded 1.0.0.132 games: a lane minion's or camp monster's series is one 0x1D, and a crit, a miss or a dodge inside it sends no packet.
+    /// The first swing after a 0x39 is sent with its own slot, and a champion still sends every swing.
+    /// </summary>
+    [Check("combat.repeated-series-sends-no-packet-for-its-outcomes")]
+    public static void RepeatedSeriesSendsNoPacketForItsOutcomes()
+    {
+        var normal = new AttackRolls(1, 1, 1);
+        var critical = new AttackRolls(0, 1, 1);
+        foreach (var (kind, type, sentInSeries) in new[]
+                 { (EntityKind.Neutral, UnitType.Monster, 0), (EntityKind.Minion, UnitType.Minion, 0), (EntityKind.Pet, UnitType.Monster, 1),
+                   (EntityKind.Hero, UnitType.Hero, 1) })
+        {
+            var world = new WorldState();
+            var attacker = world.Register(new Entity(1, kind, type, kind == EntityKind.Neutral ? Team.Neutral : Team.Chaos, new(7000, 7000))
+                { Health = 1000, MaxHealth = 1000, AttackDamage = 10, AttackRange = 200, CritChance = .5, CritMultiplier = 2 });
+            if (kind == EntityKind.Minion) attacker.MinionType = MinionType.Melee;
+            if (kind == EntityKind.Hero) attacker.ChampionName = "Annie";
+            if (kind == EntityKind.Neutral) attacker.Name = "wolf";
+            var target = world.Register(new Entity(2, EntityKind.Hero, UnitType.Hero, Team.Order, new(7050, 7000))
+                { ChampionName = "Annie", Health = 10000, MaxHealth = 10000 });
+            var stats = new HeroStatsService(GameData.Default, new ItemCatalog(GameData.Default.Paths),
+                new LifecycleStatsHooks(), new LifecycleStatsTransport());
+            var queue = new CapturingCombatPacketQueue();
+            var combat = new CombatService(world, new TestHooks(),
+                new ProtocolCombatTransport(queue, stats, _ => true, new ReplicationSyncCounter()), new FixedRandomSource(.5));
+            byte[] Swing(AttackRolls rolls)
+            {
+                queue.Packets.Clear();
+                attacker.AttackCooldown = 0;
+                TestAssert.True(combat.QueueBasicAttack(attacker, target, rolls), $"{kind}: the swing starts");
+                return queue.Packets.Where(packet => packet.Plaintext.Span[0] is 0x0D or 0x1D).Select(packet => packet.Plaintext.Span[14]).ToArray();
+            }
+            TestAssert.Equal(1, Swing(normal).Length, $"{kind}: the first swing opens the series");
+            TestAssert.Equal(sentInSeries, Swing(critical).Length, $"{kind}: a crit inside the series");
+            attacker.ClientAttackArmed = false;
+            var slots = Swing(critical);
+            TestAssert.True(slots.Length == 1 && slots[0] == 0x44, $"{kind}: a crit that opens a series is sent with the critical slot");
+        }
+    }
+
     [Check("combat.b7-dev02-shrine-ranges")]
     public static void ShrineUsesReconstructedAttackAndAcquisitionRanges()
     {
