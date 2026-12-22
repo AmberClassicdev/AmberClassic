@@ -31,19 +31,24 @@ internal static class SpellOwnerGate
     {
         // Stasis (ZhonyasRingShield SetStunned), Guardian Angel's revival and ActionDisabled payloads are inside the rule.
         var state = CharacterState.Of(hero);
-        bool suppressed = state.Suppressed, cannotCast = !state.CanCast, cannotMove = !state.CanMove;
-        bool feared = state.Feared, asleep = state.Asleep, taunted = state.Taunted;
+        bool suppressed = state.Suppressed, cannotMove = !state.CanMove;
         if (forcedMoveClearsCanMove && hero.ForcedMove is { Completed: false, Effect: not "Fear" }) cannotMove = true;
-        if (spell is null || !spell.RawFlag("SpellData*CanCastWhileDisabled"))
-        {
-            var affectUseable = spell is not null &&
-                spell.Raw.TryGetValue(InibinReader.KeyHash("SpellData*Flags"), out var flags) &&
-                flags.IsNumeric && ((long)flags.AsDouble() & AffectUseable) != 0;
-            if (suppressed || cannotCast || feared || asleep || taunted && !affectUseable) return false;
-        }
+        if (ControlBlocks(state, spell)) return false;
         if (cannotMove && spell is not null && spell.RawFlag("SpellData*CantCastWhileRooted")) return false;
         if (suppressed && (spell is null || !spell.RawFlag("SpellData*CannotBeSuppressed"))) return false;
         return true;
+    }
+
+    /// <summary>1.0.0.150: the part of the rule that a control effect's end lifts (a root's CantCastWhileRooted is not in it).</summary>
+    public static bool ControlBlocks(Entity hero, SpellData? spell = null) => ControlBlocks(CharacterState.Of(hero), spell);
+
+    private static bool ControlBlocks(CharacterState state, SpellData? spell)
+    {
+        if (spell is not null && spell.RawFlag("SpellData*CanCastWhileDisabled")) return false;
+        var affectUseable = spell is not null &&
+            spell.Raw.TryGetValue(InibinReader.KeyHash("SpellData*Flags"), out var flags) &&
+            flags.IsNumeric && ((long)flags.AsDouble() & AffectUseable) != 0;
+        return state.Suppressed || !state.CanCast || state.Feared || state.Asleep || state.Taunted && !affectUseable;
     }
 
     // 1.0.0.150 copy: the 132 line refused every spell in Zhonya's stasis (NOT RETAIL, owner, 26 October 2026, "Block in stasis"). The 150
