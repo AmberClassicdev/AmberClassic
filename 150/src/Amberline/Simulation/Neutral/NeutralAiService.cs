@@ -32,6 +32,8 @@ public sealed class NeutralAiService
     private readonly LuaAiService _host;
     // Last baseline-regeneration HP replication per monster (throttled like minion regeneration).
     private readonly Dictionary<uint, double> _lastRegenSend = new();
+    // Hits by an untargetable champion, by monster then attacker, held until he can be targeted again (TakeHeldHits).
+    private readonly Dictionary<uint, HashSet<uint>> _heldHits = new();
 
     public NeutralAiService(
         WorldState world,
@@ -90,6 +92,8 @@ public sealed class NeutralAiService
         // Forget the regeneration throttle once the world's corpse lifecycle has removed the actor.
         foreach (var netId in _lastRegenSend.Keys.Where(id => _world.Get(id) is null).ToArray())
             _lastRegenSend.Remove(netId);
+
+        TakeHeldHits();
 
         foreach (var member in _scheduler.Members.Values.ToArray())
         {
@@ -186,6 +190,17 @@ public sealed class NeutralAiService
             !WorldState.IsEnemy(monster, attacker))
             return;
 
+        // 1.0.0.150 line: a hit by an untargetable champion (Vladimir in Sanguine Pool) wakes nobody while he cannot be a target, and the
+        // camp takes him the moment he can. Riot's 152 replay 3024296e, a wolf camp under the pool at 1358.5 s: the reset heals 5% per half
+        // second on one steady grid through the four damage ticks, and the three wolves target him in the step the pool ends (2.15 s) with
+        // no new hit. Run at once, each tick restarted the reset and its heal, about twice Riot's. One camp measured; the rule is the reading.
+        if (Untargetable(attacker))
+        {
+            if (!_heldHits.TryGetValue(monster.NetId, out var held)) _heldHits[monster.NetId] = held = [];
+            held.Add(attacker.NetId);
+            return;
+        }
+
         // Reconstruction (batch 219): the Worm's wake on a hit is not in the shipped files. It wakes like the other camp members, so no
         // camp monster stays idle when hit (the fight-back check, neutral.every-member-fights-back-within-2s).
 
@@ -198,6 +213,25 @@ public sealed class NeutralAiService
             if (!unit.Alive) continue;
             if (ReferenceEquals(unit, monster)) _host.OnTakeDamage(unit, attacker);
             else _host.OnCallForHelp(unit, attacker);
+        }
+    }
+
+    private static bool Untargetable(Entity unit) => unit.AnyBuffOrStatus(buff => buff.Payload.Untargetable);
+
+    /// <summary>Wakes the camps for the held hits whose attacker can be targeted again; a hit whose monster or attacker died is dropped.</summary>
+    private void TakeHeldHits()
+    {
+        foreach (var (monsterId, attackers) in _heldHits.ToArray())
+        {
+            var monster = _world.Get(monsterId);
+            foreach (var attackerId in attackers.ToArray())
+            {
+                var attacker = _world.Get(attackerId);
+                if (attacker is { Alive: true } && monster is { Alive: true } && Untargetable(attacker)) continue;
+                attackers.Remove(attackerId);
+                if (attacker is { Alive: true } && monster is { Alive: true }) OnTakeDamage(monster, attacker);
+            }
+            if (attackers.Count == 0) _heldHits.Remove(monsterId);
         }
     }
 
