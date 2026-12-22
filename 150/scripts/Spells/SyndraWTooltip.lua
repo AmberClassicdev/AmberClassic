@@ -74,7 +74,7 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Held", SrcVar = "SyndraHeld", SrcVarTable = "CharVars" } },
   -- Not thrown (the 5 s ran out, or Syndra died): the object is let go where it is; a sphere gets its full time again.
   { Function = BBIf, Params = { Src1Var = "Thrown", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellBuffRemove, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraWBuff" } },
+    { Function = BBSpellBuffRemove, Params = { TargetVar = "Held", AttackerVar = "Held", BuffName = "SyndraWBuff" } },
     { Function = BBIf, Params = { Src1Var = "SyndraHeldKind", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBGetSpellEffect, Params = { DestVar = "Life", SpellName = "SyndraQ", Effect = 2 } },
       { Function = BBSpellBuffRenew, Params = { TargetVar = "Held", BuffName = "SyndraQSpell", ResetDuration = 0, ResetDurationVar = "Life" } },
