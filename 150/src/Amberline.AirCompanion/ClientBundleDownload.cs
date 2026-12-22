@@ -16,8 +16,9 @@ namespace Amberline.AirCompanion;
 /// </summary>
 internal static partial class ClientBundleDownload
 {
-    /// <summary>The pinned bundle: where it is, its size in bytes, its SHA-256 (hex), and what the install unpacks from it at most (bytes).</summary>
-    internal sealed record Source(Uri Address, long Size, string Sha256, long Unpacked);
+    /// <summary>The pinned bundle: where it is, its size in bytes, its SHA-256 (hex), and what the install unpacks from it at most (bytes),
+    /// and what the bar calls it.</summary>
+    internal sealed record Source(Uri Address, long Size, string Sha256, long Unpacked, string Name = "the game");
 
     /// <summary>The line's bundle; a line that has no file of its own leaves it null.</summary>
     static partial void LineSource(ref Source? source);
@@ -79,7 +80,7 @@ internal static partial class ClientBundleDownload
             File.Delete(target);
         }
         var part = target + ".part";
-        var meter = new Meter(progress, source.Size, source.Address.Host);
+        var meter = new Meter(progress, source.Size, source.Address.Host, source.Name);
         var whole = false;
         for (var attempt = 1; ; attempt++)
         {
@@ -169,7 +170,7 @@ internal static partial class ClientBundleDownload
     }
 
     /// <summary>The bar of the download: bytes done of all, reported at most ten times a second and at the end.</summary>
-    private sealed class Meter(IProgress<InstallProgress>? progress, long total, string host)
+    private sealed class Meter(IProgress<InstallProgress>? progress, long total, string host, string name)
     {
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private TimeSpan reported = TimeSpan.FromDays(-1);
@@ -178,7 +179,7 @@ internal static partial class ClientBundleDownload
         {
             if (progress is null || (done != total && clock.Elapsed - reported < TimeSpan.FromMilliseconds(100))) return;
             reported = clock.Elapsed;
-            progress.Report(new($"Downloading the game from {host}: {FolderMove.Gigabytes(done)} of {FolderMove.Gigabytes(total)} GB",
+            progress.Report(new($"Downloading {name} from {host}: {FolderMove.Gigabytes(done)} of {FolderMove.Gigabytes(total)} GB",
                 total <= 0 ? 100 : (int)Math.Clamp(done * 100 / total, 0, 100), CanCancel: true));
         }
     }

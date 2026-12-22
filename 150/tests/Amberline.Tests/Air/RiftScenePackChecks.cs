@@ -1,0 +1,236 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using Amberline.AirCompanion;
+using Amberline.Platform;
+
+namespace Amberline.Tests.Air;
+
+/// <summary>
+/// NOT RETAIL (owner's request of 22 December 2026): the two files' worth of client that Summoner's Rift in autumn and in winter need, the map folders
+/// (RiftScenePack for a player, RiftScenesDownload for a host) and the names and map 6 in AIR (AirRiftMaps).
+/// </summary>
+public static class RiftScenePackChecks
+{
+    [Check("air.rift-scene-pack-unpacks-whole-maps-and-keeps-a-foreign-folder")]
+    public static void Unpacks()
+    {
+        var root = NewRoot();
+        try
+        {
+            var game = Path.Combine(root, "game");
+            Directory.CreateDirectory(Path.Combine(game, "LEVELS", "Map1"));
+            Write(Path.Combine(game, "LEVELS", "Map2", "mine.txt"), "mine");
+            var zip = Zip(root, "pack.zip", ("LEVELS/Map2/a.txt", "2"), ("LEVELS/Map2/Scene/b.txt", "2b"), ("LEVELS/Map2/" + RiftScenePack.Marker, RiftScenePack.Version),
+                ("LEVELS/Map6/a.txt", "6"), ("LEVELS/Map6/" + RiftScenePack.Marker, RiftScenePack.Version));
+            TestAssert.False(RiftScenePack.Installed(game), "a Map2 without the marker is not the pack's");
+            RiftScenePack.Unpack(zip, game);
+            TestAssert.True(RiftScenePack.Installed(game), "both maps are in place");
+            TestAssert.Equal("2b", File.ReadAllText(Path.Combine(game, "LEVELS", "Map2", "Scene", "b.txt")), "with their files");
+            TestAssert.False(File.Exists(Path.Combine(game, "LEVELS", "Map2", "mine.txt")), "nothing is mixed in");
+            TestAssert.Equal("mine", File.ReadAllText(Path.Combine(game, "LEVELS-before-amber", "Map2", "mine.txt")), "the folder that was there is kept");
+            RiftScenePack.Unpack(zip, game);
+            TestAssert.Equal("Map2", string.Join(",", Directory.GetDirectories(Path.Combine(game, "LEVELS-before-amber")).Select(Path.GetFileName)),
+                "the pack's own folder is replaced, not kept");
+
+            // A pack with another path, or with one map only, changes nothing.
+            var marker = Path.Combine(game, "LEVELS", "Map6", "a.txt");
+            foreach (var bad in new[]
+                     {
+                         Zip(root, "other.zip", ("LEVELS/Map1/a.txt", "x")), Zip(root, "up.zip", ("LEVELS/Map2/../../../x.txt", "x")),
+                         Zip(root, "half.zip", ("LEVELS/Map2/" + RiftScenePack.Marker, "2")),
+                     })
+                TestAssert.Throws<InvalidDataException>(() => RiftScenePack.Unpack(bad, game), Path.GetFileName(bad) + " is refused");
+            TestAssert.True(RiftScenePack.Installed(game) && File.ReadAllText(marker) == "6", "and the installed maps stay");
+            TestAssert.False(Directory.Exists(Path.Combine(game, ".amber-maps-staging")), "no staging folder is left");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Check("air.rift-scene-pack-host-fetches-the-pinned-zip-only")]
+    public static void HostFetches()
+    {
+        var root = NewRoot();
+        try
+        {
+            var game = Path.Combine(root, "game");
+            Directory.CreateDirectory(Path.Combine(game, "LEVELS"));
+            var zip = Zip(root, "pack.zip", ("LEVELS/Map2/" + RiftScenePack.Marker, RiftScenePack.Version), ("LEVELS/Map6/" + RiftScenePack.Marker, RiftScenePack.Version));
+            var lines = new List<string>();
+            TestAssert.False(RiftScenesDownload.EnsureAsync(game, lines.Add, new Uri(zip)).GetAwaiter().GetResult(), "a zip that is not the pinned one is refused");
+            TestAssert.False(Directory.Exists(Path.Combine(game, "LEVELS", "Map2")), "and leaves nothing");
+            var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip)));
+            TestAssert.True(RiftScenesDownload.EnsureAsync(game, lines.Add, new Uri(zip), sha).GetAwaiter().GetResult(), "the pinned zip is installed: " + string.Join(" | ", lines));
+            TestAssert.True(RiftScenePack.Installed(game), "both maps are in place");
+            var said = lines.Count;
+            TestAssert.True(RiftScenesDownload.EnsureAsync(game, lines.Add, new Uri(Path.Combine(root, "none.zip"))).GetAwaiter().GetResult(), "a second start fetches nothing");
+            TestAssert.Equal(said, lines.Count, "and says nothing");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>A player's download: a server without the pack and a Cancel both leave the game as it was, and the next try continues the part and installs.</summary>
+    [Check("air.rift-scene-pack-player-download-missing-cancelled-then-whole")]
+    public static void PlayerFetches()
+    {
+        var root = NewRoot();
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        try
+        {
+            var game = Path.Combine(root, "game");
+            var work = Path.Combine(root, "work");
+            Directory.CreateDirectory(Path.Combine(game, "LEVELS", "Map1"));
+            // Big enough to be stopped half way: the first answer sends one half and then waits.
+            var filler = Convert.ToHexString(RandomNumberGenerator.GetBytes(200_000));
+            var zip = File.ReadAllBytes(Zip(root, "pack.zip", ("LEVELS/Map2/a.txt", filler), ("LEVELS/Map2/" + RiftScenePack.Marker, RiftScenePack.Version),
+                ("LEVELS/Map6/" + RiftScenePack.Marker, RiftScenePack.Version)));
+            var half = zip.Length / 2;
+            server.Start();
+            var source = new ClientBundleDownload.Source(new Uri($"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}/maps.zip"), zip.Length,
+                Convert.ToHexString(SHA256.HashData(zip)), 1_000_000, "the Autumn and Winter maps");
+            var lines = new List<string>();
+            var steps = new Steps();
+            bool Fetch(CancellationToken cancel) => RiftScenePack.EnsureAsync(game, work, steps, cancel, lines.Add, source).GetAwaiter().GetResult();
+
+            var answer = Answer(server, "404 Not Found", "", []);
+            TestAssert.False(Fetch(default), "a server without the pack");
+            answer.GetAwaiter().GetResult().Dispose();
+            TestAssert.True(lines[^1].Contains("404", StringComparison.Ordinal), "the log says why: " + lines[^1]);
+            Untouched("after the refusal");
+
+            using (var stop = new CancellationTokenSource())
+            {
+                answer = Answer(server, "200 OK", $"Content-Length: {zip.Length}\r\n", zip[..half]);
+                _ = answer.ContinueWith(_ => stop.CancelAfter(1000), TaskScheduler.Default);
+                TestAssert.False(Fetch(stop.Token), "a Cancel half way");
+                answer.GetAwaiter().GetResult().Dispose();
+            }
+            Untouched("after the Cancel");
+            var have = new FileInfo(Path.Combine(work, "maps.zip.part")).Length;
+            TestAssert.True(have > 0 && have <= half, $"the part is kept: {have} of {zip.Length}");
+
+            answer = Answer(server, "206 Partial Content", $"Content-Range: bytes {have}-{zip.Length - 1}/{zip.Length}\r\nContent-Length: {zip.Length - have}\r\n", zip[(int)have..]);
+            TestAssert.True(Fetch(default), "the next try: " + string.Join(" | ", lines));
+            answer.GetAwaiter().GetResult().Dispose();
+            TestAssert.True(RiftScenePack.Installed(game), "both maps are in place");
+            TestAssert.Equal(filler, File.ReadAllText(Path.Combine(game, "LEVELS", "Map2", "a.txt")), "whole");
+            TestAssert.Equal(0, Directory.GetFiles(work).Length, "the zip is gone once used");
+            TestAssert.True(steps.All.Any(text => text.StartsWith("Downloading the Autumn and Winter maps from 127.0.0.1: ", StringComparison.Ordinal)),
+                "the bar names the maps: " + string.Join(" | ", steps.All.Distinct()));
+
+            void Untouched(string when)
+            {
+                TestAssert.Equal("Map1", string.Join(",", Directory.GetDirectories(Path.Combine(game, "LEVELS")).Select(Path.GetFileName)), "no map folder " + when);
+                TestAssert.False(Directory.Exists(Path.Combine(game, ".amber-maps-staging")), "no staging folder " + when);
+            }
+        }
+        finally
+        {
+            server.Stop();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class Steps : IProgress<InstallProgress>
+    {
+        public List<string> All { get; } = [];
+
+        public void Report(InstallProgress value) => All.Add(value.Text);
+    }
+
+    /// <summary>Answers the next request with a status, its headers and these bytes; the connection stays open until the caller disposes it.</summary>
+    private static async Task<TcpClient> Answer(TcpListener server, string status, string headers, byte[] body)
+    {
+        var client = await server.AcceptTcpClientAsync();
+        var stream = client.GetStream();
+        var asked = new StringBuilder();
+        for (var buffer = new byte[4096]; !asked.ToString().Contains("\r\n\r\n", StringComparison.Ordinal);)
+        {
+            var read = await stream.ReadAsync(buffer);
+            if (read == 0) break;
+            asked.Append(Encoding.ASCII.GetString(buffer, 0, read));
+        }
+        await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\n{headers}{(body.Length == 0 ? "Content-Length: 0\r\n" : "")}\r\n"));
+        await stream.WriteAsync(body);
+        return client;
+    }
+
+    [Check("air.rift-map-names-leave-an-unknown-file-alone")]
+    public static void AnUnknownFileIsLeft()
+    {
+        var root = NewRoot();
+        try
+        {
+            var bundle = Path.Combine(root, "assets", "locale", "resources-en_US.swf");
+            Write(bundle, "not a flash file");
+            var before = File.ReadAllBytes(bundle);
+            TestAssert.Equal("autumn and winter maps: 0 files changed, 0 ready, 1 left as they are", AirRiftMaps.Apply(root), "an unreadable bundle is left");
+            TestAssert.Equal(before, File.ReadAllBytes(bundle), "byte for byte");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>With AIR_CLIENT_ROOT set to a stock 1.70 client: each locale bundle gets both names, AirGeneratedContent.swf its map 6, once.</summary>
+    [Check("air.rift-map-names-in-the-stock-client")]
+    public static void StockClient()
+    {
+        var air = Environment.GetEnvironmentVariable("AIR_CLIENT_ROOT");
+        if (string.IsNullOrEmpty(air) || !File.Exists(Path.Combine(air, "assets", "swfs", "AirGeneratedContent.swf"))) return;
+        var root = NewRoot();
+        try
+        {
+            var names = AirRiftMaps.Names.Where(entry => File.Exists(Path.Combine(air, "assets", "locale", $"resources-{entry.Locale}.swf"))).ToArray();
+            var files = names.Select(entry => Path.Combine("assets", "locale", $"resources-{entry.Locale}.swf")).Append(Path.Combine("assets", "swfs", "AirGeneratedContent.swf")).ToArray();
+            foreach (var file in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, file))!);
+                File.Copy(Path.Combine(air, file), Path.Combine(root, file));
+            }
+            TestAssert.Equal($"autumn and winter maps: {files.Length} files changed, 0 ready, 0 left as they are", AirRiftMaps.Apply(root), "every stock file changes");
+            TestAssert.Equal($"autumn and winter maps: 0 files changed, {files.Length} ready, 0 left as they are", AirRiftMaps.Apply(root), "a second start changes nothing");
+            foreach (var (locale, autumn, winter) in names)
+            {
+                var text = Encoding.UTF8.GetString(Inflate(File.ReadAllBytes(Path.Combine(root, "assets", "locale", $"resources-{locale}.swf"))));
+                foreach (var expected in new[] { "map_displayname_2", "map_displayname_6", autumn, winter })
+                    TestAssert.True(text.Contains(expected, StringComparison.Ordinal), $"{locale} has \"{expected}\"");
+            }
+
+            // The host reads its champions from this same file.
+            var content = Path.Combine("assets", "swfs", "AirGeneratedContent.swf");
+            TestAssert.Equal(Champions(Path.Combine(air, content)), Champions(Path.Combine(root, content)), "the champion rows read the same after the change");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static string Champions(string swf) => System.Text.Json.JsonSerializer.Serialize(Amberline.Data.AirChampionData.Read(swf));
+
+    private static byte[] Inflate(byte[] swf)
+    {
+        using var zlib = new ZLibStream(new MemoryStream(swf, 8, swf.Length - 8), CompressionMode.Decompress);
+        using var body = new MemoryStream();
+        zlib.CopyTo(body);
+        return body.ToArray();
+    }
+
+    private static string Zip(string root, string name, params (string Path, string Text)[] entries)
+    {
+        var path = Path.Combine(root, name);
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        foreach (var (entry, text) in entries)
+        {
+            using var writer = new StreamWriter(archive.CreateEntry(entry).Open());
+            writer.Write(text);
+        }
+        return path;
+    }
+
+    private static void Write(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    private static string NewRoot() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "amber-rift-scenes-" + Guid.NewGuid().ToString("N"))).FullName;
+}

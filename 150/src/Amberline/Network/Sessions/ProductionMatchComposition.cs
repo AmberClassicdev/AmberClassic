@@ -298,7 +298,7 @@ internal static class ProductionMatchComposition
                     : "map 8's waves are its Odin waves (SpawnMinionWave on the scene lanes)",
             });
         var waves = new WaveScheduler(world, navigation, minionWire, level, gameData: data, buffs: buffs,
-            laneMinionSkinId: 0, laneWaves: laneWaves);
+            laneMinionSkinId: GameMaps.LaneMinionSkinOf(mapId), laneWaves: laneWaves);
         // Route stitching is map work, not a first-wave side effect. Warm all
         // six team/lane routes while the match graph is still being built so
         // the first live traffic tick cannot pay a pathfinding cost.
@@ -1023,9 +1023,9 @@ internal static class ProductionMatchComposition
         // shop's), judged by its team's sight; lanes are shared out per team. Unset: the scripts play every bot seat, as before.
         // Amber Classic live build: the utility brain is on unless AMBERLINE_BOT_BRAIN says otherwise ("off" gives the seats to the scripts).
         var brainKind = Environment.GetEnvironmentVariable("AMBERLINE_BOT_BRAIN")?.Trim().ToLowerInvariant() is { Length: > 0 } wanted ? wanted : "utility";
-        // Summoner's Rift (custom games and Co-op vs. AI alike), both Twisted Treelines, the Crystal Scar and ARAM, not Battle Training,
+        // Summoner's Rift in its three sceneries (custom games and Co-op vs. AI alike), both Twisted Treelines, the Crystal Scar and ARAM, not Battle Training,
         // whose scripted bots are part of the tutorial.
-        if ((mapId is GameMaps.Normal or GameMaps.CrystalScar || GameMaps.IsTreeline(mapId) || aram) &&
+        if ((GameMaps.IsRift(mapId) || mapId == GameMaps.CrystalScar || GameMaps.IsTreeline(mapId) || aram) &&
             gameMode != GameMaps.TutorialMode && brainKind is "utility" or "minimal")
         {
             // NOT SUNDIAL (Amber Classic): the brains' profiles (bots-tuning.json in the platform's data folder, else built in) and their
@@ -1090,7 +1090,7 @@ internal static class ProductionMatchComposition
                 var peopleSmite = humans.Any(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
                                                      seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase));
                 var twistedTreeline = MapDefinitions.Lanes.Count == 2 && GameMaps.IsTreeline(mapId);
-                var jungler = (MapDefinitions.Lanes.Count == 3 && mapId == GameMaps.Normal) || twistedTreeline
+                var jungler = (MapDefinitions.Lanes.Count == 3 && GameMaps.IsRift(mapId)) || twistedTreeline
                     ? Amberline.Simulation.Bots.Brains.BrainSeats.ChooseJungler(members.Select(seat => seat.ChampionName).ToList(), humans.Count, peopleSmite,
                         members.Select(seat => seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) ||
                                                seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase)).ToList(), twistedTreeline)

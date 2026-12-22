@@ -6,15 +6,19 @@ namespace Amberline.Core;
 /// 1.0.0.126 and 1.0.0.132 lines'). The 1.0.0.150 client ships LEVELS Map1, Map3, Map4 (only its old files), Map8 and Map10; the server
 /// loads Summoner's Rift (1), Proving Grounds (3: the Basic Tutorial in TUTORIAL, ARAM in <see cref="AramMode"/>), The Crystal Scar (8),
 /// this line's <see cref="LineMaps"/> (the new Twisted Treeline, 10) and, NOT RETAIL, the old Twisted Treeline (4, see
-/// <see cref="TwistedTreeline"/>). Maps 2 (the Harrowing rift) and 6 (the winter rift) are not 1.0.0.150 maps: the 150 data has no Map2
-/// or Map6, so <see cref="IsSupported"/> refuses them. Their ids stay declared for the shared host code that names them.
+/// <see cref="TwistedTreeline"/>) and Summoner's Rift's two other sceneries, Autumn (<see cref="Harrowing"/>, 2) and Winter
+/// (<see cref="Winter"/>, 6), whose folders the line's own map pack adds to the client.
 /// </summary>
 public static partial class GameMaps
 {
     /// <summary>Summoner's Rift, LEVELS/Map1: the shipped map every match ran on.</summary>
     public const int Normal = 1;
 
-    /// <summary>Summoner's Rift (Autumn), LEVELS/Map2: not shipped by 1.0.0.150 and refused by this line (<see cref="IsSupported"/>).</summary>
+    /// <summary>
+    /// Summoner's Rift (Autumn), LEVELS/Map2, the Harrowing's scenery. NOT RETAIL (Amber Classic, owner's request of 22 December 2026): the
+    /// 1.0.0.150 client does not ship it. The line's map pack (150/tools/maps/build_rift_pack.py) brings 1.0.0.132's folder with the
+    /// 1.0.0.150 rules of LEVELS/Map1 in it, so the match is Summoner's Rift's (<see cref="IsRift"/>) on another scene.
+    /// </summary>
     public const int Harrowing = 2;
 
     /// <summary>
@@ -35,7 +39,7 @@ public static partial class GameMaps
     /// </summary>
     public const int TwistedTreeline = 4;
 
-    /// <summary>Summoner's Rift (Winter), LEVELS/Map6: removed from retail before patch 1.0.0.141, not shipped by 1.0.0.150, refused here.</summary>
+    /// <summary>Summoner's Rift (Winter), LEVELS/Map6: removed from retail before patch 1.0.0.141. NOT RETAIL here, as <see cref="Harrowing"/>.</summary>
     public const int Winter = 6;
 
     /// <summary>
@@ -113,11 +117,23 @@ public static partial class GameMaps
 
     /// <summary>
     /// Whether a map id names a map this line's server loads: Summoner's Rift, the Proving Grounds (Map3), The Crystal Scar, the line's
-    /// own <see cref="LineMaps"/> (the new Twisted Treeline) and the old Twisted Treeline (NOT RETAIL, <see cref="TwistedTreeline"/>).
-    /// <see cref="SupportedText"/> lists them for the refusal messages of every <c>--map-id</c> gate. 2 and 6 are refused (see the class
-    /// remarks).
+    /// own <see cref="LineMaps"/> (the new Twisted Treeline) and, NOT RETAIL, the old Twisted Treeline (<see cref="TwistedTreeline"/>) and the
+    /// autumn and winter rifts (<see cref="IsRift"/>). <see cref="SupportedText"/> lists them for the refusal messages of every
+    /// <c>--map-id</c> gate.
     /// </summary>
-    public static bool IsSupported(int mapId) => mapId is Normal or Tutorial or TwistedTreeline or CrystalScar || LineMaps.Contains(mapId);
+    public static bool IsSupported(int mapId) => IsRift(mapId) || mapId is Tutorial or TwistedTreeline or CrystalScar || LineMaps.Contains(mapId);
+
+    /// <summary>
+    /// Summoner's Rift in any of its sceneries: the shipped one (map 1) and, NOT RETAIL, Autumn (2) and Winter (6). A rule that is Summoner's
+    /// Rift's asks this, never "map 1", so a change to the rift reaches the three; only Battle Training is map 1's alone.
+    /// </summary>
+    public static bool IsRift(int mapId) => mapId is Normal or Harrowing or Winter;
+
+    /// <summary>
+    /// The skin of the lane minions on a map: Autumn's bats and pumpkins are MeshSkin1 (*_Harrowing.skn) and Winter's reindeer and elves
+    /// MeshSkin2 (*_Snowdown.skn) in the eight 1.0.0.150 minion characters (Blue_/Red_Minion_Basic, _Wizard, _MechCannon, _MechMelee).
+    /// </summary>
+    public static int LaneMinionSkinOf(int mapId) => mapId switch { Harrowing => 1, Winter => 2, _ => 0 };
 
     /// <summary>Either Twisted Treeline: the new one (map 10) or the old one (map 4, NOT RETAIL on this line). Two lanes, three a side.</summary>
     public static bool IsTreeline(int mapId) => mapId is TwistedTreeline or TwistedTreeline2012;

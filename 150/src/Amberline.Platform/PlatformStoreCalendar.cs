@@ -176,14 +176,24 @@ public sealed class PlatformStoreCalendar
     /// client sorts them in): Summoner's Rift (1), the Proving Grounds' ARAM (7: wiki V1.0.0.141 "Added Proving Grounds into custom game
     /// maps"), The Crystal Scar (8) and the new Twisted Treeline (10: V1.0.0.150 "Twisted Treeline has been remade"). AIR shows a map of its
     /// MapGeneratedData (1, 2, 4, 7, 8, 10) only when gameMapEnabledDTOList names it (PlatformConfigController.setAvailableMaps), so the
-    /// old Twisted Treeline (4) and the autumn rift (2, whose missing map_displayname_2 resource the client prints "**SummonersRiftWinter")
-    /// are not offered; the winter rift (6) is no 1.70 map at all, and map 3 (the Basic Tutorial's) is no custom map. Each queue plays its
+    /// old Twisted Treeline (4) has no tile of its own; map 3 (the Basic Tutorial's) is no custom map. NOT RETAIL (Amber Classic, owner's
+    /// request of 22 December 2026): Summoner's Rift in autumn (2) and in winter (6). The client has both pictures (ImagePack_misc map_2 and
+    /// map_6) but neither name, and no map 6 in its MapGeneratedData; the player tool adds them before each start (AirRiftMaps). Either is
+    /// offered only when the host's game folder has it (<see cref="RiftScenesDownload"/>). Each queue plays its
     /// own map (<see cref="PlatformGames.Queues"/>), so only custom games pick one.
     /// </summary>
-    public static IReadOnlyList<int> OpenMapIds { get; } = [NormalRiftMapId, ProvingGroundsAramMapId, CrystalScarMapId, TwistedTreelineMapId];
+    public static IReadOnlyList<int> OpenMapIds =>
+        [.. new[] { NormalRiftMapId, AutumnRiftMapId, WinterRiftMapId, ProvingGroundsAramMapId, CrystalScarMapId, TwistedTreelineMapId }
+            .Where(map => map is not (AutumnRiftMapId or WinterRiftMapId) || RiftScenesDownload.HasMap(map))];
 
     /// <summary>Summoner's Rift (LEVELS/Map1).</summary>
     public const int NormalRiftMapId = Amberline.Core.GameMaps.Normal;
+
+    /// <summary>Summoner's Rift (Autumn), LEVELS/Map2 (NOT RETAIL here, <see cref="Amberline.Core.GameMaps.Harrowing"/>).</summary>
+    public const int AutumnRiftMapId = Amberline.Core.GameMaps.Harrowing;
+
+    /// <summary>Summoner's Rift (Winter), LEVELS/Map6 (NOT RETAIL here, <see cref="Amberline.Core.GameMaps.Winter"/>).</summary>
+    public const int WinterRiftMapId = Amberline.Core.GameMaps.Winter;
 
     /// <summary>
     /// The Proving Grounds' ARAM, AIR 1.70's map 7 (GameMap.PROVING_GROUNDS_ARAM_ID), created in the mode ARAM and played on LEVELS/Map3

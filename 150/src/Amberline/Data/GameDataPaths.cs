@@ -89,11 +89,14 @@ public sealed partial class GameDataPaths
     /// <summary>
     /// The LEVELS folder of a map id: Map1 for Summoner's Rift, Map3 for the Proving Grounds (the Basic Tutorial and ARAM), Map8 for The
     /// Crystal Scar, Map10 for the new Twisted Treeline and Map4 for the old one, the maps this line plays (<see cref="GameMaps.IsSupported"/>;
-    /// map 4 is NOT RETAIL, see <see cref="GameMaps.TwistedTreeline"/>). The data has no Map2 or Map6.
+    /// map 4 is NOT RETAIL, see <see cref="GameMaps.TwistedTreeline"/>). Map2 and Map6, the autumn and winter
+    /// rifts (NOT RETAIL), come from the line's map pack.
     /// </summary>
     public static string MapFolder(int mapId) => mapId switch
     {
         GameMaps.Normal => "Map1",
+        GameMaps.Harrowing => "Map2",
+        GameMaps.Winter => "Map6",
         GameMaps.Tutorial => "Map3",
         GameMaps.CrystalScar => "Map8",
         GameMaps.TwistedTreeline2012 => "Map10",

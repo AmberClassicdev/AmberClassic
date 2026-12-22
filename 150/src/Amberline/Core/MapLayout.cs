@@ -83,8 +83,8 @@ public sealed record MapLayout(
         // carries the mode its scripts run in (GameMaps.ScriptModeOf).
         return Cache.GetOrAdd(paths.Root + "\n" + paths.MapName + "\n" + GameMaps.ScriptModeOf(paths.MapId), _ => new Lazy<MapLayout>(() => paths.MapId switch
         {
-            // 1.0.0.150 loads no Harrowing (map 2) nor winter rift (map 6): Summoner's Rift is map 1 alone.
-            GameMaps.Normal => SummonersRift(paths),
+            // Autumn (map 2) and Winter (map 6) are Summoner's Rift on another scene (GameMaps.IsRift), read from their own files.
+            GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter => SummonersRift(paths),
             GameMaps.CrystalScar => CrystalScar(paths),
             GameMaps.TwistedTreeline2012 => TwistedTreeline2012(paths),
             _ => FromScene(paths),
