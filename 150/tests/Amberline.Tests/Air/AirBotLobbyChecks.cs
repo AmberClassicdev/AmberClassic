@@ -186,6 +186,101 @@ public static class AirBotLobbyChecks
         finally { DeleteDirectory(root); }
     }
 
+    /// <summary>
+    /// NOT RETAIL (owner, 22 December 2026: "junglers picked on Summoner's Rift, not four mages, a viable composition"): the bots a "[bots]"
+    /// Rift game and Co-op seat make a team, follow what the people lock in, leave a bot the owner chose alone, and reach the game with Smite
+    /// on the jungler alone.
+    /// </summary>
+    [Check("server.air-bot-composition")]
+    public static void DrawnBotsMakeATeamAroundThePeople() => CompositionAsync().GetAwaiter().GetResult();
+
+    private static async Task CompositionAsync()
+    {
+        var root = TemporaryDirectory("league-air-bot-composition");
+        try
+        {
+            using var accounts = new PlatformAccounts(Path.Combine(root, "accounts"));
+            await using var manager = NonLaunchingManager(root);
+            var clock = new ManualClock();
+            var games = new PlatformGames(accounts, manager, "127.0.0.1", clock);
+            games.Push = (_, _) => { };
+            var names = AirGameDtos.ChampionNames;
+            int IdOf(string name) => names.First(pair => pair.Value == name).Key;
+            string[] Bots(AsObject game, string team) => ((ArrayCollection)game[team]).Cast<AsObject>().Where(p => p.TypeName == BotAlias)
+                .Select(p => ((string)p["summonerInternalName"]).Split('_')[1]).ToArray();
+            void Viable(IEnumerable<TeamSeat> seats, string what)
+            {
+                var team = seats.ToArray();
+                var roles = TeamComposition.Assign(team);
+                TestAssert.Equal(5, roles.Distinct().Count(), what);
+                for (var i = 0; i < team.Length; i++)
+                    if (team[i].Drawn) TestAssert.True(TeamComposition.Draws(team[i].Champion!, roles[i]), $"{what}: {team[i].Champion} as {roles[i]} ({string.Join(", ", team.Select(s => s.Champion))})");
+            }
+            var pickMap = new (string Champion, bool Smite)[] { ("Ezreal", false), ("Annie", false), ("Janna", false), ("Garen", false), ("LeeSin", true), ("LeeSin", false), ("Lux", false), ("Veigar", true) };
+            for (var round = 0; round < pickMap.Length * 3; round++)
+            {
+                var (champion, smite) = pickMap[round % pickMap.Length];
+                var owner = accounts.RegisterPublic($"comp{round}", "testing-password", $"Comp {round}");
+                var lobby = Id(games.Create(owner, $"Rift {round} [bots]", "", 1, 10, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
+                // Two mages the owner chose by hand on the other team stay, whatever the rest.
+                games.AddBot(owner.Id, IdOf("Brand"), Team.Chaos, 0);
+                games.AddBot(owner.Id, IdOf("Xerath"), Team.Chaos, 0);
+                games.Start(owner.Id, lobby, (long)(double)((AsObject)games.Get(owner.Id, lobby))["optimisticLock"]);
+                var first = (AsObject)games.Get(owner.Id, lobby);
+                var enemies = Bots(first, "teamTwo");
+                TestAssert.True(enemies.Contains("Brand") && enemies.Contains("Xerath"), "a chosen bot keeps its champion");
+                Viable(enemies.Select(name => new TeamSeat(name, false, Drawn: name is not ("Brand" or "Xerath"))), "the other team");
+                TestAssert.Equal(9, Bots(first, "teamOne").Concat(enemies).Distinct().Count(), "no champion twice");
+                if (Bots(first, "teamOne").Contains(champion)) { games.Quit(owner.Id); continue; }
+                games.Pick(owner.Id, IdOf(champion));
+                var spells = AirGameDtos.SpellNamesFor(1).ToDictionary(pair => pair.Value, pair => pair.Key);
+                games.SelectSpells(owner.Id, spells["SummonerFlash"], spells[smite ? "SummonerSmite" : "SummonerDot"]);
+                games.LockIn(owner.Id);
+                var after = (AsObject)games.Get(owner.Id, lobby);
+                TestAssert.Equal("POST_CHAMP_SELECT", after["gameState"]);
+                TestAssert.Equal(string.Join(",", enemies), string.Join(",", Bots(after, "teamTwo")), "the other team, already whole, does not change");
+                var mine = Bots(after, "teamOne");
+                Viable(mine.Select(name => new TeamSeat(name, false, Drawn: true)).Prepend(new TeamSeat(champion, true, smite)), $"beside {champion}");
+                TestAssert.Equal(9, mine.Concat(enemies).Append(champion).Distinct().Count() - (enemies.Contains(champion) ? 0 : 1), "no champion twice in the game");
+                clock.Now = clock.Now.AddSeconds(PlatformGames.PostPickServerSeconds);
+                games.Tick();
+                var folder = new DirectoryInfo(Path.Combine(root, "games")).GetDirectories().OrderByDescending(d => d.CreationTimeUtc).First();
+                var roster = MatchRoster.Read(Path.Combine(folder.FullName, "roster.json"));
+                foreach (var team in new[] { Team.Order, Team.Chaos })
+                {
+                    var smites = roster.Where(p => p.Team == team && (p.SummonerSpell1 == "SummonerSmite" || p.SummonerSpell2 == "SummonerSmite")).ToArray();
+                    TestAssert.Equal(1, smites.Length, $"one Smite in {team}");
+                    TestAssert.True(!smites[0].IsBot || TeamComposition.Draws(smites[0].Champion, TeamRole.Jungle), $"{smites[0].Champion} jungles");
+                }
+            }
+
+            // Co-op vs. AI: the same draw, on both teams, before and after the picks.
+            var connections = new Dictionary<string, long>();
+            games.AccountForConnection = connection => connections.GetValueOrDefault(connection);
+            for (var round = 0; round < 10; round++)
+            {
+                // A new player each time: one who leaves after locking in waits before the next queue.
+                var coop = accounts.RegisterPublic($"compcoop{round}", "testing-password", $"Comp Coop {round}");
+                connections[coop.Username] = coop.Id;
+                games.AttachQueue(coop, coop.Username, [PlatformGames.CoopVsAiQueueId], "EASY", null, null);
+                games.ConfirmQueueReply(coop.Username);
+                clock.Now = clock.Now.AddSeconds(5);
+                games.Tick();
+                var game = (AsObject)games.Current(coop.Id)!;
+                Viable(Bots(game, "teamTwo").Select(name => new TeamSeat(name, false, Drawn: true)), "the Co-op opponents");
+                if (!Bots(game, "teamOne").Contains("Ashe"))
+                {
+                    games.Pick(coop.Id, IdOf("Ashe"));
+                    games.LockIn(coop.Id);
+                    game = (AsObject)games.Current(coop.Id)!;
+                    Viable(Bots(game, "teamOne").Select(name => new TeamSeat(name, false, Drawn: true)).Prepend(new TeamSeat("Ashe", true)), "the Co-op team");
+                }
+                games.Quit(coop.Id);
+            }
+        }
+        finally { DeleteDirectory(root); }
+    }
+
     [Check("server.air-bot-lobby-validation")]
     public static void BotSeatsFollowTeamCapacityChampionAndOwnerRules() => ValidationAsync().GetAwaiter().GetResult();
 
