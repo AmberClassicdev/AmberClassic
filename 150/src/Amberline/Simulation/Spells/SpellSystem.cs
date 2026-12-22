@@ -397,6 +397,27 @@ public sealed partial class SpellSystem
         return null;
     }
 
+    /// <summary>
+    /// 1.0.0.150: whether a champion spell would be usable now but for a control effect on the hero (stun, silence, taunt, fear, charm,
+    /// suppression): rank, cooldown, seal and mana pass, and the spell's own flags do not let it through. The dispatcher keeps such a press.
+    /// False in a stasis (Zhonya's, an invulnerability that stops its holder), for which no replay shows a kept spell, and for a charged
+    /// spell, whose key may be let go before the effect ends.
+    /// </summary>
+    internal bool WaitsForControlEnd(Entity hero, int slot, double now)
+    {
+        if (!hero.Alive || (uint)slot >= ChampionSlotCount || !_championDispatcher.Handles(hero) || hero.SpellSeals.IsSealed(false, slot)) return false;
+        EnsureSpellLists(hero);
+        SpellData spell;
+        try { spell = CastSpellData(hero, slot); }
+        catch (InibinException) { return false; }
+        if (!SpellOwnerGate.ControlBlocks(hero, spell) || spell.RawFlag("SpellData*UseChargeChanneling") ||
+            hero.AnyBuffOrStatus(buff => buff.Name == "ZhonyasRingShield" || buff.Type == BuffType.Invulnerability && buff.DisablesActions))
+            return false;
+        var probe = new Position3(hero.Position.X, 0.0, hero.Position.Z);
+        var verdict = _championDispatcher.Validate(this, hero, slot, 0u, probe, now);
+        return verdict.Allowed || verdict.Failure is SpellCastFailure.Range or SpellCastFailure.Target;
+    }
+
     /// <summary>The champion script's own CanCast gate for a slot (finding 32): whether the HUD keeps the slot's castable bit.</summary>
     public bool ScriptCastGateOpen(Entity hero, int slot) => _championDispatcher.ScriptCastGateOpen(hero, slot);
 
@@ -489,6 +510,7 @@ public sealed partial class SpellSystem
         }
         if (req.Slot == RecallSlot) return HandleRecall(hero, now);
         if ((uint)req.Slot >= ChampionSlotCount) return false;
+        if (HoldsCharge(hero)) return false;
         NoteChargePress(hero, req.Slot);
         var validation = CanCast(hero, req.Slot, req.TargetNetId, req.Position, now, req.EndPosition);
         if (!validation.Allowed || moving)
