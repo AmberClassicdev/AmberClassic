@@ -20,6 +20,19 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     private readonly BbSpellHost _host;
 
     /// <summary>
+    /// Effects whose particle system never ends and that no script removes, which Riot's server never killed in the 1.0.0.150/151 replays (62 games):
+    /// creates and kills, Xin Zhao's Three Talon Strike 339/302/285 and 0, his Crescent Sweep's hit 175 and 0, Shurelya's haste 116 and 0,
+    /// Riven's third Q trail 110 (34 under her R) and 0, Vayne's Tumble under Final Hour 69 and 0, Ziggs's W mark 59 and 0, Garen's W 53 and 0 and
+    /// R mark 19 and 0, Talon's R 13 and 0, Xin Zhao's weapon glow on Wukong 60 and 0 (on Xin Zhao his script removes it).
+    /// </summary>
+    private static readonly HashSet<string> LeftByServer150 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "xenZiou_ChainAttack_01", "xenZiou_ChainAttack_02", "xenZiou_ChainAttack_03", "xenZiou_utl_tar", "xenZiou_battle_cry_weapon_01",
+        "Haste_proc", "exile_Q_03_trail_02", "exile_Q_03_trail_02_ult", "vayne_ult_invis_cas", "ZiggsW_tar", "garen_command_cas",
+        "garen_damacianJustice_tar_indicator", "talon_invis_cas",
+    };
+
+    /// <summary>
     /// DIAGNOSTICS: one <c>BBSpellEffectCreate</c> a script ran, as the spell sweep's FX rule reads it. The create reaches the wire only when
     /// <see cref="ParticleKnown"/>, not <see cref="Premature"/>, and the audience sees it, so the rule needs the create before those drops.
     /// <see cref="AlliedTeam"/> is the team the effect is for (null: every team), <see cref="OwnerHeroNetId"/> the one hero whose client gets it (0:
@@ -1276,8 +1289,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             // Batch 763 (Reconstruction; owner report, 12 November 2026: the cast particle of HideInShadows came back after a recall and whenever
             // the camera came back to the caster): an effect the script never removes whose particle system never ends on the client (an emitter
             // without an e-life, GameData.EndlessParticleSeconds) is killed once it has shown all it will show. The client keeps such a system until
-            // a 0x3D and fires its single particles again each time it comes back into view. How retail's server ended these is not recovered.
-            if (id != 0u && !persistent)
+            // a 0x3D and fires its single particles again each time it comes back into view.
+            // 1.0.0.150: not the ones Riot's server is seen to leave alone (LeftByServer150). Twitch's twitch_invis_cas it does kill, in every cast
+            // (111 of 111 in the 1.0.0.150/151 replays, 1.4 s after it).
+            if (id != 0u && !persistent && !LeftByServer150.Contains(System.IO.Path.GetFileNameWithoutExtension(effect)))
             {
                 var shown = Spells.Data.EndlessParticleSeconds(effect);
                 if (audience.EnemyName is { } other) shown = Spells.Data.EndlessParticleSeconds(other) is { } theirs && shown is { } ours ? Math.Max(ours, theirs) : null;

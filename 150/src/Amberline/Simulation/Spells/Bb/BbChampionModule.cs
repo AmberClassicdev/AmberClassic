@@ -778,7 +778,8 @@ public sealed class BbChampionModule : IChampionSpellModule
 
     /// <summary>
     /// A spell centred on its caster (Starcall, Wish, Monsoon). The cast packet lists the enemies within the radius; TargetExecute runs for each
-    /// unit the spell's flags admit within its radius, measured from the caster when the windup ends (an instacast at once).
+    /// unit the spell's flags admit within its radius, measured from the caster when the windup ends (an instacast at once), and for those that
+    /// were within it at the start of the cast for the spells of <see cref="StartAndEnd150"/>.
     /// </summary>
     private void CastSelfArea(SpellSystem system, BbSpellHost host, Entity hero, BbScript script, int slot, int rank,
         SpellCastRequest request, ChampionCastContext cast, SpellData spell, HashSet<string> flags)
@@ -811,12 +812,28 @@ public sealed class BbChampionModule : IChampionSpellModule
                 host.Router.RunTargetExecute(script, hero, slot, rank, cast.ManaCost, launch, launch, unit);
             return;
         }
+        var listed = StartAndEnd150.Contains(spell.Name) ? Victims(system) : Array.Empty<Entity>();
         var flight = new BbSpellProjectile(Forget, host, script, hero, slot, rank, cast, castInfo, 0, 0,
-            hero.Position, default, launch, Victims,
+            hero.Position, default, launch, sys => StartAndEnd(
+                listed.Where(unit => sys.World.Get(unit.NetId) is not null && BbSpellTargeting.AreaGate(hero, unit, flags)), Victims(sys)),
             atWindupEnd: () => host.Router.RunSelfExecute(script, hero, slot, rank, cast.ManaCost, launch, launch));
         _flights.Add(flight);
         system.EnqueueSharedProjectile(flight);
     }
+
+    /// <summary>
+    /// The self-centred areas that strike the units found at the start of the cast (the cast packet's list), wherever they are now, then those found
+    /// when the windup ends. Riot's 1.0.0.150/151 replays (62 games, 22 December 2026; casts whose strike is identified, units at least 15 off the
+    /// edge): a unit that left during the windup is hit 16 times of 18 over these six, at least once each, one that entered 16 of 18, one never
+    /// inside 1 of 978. The other self-centred areas have no hit on a unit that left in those replays, or too unclear a one (Tempest), and keep the
+    /// units of the end alone. A listed unit that died or that the flags no longer admit is skipped.
+    /// </summary>
+    private static readonly HashSet<string> StartAndEnd150 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Tantrum", "AkaliShadowSwipe", "Shatter", "SoulShackles", "Swipe", "StaticField",
+    };
+
+    private static IReadOnlyList<Entity> StartAndEnd(IEnumerable<Entity> start, IReadOnlyList<Entity> end) => start.Union(end).ToArray();
 
     /// <summary>
     /// A spell cast at a ground point whose effect is an area around it (Infernal Guardian: <c>TTYPE_Area</c>, a burst of <c>CastRadius</c>
@@ -1393,9 +1410,13 @@ public sealed class BbChampionModule : IChampionSpellModule
             return;
         }
         // SelfExecute runs at the cast frame, when the windup ends, before the units of the cone are taken (RunSelfExecute).
-        // The units hit are the ones found here, at the start of the cast, wherever they are when the windup ends (Cone.StillHit).
+        // The units hit are the ones found here, at the start of the cast, wherever they are when the windup ends (Cone.StillHit), and the ones in the
+        // cone at that moment. Project owner's choice on limited evidence (22 December 2026): in Riot's 1.0.0.150/151 replays a unit that entered
+        // during the windup is hit 7 times of 13, one never inside 10 of 524. A cone that takes allies (KarmaHeavenlyWaveC) keeps the start alone.
+        var both = !BbSpellTargeting.Names(BbSpellTargeting.Flags(cast.Data)).Contains("AffectFriends");
         var flight = new BbSpellProjectile(Forget, host, script, hero, slot, rank, cast, castInfo, 0, 0,
-            origin, direction, aim, windupTargets: s => Cone.StillHit(s, cast.Data, victims, hero), atWindupEnd: () =>
+            origin, direction, aim, windupTargets: s => StartAndEnd(Cone.StillHit(s, cast.Data, victims, hero),
+                both ? Cone.Units(s, cast.Data, origin, direction, hero) : Array.Empty<Entity>()), atWindupEnd: () =>
             {
                 if (turn) Geometry.FaceTowards(hero, new Position2(aim.X, aim.Z));
                 host.Router.RunSelfExecute(script, hero, slot, rank, cast.ManaCost, aim, aim);

@@ -136,6 +136,36 @@ public static partial class ChampionLiveRegressionChecks
     }
 
 
+    /// <summary>
+    /// 1.0.0.150: Riot's server never kills Talon's R effect (13 creates, 0 kills in the 1.0.0.150/151 replays; BbNativeHandlers.LeftByServer150),
+    /// though its emitters never end.
+    /// </summary>
+    [Check("spells-endless-effect-riot-leaves-is-not-killed")]
+    public static void EndlessEffectRiotLeavesIsNotKilled()
+    {
+        const string cloak = "talon_invis_cas";
+        TestAssert.True(GameData.Default.EndlessParticleSeconds(cloak + ".troy") is not null, "the effect's emitters never end");
+        using var match = new Match("Talon", Team.Order);
+        var caster = match.Hero(0);
+        match.Runtime.Delivery.Flush(); match.Clear();
+        match.Cast(0, 3, caster);
+        uint id = 0;
+        for (var step = 0; step < 80; step++)
+        {
+            match.Runtime.Tick(0.1);
+            foreach (var packet in match.Captures[0].Packets)
+            {
+                if (id == 0 && Opcode(packet) == FxPackets.CreateGroupOpcode &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == SpellPackets.BuffNameHash(cloak))
+                    id = packet.EntityReferences.First(reference => reference.Role == LeaguePacketEntityRole.Create).NetId;
+                TestAssert.False(id != 0 && Opcode(packet) == FxPackets.KillOpcode && BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]) == id,
+                    $"killed {(step + 1) * 0.1:0.0} s after the cast");
+            }
+            match.Captures[0].Packets.Clear();
+        }
+        TestAssert.True(id != 0, "slot 3 created the effect");
+    }
+
     // Batch 763 (owner report, 12 November 2026: after slot 0 (HideInShadows) and a recall the stealth particle came back, and again whenever the
     // camera came back to the caster). HideInShadows.TargetExecute creates its cast particle (EffectIDVar 'a' in NextBuffVars) and no script
     // removes it; three of its four emitters are single-particle with no e-life, so the client keeps the system until a 0x3D and fires the
