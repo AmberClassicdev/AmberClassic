@@ -36,6 +36,11 @@ internal static class Fx150TargetPoint
         "LuxLightstrike_tar_green.troy", "LuxLightstrike_tar_red.troy", "pirate_cannonBarrage_aoe_indicator_green.troy",
         "pirate_cannonBarrage_aoe_indicator_red.troy", "pirate_cannonBarrage_point.troy", "pirate_cannonBarrage_tar.troy",
         "Riftwalk_Flash.troy", "Riftwalk_Flashback.troy",
+        // The same in 1.0.0.150, 151 and 152 replays: 1 893 of 1 893.
+        "AlzaharNullZoneFlash.troy", "AlzaharVoidPortal_flat_green.troy", "AlzaharVoidPortal_flat_red.troy", "maoki_torrent_cas_01.troy",
+        "maoki_torrent_01_teamID_green.troy", "maoki_torrent_01_teamID_red.troy", "maoki_torrent_deflect_self_cas.troy",
+        "maoki_torrent_deflect_cas_02.troy", "nassus_spiritFire_warning.troy", "nassus_spiritFire_afterburn.troy", "nassus_spiritFire_tar_green.troy",
+        "nassus_spiritFire_tar_red.troy", "TormentedSoil_green_tar.troy", "TormentedSoil_red_tar.troy",
     };
 
     internal static bool HasNoTarget(string effect) => Targetless.Contains(effect);

@@ -42,4 +42,43 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(lines.Any(l => l.Contains("RenektonSliceDice_tar.troy")), "the impact on Annie: " + string.Join(" | ", lines));
         TestAssert.False(lines.Any(l => l.Contains("akali_shadowSwipe_tar.troy", StringComparison.OrdinalIgnoreCase)), "no Akali impact: " + string.Join(" | ", lines));
     }
+
+    /// <summary>
+    /// The length of the knock-backs whose script adds BBDistanceBetweenObjects to a literal, on a champion of radius 65 that does not touch the caster, and of Riven's
+    /// third strike (0x61 of Riot's 1.0.0.150-152 replays): Headbutt 570, Buster Shot 485 at rank 1, Arcane Smash 80,
+    /// Broken Wings 175.
+    /// </summary>
+    [Check("authored150.replays-knock-backs-are-as-long-as-riots")]
+    public static void KnockBackLengths()
+    {
+        foreach (var (champion, slot, casts, apart, expected) in new[]
+                 { ("Alistar", 1, 1, 135.0, 570.0), ("Tristana", 3, 1, 200.0, 485.0), ("Maokai", 0, 1, 200.0, 80.0), ("Riven", 0, 3, 250.0, 175.0) })
+        {
+            using var match = new Match(champion, Team.Order, enemyChampion: "Ezreal");
+            var caster = match.Hero(0);
+            var ezreal = match.Hero(1);
+            // Along the middle lane, on open ground.
+            var start = new Position2(6000.0, 6000.0);
+            var there = new Position2(6000.0 + apart / Math.Sqrt(2.0), 6000.0 + apart / Math.Sqrt(2.0));
+            var longest = 0.0;
+            var speed = 0.0;
+            for (var cast = 0; cast < casts; cast++)
+            {
+                // The strikes before Riven's last one carry her past him; each marks him for a second, in which the next one spares him.
+                (caster.Position, ezreal.Position) = (start, there);
+                RealHealth150(match, ezreal);
+                TestAssert.True(Cast150(match, caster, slot, ezreal.Position, ezreal), $"{champion} casts");
+                for (var t = 0.0; t < 1.5; t += 1.0 / 30.0)
+                {
+                    var from = ezreal.Position;
+                    match.Runtime.Tick(1.0 / 30.0);
+                    if (ezreal.ForcedMove is not { } push) continue;
+                    var length = Math.Sqrt(Math.Pow(push.Destination.X - from.X, 2) + Math.Pow(push.Destination.Z - from.Z, 2));
+                    if (length > longest) (longest, speed) = (length, push.Speed);
+                }
+            }
+            TestAssert.Near(expected, longest, Math.Max(6.0, expected * 0.02), $"{champion} pushes Ezreal as far as at Riot's");
+            if (champion is "Maokai" or "Riven") TestAssert.Near(0.5, longest / speed, 0.03, $"{champion}'s push lasts half a second");
+        }
+    }
 }
