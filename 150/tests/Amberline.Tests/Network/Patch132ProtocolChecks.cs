@@ -144,7 +144,7 @@ public static class Patch132ProtocolChecks
         var stop = SpellPackets.StopAnimation(A, blend: true).Plaintext.Span;
         TestAssert.Equal(6, stop.Length, "StopAnimation");
         TestAssert.Equal((byte)0x03, stop[5], "past the lock (bit 1), blended (bit 0)");
-        TestAssert.Equal((byte)0x02, SpellPackets.StopAnimation(A).Plaintext.Span[5], "a hard stop");
+        TestAssert.Equal((byte)0x02, SpellPackets.StopAnimation(A, blend: false).Plaintext.Span[5], "a hard stop");
 
         // WorldSendGameNumber 0x99: the u64 and a NUL-terminated string (empty), 14 bytes.
         var number = LoadingPackets.WorldSendGameNumber(42).Plaintext.Span;

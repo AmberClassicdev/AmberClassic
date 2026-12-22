@@ -263,7 +263,7 @@ public static class BbNocturneChecks
         var hero = match.Hero;
         var foe = match.Foe;
         TestAssert.True(match.Cast(3, hero), "R opens the window");
-        match.Advance(4.2);
+        match.Advance(4.3);     // it goes on the match's 0.26 s pass
         TestAssert.False(Has(hero, "NocturneParanoia"), "without a dash the window closes after four seconds");
         TestAssert.Near(0.0, VisibilityRules.BubbleRadiusMods(foe).Flat, 1.0, "the sight comes back");
         TestAssert.Near(160.0, hero.SpellCooldowns[3], 2.0, "the cooldown starts at the window's end: 160 seconds (the inibin)");

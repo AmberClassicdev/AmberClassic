@@ -4856,6 +4856,14 @@ public sealed partial class UtilityBrain : IBrain
                 Farm(o, stand, acts);
                 break;
             case Option.Group:
+                // Far from the structure the team goes for, with no wave at hand: the short way there, not the length of a lane.
+                if (Minded(o) && _errand.Kind == TeamMind.Errand.Press && Distance(_errand.At, me.Position) > 3000.0 &&
+                    !o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && Distance(m.Position, me.Position) < 900.0))
+                {
+                    Move(o, Toward(_errand.At, me.Position, 1800.0), acts);
+                    Task = "to-siege";
+                    break;
+                }
                 // Amber Classic (game 569: 57 to 119 lane minions in 42 minutes, about 1000 s a bot spent waiting): from 20 minutes, with
                 // no enemy hero within 2500, it takes the nearest enemy wave it sees within 3500, out of the turrets' reach.
                 if ((o.Time >= 1200.0 || (o.Lanes.Count == 3 && !InLaningPhase(o))) && LateWave(o) is { } wave)
