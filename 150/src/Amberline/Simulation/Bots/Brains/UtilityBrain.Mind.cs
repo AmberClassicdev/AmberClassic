@@ -22,8 +22,9 @@ public sealed partial class UtilityBrain
         var me = o.Self.Unit;
         _errand = o.Mind!.OrdersOf(me.Id);
         _call = o.Mind.FightOf(me.Id);
-        // Weaker players do not all answer the team's call (BotTuning.Teamwork): this one stays with its lane for this structure or boss.
-        if (_errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss or TeamMind.Errand.Defend && _errand.Why != "asked" && !Cooperates("errand", _errand.Target, o.Time, 40.0))
+        // Weaker teams miss some of their chances (BotTuning.Teamwork), but together: drawn bot by bot, one or two of the five an easy team had
+        // sent went to the turret and died there, and as few came to defend. A base that falls brings everybody home at any level.
+        if (_errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss && _errand.Why is not ("asked" or "end") && !o.Mind.Heeds(_errand.Target, 0.5 + 0.5 * Tuning.Teamwork, o.Time))
             _errand = new TeamMind.Orders(TeamMind.Errand.Lane, _lane, 0, me.Position, 0.55, "own");
         _plan = Plan.None;
         _planLane = -1;
