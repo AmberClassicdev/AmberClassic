@@ -100,9 +100,9 @@ public static class BbLeonaChecks
 
     // BuffOnPreAttack: BBSkipNextAutoAttack and the extra-slot cast of LeonaShieldOfDaybreakAttack, which deals the total attack damage as
     // physical, BonusDamage 40 (rank one) + 0.3 AP as magic, marks the target with LeonaSunlight (3.5 s) and stuns it for 1 s (not a turret).
-    // The buff goes, the slot unseals, and OnBuffDeactivate writes SpellCooldown times 1 + the cooldown mod. Batch 335 (owner, 26 October
-    // 2026, "Wiki value per spell"): the script's table says 12 at rank one, the inibin and the wiki (V1.0.0.123) 11; BbScriptOverrides
-    // loads 11/10/9/8/7 into the script's table, so 11 reaches the slot.
+    // The buff goes, the slot unseals, and OnBuffDeactivate writes SpellCooldown times 1 + the cooldown mod: the script's own
+    // 12/11/10/9/8. The recorded 1.0.0.132 games (265 games, 22 December 2026) announce the cast with the inibin's 11/10/9/8/7 and then set the
+    // slot to the script's value: the 0x8B is 12/11, 11/10, 10/9, 9/8 and 8/7 of the announced cooldown at ranks one to five, 33 of 33.
     [Check("scripting.bb-leona-shield-of-daybreak-strike-stuns-and-marks")]
     public static void ShieldStrikeStunsAndMarks()
     {
@@ -113,7 +113,7 @@ public static class BbLeonaChecks
         TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "the empowered attack");
         TestAssert.False(Has(match.Hero, "LeonaShieldOfDaybreak"), "the attack spends the buff (BuffOnPreAttack removes it)");
         TestAssert.False(match.Hero.SpellSeals.IsSealed(false, 0), "the slot is unsealed with it");
-        TestAssert.True(match.Hero.SpellCooldowns[0] is > 10.9 and <= 11.0, $"the cooldown is the wiki's 11 at rank one (got {match.Hero.SpellCooldowns[0]:0.###})");
+        TestAssert.True(match.Hero.SpellCooldowns[0] is > 11.9 and <= 12.0, $"the cooldown is the script's 12 at rank one (got {match.Hero.SpellCooldowns[0]:0.###})");
         TestAssert.True(AdvanceUntil(match, () => Has(match.Foe, "Stun"), 1.0), "the strike stuns the foe; foe buffs: " + Names(match.Foe));
         TestAssert.Equal(1, HitsOf(match, "Foe", 40.0), "BonusDamage 40 magic at rank one (no ability power); hits " + Hits(match, "Foe"));
         TestAssert.True(Has(match.Foe, "LeonaSunlight"), "the strike marks the foe with Sunlight");
