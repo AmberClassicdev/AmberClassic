@@ -66,34 +66,6 @@ public sealed partial class TeamMind
     private bool BossTime(Observation o) => Lead >= 0 && !o.Structures.Any(s => s.Team == _team && !s.Dead && !s.Shrine &&
         o.Minions.Count(m => !m.Dead && m.Team != _team && MinimalBrain.Distance(m.Position, s.Position) < 1800.0) >= 4);
 
-    /// <summary>
-    /// Who stands in their open base and brings the nexus down before the raiders bring ours: he stays, the walk home would lose both.
-    /// </summary>
-    private bool Racing(Observation o, UnitView u, List<UnitView> raiders)
-    {
-        double Left(Team side, List<UnitView> by)
-        {
-            var total = 0.0;
-            foreach (var s in o.Structures)
-            {
-                if (s.Team != side || s.Dead || s.Shrine || s.Guardian || s.RoleLane >= 0) continue;
-                var waves = o.Minions.Count(m => !m.Dead && m.Team != side && MinimalBrain.Distance(m.Position, s.Position) < 1100.0) >= 2;
-                total += TakeSeconds(s, by, waves);
-            }
-            return total;
-        }
-        var theirs = _team == Team.Order ? Team.Chaos : Team.Order;
-        if (!o.Structures.Any(s => s.Team == theirs && s.Dead && s.Kind == UnitKind.Inhibitor)) return false;
-        if (o.Structures.FirstOrDefault(s => s.Team == theirs && !s.Dead && s.Kind == UnitKind.Nexus) is not { } goal) return false;
-        if (o.Structures.FirstOrDefault(s => s.Team == _team && !s.Dead && s.Kind == UnitKind.Nexus) is not { } nexus) return false;
-        if (MinimalBrain.Distance(u.Position, goal.Position) > 2000.0) return false;
-        var with = o.Allies.Append(o.Self.Unit).Where(a => !a.Dead && MinimalBrain.Distance(a.Position, goal.Position) < 2000.0).ToList();
-        // Someone who can stop him there: no race.
-        if (o.Enemies.Any(e => !e.Dead && MinimalBrain.Distance(e.Position, goal.Position) < 2500.0)) return false;
-        var walk = raiders.Min(e => MinimalBrain.Distance(e.Position, nexus.Position)) / 350.0;
-        return Left(theirs, with) + 4.0 < Left(_team, raiders) + walk;
-    }
-
     /// <summary>The base stands open with two of them on it: everyone comes home, from the far side of the map by Recall.</summary>
     public bool AllHome { get; private set; }
 
