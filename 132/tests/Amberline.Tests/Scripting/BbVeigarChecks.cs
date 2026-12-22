@@ -256,13 +256,12 @@ public static class BbVeigarChecks
     // ------------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Batch 582 (owner finding 124, "post-hit VFX weird placement"): the hit flash (the inibin's HitEffectName <c>permission_mana_flare_tar</c> on
-    /// HitBoneName <c>root</c>) is placed as the client places a hit effect itself: 0x8C flags 8 (no attachment), no bone, no target, at the bone's height.
-    /// Bound to <c>root</c>, it took the joint's orientation: Ezreal's root is 86.3 above his feet (95 at his SkinScale 1.1) with its local up nearly
-    /// level (Ezreal.skl).
+    /// The hit flash (the inibin's HitEffectName <c>permission_mana_flare_tar</c>, HitBoneName <c>root</c>) as the 1.0.0.132 replays send it, 332 times
+    /// out of 332: flags 0, bound to the unit hit, no bone, no target, at the unit's own height. Owner finding 124 ("post-hit VFX weird placement")
+    /// was the flash bound to the <c>root</c> bone, whose orientation it took; Riot's packet names no bone.
     /// </summary>
-    [Check("scripting.bb-veigar-primordial-burst-hit-flash-stands-upright-at-the-root")]
-    public static void PrimordialBurstHitFlashStandsUprightAtTheRoot()
+    [Check("scripting.bb-veigar-primordial-burst-hit-flash-is-bound-to-the-unit-without-its-bone")]
+    public static void PrimordialBurstHitFlashIsBoundToTheUnitWithoutItsBone()
     {
         using var match = Arena(3);
         var caster = Observe(match, Team.Order, match.Hero);
@@ -272,14 +271,13 @@ public static class BbVeigarChecks
         var flash = caster.Packets.Select(item => item.Packet).Where(packet => EffectNamed(packet, "permission_mana_flare_tar")).ToArray();
         TestAssert.Equal(1, flash.Length, "the hit flash reaches the caster's client once");
         var span = flash[0].Plaintext.Span;
-        TestAssert.Equal(0x08, (int)BinaryPrimitives.ReadUInt16LittleEndian(span[10..]), "flags 8: placed in the world, not attached to the unit");
+        TestAssert.Equal(0, (int)BinaryPrimitives.ReadUInt16LittleEndian(span[10..]), "flags 0: attached to the unit");
         TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(span[16..]), "no bone");
         TestAssert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(span[21..]), "no target object");
-        TestAssert.Equal(match.Foe.NetId, BinaryPrimitives.ReadUInt32LittleEndian(span[29..]), "the hit unit as its bind, as the client's own create names it");
-        var root = GameData.Default.JointHeight("Ezreal", 0, "root") ?? double.NaN;
-        TestAssert.Near(86.298 * 1.1, root, 0.1, "Ezreal's root joint stands 86.3 above his feet in the bind pose, times his SkinScale 1.1");
+        TestAssert.Equal(match.Foe.NetId, BinaryPrimitives.ReadUInt32LittleEndian(span[29..]), "the hit unit as its bind");
         var height = BinaryPrimitives.ReadSingleLittleEndian(span[35..]) - match.Runtime.Movement.Navigation.HeightAt(match.Foe.Position);
-        TestAssert.Near(root, height, 0.5, $"the flash stands at that height above the ground (got {height:0.##})");
+        TestAssert.Near(0.0, height, 0.5, $"at the unit's own height, not its root's (got {height:0.##})");
+        TestAssert.Equal(0f, BinaryPrimitives.ReadSingleLittleEndian(span[43..]), "the second position's height is 0");
     }
 
     [Check("scripting.bb-veigar-primordial-burst-adds-the-target-ability-power")]

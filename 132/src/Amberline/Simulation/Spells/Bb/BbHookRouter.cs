@@ -511,49 +511,31 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// The 1.0.0.132 replays show the server sending the hit effect (0x8D, flags 0) only for a script that has a TargetExecute hook
     /// (<see cref="RunTargetExecute"/>, where the measurement is), which is why Grand Skyfall, Majestic Roar, Cull the Meek and Buckshot,
     /// whose inibins name a hit effect but whose scripts have no TargetExecute, draw none.
-    /// Reconstruction: the effect is bound to the unit (the stock pass places it at the hit bone or at the side facing the caster),
-    /// the hit pass runs after the script and neither repeats an effect the script drew on the same unit.
+    /// The same replays give the wire of both effects (<see cref="DrawDefaultEffect"/>). Reconstruction: the hit pass runs after the script, and
+    /// neither effect repeats one the script drew on the same unit.
     /// </summary>
     private void DrawDefaultHitEffects(BbScript script, Entity target, BbHookFrame frame)
     {
         var data = DefaultEffects(script.Name);
         if (data is null) return;
-        if (data.Hit is { } hit) DrawDefaultEffect(hit.Effect, hit.Bone, target, frame, world: true);
-        if (data.After is { } after) DrawDefaultEffect(after, null, target, frame);
+        if (data.Hit is { } hit) DrawDefaultEffect(hit.Effect, target, frame);
+        if (data.After is { } after) DrawDefaultEffect(after, target, frame);
     }
 
-    /// <param name="world">
-    /// Batch 582 (owner finding 124, "Veigar R post-hit VFX weird placement"): the hit effect is placed the way the stock client places one in its
-    /// own hit pass (the cast routine, for an attack): the effect routine with flags 8 (no attachment, the world's orientation), at
-    /// the point, which is the hit bone's world position when the spell has HaveHitBone, else the unit's own position (a hero's or a
-    /// minion's offset is 0). Sent bound to the bone, the effect took the joint's orientation (the attachment's
-    /// orientation, which uses the bone's matrix): Ezreal's <c>root</c> stands 95 above his feet (86.3 times SkinScale 1.1) with its local up nearly level
-    /// (Ezreal.skl), so Primordial Burst's upward flash (permission_mana_flare_tar, post-offsets and velocities along +y) went sideways from his hip.
-    /// Reconstruction: the server has no animated skeleton, so the bone's point is its bind-pose height above the unit (GameData.JointHeight) times
-    /// the unit's model scale; the after effect stays attached to the unit, as the client's second create (flags 0) is.
-    /// </param>
-    private void DrawDefaultEffect(string effect, string? bone, Entity target, BbHookFrame frame, bool world = false)
+    /// <summary>
+    /// One effect of the default hit pass as Riot's 1.0.0.132 server sends it: 0x8D with flags 0, bound to the unit hit, no target object and no
+    /// bone, at the unit's own point. Measured in 264 replays: all 577 229 effects with flags 0 have that form, whatever the inibin names as its
+    /// HitBoneName (Reckoning's <c>head</c>, Primordial Burst's <c>root</c>) and whether the unit lives or dies of the hit. A killing blow is no
+    /// exception: the death packet goes first and the bound effect follows it (Righteous Fury's nova 1143 times, Parrrley 4570).
+    /// </summary>
+    private void DrawDefaultEffect(string effect, Entity target, BbHookFrame frame)
     {
         if (!_host.Spells.Data.HasClientParticle(effect)) return;
         var stem = effect.Contains('.') ? effect[..effect.LastIndexOf('.')] : effect;
         if (frame.Effects.Any(done => done.Unit == target.NetId &&
                                       string.Equals(done.Name.Contains('.') ? done.Name[..done.Name.LastIndexOf('.')] : done.Name, stem,
                                           StringComparison.OrdinalIgnoreCase))) return;
-        // Reconstruction: the server's order of a lethal hit and its death/effect delivery is not recovered; a lethal hit has taken the target's health before this pass runs, and the replication layer delivers the
-        // target's death ahead of the effect, so the client would bind the particle to a unit that is already dead. Owner playtest
-        // of 17 October (Kayle E, game 8ff36171): the nova and hit flash showed on every attacked unit except the one that died,
-        // and the log shows each of those killing blows sent as Die, then the bound effect. A dying target gets the effect at its
-        // position instead, bound to nothing. Retail draws the pair on the client (the cast routine).
-        var dying = !target.Alive || target.Health <= 0.0;
-        if (world)
-        {
-            var character = target.ScriptCharacterData?.SkinName ?? (target.UnitType == UnitType.Hero ? target.ChampionName : target.BoundCharacter ?? target.Name);
-            var height = bone is null ? 0.0 : (_host.Spells.Data.JointHeight(character, target.SkinId, bone) ?? 0.0) * Amberline.Simulation.Buffs.ModelScale.Of(target);
-            _host.Spells.Effects.CreateHitEffect(effect, target.Position, dying ? 0u : target.NetId, height);
-        }
-        else
-            _host.Spells.Effects.CreateEffect(effect, target.Position, targetNetId: dying ? 0u : target.NetId,
-                bindNetId: dying ? 0u : target.NetId, boneName: dying ? null : bone);
+        _host.Spells.Effects.CreateHitEffect(effect, target.Position, target.NetId);
         frame.Effects.Add((effect, target.NetId));
     }
 

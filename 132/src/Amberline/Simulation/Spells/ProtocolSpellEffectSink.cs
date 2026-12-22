@@ -621,13 +621,12 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
             persistent, ownerHeroNetId, livePositions, flags, targetBoneName, unbound, fowTeam, _height, fowRadius);
 
     /// <summary>
-    /// Batch 582: the default hit pass's effect as the stock client draws a hit effect itself (the cast routine, for an
-    /// attack: the effect routine with flags 8, the unit as bind, no bone, no target, at the point). Flag 8 skips the attachment to the bind
-    /// unit, so the emitter keeps the world's orientation where it is put; the client reads the packet's height as is
-    /// (it takes the float between the two grid shorts).
+    /// The default hit pass's effect as Riot's 1.0.0.132 server sends it (all 577 229 effects with flags 0 in 264 replays): bound to the unit hit, no
+    /// target object, no bone, its first and third positions the unit's own and its second the map's origin at height 0.
     /// </summary>
-    public uint CreateHitEffect(string effectName, Position2 position, uint bindNetId, double height) =>
-        CreateEffectAt(effectName, position, bindNetId: bindNetId, flags: 0x08, heightProvider: (x, z) => _height(x, z) + height);
+    public uint CreateHitEffect(string effectName, Position2 position, uint bindNetId) =>
+        CreateEffectAt(effectName, position, target: new Position2(0.0, 0.0), bindNetId: bindNetId,
+            heightProvider: (x, z) => x == 0.0 && z == 0.0 ? 0.0 : _height(x, z));
 
     private uint CreateEffectAt(string effectName, Position2 position, Position2? target = null,
         uint targetNetId = 0, uint bindNetId = 0, Position3 direction = default,
