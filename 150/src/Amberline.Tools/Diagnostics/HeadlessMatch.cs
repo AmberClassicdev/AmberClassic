@@ -107,6 +107,12 @@ public sealed record HeadlessMatchOptions(
     /// </summary>
     public IReadOnlyList<int> PersonSeats { get; init; } = [];
 
+    /// <summary>
+    /// 1.0.0.150 (<c>--asks file</c>): what the people of <see cref="PersonSeats"/> ask during the match. One line per ask: game seconds, seat,
+    /// then <c>ping x z</c>, <c>danger x z</c>, <c>hero n</c> (a ping on the enemy team's n-th champion, when he is seen) or <c>say words</c> (team chat).
+    /// </summary>
+    public string? Asks { get; init; }
+
     /// <summary>Brain acts through each seat's wire boundary (<c>--brain-wire</c>) rather than the production bot seats' entry.</summary>
     public bool BrainWire { get; init; }
 
@@ -354,6 +360,7 @@ public static class HeadlessMatch
         string? brain = null;
         List<int>? brainSeats = null;
         List<int> personSeats = [];
+        string? asks = null;
         var brainWire = false;
         string? orderProfile = null, chaosProfile = null, tuningFile = null;
         var plans = new List<PlanBuilder>();
@@ -444,6 +451,10 @@ public static class HeadlessMatch
                             ? number : throw new ArgumentException("--brain-seats takes seats from 0 to 9, comma separated"))
                         .Distinct().ToList();
                     break;
+                case "--asks":
+                    asks = Value();
+                    if (!File.Exists(asks)) throw new ArgumentException($"--asks: no file '{asks}'");
+                    break;
                 case "--person-seats":
                     personSeats = Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                         .Select(text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number is >= 0 and <= 9
@@ -479,6 +490,7 @@ public static class HeadlessMatch
             Brain = brain,
             BrainSeats = brainSeats,
             PersonSeats = personSeats,
+            Asks = asks,
             BrainWire = brainWire,
             OrderProfile = orderProfile,
             ChaosProfile = chaosProfile,
@@ -1026,6 +1038,7 @@ public static class HeadlessMatch
                 Treeline = Runtime.Treeline,
                 Brush = BrainSeats.BrushPatches(navigation),
                 Walkable = point => navigation.IsPathingWalkable(point),
+                Say = (seat, line, all) => _log.Write("GAMEPLAY", "INFO", "bots.chat", new Dictionary<string, object?> { ["seat"] = seat.ChampionName, ["text"] = line, ["all"] = all }),
                 ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, options.GameMode ?? GameMaps.ModeOf(options.MapId)), options.MapId),
                 CanShop = hero => MapDefinitions.TeamSpawn(hero.Team) is var spawn &&
                     Math.Sqrt(Math.Pow(hero.Position.X - spawn.X, 2) + Math.Pow(hero.Position.Z - spawn.Z, 2)) < 1000.0 || !hero.Alive,
@@ -1074,6 +1087,31 @@ public static class HeadlessMatch
                 }
             }
             return brains;
+        }
+
+        private Queue<(double At, int Seat, string[] Words)>? _asks;
+
+        /// <summary>The asks of <see cref="HeadlessMatchOptions.Asks"/> now due, as the session hands a person's to the brains.</summary>
+        private void RunAsks()
+        {
+            if (Brains is null || _options.Asks is null) return;
+            _asks ??= new(File.ReadLines(_options.Asks).Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(words => words.Length >= 3)
+                .Select(words => (double.Parse(words[0], CultureInfo.InvariantCulture), int.Parse(words[1], CultureInfo.InvariantCulture), words[2..])).OrderBy(ask => ask.Item1));
+            var participants = Runtime.Session.Participants;
+            while (_asks.TryPeek(out var next) && next.At <= Runtime.Combat.CurrentTime)
+            {
+                var (_, seat, words) = _asks.Dequeue();
+                var from = participants[seat];
+                if (words[0] == "say") { Brains.Hear(from, team: true, string.Join(' ', words[1..])); continue; }
+                if (words[0] == "hero")
+                {
+                    if (participants.Where(other => other.Team != from.Team).ElementAtOrDefault(int.Parse(words[1], CultureInfo.InvariantCulture))?.Hero is { Alive: true } hero &&
+                        from.View.Visible.Contains(hero.NetId)) Brains.Pinged(from, hero.Position, hero.NetId, danger: false);
+                    continue;
+                }
+                Brains.Pinged(from, new Position2(double.Parse(words[1], CultureInfo.InvariantCulture), double.Parse(words[2], CultureInfo.InvariantCulture)), 0,
+                    danger: words[0] == "danger");
+            }
         }
 
         public IReadOnlyList<ReconnectReport> ReconnectReports() => _reconnects.Select(director => director.Report()).ToArray();
@@ -1363,6 +1401,7 @@ public static class HeadlessMatch
             var gcPause = GC.GetTotalPauseDuration();
             Runtime.Tick(Step);
             if (_options.Tutorial) PilotTutorial();
+            RunAsks();
             Brains?.Tick();
             Inject150();
             // MatchRuntimeNetwork.Tick: the returning seat's state burst follows the simulation step and its delivery flush.

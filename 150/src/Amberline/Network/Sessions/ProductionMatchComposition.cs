@@ -1075,6 +1075,7 @@ internal static class ProductionMatchComposition
             };
             // Amber Classic: the persons' chat lines reach the brains (gank requests, "gj" / "gg").
             chat.Heard = brainSeats.Hear;
+            session.MapPinged = brainSeats.Pinged;
             var botSeats = session.Participants.Where(seat => seat.IsBot).ToList();
             foreach (var team in botSeats.GroupBy(seat => seat.Team))
             {

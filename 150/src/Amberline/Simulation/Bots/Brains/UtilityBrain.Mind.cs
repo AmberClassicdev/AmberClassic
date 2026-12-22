@@ -11,7 +11,6 @@ public sealed partial class UtilityBrain
 {
     private TeamMind.Orders _errand;
     private TeamMind.Call _call;
-    private string _errandSaid = "";
 
     /// <summary>It plays with its team's mind (<see cref="BotTuning.TeamMind"/>).</summary>
     private bool Minded(Observation o) => Tuning.TeamMind && o.Mind is not null;
@@ -23,7 +22,7 @@ public sealed partial class UtilityBrain
         _errand = o.Mind!.OrdersOf(me.Id);
         _call = o.Mind.FightOf(me.Id);
         // Weaker players do not all answer the team's call (BotTuning.Teamwork): this one stays with its lane for this structure or boss.
-        if (_errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss or TeamMind.Errand.Defend && !Cooperates("errand", _errand.Target, o.Time, 40.0))
+        if (_errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss or TeamMind.Errand.Defend && _errand.Why != "asked" && !Cooperates("errand", _errand.Target, o.Time, 40.0))
             _errand = new TeamMind.Orders(TeamMind.Errand.Lane, _lane, 0, me.Position, 0.55, "own");
         _plan = Plan.None;
         _planLane = -1;
@@ -37,7 +36,7 @@ public sealed partial class UtilityBrain
             o.Lane.Add(_errand.At);
             return;
         }
-        if (_errand.Kind == TeamMind.Errand.None) return;
+        if (_errand.Kind is TeamMind.Errand.None or TeamMind.Errand.Come) return;
         if (_errand.Kind == TeamMind.Errand.Boss)
         {
             var camp = (int)_errand.Target;
@@ -52,10 +51,18 @@ public sealed partial class UtilityBrain
         else if (_errand.Kind == TeamMind.Errand.Press || _errand.Why == "group") _plan = Plan.Group;
         TakeLane(o, _errand.Lane);
         _planLane = _plan == Plan.None ? -1 : _errand.Lane;
-        var said = _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Defend ? _errand.Why + _errand.Lane : "";
-        if (said.Length > 0 && said != _errandSaid && Plans(o))
-            Announce(o, _plan, _errand.Lane, _errand.Why, o.Enemies.Count(e => !e.Dead && Distance(e.Position, _errand.At) < 2000.0));
-        _errandSaid = said;
+    }
+
+    /// <summary>A person asked it to come somewhere: it walks there, and plays as usual on the way and once there.</summary>
+    private bool AnswerCall(Observation o, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (_errand.Kind != TeamMind.Errand.Come || o.Self.Casting || Distance(me.Position, _errand.At) < 500.0) return false;
+        // A camp or a minion it is about to have is not left for it: it goes between two blows.
+        if (_option is not (Option.Group or Option.Farm) || o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 900.0)) return false;
+        Move(o, _errand.At, acts);
+        Task = "ping";
+        return true;
     }
 
     /// <summary>Its lane phase over, it clears waves as fast as it can: the wave pushed is what takes turrets, and the gold is the same.</summary>
@@ -118,6 +125,8 @@ public sealed partial class UtilityBrain
         var hp = me.HealthFraction;
         var edge = ReadEdge(o);
         var stance = _call.Stance;
+        // A person has just called them back from here: a fight won is finished, any other is left.
+        if (edge < 0.3 && stance is TeamMind.Stance.Engage or TeamMind.Stance.Even or TeamMind.Stance.Gather && o.Mind!.Warned(me.Position, o.Time)) stance = TeamMind.Stance.Leave;
         if (stance == TeamMind.Stance.Engage && edge < -0.1) stance = TeamMind.Stance.Even;
         else if (stance == TeamMind.Stance.Leave && edge > 0.1) stance = TeamMind.Stance.Even;
         else if (stance == TeamMind.Stance.Even && edge < -0.5) stance = TeamMind.Stance.Leave;
