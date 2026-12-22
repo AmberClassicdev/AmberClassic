@@ -17,7 +17,7 @@ using Amberline.Simulation.Stats;
 
 namespace Amberline.Network.Sessions;
 
-internal sealed class ProductionGameplayDispatcher
+internal sealed partial class ProductionGameplayDispatcher
 {
     private readonly Dictionary<uint, (Position2 Position, double At)> _emoteHold = new();
     // Batch 437: an emote whose hero's stop leaves now plays later (PlayDueEmotes); batch 679: at DueAt, simulation time.
@@ -144,6 +144,7 @@ internal sealed class ProductionGameplayDispatcher
         if (!CaptureStartAllowed(hero, used)) return false;
         var range = _spells.Data.Spell(spell).CastRange;
         ReleaseHeld(hero);
+        DropClickBehindControl(hero);
         _pendingCaptures.Remove(hero.NetId);
         _spells.CancelOrder(hero);
         if (InRange(hero.Position, used.Position, range)) return _spells.BeginUseChannel(hero, used, spell);
@@ -299,18 +300,21 @@ internal sealed class ProductionGameplayDispatcher
                 // during a dash at once, and the queue only waits for the dash's clip lock, so the click comes after that cast, as it would after
                 // a cast made at once. Reconstruction: the retail server's handling of an order its unit cannot carry out yet is server code
                 // (the engine's order record, IssueOrders' ORDER_STATUS_POSTPONED); the hold is the wind-up hold's (latest order wins). A
-                // displacement under a lock (a foreign knock-up or pull stuns) or a fear wander still drops the order, as before; a foreign
+                // displacement under a lock (a foreign knock-up or pull stuns) or a fear wander keeps it for their end (ControlHold); a foreign
                 // displacement that carries no stun or other lock holds it like the hero's own dash.
                 if (context.Hero.ForcedMove is { } dash)
                 {
                     if (dash.Effect != "Fear" && !IsActionLocked(context.Hero))
                     {
+                        DropClickBehindControl(context.Hero);
                         Hold(context, click: true, behindDash: true);
                         context.Hero.CastPostponedOrder = null;
                         return true;
                     }
                     context.Hero.PendingCast = null;
                     _pendingCaptures.Remove(context.Hero.NetId);
+                    // Kept for the end of the displacement and its lock, or of the fear (ControlHold).
+                    HoldClickBehindControl(context);
                     return true;
                 }
                 // An uncancellable cast windup (SpellWindup: any spell the client runs between the cast packet and its cast frame
@@ -323,6 +327,7 @@ internal sealed class ProductionGameplayDispatcher
                 // remaining cast clip, then the route, with no stationary waypoint in between and no cast lost.
                 if (SpellWindup.IsWindingUp(context.Hero))
                 {
+                    DropClickBehindControl(context.Hero);
                     Hold(context, click: true);
                     // Batch 807: the held order is the newer one; an attack the cast postponed does not come back before it.
                     context.Hero.CastPostponedOrder = null;
@@ -330,6 +335,7 @@ internal sealed class ProductionGameplayDispatcher
                 }
                 // A newer order that is not held replaces a held one (latest order wins).
                 ReleaseHeld(context.Hero);
+                DropClickBehindControl(context.Hero);
                 _pendingCaptures.Remove(context.Hero.NetId);
                 _spells.CancelOrder(context.Hero);
                 // Reconstruction: how the retail server answers an order it refuses (a stunned or cast-locked hero) is native and in no
@@ -340,6 +346,13 @@ internal sealed class ProductionGameplayDispatcher
                 {
                     if (context.Hero.ForcedMove is null && _effects.IsReferenceReady(context.Hero))
                         SendHeroWaypoints(context.Hero, _movement.InstallStop(context.Hero), "hero-action-locked");
+                    HoldClickBehindControl(context);
+                    return true;
+                }
+                // 1.0.0.132 (ControlHold): a walk or an attack ordered under a taunt or a fear is refused by Hero.luaobj, and kept for its end.
+                if (HoldControl && order is not (1 or 10) && AiControlled(context.Hero))
+                {
+                    HoldClickBehindControl(context);
                     return true;
                 }
 
@@ -349,14 +362,15 @@ internal sealed class ProductionGameplayDispatcher
                 // order, as above.
                 // Reconstruction (owner decision, 18 October 2026): an attack-move (7) with an enemy in attack range is accepted by a rooted
                 // hero, which fights that enemy and, as Hero.lua OnOrder has no root gate (a root clears only CanMove), cannot walk on; with
-                // no enemy in reach it stays refused with the stationary waypoint, as before (the stock client plans no route of its own
-                // for a unit that cannot move, status bit 2, and sends the order without a trail), and is not buffered.
+                // no enemy in reach it stays refused with the stationary waypoint (the stock client plans no route of its own
+                // for a unit that cannot move, status bit 2, and sends the order without a trail) and is kept for the end of the root (ControlHold).
                 if (IsRooted(context.Hero) && order is not (1 or 10) &&
                     !(order == 7 && _heroOrders.HasEnemyInReach(context.Hero)) &&
                     (attackTarget is null || !_combat.CanAttack(context.Hero, attackTarget)))
                 {
                     if (_effects.IsReferenceReady(context.Hero))
                         SendHeroWaypoints(context.Hero, _movement.InstallStop(context.Hero), "hero-rooted");
+                    HoldClickBehindControl(context);
                     return true;
                 }
 
@@ -571,6 +585,7 @@ internal sealed class ProductionGameplayDispatcher
     /// </summary>
     public void ApplyQueuedWindupOrders()
     {
+        ApplyClicksBehindControl();
         ApplyHeldInstants();
         if (_windupQueued.Count == 0) return;
         foreach (var (netId, held) in _windupQueued.ToArray())
