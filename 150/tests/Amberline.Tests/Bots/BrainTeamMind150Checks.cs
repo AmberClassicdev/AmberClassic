@@ -251,6 +251,42 @@ public static partial class BrainChecks
         TestAssert.True(one.OrdersOf(Me).Kind != TeamMind.Errand.Defend, "one does not hold three");
     }
 
+    [Check("brain.team-mind-an-easy-team-answers-together")]
+    public static void TeamMindAnEasyTeamAnswersTogether()
+    {
+        // About two calls in three are taken up by an easy team, by all of it, and the answer holds for a while.
+        var mind = new TeamMind(Team.Order, null);
+        var yes = 0;
+        for (uint target = 1; target <= 1000; target++)
+        {
+            if (mind.Heeds(target, 0.65, 1000.0)) yes++;
+            TestAssert.Equal(mind.Heeds(target, 0.65, 1000.0), mind.Heeds(target, 0.65, 1030.0), "the same answer within the window");
+            TestAssert.True(mind.Heeds(target, 1.0, 1000.0), "a hard team always does");
+        }
+        TestAssert.True(yes is > 580 and < 720, $"{yes} of 1000");
+    }
+
+    [Check("brain.team-mind-leaves-a-turret-to-its-wave")]
+    public static void TeamMindLeavesATurretToItsWave()
+    {
+        // Twelve grown minions at a bottom turret with a sliver of health, all of ours far up the top lane: it falls without them.
+        var o = AfterLanes();
+        for (var i = 0; i < 12; i++)
+        {
+            var m = Minion((uint)(20 + i), Team.Order, 7000 + 20 * i);
+            (m.Lane, m.Position, m.AttackDamage, m.AttackPeriod) = (2, new Position2(m.Position.X, 0), 60, 1.0);
+            o.Minions.Add(m);
+        }
+        foreach (var s in o.Structures.Where(s => s.RoleLane == 2)) (s.Health, s.MaxHealth) = (300, 2000);
+        foreach (var u in o.Allies.Append(o.Self.Unit)) (Grown(u).Position, u.MoveSpeed) = (new Position2(1000, 4000), 330);
+        for (var i = 0; i < 5; i++) o.DeadEnemies.Add((uint)(70 + i));
+        o.EnemiesDead = 5;
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        mind.See(o);
+        TestAssert.True(mind.OrdersOf(Me) is not { Kind: TeamMind.Errand.Press, Target: 902u }, "nobody walks to a turret that falls first");
+    }
+
     [Check("brain.team-mind-comes-home-for-its-base")]
     public static void TeamMindComesHomeForItsBase()
     {
