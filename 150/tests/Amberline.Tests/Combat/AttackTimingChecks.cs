@@ -21,12 +21,13 @@ namespace Amberline.Tests;
 /// </summary>
 public static class AttackTimingChecks
 {
-    private static readonly string[] SlotNames = ["BaseAttack", "ExtraAttack1", "ExtraAttack2", "ExtraAttack3", "CritAttack", "MissAttack", "DodgeAttack"];
+    private static readonly string[] SlotNames = ["BaseAttack", "ExtraAttack1", "ExtraAttack2", "ExtraAttack3", "CritAttack", "MissAttack", "DodgeAttack",
+        "ExtraCritAttack1", "ExtraCritAttack2", "ExtraCritAttack3"];
 
-    /// <summary>The playable champions' attack slots whose shipped offsets differ from the base attack's (the batch 803 sweep of the 132 data).</summary>
+    /// <summary>The playable champions' attack slots whose shipped offsets differ from the base attack's (the batch 803 sweep of the 132 data; the 150 client holds the same list without Warwick and with Graves and Syndra).</summary>
     private static readonly string[] ExpectedDifferingSlots =
-        ["Akali/CritAttack", "Brand/CritAttack", "Gangplank/CritAttack", "Malzahar/CritAttack", "Nunu/CritAttack", "Renekton/CritAttack",
-         "Rumble/CritAttack", "Vladimir/CritAttack", "Warwick/CritAttack", "Xerath/CritAttack"];
+        ["Akali/CritAttack", "Brand/CritAttack", "Gangplank/CritAttack", "Graves/CritAttack", "Malzahar/CritAttack", "Nunu/CritAttack",
+         "Renekton/CritAttack", "Rumble/CritAttack", "Syndra/CritAttack", "Vladimir/CritAttack", "Xerath/CritAttack"];
 
     /// <summary>What the client plays for a 0x0D of <paramref name="character"/> in attack slot <paramref name="slot"/> at mAttackSpeedMod <paramref name="speed"/>.</summary>
     private static (double Period, double Windup) ClientSwing(string character, int slot, double speed)
@@ -122,6 +123,77 @@ public static class AttackTimingChecks
             }
         }
         TestAssert.Equal(string.Join(", ", ExpectedDifferingSlots), string.Join(", ", differing.Order(StringComparer.Ordinal)), "the slots that ship their own delay offsets");
+    }
+
+    /// <summary>
+    /// Patch 150: Jayce's cannon crit is slot 7 (ExtraCritAttack1, 0x45). The running 1.0.0.150 client holds a cast offset of -0.19 for it and
+    /// -0.10 for his base attack, so the crit leaves at 11 percent of the period where a hammer swing lands at 20.
+    /// </summary>
+    [Check("attacks.150-jayce-cannon-crit-times-its-own-attack-slot")]
+    public static void JayceCannonCritTimesItsOwnAttackSlot()
+    {
+        var data = GameData.Default;
+        var hero = new Entity(1, EntityKind.Hero, UnitType.Hero, Team.Order, new Position2(0, 0)) { ChampionName = "Jayce", AttackSpeedMod = 1.0 };
+        HeroAttackTimings.Apply(hero, data);
+        foreach (var (slot, fraction) in new[] { (0, 0.20), (1, 0.20), (2, 0.11), (3, 0.11), (4, 0.20), (7, 0.11) })
+        {
+            var swing = HeroAttackTimings.ForSwing(hero, data, slot);
+            TestAssert.Near(1.52, swing.Period, 1e-6, $"slot {slot} period");
+            TestAssert.Near(1.52 * fraction, swing.Windup, 1e-6, $"slot {slot} wind-up");
+        }
+    }
+
+    /// <summary>
+    /// Patch 150: a swing's missile flies at the speed of the attack spell of its slot (AttackMissiles150.ForSwing). Riot's servers landed Graves's
+    /// crits 0.029 s sooner than his other attacks on the same target; a speed a script gave the unit is kept.
+    /// </summary>
+    [Check("attacks.150-a-swing-flies-at-its-slots-missile-speed")]
+    public static void SwingFliesAtItsSlotsMissileSpeed()
+    {
+        using var match = new Match("Graves", foeChampion: "Orianna");
+        var hero = match.Hero;
+        match.Foe.MaxHealth = match.Foe.Health = 50000.0;
+        match.Foe.Position = new Position2(hero.Position.X + 500.0, hero.Position.Z);
+        match.Advance(Step);
+        double Flight(double crit)
+        {
+            hero.CritChance = 0.5;
+            hero.AttackCooldown = 0.0;
+            TestAssert.True(match.Runtime.Combat.QueueBasicAttack(hero, match.Foe, new AttackRolls(crit, 1.0, 1.0)), "the swing starts");
+            var speed = match.Runtime.Combat.PendingHits.Single(hit => hit.SourceNetId == hero.NetId).MissileSpeed;
+            match.Advance(2.0);
+            return speed;
+        }
+        TestAssert.Equal(3000.0, Flight(1.0), "a normal shot");
+        TestAssert.Equal(3400.0, Flight(0.0), "a crit");
+        hero.MissileSpeed = 2500.0;
+        TestAssert.Equal(2500.0, Flight(0.0), "a script's speed is kept");
+
+        var data = GameData.Default;
+        foreach (var (name, normal, crit) in new[] { ("Lulu", 1450.0, 1600.0), ("Zyra", 1700.0, 2000.0), ("Caitlyn", 2500.0, 2500.0), ("Jayce", 0.0, 0.0) })
+        {
+            var other = new Entity(1, EntityKind.Hero, UnitType.Hero, Team.Order, new Position2(0, 0)) { ChampionName = name, AttackSpeedMod = 1.0 };
+            HeroAttackTimings.Apply(other, data);
+            TestAssert.Equal(normal, AttackMissiles150.ForSwing(other, data, 0), name + " normal");
+            TestAssert.Equal(crit, AttackMissiles150.ForSwing(other, data, 4), name + " crit");
+        }
+    }
+
+    /// <summary>
+    /// Patch 150: the attack odds the running 1.0.0.150 client holds (its four raw probabilities, cut where the sum reaches 1), for the records
+    /// whose slots the 132 loader lost and for two it did not. Riot's 1.0.0.150-154 servers drew Twisted Fate's four attacks 26.6, 25.1, 23.4 and
+    /// 25.0 percent of 1879, Lulu's two 49 and 51 percent of 1963, and Riven's 33.1, 33.2, 32.9 and 0.8 percent of 2139.
+    /// </summary>
+    [Check("attacks.150-attack-odds-are-the-clients-raw-probabilities")]
+    public static void AttackOddsAreTheClientsRawProbabilities()
+    {
+        foreach (var (name, odds) in new (string, float[])[]
+                 {
+                     ("TwistedFate", [0.25f, 0.25f, 0.25f, 0.25f]), ("Lulu", [0.5f, 2f]), ("Riven", [0.33f, 0.33f, 0.33f, 2f]),
+                     ("OriannaBall", [0.5f, 0.5f]), ("SwainBeam", [0.6f, 0.4f]), ("ZyraGraspingPlant", [0.6f, 0.2f, 0.2f]),
+                     ("Annie", [0.5f, 0.5f]), ("LeeSin", [0.4f, 0.3f, 0.2f, 0.1f]),
+                 })
+            TestAssert.Equal(string.Join("/", odds), string.Join("/", GameData.Default.Champion(name).BasicAttackAnimationProbabilities), name);
     }
 
     /// <summary>

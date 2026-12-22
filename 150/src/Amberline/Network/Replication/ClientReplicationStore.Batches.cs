@@ -54,6 +54,7 @@ public sealed partial class ClientReplicationStore
         if (hold && HoldRoute(packet)) return [];
         // Any other packet: the routes held before it go first, so nothing is reordered around them.
         var routes = DrainRoutes();
+        NoteTeleport(packet.Plaintext.Span);
         if (_held.Count == 0 || hold && !_sendHeldFirst)
         {
             _sendHeldFirst = false;
@@ -90,6 +91,7 @@ public sealed partial class ClientReplicationStore
     {
         _routes.Clear();
         _routeSync = 0;
+        _teleports.Clear();
         _held.Clear();
         _heldOrder.Clear();
         _heldReferences.Clear();
