@@ -242,7 +242,7 @@ public static class BbTristanaChecks
         match.Refill();
         Advance(match, 0.5);
         var start = match.Hero.Position;
-        // The knock runs until terrain stops it, so the check takes the first of eight directions with 1700 clear of walls (1600 is the throw), and
+        // The knock runs until terrain stops it, so the check takes the first of eight directions with 1700 clear of walls (the throw ends at 1485), and
         // puts the neighbour 160 to the side of the target: a neighbour in front of it would block the knock (their radii touch at 130).
         var angle = Enumerable.Range(0, 8).Select(index => index * Math.PI / 4.0).First(candidate =>
         {
@@ -263,8 +263,9 @@ public static class BbTristanaChecks
         var resist = target.SpellBlock;
         Advance(match, 1.5);
         TestAssert.Near(Mitigated(500.0, resist), DealtOf(match, "Foe", 500.0), 1.0, "500 magic at rank three, through the resistance after the knock; hits " + Hits(match, "Foe"));
-        TestAssert.Near(600.0 + 800.0, Distance(start, target.Position), 15.0, "the target is thrown 800 beyond 600");
-        TestAssert.Near(Math.Sqrt(600.0 * 600.0 + 160.0 * 160.0) + 800.0, Distance(start, neighbour.Position), 15.0, "the neighbour is thrown 800 beyond its place");
+        // 885 from his place at rank three, 485 / 685 at the first two: Riot's 1.0.0.150 to 152 replays.
+        TestAssert.Near(600.0 + 885.0, Distance(start, target.Position), 15.0, "the target is thrown 885 beyond 600");
+        TestAssert.Near(Math.Sqrt(600.0 * 600.0 + 160.0 * 160.0) + 885.0, Distance(start, neighbour.Position), 15.0, "the neighbour is thrown 885 beyond its place");
         TestAssert.True(Buff(target, "BusterShot") is null, "the stun is over");
     }
 

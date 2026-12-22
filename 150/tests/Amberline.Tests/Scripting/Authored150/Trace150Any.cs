@@ -37,6 +37,15 @@ public static partial class ChampionLiveRegressionChecks
             }
         }
         for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
+        // TRACE150_AT=<x,z>: the champion stands there, and comes back before each cast (near the start point a push ends at the walls).
+        // TRACE150_ROUNDS=<casts of each slot, default 2>.
+        var fixedPlace = Environment.GetEnvironmentVariable("TRACE150_AT")?.Split(',').Length == 2;
+        if (fixedPlace)
+        {
+            var at = Environment.GetEnvironmentVariable("TRACE150_AT")!.Split(',');
+            hero.Position = new Position2(double.Parse(at[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(at[1], System.Globalization.CultureInfo.InvariantCulture));
+        }
+        var rounds = int.TryParse(Environment.GetEnvironmentVariable("TRACE150_ROUNDS"), out var n) ? n : 2;
         match.Runtime.Tick(0.2); match.Clear();
         // Who is who for spellcompare.py (a trace starts after CreateHero).
         // The ranks are set, not learned: run the character script's level-up hook too (Miss Fortune's Impure Shots passive and other
@@ -49,6 +58,7 @@ public static partial class ChampionLiveRegressionChecks
         var start = hero.Position;
         void Place()
         {
+            if (fixedPlace) hero.Position = start;
             annie.Health = annie.MaxHealth; ally.Health = ally.MaxHealth;
             annie.Position = new Position2(hero.Position.X + gap, hero.Position.Z);
             ally.Position = new Position2(hero.Position.X - 200.0, hero.Position.Z + 100.0);
@@ -98,7 +108,7 @@ public static partial class ChampionLiveRegressionChecks
         }
         Attack150(match, 0, annie); Run150(match, 3.0, champion + " attacks");
         foreach (var slot in slots)
-            for (var round = 1; round <= 2; round++)
+            for (var round = 1; round <= rounds; round++)
             {
                 Place(); Refill();
                 Try(slot, annie, ally, hero); Run150(match, Wait150, $"{champion} slot {slot} ({round})");
