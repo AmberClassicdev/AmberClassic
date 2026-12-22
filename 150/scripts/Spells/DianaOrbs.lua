@@ -50,4 +50,10 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBMath, Params = { Src2Var = "CooldownStat", Src1Value = 1, Src2Value = 0, DestVar = "Multiplier", MathOp = MO_ADD } },
   { Function = BBMath, Params = { Src1Var = "Multiplier", Src2Var = "FullCooldown", Src1Value = 0, Src2Value = 0, DestVar = "NewCooldown", MathOp = MO_MULTIPLY } },
   { Function = BBSetSlotSpellCooldownTimeVer2, Params = { Src = 0, SrcVar = "NewCooldown", SlotNumber = 1, SlotType = SpellSlots, SpellbookType = SPELLBOOK_CHAMPION, OwnerVar = "Owner", BroadcastEvent = true } },
+  -- Orbs left when it runs out: the sound Fox-Fire's flames make then (Riot's 1.0.0.150/151 replays: 119 of 119 ends by time with an orb left,
+  -- none of the 381 others; the 150 stub of this spell preloads it).
+  { Function = BBGetBuffRemainingDuration, Params = { BuffName = "DianaOrbs", DestVar = "Remaining", TargetVar = "Owner" } },
+  { Function = BBIf, Params = { Src1Var = "Remaining", Value2 = -0.001, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { EffectName = "Ahri_foxfire_obd-sound.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "BUFFBONE_GLB_WEAPON_1", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+  } },
 }

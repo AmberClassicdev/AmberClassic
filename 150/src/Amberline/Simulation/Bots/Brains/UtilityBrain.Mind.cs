@@ -130,6 +130,10 @@ public sealed partial class UtilityBrain
         else if (stance == TeamMind.Stance.Leave && edge > 0.1) stance = TeamMind.Stance.Even;
         else if (stance == TeamMind.Stance.Even && edge < -0.5) stance = TeamMind.Stance.Leave;
         else if (stance == TeamMind.Stance.Even && edge > 0.55) stance = TeamMind.Stance.Engage;
+        // There is nothing after the nexus: struck and half down, it is fought for, won or not.
+        if (stance is TeamMind.Stance.Leave or TeamMind.Stance.Gather or TeamMind.Stance.Even && o.Structures.FirstOrDefault(s => s.Team == me.Team && s is { Kind: UnitKind.Nexus, Dead: false }) is
+                { Targetable: true, HealthFraction: < 0.5 } nexus && Distance(nexus.Position, me.Position) < 2500.0 &&
+            o.Enemies.Any(e => !e.Dead && Distance(e.Position, nexus.Position) < 1100.0)) (stance, edge) = (TeamMind.Stance.Engage, Math.Max(edge, 0.0));
         double Strike(UnitView e) => me.AttackRange + me.Radius + e.Radius;
         var nearest = o.Enemies.Where(e => !e.Dead).Select(e => Distance(e.Position, me.Position) - Math.Max(e.AttackRange, 450.0)).DefaultIfEmpty(9999.0).Min();
         var retreat = (int)Option.Retreat;

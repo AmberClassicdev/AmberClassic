@@ -331,6 +331,7 @@ public sealed partial class CombatService : IEndOfGameEngine
                              _hooks.SendAttackAsCast(attacker, target, missileNetId);
             }
             finally { attacker.ScriptAttackOverride = normalOverride; }
+            attacker.SwingSlot150 = sentAsCast ? -1 : AttackSlots150.Slot(attacker, result.Outcome, animation);
             if (sentAsCast) AttackWire150.End(attacker);
             else
                 _transport.SendBasicAttack(attacker, target, missileNetId,

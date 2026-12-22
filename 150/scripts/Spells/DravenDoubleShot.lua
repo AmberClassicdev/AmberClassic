@@ -13,5 +13,9 @@ SelfExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "Slow", Src1Value = 0, Src2Value = -100, MathOp = MO_DIVIDE, DestVarTable = "CharVars", DestVar = "ESlow" } },
   { Function = BBGetSpellEffect, Params = { DestVarTable = "CharVars", DestVar = "ESlowDuration", Effect = 3 } },
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "Level" } },
+  -- Two points far out on each side of the throw's line, for the knock aside (DravenDoubleShotMissile): the line of the cast, wherever Draven looks later.
+  { Function = BBGetOffsetAngle, Params = { UnitVar = "Owner", OffsetPointVar = "TargetPos", OutputAngleVar = "ThrowAngle" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 1000000, OffsetAngle = 90, OffsetAngleVar = "ThrowAngle", PositionVar = "ESideOne", PositionVarTable = "CharVars" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 1000000, OffsetAngle = -90, OffsetAngleVar = "ThrowAngle", PositionVar = "ESideTwo", PositionVarTable = "CharVars" } },
   { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "TargetPos", EndPosVar = "TargetPos", OverrideCastPosition = false, SlotType = ExtraSlots, SlotNumber = 0, OverrideForceLevel = 0, OverrideForceLevelVar = "Level", OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false } },
 }

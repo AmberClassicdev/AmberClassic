@@ -51,7 +51,7 @@ SelfExecuteBuildingBlocks = {
       { Function = BBMath, Params = { Src1Var = "HemoBase", Src1VarTable = "CharVars", Src1Value = 0, Src2Var = "HemoRatio", Src2Value = 0, MathOp = MO_ADD, DestVar = "HemoPerStack" } },
       { Function = BBMath, Params = { Src1Var = "HemoPerStack", Src1Value = 0, Src2Value = 0.25, MathOp = MO_MULTIPLY, DestVarTable = "NextBuffVars", DestVar = "DamageAmount" } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "DariusHemo", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Damage, Duration = 5.1, MaxStack = 5, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "DariusHemoInternal", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 5.1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "DariusHemoInternal", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 5.1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0.03 } },
     } },
   } },
 }
