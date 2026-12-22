@@ -24,10 +24,13 @@ public sealed partial class UtilityBrain
         _call = o.Mind.FightOf(me.Id);
         // Weaker teams miss some of their chances (BotTuning.Teamwork), but together: drawn bot by bot, one or two of the five an easy team had
         // sent went to the turret and died there, and as few came to defend. A base that falls brings everybody home at any level.
-        if (_errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss && _errand.Why is not ("asked" or "end") && !o.Mind.Heeds(_errand.Target, 0.5 + 0.5 * Tuning.Teamwork, o.Time))
+        // (Not on the Proving Grounds: with one lane there is no other place to be, and a bot halfway down it only weakened every push.)
+        if (o.Map != Aram && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss && _errand.Why is not ("asked" or "end") && !o.Mind.Heeds(_errand.Target, 0.5 + 0.5 * Tuning.Teamwork, o.Time))
             _errand = new TeamMind.Orders(TeamMind.Errand.Lane, _lane, 0, me.Position, 0.55, "own");
         _plan = Plan.None;
         _planLane = -1;
+        // The Proving Grounds' towers carry the names of two lanes (T1_C, T2_L) on its only one.
+        if (o.Map == Aram) foreach (var s in o.Structures) if (s.RoleLane >= 0) s.RoleLane = o.LaneId;
         if (o.Map == CrystalScar)
         {
             if (_errand.Target == 0) return;
@@ -110,7 +113,7 @@ public sealed partial class UtilityBrain
     /// </summary>
     private void MindFight(Observation o, ref double bestAllin, ref double bestTrade)
     {
-        if (!Minded(o) || _call.Stance == TeamMind.Stance.None) return;
+        if (!Minded(o) || (_call.Stance == TeamMind.Stance.None && !Brawls(o))) return;
         if (BreakChannel(o, out var channeller))
         {
             if (OwnGuess.Contains(RetreatWhy)) { _scores[(int)Option.Retreat] = 0.0; RetreatWhy = ""; }
@@ -127,6 +130,7 @@ public sealed partial class UtilityBrain
             RetreatWhy = "";
             return;
         }
+        if (Brawls(o)) { AbyssFight(o, ref bestAllin, ref bestTrade); return; }
         var hp = me.HealthFraction;
         var edge = ReadEdge(o);
         var stance = _call.Stance;
@@ -202,7 +206,7 @@ public sealed partial class UtilityBrain
         if (!Minded(o) || _errand.Kind != TeamMind.Errand.Press || _errand.Target != s.Id) return false;
         if (_errand.Why == "end") return true;
         var me = o.Self.Unit;
-        if (me.HealthFraction < 0.4) return false;
+        if (me.HealthFraction < (Brawls(o) ? 0.25 : 0.4)) return false;
         if (s.Kind != UnitKind.Turret) return attackers >= defenders;
         return under >= 2 || (attackers >= Math.Max(2, defenders + 1) && (TurretFalls(o, s, attackers) || under >= 1)) || (defenders == 0 && TurretFalls(o, s, attackers));
     }

@@ -1233,7 +1233,7 @@ public sealed partial class UtilityBrain : IBrain
         // Amber Classic (owner, 18 December 2026: pings, on the Crystal Scar too): a person's ping takes the two nearest bots there.
         if (o.Map == CrystalScar && !o.Self.Casting && Heed(o, acts)) return;
         // NOT SUNDIAL (this port's rule): on the Crystal Scar a hurt bot with no enemy hero near takes a health relic within 1500.
-        if (o.Map is CrystalScar or Aram && !o.Self.Casting && WantsRelic(o, threatened) is { } relic)
+        if (o.Map is CrystalScar or Aram && !o.Self.Casting && (Brawls(o) ? AbyssRelic(o) : WantsRelic(o, threatened)) is { } relic)
         {
             Task = "relic";
             Move(o, relic.Position, acts);
@@ -1442,6 +1442,7 @@ public sealed partial class UtilityBrain : IBrain
         Task = _option.ToString().ToLowerInvariant();
         if (o.Time < _teleportUntil) return;
         if (CastSummoners(o, acts)) return;
+        if (AbyssExecute(o, acts)) return;
         // Amber Classic (bilan des bots du 17 décembre 2026: 25 deaths followed a potion drunk in place, 14 of the 36 deaths outnumbered):
         // outnumbered (more enemy heroes than its side within 1200) or under a threat that outweighs its health, it drinks on its way home:
         // the potion goes out with the retreat's move in the same decision (unless the hero it is killing is nearly dead).
@@ -2893,7 +2894,7 @@ public sealed partial class UtilityBrain : IBrain
         _scores[(int)Option.Group] = 0.3;
     }
 
-    private bool Resting(Observation o) => o.Time >= _tradeUntil && o.Time < _tradeRest;
+    private bool Resting(Observation o) => !Brawls(o) && o.Time >= _tradeUntil && o.Time < _tradeRest;
 
     /// <summary>The lengths of this trade and of the pause after it, its own each time, from a temper fixed all game.</summary>
     private void BeginTrade(Observation o)
@@ -4806,10 +4807,11 @@ public sealed partial class UtilityBrain : IBrain
         if (Minded(o) && _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press && Progress(o, stand) > _errand.Depth) stand = LanePoint(o, _errand.Depth);
         // Called to a defence: by the place it was given, not where its minions stand.
         if (Guards(o) && Distance(stand, _errand.At) > 700.0) stand = _errand.At;
+        if (Brawls(o)) stand = AbyssStand(o, front);
         // A hurt bot holds where it would not back off again.
         bool BacksOff(Position2 p) => Threat(o, p, 0) >= 1.3 * me.Health ||
             (hp < 0.35 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, p) < 1400.0));
-        if (hp < Tuning.ThreatHealth)
+        if (hp < Tuning.ThreatHealth && !Brawls(o))
         {
             var step = 150.0 / LaneLength(o);
             var steps = 0;
@@ -4825,11 +4827,11 @@ public sealed partial class UtilityBrain : IBrain
         if (_option is Option.Group or Option.Farm && (o.Lanes.Count == 3 || o.Map is CrystalScar or Aram))
         {
             var spaced = Apart(o, stand);
-            if (!(hp < Tuning.ThreatHealth && BacksOff(spaced))) stand = spaced;
+            if (Brawls(o) || !(hp < Tuning.ThreatHealth && BacksOff(spaced))) stand = spaced;
         }
         // Amber Classic (bots-report review: group/retreat switches in every game, 392 in game 579): for 3 s after a retreat the group or farm
         // spot is no further forward than where it stands.
-        if (_option is Option.Group or Option.Farm && o.Time - _retreatEnded < 3.0 &&
+        if (!Brawls(o) && _option is Option.Group or Option.Farm && o.Time - _retreatEnded < 3.0 &&
             Distance(stand, o.EnemyFountain) < Distance(me.Position, o.EnemyFountain))
             stand = me.Position;
         // Heimerdinger holds by his turrets, 250 behind their middle on his fountain's side, when they stand within 1500 of his spot.
@@ -5704,6 +5706,7 @@ public sealed partial class UtilityBrain : IBrain
     /// </summary>
     private bool LeavesWave(Observation o, UnitView m)
     {
+        if (Brawls(o) && _errand.Depth < 1.0 && Progress(o, m.Position) > _errand.Depth + 700.0 / LaneLength(o)) return true;
         if (o.Lanes.Count != 3 || m.Kind != UnitKind.Minion || m.Team == o.Self.Unit.Team) return false;
         // Amber Classic (owner, 18 December 2026): a support leaves the wave to its lane partner while the partner is near (1200), alive
         // and not recalling; alone it farms.

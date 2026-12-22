@@ -72,7 +72,8 @@ public sealed partial class TeamMind(Team team, WalkGrid? walk, BotTuning? tunin
         var ours = new List<UnitView>(o.Allies.Count + 1) { o.Self.Unit };
         ours.AddRange(o.Allies);
         ours.Sort((a, b) => a.Id.CompareTo(b.Id));
-        ReadFights(o, ours);
+        if (o.Map == GameMaps.Tutorial) ReadBrawl(o, ours);
+        else ReadFights(o, ours);
         StrikeFirst(o);
         if (o.Time < _mapAt) return;
         _mapAt = o.Time + 1.0;
