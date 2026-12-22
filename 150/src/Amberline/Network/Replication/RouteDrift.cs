@@ -39,6 +39,7 @@ public sealed class RouteDrift
     private readonly Dictionary<uint, Drawn> _drawn = new();
     private readonly List<uint> _gone = new();
     private readonly List<Entity> _due = new();
+    private double _lateness;
 
     public RouteDrift(WorldState world, Action<Entity, IReadOnlyList<Position2>> send)
     {
@@ -93,9 +94,29 @@ public sealed class RouteDrift
         _drawn[netId] = drawn;
     }
 
-    /// <summary>After a simulation step: advances every drawing by the unit's speed and re-sends the routes that drifted.</summary>
-    public void Step(double dt)
+    /// <summary>Whether a movement packet of the unit was noted, or its creation (<see cref="Follow"/>).</summary>
+    public bool Follows(Entity unit) => _drawn.ContainsKey(unit.NetId);
+
+    /// <summary>
+    /// The clients got the unit's live route inside the EnterVisibility that created it, without a route packet
+    /// (<see cref="ReplicationDelivery.CreatedWithRoute"/>): their drawing starts where the server has the unit.
+    /// </summary>
+    public void Follow(Entity unit)
     {
+        if (unit.ForcedMove is null) Set(unit.NetId, RouteOf(unit));
+        else _drawn[unit.NetId] = Drawn.FromServer;
+    }
+
+    /// <summary>After a simulation step: advances every drawing by the unit's speed and re-sends the routes that drifted.</summary>
+    /// <param name="dt">The step's length.</param>
+    /// <param name="lateness">How far the match is behind the wall clock (<see cref="ReplicationDelivery.Lateness"/>). The clients walk in wall time: the
+    /// drawings advance by the step plus what the debt grew by, or less what it shrank by. The match of 22 December 2026 (12.9 s late, then 1.5
+    /// times too fast) moved every walking unit off its drawing without this seeing it.</param>
+    /// <param name="late">The match is making up for a pause (<see cref="ReplicationDelivery.CatchingUp"/>): the drawings advance, the re-sends wait.</param>
+    public void Step(double dt, double lateness = 0.0, bool late = false)
+    {
+        var walked = Math.Max(0.0, dt + lateness - _lateness);
+        _lateness = lateness;
         if (!Enabled || _drawn.Count == 0) return;
         _gone.Clear();
         _due.Clear();
@@ -115,9 +136,9 @@ public sealed class RouteDrift
                 drawn.Since = MinimumInterval;
                 continue;
             }
-            drawn.Since += dt;
-            if (drawn.Points.Length > 1) drawn.Walked += Math.Max(0.0, unit.Speed) * dt;
-            if (unit.ForcedMove is not null || unit.ClientAttackArmed || drawn.Since < MinimumInterval) continue;
+            drawn.Since += walked;
+            if (drawn.Points.Length > 1) drawn.Walked += Math.Max(0.0, unit.Speed) * walked;
+            if (late || unit.ForcedMove is not null || unit.ClientAttackArmed || drawn.Since < MinimumInterval) continue;
             var at = Along(drawn.Points, drawn.Walked);
             if (Distance(at, unit.Position) > ResyncDistance) _due.Add(unit);
         }

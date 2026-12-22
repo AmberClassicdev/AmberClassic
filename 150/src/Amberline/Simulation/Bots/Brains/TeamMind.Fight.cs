@@ -208,14 +208,7 @@ public sealed partial class TeamMind
         double Arrival(UnitView u) => Math.Max(0.0, theirs.Min(e => Gap(e, u)) - Math.Max(u.AttackRange, 500.0)) / Math.Max(200.0, u.MoveSpeed);
         var ours = us.Select(u => Strength(u, Math.Min(4.0, Arrival(u)))).ToList();
         var foes = theirs.Select(e => Strength(e, Math.Min(4.0, us.Min(u => Gap(e, u) - Math.Max(e.AttackRange, 500.0)) / Math.Max(200.0, e.MoveSpeed)))).ToList();
-        var maybe = new List<Fighter>();
-        foreach (var (foe, since) in Unseen(o))
-        {
-            // Out of sight: as near as it could have come, less sure the longer ago it was seen.
-            var gap = Math.Max(0.0, Walk(foe.Position, at) - since * Math.Max(300.0, foe.MoveSpeed) - 600.0);
-            var eta = Math.Max(1.5, gap / Math.Max(300.0, foe.MoveSpeed));
-            if (eta <= _tuning.TeamJoin) maybe.Add(Strength(foe, eta, 0.5 * Math.Exp(-Math.Max(0.0, since - 4.0) / 12.0)));
-        }
+        var maybe = Lurkers(o, at);
         // Two questions, not one: do we win if we go to them, and do we hold if they come to us? A turret strikes whoever fights under it, so
         // theirs counts against going in as soon as one of them stands by it, against staying only if one of us is in its reach. With one
         // answer for both, a team left its siege because diving the defenders under their turret would have been lost.
@@ -271,6 +264,20 @@ public sealed partial class TeamMind
         foreach (var u in us) _calls[u.Id] = new Call(stance, focus, edge, at, us.Count, theirs.Count, rally);
         if (stance is Stance.Engage or Stance.Gather && with > now + 0.15)
             foreach (var (mate, _) in coming) _joins[mate.Id] = (at, o.Time + 1.0);
+    }
+
+    /// <summary>The enemies out of sight that may be at a point soon: as near as each could have come, less sure the longer ago it was seen.</summary>
+    internal List<Fighter> Lurkers(Observation o, Position2 at, uint except = 0)
+    {
+        var maybe = new List<Fighter>();
+        foreach (var (foe, since) in Unseen(o))
+        {
+            if (foe.Id == except) continue;
+            var gap = Math.Max(0.0, Walk(foe.Position, at) - since * Math.Max(300.0, foe.MoveSpeed) - 600.0);
+            var eta = Math.Max(1.5, gap / Math.Max(300.0, foe.MoveSpeed));
+            if (eta <= _tuning.TeamJoin) maybe.Add(Strength(foe, eta, 0.5 * Math.Exp(-Math.Max(0.0, since - 4.0) / 12.0)));
+        }
+        return maybe;
     }
 
     /// <summary>What the minions around a fight add to our side, or to theirs when below zero: a third of what they strike with goes to the heroes.</summary>
