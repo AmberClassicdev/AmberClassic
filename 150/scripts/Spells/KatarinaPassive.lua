@@ -36,6 +36,26 @@ KatarinaVoracity = {
       SpellSlotValue = 3, OwnerVar = "Owner"}},
   }},
 }
+-- Her fast run: Run is replaced by Run2 from 395 movement speed and given back below, once at each change. Riot's servers (1.0.0.150 to 152 replays,
+-- five skins): 393.75 for 537 s without it, 395 for 16 242 s with it. The 150 character script preloads no other buff that could hold it.
+OnBuffActivateBuildingBlocks = {
+  { Function = BBSetVarInTable, Params = { DestVar = "RunAnim", DestVarTable = "InstanceVars", SrcValue = 1 } },
+}
+BuffOnUpdateActionsBuildingBlocks = {
+  { Function = BBGetStat, Params = { Stat = GetMovementSpeed, TargetVar = "Owner", DestVar = "MS" } },
+  { Function = BBIf, Params = { Src1Var = "MS", Value2 = 395, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "RunAnim", Src1VarTable = "InstanceVars", Value2 = 2, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "RunAnim", DestVarTable = "InstanceVars", SrcValue = 2 } },
+      { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Run2", OwnerVar = "Owner" } },
+    } },
+  } },
+  { Function = BBElse, Params = {}, SubBlocks = {
+    { Function = BBIf, Params = { Src1Var = "RunAnim", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "RunAnim", DestVarTable = "InstanceVars", SrcValue = 1 } },
+      { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Run", OwnerVar = "Owner" } },
+    } },
+  } },
+}
 BuffOnKillBuildingBlocks = KatarinaVoracity
 BuffOnAssistBuildingBlocks = KatarinaVoracity
 PreLoadBuildingBlocks = {{Function = BBPreloadParticle, Params = {Name = "katarina_spell_refresh_indicator.troy"}}}
