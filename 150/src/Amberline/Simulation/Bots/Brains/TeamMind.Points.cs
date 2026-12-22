@@ -13,15 +13,22 @@ public sealed partial class TeamMind
     /// <summary>The meter's pace under one champion (0.85 a tenth of a second, CapturePointMath), each one more, and the channel's wind-up.</summary>
     private const double CapturePace = 8.5, CaptureHand = 1.75, CaptureWindup = 1.5;
 
-    /// <summary>The nexus damage of a neutralised point, a captured one and a quest, and what a champion's death is worth beside its 2.</summary>
-    private const double NeutralWorth = 3.0, CaptureWorth = 2.0, QuestWorth = 20.0, LifeWorth = 8.0;
+    /// <summary>The nexus damage of a neutralised point, a captured one and a quest.</summary>
+    private const double NeutralWorth = 3.0, CaptureWorth = 2.0, QuestWorth = 20.0;
+
+    /// <summary>When the fountains open.</summary>
+    private const double ReleaseTime = 45.0;
 
     /// <summary>The minute ahead, in slices, and how long the fight for a point takes.</summary>
     private const double SliceSeconds = 5.0, ClashSeconds = 5.0;
     private const int Slices = 12;
 
-    /// <summary>What a bot keeps of its errand against a slightly better one, more once it channels, and the cost of a walk (nexus health a second).</summary>
-    private const double HoldCourse = 2.5, HoldChannel = 6.0, WalkCost = 0.08;
+    /// <summary>The cost of a walk (nexus health a second).</summary>
+    private const double WalkCost = 0.08;
+
+    /// <summary>Each share's worth as the seconds before gave it, for the same bots: one odd reading does not turn the team around.</summary>
+    private double[] _shares = [];
+    private int _sharers;
 
     /// <summary>One point's minute with one group of ours sent there.</summary>
     private sealed class Fate
@@ -77,11 +84,14 @@ public sealed partial class TeamMind
         var pick = new int[who.Length];
         var best = double.MinValue;
         var chosen = new int[who.Length];
-        void Share(int at, double extra)
+        var sharers = who.Aggregate(17, (h, i) => h * 31 + (int)team[i].Id);
+        var fresh = _sharers != sharers || _shares.Length != (int)Math.Pow(points.Count, who.Length);
+        if (fresh) (_sharers, _shares) = (sharers, new double[(int)Math.Pow(points.Count, who.Length)]);
+        void Share(int at, double extra, int number)
         {
             if (at == who.Length)
             {
-                var total = extra;
+                var total = 0.0;
                 Span<double> a = stackalloc double[Slices];
                 Span<double> b = stackalloc double[Slices];
                 a.Clear();
@@ -93,6 +103,9 @@ public sealed partial class TeamMind
                     for (var k = 0; k < Slices; k++) { a[k] += fate.Ours[k]; b[k] += fate.Theirs[k]; }
                 }
                 for (var k = 0; k < Slices; k++) total += Drain(a[k], b[k]) * SliceSeconds;
+                if (!fresh) total += (_shares[number] - total) * _tuning.PointSmooth;
+                _shares[number] = total;
+                total += extra;
                 if (total <= best) return;
                 best = total;
                 pick.CopyTo(chosen, 0);
@@ -101,14 +114,14 @@ public sealed partial class TeamMind
             var i = who[at];
             for (var p = 0; p < points.Count; p++)
             {
-                var stay = OrdersOf(team[i].Id).Target == points[p].Id ? team[i].Capturing == points[p].Id ? HoldChannel : HoldCourse : 0.0;
+                var stay = OrdersOf(team[i].Id).Target == points[p].Id ? team[i].Capturing == points[p].Id ? _tuning.PointChannel : _tuning.PointHold : 0.0;
                 groups[p] |= 1 << i;
                 pick[at] = p;
-                Share(at + 1, extra + stay - WalkCost * arrive[i, p]);
+                Share(at + 1, extra + stay - WalkCost * arrive[i, p], number * points.Count + p);
                 groups[p] &= ~(1 << i);
             }
         }
-        Share(0, 0.0);
+        Share(0, 0.0, 0);
         _orders.Clear();
         for (var n = 0; n < who.Length; n++)
         {
@@ -132,6 +145,9 @@ public sealed partial class TeamMind
     {
         Span<double> shares = stackalloc double[points.Count];
         Span<double> etas = stackalloc double[points.Count];
+        // An enemy out of sight is not by a point of ours, nor by one of us: it would be seen.
+        var watched = points.Select(p => p.Team == _team || !o.Self.Unit.Dead && MinimalBrain.Distance(o.Self.Unit.Position, p.Position) < 700.0 ||
+            o.Allies.Any(a => !a.Dead && MinimalBrain.Distance(a.Position, p.Position) < 700.0)).ToArray();
         void Place(UnitView foe, Position2 from, double delay, double since, double sure, Span<double> share, Span<double> eta)
         {
             var speed = Math.Max(300.0, foe.MoveSpeed);
@@ -140,6 +156,7 @@ public sealed partial class TeamMind
             for (var p = 0; p < points.Count; p++)
             {
                 eta[p] = Math.Max(0.0, delay + Math.Max(0.0, Walk(from, points[p].Position) - 500.0) / speed - since);
+                if (since >= 1.0 && watched[p]) eta[p] = Math.Max(eta[p], 2.0);
                 if (foe.Capturing == points[p].Id || (since < 1.0 && delay <= 0.0 && MinimalBrain.Distance(from, points[p].Position) < 1000.0)) at = p;
                 share[p] = Math.Exp(-eta[p] / 7.0) * (points[p].Team == foe.Team ? 0.45 : 1.0);
                 if (foe.Path.Count > 0 && since < 1.0 && Walk(foe.Path[^1], points[p].Position) < Walk(from, points[p].Position) - 200.0) share[p] *= 1.8;
@@ -158,18 +175,16 @@ public sealed partial class TeamMind
         foreach (var (foe, since) in Unseen(o)) { var gone = foe; gone.Capturing = 0; gone.Path = []; Place(gone, gone.Position, 0.0, since, 0.85, shares, etas); }
         foreach (var track in _foes.Values)
             if (track.Dead) { var back = track.Last.Copy(); back.Capturing = 0; back.Path = []; Place(back, o.EnemyFountain, track.Back - o.Time, 0.0, 0.85, shares, etas); }
-        // Before anyone was seen, the five of them leave their fountain as we leave ours.
-        var known = _foes.Count;
-        if (known == 0 && o.Time < 90.0)
-            for (var n = 0; n < o.EnemyChampions.Count; n++)
-            {
-                var stranger = o.Self.Unit.Copy();
-                stranger.Team = _team == Team.Order ? Team.Chaos : Team.Order;
-                stranger.Capturing = 0;
-                stranger.Path = [];
-                stranger.Health = stranger.MaxHealth;
-                Place(stranger, o.EnemyFountain, 0.0, 0.0, 0.85, shares, etas);
-            }
+        // One never seen left its fountain as we left ours, and has had the time since to walk.
+        for (var n = _foes.Count; n < o.EnemyChampions.Count; n++)
+        {
+            var stranger = o.Self.Unit.Copy();
+            stranger.Team = _team == Team.Order ? Team.Chaos : Team.Order;
+            stranger.Capturing = 0;
+            stranger.Path = [];
+            stranger.Health = stranger.MaxHealth;
+            Place(stranger, o.EnemyFountain, 0.0, Math.Max(0.0, o.Time - ReleaseTime), 0.85, shares, etas);
+        }
     }
 
     /// <summary>The minute ahead at one point with one group of ours sent there.</summary>
@@ -203,7 +218,7 @@ public sealed partial class TeamMind
             else if (owner < 0) them.Add(Turret(point) with { Weight = 0.6 });
             var edge = Judge(us, them);
             win = 1.0 / (1.0 + Math.Exp(-edge / 0.45));
-            fate.Worth += LifeWorth * Math.Clamp(edge, -hands, 3.0);
+            fate.Worth += _tuning.PointLife * Math.Clamp(edge, -hands, 3.0);
         }
         // Three minutes to weigh: nobody comes, we win the point's fight, they do.
         Play(fate, 1.0 - press, held, owner, hands, first, double.MaxValue, true, false, point.Quest);
