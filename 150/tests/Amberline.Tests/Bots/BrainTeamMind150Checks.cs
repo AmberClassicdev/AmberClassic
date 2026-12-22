@@ -171,6 +171,40 @@ public static partial class BrainChecks
         TestAssert.True(other.OrdersOf(Me).Kind != TeamMind.Errand.Press, "not into five who stand there");
     }
 
+    [Check("brain.team-mind-keeps-to-its-plan")]
+    public static void TeamMindKeepsToItsPlan()
+    {
+        var o = AfterLanes();
+        for (var i = 0; i < 8; i++) o.Minions.Add(Minion((uint)(20 + i), Team.Order, 7000 + 20 * i));
+        for (var i = 0; i < 5; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 9800 + 20 * i, health: 600)));
+        foreach (var u in o.Allies.Append(o.Self.Unit)) Grown(u);
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        o.Enemies.Clear();
+        o.Time += 12.0;
+        mind.See(o);
+        TestAssert.Equal(901u, mind.OrdersOf(Me).Target, "the middle turret, its wave there");
+        // A larger wave comes to the next lane's turret: the one begun is not left for it.
+        for (var i = 0; i < 12; i++)
+        {
+            var other = Minion((uint)(40 + i), Team.Order, 7000 + 20 * i);
+            (other.Lane, other.Position) = (0, new Position2(7000 + 20 * i, 2000));
+            o.Minions.Add(other);
+        }
+        for (var second = 0; second < 6; second++)
+        {
+            o.Time += 1.0;
+            mind.See(o);
+            TestAssert.Equal(901u, mind.OrdersOf(Me).Target, "still the one begun");
+        }
+        // Five who win are a reason to leave it at once.
+        for (var i = 0; i < 5; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 7400 + 20 * i, health: 600)));
+        for (var i = 0; i < 2; i++) o.Allies[i].Dead = true;
+        o.Time += 1.0;
+        mind.See(o);
+        TestAssert.True(mind.OrdersOf(Me).Kind != TeamMind.Errand.Press, "not into five, with two of ours down");
+    }
+
     [Check("brain.team-mind-ends-the-game")]
     public static void TeamMindEndsTheGame()
     {
