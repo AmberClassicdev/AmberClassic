@@ -183,6 +183,11 @@ public sealed class NeutralAiService
             !WorldState.IsEnemy(monster, attacker))
             return;
 
+        // SetCallForHelpSuppresser on the attacker (VladimirSanguinePool sets it for the pool's duration): its hits wake no camp. Recorded
+        // 1.0.0.132 game 6149b569: a golem hit by the pool neither moves nor heals until the pool ends. Without this, every hit of the pool
+        // sent the camp at an untargetable champion, lost him again and healed it 5% more (Leashed.luaobj Retreat).
+        if (attacker.AnyBuffOrStatus(buff => buff.Payload.CallForHelpSuppresser)) return;
+
         // Reconstruction (batch 219): the Worm's wake on a hit is not in the shipped files. It wakes like the other camp members, so no
         // camp monster stays idle when hit (the fight-back check, neutral.every-member-fights-back-within-2s).
 

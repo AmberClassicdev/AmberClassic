@@ -37,6 +37,14 @@ public static partial class CombatRules
     public const byte DodgedAttackResult = 0x82;
 
     /// <summary>
+    /// Whether a unit under a script's own invulnerability (Kayle's Intervention, which sets SetInvulnerable and never SetTargetable) can still
+    /// be targeted. Recorded 1.0.0.132 games (168 Interventions): champions, lane minions and turrets start 246, 47 and 11 attacks on the holder,
+    /// against 296, 61 and 21 in the same time before it, and every hit on it is a 0. A stasis (Zhonya's Hourglass, a revival) also sets
+    /// SetTargetable false and stays refused.
+    /// </summary>
+    public const bool InvulnerableStaysTargetable = true;
+
+    /// <summary>
     /// Seconds a lane minion's or camp monster's attack timer runs past its period. Recorded 1.0.0.132 games (48 Summoner's Rift games,
     /// autoattaques.md A6, 20 December 2026): the median time between two hits of one unit on the recording player was 0.845 s for a melee
     /// minion (period 0.800), 1.502 for a caster (1.493), 1.035 for a cannon (1.000), 1.495 for a super minion (1.440), 1.508 for the wolves
