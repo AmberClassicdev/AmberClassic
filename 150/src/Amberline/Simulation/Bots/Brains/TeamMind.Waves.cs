@@ -19,8 +19,8 @@ public sealed partial class TeamMind
         if (!_tuning.Waves || lanes.Count == 1) { Gather(o, bots, lanes, orders, free); return; }
         if (o.Jungler) _junglers.Add(o.Self.Unit.Id);
         foreach (var a in o.Allies) if (a.Jungler) _junglers.Add(a.Id);
-        // The jungler keeps his camps until twenty minutes on the Rift.
-        var left = bots.Where(b => free.Contains(b.Id) && !(lanes.Count == 3 && o.Time < 1200.0 && _junglers.Contains(b.Id))).OrderBy(b => b.Id).ToList();
+        var lost = Shadow(o, bots, lanes, orders, free);
+        var left = bots.Where(b => free.Contains(b.Id)).OrderBy(b => b.Id).ToList();
         if (left.Count == 0) return;
         PickGroupLane(o, left, lanes);
         // Those already busy on a lane (a person, a bot on another errand there) hold its wave.
@@ -33,12 +33,17 @@ public sealed partial class TeamMind
             var lane = lanes[l];
             var wave = NextWave(o, lane);
             // Their minions on our half strike our turret as well.
+            // A side lane is worth leaving the group for while its wave comes to us; once it goes the other way it takes a while to be back.
+            var due = lane.Id == _groupLane || lanes.Count < 3 || (lane.TheirMinions > 0 && lane.Theirs < 0.45) ? 1.0
+                : lane.TheirMinions > 0 && lane.Theirs < 0.55 || lane.OurMinions == 0 ? 0.6 : 0.3;
             var pressing = lane.TheirMinions > 0 && lane.Theirs < 0.4 ? 0.08 * Math.Min(8, lane.TheirMinions) : 0.0;
             for (var b = 0; b < left.Count; b++)
             {
                 var unit = left[b];
                 var depth = SafeDepth(o, lane, [unit]);
-                income[b, l] = (wave <= depth + 0.04 ? 1.0 : 0.35) + pressing;
+                income[b, l] = (wave <= depth + 0.04 ? due : 0.35 * due) + pressing;
+                // Their team comes up this lane and all of ours could not hold it: nobody goes there alone.
+                if (lane.Id == lost) income[b, l] = 0.0;
                 var walk = Math.Max(0.0, Walk(unit.Position, lane.Meeting) - 900.0) / Math.Max(200.0, unit.MoveSpeed);
                 worth[b, l] = -0.024 * Math.Min(50.0, walk) + (OrdersOf(unit.Id) is { Kind: Errand.Lane } was && was.Lane == lane.Id ? 0.3 : 0.0);
                 // Alone on a side lane: a fighter or a marksman, not a support, nor one nearly dead.
@@ -65,7 +70,10 @@ public sealed partial class TeamMind
                 }
                 if (count == 0) continue;
                 score += there[l] > 0 ? 1.0 : first;
-                score += (count - 1) * (lanes[l].Id == _groupLane ? 0.45 : 0.12);
+                // Three hold together: spread one to a lane, they lost their turrets one after the other to five who walked together. The others
+                // take the side waves and come back.
+                score += lanes[l].Id != _groupLane ? (count - 1) * 0.12
+                    : lanes.Count < 3 ? (count - 1) * 0.45 : Math.Min(2, count - 1) * 0.9 + Math.Max(0, count - 3) * 0.45;
             }
             if (score > best) (best, picked) = (score, way);
         }
@@ -127,6 +135,65 @@ public sealed partial class TeamMind
             deep = share;
         }
         return deep;
+    }
+
+    private readonly HashSet<uint> _shadows = new();
+    private int _shadowLane = -1;
+    private double _shadowUntil = -100.0;
+
+    /// <summary>
+    /// Three or more of them come up a lane together: as many of ours as it takes to win under its turret are there before them, waiting behind
+    /// it and taking its waves; the others push where they are not. Sent only once the turret was struck, the defenders came one at a time,
+    /// to five. Returns the lane given up when all of ours in time would still lose, else -1.
+    /// </summary>
+    private int Shadow(Observation o, List<UnitView> bots, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free)
+    {
+        // As a player reads the minimap: those in sight, and those who were a few seconds ago.
+        var seen = _foes.Values.Where(t => !t.Dead && o.Time - t.Seen < 8.0).Select(t => t.Last).ToList();
+        var pack = seen.Select(e => seen.Where(x => Gap(x, e) < 1800.0).ToList()).OrderByDescending(p => p.Count).FirstOrDefault();
+        LaneNow? lane = null;
+        if (pack is { Count: >= 3 })
+        {
+            var at = new Position2(pack.Average(e => e.Position.X), pack.Average(e => e.Position.Z));
+            lane = lanes.OrderBy(l => MinimalBrain.Distance(PointAt(l.Route, Along(l.Route, at)), at)).First();
+            // Off the lanes (a camp, the river) or still by their own base they do not say yet where they go.
+            if (MinimalBrain.Distance(PointAt(lane.Route, Along(lane.Route, at)), at) > 1600.0 || Along(lane.Route, at) > 0.75) lane = null;
+        }
+        if (lane is null || lane.Own is not { Kind: UnitKind.Turret, RoleLane: >= 0 } turret)
+        {
+            if (o.Time > _shadowUntil) { _shadows.Clear(); _shadowLane = -1; }
+            lane = lanes.FirstOrDefault(l => l.Id == _shadowLane);
+            if (lane?.Own is not { Kind: UnitKind.Turret } held) return -1;
+            foreach (var b in bots.Where(b => _shadows.Contains(b.Id) && free.Contains(b.Id))) Post(b, held);
+            return -1;
+        }
+        double Eta(UnitView u) => Math.Max(0.0, Walk(u.Position, turret.Position) - 600.0) / Math.Max(200.0, u.MoveSpeed);
+        var them = pack!.Select(e => Strength(e)).ToList();
+        // They need that long to be there and to bring the turret down to half.
+        var time = pack!.Select(Eta).Order().ElementAt(pack!.Count / 2) + 8.0;
+        var ours = new List<Fighter> { Turret(turret) };
+        ours.AddRange(o.Allies.Append(o.Self.Unit).Where(u => !u.Dead && !free.Contains(u.Id) && Gap(u, turret) < 1800.0).Select(u => Strength(u)));
+        var sent = new List<UnitView>();
+        foreach (var b in bots.Where(b => free.Contains(b.Id) && !b.Recalling && b.HealthFraction >= 0.4)
+                     .OrderBy(b => Eta(b) - (_shadows.Contains(b.Id) && _shadowLane == lane.Id ? 6.0 : 0.0)))
+        {
+            if (ours.Count > 1 && Judge(ours, them) >= 0.1) break;
+            if (Eta(b) > time) continue;
+            ours.Add(Strength(b));
+            sent.Add(b);
+        }
+        if (Judge(ours, them) < -0.1) { _shadows.Clear(); _shadowLane = -1; return lane.Id; }
+        _shadows.Clear();
+        _shadowLane = lane.Id;
+        _shadowUntil = o.Time + 8.0;
+        foreach (var b in sent) { _shadows.Add(b.Id); Post(b, turret); }
+        return -1;
+
+        void Post(UnitView b, UnitView at)
+        {
+            orders[b.Id] = new Orders(Errand.Lane, lane.Id, 0, at.Position, Along(lane.Route, at.Position) + 0.02, "hold");
+            free.Remove(b.Id);
+        }
     }
 
     private readonly Dictionary<uint, (int Lane, double Depth, double Until)> _depths = new();
