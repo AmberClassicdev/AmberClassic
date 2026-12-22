@@ -36,7 +36,7 @@ public static class Program
         // NOT RETAIL (1.0.0.150 line, owner's choice of 20 December 2026): the starts a person opens (the player's shortcut and Play.cmd, the host's own
         // Play) ask the language in a window each time (GameLanguage.Apply); the checks and the other modes never open one.
         if (OperatingSystem.IsWindows() && Environment.UserInteractive && new[] { "--play", "--shortcut", "--desktop" }.Any(mode => args.Contains(mode, StringComparer.OrdinalIgnoreCase)))
-            (GameLanguage.Ask, GameLanguage.Fetch) = (PlayerInstallWindow.AskLanguage, PlayerInstallWindow.FetchLanguage);
+            (GameLanguage.Ask, GameLanguage.Fetch, RiftScenePack.Fetch) = (PlayerInstallWindow.AskLanguage, PlayerInstallWindow.FetchLanguage, PlayerInstallWindow.FetchRiftScenes);
         // NOT RETAIL: the player's bring-your-own-clients mode (PlayerMode.cs), started by the Play.cmd beside the tool (player/Play.cmd).
         if (args.Contains("--play", StringComparer.OrdinalIgnoreCase))
             return await PlayerMode.RunAsync(args);
@@ -323,6 +323,10 @@ public static class Program
         GameLanguage.Apply(Path.GetDirectoryName(Path.GetFullPath(stage.StockExecutable))!, stage.AirRoot, GameLanguage.Ask);
         // A Chinese pack's login bundle can have come just now, after PrepareAir renamed the others' box.
         if (stage.RemoteInvitation is not null) AirLoginLabel.Apply(stage.AirRoot);
+        // NOT RETAIL (22 December 2026): the autumn and winter rifts' names and tile, after a Chinese pack's bundle came for the same reason. The host's own
+        // game folder gets the maps from its Platform (RiftScenesDownload); a player's gets them here.
+        Console.WriteLine(AirRiftMaps.Apply(stage.AirRoot));
+        if (stage.RemoteInvitation is not null) RiftScenePack.Ensure(Path.GetDirectoryName(Path.GetFullPath(stage.StockExecutable))!);
     }
 
     private static async Task<int> RunManageAsync(string stageRoot)

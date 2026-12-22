@@ -42,7 +42,7 @@ public sealed record ReconnectPlan(int Seat, double AtSeconds, double DropSecond
 public sealed record HeadlessMatchOptions(
     int Seed, string OutDirectory, double Minutes = 60.0, IReadOnlyList<string>? Roster = null)
 {
-    /// <summary>The map the match is played on (<c>--map-id</c>: 1 Summoner's Rift, 3 the Basic Tutorial, 8 The Crystal Scar, 10 the Twisted Treeline).</summary>
+    /// <summary>The map the match is played on (<c>--map-id</c>: 1 Summoner's Rift, 2 and 6 its autumn and winter sceneries, 3 the Basic Tutorial, 8 The Crystal Scar, 10 the Twisted Treeline).</summary>
     public int MapId { get; init; } = 1;
 
     /// <summary>The match's mode when it is not the map's own (<c>--game-mode</c>): ARAM plays Map3 as the Proving Grounds' ARAM.</summary>
@@ -237,7 +237,7 @@ public static class HeadlessMatch
 
     private const string Usage =
         "usage: match --seed <int> [--minutes <cap, default 60>] [--out <dir>] [--speed max] [--roster <10, 6 or 3 champions>]\n" +
-        "             [--players <10|6, default 10: the first 10 or 6 default champions; map 3: Ashe, Nunu, Master Yi>] [--map-id <1|3|8|10, default 1>] [--game-mode ARAM (map 3)]\n" +
+        "             [--players <10|6, default 10: the first 10 or 6 default champions; map 3: Ashe, Nunu, Master Yi>] [--map-id <1|2|3|4|6|8|10, default 1>] [--game-mode ARAM (map 3)]\n" +
         "             [--reconnect-seat <0-9> --reconnect-at <game seconds> [--drop-seconds D, default 10] [--load-seconds L, default 15]\n" +
         "              [--reconnect-when any|fight|dead, default any] [--reconnect-prime]]\n" +
         "             (repeat the group for another seat)\n" +
@@ -1160,7 +1160,7 @@ public static class HeadlessMatch
         {
             var chosen = new HashSet<int>();
             var treeline = GameMaps.IsTreeline(options.MapId);
-            if (options.Brain != "utility" || options.BrainSeats is not null || !(options.MapId == GameMaps.Normal || treeline)) return chosen;
+            if (options.Brain != "utility" || options.BrainSeats is not null || !(GameMaps.IsRift(options.MapId) || treeline)) return chosen;
             var order = OrderSeats(roster.Count);
             foreach (var (first, count) in new[] { (0, order), (order, roster.Count - order) })
                 if (BrainSeats.ChooseJungler(roster.Skip(first).Take(count).ToList(), 0, false, twistedTreeline: treeline) is >= 0 and var pick)

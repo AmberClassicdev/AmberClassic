@@ -32,24 +32,53 @@ internal static partial class PlayerInstallWindow
     {
         var profile = PlayerProfile.Current();
         var work = Path.Combine(profile.PlayerFolder, "language-packs");
+        return Download("Language", $"Downloading {choice.Name}…", "Language download", "Stops the download; the start keeps the current language.",
+            (report, stop) => LanguagePacks.EnsureAsync(game, choice.Locale, work, report, stop, text => PlayerInstall.Log(profile, text)),
+            exception => PlayerInstall.Log(profile, "language pack: " + exception)) && GameLanguagePack.FindNewestRelease(game, choice.Locale) is not null;
+    }
+
+    /// <summary>
+    /// Downloads the autumn and winter rifts (<see cref="RiftScenePack"/>) in the same window; true when both are in the game folder afterwards. After a
+    /// failure or a Cancel a dialog says what the player goes without and offers another try; the start goes on when it is closed.
+    /// </summary>
+    internal static bool FetchRiftScenes(string game)
+    {
+        var profile = PlayerProfile.Current();
+        var work = Path.Combine(profile.PlayerFolder, "map-packs");
+        while (true)
+        {
+            var why = "";
+            void Log(string text) => PlayerInstall.Log(profile, why = text);
+            if (Download("Maps", "Downloading the Autumn and Winter maps…", "Maps download", "Stops the download; the next start asks again.",
+                    (report, stop) => RiftScenePack.EnsureAsync(game, work, report, stop, Log), exception => Log("map pack: " + exception.Message)) &&
+                RiftScenePack.Installed(game)) return true;
+            if (!AskTryAgain(new("Maps", "The Autumn and Winter maps were not downloaded.",
+                    "Do not join a game on these two maps: it cannot load on this PC. The other maps work. Close this window to play; the next start asks again.",
+                    why, null))) return false;
+        }
+    }
+
+    /// <summary>A small window with a bar and Cancel, on its own Windows thread, while <paramref name="work"/> runs; its result.</summary>
+    private static bool Download(string title, string text, string name, string cancelHint, Func<IProgress<InstallProgress>, CancellationToken, Task<bool>> work,
+        Action<Exception> failed)
+    {
         var done = false;
         OnWindowsThread(() =>
         {
             using var stop = new CancellationTokenSource();
             using var window = new Form
             {
-                Text = "Language", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = true,
+                Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = true,
                 StartPosition = FormStartPosition.CenterScreen, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, TopMost = true,
             };
             window.AutoScaleDimensions = new SizeF(96F, 96F);
             window.AutoScaleMode = AutoScaleMode.Dpi;
             window.Font = UiFont();
-            var text = $"Downloading {choice.Name}…";
             var line = Named(new Label { Text = text, AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 0, 0, 8) }, "Status", text);
             var bar = Named(new ProgressBar { Style = ProgressBarStyle.Continuous, Width = 360, Maximum = 100 }, "Progress", "Download progress.");
-            var cancel = Action("&Cancel", "Cancel", "Stops the download; the start keeps the current language.");
+            var cancel = Action("&Cancel", "Cancel", cancelHint);
             var panel = Named(new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Padding = new Padding(16) },
-                "Language download", text);
+                name, text);
             panel.Controls.AddRange([line, bar, cancel]);
             window.Controls.Add(panel);
             cancel.Click += (_, _) => { cancel.Enabled = false; stop.Cancel(); };
@@ -60,13 +89,13 @@ internal static partial class PlayerInstallWindow
             });
             window.Shown += async (_, _) =>
             {
-                try { done = await LanguagePacks.EnsureAsync(game, choice.Locale, work, report, stop.Token, text => PlayerInstall.Log(profile, text)); }
-                catch (Exception exception) when (exception is not OutOfMemoryException) { PlayerInstall.Log(profile, "language pack: " + exception); }
+                try { done = await work(report, stop.Token); }
+                catch (Exception exception) when (exception is not OutOfMemoryException) { failed(exception); }
                 window.Close();
             };
             Application.Run(window);
         });
-        return done && GameLanguagePack.FindNewestRelease(game, choice.Locale) is not null;
+        return done;
     }
 
     internal sealed class LanguageWindow : Form

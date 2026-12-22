@@ -265,7 +265,7 @@ public sealed class BrainSeats
     /// <summary>The match's map id (<see cref="Observation.Map"/>).</summary>
     public int Map { get; init; } = GameMaps.Normal;
 
-    private static bool RiftMap(int map) => map == GameMaps.Normal;
+    private static bool RiftMap(int map) => GameMaps.IsRift(map);
 
     /// <summary>Amber Classic: the new Twisted Treeline's altars (map 10's <see cref="Maps.TwistedTreelineScript"/>); none: no altars in the
     /// observation.</summary>
