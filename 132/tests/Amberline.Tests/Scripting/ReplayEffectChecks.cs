@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Amberline.Core;
 using Amberline.Network.Protocol;
+using Amberline.Simulation;
 using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
@@ -281,5 +282,57 @@ public static class ReplayEffectChecks
             }
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
         }
+    }
+
+    // The other shipped creates of the same kind that a champion reaches. Replays (264 games): EmpowerTwoHit_tar 0 in 739 Leap Strikes that spent
+    // Empower; Ahri_passive_tar 0 beside 161 heals of her Spirit Rush; Viktorb_red one per Augment: Death (10 of 10), where ViktorAugmentE and
+    // CharScriptViktor each create it. Vladimir's (the end of his pool, 0 in 554) names a particle the client does not have.
+    [Check("scripting.replay-fx-the-other-effects-with-a-sight-and-no-team-are-not-sent")]
+    public static void TheOtherEffectsWithASightAndNoTeamAreNotSent()
+    {
+        static PlaintextPacket[] Run(string champion, double foeDistance, Action<Match> script)
+        {
+            using var match = new Match(champion, foeChampion: "Orianna");
+            match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+            match.Learn(3);
+            match.Refill();
+            match.Foe.Position = match.Hero.Position + new Position2(foeDistance, 0);
+            match.Foe.MaxHealth = match.Foe.Health = 90000;
+            var own = Observe(match, Team.Order, match.Hero);
+            match.Advance(0.5);
+            script(match);
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"{champion}: no script failed");
+            return own.Packets.Select(item => item.Packet).ToArray();
+        }
+        static int Count(PlaintextPacket[] packets, string effect) => packets.Count(packet => EffectNamed(packet, effect));
+
+        var leap = Run("Jax", 500, match =>
+        {
+            TestAssert.True(match.Cast(1), "Empower is cast: " + match.CanCast(1).Reason);
+            match.Advance(0.2);
+            TestAssert.True(match.Cast(0, match.Foe), "Leap Strike is cast: " + match.CanCast(0, match.Foe).Reason);
+            for (var i = 0; i < 60 && Buff(match.Hero, "JaxEmpowerTwo") is not null; i++) match.Advance(Step);
+            TestAssert.True(Buff(match.Hero, "JaxEmpowerTwo") is null, "fixture: the leap spends Empower");
+            match.Runtime.Delivery.Flush();
+        });
+        TestAssert.Equal(0, Count(leap, "EmpowerTwoHit_tar"), "Leap Strike sends no Empower hit effect");
+
+        var rush = Run("Ahri", 300, match =>
+        {
+            TestAssert.True(ScriptBuff(match.Runtime, match.Hero, "AhriSoulCrusher", 25000) is not null, "Essence Theft is ready");
+            TestAssert.True(match.Cast(3, at: match.Hero.Position + new Position2(100, 0)), "Spirit Rush is cast: " + match.CanCast(3).Reason);
+            match.Advance(2.0);
+        });
+        TestAssert.True(Count(rush, "Ahri_PassiveHeal") > 0, "Spirit Rush heals her");
+        TestAssert.Equal(0, Count(rush, "Ahri_passive_tar"), "and sends no effect on its target");
+
+        var augment = Run("Viktor", 3000, match =>
+        {
+            match.Hero.Inventory = [new InventorySlot(3198), null, null, null, null, null];
+            match.Runtime.HeroStats.Refresh(match.Hero, push: false);
+            match.Advance(1.0);
+            TestAssert.True(Buff(match.Hero, "ViktorAugmentE") is not null, "fixture: the augment's buff is on Viktor");
+        });
+        TestAssert.Equal(1, Count(augment, "Viktorb_red"), "the red staff effect is sent once");
     }
 }
