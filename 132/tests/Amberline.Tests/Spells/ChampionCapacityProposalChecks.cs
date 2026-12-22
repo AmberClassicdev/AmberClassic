@@ -101,8 +101,9 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.False(HasCapacityBuffAdd(match, hero, "BlitzcrankManaBarrierCD"),
                 $"{team}/{used}/{mana}: the binding name is never sent");
             TestAssert.Equal(barrier, HasCapacityBuffAdd(match, hero, "ManaBarrier"));
-            TestAssert.True(HasEffect(match.Captures[0], "SteamGolemShield_hit"),
-                "the script draws the barrier's hit effect before it adds either buff");
+            // The passive's own create has a sight and no team, so it is not sent (replays: 0 of 20 starts without a shield, 0 of 451 effects outside a shield).
+            TestAssert.False(HasEffect(match.Captures[0], "SteamGolemShield_hit"),
+                "the barrier's start sends no hit effect");
             if (barrier)
             {
                 // The shield the buff keeps: ManaShield (half the mana) less the amount this hit used (amountToSubtract), which the buff's first update takes off.
@@ -110,6 +111,12 @@ public static partial class ChampionLiveRegressionChecks
                     .Single(item => item.Name == "ManaBarrier" && ReferenceEquals(item.Owner, hero)).InstanceVars;
                 TestAssert.Near(50.0, (double)vars["ManaShield"]! - (double)vars["amountToSubtract"]!,
                     1e-8, "ordinary threshold hit stores the remaining mana shield");
+                match.Clear();
+                TestAssert.True(match.Runtime.Combat.ApplyHit(enemy.NetId, hero.NetId, 10,
+                    DamageType.True, DamageSourceKind.Spell));
+                match.Runtime.Delivery.Flush();
+                TestAssert.True(HasEffect(match.Captures[0], "SteamGolemShield_hit"),
+                    "a hit the shield absorbs sends the hit effect");
             }
         }
     }
