@@ -330,8 +330,12 @@ public sealed partial class TeamMind
             var waves = o.Minions.Where(m => m.Team != _team && !m.Dead && MinimalBrain.Distance(m.Position, s.Position) < 1100.0).ToList();
             var falls = coming + TakeSeconds(s, raid, with: waves.Count >= 2, waves.Sum(m => m.AttackDamage * (m.AttackPeriod > 0.05 ? 1.0 / m.AttackPeriod : 0.6) * 0.7));
             var held = new List<Fighter>();
-            if (s.Kind == UnitKind.Turret) held.Add(Turret(s));
+            // A turret with a wave at it shoots minions and falls under them: it is no fighter. Counted as one that never dies, it made one
+            // defender "win" against three, four or five of them, and he stood there alone until he died.
+            var shoots = s.Kind == UnitKind.Turret && waves.Count < 2;
+            if (shoots) held.Add(Turret(s));
             var them = raid.Select(e => Strength(e)).ToList();
+            var bar = s.Kind == UnitKind.Turret && !shoots ? 0.05 : 0.25;
             // One seen at a turret is seldom alone late in a game: those out of sight who could be there count for a part.
             var maybe = Answers(o, s.Position).Where(a => a.Hidden && a.Eta <= 3.0 && raid.All(e => e.Id != a.Foe.Id)).Select(a => Strength(a.Foe, a.Eta, 0.4)).ToList();
             double Odds(List<Fighter> us) => us.All(f => f.Turret) ? -9.0 : maybe.Count == 0 ? Judge(us, them) : Expect(us, them, maybe);
@@ -359,7 +363,7 @@ public sealed partial class TeamMind
                 {
                     held.Add(Strength(u));
                     due++;
-                    won = won || Odds(held) >= 0.25;
+                    won = won || sent.Count + due >= raid.Count - 1 && Odds(held) >= bar;
                     continue;
                 }
                 if (eta > limit || !(free.Contains(u.Id) || u.Player)) continue;
@@ -372,18 +376,18 @@ public sealed partial class TeamMind
                 held.Add(Strength(u));
                 sent.Add(u);
                 // Those who came for it stay for it unless it goes badly.
-                won = won || Odds(held) >= (On(u, Errand.Defend, s.Id) ? 0.05 : 0.25);
+                won = won || sent.Count + due >= raid.Count - 1 && Odds(held) >= (On(u, Errand.Defend, s.Id) ? bar - 0.2 : bar);
             }
             if (sent.Count == 0 || !won && !basic) continue;
             var lane = s.RoleLane >= 0 ? s.RoleLane : lanes.OrderBy(l => MinimalBrain.Distance(PointAt(l.Route, Along(l.Route, raid[0].Position)), raid[0].Position)).First().Id;
             // Behind it, on our side, until those there win with it.
             var behind = Behind(o, lanes, s, 1000.0);
             var here = sent.Where(u => MinimalBrain.Distance(u.Position, s.Position) < 1500.0 || MinimalBrain.Distance(u.Position, behind) < 900.0).Select(u => Strength(u)).ToList();
-            if (s.Kind == UnitKind.Turret) here.Add(Turret(s));
+            if (shoots) here.Add(Turret(s));
             var gathered = here.Count(f => !f.Turret) >= sent.Count + due;
             // Those who have gone in stay in unless it turns; and the nexus and its turrets are fought for by all there are, won or not:
             // there is nothing after them.
-            var ready = won && (gathered || Odds(here) >= (sent.Any(u => OrdersOf(u.Id) is { Why: "defend" } was && was.Target == s.Id) ? -0.1 : 0.1)) ||
+            var ready = won && (gathered || here.Count(f => !f.Turret) >= raid.Count - 1 && Odds(here) >= (sent.Any(u => OrdersOf(u.Id) is { Why: "defend" } was && was.Target == s.Id) ? -0.1 : 0.1)) ||
                 gathered && (s.Kind == UnitKind.Nexus || s.RoleLane < 0);
             foreach (var u in sent)
             {

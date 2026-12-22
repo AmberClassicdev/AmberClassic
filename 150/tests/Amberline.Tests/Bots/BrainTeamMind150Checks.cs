@@ -231,6 +231,12 @@ public static partial class BrainChecks
         var few = new TeamMind(Team.Order, null);
         few.See(o);
         TestAssert.True(few.OrdersOf(Me).Kind != TeamMind.Errand.Defend, "nobody dies for an outer turret");
+        // Nor one alone against three, whatever the turret does.
+        o.Allies[2].Dead = true;
+        o.Enemies.RemoveRange(o.Enemies.Count - 2, 2);
+        var one = new TeamMind(Team.Order, null);
+        one.See(o);
+        TestAssert.True(one.OrdersOf(Me).Kind != TeamMind.Errand.Defend, "one does not hold three");
     }
 
     [Check("brain.team-mind-comes-home-for-its-base")]
