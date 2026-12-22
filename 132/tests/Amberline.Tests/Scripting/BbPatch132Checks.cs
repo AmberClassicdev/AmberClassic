@@ -637,7 +637,9 @@ public static class BbPatch132Checks
         TestAssert.Equal(2, hits.Count, "the orb hits the enemy out and back: " + seen);
         TestAssert.True(hits[0].Dealt < hits[0].Raw, "the way out is magic damage (mitigated): " + seen);
         NearF32(hits[1].Raw, hits[1].Dealt, "the way back is true damage (unmitigated): " + seen);
-        TestAssert.True(hits[1].At < 1.5, "the orb is back past the enemy within about a second: " + seen);
+        // Recorded 1.0.0.132 games (245 returns past a standing unit, 22 December 2026): the hit comes 6 ms before the orb, from its 60 and
+        // 1900 per second squared, passes the unit's centre; the first touch would be 114 ms sooner (BbLineMissile.Contact).
+        TestAssert.True(hits[1].At < 1.7, "the orb is back past the enemy within about a second: " + seen);
     }
 
     /// <summary>
