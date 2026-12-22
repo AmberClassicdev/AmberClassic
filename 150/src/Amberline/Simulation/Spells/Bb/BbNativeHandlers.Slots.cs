@@ -253,7 +253,7 @@ internal sealed partial class BbNativeHandlers
         }
         var overrideSpells = wantSpells;
         var id = _host.NextCharacterDataId();
-        unit.ScriptCharacterData = new ScriptCharacterLayer(id, skin, overrideSpells);
+        unit.ScriptCharacterData = new ScriptCharacterLayer(id, skin, overrideSpells, Spells.Data.Champion(skin).CombatRadius);
         if (overrideSpells) ReinitSpellbook(unit, skin);
         if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendPushCharacterData(unit, id, skin, overrideSpells);
         // The client rebuilds its book from the 0x9F (the book's init resets every slot record), so the stat block with the mana costs, the permission

@@ -1,5 +1,6 @@
 using Amberline.Core;
 using Amberline.Scripting.BuildingBlocks.Runtime;
+using Amberline.Simulation.Combat;
 
 namespace Amberline.Simulation.Spells.Bb;
 
@@ -175,7 +176,7 @@ internal sealed partial class BbNativeHandlers
         var current = Math.Sqrt(dx * dx + dz * dz);
         // Direction and the "on the centre" test use the centres; the distance the call tops up is the gap when the centre is a unit.
         var away = TargetOf(call, "AwayFromVar") is Entity awayUnit
-            ? Math.Max(0.0, current - unit.CombatRadius - awayUnit.CombatRadius)
+            ? Math.Max(0.0, current - HitRadius.Of(unit) - HitRadius.Of(awayUnit))
             : current;
         var travel = Sum(call, "Distance") - away;
         var ideal = Sum(call, "IdealDistance");
