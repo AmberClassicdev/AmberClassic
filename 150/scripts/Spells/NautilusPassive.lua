@@ -2,10 +2,9 @@
 -- NautilusPassiveRoot is a BUFF_Net (22), as Riot's 1.0.0.151 server sent it (58 of 58) and as Riot's own roots are typed.
 -- The blow deals 2 + 6 x Nautilus's level bonus physical damage and roots for 0.5 / 0.75 / 1 s from levels 1 / 7 / 13 (LoL Wikia,
 -- Nautilus, rev 1443242 of 2012-11-02, text unchanged since rev 607995 of 2012-02-15; the 1.0.0.150 tooltip has the damage, @f1@, and the
--- root, @f2@; V3.14 patch notes give the same earlier root). Towers are not rooted. Once per target every 9.75 s: the tooltip says 12, but
--- Riot's 1.0.0.151 and 152 servers showed NautilusPassiveCheck (type 2, "Grounded") for 9.75 s on 186 of 186 staggers and staggered the same
--- target again from 10.6 s on. No 1.0.0.150 replay has Nautilus; the notes of 1.0.0.135 to 152 never mention the passive, so 9.75 s is
--- inferred to hold for 1.0.0.150 too, against the tooltip.
+-- root, @f2@; V3.14 patch notes give the same earlier root). Towers are not rooted. Once per target every 12 s (1.0.0.150
+-- tooltip and V1.0.0.134 notes). Riot's 1.0.0.151 and 152 servers sent NautilusPassiveCheck (type 2, "Grounded") for 9.75 s on 186 of 186
+-- staggers; no 1.0.0.150 replay has Nautilus, and the project's owner chose the 150 tooltip (22 December 2026).
 -- The attack itself is one of the three attack spells of the 150 character record, each with its own clip: NautilusRavageStrikeAttack
 -- (ExtraSpell2, Attack1) for a blow that will stagger, and under Titan's Wrath NautilusWideswingAttack (ExtraSpell6, Attack2) then
 -- NautilusBackswingAttack (ExtraSpell5, Attack_back) in turn; their 150 stubs preload the passive's and the wrath's effects and buffs.
@@ -77,7 +76,7 @@ BuffOnHitUnitBuildingBlocks = {
               IsHiddenOnClient = false } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "NautilusPassiveCheck",
               BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1,
-              Duration = 9.75, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+              Duration = 12, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
         } },
       } },
     } },
