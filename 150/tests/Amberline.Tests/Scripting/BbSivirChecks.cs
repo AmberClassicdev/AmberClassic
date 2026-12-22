@@ -206,6 +206,23 @@ public static class BbSivirChecks
         TestAssert.Equal([0.4096, 0.4, 0.4, 0.4], back.Select(value => Math.Round(value, 6)).ToArray(), "the way back decays on, to the 40 percent floor");
     }
 
+    /// <summary>1.0.0.150: no unit past the end of a line is hit (LineContact, Riot's 150/151 replays), on its way back either.</summary>
+    [Check("scripting.bb-sivir-q-does-not-hit-a-unit-past-the-turn")]
+    public static void TheBladeDoesNotHitPastItsTurn()
+    {
+        var range = GameData.Default.Spell("SpiralBladeMissile").LineRangeAt(1);
+        foreach (var (beyond, hits) in new[] { (-20.0, 2), (10.0, 0), (30.0, 0), (45.0, 0) })
+        {
+            using var match = new Match("Sivir");
+            match.Learn(1);
+            match.Refill();
+            match.Foe.Position = new Position2(7000 + range + beyond, 7000);
+            TestAssert.True(match.Cast(0, null, at: new Position2(8000, 7000)), "Q cast");
+            match.Advance(2.5);
+            TestAssert.Equal(hits, HitsOn(match, "Foe").Count, $"hits on a unit {beyond} past the turn");
+        }
+    }
+
     private static double ChampionSpellSupportLineWidth(SpellData data) =>
         Amberline.Simulation.Spells.Champions.ChampionSpellSupport.LineWidth(data, 0.0);
 

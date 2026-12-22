@@ -158,8 +158,9 @@ internal sealed class BbMissileFlight
     /// The missile flew to <paramref name="to"/>. <c>SpellOnMissileUpdate</c> runs for each full <c>LuaOnMissileUpdateDistanceInterval</c>
     /// flown since the last run, at the point of the path where that distance was reached. Reconstruction: when the first run happens (here
     /// after the first interval, not at the launch) and whether the distance is counted along the path are server-only.
+    /// <paramref name="before"/> runs ahead of each update with the distance flown in this step: the line's hits up to that point.
     /// </summary>
-    public void Move(Position2 to, Entity? target = null)
+    public void Move(Position2 to, Entity? target = null, Action<double>? before = null)
     {
         var from = Position;
         Position = to;
@@ -172,6 +173,8 @@ internal sealed class BbMissileFlight
             _sinceUpdate = 0.0;
             var fraction = length <= 1e-9 ? 1.0 : Math.Min(1.0, flown / length);
             var here = new Position2(from.X + (to.X - from.X) * fraction, from.Z + (to.Z - from.Z) * fraction);
+            before?.Invoke(flown);
+            if (Destroyed) break;
             _host.Router.RunMissileUpdate(this, here, target);
         }
         if (!Destroyed) _sinceUpdate = Math.Max(0.0, _sinceUpdate + length - flown);
