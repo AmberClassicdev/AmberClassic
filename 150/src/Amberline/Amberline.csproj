@@ -68,6 +68,10 @@
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Minions\WaveScheduler.cs" />
     <!-- 1.0.0.150 copy: a cast spell's shipped script is read once a match, not once for each champion's closure (server time). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbScriptSet.cs" />
+    <!-- 1.0.0.150 copy: a marching minion that a standing body holds is planned round it (Riot's 150 replays show no such wait). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Minions\MinionAiCongestion.cs" />
+    <!-- 1.0.0.150 copy: a minion that cannot reach the head of its lane after a fight joins the lane further on. -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Minions\MinionAiEngagementResync.cs" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <!-- NOT RETAIL: the scripts written for Amberline (150/scripts), copied beside the binaries as authored-scripts (GameDataPaths). -->
     <None Include="..\..\scripts\**\*.lua" LinkBase="authored-scripts" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
