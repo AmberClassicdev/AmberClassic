@@ -112,4 +112,29 @@ public static class SelfPlayChecks
         TestAssert.True(ugly.Score > ahead.Score, $"a win from behind ({ugly.Score}) beats a lead that never ends ({ahead.Score})");
         TestAssert.True((ugly with { AWon = false }).Score < -0.5, "a loss is a loss");
     }
+
+    [Check("tools.selfplay-reads-a-result")]
+    public static void AResultIsReadFromItsOwnSide()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            string Text(string engine, int fallen) => $$"""
+                { "outcome": "natural", "winner": "Order", "duration_seconds": 900, "kills": { "Order": 3, "Chaos": 20 }, "movement_engine": "{{engine}}",
+                  "towers_taken": { "Order": 1, "Chaos": 0 },
+                  "structures_down": { "Order": { "Turret": 2, "Inhibitor": 0, "Nexus": 0 }, "Chaos": { "Turret": 4, "Inhibitor": 1, "Nexus": {{fallen}} } },
+                  "teams": { "Order": { "GoldEarned": 30000 }, "Chaos": { "GoldEarned": 32000 } } }
+                """;
+            File.WriteAllText(file, Text("client", 1));
+            var (order, chaos) = (SelfPlayGame.Read(file, true), SelfPlayGame.Read(file, false));
+            TestAssert.True(order is { AWon: true, KillsA: 3, KillsB: 20, StructuresA: 5, StructuresB: 2 }, $"from Order's side ({order})");
+            TestAssert.True(chaos is { AWon: false, KillsA: 20, KillsB: 3, StructuresA: 2, StructuresB: 5 }, $"from Chaos's side ({chaos})");
+            TestAssert.Near(0.0, order.Score + chaos.Score, 1e-9, "one side's result is the other's turned round");
+            File.WriteAllText(file, Text("client", 0));
+            TestAssert.Throws<InvalidOperationException>(() => SelfPlayGame.Read(file, true), "a winner whose rival's nexus stands");
+            File.WriteAllText(file, Text("fallback", 1));
+            TestAssert.Throws<InvalidOperationException>(() => SelfPlayGame.Read(file, true), "a game without the client's movement code");
+        }
+        finally { File.Delete(file); }
+    }
 }
