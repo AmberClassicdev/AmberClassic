@@ -859,7 +859,8 @@ public static partial class ChampionLiveRegressionChecks
                 Math.Sin(2.0 * Math.PI * roll) * sampledRadius);
             var expectedClone = runtime.Navigation.ClosestSummonPlacement(sampledClone, runtime.Movement.MovementRadius(hero));
             match.Cast(0, 3, hero);
-            Advance(match, .52);
+            // The clone comes on Shaco's pass after HallucinateApplicator's 0.25 s: 0.26 to 0.51 s after the cast frame on Riot's servers (40 casts, 150/151).
+            Advance(match, .8);
             var clone = runtime.World.Entities.Values.Single(unit =>
                 unit.Kind == EntityKind.ShacoClone && unit.Alive);
             TestAssert.True(runtime.Navigation.IsWalkable(hero.Position) &&

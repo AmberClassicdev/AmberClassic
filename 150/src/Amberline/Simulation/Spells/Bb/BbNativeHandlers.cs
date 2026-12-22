@@ -609,12 +609,13 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             ? target.Buffs.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)) : null;
         // During a buff's deactivation the answer is the time it had left: YorickRARemovePet asks that to tell its removal from its expiry,
         // and kills the revenant only for the removal. Here the lifecycle has taken the buff off the unit already, so the buff whose
-        // deactivation is running answers with the time it had left.
+        // deactivation is running answers with the time it had left. That is below 0 for a buff that ran out: it goes on its holder's pass, up to
+        // 0.27 s after its end. AhriFoxFire asks for less than -0.001 before it plays Ahri_foxfire_obd-sound.troy, and Riot's server played it.
         if (buff is null && _host.HasFrame && _host.Frame.Buff is { } leaving && Unit(call, "TargetVar") is { } holder &&
             ReferenceEquals(holder, leaving.Owner) && call.Value("BuffName") is string leavingName &&
             string.Equals(leaving.Name, leavingName, StringComparison.OrdinalIgnoreCase) && _host.Frame.Hook == "OnBuffDeactivate")
         {
-            StoreOut(call, "Dest", Math.Max(0.0, leaving.State.ExpiresAt));
+            StoreOut(call, "Dest", leaving.State.ExpiresAt);
             return;
         }
         StoreOut(call, "Dest", buff is null ? 0.0 : Math.Max(0.0, buff.ExpiresAt));
@@ -921,13 +922,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         if (stacks < 1) return;
         // The add native reads BuffVarsTable with the default "NextBuffVars"; the buff gets a copy of that table.
         var vars = new BbTable();
-        // Reconstruction (batch 430): a spell's own self buff, added by its SelfExecute, also starts from the cast's InstanceVars (NextBuffVars
-        // wins on a shared key). CarpetBomb's SelfExecute sets TickDuration = Duration / TickAmount into InstanceVars, and its self buff's
-        // BuffOnUpdateActions reads it back as the BBExecutePeriodically period. Handed over only NextBuffVars, the period was 0 and the trail dropped
-        // a zone every server step (26 zones at the max range, where TickAmount 15 is the script's count). Retail's hand-off is not in the shipped
-        // files; the shipped script's own clock is the evidence.
-        if (_host.Frame is { Hook: "SelfExecute" } && name == _host.Frame.ScriptName && call.Scope.InstanceVars is { } cast)
-            foreach (var entry in cast.Entries) vars[entry.Key] = entry.Value;
+        // 1.0.0.150: only that table. The 132 line also handed a spell's own self buff the cast's InstanceVars (batch 430), for CarpetBomb, whose
+        // SelfExecute writes TickDuration there and whose buff names it as its BBExecutePeriodically period. Riot's server did not: with no
+        // period the first pass runs twice (at once, then as due) and each later pass once, and in the 77 Valkyries of the 1.0.0.151 replays
+        // that show it, the first pass always left two zones on one spot, the later ones one. Gate copies its InstanceVars into NextBuffVars itself.
         var varsName = call.Value("BuffVarsTable") ?? "NextBuffVars";
         foreach (var entry in BbBaseLibrary.GetTable(call.Scope, varsName, create: false).Entries) vars[entry.Key] = entry.Value;
         // MaxStack is read with the integer getter (the same in 126): the variable MaxStackVar names in MaxStackVarTable when
@@ -1167,10 +1165,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // FacesTarget: wire flag 0x0080, the emitter's per-frame target-facing branch, recorded in docs/maintenance/2026-09-24-orianna-native-retest.md; the
         // effect keeps following its source and target, so a replay for a late observer reads their positions at delivery.
         var faces = Flag(call, "FacesTarget", false) && targetObject is not null;
-        // Riot's 150 server also set 0x0080 on a create with FacesTarget, no target object and a direction (OrientTowardsVar): Battlecast
+        // Riot's 150 server also set 0x0080 on a create with FacesTarget, no target object and a direction (named, or to the origin: evelyn_invis_exit_cas, 183 of 183): Battlecast
         // Cho'Gath's Chogath_Mecha_Scream_cas.troy goes out bound to nothing, target 0, flags 0xA0, with the cast's direction (18 of 18 in
         // the 1.0.0.151 replays with the skin), and Riven's exile_Q_01/02_detonate creates of the shipped RivenTriCleaveDamage go out the same way. Only the wire flag: the live source and target positions below still need a target object.
-        var facesOrientation = Flag(call, "FacesTarget", false) && targetObject is null && call.Value("OrientTowardsVar") is not null;
+        var facesOrientation = Flag(call, "FacesTarget", false) && targetObject is null && direction != default;
         // Batch 479b (proven in the client: the flags word's 0x100 binds a PARFlexValue to the effect):
         // BindFlexToOwnerPAR (Odin_Prism_Red/Green, the centre crystals' shards) sets it on the wire. The shipped scripts that set it bind the
         // flex to their owner's PAR, which the wire carries for the unit (ProductionMatchComposition.ReplicatesPar).
@@ -1813,8 +1811,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     {
         var name = unit.StatCharacterName + "BasicAttack";
         if (!Spells.Data.HasSpell(name)) return unit.MissileSpeed;
-        var spell = Spells.Data.Spell(name);
-        return BbChampionModule.CastType(spell) is 1 or 2 or 3 ? spell.MissileSpeed : 0.0;
+        return Combat.AttackMissiles150.Speed(name, Spells.Data);
     }
 
     private void CancelAutoAttack(BbCall call)
