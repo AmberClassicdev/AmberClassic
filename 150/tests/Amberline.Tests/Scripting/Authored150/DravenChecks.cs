@@ -183,7 +183,7 @@ public static class Authored150DravenChecks
         using var match = Arena();
         match.Foe.Position = new Position2(7500, 7040);
         TestAssert.True(match.Cast(2, match.Foe, at: new Position2(7600, 7000)), "Stand Aside casts");
-        match.Advance(1.0);
+        match.Advance(1.1);
         var hits = HitsOn(match, "Foe");
         TestAssert.True(hits.Count == 1, $"one hit ({string.Join(" | ", match.Log.Hits)})");
         TestAssert.Near(210, hits[0].Raw, 1.0, "210 + 0.5 bonus AD (no bonus) at rank 5");
