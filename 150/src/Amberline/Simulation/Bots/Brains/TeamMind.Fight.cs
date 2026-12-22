@@ -22,7 +22,14 @@ public sealed partial class TeamMind
         public bool Turret;
         /// <summary>A capture point's guardian: it does not strike the one that channels its point, so it wins nothing once its side's heroes are gone.</summary>
         public bool Guardian;
+        /// <summary>1.0.0.150 (owner, 22 December 2026): seconds from now during which it cannot die (Undying Rage), or is not hurt at all
+        /// (Intervention, Zhonya's Hourglass); Stasis: it strikes nobody meanwhile.</summary>
+        public double Undying, Immune;
+        public bool Stasis;
     }
+
+    /// <summary>What Chrono Shift gives back to the one it raises, at its first rank (ChronoShift, Effect1 of the 1.0.0.150 client).</summary>
+    private const double Raised = 600.0;
 
     private const double BurstSeconds = 2.5, SpellsAgain = 9.0, StepSeconds = 0.5, FightSeconds = 12.0;
 
@@ -40,12 +47,13 @@ public sealed partial class TeamMind
         if (u.MaxMana > 200.0 && u.Mana < 0.15 * u.MaxMana) spells *= 0.35;
         return new Fighter
         {
-            Id = u.Id, Health = Math.Max(1.0, u.Health), Armor = Math.Max(0.0, u.Armor), Resist = Math.Max(0.0, u.SpellBlock),
+            Id = u.Id, Health = Math.Max(1.0, u.Health) + (u.RevivesFor > 1.0 ? Math.Min(Raised, u.MaxHealth) : 0.0), Armor = Math.Max(0.0, u.Armor), Resist = Math.Max(0.0, u.SpellBlock),
             Physical = swing * rate * (u.Melee ? 0.65 : 0.8),
             Magic = 0.0,
             BurstPhysical = caster ? 0.0 : spells, BurstMagic = caster ? spells : 0.0,
             Arrives = arrives, Weight = weight,
             Worth = 1.0 + 0.15 * Math.Clamp(u.Kills - u.Deaths, -3, 6),
+            Undying = u.UndyingFor, Immune = u.InvulnerableFor, Stasis = u.Stasis,
         };
     }
 
@@ -110,7 +118,7 @@ public sealed partial class TeamMind
         for (var i = 0; i < by.Count; i++) defended |= !by[i].Turret && health[i] > 0.0;
         for (var i = 0; i < by.Count; i++)
         {
-            if (health[i] <= 0.0 || time < by[i].Arrives || by[i].Guardian && !defended) continue;
+            if (health[i] <= 0.0 || time < by[i].Arrives || by[i].Guardian && !defended || by[i].Stasis && time < by[i].Immune) continue;
             var since = time - by[i].Arrives;
             var casting = !by[i].Turret && since % SpellsAgain < BurstSeconds ? (since < SpellsAgain ? 1.0 : 0.6) / BurstSeconds : 0.0;
             physical += by[i].Weight * (by[i].Physical + casting * by[i].BurstPhysical);
@@ -121,7 +129,8 @@ public sealed partial class TeamMind
         var best = double.MaxValue;
         for (var i = 0; i < on.Count; i++)
         {
-            if (left[i] <= 0.0 || on[i].Turret || time < on[i].Arrives) continue;
+            // Nobody strikes one that is not hurt, nor one that cannot fall and has nothing left to lose.
+            if (left[i] <= 0.0 || on[i].Turret || time < on[i].Arrives || time < on[i].Immune || time < on[i].Undying && left[i] <= 1.0) continue;
             var hit = fortune * StepSeconds * (physical * 100.0 / (100.0 + on[i].Armor) + magic * 100.0 / (100.0 + on[i].Resist));
             var cost = left[i] / Math.Max(1e-6, hit) / Math.Max(0.3, on[i].Worth);
             if (cost < best) (best, target, damage) = (cost, i, hit);
@@ -133,13 +142,14 @@ public sealed partial class TeamMind
     {
         while (target >= 0 && damage > 0.0)
         {
-            var taken = Math.Min(left[target], damage);
+            var undying = time < on[target].Undying;
+            var taken = Math.Min(undying ? Math.Max(0.0, left[target] - 1.0) : left[target], damage);
             left[target] -= taken;
             damage = (damage - taken) * 0.5;
-            if (left[target] > 0.0) return;
+            if (left[target] > (undying ? 1.0 : 0.0)) return;
             target = -1;
             for (var i = 0; i < on.Count; i++)
-                if (left[i] > 0.0 && !on[i].Turret && time >= on[i].Arrives) { target = i; break; }
+                if (left[i] > (time < on[i].Undying ? 1.0 : 0.0) && !on[i].Turret && time >= on[i].Arrives && time >= on[i].Immune) { target = i; break; }
         }
     }
 
@@ -198,14 +208,7 @@ public sealed partial class TeamMind
         double Arrival(UnitView u) => Math.Max(0.0, theirs.Min(e => Gap(e, u)) - Math.Max(u.AttackRange, 500.0)) / Math.Max(200.0, u.MoveSpeed);
         var ours = us.Select(u => Strength(u, Math.Min(4.0, Arrival(u)))).ToList();
         var foes = theirs.Select(e => Strength(e, Math.Min(4.0, us.Min(u => Gap(e, u) - Math.Max(e.AttackRange, 500.0)) / Math.Max(200.0, e.MoveSpeed)))).ToList();
-        var maybe = new List<Fighter>();
-        foreach (var (foe, since) in Unseen(o))
-        {
-            // Out of sight: as near as it could have come, less sure the longer ago it was seen.
-            var gap = Math.Max(0.0, Walk(foe.Position, at) - since * Math.Max(300.0, foe.MoveSpeed) - 600.0);
-            var eta = Math.Max(1.5, gap / Math.Max(300.0, foe.MoveSpeed));
-            if (eta <= _tuning.TeamJoin) maybe.Add(Strength(foe, eta, 0.5 * Math.Exp(-Math.Max(0.0, since - 4.0) / 12.0)));
-        }
+        var maybe = Lurkers(o, at);
         // Two questions, not one: do we win if we go to them, and do we hold if they come to us? A turret strikes whoever fights under it, so
         // theirs counts against going in as soon as one of them stands by it, against staying only if one of us is in its reach. With one
         // answer for both, a team left its siege because diving the defenders under their turret would have been lost.
@@ -263,6 +266,20 @@ public sealed partial class TeamMind
             foreach (var (mate, _) in coming) _joins[mate.Id] = (at, o.Time + 1.0);
     }
 
+    /// <summary>The enemies out of sight that may be at a point soon: as near as each could have come, less sure the longer ago it was seen.</summary>
+    internal List<Fighter> Lurkers(Observation o, Position2 at, uint except = 0)
+    {
+        var maybe = new List<Fighter>();
+        foreach (var (foe, since) in Unseen(o))
+        {
+            if (foe.Id == except) continue;
+            var gap = Math.Max(0.0, Walk(foe.Position, at) - since * Math.Max(300.0, foe.MoveSpeed) - 600.0);
+            var eta = Math.Max(1.5, gap / Math.Max(300.0, foe.MoveSpeed));
+            if (eta <= _tuning.TeamJoin) maybe.Add(Strength(foe, eta, 0.5 * Math.Exp(-Math.Max(0.0, since - 4.0) / 12.0)));
+        }
+        return maybe;
+    }
+
     /// <summary>What the minions around a fight add to our side, or to theirs when below zero: a third of what they strike with goes to the heroes.</summary>
     private Fighter? Swarm(Observation o, List<UnitView> us, Position2 at)
     {
@@ -283,7 +300,7 @@ public sealed partial class TeamMind
     {
         double Worth(UnitView e)
         {
-            if (!e.Targetable) return 0.0;
+            if (!e.Targetable || e.InvulnerableFor > 1.0) return 0.0;
             double physical = 0.0, magic = 0.0;
             foreach (var u in us)
             {
@@ -295,7 +312,8 @@ public sealed partial class TeamMind
             }
             var hit = physical * 100.0 / (100.0 + Math.Max(0.0, e.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, e.SpellBlock));
             var worth = e.Class is ChampionClass.Marksman or ChampionClass.Mage ? 1.35 : e.Class is ChampionClass.Tank ? 0.8 : 1.0;
-            return hit / Math.Max(50.0, e.Health) * worth * (e.Immobile ? 1.3 : 1.0) * (e.Id == was ? 1.3 : 1.0);
+            return hit / Math.Max(50.0, e.Health) * worth * (e.Immobile ? 1.3 : 1.0) * (e.Id == was ? 1.3 : 1.0) *
+                (e.UndyingFor > 1.0 ? 0.1 : 1.0);
         }
         var best = theirs.Select(e => (e.Id, Worth: Worth(e))).OrderByDescending(x => x.Worth).First();
         return best.Worth > 0.0 ? best.Id : 0;
