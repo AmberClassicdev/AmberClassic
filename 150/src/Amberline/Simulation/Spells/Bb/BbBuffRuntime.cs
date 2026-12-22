@@ -1560,7 +1560,10 @@ internal sealed class BbBuffRuntime
             ApplyForeign(instance, taken.Foreign);
         }
         // 1.0.0.150: the lower count goes out on the holder's next pass (ProtocolSpellEffectSink.BeginStackDrop), the server's count now.
-        var holdsCount = _host.Spells.Buffs.ExpiresOnHolderPass && double.IsFinite(_host.Spells.SelfUpdateNextAt(target));
+        // A drop made on that pass itself is not held for the one after: Shen's Ki Strike countdown (ShenWayOfTheNinjaCooldown, 150 replay) reads 8 at
+        // 1.02 to 1.17 s and 1 at 8.19 s, the seconds left on the pass that sent it.
+        var onHisPass = _host.HasFrame && _host.Frame.Hook == "BuffOnUpdateActions" && _host.Spells.SelfUpdateDue(target);
+        var holdsCount = !onHisPass && _host.Spells.Buffs.ExpiresOnHolderPass && double.IsFinite(_host.Spells.SelfUpdateNextAt(target));
         if (holdsCount) _host.Spells.Effects.BeginStackDrop(target, buff);
         bool dropped;
         try { dropped = _host.Spells.Buffs.DropScriptStack(target, buff, sample?.Payload ?? new BuffPayload(), count); }
@@ -2131,7 +2134,9 @@ internal sealed class BbBuffRuntime
                 (instance.TickRate < ActionsUpdateInterval - 1e-9 || Amberline.Data.GameDataPaths.AuthoredSpell(buff.Name));
             // 1.0.0.150 (Riot replays, Urgot's R: UrgotSwapMissile, 1 s, sends nothing on the pass after its end): on the pass that ends a buff
             // (BuffLifecycle.ExpiryPassDue) the buff is gone before its update; a buff whose first update is still pending keeps that one run.
-            var lapsing = _host.Spells.Buffs.ExpiresOnHolderPass && _host.Spells.SelfUpdateDue(unit) && buff.ExpiresAt - dt <= 1e-9 &&
+            // A pass that falls exactly on the end still updates: our pass is 8 steps of 1/30 s (0.267 s) where Riot's is 0.26 s, so 15 passes
+            // meet the end of a 4 s buff here and stay 0.1 s short of it there (Malefic Visions: 8 ticks in every full curse of the replays).
+            var lapsing = _host.Spells.Buffs.ExpiresOnHolderPass && _host.Spells.SelfUpdateDue(unit) && buff.ExpiresAt - dt < -1e-9 &&
                           !instance.ActionsFirstLinePending;
             if (lapsing) due = false;
             else if (stepClock)

@@ -559,6 +559,23 @@ public sealed class BrainSeats
         Reporting?.Invoke(Report(final: false));
     }
 
+    /// <summary>
+    /// NOT RETAIL (server time, 21 December 2026): what a team sees, asked of one unchanged world: the same answers as <c>_sees</c>, with the team's
+    /// sight read once instead of once for each unit a bot looks at (half of a ten-champion match's simulation time). Null asks <c>_sees</c>.
+    /// </summary>
+    public Func<Team, Func<Entity, bool>>? SightNow { get; init; }
+
+    // The sight of each team and its answers so far, dropped at each Tick and after every order a bot gives (the world may have changed).
+    private readonly Dictionary<Team, (Func<Entity, bool> Sees, Dictionary<uint, bool> Answers)> _sightNow = new();
+
+    private bool Sees(SessionParticipant seat, Entity unit)
+    {
+        if (SightNow is null) return _sees(seat, unit);
+        if (!_sightNow.TryGetValue(seat.Team, out var sight)) _sightNow[seat.Team] = sight = (SightNow(seat.Team), new Dictionary<uint, bool>());
+        if (!sight.Answers.TryGetValue(unit.NetId, out var seen)) sight.Answers[unit.NetId] = seen = sight.Sees(unit);
+        return seen;
+    }
+
     /// <summary>One step after the simulation's: the brains due now decide on the same state, then their acts go out in seat order.</summary>
     public void Tick()
     {
@@ -569,6 +586,7 @@ public sealed class BrainSeats
         WatchPings(now);
         TrackPositions(now);
         FlushReplies(now, all: false);
+        _sightNow.Clear();
         foreach (var seat in _seats.Values)
         {
             if (now + 1e-9 < seat.NextDecision || seat.Participant.Hero is not { } hero) continue;
@@ -617,6 +635,7 @@ public sealed class BrainSeats
                     Say?.Invoke(seat.Participant, line, false);
                 }
             seat.Results.Clear();
+            if (_acts.Count > 0) _sightNow.Clear();
             foreach (var act in _acts)
             {
                 var payload = BrainPackets.Encode(hero.NetId, act, Height);
@@ -906,7 +925,7 @@ public sealed class BrainSeats
                         o.Allies.Add(ally);
                     }
                     else if (!unit.Alive) { o.EnemiesDead++; o.DeadEnemies.Add(unit.NetId); }
-                    else if (_sees(participant, unit))
+                    else if (Sees(participant, unit))
                     {
                         var sighted = View(hero, unit, visible: true);
                         sighted.FlashDown = FlashSeen(hero.Team, unit, o.Time);
@@ -915,18 +934,18 @@ public sealed class BrainSeats
                     break;
                 case EntityKind.Minion when unit.Alive && unit.MinionLane is not null:
                     if (unit.Team == hero.Team) o.Minions.Add(View(hero, unit, visible: true));
-                    else if (_sees(participant, unit)) o.Minions.Add(View(hero, unit, visible: true));
+                    else if (Sees(participant, unit)) o.Minions.Add(View(hero, unit, visible: true));
                     break;
                 // A health relic: the Crystal Scar's, and ARAM's on Map3 (Amber Classic, the same OdinShieldRelic character). 1.0.0.150: before
                 // the camps' monsters, because ARAM's relics are camps of the map's neutral script (EntityKind.Neutral): filed with the
                 // monsters, no ARAM bot ever went for one (owner, 21 December 2026).
                 case EntityKind.Minion or EntityKind.Monster or EntityKind.Neutral when unit.Alive && Map is GameMaps.CrystalScar or GameMaps.Tutorial &&
                                             unit.Buffs.Any(buff => buff.Name == "OdinShieldRelicAura"):
-                    if (_sees(participant, unit)) o.Relics.Add(View(hero, unit, visible: true));
+                    if (Sees(participant, unit)) o.Relics.Add(View(hero, unit, visible: true));
                     break;
                 // The jungle's camps spawn their monsters as EntityKind.Neutral (JungleScheduler); a script's monster is EntityKind.Monster.
                 case EntityKind.Monster or EntityKind.Neutral when unit.Alive && Jungle is not null && Jungle.TryGetMember(unit.NetId, out var member):
-                    if (_sees(participant, unit))
+                    if (Sees(participant, unit))
                     {
                         var monster = View(hero, unit, visible: true);
                         monster.Lane = member.CampId;
@@ -938,7 +957,7 @@ public sealed class BrainSeats
                     break;
                 case EntityKind.Turret or EntityKind.Inhibitor or EntityKind.Nexus:
                     // Structures always appear, as the client draws them in fog; an enemy one's live values only while seen.
-                    var seen = unit.Team == hero.Team || _sees(participant, unit);
+                    var seen = unit.Team == hero.Team || Sees(participant, unit);
                     o.Structures.Add(View(hero, unit, seen));
                     break;
             }
@@ -1012,7 +1031,7 @@ public sealed class BrainSeats
         }
         // The last-hit forecast needs the attackers, so it runs once every unit is in.
         foreach (var minion in o.Minions)
-            if (minion.Team != hero.Team) minion.HealthAtAttack = HealthAtAttack(hero, minion);
+            if (minion.Team != hero.Team) ForecastHits(hero, minion);
         return o;
     }
 
@@ -1048,7 +1067,7 @@ public sealed class BrainSeats
         var living = Jungle!.MembersForCamp(camp.Definition.Number).Where(member => member.Entity.Alive).ToList();
         if (living.Count > 0)
         {
-            if (living.Any(member => _sees(participant, member.Entity))) _campSeen[key] = now;
+            if (living.Any(member => Sees(participant, member.Entity))) _campSeen[key] = now;
             if (!_campMonsters.TryGetValue(camp.Definition.Number, out var known) || known.First != camp.MemberNetIds[0])
                 _campMonsters[camp.Definition.Number] = (camp.MemberNetIds[0], living.Select(member => new CampMonster(member.Entity.MaxHealth,
                     member.Entity.AttackDamage, member.Entity.Armor, member.Stats.AttackPeriod > 0.0 ? 1.0 / member.Stats.AttackPeriod : 0.6)).ToArray());
@@ -1208,18 +1227,26 @@ public sealed class BrainSeats
         return view;
     }
 
+    /// <summary>How far ahead the last-hit forecast looks, and the hand's delay between seeing the moment and clicking it.</summary>
+    private const double ForecastSeconds = 4.0, ClickDelay = 0.06, ForecastReach = 2000.0;
+
     /// <summary>
     /// Reconstruction (Sundial's Combat::health_at_attack, server.bot.utility.last-hits): the minion's health when a basic attack the
-    /// bot orders now would land: its wind-up and, for a ranged hero, the missile's flight; less one swing of every unit attacking
-    /// it whose next swing falls within that time. An estimate from what the bot's client shows (who attacks whom), not the
-    /// server's pending hits.
+    /// bot orders now would land, and the hits it will take in the next seconds. An estimate from what the bot's client shows (who attacks
+    /// whom, the shots in the air), not the server's rolls.
+    /// <para>1.0.0.150 (owner, 21 December 2026): a swing counted as soon as its wind-up could start in time, so the forecast fell too low, went
+    /// back up when the swing had not landed, and the bot struck a minion one hit too early. Each hit now counts when it lands.</para>
     /// </summary>
-    private double HealthAtAttack(Entity hero, UnitView minion)
+    private void ForecastHits(Entity hero, UnitView minion)
     {
+        minion.HealthAtAttack = minion.Health;
+        minion.Incoming.Clear();
         var distance = MinimalBrain.Distance(hero.Position, minion.Position);
-        var flight = hero.AttackRange > 300.0 && hero.MissileSpeed > 0.0 ? distance / hero.MissileSpeed : 0.0;
-        var lands = Math.Max(0.1, hero.AttackWindup) + flight;
-        var health = minion.Health;
+        if (distance > ForecastReach) return;
+        var reach = hero.AttackRange + hero.Radius + minion.Radius;
+        var flight = hero.AttackRange > 300.0 && hero.MissileSpeed > 0.0 ? Math.Min(distance, reach) / hero.MissileSpeed : 0.0;
+        var walk = Math.Max(0.0, distance - reach) / Math.Max(1.0, hero.Speed);
+        minion.LandsIn = ClickDelay + walk + Math.Max(0.1, hero.AttackWindup) + flight;
         double Taken(double damage, DamageType type) => type switch
         {
             DamageType.Physical => damage * 100.0 / (100.0 + Math.Max(0.0, minion.Armor)),
@@ -1229,27 +1256,27 @@ public sealed class BrainSeats
         // Amber Classic (owner, 17 December 2026: the bots "miss their last hits"): the hits already on their way count first, each when
         // it lands (the rest of its wind-up, then its shot's flight); before, a caster minion's shot in the air was not counted, so the bot
         // swung at a minion that died before its hit arrived.
-        var queued = new HashSet<uint>();
         foreach (var hit in _combat.PendingHitsOn(minion.Id))
         {
-            if (hit.SourceNetId == hero.NetId) continue;
-            queued.Add(hit.SourceNetId);
-            var arrives = Math.Max(0.0, hit.WindupRemaining) +
-                (hit.MissileSpeed > 0.0 ? MinimalBrain.Distance(hit.ProjectilePosition, minion.Position) / hit.MissileSpeed : 0.0);
-            if (arrives <= lands) health -= Taken(hit.Damage, hit.DamageType);
+            if (hit.SourceNetId == hero.NetId && hit.WindupRemaining > 0.0) continue;
+            minion.Incoming.Add((Math.Max(0.0, hit.WindupRemaining) +
+                (hit.MissileSpeed > 0.0 ? MinimalBrain.Distance(hit.ProjectilePosition, minion.Position) / hit.MissileSpeed : 0.0),
+                Taken(hit.Damage, hit.DamageType)));
         }
-        // Then the next swing of each other attacker that lands in time: its cooldown, its wind-up, its shot's flight.
+        // Then the next swings of each other attacker: its cooldown (which runs from the start of a swing), its wind-up, its shot's flight.
         foreach (var attacker in _world.Entities.Values)
         {
             if (!attacker.Alive || attacker.AttackTarget != minion.Id || ReferenceEquals(attacker, hero) || attacker.Team == minion.Team)
                 continue;
-            var shot = attacker.AttackRange > 300.0 && attacker.MissileSpeed > 0.0
-                ? MinimalBrain.Distance(attacker.Position, minion.Position) / attacker.MissileSpeed : 0.0;
-            var next = Math.Max(0.0, attacker.AttackCooldown) + Math.Max(0.0, attacker.AttackWindup) + shot;
-            if (next <= lands || (!queued.Contains(attacker.NetId) && attacker.AttackCooldown <= lands))
-                health -= attacker.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, minion.Armor));
+            var from = MinimalBrain.Distance(attacker.Position, minion.Position);
+            var shot = attacker.AttackRange > 300.0 && attacker.MissileSpeed > 0.0 ? from / attacker.MissileSpeed : 0.0;
+            var swing = attacker.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, minion.Armor));
+            var period = Math.Max(0.4, attacker.AttackPeriod);
+            for (var at = Math.Max(0.0, attacker.AttackCooldown) + Math.Max(0.0, attacker.AttackWindup) + shot; at <= ForecastSeconds; at += period)
+                minion.Incoming.Add((at, swing));
         }
-        return health;
+        minion.Incoming.Sort(static (a, b) => a.At.CompareTo(b.At));
+        minion.HealthAtAttack = minion.HealthAt(minion.LandsIn);
     }
 
     internal const int HealthPotion = 2003, SightWard = 2044;
