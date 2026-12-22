@@ -54,8 +54,7 @@ public static class HeroAttackTimings
         // MissileSpeed of a CastType 0 attack spell is unused data. 27 melee champions ship one (Xin Zhao, Jarvan IV, Wukong and Pantheon 20, Udyr
         // and Evelynn 467 ...): read as a flight, Xin Zhao's swing at 120 units landed six seconds after it started (19 October 2026, S-xinzhao).
         // The override path (BbNativeHandlers.AttackMissileSpeed) reads the same rule.
-        var attackSpell = gameData.Spell(hero.ChampionName + "BasicAttack");
-        var missile = BbChampionModule.CastType(attackSpell) is 1 or 2 or 3 ? attackSpell.MissileSpeed : 0.0;
+        var missile = Combat.AttackMissiles150.Speed(hero.ChampionName + "BasicAttack", gameData);
 
         if (!double.IsFinite(period) || period <= 0.0 || !double.IsFinite(windup) || windup < 0.0 ||
             !double.IsFinite(missile) || missile < 0.0)

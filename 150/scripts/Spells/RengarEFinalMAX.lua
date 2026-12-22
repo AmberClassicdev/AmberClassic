@@ -20,7 +20,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Slow", SpellName = "RengarE", Effect = 3, LevelVar = "Level" } },
   { Function = BBMath, Params = { Src1Var = "Slow", Src1Value = 0, Src2Value = -0.01, DestVar = "Slow", DestVarTable = "NextBuffVars", MathOp = MO_MULTIPLY } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Root", SpellName = "RengarE", Effect = 5, LevelVar = "Level" } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "RengarEMax_tar.troy", Flags = 0, EffectIDVar = "Fx",
+  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "RengarEMax_tar.troy", Flags = 0, EffectIDVar = "Snare", EffectIDVarTable = "NextBuffVars",
       TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
       FollowsGroundTilt = false, FacesTarget = false } },
@@ -39,6 +39,8 @@ OnBuffActivateBuildingBlocks = {
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanMove } },
 }
+-- The snare's effect goes with the root: Riot's 1.0.0.150/151 server removed it every time (38 of 38, 1.1 to 1.2 s).
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Snare", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanMove } },
 }
