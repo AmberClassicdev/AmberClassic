@@ -311,9 +311,9 @@ public static class BbVfxChecks
         Run(match, wire, 1.0);
         var stars = Packets(wire, 0x8D).Select(Fx).Where(fx => fx.Hash == SpellPackets.BuffNameHash("Starcall_tar")).ToList();
         TestAssert.Equal(1, stars.Count, "one 0x8C Starcall_tar for the one enemy in range");
-        // 1.0.0.150 (Riot's replays: AlphaStrike_tar, BlindShot_tar, Dazzle_tar): flags 0, bound to the unit hit, no target, Soraka as the fourth id.
-        TestAssert.Equal((match.Foe.NetId, 0u, 0u, (ushort)0), (stars[0].Bind, stars[0].Target, stars[0].Bone, stars[0].Flags),
-            "the enemy as its bind, no target, no bone (HitBoneName is empty), flags 0");
+        // 1.0.0.150 (Riot's 1.0.0.151 replays: 598 Starcall_tar of 598): flags 0x20, bound to the unit hit, no target, Soraka as the fourth id.
+        TestAssert.Equal((match.Foe.NetId, 0u, 0u, (ushort)0x20), (stars[0].Bind, stars[0].Target, stars[0].Bone, stars[0].Flags),
+            "the enemy as its bind, no target, no bone (HitBoneName is empty), flags 0x20");
     }
 
     [Check("scripting.bb-vfx-kayle-e-attacks-hit-at-the-cast-frame-and-show-the-nova")]

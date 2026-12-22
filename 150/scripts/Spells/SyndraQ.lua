@@ -1,6 +1,6 @@
 -- Syndra, Dark Sphere (Q), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- A sphere lands at the target point (SyndraQSpell, Data*ExtraSpell1: extra slot 0, to a placemarker as the stubs preload; its fixed travel
--- time is the 0.6 s delay) and deals Effect1 + Coefficient * AP magic damage within CastRadius; at rank 5 (Transcendent) champions take 15 %
+-- time is the 0.6 s delay) and deals Effect1 + Coefficient * AP magic damage within 210; at rank 5 (Transcendent) champions take 15 %
 -- more (release notes). The sphere then stays Effect2 seconds for Force of Will, Scatter the Weak and Unleashed Power.
 -- What the client shows: the gathering sphere at the point is Syndra_Q_fall (Syndra_Q5_fall at rank 5), the _enemy name for the other team;
 -- SyndraQ's stub preloads the four (RiotZed 4.17 plays the same pair at the cast, under its later names).
