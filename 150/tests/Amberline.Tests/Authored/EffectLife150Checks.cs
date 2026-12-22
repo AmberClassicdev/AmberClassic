@@ -138,6 +138,31 @@ public static class EffectLife150Checks
         }
     }
 
+    [Check("authored150.flash-draws-two-bursts-where-the-champion-leaves")]
+    public static void FlashEffects()
+    {
+        // Riot's 1.0.0.150/151 replays, 1 796 Flashes: summoner_flashback.troy twice at the start, every effect aimed at the arrival.
+        using var match = Arena("Annie", 3000);
+        match.Hero.SummonerSpells = ["SummonerFlash", "SummonerDot"];
+        var start = match.Hero.Position;
+        TestAssert.True(match.Runtime.Spells.HandleCastRequest(match.Hero, new SpellCastRequest(0, true, new Position3(start.X, 0, start.Z + 300),
+            new Position3(start.X, 0, start.Z + 300), 0), match.Now), "Flash casts");
+        match.Advance(0.2);
+        var end = match.Hero.Position;
+        TestAssert.True(Math.Abs(end.Z - start.Z) > 200, "the champion moved");
+        foreach (var (name, count) in new[] { ("summoner_flashback.troy", 2), ("Summoner_Cast.troy", 1), ("summoner_flash.troy", 2) })
+        {
+            var drawn = match.Log.EffectCalls.Where(call => string.Equals(call.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+            TestAssert.Equal(count, drawn.Count, name);
+            foreach (var call in drawn)
+            {
+                TestAssert.Near(start.Z, call.Source!.Value.Z, 1.0, name + " stands at the start");
+                TestAssert.True(Math.Abs(call.TargetPoint!.Value.Z - end.Z) < 40, name + " aims at the arrival");
+            }
+        }
+        NoFailure(match);
+    }
+
     [Check("authored150.brand-second-attack-runs-its-own-script")]
     public static void BrandAttacks()
     {
