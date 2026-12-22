@@ -59,4 +59,37 @@ public static class EzrealPulsefireChecks
             TestAssert.Equal(expected, Count(capture, "Ezreal_Pulsefire_Minion_Death"), $"skin {skin}: the minion's death effect");
         }
     }
+
+    /// <summary>
+    /// Essence Flux gives its attack speed to the allied champions it crosses and never to Ezreal, wherever he stands: the 1.0.0.150 record of
+    /// EzrealEssenceFluxMissile carries NotAffectSelf (Flags 76800), and none of the 381 buffs of 875 casts read in Riot's replays of the time is on
+    /// its caster. Riot let him take it from his own wave in patch 4.12 (wiki, patch history of Ezreal).
+    /// </summary>
+    [Check("authored150.ezreal-essence-flux-never-hastes-its-own-caster")]
+    public static void EssenceFluxOnItsCaster()
+    {
+        // E pressed so many seconds after W (negative: E first); null: Ezreal is put straight in front of the wave.
+        foreach (double? shift in new double?[] { -0.3, -0.1, 0.0, 0.1, 0.2, 0.3, null })
+        {
+            using var match = new Match("Ezreal", foeChampion: "Annie");
+            match.Learn(1);
+            match.Hero.Position = new Position2(7000, 7000);
+            match.Ally.Position = new Position2(7550, 7550);
+            match.Foe.Position = new Position2(9500, 9500);
+            match.FarFoe.Position = new Position2(9800, 9800);
+            var ahead = new Position2(7900, 7900);
+            if (shift < 0) { TestAssert.True(match.Cast(2, at: ahead), "E cast"); match.Advance(-shift.Value); }
+            TestAssert.True(match.Cast(1, at: ahead), "W cast");
+            if (shift >= 0) { match.Advance(shift.Value); match.Cast(2, at: ahead); }
+            if (shift is null) { match.Advance(0.3); match.Hero.Position = new Position2(7300, 7300); }
+            var allyHit = false;
+            for (var step = 0; step < 45; step++)
+            {
+                match.Advance(Step);
+                allyHit |= Buff(match.Ally, "EzrealEssenceFlux") is not null;
+                TestAssert.True(Buff(match.Hero, "EzrealEssenceFlux") is null, $"E at {shift}: no Essence Flux on Ezreal");
+            }
+            TestAssert.True(allyHit, $"E at {shift}: the ally on the way is hastened");
+        }
+    }
 }

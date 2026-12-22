@@ -1186,6 +1186,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
         _hitAttacks.Remove(attacker.NetId);
         // The swing's spell is the one it left with (TakeLaunchedAttack), even when the override ended in flight; a plain swing takes its entry too.
         var launched = TakeLaunchedAttack(attacker, target);
+        _landingSlots[attacker.NetId] = TakeLaunchedSlot(attacker, target);
         var fired = attackOverride && Owns(attacker) ? launched ?? attacker.ScriptAttackOverride : null;
         if (fired is not null) _hitAttacks[attacker.NetId] = fired;
         var probe = attackOverride
@@ -1382,6 +1383,13 @@ internal sealed partial class BbHookRouter : IBbHookSink
         var name = outcome == BasicAttackOutcome.Critical
             ? Name("Data*CritAttack", string.Empty)
             : Name("Data*BaseAttack", attacker.ChampionName + "BasicAttack");
+        // Patch 150: a second to fourth attack runs its own spell's script where it has one (BrandBasicAttack2 marks the spine, 85 of 85 in the
+        // replays, BrandBasicAttack the chest, 245 of 245).
+        if (outcome != BasicAttackOutcome.Critical && _landingSlots.GetValueOrDefault(attacker.NetId) is >= 1 and <= 3 and var slot)
+        {
+            var extra = Name($"Data*ExtraAttack{slot}", $"{attacker.ChampionName}BasicAttack{slot + 1}");
+            if (extra.Length > 0 && AttackScript(extra) is { } own && own.Event("TargetExecute") is not null) name = extra;
+        }
         return name.Length == 0 || AttackScript(name) is not { } script || script.Event("TargetExecute") is null ? null : script;
     }
 
@@ -1453,11 +1461,34 @@ internal sealed partial class BbHookRouter : IBbHookSink
     private void RecordLaunchedAttack(Entity attacker, Entity target, uint missileNetId)
     {
         var started = _startedAttacks.Remove(missileNetId, out var swing) ? swing.Attack : null;
+        RecordLaunchedSlot(attacker, target);
         if ((started ?? attacker.ScriptAttackOverride) is not { } attack || !Owns(attacker)) return;
         var now = _host.Spells.CurrentTime;
         if (!_launchedAttacks.TryGetValue(attacker.NetId, out var launched)) _launchedAttacks[attacker.NetId] = launched = new();
         launched.RemoveAll(item => now - item.At > ChainPlanLifetime);
         launched.Add((target.NetId, now, attack));
+    }
+
+    // Patch 150: the attack slot (Entity.SwingSlot150) of each plain swing in flight, and of the one that is landing.
+    private readonly Dictionary<uint, List<(uint Target, double At, int Slot)>> _launchedSlots = new();
+    private readonly Dictionary<uint, int> _landingSlots = new();
+
+    private void RecordLaunchedSlot(Entity attacker, Entity target)
+    {
+        if (attacker.UnitType != UnitType.Hero || attacker.SwingSlot150 < 0 || !Owns(attacker)) return;
+        var now = _host.Spells.CurrentTime;
+        if (!_launchedSlots.TryGetValue(attacker.NetId, out var launched)) _launchedSlots[attacker.NetId] = launched = new();
+        launched.RemoveAll(item => now - item.At > ChainPlanLifetime);
+        launched.Add((target.NetId, now, attacker.SwingSlot150));
+    }
+
+    private int TakeLaunchedSlot(Entity attacker, Entity target)
+    {
+        if (!_launchedSlots.TryGetValue(attacker.NetId, out var launched) ||
+            launched.FindIndex(item => item.Target == target.NetId) is not (>= 0 and var index)) return 0;
+        var slot = launched[index].Slot;
+        launched.RemoveAt(index);
+        return slot;
     }
 
     /// <summary>The override the swing reaching <paramref name="target"/> left with (the earliest one still flying there), taken once.</summary>
