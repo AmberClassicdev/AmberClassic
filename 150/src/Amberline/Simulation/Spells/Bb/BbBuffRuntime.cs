@@ -2081,6 +2081,8 @@ internal sealed class BbBuffRuntime
             // SetImmovable (1.0.0.132: the Baron and the Crystal Scar guardians, CharOnActivate): bit 3 of the status word; the client's GetCanMove is
             // CanMove and not Immovable, so the unit cannot move while it holds it (CharacterState.Of).
             case BbSetStatus.SetImmovable: if (value) payload.Immovable = true; break;
+            // NearSight.luaobj's own status: the sight rules read the buff's type (BuffType.NearSight).
+            case BbSetStatus.SetNearSight: break;
             default: throw BbSpellHost.Unbound($"{status} (no BuffPayload flag)", "M3");
         }
     }
