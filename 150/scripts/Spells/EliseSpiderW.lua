@@ -30,3 +30,10 @@ BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "Haste", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVar = "Haste" } },
   { Function = BBIncStat, Params = { Stat = IncPercentAttackSpeedMod, TargetVar = "Owner", Delta = 0, DeltaVar = "Haste" } },
 }
+-- Her spider runs with the clip Spell2 while the buff lasts (Riot's servers, ten games, four of them of 1.0.0.150: 275 of 279 buffs).
+OnBuffActivateBuildingBlocks = {
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Spell2", OwnerVar = "Owner" } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Run", OwnerVar = "Owner" } },
+}

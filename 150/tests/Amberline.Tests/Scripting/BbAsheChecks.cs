@@ -21,12 +21,12 @@ public static class BbAsheChecks
         foreach (var name in new[]
                  {
                      "CharScriptAshe", "FrostShot", "FrostArrow", "FrostArrowApplicator", "Volley", "VolleyAttack", "AsheSpiritOfTheHawk",
-                     "AsheSpiritOfTheHawkCast", "AsheSpiritOfTheHawkBubble", "EnchantedCrystalArrow", "Chilled", "Focus", "ArchersMark",
+                     "AsheSpiritOfTheHawkCast", "AsheSpiritOfTheHawkBubble", "EnchantedCrystalArrow", "Chilled", "Focus", "ArchersMark", "AsheRunSpeed",
                  })
             TestAssert.True(module.ScriptNames.Contains(name, StringComparer.OrdinalIgnoreCase), $"{name} is in the closure");
         var closure = new BbScriptResolver(GameData.Default.Paths).Resolve("Ashe");
         TestAssert.Equal(0, closure.Diagnostics.Count, "the closure resolves cleanly");
-        TestAssert.Equal(32, closure.ScriptNames.Count(), "the closure is 32 scripts (four spells, the passive, the arrows and the helpers)");
+        TestAssert.Equal(33, closure.ScriptNames.Count(), "the closure is 33 scripts (four spells, the passive, the arrows, the helpers and the 150 run)");
 
         var hero = new Entity { ChampionName = "Ashe" };
         TestAssert.Equal(["FrostShot", "Volley", "AsheSpiritOfTheHawk", "EnchantedCrystalArrow"],
