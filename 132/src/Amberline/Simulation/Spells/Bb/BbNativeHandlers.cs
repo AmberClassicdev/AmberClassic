@@ -1017,6 +1017,16 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             call.Table("FOWTeamOverrideVarTable", create: false)[name] is not double team || (BbTeam)(int)team == BbTeam.TEAM_UNKNOWN;
     }
 
+    /// <summary>
+    /// A create that names the same particle for its own team and for the other one shows it to both, whatever its team filter says. Of the 18 such
+    /// calls in the 1.0.0.132 scripts, 7 have a filter. Replays, seen from the caster's enemies: Viktor_idle in 7 games of 7, Viktorb_red in 6 of
+    /// 7, VolibearW_tar 52 effects in 6 games of 6, OdinCaptureBeam on 486 of 487 capture channels (own team: 588 of 588), one effect each time.
+    /// Viktorb_yellow and Viktorb_blue are in no replay, for either team, so they keep the filter.
+    /// </summary>
+    private static bool NamesOneEffectForBothTeams(BbCall call, string effect) =>
+        call.Value("EffectNameForOtherTeam") is string other && SameParticle(other, effect) &&
+        !SameParticle(effect, "Viktorb_yellow") && !SameParticle(effect, "Viktorb_blue");
+
     private void SpellEffectCreate(BbCall call)
     {
         if (call.Value("EffectName") is not string effect) return;
@@ -1054,7 +1064,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var unowned = known && LacksFogTeam(call);
         var sent = known && !unowned;
         // Who sees it: the other-team name, the team and single-client filters (BbNativeHandlers.Effects.cs).
-        var audience = sent ? AudienceOfEffect(call, effect, bound, targetObject) : default;
+        var audience = sent ? AudienceOfEffect(call, effect, bound, targetObject, bothTeams: NamesOneEffectForBothTeams(call, effect)) : default;
         // DIAGNOSTICS: the spell sweep's FX rule reads every create a script runs, including the ones the drops below keep off the wire, with the
         // audience each one has (the caster's client may be outside it).
         EffectCreateTap?.Invoke(new EffectCreateEvent(effect, bound?.NetId ?? 0, targetObject?.NetId ?? 0, position, sourceOperand is BbTable,

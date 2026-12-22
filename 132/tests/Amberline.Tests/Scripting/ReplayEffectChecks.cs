@@ -335,4 +335,52 @@ public static class ReplayEffectChecks
         });
         TestAssert.Equal(1, Count(augment, "Viktorb_red"), "the red staff effect is sent once");
     }
+
+    // A create that names one particle for both teams shows it to both, whatever its team filter says. Replays recorded by Viktor's enemies:
+    // Viktor_idle in 7 games of 7, Viktorb_red in 6; by his own team, both in 2 of 2; one effect each time.
+    [Check("scripting.replay-fx-viktors-staff-glow-is-seen-by-both-teams")]
+    public static void ViktorsStaffGlowIsSeenByBothTeams()
+    {
+        foreach (var (item, glow) in new[] { (0, "Viktor_idle"), (3198, "Viktorb_red") })
+        {
+            using var match = new Match("Viktor", foeChampion: "Orianna");
+            match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+            match.Foe.Position = match.Hero.Position + new Position2(500, 0);
+            var own = Observe(match, Team.Order, match.Hero);
+            var enemy = Observe(match, Team.Chaos, match.Foe, id: 9002);
+            match.Advance(0.5);
+            if (item != 0)
+            {
+                match.Hero.Inventory = [new InventorySlot(item), null, null, null, null, null];
+                match.Runtime.HeroStats.Refresh(match.Hero, push: false);
+                match.Advance(1.0);
+            }
+            foreach (var (client, wire) in new[] { ("Viktor's", own), ("the enemy's", enemy) })
+                TestAssert.Equal(1, wire.Packets.Count(sent => EffectNamed(sent.Packet, glow)), $"{client} client gets {glow} once");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+    }
+
+    // Replays recorded by Volibear's enemies: VolibearW_tar 52 times in 6 games of 6, one effect a bite; by his own team, 74 times in 4 games.
+    [Check("scripting.replay-fx-volibears-bite-is-seen-by-both-teams")]
+    public static void VolibearsBiteIsSeenByBothTeams()
+    {
+        using var match = new Match("Volibear", foeChampion: "Orianna");
+        match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+        match.Learn(1);
+        match.Refill();
+        match.Foe.Position = match.Hero.Position + new Position2(200, 0);
+        match.Foe.MaxHealth = match.Foe.Health = 90000;
+        var own = Observe(match, Team.Order, match.Hero);
+        var enemy = Observe(match, Team.Chaos, match.Foe, id: 9002);
+        // Learning the spell gives the buff that counts his hits; Match.Learn sets the ranks only.
+        ScriptBuff(match.Runtime, match.Hero, "VolibearW", 25000);
+        match.Runtime.Spells.HeroOrders!.StartAttack(match.Hero, match.Foe);
+        for (var i = 0; i < 300 && !match.CanCast(1, match.Foe).Allowed; i++) match.Advance(Step);
+        TestAssert.True(match.Cast(1, match.Foe), "Frenzy is cast: " + match.CanCast(1, match.Foe).Reason + "; buffs: " + Names(match.Hero) + "; foe health " + R(match.Foe.Health));
+        match.Advance(1.0);
+        foreach (var (client, wire) in new[] { ("Volibear's", own), ("the enemy's", enemy) })
+            TestAssert.Equal(1, wire.Packets.Count(sent => EffectNamed(sent.Packet, "VolibearW_tar")), $"{client} client gets the bite's impact once");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
 }

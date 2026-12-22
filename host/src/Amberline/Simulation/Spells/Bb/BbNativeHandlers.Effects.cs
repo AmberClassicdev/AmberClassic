@@ -26,7 +26,8 @@ namespace Amberline.Simulation.Spells.Bb;
 /// <c>TEAM_CASTER</c> restricts the item auras to the caster's team). With an other-team name the filter is not applied: 17 shipped calls pair
 /// one with a team filter (Absolute Zero, Smoke Bomb, both Trundle zones and Event Horizon with a single call that names Order or Chaos, and the
 /// Odin bomb, guardian and capture channel), and applying it would hide a green and red particle from one whole team; the other team gets the
-/// other name instead. The Odin capture beam names the same particle twice, so it is no variant and keeps its filter.</item>
+/// other name instead. A call that names the same particle twice (the Odin capture beam) is no variant and keeps its filter, unless the patch line
+/// says the pair is for both teams (<c>bothTeams</c>, measured on 1.0.0.132).</item>
 /// <item><b>Single client</b>: <c>UseSpecificUnit</c> with <c>SpecificUnitOnlyVar</c> naming a unit sends the effect to that unit's player only
 /// (Soraka's aura particle, the Rallying Banner on its owner, Orianna's ball indicators, Nocturne's Paranoia friend and foe marks); a pet or clone
 /// belongs to its owner's player, and a unit with no player (a minion, "Nothing") restricts nothing.</item>
@@ -43,9 +44,9 @@ internal sealed partial class BbNativeHandlers
 
     // Batch 516: a centre crystal's green and red come from OdinBombBuff as shipped (its team branch, FOWTeam TEAM_ORDER), now that each
     // crystal is on a team (BehaviorTreeQuestHost.RelicPlacements); batch 476e's side override is gone.
-    private EffectAudience AudienceOfEffect(BbCall call, string effect, Entity? bound, Entity? target)
+    private EffectAudience AudienceOfEffect(BbCall call, string effect, Entity? bound, Entity? target, bool bothTeams = false)
     {
-        var only = EffectTeam(call, "SpecificTeamOnly", "SpecificTeamOnlyOverrideVar");
+        var only = bothTeams ? null : EffectTeam(call, "SpecificTeamOnly", "SpecificTeamOnlyOverrideVar");
         var client = SpecificClient(call);
         if (call.Value("EffectNameForOtherTeam") is string other && !SameParticle(other, effect))
         {
