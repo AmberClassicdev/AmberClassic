@@ -269,7 +269,7 @@ public static class AirTransportChecks
     }
 
     /// <summary>
-    /// 1.0.0.150 line: AIR 1.70 subscribes its gn-, cn- and bc consumers before its channel login (the owner's platform log, 19 December 2026).
+    /// 1.0.0.150 line: AIR 1.70 subscribes its gn-, cn- and bc consumers before its channel login (the project owner's platform log, 19 December 2026).
     /// Those subscriptions are accepted, then kept at the login for the account that logs in, so its game pushes arrive; one naming
     /// another account is dropped.
     /// </summary>

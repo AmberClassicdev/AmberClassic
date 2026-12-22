@@ -263,7 +263,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.False(HasBuff150(varus, "VarusQ"), "over");
     }
 
-    // owner, 0.1.17: "le Q de Varus reste bloqué parfois même après relâchement". A key let go within the cast's windup sends its release
+    // The project owner, 0.1.17: "le Q de Varus reste bloqué parfois même après relâchement". A key let go within the cast's windup sends its release
     // before the charge buff exists; the press, not the cast, clears an earlier release (SpellSystem.NoteChargePress), so it still fires.
     [Check("scripting.authored150-varus-q-a-release-during-the-windup-still-fires")]
     public static void VarusQEarlyRelease()
@@ -427,7 +427,7 @@ public static partial class ChampionLiveRegressionChecks
         return match.Runtime.Session.DispatchGameplay(seat + 1, 1, payload, match.Runtime.Dependencies.Gameplay);
     }
 
-    // owner, 20 December 2026: "Piercing arrow reste lock après l'utilisation" (the bow stays drawn and the cast bar up after the shot).
+    // The project owner, 20 December 2026: "Piercing arrow reste lock après l'utilisation" (the bow stays drawn and the cast bar up after the shot).
     // Riot's 1.0.0.151 servers sent VarusQ's cast answer a second time at the release, flagged isEndCharge (@9 bit 0 on the 150 wire), with
     // the charge's own cast info: the client ends the charge only on it (SpellPackets.CastSpellAnswerEndCharge).
     [Check("scripting.authored150-varus-q-release-sends-the-end-of-charge-cast-answer")]
