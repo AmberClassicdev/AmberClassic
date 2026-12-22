@@ -94,6 +94,8 @@ public sealed class UnitView
     public bool Garrisoned, GarrisonDebuffed;
     /// <summary>1.0.0.150 (Crystal Scar): a point's capture meter as its ring shows it, -100 (Chaos holds it) to 100 (Order holds it).</summary>
     public double Meter;
+    /// <summary>1.0.0.150: seconds until a dead teammate is back, as the scoreboard shows; 0 when alive.</summary>
+    public double BackIn;
     /// <summary>1.0.0.150 (Crystal Scar): the point a quest names: the team that does not hold it is asked to take it, its holder to keep it.</summary>
     public bool Quest;
     /// <summary>Amber Classic: Twitch's Deadly Venom stacks on this unit (BBGetBuffCountFromAll DeadlyVenom), shown over the unit to all.</summary>

@@ -1232,6 +1232,7 @@ public sealed class BrainSeats
         view.Level = unit.Level;
         view.AttackRange = unit.AttackRange;
         view.AttackDamage = unit.AttackDamage;
+        if (!unit.Alive && unit.Kind == EntityKind.Hero && unit.Team == observer.Team) view.BackIn = Math.Max(0.0, unit.RespawnAt - _combat.CurrentTime);
         view.AttackPeriod = unit.AttackPeriod;
         view.CritChance = unit.CritChance;
         view.CritMultiplier = unit.CritMultiplier;
