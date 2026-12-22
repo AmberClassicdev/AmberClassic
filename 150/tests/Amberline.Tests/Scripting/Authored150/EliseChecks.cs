@@ -98,6 +98,94 @@ public static class Authored150EliseChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    /// <summary>
+    /// The Volatile Spiderling walks around a wall instead of passing through it (community report, 22 December 2026). Riot's 1.0.0.150/151 servers
+    /// moved every one of its 262 replayed spiderlings by WaypointGroup, 33 of them over more than two points, and none by a dash.
+    /// </summary>
+    [Check("scripting.authored150-elise-volatile-spiderling-walks-around-a-wall")]
+    public static void VolatileSpiderlingWalksAroundAWall()
+    {
+        foreach (var chases in new[] { false, true })
+        {
+            using var match = Arena();
+            var grid = match.Runtime.Navigation;
+            match.Ally.Position = new Position2(1500, 1500);
+            match.Foe.Position = match.FarFoe.Position = new Position2(12800, 12800);
+            var (from, to) = AcrossAWall(match, chases ? 480.0 : 700.0);
+            match.Hero.Position = from;
+            if (chases) match.Foe.Position = to;
+            match.Runtime.Movement.SetMoveOrder(match.Hero.NetId, from);
+            match.Advance(0.1);
+            TestAssert.True(match.Cast(1, at: to), "Volatile Spiderling casts over the wall");
+            var seen = new List<Position2>();
+            var speeds = new List<double>();
+            for (var step = 0; step < 110; step++)
+            {
+                match.Advance(BbM3.Step);
+                if (match.Runtime.World.Entities.Values.FirstOrDefault(entity => entity.Alive && Buff(entity, "EliseHumanW") is not null) is not { } spider) continue;
+                TestAssert.True(spider.ForcedMove is null, "it walks, it does not dash");
+                if (Buff(spider, "EliseHumanWBoom") is not null) speeds.Add(Math.Round(spider.Speed, 1));
+                seen.Add(spider.Position);
+            }
+            var walked = seen.Zip(seen.Skip(1), (a, b) => Apart(a, b)).Sum();
+            TestAssert.True(seen.Count > 15 && walked > 250.0, $"it goes ({seen.Count} steps, {walked:0} units; speeds {string.Join(" ", speeds.Distinct())})");
+            var inside = seen.Count(point => !grid.IsMovementWalkable(point));
+            TestAssert.Equal(0, inside, $"never inside the wall (from {from} to {to}: {string.Join(" ", seen.Where(point => !grid.IsMovementWalkable(point)).Take(3))})");
+            // It bursts within 100 of a foe, tested each 0.1 s: up to 63 more units at its last seen step.
+            TestAssert.True(Apart(seen[^1], to) < (chases ? 170.0 : 110.0), $"it comes to the other side ({seen[^1]} for {to})");
+            TestAssert.Equal(chases ? 1 : 0, HitsOn(match, "Foe").Count(hit => Math.Abs(hit.Raw - 275.0) < 1.0), "it bursts on a foe behind the wall once it is round it");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+        }
+    }
+
+    private static double Apart(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
+
+    /// <summary>Two floor points <paramref name="apart"/> with a wall across the line between them and a way round of at most 1000 units.</summary>
+    private static (Position2 From, Position2 To) AcrossAWall(Match match, double apart)
+    {
+        var grid = match.Runtime.Navigation;
+        for (var x = 3000.0; x < 11000.0; x += 150.0)
+        for (var z = 3000.0; z < 11000.0; z += 150.0)
+        for (var turn = 0; turn < 8; turn++)
+        {
+            var (ux, uz) = (Math.Cos(turn * Math.PI / 4), Math.Sin(turn * Math.PI / 4));
+            Position2 At(double along) => new(x + ux * along, z + uz * along);
+            // Room for the spiderling at both ends, and 100 units of wall between them.
+            bool Room(double along) => Enumerable.Range(0, 8).All(k =>
+                grid.IsMovementWalkable(new Position2(At(along).X + 120 * Math.Cos(k * Math.PI / 4), At(along).Z + 120 * Math.Sin(k * Math.PI / 4))));
+            if (!grid.IsMovementWalkable(At(0)) || !grid.IsMovementWalkable(At(apart)) || !Room(0) || !Room(apart)) continue;
+            if (Enumerable.Range(0, (int)(apart / 10)).Count(k => !grid.IsMovementWalkable(At(k * 10.0))) < 10) continue;
+            match.Hero.Position = At(0);
+            var route = match.Runtime.Movement.SetMoveOrder(match.Hero.NetId, At(apart));
+            if (route.Count < 3 || Apart(route[^1], At(apart)) > 5.0) continue;
+            if (route.Zip(route.Skip(1), (a, b) => Apart(a, b)).Sum() is > 1000.0) continue;
+            return (At(0), At(apart));
+        }
+        throw new InvalidOperationException("no such wall on the map");
+    }
+
+    /// <summary>
+    /// Its run as Riot's 1.0.0.150/151 servers replicated it: the record's 460, +10% at the first quarter-second update, then 9% more at each one, up to +73%
+    /// (451, 483, 503.7, 524.4 ... 627.9 under the soft caps).
+    /// </summary>
+    [Check("scripting.authored150-elise-volatile-spiderling-runs-faster-and-faster")]
+    public static void VolatileSpiderlingSpeed()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(12800, 12800);
+        TestAssert.True(match.Cast(1, at: new Position2(7600, 7600)), "Volatile Spiderling casts");
+        var speeds = new List<double>();
+        for (var step = 0; step < 100; step++)
+        {
+            match.Advance(BbM3.Step);
+            if (match.Runtime.World.Entities.Values.FirstOrDefault(entity => entity.Alive && Buff(entity, "EliseHumanWBoom") is not null) is { } spider &&
+                (speeds.Count == 0 || Math.Abs(speeds[^1] - spider.Speed) > 0.05)) speeds.Add(spider.Speed);
+        }
+        var riot = new[] { 451.0, 483.0, 503.7, 524.4, 545.1, 565.8, 586.5, 607.2, 627.9 };
+        TestAssert.True(speeds.Count == riot.Length && speeds.Zip(riot).All(pair => Math.Abs(pair.First - pair.Second) < 0.1), $"Riot's steps ({string.Join(" ", speeds.Select(speed => $"{speed:0.0}"))})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-elise-spider-form-summons-and-returns-the-spiderlings")]
     public static void SpiderForm()
     {
