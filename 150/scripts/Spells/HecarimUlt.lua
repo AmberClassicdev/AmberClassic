@@ -1,9 +1,9 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only). The descriptions follow the English tooltips of the 150 client era (fontconfig_en_US 0.0.0.112).
--- Onslaught of Shadows: Hecarim charges toward the point, 300 to 1000 units less 55, at 1100 a second (HecarimUltSound, sent as a hidden
+-- Onslaught of Shadows: Hecarim charges toward the point, 300 to 1000 units away, at 1100 a second (HecarimUltSound, sent as a hidden
 -- CombatEnchancer of 2 s as Riot's server sent it, carries the move), and five spectral riders (HecarimUltMissile, ExtraSpell5) run
 -- in a V: each enemy they strike takes Effect1 (100/200/300) + Coefficient (0.8) ability power magic damage once. Where Hecarim stops, a shockwave deals Effect3 (50/125/200) +
 -- Coefficient2 (0.4) ability power magic damage to the enemies within 300 (CastRadius) and makes them flee for Effect2 (1) s.
--- The rider layout, the 55 and the buff are measured on Riot's 1.0.0.151 traffic; the speed is the RiotZed 4.17 kit's; the
+-- The rider layout, the landing and the buff are measured on Riot's 1.0.0.151 traffic; the speed is the RiotZed 4.17 kit's; the
 -- closer-is-faster flee of 1.0.0.144 is not written. The riders' 0.8 and the shockwave's 0.4 are the 150 record's, which the 150 tooltip reads (@CharAbilityPower@), and LoL Wikia,
 -- Hecarim, rev 1449583 (2012-11-05) has the same: "(+ 80% AP)" for the charge, "(+ 40% AP)" for the shockwave (the wiki's V3.8 entry,
 -- which gives 0.4 as the ratio replaced then, speaks of the shockwave).
@@ -16,10 +16,11 @@ SelfExecuteBuildingBlocks = {
   { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "TargetPos", DestVar = "Reach" } },
   { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 300, MathOp = MO_MAX, DestVar = "Reach" } },
   { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 1000, MathOp = MO_MIN, DestVar = "Reach" } },
-  -- Riot's 1.0.0.151 traffic (49 casts): the charge stops 55 short of the clamped point (945 at most).
-  { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 55, MathOp = MO_SUBTRACT, DestVar = "Reach" } },
-  -- gragas_bodySlam_cas.troy ends when the charge does: Riot killed it 0.03-0.72 s after making it (160 of 160 in the 150/151 replays),
-  -- which is the charge's length at 1100 a second (245 to 945 units). A hidden timer buff with no client script carries the kill.
+  -- The charge ends on the clamped point itself. Riot's 1.0.0.151 dashes: 13 clicks between 300 and 1000 units away, all landed within 2 units of
+  -- the click; the longer ones ran 997 to 1000 from where he stood. (An earlier reading, 55 short, took the packet's first path point for
+  -- his departure; that point is already 0.05 s along the way, 55 units at this speed.)
+  -- gragas_bodySlam_cas.troy ends when the charge does: Riot killed it 0.32-0.94 s after making it (full charges) (160 of 160 in the 150/151 replays),
+  -- which is the charge's length at 1100 a second (300 to 1000 units). A hidden timer buff with no client script carries the kill.
   { Function = BBMath, Params = { Src1Var = "Reach", Src1Value = 0, Src2Value = 1100, MathOp = MO_DIVIDE, DestVar = "ChargeTime" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimUltFx", IsHiddenOnClient = true, BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 0, DurationVar = "ChargeTime", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Reach", OffsetAngle = 0, PositionVar = "Landing" } },

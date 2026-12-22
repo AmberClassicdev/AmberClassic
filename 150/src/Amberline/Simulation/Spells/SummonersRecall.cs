@@ -391,7 +391,7 @@ public sealed partial class SpellSystem
             _effects.SendCast(hero, cast, _world.Clock.SyncId());
             _effects.SendWaypoints(hero, [anchor], _world.Clock.SyncId());
         }
-        module.BeginRecall(hero, binding, position, data.CastTime);
+        module.BeginRecall(hero, binding, position, data.CastTime + WindupLead(hero, data.CastTime));
         return true;
     }
 

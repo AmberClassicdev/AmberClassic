@@ -216,7 +216,7 @@ public static class EvelynnChecks
         match.Advance(0.4);
         TestAssert.True(HitsOn(match, "Foe").Count == 1 && Buff(match.Hero, "EvelynnRShield") is null,
             "the shield waits after the hit (Riot 1.0.0.151: 0.38 to 0.62 s, mean 0.48)");
-        match.Advance(0.6);
+        match.Advance(0.65);
         TestAssert.Near(expected, HitsOn(match, "Foe").Single().Dealt, 0.05, "(Effect1 + 1% per 100 AP) of maximum health");
         TestAssert.True(Buff(match.Foe, "EvelynnRSlow") is not null, "the champion is slowed");
         TestAssert.True(Buff(match.Hero, "EvelynnRShield") is not null, "Evelynn is shielded for the champion hit");

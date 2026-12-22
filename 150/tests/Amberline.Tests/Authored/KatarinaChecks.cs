@@ -83,8 +83,10 @@ public static class KatarinaChecks
     {
         using var match = Arena();
         TestAssert.True(match.Cast(2, match.Foe), "E casts");
-        match.Advance(1.0);
-        TestAssert.True(match.Hero.Position.X > 7200, "she lands at the target");
+        match.Advance(0.1);
+        // Riot's 1.0.0.150 replay: 120 past the centre of a champion of radius 65 (the gap between the bodies plus 250).
+        TestAssert.Near(match.Foe.Position.X + 250.0 - match.Hero.CombatRadius - match.Foe.CombatRadius, match.Hero.Position.X, 3.0, "she lands past the target");
+        match.Advance(0.9);
         TestAssert.Near(Effect("KatarinaE", 1, 1) + Ratio("KatarinaE") * match.Hero.AbilityPower, HitsOn(match, "Foe").First(hit => hit.Kind == "Spell").Dealt, 0.05,
             "Effect1 + Coefficient x AP");
         TestAssert.True(Buff(match.Hero, "KatarinaEReduction") is not null, "she takes less damage");

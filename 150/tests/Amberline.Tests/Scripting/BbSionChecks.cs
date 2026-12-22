@@ -218,7 +218,7 @@ public static class BbSionChecks
         var lost = before - foe.Health;
         TestAssert.True(Near(70.0 + ability, lost, 1.5), $"70 at rank one plus the ability power (lost {lost:F1}, ability power {ability:F1})");
         TestAssert.True(foe.Buffs.Any(buff => buff.Type == BuffType.Stun), "stunned by the cast");
-        match.Advance(1.4);
+        match.Advance(1.6); // the stun ends on the pass after its 1.5 s (Riot's 150/151 replays: 2 423 stuns, 0 to 0.25 s late)
         TestAssert.False(foe.Buffs.Any(buff => buff.Type == BuffType.Stun), "the stun ends a second and a half after the hit");
         TestAssert.Equal("", Failures(match), "no script failure");
     }
