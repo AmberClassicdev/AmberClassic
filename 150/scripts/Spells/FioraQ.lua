@@ -3,8 +3,9 @@
 -- (40/65/90/115/140) + Coefficient (0.6) bonus attack damage physical damage when she arrives within 250 of it. Within Effect2 (4) s
 -- (FioraQCD) she may lunge once more at no cost; the cooldown starts after the second lunge or when the window closes.
 -- The dash is Irelia's Bladesurge renamed (see FioraQLunge), so its speed is a base + her move speed with the gap between the two bodies as ideal
--- distance. Riot's 1.0.0.150/151 servers sent 30 Lunges at 1424 to 2153 (never the record's MissileSpeed 2200) and stopped 58 to 64 from the
--- target's centre. The base 1100 is fitted on them (their median), not read from a source. Irelia's own is 1400, checked the same way.
+-- distance. Riot's servers (replays 1.0.0.149, 151 and 152) stopped her 58 to 64 from the target's centre. The base is 1200: the 23 Lunges sent
+-- when the bodies already touched, where the gap no longer scales the speed, are all at 1200 + her move speed. The same reading gives Irelia's
+-- 1400 and Akali's 1600, the numbers in their scripts. No replay of 1.0.0.150 itself has a Fiora.
 -- Reconstruction: the 250 is the RiotZed 4.17 kit's choice; the second lunge refunds the mana cost.
 TargetExecuteBuildingBlocks = {
   { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", BuffName = "FioraQCD", AttackerVar = "Owner" }, SubBlocks = {
@@ -25,7 +26,7 @@ TargetExecuteBuildingBlocks = {
   { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "TargetPos", SrcVar = "TargetPos" } },
   { Function = BBGetStat, Params = { Stat = GetMovementSpeed, TargetVar = "Owner", DestVar = "MoveSpeed" } },
-  { Function = BBMath, Params = { Src1Var = "MoveSpeed", Src1Value = 0, Src2Value = 1100, MathOp = MO_ADD, DestVarTable = "NextBuffVars", DestVar = "DashSpeed" } },
+  { Function = BBMath, Params = { Src1Var = "MoveSpeed", Src1Value = 0, Src2Value = 1200, MathOp = MO_ADD, DestVarTable = "NextBuffVars", DestVar = "DashSpeed" } },
   { Function = BBDistanceBetweenObjects, Params = { ObjectVar1 = "Owner", ObjectVar2 = "Target", DestVarTable = "NextBuffVars", DestVar = "Distance" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Target", BuffName = "FioraQLunge", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 2, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
 }
