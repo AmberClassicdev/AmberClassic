@@ -55,7 +55,8 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Spell1_Walk", OwnerVar = "Owner" } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
-  { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", Delta = -0.2 } },
+  -- Multiplicative: Varus already slowed keeps 0.93 of his speed (1 - 0.35 x 0.2) in Riot's replays (13 charges, 1.0.0.146 to 152), 0.8 otherwise.
+  { Function = BBIncStat, Params = { Stat = IncPercentMultiplicativeMovementSpeedMod, TargetVar = "Owner", Delta = -0.2 } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "ChargeReleased", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
