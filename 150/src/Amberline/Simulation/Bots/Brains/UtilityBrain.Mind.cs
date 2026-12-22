@@ -12,6 +12,7 @@ public sealed partial class UtilityBrain
     private TeamMind.Orders _errand;
     private TeamMind.Call _call;
     private string _errandSaid = "";
+    private double _siegedAt = -100.0;
 
     /// <summary>It plays with its team's mind (<see cref="BotTuning.TeamMind"/>).</summary>
     private bool Minded(Observation o) => Tuning.TeamMind && o.Mind is not null;
