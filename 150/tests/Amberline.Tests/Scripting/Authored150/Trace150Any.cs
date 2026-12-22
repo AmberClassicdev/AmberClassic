@@ -8,7 +8,7 @@ public static partial class ChampionLiveRegressionChecks
 {
     // TRACE150_CHAMPION=<name> (character folder name, e.g. MonkeyKing), TRACE150_GAP=<distance to Annie, default 350>,
     // TRACE150_WAIT=<seconds after each of the two casts of a slot, default 3> (Lee Sin's second casts need less),
-    // TRACE150_SLOTS=<slots, e.g. 02> (default 0123), TRACE150_PRE=<slot cast once first>, TRACE150_SKIN=<n>, TRACE150_MANA=<mana or Ferocity before each cast> (default: full). An allied LeeSin stands behind the champion.
+    // TRACE150_SLOTS=<slots, e.g. 02> (default 0123), TRACE150_PRE=<slot cast once first>, TRACE150_SKIN=<n>, TRACE150_RANK=<rank of the slots, default 1; 5 = level 18, the ultimate at 3>, TRACE150_MANA=<mana or Ferocity before each cast> (default: full). An allied LeeSin stands behind the champion.
     // Attacks, then each slot cast twice (cooldown and mana refilled) on the first target it accepts among Annie, the ally and itself,
     // then each slot cast on the champion itself, then attacks again.
     private static double Wait150 => double.TryParse(Environment.GetEnvironmentVariable("TRACE150_WAIT"), System.Globalization.NumberStyles.Float,
@@ -25,11 +25,16 @@ public static partial class ChampionLiveRegressionChecks
         hero.SkinId = TraceSkin150;
         // Ranks are spent through the spellbook, as a player does, so CharOnLevelUpSpell runs (Vayne's Silver Bolts buff is added there);
         // the test match hands out rank 1 directly.
-        hero.Level = Math.Max(hero.Level, 6);
+        var rank = int.TryParse(Environment.GetEnvironmentVariable("TRACE150_RANK"), out var r) ? r : 1;
+        hero.Level = Math.Max(hero.Level, rank > 1 ? 18 : 6);
         for (var slot = 0; slot < 4; slot++)
         {
-            hero.SpellRanks[slot] = 0; hero.SkillPoints = Math.Max(hero.SkillPoints, 1);
-            match.Runtime.Spells.RankUp(hero, slot);
+            hero.SpellRanks[slot] = 0;
+            for (var step = 0; step < rank; step++)
+            {
+                hero.SkillPoints = Math.Max(hero.SkillPoints, 1);
+                match.Runtime.Spells.RankUp(hero, slot);
+            }
         }
         for (var slot = 0; slot < 4; slot++) hero.SpellRanks[slot] = Math.Max(1, hero.SpellRanks[slot]);
         match.Runtime.Tick(0.2); match.Clear();

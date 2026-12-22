@@ -640,6 +640,8 @@ public static class HeadlessMatch
         // Structures the team's heroes got the killing blow on (hero.TurretsKilled/InhibitorsKilled). A match that
         // ends on the minute cap writes no result envelope, so the scoreboard side of the report needs them here.
         var towers = new Dictionary<string, int>(StringComparer.Ordinal);
+        // The turrets and inhibitors each team is without at the end, whoever struck last (minions finish many).
+        var fallen = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var team in new[] { Team.Order, Team.Chaos })
         {
             var heroes = driver is null ? Array.Empty<Entity>() : driver.Runtime.Session.Participants
@@ -650,6 +652,8 @@ public static class HeadlessMatch
                 Math.Round(heroes.Sum(hero => hero.MatchStatistics.TotalDamageDealt), 1),
                 Math.Round(heroes.Sum(hero => hero.MatchStatistics.GoldEarned), 1), heroes.Sum(hero => hero.Level));
             towers[team.ToString()] = heroes.Sum(hero => hero.TurretsKilled + hero.InhibitorsKilled);
+            fallen[team.ToString()] = driver is null ? 0 : driver.Runtime.World.Entities.Values.Count(unit => unit.Team == team && !unit.Alive &&
+                unit.Kind is EntityKind.Turret or EntityKind.Inhibitor);
         }
         // Per-seat bot measurements (BotMeasure): diagnostics for judging a change to the bot port.
         var bots = new List<Dictionary<string, object?>>();
@@ -746,6 +750,7 @@ public static class HeadlessMatch
             ["monster_kills"] = monsterKills,
             ["turret_shots"] = driver?.TurretShots ?? 0,
             ["towers_taken"] = towers,
+            ["structures_lost"] = fallen,
             ["hero_stalls"] = new Dictionary<string, object?>
             {
                 ["episodes"] = motion?.StallEpisodes ?? 0,

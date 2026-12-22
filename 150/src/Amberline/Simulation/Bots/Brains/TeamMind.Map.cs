@@ -207,13 +207,18 @@ public sealed partial class TeamMind
         foreach (var lane in lanes)
         {
             if (lane.Next is not { } s) continue;
-            var limit = Laning ? 9.0 : Math.Max(20.0, Window);
+            // The open base ends the game: worth coming from farther, and by the middle, the short way, whichever lane opened it (the team
+            // walked the whole bottom lane to a nexus its waves were already striking).
+            var open = s.RoleLane < 0;
+            if (open && lanes.Count == 3 && lane.Id != 1 && lanes.Any(l => l.Id == 1 && l.Next?.Id == s.Id)) continue;
+            // A wave of ours already striking it is worth coming from farther too.
+            var wave = Wave(o, lane, s);
+            var limit = Laning ? 9.0 : Math.Max(open ? 40.0 : wave.Count >= 5 && wave.Eta <= 0.0 ? 32.0 : 20.0, Window);
             var going = fit.Where(u => free.Contains(u.Id) || u.Player && MinimalBrain.Distance(u.Position, s.Position) < 2500.0)
                 .Select(u => (Unit: u, Eta: Math.Max(0.0, Walk(u.Position, s.Position) - 900.0) / Math.Max(200.0, u.MoveSpeed)))
                 .Where(x => x.Eta <= limit).OrderBy(x => x.Eta).ToList();
             if (going.Count == 0) continue;
             var arrive = going[going.Count / 2].Eta;
-            var wave = Wave(o, lane, s);
             var units = going.Select(g => g.Unit).ToList();
             // With its wave from the moment it is there, or bare-handed at once, whichever is sooner done.
             var with = Math.Max(arrive, wave.Eta) + TakeSeconds(s, units, with: true, wave.Dps);
@@ -222,7 +227,11 @@ public sealed partial class TeamMind
             var covered = wave.Count >= 4 && wave.Eta <= arrive + 6.0;
             var them = Answers(o, s.Position).Where(a => a.Eta <= done).Select(a => Strength(a.Foe, Math.Max(0.0, Math.Min(5.0, a.Eta - arrive)))).ToList();
             var heroes = them.Count;
-            if (going.Count < (Laning ? 1 : 2) && Lead < 2 && heroes > 0) continue;
+            // A structure nearly down with a wave at it is finished in passing by whoever is by it, if no enemy in sight comes in time: a turret at
+            // 108 health stood eleven minutes with fifteen minions round it and one bot of ours waiting out of its reach.
+            var finish = wave.Count >= 4 && wave.Eta <= 0.0 && with - arrive < 8.0 && going[0].Eta < 8.0 && !o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero &&
+                (Walk(e.Position, s.Position) - 700.0) / Math.Max(300.0, e.MoveSpeed) < going[0].Eta + TakeSeconds(s, [going[0].Unit], with: true, wave.Dps));
+            if (going.Count < (Laning ? 1 : 2) && Lead < 2 && heroes > 0 && !finish) continue;
             // The wave bears the turret's shots until a hero strikes a hero.
             if (s.Kind == UnitKind.Turret) them.Add(Turret(s) with { Weight = covered ? 0.4 : 1.0 });
             var edge = Judge(going.Select(g => Strength(g.Unit, Math.Min(4.0, Math.Max(0.0, g.Eta - arrive)))).ToList(), them);
@@ -234,7 +243,8 @@ public sealed partial class TeamMind
                 : Lead > 0 || baron ? 0.3
                 : !Laning && going.Count >= group ? 0.5 : 0.9;
             var sure = heroes == 0 ? wave.Count >= 2 && wave.Eta <= arrive + 10.0 || going.Count >= 2 || bare - arrive < 8.0 : edge >= needed;
-            if (!sure) continue;
+            if (!sure && finish) going = going.Where(g => g.Eta < 8.0).ToList();
+            else if (!sure) continue;
             var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? 1.6 : 1.0);
             if (score <= bestScore) continue;
             (best, bestLane, bestScore, team) = (s, lane.Id, score, going.Select(g => g.Unit).ToList());

@@ -34,6 +34,10 @@ public sealed class PlaintextPacket
     private readonly byte[] _plaintext;
     private readonly IReadOnlyList<LeaguePacketEntityReference> _entityReferences;
 
+    /// <summary>The same buff add with <see cref="MeetsLapsedBuff"/> set.</summary>
+    internal PlaintextPacket AsLapsedBuffRenewal() =>
+        new(Channel, _plaintext, Encrypt, Reliability, _entityReferences) { MeetsLapsedBuff = true };
+
     internal PlaintextPacket(
         byte channel,
         byte[] plaintext,
@@ -57,6 +61,12 @@ public sealed class PlaintextPacket
     public bool Encrypt { get; }
 
     public LeaguePacketReliability Reliability { get; }
+
+    /// <summary>
+    /// 1.0.0.150: set on a buff add that meets, on the server, the copy whose time ran out and that waits for its holder's pass
+    /// (<c>BbBuffRuntime.MeetsLapsed</c>): the client still holds that copy, so the delivery renews it.
+    /// </summary>
+    public bool MeetsLapsedBuff { get; init; }
 
     public IReadOnlyList<LeaguePacketEntityReference> EntityReferences => _entityReferences;
 
