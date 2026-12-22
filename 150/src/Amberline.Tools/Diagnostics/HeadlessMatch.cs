@@ -1072,7 +1072,10 @@ public static class HeadlessMatch
                 {
                     1 => Enumerable.Repeat(1, members.Count).ToArray(),
                     2 => BrainSeats.AssignTwoLanes(0, members.Count),
-                    _ => BrainSeats.AssignLanes(members.Select(index => participants[index].ChampionName).ToList()),
+                    _ => brains.ComposeLanes(
+                        participants.Where((seat, index) => seat.Team == team.Key && !seats.Contains(index)).ToList(),
+                        members.Select(index => participants[index]).ToList(),
+                        team.Where(junglers.Contains).Select(index => participants[index]).FirstOrDefault()),
                 };
                 foreach (var index in team)
                 {
@@ -1163,8 +1166,15 @@ public static class HeadlessMatch
             if (options.Brain != "utility" || options.BrainSeats is not null || !(GameMaps.IsRift(options.MapId) || treeline)) return chosen;
             var order = OrderSeats(roster.Count);
             foreach (var (first, count) in new[] { (0, order), (order, roster.Count - order) })
-                if (BrainSeats.ChooseJungler(roster.Skip(first).Take(count).ToList(), 0, false, twistedTreeline: treeline) is >= 0 and var pick)
-                    chosen.Add(first + pick);
+            {
+                var team = roster.Skip(first).Take(count).ToList();
+                var pick = BrainSeats.ChooseJungler(team, 0, false, twistedTreeline: treeline);
+                // As the platform gives Smite on Summoner's Rift (PlatformGames.JunglerSmite): to the seat the composition sends to the jungle.
+                if (!treeline && pick >= 0 &&
+                    Array.IndexOf(TeamComposition.Assign(team.Select(name => new TeamSeat(name, Person: false)).ToArray()), TeamRole.Jungle) is var jungle and >= 0 &&
+                    TeamComposition.CanJungle(team[jungle])) pick = jungle;
+                if (pick >= 0) chosen.Add(first + pick);
+            }
             return chosen;
         }
 
