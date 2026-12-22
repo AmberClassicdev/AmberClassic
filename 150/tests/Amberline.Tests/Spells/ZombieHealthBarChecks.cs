@@ -119,6 +119,34 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
+    // Riot's player replays: the override map (132 0x6F, 150 0x68) reaches a player who does not see the unit, the empty map included. An enemy who
+    // lost Kog'Maw at the end of Icathian Surprise (its clear comes right after BBForceDead) kept Run -> RunDead after the respawn.
+    [Check("spells-zombie-life-run-override-ends-for-every-client")]
+    public static void ZombieLifeRunOverrideEndsForEveryClient()
+    {
+        foreach (var seen in new[] { true, false })
+        {
+            using var match = new Match("KogMaw", Team.Order, ally: true);
+            var hero = match.Hero(0);
+            var enemy = match.Hero(1);
+            match.Runtime.Tick(1.1); // the character script's passive buff
+            enemy.Position = seen ? hero.Position + new Position2(600, 0) : new Position2(9000, 9500);
+            match.Runtime.Tick(0.2);
+            match.Clear();
+            TestAssert.True(match.Runtime.Combat.Kill(hero, enemy.NetId), "the death");
+            for (var elapsed = 0.0; hero.Alive && elapsed < 20.0; elapsed += 0.1) match.Runtime.Tick(0.1);
+            TestAssert.False(hero.Alive, "the zombie life ends");
+            match.Runtime.Tick(0.2);
+            for (var index = 0; index < 3; index++)
+            {
+                var maps = match.Captures[index].Packets.Where(packet => packet.Plaintext.Length >= 6 && packet.Plaintext.Span[0] == 0x6F &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == hero.NetId).Select(packet => packet.Plaintext.Span[5]).ToList();
+                TestAssert.True(maps.Count >= 2 && maps[0] == 1 && maps[^1] == 0,
+                    $"client {index} (0 own, 1 enemy, 2 ally), enemy near={seen}: RunDead set, then cleared [{string.Join(",", maps)}]");
+            }
+        }
+    }
+
     // A packet about the unit worth a line in the record: the bar, the buffs, the death, the visibility (null for the rest).
     private static string? ZombieBarLine(PlaintextPacket packet, uint unit)
     {
