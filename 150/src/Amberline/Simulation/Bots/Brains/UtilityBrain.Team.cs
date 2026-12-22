@@ -26,15 +26,16 @@ public sealed partial class UtilityBrain
     /// <summary>Seconds a trap is assumed to take before it can spring (not read from the scripts).</summary>
     private const double TrapArm = 0.5;
 
-    /// <summary>Whether it plays a team rule on this occasion (<see cref="BotTuning.Teamwork"/>), drawn once per occasion for 8 s.</summary>
-    private bool Cooperates(string rule, uint id, double now)
+    /// <summary>Whether it plays a team rule on this occasion (<see cref="BotTuning.Teamwork"/>), drawn once per occasion for 8 s
+    /// (<paramref name="lasts"/>).</summary>
+    private bool Cooperates(string rule, uint id, double now, double lasts = 8.0)
     {
         if (Tuning.Teamwork >= 1.0) return true;
         if (Tuning.Teamwork <= 0.0) return false;
         var key = (rule, id);
         if (_rolls.TryGetValue(key, out var roll) && now < roll.Until) return roll.Yes;
         var yes = Uniform() < Tuning.Teamwork;
-        _rolls[key] = (yes, now + 8.0);
+        _rolls[key] = (yes, now + lasts);
         return yes;
     }
     private readonly Dictionary<(string, uint), (bool Yes, double Until)> _rolls = new();
@@ -577,14 +578,17 @@ public sealed partial class UtilityBrain
     /// Whether its side kills the turret before the turret's shots, shared between the attackers, take 60% of its health: the attackers'
     /// attacks (their attack damage at 0.7 a second where the period is unknown) against the turret's health, a shot every 0.83 s.
     /// </summary>
-    private static bool TurretFalls(Observation o, UnitView turret, int attackers)
+    private bool TurretFalls(Observation o, UnitView turret, int attackers)
     {
         var me = o.Self.Unit;
         double Rate(UnitView u) => u.AttackDamage * (u.AttackPeriod > 0.05 ? 1.0 / u.AttackPeriod : 0.7);
         var dps = Rate(me) + o.Allies.Where(a => !a.Dead && Distance(a.Position, turret.Position) < 1500.0).Sum(Rate);
         if (dps <= 0.0 || turret.Health <= 0.0) return false;
-        var seconds = turret.Health * (100.0 + Math.Max(0.0, turret.Armor)) / 100.0 / dps;
-        var taken = seconds / 0.83 * turret.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) / Math.Max(1, attackers);
+        // 1.0.0.150 (22 December 2026): 150 more armour with none of our minions by it (TurretAssistManager), and shots in a row on one hero that
+        // grow by a fifth, up to three times (TurretDamageManager).
+        var bare = Minded(o) && !o.Minions.Any(m => m.Team == me.Team && !m.Dead && Distance(m.Position, turret.Position) < turret.AttackRange + 50.0);
+        var seconds = turret.Health * (100.0 + Math.Max(bare ? 200.0 : 0.0, turret.Armor)) / 100.0 / dps;
+        var taken = seconds / 0.83 * turret.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) / Math.Max(1, attackers) * (Minded(o) ? 1.35 : 1.0);
         return taken <= 0.6 * me.Health;
     }
 

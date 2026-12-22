@@ -101,6 +101,18 @@ public sealed record HeadlessMatchOptions(
     /// <summary>The seats the brain plays (<c>--brain-seats 0,1,2</c>); null for every seat.</summary>
     public IReadOnlyList<int>? BrainSeats { get; init; }
 
+    /// <summary>
+    /// 1.0.0.150 (<c>--person-seats 0,5</c>): seats the other brains take for people, played by the brain without its team's mind: how a team
+    /// plays round somebody who does not follow its plan.
+    /// </summary>
+    public IReadOnlyList<int> PersonSeats { get; init; } = [];
+
+    /// <summary>
+    /// 1.0.0.150 (<c>--asks file</c>): what the people of <see cref="PersonSeats"/> ask during the match. One line per ask: game seconds, seat,
+    /// then <c>ping x z</c>, <c>danger x z</c>, <c>hero n</c> (a ping on the enemy team's n-th champion, when he is seen) or <c>say words</c> (team chat).
+    /// </summary>
+    public string? Asks { get; init; }
+
     /// <summary>Brain acts through each seat's wire boundary (<c>--brain-wire</c>) rather than the production bot seats' entry.</summary>
     public bool BrainWire { get; init; }
 
@@ -232,10 +244,12 @@ public static class HeadlessMatch
         "             [--spectator-stream <dir> (records the spectator stream; chunk key in AMBERLINE_SPECTATOR_KEY)]\n" +
         "             [--wire150 <file> (writes every packet sent, as the 1.0.0.150 client reads it)]\n" +
         "             [--inject150 <file> (client packets in the 150 layout: '<seconds> <seat> <channel> <hex>', {hero} = the seat's hero)]\n" +
+        "       match duel|tune ... (bots against bots, to compare or tune their settings: SelfPlay)\n" +
         "exit: 0 natural end, 1 usage error, 2 minute cap reached, 3 crash";
 
     public static int RunCli(string[] args)
     {
+        if (args is ["duel" or "tune", ..]) return SelfPlay.RunCli(args);
         HeadlessMatchOptions options;
         try { options = Parse(args); }
         catch (ArgumentException exception)
@@ -345,6 +359,8 @@ public static class HeadlessMatch
         List<string>? roster = null;
         string? brain = null;
         List<int>? brainSeats = null;
+        List<int> personSeats = [];
+        string? asks = null;
         var brainWire = false;
         string? orderProfile = null, chaosProfile = null, tuningFile = null;
         var plans = new List<PlanBuilder>();
@@ -435,6 +451,16 @@ public static class HeadlessMatch
                             ? number : throw new ArgumentException("--brain-seats takes seats from 0 to 9, comma separated"))
                         .Distinct().ToList();
                     break;
+                case "--asks":
+                    asks = Value();
+                    if (!File.Exists(asks)) throw new ArgumentException($"--asks: no file '{asks}'");
+                    break;
+                case "--person-seats":
+                    personSeats = Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Select(text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number is >= 0 and <= 9
+                            ? number : throw new ArgumentException("--person-seats takes seats from 0 to 9, comma separated"))
+                        .Distinct().ToList();
+                    break;
                 case "--roster":
                     roster = [];
                     while (index + 1 < args.Count && !args[index + 1].StartsWith("--", StringComparison.Ordinal))
@@ -453,6 +479,7 @@ public static class HeadlessMatch
         if (plans.Select(plan => plan.Seat).Distinct().Count() != plans.Count) throw new ArgumentException("a seat can reconnect only once");
         if (plans.Any(plan => plan.Seat >= resolved.Length)) throw new ArgumentException($"--reconnect-seat must be a seat from 0 to {resolved.Length - 1}");
         if (brainSeats is not null && brain is null) throw new ArgumentException("--brain-seats needs a --brain");
+        if (personSeats.Any(seat => seat >= resolved.Length)) throw new ArgumentException($"--person-seats must be seats from 0 to {resolved.Length - 1}");
         if (brainSeats?.Any(seat => seat >= resolved.Length) == true) throw new ArgumentException($"--brain-seats must be seats from 0 to {resolved.Length - 1}");
         return new HeadlessMatchOptions(value,
             Path.GetFullPath(output ?? Path.Combine(Environment.CurrentDirectory, $"match-seed-{value}")),
@@ -462,6 +489,8 @@ public static class HeadlessMatch
             GameMode = gameMode,
             Brain = brain,
             BrainSeats = brainSeats,
+            PersonSeats = personSeats,
+            Asks = asks,
             BrainWire = brainWire,
             OrderProfile = orderProfile,
             ChaosProfile = chaosProfile,
@@ -625,6 +654,8 @@ public static class HeadlessMatch
         // Structures the team's heroes got the killing blow on (hero.TurretsKilled/InhibitorsKilled). A match that
         // ends on the minute cap writes no result envelope, so the scoreboard side of the report needs them here.
         var towers = new Dictionary<string, int>(StringComparer.Ordinal);
+        // The turrets and inhibitors each team is without at the end, whoever struck last (minions finish many).
+        var fallen = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var team in new[] { Team.Order, Team.Chaos })
         {
             var heroes = driver is null ? Array.Empty<Entity>() : driver.Runtime.Session.Participants
@@ -635,6 +666,8 @@ public static class HeadlessMatch
                 Math.Round(heroes.Sum(hero => hero.MatchStatistics.TotalDamageDealt), 1),
                 Math.Round(heroes.Sum(hero => hero.MatchStatistics.GoldEarned), 1), heroes.Sum(hero => hero.Level));
             towers[team.ToString()] = heroes.Sum(hero => hero.TurretsKilled + hero.InhibitorsKilled);
+            fallen[team.ToString()] = driver is null ? 0 : driver.Runtime.World.Entities.Values.Count(unit => unit.Team == team && !unit.Alive &&
+                unit.Kind is EntityKind.Turret or EntityKind.Inhibitor);
         }
         // Per-seat bot measurements (BotMeasure): diagnostics for judging a change to the bot port.
         var bots = new List<Dictionary<string, object?>>();
@@ -731,6 +764,11 @@ public static class HeadlessMatch
             ["monster_kills"] = monsterKills,
             ["turret_shots"] = driver?.TurretShots ?? 0,
             ["towers_taken"] = towers,
+            ["structures_lost"] = fallen,
+            // Each team's nexuses down at the end, and what moved the units: "client" as on the live server, "fallback" the server's plain mover.
+            ["nexus_lost"] = new[] { Team.Order, Team.Chaos }.ToDictionary(team => team.ToString(),
+                team => (object?)(driver?.Runtime.World.Entities.Values.Count(unit => unit.Kind == EntityKind.Nexus && unit.Team == team && !unit.Alive) ?? 0)),
+            ["movement_engine"] = driver is null ? null : driver.Runtime.Movement.HelperSummary()?.Contains("engine=Helper", StringComparison.Ordinal) == true ? "client" : "fallback",
             ["hero_stalls"] = new Dictionary<string, object?>
             {
                 ["episodes"] = motion?.StallEpisodes ?? 0,
@@ -848,6 +886,7 @@ public static class HeadlessMatch
         }
         Directory.CreateDirectory(outDirectory);
         File.WriteAllText(Path.Combine(outDirectory, "bot-report.csv"), csv.ToString());
+        driver.Fates.Write(outDirectory);
         if (driver.Brains is { } seatsOfBrains)
             File.WriteAllText(Path.Combine(outDirectory, "bots-report.json"), System.Text.Json.JsonSerializer.Serialize(seatsOfBrains.Report(final: true),
                 new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
@@ -959,6 +998,7 @@ public static class HeadlessMatch
             });
             for (var seat = 0; seat < roster.Length; seat++) _peerOf[seat + 1] = seat;
             if (options.Brain is not null) Brains = AttachBrains(options);
+            Fates = MinionFates.Watch(Runtime, () => GameSeconds);
             foreach (var plan in options.Reconnects) _reconnects.Add(new ReconnectDirector(this, plan, log));
             log.Write("SESSION", "INFO", "match.composed", new Dictionary<string, object?>
             {
@@ -970,6 +1010,8 @@ public static class HeadlessMatch
 
         /// <summary>NOT RETAIL (Sundial port, step 1): the brain seats, null when every seat runs Bot.luaobj.</summary>
         public BrainSeats? Brains { get; }
+
+        public MinionFates Fates { get; }
 
         /// <summary>The brain on the brain seats (the report's controller column).</summary>
         public string BrainName => _options.Brain ?? "script";
@@ -984,16 +1026,19 @@ public static class HeadlessMatch
             var gameplay = Runtime.Dependencies.Gameplay;
             var navigation = Runtime.Navigation;
             var catalog = new ItemCatalog(GameData.Default.Paths);
+            var participants = Runtime.Session.Participants;
             var brains = new BrainSeats(Runtime.World, Runtime.Combat, Runtime.Spells, Runtime.Waves, Runtime.Bots,
                 (seat, unit) => seat.View.Visible.Contains(unit.NetId))
             {
                 Height = point => navigation.HeightAt(point),
                 // As ProductionMatchComposition: without the map the brains play every map as Summoner's Rift.
                 Map = options.MapId,
+                People = options.PersonSeats.Select(index => participants[index]).ToList(),
                 Jungle = Runtime.Jungle,
                 Treeline = Runtime.Treeline,
                 Brush = BrainSeats.BrushPatches(navigation),
                 Walkable = point => navigation.IsPathingWalkable(point),
+                Say = (seat, line, all) => _log.Write("GAMEPLAY", "INFO", "bots.chat", new Dictionary<string, object?> { ["seat"] = seat.ChampionName, ["text"] = line, ["all"] = all }),
                 ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, options.GameMode ?? GameMaps.ModeOf(options.MapId)), options.MapId),
                 CanShop = hero => MapDefinitions.TeamSpawn(hero.Team) is var spawn &&
                     Math.Sqrt(Math.Pow(hero.Position.X - spawn.X, 2) + Math.Pow(hero.Position.Z - spawn.Z, 2)) < 1000.0 || !hero.Alive,
@@ -1016,7 +1061,6 @@ public static class HeadlessMatch
             };
             var tuning = BotTuning.Load(options.TuningFile);
             if (tuning.Error is { } error) throw new ArgumentException($"--bot-tuning: {error}");
-            var participants = Runtime.Session.Participants;
             var seats = options.BrainSeats ?? Enumerable.Range(0, participants.Count).ToList();
             var junglers = JunglerSeats(participants.Select(seat => seat.ChampionName).ToList(), options);
             // Lanes are shared out per team, so a roster of two marksmen and two supports does not stack four in one lane.
@@ -1032,15 +1076,42 @@ public static class HeadlessMatch
                 };
                 foreach (var index in team)
                 {
+                    var profile = tuning[participants[index].Team == Team.Order ? options.OrderProfile : options.ChaosProfile,
+                        BotTuning.ModeOf(options.MapId, GameMaps.IsAram(options.MapId, options.GameMode))];
+                    if (options.PersonSeats.Contains(index)) profile = profile with { TeamMind = false };
                     IBrain brain = options.Brain == "utility"
-                        ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index)),
-                            tuning[participants[index].Team == Team.Order ? options.OrderProfile : options.ChaosProfile])
+                        ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index)), profile)
                         : new MinimalBrain();
                     if (junglers.Contains(index)) brains.Attach(participants[index], brain, GameMaps.IsTreeline(options.MapId) ? 0 : 1, jungler: true);
                     else brains.Attach(participants[index], brain, lanes[members.IndexOf(index)]);
                 }
             }
             return brains;
+        }
+
+        private Queue<(double At, int Seat, string[] Words)>? _asks;
+
+        /// <summary>The asks of <see cref="HeadlessMatchOptions.Asks"/> now due, as the session hands a person's to the brains.</summary>
+        private void RunAsks()
+        {
+            if (Brains is null || _options.Asks is null) return;
+            _asks ??= new(File.ReadLines(_options.Asks).Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(words => words.Length >= 3)
+                .Select(words => (double.Parse(words[0], CultureInfo.InvariantCulture), int.Parse(words[1], CultureInfo.InvariantCulture), words[2..])).OrderBy(ask => ask.Item1));
+            var participants = Runtime.Session.Participants;
+            while (_asks.TryPeek(out var next) && next.At <= Runtime.Combat.CurrentTime)
+            {
+                var (_, seat, words) = _asks.Dequeue();
+                var from = participants[seat];
+                if (words[0] == "say") { Brains.Hear(from, team: true, string.Join(' ', words[1..])); continue; }
+                if (words[0] == "hero")
+                {
+                    if (participants.Where(other => other.Team != from.Team).ElementAtOrDefault(int.Parse(words[1], CultureInfo.InvariantCulture))?.Hero is { Alive: true } hero &&
+                        from.View.Visible.Contains(hero.NetId)) Brains.Pinged(from, hero.Position, hero.NetId, danger: false);
+                    continue;
+                }
+                Brains.Pinged(from, new Position2(double.Parse(words[1], CultureInfo.InvariantCulture), double.Parse(words[2], CultureInfo.InvariantCulture)), 0,
+                    danger: words[0] == "danger");
+            }
         }
 
         public IReadOnlyList<ReconnectReport> ReconnectReports() => _reconnects.Select(director => director.Report()).ToArray();
@@ -1330,6 +1401,7 @@ public static class HeadlessMatch
             var gcPause = GC.GetTotalPauseDuration();
             Runtime.Tick(Step);
             if (_options.Tutorial) PilotTutorial();
+            RunAsks();
             Brains?.Tick();
             Inject150();
             // MatchRuntimeNetwork.Tick: the returning seat's state burst follows the simulation step and its delivery flush.

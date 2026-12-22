@@ -1075,6 +1075,7 @@ internal static class ProductionMatchComposition
             };
             // Amber Classic: the persons' chat lines reach the brains (gank requests, "gj" / "gg").
             chat.Heard = brainSeats.Hear;
+            session.MapPinged = brainSeats.Pinged;
             var botSeats = session.Participants.Where(seat => seat.IsBot).ToList();
             foreach (var team in botSeats.GroupBy(seat => seat.Team))
             {
@@ -1103,7 +1104,7 @@ internal static class ProductionMatchComposition
                 for (var k = 0; k < members.Count; k++)
                 {
                     Amberline.Simulation.Bots.Brains.IBrain brain = brainKind == "utility"
-                        ? new Amberline.Simulation.Bots.Brains.UtilityBrain(unchecked((uint)members[k].PlayerId), tuning[members[k].BotProfile])
+                        ? new Amberline.Simulation.Bots.Brains.UtilityBrain(unchecked((uint)members[k].PlayerId), tuning[members[k].BotProfile, Amberline.Simulation.Bots.Brains.BotTuning.ModeOf(mapId, aram)])
                         : new Amberline.Simulation.Bots.Brains.MinimalBrain();
                     // The jungler keeps the mid lane's route for its walks home and for its lane play after twenty minutes.
                     // The Twisted Treeline has no mid lane: its jungler keeps the top lane's route (0).
