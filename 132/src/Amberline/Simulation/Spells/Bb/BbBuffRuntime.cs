@@ -1323,7 +1323,8 @@ internal sealed class BbBuffRuntime
                 instance.StatsNextAt = _host.Spells.CurrentTime + StatsUpdateInterval;
                 continue;
             }
-            _router.RunBuffHook(instance, "OnBuffActivate", request.Caster);
+            if (known && !raised) Reactivate(instance, request.Caster);
+            else _router.RunBuffHook(instance, "OnBuffActivate", request.Caster);
             // Reconstruction (M3): the stats hook runs on its own 0.25 s grid (see StatsUpdateInterval), so a stats hook that reads
             // what OnBuffActivate just wrote (Overload's CooldownBonus, RadianceAura's halved minion bonus) would wait out the first
             // interval. The sample taken before the buff existed could not see it at all, so the hook is run again in this step (when the
@@ -1333,6 +1334,21 @@ internal sealed class BbBuffRuntime
             instance.StatsNextAt = _host.Spells.CurrentTime + StatsUpdateInterval;
         }
         return state;
+    }
+
+    /// <summary>
+    /// <c>OnBuffActivate</c> on an instance that already ran it (an overlapping re-add at its cap, batch 407). Reconstruction: the run stands for a
+    /// new instance in retail, where the old one removes its own effects when it ends; here both write the same variables, so an effect id the old
+    /// run stored and this one replaced waits in <see cref="BbBuffInstance.SupersededEffects"/> and goes with the buff. An id one run stores
+    /// twice is not kept: the script lost it, and Riot's 1.0.0.132 server never ends that effect (264 replays; BbNativeHandlers.SpellEffectCreate).
+    /// </summary>
+    private void Reactivate(BbBuffInstance instance, Entity caster)
+    {
+        var vars = instance.InstanceVars;
+        var earlier = _host.HeldEffects(vars);
+        _router.RunBuffHook(instance, "OnBuffActivate", caster);
+        foreach (var id in earlier.Except(_host.HeldEffects(vars)))
+            if (!_host.KilledEffects.Contains(id) && !instance.SupersededEffects.Contains(id)) instance.SupersededEffects.Add(id);
     }
 
     private static BbTable Copy(BbTable source)

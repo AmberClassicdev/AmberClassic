@@ -1150,13 +1150,9 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             if (call.Value("EffectIDVar") is { } idName)
             {
                 var table = call.Table("EffectIDVarTable", create: true);
-                // Reconstruction: a stack of a buff runs OnBuffActivate again on the one shared instance and overwrites the id the previous stack stored
-                // there (Rising Spell Force: a glow per stack in InstanceVars.Particle). Retail keeps an instance per stack, each removing its own effect when
-                // it ends; the overwritten id is kept with the buff and killed when the buff goes (BbBuffRuntime.OnRemoved).
-                if (id != 0u && _host.HasFrame && _host.Frame.Buff is { } instance && ReferenceEquals(table, instance.InstanceVars) &&
-                    table[idName] is double old && old > 0.0 && (uint)old != id && !_host.KilledEffects.Contains((uint)old) &&
-                    !instance.SupersededEffects.Contains((uint)old))
-                    instance.SupersededEffects.Add((uint)old);
+                // A script that stores two effects under one variable loses the first id, and Riot's 1.0.0.132 server never ends that effect: 0 of 661
+                // for Fizz's jump, 0 of 272 for Garen's Courage, 0 of 4869 for Jax's Empower (264 replays). What a re-run activation overwrites is
+                // another matter (BbBuffRuntime.Reactivate).
                 table[idName] = (double)id;
                 // Batch 726: the instance whose table keeps the id owns a persistent effect; its end retires one it left (BbSpellHost.RetireOwnedEffects).
                 if (persistent && id != 0u) _host.OwnEffect(table, id);

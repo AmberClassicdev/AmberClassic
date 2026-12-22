@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using Amberline.Core;
+using Amberline.Network.Protocol;
 using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
@@ -79,5 +81,77 @@ public static class ReplayEffectChecks
         TestAssert.True(match.Foe.Health < health, "fixture: the E hits Orianna");
         TestAssert.Equal(1, own.Packets.Count(item => EffectNamed(item.Packet, "akali_shadowSwipe_tar")), "Akali's client gets akali_shadowSwipe_tar once");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+
+    // Two effects stored under one variable: the script keeps the second id only, and Riot's server never ends the first. Replays (killed of
+    // created): FizzJump's jump 0 of 661, GarenDefense's two 0 of 272, GarenJusticePreCast's cast 0 of 183, RivenMartyr's cast effects 0 of 1223 and
+    // 0 of 1424 (its weapon effect, the last id, 1205 of 1423), EmpowerTwo's first weapon effect 0 of 4869 (the second 4380 of 4428).
+    [Check("scripting.replay-fx-an-effect-whose-id-the-script-overwrites-is-never-killed")]
+    public static void AnEffectWhoseIdTheScriptOverwritesIsNeverKilled()
+    {
+        foreach (var (champion, slot, distance, lost, kept) in new[]
+        {
+            ("Garen", 3, 200.0, new[] { "garen_damacianJustice_cas_instant" }, "garen_damacianJustice_cas_sword"),
+            ("Riven", 1, 125.0, ["exile_W_cast_01", "exile_W_cast_02"], "exile_W_weapon_cas"),
+            ("Jax", 1, 125.0, ["armsmaster_empower_self_01"], "armsmaster_empower_buf"),
+        })
+        {
+            using var match = new Match(champion, foeChampion: "Orianna");
+            match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+            match.Learn(3);
+            match.Refill();
+            match.Foe.Position = match.Hero.Position + new Position2(distance, 0);
+            var own = Observe(match, Team.Order, match.Hero);
+            match.Advance(0.2);
+            TestAssert.True(match.Cast(slot, slot == 3 ? match.Foe : match.Hero), $"{champion}'s spell is cast: " + match.CanCast(slot).Reason);
+            if (champion == "Jax") TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "the empowered attack starts");
+            match.Advance(12.0);
+            var packets = own.Packets.Select(item => item.Packet).ToArray();
+            var killed = packets.Where(packet => packet.Plaintext.Span[0] == FxPackets.KillOpcode)
+                .Select(packet => BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..])).ToHashSet();
+            uint[] Ids(string name) => packets.Where(packet => EffectNamed(packet, name))
+                .Select(packet => BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[25..])).ToArray();
+            foreach (var name in lost)
+            {
+                TestAssert.True(Ids(name).Length > 0, $"{name} is sent");
+                TestAssert.True(Ids(name).All(id => !killed.Contains(id)), $"{name}, whose id the script lost, runs out on the client's clock");
+            }
+            TestAssert.True(Ids(kept).Length > 0 && Ids(kept).All(killed.Contains), $"{kept}, whose id the script kept, is killed by it");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+    }
+
+    // A killing blow: the death packet, then the hit effect bound to the unit that died. Replays: Parrrley's hit effect 4570 times on a unit that died of
+    // it, Primordial Burst's 74, Righteous Fury's nova 1143, each with flags 0, that unit as its bind, no target object and no bone.
+    [Check("scripting.replay-fx-a-killing-blow-binds-its-hit-effect-to-the-dead-unit")]
+    public static void AKillingBlowBindsItsHitEffectToTheDeadUnit()
+    {
+        foreach (var (champion, slot, effect, minion) in new[]
+        {
+            ("Gangplank", 0, "pirate_parley_tar", false), ("Gangplank", 0, "pirate_parley_tar", true), ("Veigar", 3, "permission_mana_flare_tar", false),
+        })
+        {
+            using var match = new Match(champion, foeChampion: "Orianna");
+            match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+            match.Learn(3);
+            match.Refill();
+            match.Foe.Position = match.Hero.Position + new Position2(300, 0);
+            var victim = minion ? LaneMinion(match, match.Hero.Position + new Position2(0, 300)) : match.Foe;
+            var own = Observe(match, Team.Order, match.Hero);
+            match.Advance(0.2);
+            victim.Health = 5;
+            TestAssert.True(match.Cast(slot, victim), $"{champion}'s spell is cast: " + match.CanCast(slot).Reason);
+            match.Advance(1.5);
+            TestAssert.False(victim.Alive, "fixture: the hit kills");
+            var packets = own.Packets.Select(item => item.Packet).ToArray();
+            var death = Array.FindIndex(packets, packet => packet.Plaintext.Span[0] is 0x62 or 0xA7 &&
+                BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == victim.NetId);
+            var hit = Array.FindIndex(packets, packet => EffectNamed(packet, effect));
+            TestAssert.True(death >= 0 && hit > death, $"{effect} follows the death packet (death {death}, effect {hit})");
+            var span = packets[hit].Plaintext.Span;
+            TestAssert.Equal((0, 0u, 0u, victim.NetId), ((int)BinaryPrimitives.ReadUInt16LittleEndian(span[10..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(span[16..]), BinaryPrimitives.ReadUInt32LittleEndian(span[21..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(span[29..])), $"{effect}: flags 0, no bone, no target object, bound to the dead unit");
+        }
     }
 }

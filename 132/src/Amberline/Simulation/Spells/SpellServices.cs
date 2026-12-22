@@ -320,10 +320,10 @@ public interface ISpellEffectSink
         Func<(Position2 Source, Position2 Target)>? livePositions = null,
         ushort flags = 0, string? targetBoneName = null, UnboundEffectFallback? unbound = null, Team? fowTeam = null,
         double fowRadius = 0.0);
-    /// <summary>Batch 582: a default hit pass effect, placed in the world at <paramref name="position"/>, <paramref name="height"/> above the ground,
-    /// and not attached to <paramref name="bindNetId"/> (0x8C flags 0x08; <see cref="ProtocolSpellEffectSink.CreateHitEffect"/>).</summary>
-    uint CreateHitEffect(string effectName, Position2 position, uint bindNetId, double height) =>
-        CreateEffect(effectName, position, bindNetId: bindNetId, flags: 0x08);
+    /// <summary>A default hit pass effect: 0x8D with flags 0, bound to the unit hit, no target object and no bone
+    /// (<see cref="ProtocolSpellEffectSink.CreateHitEffect"/>).</summary>
+    uint CreateHitEffect(string effectName, Position2 position, uint bindNetId) =>
+        CreateEffect(effectName, position, bindNetId: bindNetId);
     void KillEffect(uint effectNetId);
     /// <summary>Batch 726: a persistent effect whose owner ended without removing it stops replaying on late sight; only a copy a late sight
     /// replayed is killed (<c>BbSpellHost.RetireOwnedEffects</c>). Capture-only sinks have no views.</summary>
