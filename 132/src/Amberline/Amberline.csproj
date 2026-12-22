@@ -8,6 +8,8 @@
     <Compile Include="$(HostRoot)src\Amberline\**\*.cs" LinkBase="host" />
     <!-- 1.0.0.132 copy: an order held behind a cast's windup goes out on the first step past its cast frame, as Riot's 132 server did. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\SpellWindup.cs" />
+    <!-- 1.0.0.132 copy: a cast spell's shipped script is read once a match, not once for each champion's closure (server time). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbScriptSet.cs" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
   </ItemGroup>
 </Project>

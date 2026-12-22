@@ -150,7 +150,7 @@ internal static class ProductionMatchComposition
             // sequence above; sharing it consumes a stats ID on every reveal.
             _ => checked((uint)world.Clock.SyncId()),
             (entity, move) => movement.FirstCollisionDashLanding(entity, move));
-        var environment = new NavigationGridVisionEnvironment(navigation);
+        var environment = new MatchVisionEnvironment(new NavigationGridVisionEnvironment(navigation));
         var delivery = new ReplicationDelivery(world, replication, environment,
             team => holder.ItemVision.Providers(team),
             (team, point) => holder.ItemVision.RevealsStealthAt(team, point),
@@ -370,6 +370,11 @@ internal static class ProductionMatchComposition
             if (!brainWindow)
                 return VisibilityRules.EnumerateTeamProviders(world, team, delivery.Balls,
                     vision => holder.ItemVision.EnumerateProviders(vision));
+            return VisionList(team);
+        }
+
+        IReadOnlyList<VisionProvider> VisionList(Team team)
+        {
             if (brainVision.TryGetValue(team, out var kept)) return kept;
             var built = VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.ItemVision.Providers);
             brainVision[team] = built;
@@ -989,13 +994,15 @@ internal static class ProductionMatchComposition
             // NOT RETAIL (Amber Classic, CPU, 19 December 2026): while the brains decide, whether a team sees a unit is answered once and
             // shared by every brain of that team (each brain asked it again for every unit at each of its decisions).
             var brainSight = new Dictionary<(Team, uint), bool>();
+            var sightNow = new Amberline.Simulation.Bots.Brains.TeamSightNow(world, environment);
             var brainSeats = new Amberline.Simulation.Bots.Brains.BrainSeats(world, combat, spells, waves, bots,
                 (seat, unit) =>
                 {
                     if (unit.Team == seat.Team) return true;
                     if (!brainWindow) return TeamSight(seat.Team, unit);
                     if (!brainSight.TryGetValue((seat.Team, unit.NetId), out var seen))
-                        brainSight[(seat.Team, unit.NetId)] = seen = TeamSight(seat.Team, unit);
+                        brainSight[(seat.Team, unit.NetId)] = seen = sightNow.Sees(seat.Team, VisionList(seat.Team),
+                            point => holder.ItemVision.RevealsStealthAt(seat.Team, point), unit);
                     return seen;
                 })
             {

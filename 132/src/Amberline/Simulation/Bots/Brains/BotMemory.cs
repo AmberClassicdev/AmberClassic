@@ -39,7 +39,7 @@ public sealed class BotMemory
     }
 
     private readonly Store _known;
-    private readonly Store _pending = new();
+    private Store _pending = new();
     private readonly Dictionary<string, int> _saved = new(StringComparer.Ordinal);
     private readonly object _gate = new();
 
@@ -224,34 +224,65 @@ public sealed class BotMemory
 
     // --- the file ---
 
-    /// <summary>Merges this game's new learning into the file as it stands now.</summary>
+    // Held for the whole read, merge and write; _gate, which the match's thread takes, only while the learning changes hands.
+    private readonly object _fileGate = new();
+    private Task _saving = Task.CompletedTask;
+
+    /// <summary>
+    /// <see cref="Save"/> away from the match's thread (server time, 22 December 2026: with the server's 577 KB file the merge took 13 to 16 ms
+    /// of one step here, each minute, and the server is slower). One at a time: while one runs, the new learning waits for the next.
+    /// </summary>
+    public Task SaveInBackground()
+    {
+        if (_saving.IsCompleted) _saving = Task.Run(Save);
+        return _saving;
+    }
+
+    /// <summary>Merges this game's new learning into the file as it stands now; returns once it is written, after any save already running.</summary>
     public void Save()
     {
-        lock (_gate)
+        if (Path is null) return;
+        lock (_fileGate)
         {
-            if (Path is null) return;
-            if (_pending.Attacks.Count + _pending.Engage.Count + _pending.Cells.Count + _pending.Threat.Count + _pending.Throws.Count == 0) return;
+            Store fresh;
+            lock (_gate)
+            {
+                fresh = _pending;
+                if (fresh.Attacks.Count + fresh.Engage.Count + fresh.Cells.Count + fresh.Threat.Count + fresh.Throws.Count == 0) return;
+                _pending = new Store();
+            }
             try
             {
                 var file = Read(Path);
-                foreach (var (key, entry) in _pending.Attacks) file.Attacks[key] = Merge(file.Attacks.GetValueOrDefault(key), entry.Factor, entry.Samples);
-                foreach (var (key, tally) in _pending.Engage) file.Engage[key] = Add(file.Engage.GetValueOrDefault(key), tally);
-                foreach (var (key, cell) in _pending.Cells) file.Cells[key] = Add(file.Cells.GetValueOrDefault(key), cell);
-                foreach (var (key, entry) in _pending.Threat) file.Threat[key] = Merge(file.Threat.GetValueOrDefault(key), entry.Factor, entry.Samples);
-                foreach (var (key, tally) in _pending.Throws) file.Throws[key] = Add(file.Throws.GetValueOrDefault(key), tally);
+                foreach (var (key, entry) in fresh.Attacks) file.Attacks[key] = Merge(file.Attacks.GetValueOrDefault(key), entry.Factor, entry.Samples);
+                foreach (var (key, tally) in fresh.Engage) file.Engage[key] = Add(file.Engage.GetValueOrDefault(key), tally);
+                foreach (var (key, cell) in fresh.Cells) file.Cells[key] = Add(file.Cells.GetValueOrDefault(key), cell);
+                foreach (var (key, entry) in fresh.Threat) file.Threat[key] = Merge(file.Threat.GetValueOrDefault(key), entry.Factor, entry.Samples);
+                foreach (var (key, tally) in fresh.Throws) file.Throws[key] = Add(file.Throws.GetValueOrDefault(key), tally);
                 var temp = Path + "." + Environment.ProcessId + ".tmp";
                 File.WriteAllText(temp, JsonSerializer.Serialize(file, new JsonSerializerOptions { WriteIndented = true }));
                 File.Move(temp, Path, overwrite: true);
-                _pending.Attacks.Clear();
-                _pending.Engage.Clear();
-                _pending.Cells.Clear();
-                _pending.Threat.Clear();
-                _pending.Throws.Clear();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
             {
-                // Kept for the next save.
+                KeepForNextSave(fresh);
             }
+        }
+    }
+
+    /// <summary>A save that failed: its learning goes back with what was learned meanwhile.</summary>
+    private void KeepForNextSave(Store fresh)
+    {
+        lock (_gate)
+        {
+            // An attack entry carries the game's latest factor, so the one learned meanwhile wins (Learn).
+            foreach (var (key, entry) in fresh.Attacks)
+                _pending.Attacks[key] = _pending.Attacks.GetValueOrDefault(key) is { } newer ? new Entry(newer.Factor, newer.Samples + entry.Samples) : entry;
+            foreach (var (key, tally) in fresh.Engage) _pending.Engage[key] = Add(_pending.Engage.GetValueOrDefault(key), tally, capped: false);
+            foreach (var (key, cell) in fresh.Cells) _pending.Cells[key] = Add(_pending.Cells.GetValueOrDefault(key), cell, capped: false);
+            foreach (var (key, entry) in fresh.Threat)
+                _pending.Threat[key] = Merge(_pending.Threat.GetValueOrDefault(key), entry.Factor, entry.Samples, cap: int.MaxValue);
+            foreach (var (key, tally) in fresh.Throws) _pending.Throws[key] = Add(_pending.Throws.GetValueOrDefault(key), tally, capped: false);
         }
     }
 
