@@ -1210,6 +1210,7 @@ public sealed class BrainSeats
             view.MaxHealth = unit.MaxHealth;
             view.Health = unit.MaxHealth;
             view.Armor = unit.Armor;
+            view.Shrine = unit.Kind == EntityKind.Turret && TurretRules.IsShrineTurret(unit);
         }
         if (!visible)
         {
@@ -1434,34 +1435,29 @@ public sealed class BrainSeats
     private int LaneOfSideStructure(Entity unit)
     {
         var name = unit.Name ?? "";
-        if (name.Contains("_C", StringComparison.Ordinal)) return -1;
-        // Amber Classic (owner, 18 December 2026: "on the Twisted Treeline the bots mix up TOP and BOT when they call 2 enemies here"):
-        // a Twisted Treeline structure's lane is the lane route it stands on (0 for L, 2 for R, the routes the waves walk), not its map
-        // name's letter, which this port never checked against the map.
-        if (GameMaps.IsTreeline(Map) && _waves is not null && MapDefinitions.Lanes.Contains("L") && MapDefinitions.Lanes.Contains("R"))
+        if (GameMaps.IsTreeline(Map))
         {
-            static double Gap(IReadOnlyList<Position2> route, Position2 at)
-            {
-                var best = double.MaxValue;
-                for (var i = 1; i < route.Count; i++)
-                {
-                    var a = route[i - 1];
-                    var b = route[i];
-                    var dx = b.X - a.X;
-                    var dz = b.Z - a.Z;
-                    var squared = dx * dx + dz * dz;
-                    var t = squared > 0.0 ? Math.Clamp(((at.X - a.X) * dx + (at.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
-                    var x = at.X - (a.X + t * dx);
-                    var z = at.Z - (a.Z + t * dz);
-                    best = Math.Min(best, x * x + z * z);
-                }
-                return best;
-            }
-            var left = _waves.LaneRoute(Team.Order, "L").ToList();
-            var right = _waves.LaneRoute(Team.Order, "R").ToList();
-            if (left.Count > 1 && right.Count > 1) return Gap(left, unit.Position) <= Gap(right, unit.Position) ? 0 : 2;
+            var routed = _waves is not null && MapDefinitions.Lanes.Contains("L") && MapDefinitions.Lanes.Contains("R");
+            TurretTier? tier = MapDefinitions.TurretTiers.TryGetValue(name, out var known) ? known : null;
+            return LaneOnTreeline(unit.Kind, tier, unit.Position,
+                routed ? _waves!.LaneRoute(Team.Order, "L").ToList() : [], routed ? _waves!.LaneRoute(Team.Order, "R").ToList() : []) ?? LaneOfStructure(unit);
         }
+        if (name.Contains("_C", StringComparison.Ordinal)) return -1;
         return LaneOfStructure(unit);
+    }
+
+    /// <summary>
+    /// A Twisted Treeline structure's lane. Amber Classic (owner, 18 December 2026: "on the Twisted Treeline the bots mix up TOP and BOT when
+    /// they call 2 enemies here"): the lane route it stands on (0 for L, 2 for R, the routes the waves walk), not its map name's letter.
+    /// 1.0.0.150 (22 December 2026): the base, -1, is the nexus, its turret and the fountain. Order's inhibitor turrets are named C_06 and
+    /// C_07 there (Chaos's L_01 and R_01), so by the name's C they counted as the base's, while each nexus had a lane. Null without routes.
+    /// </summary>
+    internal static int? LaneOnTreeline(EntityKind kind, TurretTier? tier, Position2 at, List<Position2> left, List<Position2> right)
+    {
+        if (kind == EntityKind.Nexus || tier is TurretTier.Nexus or TurretTier.Fountain) return -1;
+        if (left.Count < 2 || right.Count < 2) return null;
+        double Gap(List<Position2> route) => MinimalBrain.Distance(at, TeamMind.PointAt(route, TeamMind.Along(route, at)));
+        return Gap(left) <= Gap(right) ? 0 : 2;
     }
 
     /// <summary>

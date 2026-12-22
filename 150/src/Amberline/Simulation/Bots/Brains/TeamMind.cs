@@ -34,6 +34,7 @@ public sealed partial class TeamMind(Team team, WalkGrid? walk, BotTuning? tunin
     /// <summary>Takes in what one of the team's bots sees; the fights are read again every 0.2 s and the map every second.</summary>
     public void See(Observation o)
     {
+        RecallStructures(o);
         if (o.Time < _fightsAt) return;
         _fightsAt = o.Time + 0.2;
         foreach (var e in o.Enemies)
@@ -65,6 +66,20 @@ public sealed partial class TeamMind(Team team, WalkGrid? walk, BotTuning? tunin
         _mapAt = o.Time + 1.0;
         ReadMap(o, ours);
         if (BotTrace.On && (int)o.Time % 2 == 0) Trace(o, ours);
+    }
+
+    /// <summary>The health of their structures as last seen, as the client's own bars keep it: out of sight they read as whole (BrainSeats.View).</summary>
+    private readonly Dictionary<uint, double> _struck = new();
+
+    private void RecallStructures(Observation o)
+    {
+        foreach (var s in o.Structures)
+        {
+            if (s.Team == _team || s.Guardian) continue;
+            if (s.Dead) _struck.Remove(s.Id);
+            else if (s.Visible) _struck[s.Id] = s.Health;
+            else if (_struck.TryGetValue(s.Id, out var health)) s.Health = s.HealthAtAttack = health;
+        }
     }
 
     private void Trace(Observation o, List<UnitView> ours)
