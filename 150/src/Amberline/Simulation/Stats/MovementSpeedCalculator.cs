@@ -18,7 +18,7 @@ public static class MovementSpeedCalculator
             !double.IsFinite(additivePercent) || !double.IsFinite(multiplicativePercent))
             throw new ArgumentOutOfRangeException(nameof(baseSpeed));
 
-        var positiveAdditive = additivePercent;
+        var additive = additivePercent;
         var positiveMultiplicative = Math.Max(0.0, 1.0 + multiplicativePercent);
         var slows = new List<double>();
         var floor = 0.0;
@@ -27,20 +27,21 @@ public static class MovementSpeedCalculator
             ArgumentNullException.ThrowIfNull(payload);
             floor = Math.Max(floor, payload.MoveSpeedFloor);
             flatBonus += payload.MoveSpeedFlat;
-            if (payload.MoveSpeedPercent >= 0.0)
-                positiveAdditive += payload.MoveSpeedPercent;
+            // 1.0.0.150: IncPercentMovementSpeedMod is one sum, bonuses and slows alike, and only IncPercentMultiplicativeMovementSpeedMod slows
+            // stack at 35 % behind the strongest. Riot's replays (1.0.0.151, replicated speeds): Majestic Roar (the additive stat) on a hero with
+            // +5 % leaves 1 - 0.5 / 1.05 = 0.524 of the speed, on one with +8 % 0.537; with Exhaust 0.7 x 0.6 = 0.42; a feared minion
+            // (1 - 0.3 - 0.49) x 0.6. Two multiplicative ones, Exhaust and a 30 % Slow: 0.6 x (1 - 0.35 x 0.3) = 0.537.
+            // Batch 407: the shipped Slow writes its amount on both stats (UpdateBuffs, never run, holds the additive one); it is one slow.
+            var twice = payload.MoveSpeedPercent < 0.0 && payload.MoveSpeedPercent == payload.MoveSpeedMult;
+            if (!twice) additive += payload.MoveSpeedPercent;
 
             if (payload.MoveSpeedMult >= 0.0)
-                positiveMultiplicative *= Math.Max(0.0, 1.0 + payload.MoveSpeedMult);
-
-            // Batch 407 (Reconstruction): the two negative stages of one buff are one slow. The shipped Slow sets MoveSpeedMod on both
-            // IncPercentMovementSpeedMod and IncPercentMultiplicativeMovementSpeedMod; counting both as slows took one 25 percent Slow to
-            // 68.4 percent speed. The larger of the buff's own slows enters the stacked list once.
-            var slow = Math.Max(-Math.Min(payload.MoveSpeedPercent, 0.0), -Math.Min(payload.MoveSpeedMult, 0.0));
-            if (slow > 0.0) slows.Add(slow);
+                positiveMultiplicative *= 1.0 + payload.MoveSpeedMult;
+            else
+                slows.Add(-payload.MoveSpeedMult);
         }
 
-        var speed = (baseSpeed + flatBonus) * (1.0 + positiveAdditive) *
+        var speed = (baseSpeed + flatBonus) * Math.Max(0.0, 1.0 + additive) *
                     positiveMultiplicative;
         slows.Sort((left, right) => right.CompareTo(left));
         for (var index = 0; index < slows.Count; index++)
