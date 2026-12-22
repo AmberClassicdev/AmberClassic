@@ -75,6 +75,9 @@ BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", DeltaVar = "Speed", DeltaVarTable = "InstanceVars", Delta = 0 } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
+  -- His stalking run, sent again on every pass (Riot, 82 of 82 stealths: first 0.26 s after the buff, then every 0.26 s); RengarRunSpeed.lua
+  -- gives the clip of his speed back after the hunt.
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Run2", OwnerVar = "Owner" } },
   -- The hunt, as Riot's server ran it (RiotZed kit.rengar.r-traffic, 4.17 replay: the 1.0.0.150 replays do not show the other team's
   -- units): while RengarR lasts, every 0.26 s each enemy champion within the warning radius gets a mark on its head that is replaced by
   -- the next one and lives 0.52 s (the pulse of the hunt) and Rengar sees it (RengarRTrack). The radius is the spell's Effect3;
