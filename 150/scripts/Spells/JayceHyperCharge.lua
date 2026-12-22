@@ -5,7 +5,11 @@
 -- The hidden JayceHyperChargeVFX rides with it (same type and 3.6 s, gone when the shots are spent), as RiotZed records from 4.14-4.16
 -- traffic: its 150 file draws the second set of exhaust and weapon-gap effects (AutoBuffActivateEffect 1-4) that JayceHyperCharge's file does not.
 -- When the buff ends the override goes back to the transform's charged shot if it still waits (JaycePassiveRangedAttack), else is removed.
+-- The cast replaces ranged_attack1 and ranged_attack2 by the charged clips ranged_spell2_attack1 and 2, and nothing gives them back: in Riot's replays
+-- (1.0.0.146 to 152) they stay for the rest of the game, in both forms, from the first Hyper Charge on. Kept as Riot's players saw it.
 SelfExecuteBuildingBlocks = {
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "ranged_attack1", OverrideAnim = "ranged_spell2_attack1", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "ranged_attack2", OverrideAnim = "ranged_spell2_attack2", OwnerVar = "Owner" } },
   {Function = BBGetSpellEffect, Params = {DestVar = "Left", DestVarTable = "NextBuffVars", Effect = 1}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Percent", Effect = 4}},
   {Function = BBMath, Params = {Src1Var = "Percent", Src1Value = 0, Src2Value = 100, DestVar = "Scale", DestVarTable = "NextBuffVars", MathOp = MO_DIVIDE}},
