@@ -122,6 +122,62 @@ public static class EffectLife150Checks
         NoFailure(match);
     }
 
+    [Check("authored150.fox-fire-and-pale-cascade-sound-as-they-run-out")]
+    public static void OrbsRunOut()
+    {
+        // Riot's 1.0.0.150/151 replays: with a flame or an orb left when the time is up (Diana: 119 of 119 ends at 4 s, no other end).
+        foreach (var champion in new[] { "Ahri", "Diana" })
+        {
+            using var match = Arena(champion, 3000);
+            TestAssert.True(match.Cast(1, match.Hero), $"{champion}'s W casts");
+            match.Advance(3.0);
+            TestAssert.Equal(0, Ids(match, "Ahri_foxfire_obd-sound.troy").Count, $"{champion}: nothing while they turn");
+            match.Advance(3.0);
+            TestAssert.Equal(1, Ids(match, "Ahri_foxfire_obd-sound.troy").Count, $"{champion}: the sound once they run out");
+            NoFailure(match);
+        }
+    }
+
+    [Check("authored150.flash-draws-two-bursts-where-the-champion-leaves")]
+    public static void FlashEffects()
+    {
+        // Riot's 1.0.0.150/151 replays, 1 796 Flashes: summoner_flashback.troy twice at the start, every effect aimed at the arrival.
+        using var match = Arena("Annie", 3000);
+        match.Hero.SummonerSpells = ["SummonerFlash", "SummonerDot"];
+        var start = match.Hero.Position;
+        TestAssert.True(match.Runtime.Spells.HandleCastRequest(match.Hero, new SpellCastRequest(0, true, new Position3(start.X, 0, start.Z + 300),
+            new Position3(start.X, 0, start.Z + 300), 0), match.Now), "Flash casts");
+        match.Advance(0.2);
+        var end = match.Hero.Position;
+        TestAssert.True(Math.Abs(end.Z - start.Z) > 200, "the champion moved");
+        foreach (var (name, count) in new[] { ("summoner_flashback.troy", 2), ("Summoner_Cast.troy", 1), ("summoner_flash.troy", 2) })
+        {
+            var drawn = match.Log.EffectCalls.Where(call => string.Equals(call.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+            TestAssert.Equal(count, drawn.Count, name);
+            foreach (var call in drawn)
+            {
+                TestAssert.Near(start.Z, call.Source!.Value.Z, 1.0, name + " stands at the start");
+                TestAssert.True(Math.Abs(call.TargetPoint!.Value.Z - end.Z) < 40, name + " aims at the arrival");
+            }
+        }
+        NoFailure(match);
+    }
+
+    [Check("authored150.brand-second-attack-runs-its-own-script")]
+    public static void BrandAttacks()
+    {
+        // Riot's servers: BrandBasicAttack marks the chest (245 of 245), BrandBasicAttack2 the spine (85 of 85).
+        using var match = Arena("Brand", 400);
+        match.Hero.CritChance = 0;
+        match.Hero.HeroAutoAcquire = true;
+        match.Hero.AttackTarget = match.Foe.NetId;
+        match.Advance(25.0);
+        var bones = match.Log.EffectCalls.Where(call => string.Equals(call.Name, "BrandBasicAttack_tar.troy", StringComparison.OrdinalIgnoreCase))
+            .Select(call => call.Bone).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        TestAssert.True(bones.SetEquals(["C_BUFFBONE_GLB_CHEST_LOC", "Spine"]), $"both bones ({string.Join(", ", bones)})");
+        NoFailure(match);
+    }
+
     [Check("authored150.hecarim-two-rampage-stacks-light-the-weapon-twice")]
     public static void HecarimGlow()
     {

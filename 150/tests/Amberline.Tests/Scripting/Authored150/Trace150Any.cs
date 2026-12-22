@@ -46,6 +46,7 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(0.1); match.Clear();
         File.AppendAllText(Path.Combine(Path.GetTempPath(), "trace150.wire"),
             $"#hero {hero.NetId} {champion} order {hero.SkinId}\n#hero {annie.NetId} Annie chaos\n#hero {ally.NetId} LeeSin order\n");
+        var start = hero.Position;
         void Place()
         {
             annie.Health = annie.MaxHealth; ally.Health = ally.MaxHealth;
@@ -70,6 +71,14 @@ public static partial class ChampionLiveRegressionChecks
                 annie.Position = new Position2(hero.Position.X + 100.0, hero.Position.Z);
                 match.Runtime.Tick(0.1); match.Runtime.Delivery.Flush(); Trace150(match);
                 if (Allowed(slot, annie)) target = annie;
+                else
+                {
+                    // Annie can stand in a bush the champion has walked up to (Skarner's, Garen's or Akali's ultimate was never cast): both go back to the start.
+                    hero.Position = start;
+                    annie.Position = new Position2(start.X + gap, start.Z);
+                    match.Runtime.Tick(0.1); match.Runtime.Delivery.Flush(); Trace150(match);
+                    if (Allowed(slot, annie)) target = annie;
+                }
             }
             if (target is null)
             {

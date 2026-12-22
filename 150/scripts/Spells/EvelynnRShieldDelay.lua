@@ -1,6 +1,6 @@
--- NOT RETAIL. Agony's Embrace (1.0.0.150): the wait before the shield. EvelynnR.lua adds it on Evelynn for 0.5 s with InstanceVars.Shield; when it
--- ends she gains EvelynnRShield for 6 s. Riot's 1.0.0.151 traffic adds the shield 0.38 to 0.62 s after the hit (mean 0.48, 21 casts); the 0.5 is
--- a choice from that mean. Internal: Riot never sends such a buff.
+-- NOT RETAIL. Agony's Embrace (1.0.0.150): the wait before the shield. EvelynnR.lua adds it on Evelynn for 0.25 s with InstanceVars.Shield; when it
+-- ends, on her next pass (0.25 to 0.52 s after the hit), she gains EvelynnRShield for 6 s. Riot's 1.0.0.150/151 traffic: evelynn_r_shield.troy 0.26 to
+-- 0.49 s after evelynn_r_cas.troy in 35 of 36 casts, mean 0.40. Internal: Riot never sends such a buff.
 OnBuffActivateBuildingBlocks = {
   {Function = BBRequireVar, Params = {RequiredVar = "Shield", RequiredVarTable = "InstanceVars"}},
 }

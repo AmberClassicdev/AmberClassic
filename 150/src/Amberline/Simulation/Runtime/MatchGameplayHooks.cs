@@ -400,12 +400,12 @@ public sealed partial class MatchGameplayHooks : ICombatHooks, IHeroStatsHooks, 
     /// (<c>Deceive</c>, <c>VayneTumbleFade</c> and <c>HideInShadows</c> hold only a <c>BuffOnSpellCast</c>; Deceive's <c>BuffOnPreAttack</c> arms its
     /// crit bonus and nothing else, which one empowered swing per stealth presupposes), so retail's server ends them natively. Every shipped
     /// stealth buff the server adds with <c>BUFF_Invisibility</c> is one of those: Shaco's Deceive, Evelynn's and Twitch's and Wukong's hides.
-    /// The buff goes through the lifecycle, so its <c>OnBuffDeactivate</c> (Deceive's cooldown, unseal and fade) runs. KhazixRStealth is one too, though
-    /// Riot's 1.0.0.151 server sent it as BUFF_Haste (152 of 152 adds).
+    /// The buff goes through the lifecycle, so its <c>OnBuffDeactivate</c> (Deceive's cooldown, unseal and fade) runs. KhazixRStealth and EvelynnStealthMarker are too, though
+    /// Riot's 1.0.0.151 server sent them as BUFF_Haste (152 of 152 adds) and BUFF_CombatEnchancer (196 of 196).
     /// </summary>
     public void BreakAttackStealth(Entity attacker)
     {
-        foreach (var buff in attacker.Buffs.Where(buff => (buff.Type == BuffType.Invisibility || buff.Name == "KhazixRStealth") && buff.Slot >= 0).ToArray())
+        foreach (var buff in attacker.Buffs.Where(buff => (buff.Type == BuffType.Invisibility || buff.Name is "KhazixRStealth" or "EvelynnStealthMarker") && buff.Slot >= 0).ToArray())
             Buffs.RemoveBuff(attacker, buff.Slot);
     }
 
