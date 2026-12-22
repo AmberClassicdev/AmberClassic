@@ -160,10 +160,12 @@ public sealed partial class TeamMind
     /// </summary>
     private void Hold(Observation o, List<UnitView> alive, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free)
     {
+        AllHome = false;
         foreach (var s in o.Structures.Where(s => s.Team == _team && !s.Dead && !s.Guardian && !s.Shrine)
                      .OrderByDescending(s => s.Kind == UnitKind.Nexus ? 3 : s.RoleLane < 0 ? 2 : s.Kind == UnitKind.Inhibitor ? 1 : 0))
         {
-            var raiders = o.Enemies.Where(e => !e.Dead && MinimalBrain.Distance(e.Position, s.Position) < 1700.0).ToList();
+            var reach = RaidReach(o, s, out var all);
+            var raiders = o.Enemies.Where(e => !e.Dead && MinimalBrain.Distance(e.Position, s.Position) < reach).ToList();
             var basic = s.RoleLane < 0 || s.Kind == UnitKind.Inhibitor;
             if (raiders.Count == 0 || (Laning && raiders.Count < 3 && !basic)) continue;
             var held = new List<Fighter>();
@@ -174,14 +176,15 @@ public sealed partial class TeamMind
             foreach (var (u, eta) in alive.Where(u => !u.Recalling && (u.HealthFraction > 0.35 || basic))
                          .Select(u => (u, Eta: Math.Max(0.0, Walk(u.Position, s.Position) - 700.0) / Math.Max(200.0, u.MoveSpeed))).OrderBy(x => x.Eta))
             {
-                if (eta > (basic ? 30.0 : 14.0) || !(free.Contains(u.Id) || u.Player)) continue;
+                if (eta > (all ? 45.0 : basic ? 30.0 : _siege >= 0 && raiders.Count < 2 ? 7.0 : 14.0) || !(free.Contains(u.Id) || u.Player)) continue;
                 // Not one who stands at their turret: the one falling there is worth the one lost here.
                 if (!basic && OrdersOf(u.Id) is { Kind: Errand.Press or Errand.Boss } busy && MinimalBrain.Distance(u.Position, busy.At) < 2500.0) continue;
                 held.Add(Strength(u, Math.Min(eta, 4.0)));
                 if (free.Contains(u.Id)) sent.Add(u.Id);
-                if (Judge(held, them) >= 0.2) { won = true; break; }
+                if (!all && Judge(held, them) >= 0.2) { won = true; break; }
             }
             if (!won && !basic) continue;
+            AllHome |= all;
             var lane = s.RoleLane >= 0 ? s.RoleLane : lanes.OrderBy(l => MinimalBrain.Distance(PointAt(l.Route, Along(l.Route, raiders[0].Position)), raiders[0].Position)).First().Id;
             foreach (var id in sent)
             {
@@ -199,7 +202,7 @@ public sealed partial class TeamMind
     private double Press(Observation o, List<UnitView> fit, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free, out Action? apply)
     {
         apply = null;
-        var baron = o.Self.Buffs.Contains("ExaltedWithBaronNashor") || o.Allies.Any(a => !a.Dead && a.Buffs.Contains("ExaltedWithBaronNashor"));
+        var baron = Empowered(o.Self.Buffs) || o.Allies.Any(a => !a.Dead && Empowered(a.Buffs));
         UnitView? best = null;
         var bestLane = -1;
         var bestScore = 0.0;
@@ -207,6 +210,8 @@ public sealed partial class TeamMind
         foreach (var lane in lanes)
         {
             if (lane.Next is not { } s) continue;
+            // A team of three keeps to the lane it has chosen (SiegeLane); the other's structure only in the enemy's absence.
+            if (_siege >= 0 && lane.Id != _siege && Lead <= 0) continue;
             var limit = Laning ? 9.0 : Math.Max(20.0, Window);
             var going = fit.Where(u => free.Contains(u.Id) || u.Player && MinimalBrain.Distance(u.Position, s.Position) < 2500.0)
                 .Select(u => (Unit: u, Eta: Math.Max(0.0, Walk(u.Position, s.Position) - 900.0) / Math.Max(200.0, u.MoveSpeed)))
@@ -285,7 +290,8 @@ public sealed partial class TeamMind
         {
             var baron = camp.Index == o.BaronCamp;
             if ((!baron && camp.Index != o.DragonCamp) || camp.Index < 0 || camp.DownUntil > o.Time + 5.0 || camp.Monsters.Count == 0) continue;
-            if (o.Time < (baron ? 900.0 : 300.0)) continue;
+            // The Treelines' own come up by the map's clock (Vilemaw at ten minutes): no camp is listed with monsters before.
+            if (o.Time < (treeline ? 300.0 : baron ? 900.0 : 300.0)) continue;
             var kept = _boss == camp.Index && o.Time < _bossUntil;
             var going = fit.Where(u => free.Contains(u.Id) || (u.Player && MinimalBrain.Distance(u.Position, camp.Position) < 2000.0))
                 .Select(u => (Unit: u, Eta: Math.Max(0.0, Walk(u.Position, camp.Position) - 500.0) / Math.Max(200.0, u.MoveSpeed)))
