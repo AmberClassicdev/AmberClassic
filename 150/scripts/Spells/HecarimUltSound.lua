@@ -10,6 +10,7 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Landing", TargetVarTable = "InstanceVars", Speed = 1100, Gravity = 0, IdealDistance = 0, MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Run", OwnerVar = "Owner" } },
   { Function = BBSetStatus, Params = { Status = SetGhosted, TargetVar = "Owner", SrcValue = false } },
 }
 BuffOnMoveEndBuildingBlocks = {

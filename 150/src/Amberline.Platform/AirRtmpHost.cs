@@ -399,7 +399,7 @@ public sealed class AirRtmpHost : IAsyncDisposable
         var subtopic = args.Message.Headers is not null &&
                        args.Message.Headers.TryGetValue("DSSubtopic", out var value) ? value as string : null;
         // 1.0.0.150 line: AIR 1.70 subscribes its three consumers (gn-, cn-<account>, bc) before it sends the channel login (MessageRouter
-        // ServiceImpl.initialize runs as the login answer arrives; first seen in the owner's platform log of 19 December 2026: three Subscribe
+        // ServiceImpl.initialize runs as the login answer arrives; first seen in the project owner's platform log of 19 December 2026: three Subscribe
         // refused, then Login). A refusal is final for the stock Consumer (it resubscribes only after a channel disconnect), so the client
         // never got a GameDTO push and every custom game stayed in its lobby. Such a subscription is answered as accepted and held until
         // the login, which keeps it only for the account that logs in (HandleLogin). Reconstruction: retail's LCDS ordering is not recorded;
