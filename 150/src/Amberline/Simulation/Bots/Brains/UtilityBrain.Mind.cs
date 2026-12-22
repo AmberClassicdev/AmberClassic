@@ -63,6 +63,9 @@ public sealed partial class UtilityBrain
     private bool Shoving(Observation o) => Minded(o) && o.Map != CrystalScar && !o.Mind!.Laning &&
         _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press or TeamMind.Errand.Defend;
 
+    /// <summary>On the Rift: called with the others to a structure of theirs (TeamMind.Guard).</summary>
+    private bool Guards(Observation o) => Minded(o) && o.Lanes.Count == 3 && !o.Mind!.Laning && _errand is { Kind: TeamMind.Errand.Defend, Target: not 0 };
+
     /// <summary>The team's mind has given it a lane's waves to take.</summary>
     private bool Waved(Observation o) => Minded(o) && Tuning.Waves && !o.Mind!.Laning && _errand.Kind == TeamMind.Errand.Lane;
 
