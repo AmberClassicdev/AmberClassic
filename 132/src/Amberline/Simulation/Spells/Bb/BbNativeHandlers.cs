@@ -1022,7 +1022,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // OrientTowardsVar names the point or unit the create turns to: Cassiopeia's CassDeathDust, Galio's wind tunnel rune and Nocturne's frost path name
         // a point, Oriana's ghosts and Riven's trails name the owner. The 0x8C direction is the flat unit vector from the effect to it. Batch 582 decoded
         // the client's use: a non-zero direction becomes the emitter's frame (local z = the
-        // direction, y = up) and a zero one leaves the emitter unturned; flag 0x40 (FollowsGroundTilt; not sent: Galio's create sets it false) would first project it on
+        // direction, y = up) and a zero one leaves the emitter unturned; flag 0x40 (FollowsGroundTilt, sent below) first projects it on
         // the ground's normal. Galio's wind tunnel leaves (galio_windTunnel_rune: e-local-orient, p-vel (0, 0, 700)) blow along that
         // local z, so the zero direction sent before batch 364 laid the tunnel along the world axis (owner finding 18, game of 26 October).
         var direction = FlatDirection(position, PositionOf(PositionOperand(call, "OrientTowardsVar")));
@@ -1083,6 +1083,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // BindFlexToOwnerPAR (Odin_Prism_Red/Green, the centre crystals' shards) sets it on the wire. The shipped scripts that set it bind the
         // flex to their owner's PAR, which the wire carries for the unit (ProductionMatchComposition.ReplicatesPar).
         var barePar = Flag(call, "BindFlexToOwnerPAR", false);
+        // 1.0.0.132 replays: FollowsGroundTilt is 0x40 (Kog'Maw's ooze 4679, Nocturne's path 13 455, all of them), and FacesTarget sets 0x80 also when
+        // the create names no target object (Riven's first two Q detonations, 1362 of 1362).
+        var wireFlags = (ushort)((Flag(call, "FollowsGroundTilt", false) ? 0x0040 : 0) | (Flag(call, "FacesTarget", false) ? 0x0080 : 0) |
+            (barePar ? 0x0100 : 0));
         // Batch 147 step 4: a proc hook run that holds its adds as one admission group holds its particles with them
         // (BbBuffRuntime.CommitProcAdds), so a group that cannot get every slot it needs draws none of the trigger effects
         // that stand before its adds in the script. The effect id a held create leaves is written when it is made.
@@ -1121,7 +1125,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                 boneName: call.Value("BoneName") as string, persistent: persistent,
                 livePositions: (placemarker is null || beam is not null || postTarget is not null) && faces && persistent ? () => (PositionOf(sourceOperand) ?? (bound ?? targetObject)!.Position,
                     PositionOf(targetOperand) ?? targetObject!.Position) : null,
-                flags: (ushort)((faces ? 0x0080 : 0) | (barePar ? 0x0100 : 0)), targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
+                flags: wireFlags, targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
                 fowTeam: EffectTeam(call, "FOWTeam", "FOWTeamOverrideVar") ?? placemarker?.Team,
                 fowRadius: call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
             // Batch 398 (Reconstruction): an unbound placemarker effect the script never removes ends with its cube. The client's bound emitter ends with its

@@ -191,4 +191,20 @@ public static class ReplayEffectChecks
     }
 
     private static int Flags(PlaintextPacket packet) => BinaryPrimitives.ReadUInt16LittleEndian(packet.Plaintext.Span[10..]);
+
+    // FollowsGroundTilt is 0x40: Kog'Maw's ooze 4679 of 4679, Nocturne's path 13 455 of 13 455. FacesTarget is 0x80 also without a target object:
+    // Riven's first two Q detonations 1362 of 1362, and not the third.
+    [Check("scripting.replay-fx-ground-tilt-and-facing-flags-reach-the-wire")]
+    public static void GroundTiltAndFacingFlagsReachTheWire()
+    {
+        foreach (var (champion, slot, effect, flags) in new[]
+        {
+            ("KogMaw", 2, "KogMawVoidOoze_green", 0x60), ("Nocturne", 0, "NocturneDuskbringer_path_green", 0x60), ("Riven", 0, "exile_Q_01_detonate", 0xA0),
+        })
+        {
+            var sent = CastPackets(champion, slot, 1.5).Where(packet => EffectNamed(packet, effect)).ToArray();
+            TestAssert.True(sent.Length > 0, $"{effect} is sent");
+            foreach (var packet in sent) TestAssert.Equal(flags, Flags(packet), $"{effect}: flags");
+        }
+    }
 }
