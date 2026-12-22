@@ -35,7 +35,19 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBElse, Params = {}, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "ClipTime", SrcValue = 0.9 } },
   } },
+  -- The leap is an attack start for Savagery's clips (RengarManager.lua): the last swing's swap goes before Spell5, and with RengarQBuff on him
+  -- the long clip is set after it (Riot: 34 of 34 such leaps, always Spell1_Long, the leap being longer than 50).
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Attack1", OwnerVar = "Owner" } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Attack2", OwnerVar = "Owner" } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Attack3", OwnerVar = "Owner" } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Crit", OwnerVar = "Owner" } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell5", TargetVar = "Owner", ScaleTime = 0, ScaleTimeVar = "ClipTime", Loop = false, Blend = false, Lock = false } },
+  { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "RengarQBuff" }, SubBlocks = {
+    { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Attack1", OverrideAnim = "Spell1_Long", OwnerVar = "Owner" } },
+    { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Attack2", OverrideAnim = "Spell1_Long", OwnerVar = "Owner" } },
+    { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Attack3", OverrideAnim = "Spell1_Long", OwnerVar = "Owner" } },
+    { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Crit", OverrideAnim = "Spell1_Long", OwnerVar = "Owner" } },
+  } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", PosVar = "Owner", EffectName = "Rengar_LeapSound.troy", Flags = 0, EffectIDVar = "SoundFx",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
