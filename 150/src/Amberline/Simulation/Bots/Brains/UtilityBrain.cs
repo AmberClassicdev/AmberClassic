@@ -1758,7 +1758,8 @@ public sealed partial class UtilityBrain : IBrain
             (o.Mind.Lead > 0 && o.Mind.Window > 8.0 || o.Time - _siegedAt < 6.0)) shopping = false;
         // 1.0.0.150 (22 December 2026): the whole Treeline team called to its open base: a Recall is sooner there than the walk from the far side
         // (Ryze stood two minutes at their base while the three of them took his).
-        var called = Minded(o) && _errand.Kind == TeamMind.Errand.Defend && (o.Mind!.AllHome || Guards(o) && Distance(_errand.At, o.OwnFountain) < 4500.0);
+        var called = Minded(o) && _errand.Kind == TeamMind.Errand.Defend && (o.Mind!.AllHome || Guards(o) && Distance(_errand.At, o.OwnFountain) < 4500.0) ||
+            Waved(o) && o.Lanes.Count == 3 && _errand.Why == "side" && Distance(_errand.At, o.OwnFountain) < 4500.0;
         if (called && Distance(me.Position, _errand.At) > 5500.0 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1500.0)) shopping = true;
         // Nor home at all from a nexus about to fall.
         if (Minded(o) && _errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < 1800.0) (healAt, shopping) = (0.0, false);

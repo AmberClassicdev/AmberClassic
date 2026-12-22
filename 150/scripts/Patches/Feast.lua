@@ -7,7 +7,10 @@
 -- Reconstruction from those and from the preload names: the sounds 1, 3 and 6 go with the first, third and sixth stack, the four lasting
 -- effects come with the sixth stack and leave when a stack is lost. Not sent: chogath_battlecast_vents.troy, which Riot's server sent per
 -- stack on the armorplate bones and which has no file in the 150 client; the clip "Stacked" Riot played five times (rule not found).
+-- Every skin: chogath_feast_sign.troy on the devoured unit is gone. The 132 stub preloads it, the 150 stub does not, and Riot's server never
+-- sent it (nine 1.0.0.151 games with Cho'Gath, 78 feast_tar.troy).
 Patches = {
+  { Global = "TargetExecuteBuildingBlocks", Function = "BBSpellEffectCreate", Where = { EffectName = "chogath_feast_sign.troy" }, Blocks = {} },
   { Global = "OnBuffActivateBuildingBlocks", Append = {
     { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "ChogathSkin" } },
     { Function = BBIf, Params = { Src1Var = "ChogathSkin", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
