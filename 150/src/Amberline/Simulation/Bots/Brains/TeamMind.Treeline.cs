@@ -59,6 +59,41 @@ public sealed partial class TeamMind
         return all ? coming : at;
     }
 
+    /// <summary>
+    /// The epic monster takes all three (or two, the old Dragon) off the lanes for half a minute: not a hero down, nor while a wave of theirs
+    /// is at a turret of ours or on its way past the middle of our half, which would take it meanwhile.
+    /// </summary>
+    private bool BossTime(Observation o) => Lead >= 0 && !o.Structures.Any(s => s.Team == _team && !s.Dead && !s.Shrine &&
+        o.Minions.Count(m => !m.Dead && m.Team != _team && MinimalBrain.Distance(m.Position, s.Position) < 1800.0) >= 4);
+
+    /// <summary>
+    /// Who stands in their open base and brings the nexus down before the raiders bring ours: he stays, the walk home would lose both.
+    /// </summary>
+    private bool Racing(Observation o, UnitView u, List<UnitView> raiders)
+    {
+        double Left(Team side, List<UnitView> by)
+        {
+            var total = 0.0;
+            foreach (var s in o.Structures)
+            {
+                if (s.Team != side || s.Dead || s.Shrine || s.Guardian || s.RoleLane >= 0) continue;
+                var waves = o.Minions.Count(m => !m.Dead && m.Team != side && MinimalBrain.Distance(m.Position, s.Position) < 1100.0) >= 2;
+                total += TakeSeconds(s, by, waves);
+            }
+            return total;
+        }
+        var theirs = _team == Team.Order ? Team.Chaos : Team.Order;
+        if (!o.Structures.Any(s => s.Team == theirs && s.Dead && s.Kind == UnitKind.Inhibitor)) return false;
+        if (o.Structures.FirstOrDefault(s => s.Team == theirs && !s.Dead && s.Kind == UnitKind.Nexus) is not { } goal) return false;
+        if (o.Structures.FirstOrDefault(s => s.Team == _team && !s.Dead && s.Kind == UnitKind.Nexus) is not { } nexus) return false;
+        if (MinimalBrain.Distance(u.Position, goal.Position) > 2000.0) return false;
+        var with = o.Allies.Append(o.Self.Unit).Where(a => !a.Dead && MinimalBrain.Distance(a.Position, goal.Position) < 2000.0).ToList();
+        // Someone who can stop him there: no race.
+        if (o.Enemies.Any(e => !e.Dead && MinimalBrain.Distance(e.Position, goal.Position) < 2500.0)) return false;
+        var walk = raiders.Min(e => MinimalBrain.Distance(e.Position, nexus.Position)) / 350.0;
+        return Left(theirs, with) + 4.0 < Left(_team, raiders) + walk;
+    }
+
     /// <summary>The base stands open with two of them on it: everyone comes home, from the far side of the map by Recall.</summary>
     public bool AllHome { get; private set; }
 
@@ -100,6 +135,12 @@ public sealed partial class TeamMind
                 if (u.HealthFraction < (mine ? 0.35 : 0.5)) continue;
                 if (OrdersOf(u.Id) is { Kind: Errand.Press or Errand.Defend or Errand.Boss } busy &&
                     MinimalBrain.Distance(u.Position, busy.At) < MinimalBrain.Distance(u.Position, a.Position) + 3000.0) continue;
+                // Not out of a fight, nor from one its team is calling it to: a teammate short costs more than the altar gives.
+                if (!mine && (FightOf(u.Id).Stance != Stance.None || JoinOf(u.Id, o.Time) is not null)) continue;
+                // Not while a wave of theirs is his to clear at a turret of ours.
+                if (!mine && !jungler && o.Structures.Any(s => s.Team == _team && !s.Dead && s.Kind == UnitKind.Turret &&
+                        MinimalBrain.Distance(s.Position, u.Position) < 2500.0 &&
+                        o.Minions.Count(m => !m.Dead && m.Team != _team && MinimalBrain.Distance(m.Position, s.Position) < 1200.0) >= 3)) continue;
                 var walk = Math.Max(0.0, Walk(u.Position, a.Position) - a.Radius) / Math.Max(200.0, u.MoveSpeed);
                 if (walk > (mine ? 20.0 : jungler || !Laning ? _tuning.AltarWalk : 0.6 * _tuning.AltarWalk) || a.LockedUntil > o.Time + walk + (mine ? 2.0 : 0.0)) continue;
                 if (!mine && Laning && !jungler)

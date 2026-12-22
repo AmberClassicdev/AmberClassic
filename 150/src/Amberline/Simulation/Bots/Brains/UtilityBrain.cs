@@ -5489,7 +5489,7 @@ public sealed partial class UtilityBrain : IBrain
                 break;
             }
         }
-        if (selected is null && o.Jungler && (rift || Tt(o)) && (_plan == Plan.None || CampOnTheWay(o))) return Jungle(o, out trip);
+        if (selected is null && o.Jungler && (rift || Tt(o)) && (_plan == Plan.None || CampOnTheWay(o)) && !WaveCalls(o)) return Jungle(o, out trip);
         if (selected is null) { _camp = 0; return false; }
         // Danger and stalled approaches end the attempt; the next waits a minute.
         var friends = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1600.0);
@@ -6372,6 +6372,14 @@ public sealed partial class UtilityBrain : IBrain
         return o.Camps.Any(c => c.Own && c.Index != o.DragonCamp && c.Index != o.BaronCamp && c.Walk is > 0.0 and < 2500.0 && o.Time >= c.BackAt &&
             o.Time >= Until(_checkedUntil, c.Index) && o.Time >= Until(_retryUntil, c.Index) && CampClearable(o, c.Index));
     }
+
+    /// <summary>
+    /// The lane phase over, the Treeline team sends its jungler to a wave that comes at our side with nobody else by it: three minions or more
+    /// take a turret down, a camp waits.
+    /// </summary>
+    private bool WaveCalls(Observation o) => Tt(o) && Minded(o) && !o.Mind!.Laning && _errand.Kind == TeamMind.Errand.Lane && Progress(o, _errand.At) < 0.45 &&
+        o.Minions.Count(m => !m.Dead && m.Team != o.Self.Unit.Team && Distance(m.Position, _errand.At) < 1200.0) >= 3 &&
+        !o.Allies.Any(a => !a.Dead && !a.Recalling && Distance(a.Position, _errand.At) < 1800.0);
 
     /// <summary>How early the jungler comes to a camp whose return its team timed.</summary>
     private const double CampEarly = 6.0;
