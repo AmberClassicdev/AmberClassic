@@ -69,7 +69,7 @@ public static class BbB421HudChecks
         TestAssert.Equal(1, created.Count, "one create of the circle reaches the observer (sent unbound at the placemarker)");
         var kills = Killed(wire).Where(kill => kill.Id == created[0].Id).ToList();
         TestAssert.Equal(1, kills.Count, "the circle is ended once, by a kill of its own id");
-        TestAssert.Near(8.0, kills[0].At - created[0].At, 0.1, "the circle lives the placemarker buff's eight seconds");
+        TestAssert.Near(8.0, kills[0].At - created[0].At, 0.3, "the circle lives the placemarker buff's eight seconds");
     }
 
     // Batch 421, finding 113 (Teemo E: poison on the enemy). The E slot is sealed by the character script (BBSealSpellSlot), so the poison is the

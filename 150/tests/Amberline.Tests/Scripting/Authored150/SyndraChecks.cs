@@ -173,7 +173,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(HasBuff150(syndra, "SyndraRTimer"), "the spheres are away");
         match.Runtime.Tick(2.0);
         TestAssert.True(HasBuff150(syndra, "SyndraRTimer"), "still away after 2.5 s (3 s in Riot's replays)");
-        match.Runtime.Tick(0.7);
+        for (var step = 0; step < 30; step++) match.Runtime.Tick(1.0 / 30.0);     // it ends on a 0.26 s pass
         TestAssert.False(HasBuff150(syndra, "SyndraRTimer"), "the spheres are back");
         TestAssert.True(HasBuff150(syndra, "SyndraRVisual"), "the orbit is on Syndra again");
     }
@@ -220,6 +220,35 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Near(Mitigated150(Effect150("SyndraE", 1, 1) + Ap150(syndra, "SyndraE"), annie.SpellBlock), annieDrops[0].Damage, 2.0, "the cone's damage");
         TestAssert.True(annie.Position.X > annieStart.X + 200.0, "Annie is knocked back: " + (annie.Position.X - annieStart.X));
         TestAssert.True(ashe.Health < ashe.MaxHealth - 1.0, "the pushed sphere hits Ashe");
+    }
+
+    // Riot's replays (1.0.0.147 to 154): rank 5 names SyndraE5 into the slot; it casts one sound line and fifteen rays of three lines, out to
+    // 28 degrees either side, where SyndraE casts seven, out to 14.
+    [Check("scripting.authored150-syndra-e-is-syndrae5-at-rank-five")]
+    public static void SyndraE5()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie", extraEnemy: true, extraEnemyChampion: "Ashe");
+        var syndra = match.Hero(0);
+        var annie = match.Hero(1);
+        var ashe = match.Hero(2);
+        syndra.SpellRanks[2] = 4;
+        syndra.Level = 18;
+        syndra.SkillPoints = 1;
+        string LiveName() => syndra.ActiveSpellNames.Count > 2 && syndra.ActiveSpellNames[2] is { Length: > 0 } live ? live : "SyndraE";
+        TestAssert.Equal("SyndraE", LiveName(), "the slot below rank 5");
+        TestAssert.True(match.Runtime.Spells.RankUp(syndra, 2), "rank 5 is learnt");
+        TestAssert.Equal("SyndraE5", LiveName(), "the slot at rank 5");
+        Position2 At(double degrees, double distance) => new(
+            syndra.Position.X + distance * Math.Cos(degrees * Math.PI / 180.0), syndra.Position.Z + distance * Math.Sin(degrees * Math.PI / 180.0));
+        annie.Position = At(28.0, 500.0);
+        ashe.Position = At(-28.0, 500.0);
+        RealHealth150(match, annie);
+        RealHealth150(match, ashe);
+        TestAssert.True(Cast150(match, syndra, 2, At(0.0, 500.0)), "Scatter the Weak is cast");
+        var drops = Drops150(match, annie, 1.5);
+        TestAssert.Equal(1, drops.Count, "the edge of the cone hits Annie once: " + string.Join(", ", drops));
+        TestAssert.Near(Mitigated150(Effect150("SyndraE", 1, 5) + Ap150(syndra, "SyndraE"), annie.SpellBlock), drops[0].Damage, 2.0, "rank 5's damage");
+        TestAssert.True(ashe.Health < ashe.MaxHealth - 1.0, "the other edge hits Ashe");
     }
 
     [Check("scripting.authored150-syndra-e-stun-on-the-sphere-path")]
