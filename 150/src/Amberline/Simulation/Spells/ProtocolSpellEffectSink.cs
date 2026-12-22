@@ -1130,8 +1130,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
                 WireDuration(buff), buff.CasterNetId, checked((byte)Math.Max(0, count)),
                 IsHidden: buff.HiddenOnClientByte, RunningTime: WireRunning(buff)))
             : SpellPackets.RemoveBuff(unit.NetId, checked((byte)buff.Slot), nameHash);
-        if (added && (buff.Payload.WireRenews || buff.Payload.WireMeetsLapsed))
-            packet = packet.AsBuffRenewal(buff.Payload.WireRenews, buff.Payload.WireMeetsLapsed);
+        if (added && buff.Payload.WireMeetsLapsed) packet = packet.AsLapsedBuffRenewal();
         // Batch 405: a toggle carrier's add names the slot it toggles, so the delivery can send it behind that slot's swap.
         if (added && buff.Payload.ToggleSlot is { } toggleSlot) _queue.EnqueueToggleCarrier(packet, unit.NetId, toggleSlot);
         else Enqueue(packet);

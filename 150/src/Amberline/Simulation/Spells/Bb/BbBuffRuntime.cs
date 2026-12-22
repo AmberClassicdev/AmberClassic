@@ -126,6 +126,27 @@ internal sealed class BbBuffRuntime
     // periodic re-add that follows the server's expiry by one step still finds the copy it renews (BuffLifecycle.TickBuffs).
     internal const double WireGraceStep = 1.0 / 30.0;
 
+    // Buffs Riot's 1.0.0.150/151 servers renewed with the other packet than the add type of our script gives (150/151 replays, 22 December 2026: 190
+    // renewed buffs, each with one packet only). Count packet: the 132 script, or the one written here, says BUFF_REPLACE_EXISTING. Replace packet:
+    // it says BUFF_RENEW_EXISTING or BUFF_STACKS_AND_RENEWS.
+    private static readonly HashSet<string> CountRenewals150 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ShenVorpalStarHeal", "ToxicShotParticle", "WillRevive", "AhriTumble", "Stun", "Slow", "Recall", "AkaliSBStealth", "CrestoftheAncientGolem",
+        "EliseSpiderEIndicator", "EliseSpiderlingFadeOut", "EvelynnRShield", "LuluQSlow", "NautilusGrandLineTarget", "RengarQBuffBonus", "SyndraEBump",
+        "SyndraEMarker", "TT_SpeedShrine_Buff", "VarusPassiveBuffDisplay", "VarusPassiveBuffDisplayMinion", "ZyraGraspingPlant", "ZyraThorn",
+    };
+    private static readonly HashSet<string> ReplaceRenewals150 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Backstab", "EliseHumanEHeal", "FioraDuelistHot", "FioraRiposteBuff", "HecarimDefileLifeLeech", "HecarimDefileLifeLeechMinion",
+        "ShadowWalkRevealedWarning",
+    };
+
+    /// <summary>The renewal packet of a script's add (<see cref="Core.Buffs.BuffPayload.RenewsByCount150"/>).</summary>
+    internal static bool RenewalByCount150(string name, BbBuffAddType addType) =>
+        CountRenewals150.Contains(name) ? true
+        : ReplaceRenewals150.Contains(name) ? false
+        : addType != BbBuffAddType.BUFF_REPLACE_EXISTING;
+
     /// <summary>
     /// Batch 388: the add types whose wire copy carries one step of margin, so the server's expiry of a copy that a re-add follows is held one
     /// step (BuffLifecycle.TickBuffs). BUFF_STACKS_AND_OVERLAPS joins them: a script that re-applies an overlapping buff every period (MissFortune's
@@ -143,6 +164,8 @@ internal sealed class BbBuffRuntime
     private readonly BbScriptSet _scripts;
     private readonly BbHookRouter _router;
     private readonly Dictionary<BuffState, BbBuffInstance> _instances = new(ReferenceEqualityComparer.Instance);
+    // 1.0.0.150: the script whose run added each buff (BbBuffInstance is host code). An overlapping re-add renews only its own script's buff.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<BbBuffInstance, string> _addedBy = new();
     // Reconstruction (batch 433): the OnBuffDeactivate hooks of buffs a missile-end dispatch removes wait for that dispatch to end (DeferDeactivations).
     private readonly List<(BbBuffInstance Instance, bool Expired)> _pendingDeactivations = new();
     private int _deferredDeactivations;
@@ -1022,6 +1045,16 @@ internal sealed class BbBuffRuntime
         // Pantheon's counter (StacksExclusive false) stacks either way.
         var periodicReapply = addType == BbBuffAddType.BUFF_STACKS_AND_OVERLAPS && request.StacksExclusive && _host.HasFrame &&
                               _host.Frame.Hook is "BuffOnUpdateActions" or "ChannelingUpdateStats";
+        // 1.0.0.150 (150/151 replays, 22 December 2026): the same holds when a hit or a missile re-applies it. The slow of Heimerdinger's frost turret
+        // (65 re-adds before the end), olafSlow (108) and Cripple (41), all MaxStack 100, kept their count each time and renewed the timer; not one
+        // rose. Two instances of one caster stand side by side only when two scripts add the name (Randuin's active over its passive: 201 rises).
+        // A BUFF_Internal buff never reaches the client, so nothing of Riot's shows its case: it keeps an instance per application (Mordekaiser's
+        // damage buffs deal it in OnBuffActivate, Draven's DravenSpinningReturnCatch is one axe in flight each).
+        if (!periodicReapply && overlapping && type != BuffType.Internal && request.StacksExclusive && _host.HasFrame &&
+            request.Target.Buffs.FirstOrDefault(buff => buff.CasterNetId == request.Caster.NetId &&
+                string.Equals(buff.Name, request.Name, StringComparison.Ordinal)) is { } own &&
+            _instances.TryGetValue(own, out var ownInstance) && _addedBy.TryGetValue(ownInstance, out var ownScript) && ownScript == _host.Frame.ScriptName)
+            periodicReapply = true;
         var perCaster = addType is BbBuffAddType.BUFF_STACKS_AND_RENEWS or BbBuffAddType.BUFF_STACKS_AND_CONTINUE || periodicReapply;
         // An overlapping add never throws and declines itself on a full table (AddOverlappingBuff), so only the other add types preflight.
         // The adds that go through BuffLifecycle.AddBuff (a replacing add, a renewing add of a buff that is not there yet) also reserve the
@@ -1077,12 +1110,12 @@ internal sealed class BbBuffRuntime
         // (the buff instance's torch restart), and the aura items re-add their aura every second. The claim rides the add so the
         // held-buff rewrite can pick the silent renewal for it.
         if (script is not null) payload.ClientActivationFx = ClientTorch(script);
+        payload.RenewsByCount150 = RenewalByCount150(request.Name, addType);
         // The copy of a buff the polls re-add every period must outlive the interval to the next re-add.
         // Riot's 150 server names, on every buff add, the package of the script run that made it (ProtocolSpellEffectSink.BuffPackageOf).
         if (WirePackageOverride150 != 0) payload.WirePackage150 = WirePackageOverride150;
         else if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
         payload.WireMeetsLapsed = meetsLapsed;
-        payload.WireRenews = addType == BbBuffAddType.BUFF_RENEW_EXISTING;
         if (fromPoll) payload.WireDurationMargin = PollWireMargin;
         if (ReplicatesWithGraceMargin(addType))
             payload.WireDurationMargin = Math.Max(payload.WireDurationMargin, WireGraceStep);
@@ -1253,6 +1286,7 @@ internal sealed class BbBuffRuntime
             if (!known)
             {
                 instance = new BbBuffInstance { Script = script, Name = request.Name, Owner = request.Target, State = state };
+                if (_host.HasFrame) _addedBy.AddOrUpdate(instance, _host.Frame.ScriptName);
                 _instances[state] = instance;
                 if (_host.HasFrame) BbNativeHandlers.NoteBuffPackage150(instance, _host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
                 NoteHandOverAdd(instance);
