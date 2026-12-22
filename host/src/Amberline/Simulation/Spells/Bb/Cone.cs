@@ -124,11 +124,13 @@ internal static class Cone
 
     /// <summary>Half the unit's bounding-box width: the shown character's skin (<see cref="GameData.SkinHalfWidth"/>) times its model scale. A
     /// unit whose character the engine does not name (an unbound turret is named by its map object) takes the client's no-mesh 25. On a line
-    /// whose <c>CombatRules.ConeWidthIsSelectionRadius</c> is set, a unit with a <c>SelectionRadius</c> takes half of that instead.</summary>
+    /// whose <c>CombatRules.ConeWidthIsSelectionRadius</c> is set, a unit with a <c>SelectionRadius</c> takes half of that instead,
+    /// except while its model is scaled: the recordings hold too few enlarged units at a cone's edge to tell.</summary>
     private static double HalfWidth(GameData data, Entity unit)
     {
-        if (Combat.CombatRules.ConeWidthIsSelectionRadius && unit.SelectionRadius > 0.0) return 0.5 * unit.SelectionRadius;
+        var scale = Buffs.ModelScale.Of(unit);
+        if (Combat.CombatRules.ConeWidthIsSelectionRadius && unit.SelectionRadius > 0.0 && scale == 1f) return 0.5 * unit.SelectionRadius;
         var character = unit.ScriptCharacterData?.SkinName ?? (unit.UnitType == UnitType.Hero ? unit.ChampionName : unit.BoundCharacter ?? unit.Name);
-        return (string.IsNullOrWhiteSpace(character) ? 12.5 : data.SkinHalfWidth(character, unit.SkinId)) * Buffs.ModelScale.Of(unit);
+        return (string.IsNullOrWhiteSpace(character) ? 12.5 : data.SkinHalfWidth(character, unit.SkinId)) * scale;
     }
 }
