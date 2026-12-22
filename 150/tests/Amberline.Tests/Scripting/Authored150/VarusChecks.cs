@@ -471,4 +471,65 @@ public static partial class ChampionLiveRegressionChecks
         var pressWire = Patch150Wire.ToClient(press[0].Channel, press[0].Plaintext.Span)!;
         TestAssert.Equal(0, (int)pressWire[9], "the press's answer is not an end of charge");
     }
+
+    // His Run clip as the client is told it, and a haste (or the hero's own speed at 0) that brings him to a movement speed.
+    private static string? RunClip150(Entity hero) => hero.ScriptAnimationOverrides.GetValueOrDefault("run");
+
+    private static void RunAt150(Match match, Entity hero, double speed)
+    {
+        if (hero.Buffs.FirstOrDefault(b => b.Name == "ProbeHaste") is { } old) match.Runtime.Buffs.RemoveBuff(hero, old.Slot);
+        match.Runtime.Tick(0.1);
+        var raw = speed > 415.0 ? 415.0 + (speed - 415.0) / 0.8 : speed; // the game keeps 80 % of what passes 415
+        if (raw > hero.Speed)
+            match.Runtime.Buffs.AddBuff(hero, "ProbeHaste", BuffType.Haste, 60.0, hero.NetId, new BuffPayload { MoveSpeedPercent = raw / hero.Speed - 1.0 });
+        match.Runtime.Tick(0.6);
+        if (speed > 0.0) TestAssert.Near(speed, hero.Speed, 0.1, "the haste");
+    }
+
+    // Riot's 1.0.0.151 replays (Varus as in 1.0.0.150): "run" from the start, run2 at 380 movement speed and more ("run" at 369.36), Spell1_Walk and
+    // Spell1_Idle in place of his run and his idle for the length of a charge, then the clip of his speed again.
+    [Check("scripting.authored150-varus-run-clip-follows-his-speed")]
+    public static void VarusRun()
+    {
+        foreach (var skin in new[] { 0, 1 })
+        {
+            using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
+            var varus = match.Hero(0);
+            varus.SkinId = skin;
+            match.Hero(1).Position = new Position2(varus.Position.X + 3000.0, varus.Position.Z);
+            match.Runtime.Tick(0.6);
+            TestAssert.Equal("run", RunClip150(varus), $"skin {skin}: at {varus.Speed}");
+            RunAt150(match, varus, 369.3);
+            TestAssert.Equal("run", RunClip150(varus), $"skin {skin}: at 369.3");
+            RunAt150(match, varus, 380.0);
+            TestAssert.Equal("run2", RunClip150(varus), $"skin {skin}: at 380");
+            match.Clear();
+            match.Runtime.Tick(2.0);
+            TestAssert.False(string.Join("\n", Steps150(match, 0.5)).Contains("SetAnimStates"), $"skin {skin}: sent once, not on every pass");
+            foreach (var fast in new[] { true, false })
+            {
+                if (!fast) RunAt150(match, varus, 0.0);
+                varus.SpellCooldowns[0] = 0.0;
+                var aim = new Position2(varus.Position.X + 900.0, varus.Position.Z);
+                TestAssert.True(Cast150(match, varus, 0, aim), "Piercing Arrow is drawn");
+                match.Runtime.Tick(1.0);
+                TestAssert.True(HasBuff150(varus, "VarusQ"), "charging");
+                TestAssert.Equal("Spell1_Walk", RunClip150(varus), $"skin {skin}, fast {fast}: the walk of the charge");
+                TestAssert.Equal("Spell1_Idle", varus.ScriptAnimationOverrides.GetValueOrDefault("idle1"), $"skin {skin}: the idle of the charge");
+                Charge150(match, 0, 0, aim, released: true);
+                match.Runtime.Tick(0.6);
+                TestAssert.False(HasBuff150(varus, "VarusQ"), "the arrow is gone");
+                TestAssert.Equal(fast ? "run2" : "run", RunClip150(varus), $"skin {skin}, fast {fast}: the clip of his speed again ({varus.Speed})");
+                TestAssert.False(varus.ScriptAnimationOverrides.Keys.Any(key => key.StartsWith("idle", StringComparison.Ordinal)), $"skin {skin}: his own idle again");
+            }
+            // The stub says PersistsThroughDeath: still followed after a death.
+            varus.Alive = false;
+            varus.Health = 0.0;
+            match.Runtime.Combat.ScheduleRespawn(varus);
+            for (var t = 0; t < 90 && !varus.Alive; t++) match.Runtime.Tick(1.0);
+            TestAssert.True(varus.Alive, "Varus is back alive");
+            RunAt150(match, varus, 420.0);
+            TestAssert.Equal("run2", RunClip150(varus), $"skin {skin}: the fast run after a death");
+        }
+    }
 }
