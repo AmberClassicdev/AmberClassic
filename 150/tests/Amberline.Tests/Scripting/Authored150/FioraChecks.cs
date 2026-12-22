@@ -46,6 +46,18 @@ public static class Authored150FioraChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-fiora-riposte-passive-shows-once-riposte-is-learnt")]
+    public static void RipostePassiveShows()
+    {
+        using var match = new Match("Fiora", foeChampion: "Ezreal");
+        match.Advance(0.6);
+        TestAssert.True(Buff(match.Hero, "FioraRiposteBuff") is null, "no passive before Riposte");
+        match.Learn(1);
+        match.Advance(0.6);
+        TestAssert.True(Buff(match.Hero, "FioraRiposteBuff") is not null, "the passive is in the buff bar once Riposte is learnt");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-fiora-lunge-dashes-hits-and-recasts")]
     public static void Lunge()
     {
