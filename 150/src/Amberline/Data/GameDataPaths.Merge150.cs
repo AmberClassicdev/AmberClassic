@@ -229,6 +229,12 @@ public sealed partial class GameDataPaths
         }
     }
 
+    // Bound to the holder and targeting him in the 1.0.0.151 and 152 replays: DarkBinding_tar 437 of 437, CurseBandages 232, pantheon_aoz_passive 136 (C_BUFFBONE_GLB_CENTER_LOC twice).
+    private static readonly HashSet<string> HolderTargetTorches = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "DarkBinding_tar.troy", "CurseBandages.troy", "pantheon_aoz_passive.troy",
+    };
+
     /// <summary>
     /// A buff that runs its 1.0.0.132 script keeps the activation particle the 1.0.0.150 template no longer hands the client. Between 132 and
     /// 150 Riot took the <c>AutoBuffActivateEffect</c> slot off some buff templates and drew the particle from the (unshipped) 150 script: the
@@ -239,6 +245,7 @@ public sealed partial class GameDataPaths
     /// Such a slot is turned off in the merged script and the script creates the particle in <c>OnBuffActivate</c> (on the slot's
     /// <c>AutoBuffActivateAttachBoneName</c>) and removes it in <c>OnBuffDeactivate</c>. A slot the 150 stub neither keeps nor preloads
     /// (the wards' ICU.troy, ShyvanaIDDamage's corki_fire_buf) was dropped by Riot and stays off. A written script draws its own.
+    /// Riot's scripts named the holder as the target of some of them (<see cref="HolderTargetTorches"/>), with the slot's bone on both ends.
     /// </summary>
     private Dictionary<string, List<(string Slot, string Effect, string? Bone)>> ServerTorchesOfTheScript(IDictionary<string, string> spells,
         IReadOnlyDictionary<string, string> authored, IReadOnlyDictionary<string, string> stubs)
@@ -305,6 +312,11 @@ public sealed partial class GameDataPaths
             create.Append("    { Function = BBSpellEffectCreate, Params = { BindObjectVar = \"Owner\", EffectName = \"").Append(effect)
                 .Append("\", Flags = 0, EffectIDVar = \"").Append(id).Append("\", EffectIDVarTable = \"InstanceVars\", ");
             if (bone is not null) create.Append("BoneName = \"").Append(bone).Append("\", ");
+            if (HolderTargetTorches.Contains(effect))
+            {
+                create.Append("TargetObjectVar = \"Owner\", ");
+                if (bone is not null) create.Append("TargetBoneName = \"").Append(bone).Append("\", ");
+            }
             create.Append("SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },\n");
             remove.Append("    { Function = BBSpellEffectRemove, Params = { EffectIDVar = \"").Append(id).Append("\", EffectIDVarTable = \"InstanceVars\" } },\n");
         }

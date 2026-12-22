@@ -134,7 +134,7 @@ public sealed partial class TeamMind
                 var walks = left.Select(b => Walk(b.Position, s.Position) / Math.Max(200.0, b.MoveSpeed)).Order().ToList();
                 var wave = Wave(o, l, s);
                 var there = Math.Max(walks[walks.Count / 2], wave.Eta + (wave.Count < 4 ? 15.0 : 0.0));
-                return Worth(s, false) / (there + 20.0) * (l.Id == _groupLane ? 1.35 : 1.0) * (lanes.Count == 3 && l.Id == 1 ? 1.15 : 1.0);
+                return Worth(s, false) / (there + 20.0) * (l.Id == _groupLane ? 1.35 : 1.0) * (lanes.Count == 3 && l.Id == 1 ? s.RoleLane < 0 ? 1.5 : 1.15 : 1.0);
             }
             var lane = lanes.OrderByDescending(Value).First().Id;
             if (lane != _groupLane) _togetherUntil = -100.0;
