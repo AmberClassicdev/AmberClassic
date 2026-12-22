@@ -15,7 +15,7 @@
 -- Every enemy champion within 1000 carries EvelynnWarning from her, which draws the yellow or red eye above him for her client and the
 -- "!" over her (EvelynnWarning.lua). The 1000 is this file's choice: the wiki gives no distance for the yellow eye.
 OnBuffActivateBuildingBlocks = {
-  -- Unbound, at her feet, aimed at nothing, as Riot's 1.0.0.151 traffic sends it (182 of 182; evelyn_invis_exit_cas.troy the same, 183 of 183).
+  -- Unbound, at her feet, aimed at nothing, as Riot's 1.0.0.151 traffic sends it (182 of 182; evelyn_invis_exit_cas.troy the same with FacesTarget, 183 of 183).
   {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "InPos"}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "InPos", EffectName = "evelyn_invis_cas.troy", Flags = 0, EffectIDVar = "In",
     TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
@@ -28,7 +28,7 @@ OnBuffDeactivateBuildingBlocks = {
   {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "OutPos"}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "OutPos", EffectName = "evelyn_invis_exit_cas.troy", Flags = 0, EffectIDVar = "Out",
     TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
-    FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
+    FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FacesTarget = true}},
   {Function = BBSetStatus, Params = {TargetVar = "Owner", SrcValue = false, Status = SetStealthed}},
   {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Ring", EffectIDVarTable = "InstanceVars"}},
   {Function = BBPushCharacterFade, Params = {TargetVar = "Owner", FadeAmount = 1, fadeTime = 0.25, IDVar = "ID", IDVarTable = "InstanceVars"}},

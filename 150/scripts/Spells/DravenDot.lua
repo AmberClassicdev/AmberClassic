@@ -5,15 +5,24 @@
 -- due line; 1 s would give three ticks. Source for the numbers:
 -- a guide written at Draven's release (teamliquid.net, "Champion: Draven", June 2012): critical strikes deal 30 + 4 per level bonus physical
 -- damage over 4 seconds; the 150 record's Effect1/Effect2 (80-320, 10-26) do not match any 2012 description and are not used.
--- A new bleed does not cut the running one short: each runs its own 4 s (stacks that overlap), so the damage not yet dealt is kept, as
--- the wiki's Draven page of 19 December 2012 describes ("any damage not yet dealt is carried forward"); retail adds it to one bleed
--- whose 4 s restart, so here the old part ends sooner.
+-- One bleed at a time: a new one takes the running one's place in the same frame (Riot's 1.0.0.149 and 1.0.0.151 replays: 795 adds, never two at
+-- once) and spreads the damage not yet dealt over its own four ticks (1.0.0.149, Teemo: 8 and 8 dealt, then four ticks of 12 = 8 + 2 x 8 / 4).
+-- The running bleed leaves what it still owed on the victim, with the time; the new one takes it only in that same frame, so a bleed that
+-- ended by itself or with the victim's death leaves nothing.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "TickDamage", RequiredVarTable = "InstanceVars" } },
+  { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
+  { Function = BBIf, Params = { Src1Var = "WickedBladesLeftAt", Src1VarTable = "CharVars", Src2Var = "Now", CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBMath, Params = { Src1Var = "WickedBladesLeft", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 4, DestVar = "Share", MathOp = MO_DIVIDE } },
+    { Function = BBMath, Params = { Src1Var = "TickDamage", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Var = "Share", Src2Value = 0, DestVar = "TickDamage", DestVarTable = "InstanceVars", MathOp = MO_ADD } },
+  } },
   { Function = BBSetVarInTable, Params = { DestVar = "Ticks", DestVarTable = "InstanceVars", SrcValue = 0 } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "draven_passive_trail.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBMath, Params = { Src1Value = 4, Src2Var = "Ticks", Src2VarTable = "InstanceVars", Src2Value = 0, DestVar = "TicksLeft", MathOp = MO_SUBTRACT } },
+  { Function = BBMath, Params = { Src1Var = "TicksLeft", Src1Value = 0, Src2Var = "TickDamage", Src2VarTable = "InstanceVars", Src2Value = 0, DestVar = "WickedBladesLeft", DestVarTable = "CharVars", MathOp = MO_MULTIPLY } },
+  { Function = BBGetGameTime, Params = { SecondsVar = "WickedBladesLeftAt", SecondsVarTable = "CharVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
 }
 BuffOnUpdateActionsBuildingBlocks = {

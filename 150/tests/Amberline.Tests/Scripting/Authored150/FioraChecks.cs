@@ -46,13 +46,34 @@ public static class Authored150FioraChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-fiora-riposte-passive-shows-once-riposte-is-learnt")]
+    public static void RipostePassiveShows()
+    {
+        using var match = new Match("Fiora", foeChampion: "Ezreal");
+        match.Advance(0.6);
+        TestAssert.True(Buff(match.Hero, "FioraRiposteBuff") is null, "no passive before Riposte");
+        match.Learn(1);
+        match.Advance(0.6);
+        TestAssert.True(Buff(match.Hero, "FioraRiposteBuff") is not null, "the passive is in the buff bar once Riposte is learnt");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-fiora-lunge-dashes-hits-and-recasts")]
     public static void Lunge()
     {
         using var match = Arena();
         TestAssert.True(match.Cast(0, match.Foe), "Lunge casts");
-        match.Advance(0.8);
-        TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 200, $"Fiora is at the foe ({Dist(match.Hero.Position, match.Foe.Position):0})");
+        // Riot's 1.0.0.150/151 servers: 30 Lunges at 1424 to 2153, stopping 58 to 64 from the target's centre.
+        double from = Dist(match.Hero.Position, match.Foe.Position), landed = 0.0;
+        for (var elapsed = 1.0 / 30.0; elapsed < 0.8; elapsed += 1.0 / 30.0)
+        {
+            var before = match.Hero.Position;
+            match.Advance(1.0 / 30.0);
+            if (Dist(before, match.Hero.Position) > 1.0) landed = elapsed;
+        }
+        var speed = (from - Dist(match.Hero.Position, match.Foe.Position)) / landed;
+        TestAssert.True(speed is > 1400 and < 2160, $"the dash is as fast as Riot's ({speed:0})");
+        TestAssert.Near(60, Dist(match.Hero.Position, match.Foe.Position), 6.0, "Fiora stops as far from the foe's centre as Riot's");
         var hits = HitsOn(match, "Foe").Where(hit => hit.Kind == "Spell").ToList();
         TestAssert.True(hits.Count == 1, $"one lunge hit ({string.Join(" | ", match.Log.Hits)})");
         TestAssert.Near(140, hits[0].Raw, 1.0, "140 + 0.6 bonus AD (no bonus) at rank 5");
@@ -164,8 +185,9 @@ public static class Authored150FioraChecks
         match.Advance(3.0);
         var strikes = HitsOn(match, "Foe"); // Fiora cannot attack while she dances: every hit is a strike
         TestAssert.True(strikes.Count == 5, $"five strikes on the only enemy ({string.Join(" | ", match.Log.Hits)})");
-        TestAssert.Near(500, strikes[0].Raw, 1.0, "the first strike deals 500 + 1.15 bonus AD (none) at rank 3");
-        TestAssert.Near(125, strikes[1].Raw, 1.0, "a repeat strike deals 25%");
+        const double first = 500 + 1.15 * 25; // her only bonus attack damage is Riposte's passive, 25 at rank 3
+        TestAssert.Near(first, strikes[0].Raw, 1.0, "the first strike deals 500 + 1.15 bonus AD at rank 3");
+        TestAssert.Near(first / 4, strikes[1].Raw, 1.0, "a repeat strike deals 25%");
         TestAssert.True(Buff(match.Hero, "FioraDanceStatus") is null, "the dance is over");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
