@@ -662,6 +662,7 @@ public sealed class BrainSeats
             seat.Stats.Sample(hero, now);
             var observation = Observe(seat, hero, now);
             seat.Kit = observation.Self.Spells;
+            if (BotTrace.On) { TraceChannel(seat, observation.Self, now); TraceRage(seat, observation, now); }
             _acts.Clear();
             seat.Brain.Decide(observation, _acts);
             seat.Stats.Decisions++;
@@ -719,11 +720,48 @@ public sealed class BrainSeats
                     {
                         var key = $"{"QWER"[act.Slot]} {kit[act.Slot].Name} at {CastAtKind(hero, act.Target)}";
                         seat.Stats.CastAt[key] = seat.Stats.CastAt.GetValueOrDefault(key) + 1;
+                        if (BotTrace.On) TraceCast(seat, observation, act, kit[act.Slot].Name, now);
                     }
                 }
                 else if (act.Kind == BrainActionKind.Summoner && act.Slot is 0 or 1) seat.Stats.Summoners[act.Slot]++;
             }
         }
+    }
+
+    private readonly Dictionary<Seat, (double Since, string Task)> _channels = new();
+
+    private readonly Dictionary<Seat, (double At, int Kills, int Down, double Health, bool Ended, double Gap)> _rages = new();
+
+    /// <summary>The bench's line for an Undying Rage: how near the enemy was as it ended, whom it took, and whether he outlived it by four seconds.</summary>
+    private void TraceRage(Seat seat, Observation o, double now)
+    {
+        var me = o.Self.Unit;
+        if (me.UndyingFor > 0.0 && !_rages.ContainsKey(seat)) _rages[seat] = (now, me.Kills, o.EnemiesDead, me.HealthFraction, false, 0.0);
+        if (!_rages.TryGetValue(seat, out var rage)) return;
+        if (!rage.Ended && me.UndyingFor <= 0.0)
+            _rages[seat] = rage = rage with { Ended = true, At = now, Down = o.EnemiesDead - rage.Down, Gap = o.Enemies.Where(e => !e.Dead).Select(e => MinimalBrain.Distance(e.Position, me.Position)).DefaultIfEmpty(9999.0).Min() };
+        if (!rage.Ended || (!me.Dead && now - rage.At < 4.0)) return;
+        _rages.Remove(seat);
+        BotTrace.Line(FormattableString.Invariant($"{now:0.0} {me.Team} RAGE {o.Self.Champion} from-hp {rage.Health:0.00} kills {me.Kills - rage.Kills} down {rage.Down} gap {rage.Gap:0} lived {(me.Dead ? 0 : 1)} hp {me.HealthFraction:0.00}"));
+    }
+
+    /// <summary>The bench's line for a channel that has ended: how long it ran, and its caster's health.</summary>
+    private void TraceChannel(Seat seat, SelfView self, double now)
+    {
+        if (self.Channeling) { if (!_channels.ContainsKey(seat)) _channels[seat] = (now, seat.Brain.Task); return; }
+        if (!_channels.Remove(seat, out var ran)) return;
+        BotTrace.Line(FormattableString.Invariant($"{now:0.0} {self.Unit.Team} CHANNEL {self.Champion} {ran.Task} ran {now - ran.Since:0.0} hp {self.Unit.HealthFraction:0.00} held {(self.Unit.Immobile ? 1 : 0)} dead {(self.Unit.Dead ? 1 : 0)}"));
+    }
+
+    /// <summary>The bench's line for an accepted cast: who, what, at what, how far, how hurt, and who stands around.</summary>
+    private void TraceCast(Seat seat, Observation o, BrainAction act, string name, double now)
+    {
+        var me = o.Self.Unit;
+        var at = act.Target != 0 && act.Target != me.Id ? o.Enemies.Concat(o.Allies).Concat(o.Minions).Concat(o.Monsters).FirstOrDefault(u => u.Id == act.Target) : null;
+        var spot = at?.Position ?? act.Point;
+        int Near(IEnumerable<UnitView> units, Position2 p, double reach) => units.Count(u => !u.Dead && MinimalBrain.Distance(u.Position, p) < reach);
+        BotTrace.Line(FormattableString.Invariant(
+            $"{now:0.0} {me.Team} CAST {o.Self.Champion} {"QWER"[act.Slot]} {name} at {at?.Champion ?? CastAtKind(_world.Entities[me.Id], act.Target).Replace(' ', '-')} hp {me.HealthFraction:0.00} his {at?.HealthFraction ?? 1.0:0.00} gap {MinimalBrain.Distance(me.Position, spot):0} from {me.Position.X:0},{me.Position.Z:0} to {spot.X:0},{spot.Z:0} open {(Walkable?.Invoke(spot) == false ? 0 : 1)} foes {Near(o.Enemies, me.Position, 1000)}/{Near(o.Enemies, spot, 600)} mates {Near(o.Allies, me.Position, 1000)} pets {o.Self.Pets.Count(p => o.Enemies.Any(e => !e.Dead && MinimalBrain.Distance(e.Position, p) < 600.0))}/{o.Self.Pets.Count} rage {me.UndyingFor:0.0} task {seat.Brain.Task} why {(seat.Brain as UtilityBrain)?.RetreatWhy}"));
     }
 
     /// <summary>What a cast went at, for the report: ground, self, ally hero, enemy hero, minion, neutral, turret or other.</summary>
@@ -958,7 +996,10 @@ public sealed class BrainSeats
         {
             if (ReferenceEquals(unit, hero)) continue;
             if (unit.Alive && unit.OwnerNetId == hero.NetId && unit.Kind != EntityKind.Hero)
+            {
                 o.Self.Pets.Add(new Position2(unit.Position.X, unit.Position.Z));
+                o.Self.PetHealth.Add(unit.Health / Math.Max(1.0, unit.MaxHealth));
+            }
             if (unit.Alive && unit.OwnerNetId == hero.NetId && unit.PetState?.Kind is Amberline.Simulation.Pets.CloneKind.ShacoClone or
                     Amberline.Simulation.Pets.CloneKind.LeblancImage or Amberline.Simulation.Pets.CloneKind.MordekaiserGhost)
             {
@@ -1304,7 +1345,15 @@ public sealed class BrainSeats
         view.Immobile = unit.ForcedMove is { Completed: false, Effect: not "Fear" } ||
             unit.AnyBuffOrStatus(buff => buff.Payload.MovementDisabled ||
                 buff.Type is BuffType.Stun or BuffType.Snare or BuffType.Sleep or BuffType.Net or BuffType.Suppression);
-        if (unit.Kind == EntityKind.Hero) foreach (var buff in unit.Buffs) view.Buffs.Add(buff.Name);
+        if (unit.Kind == EntityKind.Hero)
+            foreach (var buff in unit.Buffs)
+            {
+                view.Buffs.Add(buff.Name);
+                if (buff.Name == "UndyingRage") view.UndyingFor = Math.Max(view.UndyingFor, buff.ExpiresAt);
+                else if (buff.Name == "ChronoShift") view.RevivesFor = Math.Max(view.RevivesFor, buff.ExpiresAt);
+                else if (buff.Name == "ZhonyasRingShield") (view.InvulnerableFor, view.Stasis) = (Math.Max(view.InvulnerableFor, buff.ExpiresAt), true);
+                else if (buff.Type == BuffType.Invulnerability || buff.Payload.Invulnerable) view.InvulnerableFor = Math.Max(view.InvulnerableFor, buff.ExpiresAt);
+            }
         view.Venom = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "DeadlyVenom", StringComparison.OrdinalIgnoreCase))
             .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
         view.StormMarks = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "KennenMarkofStorm", StringComparison.OrdinalIgnoreCase))
