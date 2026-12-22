@@ -6,7 +6,9 @@ TargetExecuteBuildingBlocks = {
       OwnerVar = "Attacker", Function = GetSlotSpellLevel } },
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "LandPos" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Radius", SpellName = "SyndraQ", DataField = "CastRadius" } },
+  -- 210, not the record's CastRadius (180, the aiming circle). Riot's 1.0.0.1501 and 151 replays: 397 units hit, up to 210 from the sphere, and
+  -- 210 also parts the units hit from the ones missed (1 error in 173); no patch note names this radius.
+  { Function = BBSetVarInTable, Params = { DestVar = "Radius", SrcValue = 210 } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "SyndraQ", DataField = "Coefficient" } },
   { Function = BBSetVarInTable, Params = { DestVar = "First", SrcValue = 1 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "LandPos", Range = 0, RangeVar = "Radius",
