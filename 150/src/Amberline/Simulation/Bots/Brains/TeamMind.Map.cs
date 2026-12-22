@@ -333,6 +333,10 @@ public sealed partial class TeamMind
             // The nexus ends the game: it is struck to the end, whoever comes, if it falls before those who strike it do.
             var end = s.Kind == UnitKind.Nexus && s.Targetable && (_racing || done - arrive < 0.6 * Outlasts(units.Select(u => Strength(u)), [.. them, .. maybe]));
             var alone = going.Count < (Laning ? 1 : 2) && Lead < 2 && heroes > 0 && !finish && !end;
+            // Between two waves a siege begun waits out of the turret's reach: its shots are no loss, nor a reason to go elsewhere. Counted whole
+            // against them each time a wave died, they turned a team of five from a turret to the next lane and back three times in fifteen seconds.
+            var kept = _steady && s.Id == _press && o.Time < _pressUntil;
+            covered |= kept && (wave.Count >= 2 && wave.Eta < 25.0 || bare < 1e5);
             // The wave bears the turret's shots until a hero strikes a hero.
             if (s.Kind == UnitKind.Turret) them.Add(Turret(s) with { Weight = covered ? 0.4 : 1.0 });
             // Those out of sight may be there or not; and a team that strikes from behind its wave sees them come and walks off, at a part of what
@@ -355,8 +359,7 @@ public sealed partial class TeamMind
                 : !Laning && going.Count >= group ? 0.5 : 0.9;
             // Nobody to defend it: with a wave that bears the shots, or bare-handed when it falls before its shots tell (BareSeconds).
             var sure = end || (heroes == 0 ? wave.Count >= 2 && wave.Eta <= arrive + 10.0 || bare < 1e5 : edge >= needed && done < 1e5 && !alone);
-            // Begun, it goes on while those in sight do not win: ten seconds without a sight of them, or until the next wave, are no reason to go.
-            var kept = _steady && s.Id == _press && o.Time < _pressUntil;
+            // Begun, it goes on while those in sight do not win: ten seconds without a sight of them are no reason to go.
             if (BotTrace.On && !Laning)
                 BotTrace.Line($"{o.Time:0} {_team} look {lane.Id} {(s.Id == _press ? "on" : "off")} sure {sure} finish {finish} passing {passing} calm {calm:0.00} edge {edge:0.00} needed {needed:0.00} done {done:0} arrive {arrive:0} wave {wave.Count}/{wave.Eta:0} bare {Math.Min(bare, 999):0} seen {them.Count} maybe {maybe.Count} going {going.Count} hp {s.Health:0}");
             if (sure) { if (kept) _pressSure = o.Time; }

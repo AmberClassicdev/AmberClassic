@@ -153,12 +153,6 @@ public sealed record BotTuning
     /// <summary>The mode of a match, one of <see cref="Modes"/>.</summary>
     public static string ModeOf(int map, bool aram) => aram ? "aram" : map switch { 10 => "treeline", 4 => "oldtreeline", 8 => "dominion", _ => "rift" };
 
-    /// <summary>
-    /// 1.0.0.150 (22 December 2026): the modes whose bots play without a team's mind, as before the overhaul: those where it has not clearly
-    /// beaten them in a full series of matches. A tuning file may still give it to one ("hard@rift": { "TeamMind": true }).
-    /// </summary>
-    public static readonly IReadOnlyList<string> WithoutMind = [];
-
     /// <summary>What a built-in profile changes in one mode ("hard@aram"), on top of the profile.</summary>
     private static readonly Dictionary<string, Func<BotTuning, BotTuning>> ModeChanges = new(StringComparer.OrdinalIgnoreCase);
 
@@ -193,7 +187,6 @@ public sealed record BotTuning
             {
                 var tuning = this[name];
                 if (ModeChanges.TryGetValue($"{tuning.Name}@{mode}", out var change)) tuning = change(tuning);
-                if (WithoutMind.Contains(mode, StringComparer.OrdinalIgnoreCase)) tuning = tuning with { TeamMind = false };
                 return _modes.TryGetValue($"{tuning.Name}@{mode}", out var own) ? Merge(tuning, own, $"{tuning.Name}@{mode}") : tuning;
             }
         }
