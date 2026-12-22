@@ -286,11 +286,21 @@ public sealed partial class MinionAiSystem
     /// testing it and tests every neighbour it expands, so a minion the avoidance steer left on a blocked cell (batch 225, item 2) is
     /// planned out to the lane head like any other unit. The lane suffix follows. Empty when the engine plans nothing; the next frame
     /// asks again. Reconstruction: the forward-navigation native is unrecovered, so its goal is the saved lane head.
+    /// NOT RETAIL (a defect of this server), on the lines whose <c>HeldMarchPoints</c> is above 0: a lane head no path reaches (a point at the foot
+    /// of a base turret) is passed over for the first of the lane points after it a path reaches. The next frames asked for the same head again,
+    /// and the minion stood there.
     /// </summary>
     private IReadOnlyList<Position2> EngineLaneLead(Entity minion, List<Position2> lane)
     {
         var lead = EngineRoute(minion, lane[0]);
-        return lead is null ? [] : Deduplicate(new[] { minion.Position }.Concat(lead.Skip(1)).Concat(lane.Skip(1)));
+        var head = 0;
+        while (lead is null && ++head < lane.Count && head <= HeldMarchPoints)
+        {
+            lead = EngineRoute(minion, lane[head]);
+            // A plan that stops short of the point is no way past the head: the next lane point is tried.
+            if (lead is not null && DistanceSquared(lead[^1], lane[head]) > 4.0) lead = null;
+        }
+        return lead is null ? [] : Deduplicate(new[] { minion.Position }.Concat(lead.Skip(1)).Concat(lane.Skip(head + 1)));
     }
 
     // Reconstruction: native forward-node selection is unrecovered. We reconnect a saved lane suffix

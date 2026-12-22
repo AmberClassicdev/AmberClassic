@@ -38,4 +38,10 @@ public sealed partial class MinionAiSystem
 
     /// <summary>The attack range above which a minion's chase takes <see cref="RangedChaseStopFraction"/> (lane melee minions reach 110).</summary>
     private const double RangedChaseMinimumRange = 150.0;
+
+    /// <summary>
+    /// How many of its next lane points a march that a standing body holds, or whose lane head no path reaches, tries to walk to
+    /// (<see cref="RepathHeldMarch"/>, <see cref="EngineLaneLead"/>).
+    /// </summary>
+    private const int HeldMarchPoints = 4;
 }
