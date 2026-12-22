@@ -238,10 +238,12 @@ public static class HeadlessMatch
         "             [--spectator-stream <dir> (records the spectator stream; chunk key in AMBERLINE_SPECTATOR_KEY)]\n" +
         "             [--wire150 <file> (writes every packet sent, as the 1.0.0.150 client reads it)]\n" +
         "             [--inject150 <file> (client packets in the 150 layout: '<seconds> <seat> <channel> <hex>', {hero} = the seat's hero)]\n" +
+        "       match duel|tune ... (bots against bots, to compare or tune their settings: SelfPlay)\n" +
         "exit: 0 natural end, 1 usage error, 2 minute cap reached, 3 crash";
 
     public static int RunCli(string[] args)
     {
+        if (args is ["duel" or "tune", ..]) return SelfPlay.RunCli(args);
         HeadlessMatchOptions options;
         try { options = Parse(args); }
         catch (ArgumentException exception)
@@ -751,6 +753,10 @@ public static class HeadlessMatch
             ["turret_shots"] = driver?.TurretShots ?? 0,
             ["towers_taken"] = towers,
             ["structures_lost"] = fallen,
+            // Each team's nexuses down at the end, and what moved the units: "client" as on the live server, "fallback" the server's plain mover.
+            ["nexus_lost"] = new[] { Team.Order, Team.Chaos }.ToDictionary(team => team.ToString(),
+                team => (object?)(driver?.Runtime.World.Entities.Values.Count(unit => unit.Kind == EntityKind.Nexus && unit.Team == team && !unit.Alive) ?? 0)),
+            ["movement_engine"] = driver is null ? null : driver.Runtime.Movement.HelperSummary()?.Contains("engine=Helper", StringComparison.Ordinal) == true ? "client" : "fallback",
             ["hero_stalls"] = new Dictionary<string, object?>
             {
                 ["episodes"] = motion?.StallEpisodes ?? 0,
