@@ -16,9 +16,9 @@
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
-  -- 1075, not the 950 of CastRangeDisplayOverride, which only draws the indicator. Riot's 1.0.0.151 and 152 replays (no 1.0.0.150 one has Nautilus;
-  -- no note of 1.0.0.151 or 152 names this range): 16 throws that met nothing end 1073 to 1077 from him, enemies are hooked up to 1034 to 1090
-  -- away and walls up to 1061.
+  -- 1075 from his centre, not the 950 of CastRangeDisplayOverride, which only draws the indicator. Riot's replays before and after 1.0.0.150 agree
+  -- (no 1.0.0.150 one has Nautilus) and no note of 1.0.0.146 to 152 names this range: throws that met nothing end 1074 to 1075 from him in
+  -- 1.0.0.146 (3 of 3) and 1073 to 1077 in 1.0.0.151 and 152 (17 of 17); enemies are hooked 973 away in 146 and up to 1034 to 1090 in 151 and 152.
   { Function = BBSetVarInTable, Params = { DestVar = "Range", SrcValue = 1075 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Step", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Scanning", SrcValue = 1 } },
