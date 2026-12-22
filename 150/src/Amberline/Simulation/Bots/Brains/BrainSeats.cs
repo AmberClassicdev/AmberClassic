@@ -782,7 +782,7 @@ public sealed class BrainSeats
             LaneId = seat.LaneId,
             Map = Map,
             Jungler = seat.Jungler,
-            Brush = RiftMap(Map) ? Brush : [],
+            Brush = Brush,
             Walkable = Walkable,
             Walks = Walks,
             Mind = MindOf(hero.Team),
