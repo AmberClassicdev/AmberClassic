@@ -732,7 +732,7 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// <summary>
     /// A spell centred on its caster (Starcall, Wish, Monsoon). The cast packet lists the enemies within the radius; TargetExecute runs for each
     /// unit the spell's flags admit within its radius, measured from the caster when the windup ends (an instacast at once), and for those that
-    /// were within it at the start of the cast (<see cref="StartAndEnd"/>).
+    /// were within it at the start of the cast, unless it takes allies (<see cref="StartAndEnd"/>).
     /// </summary>
     private void CastSelfArea(SpellSystem system, BbSpellHost host, Entity hero, BbScript script, int slot, int rank,
         SpellCastRequest request, ChampionCastContext cast, SpellData spell, HashSet<string> flags)
@@ -765,7 +765,7 @@ public sealed class BbChampionModule : IChampionSpellModule
                 host.Router.RunTargetExecute(script, hero, slot, rank, cast.ManaCost, launch, launch, unit);
             return;
         }
-        var listed = Victims(system);
+        var listed = TakesAllies(flags) ? Array.Empty<Entity>() : Victims(system);
         var flight = new BbSpellProjectile(Forget, host, script, hero, slot, rank, cast, castInfo, 0, 0,
             hero.Position, default, launch, sys => StartAndEnd(
                 listed.Where(unit => sys.World.Get(unit.NetId) is not null && BbSpellTargeting.AreaGate(hero, unit, flags)), Victims(sys)),
@@ -780,10 +780,13 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// recording player's own damage): a unit that left the shape during the windup is hit 63 times of 71, one that entered it 34 times of 40,
     /// in the same instant as the others (Tantrum, Shadow Swipe, Shatter, Curse of the Sad Mummy, Swipe; Feral Scream, Force Pulse, Incinerate,
     /// Syphon of Destruction). Not measured, so unchanged: a spell on a ground point, the areas a child cast or an item takes. A script's
-    /// own unit loop (Pulverize, Ground Slam) runs at the end of the windup only, as recorded. Reconstruction: a listed unit that died or that
-    /// the flags no longer admit is skipped; allied area spells take the same rule as the measured hostile ones.
+    /// own unit loop (Pulverize, Ground Slam) runs at the end of the windup only, as recorded. A listed unit that died or that the flags no
+    /// longer admit is skipped. The recordings hold too few cases for a spell that takes allies (<see cref="TakesAllies"/>: On The Hunt, Wish,
+    /// Riven's Ki Burst, the Mantra form of Heavenly Wave), so those keep one list: the end for an area, the start for a cone.
     /// </summary>
     private static IReadOnlyList<Entity> StartAndEnd(IEnumerable<Entity> start, IReadOnlyList<Entity> end) => start.Union(end).ToArray();
+
+    private static bool TakesAllies(HashSet<string> flags) => flags.Contains("AffectFriends");
 
     /// <summary>
     /// A spell cast at a ground point whose effect is an area around it (Infernal Guardian: <c>TTYPE_Area</c>, a burst of <c>CastRadius</c>
@@ -1287,10 +1290,11 @@ public sealed class BbChampionModule : IChampionSpellModule
         }
         // SelfExecute runs at the cast frame, when the windup ends, before the units of the cone are taken (RunSelfExecute).
         // The units hit are the ones found here, at the start of the cast, wherever they are when the windup ends (Cone.StillHit), and the ones
-        // in the cone at that moment (StartAndEnd).
+        // in the cone at that moment, unless the spell takes allies (StartAndEnd).
+        var both = !TakesAllies(BbSpellTargeting.Names(BbSpellTargeting.Flags(cast.Data)));
         var flight = new BbSpellProjectile(Forget, host, script, hero, slot, rank, cast, castInfo, 0, 0,
             origin, direction, aim, windupTargets: s => StartAndEnd(Cone.StillHit(s, cast.Data, victims, hero),
-                Cone.Units(s, cast.Data, origin, direction, hero)), atWindupEnd: () =>
+                both ? Cone.Units(s, cast.Data, origin, direction, hero) : Array.Empty<Entity>()), atWindupEnd: () =>
             {
                 if (turn) Geometry.FaceTowards(hero, new Position2(aim.X, aim.Z));
                 host.Router.RunSelfExecute(script, hero, slot, rank, cast.ManaCost, aim, aim);

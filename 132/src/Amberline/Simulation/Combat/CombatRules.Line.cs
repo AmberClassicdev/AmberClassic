@@ -49,8 +49,8 @@ public static partial class CombatRules
     /// mesh's box. Recorded 1.0.0.132 games (238 Summoner's Rift games, 22 December 2026, the cast lists of Feral Scream, Force Pulse, Incinerate,
     /// Heavenly Wave and Syphon of Destruction): the measured half width is 57 for a selection radius of 115, 70 for 140, 50 for 100 and 68 to 72
     /// for 135. Where the two widths disagree on a standing unit, this one is right for 83 of 96 minions, 22 of 23 champions and 7 of 8 monsters.
-    /// A unit without the key (the wolves: 81 to 88 measured, mesh 88.6) keeps the mesh. Reconstruction: a unit's model scale is not applied to the
-    /// selection radius; its effect is not measured.
+    /// A unit without the key (the wolves: 81 to 88 measured, mesh 88.6) keeps the mesh, and so does a unit whose model is
+    /// scaled by a buff: too few of those stand at a cone's edge in the recordings to tell.
     /// </summary>
     public const bool ConeWidthIsSelectionRadius = true;
 

@@ -1,5 +1,6 @@
 using System.Reflection;
 using Amberline.Core;
+using Amberline.Core.Buffs;
 using Amberline.Data;
 using Amberline.Scripting.BuildingBlocks;
 using Amberline.Simulation.Spells;
@@ -64,7 +65,7 @@ public static class BbSpellNativeChecks
     /// the cone distance) admit a unit while every plane's distance plus <c>0.5 * max(BBox.Size.x, BBox.Size.z) + 0.001</c> is positive.
     /// The box is the unit's bound-box recalculation: SkinScale times the mean of the skin's X and Z vertex extents, times
     /// the model scale. So a unit whose centre is outside a side plane, or behind the caster, by less than that half width is hit. On a line whose
-    /// <c>CombatRules.ConeWidthIsSelectionRadius</c> is set the half width is half the unit's selection radius.
+    /// <c>CombatRules.ConeWidthIsSelectionRadius</c> is set the half width is half the unit's selection radius, unless its model is scaled.
     /// </summary>
     [Check("scripting.bb-cone-planes-widen-by-the-units-bounding-box")]
     public static void ConePlanesWidenByTheUnitsBoundingBox()
@@ -95,6 +96,11 @@ public static class BbSpellNativeChecks
         TestAssert.True(!At(Side(widen + 0.5)), "and one further out is not");
         TestAssert.True(At(new Position2(-(widen - 0.5), 0.0)), "a centre behind the caster by less than the half width is hit (front plane)");
         TestAssert.True(!At(new Position2(-(widen + 0.5), 0.0)), "and one further behind is not");
+        match.Runtime.Spells.Buffs.Add(foe, "ConeScale", BuffType.Internal, 5.0, foe.NetId,
+            new BuffPayload { ScaleSkinCoef = 0.5 });
+        widen = GameData.Default.SkinHalfWidth(foe.ChampionName, foe.SkinId) * 1.5 + 0.001;
+        TestAssert.True(At(Side(widen - 0.5)), "a scaled unit is as wide as its scaled mesh");
+        TestAssert.True(!At(Side(widen + 0.5)), "and no wider");
     }
 
     /// <summary>Counts the voice-override packets the natives ask the effect sink for (the sink is replaced for the check's duration).</summary>

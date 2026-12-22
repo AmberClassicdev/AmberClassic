@@ -40,4 +40,33 @@ public static partial class ChampionLiveRegressionChecks
                 $"{who}: {(hit ? "hit" : "not hit")} (health {health:0.#} -> {foe.Health:0.#})");
         }
     }
+
+    /// <summary>
+    /// The recorded games hold too few casts of a cone that also takes allies (KarmaHeavenlyWaveC, the Mantra form), so it keeps the start list
+    /// alone: a foe that leaves the cone during the windup is hit, one that walks in is not.
+    /// </summary>
+    [Check("spells-live-cone-that-takes-allies-hits-the-units-of-the-start-only")]
+    public static void AConeThatTakesAlliesHitsTheUnitsOfTheStartOnly()
+    {
+        foreach (var insideAtPress in new[] { true, false })
+        {
+            using var match = new Match("Karma", Team.Order, enemyChampion: "Vayne");
+            var caster = match.Hero(0);
+            var foe = match.Hero(1);
+            var inside = caster.Position + new Position2(250, 0);
+            var outside = caster.Position + new Position2(250, 900);
+            foe.Position = insideAtPress ? inside : outside;
+            match.Runtime.Tick(0.5);
+            match.CastDirected(0, 3, caster.Position, caster.Position + new Position2(400, 0));
+            match.Runtime.Tick(0.3);
+            caster.SpellCooldowns[0] = 0;
+            TestAssert.Equal("KarmaHeavenlyWaveC", match.Runtime.Spells.SpellDataOf(caster, 0).Name, "Mantra swaps Q");
+            var health = foe.Health;
+            match.CastDirected(0, 0, caster.Position, caster.Position + new Position2(400, 0));
+            foe.Position = insideAtPress ? outside : inside;
+            match.Runtime.Tick(0.5);
+            TestAssert.True(insideAtPress ? foe.Health < health : foe.Health >= health,
+                $"foe {(insideAtPress ? "leaving" : "entering")}: health {health:0.#} -> {foe.Health:0.#}");
+        }
+    }
 }
