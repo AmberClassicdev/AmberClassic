@@ -26,9 +26,25 @@ public sealed partial class UtilityBrain
     /// <summary>Front line: it can take the first blows. A melee mage or marksman (Akali, Katarina) waits behind for its moment.</summary>
     private static bool Bulky(Observation o) => o.Self.Class == ChampionClass.Tank || o.Self.Unit.Melee && o.Self.Class is not (ChampionClass.Mage or ChampionClass.Marksman);
 
-    /// <summary>The gold it holds buys it something worth a death: the next purchase of its build costs <see cref="BotTuning.AbyssSpend"/> or more.</summary>
-    private bool Buys(Observation o) => Tuning.AbyssSpend > 0.0 && o.Self.Gold >= Tuning.AbyssSpend && o.Shop is { } shop &&
-        BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) is var item and not 0 && shop.Cost(item) >= Tuning.AbyssSpend;
+    /// <summary>
+    /// The gold it holds buys it something worth a death: <see cref="BotTuning.AbyssSpend"/> or more of its build, in one item or in several of
+    /// its parts (1700 gold short of a 3000 item still buys two of them).
+    /// </summary>
+    private bool Buys(Observation o)
+    {
+        if (Tuning.AbyssSpend <= 0.0 || o.Self.Gold < Tuning.AbyssSpend || o.Shop is not { } shop) return false;
+        var build = BuildNow(o, shop);
+        var owned = o.Self.Items.ToList();
+        var left = o.Self.Gold;
+        for (var i = 0; i < 4 && o.Self.Gold - left < Tuning.AbyssSpend; i++)
+        {
+            var item = BrainBuilds.Next(build, owned, left, shop);
+            if (item == 0 || shop.Cost(item) is not double cost || cost <= 0.0 || cost > left) return false;
+            left -= cost;
+            owned.Add(item);
+        }
+        return o.Self.Gold - left >= Tuning.AbyssSpend;
+    }
 
     private bool _spending;
 
