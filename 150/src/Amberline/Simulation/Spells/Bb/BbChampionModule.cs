@@ -1026,13 +1026,13 @@ public sealed class BbChampionModule : IChampionSpellModule
         // extra slot the force-casting bit is also what makes the client build a SpellCaster at all (the client's cast routine).
         // The launch position of the cast packet and the origin of a missile: the caster, or the point the script's OverrideCastPosition names.
         var launchFrom = child.CastPosition ?? hero.Position;
-        // A swing replacement keeps the child's own cast frame (the server lands its effect at CastDelay) but lives for the hero's
-        // attack period, as the 0x0D's SpellCastInfo does (the attack-delay routine). The child's 0.175 s would end the
-        // client's SpellCaster before the swing's own clip and hit at the end of the attack period.
+        // A swing replacement keeps the child's own times, whatever the hero's attack speed: the 151/152 replays carry the record's cast time and
+        // designer total for every one of them (Three Talon Strike 0.175 / 0.7, 1521 of 1521; Ruthless Predator 0.25 / 1.0, 282 of 282; Garen's Q 0.39 / 1.56,
+        // 324 of 324; Shield of Daybreak 0.25 / 1.56, 230 of 230). It is announced as the hero's own attack (the flag below).
         // 1.0.0.150: not a replacement cast with ForceCastingOrChannelling (Pick a Card's three PreAttacks): the client builds its SpellCaster for the
         // 0x04 bit, and Riot's server sent them with that bit alone and the record's own times, 0.125 / 0.5 (557 of 557, 150/151 replays).
-        var swingTimes = swingReplacement && !child.ForceCastingOrChannelling;
-        var attackTotal = swingTimes ? Math.Max(hero.AttackPeriod, data.CastDelay) : data.TotalTime;
+        var announcedAsAttack = swingReplacement && !child.ForceCastingOrChannelling;
+        var total = announcedAsAttack ? Math.Max(data.CastDelay, _data.DesignerTotalTime(data)) : data.TotalTime;
         SpellCastInfo Announce(uint missileId, Position3 at, Position3 end, IReadOnlyList<SpellCastTarget> targets)
         {
             // the reveal routine runs at the cast on the list the packet carries (the instant-cast call site serves the child
@@ -1046,11 +1046,11 @@ public sealed class BbChampionModule : IChampionSpellModule
             // beside LeonaZenithBlade's 12.48 = 13 x 0.96, LuluQMissile 0: 150/151 replays). Ours wrote 0.
             return Channelled(script, new(SpellSystem.ProtocolHash(name), hero.NetId, rank, hero.NetId, missileId, at, end, targets,
                 (float)ChildRecordCooldown(hero, data, rank), 0.0f, extraSlot,
-                ChampionSpellSupport.Raised(Ground(system, launchFrom), child.CastHeight), 1.0f, (float)data.CastDelay, 0.0f, (float)attackTotal, 0.0f)
+                ChampionSpellSupport.Raised(Ground(system, launchFrom), child.CastHeight), 1.0f, (float)data.CastDelay, 0.0f, (float)total, 0.0f)
                 {
                     Flags = (byte)((child.ForceCastingOrChannelling ? ChannellingFlag : (byte)0) |
                                    (child.OverrideCastPosition ? OverrideCastPositionFlag : (byte)0) |
-                                   (swingTimes ? AutoAttackFlag : (byte)0)),
+                                   (announcedAsAttack ? AutoAttackFlag : (byte)0)),
                 });
         }
 
