@@ -499,7 +499,7 @@ public static class SpellPackets
     /// answer again (same cast net id, missile net id, level and times), with the release aim as TargetPosition, TargetPositionEnd
     /// unchanged and the caster's position at the release as LaunchPosition. The 1.0.0.150 client (0x8146c0) applies it only while the hero
     /// still charges that spell, and it is what ends the charge there: without it the bow stays drawn and the cast bar stays up
-    /// (owner, 20 December 2026: "Piercing arrow reste lock après l'utilisation"). A charge cut short (stun) got none.
+    /// (the project owner, 20 December 2026: "Piercing arrow reste lock après l'utilisation"). A charge cut short (stun) got none.
     /// </summary>
     public static PlaintextPacket CastSpellAnswerEndCharge(uint casterNetId, SpellCastInfo info)
     {

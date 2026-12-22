@@ -10,7 +10,7 @@ public sealed partial class SpellSystem
     /// Patch 150 (NOT RETAIL): a press of a charged spell (<c>SpellData*UseChargeChanneling</c>, Varus's Piercing Arrow) clears the release of
     /// an earlier charge here, when the press arrives, and not when the cast starts. A key let go quickly (within the cast's windup, about
     /// 0.2 s, or while an attack's windup holds the cast) sends its release before the charge buff exists; the script used to clear the
-    /// release when the cast started, so that release was lost and the bow stayed drawn until the hold ran out (owner, 0.1.17: "le Q de
+    /// release when the cast started, so that release was lost and the bow stayed drawn until the hold ran out (the project owner, 0.1.17: "le Q de
     /// Varus reste bloqué parfois même après relâchement"). A press while a charge already runs changes nothing.
     /// A press held behind another spell's windup is noted when it arrives (the dispatcher's hold) and not again when it goes off
     /// (<see cref="ReplayingHeldPress"/>): the key may have been let go in between, and clearing that release left
