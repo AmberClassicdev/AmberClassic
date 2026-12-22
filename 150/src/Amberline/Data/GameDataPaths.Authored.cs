@@ -132,9 +132,11 @@ public sealed partial class GameDataPaths
     public static bool AuthoredSpell(string name) => AuthoredSpellNames.GetOrAdd(name, key =>
         AuthoredRoot is { } root && File.Exists(Path.Combine(root, "Spells", key + ".lua")));
 
-    /// <summary>Whether <c>Items/&lt;id&gt;.lua</c> is written for this item.</summary>
-    public static bool AuthoredItem(int itemId) =>
-        AuthoredRoot is { } root && File.Exists(Path.Combine(root, "Items", itemId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".lua"));
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> AuthoredItemIds = new();
+
+    /// <summary>Whether <c>Items/&lt;id&gt;.lua</c> is written for this item. Asked for every held item at every step: the disk answers once.</summary>
+    public static bool AuthoredItem(int itemId) => AuthoredItemIds.GetOrAdd(itemId, key =>
+        AuthoredRoot is { } root && File.Exists(Path.Combine(root, "Items", key.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".lua")));
 
     /// <summary>The written character script standing for <paramref name="relativePath"/>, or null.</summary>
     internal static string? AuthoredCharacterScript(string relativePath)

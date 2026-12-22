@@ -1,14 +1,10 @@
 -- Zyra, as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- Rise of the Thorns (ZyraPassiveDeathDisplay), Rampant Growth's charges and cooldown reduction (ZyraSeedCharge; two charges to start).
+-- Rise of the Thorns (ZyraPassiveDeathDisplay), Rampant Growth's charges (ZyraSeedCharge, given once the spell is learnt) and its
+-- passive cooldown reduction.
 CharOnActivateBuildingBlocks = {
-  { Function = BBSetVarInTable, Params = { DestVar = "SeedCharges", DestVarTable = "CharVars", SrcValue = 2 } },
-  { Function = BBSetVarInTable, Params = { DestVar = "SeedNext", DestVarTable = "CharVars", SrcValue = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ZyraPassiveDeathDisplay",
       BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000,
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ZyraSeedCharge", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars",
-      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta",
       BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
       Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
@@ -31,5 +27,19 @@ UpdateSelfBuffActionsBuildingBlocks = {
     { Function = BBMath, Params = { Src2Var = "CooldownStat", Src1Value = 1, Src2Value = 0, DestVar = "Multiplier", MathOp = MO_ADD } },
     { Function = BBMath, Params = { Src1Var = "Recharge", Src2Var = "Multiplier", Src1Value = 0, Src2Value = 0, DestVar = "Recharge", MathOp = MO_MULTIPLY } },
     { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "Recharge", Index = 1, SlotNumber = 1, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+    { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "ZyraSeedCharge" }, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ZyraSeedCharge",
+          BuffAddType = BUFF_STACKS_AND_RENEWS, StacksExclusive = true, BuffType = BUFF_AmmoStack, MaxStack = 3, NumberOfStacks = 2, Duration = 0, DurationVar = "Recharge",
+          BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+    } },
+  } },
+}
+UpdateSelfBuffStatsBuildingBlocks = {
+  { Function = BBGetSlotSpellInfo, Params = { DestVar = "WLevel", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
+      OwnerVar = "Owner", Function = GetSlotSpellLevel } },
+  { Function = BBIf, Params = { Src1Var = "WLevel", Value2 = 1, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBGetSpellEffect, Params = { DestVar = "Reduction", SpellName = "ZyraSeed", Effect = 2, LevelVar = "WLevel" } },
+    { Function = BBMath, Params = { Src1Var = "Reduction", Src1Value = 0, Src2Value = -0.01, DestVar = "Reduction", MathOp = MO_MULTIPLY } },
+    { Function = BBIncStat, Params = { Stat = IncPercentCooldownMod, TargetVar = "Owner", DeltaVar = "Reduction", Delta = 0 } },
   } },
 }
