@@ -877,7 +877,7 @@ public sealed class BrainSeats
         self.Deaths = seat.Stats.Deaths.Count;
         self.RespawnIn = hero.Alive ? 0.0 : Math.Max(0.0, hero.RespawnAt - _combat.CurrentTime);
         foreach (var person in People) if (person.Team != hero.Team) o.EnemyChampions.Add(person.ChampionName);
-        foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team) o.EnemyChampions.Add(other.Participant.ChampionName);
+        foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team && !People.Contains(other.Participant)) o.EnemyChampions.Add(other.Participant.ChampionName);
         o.Shop = ShopFor?.Invoke(hero);
         self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
         self.Channeling = hero.ActiveScriptChannels > 0 || hero.CastChannelEndsIn is > 0.0;
