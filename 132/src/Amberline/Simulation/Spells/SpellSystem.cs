@@ -1207,6 +1207,28 @@ public sealed partial class SpellSystem
         return info with { SpellNetId = world.Allocate(UnitType.Missile), PlaceholderMissileNetId = placeholder };
     }
 
+    /// <summary>
+    /// The cast answer of an item's active as the recorded 1.0.0.132 games show it (264 games, 22 December 2026; <c>ItemService.RetailCast</c>):
+    /// the designer times and the two ids of any other cast, and the target list of its shape. A self cast lists the caster (potions, elixirs,
+    /// Oracle's, Zhonya's Hourglass, Youmuu's Ghostblade, Quicksilver Sash), a self area the units its flags admit, as a champion's does
+    /// (Shurelya's Reverie, Randuin's Omen, Odyn's Veil), a ground area the units around its point (Hextech Sweeper, three recorded casts), a
+    /// targeted one its unit, and a placed one nobody (the wards).
+    /// </summary>
+    internal SpellCastInfo RetailItemCast(Entity hero, SpellData data, SpellCastInfo info)
+    {
+        var (designerCast, designerTotal) = RetailCastTimes(data);
+        var targets = Bb.BbChampionModule.Targeting(data) switch
+        {
+            Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_Self => [new SpellCastTarget(hero.NetId, info.LaunchPosition, 0)],
+            Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_SelfAOE => Bb.BbChampionModule.ListedInArea(this, hero, hero.Position, data.CastRadius,
+                Bb.BbSpellTargeting.Names(Bb.BbSpellTargeting.Flags(data))),
+            Amberline.Scripting.BuildingBlocks.Runtime.BbTargetType.TTYPE_Area => Bb.BbChampionModule.ListedInArea(this, hero, new Position2(info.TargetPosition.X, info.TargetPosition.Z),
+                data.CastRadius, Bb.BbSpellTargeting.Names(Bb.BbSpellTargeting.Flags(data))),
+            _ => info.Targets,
+        };
+        return WithRetailCastIds(info with { Targets = targets, DesignerCastTime = designerCast, DesignerTotalTime = designerTotal });
+    }
+
     public static uint ProtocolHash(string value) => ProtocolEncoding.HashString(value);
 
     /// <summary>The source name of the spell in a champion slot (the dispatcher's, so forms and swaps are honoured).</summary>

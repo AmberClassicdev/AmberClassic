@@ -388,10 +388,9 @@ public sealed class BbItemModule
     /// raises, which loses that one hook run and is reported.
     /// <para>
     /// <c>RunChildSpellCast</c> is not raised: the container scripts say <c>DoesntTriggerSpellCasts = true</c>, and
-    /// running it would let an active's sub-spell proc Sheen's spellblade pair. A child's own cast is announced like a
-    /// champion child's (its own cast in slot 42 + n with the child's hash, a missile id and its designer times),
-    /// except that a homing one arrives as its missile packet and is retired with a destroy packet (see
-    /// <see cref="SendHomingMissile"/>).
+    /// running it would let an active's sub-spell proc Sheen's spellblade pair. A child's missile arrives as its
+    /// missile packet, with no cast answer (the cast info in it names slot 42 + n, the child's hash, a missile id and the designer times), and
+    /// a homing one is retired with a destroy packet (see <see cref="SendHomingMissile"/>); a child without a missile sends its cast answer.
     /// </para>
     /// </summary>
     private void CastChild(BbChildCast child)
@@ -433,9 +432,12 @@ public sealed class BbItemModule
             var missileId = system.World.Allocate(UnitType.Missile);
             var at = Ground(system, child.Position);
             var info = Announce(missileId, at, Ground(system, child.End), Array.Empty<SpellCastTarget>());
-            if (system.Effects.IsReferenceReady(caster)) system.Effects.SendCast(caster, info);
+            // Recorded 1.0.0.132 games (264 games, 22 December 2026): no cast answer ever named ItemPlacementMissile, for 3 711 wards placed; the
+            // placement reaches every client as its missile's 0x41 alone, the route of a champion's FireWithoutCasting line (BbChampionModule.CastChild).
+            if (system.Effects.IsReferenceReady(caster)) system.Effects.SendInstantMissileCast(caster, info);
             var line = new BbLineMissile(Forget, host, script, name, caster, child.Frame.SpellSlot, rank, info,
-                wait, child.End, data, flags, launchFrom: child.CastPosition, itemId: child.Frame.ItemId, launchHeight: child.CastHeight);
+                wait, child.End, data, flags, launchFrom: child.CastPosition, itemId: child.Frame.ItemId, launchHeight: child.CastHeight,
+                createdByMissilePacket: true);
             _lines.Add(line);
             system.EnqueueSharedProjectile(line);
             return;
