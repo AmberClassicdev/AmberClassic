@@ -9,39 +9,40 @@ namespace Amberline.Simulation.Bots.Brains;
 /// hard: a bolder one). <c>bots-tuning.json</c>, found in the match's folder or one of its parents (the platform's data folder), or at
 /// <c>AMBERLINE_BOT_TUNING</c>, overrides any value of any profile and may add profiles:
 /// <code>{ "profiles": { "hard": { "FightOdds": 1.4 }, "test": { "base": "normal", "TradePause": 0.5 } } }</code>
+/// A profile named "hard@aram" holds what "hard" changes in one mode (<see cref="Modes"/>), over the profile's own values.
 /// </summary>
 public sealed record BotTuning
 {
     public string Name { get; init; } = "normal";
 
     /// <summary>Health fraction below which a big threat sends it home.</summary>
-    public double ThreatHealth { get; init; } = 0.45;
+    [Tunable(0.2, 0.7)] public double ThreatHealth { get; init; } = 0.45;
     /// <summary>
     /// Health fraction below which it does not go all in for a kill. Amber Classic (owner, 18 December 2026: "a bit more all-in, it's
     /// dull"): normal 0.3 -> 0.25, burst share 0.8 -> 0.75, fight odds 1.1 -> 1.2; hard 0.25 -> 0.2, 0.7 -> 0.65, 1.25 -> 1.35.
     /// Unmeasured; bots-tuning.json puts the old values back.
     /// </summary>
-    public double AllinHealthFloor { get; init; } = 0.25;
+    [Tunable(0.05, 0.5)] public double AllinHealthFloor { get; init; } = 0.25;
     /// <summary>Share of a hero's health its ready burst must reach for an all-in kill.</summary>
-    public double BurstShare { get; init; } = 0.75;
+    [Tunable(0.4, 1.2)] public double BurstShare { get; init; } = 0.75;
     /// <summary>Team fight: health fraction it needs, reach beyond its attack, and the enemy power it accepts against its side's (0: none).</summary>
-    public double FightHealth { get; init; } = 0.4;
-    public double FightReach { get; init; } = 700.0;
-    public double FightOdds { get; init; } = 1.2;
+    [Tunable(0.15, 0.6)] public double FightHealth { get; init; } = 0.4;
+    [Tunable(200.0, 1200.0)] public double FightReach { get; init; } = 700.0;
+    [Tunable(0.8, 2.0)] public double FightOdds { get; init; } = 1.2;
     /// <summary>A trade's length and the pause after it (seconds: base and random spread).</summary>
-    public double TradeBurst { get; init; } = 3.0;
+    [Tunable(1.0, 6.0)] public double TradeBurst { get; init; } = 3.0;
     public double TradeBurstSpread { get; init; } = 3.0;
-    public double TradePause { get; init; } = 1.5;
+    [Tunable(0.0, 8.0)] public double TradePause { get; init; } = 1.5;
     public double TradePauseSpread { get; init; } = 4.0;
     /// <summary>Share of its health the enemy wave may cost it before a trade is held back.</summary>
-    public double TradeWaveCost { get; init; } = 0.4;
+    [Tunable(0.1, 0.8)] public double TradeWaveCost { get; init; } = 0.4;
     /// <summary>Mana fraction kept for an all-in; the target's health below which the ultimate goes out of an all-in.</summary>
-    public double ManaReserve { get; init; } = 0.1;
-    public double UltBelow { get; init; } = 0.6;
+    [Tunable(0.0, 0.4)] public double ManaReserve { get; init; } = 0.1;
+    [Tunable(0.3, 1.0)] public double UltBelow { get; init; } = 0.6;
     /// <summary>Health below which an enemy close sends it back; health below which being outnumbered does; health it needs to poke from afar.</summary>
-    public double RetreatLow { get; init; } = 0.25;
-    public double OutnumberedHealth { get; init; } = 0.6;
-    public double PokeHealth { get; init; } = 0.35;
+    [Tunable(0.1, 0.45)] public double RetreatLow { get; init; } = 0.25;
+    [Tunable(0.3, 0.9)] public double OutnumberedHealth { get; init; } = 0.6;
+    [Tunable(0.15, 0.6)] public double PokeHealth { get; init; } = 0.35;
     /// <summary>Its decisions come this many times the base period apart (slower reactions above 1).</summary>
     public double ThinkEvery { get; init; } = 1.0;
     /// <summary>
@@ -96,10 +97,25 @@ public sealed record BotTuning
     /// ARAM's stance (<c>TeamMind.Abyss.cs</c>), in heroes' worth the fight is expected to win: the team goes in at Engage, stays in down to Keep
     /// and falls back to its turret at Leave. Spend: the gold with which a bot nearly dead goes down fighting (0: never).
     /// </summary>
-    public double AbyssEngage { get; init; } = 0.2;
-    public double AbyssKeep { get; init; } = -0.5;
-    public double AbyssLeave { get; init; } = -1.2;
-    public double AbyssSpend { get; init; } = 900.0;
+    [Tunable(-0.5, 1.2)] public double AbyssEngage { get; init; } = 0.2;
+    [Tunable(-1.2, 0.4)] public double AbyssKeep { get; init; } = -0.5;
+    [Tunable(-2.5, -0.2)] public double AbyssLeave { get; init; } = -1.2;
+    [Tunable(0.0, 2500.0)] public double AbyssSpend { get; init; } = 900.0;
+    /// <summary>1.0.0.150 (22 December 2026): the team shares its bots out over the lanes' waves (TeamMind.Waves.cs); false: it walks as one group.</summary>
+    public bool Waves { get; init; } = true;
+    /// <summary>
+    /// 1.0.0.150 (22 December 2026): the team's lines on a fight (<see cref="Brains.TeamMind"/>), in heroes' worth it expects to win by. It goes
+    /// in at <see cref="TeamEngage"/> and stays in down to <see cref="TeamKeep"/>; it leaves at <see cref="TeamLeave"/> and keeps leaving up to
+    /// <see cref="TeamStay"/>. <see cref="TeamJoin"/>: how far off, in seconds of walk, a teammate or an unseen enemy still counts in it.
+    /// <see cref="TeamSpent"/>: the health fraction under which a struck bot steps out of a fight its side is winning. The first seat of the
+    /// team that has a brain sets the first five, so that the whole team holds to one word.
+    /// </summary>
+    [Tunable(0.0, 1.2)] public double TeamEngage { get; init; } = 0.3;
+    [Tunable(-0.8, 0.4)] public double TeamKeep { get; init; } = -0.05;
+    [Tunable(-1.5, 0.0)] public double TeamLeave { get; init; } = -0.3;
+    [Tunable(-0.8, 0.4)] public double TeamStay { get; init; } = -0.1;
+    [Tunable(2.0, 12.0)] public double TeamJoin { get; init; } = 6.0;
+    [Tunable(0.15, 0.5)] public double TeamSpent { get; init; } = 0.3;
     public string[] StrongJunglers { get; init; } = ["Warwick", "Udyr", "Nunu", "LeeSin", "Shyvana", "Jax", "XinZhao", "Trundle"];
 
     /// <summary>The jungler of <paramref name="champion"/> opens at a buff.</summary>
@@ -130,18 +146,29 @@ public sealed record BotTuning
         PersonThreat = 1.15, PersonBurst = 1.1, FightRead = 0.08,
     };
 
+    /// <summary>The game modes a profile may hold its own numbers for.</summary>
+    public static readonly IReadOnlyList<string> Modes = ["rift", "treeline", "oldtreeline", "aram", "dominion"];
+
+    /// <summary>The mode of a match, one of <see cref="Modes"/>.</summary>
+    public static string ModeOf(int map, bool aram) => aram ? "aram" : map switch { 10 => "treeline", 4 => "oldtreeline", 8 => "dominion", _ => "rift" };
+
+    /// <summary>What a built-in profile changes in one mode ("hard@aram"), on top of the profile.</summary>
+    private static readonly Dictionary<string, Func<BotTuning, BotTuning>> ModeChanges = new(StringComparer.OrdinalIgnoreCase);
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     /// <summary>The profiles: the built-in ones with the file's changes, and the file's own.</summary>
     public sealed class Set
     {
         private readonly Dictionary<string, BotTuning> _profiles;
+        private readonly Dictionary<string, JsonObject> _modes;
         public string Source { get; }
         public string? Error { get; }
 
-        internal Set(Dictionary<string, BotTuning> profiles, string source, string? error)
+        internal Set(Dictionary<string, BotTuning> profiles, string source, string? error, Dictionary<string, JsonObject>? modes = null)
         {
             _profiles = profiles;
+            _modes = modes ?? new(StringComparer.OrdinalIgnoreCase);
             Source = source;
             Error = error;
         }
@@ -151,6 +178,17 @@ public sealed record BotTuning
         /// <summary>The named profile; an unknown or empty name: normal.</summary>
         public BotTuning this[string? name] =>
             name is { Length: > 0 } && _profiles.TryGetValue(name.Trim(), out var tuning) ? tuning : _profiles["normal"];
+
+        /// <summary>The named profile as it plays a mode: the file's "name@mode" over the built-in one over the profile itself.</summary>
+        public BotTuning this[string? name, string mode]
+        {
+            get
+            {
+                var tuning = this[name];
+                if (ModeChanges.TryGetValue($"{tuning.Name}@{mode}", out var change)) tuning = change(tuning);
+                return _modes.TryGetValue($"{tuning.Name}@{mode}", out var own) ? Merge(tuning, own, $"{tuning.Name}@{mode}") : tuning;
+            }
+        }
     }
 
     public static Set BuiltIn() => new(new(StringComparer.OrdinalIgnoreCase) { ["easy"] = Easy, ["normal"] = Normal, ["hard"] = Hard }, "built-in", null);
@@ -164,29 +202,42 @@ public sealed record BotTuning
         {
             var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new JsonException("not a JSON object");
             var profiles = new Dictionary<string, BotTuning>(StringComparer.OrdinalIgnoreCase) { ["easy"] = Easy, ["normal"] = Normal, ["hard"] = Hard };
+            var modes = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
             if (root["profiles"] is JsonObject listed)
                 foreach (var (name, node) in listed)
                 {
                     if (node is not JsonObject changes) continue;
+                    if (name.Split('@') is [_, var mode])
+                    {
+                        if (!Modes.Contains(mode, StringComparer.OrdinalIgnoreCase)) throw new JsonException($"profile '{name}': unknown mode '{mode}'");
+                        Merge(Normal, changes, name);
+                        modes[name] = changes;
+                        continue;
+                    }
                     var basis = profiles.TryGetValue(name, out var own) ? own
                         : changes["base"]?.GetValue<string>() is { } b && profiles.TryGetValue(b, out var named) ? named : Normal;
-                    var merged = JsonSerializer.SerializeToNode(basis, Json)!.AsObject();
-                    foreach (var (key, value) in changes)
-                    {
-                        if (key.Equals("base", StringComparison.OrdinalIgnoreCase)) continue;
-                        var known = merged.Select(p => p.Key).FirstOrDefault(k => k.Equals(key, StringComparison.OrdinalIgnoreCase))
-                            ?? throw new JsonException($"profile '{name}': unknown setting '{key}'");
-                        merged[known] = value?.DeepClone();
-                    }
-                    merged["Name"] = name;
-                    profiles[name] = merged.Deserialize<BotTuning>(Json)!;
+                    profiles[name] = Merge(basis, changes, name) with { Name = name };
                 }
-            return new Set(profiles, path, null);
+            return new Set(profiles, path, null, modes);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
         {
             return new Set(set.Names.ToDictionary(n => n, n => set[n], StringComparer.OrdinalIgnoreCase), "built-in", $"{path}: {exception.Message}");
         }
+    }
+
+    /// <summary>A profile with a file's changes; the changes' "base" is the caller's to read.</summary>
+    private static BotTuning Merge(BotTuning basis, JsonObject changes, string name)
+    {
+        var merged = JsonSerializer.SerializeToNode(basis, Json)!.AsObject();
+        foreach (var (key, value) in changes)
+        {
+            if (key.Equals("base", StringComparison.OrdinalIgnoreCase)) continue;
+            var known = merged.Select(p => p.Key).FirstOrDefault(k => k.Equals(key, StringComparison.OrdinalIgnoreCase))
+                ?? throw new JsonException($"profile '{name}': unknown setting '{key}'");
+            merged[known] = value?.DeepClone();
+        }
+        return merged.Deserialize<BotTuning>(Json)!;
     }
 
     /// <summary>The tuning file for a match: <c>AMBERLINE_BOT_TUNING</c>, else <c>bots-tuning.json</c> in the folder or up to five parents.</summary>
@@ -201,4 +252,15 @@ public sealed record BotTuning
         }
         return null;
     }
+}
+
+/// <summary>
+/// Self-play may set this number, within these bounds (the <c>tune</c> tool). Only a decision carries it: what makes a bot human (sight,
+/// reaction, clicks, aim, its mistakes) is never marked, so that no tuned bot wins by being quicker or seeing more.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class TunableAttribute(double min, double max) : Attribute
+{
+    public double Min { get; } = min;
+    public double Max { get; } = max;
 }

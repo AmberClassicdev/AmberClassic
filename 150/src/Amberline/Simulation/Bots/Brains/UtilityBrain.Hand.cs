@@ -93,6 +93,9 @@ public sealed partial class UtilityBrain
             : o.Allies.Where(a => !a.Dead && !a.Jungler && a.Class == ChampionClass.Marksman)
                 .OrderBy(a => Distance(a.Position, me.Position)).FirstOrDefault();
         if (carry is null) return null;
+        // The lane phase over, the team's errand comes first: it walked home behind a recalling carry while the others were at a turret.
+        if (Minded(o) && !o.Mind!.Laning && (carry.Recalling || Distance(carry.Position, o.OwnFountain) < 2500.0 ||
+                o.Mind.OrdersOf(carry.Id) is var with && (with.Kind != _errand.Kind || with.Lane != _errand.Lane))) return null;
         var nearby = Distance(me.Position, carry.Position) <= SupportTether;
         if (InLaningPhase(o) &&
             (!nearby || Distance(LanePoint(o, Progress(o, carry.Position)), carry.Position) > 900.0 || Distance(carry.Position, o.OwnFountain) <= 3500.0))
