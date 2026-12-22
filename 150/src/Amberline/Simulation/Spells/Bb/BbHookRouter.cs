@@ -653,38 +653,21 @@ internal sealed partial class BbHookRouter : IBbHookSink
         if (!besideScript && frame.Effects.Any(done => done.Unit == target.NetId &&
                                       string.Equals(done.Name.Contains('.') ? done.Name[..done.Name.LastIndexOf('.')] : done.Name, stem,
                                           StringComparison.OrdinalIgnoreCase))) return;
-<<<<<<< HEAD
-        // 1.0.0.150: a killing blow's effect is bound to the dying unit like any other. Riot's server sent the death first and the bound effect
-        // after it (3 922 hit effects in the 1.0.0.150-152 replays, none unbound). The 132 line sent it unbound at the unit's place instead
-        // (owner playtest of 17 October, Kayle's E on the 132 client).
-=======
->>>>>>> origin/port/150
         var effects = _host.Spells.Effects;
         // 1.0.0.150 (Riot's LoLReplay replays of October 2012, AlphaStrike_tar, BlindShot_tar, corki_gatlin_impact_buf, Dazzle_tar,
         // permission_shadowbolt_tar, permission_mana_flare_tar): the hit effect names the attacker's package, is bound to the unit hit at the
         // spell's hit bone (root for Veigar's Primordial Burst), has no target object, flags 0, the attacker as the fourth net id (@0xC) and
-<<<<<<< HEAD
-        // all three positions at the origin. This replaces batch 582's unattached create (flags 8 at the bone's height).
-=======
         // all three positions at the origin.
->>>>>>> origin/port/150
         effects.EffectPackage = BbNativeHandlers.EffectPackage150(frame, _host.Spells.World, _host.Spells.Data.Paths, scriptLoadOrder: false);
         effects.EffectFourthNetId = (frame.Caster ?? frame.Owner)?.NetId ?? 0;
         try
         {
-<<<<<<< HEAD
-            // Bound to the unit hit, aimed at no unit: 26 872 of 26 872 bound effects with flags 0 in the replays, hit and after effects alike.
-            if (world)
-                effects.CreateEffect(effect, default, target: default, bindNetId: target.NetId, ownerPosition: default, boneName: bone);
-            else
-=======
             // A lethal hit draws the same: Riot's death packet comes first and the effect bound to the dying unit follows it in the same frame
             // (115 of 115 in 25 replays of 1.0.0.151; flags 8, the unattached form of 132, is on none of 452 000 creates).
             if (world)
                 effects.CreateEffect(effect, default, target: default, bindNetId: target.NetId, ownerPosition: default, boneName: bone);
             else
                 // The after effect: no target object, the second point at the origin (28 098 of 28 098 creates with flags 0).
->>>>>>> origin/port/150
                 effects.CreateEffect(effect, target.Position, target: default, bindNetId: target.NetId, ownerPosition: target.Position, boneName: bone);
         }
         finally
