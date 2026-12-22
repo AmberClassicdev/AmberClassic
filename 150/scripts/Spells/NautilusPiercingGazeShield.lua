@@ -1,5 +1,7 @@
 -- Nautilus, Titan's Wrath: the shield and the burning attacks (see NautilusPiercingGaze.lua). NOT RETAIL: written for Amberline.
 -- The shield follows the shipped BlindMonkWOneShield.
+-- Its end: Riot's 1.0.0.151 and 152 servers showed SpellEffect_proc on Nautilus each time damage used the shield up (48 of 48) and nothing when it ran
+-- out (0 of 36). Nautilus_W_shield_deactive, which the 150 stub preloads too, never came in those 84 ends; ours drew it at every end.
 -- Skins: the 1.0.0.150 stub preloads a variant of these effects per skin; the server picks it by BBGetSkinID (index of the character file:
 -- 1 nautilus_Submarine = _submarine, 2 nautilus_Subterranean = _terranian, 3 nautilus_astronaut = _Astro). A skin without a variant keeps the base name.
 OnBuffActivateBuildingBlocks = {
@@ -9,7 +11,6 @@ OnBuffActivateBuildingBlocks = {
       MagicShield = true, PhysicalShield = true } },
 }
 OnBuffDeactivateBuildingBlocks = {
-  { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_W_shield_deactive.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },
   { Function = BBIf, Params = { Src1Var = "ShieldAbsorb", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
     { Function = BBRemoveShield, Params = { UnitVar = "Owner", AmountVar = "ShieldAbsorb", AmountVarTable = "InstanceVars", Amount = 0,
@@ -34,6 +35,7 @@ BuffOnPreDamageBuildingBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "ShieldAbsorb", DestVarTable = "InstanceVars", SrcValue = 0 } },
     { Function = BBReduceShield, Params = { UnitVar = "Owner", AmountVar = "OldShield", AmountVarTable = "InstanceVars", Amount = 0,
         MagicShield = true, PhysicalShield = true } },
+    { Function = BBSpellEffectCreate, Params = { EffectName = "SpellEffect_proc.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
     { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
   } },
 }

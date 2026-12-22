@@ -165,6 +165,7 @@ public static partial class ChampionLiveRegressionChecks
         var spread = false;
         for (var i = 0; i < 45 && !spread; i++) { match.Runtime.Tick(1.0 / 30.0); spread = HasBuff150(second, "VarusRRoot"); }
         TestAssert.False(spread, "the tether needs 2 s before the corruption spreads");
+        TestAssert.True(HasBuff150(second, "VarusRSecondary") && HasBuff150(second, "VarusRTooltip"), "the second carries the tendril and its icon");
         for (var i = 0; i < 45 && !spread; i++) { match.Runtime.Tick(1.0 / 30.0); spread = HasBuff150(second, "VarusRRoot"); }
         TestAssert.True(spread, "the corruption spreads to the second");
         TestAssert.True(second.Health < second.MaxHealth - 50.0, "and hurts it");

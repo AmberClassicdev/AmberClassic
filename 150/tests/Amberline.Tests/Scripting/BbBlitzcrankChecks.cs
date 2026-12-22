@@ -222,7 +222,7 @@ public static class BbBlitzcrankChecks
         TestAssert.True(rig.Cast(1), "Overdrive is accepted");
         var buff = hero.Buffs.Single(item => item.Name == "Overdrive");
         TestAssert.Equal(BuffType.Haste, buff.Type, "BUFF_Haste");
-        rig.Advance(8.2);
+        rig.Advance(8.0 + 0.3);     // it goes on the match's 0.26 s pass
         TestAssert.False(hero.Buffs.Any(item => item.Name == "Overdrive"), "the buff ends after 8 seconds");
         TestAssert.False(hero.Buffs.Any(item => item.Name == "OverdriveSlow"), "no slow follows");
     }
