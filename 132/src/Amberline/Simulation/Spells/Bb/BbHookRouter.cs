@@ -1183,7 +1183,8 @@ internal sealed partial class BbHookRouter : IBbHookSink
     /// attack it is no spell hit: <c>GetIsAttackOverride</c> is true and no spell shield pops.
     /// Reconstruction: which of the character's attack spells a swing uses is not tracked here (the three Annie scripts are identical), so
     /// a critical swing runs <c>Data*CritAttack</c> and any other <c>Data*BaseAttack</c> (default <c>{character}BasicAttack</c>); when the server
-    /// runs an attack script (before or after the damage, for a lethal hit) is not in the client.
+    /// runs an attack script (before or after the damage, for a lethal hit) is not in the client. The hit pass that follows does read the
+    /// swing's own slot (<see cref="DrawAttackHitEffects"/>).
     /// </summary>
     private void RunBasicAttackScript(Entity attacker, Entity target, BasicAttackOutcome outcome)
     {
@@ -1192,12 +1193,55 @@ internal sealed partial class BbHookRouter : IBbHookSink
         scope.Vars["HitResult"] = HitResultOf(outcome);
         scope.SpellVars = new BbTable();
         BbSpellContext.Fill(scope.SpellVars, script);
+        var frame = AttackFrame(script, attacker, target);
+        RunInSpell(script, "TargetExecute", scope, frame);
+        DrawAttackHitEffects(attacker, target, frame);
+    }
+
+    private static BbHookFrame AttackFrame(BbScript script, Entity attacker, Entity target)
+    {
         var here = new Position3(attacker.Position.X, 0.0, attacker.Position.Z);
-        RunInSpell(script, "TargetExecute", scope, new BbHookFrame("TargetExecute", script.Name, attacker)
+        return new BbHookFrame("TargetExecute", script.Name, attacker)
         {
             Caster = attacker, CastPosition = here, CastEndPosition = here, SpellName = script.Name, IsAttackOverride = true,
             AttackTarget = target,
-        });
+        };
+    }
+
+    /// <summary>
+    /// The default hit pass (<see cref="DrawDefaultHitEffects"/>) of the hero's own attack spell, for the slot the swing was sent with. An attack
+    /// follows the rule of the cast spells: Riot's 1.0.0.132 server sends the inibin's hit and after effects (0x8D, flags 0, right after the 0x69)
+    /// when the attack spell has a script with <c>TargetExecute</c>, and nothing when it has none. Measured on the recorder's attack hits (0x69
+    /// type 0x84 or 0x83) in 264 games: Vladimir 561 of 561, Tristana 1522 of 1524, Corki 537 of 537, Olaf 1342 of 1342, Kog'Maw 296 of 296,
+    /// Lee Sin 3919 of 3927, and Lee Sin's critical swings, whose LeeSinCritAttack has no script, 0 of 231. Each slot draws its own inibin's:
+    /// PantheonBasicAttack has no after effect and PantheonBasicAttack2 has one, and 78 of his 172 + 24 hits show it. A missed or dodged swing draws them
+    /// too (26 of 26). The client also draws the attack's own hit pass from the 0x0D, so it shows the effect twice, as it did on Riot's servers.
+    /// </summary>
+    private void DrawAttackHitEffects(Entity attacker, Entity target, BbHookFrame frame)
+    {
+        if (AttackSlotScript(attacker, attacker.LandingAttackSlot) is { } script) DrawDefaultHitEffects(script, target, frame);
+    }
+
+    /// <summary>
+    /// The script of the attack spell in one of the character's attack slots (<c>CombatRules.AttackSlot</c>), or null when the slot has no spell or
+    /// its spell no <c>TargetExecute</c>. The names and their defaults are the character loader's (<c>GameData.LoadAttackAnimationProbabilities</c>).
+    /// </summary>
+    private BbScript? AttackSlotScript(Entity attacker, int slot)
+    {
+        var (key, fallback) = slot switch
+        {
+            0 => ("Data*BaseAttack", attacker.ChampionName + "BasicAttack"),
+            1 => ("Data*ExtraAttack1", attacker.ChampionName + "BasicAttack2"),
+            2 => ("Data*ExtraAttack2", attacker.ChampionName + "BasicAttack3"),
+            3 => ("Data*ExtraAttack3", string.Empty),
+            4 => ("Data*CritAttack", string.Empty),
+            _ => (string.Empty, string.Empty),
+        };
+        if (key.Length == 0) return null;
+        var data = _host.Spells.Data.Champion(attacker.ChampionName);
+        var name = data.Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash(key), out var value) && value.Kind == Amberline.Data.InibinValueKind.String
+            ? value.AsString() : fallback;
+        return name.Length == 0 || AttackScript(name) is not { } script || script.Event("TargetExecute") is null ? null : script;
     }
 
     /// <summary>The hero's own attack spell script a swing of this roll runs (<see cref="RunBasicAttackScript"/>), or null when it has none.</summary>

@@ -52,6 +52,9 @@ public sealed partial class Entity
     /// </summary>
     public Amberline.Simulation.Combat.BasicAttackOutcome? ReplacedSwing { get; set; }
 
+    /// <summary>The attack slot of this unit's swing that is landing or avoided now (<c>PendingHit.AttackSlot</c>), set before its hit hooks run.</summary>
+    public int LandingAttackSlot { get; set; }
+
     /// <summary>The spell a <c>BuffOnPreAttack</c> hook cast in place of the swing (<see cref="ReplacedSwing"/>): only that spell reads the roll.</summary>
     public string? SwingReplacedBy { get; set; }
 

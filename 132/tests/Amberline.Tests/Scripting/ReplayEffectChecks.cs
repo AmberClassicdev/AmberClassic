@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Amberline.Core;
 using Amberline.Network.Protocol;
 using Amberline.Simulation;
+using Amberline.Simulation.Combat;
 using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
@@ -231,6 +232,82 @@ public static class ReplayEffectChecks
         TestAssert.Equal(1, created.Length, "one effect for the hit");
         TestAssert.False(packets.Any(packet => packet.Plaintext.Span[0] == FxPackets.KillOpcode &&
             created.Contains(BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]))), "and it runs out on the client's clock");
+    }
+
+    // Attack swings follow the rule of the cast spells: the default hit pass runs for an attack spell whose script has TargetExecute. Replays, on the
+    // recorder's attack hits: Corki 537 of 537, Lee Sin 3919 of 3927 and 0 of his 231 critical swings (LeeSinCritAttack has no script), Ashe 2 of 921
+    // (no attack script at all). The effect goes after the 0x69.
+    [Check("scripting.replay-fx-a-scripted-basic-attack-sends-its-hit-effects")]
+    public static void AScriptedBasicAttackSendsItsHitEffects()
+    {
+        foreach (var (champion, crit, effects) in new (string, bool, string[])[]
+        {
+            ("Corki", false, ["corki_basicAttack_tar", "globalhit_physical"]), ("Corki", true, ["corki_basicAttack_tar", "globalhit_physical"]),
+            ("KogMaw", false, ["globalhit_physical"]), ("Ezreal", false, ["globalhit_physical"]), ("Annie", false, ["globalhit_physical"]),
+            ("LeeSin", false, ["minotaurbasicattack_tar"]), ("LeeSin", true, []), ("Ashe", false, []), ("Brand", false, []),
+        })
+        {
+            var sent = Swing(champion, crit ? BasicAttackOutcome.Critical : BasicAttackOutcome.Normal);
+            foreach (var packets in sent)
+            {
+                var drawn = packets.Where(packet => packet.Plaintext.Span[0] == 0x8D && Flags(packet) == 0).ToArray();
+                TestAssert.Equal(effects.Length, drawn.Length, $"{champion}, critical {crit}: effects of the hit pass");
+                foreach (var effect in effects)
+                    TestAssert.Equal(1, drawn.Count(packet => EffectNamed(packet, effect)), $"{champion}, critical {crit}: {effect}");
+                if (effects.Length > 0)
+                    TestAssert.True(Array.FindIndex(packets, packet => packet.Plaintext.Span[0] == 0x69) < Array.IndexOf(packets, drawn[0]) &&
+                                    packets.Any(packet => packet.Plaintext.Span[0] == 0x69), $"{champion}: after the damage");
+            }
+        }
+    }
+
+    // Each attack slot draws its own inibin's effects: PantheonBasicAttack has no after effect, PantheonBasicAttack2 has bloodslash (78 of his 196 hits).
+    [Check("scripting.replay-fx-the-second-attack-slot-draws-its-own-effects")]
+    public static void TheSecondAttackSlotDrawsItsOwnEffects()
+    {
+        var swings = Swing("Pantheon", BasicAttackOutcome.Normal, count: 20);
+        var slots = swings.Select(packets => packets.First(packet => packet.Plaintext.Span[0] is 0x0D or 0x1D).Plaintext.Span[14]).ToArray();
+        TestAssert.Equal(2, slots.Distinct().Count(), "fixture: both slots were rolled");
+        for (var i = 0; i < swings.Length; i++)
+        {
+            TestAssert.Equal(1, swings[i].Count(packet => EffectNamed(packet, "globalhit_physical") && Flags(packet) == 0), "the hit effect");
+            TestAssert.Equal(slots[i] == 0x41 ? 1 : 0, swings[i].Count(packet => EffectNamed(packet, "BloodSlash") && Flags(packet) == 0),
+                $"slot 0x{slots[i]:X2}: the after effect");
+        }
+    }
+
+    // A missed or dodged swing draws them too: 26 of 26 (0x69 types 0x85 and 0x82) for the champions with an attack script.
+    [Check("scripting.replay-fx-an-avoided-scripted-attack-sends-its-hit-effects")]
+    public static void AnAvoidedScriptedAttackSendsItsHitEffects()
+    {
+        foreach (var (champion, count) in new[] { ("Ezreal", 1), ("Ashe", 0) })
+            TestAssert.Equal(count, Swing(champion, BasicAttackOutcome.Dodge)[0].Count(packet => packet.Plaintext.Span[0] == 0x8D && Flags(packet) == 0),
+                $"{champion}'s dodged swing");
+    }
+
+    /// <summary>What the attacker's client gets for each of <paramref name="count"/> swings at a foe beside him.</summary>
+    private static PlaintextPacket[][] Swing(string champion, BasicAttackOutcome outcome, int count = 1)
+    {
+        using var match = new Match(champion, foeChampion: "Orianna");
+        match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+        match.Foe.Position = match.Hero.Position + new Position2(150, 0);
+        match.Foe.MaxHealth = match.Foe.Health = 90000;
+        var own = Observe(match, Team.Order, match.Hero);
+        match.Advance(0.2);
+        var swings = new PlaintextPacket[count][];
+        for (var i = 0; i < count; i++)
+        {
+            var before = own.Packets.Count();
+            match.Hero.AttackCooldown = 0.0;
+            match.Hero.CritChance = outcome == BasicAttackOutcome.Critical ? 1.0 : 0.0;
+            match.Foe.Dodge = outcome == BasicAttackOutcome.Dodge ? 1.0 : 0.0;
+            TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe,
+                new AttackRolls(outcome == BasicAttackOutcome.Critical ? 0.0 : 1.0, outcome == BasicAttackOutcome.Dodge ? 0.0 : 1.0, 1.0)), $"{champion} swings");
+            match.Advance(1.2);
+            swings[i] = own.Packets.Skip(before).Select(item => item.Packet).ToArray();
+        }
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        return swings;
     }
 
     // Effects the shipped scripts create and Riot's server never sends: JaxDodger 0 in 2374 casts, voidflash 0 in 1289, KogMawVoidOoze_tar 0 in 503,

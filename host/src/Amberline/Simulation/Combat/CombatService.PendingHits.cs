@@ -334,6 +334,7 @@ public sealed partial class CombatService
             return ApplyHit(hit.SourceNetId, hit.TargetNetId, TurretRules.ShrineDamage, DamageType.True,
                 target.UnitType == UnitType.Hero ? DamageSourceKind.InternalRaw : DamageSourceKind.Raw,
                 recapOrigin: DeathRecapOrigin.BasicAttack(CompactTeam(shrine.Team), DeathRecapSourceType.Tower));
+        if (hit.SourceKind == DamageSourceKind.Basic && _world.Get(hit.SourceNetId) is { } swinging) swinging.LandingAttackSlot = hit.AttackSlot;
         if (hit.Outcome is BasicAttackOutcome.Miss or BasicAttackOutcome.Dodge)
         {
             // An avoided attack only displays its result. Passing zero damage
