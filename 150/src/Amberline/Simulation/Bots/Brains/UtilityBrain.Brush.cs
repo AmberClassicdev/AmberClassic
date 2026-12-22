@@ -186,7 +186,8 @@ public sealed partial class UtilityBrain
             search.Going &= _option != Option.Retreat;
             return false;
         }
-        search.Going = search.Going && EntersBrush(o, search);
+        // Nor in after a Singed whose trail leads there (LureScore).
+        search.Going = search.Going && !(Tuning.CastSense && search.Foe.Buffs.Contains(Trail)) && EntersBrush(o, search);
         if (o.Self.Casting || o.Self.AttackWindup)
         {
             if (search.Going) Task = "brush";
