@@ -237,12 +237,16 @@ public sealed partial class TeamMind
             var us = new List<Fighter>(hands + 1);
             for (var i = 0; i < team.Count; i++)
                 if ((group & 1 << i) != 0) us.Add(Strength(team[i], Math.Min(11.0, arrive[i, index] - first)));
-            var them = visitors.Select(v => v.Fighter with { Arrives = Math.Min(11.0, Math.Max(0.0, v.Arrives - first)), Weight = v.Chance }).ToList();
+            // Those who come, come whole: when somebody does, as many as the chances make on average, the likeliest ones. Three at a third are not
+            // three heroes with a third of their health.
+            var party = Math.Max(1, (int)Math.Round(visitors.Sum(v => v.Chance) / press));
+            var them = visitors.OrderByDescending(v => v.Chance).Take(party)
+                .Select(v => v.Fighter with { Arrives = Math.Min(11.0, Math.Max(0.0, v.Arrives - first)), Weight = 1.0 }).ToList();
             if (owner > 0) us.Add(Turret(point));
             else if (owner < 0) them.Add(Turret(point) with { Weight = 0.6 });
             var edge = Judge(us, them);
             win = 1.0 / (1.0 + Math.Exp(-edge / 0.45));
-            fate.Worth += _tuning.PointLife * Math.Clamp(edge, -hands, 3.0);
+            fate.Worth += press * _tuning.PointLife * Math.Clamp(edge, -hands, 3.0);
         }
         // Three minutes to weigh: nobody comes, we win the point's fight, they do.
         Play(fate, 1.0 - press, held, owner, hands, first, double.MaxValue, true, false, point.Quest);

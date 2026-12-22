@@ -91,6 +91,105 @@ public static partial class BrainChecks
         TestAssert.Equal(TeamMind.Stance.Leave, other.FightOf(Me).Stance, "one hurt against three leaves");
     }
 
+    [Check("brain.team-mind-spares-a-turret-without-its-wave")]
+    public static void TeamMindSparesATurretWithoutItsWave()
+    {
+        // Five dead and nobody to defend, but none of its minions there either: the turret would shoot the heroes, and stand longer than they do.
+        var o = AfterLanes();
+        for (var i = 0; i < 5; i++) o.DeadEnemies.Add((uint)(70 + i));
+        o.EnemiesDead = 5;
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        foreach (var id in new uint[] { Me, 60, 61, 62 })
+            TestAssert.True(mind.OrdersOf(id).Kind != TeamMind.Errand.Press, $"bot {id:X}: a whole turret is not struck bare-handed");
+        // The same one nearly down falls before its shots tell.
+        var nearly = AfterLanes();
+        for (var i = 0; i < 5; i++) nearly.DeadEnemies.Add((uint)(70 + i));
+        nearly.EnemiesDead = 5;
+        foreach (var s in nearly.Structures) s.Health = 80;
+        var other = new TeamMind(Team.Order, null);
+        other.See(nearly);
+        TestAssert.Equal(TeamMind.Errand.Press, other.OrdersOf(Me).Kind, "a turret nearly down is finished without a wave");
+    }
+
+    [Check("brain.team-mind-keeps-a-siege-it-would-not-dive")]
+    public static void TeamMindKeepsASiegeItWouldNotDive()
+    {
+        // Four on four, theirs under their turret, ours out of its reach: not to be dived, nor a reason to go.
+        var o = AfterLanes();
+        for (var i = 0; i < 4; i++) o.Enemies.Add(Hero((uint)(77 + i), 7300 + 40 * i, health: 600));
+        o.Self.Unit.Position = new Position2(6400, 0);
+        for (var i = 0; i < 3; i++) o.Allies[i].Position = new Position2(6380 - 40 * i, 0);
+        foreach (var u in o.Allies.Append(o.Self.Unit)) (u.Health, u.MaxHealth, u.Level, u.AttackDamage) = (600, 600, 3, 50);
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        var stance = mind.FightOf(Me).Stance;
+        TestAssert.True(stance is TeamMind.Stance.Even, $"out of the turret's reach they hold ({stance}, {mind.FightOf(Me).Edge:0.00})");
+        // Within its reach they would be shot at on even terms: they leave.
+        o.Self.Unit.Position = new Position2(6900, 0);
+        foreach (var u in o.Allies) u.Position = new Position2(6880, 0);
+        var under = new TeamMind(Team.Order, null);
+        under.See(o);
+        TestAssert.Equal(TeamMind.Stance.Leave, under.FightOf(Me).Stance, "under it, they do not stay");
+    }
+
+    [Check("brain.team-mind-fears-those-it-does-not-see")]
+    public static void TeamMindFearsThoseItDoesNotSee()
+    {
+        static List<TeamMind.Fighter> Side(int count, double weight = 1.0) => Enumerable.Range(0, count).Select(_ => Fighting() with { Weight = weight }).ToList();
+        // Alone where three may come with a chance of a third: a third of a death, not three easy kills.
+        TestAssert.Near(TeamMind.Judge(Side(1), Side(3)) / 3.0, TeamMind.Expect(Side(1), [], Side(3, 1.0 / 3.0)), 0.01, "their chance times what they do together");
+        TestAssert.True(TeamMind.Expect(Side(1), [], Side(3, 1.0 / 3.0)) < -0.25, "worse than a wave is worth");
+        TestAssert.Near(TeamMind.Judge(Side(2), Side(1)), TeamMind.Expect(Side(2), Side(1), []), 0.001, "nobody missing: the fight in sight");
+    }
+
+    private static UnitView Grown(UnitView u)
+    {
+        (u.Health, u.MaxHealth, u.HealthAtAttack, u.Level, u.AttackDamage, u.Armor, u.SpellBlock) = (1500, 1500, 1500, 11, 90, 60, 40);
+        return u;
+    }
+
+    [Check("brain.team-mind-follows-its-wave-to-a-turret")]
+    public static void TeamMindFollowsItsWaveToATurret()
+    {
+        // Eight of its minions at the middle turret, four of ours by them, and the five enemies last seen ten seconds ago or more, far away.
+        var o = AfterLanes();
+        for (var i = 0; i < 8; i++) o.Minions.Add(Minion((uint)(20 + i), Team.Order, 7000 + 20 * i));
+        for (var i = 0; i < 5; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 9800 + 20 * i, health: 600)));
+        foreach (var u in o.Allies.Append(o.Self.Unit)) Grown(u);
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        o.Enemies.Clear();
+        o.Time += 12.0;
+        mind.See(o);
+        TestAssert.Equal((TeamMind.Errand.Press, 901u), (mind.OrdersOf(Me).Kind, mind.OrdersOf(Me).Target), "the turret their wave is at, with nobody in sight");
+        // The five stand at the turret: four do not go.
+        for (var i = 0; i < 5; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 7600 + 20 * i, health: 600)));
+        o.Time += 20.0;
+        var other = new TeamMind(Team.Order, null);
+        other.See(o);
+        TestAssert.True(other.OrdersOf(Me).Kind != TeamMind.Errand.Press, "not into five who stand there");
+    }
+
+    [Check("brain.team-mind-ends-the-game")]
+    public static void TeamMindEndsTheGame()
+    {
+        // Five of them come back to a nexus that falls in a few seconds: it is struck to the end.
+        var o = AfterLanes();
+        foreach (var s in o.Structures) s.Dead = true;
+        var nexus = Turret(950, Team.Chaos, 5600);
+        (nexus.Kind, nexus.RoleLane, nexus.AttackDamage, nexus.Health, nexus.Targetable) = (UnitKind.Nexus, -1, 0, 60, true);
+        o.Structures.Add(nexus);
+        for (var i = 0; i < 5; i++) o.Enemies.Add(Hero((uint)(77 + i), 6300 + 40 * i, health: 600));
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        TestAssert.Equal((TeamMind.Errand.Press, "end"), (mind.OrdersOf(Me).Kind, mind.OrdersOf(Me).Why), "the nexus first");
+        nexus.Health = 5000;
+        var early = new TeamMind(Team.Order, null);
+        early.See(o);
+        TestAssert.True(early.OrdersOf(Me).Why != "end", "a whole nexus is not, with five defenders against four");
+    }
+
     [Check("brain.walk-grid-goes-round-walls")]
     public static void WalkGridGoesRoundWalls()
     {
