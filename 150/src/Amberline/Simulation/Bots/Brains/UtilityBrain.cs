@@ -1745,6 +1745,8 @@ public sealed partial class UtilityBrain : IBrain
         // Nor on the way to a structure or a boss the team goes for: the gold is as good after it.
         if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss &&
             Distance(_errand.At, me.Position) < 4000.0) shopping = false;
+        // Nor home at all from a nexus about to fall.
+        if (Minded(o) && _errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < 1800.0) (healAt, shopping) = (0.0, false);
         if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping) && !(partnerFighting && hp >= 0.35))
         {
             _events.Add(new TeamEvent("recall", 0, 0, me.Position));
@@ -4848,7 +4850,10 @@ public sealed partial class UtilityBrain : IBrain
                             else Say(o, "push-tower", "On prend la tour, on reste ensemble", "Taking the tower, stay grouped", 90.0);
                         }
                         // Out of sight (the base's inner structures): it walks there first.
-                        if (s.Targetable) Attack(o, s.Id, s.Position, acts);
+                        // 1.0.0.150 (22 December 2026): so for any structure out of sight: an attack on it is no order, and three bots stood 16 s
+                        // on one spot between two lanes. From outside its reach they see it.
+                        if (Minded(o) && !s.Visible && Distance(s.Position, me.Position) > 950.0) Move(o, Toward(s.Position, me.Position, 900.0), acts);
+                        else if (s.Targetable) Attack(o, s.Id, s.Position, acts);
                         else Move(o, Toward(s.Position, me.Position, s.Radius + 300.0), acts);
                     }
                 break;
