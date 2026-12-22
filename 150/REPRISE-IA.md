@@ -69,7 +69,14 @@ ajoute.
   32 à 35 commandes ENet/s.
 - Correctif codé, pas poussé : renvoyer le trajet dès que l'écart dépasse 40. Mesuré sur un banc : champions 0,83 → 0,08 par minute,
   sbires 15 → 0, coût environ 1 Ko/s. Réglage « trajets fiables » côté serveur, éteint par défaut (`AMBERLINE_RELIABLE_ROUTES=1`).
-- Piste ENet « throttle » testée : fausse.
+- Tri d'ENet (« throttle ») : réel, contrairement à la première note du 20/12, qui n'essayait que des blocages réguliers. Au banc, un ping
+  qui monte de 18 à 60 ms faisait jeter par le serveur presque tous les trajets (0x5E) et la réplication (0xC1) pendant 3 à 9 s. Corrigé le
+  21/12 (`2b89568f`, `amberline_enet_bridge.c`) : la correction est dans `amberline_enet.dll`, retour avec `AMBERLINE_ENET_THROTTLE=1`.
+  Il n'est pas prouvé que ce tri explique les téléportations vues en partie, et rien n'a été vérifié avec un vrai client.
+- L'autre voie de tri, `enet_host_bandwidth_throttle`, ne s'ouvre que si le client annonce une bande passante limitée. Le client 150 annonce 0
+  dans les deux sens (lu dans l'exe : appel 0x7b2b45, hôte créé en 0x986fe0, connexion en 0x986d90), donc elle reste fermée.
+- Riot ne jetait pas ces paquets : sur 5 replays joueur (150 et 1501), la règle d'ENet en aurait jeté 1 900 à 3 500 selon le ping supposé, il en
+  manque 49 à 60 à ces moments-là. Scripts : `/mnt/project-files/150/notes/reseau/enet-tri/`.
 - À revérifier sur les replays 150 : horloge 0xCA toutes les 10 s, 0x7A sur le canal 2, groupes de 745 au plus, allocations de vision.
 - Document réseau autonome : `/mnt/project-files/150/notes/reseau/TROUVAILLES-RESEAU.md` (s'il existe encore, voir le point 7).
 - Lenteur des pas sur le VPS (16-18 ms contre 4,5 ms au banc) : cause inconnue. La PR 36 découpe chaque pas par phase dans
