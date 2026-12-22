@@ -8,6 +8,8 @@
 -- Hecarim, rev 1449583 (2012-11-05) has the same: "(+ 80% AP)" for the charge, "(+ 40% AP)" for the shockwave (the wiki's V3.8 entry,
 -- which gives 0.4 as the ratio replaced then, speaks of the shockwave).
 SelfExecuteBuildingBlocks = {
+  -- He runs with Spell4 from the cast to the landing (Riot's 1.0.0.150 to 152 replays, 63 of 63; HecarimUltSound.lua gives it back).
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Spell4", OwnerVar = "Owner" } },
   -- Riot's server sent Gragas's gragas_bodySlam_cas.troy on Hecarim at each cast (1.0.0.151 spectator replays: 41 of 41, bound to him,
   -- 0.01 s after the cast); a copied effect, but it is what the players saw.
   { Function = BBSpellEffectCreate, Params = { EffectName = "gragas_bodySlam_cas.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Fx", EffectIDVarTable = "NextBuffVars" } },
