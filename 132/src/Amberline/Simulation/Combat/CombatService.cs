@@ -380,6 +380,8 @@ public sealed partial class CombatService : IEndOfGameEngine
             TargetChampionDeaths = target.ChampionDeaths,
             TargetYorickRevival = target.YorickRevival,
             AttackOverride = CombatRules.HasAttackOverride(attacker),
+            // A miss or a dodge is a swing of the base attack here (animation 0): no missed swing is given another slot's spell.
+            AttackSlot = result.Outcome == BasicAttackOutcome.Critical ? CombatRules.AttackSlot(result.Outcome, animation) : animation,
             TargetLastOffset = target.Position - attacker.Position,
         };
         _pendingHits.Add(queued);

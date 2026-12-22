@@ -150,7 +150,11 @@ internal sealed partial class BbHookRouter
     internal void RunAttackAvoided(Entity attacker, Entity target, BasicAttackOutcome outcome)
     {
         // The avoided swing ends here: the override it left with is spent (BbHookRouter.TakeLaunchedAttack).
-        TakeLaunchedAttack(attacker, target);
+        var launched = TakeLaunchedAttack(attacker, target);
+        // A miss or dodge of the hero's own attack still draws its hit pass (DrawAttackHitEffects). An override's avoided swing was recorded too
+        // few times to tell, so it draws none.
+        if (launched is null && BasicAttackScript(attacker, BasicAttackOutcome.Normal) is { } own)
+            DrawAttackHitEffects(attacker, target, AttackFrame(own, attacker, target));
         // One character script per unit: the attacker's owns CharOnMiss, the dodger's CharOnDodge (they differ when a bound
         // unit swings at a hero of a script-driven champion, batch 159 step 2).
         if (CharacterOf(attacker) is { } swing && swing.Event("CharOnMiss") is not null && Owns(attacker))
