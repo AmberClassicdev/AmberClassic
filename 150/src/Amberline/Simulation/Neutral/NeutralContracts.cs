@@ -282,9 +282,12 @@ public static class NeutralStatsCalculator
         var period = Math.Clamp(1.6 * (1.0 + delayOffset) / Math.Max(gameData.LevelConstants.AttackSpeedMultiplierFloor, attackSpeedMod), 0.4, 5.0);
         // The Worm's spawn-time health (2.083 per game second) and regeneration (0.00625 per game second) are
         // Spells/ResistantSkin.luaobj's OnBuffActivate (batch 174 part 2): CharScriptWorm adds that buff when the unit binds.
-        var regen = character.HpRegen;
         var hp = character.BaseHp + healthBonus +
             (NeutralDefinitions.PlayerLevelHealth.TryGetValue(name, out var perLevel) ? perLevel * playerLevel : 0.0);
+        // 1.0.0.150: plus the record's BaseFactorHPRegen of the maximum health. Riot's 1.0.0.150/151 replays: the Giant Wolf's mHPRegenRate grows with
+        // its health at 0.5 + 0.0015 x mMaxHP; the monsters whose record carries no factor stay at 0. The old Twisted Treeline's monsters (Map4)
+        // carry the same 0.0015.
+        var regen = character.HpRegen + Number(character.Raw, "Data*BaseFactorHPRegen", 0.0) * hp;
         // Batch 771 (1.0.0.132): the unit's own experience reward is its record's ExpGivenOnDeath, which the kill path pays
         // (CombatService.NeutralExperienceRecipients, V1.0.0.130). The 132 Summoner's Rift scripts' DefaultNeutralMinionValues pay nothing (the
         // column is 0 for every monster of LEVELS/Map1, Map2 and Map6, and NeutralMinionDeath no longer calls GiveExpToNearHeroesFromNeutral)
