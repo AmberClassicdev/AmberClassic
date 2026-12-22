@@ -9,6 +9,8 @@
 -- of the count (darius_hemo_bleed_trail_only1..4, only6 at five stacks: the client has no only5); five stacks add
 -- darius_hemo_bleed_indicator_hit and darius_passive_overhead_max_stack. Which effect goes with which count and the chest bone are
 -- the RiotZed 4.17 kit's reading of 4.17 games; the minion counter stays on the unit (no bone named).
+-- The counter and the trail change with the hit that adds the stack (replays: 0 to 0.03 s after Decimate's cast answer, 292 of 308), not on the
+-- bearer's next pass: the buff is added with TickRate 0.03 (every step), and the 1.3 s between ticks is written as such.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "DamageAmount", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "LastCount", SrcValue = 0 } },
@@ -88,7 +90,7 @@ BuffOnUpdateActionsBuildingBlocks = {
       } },
       { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "LastCount", SrcVar = "Count" } },
     } },
-    { Function = BBExecutePeriodically, Params = { TrackTimeVarTable = "InstanceVars", TrackTimeVar = "LastTimeExecuted", ExecuteImmediately = false, TimeBetweenExecutions = 1.25 }, SubBlocks = {
+    { Function = BBExecutePeriodically, Params = { TrackTimeVarTable = "InstanceVars", TrackTimeVar = "LastTimeExecuted", ExecuteImmediately = false, TimeBetweenExecutions = 1.3 }, SubBlocks = {
       { Function = BBMath, Params = { Src1Var = "DamageAmount", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Var = "Count", Src2Value = 0, MathOp = MO_MULTIPLY, DestVar = "DamageToDeal" } },
       { Function = BBApplyDamage, Params = { TargetVar = "Owner", AttackerVar = "Attacker", CallForHelpAttackerVar = "Attacker", Damage = 0, DamageVar = "DamageToDeal", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PERIODIC, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
     } },
