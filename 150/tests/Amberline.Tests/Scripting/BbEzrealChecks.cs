@@ -114,7 +114,8 @@ public static class BbEzrealChecks
         match.Advance(1.0);
         var hit = HitsOn(match, "Foe").Single(item => item.Kind == "Basic");
         NearF32(75.0 + match.Hero.AttackDamage, hit.Raw, "rank 3: 75 + total attack damage + 0.2 of the (zero) ability power, dealt as one attack-source hit");
-        TestAssert.True(hit.At - started is > 0.44 and < 0.58,
+        // the windup counts from the cast packet, one 1/30 s step after the press: 0.033 + 0.251 + 600 / 2000 = 0.584, on the next step.
+        TestAssert.True(hit.At - started is > 0.44 and < 0.62,
             $"the bolt leaves after the child's 0.251 s and flies 600 less the contact distance at 2000: {hit.At - started}");
         TestAssert.Equal(0, HitsOn(match, "FarFoe").Count, "the unit behind is not hit: the first hit destroys the bolt");
         TestAssert.True(match.Log.DestroyedMissiles.Count == 1, "one missile destroyed");
@@ -218,7 +219,8 @@ public static class BbEzrealChecks
         // 132 EzrealEssenceFluxMissile.luaobj: its BBApplyDamage is DAMAGESOURCE_SPELLAOE (126: DAMAGESOURCE_SPELL), so the hit is "SpellAoe".
         var hit = HitsOn(match, "Foe").Single(item => item.Kind == "SpellAoe");
         NearF32(160.0, hit.Raw, "rank 3: 160 + 0.8 of the (zero) ability power, magic");
-        TestAssert.True(hit.At - started is > 0.3 and < 0.6, $"leaves after 0.25 s and flies 1600: {hit.At - started}");
+        // the windup counts from the cast packet, one 1/30 s step after the press: 0.033 + 0.25 + 500 / 1600 = 0.596, on the next step.
+        TestAssert.True(hit.At - started is > 0.3 and < 0.62, $"leaves after 0.25 s and flies 1600: {hit.At - started}");
         var ally = Of(match.Ally, "EzrealEssenceFlux");
         TestAssert.True(ally is { Type: BuffType.CombatEnhancer }, "the allied hero gets the attack speed buff");
         NearF32(0.3, ally!.Payload.AttackSpeedMod, "rank 3: +30 percent attack speed");
