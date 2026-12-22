@@ -10,9 +10,10 @@ namespace Amberline.Simulation.Bots.Brains;
 /// and hands each bot its errand on the map (<c>TeamMind.Map.cs</c>, by game mode); each bot's own brain keeps the hands: last hits, spells,
 /// dodges, camps.
 /// </summary>
-public sealed partial class TeamMind(Team team, WalkGrid? walk)
+public sealed partial class TeamMind(Team team, WalkGrid? walk, BotTuning? tuning = null)
 {
     private readonly Team _team = team;
+    private readonly BotTuning _tuning = tuning ?? BotTuning.Normal;
 
     /// <summary>An enemy hero as last seen.</summary>
     private sealed class Track
