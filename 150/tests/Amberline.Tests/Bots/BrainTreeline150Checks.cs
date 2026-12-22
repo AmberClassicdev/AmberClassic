@@ -201,6 +201,19 @@ public static partial class BrainChecks
         TestAssert.True(Sent(Map10(300)).SequenceEqual([-1, -1, 0]), "the jungler beside it, and nobody else");
         TestAssert.True(Sent(Map10(60)).All(a => a < 0), "nobody long before it opens");
         TestAssert.True(Sent(Map10(300, foes: true)).All(a => a < 0), "nobody into a fight that is lost");
+        // The laner whose own turret has a wave of theirs at it clears the wave.
+        var wave = Map10(700);
+        wave.Allies.RemoveAt(1);
+        TestAssert.True(Sent(wave).Contains(0), "a laner goes for it with a quiet lane");
+        foreach (var (id, z) in new[] { (971u, 2500.0), (972u, -2500.0) })
+        {
+            var turret = Turret(id, Team.Order, 2500);
+            turret.Position = new Position2(2500, z);
+            wave.Structures.Add(turret);
+            for (var i = 0u; i < 3; i++)
+                wave.Minions.Add(new UnitView { Id = id * 10 + i, Kind = UnitKind.Minion, Team = Team.Chaos, Position = new Position2(3000, z), Health = 400, MaxHealth = 400 });
+        }
+        TestAssert.True(Sent(wave).All(a => a < 0), "not with their wave at his turret");
         var ours = Map10(300);
         ours.Altars[0].Owner = Team.Order;
         TestAssert.True(Sent(ours).All(a => a < 0), "nobody to their own");
@@ -243,6 +256,16 @@ public static partial class BrainChecks
         mind = new TeamMind(Team.Order, null);
         mind.See(Map10(1200, open: false, coming: true, 1300, 1300));
         TestAssert.False(mind.AllHome, "not while the inhibitors stand");
+
+        // The one alone in their open base, its nexus nearly down: he finishes it, the two others come home.
+        var race = Map10(1200, open: true, coming: true, 1300, 1300);
+        race.Structures.Add(new UnitView { Id = 905, Kind = UnitKind.Nexus, Team = Team.Chaos, Position = new Position2(10000, 0), Visible = true, Health = 200, MaxHealth = 5000 });
+        race.Structures.Add(new UnitView { Id = 906, Kind = UnitKind.Inhibitor, Team = Team.Chaos, Position = new Position2(9500, 3000), RoleLane = 0, Dead = true, Health = 3000, MaxHealth = 3000 });
+        race.Allies[0].Position = new Position2(9500, 0);
+        mind = new TeamMind(Team.Order, null);
+        mind.See(race);
+        TestAssert.False(mind.OrdersOf(2).Kind == TeamMind.Errand.Defend, "he stays and ends the game");
+        TestAssert.True(mind.OrdersOf(3).Kind == TeamMind.Errand.Defend, "the others defend");
 
         // The bottom turret is the weaker one; a top turret struck a little lower does not turn the team round.
         mind = new TeamMind(Team.Order, null);
