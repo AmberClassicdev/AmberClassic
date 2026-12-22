@@ -7,7 +7,8 @@ namespace Amberline.Simulation.Bots.Brains;
 /// <summary>
 /// 1.0.0.150 (owner, 22 December 2026: "Elise is a jungle main, Wukong too: correct the way they play the jungle, from replays and guides").
 /// What the junglers of Riot's own games did, read from their packets, where the ordinary rules of the brain did otherwise:
-/// Elise, three games (two of 1.0.0.150, one of 1.0.0.1501); Wukong, ten (1.0.0.131 and 1.0.0.132, none found later); Nautilus, one (1.0.0.146).
+/// Elise, three games (two of 1.0.0.150, one of 1.0.0.1501); Wukong, ten (1.0.0.131 and 1.0.0.132, none found later); Nautilus, one (1.0.0.146); Diana,
+/// four (1.0.0.150 to 1.0.0.152).
 /// </summary>
 public sealed partial class UtilityBrain
 {
@@ -28,6 +29,10 @@ public sealed partial class UtilityBrain
         ["MonkeyKing"] = new([2, 0, 1], [2, 0, 1], [1]),
         // W at level one, E, then Q; E raised first, then W. No Dredge Line on a camp in his first clear (blue, wolves, wraiths, red).
         ["Nautilus"] = new([1, 2, 0], [2, 1, 0], [0]),
+        // Four games with Smite (1.0.0.150, two of 1.0.0.151, 1.0.0.152): Q and W the first two in all, W before Q in two of them and in two
+        // guides (mobafire 236019 of August 2012 and 253160, updated January 2013); E the last learnt in all; then Q raised first in three of
+        // four. On camps 64 Q, 45 W and 1 Moonfall (R aside). Boots and three Health Potions in the three games whose purchases are seen.
+        ["Diana"] = new([1, 0, 2], [0, 1, 2], [2], BootsOfSpeed, 3),
     };
 
     private JungleHabit? Habit(Observation o) =>
