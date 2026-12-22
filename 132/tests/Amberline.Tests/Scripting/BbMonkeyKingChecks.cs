@@ -196,6 +196,28 @@ public static class BbMonkeyKingChecks
         TestAssert.True(Failures(match).Length == 0, "no script failure");
     }
 
+    [Check("scripting.bb-monkeyking-decoy-never-attacks")]
+    public static void DecoyNeverAttacks()
+    {
+        // 595 decoys in 22 replays of 1.0.0.132: none swings; the swipe, credited to Wukong, is the only damage to a foe. MonkeyKingDecoyClone writes SetCanAttack false in its
+        // activation, its stats hook and its deactivation (DATA/Spells/MonkeyKingDecoyClone.luaobj), and nothing gives it back before the decoy dies.
+        using var match = Arena();
+        TestAssert.True(match.Cast(1), "W casts");
+        match.Advance(0.2);
+        var clone = Clone(match, "MonkeyKingDecoyClone");
+        TestAssert.True(clone is not null, "a clone stands where he stood");
+        var steps = 0;
+        while (clone!.Alive && steps++ < 200)
+        {
+            TestAssert.False(Amberline.Simulation.Buffs.CharacterState.Of(clone).CanAttack, "the decoy cannot attack, its death buff included");
+            TestAssert.False(Amberline.Simulation.Buffs.CharacterState.Of(clone).CanMove, "nor move");
+            match.Advance(Step);
+        }
+        TestAssert.False(clone.Alive, "the decoy has died");
+        TestAssert.Equal(1, HitsOn(match, "Foe").Count, "one hit on the foe beside it: the swipe");
+        TestAssert.True(Failures(match).Length == 0, "no script failure");
+    }
+
     [Check("scripting.bb-monkeyking-decoy-stealth-breaks-on-an-attack")]
     public static void DecoyStealthBreaksWhenHeAttacks()
     {
