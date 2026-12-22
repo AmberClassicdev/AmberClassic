@@ -507,18 +507,28 @@ internal sealed class BbBuffRuntime
         };
 
     /// <summary>
-    /// Effect creates Riot copied from another champion's torch and this server withholds, keyed by particle with the scripts that make the copy.
+    /// Effect creates of the shipped scripts that this server withholds, keyed by particle with the scripts that make them.
     /// Warwick's Hungering Strike is NOT in this table (it was, batch 401, by an owner decision of 27 October 2026): its TargetExecute creates
     /// Master Yi's Meditate_eff.troy bound to Warwick with the unit he hits as target object, and the 1.0.0.132 replays show Riot's server sending
     /// it (effect packet 0x8D, name hash of "Meditate_eff", flags 0x20, target-object netid the Q's target, bind netid Warwick) within 1 s of
     /// 2207 of Warwick's 2284 Hungering Strike casts in 45 games. The create goes out as shipped.
     /// Pantheon's Grand Skyfall inibins (infernalguardian_tar.troy, Annie's) and VolibearE's (HuntersCall_eff2.troy, Warwick's) are not here
     /// either (they were, batches 410 and 912): those are inibin hit effects, and the replays show the default hit pass never runs for a script
-    /// without TargetExecute (BbHookRouter.RunTargetExecute), so neither effect is drawn and nothing has to be withheld. No entry is left.
+    /// without TargetExecute (BbHookRouter.RunTargetExecute), so neither effect is drawn and nothing has to be withheld.
+    /// The entries below are creates of the shipped scripts that Riot's server never sends (264 replays): JaxDodger 0 in 2374 Counter Strikes (the buff's own
+    /// AutoBuffActivateEffect, which the client draws), voidflash 0 in 1289 Calls of the Void, KogMawVoidOoze_tar 0 in 503 Void Oozes,
+    /// Leblanc_displacement_blink_target 0 in 749 Distortions and its _ult 0 in 66 mimicked ones, and swain_torment_tar 0 as a script effect in 447 Torments (only
+    /// the default hit pass's, flags 0). Other effects of the same blocks are there. The rule Riot's server follows is not known.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string[]> CopiedEffectCreates =
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
+            ["JaxDodger.troy"] = ["JaxCounterStrike"],
+            ["voidflash.troy"] = ["AlZaharCalloftheVoid"],
+            ["KogMawVoidOoze_tar.troy"] = ["KogMawVoidOozeMissile"],
+            ["Leblanc_displacement_blink_target.troy"] = ["LeblancSlideMove"],
+            ["Leblanc_displacement_blink_target_ult.troy"] = ["LeblancSlideMoveM"],
+            ["swain_torment_tar.troy"] = ["SwainTorment"],
         };
 
     /// <summary>

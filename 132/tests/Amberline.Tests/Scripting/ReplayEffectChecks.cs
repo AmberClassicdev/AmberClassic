@@ -231,4 +231,22 @@ public static class ReplayEffectChecks
         TestAssert.False(packets.Any(packet => packet.Plaintext.Span[0] == FxPackets.KillOpcode &&
             created.Contains(BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]))), "and it runs out on the client's clock");
     }
+
+    // Effects the shipped scripts create and Riot's server never sends: JaxDodger 0 in 2374 casts, voidflash 0 in 1289, KogMawVoidOoze_tar 0 in 503,
+    // Leblanc_displacement_blink_target 0 in 749, swain_torment_tar 0 with flags 0x20 in 447 (the default hit pass sends its own, flags 0).
+    [Check("scripting.replay-fx-effects-the-replays-never-show-are-not-sent")]
+    public static void EffectsTheReplaysNeverShowAreNotSent()
+    {
+        foreach (var (champion, slot, never, still) in new[]
+        {
+            ("Jax", 2, "JaxDodger", "JaxDodger"), ("Malzahar", 0, "voidflash", "voidportal_green"), ("KogMaw", 2, "KogMawVoidOoze_tar", "KogMawVoidOoze_green"),
+            ("Leblanc", 1, "Leblanc_displacement_blink_target", "LeBlanc_Displacement_Yellow_mis"), ("Swain", 2, "swain_torment_tar", "swain_torment_marker"),
+        })
+        {
+            var packets = CastPackets(champion, slot, 2.0, targeted: champion == "Swain");
+            TestAssert.Equal(0, packets.Count(packet => EffectNamed(packet, never) && Flags(packet) != 0), $"{champion}: {never} is not sent by the script");
+            if (never != still) TestAssert.True(packets.Any(packet => EffectNamed(packet, still)), $"{champion}: {still} still is");
+            if (champion == "Swain") TestAssert.Equal(1, packets.Count(packet => EffectNamed(packet, never)), "Torment's own hit effect is sent once");
+        }
+    }
 }
