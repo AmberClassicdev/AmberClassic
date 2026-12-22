@@ -600,12 +600,13 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             ? target.Buffs.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)) : null;
         // During a buff's deactivation the answer is the time it had left: YorickRARemovePet asks that to tell its removal from its expiry,
         // and kills the revenant only for the removal. Here the lifecycle has taken the buff off the unit already, so the buff whose
-        // deactivation is running answers with the time it had left.
+        // deactivation is running answers with the time it had left. That is below 0 for a buff that ran out: it goes on its holder's pass, up to
+        // 0.27 s after its end. AhriFoxFire asks for less than -0.001 before it plays Ahri_foxfire_obd-sound.troy, and Riot's server played it.
         if (buff is null && _host.HasFrame && _host.Frame.Buff is { } leaving && Unit(call, "TargetVar") is { } holder &&
             ReferenceEquals(holder, leaving.Owner) && call.Value("BuffName") is string leavingName &&
             string.Equals(leaving.Name, leavingName, StringComparison.OrdinalIgnoreCase) && _host.Frame.Hook == "OnBuffDeactivate")
         {
-            StoreOut(call, "Dest", Math.Max(0.0, leaving.State.ExpiresAt));
+            StoreOut(call, "Dest", leaving.State.ExpiresAt);
             return;
         }
         StoreOut(call, "Dest", buff is null ? 0.0 : Math.Max(0.0, buff.ExpiresAt));
