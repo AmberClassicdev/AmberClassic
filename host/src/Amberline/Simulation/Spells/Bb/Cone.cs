@@ -71,7 +71,10 @@ internal static class Cone
         return (start, end, sx * sx + sz * sz <= 200.0 * 200.0 && toEnd <= length * length && 0.7 * length * (0.7 * length) <= toEnd);
     }
 
-    public static IReadOnlyList<Entity> Units(SpellSystem system, SpellData spell, Position2 origin, Position2 direction, Entity caster)
+    /// <summary>The units of the cone. <paramref name="turrets"/>: also the turrets its flags admit (<c>AffectTurrets</c>), which the cast packet lists
+    /// and the script does not hit.</summary>
+    public static IReadOnlyList<Entity> Units(SpellSystem system, SpellData spell, Position2 origin, Position2 direction, Entity caster,
+        bool turrets = false)
     {
         var length = Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z);
         if (length <= 1e-9) return Array.Empty<Entity>();
@@ -85,7 +88,8 @@ internal static class Cone
         var flags = BbSpellTargeting.Names(BbSpellTargeting.Flags(spell));
         return system.World.Entities.Values.Where(unit =>
             !(ReferenceEquals(unit, caster) && flags.Contains("NotAffectSelf")) &&
-            (ReferenceEquals(unit, caster) && flags.Contains("AlwaysSelf") || BbSpellTargeting.Admits(caster, unit, flags) && InCone(unit))).ToArray();
+            (ReferenceEquals(unit, caster) && flags.Contains("AlwaysSelf") || (BbSpellTargeting.Admits(caster, unit, flags) ||
+                turrets && unit.UnitType == UnitType.Turret && BbSpellTargeting.AreaGate(caster, unit, flags, structures: true)) && InCone(unit))).ToArray();
 
         bool InCone(Entity unit)
         {
@@ -129,6 +133,9 @@ internal static class Cone
     private static double HalfWidth(GameData data, Entity unit)
     {
         var scale = Buffs.ModelScale.Of(unit);
+        // A turret entity does not carry its SelectionRadius: TurretBody reads it from its character (130; only a cast packet's list asks, Units).
+        if (Combat.CombatRules.ConeWidthIsSelectionRadius && unit.UnitType == UnitType.Turret)
+            return 0.5 * Network.Replication.VisibilityRules.TurretBody(unit).Selection;
         if (Combat.CombatRules.ConeWidthIsSelectionRadius && unit.SelectionRadius > 0.0 && scale == 1f) return 0.5 * unit.SelectionRadius;
         var character = unit.ScriptCharacterData?.SkinName ?? (unit.UnitType == UnitType.Hero ? unit.ChampionName : unit.BoundCharacter ?? unit.Name);
         return (string.IsNullOrWhiteSpace(character) ? 12.5 : data.SkinHalfWidth(character, unit.SkinId)) * scale;
