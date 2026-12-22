@@ -63,6 +63,19 @@ public sealed partial class TeamMind
         return (Play(ours, theirs, 0.8) + 2.0 * Play(ours, theirs, 1.0) + Play(ours, theirs, 1.25)) / 4.0;
     }
 
+    /// <summary>
+    /// The same fight when some of theirs may come: either they do, whole and together, or they do not, each outcome by its chance (the
+    /// likeliest one's weight). Three heroes at a chance of a third are not three heroes at a third of their health, whom one bot beats: that
+    /// reading sent lone bots deep into lanes with three to five enemies out of sight.
+    /// </summary>
+    internal static double Expect(IReadOnlyList<Fighter> ours, IReadOnlyList<Fighter> seen, IReadOnlyList<Fighter> maybe)
+    {
+        var without = seen.Count == 0 ? 0.0 : Judge(ours, seen);
+        if (maybe.Count == 0) return without;
+        var chance = Math.Clamp(maybe.Max(f => f.Weight), 0.0, 1.0);
+        return (1.0 - chance) * without + chance * Judge(ours, [.. seen, .. maybe.Select(f => f with { Weight = 1.0 })]);
+    }
+
     private static double Play(IReadOnlyList<Fighter> ours, IReadOnlyList<Fighter> theirs, double fortune)
     {
         Span<double> a = stackalloc double[ours.Count];
@@ -180,37 +193,52 @@ public sealed partial class TeamMind
         double Arrival(UnitView u) => Math.Max(0.0, theirs.Min(e => Gap(e, u)) - Math.Max(u.AttackRange, 500.0)) / Math.Max(200.0, u.MoveSpeed);
         var ours = us.Select(u => Strength(u, Math.Min(4.0, Arrival(u)))).ToList();
         var foes = theirs.Select(e => Strength(e, Math.Min(4.0, us.Min(u => Gap(e, u) - Math.Max(e.AttackRange, 500.0)) / Math.Max(200.0, e.MoveSpeed)))).ToList();
+        var maybe = new List<Fighter>();
         foreach (var (foe, since) in Unseen(o))
         {
             // Out of sight: as near as it could have come, less sure the longer ago it was seen.
             var gap = Math.Max(0.0, Walk(foe.Position, at) - since * Math.Max(300.0, foe.MoveSpeed) - 600.0);
             var eta = Math.Max(1.5, gap / Math.Max(300.0, foe.MoveSpeed));
-            if (eta <= _tuning.TeamJoin) foes.Add(Strength(foe, eta, 0.5 * Math.Exp(-Math.Max(0.0, since - 4.0) / 12.0)));
+            if (eta <= _tuning.TeamJoin) maybe.Add(Strength(foe, eta, 0.5 * Math.Exp(-Math.Max(0.0, since - 4.0) / 12.0)));
         }
-        // A turret strikes whoever fights under it.
+        // Two questions, not one: do we win if we go to them, and do we hold if they come to us? A turret strikes whoever fights under it, so
+        // theirs counts against going in as soon as one of them stands by it, against staying only if one of us is in its reach. With one
+        // answer for both, a team left its siege because diving the defenders under their turret would have been lost.
+        List<Fighter> hold = [.. ours], raid = [.. foes];
         foreach (var t in o.Structures)
         {
             if (t.Dead || t.Kind != UnitKind.Turret || t.AttackDamage <= 0.0) continue;
             var reach = t.AttackRange + t.Radius + 100.0;
-            if (t.Team == _team) { if (us.Any(u => MinimalBrain.Distance(u.Position, t.Position) < reach) && theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach + 200.0)) ours.Add(Turret(t)); }
-            else if (theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach)) foes.Add(Turret(t));
+            var under = us.Any(u => MinimalBrain.Distance(u.Position, t.Position) < reach);
+            if (t.Team == _team)
+            {
+                if (under) hold.Add(Turret(t));
+                if (under && theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach + 200.0)) ours.Add(Turret(t));
+            }
+            else
+            {
+                if (under) raid.Add(Turret(t));
+                if (theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach)) foes.Add(Turret(t));
+            }
         }
-        var now = Judge(ours, foes);
+        var now = Expect(ours, foes, maybe);
+        var held = Expect(hold, raid, maybe);
         var coming = others.Where(m => !m.Recalling && m.HealthFraction > 0.35)
             .Select(m => (Mate: m, Eta: Math.Max(0.5, Walk(m.Position, at) - 600.0) / Math.Max(200.0, m.MoveSpeed)))
             .Where(m => m.Eta <= _tuning.TeamJoin).ToList();
-        var with = coming.Count == 0 ? now : Judge([.. ours, .. coming.Select(m => Strength(m.Mate, m.Eta))], foes);
+        var with = coming.Count == 0 ? now : Expect([.. ours, .. coming.Select(m => Strength(m.Mate, m.Eta))], foes, maybe);
         var kept = us.Select(u => before.TryGetValue(u.Id, out var was) ? was.Stance : Stance.None).ToList();
         var engaged = kept.Count(s => s == Stance.Engage) * 2 >= us.Count;
         var leaving = !engaged && kept.Count(s => s == Stance.Leave) * 2 >= us.Count;
         var stance = now >= (engaged ? _tuning.TeamKeep : _tuning.TeamEngage) ? Stance.Engage
             : with >= (engaged ? _tuning.TeamKeep : _tuning.TeamEngage) ? Stance.Gather
-            : now <= (leaving ? _tuning.TeamStay : _tuning.TeamLeave) ? Stance.Leave
+            : held <= (leaving ? _tuning.TeamStay : _tuning.TeamLeave) ? Stance.Leave
             : Stance.Even;
         var focus = Focus(us, theirs, us.Select(u => before.TryGetValue(u.Id, out var was) ? was.Focus : 0).FirstOrDefault(id => id != 0));
         var rally = coming.Count > 0
             ? new Position2(coming.Average(m => m.Mate.Position.X), coming.Average(m => m.Mate.Position.Z)) : o.OwnFountain;
-        foreach (var u in us) _calls[u.Id] = new Call(stance, focus, now, at, us.Count, theirs.Count, rally);
+        var edge = stance == Stance.Leave ? held : stance == Stance.Engage || now > 0.0 ? now : Math.Min(0.0, held);
+        foreach (var u in us) _calls[u.Id] = new Call(stance, focus, edge, at, us.Count, theirs.Count, rally);
         if (stance is Stance.Engage or Stance.Gather && with > now + 0.15)
             foreach (var (mate, _) in coming) _joins[mate.Id] = (at, o.Time + 1.0);
     }

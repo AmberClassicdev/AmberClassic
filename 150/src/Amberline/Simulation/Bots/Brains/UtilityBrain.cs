@@ -1745,6 +1745,8 @@ public sealed partial class UtilityBrain : IBrain
         // Nor on the way to a structure or a boss the team goes for: the gold is as good after it.
         if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss &&
             Distance(_errand.At, me.Position) < 4000.0) shopping = false;
+        // Nor home at all from a nexus about to fall.
+        if (Minded(o) && _errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < 1800.0) (healAt, shopping) = (0.0, false);
         if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping) && !(partnerFighting && hp >= 0.35))
         {
             _events.Add(new TeamEvent("recall", 0, 0, me.Position));
@@ -2794,6 +2796,8 @@ public sealed partial class UtilityBrain : IBrain
             // in the jungle at the same distance from two turrets, a step to one, a step to the other.
             if (Minded(o) && !o.Mind!.Laning && (_errand.Kind == TeamMind.Errand.Press ? s.Id != _errand.Target
                     : s.RoleLane >= 0 ? s.RoleLane != o.LaneId || Distance(s.Position, me.Position) > 2000.0 : Distance(s.Position, me.Position) > 2000.0)) continue;
+            // It is ahead of its team: it waits for them short of the structure.
+            if (Minded(o) && _errand.Kind == TeamMind.Errand.Press && s.Id == _errand.Target && Progress(o, s.Position) > _errand.Depth) continue;
             var under = o.Minions.Count(m => m.Team == me.Team && !m.Dead && Distance(m.Position, s.Position) < s.AttackRange + 150.0);
             var defenders = o.Enemies.Count(e => !e.Dead && Distance(e.Position, s.Position) < 1500.0);
             var attackers = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, s.Position) < 1500.0);
@@ -2821,6 +2825,9 @@ public sealed partial class UtilityBrain : IBrain
                 dive = true;
             if (!dive && s.Targetable && MindPresses(o, s, attackers, defenders, under)) dive = true;
             if (!dive && Stalled(o) && group >= GroupSize(o) && group >= defenders && hp >= 0.5) dive = true;
+            // 1.0.0.150 (22 December 2026): two enemies dead, a stalled group or three of them at twenty minutes are no shield: with none of its
+            // minions there the turret shoots the heroes, so it is struck only if it falls first.
+            if (Minded(o) && s.Kind == UnitKind.Turret && under == 0 && (dive || opening) && !TurretFalls(o, s, attackers)) dive = opening = false;
             // Amber Classic (owner, 18 December 2026, Twisted Treeline: "Ryze and Skarner go forward and back, they don't crush the wave that
             // would take them to the turret / nexus"): an enemy wave in front of the structure (within its reach + 700, and 1600 of the bot)
             // is cleared before a dive without minions, so its own wave comes up to tank.
@@ -4774,7 +4781,7 @@ public sealed partial class UtilityBrain : IBrain
             }
         }
         // As deep as the team's mind says it is safe with the enemies it sees.
-        if (Minded(o) && _errand.Kind == TeamMind.Errand.Lane && Progress(o, stand) > _errand.Depth) stand = LanePoint(o, _errand.Depth);
+        if (Minded(o) && _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press && Progress(o, stand) > _errand.Depth) stand = LanePoint(o, _errand.Depth);
         // A hurt bot holds where it would not back off again.
         bool BacksOff(Position2 p) => Threat(o, p, 0) >= 1.3 * me.Health ||
             (hp < 0.35 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, p) < 1400.0));
@@ -4843,7 +4850,10 @@ public sealed partial class UtilityBrain : IBrain
                             else Say(o, "push-tower", "On prend la tour, on reste ensemble", "Taking the tower, stay grouped", 90.0);
                         }
                         // Out of sight (the base's inner structures): it walks there first.
-                        if (s.Targetable) Attack(o, s.Id, s.Position, acts);
+                        // 1.0.0.150 (22 December 2026): so for any structure out of sight: an attack on it is no order, and three bots stood 16 s
+                        // on one spot between two lanes. From outside its reach they see it.
+                        if (Minded(o) && !s.Visible && Distance(s.Position, me.Position) > 950.0) Move(o, Toward(s.Position, me.Position, 900.0), acts);
+                        else if (s.Targetable) Attack(o, s.Id, s.Position, acts);
                         else Move(o, Toward(s.Position, me.Position, s.Radius + 300.0), acts);
                     }
                 break;
@@ -4855,7 +4865,7 @@ public sealed partial class UtilityBrain : IBrain
                 if (Minded(o) && _errand.Kind == TeamMind.Errand.Press && Distance(_errand.At, me.Position) > 3000.0 &&
                     !o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && Distance(m.Position, me.Position) < 900.0))
                 {
-                    Move(o, Toward(_errand.At, me.Position, 1800.0), acts);
+                    Move(o, Progress(o, _errand.At) > _errand.Depth ? LanePoint(o, _errand.Depth) : Toward(_errand.At, me.Position, 1800.0), acts);
                     Task = "to-siege";
                     break;
                 }
