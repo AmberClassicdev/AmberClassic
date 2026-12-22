@@ -285,6 +285,39 @@ public static class ReplayEffectChecks
         }
     }
 
+    // An attack a buff's BBOverrideAutoAttack replaced follows the same rule. Replays, on the recorder's hits: Kayle's Righteous Fury 278 of 278, Frost
+    // Arrow 162 of 162, Toxic Shot 462 of 465.
+    [Check("scripting.replay-fx-an-override-attack-sends-its-hit-effects")]
+    public static void AnOverrideAttackSendsItsHitEffects()
+    {
+        foreach (var (champion, slot, spell) in new[] { ("Kayle", 2, "JudicatorRighteousFuryAttack"), ("Ashe", 0, "FrostArrow"), ("Teemo", -1, "ToxicShotAttack") })
+        {
+            using var match = new Match(champion, foeChampion: "Orianna");
+            match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+            match.Learn(3);
+            match.Refill();
+            match.Foe.Position = match.Hero.Position + new Position2(150, 0);
+            match.Foe.MaxHealth = match.Foe.Health = 90000;
+            var own = Observe(match, Team.Order, match.Hero);
+            match.Advance(0.5);
+            if (slot >= 0) TestAssert.True(match.Cast(slot, match.Hero), $"{champion}'s spell is cast: " + match.CanCast(slot).Reason);
+            match.Advance(0.5);
+            TestAssert.Equal(spell, match.Hero.ScriptAttackOverride?.SpellName, "fixture: the override");
+            var before = own.Packets.Count;
+            match.Hero.AttackCooldown = 0.0;
+            TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe, new AttackRolls(1.0, 1.0, 1.0)), $"{champion} swings");
+            match.Advance(1.2);
+            var data = match.Runtime.Spells.Data.Spell(spell, 5);
+            var expected = new[] { data.DefaultHitEffect?.Effect, data.DefaultAfterEffect }.OfType<string>().ToArray();
+            TestAssert.True(expected.Length > 0, "fixture: the inibin names an effect");
+            var packets = own.Packets.Skip(before).Select(item => item.Packet).Where(packet => packet.Plaintext.Span[0] == 0x8D && Flags(packet) == 0).ToArray();
+            TestAssert.Equal(expected.Length, packets.Length, $"{spell}: effects of the hit pass");
+            foreach (var effect in expected)
+                TestAssert.True(packets.Any(packet => EffectNamed(packet, effect[..effect.LastIndexOf('.')])), $"{spell}: {effect}");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+    }
+
     // Each attack slot draws its own inibin's effects: PantheonBasicAttack has no after effect, PantheonBasicAttack2 has bloodslash (78 of his 196 hits).
     [Check("scripting.replay-fx-the-second-attack-slot-draws-its-own-effects")]
     public static void TheSecondAttackSlotDrawsItsOwnEffects()

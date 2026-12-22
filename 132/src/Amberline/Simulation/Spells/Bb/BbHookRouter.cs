@@ -980,11 +980,12 @@ internal sealed partial class BbHookRouter : IBbHookSink
         if (live is null) RunInSpell(script, "TargetExecute", scope, frame);
         // A live run that failed half way did its effects; running the script again would do them twice, so the rest of it is dropped.
         else if (live.Probe is { Path: { } path }) RunInSpell(script, "TargetExecute", scope, frame, resumeAfter: path);
-        // An attack's own hit and after particles are the client's: the cast routine draws them for a cast flagged as an auto attack,
-        // and every swing of a script override leaves as such a cast (RunAttackCast). The server used to draw Righteous Fury's pair itself
-        // (until 19 October 2026 it was a deviation: the 16 October playtest showed the nova never on the attacked unit, because the swing was a 0x0D that never ran the
-        // override spell on the client). The W23 throwaway-client run of 19 October 2026 showed the nova and the hit flash from the client
-        // alone once the swing was a cast, so the server pass was deleted.
+        // An override attack follows the rule of the character's own attacks (DrawAttackHitEffects): Riot's 1.0.0.132 server sends the hit pass of
+        // the override's spell when its script has TargetExecute. The recorder's hits in 264 games: Jax's third hit 1577 of 1577, Udyr's stances 2670
+        // of 2677, Toxic Shot 462 of 465, Malphite 449 of 450, Jarvan IV 408 of 408, Kayle 278 of 278, Frost Arrow 162 of 162; VayneUltAttack,
+        // which has no script, 0 of 98. The client draws the pass from the cast too, so on Riot's servers these showed twice (from
+        // 19 October 2026 until this change the server's was left out for that reason).
+        DrawDefaultHitEffects(script, target, frame);
         StartChainAttack(attacker, target, attack, script);
     }
 
@@ -1596,11 +1597,13 @@ internal sealed partial class BbHookRouter : IBbHookSink
         scope.SpellVars = new BbTable();
         BbSpellContext.Fill(scope.SpellVars, script);
         var at = new Position3(target.Position.X, 0.0, target.Position.Z);
-        RunInSpell(script, "TargetExecute", scope, new BbHookFrame("TargetExecute", script.Name, attacker)
+        var frame = new BbHookFrame("TargetExecute", script.Name, attacker)
         {
             Caster = attacker, SpellSlot = attack.Slot, SpellRank = attack.Level, CastPosition = at, CastEndPosition = at,
             SpellName = script.Name, IsAttackOverride = true, TargetsHit = hop,
-        });
+        };
+        RunInSpell(script, "TargetExecute", scope, frame);
+        DrawDefaultHitEffects(script, target, frame);
     }
 
     /// <summary>
