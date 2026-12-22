@@ -36,7 +36,7 @@ public sealed partial class CombatService
         // Batch 227 (owner request, 25 October 2026; patch V1.0.0.108: "Shrine (spawn) turrets now ignore all resistances and immunities"):
         // the fountain's swing is the shipped OrderTurretShrineBasicAttack's DAMAGESOURCE_INTERNALRAW hit, which ignores invulnerability, so
         // an invulnerable champion (Kayle's Intervention) is a legal target for it. Untargetable units stay refused by IsTargetable below.
-        (TurretRules.IsShrineTurret(attacker) || !_hooks.IsInvulnerable(target)) && _hooks.IsTargetable(target, attacker) &&
+        (TurretRules.IsShrineTurret(attacker) || !InvulnerabilityHidesFromTargeting(target)) && _hooks.IsTargetable(target, attacker) &&
         WorldState.IsEnemy(attacker, target) && !target.Protected &&
         (attacker.UnitType != UnitType.Turret ||
             !target.IsWard || target.IsSummonerBeacon);
@@ -107,7 +107,7 @@ public sealed partial class CombatService
     public bool IsTargetable(Entity target, Entity? observer = null)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return target.Alive && !target.Protected && !IsInvulnerable(target) &&
+        return target.Alive && !target.Protected && !InvulnerabilityHidesFromTargeting(target) &&
             _hooks.IsTargetable(target, observer);
     }
 
@@ -180,6 +180,10 @@ public sealed partial class CombatService
     // restricts nothing else: every other invulnerability here is a stasis (Zhonya's Hourglass, Guardian Angel, Yorick's revival).
     private static bool IsStasis(Entity unit) => unit.AnyBuffOrStatus(buff =>
         (buff.Type == BuffType.Invulnerability || buff.Payload.Invulnerable) && !buff.Payload.ActionsAllowed);
+
+    // Whether an invulnerable unit is also out of target selection. On the 1.0.0.132 line only a stasis is (CombatRules.InvulnerableStaysTargetable).
+    private bool InvulnerabilityHidesFromTargeting(Entity unit) =>
+        CombatRules.InvulnerableStaysTargetable ? IsStasis(unit) : IsInvulnerable(unit);
 
     private bool IsInvulnerable(Entity unit) => _hooks.IsInvulnerable(unit) ||
         unit.AnyBuffOrStatus(buff => buff.Type == BuffType.Invulnerability || buff.Payload.Invulnerable);

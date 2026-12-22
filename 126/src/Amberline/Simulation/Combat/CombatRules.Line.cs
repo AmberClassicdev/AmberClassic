@@ -14,4 +14,7 @@ public static partial class CombatRules
     /// <summary>The 0x69 result bytes of an avoided basic attack: miss 5, dodge 2.</summary>
     public const byte MissedAttackResult = 0x05;
     public const byte DodgedAttackResult = 0x02;
+
+    /// <summary>Whether a unit under a script's own invulnerability (Kayle's Intervention) can still be targeted. Not checked for 1.0.0.126.</summary>
+    public const bool InvulnerableStaysTargetable = false;
 }

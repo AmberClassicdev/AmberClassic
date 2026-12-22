@@ -228,11 +228,11 @@ public static partial class ScriptedCampExperienceChecks
         return Math.Clamp(hero.LoadoutExperiencePercent, values["gcd_PercentEXPBonusMinimum"], values["gcd_PercentEXPBonusMaximum"]);
     }
 
-    private static MatchRuntime StartCampMatch()
+    private static MatchRuntime StartCampMatch(string first = "LeeSin")
     {
         var roster = new[]
         {
-            new SessionParticipantDefinition(1, 0, "Order", "LeeSin", Team.Order),
+            new SessionParticipantDefinition(1, 0, "Order", first, Team.Order),
             new SessionParticipantDefinition(2, 1, "Order", "Annie", Team.Order),
             new SessionParticipantDefinition(3, 2, "Order", "Shaco", Team.Order),
             new SessionParticipantDefinition(4, 3, "Chaos", "Orianna", Team.Chaos),

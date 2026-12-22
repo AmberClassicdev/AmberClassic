@@ -437,6 +437,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         // Reconstruction: a hit below zero deals nothing. RapidReload's true damage is health minus one, which is -1 on a unit at zero health (the
         // script caps the hit at the health and does not floor it), and a script hit must not raise (batch 255: script.exception in the seed-61 match).
         if (amount < 0.0) amount = 0.0;
+        var dealtAsZero = amount == 0.0;
         var target = _world.Get(targetNetId);
         // A unit's own InternalRaw hit is its own end (ExpirationTimer's 9999 on the helper a script spawned, a ward's expiry). Batch 246: it
         // passes the engine's Protected flag (a placemarker is Protected to keep it out of target selection) as it passes invulnerability
@@ -601,7 +602,10 @@ public sealed partial class CombatService : IEndOfGameEngine
         _hooks.OnUnitDamaged(source, target, amount, rawDamage, sourceKind, isReflect, sourceIsPeriodic);
         // A script may name a call-for-help attacker other than the credited
         // source (ShacoBoxSpell: the box wakes the camp, Shaco takes credit).
-        if (amount > 0.0 && target.Kind is (EntityKind.Neutral or EntityKind.Monster))
+        // A hit the script deals as 0 wakes a camp too: VladimirSanguinePool's BuffOnDeactivate deals 0 to every unit within 350, after it has made
+        // him targetable again. Recorded 1.0.0.132 games: the golems of game 6149b569 walk to him 0.05 s after the pool ends (one of them never
+        // hit), the wolves of game 65d73bdb attack him 0.02 s after it.
+        if ((amount > 0.0 || dealtAsZero) && target.Kind is (EntityKind.Neutral or EntityKind.Monster))
             _hooks.OnNeutralDamaged(target, callForHelpSource ?? source);
         // The attack callback is tied to the landed hit, not to the victim's
         // post-damage life flag.  Empowered autos must consume their arm and
