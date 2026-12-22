@@ -170,7 +170,8 @@ public static class BbDrMundoChecks
         TestAssert.Equal("InfectedCleaverMissile", wireName, "the client is sent the binding: the script's BuffName InfectedCleaverDebuff has no script (batch 357)");
         TestAssert.True(speedWhileSlowed < speed * 0.7 + 1.0,
             $"the slow takes the foe below 70 percent of its speed (got {speedWhileSlowed:0.##} of {speed:0.##})");
-        TestAssert.Near(2.0, slowed, 0.15, "the slow runs for two seconds from the hit");
+        // Up to one pass of its holder (0.25 s) more: a buff ends on the pass that follows its time.
+        TestAssert.Near(2.125, slowed, 0.15, "the slow runs for two seconds from the hit");
         TestAssert.Near(speed, match.Foe.Speed, 0.5, "the foe's speed is back when it ends");
     }
 

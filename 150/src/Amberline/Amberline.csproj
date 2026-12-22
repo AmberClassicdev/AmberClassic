@@ -31,6 +31,13 @@
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\ProtectionRules.cs" />
     <!-- 1.0.0.150 copy: an invulnerable unit (Kayle's Intervention) stays a legal target, as on Riot's server. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\CombatService.Targeting.cs" />
+    <!-- 1.0.0.150 copy: a lane turret has its shipped range, 750, counted from its edge to its target's (CombatService.AttackReach). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\TurretRules.cs" />
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\CombatAwareness.cs" />
+    <!-- 1.0.0.150 copies: a unit's size follows its model scale and form (HitRadius.cs), and a line meets a unit as its head passes the unit's
+         centre (LineContact.cs), as on Riot's 150 and 151 servers. -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\CombatService.PendingHits.cs" />
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbSpellTargeting.cs" />
     <!-- 1.0.0.150 copy: Nidalee's Pounce drops a move order it leaps past (patch notes V1.0.0.141). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbScriptMoves.cs" />
     <!-- 1.0.0.150 copy: a sized move (IdealDistance) that a wall shortens keeps its time, as Riot's 150 server (Power Fist's knock-up). -->
