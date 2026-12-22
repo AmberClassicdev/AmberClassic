@@ -33,7 +33,7 @@ public sealed partial class UtilityBrain
     /// </summary>
     private bool WaveKeeps(Observation o, double hp, bool dry)
     {
-        if (!Tuning.Waves || dry || hp < 0.45 || o.Jungler || !Laned(o) || !InLaningPhase(o)) return false;
+        if ((Tuning.LaneSight & 16) == 0 || dry || hp < 0.45 || o.Jungler || !Laned(o) || !InLaningPhase(o)) return false;
         // Those already under the enemy turret are out of its reach: nothing to wait for.
         var me = o.Self.Unit;
         if (o.Minions.Count(m => !m.Dead && m.Team != me.Team && m.Lane == o.LaneId && Distance(m.Position, me.Position) < 1200.0 &&

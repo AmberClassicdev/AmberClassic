@@ -182,7 +182,7 @@ public sealed partial class UtilityBrain
         if (wave.Count == 0 || wave.Average(m => Progress(o, m.Position)) >= 0.5) return false;
         // Held by last hits only, the wave stays where it is as long as theirs are a few more than ours; many more, or already at its turret,
         // it has to be thinned or the turret takes them.
-        return !Tuning.Waves || (wave.Count - o.Minions.Count(m => !m.Dead && m.Team == me.Team && m.Lane == o.LaneId) <= 4 &&
+        return (Tuning.LaneSight & 8) == 0 || (wave.Count - o.Minions.Count(m => !m.Dead && m.Team == me.Team && m.Lane == o.LaneId) <= 4 &&
             !o.Structures.Any(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret && wave.Any(m => Distance(m.Position, s.Position) < s.AttackRange)));
     }
 

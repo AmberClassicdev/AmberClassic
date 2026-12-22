@@ -233,12 +233,13 @@ public sealed partial class TeamMind
             hold.Add(Turret(p));
             if (theirs.Any(e => e.Capturing != p.Id && MinimalBrain.Distance(e.Position, p.Position) < 800.0)) ours.Add(Turret(p));
         }
-        var now = Expect(ours, foes, maybe);
-        var held = Expect(hold, raid, maybe);
+        double Weigh(List<Fighter> us2, List<Fighter> them2) => Laning && (_tuning.LaneSight & 1) != 0 ? Judge(us2, [.. them2, .. maybe]) : Expect(us2, them2, maybe);
+        var now = Weigh(ours, foes);
+        var held = Laning && (_tuning.LaneSight & 2) != 0 ? now : Weigh(hold, raid);
         var coming = others.Where(m => !m.Recalling && m.HealthFraction > 0.35)
             .Select(m => (Mate: m, Eta: Math.Max(0.5, Walk(m.Position, at) - 600.0) / Math.Max(200.0, m.MoveSpeed)))
             .Where(m => m.Eta <= _tuning.TeamJoin).ToList();
-        var with = coming.Count == 0 ? now : Expect([.. ours, .. coming.Select(m => Strength(m.Mate, m.Eta))], foes, maybe);
+        var with = coming.Count == 0 ? now : Weigh([.. ours, .. coming.Select(m => Strength(m.Mate, m.Eta))], foes);
         var kept = us.Select(u => before.TryGetValue(u.Id, out var was) ? was.Stance : Stance.None).ToList();
         var engaged = kept.Count(s => s == Stance.Engage) * 2 >= us.Count;
         var leaving = !engaged && kept.Count(s => s == Stance.Leave) * 2 >= us.Count;

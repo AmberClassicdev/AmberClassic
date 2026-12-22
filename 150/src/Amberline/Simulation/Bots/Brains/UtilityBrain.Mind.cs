@@ -65,24 +65,6 @@ public sealed partial class UtilityBrain
     /// <summary>The team's mind has given it a lane's waves to take.</summary>
     private bool Waved(Observation o) => Minded(o) && Tuning.Waves && !o.Mind!.Laning && _errand.Kind == TeamMind.Errand.Lane;
 
-    /// <summary>
-    /// Further along its lane than is safe now (enemies who were elsewhere are on their way, or out of sight): it goes back before they are on
-    /// it, rather than once they are. Most who died on a side lane had two or three enemies on them and nobody of theirs near.
-    /// </summary>
-    private bool PullBack(Observation o, List<BrainAction> acts)
-    {
-        if (!Waved(o) || _errand.Depth >= 0.88 || _option is not (Option.Group or Option.Farm or Option.Push)) return _pulling = false;
-        var me = o.Self.Unit;
-        var here = Progress(o, me.Position);
-        var slack = (_pulling ? 150.0 : 500.0) / LaneLength(o);
-        _pulling = here > _errand.Depth + slack && !OffLane(o, me.Position);
-        if (!_pulling) return false;
-        Task = "pull-back";
-        MoveOnLane(o, LanePoint(o, _errand.Depth), acts);
-        return true;
-    }
-    private bool _pulling;
-
     /// <summary>A minion further along the lane than the team's mind holds safe for it; one it reaches from where it may stand is not.</summary>
     private bool TooDeep(Observation o, UnitView m) => Waved(o) &&
         Progress(o, m.Position) > _errand.Depth + (o.Self.Unit.AttackRange + 150.0) / LaneLength(o);
@@ -188,7 +170,7 @@ public sealed partial class UtilityBrain
                 bestAllin = bestTrade = 0.0;
                 // The weaker of a lane keeps farming out of his reach: it does not run from its wave each time he is in sight (2,600 such starts
                 // in sixteen lane phases, most under a second long). Outnumbered or hurt, it leaves as anywhere else.
-                var room = Tuning.Waves && Laned(o) && InLaningPhase(o) && !o.Jungler && _call.Theirs <= _call.Ours && hp >= 0.4 && !TurretTargetsMe(o) ? 250.0 : 700.0;
+                var room = (Tuning.LaneSight & 4) != 0 && Laned(o) && InLaningPhase(o) && !o.Jungler && _call.Theirs <= _call.Ours && hp >= 0.4 && !TurretTargetsMe(o) ? 250.0 : 700.0;
                 if (nearest < room && _scores[retreat] < 0.88) { _scores[retreat] = 0.88; RetreatWhy = "team-leave"; }
                 return;
             case TeamMind.Stance.Even:
