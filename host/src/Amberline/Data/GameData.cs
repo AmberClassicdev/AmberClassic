@@ -816,7 +816,7 @@ public sealed partial class GameData
             champion.SpellBlock + champion.SpellBlockPerLevel * n,
             champion.HpRegen + champion.HpRegenPerLevel * n,
             champion.MpRegen + champion.MpRegenPerLevel * n,
-            1.0 + champion.AttackSpeedPerLevel / 100.0 * n,
+            1.0 + champion.AttackSpeedPerLevel / 100.0 * AttackSpeedLevels(n),
             champion.MoveSpeed, champion.AttackRange);
     }
 
