@@ -290,30 +290,42 @@ public sealed partial class TeamMind
             var bare = arrive + BareSeconds(s, units);
             var done = Math.Min(with, bare);
             var covered = wave.Count >= 4 && wave.Eta <= arrive + 6.0;
-            var them = Answers(o, s.Position).Where(a => a.Eta <= done).Select(a => Strength(a.Foe, Math.Max(0.0, Math.Min(5.0, a.Eta - arrive)))).ToList();
-            var heroes = them.Count;
+            var answers = Answers(o, s.Position).Where(a => a.Eta <= done).ToList();
+            List<Fighter> Of(bool hidden) => answers.Where(a => a.Hidden == hidden).Select(a => Strength(a.Foe, Math.Max(0.0, Math.Min(5.0, a.Eta - arrive)))).ToList();
+            var (them, maybe) = (Of(false), Of(true));
+            var heroes = answers.Count;
             // A structure nearly down with a wave at it is finished in passing by whoever is by it, if no enemy in sight comes in time: a turret at
             // 108 health stood eleven minutes with fifteen minions round it and one bot of ours waiting out of its reach.
             var finish = wave.Count >= 4 && wave.Eta <= 0.0 && with - arrive < 8.0 && going[0].Eta < 8.0 && !o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero &&
                 (Walk(e.Position, s.Position) - 700.0) / Math.Max(300.0, e.MoveSpeed) < going[0].Eta + TakeSeconds(s, [going[0].Unit], with: true, wave.Dps));
             // The nexus ends the game: it is struck to the end, whoever comes, if it falls before those who strike it do.
-            var end = s.Kind == UnitKind.Nexus && s.Targetable && (_racing || done - arrive < 0.6 * Outlasts(units.Select(u => Strength(u)), them));
-            if (going.Count < (Laning ? 1 : 2) && Lead < 2 && heroes > 0 && !finish && !end) continue;
+            var end = s.Kind == UnitKind.Nexus && s.Targetable && (_racing || done - arrive < 0.6 * Outlasts(units.Select(u => Strength(u)), [.. them, .. maybe]));
+            var alone = going.Count < (Laning ? 1 : 2) && Lead < 2 && heroes > 0 && !finish && !end;
             // The wave bears the turret's shots until a hero strikes a hero.
             if (s.Kind == UnitKind.Turret) them.Add(Turret(s) with { Weight = covered ? 0.4 : 1.0 });
-            var edge = Judge(going.Select(g => Strength(g.Unit, Math.Min(4.0, Math.Max(0.0, g.Eta - arrive)))).ToList(), them);
+            // Those out of sight may be there or not; and a team that strikes from behind its wave sees them come and walks off, at a part of what
+            // the whole fight would cost. With every one of them counted as there, fifteen minions stood ten minutes at a turret and nobody came.
+            var us = going.Select(g => Strength(g.Unit, Math.Min(4.0, Math.Max(0.0, g.Eta - arrive)))).ToList();
+            var calm = them.All(f => f.Turret) && (covered || them.Count == 0) ? 0.0 : Judge(us, them);
+            var edge = maybe.Count == 0 ? calm : calm + (covered ? 0.2 : 0.5) * (Judge(us, [.. them, .. maybe]) - calm);
+            // Those in sight who come too late to stop it: it strikes behind its wave until they are near, and the health taken stays taken.
+            var first = answers.Where(a => !a.Hidden).Select(a => a.Eta).DefaultIfEmpty(done).Min();
+            var part = Math.Clamp((first - 4.0 - Math.Max(arrive, wave.Eta)) / Math.Max(1.0, TakeSeconds(s, units, with: true, wave.Dps)), 0.0, 1.0);
+            var passing = !Laning && covered && part >= 0.25 && maybe.Count <= going.Count;
             // A siege behind a wave needs no fight won beforehand, only one not lost: who engages under it is judged when it comes
             // (ReadFights). Without a wave the fight has to be won.
             var group = lanes.Count == 3 ? 4 : lanes.Count == 1 ? 3 : 2;
-            var needed = s.Id == _press ? covered ? -0.35 : 0.0
-                : covered && !Laning && going.Count >= Math.Min(group, 3) ? -0.1
+            // What it may cost is weighed against what the structure is worth to the team: an outer turret about a hero, the base more.
+            var stake = -Math.Min(1.0, 0.45 * Worth(s, false));
+            var needed = s.Id == _press ? covered ? Math.Min(-0.35, stake) : 0.0
+                : covered && !Laning && going.Count >= Math.Min(group, 3) ? stake
                 : Lead > 0 || baron ? 0.3
                 : !Laning && going.Count >= group ? 0.5 : 0.9;
             // Nobody to defend it: with a wave that bears the shots, or bare-handed when it falls before its shots tell (BareSeconds).
-            var sure = end || (heroes == 0 ? wave.Count >= 2 && wave.Eta <= arrive + 10.0 || bare < 1e5 : edge >= needed && done < 1e5);
+            var sure = end || (heroes == 0 ? wave.Count >= 2 && wave.Eta <= arrive + 10.0 || bare < 1e5 : edge >= needed && done < 1e5 && !alone);
             if (!sure && finish) going = going.Where(g => g.Eta < 8.0).ToList();
-            else if (!sure) continue;
-            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? 1.6 : 1.0);
+            else if (!sure && !passing) continue;
+            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? 1.6 : 1.0) * (sure || finish ? 1.0 : part);
             if (score <= bestScore) continue;
             (best, bestLane, bestScore, team, _ending) = (s, lane.Id, score, going.Select(g => g.Unit).ToList(), end);
         }
@@ -384,10 +396,15 @@ public sealed partial class TeamMind
             var taken = camp.Monsters.Sum(m => m.Ad * m.Hits) * kill * 0.7;
             if (kill > (baron ? 45.0 : 30.0) || taken > (kept ? 0.75 : 0.5) * going.Sum(g => g.Unit.Health)) continue;
             var arrive = going.Max(g => g.Eta);
-            var them = Answers(o, camp.Position).Where(a => a.Eta <= arrive + kill).Select(a => Strength(a.Foe, Math.Max(0.0, Math.Min(5.0, a.Eta - arrive)))).ToList();
+            var answers = Answers(o, camp.Position).Where(a => a.Eta <= arrive + kill).ToList();
+            List<Fighter> Of(bool hidden) => answers.Where(a => a.Hidden == hidden).Select(a => Strength(a.Foe, Math.Max(0.0, Math.Min(5.0, a.Eta - arrive)), hidden ? 0.5 : 1.0)).ToList();
             // Those who come find the team as the boss leaves it, not whole.
             var worn = 1.0 - Math.Min(0.8, taken / Math.Max(1.0, going.Sum(g => g.Unit.Health)));
-            if (them.Count > 0 && Judge(going.Select(g => Strength(g.Unit) is var f ? f with { Health = Math.Max(1.0, f.Health * worn) } : f).ToList(), them) < (kept ? 0.0 : baron ? 0.8 : 0.4)) continue;
+            var us = going.Select(g => Strength(g.Unit) is var f ? f with { Health = Math.Max(1.0, f.Health * worn) } : f).ToList();
+            var (them, maybe) = (Of(false), Of(true));
+            if (them.Count > 0 && Judge(us, them) < (kept ? 0.0 : baron ? 0.8 : 0.4)) continue;
+            // Those out of sight may come: Baron is worth no such fight, Dragon an even one.
+            if (maybe.Count > 0 && Expect(us, them, maybe) < (kept ? -0.4 : baron ? 0.2 : -0.2)) continue;
             var score = (baron ? 4.0 : 1.1) / (arrive + kill + 12.0) * (kept ? 1.4 : 1.0);
             if (score <= bestScore) continue;
             (best, bestScore, team) = (camp, score, going.Select(g => g.Unit).ToList());
