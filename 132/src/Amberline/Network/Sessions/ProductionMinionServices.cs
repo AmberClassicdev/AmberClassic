@@ -66,6 +66,8 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
                 (float)minion.AttackSpeedMod, (float)minion.HealthRegen,
                 ActionState: combat.ActionState, MagicImmune: combat.MagicImmune,
                 Invulnerable: combat.Invulnerable,
+                // The unit's own pool, as every other block of it (ProductionServices.BuildStats).
+                ParRegen: (float)minion.ManaRegen, CurrentMana: (float)minion.Mana, MaxMana: (float)minion.MaxMana,
                 // Batch 701: the maximum and the current health each in its own slot (this block wrote the current health into both).
                 CurrentHp: (float)Math.Min(minion.Health, minion.MaxHealth)), _sync.Next(minion.NetId)));
         // Patch 132: IsTargetable and IsTargetableToTeam left the minion block (CombatPackets.UnitTargetableStatus).

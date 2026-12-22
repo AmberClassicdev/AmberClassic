@@ -35,6 +35,33 @@ public sealed partial class CombatService : IEndOfGameEngine
 
     private static double SpawnedUnitRegenerationFactor(Entity entity) => 1.0;
 
+    /// <summary>The step a spawned unit's own pool regeneration runs on, common to the match.</summary>
+    private const double SpawnedPoolStep = 0.5;
+    private long _spawnedPoolSteps;
+
+    /// <summary>
+    /// A spawned unit's own pool regeneration (<see cref="Entity.ManaRegen"/>): Teemo's mushroom, Maokai's sapling and Viktor's storm carry -1 in their
+    /// records and lose 0.5 every half second, their time bar. Recorded 1.0.0.132 games (136 games, 22 December 2026): the losses of all the
+    /// mushrooms and saplings of a game fall on the same half-second clock whenever each was placed (a ward's, which its script takes, follow its own
+    /// placement), and each goes out as the pool alone.
+    /// </summary>
+    private void TickSpawnedPools()
+    {
+        var steps = (long)Math.Floor(_time / SpawnedPoolStep + 1e-9);
+        var elapsed = steps - _spawnedPoolSteps;
+        _spawnedPoolSteps = steps;
+        if (elapsed <= 0) return;
+        foreach (var unit in _world.Entities.Values.Where(entity =>
+                     entity.UnitType == UnitType.Monster && entity.Kind != EntityKind.Neutral && entity.Alive && !entity.ParIsCaptureMeter &&
+                     entity.ManaRegen != 0.0 && entity.MaxMana > 0.0))
+        {
+            var pool = Math.Clamp(unit.Mana + unit.ManaRegen * SpawnedPoolStep * elapsed, 0.0, unit.MaxMana);
+            if (pool == unit.Mana) continue;
+            unit.Mana = pool;
+            if (_transport.IsWireReady(unit)) _transport.SendPool(unit);
+        }
+    }
+
     // Reconstruction: the server removes a dead non-hero unit after this long and sends it as the NpcDie duration; retail's
     // corpse lifetime is not recovered (the client plays the death animation and drops the unit itself).
     public const double CorpseReapSeconds = 8.0;
@@ -1102,6 +1129,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         if (regenerate)
         {
             RegenerateMinionsAndStructures(dt);
+            TickSpawnedPools();
             RegenerateFountainAllies(dt);
         }
         foreach (var turret in _world.Entities.Values.Where(entity => entity.UnitType == UnitType.Turret))

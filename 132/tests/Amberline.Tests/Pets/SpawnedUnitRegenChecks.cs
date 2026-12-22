@@ -51,7 +51,7 @@ public static class SpawnedUnitRegenChecks
         Heals(match, clone, clone.HealthRegen);
     }
 
-    private static Match Arena(string champion)
+    internal static Match Arena(string champion)
     {
         var match = new Match(champion);
         // The level-up path, so the character script's own hook gives Teemo his mushroom charges.
@@ -69,7 +69,7 @@ public static class SpawnedUnitRegenChecks
         return match;
     }
 
-    private static Entity Spawned(Match match, string name)
+    internal static Entity Spawned(Match match, string name)
     {
         for (var step = 0; step < 60; step++)
         {

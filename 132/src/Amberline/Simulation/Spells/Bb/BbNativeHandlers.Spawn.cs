@@ -358,11 +358,6 @@ internal sealed partial class BbNativeHandlers
             IsWard = flags.IsWard,
             Health = data.BaseHp,
             MaxHealth = data.BaseHp,
-            // The unit is spawned with its record's pool filled from Data*BaseMP (the ward scripts tick BBIncPAR PAR_SHIELD -1 a second
-            // against it). Every record has a pool: the loader reads PARType with the default "MP" (mana) and
-            // BaseMP with the default 100.0, which GameData's BaseMp already applies (batch 320).
-            Mana = data.BaseMp,
-            MaxMana = data.BaseMp,
             AttackDamage = data.BaseDamage,
             Armor = data.Armor,
             SpellBlock = data.SpellBlock,
@@ -384,6 +379,10 @@ internal sealed partial class BbNativeHandlers
             NodeId = 0x40,
         };
         SpawnedUnitRecord.ApplyHealthRegen(unit, data);
+        // The unit is spawned with its record's pool filled from Data*BaseMP (the ward scripts tick BBIncPAR PAR_SHIELD -1 a second
+        // against it). Every record has a pool: the loader reads PARType with the default "MP" (mana) and
+        // BaseMP with the default 100.0, which GameData's BaseMp already applies (batch 320).
+        SpawnedUnitRecord.ApplyPool(unit, data);
         // The 0x81 SkinId is the skin of the hero the unit belongs to, whatever the unit's own record holds. Measured in the 1.0.0.132 replays (44
         // games, every spawn whose owner packet names a hero wearing a skin above 0): the SkinId equals that hero's skin in all of them, for
         // records with a MeshSkin section of that number and for records without one (TestCubeRender 255 of 255, SightWard 243, JarvanIVWall 204,
