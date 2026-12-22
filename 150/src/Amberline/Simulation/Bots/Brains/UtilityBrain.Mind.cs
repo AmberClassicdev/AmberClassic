@@ -11,6 +11,7 @@ public sealed partial class UtilityBrain
 {
     private TeamMind.Orders _errand;
     private TeamMind.Call _call;
+    private double _siegedAt = -100.0;
 
     /// <summary>It plays with its team's mind (<see cref="BotTuning.TeamMind"/>).</summary>
     private bool Minded(Observation o) => Tuning.TeamMind && o.Mind is not null;
@@ -68,6 +69,9 @@ public sealed partial class UtilityBrain
     /// <summary>Its lane phase over, it clears waves as fast as it can: the wave pushed is what takes turrets, and the gold is the same.</summary>
     private bool Shoving(Observation o) => Minded(o) && o.Map != CrystalScar && !o.Mind!.Laning &&
         _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press or TeamMind.Errand.Defend;
+
+    /// <summary>On the Rift: called with the others to a structure of theirs (TeamMind.Guard).</summary>
+    private bool Guards(Observation o) => Minded(o) && o.Lanes.Count == 3 && !o.Mind!.Laning && _errand is { Kind: TeamMind.Errand.Defend, Target: not 0 };
 
     /// <summary>The team's mind has given it a lane's waves to take.</summary>
     private bool Waved(Observation o) => Minded(o) && Tuning.Waves && !o.Mind!.Laning && _errand.Kind == TeamMind.Errand.Lane;

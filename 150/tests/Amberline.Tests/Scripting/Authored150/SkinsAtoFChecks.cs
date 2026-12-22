@@ -25,7 +25,9 @@ public static partial class ChampionLiveRegressionChecks
             foreach (var hit in new[] { "basicattack", "e", "q", "r" })
             {
                 TestAssert.True(Sent(lines, $"=draven_{hit}_tar_shadow.troy") == (skin == 1), $"skin {skin} {hit}, shadow: " + string.Join(" | ", lines));
-                TestAssert.True(Sent(lines, $"=draven_{hit}_tar.troy") == (skin == 0), $"skin {skin} {hit}, base: " + string.Join(" | ", lines));
+                // Whirling Death draws the base impact once more, whatever the skin; so does an axe caught during the windup (DravenAttackP_RQ).
+                var twice = hit == "r" || hit == "q" && lines.Any(line => line.Contains("DravenAttackP_RQ", StringComparison.Ordinal));
+                TestAssert.True(Sent(lines, $"=draven_{hit}_tar.troy") == (skin == 0 || twice), $"skin {skin} {hit}, base: " + string.Join(" | ", lines));
             }
         }
         foreach (var skin in new[] { 0, 3 })

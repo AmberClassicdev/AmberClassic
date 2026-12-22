@@ -219,7 +219,10 @@ public sealed partial class TeamMind
                 var s = o.Structures.FirstOrDefault(x => x.Id == order.Target);
                 return s is not null && away < 1800.0 && s.Health < 0.5 * s.MaxHealth ? "structure" : null;
             case Errand.Defend:
-                return o.Structures.FirstOrDefault(x => x.Id == order.Target) is { } own && (own.RoleLane < 0 || own.Kind != UnitKind.Turret) ? "base" : null;
+                return o.Structures.FirstOrDefault(x => x.Id == order.Target) is not { } own ? null
+                    : own.RoleLane < 0 || own.Kind != UnitKind.Turret ? "base" : away < 2500.0 ? "defend" : null;
+            // The one sent back for a wave inside the base (Sweep).
+            case Errand.Lane when order.Why == "side" && Distance(order.At, o.OwnFountain) < 4500.0: return "base";
             case Errand.Boss:
                 return away < 1500.0 && o.Monsters.Any(m => m.Lane == (int)order.Target && !m.Dead && m.Health < 0.9 * m.MaxHealth) ? "boss" : null;
             case Errand.Keep:
@@ -297,7 +300,7 @@ public sealed partial class TeamMind
                 var held = ask.Lane >= 0 && lanes.Count > 1 ? lanes.FirstOrDefault(l => l.Id == ask.Lane)?.Own
                     : Raided(o).Select(x => x.Structure).FirstOrDefault() ?? lanes.Select(l => l.Own).Where(s => s is not null).OrderBy(s => Distance(s!.Position, ask.At)).FirstOrDefault();
                 held ??= o.Structures.FirstOrDefault(s => s.Team == _team && !s.Dead && s.Kind == UnitKind.Nexus);
-                return held is null ? new Verdict(false, "nobody") : Guard(o, ours, lanes, held, kept);
+                return held is null ? new Verdict(false, "nobody") : HoldAsked(o, ours, lanes, held, kept);
             case AskKind.Dragon: return Hunt(o, ours, o.DragonCamp, kept);
             case AskKind.Baron: return Hunt(o, ours, o.BaronCamp, kept);
             default: return Come(o, ours, lanes, ask, kept);
@@ -321,7 +324,7 @@ public sealed partial class TeamMind
         var foes = o.Enemies.Where(e => !e.Dead && Distance(e.Position, at) < 1400.0).ToList();
         if (o.Structures.Where(s => !s.Dead && !s.Guardian && !s.Shrine && (s.Id == ask.Target || Distance(s.Position, at) < 700.0)).OrderBy(s => Distance(s.Position, at)).FirstOrDefault() is { } struck)
         {
-            if (struck.Team == _team) { if (foes.Count > 0 || o.Minions.Count(m => m.Team != _team && !m.Dead && Distance(m.Position, struck.Position) < 1200.0) >= 4) return Guard(o, ours, lanes, struck, kept); }
+            if (struck.Team == _team) { if (foes.Count > 0 || o.Minions.Count(m => m.Team != _team && !m.Dead && Distance(m.Position, struck.Position) < 1200.0) >= 4) return HoldAsked(o, ours, lanes, struck, kept); }
             // Only the next structure of its lane can be struck.
             else return lanes.FirstOrDefault(l => l.Next?.Id == struck.Id) is { } lane ? Siege(o, ours, lanes, lane, kept) : new Verdict(false, "danger");
         }
@@ -406,7 +409,7 @@ public sealed partial class TeamMind
     }
 
     /// <summary>"Def mid": as many as hold it, the nearest first; nobody runs to a turret nobody is at, nor dies for an outer one already lost.</summary>
-    private Verdict Guard(Observation o, List<UnitView> ours, List<LaneNow> lanes, UnitView s, Followed? kept)
+    private Verdict HoldAsked(Observation o, List<UnitView> ours, List<LaneNow> lanes, UnitView s, Followed? kept)
     {
         var basic = s.RoleLane < 0 || s.Kind != UnitKind.Turret;
         var name = basic ? "base" : LaneName(s.RoleLane, lanes.Count == 1);
@@ -526,6 +529,7 @@ public sealed partial class TeamMind
                 "structure" => ("Finishing this first", "On finit ca d'abord"),
                 "end" => ("No, we end it now", "Non, on finit la partie"),
                 "base" => ("Can't, holding the base", "Pas maintenant, on tient la base"),
+                "defend" => ("Defending first", "On defend d'abord"),
                 "boss" => ("Finishing the boss first", "On finit le monstre d'abord"),
                 "point" => ("Can't leave this point", "Je ne peux pas laisser ce point"),
                 "begun" => ($"One thing at a time, {(at.Length > 0 ? at : "that")} first", $"Une chose a la fois, {(atFr.Length > 0 ? atFr : "ca")} d'abord"),
