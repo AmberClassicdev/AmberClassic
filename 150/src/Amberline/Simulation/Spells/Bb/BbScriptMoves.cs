@@ -434,6 +434,10 @@ internal sealed class BbScriptMoves
             if (unit.Alive && !move.Succeeded) unit.Position = spells.Movement.FollowingLanding(unit, unit.Position);
             if (unit.Alive && spells.Effects.IsReferenceReady(unit))
             {
+                // A lane minion decides again when its displacement's status ends, which can be inside the dash (MinionAiSystem.ControlOwnsMovement),
+                // so it may already carry its lane route here. The stop drops the route: it is saved first, as under every other control, and the
+                // minion's next step walks it again. Unsaved, the minion took its lane for finished and stood in the middle of it.
+                unit.RetainLaneRouteForControl();
                 var stop = spells.Movement.InstallStop(unit);
                 if (!LandsOnAnnouncedEnd(unit, move)) spells.Effects.SendWaypoints(unit, stop, spells.World.Clock.SyncId());
             }
