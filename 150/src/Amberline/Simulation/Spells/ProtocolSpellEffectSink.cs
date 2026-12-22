@@ -187,9 +187,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // ChannelDuration of its own has no such sender and left 0: Fiddlesticks' Drain (Instacast, ChannelDuration 6, casts DrainChannel)
         // went out as 0 / 0.25. Riot's answers for it are 0.25 / 6.25 (44 of 44 in the 150/151 replays), the same record cast time and
         // cast + ChannelDuration total as its other channels (Crowstorm 0.25/1.75, AbsoluteZero 0.25/3.25, DrainChannel 0.25/5.25).
-        // A sender that knows nothing of the channel wrote a total shorter than it: Varus's Q (ChannelDuration 1.25, held by VarusQ.lua, no channel of
-        // the engine) went out as 0.125 / 0.5, Riot's as 0.125 / 1.375 (811 of 811 in the 151/152 replays).
-        if (channel > 0.0 && info.DesignerCastTime != 0f && info.DesignerTotalTime >= channel) return info;
+        if (channel > 0.0 && info.DesignerCastTime != 0f) return info;
         SpellData spell;
         try { spell = _data.Spell(name); }
         catch (InibinException) { return info; }
@@ -198,6 +196,10 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // The shipped script's CastTime global comes first (Jarvan IV: GameData.SpellScriptCastTime).
         var cast = _data.SpellScriptCastTime(name) ?? (overrideCast != 0.0 ? overrideCast : 0.5 * (1.0 + Number("SpellData*DelayCastOffsetPercent")));
         if (channel > 0.0) return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)(cast + channel) };
+        // The 1.0.0.150 records can hold the channel themselves. VarusQ's does (1.25), the one champion spell with it: Riot's answers for it are
+        // 0.125 / 1.375 (863 of 863 in the 151/152 replays), ours went out as 0.125 / 0.5. Its hold is VarusQ.lua's own, not an engine channel.
+        var recordChannel = Number("SpellData*ChannelDuration");
+        if (recordChannel > 0.0) return info with { DesignerCastTime = (float)cast, DesignerTotalTime = (float)(cast + recordChannel) };
         // A total time shorter than the cast time is raised to it. The 150 records with a total below their cast time (no channel) are the four
         // Kha'Zix evolutions (OverrideCastTime 2.0, DelayTotalTimePercent -0.5: 2.0 / 1.0), ShacoBoxSpell (0.25 / 0.1) and XerathLocusOfPower
         // (0.75 / 0); Riot's 150/151 replays send them as 2.0 / 2.0 (7 of 7), 0.25 / 0.25 (1225 of 1225) and 0.75 / 0.75 (20 of 20). Our 1.0
