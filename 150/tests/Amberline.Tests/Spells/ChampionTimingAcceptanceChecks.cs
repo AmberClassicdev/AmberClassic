@@ -78,9 +78,9 @@ public static partial class ChampionLiveRegressionChecks
             target.Position = hero.Position + new Position2(900, 0);
             match.CastGround(0, target.Position);
             if (!rankAfterRelease) TestAssert.True(match.Runtime.Spells.RankUp(hero, 0));
-            Advance(match, 3.05);
+            Advance(match, 3.3);     // the 3 s charge ends on the match's 0.26 s pass
             TestAssert.False(JannaCharging(hero), "the full charge released by itself");
-            TestAssert.Near(rankAfterRelease ? 14 : 13, hero.SpellCooldowns[0], .1,
+            TestAssert.Near(rankAfterRelease ? 14 : 13, hero.SpellCooldowns[0], .35,
                 "JAN-01: automatic release reads the current Q rank");
             if (rankAfterRelease) TestAssert.True(match.Runtime.Spells.RankUp(hero, 0));
         }

@@ -132,12 +132,13 @@ public static class BbMalzaharChecks
         TestAssert.True(Math.Abs((first.Z + last.Z) / 2.0 - 7000.0) <= 50.0, "the line is centred on the target point, within one step");
         TestAssert.Near(mana - 80.0, match.Hero.Mana, 2.0, "rank one costs 80 mana");
 
-        match.Advance(1.0); // the portals fire at 0.4 seconds: each missile flies to the target point and crosses it
-        TestAssert.Equal(0, Portals(match).Count, "the portals are gone once they have fired");
+        match.Advance(1.0); // the portals fire at their cast time (150: 0.6 s): each missile flies to the target point and crosses it
         // 150 (V1.0.0.143, "Now deals damage in a single hit rather than two separate hits"): both missiles cross the target point, the first
         // deals the whole damage and the second finds its mark.
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(1, hits.Count, "a unit between the portals is hit once");
+        match.Advance(1.0); // 1.0.0.150: a portal stands 1.75 s (Riot: its effect goes 1.89 s after it appeared)
+        TestAssert.Equal(0, Portals(match).Count, "the portals are gone after that");
         var expected = Mitigated(CallDamage[0] + 0.8 * ap, match.Foe.SpellBlock);
         TestAssert.Near(expected, hits[0].Dealt, 0.05, "the hit deals 80 plus 0.8 ability power, before resistance");
         TestAssert.True(Buff(match.Foe, "Silence") is not null, "a hero hit by a missile is silenced");
@@ -198,9 +199,9 @@ public static class BbMalzaharChecks
         using var match = Arena();
         var ap = match.Hero.AbilityPower;
         TestAssert.True(match.Cast(2, match.Foe), "Malefic Visions is accepted");
-        match.Advance(4.5);
+        match.Advance(4.7);     // on the match's 0.26 s pass
         var hits = HitsOn(match, "Foe");
-        TestAssert.Equal(8, hits.Count, "eight ticks: one every 0.45 seconds for four seconds");
+        TestAssert.True(hits.Count == 8, "eight ticks: one every 0.45 seconds for four seconds: " + string.Join(" ", hits.Select(h => h.At.ToString("0.00"))));
         var expected = Mitigated(CurseDamage[0] + 0.1 * ap, match.Foe.SpellBlock);
         foreach (var hit in hits)
             TestAssert.Near(expected, hit.Dealt, 0.05, "each tick is 10 plus 0.1 ability power, before resistance");

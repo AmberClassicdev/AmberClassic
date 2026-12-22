@@ -25,7 +25,7 @@ SelfExecuteBuildingBlocks = {
         DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0,
         IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
       {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Unit", EffectName = "Expunge_tar_02.troy", Flags = 0, EffectIDVar = "Hit",
-        TargetObjectVar = "Unit", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+        TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false}},
     }},
   }},

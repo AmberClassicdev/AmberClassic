@@ -341,6 +341,10 @@ public sealed class BuffPayload
     /// caster's character and skin, "[Item]&lt;id&gt;", "[Shared]"), which BuffAdd2 carries (Patch150Wire.BuffAdd); 0 for an add no script made.
     /// </summary>
     public uint WirePackage150 { get; set; }
+
+    /// <summary>1.0.0.150: the add meets the buff that ran out and waits for its holder's pass (<c>PlaintextPacket.MeetsLapsedBuff</c>).</summary>
+    public bool WireMeetsLapsed { get; set; }
+
     /// <summary>
     /// The add is server-side bookkeeping only: its script's logic needs the buff (<c>BBIfHasBuff</c> names it and its
     /// duration is the marker's) but no packet may carry it to the stock client. Its script's buff template is Riot's
