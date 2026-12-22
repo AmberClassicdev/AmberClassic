@@ -1,4 +1,5 @@
 using Amberline.Core;
+using Amberline.Scripting.BuildingBlocks.Runtime;
 using Amberline.Simulation.Spells.Bb;
 using static Amberline.Tests.BbM3;
 
@@ -52,6 +53,27 @@ public static class Authored150DariusChecks
         match.Advance(0.6);
         TestAssert.True(Buff(match.Hero, "DariusAxeGrabArmorPen") is not null, "Honed Blade is in the buff bar once Apprehend is learnt");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    /// <summary>
+    /// A stack that comes after the bleed's 5.1 s ran out but before the holder's pass takes it off raises the count: Riot's 150/151 servers sent
+    /// the count 1 to 2 in 15 of 17 such cases. It used to start again at one stack.
+    /// </summary>
+    [Check("scripting.authored150-darius-hemorrhage-met-between-its-end-and-the-pass-keeps-its-stacks")]
+    public static void HemorrhageMetBeforeThePass()
+    {
+        using var match = Arena();
+        match.Advance(0.5);
+        BbBuffRequest Bleed() => new(match.Foe, match.Hero, "DariusHemo", (int)BbBuffAddType.BUFF_STACKS_AND_RENEWS,
+            (int)BbBuffType.BUFF_Damage, 5, 5.1, 0.0, false, new BbTable());
+        match.Module.Buffs!.Add(Bleed());
+        for (var step = 0; step < 200 && Buff(match.Foe, "DariusHemo") is { ExpiresAt: > 0.0 }; step++) match.Advance(1.0 / 30.0);
+        TestAssert.True(Buff(match.Foe, "DariusHemo") is { ExpiresAt: <= 0.0 }, "the bleed ran out and waits for its holder's pass");
+        match.Module.Buffs!.Add(Bleed());
+        TestAssert.Equal(2, Buff(match.Foe, "DariusHemo")!.Stacks, "the new stack adds to the one that waits");
+        TestAssert.Near(5.1, Buff(match.Foe, "DariusHemo")!.ExpiresAt, 1e-6, "and starts the timer again");
+        match.Advance(5.5);
+        TestAssert.True(Buff(match.Foe, "DariusHemo") is null, "both end 5.1 s later");
     }
 
     [Check("scripting.authored150-darius-decimate-blade-hits-harder-and-bleeds")]
