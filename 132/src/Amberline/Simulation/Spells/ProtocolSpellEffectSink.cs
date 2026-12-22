@@ -745,11 +745,12 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     /// <summary>
     /// Whether a change of this buff goes out live: <see cref="ReachesClient"/>, and not an Internal buff. Recorded 1.0.0.132 games (20 December
     /// 2026): retail sent no Internal add during play, 0 of 1 232 779 adds in 246 games; Internal buffs reached a client only in the state a
-    /// client joining mid-game is sent, which keeps them (ProductionServices). A toggle carrier keeps its add whatever its type: the client's
-    /// slot toggle reads it. Its removals, renewals and tooltips follow the add.
+    /// client joining mid-game is sent, which keeps them (ProductionServices). A toggle carrier is no exception (22 December 2026, 264 games):
+    /// AspectOfTheCougar 0 adds in 1 494 casts, Riven's Q markers 0 in 24 games, and no other Internal buff whose script sets SpellToggleSlot;
+    /// the carriers of another type (Flash Frost, Defile, Howling Gale) were sent, and still are.
     /// </summary>
     private bool ReachesLiveWire(BuffState buff) =>
-        ReachesClient(buff) && (buff.Type != BuffType.Internal || buff.Payload.ToggleSlot is not null);
+        ReachesClient(buff) && buff.Type != BuffType.Internal;
 
     /// <summary>
     /// The duration every wire packet for <paramref name="buff"/> carries: the server's own remaining time plus the

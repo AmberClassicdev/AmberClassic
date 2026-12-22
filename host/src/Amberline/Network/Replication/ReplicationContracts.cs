@@ -141,6 +141,8 @@ public sealed class ReplicationView
 {
     public HashSet<uint> Known { get; } = new();
     public HashSet<uint> Visible { get; } = new();
+    /// <summary>This client is being given its first view: it held no unit in sight before this refresh (a join or a reconnect).</summary>
+    public bool Joining { get; set; }
     public HashSet<uint> Effects { get; } = new();
     public HashSet<(uint Actor, short FadeId)> CharacterFades { get; } = new();
     public HashSet<(uint Actor, uint Change)> CharacterData { get; } = new();

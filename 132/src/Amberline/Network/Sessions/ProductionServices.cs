@@ -373,7 +373,10 @@ internal sealed class ProductionServices
             // A server-only marker is a buff the client must never hold (BuffPayload.ServerOnlyMarker: a name whose
             // shipped script carries another spell's buff template would draw that spell's troy here too), so a first
             // sight or a reconnect sends nothing for it, as the live wire does (ProtocolSpellEffectSink.ReachesClient).
-            if (!buff.Payload.ServerOnlyMarker && _data.HasClientBuff(buff.Name))
+            // An Internal buff goes only to a client that is joining: recorded 1.0.0.132 games (264 games) hold 1 606 Internal adds, all in the
+            // state sent at the join, and none in 1 468 652 adds after it, a unit coming into sight included (ReachesLiveWire).
+            if (!buff.Payload.ServerOnlyMarker && _data.HasClientBuff(buff.Name) &&
+                (buff.Type != Amberline.Core.Buffs.BuffType.Internal || observer.View.Joining))
             {
                 var slot = checked((byte)buff.Slot);
                 var hash = SpellPackets.BuffNameHash(_data.ClientBuffName(buff.Name));
