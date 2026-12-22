@@ -163,7 +163,9 @@ internal static class BbM3
 
         public void Learn(int rank)
         {
-            for (var slot = 0; slot < 4; slot++) Hero.SpellRanks[slot] = Math.Min(rank, slot == 3 ? 3 : 5);
+            // No higher than the slot can be learned: Karma's R has one rank (GameData.SpellMaxLevel).
+            for (var slot = 0; slot < 4; slot++)
+                Hero.SpellRanks[slot] = Math.Min(Math.Min(rank, slot == 3 ? 3 : 5), GameData.Default.SpellMaxLevel(Hero.ChampionName, slot));
             Runtime.HeroStats.Refresh(Hero, push: false);
         }
 

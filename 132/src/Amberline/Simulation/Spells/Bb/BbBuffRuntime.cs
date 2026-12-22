@@ -507,39 +507,11 @@ internal sealed class BbBuffRuntime
         };
 
     /// <summary>
-    /// Effect creates of the shipped scripts that this server withholds, keyed by particle with the scripts that make them.
-    /// Warwick's Hungering Strike is NOT in this table (it was, batch 401, by an owner decision of 27 October 2026): its TargetExecute creates
-    /// Master Yi's Meditate_eff.troy bound to Warwick with the unit he hits as target object, and the 1.0.0.132 replays show Riot's server sending
-    /// it (effect packet 0x8D, name hash of "Meditate_eff", flags 0x20, target-object netid the Q's target, bind netid Warwick) within 1 s of
-    /// 2207 of Warwick's 2284 Hungering Strike casts in 45 games. The create goes out as shipped.
-    /// Pantheon's Grand Skyfall inibins (infernalguardian_tar.troy, Annie's) and VolibearE's (HuntersCall_eff2.troy, Warwick's) are not here
-    /// either (they were, batches 410 and 912): those are inibin hit effects, and the replays show the default hit pass never runs for a script
-    /// without TargetExecute (BbHookRouter.RunTargetExecute), so neither effect is drawn and nothing has to be withheld.
-    /// The entries below are creates of the shipped scripts that Riot's server never sends (264 replays): JaxDodger 0 in 2374 Counter Strikes (the buff's own
-    /// AutoBuffActivateEffect, which the client draws), voidflash 0 in 1289 Calls of the Void, KogMawVoidOoze_tar 0 in 503 Void Oozes,
-    /// Leblanc_displacement_blink_target 0 in 749 Distortions and its _ult 0 in 66 mimicked ones, and swain_torment_tar 0 as a script effect in 447 Torments (only
-    /// the default hit pass's, flags 0), and xenZiou_battle_cry_weapon_01 0 in 908 of Wukong's Crushing Blows (18 games without Xin Zhao,
-    /// whose Battle Cry it belongs to; here it stayed on the weapon for 30 seconds). Other effects of the same blocks are there. The rule Riot's server follows is not known.
+    /// Whether a script's BBSpellEffectCreate is a copy of another champion's effect that this server withholds. None on 1.0.0.132: its replays show
+    /// Riot's server sending Warwick's Meditate_eff create within 1 s of 2207 of 2284 Hungering Strikes, and the creates they never show all
+    /// follow one rule of the native (<c>BbNativeHandlers.LacksFogTeam</c>). Kept because the check both patch lines share asks each line for its answer.
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, string[]> CopiedEffectCreates =
-        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["JaxDodger.troy"] = ["JaxCounterStrike"],
-            ["voidflash.troy"] = ["AlZaharCalloftheVoid"],
-            ["KogMawVoidOoze_tar.troy"] = ["KogMawVoidOozeMissile"],
-            ["Leblanc_displacement_blink_target.troy"] = ["LeblancSlideMove"],
-            ["Leblanc_displacement_blink_target_ult.troy"] = ["LeblancSlideMoveM"],
-            ["swain_torment_tar.troy"] = ["SwainTorment"],
-            ["xenZiou_battle_cry_weapon_01.troy"] = ["MonkeyKingDoubleAttack"],
-        };
-
-    /// <summary>
-    /// Whether <paramref name="script"/>'s BBSpellEffectCreate of <paramref name="effect"/> is one of the copies in
-    /// <see cref="CopiedEffectCreates"/>. Such a create is dropped the way an unknown particle is: no packet, the id stays 0.
-    /// </summary>
-    internal static bool IsCopiedEffectCreate(string? script, string effect) =>
-        script is not null && CopiedEffectCreates.TryGetValue(effect, out var copiers) &&
-        copiers.Contains(script, StringComparer.OrdinalIgnoreCase);
+    internal static bool IsCopiedEffectCreate(string? script, string effect) => false;
 
     private static readonly string[] AutoBuffTorchKeys =
         ["AutoBuffActivateEffect", "AutoBuffActivateEffect2", "AutoBuffActivateEffect3", "AutoBuffActivateEffect4"];
