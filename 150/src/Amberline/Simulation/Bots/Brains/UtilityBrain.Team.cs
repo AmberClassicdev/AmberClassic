@@ -26,15 +26,16 @@ public sealed partial class UtilityBrain
     /// <summary>Seconds a trap is assumed to take before it can spring (not read from the scripts).</summary>
     private const double TrapArm = 0.5;
 
-    /// <summary>Whether it plays a team rule on this occasion (<see cref="BotTuning.Teamwork"/>), drawn once per occasion for 8 s.</summary>
-    private bool Cooperates(string rule, uint id, double now)
+    /// <summary>Whether it plays a team rule on this occasion (<see cref="BotTuning.Teamwork"/>), drawn once per occasion for 8 s
+    /// (<paramref name="lasts"/>).</summary>
+    private bool Cooperates(string rule, uint id, double now, double lasts = 8.0)
     {
         if (Tuning.Teamwork >= 1.0) return true;
         if (Tuning.Teamwork <= 0.0) return false;
         var key = (rule, id);
         if (_rolls.TryGetValue(key, out var roll) && now < roll.Until) return roll.Yes;
         var yes = Uniform() < Tuning.Teamwork;
-        _rolls[key] = (yes, now + 8.0);
+        _rolls[key] = (yes, now + lasts);
         return yes;
     }
     private readonly Dictionary<(string, uint), (bool Yes, double Until)> _rolls = new();

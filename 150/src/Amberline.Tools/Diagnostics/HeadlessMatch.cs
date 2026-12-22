@@ -848,6 +848,7 @@ public static class HeadlessMatch
         }
         Directory.CreateDirectory(outDirectory);
         File.WriteAllText(Path.Combine(outDirectory, "bot-report.csv"), csv.ToString());
+        driver.Fates.Write(outDirectory);
         if (driver.Brains is { } seatsOfBrains)
             File.WriteAllText(Path.Combine(outDirectory, "bots-report.json"), System.Text.Json.JsonSerializer.Serialize(seatsOfBrains.Report(final: true),
                 new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
@@ -959,6 +960,7 @@ public static class HeadlessMatch
             });
             for (var seat = 0; seat < roster.Length; seat++) _peerOf[seat + 1] = seat;
             if (options.Brain is not null) Brains = AttachBrains(options);
+            Fates = MinionFates.Watch(Runtime, () => GameSeconds);
             foreach (var plan in options.Reconnects) _reconnects.Add(new ReconnectDirector(this, plan, log));
             log.Write("SESSION", "INFO", "match.composed", new Dictionary<string, object?>
             {
@@ -970,6 +972,8 @@ public static class HeadlessMatch
 
         /// <summary>NOT RETAIL (Sundial port, step 1): the brain seats, null when every seat runs Bot.luaobj.</summary>
         public BrainSeats? Brains { get; }
+
+        public MinionFates Fates { get; }
 
         /// <summary>The brain on the brain seats (the report's controller column).</summary>
         public string BrainName => _options.Brain ?? "script";
