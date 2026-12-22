@@ -1,6 +1,6 @@
 -- Nautilus, Dredge Line (Q), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- NautilusMinorKnockAway is hidden on the client, as Riot's 1.0.0.151 server sent it (26 of 26).
--- Nautilus throws his anchor in a line (NautilusAnchorDragMissile, Data*ExtraSpell1: extra slot 0) up to CastRangeDisplayOverride.
+-- Nautilus throws his anchor in a line (NautilusAnchorDragMissile, Data*ExtraSpell1: extra slot 0) up to 1075.
 -- The first enemy hit takes Effect1 + Coefficient * AP magic damage and Nautilus and the enemy are pulled together, meeting halfway. When
 -- the anchor strikes terrain instead, Nautilus pulls himself to it and the spell's cooldown is cut by Effect3 % (release text).
 -- The terrain is found here, before the throw: the line is walked in steps of 25 units and the anchor flies to the first point that is
@@ -16,7 +16,10 @@
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Range", DataField = "CastRangeDisplayOverride" } },
+  -- 1075, not the 950 of CastRangeDisplayOverride, which only draws the indicator. Riot's 1.0.0.151 and 152 replays (no 1.0.0.150 one has Nautilus;
+  -- no note of 1.0.0.151 or 152 names this range): 16 throws that met nothing end 1073 to 1077 from him, enemies are hooked up to 1034 to 1090
+  -- away and walls up to 1061.
+  { Function = BBSetVarInTable, Params = { DestVar = "Range", SrcValue = 1075 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Step", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Scanning", SrcValue = 1 } },
   { Function = BBSetVarInTable, Params = { DestVar = "AnchorWall", DestVarTable = "CharVars", SrcValue = 0 } },

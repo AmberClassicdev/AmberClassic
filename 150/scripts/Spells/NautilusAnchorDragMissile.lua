@@ -69,7 +69,7 @@ TargetExecuteBuildingBlocks = {
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Attacker", AttackerVar = "Attacker", BuffName = "NautilusAnchorDrag", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
   } },
 }
--- The release's data gives this line a range of 25000 (the anchor's reach is CastRangeDisplayOverride). The line ends where NautilusAnchorDrag
+-- The release's data gives this line a range of 25000 (the anchor's own reach is in NautilusAnchorDrag). The line ends where NautilusAnchorDrag
 -- aimed it, at the wall or at full reach: every unit whose centre the anchor passes before that point is hit, one right against the wall too,
 -- and none past it.
 LineMissileEndsAtTargetPoint150 = 1
