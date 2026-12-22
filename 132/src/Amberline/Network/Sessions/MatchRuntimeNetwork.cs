@@ -53,7 +53,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
     private readonly Dictionary<long, LeagueEnetPeer> _peers = new();
     // Retail 1.0.0.132 network shape (PacketBatch, RetailNetwork): the reliable channel-3 packets of one tick, per connection.
     private readonly Dictionary<long, PendingBatch> _batches = new();
-    // The 0xCD blocks of the last 0.125 s, per connection, merged into one packet (ReplicationGroup), and the last sync id each client was sent.
+    // The 0xCD blocks since the timer's last turn (ReplicationGroupPeriod), per connection, merged into one packet (ReplicationGroup), and the last sync id each client was sent.
     private readonly Dictionary<long, PendingReplication> _replication = new();
     private readonly Dictionary<long, uint> _replicationSyncIds = new();
     // The routes of the current step per connection, sent as one 0x65 (VisionPackets.WaypointGroup), and when each unit's creation went out.
@@ -901,15 +901,21 @@ public sealed class MatchRuntimeNetwork : IDisposable
         public LeagueEnetPeer Peer { get; } = peer;
         public bool Encrypt { get; } = encrypt;
         public ReplicationGroup Group { get; } = new();
-        public long StartedAt { get; } = System.Diagnostics.Stopwatch.GetTimestamp();
     }
 
     /// <summary>DIAGNOSTICS: 0xCD groups sent and the blocks merged into them.</summary>
     public long ReplicationGroupsSent { get; private set; }
     public long ReplicationBlocksGrouped { get; private set; }
 
-    /// <summary>Retail's 0xCD cadence: one group per client every 0.125 s at most.</summary>
+    /// <summary>
+    /// Retail's 0xCD cadence: a timer that runs whether or not a value waits. Recorded 1.0.0.132 games (31 games, 22 December 2026): two 0xCD of a
+    /// client are 130 ms apart (median), and after a quiet moment 260 or 390 ms, so a value waits for the next turn of the timer, not for a
+    /// delay of its own. The timer turns on the first step at least 0.125 s after its last turn (4 steps here, 133 ms).
+    /// </summary>
     public static readonly TimeSpan ReplicationGroupPeriod = TimeSpan.FromSeconds(0.125);
+
+    // One timer for every client: a recording holds one client, so whether retail kept one each is not known.
+    private long _replicationTurnAt;
 
     private uint NextReplicationSyncId(long connectionId, uint blockSyncId)
     {
@@ -939,13 +945,15 @@ public sealed class MatchRuntimeNetwork : IDisposable
         return true;
     }
 
+    internal static bool ReplicationTurnDue(long lastTurnAt, long now) =>
+        System.Diagnostics.Stopwatch.GetElapsedTime(lastTurnAt, now) >= ReplicationGroupPeriod;
+
     private void FlushReplications()
     {
-        if (_replication.Count == 0) return;
         var now = System.Diagnostics.Stopwatch.GetTimestamp();
-        foreach (var (connectionId, pending) in _replication.ToArray())
-            if (System.Diagnostics.Stopwatch.GetElapsedTime(pending.StartedAt, now) >= ReplicationGroupPeriod)
-                FlushReplication(connectionId);
+        if (!ReplicationTurnDue(_replicationTurnAt, now)) return;
+        _replicationTurnAt = now;
+        foreach (var connectionId in _replication.Keys.ToArray()) FlushReplication(connectionId);
     }
 
     private void FlushReplication(long connectionId)
@@ -992,8 +1000,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
     // Route sync ids are the game clock's milliseconds (GameClock.SyncId), shared by every unit, so a group's id is its highest one; a route
     // whose id is far from the group's (a builder's own small id) goes in another group, so no unit's gate moves far ahead.
     private const uint GroupSyncSpread = 2000;
-    // 1.0.0.132 replays (24 games): the largest retail 0x65 group was 745 bytes (the largest seen, not a known retail rule).
-    private const int RouteGroupMaxBytes = 745;
+    // 1.0.0.132 replays (31 games): the largest retail 0x65 group was 937 bytes (the largest seen, not a known retail rule).
+    private const int RouteGroupMaxBytes = 937;
 
     private bool AddToRoutes(LeagueEnetPeer peer, PlaintextPacket packet)
     {

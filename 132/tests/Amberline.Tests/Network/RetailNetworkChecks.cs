@@ -171,6 +171,23 @@ public static class RetailNetworkChecks
     private const string RecordedGroup =
         "cd00000000f51301000308520000400f00000000000000000000000080a2430000803f08530000400f00000000000000000000000080a2430000803f08540000400f00000000000000000000000080a2430000803f";
 
+    [Check("network.retail-replication-timer-turns-every-four-steps")]
+    public static void ReplicationTimerTurns()
+    {
+        // Recorded 1.0.0.132 games: 130 ms between two 0xCD of a client (median). Four of our 1/30 s steps, never five.
+        var step = System.Diagnostics.Stopwatch.Frequency / 30.0;
+        long last = 0;
+        var turns = new List<int>();
+        for (var index = 1; index <= 40; index++)
+        {
+            var now = (long)(index * step);
+            if (!Amberline.Network.Sessions.MatchRuntimeNetwork.ReplicationTurnDue(last, now)) continue;
+            last = now;
+            turns.Add(index);
+        }
+        TestAssert.True(turns.SequenceEqual(Enumerable.Range(1, 10).Select(turn => turn * 4)), string.Join(",", turns));
+    }
+
     [Check("network.retail-replication-group-reencodes-a-recorded-group")]
     public static void RecordedGroupRoundTrips()
     {

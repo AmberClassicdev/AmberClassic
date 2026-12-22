@@ -311,7 +311,7 @@ public static partial class WaveRetargetResyncChecks
     {
         if (!TestLine.Patch132) return;
         // Recorded 1.0.0.132 games: a marching lane minion's order is its position, then an unmoved __NAV_ marker; it turns to the next marker
-        // when 311 units are left (the measured median), deciding every 0.5 s.
+        // within 500 units of this one and nearer it than the one before, 30 units later at the soonest, deciding every 0.5 s.
         var nodes = MapDefinitions.LaneNodes["C"];
         var fixture = NewResyncFixture(0x40018011, MinionAiState.March);
         var from = nodes[3];
@@ -334,14 +334,50 @@ public static partial class WaveRetargetResyncChecks
         TestAssert.True(orders.Length == 2, $"one order per node ({orders.Length})");
         TestAssert.Equal(to, orders[0].Points[^1], "the first order names the node ahead, unmoved");
         TestAssert.Equal(2, orders[0].Points.Count);
-        TestAssert.Equal(nodes[5], orders[1].Points[^1], "then the next node, once 311 units are left");
+        TestAssert.Equal(nodes[5], orders[1].Points[^1], "then the next node, once near enough");
         var left = Math.Sqrt((orders[1].Points[0].X - to.X) * (orders[1].Points[0].X - to.X) + (orders[1].Points[0].Z - to.Z) * (orders[1].Points[0].Z - to.Z));
-        TestAssert.True(left < 311.0 && left > 311.0 - 0.5 * 325.0 - 1.0, $"turned {left:0} units before the node");
+        var turn = Math.Min(500.0, length / 2.0) - 30.0;
+        TestAssert.True(left < turn && left > turn - 0.5 * 325.0 - 33.5, $"turned {left:0} units before the node ({turn:0} at the soonest)");
     }
 
-    private static ResyncFixture NewResyncFixture(uint netId, MinionAiState state)
+    [Check("minions.march-order-goes-round-a-wall", Serial = true)]
+    public static void MarchOrderGoesRoundAWall()
     {
-        var grid = NavigationGrid.LoadDefault();
+        if (!TestLine.Patch132) return;
+        // Recorded 1.0.0.132 Twisted Treeline games: the order from __NAV_R06 to R07, whose straight line a wall crosses, goes round it in three
+        // points or more and ends on the marker.
+        GameData.ConfigureDefault(GameDataPaths.Default.ForMap(GameMaps.TwistedTreeline));
+        var grid = NavigationGrid.Load(GameData.Default.Paths);
+        var nodes = MapDefinitions.LaneNodes["R"];
+        var fixture = NewResyncFixture(0x40018012, MinionAiState.March, grid);
+        fixture.Entity.MinionLane = "R";
+        // Where most of the recorded orders of that leg start.
+        fixture.Entity.Position = new Position2(2126.0, 3573.0);
+        fixture.Entity.Waypoints = [nodes[4], nodes[5]];
+        fixture.Entity.AnchorPath = [fixture.Entity.Position, nodes[4]];
+        TestAssert.False(grid.HasPathingLineOfSight(fixture.Entity.Position, nodes[5]), "a wall crosses the straight line");
+        fixture.Ai.Tick(0.1);
+        var order = fixture.Packets.Orders.Single(order => order.Reason == "lane-march");
+        TestAssert.True(order.Points.Count > 2, $"round the wall ({order.Points.Count} points)");
+        TestAssert.Equal(nodes[5], order.Points[^1], "ends on __NAV_R07, unmoved");
+        for (var index = 1; index < order.Points.Count; index++)
+            TestAssert.True(Distance(order.Points[index - 1], order.Points[index]) > 1.0, $"leg {index} moves");
+    }
+
+    [Check("minions.lane-nodes-of-the-recorded-maps")]
+    public static void LaneNodesOfTheRecordedMaps()
+    {
+        if (!TestLine.Patch132) return;
+        // The markers the recorded Twisted Treeline orders end on: 23 on the L lane (__NAV_L02 to L024), 16 on the R lane (R02 to R017).
+        var treeline = MapLayout.For(GameDataPaths.Default.ForMap(GameMaps.TwistedTreeline)).LaneNodes;
+        TestAssert.Equal(23, treeline["L"].Count);
+        TestAssert.Equal(16, treeline["R"].Count);
+        TestAssert.True(Distance(treeline["R"][5], new Position2(3934.83, 3368.09)) < 0.1, "__NAV_R07");
+    }
+
+    private static ResyncFixture NewResyncFixture(uint netId, MinionAiState state, NavigationGrid? map = null)
+    {
+        var grid = map ?? NavigationGrid.LoadDefault();
         var world = new WorldState();
         var movement = new MovementSystem(world, grid);
         var packets = new ResyncPackets();

@@ -9,6 +9,9 @@ public sealed partial class MinionAiSystem
     /// <summary>Unused on this line (no march orders).</summary>
     private const double LaneNodeSwitchDistance = 0.0;
 
+    /// <summary>Unused on this line (no march orders).</summary>
+    private const double LaneNodeSwitchLag = 0.0;
+
     /// <summary>No timed march orders on this line.</summary>
     private const double LaneMarchOrderSeconds = 0.0;
 

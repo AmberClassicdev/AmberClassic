@@ -5,7 +5,7 @@ namespace Amberline.Network.Protocol;
 
 /// <summary>
 /// One 0xCD packet carrying several units, as retail 1.0.0.132 sent them: in the recordings (analyses/replays-132) a client got at most
-/// one 0xCD every 0.125 s, with up to 18 units in it, about 5.6 a second over a 33-minute game, all under one sync id. Layout: 0xCD,
+/// one 0xCD per turn of a timer (130 ms apart, median), with up to 18 units in it, about 5.6 a second over a 33-minute game, all under one sync id. Layout: 0xCD,
 /// u32 0, u32 sync id, u8 entry count, then per entry the registry byte (bit n: registry n of 5), the net id, and per registry its
 /// u32 field mask and one 4-byte value per mask bit. The client applies a registry of an entry only if the sync id is above the one it
 /// holds for that unit and registry, so a group needs a sync id above everything this client was sent before
@@ -18,10 +18,10 @@ public sealed class ReplicationGroup
     private const int HeaderLength = 10;
 
     /// <summary>
-    /// Retail's groups stayed within one datagram; this one is sent before it grows past this. 1.0.0.132 replays (24 games):
-    /// the largest retail 0xCD group was 746 bytes. That is the largest one seen, not a known retail rule.
+    /// Retail's groups stayed within one datagram; this one is sent before it grows past this. 1.0.0.132 replays (31 games):
+    /// the largest retail 0xCD group was 749 bytes. That is the largest one seen, not a known retail rule.
     /// </summary>
-    public const int MaxBytes = 746;
+    public const int MaxBytes = 749;
 
     public const int MaxEntries = byte.MaxValue;
 
