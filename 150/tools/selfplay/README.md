@@ -15,7 +15,10 @@ Two versions of the bots' settings (`BotTuning`) play complete headless matches 
 - Modes: `rift`, `treeline`, `oldtreeline`, `aram`, `dominion`.
 - `--bot-tuning file.json` adds profiles, for example `{"profiles":{"old":{"base":"hard","TeamMind":false}}}`.
 - By default it plays until the answer is clear, at most 60 pairs. `--pairs 20` plays exactly 20 and gives a 95 % interval.
+- The server's scripts are copied at the start of a run, so the checkout may move on while it plays.
 - Quote the last two lines only. The pairs printed before them are partial.
+
+The same seed does not give the same match in two builds, or with and without a tuning file, even when no setting differs: the order of some collections follows the runtime's object hash codes, and one extra object created at the start changes it. Compare series, never one match.
 
 It compares settings, not builds: both sides run the same code. To compare new logic with old, keep the old behind a setting, as `TeamMind` does.
 
@@ -26,7 +29,11 @@ It compares settings, not builds: both sides run the same code. To compare new l
 1. Pairs of versions on either side of the current settings meet. A regression on the results says which way each setting should go.
 2. The new settings play the current ones on fresh draws. They stay only if a sequential test (5 % risk) finds them better.
 3. It repeats, more finely after each refusal, and stops after two refusals at the finest step or after `--rounds`.
-4. The final settings play the starting ones on 40 pairs of control draws that the search never used. They are printed as `CONFIRMED` only if the whole 95 % interval is above zero. `--write bots-tuning.json` then saves them under `"hard@aram"`.
+4. The final settings play the starting ones on 40 pairs of control draws that the search never used. The whole 95 % interval must be above zero.
+5. The final and the starting settings each play the same control draws against bots without the team's mind. The final ones must not do worse there.
+6. Settings that pass both are printed as `CONFIRMED`. `--write bots-tuning.json` then saves them under `"hard@aram"`.
+
+`CONFIRMED` means that the settings win, not that they are good play. Before keeping a value, write down what it changes in a real situation and whether a good player would do the same. A value that wins by using a fault of our own bots is worth nothing against a person: drop it, or report the fault.
 
 Killed? Run the same command again: finished games come from the journal.
 
