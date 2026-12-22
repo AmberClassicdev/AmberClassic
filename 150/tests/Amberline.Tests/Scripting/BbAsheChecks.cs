@@ -185,7 +185,8 @@ public static class BbAsheChecks
             "the arrow commits 250 magic damage at rank one");
         TestAssert.True(before >= 5000.0, "the foe started at the harness's 5000 health");
         var gone = Vanishes(match, match.Foe, "EnchantedCrystalArrow", 3.0);
-        TestAssert.Near(1.0, gone - stunned, 0.1, "a landing on the aim point stuns for one second");
+        // Up to one pass of its holder (0.25 s) more: a buff ends on the pass that follows its time.
+        TestAssert.Near(1.125, gone - stunned, 0.15, "a landing on the aim point stuns for one second");
     }
 
     /// <summary>Batch 362 (owner finding 3, Ashe E: "does not cast when Ashe arrives the required spot when it's really far away"): a Hawkshot aimed 5000
