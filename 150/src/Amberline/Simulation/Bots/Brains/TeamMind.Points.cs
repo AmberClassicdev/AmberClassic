@@ -14,7 +14,10 @@ public sealed partial class TeamMind
     private const double CapturePace = 8.5, CaptureHand = 1.75, CaptureWindup = 1.5;
 
     /// <summary>The nexus damage of a neutralised point, a captured one and a quest.</summary>
-    private const double NeutralWorth = 3.0, CaptureWorth = 2.0, QuestWorth = 20.0;
+    private const double NeutralWorth = 3.0, CaptureWorth = 2.0, QuestWorth = 20.0, LastBlow = 60.0;
+
+    /// <summary>Under this health a bot goes home before anything else (its brain's rule), and what that takes: the recall and the fountain.</summary>
+    private const double HurtBelow = 0.3, HealTrip = 13.0;
 
     /// <summary>When the fountains open.</summary>
     private const double ReleaseTime = 45.0;
@@ -57,14 +60,35 @@ public sealed partial class TeamMind
         return (1 - x) * (1 - y) * At(a, b) + x * (1 - y) * At(a + 1, b) + (1 - x) * y * At(a, b + 1) + x * y * At(a + 1, b + 1);
     }
 
+    private double _ourNexus = 500.0, _theirNexus = 500.0;
+
+    /// <summary>What a blow to a nexus is worth: nothing from a neutralised point under 100 health (its floor), the match when it is the last.</summary>
+    private static double Blow(double nexus, double amount, bool floored) => floored && nexus <= 100.0 ? 0.0 : !floored && nexus <= amount ? amount + LastBlow : amount;
+
     private double PaceOf(int hands) => CapturePace + CaptureHand * Math.Max(0, hands - 1);
 
     private void ReadPoints(Observation o, List<UnitView> ours)
     {
         var points = o.Points.OrderBy(p => p.Id).ToList();
         if (points.Count == 0) { _orders.Clear(); return; }
-        var team = ours.Where(u => !u.Dead).ToList();
-        var bots = team.Where(u => !u.Player).ToList();
+        // The dead are back soon and the badly hurt go home first: both are counted from their fountain, in full health, once they are there.
+        var ready = new List<double>(ours.Count);
+        var team = new List<UnitView>(ours.Count);
+        foreach (var u in ours)
+        {
+            var home = u.Dead || u.HealthFraction < HurtBelow && u.Capturing == 0;
+            ready.Add(u.Dead ? u.BackIn : home ? HealTrip : u.Recalling ? HealTrip * 0.6 : 0.0);
+            var whole = u;
+            if (home || u.Recalling)
+            {
+                whole = u.Copy();
+                whole.Position = o.OwnFountain;
+                whole.Health = whole.MaxHealth;
+                whole.Mana = whole.MaxMana;
+            }
+            team.Add(whole);
+        }
+        (_ourNexus, _theirNexus) = (o.OwnNexus, o.EnemyNexus);
         var visitors = points.Select(_ => new List<Visitor>()).ToList();
         ReadVisitors(o, points, visitors);
         // A person goes where they go: the point they stand by or channel counts them.
@@ -75,7 +99,7 @@ public sealed partial class TeamMind
         var arrive = new double[team.Count, points.Count];
         for (var i = 0; i < team.Count; i++)
             for (var p = 0; p < points.Count; p++)
-                arrive[i, p] = Math.Max(0.0, Walk(team[i].Position, points[p].Position) - 480.0) / Math.Max(250.0, team[i].MoveSpeed) + (team[i].Recalling ? 8.0 : 0.0);
+                arrive[i, p] = Math.Max(0.0, Walk(team[i].Position, points[p].Position) - 480.0) / Math.Max(250.0, team[i].MoveSpeed) + ready[i];
         var fates = new Fate?[points.Count, 1 << team.Count];
         Fate FateOf(int p, int group) => fates[p, group] ??= Foretell(points[p], team, group, visitors[p], arrive, p);
 
@@ -248,10 +272,10 @@ public sealed partial class TeamMind
             {
                 var was = held;
                 held = Math.Clamp(held + pace, -100.0, 100.0);
-                if (owner == -1 && was < 0.0 && held >= 0.0) { owner = 0; fate.Worth += chance * NeutralWorth; }
-                else if (owner == 1 && was > 0.0 && held <= 0.0) { owner = 0; fate.Worth -= chance * NeutralWorth; }
-                else if (owner == 0 && held >= 100.0) { owner = 1; fate.Worth += chance * (CaptureWorth + (quest ? QuestWorth : 0.0)); }
-                else if (owner == 0 && held <= -100.0) { owner = -1; fate.Worth -= chance * (CaptureWorth + (quest ? QuestWorth : 0.0)); }
+                if (owner == -1 && was < 0.0 && held >= 0.0) { owner = 0; fate.Worth += chance * Blow(_theirNexus, NeutralWorth, true); }
+                else if (owner == 1 && was > 0.0 && held <= 0.0) { owner = 0; fate.Worth -= chance * Blow(_ourNexus, NeutralWorth, true); }
+                else if (owner == 0 && held >= 100.0) { owner = 1; fate.Worth += chance * Blow(_theirNexus, CaptureWorth + (quest ? QuestWorth : 0.0), false); }
+                else if (owner == 0 && held <= -100.0) { owner = -1; fate.Worth -= chance * Blow(_ourNexus, CaptureWorth + (quest ? QuestWorth : 0.0), false); }
             }
             var slice = second / (int)SliceSeconds;
             if (owner == 1) fate.Ours[slice] += chance / SliceSeconds;

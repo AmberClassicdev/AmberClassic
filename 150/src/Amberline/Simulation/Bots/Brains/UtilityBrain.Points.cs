@@ -76,6 +76,9 @@ public sealed partial class UtilityBrain
             (_call.Edge > -0.8 || !me.Melee && _call.Edge > -1.5);
     }
 
+    /// <summary>A fight away from the point it is sent to brings nothing there: the team's plan already says who goes where.</summary>
+    private bool OffErrand(Observation o, Position2 at) => o.Map == CrystalScar && _errand.Target != 0 && Distance(at, _errand.At) > PointLeash;
+
     /// <summary>Whether a hero is worth going for from its point: one it reaches from there, not one that draws it away.</summary>
     private bool OffPoint(Observation o, UnitView e) =>
         o.Map == CrystalScar && _errand.Target != 0 && Distance(e.Position, _errand.At) > PointLeash && Distance(e.Position, o.Self.Unit.Position) >

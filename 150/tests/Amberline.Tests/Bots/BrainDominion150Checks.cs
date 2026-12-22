@@ -115,4 +115,51 @@ public static partial class BrainChecks
         var acts = Run(new UtilityBrain(3, NoHand), o);
         TestAssert.True(acts.Any(a => a.Target == 77 && a.Kind is BrainActionKind.Attack or BrainActionKind.Cast), $"it strikes the channeller ({string.Join(" ", acts)})");
     }
+
+    [Check("brain.dominion-guardian-wins-nothing-alone")]
+    public static void DominionGuardianWinsNothingAlone()
+    {
+        // One defender against three under its guardian's shots: once it is dead the guardian no longer strikes who channels, so the fight is lost.
+        var guard = TeamMind.Turret(PointAt(901, Team.Order, 0, 0, 100));
+        TestAssert.True(guard.Guardian, "a point's guardian");
+        var three = Enumerable.Range(0, 3).Select(_ => Fighting()).ToList();
+        TestAssert.True(TeamMind.Judge([Fighting(), guard], three) < -0.4, "one against three is lost under the guardian too");
+        TestAssert.True(TeamMind.Judge([Fighting(), Fighting(), guard], [Fighting(), Fighting()]) > 0.3, "at even numbers it decides");
+    }
+
+    [Check("brain.dominion-leaves-a-lost-point")]
+    public static void DominionLeavesALostPoint()
+    {
+        // Three enemies stand at one point of theirs, the other four are open: nobody goes there alone.
+        var o = Scar();
+        o.Time = 400.0;
+        o.EnemyChampions.AddRange(["Garen", "Annie", "Ashe"]);
+        for (var i = 0; i < 3; i++)
+        {
+            var foe = Hero((uint)(77 + i), 3500 + 60 * i, 1000);
+            foe.Position = new Position2(3500 + 60 * i, -3000);
+            o.Enemies.Add(foe);
+        }
+        o.Points[0] = PointAt(901, Team.Chaos, 3500, -3000, -100);
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        var there = ScarBots.Count(id => mind.OrdersOf(id).Target == 901);
+        TestAssert.True(there is 0 or >= 3, $"{there} against three");
+    }
+
+    [Check("brain.dominion-the-hurt-are-not-on-the-way")]
+    public static void DominionTheHurtAreNotOnTheWay()
+    {
+        // A nearly dead bot beside a point is not the one who takes it: a healthy one is sent though it stands further off.
+        var o = Scar();
+        o.Allies.RemoveRange(1, 3);
+        o.Time = 400.0;
+        for (var i = 1; i < 5; i++) o.Points[i] = PointAt(o.Points[i].Id, Team.Order, o.Points[i].Position.X, o.Points[i].Position.Z, 100);
+        o.Self.Unit.Position = new Position2(3000, -2600);
+        o.Self.Unit.Health = 0.1 * o.Self.Unit.MaxHealth;
+        o.Allies[0].Position = new Position2(1800, -1500);
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        TestAssert.Equal(901u, mind.OrdersOf(60).Target, "the healthy one takes the point");
+    }
 }
