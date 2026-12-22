@@ -5,11 +5,12 @@
 -- Through an Acceleration Gate: while Jayce's gate stands (the JayceAccelerationGate buff), each update tests the stretch the orb flew since the
 -- last one against the gate's line (the non-retail BBGateCrossing150; 712.5 wide across Jayce's aim, see JayceAccelerationGate.lua). An orb that
 -- crosses it ends there without exploding and JayceShockBlastWallMis leaves from the crossing toward CharVars.JayceWallAim. The 150 spell data
--- lists no update interval for this missile (the retail test is not known); MissileUpdateDistanceInterval150 asks the engine for one.
+-- lists no update interval for this missile (the retail test is not known); MissileUpdateDistanceInterval150 asks the engine for one, short so that
+-- a unit just before the gate meets this orb and one just past it the faster orb.
 -- At the crossing Jayce gets the hidden JayceShockBlastWallSound for 2 s (type Aura), as Riot's 1.0.0.151 server did (replays of 151 games; Jayce has no
 -- change in 151): a 150 buff (this missile's 150 file preloads it) whose own file holds only a VO skin override.
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
-MissileUpdateDistanceInterval150 = 50
+MissileUpdateDistanceInterval150 = 5
 TargetExecuteBuildingBlocks = {
   {Function = BBIf, Params = {Src1Var = "Target", Src2Var = "Owner", CompareOp = CO_DIFFERENT_TEAM}, SubBlocks = {
     {Function = BBDestroyMissile, Params = {MissileIDVar = "MissileNetworkID"}},
