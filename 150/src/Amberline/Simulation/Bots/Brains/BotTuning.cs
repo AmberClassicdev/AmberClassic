@@ -116,6 +116,12 @@ public sealed record BotTuning
     [Tunable(-0.8, 0.4)] public double TeamStay { get; init; } = -0.1;
     [Tunable(2.0, 12.0)] public double TeamJoin { get; init; } = 6.0;
     [Tunable(0.15, 0.5)] public double TeamSpent { get; init; } = 0.3;
+    /// <summary>
+    /// 1.0.0.150 (owner, 22 December 2026): dashes land on ground they can stand on, and the ultimates and channels of UtilityBrain.Casts150.cs go
+    /// out where they are worth it; false: as before. <see cref="RageOut"/>: the seconds Tryndamere keeps in hand to leave before Undying Rage ends.
+    /// </summary>
+    public bool CastSense { get; init; } = true;
+    [Tunable(0.0, 2.0)] public double RageOut { get; init; } = 0.5;
     /// <summary>1.0.0.150: seconds of walk a jungler, or anyone after the lane phase, goes for an altar of the Twisted Treeline (a laner less).</summary>
     [Tunable(3.0, 20.0)] public double AltarWalk { get; init; } = 9.0;
     /// <summary>1.0.0.150: seconds a team of three keeps to the lane it sieges without taking anything off its structure (0: chosen anew each second).</summary>
