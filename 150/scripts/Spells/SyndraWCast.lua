@@ -22,51 +22,61 @@ local Throw = {
   } },
   { Function = BBSetVarInTable, Params = { DestVar = "Held", SrcVar = "SyndraHeld", SrcVarTable = "CharVars" } },
   { Function = BBDistanceBetweenObjectAndPoint, Params = { DestVar = "Throw", ObjectVar = "Held", PointVar = "TargetPos" } },
-  -- The dash's speed and gravity go by steps of the distance the object flies. Riot's 154 throws (1.0.0.150 to 152 replays) use these pairs
-  -- alone; the limits between them are fitted (98 throws of 154 on their step, the others on one next to it).
+  -- The dash's speed and gravity go by steps of the distance the object flies, one every 100 units from 300 on. Riot's 266 throws of 300 units
+  -- and more (1.0.0.147 to 154 replays, 46 of them in 1.0.0.150, the start read from the 0x61's own position): 247 on their step, all 46 in
+  -- 1.0.0.150. Most of the others leave 0.2 to 0.3 s after the grab, the object still on its way to her. Under 300 there are 15 throws alone
+  -- (105-159, 193-198, 238-266, 272-293): the limits 175, 220 and 270 between them are fitted.
   { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1600 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 20 } },
-  { Function = BBIf, Params = { Src1Var = "Throw", Value2 = 120, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Throw", Value2 = 175, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 800 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 550 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 200, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 220, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 800 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 350 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 270, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 800 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 275 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 300, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 300, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 800 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 200 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 400, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1025 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 175 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 500, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 500, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1100 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 135 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 550, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 600, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1200 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 110 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 610, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 700, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1200 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 75 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 770, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 800, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1300 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 62 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 890, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 900, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1400 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 57 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 940, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 1000, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1500 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 47 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 1000, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 1100, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1500 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 35 } },
   } },
-  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 1085, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 1200, CompareOp = CO_LESS_THAN }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1500 } },
     { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 30 } },
   } },
