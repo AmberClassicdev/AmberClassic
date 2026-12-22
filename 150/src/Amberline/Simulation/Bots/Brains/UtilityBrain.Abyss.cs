@@ -23,47 +23,101 @@ public sealed partial class UtilityBrain
         return stance;
     }
 
-    /// <summary>Front line: it can take the first blows.</summary>
-    private static bool Bulky(Observation o) => o.Self.Unit.Melee || o.Self.Class == ChampionClass.Tank;
+    /// <summary>Front line: it can take the first blows. A melee mage or marksman (Akali, Katarina) waits behind for its moment.</summary>
+    private static bool Bulky(Observation o) => o.Self.Class == ChampionClass.Tank || o.Self.Unit.Melee && o.Self.Class is not (ChampionClass.Mage or ChampionClass.Marksman);
+
+    /// <summary>The gold it holds buys it something worth a death: the next purchase of its build costs <see cref="BotTuning.AbyssSpend"/> or more.</summary>
+    private bool Buys(Observation o) => Tuning.AbyssSpend > 0.0 && o.Self.Gold >= Tuning.AbyssSpend && o.Shop is { } shop &&
+        BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) is var item and not 0 && shop.Cost(item) >= Tuning.AbyssSpend;
 
     private bool _spending;
 
-    /// <summary>Nearly dead with the gold of an item, and its team lets it: it fights to the end (<see cref="TeamMind.Spend"/>).</summary>
-    private bool Spending(Observation o)
+    /// <summary>
+    /// Nearly dead with the gold of an item, and its team lets it: it fights to the end (<see cref="TeamMind.Spend"/>). Only for something: a
+    /// spell ready to throw or a hero as hurt as itself, and not alone at a team it falls back from.
+    /// </summary>
+    private bool Spending(Observation o, TeamMind.Stance stance)
     {
         var me = o.Self.Unit;
-        if (Tuning.AbyssSpend <= 0.0 || me.Dead || me.HealthFraction > (_spending ? 0.45 : 0.25) || o.Self.Gold < Tuning.AbyssSpend) return _spending = false;
+        if (me.Dead || stance is TeamMind.Stance.Leave or TeamMind.Stance.Gather || me.HealthFraction > (_spending ? 0.45 : 0.25)) return _spending = false;
+        if (!_spending && !o.Self.Spells.Any(s => s.Ready && s.Rank > 0 && (s.Flags & AffectEnemies) != 0 && me.Mana >= s.ManaCost) &&
+            !o.Enemies.Any(e => !e.Dead && e.Health <= me.Health && Distance(e.Position, me.Position) < 900.0)) return false;
+        if (!Buys(o)) return _spending = false;
         return _spending = o.Mind!.Spend(me.Id, o.Time, 1 + o.Allies.Count(a => !a.Dead));
+    }
+
+    /// <summary>
+    /// Out of the fight alive: what those on it deal while it walks out of their reach leaves it some health. Otherwise its last blows are
+    /// worth more than its back, there being no going home here.
+    /// </summary>
+    private static bool GetsAway(Observation o)
+    {
+        var me = o.Self.Unit;
+        var taken = 0.0;
+        foreach (var e in o.Enemies)
+        {
+            if (e.Dead || e.Immobile) continue;
+            var reach = Math.Max(e.AttackRange, 400.0) + e.Radius + me.Radius;
+            var gap = Distance(e.Position, me.Position);
+            if (gap > reach + 100.0) continue;
+            var lead = Math.Max(20.0, me.MoveSpeed - (e.AttackTarget == me.Id ? 0.7 * e.MoveSpeed : 0.0));
+            var seconds = Math.Clamp((reach + 100.0 - gap) / lead, 0.3, 4.0);
+            taken += seconds * e.AttackDamage / Math.Max(0.4, e.AttackPeriod) * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) * (e.AttackTarget == me.Id ? 1.2 : 0.5);
+        }
+        return taken < me.Health;
     }
 
     private double _heroHit = -100.0, _hitHealth;
 
     /// <summary>
-    /// Owner, 22 December 2026: hurt and rich with two enemies alive at most, none of them near, it walks into the next turret's shots: the
-    /// death opens the shop and pays nobody, no enemy hero having wounded it within the 15 s an assist lasts. One that comes back calls it off.
+    /// Owner, 22 December 2026: after an ace, hurt and rich, it dies to a turret, which pays nobody and opens the shop. What it takes:
+    /// <list type="bullet">
+    /// <item>the turret shoots it: it keeps its first target while that one lives, so none of its team, minions first, may be in its reach
+    /// before the end (owner: "it has to go under the turret without minions");</item>
+    /// <item>no enemy hero's damage in the 15 s before the last shot (CombatService.AssistCreditSeconds), or that hero has the kill: it leaves
+    /// early and waits outside the reach for those seconds to pass;</item>
+    /// <item>dead before any enemy, unseen or back from death, can be there (<see cref="TeamMind.Alone"/>);</item>
+    /// <item>a purchase worth it, and nothing better to do: with the wave at a turret, or no turret left before the nexus, it helps its team.</item>
+    /// </list>
     /// </summary>
     private bool Executing(Observation o)
     {
         var me = o.Self.Unit;
-        if (me.Health < _hitHealth - 1.0 && !TurretTargetsMe(o) && o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1300.0)) _heroHit = o.Time;
+        if (me.Health < _hitHealth - 1.0 && !TurretTargetsMe(o) && o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1500.0)) _heroHit = o.Time;
+        // The ticks of what a hero left on it count as that hero's, whoever is near.
+        if (me.Health < _hitHealth - 1.0 && o.Time - _heroHit < 5.0 && !TurretTargetsMe(o)) _heroHit = o.Time;
         _hitHealth = me.Health;
-        if (Tuning.AbyssSpend <= 0.0 || me.Dead || me.HealthFraction > 0.4 || o.Self.Gold < Tuning.AbyssSpend || o.Time - _heroHit < 15.0) return false;
-        if (o.EnemiesDead < o.EnemyChampions.Count - 2 || o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 2000.0)) return false;
-        if (o.Structures.Where(s => s.Team != me.Team && !s.Dead && s.Kind == UnitKind.Turret && s.AttackDamage > 0.0 && Distance(s.Position, me.Position) < 4000.0)
+        _executeAt = null;
+        if (me.Dead || me.HealthFraction > 0.4 || o.EnemiesDead < o.EnemyChampions.Count - 1 || !Buys(o)) return false;
+        if (o.Structures.Where(s => s.Team != me.Team && !s.Dead && !s.Shrine && !s.Guardian && s.Kind == UnitKind.Turret && s.AttackDamage > 0.0)
                 .MinBy(s => Distance(s.Position, me.Position)) is not { } turret) return false;
-        _executeAt = Toward(turret.Position, me.Position, 500.0);
-        return o.Mind!.Spend(me.Id, o.Time, 1 + o.Allies.Count(a => !a.Dead), execute: true);
+        var reach = turret.AttackRange + turret.Radius + me.Radius;
+        var period = Math.Max(0.4, turret.AttackPeriod);
+        var shots = Math.Ceiling(me.Health * 1.1 / Math.Max(1.0, turret.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor))));
+        var dying = 0.5 + shots * period;
+        var speed = Math.Max(200.0, me.MoveSpeed);
+        var walk = Math.Max(0.0, Distance(turret.Position, me.Position) - reach + 150.0) / speed;
+        // Seconds to wait at the edge of its reach, for the last hit it took to be 15 s old at the last shot.
+        var wait = Math.Max(0.0, 15.5 - (o.Time - _heroHit) - walk - (dying - period));
+        var end = walk + wait + dying;
+        if (dying > 10.0 || o.Mind!.Alone(o, turret.Position) < end + 2.0) return false;
+        bool Shields(UnitView u) => u.Team == me.Team && !u.Dead && u.Id != me.Id && Distance(u.Position, turret.Position) - reach < 325.0 * end + 100.0 &&
+            Progress(o, u.Position) < Progress(o, turret.Position) + 0.05;
+        if (o.Minions.Any(Shields) || o.Allies.Any(a => !a.Dead && Distance(a.Position, turret.Position) < reach + 100.0)) return false;
+        if (!o.Mind.Spend(me.Id, o.Time, 1 + o.Allies.Count(a => !a.Dead), execute: true)) return false;
+        _executeAt = Toward(turret.Position, me.Position, wait > 0.3 ? reach + 150.0 : 400.0);
+        return true;
     }
 
     private bool _executing;
-    private Position2 _executeAt;
+    private Position2? _executeAt;
 
-    /// <summary>The walk into the turret's reach.</summary>
+    /// <summary>The walk to the turret's edge, then into its reach.</summary>
     private bool AbyssExecute(Observation o, List<BrainAction> acts)
     {
-        if (!Brawls(o) || !_executing || o.Self.Casting || o.Self.Unit.Dead) return false;
+        if (!Brawls(o) || !_executing || _executeAt is not { } at || o.Self.Casting || o.Self.Unit.Dead) return false;
         Task = "execute";
-        if (Distance(o.Self.Unit.Position, _executeAt) > 60.0) Move(o, _executeAt, acts, avoidTurrets: false);
+        if (Distance(o.Self.Unit.Position, at) > 60.0) Move(o, at, acts, avoidTurrets: false);
         return true;
     }
 
@@ -73,7 +127,7 @@ public sealed partial class UtilityBrain
         var hp = me.HealthFraction;
         var retreat = (int)Option.Retreat;
         var stance = AbyssStance(o);
-        var spending = Spending(o);
+        var spending = Spending(o, stance);
         // The numbers of the fight are the team's to count; the turret over its head stays its own.
         if (OwnGuess.Contains(RetreatWhy) || RetreatWhy == "low-hp") { _scores[retreat] = 0.0; RetreatWhy = ""; }
         var executing = Executing(o);
@@ -93,7 +147,7 @@ public sealed partial class UtilityBrain
 
         if (stance == TeamMind.Stance.Engage || spending)
         {
-            if (!spending && hp < (_call.Edge > 1.2 ? 0.12 : 0.25) && struck && !Finishing(o) && !o.Self.Buffs.Contains("UndyingRage"))
+            if (!spending && hp < (_call.Edge > 1.2 ? 0.12 : 0.25) && struck && !Finishing(o) && !o.Self.Buffs.Contains("UndyingRage") && GetsAway(o))
             {
                 (_scores[retreat], RetreatWhy) = (0.85, "spent");
                 return;
@@ -103,6 +157,7 @@ public sealed partial class UtilityBrain
             foreach (var e in o.Enemies)
             {
                 if (!Open(e)) continue;
+                if (o.Mind!.Cover is { } cover && Distance(e.Position, cover.Position) > cover.AttackRange + cover.Radius && !(spending && Away(e) <= 0.0)) continue;
                 var away = Away(e);
                 if (away > (spending ? 1300.0 : 1000.0) || (!spending && UnderEnemyTurret(o, e.Position, 0.0) && !(_call.Edge > 0.6 && hp > 0.4) && !Dive(o, e))) continue;
                 var gone = away > 150.0 && !e.Immobile && e.Path.Count > 0 && e.MoveSpeed >= me.MoveSpeed - 10.0 &&
@@ -159,7 +214,7 @@ public sealed partial class UtilityBrain
         var hp = me.HealthFraction;
         var stance = AbyssStance(o);
         double share(double units) => units / LaneLength(o);
-        var turret = o.Structures.Where(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret).Select(s => Progress(o, s.Position)).DefaultIfEmpty(0.08).Max();
+        var turret = o.Mind!.Post;
         var line = front - share(Bulky(o) ? 60.0 : 300.0) - (hp < 0.3 && !_spending ? share(350.0) : 0.0);
         if (stance is TeamMind.Stance.Leave) line = Math.Min(line, turret + share(Bulky(o) ? 100.0 : -150.0));
         else if (stance is TeamMind.Stance.Gather) line = Math.Min(line, front - share(Bulky(o) ? 350.0 : 550.0));
