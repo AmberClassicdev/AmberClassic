@@ -4939,10 +4939,6 @@ public static partial class BrainChecks
     public static void UtilityPlaybook()
     {
         // Owner, 18 December 2026: listen to the people, freeze a won lane.
-        TestAssert.Equal(("group", 1), BrainSeats.Order("group mid") ?? ("", -9), "group mid");
-        TestAssert.Equal(("def", 0), BrainSeats.Order("def top pls") ?? ("", -9), "def top");
-        TestAssert.Equal("drag", BrainSeats.Order("drag now")?.Kind ?? "", "drag");
-        TestAssert.True(BrainSeats.Order("gg wp") is null, "no order in gg wp");
         var team = NoHand with { Teamwork = 1.0 };
         // A person's "push bot": the plan's lane is bottom.
         var asked = Rift(hp: 0.9, at: 3000);

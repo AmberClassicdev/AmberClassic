@@ -6,9 +6,9 @@ public sealed partial class TeamMind
 {
     /// <summary>
     /// What the team asks of a bot: its own lane phase (None), the waves of a lane (Lane), a structure with the others (Press), a structure
-    /// of its own to hold (Defend), Dragon or Baron (Boss), a capture point to take or keep (Take, Keep).
+    /// of its own to hold (Defend), Dragon or Baron (Boss), a capture point to take or keep (Take, Keep), a place a person asked them to come to (Come).
     /// </summary>
-    public enum Errand { None, Lane, Press, Defend, Boss, Take, Keep }
+    public enum Errand { None, Lane, Press, Defend, Boss, Take, Keep, Come }
 
     /// <param name="Depth">How far along its lane it may go without the team (1: no limit).</param>
     public readonly record struct Orders(Errand Kind, int Lane = -1, uint Target = 0, Position2 At = default, double Depth = 1.0, string Why = "");
