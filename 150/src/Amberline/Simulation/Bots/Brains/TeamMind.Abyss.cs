@@ -34,21 +34,21 @@ public sealed partial class TeamMind
 
         double Eta(UnitView u) => Math.Max(0.0, MinimalBrain.Distance(u.Position, contact) - Math.Max(u.AttackRange, 500.0) - 150.0) / Math.Max(200.0, u.MoveSpeed);
         var foes = seen.Select(e => (Unit: e, Eta: Eta(e))).Where(x => x.Eta <= BrawlJoin).Select(x => Strength(x.Unit, x.Eta)).ToList();
+        var maybe = new List<Fighter>();
         foreach (var (foe, since) in Unseen(o))
         {
             if (since > BrawlMemory) continue;
             var eta = Math.Max(0.5, Eta(foe) - since);
-            if (eta <= BrawlJoin) foes.Add(Strength(foe, eta, Math.Exp(-since / BrawlMemory)));
+            if (eta <= BrawlJoin) maybe.Add(Strength(foe, eta, Math.Exp(-since / BrawlMemory)));
         }
         foreach (var t in o.Structures)
         {
             if (t.Dead || t.Kind != UnitKind.Turret || t.AttackDamage <= 0.0) continue;
-            if (MinimalBrain.Distance(contact, t.Position) > t.AttackRange + t.Radius + (t.Team == _team ? 100.0 : 250.0)) continue;
-            if (t.Team != _team) foes.Add(Turret(t));
+            if (t.Team != _team && MinimalBrain.Distance(contact, t.Position) <= t.AttackRange + t.Radius + 250.0) foes.Add(Turret(t));
         }
         var etas = mates.Select(m => (Unit: m, Eta: Eta(m))).Where(x => x.Eta <= BrawlJoin).ToList();
         var here = etas.Where(x => x.Eta <= 1.2).ToList();
-        double Read(List<(UnitView Unit, double Eta)> who, List<Fighter> with) => Judge([.. who.Select(x => Strength(x.Unit, x.Eta)), .. with], foes);
+        double Read(List<(UnitView Unit, double Eta)> who, List<Fighter> with) => Expect([.. who.Select(x => Strength(x.Unit, x.Eta)), .. with], foes, maybe);
         // Our turret fights beside us only where it reaches: it wins the fight of those who come under it, not one further up the lane. So the
         // team goes in on its own strength; short of that, with the turret's, only at who stands in its reach (Cover).
         var turret = o.Structures.FirstOrDefault(t => t.Team == _team && !t.Dead && !t.Shrine && t.Kind == UnitKind.Turret && t.AttackDamage > 0.0 &&
@@ -75,7 +75,7 @@ public sealed partial class TeamMind
         var late = etas.Where(x => x.Eta > 1.2).Select(x => x.Unit).ToList();
         var rally = late.Count > 0 ? new Position2(late.Average(m => m.Position.X), late.Average(m => m.Position.Z)) : o.OwnFountain;
         foreach (var m in mates)
-            if (Eta(m) <= BrawlJoin) _calls[m.Id] = new Call(stance, focus, all, contact, here.Count, foes.Count, rally);
+            if (Eta(m) <= BrawlJoin) _calls[m.Id] = new Call(stance, focus, all, contact, here.Count, foes.Count + maybe.Count, rally);
     }
 
     /// <summary>The turret of ours the team's stance leans on: only who stands in its reach is gone in at; null when it fights on its own strength.</summary>

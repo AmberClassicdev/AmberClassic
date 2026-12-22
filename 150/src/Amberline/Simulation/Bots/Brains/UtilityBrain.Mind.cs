@@ -100,9 +100,17 @@ public sealed partial class UtilityBrain
     /// </summary>
     private void MindFight(Observation o, ref double bestAllin, ref double bestTrade)
     {
-        if (Brawls(o)) { AbyssFight(o, ref bestAllin, ref bestTrade); return; }
-        if (!Minded(o) || _call.Stance == TeamMind.Stance.None) return;
+        if (!Minded(o) || (_call.Stance == TeamMind.Stance.None && !Brawls(o))) return;
         var me = o.Self.Unit;
+        // The nexus falls first: nobody fights nor leaves.
+        if (_errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < 1800.0)
+        {
+            bestAllin = bestTrade = 0.0;
+            _scores[(int)Option.Retreat] = 0.0;
+            RetreatWhy = "";
+            return;
+        }
+        if (Brawls(o)) { AbyssFight(o, ref bestAllin, ref bestTrade); return; }
         var hp = me.HealthFraction;
         var edge = ReadEdge(o);
         var stance = _call.Stance;
@@ -170,6 +178,7 @@ public sealed partial class UtilityBrain
     private bool MindPresses(Observation o, UnitView s, int attackers, int defenders, int under)
     {
         if (!Minded(o) || _errand.Kind != TeamMind.Errand.Press || _errand.Target != s.Id) return false;
+        if (_errand.Why == "end") return true;
         var me = o.Self.Unit;
         if (me.HealthFraction < (Brawls(o) ? 0.25 : 0.4)) return false;
         if (s.Kind != UnitKind.Turret) return attackers >= defenders;

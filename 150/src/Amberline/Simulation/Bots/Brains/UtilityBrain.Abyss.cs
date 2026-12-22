@@ -218,7 +218,7 @@ public sealed partial class UtilityBrain
         var line = front - share(Bulky(o) ? 60.0 : 300.0) - (hp < 0.3 && !_spending ? share(350.0) : 0.0);
         if (stance is TeamMind.Stance.Leave) line = Math.Min(line, turret + share(Bulky(o) ? 100.0 : -150.0));
         else if (stance is TeamMind.Stance.Gather) line = Math.Min(line, front - share(Bulky(o) ? 350.0 : 550.0));
-        var limit = _errand.Kind == TeamMind.Errand.Lane ? _errand.Depth : 1.0;
+        var limit = _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press ? _errand.Depth : 1.0;
         line = Math.Min(line, limit);
         var stand = LanePoint(o, Math.Clamp(line, 0.03, 0.97));
         var nearest = o.Enemies.Where(e => !e.Dead).OrderBy(e => Distance(e.Position, stand)).FirstOrDefault();
