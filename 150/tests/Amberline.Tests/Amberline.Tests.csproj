@@ -32,6 +32,8 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbLineRuleChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\B937PantheonStrikeChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirResultChecks.cs" />
+    <!-- 1.0.0.150 copy: a line missile keeps its MissileSpeed whatever its MissileFixedTravelTime (Riven's waves, 22 December 2026). -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\ConeTargeterChecks.cs" />
     <!-- 1.0.0.150 line: buffs update and end on their holder's pass (Riot replays, 20 December 2026); this project has its own copy. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\AiFullSightProposalChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\NeutralOldLifePendingChecks.cs" />
