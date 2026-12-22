@@ -75,6 +75,16 @@ public readonly record struct DeathRecapOrigin(
     internal static readonly IReadOnlyList<string> ChampionNames =
         ChampionCatalog.PlayableNames.Order(StringComparer.Ordinal).ToArray();
 
+    /// <summary>Reads the tables below now (every champion's record), not inside the step of the match's first champion spell.</summary>
+    internal static void Prepare()
+    {
+        _ = SpellOwners.Value;
+        _ = SpellMaxRanks.Value;
+        _ = FormSpellOwners.Value;
+        _ = BuffOwners.Value;
+        _ = WorldScripts.Value;
+    }
+
     private static readonly Lazy<Dictionary<uint, string>> SpellOwners = new(() =>
         ChampionNames
             .SelectMany(champion => GameData.Default.Champion(champion).SpellNames
