@@ -11,8 +11,9 @@ namespace Amberline.Tests;
 /// </summary>
 public static class HeldMarchChecks150
 {
-    // Steps into the march at which the champion steps into the lane. On these four the bend alone does not clear the champion.
-    private static readonly int[] BlockedAt = [133, 145, 337, 373];
+    // Steps into the march at which the champion steps into the lane. On the first four the bend alone does not clear the champion; on the last
+    // two a way round to the nearest lane point alone leads back behind the champion, again and again.
+    private static readonly int[] BlockedAt = [133, 145, 337, 373, 225, 335];
 
     [Check("minions.150-a-march-goes-round-a-standing-ally", Serial = true, TimeoutSeconds = 300)] // Serial: it sets the process's map.
     public static void AMarchGoesRoundAStandingAlly()
@@ -46,11 +47,18 @@ public static class HeldMarchChecks150
                 var ally = runtime.Session.Participants[0].Hero!;
                 // The champion steps in 130 ahead on the leg the minion walks (a leg shorter than that is walked out first).
                 Position2 Ahead() => minion.Waypoints[0] - minion.Position;
-                double Length() => Math.Sqrt(Ahead().X * Ahead().X + Ahead().Z * Ahead().Z);
+                double Length() => Norm(Ahead());
                 for (var i = 0; i < 60 && Length() <= 130.0; i++) runtime.Tick(step);
                 var (ahead, length) = (Ahead(), Length());
                 TestAssert.True(length > 130.0, $"step {blockedAt}: the minion walks a leg longer than 130");
                 ally.Position = new Position2(minion.Position.X + ahead.X / length * 130.0, minion.Position.Z + ahead.Z / length * 130.0);
+                double Left()
+                {
+                    var (sum, at) = (0.0, minion.Position);
+                    foreach (var point in minion.Waypoints) (sum, at) = (sum + Norm(point - at), point);
+                    return sum;
+                }
+                var (left, walkedInAll) = (Left(), 0.0);
                 var from = minion.Position;
                 var last = from;
                 var (still, longest) = (0, 0);
@@ -59,15 +67,20 @@ public static class HeldMarchChecks150
                     runtime.Tick(step);
                     still = minion.Position == last ? still + 1 : 0;
                     longest = Math.Max(longest, still);
+                    walkedInAll += Norm(minion.Position - last);
                     last = minion.Position;
                 }
                 var walked = Math.Sqrt(Math.Pow(last.X - from.X, 2) + Math.Pow(last.Z - from.Z, 2));
                 if (longest * step >= 1.0) failures.Add(FormattableString.Invariant($"step {blockedAt}: the minion stood {longest * step:0.0} s"));
                 if (walked < 1000.0) failures.Add(FormattableString.Invariant($"step {blockedAt}: the minion is {walked:0} units on after 6 s"));
+                var lost = walkedInAll - (left - Left());
+                if (lost >= 450.0) failures.Add(FormattableString.Invariant($"step {blockedAt}: {lost:0} of the {walkedInAll:0} units walked did not bring the minion on"));
                 if (minion.Waypoints.Count == 0 || minion.Waypoints[^1] != laneEnd) failures.Add($"step {blockedAt}: the minion lost the rest of its lane");
             }
             TestAssert.True(failures.Count == 0, string.Join("; ", failures));
         }
         finally { GameData.ConfigureDefault(GameDataPaths.Default); }
     }
+
+    private static double Norm(Position2 leg) => Math.Sqrt(leg.X * leg.X + leg.Z * leg.Z);
 }
