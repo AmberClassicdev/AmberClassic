@@ -960,6 +960,8 @@ public sealed class BbChampionModule : IChampionSpellModule
         "GravesChargeShotShot", "GravesChargeShotXplode", "CannonBarrageBall", "JaxLeapStrikeAttack", "JaxCounterStrikeAttack",
         // The thorn a Thorn Spitter is born with: a 0x3A alone, 35 plants of 35 (replays of 1.0.0.150-152).
         "ZyraThornPlantMissileOnSpawn", "ZyraThornPlantMissileSpawnF",
+        // The maces Mace of Spades throws at the other targets: 972 missiles (0x3A), 0 answers (replays of 1.0.0.151 and 152).
+        "MordekaiserNukeOfTheBeast",
     };
 
     private void CastChild(BbChildCast child)
