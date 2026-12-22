@@ -143,14 +143,16 @@ public static class SpellPackets
     }
 
     /// <summary>Stock spellbook's SetAutocastSpellSlot: -1 restores
-    /// the default attack; ExtraSlots start at absolute slot 42.</summary>
-    public static PlaintextPacket SetAutoAttackSpellSlot(uint netId, int slot)
+    /// the default attack; ExtraSlots start at absolute slot 42. The 150 packet names a second slot, the critical attack's (Draven's
+    /// Spinning Axe: 44 and 46 in Riot's traffic); it is written after the first when it differs (Patch150Wire.SetAutocast).</summary>
+    public static PlaintextPacket SetAutoAttackSpellSlot(uint netId, int slot, int? criticalSlot = null)
     {
         if (slot is < -1 or >= 52) throw new ArgumentOutOfRangeException(nameof(slot));
         using var writer = ProtocolEncoding.Writer(6, out var stream);
         writer.Write((byte)0x22);
         writer.Write(netId);
         writer.Write(unchecked((byte)slot));
+        if (criticalSlot is { } critical && critical != slot) writer.Write(unchecked((byte)critical));
         writer.Flush();
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId));
     }
