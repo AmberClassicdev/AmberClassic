@@ -197,6 +197,30 @@ public static class BbMonkeyKingChecks
         TestAssert.True(Failures(match).Length == 0, "no script failure");
     }
 
+    // Riot's 1.0.0.150 and 151 replays: 43 decoy bursts, no attack and no path of the decoy between its burst and its death.
+    [Check("scripting.bb-monkeyking-decoy-does-not-attack-after-its-burst")]
+    public static void DecoyDoesNotAttackAfterItsBurst()
+    {
+        using var match = Arena();
+        TestAssert.True(match.Cast(1), "W casts");
+        match.Advance(0.2);
+        var clone = Clone(match, "MonkeyKingDecoyClone");
+        TestAssert.True(clone is not null, "a clone stands where he stood");
+        var stand = clone!.Position;
+        var burst = false;
+        for (var step = 0; step < 100 && clone.Alive; step++)
+        {
+            match.Advance(0.05);
+            if (!clone.Alive) break;
+            burst |= Buff(clone, "MonkeyKingKillCloneW") is not null;
+            TestAssert.True(clone.AttackCooldown <= 0.0, $"no swing by the decoy (step {step}, burst {burst})");
+            TestAssert.Equal(stand, clone.Position, $"the decoy stays (step {step}, burst {burst})");
+        }
+        TestAssert.True(burst && !clone.Alive, "the decoy burst, then died");
+        TestAssert.True(HitsOn(match, "Foe").Count >= 1, "its burst still hurts the foe");
+        TestAssert.True(Failures(match).Length == 0, "no script failure");
+    }
+
     [Check("scripting.bb-monkeyking-decoy-stealth-breaks-on-an-attack")]
     public static void DecoyStealthBreaksWhenHeAttacks()
     {
