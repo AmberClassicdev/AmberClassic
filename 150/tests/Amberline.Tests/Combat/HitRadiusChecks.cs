@@ -15,7 +15,7 @@ public static class HitRadiusChecks
         new() { NetId = id, UnitType = UnitType.Hero, CombatRadius = radius, Position = new Position2(x, z) };
 
     private static string Met(LineContact line, double from, double to, params Entity[] units) =>
-        string.Join(",", line.Met(units, new Position2(from, 0), new Position2(to, 0), Width, _ => true).Select(unit => unit.NetId));
+        string.Join(",", line.Met(units, new Position2(from, 0), new Position2(to, 0), Width, _ => true).Select(met => met.Unit.NetId));
 
     [Check("combat.p150-line-meets-a-unit-as-its-head-passes-the-centre")]
     public static void LineMeetsAUnitAsItsHeadPassesTheCentre()
@@ -46,6 +46,18 @@ public static class HitRadiusChecks
         Met(line, 0, 60, blink);
         blink.Position = new Position2(-300, 0);
         TestAssert.Equal("", Met(line, 60, 120, blink), "a blink past the missile is not a contact");
+    }
+
+    [Check("combat.p150-line-that-turns-back-does-not-meet-a-unit-past-its-end")]
+    public static void LineThatTurnsBackDoesNotMeetAUnitPastItsEnd()
+    {
+        foreach (var beyond in new[] { 5.0, 30.0, 45.0 })
+        {
+            var line = new LineContact();
+            TestAssert.Equal("", Met(line, 0, 60, Unit(1, 60 + beyond, 0)), "past the end of the way out");
+            line.Turn();
+            TestAssert.Equal("", Met(line, 60, 0, Unit(1, 60 + beyond, 0)), $"{beyond} past the end, on the way back");
+        }
     }
 
     [Check("combat.p150-mystic-shot-stops-at-its-range")]
