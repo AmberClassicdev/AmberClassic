@@ -4473,7 +4473,8 @@ public sealed partial class UtilityBrain : IBrain
                 if (throwKey is not null)
                     _aimed[s.Slot] = (throwKey, target.Id, o.Time + s.CastTime + Distance(me.Position, aim) / Math.Max(1.0, s.MissileSpeed) + 0.5);
                 var reach = Distance(me.Position, aim);
-                if (reach > range + (s.Targeting is Area or Location ? s.Radius : target.Radius)) return null;
+                // 1.0.0.150 (22 December 2026): a line missile strikes as its head passes the unit's centre, and nothing past its range.
+                if (reach > range + (s.Targeting is Area or Location ? s.Radius : leads && s.LineWidth > 0.0 ? 0.0 : target.Radius)) return null;
                 if (s.Targeting is Cone or Direction or UnitOrLocation && s.LineWidth > 0.0 && leads && !Pierces.Contains(s.Name) &&
                     Blocked(o, me.Position, aim, s.LineWidth))
                     return null;
