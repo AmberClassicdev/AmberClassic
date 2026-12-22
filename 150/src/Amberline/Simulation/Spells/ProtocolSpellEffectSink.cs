@@ -187,7 +187,9 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // ChannelDuration of its own has no such sender and left 0: Fiddlesticks' Drain (Instacast, ChannelDuration 6, casts DrainChannel)
         // went out as 0 / 0.25. Riot's answers for it are 0.25 / 6.25 (44 of 44 in the 150/151 replays), the same record cast time and
         // cast + ChannelDuration total as its other channels (Crowstorm 0.25/1.75, AbsoluteZero 0.25/3.25, DrainChannel 0.25/5.25).
-        if (channel > 0.0 && info.DesignerCastTime != 0f) return info;
+        // A sender that knows nothing of the channel wrote a total shorter than it: Varus's Q (ChannelDuration 1.25, held by VarusQ.lua, no channel of
+        // the engine) went out as 0.125 / 0.5, Riot's as 0.125 / 1.375 (811 of 811 in the 151/152 replays).
+        if (channel > 0.0 && info.DesignerCastTime != 0f && info.DesignerTotalTime >= channel) return info;
         SpellData spell;
         try { spell = _data.Spell(name); }
         catch (InibinException) { return info; }
