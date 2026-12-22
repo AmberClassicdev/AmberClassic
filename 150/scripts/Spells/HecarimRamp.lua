@@ -5,6 +5,8 @@
 -- (40-180) to Effect3 (80-360) bonus physical damage by the distance travelled (full at 1000), plus 0.5 to 1.0 bonus attack damage
 -- (the wiki's 50%-100%, unchanged until V11.11; the tooltip's @f1@/@f2@ are script-computed, the record's Coefficient 0.8 is not used), knocks the target back 300 and stuns it 0.3 s (RiotZed).
 SelfExecuteBuildingBlocks = {
+  -- He gallops with Spell3run from the cast to the end of the charge (Riot's 1.0.0.150 to 152 replays, 273 of 273; HecarimRampSpeed.lua gives it back).
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Spell3run", OwnerVar = "Owner" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Previous" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Previous", SrcVar = "Previous" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 5 } },
