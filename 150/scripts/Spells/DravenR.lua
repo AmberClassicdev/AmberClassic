@@ -10,7 +10,7 @@
 -- Shapes as Riot's 1.0.0.151 traffic: draven_r_tar.troy on the struck unit's spine (486 of 486); the recall sound unbound, aimed at Draven
 -- (36 of 36). It is put where the champion was struck (the bytes of its position were not checked against that unit: a choice).
 -- Soul Reaver Draven (skin 1) has his own impacts: the 150 client preloads draven_r_tar_shadow in this stub beside the base ones and ships the files, drawn
--- with the skin's own textures. No replay shows the skin: that the variant takes the base one's place, same bone, is a choice.
+-- with the skin's own textures. Riot's 1.0.0.148 replay with the skin shows them.
 TargetExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "RHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = -0.08, MathOp = MO_MULTIPLY, DestVar = "Factor" } },
   { Function = BBMath, Params = { Src1Var = "Factor", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVar = "Factor" } },
@@ -24,6 +24,9 @@ TargetExecuteBuildingBlocks = {
   { Function = BBElse, Params = {}, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { EffectName = "draven_r_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "spine", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   } },
+  -- And the base one again, whatever the skin (Riot's replays: twice on 238 hits of 248 in 1.0.0.151; with Soul Reaver, in 1.0.0.148, the
+  -- skin's once and the base one once on 35 of 38). Why ten had one only is not known.
+  { Function = BBSpellEffectCreate, Params = { EffectName = "draven_r_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "spine", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBMath, Params = { Src1Var = "RHits", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVarTable = "CharVars", DestVar = "RHits" } },
   { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
     { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "RTurned", Value2 = false, CompareOp = CO_EQUAL }, SubBlocks = {

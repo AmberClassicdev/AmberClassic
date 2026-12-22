@@ -87,6 +87,39 @@ public static class Authored150DravenChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-draven-new-bleed-takes-over-the-running-one")]
+    public static void BleedCarriesOver()
+    {
+        // Riot's 1.0.0.149 replay: 8 and 8 dealt, a new crit, then four ticks of 12: the new bleed's 8 and a quarter of the 16 still owed.
+        using var match = Arena();
+        void Axe()
+        {
+            TestAssert.True(match.Cast(0, match.Hero), "Spinning Axe casts");
+            match.Advance(0.1);
+            match.Foe.Position = match.Hero.Position + new Position2(300, 0);
+            var before = HitsOn(match, "Foe").Count(hit => hit.Kind == "Basic");
+            match.Hero.HeroAutoAcquire = true;
+            for (var i = 0; i < 60 && HitsOn(match, "Foe").Count(hit => hit.Kind == "Basic") == before; i++) match.Advance(0.05);
+            match.Hero.HeroAutoAcquire = false;
+            match.Hero.Target = null;
+            match.Foe.Position = new Position2(9000, 7000);
+        }
+        List<double> Ticks() => HitsOn(match, "Foe").Where(hit => hit.Kind != "Basic").Select(hit => (double)hit.Raw).ToList();
+        Axe();
+        for (var i = 0; i < 60 && Ticks().Count < 2; i++) match.Advance(0.05);
+        TestAssert.Equal(2, Ticks().Count, "two ticks of the first bleed");
+        match.Hero.SpellCooldowns[0] = 0;
+        Axe();
+        var dealt = Ticks().Count;
+        TestAssert.Equal(1, match.Foe.Buffs.Count(buff => buff.Name == "DravenDot"), "one bleed at a time");
+        match.Advance(5);
+        var ticks = Ticks();
+        var each = (30 + 4 * match.Hero.Level) / 4.0;
+        TestAssert.Equal(dealt + 4, ticks.Count, "four more ticks");
+        TestAssert.Near(each + (4 - dealt) * each / 4, ticks[^1], 0.5, $"the damage still owed is spread over them ({string.Join(' ', ticks)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-draven-spinning-axe-leads-a-moving-draven")]
     public static void SpinningAxeLeads()
     {
@@ -155,7 +188,9 @@ public static class Authored150DravenChecks
         TestAssert.True(hits.Count == 1, $"one hit ({string.Join(" | ", match.Log.Hits)})");
         TestAssert.Near(210, hits[0].Raw, 1.0, "210 + 0.5 bonus AD (no bonus) at rank 5");
         TestAssert.True(Buff(match.Foe, "DravenDoubleShotMissile") is not null, "the foe is slowed");
-        TestAssert.True(match.Foe.Position.Z > 7100, $"the foe is pushed off the line (z {match.Foe.Position.Z:0})");
+        // Riot's 1.0.0.150/151 servers: 170 square to the line of the throw, to the side the unit stands on.
+        TestAssert.Near(7210, match.Foe.Position.Z, 6.0, "the foe is pushed 170 off the line");
+        TestAssert.Near(7500, match.Foe.Position.X, 6.0, "and not along it");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
@@ -295,34 +330,61 @@ public static class Authored150DravenChecks
         }
     }
 
-    [Check("scripting.authored150-draven-attack-without-an-axe-is-the-attack-missile-spell")]
-    public static void PlainAttackIsAttackP()
+    private static bool HoldsSpell(ReadOnlySpan<byte> packet, string spell)
     {
-        // 0.1.27 report: attacks without the Spinning Axe showed no axe. Riot's server (1.0.0.151 replays) launched DravenAttackP_R / _L, and
-        // DravenAttackP_RC for a critical strike, never the DravenBasicAttack record (a copy of Sivir's attack).
-        static bool Holds(ReadOnlySpan<byte> packet, string spell)
-        {
-            Span<byte> hash = stackalloc byte[4];
-            BitConverter.TryWriteBytes(hash, Amberline.Simulation.Spells.SpellSystem.ProtocolHash(spell));
-            return packet.IndexOf(hash) >= 0;
-        }
-        foreach (var (crit, spell) in new[] { (false, "DravenAttackP_R"), (true, "DravenAttackP_RC") })
+        Span<byte> hash = stackalloc byte[4];
+        BitConverter.TryWriteBytes(hash, Amberline.Simulation.Spells.SpellSystem.ProtocolHash(spell));
+        return packet.IndexOf(hash) >= 0;
+    }
+
+    private static List<byte[]> PacketsOf(object watcher) =>
+        ((IEnumerable<(double At, Amberline.Network.Protocol.PlaintextPacket Packet)>)((dynamic)watcher).Packets)
+        .Select(entry => entry.Packet.Plaintext.ToArray()).ToList();
+
+    [Check("scripting.authored150-draven-attack-without-an-axe-throws-the-attack-missile")]
+    public static void PlainAttackThrowsAttackP()
+    {
+        // Riot's server (1.0.0.151 replays): a plain attack packet (0x0D or 0x1D here), then, as it leaves, the missile of DravenAttackP_R (base
+        // attack), DravenAttackP_L (second attack) or DravenAttackP_RC (critical), with no cast answer (0xBE).
+        foreach (var (crit, spells) in new[] { (0.0, new[] { "DravenAttackP_R", "DravenAttackP_L" }), (1.0, new[] { "DravenAttackP_RC" }) })
         {
             using var match = Arena();
             var foes = Observe(match, match.Foe.Team, match.Foe);
-            match.Hero.CritChance = crit ? 1.0 : 0.0;
+            match.Hero.CritChance = crit;
             match.Hero.HeroAutoAcquire = true;
             match.Hero.AttackTarget = match.Foe.NetId;
             for (var i = 0; i < 60 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(0.05);
             match.Hero.HeroAutoAcquire = false;
             match.Hero.AttackTarget = null;
-            var casts = ((IEnumerable<(double At, Amberline.Network.Protocol.PlaintextPacket Packet)>)((dynamic)foes).Packets)
-                .Where(entry => entry.Packet.Plaintext.Span[0] == 0xBE).Select(entry => entry.Packet.Plaintext.ToArray()).ToList();
-            TestAssert.True(casts.Any(packet => Holds(packet, spell)), $"crit {crit}: the swing is cast as {spell} ({casts.Count} casts)");
-            TestAssert.True(!casts.Any(packet => Holds(packet, "DravenBasicAttack")), "never as DravenBasicAttack");
+            var packets = PacketsOf(foes);
+            TestAssert.True(packets.Any(packet => packet[0] is 0x0D or 0x1D), $"crit {crit}: a plain attack packet");
+            TestAssert.True(packets.Any(packet => packet[0] == 0x41 && spells.Any(spell => HoldsSpell(packet, spell))),
+                $"crit {crit}: the missile of {string.Join(" or ", spells)}");
+            TestAssert.True(!packets.Any(packet => packet[0] == 0xBE), $"crit {crit}: no cast answer");
             TestAssert.True(HitsOn(match, "Foe").Count >= 1, "the swing lands");
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
         }
+    }
+
+    [Check("scripting.authored150-draven-an-axe-caught-in-the-windup-is-thrown-and-spent-at-once")]
+    public static void AxeOfTheWindup()
+    {
+        // Riot's server: an attack that began without an axe and finds one as it leaves is DravenAttackP_RQ, and the axe is spent there, before the hit.
+        using var match = Arena();
+        var foes = Observe(match, match.Foe.Team, match.Foe);
+        match.Hero.CritChance = 0.0;
+        match.Hero.HeroAutoAcquire = true;
+        match.Hero.AttackTarget = match.Foe.NetId;
+        for (var i = 0; i < 90 && !PacketsOf(foes).Any(packet => packet[0] is 0x0D or 0x1D); i++) match.Advance(1.0 / 30.0);
+        TestAssert.True(match.Cast(0, match.Hero), "Spinning Axe casts");
+        TestAssert.Equal(1, match.Hero.Buffs.Count(buff => buff.Name == "DravenSpinningAttack"), "one axe in hand in the windup");
+        for (var i = 0; i < 30 && !PacketsOf(foes).Any(packet => packet[0] == 0x41 && HoldsSpell(packet, "DravenAttackP_RQ")); i++) match.Advance(1.0 / 30.0);
+        TestAssert.True(PacketsOf(foes).Any(packet => packet[0] == 0x41 && HoldsSpell(packet, "DravenAttackP_RQ")), "the axe is thrown");
+        TestAssert.Equal(0, HitsOn(match, "Foe").Count, "it has not landed yet");
+        TestAssert.Equal(0, match.Hero.Buffs.Count(buff => buff.Name == "DravenSpinningAttack"), "the axe is spent as it leaves");
+        for (var i = 0; i < 30 && HitsOn(match, "Foe").Count == 0; i++) match.Advance(1.0 / 30.0);
+        TestAssert.True(match.Foe.Buffs.Any(buff => buff.Name == "DravenDot"), "and the hit is an axe's");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"no script failure ({string.Join(" | ", match.Module.ScriptFailures)})");
     }
 
     [Check("scripting.authored150-draven-an-axe-is-caught-as-it-lands-or-lost")]
