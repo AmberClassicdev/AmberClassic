@@ -424,6 +424,8 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
     /// </summary>
     private double? Contact(Position2 from, Position2 heading, double step, Entity unit)
     {
+        // A line with no direction at all has no path to be on.
+        if (heading.X == 0.0 && heading.Z == 0.0) return null;
         var dx = unit.Position.X - from.X;
         var dz = unit.Position.Z - from.Z;
         var along = dx * heading.X + dz * heading.Z;
