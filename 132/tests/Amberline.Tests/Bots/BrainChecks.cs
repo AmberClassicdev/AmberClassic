@@ -5389,4 +5389,87 @@ public static class BrainChecks
         TestAssert.Equal(3, First("Amumu", [("BandageToss", 0x5C400, 16), ("AuraofDespair", 0x50814, 1), ("Tantrum", 0x1C400, 10),
             ("CurseoftheSadMummy", 0x1C400, 170)], level: 6), "level 6: the ultimate first");
     }
+
+    // --- 22 December 2026: camps lost from sight, the standing hand, last hits kept for ---
+
+    [Check("brain.utility-camp-out-of-sight-stays-up")]
+    public static void CampOutOfSightStaysUp()
+    {
+        double Marked(double backAt)
+        {
+            var b = new UtilityBrain(0, BotTuning.Normal with { FullClear = false, Human = false });
+            Observation Wood(double time, bool seen)
+            {
+                var o = Rift(hp: 1.0, at: 1000);
+                o.Time = time; o.Jungler = true; o.Self.Unit.MoveSpeed = 340; o.Self.Unit.Level = 6;
+                o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -3000), Own = true, RespawnDelay = 60, Timed = true, BackAt = seen ? 0.0 : backAt });
+                o.Self.Unit.Position = new Position2(1000, -3000);
+                o.Walkable = p => p.X < 1300 || p.X > 1500;
+                if (seen) o.Monsters.Add(Camp(530, 2, 2000, -3000));
+                return o;
+            }
+            Run(b, Wood(300, true));
+            Run(b, Wood(301, false));
+            var marks = (Dictionary<int, double>)typeof(UtilityBrain).GetField("_checkedUntil",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(b)!;
+            return marks.TryGetValue(2, out var until) ? until : 0.0;
+        }
+        TestAssert.Equal(0.0, Marked(0.0), "a camp that only left its sight behind a wall is still up");
+        TestAssert.Equal(360.5, Marked(360.5), "a camp its team saw fall is back at the known time");
+    }
+
+    [Check("brain.hand-walks-on-after-a-short-walk")]
+    public static void HandWalksOnAfterAShortWalk()
+    {
+        // Each click's walk is over at once (no path): the longest time between two clicks is the time it stands.
+        var longest = 0.0;
+        for (uint seed = 0; seed < 40; seed++)
+        {
+            var walker = new UtilityBrain(seed, Exact with { Human = true });
+            var last = -1.0;
+            for (var tick = 0; tick < 200; tick++)
+            {
+                var o = Rift(hp: 1.0, at: 1000);
+                o.Time = 300.0 + 0.1 * tick;
+                o.Minions.Clear();
+                o.Minions.Add(Minion(10, Team.Order, 6000));
+                o.Minions.Add(Minion(11, Team.Chaos, 6500));
+                if (!Run(walker, o).Any(a => a.Kind == BrainActionKind.Move)) continue;
+                if (last >= 0.0) longest = Math.Max(longest, o.Time - last);
+                last = o.Time;
+            }
+            TestAssert.True(last > 319.0, $"seed {seed} still clicks");
+        }
+        TestAssert.True(longest <= 0.55, $"it stands at most the hand's gap ({longest:0.00} s)");
+    }
+
+    [Check("brain.utility-last-hit-looks-ahead")]
+    public static void LanerKeepsItsSwingForTheLastHit()
+    {
+        // The lane hero hits for 50; its next swing is 1.5 s after this one.
+        Observation Wave(double health, params (double At, double Damage)[] hits)
+        {
+            var o = Lane(hp: 1.0, at: 3000);
+            o.Self.Unit.AttackDamage = 50;
+            o.Self.Unit.AttackPeriod = 1.5;
+            o.Minions.Add(Minion(10, Team.Order, 3300));
+            var m = Minion(20, Team.Chaos, 3400, health);
+            m.LandsIn = 0.3;
+            m.Incoming.AddRange(hits);
+            m.HealthAtAttack = m.HealthAt(m.LandsIn);
+            o.Minions.Add(m);
+            return o;
+        }
+        bool Swings(Observation o) => Run(new UtilityBrain(0, NoHand), o).Any(a => a is { Kind: BrainActionKind.Attack, Target: 20 });
+
+        TestAssert.False(Swings(Wave(110, (0.8, 40), (1.6, 60))), "it would be dead before the next swing: the swing is kept");
+        TestAssert.True(Swings(Wave(110)), "nothing else hits it: struck now, finished next");
+        TestAssert.True(Swings(Wave(40, (0.8, 40))), "one swing kills it now");
+        TestAssert.False(Swings(Wave(40, (0.1, 40))), "it is dead before the swing lands");
+
+        // Left on its target, the champion would swing by itself: it presses stop.
+        var held = Wave(110, (0.8, 40), (1.6, 60));
+        held.Self.Unit.AttackTarget = 20;
+        TestAssert.True(Run(new UtilityBrain(0, NoHand), held).Any(a => a.Kind == BrainActionKind.Stop), "its own auto-attack is stopped");
+    }
 }

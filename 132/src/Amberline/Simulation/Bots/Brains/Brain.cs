@@ -58,6 +58,22 @@ public sealed class UnitView
     /// health for every other unit (Sundial's server.bot.utility.last-hits claim).
     /// </summary>
     public double HealthAtAttack;
+    /// <summary>Amber Classic (22 December 2026): how long a basic attack ordered now takes to hit it (walk, wind-up, flight).</summary>
+    public double LandsIn = 0.3;
+    /// <summary>The hits the units striking it now are expected to land in the next seconds, in time order: seconds from now and health taken.</summary>
+    public List<(double At, double Damage)> Incoming = new();
+
+    /// <summary>Its health <paramref name="seconds"/> from now, by <see cref="Incoming"/>.</summary>
+    public double HealthAt(double seconds)
+    {
+        var health = Health;
+        foreach (var (at, damage) in Incoming)
+        {
+            if (at > seconds) break;
+            health -= damage;
+        }
+        return health;
+    }
     /// <summary>A hero channelling Recall, as its ring shows to everyone who sees it.</summary>
     public bool Recalling;
     /// <summary>Crowd control keeps it from moving (stun, root, suppression, ...).</summary>
@@ -347,6 +363,11 @@ public sealed class CampView
     /// <summary>Amber Classic (owner, 18 December 2026: "Renekton calls Dragon, the Dragon was dead"): for Dragon and Baron, whose kills are
     /// announced to both teams, the time they come back while they are down (the camp's next spawn); 0 when up or unknown.</summary>
     public double DownUntil;
+    /// <summary>Amber Classic (22 December 2026): when the camp comes back, known only when its team had it in sight as its last monster
+    /// fell (a player times it from there); 0 when it is up or its fall was not seen.</summary>
+    public double BackAt;
+    /// <summary>Whether <see cref="BackAt"/> is filled (a match's camps); false on a hand-built view, whose camp is judged from sight alone.</summary>
+    public bool Timed;
 }
 
 /// <summary>An enemy line missile in flight: where it is, its unit direction, speed, width and the distance it still flies.</summary>
