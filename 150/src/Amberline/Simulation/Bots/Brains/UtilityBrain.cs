@@ -1233,7 +1233,11 @@ public sealed partial class UtilityBrain : IBrain
             Move(o, relic.Position, acts);
             return;
         }
-        if (o.Map == CrystalScar && o.Capture != 0)
+        if (o.Map == CrystalScar && Minded(o))
+        {
+            if (PlayPoint(o, acts)) return;
+        }
+        else if (o.Map == CrystalScar && o.Capture != 0)
         {
             if (o.Self.Casting)
             {
@@ -1750,6 +1754,8 @@ public sealed partial class UtilityBrain : IBrain
         // (Ryze stood two minutes at their base while the three of them took his).
         var called = Minded(o) && _errand.Kind == TeamMind.Errand.Defend && o.Mind!.AllHome;
         if (called && Distance(me.Position, _errand.At) > 5500.0 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1500.0)) shopping = true;
+        // Nor home at all from a nexus about to fall.
+        if (Minded(o) && _errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < 1800.0) (healAt, shopping) = (0.0, false);
         if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping) && !(partnerFighting && hp >= 0.35))
         {
             _events.Add(new TeamEvent("recall", 0, 0, me.Position));
@@ -4853,7 +4859,15 @@ public sealed partial class UtilityBrain : IBrain
                             else Say(o, "push-tower", "On prend la tour, on reste ensemble", "Taking the tower, stay grouped", 90.0);
                         }
                         // Out of sight (the base's inner structures): it walks there first.
-                        if (s.Targetable) Attack(o, s.Id, s.Position, acts);
+                        // 1.0.0.150 (22 December 2026): so for any structure out of sight: an attack on it is no order, and three bots stood 16 s
+                        // on one spot between two lanes. They come to it by its lane, to where they see it from outside its reach: straight for it, the edge
+                        // of that reach was a jungle wall, and four of them stood behind it for eighty seconds.
+                        if (Minded(o) && !s.Visible && s.RoleLane >= 0 && s.RoleLane == o.LaneId && Distance(s.Position, me.Position) > s.AttackRange)
+                        {
+                            var before = LanePoint(o, Progress(o, s.Position) - (s.AttackRange + s.Radius + me.Radius + 250.0) / LaneLength(o));
+                            Move(o, Distance(before, me.Position) > 200.0 ? before : s.Position, acts, avoidTurrets: Distance(before, me.Position) > 200.0);
+                        }
+                        else if (s.Targetable) Attack(o, s.Id, s.Position, acts);
                         else Move(o, Toward(s.Position, me.Position, s.Radius + 300.0), acts);
                     }
                 break;
