@@ -100,9 +100,13 @@ public static class HeroAttackTimings
         return timing;
     }
 
-    /// <summary>The character attack slots in the order of the 0x0D slot byte (0x40 + index; <see cref="Combat.CombatRules.AttackSlot"/>).</summary>
+    /// <summary>
+    /// The character attack slots in the server's attack slot numbering (<see cref="Combat.CombatRules.AttackSlot"/>). Patch 150: 7-9 are
+    /// ExtraCritAttack1-3 (<see cref="AttackSlotChoice150"/>; the 150 bytes 0x45-0x47).
+    /// </summary>
     private static readonly string[] AttackSlotNames =
-        ["BaseAttack", "ExtraAttack1", "ExtraAttack2", "ExtraAttack3", "CritAttack", "MissAttack", "DodgeAttack"];
+        ["BaseAttack", "ExtraAttack1", "ExtraAttack2", "ExtraAttack3", "CritAttack", "MissAttack", "DodgeAttack",
+            "ExtraCritAttack1", "ExtraCritAttack2", "ExtraCritAttack3"];
 
     /// <summary>
     /// The period and wind-up of one swing of <paramref name="hero"/> in attack <paramref name="slot"/>. Batch 803: the 126 character loader
