@@ -1,5 +1,5 @@
 -- Nautilus, as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- Staggering Blow (NautilusPassive): his basic attacks root their target, once per target every 12 s (NautilusPassiveCheck).
+-- Staggering Blow (NautilusPassive): his basic attacks root their target, once per target every 9.75 s (NautilusPassiveCheck).
 -- Depth Charge marks its target at the cast start (Riot's 151 replay 079770ba: NautilusGrandLineTarget, 1 s, and its two indicators in the
 -- same frame as the cast, 3 casts of 3; the charge leaves 0.46 s later). The charge renews the mark for its whole run
 -- (NautilusGrandLine.lua): Riot's indicators stayed until the eruption although its buff said 1 s.

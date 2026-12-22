@@ -11,6 +11,8 @@
 -- the two are pulled to 75 units apart, at the point and the speeds fitted on Riot's 1.0.0.150/151 replays (NautilusAnchorDragMissile.lua); on
 -- terrain Nautilus goes to the wall at 1600. The chain (nautilus_q_mis_tar_base.troy, from the anchor to his right hand) and the dust trail last for the pull, and
 -- when it ends the enemy is thrown back a little (NautilusMinorKnockAway).
+-- The throw has its own cast time, 0.25 s: Riot's 1.0.0.150/151 servers sent the missile's cast answer with that windup beside the spell's own
+-- (74 of 74), the clip Spell1_idle 0.23 to 0.26 s after the cast and no hit before 0.33 s. Ours threw at the cast.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
@@ -36,10 +38,9 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "AnchorStart", PositionVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "AnchorLength", DestVarTable = "CharVars", SrcVar = "Step" } },
   { Function = BBSetVarInTable, Params = { DestVar = "AnchorEnd", DestVarTable = "CharVars", SrcVar = "EndPos" } },
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "NautilusFacingFix", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
   { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "EndPos", EndPosVar = "EndPos",
       OverrideCastPosition = false, SlotNumber = 0, SlotType = ExtraSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level",
-      OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false,
+      OverrideCoolDownCheck = true, FireWithoutCasting = false, UseAutoAttackSpell = false, ForceCastingOrChannelling = false,
       UpdateAutoAttackTimer = false } },
 }
 -- Nautilus's own pull (to the meeting point, or to the wall).
