@@ -108,6 +108,15 @@ public sealed record BotTuning
     [Tunable(-0.8, 0.4)] public double TeamStay { get; init; } = -0.1;
     [Tunable(2.0, 12.0)] public double TeamJoin { get; init; } = 6.0;
     [Tunable(0.15, 0.5)] public double TeamSpent { get; init; } = 0.3;
+    /// <summary>
+    /// 1.0.0.150 (22 December 2026): what keeps a bot on its errand on the Crystal Scar (TeamMind.Points.cs), in nexus health another share
+    /// of the team must be worth more: on its way, and on a channel; and how much of a share's worth is what it was the second before.
+    /// </summary>
+    [Tunable(0.0, 20.0)] public double PointHold { get; init; } = 5.0;
+    [Tunable(0.0, 30.0)] public double PointChannel { get; init; } = 10.0;
+    [Tunable(0.0, 0.9)] public double PointSmooth { get; init; } = 0.6;
+    /// <summary>What a champion's death is worth there beside its 2 nexus health: the time its side plays one short.</summary>
+    [Tunable(0.0, 40.0)] public double PointLife { get; init; } = 8.0;
     public string[] StrongJunglers { get; init; } = ["Warwick", "Udyr", "Nunu", "LeeSin", "Shyvana", "Jax", "XinZhao", "Trundle"];
 
     /// <summary>The jungler of <paramref name="champion"/> opens at a buff.</summary>

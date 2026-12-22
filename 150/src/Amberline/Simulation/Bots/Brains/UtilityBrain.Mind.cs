@@ -117,6 +117,13 @@ public sealed partial class UtilityBrain
     private void MindFight(Observation o, ref double bestAllin, ref double bestTrade)
     {
         if (!Minded(o) || _call.Stance == TeamMind.Stance.None) return;
+        if (BreakChannel(o, out var channeller))
+        {
+            if (OwnGuess.Contains(RetreatWhy)) { _scores[(int)Option.Retreat] = 0.0; RetreatWhy = ""; }
+            bestAllin = 0.92;
+            _allinTarget = channeller!.Id;
+            return;
+        }
         var me = o.Self.Unit;
         // The nexus falls first: nobody fights nor leaves.
         if (_errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < 1800.0)
@@ -150,7 +157,7 @@ public sealed partial class UtilityBrain
                 {
                     if (e.Dead || !e.Targetable || e.Kind != UnitKind.Hero) continue;
                     var away = Math.Max(0.0, Distance(e.Position, me.Position) - Strike(e));
-                    if (away > 900.0 || (UnderEnemyTurret(o, e.Position, 0.0) && !(edge > 0.6 && hp > 0.5) && !Dive(o, e))) continue;
+                    if (away > 900.0 || OffPoint(o, e) || (UnderEnemyTurret(o, e.Position, 0.0) && !(edge > 0.6 && hp > 0.5) && !Dive(o, e))) continue;
                     if (o.Lanes.Count == 3 && Distance(e.Position, o.EnemyFountain) < 1500.0) continue;
                     // A hero getting away for nothing is let go: only one it catches, one held, or one busy with a teammate.
                     var gone = away > 150.0 && !e.Immobile && e.Path.Count > 0 && e.MoveSpeed >= me.MoveSpeed - 10.0 &&
@@ -208,7 +215,7 @@ public sealed partial class UtilityBrain
     {
         if (!Minded(o) || o.Self.Casting || o.Self.Unit is not { Dead: false } me || me.HealthFraction < 0.4) return false;
         if (_option is Option.Retreat or Option.Allin or Option.Trade || _call.Stance != TeamMind.Stance.None) return false;
-        if (o.Mind!.JoinOf(me.Id, o.Time) is not { } at || !Cooperates("join", (uint)(at.X / 1500.0), o.Time)) return false;
+        if (o.Mind!.JoinOf(me.Id, o.Time) is not { } at || OffErrand(o, at) || !Cooperates("join", (uint)(at.X / 1500.0), o.Time)) return false;
         Task = "join";
         Move(o, at, acts);
         return true;
@@ -232,7 +239,7 @@ public sealed partial class UtilityBrain
             _wayAt = o.Time;
             var home = Distance(me.Position, o.OwnFountain);
             var goal = _call.Stance == TeamMind.Stance.Gather && Distance(_call.Rally, me.Position) > 300.0 ? _call.Rally
-                : o.Structures.Where(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, o.OwnFountain) < home - 200.0 &&
+                : o.Structures.Concat(o.Points).Where(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, o.OwnFountain) < home - 200.0 &&
                         !foes.Any(e => Distance(e.Position, s.Position) + 300.0 < Distance(me.Position, s.Position)))
                     .OrderBy(s => Distance(s.Position, me.Position)).Select(s => (Position2?)Toward(s.Position, o.OwnFountain, 250.0)).FirstOrDefault()
                     ?? o.OwnFountain;
