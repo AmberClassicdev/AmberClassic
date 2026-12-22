@@ -15,7 +15,7 @@ public sealed partial class UtilityBrain
     /// <summary>The structure of the open base (or the inhibitor) its team goes for now, as long as the team does not leave the fight there.</summary>
     private UnitView? Breach(Observation o)
     {
-        if (!Tuning.Breaches || !Minded(o) || o.Mind!.Laning || o.Map is Aram or CrystalScar || _errand.Kind != TeamMind.Errand.Press || _errand.Depth < 1.0) return null;
+        if (!TeamMind.Breaches(Tuning, o) || !Minded(o) || o.Mind!.Laning || _errand.Kind != TeamMind.Errand.Press || _errand.Depth < 1.0) return null;
         if (_errand.Why != "end" && (o.Self.Unit.HealthFraction < 0.4 || _call.Stance is TeamMind.Stance.Leave or TeamMind.Stance.Gather)) return null;
         foreach (var s in o.Structures)
             if (s.Id == _errand.Target) return s.Dead || (s.RoleLane >= 0 && s.Kind != UnitKind.Inhibitor) ? null : s;

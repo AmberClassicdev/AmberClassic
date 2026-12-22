@@ -129,7 +129,7 @@ public sealed partial class TeamMind
         if (near.Count >= 2) return (near.Count, 0.0, Dps(near));
         // The lane's route ends at the door of the base, 3000 short of the nexus on the Rift: a wave there read as one already at the nexus's
         // turrets, and the team went to them without it. Inside, where the lanes meet, the nearest wave of any lane is the one that comes.
-        if (_tuning.Breaches && s.RoleLane < 0 && lane.Route.Count > 1)
+        if (Breaches(_tuning, o) && s.RoleLane < 0 && lane.Route.Count > 1)
         {
             var length = MinimalBrain.Distance(lane.Route[^1], s.Position);
             var ours = o.Minions.Where(m => m.Team == _team && !m.Dead && MinimalBrain.Distance(m.Position, s.Position) < length + 1500.0)
@@ -149,6 +149,10 @@ public sealed partial class TeamMind
         var blocked = o.Minions.Count(m => m.Team != _team && !m.Dead && m.Lane == lane.Id && MinimalBrain.Distance(m.Position, front) < 1300.0);
         return (first.Count, Math.Clamp(way / 325.0 + blocked * 1.2, 0.0, 60.0), Dps(first));
     }
+
+    /// <summary>The maps where a lane stops at the door of the base. The Proving Grounds' one lane leads to the nexus (no gain measured there), and
+    /// the Crystal Scar has no base to open.</summary>
+    internal static bool Breaches(BotTuning tuning, Observation o) => tuning.Breaches && o.Map is not (GameMaps.Tutorial or GameMaps.CrystalScar);
 
     /// <summary>For the checks: the seconds until the wave of the lane that leads to a structure is there.</summary>
     internal double WaveArrives(Observation o, UnitView s) => Wave(o, Lanes(o).First(l => l.Next?.Id == s.Id), s).Eta;
@@ -586,7 +590,7 @@ public sealed partial class TeamMind
             var with = team.Where(m => Gap(m, u) < 1800.0).ToList();
             // One who comes up behind the others is not ahead of them. Counted so (game of 22 December 2026, 17:50 to 19:50), two stood 2300 short
             // of three who waited for them at the door of the base.
-            var there = !_tuning.Breaches ? with.Count
+            var there = !Breaches(_tuning, o) ? with.Count
                 : team.Count(m => Gap(m, u) < 1800.0 || MinimalBrain.Distance(m.Position, best.Position) < MinimalBrain.Distance(u.Position, best.Position));
             var ahead = there < Math.Max(2, (team.Count + 1) / 2) && with.Count < team.Count && !_ending;
             orders[u.Id] = new Orders(Errand.Press, bestLane, best.Id, best.Position, ahead ? SafeDepth(o, lane, with) : 1.0, _ending ? "end" : Lead > 0 ? "numbers" : baron ? "baron" : "lead", _pressBare);
