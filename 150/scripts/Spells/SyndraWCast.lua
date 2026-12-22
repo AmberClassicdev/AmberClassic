@@ -2,8 +2,8 @@
 -- The object flies to the point (at most CastRange away) and lands; a placemarker there carries the blast (this script as its buff, for
 -- the flight's time). Effects as the 1.0.0.150 stub SyndraWDebuff preloads them: Syndra_W_cas on the object's root bone at the throw,
 -- Syndra_W_land on it where it lands (154 of 154 landings) and Syndra_W_hit on each unit struck (the W5 names at rank 5).
--- Reconstruction (RiotZed 4.17, MIT, read for the sequence): the clip Spell2_throw; the object is moved by an arcing dash that takes
--- 0.15 s + distance / 2000 (gravity 110 up to 500 units, 78 up to 700, 68 up to 900, 40 beyond); a thrown minion leaves the hold
+-- Reconstruction (RiotZed 4.17, MIT, read for the sequence): the clip Spell2_throw; the object is moved by an arcing dash, its speed and
+-- gravity measured on Riot's throws (the steps below), and the blast goes off as it lands; a thrown minion leaves the hold
 -- before the blast and takes it like any unit there.
 -- V1.0.0.150: "Grab time reduced to 0.25 seconds from 0.33. Throw commands given during the grab time now execute immediately after the
 -- grab finishes." A throw pressed before CharVars.SyndraGrabEnd (SyndraWTooltip.lua) is kept with its point and cast again by the hold's
@@ -20,22 +20,57 @@ local Throw = {
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Range", OffsetAngle = 0,
         PositionVar = "TargetPos" } },
   } },
-  { Function = BBMath, Params = { Src1Var = "Distance", Src1Value = 0, Src2Value = 2000, DestVar = "Flight", MathOp = MO_DIVIDE } },
-  { Function = BBMath, Params = { Src1Var = "Flight", Src1Value = 0, Src2Value = 0.15, DestVar = "Flight", MathOp = MO_ADD } },
-  { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 40 } },
-  { Function = BBIf, Params = { Src1Var = "Distance", Value2 = 500, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
-    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 110 } },
-  } },
-  { Function = BBElseIf, Params = { Src1Var = "Distance", Value2 = 700, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
-    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 78 } },
-  } },
-  { Function = BBElseIf, Params = { Src1Var = "Distance", Value2 = 900, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
-    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 68 } },
-  } },
   { Function = BBSetVarInTable, Params = { DestVar = "Held", SrcVar = "SyndraHeld", SrcVarTable = "CharVars" } },
   { Function = BBDistanceBetweenObjectAndPoint, Params = { DestVar = "Throw", ObjectVar = "Held", PointVar = "TargetPos" } },
-  { Function = BBMath, Params = { Src1Var = "Throw", Src2Var = "Flight", Src1Value = 0, Src2Value = 0, DestVar = "Speed", MathOp = MO_DIVIDE } },
-  { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 100, DestVar = "Speed", MathOp = MO_MAX } },
+  -- The dash's speed and gravity go by steps of the distance the object flies. Riot's 154 throws (1.0.0.150 to 152 replays) use these pairs
+  -- alone; the limits between them are fitted (98 throws of 154 on their step, the others on one next to it).
+  { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1600 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 20 } },
+  { Function = BBIf, Params = { Src1Var = "Throw", Value2 = 120, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 800 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 550 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 200, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 800 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 275 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 300, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1025 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 175 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 500, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1100 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 135 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 550, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1200 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 110 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 610, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1200 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 75 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 770, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1300 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 62 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 890, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1400 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 57 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 940, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1500 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 47 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 1000, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1500 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 35 } },
+  } },
+  { Function = BBElseIf, Params = { Src1Var = "Throw", Value2 = 1085, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "Speed", SrcValue = 1500 } },
+    { Function = BBSetVarInTable, Params = { DestVar = "Gravity", SrcValue = 30 } },
+  } },
+  { Function = BBMath, Params = { Src1Var = "Throw", Src2Var = "Speed", Src1Value = 0, Src2Value = 0, DestVar = "Flight", MathOp = MO_DIVIDE } },
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
@@ -124,7 +159,9 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBTeleportToPosition, Params = { OwnerVar = "Thrown", CastPositionName = "LandPos" } },
   } },
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Thrown", AttackerVar = "Thrown", BuffName = "SyndraWBuff" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Radius", SpellName = "SyndraWCast", DataField = "CastRadius" } },
+  -- 275, not the record's CastRadius (210, the aiming circle). Riot's 1.0.0.1501 and 151 replays: 156 units hit, up to 272 from the landing.
+  -- 272 is the least it can be; the round 275 is a choice.
+  { Function = BBSetVarInTable, Params = { DestVar = "Radius", SrcValue = 275 } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "SyndraW", Effect = 2, LevelVar = "Level" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "SyndraW", DataField = "Coefficient" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Slow", SpellName = "SyndraW", Effect = 1, LevelVar = "Level" } },
