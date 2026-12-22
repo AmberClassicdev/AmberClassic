@@ -54,6 +54,8 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
     private readonly Patch150Units _units150 = new();
     private readonly Dictionary<long, long> _lastReceiveAt = new();
     private readonly Dictionary<long, (long At, LeagueEnetPeerStats Stats)> _peerSamples = new();
+    private const int PeerHealthSeconds = 10;
+    private readonly Dictionary<long, PeerLossWindow> _peerLoss = new();
     private readonly Dictionary<long, ReplicationObserver> _observers = new();
     private readonly Dictionary<long, long> _authenticationDeadlines = new();
     private readonly Dictionary<(string Event, string Reason), int> _authenticationOutcomeCounts = new();
@@ -416,9 +418,35 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
         {
             if (!peer.IsUsable || _peerSamples.TryGetValue(connectionId, out var previous) &&
                 now - previous.At < Stopwatch.Frequency) continue;
-            try { _peerSamples[connectionId] = (now, peer.Stats); }
-            catch (InvalidOperationException) { /* A retired peer uses its last sample. */ }
+            LeagueEnetPeerStats stats;
+            try { stats = peer.Stats; }
+            catch (InvalidOperationException) { continue; /* A retired peer uses its last sample. */ }
+            _peerSamples[connectionId] = (now, stats);
+            LogPeerHealth(connectionId, now, peer.ReliableQueued, stats);
         }
+    }
+
+    // One connection.health line per seated client every 10 s: the server-to-client half of what the client's own netlog shows.
+    private void LogPeerHealth(long connectionId, long now, long reliableQueued, LeagueEnetPeerStats stats)
+    {
+        if (!_peerLoss.TryGetValue(connectionId, out var window))
+        {
+            _peerLoss[connectionId] = new PeerLossWindow(now, reliableQueued, stats.PacketsSent, stats.PacketsLost);
+            return;
+        }
+        window.Sample(reliableQueued, stats.PacketsSent, stats.PacketsLost);
+        if (now - window.Since < PeerHealthSeconds * Stopwatch.Frequency) return;
+        if (_runtime.Session.Participant(connectionId) is { } participant)
+            _log!.Write("NET", "INFO", "connection.health", new Dictionary<string, object?>
+            {
+                ["connection_id"] = connectionId, ["player_id"] = participant.PlayerId,
+                ["game_time"] = _runtime.Session.HudTime,
+                ["wall_s"] = Math.Round((now - window.Since) / (double)Stopwatch.Frequency, 2),
+                ["reliable_queued"] = window.ReliableQueued, ["reliable_resent"] = window.Lost, ["commands_sent"] = window.Sent,
+                ["rtt_ms"] = stats.RoundTripTimeMs, ["rtt_variance_ms"] = stats.RoundTripTimeVarianceMs,
+                ["waiting_data_bytes"] = (ulong)stats.WaitingDataBytes,
+            });
+        window.Restart(now);
     }
 
     private void LogDisconnect(long connectionId, string reason, uint? eventData)
@@ -460,6 +488,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
         LogDisconnect(connectionId, reason, eventData);
         _lastReceiveAt.Remove(connectionId);
         _peerSamples.Remove(connectionId);
+        _peerLoss.Remove(connectionId);
         _authenticationDeadlines.Remove(connectionId);
         Send(DetachSeat(_runtime, connectionId));
         if (_observers.Remove(connectionId, out var observer))
@@ -617,6 +646,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
         _peers.Clear();
         _lastReceiveAt.Clear();
         _peerSamples.Clear();
+        _peerLoss.Clear();
         _authenticationDeadlines.Clear();
         FlushAuthenticationOutcomeSummaries(_monotonicTimestamp(), force: true);
         if (_ownsHost) _host.Dispose();
