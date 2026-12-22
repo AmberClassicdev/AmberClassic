@@ -230,6 +230,10 @@ public sealed partial class TeamMind
             var raiders = o.Enemies.Where(e => !e.Dead && MinimalBrain.Distance(e.Position, s.Position) < 1700.0).ToList();
             var basic = s.RoleLane < 0 || s.Kind == UnitKind.Inhibitor;
             if (raiders.Count == 0 || (Laning && raiders.Count < 3 && !basic)) continue;
+            // Those who are here before it falls may meet out of reach and go in together; whoever comes later comes as he comes. Fourteen
+            // seconds away counted as four, and the first one there fought alone.
+            var waves = o.Minions.Where(m => m.Team != _team && !m.Dead && MinimalBrain.Distance(m.Position, s.Position) < 1100.0).ToList();
+            var falls = TakeSeconds(s, raiders, with: waves.Count >= 2, waves.Sum(m => m.AttackDamage * (m.AttackPeriod > 0.05 ? 1.0 / m.AttackPeriod : 0.6) * 0.7));
             var held = new List<Fighter>();
             if (s.Kind == UnitKind.Turret) held.Add(Turret(s));
             var them = raiders.Select(e => Strength(e)).ToList();
@@ -242,7 +246,7 @@ public sealed partial class TeamMind
                 if (_racing && o.Structures.Any(x => x.Kind == UnitKind.Nexus && x.Team != _team && MinimalBrain.Distance(u.Position, x.Position) < 2500.0)) continue;
                 // Not one who stands at their turret: the one falling there is worth the one lost here.
                 if (!basic && OrdersOf(u.Id) is { Kind: Errand.Press or Errand.Boss } busy && MinimalBrain.Distance(u.Position, busy.At) < 2500.0) continue;
-                held.Add(Strength(u, Math.Min(eta, 4.0)));
+                held.Add(Strength(u, eta < falls - 4.0 ? 0.0 : eta));
                 if (free.Contains(u.Id)) sent.Add(u.Id);
                 if (Judge(held, them) >= 0.2) { won = true; break; }
             }
@@ -325,7 +329,9 @@ public sealed partial class TeamMind
             var sure = end || (heroes == 0 ? wave.Count >= 2 && wave.Eta <= arrive + 10.0 || bare < 1e5 : edge >= needed && done < 1e5 && !alone);
             if (!sure && finish) going = going.Where(g => g.Eta < 8.0).ToList();
             else if (!sure && !passing) continue;
-            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? 1.6 : 1.0) * (sure || finish ? 1.0 : part);
+            // The structure it is already at is finished before another is looked at: a team two steps from a turret with thirteen minions turned
+            // to the middle and back within thirty seconds, and took neither.
+            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id != _press ? 1.0 : arrive < 5.0 ? 3.0 : 1.6) * (sure || finish ? 1.0 : part);
             if (score <= bestScore) continue;
             (best, bestLane, bestScore, team, _ending) = (s, lane.Id, score, going.Select(g => g.Unit).ToList(), end);
         }
@@ -386,8 +392,9 @@ public sealed partial class TeamMind
             var kept = _boss == camp.Index && o.Time < _bossUntil;
             var going = fit.Where(u => free.Contains(u.Id) || (u.Player && MinimalBrain.Distance(u.Position, camp.Position) < 2000.0))
                 .Select(u => (Unit: u, Eta: Math.Max(0.0, Walk(u.Position, camp.Position) - 500.0) / Math.Max(200.0, u.MoveSpeed)))
-                .Where(x => x.Eta <= (Laning ? 9.0 : 14.0)).ToList();
-            if (going.Count < (baron ? treeline ? 3 : 4 : treeline || Lead > 0 ? 2 : 3)) continue;
+                .Where(x => x.Eta <= (Laning ? 9.0 : 20.0)).ToList();
+            // Dragon falls to two who last (its damage and theirs are weighed below); Baron wants the team.
+            if (going.Count < (baron ? treeline ? 3 : 4 : 2)) continue;
             var boss = camp.Monsters.OrderByDescending(m => m.Hp).First();
             var seen = o.Monsters.Where(m => m.Lane == camp.Index && !m.Dead).OrderByDescending(m => m.MaxHealth).FirstOrDefault();
             var health = seen is { Health: > 0.0 } ? seen.Health : boss.Hp;
