@@ -268,7 +268,7 @@ public sealed partial class TwistedTreelineScript
         AddAltarBuff(unit, LockBuff, AltarLockSeconds, hidden: true);
         if (before is Team.Order or Team.Chaos) _unitScripts.Buffs?.Remove(unit, PostLockBuff(before), null);
         AddAltarBuff(unit, PostLockBuff(altar.Owner), Permanent);
-        Effects?.StopAnimation(unit);
+        Effects?.StopAnimation(unit, blend: false);
         SetLockedAnimation(altar, true);
         if (capturer is not null && AwardGold is { } award)
             award(capturer, CaptureGold);

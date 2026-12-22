@@ -407,7 +407,7 @@ public static class SpellPackets
     /// <paramref name="name"/> is written here without its NUL; Patch150Wire appends it.
     /// </para>
     /// </summary>
-    public static PlaintextPacket StopAnimation(uint netId, bool blend = false, string name = "")
+    public static PlaintextPacket StopAnimation(uint netId, bool blend = true, string name = "")
     {
         ProtocolEncoding.RequireAsciiLength(name, 63, nameof(name));
         if (name.Contains('\0')) throw new ArgumentException("Animation name contains NUL.", nameof(name));
