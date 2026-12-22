@@ -497,12 +497,11 @@ public static class CombatChecks
             { AttackRange = 750, Radius = 88.4, CombatRadius = 88.4 };
         foreach (var type in new[] { UnitType.Hero, UnitType.Minion, UnitType.Turret, UnitType.Structure })
         {
+            // 1.0.0.150: edge to edge on the gameplay radii, like every other attacker; the pathing radius (31) has no part in it.
             var target = new Entity { UnitType = type, Radius = 31, CombatRadius = 80 };
-            var expected = 750 + 31 + (type is UnitType.Turret or UnitType.Structure ? 88.4 : 3);
-            TestAssert.Equal(expected, CombatService.AttackReach(turret, target));
-            target.CombatRadius += 50;
-            turret.CombatRadius += 50;
-            TestAssert.Equal(expected, CombatService.AttackReach(turret, target));
+            var expected = 750 + 88.4 + 80;
+            TestAssert.Near(expected, CombatService.AttackReach(turret, target), 1e-9);
+            expected = CombatService.AttackReach(turret, target);
             target.Position = new(expected, 0);
             TestAssert.True(CombatService.InRange(turret, target));
             target.Position = new(expected + .01, 0);
@@ -572,14 +571,14 @@ public static class CombatChecks
     {
         var rows = new (TurretTier Tier, Team Team, string Character, double ShippedRange, double EngineRange)[]
         {
-            (TurretTier.Outer, Team.Order, "OrderTurretNormal", 750.0, 800.0),
-            (TurretTier.Outer, Team.Chaos, "ChaosTurretWorm", 750.0, 800.0),
-            (TurretTier.Inner, Team.Order, "OrderTurretNormal2", 750.0, 800.0),
-            (TurretTier.Inner, Team.Chaos, "ChaosTurretWorm2", 750.0, 800.0),
-            (TurretTier.Inhibitor, Team.Order, "OrderTurretDragon", 750.0, 800.0),
-            (TurretTier.Inhibitor, Team.Chaos, "ChaosTurretGiant", 750.0, 800.0),
-            (TurretTier.Nexus, Team.Order, "OrderTurretAngel", 750.0, 800.0),
-            (TurretTier.Nexus, Team.Chaos, "ChaosTurretNormal", 750.0, 800.0),
+            (TurretTier.Outer, Team.Order, "OrderTurretNormal", 750.0, 750.0),
+            (TurretTier.Outer, Team.Chaos, "ChaosTurretWorm", 750.0, 750.0),
+            (TurretTier.Inner, Team.Order, "OrderTurretNormal2", 750.0, 750.0),
+            (TurretTier.Inner, Team.Chaos, "ChaosTurretWorm2", 750.0, 750.0),
+            (TurretTier.Inhibitor, Team.Order, "OrderTurretDragon", 750.0, 750.0),
+            (TurretTier.Inhibitor, Team.Chaos, "ChaosTurretGiant", 750.0, 750.0),
+            (TurretTier.Nexus, Team.Order, "OrderTurretAngel", 750.0, 750.0),
+            (TurretTier.Nexus, Team.Chaos, "ChaosTurretNormal", 750.0, 750.0),
             // Batch 204: the fountain shrines engage at their shipped 2250 (Data*AttackRange and Data*AcquisitionRange, read
             // like the lane turrets'). The owner's 1250 of batch 11 is withdrawn by the owner decision of 25 October 2026.
             // 1.0.0.150 ships 1250 for both shrine ranges (1.0.0.132: 2250).
@@ -600,7 +599,8 @@ public static class CombatChecks
             TestAssert.Equal(engine, stats.AcquisitionRange, $"{name} engine AcquisitionRange never exceeds its attack reach");
         }
         // Game 584's ".mark": Ezreal (radius 65) at (12645, 4165), the Chaos outer turret at (13459.6, 4284.2), about 823 apart.
-        // With 750 the reach was 818 and the turret held its fire; with the owner's 800 it is 868.
+        // The 750 counted to 65 + 3 past his centre was 818 and the turret held its fire (the owner's 800 stood in for it). Riot's rule
+        // counts it from the turret's edge: 750 + 88.4 + 65 = 903.
         var chaos = TurretRules.StatsFor(TurretTier.Outer, Team.Chaos, GameData.Default);
         var tower = new Entity(1, EntityKind.Turret, UnitType.Turret, Team.Chaos, new Position2(13459.6, 4284.2))
             { AttackRange = chaos.AttackRange, AcquisitionRange = chaos.AcquisitionRange, Radius = 88.4, CombatRadius = 88.4 };
@@ -617,7 +617,7 @@ public static class CombatChecks
             var world = new WorldState();
             var definition = MapDefinitions.Turrets.Single(t => t.Team == team && t.Tier == TurretTier.Fountain);
             var shrine = world.Register(new Entity(1, EntityKind.Turret, UnitType.Turret, team,
-                new(7000, 7000)) { Name = definition.Name });
+                new(7000, 7000)) { Name = definition.Name, CombatRadius = 88.4 });
             TurretRules.Initialize(shrine, 1, GameData.Default);
             // DEV-02: both shipped shrine inibins explicitly store both fields: 2250 in 1.0.0.132, 1250 in 1.0.0.150.
             var shipped = GameData.Default.Champion(team == Team.Order ? "OrderTurretShrine" : "ChaosTurretShrine");
@@ -642,13 +642,12 @@ public static class CombatChecks
             combat.CombatTick(4, regenerate: false);
             combat.CombatTick(0.05, regenerate: false);
             TestAssert.Equal(4000.0, target.Health, "shrine retains 1000 true damage");
-            // Batch 354 (owner, 26 October 2026): the shipped admission (AttackRange, target radius and three units) is capped by the
-            // shrine's perception bubble, 1350 centre to centre (CombatService.FountainSightCap). With the 1.0.0.150 1250 the admission,
-            // 1250 + 65 + 3 = 1318, is inside the bubble and sets the boundary.
-            TestAssert.Equal(1318.0, CombatService.AttackReach(shrine, target), "1.0.0.150: the shipped range, under the 1350 bubble");
-            target.Position = new(7000 + 1318, 7000);
+            // Batch 354 (owner, 26 October 2026): the reach is capped by the shrine's perception bubble, 1350 centre to centre
+            // (CombatService.FountainSightCap). 1.0.0.150: 1250 + 88.4 + 65 = 1403 is past it. Riot's 151 shrines (9 shots) fired to 1351.
+            TestAssert.Equal(1350.0, CombatService.AttackReach(shrine, target), "1.0.0.150: the 1350 bubble caps the edge-to-edge 1403");
+            target.Position = new(7000 + 1350, 7000);
             TestAssert.True(combat.CanAttack(shrine, target), "the boundary is inclusive");
-            target.Position = new(7000 + 1319, 7000);
+            target.Position = new(7000 + 1351, 7000);
             TestAssert.False(combat.CanAttack(shrine, target));
             TestAssert.True(combat.AcquireTurretTarget(shrine) is null);
             shrine.AttackCooldown = 0;
@@ -657,8 +656,8 @@ public static class CombatChecks
     }
 
     // Batch 354 (owner, 26 October 2026): the boundary is the shrine's perception bubble, 1350 centre to centre, inside its shipped 2250
-    // reach (the check was combat.shrine-1250-boundary, then combat.shrine-2250-boundary in batch 204). 1.0.0.150 ships 1250, so there the
-    // shipped reach (1318 with the admission) is the boundary.
+    // reach (the check was combat.shrine-1250-boundary, then combat.shrine-2250-boundary in batch 204). 1.0.0.150 ships 1250, whose
+    // edge-to-edge reach (1403 on a champion) is past the bubble too.
     [Check("combat.shrine-perception-bubble-boundary")]
     public static void ShrineRangeBoundaryGatesAcquisitionRetentionAndRetaliation()
     {
@@ -668,7 +667,7 @@ public static class CombatChecks
             var world = new WorldState();
             var definition = MapDefinitions.Turrets.Single(t => t.Team == team && t.Tier == TurretTier.Fountain);
             var shrine = world.Register(new Entity(1, EntityKind.Turret, UnitType.Turret, team,
-                definition.Position) { Name = definition.Name });
+                definition.Position) { Name = definition.Name, CombatRadius = 88.4 });
             TurretRules.Initialize(shrine, 1, GameData.Default);
             var target = world.Register(new Entity(2, EntityKind.Hero, UnitType.Hero,
                 MinionDefinitions.Opposing(team), shrine.Position)
@@ -678,14 +677,11 @@ public static class CombatChecks
             var transport = new TestTransport();
             var combat = new CombatService(world, new TestHooks(), transport, new FixedRandomSource(.5));
             var direction = team == Team.Order ? 1 : -1;
-            // Batch 354: the bubble (1350) caps the shipped AttackRange with its target-radius and +3 admission. In 1.0.0.132 the
-            // shipped 2250 was past the cap and the cap set the boundary; the 1.0.0.150 1250 (1318 with the admission) is inside it,
-            // so the shipped range sets the boundary and the cap changes nothing.
+            // Batch 354: the bubble (1350) caps the reach.
             var bubble = Amberline.Network.Replication.VisibilityRules.TerrainVisionRange(shrine);
             TestAssert.Equal(1350.0, bubble, "the shrine's CharacterData PerceptionBubbleRadius (absent, default 1350)");
-            var reach = shrine.AttackRange + target.Radius + 3;
-            TestAssert.Equal(1318.0, reach, "1.0.0.150: 1250 + 65 + 3");
-            TestAssert.True(reach < bubble, "the shipped range, not the cap, sets the boundary");
+            var reach = bubble;
+            TestAssert.True(shrine.AttackRange + shrine.CombatRadius + target.CombatRadius > bubble, "the cap, not the shipped range, sets the boundary");
             target.Position = shrine.Position + new Position2(direction * (reach + 1), 0);
             TestAssert.False(combat.CanAttack(shrine, target));
             TestAssert.True(combat.AcquireTurretTarget(shrine) is null);
