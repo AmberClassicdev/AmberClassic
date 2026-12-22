@@ -383,7 +383,9 @@ public sealed partial class TeamMind
             var lane = s.RoleLane >= 0 ? s.RoleLane : lanes.OrderBy(l => MinimalBrain.Distance(PointAt(l.Route, Along(l.Route, raid[0].Position)), raid[0].Position)).First().Id;
             // Behind it, on our side, until those there win with it.
             var behind = Behind(o, lanes, s, 1000.0);
-            var here = sent.Where(u => MinimalBrain.Distance(u.Position, s.Position) < 1500.0 || MinimalBrain.Distance(u.Position, behind) < 900.0).Select(u => Strength(u)).ToList();
+            // One who stands as near to them is there too: four walked back from two of them to the meeting place, and the inhibitor fell.
+            var here = sent.Where(u => MinimalBrain.Distance(u.Position, s.Position) < 1500.0 || MinimalBrain.Distance(u.Position, behind) < 900.0 ||
+                raid.Any(e => MinimalBrain.Distance(u.Position, e.Position) < 1500.0)).Select(u => Strength(u)).ToList();
             if (shoots) here.Add(Turret(s));
             var gathered = here.Count(f => !f.Turret) >= sent.Count + due;
             // Those who have gone in stay in unless it turns; and the nexus and its turrets are fought for by all there are, won or not:
@@ -465,6 +467,8 @@ public sealed partial class TeamMind
             if (going.Count == 0) continue;
             var arrive = going[going.Count / 2].Eta;
             var units = going.Select(g => g.Unit).ToList();
+            // One its minions bring down before anybody is there needs nobody: the five walked half of a won window to a turret that fell without them.
+            if (_steady && !open && wave.Count >= 4 && wave.Eta <= 0.0 && WaveSeconds(s, [], wave.Count, wave.Dps) < arrive - 4.0) continue;
             // With its wave from the moment it is there, or bare-handed at once, whichever is sooner done.
             var with = Math.Max(arrive, wave.Eta) + WaveSeconds(s, units, wave.Count, wave.Dps);
             var bare = arrive + BareSeconds(s, units);
