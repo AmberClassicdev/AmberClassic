@@ -345,7 +345,12 @@ public sealed partial class CombatService : IEndOfGameEngine
         var late = attacker.AttackLateSeconds;
         windup = Math.Max(0.0, windup - late);
         attacker.AttackLateSeconds = 0.0;
-        attacker.AttackCooldown = attacker.UnitType == UnitType.Turret ? TurretRules.LaneShotPeriod(attacker, period, _time) : period;
+        attacker.AttackCooldown = period;
+        // A lane turret's recorded time between two shots (TurretRules.RecordedShotPeriod), counted from its timer's end so the steps do not
+        // round it up.
+        if (attacker.UnitType == UnitType.Turret &&
+            TurretRules.RecordedShotPeriod(attacker, period, TurretRules.StandingTurrets(_world.Entities.Values)) is { } shotPeriod)
+            attacker.AttackCooldown = Math.Max(0.0, shotPeriod - late);
         // A lane minion's or camp monster's recorded period (CombatRules.RecordedPeriodDelay), counted from its timer's end so the steps do not
         // round it up.
         if (CombatRules.RecordedPeriodDelay(attacker) is var recordedDelay && recordedDelay > 0.0)
