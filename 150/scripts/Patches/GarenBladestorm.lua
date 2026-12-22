@@ -6,6 +6,8 @@
 -- Same notes: "Ignores unit collision during Judgment but takes a 20% movement speed penalty when spinning through minions". The 132 script
 -- already ghosts him; the penalty is added: while an enemy minion stands within 100 of him (a choice: the notes give no distance; 100 is
 -- about the sum of the two collision radii, so "through" a minion), his movement speed is 20% lower.
+-- The penalty is a multiplicative slow, as before 0.1.28: the two clear cases in Riot's replays, one 1.0.0.151 game, leave 0.8 of the speed with
+-- a bonus on him (401.7 to 321.4); none points to a sum with his bonuses.
 -- The end of the spin fades out of Spell3: the shipped call says Blend = false, Riot's 1.0.0.150/151 servers sent the blended stop
 -- (0x28 flags 3) every time. The clip itself is not locked: flags 0x81 on 739 of 739 plays (the shipped call says Lock = true, 0xA1).
 Patches = {
@@ -32,7 +34,7 @@ Patches = {
   } },
   { Global = "BuffOnUpdateStatsBuildingBlocks", Append = {
     { Function = BBIf, Params = { Src1Var = "ThroughMinions", Src1VarTable = "InstanceVars", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", Delta = -0.2 } },
+      { Function = BBIncStat, Params = { Stat = IncPercentMultiplicativeMovementSpeedMod, TargetVar = "Owner", Delta = -0.2 } },
     } },
   } },
 }

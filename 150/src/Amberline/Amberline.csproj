@@ -37,6 +37,8 @@
     <!-- 1.0.0.150 copies: a unit's size follows its model scale and form (HitRadius.cs), and a line meets a unit as its head passes the unit's
          centre (LineContact.cs), as on Riot's 150 and 151 servers. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\CombatService.PendingHits.cs" />
+    <!-- 1.0.0.150 copy: a heal factor (Grievous Wound, Spirit Visage, the Proving Grounds aura) does not touch regeneration. -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\CombatService.Regeneration.cs" />
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbSpellTargeting.cs" />
     <!-- 1.0.0.150 copy: Nidalee's Pounce drops a move order it leaps past (patch notes V1.0.0.141). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbScriptMoves.cs" />
