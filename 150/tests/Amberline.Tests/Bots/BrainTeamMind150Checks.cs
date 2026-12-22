@@ -131,6 +131,18 @@ public static partial class BrainChecks
         var under = new TeamMind(Team.Order, null);
         under.See(o);
         TestAssert.Equal(TeamMind.Stance.Leave, under.FightOf(Me).Stance, "under it, they do not stay");
+        // With seventeen grown minions of theirs around them they are the stronger side.
+        for (var i = 0; i < 17; i++)
+        {
+            var m = Minion((uint)(100 + i), Team.Order, 6900 + 20 * i);
+            (m.AttackDamage, m.AttackPeriod) = (60, 1.0);
+            o.Minions.Add(m);
+        }
+        o.Time += 1.0;
+        under.See(o);
+        o.Time += 1.0;
+        under.See(o);
+        TestAssert.True(under.FightOf(Me).Stance != TeamMind.Stance.Leave, $"nobody turns back with two waves around ({under.FightOf(Me).Edge:0.00})");
     }
 
     [Check("brain.team-mind-fears-those-it-does-not-see")]
