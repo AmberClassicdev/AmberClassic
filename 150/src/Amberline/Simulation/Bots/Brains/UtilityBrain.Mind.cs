@@ -59,6 +59,13 @@ public sealed partial class UtilityBrain
     private bool Shoving(Observation o) => Minded(o) && o.Map != CrystalScar && !o.Mind!.Laning &&
         _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press or TeamMind.Errand.Defend;
 
+    /// <summary>The team's mind has given it a lane's waves to take.</summary>
+    private bool Waved(Observation o) => Minded(o) && Tuning.Waves && !o.Mind!.Laning && _errand.Kind == TeamMind.Errand.Lane;
+
+    /// <summary>A minion further along the lane than the team's mind holds safe for it; one it reaches from where it may stand is not.</summary>
+    private bool TooDeep(Observation o, UnitView m) => Waved(o) &&
+        Progress(o, m.Position) > _errand.Depth + (o.Self.Unit.AttackRange + 150.0) / LaneLength(o);
+
     private void TakeLane(Observation o, int lane)
     {
         var route = lane >= 0 && lane < o.Lanes.Count ? o.Lanes[lane] : o.SideLanes.TryGetValue(lane, out var side) ? side : null;
