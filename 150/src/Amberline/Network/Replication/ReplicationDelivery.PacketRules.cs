@@ -169,7 +169,11 @@ public sealed partial class ReplicationDelivery
         // Patch 132: 0xF4 UnitTargetableStatusChanged goes the same way. Its handler stores the two values
         // on the unit with no visibility test and the reveal's 0xC3 carries no targetability, so it is unit state no reveal repeats.
         // Reconstruction: its mixin policy is not in the 132 client's type names; 126 replicated the two values as 0xCC fields instead.
-        return global || packet.Plaintext.Span[0] is 0x80 or 0x2B or 0x34 or 0x35 or 0x1A or 0x9A or 0x9F or 0xBB or 0x54 or 0xD8 or
+        // 0x6F SetAnimStates (BBOverrideAnimation, BBClearOverrideAnimation; 150's 0x68), the whole override map: Riot's 150 and 151 player
+        // replays hold it for units the player does not see (16 replays: 2 384 of them between a unit's 0x55 and its next 0xC3, 243 with an empty
+        // map). The reveal only repeats a map that is not empty (BuildBuffs), so a clear routed by sight was lost for good:
+        // KogMawIcathianSurprise clears Run -> RunDead right after its BBForceDead, and an enemy who lost him there kept RunDead after the respawn.
+        return global || packet.Plaintext.Span[0] is 0x80 or 0x2B or 0x34 or 0x35 or 0x1A or 0x6F or 0x9A or 0x9F or 0xBB or 0x54 or 0xD8 or
                 CombatPackets.UnitTargetableStatusOpcode ||
             IsOwnerClientOnly(packet) || IsUltimateCooldown(packet) || required.Any(reference => routeVisible.Contains(reference.NetId));
     }
