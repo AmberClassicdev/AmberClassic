@@ -122,6 +122,22 @@ public static class EffectLife150Checks
         NoFailure(match);
     }
 
+    [Check("authored150.fox-fire-and-pale-cascade-sound-as-they-run-out")]
+    public static void OrbsRunOut()
+    {
+        // Riot's 1.0.0.150/151 replays: with a flame or an orb left when the time is up (Diana: 119 of 119 ends at 4 s, no other end).
+        foreach (var champion in new[] { "Ahri", "Diana" })
+        {
+            using var match = Arena(champion, 3000);
+            TestAssert.True(match.Cast(1, match.Hero), $"{champion}'s W casts");
+            match.Advance(3.0);
+            TestAssert.Equal(0, Ids(match, "Ahri_foxfire_obd-sound.troy").Count, $"{champion}: nothing while they turn");
+            match.Advance(3.0);
+            TestAssert.Equal(1, Ids(match, "Ahri_foxfire_obd-sound.troy").Count, $"{champion}: the sound once they run out");
+            NoFailure(match);
+        }
+    }
+
     [Check("authored150.brand-second-attack-runs-its-own-script")]
     public static void BrandAttacks()
     {
