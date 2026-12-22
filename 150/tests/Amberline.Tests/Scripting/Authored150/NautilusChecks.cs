@@ -234,8 +234,8 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, drops.Count, "Ashe, 247 behind Annie, is hit once: " + string.Join(", ", drops));
         TestAssert.Near(Mitigated150(Effect150("NautilusGrandLine", 1, 1) + Ap150(nautilus, "NautilusGrandLine"), ashe.SpellBlock),
             drops[0].Damage, 2.0, "the damage of an enemy on the way");
-        TestAssert.Near(120.0 / Math.Sqrt(2.0), ashe.Position.X - before.X, 12.0, "thrown straight away from Annie, x");
-        TestAssert.Near(120.0 / Math.Sqrt(2.0), ashe.Position.Z - before.Z, 12.0, "thrown straight away from Annie, z");
+        TestAssert.Near(125.0 / Math.Sqrt(2.0), ashe.Position.X - before.X, 12.0, "thrown straight away from Annie, x");
+        TestAssert.Near(125.0 / Math.Sqrt(2.0), ashe.Position.Z - before.Z, 12.0, "thrown straight away from Annie, z");
     }
 
     [Check("scripting.authored150-nautilus-passive-roots-once-per-target")]
