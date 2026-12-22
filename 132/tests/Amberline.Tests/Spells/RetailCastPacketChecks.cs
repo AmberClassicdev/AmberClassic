@@ -264,4 +264,61 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.False(hero.Buffs.Any(b => b.Name == "RegenerationPotion"), "a full health hero drinks nothing");
         TestAssert.True(hero.ActiveScriptChannels > 0, "and the Recall goes on");
     }
+
+    [Check("items-used-in-every-channel-stop-it-unless-uncancellable")]
+    public static void ItemUseInEveryChannel()
+    {
+        // The channels a player's own cast may stop, and the ones that carry CantCancelWhileChanneling. The recorded games hold a potion in
+        // Meditate, Monsoon, the Recall and the capture; the client's rule is the same for every spell of the first list.
+        foreach (var (champion, slot, seconds, goesOn) in new[]
+                 {
+                     ("FiddleSticks", 1, 1.0, false), ("Galio", 3, 0.8, false), ("Pantheon", 2, 0.6, false), ("Pantheon", 3, 1.0, false),
+                     ("Malzahar", 3, 1.0, false), ("Katarina", 3, 1.0, false), ("Nunu", 3, 1.0, false), ("Gragas", 1, 0.7, false),
+                     ("MissFortune", 3, 1.0, false), ("FiddleSticks", 3, 1.0, true), ("Caitlyn", 3, 1.0, true), ("Warwick", 3, 1.0, true),
+                     ("Karthus", 3, 1.0, true),
+                 })
+        {
+            using var match = new Match(champion, Team.Order);
+            var hero = match.Hero(0);
+            var spell = $"{champion} slot {slot}";
+            hero.Inventory = [new(2003, 2), null, null, null, null, null];
+            match.Runtime.Tick(0.05);
+            hero.Health = 300;
+            match.Cast(0, slot, match.Hero(1));
+            for (var elapsed = 0.0; elapsed < seconds - 1e-9; elapsed += 0.05) match.Runtime.Tick(0.05);
+            TestAssert.True(hero.ActiveScriptChannels > 0, $"{spell} is being channelled");
+            match.Cast(0, SpellSystem.ChampionSlotCount, hero);
+            TestAssert.True(hero.Buffs.Any(b => b.Name == "RegenerationPotion"), $"{spell}: the potion is drunk");
+            TestAssert.Equal(1, hero.Inventory[0]?.Count ?? 0, $"{spell}: one charge is gone");
+            TestAssert.Equal(goesOn, hero.ActiveScriptChannels > 0, $"{spell}: the channel goes on");
+        }
+    }
+
+    [Check("summoner-spells-leave-a-channel-running")]
+    public static void SummonerSpellLeavesTheChannel()
+    {
+        // The recorded pairs: Ignite in Drain, Nether Grasp, Death Lotus and Heartseeker, and Clairvoyance in the Recall.
+        foreach (var (champion, slot, summoner, goesOn) in new[]
+                 {
+                     ("FiddleSticks", 1, "SummonerDot", true), ("Malzahar", 3, "SummonerDot", true), ("Katarina", 3, "SummonerDot", true),
+                     ("Annie", SpellSystem.RecallSlot, "SummonerClairvoyance", true), ("Annie", SpellSystem.RecallSlot, "SummonerFlash", false),
+                 })
+        {
+            using var match = new Match(champion, Team.Order);
+            var hero = match.Hero(0);
+            hero.SummonerSpells[0] = summoner;
+            hero.SummonerCooldowns[0] = 0;
+            match.Runtime.Tick(0.05);
+            match.Cast(0, slot, slot == SpellSystem.RecallSlot ? hero : match.Hero(1));
+            for (var i = 0; i < 20; i++) match.Runtime.Tick(0.05);
+            TestAssert.True(hero.ActiveScriptChannels > 0, $"{champion} slot {slot} is being channelled");
+            var target = match.Hero(1);
+            TestAssert.True(match.Runtime.Spells.HandleCastRequest(hero, new SpellCastRequest(0, true,
+                new Position3(target.Position.X, 0, target.Position.Z), new Position3(target.Position.X, 0, target.Position.Z), target.NetId),
+                match.Runtime.World.Clock.Now()), $"{summoner} is cast");
+            TestAssert.Equal(goesOn, hero.ActiveScriptChannels > 0, $"{champion} slot {slot}: the channel goes on after {summoner}");
+            for (var i = 0; i < 4; i++) match.Runtime.Tick(0.05);
+            TestAssert.Equal(goesOn, hero.ActiveScriptChannels > 0, $"{champion} slot {slot}: and still after a few steps");
+        }
+    }
 }

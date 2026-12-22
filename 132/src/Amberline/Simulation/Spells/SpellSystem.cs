@@ -415,8 +415,13 @@ public sealed partial class SpellSystem
                 return true;
             }
             if (!HandleSummonerCast(hero, req, now)) return false;
-            // A refused cast leaves a running recall alone; the accepted one ends it (the cast replaces the client's channel).
-            OnSpellRequestAccepted(hero);
+            // A summoner spell leaves a running channel alone, Recall's included. Recorded 1.0.0.132 games (264 games, 22 December 2026),
+            // summoner spells cast while a channel ran, Flash apart: it went on in 102 of 106 (Ignite 63 of 65 in eight channels, Clairvoyance 20 of 20 in
+            // the Recall and Monsoon, Exhaust 11 of 11, Teleport 3 of 4); in the other four a stop came at the same time or within 60 ms.
+            // Flash ended the channel every time: its own SelfExecute runs BBStopChanneling.
+            // The client agrees: its cast handler sends a spell with BelongsToAvatar (every summoner spell) to the avatar's spellbook, and only a
+            // cast in the champion's own spellbook stops that book's SpellCaster (Spellbook::Client_DoCastSpell). An item is such a cast and does
+            // end the channel (ItemService.StopChannelForCast).
             hero.MatchStatistics.RecordCast(req.Slot, summoner: true);
             return true;
         }
