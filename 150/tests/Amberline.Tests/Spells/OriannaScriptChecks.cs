@@ -222,7 +222,7 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(.6 + 1.0 / 30.0);
         var far = OriannaBall(match, Team.Order);
         hero.Position = new Position2(far.Position.X - (radii + 1126.0), far.Position.Z);
-        match.Runtime.Tick(.1);
+        match.Runtime.Tick(.1 + HolderPass150.Lag); // the ball's first pass comes anywhere inside its first interval (SpellSystem.StepSelfUpdate)
         TestAssert.True(hero.Buffs.Any(buff => buff.Name == "OrianaGhostSelf"), "a gap of 1126 sends the ball back to her");
     }
 
