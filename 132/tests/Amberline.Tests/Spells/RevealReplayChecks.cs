@@ -137,17 +137,13 @@ public static partial class ChampionLiveRegressionChecks
     }
 
 
-    // Batch 763 (owner report, 12 November 2026: after slot 0 (HideInShadows) and a recall the stealth particle came back, and again whenever the
-    // camera came back to the caster). HideInShadows.TargetExecute creates its cast particle (EffectIDVar 'a' in NextBuffVars) and no script
-    // removes it; three of its four emitters are single-particle with no e-life, so the client keeps the system until a 0x3D and fires the
-    // particles again each time it comes back into view (GameData.EndlessParticleSeconds). Every client that saw the cast (the caster's, an ally's,
-    // an enemy's) gets the kill once the particles have played (1.5 s), and nothing creates it again: not the recall, not a fog re-entry.
-    [Check("spells-endless-cast-effect-is-killed-once-shown-and-never-replayed")]
-    public static void EndlessCastEffectIsKilledOnceShownAndNeverReplayed()
+    // Owner report, 12 November 2026: after slot 0 (HideInShadows) and a recall the stealth particle came back, and again whenever the camera came back
+    // to the caster. HideInShadows.TargetExecute creates its cast particle and no script removes it. Riot's 1.0.0.132 server never kills it either (0 of 276
+    // in the replays): its flags bit 0x20 keeps the client from starting it again. Nothing creates it a second time: not the recall, not a fog re-entry.
+    [Check("spells-endless-cast-effect-is-never-killed-and-never-replayed")]
+    public static void EndlessCastEffectIsNeverKilledAndNeverReplayed()
     {
         const string swirl = "twitch_invis_cas";
-        TestAssert.Near(1.5, GameData.Default.EndlessParticleSeconds(swirl + ".troy") ?? -1.0, 1e-6, "the swirl's emitters never end; its particles live 1.5 s");
-        TestAssert.True(GameData.Default.EndlessParticleSeconds("TeleportHome.troy") is null, "a system with finite emitters ends on its own");
         using var match = new Match("Twitch", Team.Order, ally: true, allyChampion: "Annie");
         var caster = match.Hero(0);
         var enemy = match.Hero(1);
@@ -155,8 +151,6 @@ public static partial class ChampionLiveRegressionChecks
         match.Hero(2).Position = new Position2(7150, 7000);
         enemy.Position = new Position2(7300, 7000);
         match.Runtime.Delivery.Flush(); match.Clear();
-        var start = match.Runtime.World.Clock.Now();
-        var kills = new double[match.Captures.Count];
         var wire = match.Captures.Select(_ => new Capture()).ToArray();
         uint id = 0;
         void Run(double seconds)
@@ -171,8 +165,6 @@ public static partial class ChampionLiveRegressionChecks
                         if (id == 0 && Opcode(packet) == FxPackets.CreateGroupOpcode &&
                             BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[6..]) == SpellPackets.BuffNameHash(swirl))
                             id = packet.EntityReferences.First(reference => reference.Role == LeaguePacketEntityRole.Create).NetId;
-                        if (id != 0 && Opcode(packet) == FxPackets.KillOpcode && BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]) == id)
-                            kills[seat] = match.Runtime.World.Clock.Now() - start;
                         wire[seat].Packets.Add(packet);
                     }
                     match.Captures[seat].Packets.Clear();
@@ -186,9 +178,7 @@ public static partial class ChampionLiveRegressionChecks
         for (var seat = 0; seat < wire.Length; seat++)
         {
             TestAssert.Equal(1, EffectCreatesNamed(wire[seat], id, swirl), $"seat {seat}: one create at the cast");
-            TestAssert.Equal(1, CountKill(wire[seat], id), $"seat {seat}: the kill once the swirl has played");
-            TestAssert.True(kills[seat] is >= 1.5 and <= 1.7, $"seat {seat}: killed {kills[seat]:0.##} s after the cast, after its 1.5 s and within two steps");
-            TestAssert.False(match.Runtime.Session.Participants[seat].View.Effects.Contains(id), $"seat {seat}: the view no longer holds it");
+            TestAssert.Equal(0, CountKill(wire[seat], id), $"seat {seat}: no kill");
         }
         // The recall breaks the stealth (Recall's CastingBreaksStealth) and takes the caster home; he comes back and the enemy loses and regains him.
         match.Cast(0, SpellSystem.RecallSlot, caster);
@@ -205,7 +195,7 @@ public static partial class ChampionLiveRegressionChecks
         for (var seat = 0; seat < wire.Length; seat++)
         {
             TestAssert.Equal(1, CountCreatesNamed(wire[seat], swirl), $"seat {seat}: never created again (recall, fog re-entry)");
-            TestAssert.Equal(1, CountKill(wire[seat], id), $"seat {seat}: one kill");
+            TestAssert.Equal(0, CountKill(wire[seat], id), $"seat {seat}: still no kill");
         }
     }
 
