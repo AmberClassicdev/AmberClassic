@@ -1007,10 +1007,19 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BbBuffInstance, System.Runtime.CompilerServices.StrongBox<uint>> BuffPackages150 = new();
 
+    /// <summary>The package key of a buff that <paramref name="frame"/> adds: the adding script's, but Orianna's buffs go under their own script's.</summary>
+    internal static uint BuffPackage150(string buffName, BbHookFrame frame, WorldState world, Amberline.Data.GameDataPaths paths)
+    {
+        var caster = frame.Caster ?? frame.Owner;
+        if (caster is { OwnerNetId: not 0 } && world.Get(caster.OwnerNetId) is { UnitType: UnitType.Hero } owner) caster = owner;
+        var orianna = caster is null ? 0 : ScriptPackages150.OriannaPackageOf(buffName, caster);
+        return orianna != 0 ? orianna : EffectPackage150(frame, world, paths);
+    }
+
     /// <summary>Notes the 150 package key of the script run that added <paramref name="buff"/> (BbBuffRuntime, at the buff's first add).</summary>
     internal static void NoteBuffPackage150(BbBuffInstance buff, BbHookFrame frame, WorldState world, Amberline.Data.GameDataPaths paths)
     {
-        var package = EffectPackage150(frame, world, paths);
+        var package = BuffPackage150(buff.Name, frame, world, paths);
         if (package != 0) BuffPackages150.AddOrUpdate(buff, new System.Runtime.CompilerServices.StrongBox<uint>(package));
     }
 
