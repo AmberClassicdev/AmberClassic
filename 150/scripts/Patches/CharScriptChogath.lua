@@ -1,11 +1,14 @@
 -- NOT RETAIL. CharScriptChogath (1.0.0.132 script), Vorpal Spikes as Riot's server played it on the 1.0.0.150 protocol.
 -- Width: the 150 client has six spike records (Chogath ExtraSpell1-6, VorpalSpikesMissle to VorpalSpikesMissle6, each a wider line, tooltip
 -- "Spikes grow wider as Cho'Gath gains Feast stacks"); the 132 script fires the first alone. Which record flies is read from the three
--- spectator replays of 1.0.0.151 that have Cho'Gath (LoLReplay, same protocol, no Cho'Gath change in the 151 notes; no 150 replay has
--- him), MissileReplication names against the Feast count (BuffUpdateCount) and the Feast rank (UpgradeSpellAns):
+-- spectator replays of 1.0.0.151 that have Cho'Gath (LoLReplay, same protocol, no Cho'Gath change in the 151 notes; no 150 replay had
+-- him then), MissileReplication names against the Feast count (BuffUpdateCount) and the Feast rank (UpgradeSpellAns):
 --   rank 1, stacks 1-6: records 1 1 2 2 3 3;  rank 2, stacks 2-6: 2 3 3 4 5;  rank 3, stacks 3-6: 3 4 5 6.
 -- That is the size Feast_internal adds (stacks x 0.07 / 0.11 / 0.15) in steps of 0.15, rounded up. Never seen and filled in by that same
 -- rule: rank 2 with 1 stack (record 1), rank 3 with 1 and 2 stacks (records 1 and 2).
+-- Start and aim: the volley leaves the ground 25 in front of him and flies toward the unit he attacks (the 132 script aims 550 straight
+-- ahead of him and leaves the start to the client, which takes his head bone). All 308 volleys of the 1.0.0.150 replay and 1449 of the 1450
+-- of the 151 ones have the launch position bit and that start; the aim is the position the attacked unit gives in its own attack packet.
 -- Battlecast Prime Cho'Gath (skin 5; its particles and clips are in the 150 client, CharScriptChogath's 150 stub preloads
 -- chogath_battlecast_vorpal_cas.troy): each volley plays the clip VorpalSpikes (PlayAnimation flags 0x80, 466 times in the two 151
 -- replays with the skin) and draws Chogath_Battlecast_Vorpal_Cas.troy on L_ShoulderArmor and R_ShoulderArmor (466 pairs); learning the
@@ -41,7 +44,8 @@ Patches = {
       { Function = BBElseIf, Params = { Src1Var = "SpikeStacks", Value2 = 3, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "SpikeSlot", SrcValue = 1 } } } },
     } },
-    { Function = "Matched", Set = { SlotNumberVar = "SpikeSlot" } },
+    { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 25, OffsetAngle = 0, PositionVar = "SpikeStart" } },
+    { Function = "Matched", Set = { SlotNumberVar = "SpikeSlot", PosVar = "Target", OverrideCastPosition = true, OverrideCastPosVar = "SpikeStart" } },
     { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "ChogathSkin" } },
     { Function = BBIf, Params = { Src1Var = "ChogathSkin", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBPlayAnimation, Params = { AnimationName = "VorpalSpikes", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
@@ -75,7 +79,8 @@ Patches = {
       { Function = BBElseIf, Params = { Src1Var = "SpikeStacks", Value2 = 3, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "SpikeSlot", SrcValue = 1 } } } },
     } },
-    { Function = "Matched", Set = { SlotNumberVar = "SpikeSlot" } },
+    { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 25, OffsetAngle = 0, PositionVar = "SpikeStart" } },
+    { Function = "Matched", Set = { SlotNumberVar = "SpikeSlot", PosVar = "Target", OverrideCastPosition = true, OverrideCastPosVar = "SpikeStart" } },
     { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "ChogathSkin" } },
     { Function = BBIf, Params = { Src1Var = "ChogathSkin", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBPlayAnimation, Params = { AnimationName = "VorpalSpikes", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
