@@ -223,7 +223,7 @@ public interface ISpellEffectSink
     void PlayAnimation(Entity unit, string name, bool loop = false, bool lockAnimation = false,
         bool blend = true, float duration = 0) =>
         throw new NotSupportedException("The spell effect sink does not implement animation playback.");
-    void StopAnimation(Entity unit, bool blend = true) =>
+    void StopAnimation(Entity unit, bool blend = false) =>
         throw new NotSupportedException("The spell effect sink does not implement animation cleanup.");
     void SetAnimationStates(Entity unit, IReadOnlyList<(string Original, string Replacement)> states) =>
         throw new NotSupportedException("The spell effect sink does not implement animation overrides.");

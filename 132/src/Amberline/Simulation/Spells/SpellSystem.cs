@@ -533,16 +533,12 @@ public sealed partial class SpellSystem
         _championHooks.CancelChannel(hero, "order");
     }
 
-    // The cast clip of a windup child cast (Ezreal Q/W, Sivir Q, Blitzcrank Q) outlasts its 0.25 s
-    // uncancellable windup. The stock client refuses Stop during that windup
-    // (the cancel-blocked check), so only a later order cuts the clip;
-    // that keeps the hero from sliding in it (playtest #7/#22).
+    // An order leaves the cast clip of a windup child (Ezreal Q/W, Sivir Q, Blitzcrank Q, Gragas Q, Dr. Mundo Q) to the client: in 60 recorded
+    // 1.0.0.132 games Riot's server sent no 0x2B within 1.5 s of any of their 2 237 casts. This server cut the clip with the first
+    // order since playtest #7/#22 (the hero slid in it).
     internal void StopCastGesture(Entity hero)
     {
         ReleaseHeldUnlock(hero);
-        if (!hero.CastClipActive || SpellWindup.IsWindingUp(hero)) return;
-        hero.CastClipActive = false;
-        if (_effects.IsReferenceReady(hero)) _effects.StopAnimation(hero);
     }
 
     /// <summary>
@@ -577,7 +573,7 @@ public sealed partial class SpellSystem
     internal void ReleaseHeldUnlock(Entity unit)
     {
         if (!_heldUnlocks.Remove(unit.NetId, out var clipEnd) || _time >= clipEnd) return;
-        if (_effects.IsReferenceReady(unit)) _effects.StopAnimation(unit);
+        if (_effects.IsReferenceReady(unit)) _effects.StopAnimation(unit, blend: true);
     }
 
     public void Tick(double dt)

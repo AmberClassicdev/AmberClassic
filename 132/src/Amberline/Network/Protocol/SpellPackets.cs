@@ -380,14 +380,16 @@ public static class SpellPackets
     /// bit 0 picks the hard stop (which clears the lock flag and sets the
     /// stopped flag 8) over the track's own stop.
     /// Reconstruction: the mapping of the 126 flags is read from those routines, not from a 132 server: the 126 server always cleared the
-    /// lock (0x40), so bit 1 is always set, and bit 0 stands for 126's no-blend (0x200).
+    /// lock (0x40), so bit 1 is always set. Bit 0 is the unlock's Blend: in 60 recorded 1.0.0.132 games Riot's server sent 3 for the script
+    /// stops whose call says Blend true or omits it (22 743 of 22 744, 21 champions) and 2 for Blend false (1 007 of 1 007: Pounce,
+    /// Pantheon_LeapBash, GarenBladestorm, UFSlash, CarpetBomb...). It was written inverted until then. A stop without a script keeps the 2.
     /// </summary>
-    public static PlaintextPacket StopAnimation(uint netId, bool blend = true)
+    public static PlaintextPacket StopAnimation(uint netId, bool blend = false)
     {
         using var writer = ProtocolEncoding.Writer(6, out var stream);
         writer.Write((byte)0x2B);
         writer.Write(netId);
-        writer.Write((byte)(0x02 | (blend ? 0 : 0x01)));
+        writer.Write((byte)(0x02 | (blend ? 0x01 : 0)));
         writer.Flush();
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId));
     }

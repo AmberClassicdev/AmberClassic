@@ -33,9 +33,9 @@ public static class SpellSweepChecks
         var level = Fields(SpellPackets.LevelUpSpell(unit, 2));
         TestAssert.Equal(2, (int)level["slot"]!, "LevelUpSpell: the slot");
 
-        var stop = Fields(SpellPackets.StopAnimation(unit, blend: false));
-        // 132: a u8 of flags (bit 1 stops a locked animation too, bit 0 the hard stop; 126: u32 0x40 lock clear | 0x200 no blend).
-        TestAssert.Equal((byte)0x03, (byte)stop["flags"]!, "StopAnimation: past the lock and no blending");
+        var stop = Fields(SpellPackets.StopAnimation(unit, blend: true));
+        // 132: a u8 of flags (bit 1 stops a locked animation too, bit 0 the blend, as Riot's 132 server sent it; 126: u32 0x40 lock clear | 0x200 no blend).
+        TestAssert.Equal((byte)0x03, (byte)stop["flags"]!, "StopAnimation: past the lock, blended");
 
         var play = Fields(SpellPackets.PlayAnimation(unit, "Spell1", loop: true, lockAnimation: true, blend: false, duration: 1.5f));
         TestAssert.Equal("Spell1", (string)play["name"]!, "PlayAnimation: the NUL-terminated name at 13");
