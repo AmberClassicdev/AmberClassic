@@ -309,13 +309,15 @@ public sealed class BrainSeats
     /// <summary>What past games learned about the bots' attacks (bots-memory.json); none to keep nothing.</summary>
     public BotMemory? Memory { get; init; }
 
-    /// <summary>This game's learning into the memory, merged into its file (every report: each minute and at the end).</summary>
-    private void SaveMemory()
+    /// <summary>This game's learning into the memory, merged into its file (every report: each minute away from the match's thread, and at the end,
+    /// where it is written before the match goes on).</summary>
+    private void SaveMemory(bool final)
     {
         if (Memory is null) return;
         foreach (var learner in _hits.Values)
             if (learner.Samples >= 3) Memory.Learn(learner.Key, learner.Factor, learner.Samples);
-        Memory.Save();
+        if (final) Memory.Save();
+        else Memory.SaveInBackground();
     }
 
     /// <summary>
@@ -645,13 +647,13 @@ public sealed class BrainSeats
         {
             if (_finalReport) return;
             _finalReport = true;
-            SaveMemory();
+            SaveMemory(final: true);
             Reporting?.Invoke(Report(final: true));
             return;
         }
         if (_combat.CurrentTime < _nextReport) return;
         _nextReport = _combat.CurrentTime + ReportSeconds;
-        SaveMemory();
+        SaveMemory(final: false);
         Reporting?.Invoke(Report(final: false));
     }
 
@@ -798,7 +800,7 @@ public sealed class BrainSeats
         var spot = at?.Position ?? act.Point;
         int Near(IEnumerable<UnitView> units, Position2 p, double reach) => units.Count(u => !u.Dead && MinimalBrain.Distance(u.Position, p) < reach);
         BotTrace.Line(FormattableString.Invariant(
-            $"{now:0.0} {me.Team} CAST {o.Self.Champion} {"QWER"[act.Slot]} {name} at {at?.Champion ?? CastAtKind(_world.Entities[me.Id], act.Target).Replace(' ', '-')} hp {me.HealthFraction:0.00} his {at?.HealthFraction ?? 1.0:0.00} gap {MinimalBrain.Distance(me.Position, spot):0} from {me.Position.X:0},{me.Position.Z:0} to {spot.X:0},{spot.Z:0} open {(Walkable?.Invoke(spot) == false ? 0 : 1)} foes {Near(o.Enemies, me.Position, 1000)}/{Near(o.Enemies, spot, 600)} mates {Near(o.Allies, me.Position, 1000)} pets {o.Self.Pets.Count(p => o.Enemies.Any(e => !e.Dead && MinimalBrain.Distance(e.Position, p) < 600.0))}/{o.Self.Pets.Count} rage {me.UndyingFor:0.0} task {seat.Brain.Task} why {(seat.Brain as UtilityBrain)?.RetreatWhy}"));
+            $"{now:0.0} {me.Team} CAST {o.Self.Champion} {"QWER"[act.Slot]} {name} at {at?.Champion ?? CastAtKind(_world.Entities[me.Id], act.Target).Replace(' ', '-')} hp {me.HealthFraction:0.00} his {at?.HealthFraction ?? 1.0:0.00} gap {MinimalBrain.Distance(me.Position, spot):0} from {me.Position.X:0},{me.Position.Z:0} to {spot.X:0},{spot.Z:0} open {(Walkable?.Invoke(spot) == false ? 0 : 1)} wall {Enumerable.Range(1, 19).Count(k => Walkable?.Invoke(new Position2(me.Position.X + (spot.X - me.Position.X) * k / 20.0, me.Position.Z + (spot.Z - me.Position.Z) * k / 20.0)) == false)} foes {Near(o.Enemies, me.Position, 1000)}/{Near(o.Enemies, spot, 600)} mates {Near(o.Allies, me.Position, 1000)} pets {o.Self.Pets.Count(p => o.Enemies.Any(e => !e.Dead && MinimalBrain.Distance(e.Position, p) < 600.0))}/{o.Self.Pets.Count} rage {me.UndyingFor:0.0} task {seat.Brain.Task} why {(seat.Brain as UtilityBrain)?.RetreatWhy}"));
     }
 
     /// <summary>What a cast went at, for the report: ground, self, ally hero, enemy hero, minion, neutral, turret or other.</summary>
@@ -843,7 +845,7 @@ public sealed class BrainSeats
             LaneId = seat.LaneId,
             Map = Map,
             Jungler = seat.Jungler,
-            Brush = RiftMap(Map) ? Brush : [],
+            Brush = Brush,
             Walkable = Walkable,
             Walks = Walks,
             Mind = MindOf(hero.Team),
