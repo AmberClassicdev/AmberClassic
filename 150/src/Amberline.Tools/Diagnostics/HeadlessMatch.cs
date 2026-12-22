@@ -733,6 +733,10 @@ public static class HeadlessMatch
             ["monster_kills"] = monsterKills,
             ["turret_shots"] = driver?.TurretShots ?? 0,
             ["towers_taken"] = towers,
+            // What each team has lost and not got back at the end, whoever struck it down: towers_taken counts only the blows a hero struck last.
+            ["structures_down"] = new[] { Team.Order, Team.Chaos }.ToDictionary(team => team.ToString(), team => (object?)new[] { EntityKind.Turret, EntityKind.Inhibitor, EntityKind.Nexus }
+                .ToDictionary(kind => kind.ToString(), kind => driver?.Runtime.World.Entities.Values.Count(unit => unit.Kind == kind && unit.Team == team && !unit.Alive) ?? 0)),
+            ["movement_engine"] = driver is null ? null : driver.Runtime.Movement.HelperSummary()?.Contains("engine=Helper", StringComparison.Ordinal) == true ? "client" : "fallback",
             ["hero_stalls"] = new Dictionary<string, object?>
             {
                 ["episodes"] = motion?.StallEpisodes ?? 0,

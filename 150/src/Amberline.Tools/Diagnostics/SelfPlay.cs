@@ -50,8 +50,11 @@ public sealed record SelfPlayDraw(int Seed, IReadOnlyList<string> Roster)
     }
 }
 
-/// <summary>One finished game, from version A's side.</summary>
-public sealed record SelfPlayGame(bool AIsOrder, string Outcome, bool? AWon, double Minutes, int KillsA, int KillsB, int TowersA, int TowersB, double GoldA, double GoldB)
+/// <summary>
+/// One finished game, from version A's side. Structures: the turrets and inhibitors of the other side down at the end, whoever struck them
+/// down (a champion, minions); kills: the champions' own.
+/// </summary>
+public sealed record SelfPlayGame(bool AIsOrder, string Outcome, bool? AWon, double Minutes, int KillsA, int KillsB, int StructuresA, int StructuresB, double GoldA, double GoldB)
 {
     public bool Crashed => Outcome == "crash";
 
@@ -64,8 +67,8 @@ public sealed record SelfPlayGame(bool AIsOrder, string Outcome, bool? AWon, dou
         get
         {
             var gold = GoldA + GoldB > 0.0 ? Math.Clamp(5.0 * (GoldA - GoldB) / (GoldA + GoldB), -1.0, 1.0) : 0.0;
-            var towers = Math.Clamp((TowersA - TowersB) / 6.0, -1.0, 1.0);
-            var lead = 0.6 * gold + 0.4 * towers;
+            var structures = Math.Clamp((StructuresA - StructuresB) / 6.0, -1.0, 1.0);
+            var lead = 0.6 * gold + 0.4 * structures;
             return AWon is { } won ? (won ? 0.75 : -0.75) + 0.25 * lead : 0.5 * lead;
         }
     }
@@ -76,10 +79,18 @@ public sealed record SelfPlayGame(bool AIsOrder, string Outcome, bool? AWon, dou
         var root = json.RootElement;
         var (a, b) = aIsOrder ? ("Order", "Chaos") : ("Chaos", "Order");
         var winner = root.GetProperty("winner").GetString();
-        int Of(string what, string team) => root.GetProperty(what).GetProperty(team).GetInt32();
+        int Kills(string team) => root.GetProperty("kills").GetProperty(team).GetInt32();
+        int Down(string team, string kind) => root.GetProperty("structures_down").GetProperty(team).GetProperty(kind).GetInt32();
+        int Lost(string team) => Down(team, "Turret") + Down(team, "Inhibitor");
+        // A tuned number is worth what its games are: without the client's own movement code the bots walk another game than the server's.
+        if (root.GetProperty("outcome").GetString() != "crash" && root.GetProperty("movement_engine").GetString() != "client")
+            throw new InvalidOperationException("the match ran without the client's movement code: set AMBERLINE_EXEHOST to exehost (native/exehost) and put 'League of Legends.exe' in the game data folder");
+        // The winner is the side whose nexus stands.
+        if (winner is not null && (Down(winner, "Nexus") != 0 || Down(winner == "Order" ? "Chaos" : "Order", "Nexus") != 1))
+            throw new InvalidOperationException($"{file}: {winner} is said to have won, the nexuses say otherwise");
         double Gold(string team) => root.GetProperty("teams").GetProperty(team).GetProperty("GoldEarned").GetDouble();
         return new SelfPlayGame(aIsOrder, root.GetProperty("outcome").GetString()!, winner == a ? true : winner == b ? false : null,
-            Math.Round(root.GetProperty("duration_seconds").GetDouble() / 60.0, 1), Of("kills", a), Of("kills", b), Of("towers_taken", a), Of("towers_taken", b), Gold(a), Gold(b));
+            Math.Round(root.GetProperty("duration_seconds").GetDouble() / 60.0, 1), Kills(a), Kills(b), Lost(b), Lost(a), Gold(a), Gold(b));
     }
 }
 
@@ -168,6 +179,7 @@ public sealed class SelfPlay
             var file = Path.Combine(folder, "match-result.json");
             var game = !limit.IsCancellationRequested && File.Exists(file) ? SelfPlayGame.Read(file, aIsOrder)
                 : new SelfPlayGame(aIsOrder, "crash", null, 0, 0, 0, 0, 0, 0, 0);
+            if (!game.Crashed) CheckSeats(Path.Combine(folder, "bots-report.json"), order, chaos);
             if (game.Crashed)
             {
                 Interlocked.Increment(ref _crashes);
@@ -187,9 +199,18 @@ public sealed class SelfPlay
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
 
+    /// <summary>Every seat must have played its own side's version: a mix-up of the sides would turn every result round.</summary>
+    private static void CheckSeats(string report, string order, string chaos)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllText(report));
+        foreach (var seat in json.RootElement.GetProperty("Seats").EnumerateArray())
+            if (seat.GetProperty("Profile").GetString() != (seat.GetProperty("Team").GetString() == "Order" ? order : chaos))
+                throw new InvalidOperationException($"{report}: a seat of {seat.GetProperty("Team")} played '{seat.GetProperty("Profile")}'");
+    }
+
     private static JsonObject Plain(BotTuning t, string name) => JsonSerializer.SerializeToNode(t with { Name = name })!.AsObject();
 
-    private static SelfPlayGame Turned(SelfPlayGame g) => new(!g.AIsOrder, g.Outcome, g.AWon is { } won ? !won : null, g.Minutes, g.KillsB, g.KillsA, g.TowersB, g.TowersA, g.GoldB, g.GoldA);
+    private static SelfPlayGame Turned(SelfPlayGame g) => new(!g.AIsOrder, g.Outcome, g.AWon is { } won ? !won : null, g.Minutes, g.KillsB, g.KillsA, g.StructuresB, g.StructuresA, g.GoldB, g.GoldA);
 
     // ---- Pairs ----
 
@@ -230,6 +251,7 @@ public sealed class SelfPlay
         {
             stop.Cancel();
             try { Task.WaitAll([.. waiting]); } catch (AggregateException) { }
+            foreach (var left in waiting) _ = left.Exception;
         }
     }
 
@@ -267,7 +289,7 @@ public sealed class SelfPlay
             foreach (var g in new[] { pair.First, pair.Second })
             {
                 games.Add(g);
-                Say(string.Create(CultureInfo.InvariantCulture, $"pair {scores.Count,3} A {(g.AIsOrder ? "Order" : "Chaos")} {(g.AWon is { } won ? won ? "WON " : "lost" : "cap "),4} {g.Minutes,5:0.0} min  kills {g.KillsA,2}-{g.KillsB,-2} towers {g.TowersA}-{g.TowersB} gold {g.GoldA / 1000:0.0}k-{g.GoldB / 1000:0.0}k  score {F(g.Score)}"));
+                Say(string.Create(CultureInfo.InvariantCulture, $"pair {scores.Count,3} A {(g.AIsOrder ? "Order" : "Chaos")} {(g.AWon is { } won ? won ? "WON " : "lost" : "cap "),4} {g.Minutes,5:0.0} min  kills {g.KillsA,2}-{g.KillsB,-2} structures {g.StructuresA}-{g.StructuresB} gold {g.GoldA / 1000:0.0}k-{g.GoldB / 1000:0.0}k  score {F(g.Score)}"));
             }
             if (edge is null) continue;
             // Either way round: a duel must also tell that A is worse.
@@ -333,6 +355,11 @@ public sealed class SelfPlay
             Say($"CONFIRMED: \"{basis}@{mode.Name}\": {changes.ToJsonString()}");
             if (write is not null) Write(write, $"{basis}@{mode.Name}", changes);
             return 0;
+        }
+        catch (InvalidOperationException exception)
+        {
+            Console.Error.WriteLine("match " + args[0] + " stopped: " + exception.Message);
+            return 3;
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException)
         {
