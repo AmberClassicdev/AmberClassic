@@ -361,8 +361,10 @@ public sealed partial class CombatService : IEndOfGameEngine
         if (_walkStopDue.Remove(attacker.NetId)) _walkStopNextStep.Add(attacker.NetId);
         // Batch 803: the client times a 0x0D with the delay offsets of the attack slot its slot byte names (HeroAttackTimings.ForSwing). A swing
         // sent as a cast (Sivir's Ricochet) carries its own cast and total times in the cast packet (BbHookRouter), which keep the base attack's.
+        var slot = AttackSlots150.Slot(attacker, result.Outcome, animation);
         var (period, windup) = sentAsCast ? (attacker.AttackPeriod, attacker.AttackWindup)
-            : HeroAttackTimings.ForSwing(attacker, _gameData, AttackSlots150.Slot(attacker, result.Outcome, animation));
+            : HeroAttackTimings.ForSwing(attacker, _gameData, slot);
+        var missileSpeed = sentAsCast ? attacker.MissileSpeed : AttackMissiles150.ForSwing(attacker, _gameData, slot);
         attacker.AttackCooldown = Math.Max(0.0, AttackTimer150.Period(attacker, period, _world) - lateness);
         windup = Math.Max(0.0, windup - lateness);
         if (result.Damage <= 0.0 && !result.Missed && !result.Dodged)
@@ -374,7 +376,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         var queued = new PendingHit(attacker.NetId, target.NetId, result.Damage,
             DamageType.Physical, DamageSourceKind.Basic, windup,
             // A CastType 0 attack (both shrine spells, on either map) carries no flight (TurretRules.StatsFor): it lands at the windup's end.
-            attacker.Position, attacker.MissileSpeed, missileNetId, Outcome: result.Outcome)
+            attacker.Position, missileSpeed, missileNetId, Outcome: result.Outcome)
         {
             TargetChampionDeaths = target.ChampionDeaths,
             TargetYorickRevival = target.YorickRevival,
