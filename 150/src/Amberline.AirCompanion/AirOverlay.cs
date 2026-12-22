@@ -83,7 +83,7 @@ public static class AirOverlay
             // 1.0.0.150 line: AIR 1.70 reads the address from RiotServiceConfig.clientIpUrl (RestAuthServiceImpl.getClientIP), which
             // only these files fill (ParsePropertiesFileAction sets the properties the config objects have); getClientIpURL, 1.52's key,
             // is no property of 1.70's and is ignored. Without clientIpUrl the client falls back to its resource bundle's
-            // ll.leagueoflegends.com/services/connection_info, gone today (Error #2032 at every login in the owner's log of 19/12).
+            // ll.leagueoflegends.com/services/connection_info, gone today (Error #2032 at every login in the project owner's log of 19/12).
             // LoginMediator.getIPResult reads ip_address from the JSON answer of the Platform's /ip.
             ["clientIpUrl"] = new Uri(platform, "ip").AbsoluteUri,
             ["rssFeedJoJURL"] = new Uri(platform, "rss/joj.xml").AbsoluteUri,
