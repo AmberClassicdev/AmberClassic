@@ -257,8 +257,9 @@ public static class CooldownSyncChecks
 
     /// <summary>
     /// The negative: a consumable's use sends no cast answer (<c>ItemService.UseConsumable</c>), so the client force-stops nothing and the windup
-    /// runs on, on both sides. A Health Potion drunk inside Meditate's windup leaves its cast frame and its channel to their own time (on the
-    /// 1.0.0.132 line it is drunk once the cast frame has passed, and the channel runs on all the same).
+    /// runs on, on both sides. A Health Potion drunk inside Meditate's windup leaves its cast frame and its channel to their own time. The
+    /// 1.0.0.132 line has another rule (recorded games, <c>ItemService.RetailCast</c> and <c>StopChannelForCast</c>): the potion is drunk once the
+    /// cast frame has passed, it has a cast answer like any item, and it ends the channel that frame opened; Meditate's cooldown stays spent.
     /// </summary>
     [Check("cooldowns.a-potion-in-a-windup-sends-no-cast-answer-and-leaves-the-windup")]
     public static void PotionInsideAWindup()
@@ -278,8 +279,9 @@ public static class CooldownSyncChecks
         match.Advance(0.5);
         Agree(match, client, wire, "potion");
         TestAssert.True(Buff(hero, "RegenerationPotion") is not null, "the potion's own cast ran");
-        TestAssert.False(CastAnswerSlots(wire, hero.NetId).Contains(4), "still with no cast answer");
-        TestAssert.True(Buff(hero, "Meditate") is not null, "Meditate channels on");
+        TestAssert.Equal(ItemsWaitForTheCastFrame, CastAnswerSlots(wire, hero.NetId).Contains(4), "still with no cast answer, or announced once drunk (1.0.0.132)");
+        TestAssert.Equal(!ItemsWaitForTheCastFrame, Buff(hero, "Meditate") is not null, "Meditate channels on, or ends with the potion (1.0.0.132)");
+        TestAssert.True(hero.SpellCooldowns[1] > 1.0, "Meditate is on cooldown");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
