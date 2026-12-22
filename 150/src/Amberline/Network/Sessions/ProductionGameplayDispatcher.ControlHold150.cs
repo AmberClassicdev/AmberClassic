@@ -62,7 +62,7 @@ internal sealed partial class ProductionGameplayDispatcher
         context.Hero.HeldPlayerOrder = true;
     }
 
-    /// <summary>Keeps a champion spell that nothing but the hero's control state refuses. False: it is refused, as any other press is.</summary>
+    /// <summary>Keeps a champion spell that nothing but the hero's control state refuses. False: the press is not one of those.</summary>
     private bool HoldCastBehindControl(SessionGameplayContext context, SpellCastRequest request, bool normal)
     {
         if (!HoldControl || request.IsSummoner || !_spells.WaitsForControlEnd(context.Hero, request.Slot, _spells.CurrentTime)) return false;
