@@ -952,7 +952,7 @@ public sealed partial class SpellSystem
     /// (the 2D distance test). <paramref name="range"/> already holds the FlatCastRangeMod.
     /// </summary>
     internal static double UnitCastReach(SpellData spell, double range, Entity caster, Entity target) =>
-        spell.CastRangeUseBoundingBoxes ? range + caster.CombatRadius + target.CombatRadius : range;
+        spell.CastRangeUseBoundingBoxes ? range + HitRadius.Of(caster) + HitRadius.Of(target) : range;
 
     /// <summary>
     /// The point the approach walks to for a point cast: <paramref name="point"/> itself when <paramref name="from"/> is in range of it, else the

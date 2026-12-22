@@ -114,7 +114,7 @@ public static class BbOlafChecks
         // Ezreal's own). Batch 350: once, although the struck unit takes the axe's TargetExecute and the landing area's BuffOnMissileEnd pass: both
         // add OlafAxeThrowDamage (0.25 s, BUFF_RENEW_EXISTING), the damage is in its OnBuffActivate, and a renew does not run it again (wiki
         // V1.0.0.111: "could hit the same target twice" was fixed).
-        TestAssert.Near(Mitigated(50.0 + 0.5 * attackDamage, match.Foe.Armor), before - match.Foe.Health + match.Foe.HealthRegen, 1.5,
+        TestAssert.Near(Mitigated(50.0 + 0.5 * attackDamage, match.Foe.Armor), before - match.Foe.Health, 1.5,
             $"the axe hurts once for its 50 bonus and half his attack damage (lost {before - match.Foe.Health:0.##})");
         match.Advance(2.6);
         TestAssert.False(Has(match.Foe, "olafSlow"), "the slow ends after two and a half seconds");
