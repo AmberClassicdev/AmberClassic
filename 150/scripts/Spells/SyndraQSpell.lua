@@ -87,6 +87,15 @@ BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetGhosted } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
+  -- A sphere grabbed after its warning gets its time back and is warned of again at the new end (replay 1.0.0.1501 ac137bec, twice).
+  { Function = BBIf, Params = { Src1Var = "Warned", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBGetBuffRemainingDuration, Params = { TargetVar = "Owner", BuffName = "SyndraQSpell", DestVar = "Left" } },
+    { Function = BBIf, Params = { Src1Var = "Left", Value2 = 2, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "Warned", DestVarTable = "InstanceVars", SrcValue = 0 } },
+      { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Warn", EffectIDVarTable = "InstanceVars" } },
+      { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Warn2", EffectIDVarTable = "InstanceVars" } },
+    } },
+  } },
   { Function = BBIf, Params = { Src1Var = "Warned", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "Shown", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBGetBuffRemainingDuration, Params = { TargetVar = "Owner", BuffName = "SyndraQSpell", DestVar = "Left" } },
