@@ -123,7 +123,7 @@ public sealed partial class UtilityBrain
         }
         var me = o.Self.Unit;
         // The nexus falls first: nobody fights nor leaves.
-        if (_errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < (Tuning.Breaches ? 3000.0 : 1800.0))
+        if (_errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < (TeamMind.Breaches(Tuning, o) ? 3000.0 : 1800.0))
         {
             bestAllin = bestTrade = 0.0;
             _scores[(int)Option.Retreat] = 0.0;
