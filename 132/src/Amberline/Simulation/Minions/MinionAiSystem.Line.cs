@@ -10,13 +10,20 @@ public sealed partial class MinionAiSystem
     private const double LaneMarchDecisionSeconds = 0.5;
 
     /// <summary>
-    /// How near its lane node a marching minion turns to the next one: the median of the recorded games (150 to 475 units left, median 311).
-    /// An approximation (owner's choice, 20 December 2026): the exact rule is not in the games.
+    /// How near its lane node a marching minion must be to turn to the next one, once it is also nearer that node than the one before
+    /// (<see cref="LaneNodeAhead"/>). Recorded 1.0.0.132 games (27 Summoner's Rift games, 22 December 2026): 120,389 of 120,404 orders to a new
+    /// node meet both conditions, and none comes sooner on a lane leg of any length.
     /// </summary>
-    private const double LaneNodeSwitchDistance = 311.0;
+    private const double LaneNodeSwitchDistance = 500.0;
 
     /// <summary>
-    /// On a map with no recorded lane nodes (every map but Summoner's Rift), the seconds between two timed march orders: the earlier value
+    /// The way a minion has walked past the point where the two conditions above are met when its order leaves: the shortest one recorded is
+    /// 30 units, for both conditions and on every leg (about 0.1 s at 325). Measured as a distance; what retail's server did in it is not known.
+    /// </summary>
+    private const double LaneNodeSwitchLag = 30.0;
+
+    /// <summary>
+    /// On a map with no recorded lane nodes (the Basic Tutorial), the seconds between two timed march orders: the earlier value
     /// (2.5 s, the median gap of 60 Summoner's Rift games' early orders), kept where the node rule is not established.
     /// </summary>
     private const double LaneMarchOrderSeconds = 2.5;

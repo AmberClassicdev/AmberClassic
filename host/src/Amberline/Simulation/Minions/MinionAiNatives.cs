@@ -219,14 +219,12 @@ public sealed partial class MinionAiSystem
 
     /// <summary>
     /// A lane minion that follows its route gets a short march order, its current position then one lane node (<see cref="MapDefinitions.LaneNodes"/>,
-    /// the marker's exact point), when the node it is walking to changes. The recorded 1.0.0.132 games (39 Summoner's Rift games, 20 December
-    /// 2026; analyses/replays-132): every march order of a minion out of a fight ends on an unmoved __NAV_ marker; a minion decides on its own
-    /// 0.5 s grid (<see cref="LaneMarchDecisionSeconds"/>); it turns to the next node when 150 to 475 units are left to the current one, median
-    /// 311 (<see cref="LaneNodeSwitchDistance"/>, an approximation: the exact rule is not in the games). The server keeps its own route; the order
-    /// re-seats the client's copy of the minion. Not reproduced: the repeated orders to the same node most Chaos minions also get (20 to 37 %
-    /// of their orders, mostly 2.0 s apart), whose cause the games do not show. Reconstruction: the node a minion walks to is the first one ahead
-    /// of it that is more than the switch distance away (a node counts as behind once the minion is nearer the following node than the two nodes
-    /// are to each other), which also places a minion that comes back to its lane after a fight. A line with no decision period sends none.
+    /// the marker's exact point), when the node it is walking to changes. The recorded 1.0.0.132 games (Summoner's Rift, Twisted Treeline and
+    /// winter rift, December 2026; analyses/replays-132): every march order of a minion out of a fight ends on an unmoved __NAV_ marker; a minion
+    /// decides on its own 0.5 s grid (<see cref="LaneMarchDecisionSeconds"/>); it turns to the next node when it is within <see cref="LaneNodeSwitchDistance"/> of the
+    /// current one and nearer it than the one before (<see cref="LaneNodeAhead"/>). The server keeps its own route; the order re-seats the client's
+    /// copy of the minion. Not reproduced, their causes not being in the games: the repeated orders to the same node (17 % of a march's orders,
+    /// mostly 2.0 s apart), and about a quarter of the turns, which come one decision later. A line with no decision period sends none.
     /// </summary>
     private bool ResendMarchOrder(Entity minion)
     {
@@ -240,18 +238,34 @@ public sealed partial class MinionAiSystem
         while (state.Next <= _elapsed) state.Next += LaneMarchDecisionSeconds;
         var nodes = minion.Team == Team.Chaos ? laneNodes.Reverse().ToArray() : laneNodes.ToArray();
         var node = LaneNodeAhead(minion, laneNodes);
-        // Reconstruction: a straight order the pathing grid refuses (a minion pulled into its base, the node behind the Nexus) is not sent;
-        // the server walks its own route and the decision comes again 0.5 s later. The recorded orders are lane legs.
-        var changed = node is { } index && index != state.Node && _navigation.HasPathingLineOfSight(minion.Position, nodes[index]);
-        if (changed) state.Node = node!.Value;
+        if (node is not { } index || index == state.Node || MarchOrder(minion, nodes[index]) is not { } order)
+        {
+            _marchOrders[minion.NetId] = state;
+            return false;
+        }
+        state.Node = index;
         _marchOrders[minion.NetId] = state;
-        if (!changed) return false;
-        EmitWaypoints(minion, [minion.Position, nodes[state.Node]], "lane-march");
+        EmitWaypoints(minion, order, "lane-march");
         return true;
     }
 
     /// <summary>
-    /// A map with no recorded lane nodes (<see cref="MapDefinitions.LaneNodes"/> empty: every map but Summoner's Rift) keeps the earlier order:
+    /// The points of a march order to <paramref name="node"/>: straight when the pathing grid lets the minion through, else the engine's own route
+    /// to it. Recorded 1.0.0.132 Twisted Treeline games (9 games): on the legs a wall crosses (__NAV_L08 to L09, L016 to L017, R06 to R07, R012 to
+    /// R013 and the same ground the other way) 0 to 4 % of the orders are straight, the rest go round the wall and end on the marker; on the
+    /// clear legs most are straight. Null when no route ends there (nothing is sent; the decision comes again 0.5 s later).
+    /// </summary>
+    private IReadOnlyList<Position2>? MarchOrder(Entity minion, Position2 node)
+    {
+        if (_navigation.HasPathingLineOfSight(minion.Position, node)) return [minion.Position, node];
+        // The planner ends its route on the wire's 2-unit lattice, less than one step from the marker on each axis.
+        return EngineRoute(minion, node) is { } route && Distance(route[^1], node) < 3.0
+            ? [minion.Position, .. route.Skip(1).SkipLast(1), node]
+            : null;
+    }
+
+    /// <summary>
+    /// A map with no recorded lane nodes (<see cref="MapDefinitions.LaneNodes"/> empty) keeps the earlier order:
     /// every <see cref="LaneMarchOrderSeconds"/>, the position then the route ahead up to the first point at least <see cref="MarchOrderReach"/>
     /// units of path on. Its recorded games were not studied for this.
     /// </summary>
@@ -273,17 +287,27 @@ public sealed partial class MinionAiSystem
     /// <summary>The path length a timed march order covers at least.</summary>
     private const double MarchOrderReach = 1100.0;
 
-    /// <summary>The index, in the minion's walking order, of the lane node it walks to; null past the last one.</summary>
+    /// <summary>
+    /// The index, in the minion's walking order, of the lane node it walks to; null past the last one. The node nearest the minion, or the one
+    /// after it when the minion has passed it (it is nearer the following node than the two nodes are to each other, and farther from the node
+    /// before than that one is) or is near enough to turn: within <see cref="LaneNodeSwitchDistance"/> of it, and nearer it than the node before,
+    /// both <see cref="LaneNodeSwitchLag"/> units ago. Against the recorded 1.0.0.132 games (27 Summoner's Rift games, 22 December 2026) this
+    /// names the recorded node of 99.7 % of a march's orders to a new node and 97.4 % of the orders after a fight (Twisted Treeline, 9 games:
+    /// 99.5 % and 96.0 %; winter rift, 3 games: 99.6 % and 97.7 %).
+    /// </summary>
     private static int? LaneNodeAhead(Entity minion, IReadOnlyList<Position2> laneNodes)
     {
         var nodes = minion.Team == Team.Chaos ? laneNodes.Reverse().ToArray() : laneNodes.ToArray();
         var index = 0;
         for (var candidate = 1; candidate < nodes.Length; candidate++)
             if (Distance(minion.Position, nodes[candidate]) < Distance(minion.Position, nodes[index])) index = candidate;
-        while (index < nodes.Length &&
-               (Distance(minion.Position, nodes[index]) < LaneNodeSwitchDistance ||
-                (index + 1 < nodes.Length && Distance(minion.Position, nodes[index + 1]) < Distance(nodes[index], nodes[index + 1]))))
-            index++;
+        var left = Distance(minion.Position, nodes[index]);
+        var fromPrevious = index > 0 ? Distance(minion.Position, nodes[index - 1]) : double.PositiveInfinity;
+        var passed = index + 1 < nodes.Length &&
+                     Distance(minion.Position, nodes[index + 1]) < Distance(nodes[index], nodes[index + 1]) &&
+                     (index == 0 || fromPrevious > Distance(nodes[index], nodes[index - 1]));
+        var turns = left + LaneNodeSwitchLag < LaneNodeSwitchDistance && left + LaneNodeSwitchLag < fromPrevious - LaneNodeSwitchLag;
+        if (passed || turns) index++;
         return index < nodes.Length ? index : null;
     }
 

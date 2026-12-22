@@ -32,8 +32,8 @@ public sealed record MapLayout(
     /// <summary>
     /// Each lane's <c>__NAV_&lt;lane&gt;0&lt;n&gt;</c> markers from n = 2, in the scene's order (from the Order side), every one at its exact
     /// CentralPoint: none of <see cref="LanePaths"/>' nudges, detours or barracks markers. The recorded 1.0.0.132 Summoner's Rift games
-    /// aim every lane minion's march order at one of these points, unmoved (__NAV_R04, R07 and L015 included). Summoner's Rift only; empty
-    /// for every other map.
+    /// aim every lane minion's march order at one of these points, unmoved (__NAV_R04, R07 and L015 included), and so do the recorded Twisted
+    /// Treeline (9 games) and winter rift (3 games) ones, each on its own scene's markers. Empty for the maps with no recorded lane.
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<Position2>> LaneNodes { get; init; } =
         new ReadOnlyDictionary<string, IReadOnlyList<Position2>>(new Dictionary<string, IReadOnlyList<Position2>>());
@@ -95,6 +95,8 @@ public sealed record MapLayout(
             // (map 6, LEVELS/Map6/Scene; only the 132 line loads it).
             GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter => SummonersRift(paths),
             GameMaps.CrystalScar => CrystalScar(paths),
+            // Recorded 1.0.0.132 Twisted Treeline games: its march orders end on the scene's __NAV_ markers too (LaneNodes).
+            GameMaps.TwistedTreeline => WithLaneNodes(paths, FromScene(paths)),
             _ => FromScene(paths),
         })).Value;
     }
@@ -196,6 +198,8 @@ public sealed record MapLayout(
                 lane => new LaneSpawnApproach(1 + Detours(lane).Order.Length, 1 + Detours(lane).Chaos.Length), StringComparer.Ordinal)));
     }
 
+    private static MapLayout WithLaneNodes(GameDataPaths paths, MapLayout layout) => layout with { LaneNodes = NavNodes(paths, layout.Lanes) };
+
     /// <summary>Each lane's __NAV_ markers at their exact CentralPoint, from the Order side (<see cref="LaneNodes"/>).</summary>
     private static ReadOnlyDictionary<string, IReadOnlyList<Position2>> NavNodes(GameDataPaths paths, IEnumerable<string> lanes)
     {
@@ -242,9 +246,7 @@ public sealed record MapLayout(
             ["C"] = ([Beside("Barracks_T1_C1", -218.1754, 288.8053)], [Beside("Barracks_T2_C1", 155.2999, -280.6791)]),
             ["R"] = ([], [Beside("Barracks_T2_R1", -458.7539, 75.8262)]),
         });
-        // Summoner's Rift only: its recorded march orders end on these markers (39 games). The Twisted Treeline's do not (6 games, none on a
-        // Map4 marker), so its LaneNodes stay empty.
-        return layout with { LaneNodes = NavNodes(paths, layout.Lanes) };
+        return WithLaneNodes(paths, layout);
     }
 
     /// <summary>
