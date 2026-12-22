@@ -16,7 +16,7 @@ public sealed partial class TeamMind
     /// </summary>
     private void Spread(Observation o, List<UnitView> bots, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free)
     {
-        if (!_tuning.Waves || lanes.Count == 1) { Gather(o, bots, lanes, orders, free); return; }
+        if (!_tuning.Waves || lanes.Count == 1 || _steady) { Gather(o, bots, lanes, orders, free); return; }
         if (o.Jungler) _junglers.Add(o.Self.Unit.Id);
         foreach (var a in o.Allies) if (a.Jungler) _junglers.Add(a.Id);
         // The jungler keeps his camps until twenty minutes on the Rift.
