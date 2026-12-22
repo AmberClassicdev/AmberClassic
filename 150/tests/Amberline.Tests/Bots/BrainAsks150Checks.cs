@@ -232,4 +232,21 @@ public static partial class BrainChecks
         TestAssert.False(voice.Lets(TeamVoice.Rank.Fact, "mia-78", "Ashe missing", 2, 150.0, fighting: false), "one fact in half a minute");
         TestAssert.True(voice.Lets(TeamVoice.Rank.Answer, "order-Push", "omw", 2, 151.0, fighting: true), "a person is always answered");
     }
+
+    /// <summary>Owner, 22 December 2026: "the Heimerdinger bot says gg for nothing": it had killed him, and "gg" was one of a calm bot's two lines for it.</summary>
+    [Check("brain.small-talk-fits-the-moment")]
+    public static void SmallTalkFitsTheMoment()
+    {
+        HashSet<string> All(string kind) => Enumerable.Range(0, 3).SelectMany(seed => new[] { "en", "fr" }.SelectMany(chat => Enumerable.Range(0, 12)
+            .Select(turn => new UtilityBrain((uint)seed, NoHand with { Chat = chat }).Line(kind, turn)))).OfType<string>().ToHashSet();
+        TestAssert.True(All("taunt") is { Count: > 6 } kills && kills.All(line => !line.Contains("gg", StringComparison.Ordinal)), $"a kill is no gg ({string.Join(", ", All("taunt"))})");
+        TestAssert.True(All("taunt").All(line => line is not ("close one" or "almost had me" or "c'etait serre")), "nor a close one by itself");
+        TestAssert.True(All("taunt-close").Contains("close one") && All("taunt-close").All(line => !line.Contains("gg", StringComparison.Ordinal)), "it is, nearly dead");
+        TestAssert.Equal("taunt", BrainSeats.TauntOf(0.8), "a kill in good health");
+        TestAssert.Equal("taunt-close", BrainSeats.TauntOf(0.15), "a kill at 15% health");
+        TestAssert.True(All("gg").All(line => line is not ("gg, next time" or "gg, fun game" or "gg, bien joue")), "the game is not over yet");
+        foreach (var line in new[] { "gg", "GG", "ggwp", "gg wp", "good game all", "gggg" }) TestAssert.Equal("gg", BrainSeats.AnswerTo(line), line);
+        foreach (var line in new[] { "gj", "nice!", "wp heimer", "bien joué" }) TestAssert.Equal("thanks", BrainSeats.AnswerTo(line), line);
+        foreach (var line in new[] { "nice try", "buggy", "nicely", "bigger wave top", "omg" }) TestAssert.True(BrainSeats.AnswerTo(line) is null, line);
+    }
 }

@@ -48,9 +48,19 @@ public sealed class BrainSeats
     private readonly Dictionary<Seat, int> _kills = new();
     private readonly Dictionary<Seat, double> _tauntedAt = new();
     private int _turn;
-    private static readonly System.Text.RegularExpressions.Regex Praise = new(
-        @"(^|[^a-z])(gj|gg|wp|ggwp|nice|good game|well played|bien jou[eé]|bj)([^a-z]|$)",
+    private readonly Dictionary<Seat, double> _killedAt = new();
+    private static readonly System.Text.RegularExpressions.Regex GoodGame = new(
+        @"(^|[^a-z])(gg+|gg ?wp|good game)([^a-z]|$)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex Praise = new(
+        @"(^|[^a-z])(gj|wp|nice(?! try)|well played|bien jou[eé]|bj)([^a-z]|$)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>What a person's chat line gets from a bot: "gg" for a "gg", "thanks" for praise, nothing for the rest.</summary>
+    internal static string? AnswerTo(string text) => GoodGame.IsMatch(text) ? "gg" : Praise.IsMatch(text) ? "thanks" : null;
+
+    /// <summary>The line of a kill of a person, by how much health the killer has left.</summary>
+    internal static string TauntOf(double healthLeft) => healthLeft is > 0.0 and < 0.3 ? "taunt-close" : "taunt";
     // Owner, 17 December 2026: "an option to cancel a gank, tell him to go back to the jungle".
     private static readonly System.Text.RegularExpressions.Regex CancelAsk = new(
         @"(no gank|stop gank|cancel|annule|back to (the )?jungle|go jungle|retourne (en |a la |à la )?jungle|va jungle|farm (ta |your )?jungle)",
@@ -101,15 +111,18 @@ public sealed class BrainSeats
                     if (seat.Participant.Team == from.Team && seat.Brain is UtilityBrain brain) brain.HearOrder(order.Kind, order.Lane, now);
             return;
         }
-        if (!Praise.IsMatch(lower)) return;
-        var gg = lower.Contains("gg");
+        if (AnswerTo(lower) is not { } answer) return;
+        if (answer == "gg" && _combat.GameOver) answer = "gg-end";
         var teams = team ? new[] { from.Team } : new[] { Team.Order, Team.Chaos };
         foreach (var side in teams)
         {
             var candidates = _seats.Values.Where(seat => seat.Participant.Team == side && seat.Brain is UtilityBrain).ToList();
             if (candidates.Count == 0) continue;
-            var seat = candidates[(_turn++ & 0x7fffffff) % candidates.Count];
-            if (((UtilityBrain)seat.Brain).Line(gg ? "gg" : "thanks", _turn) is { } line)
+            var turned = candidates[(_turn++ & 0x7fffffff) % candidates.Count];
+            // Praise is for the one who has just killed, when one has: another's "ty" is for nothing.
+            var seat = answer == "thanks" && candidates.Where(c => _killedAt.TryGetValue(c, out var at) && now - at < 20.0).MaxBy(c => _killedAt[c]) is { } praised
+                ? praised : turned;
+            if (((UtilityBrain)seat.Brain).Line(answer, _turn) is { } line)
                 _replies.Add((seat, line, !team, now + 1.2 + (_turn % 4) * 0.6));
         }
     }
@@ -217,9 +230,10 @@ public sealed class BrainSeats
             var kills = hero.ChampionKills;
             var before = _kills.TryGetValue(seat, out var k) ? k : kills;
             _kills[seat] = kills;
+            if (kills > before) _killedAt[seat] = now;
             if (kills <= before || !died.Contains(seat.Participant.Team == Team.Order ? Team.Chaos : Team.Order)) continue;
             if (_tauntedAt.TryGetValue(seat, out var at) && now - at < 60.0) continue;
-            if (seat.Brain is UtilityBrain brain && brain.Line("taunt", ++_turn) is { } line)
+            if (seat.Brain is UtilityBrain brain && brain.Line(TauntOf(hero.MaxHealth > 0.0 ? hero.Health / hero.MaxHealth : 0.0), ++_turn) is { } line)
             {
                 _tauntedAt[seat] = now;
                 _replies.Add((seat, line, true, now + 1.0 + (_turn % 3) * 0.5));
