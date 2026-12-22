@@ -9,6 +9,8 @@ SelfExecuteBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "Left", DestVarTable = "NextBuffVars", Effect = 1}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Percent", Effect = 4}},
   {Function = BBMath, Params = {Src1Var = "Percent", Src1Value = 0, Src2Value = 100, DestVar = "Scale", DestVarTable = "NextBuffVars", MathOp = MO_DIVIDE}},
+  {Function = BBSetVarInTable, Params = {DestVar = "HyperScale", DestVarTable = "CharVars", SrcVar = "Scale", SrcVarTable = "NextBuffVars"}},
+  {Function = BBSetVarInTable, Params = {DestVar = "HyperFlying", DestVarTable = "CharVars", SrcValue = 0}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceHyperCharge", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 3.6, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
@@ -36,9 +38,12 @@ OnBuffDeactivateBuildingBlocks = {
 BuffOnUpdateStatsBuildingBlocks = {
   {Function = BBIncStat, Params = {Stat = IncPercentAttackSpeedMod, TargetVar = "Owner", Delta = 3}},
 }
-BuffOnHitUnitBuildingBlocks = {
-  {Function = BBMath, Params = {Src1Var = "DamageAmount", Src2Var = "Scale", Src2VarTable = "InstanceVars", Src1Value = 0, Src2Value = 0,
-    DestVar = "DamageAmount", MathOp = MO_MULTIPLY}},
+-- The shots are counted as they leave: in Riot's 150/151 replays the buff ends 0.10 s after the third attack starts (30 of 30), whatever the
+-- distance. The percentage is applied where they land, by CharScriptJayce, on the shots in flight.
+BuffOnLaunchAttackBuildingBlocks = {
+  {Function = BBMath, Params = {Src1Var = "HyperFlying", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, DestVar = "HyperFlying",
+    DestVarTable = "CharVars", MathOp = MO_ADD}},
+  {Function = BBGetGameTime, Params = {SecondsVar = "HyperShotAt", SecondsVarTable = "CharVars"}},
   {Function = BBMath, Params = {Src1Var = "Left", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 1, DestVar = "Left",
     DestVarTable = "InstanceVars", MathOp = MO_SUBTRACT}},
   {Function = BBIf, Params = {Src1Var = "Left", Src1VarTable = "InstanceVars", Value2 = 0, CompareOp = CO_LESS_THAN_OR_EQUAL}, SubBlocks = {

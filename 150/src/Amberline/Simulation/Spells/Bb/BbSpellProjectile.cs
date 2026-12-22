@@ -119,6 +119,7 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
         _missileNetId = missileNetId;
         _homing = targetNetId != 0;
         _castRemaining = castTime ?? cast.Data.CastTime;
+        _castRemaining += host.Spells.WindupLead(caster, _castRemaining);
         _origin = _homing ? launchFrom ?? caster.Position : origin;
         _position = _origin;
         _direction = direction;
@@ -247,7 +248,7 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
             _castFrameRun = true;
             // DoCast_ClientAndServer spends the cast's costs first, then runs the cast (SpellSystem.ChargeChampionCast).
             system.ChargeChampionCast(Caster, _slot, _cast);
-            _atWindupEnd?.Invoke();
+            RunCastFrame(Math.Min(windup, dt));
             if (!_instantAnnounced && _missileNetId != 0 && _cast.Data.IsInstant && !_announcedByMissilePacket)
                 _instantAnnounced = SendInstantCreation(system, target);
             // The missile leaves after the spell's SelfExecute (BuffOnLaunchMissile of the caster's script buffs).
@@ -441,8 +442,23 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
         return false;
     }
 
+    /// <summary>
+    /// 1.0.0.150: runs the cast frame, reached <paramref name="reached"/> seconds into this step. A channel it opens starts there, not at the
+    /// step's start: the channels take the whole step later in it, so the part before the cast frame is given back, as Recall's is
+    /// (<c>BbSummonerModule.Tick</c>). Galio's R (0.25 + 2.0 s) then ends on the first step 2.25 s after its cast answer; Riot's replays 2.24 to 2.29.
+    /// </summary>
+    private void RunCastFrame(double reached)
+    {
+        var before = _host.Channels.Of(Caster);
+        _atWindupEnd?.Invoke();
+        if (reached <= 1e-9 || _host.Channels.Of(Caster) is not { } channel || ReferenceEquals(channel, before)) return;
+        channel.Remaining += reached;
+        channel.Elapsed -= reached;
+    }
+
     private bool TickWindup(SpellSystem system, double dt)
     {
+        var windup = _castRemaining;
         _castRemaining -= dt;
         if (_castRemaining > 1e-9) return true;
         _castRemaining = 0.0;
@@ -451,7 +467,7 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
         if (!Caster.Alive) return false;
         _castFrameRun = true;
         system.ChargeChampionCast(Caster, _slot, _cast);
-        _atWindupEnd?.Invoke();
+        RunCastFrame(Math.Min(windup, dt));
         foreach (var unit in _windupTargets?.Invoke(system) ?? Cone.Units(system, _cast.Data, _origin, _direction, Caster))
             _host.Router.RunTargetExecute(_script, Caster, _slot, _rank, _cast.ManaCost, _aim, _aim, unit, itemId: _itemId);
         return false;
