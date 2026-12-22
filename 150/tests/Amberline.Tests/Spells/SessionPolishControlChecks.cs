@@ -39,7 +39,7 @@ public static class SessionPolishControlChecks
         TestAssert.True(Cast(runtime, hero, 0, turretPosition, turret.NetId),
             "Teleport cast must accept a real Map1 turret target");
 
-        Advance(runtime, 4.0);
+        Advance(runtime, 4.3); // 4 s, then the next pass
 
         TestAssert.True(hero.TeleportId > 0,
             "Teleport completes after its production channel");

@@ -11,6 +11,8 @@ OnBuffActivateBuildingBlocks = {
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
       FollowsGroundTilt = false, FacesTarget = false } },
 }
+-- The additive stat, added to the holder's own bonuses, not a multiplicative slow: Riot's replays (1.0.0.151, replicated speeds) leave
+-- 0.524 to 0.528; 0.6 x 0.5 with an item slow, where a multiplicative slow leaves the same share on everyone.
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBGetBuffRemainingDuration, Params = { TargetVar = "Owner", BuffName = "RengarESlow", DestVar = "Left" } },
   { Function = BBMath, Params = { Src1Var = "Left", Src2Var = "Duration", Src2VarTable = "InstanceVars", Src1Value = 0, Src2Value = 0,
@@ -20,5 +22,5 @@ BuffOnUpdateStatsBuildingBlocks = {
   } },
   { Function = BBMath, Params = { Src1Var = "Share", Src2Var = "Slow", Src2VarTable = "InstanceVars", Src1Value = 0, Src2Value = 0,
       DestVar = "Mod", MathOp = MO_MULTIPLY } },
-  { Function = BBIncStat, Params = { Stat = IncPercentMultiplicativeMovementSpeedMod, TargetVar = "Owner", DeltaVar = "Mod", Delta = 0 } },
+  { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", DeltaVar = "Mod", Delta = 0 } },
 }
