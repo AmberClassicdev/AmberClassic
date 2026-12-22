@@ -191,7 +191,7 @@ public sealed class SelfPlay
             if (game.Crashed)
             {
                 Interlocked.Increment(ref _crashes);
-                Say($"CRASH seed {draw.Seed} ({string.Join(' ', draw.Roster)}): {string.Join(" / ", (errors.Result + said.Result).Split('\n').Where(l => l.Length > 0).TakeLast(2))}");
+                Say($"CRASH seed {draw.Seed} ({string.Join(' ', draw.Roster)}): {CrashOf(folder, limit.IsCancellationRequested ? "no end after half an hour" : errors.Result)}");
             }
             Interlocked.Increment(ref _played);
             _known[key] = game;
@@ -205,6 +205,14 @@ public sealed class SelfPlay
             return game;
         }
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
+    }
+
+    /// <summary>What the match's own log says of its crash; the end of its error output when it died before writing one.</summary>
+    private static string CrashOf(string folder, string errors)
+    {
+        var log = Path.Combine(folder, "session.jsonl");
+        var line = File.Exists(log) ? File.ReadLines(log).LastOrDefault(l => l.Contains("match.crash", StringComparison.Ordinal)) : null;
+        return line ?? string.Join(" / ", errors.Split('\n').Where(l => l.Length > 0).TakeLast(3));
     }
 
     /// <summary>Every seat must have played its own side's version: a mix-up of the sides would turn every result round.</summary>
