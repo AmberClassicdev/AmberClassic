@@ -236,7 +236,7 @@ public static partial class ChampionLiveRegressionChecks
         var near = Pointers(match.Captures[0], "OrianaBallIndicatorNear").ToArray();
         TestAssert.True(near.Length >= 1, "the near pointer is created for Orianna's client");
         var created = near[0];
-        TestAssert.Equal((ushort)0x0080, BinaryPrimitives.ReadUInt16LittleEndian(created.Plaintext.Span[10..]), "FacesTarget: the emitter faces its target every frame");
+        TestAssert.Equal((ushort)0x00A0, BinaryPrimitives.ReadUInt16LittleEndian(created.Plaintext.Span[10..]), "FacesTarget (0x80), the emitter faces its target every frame, and 0x20 as on every script effect");
         TestAssert.Equal(ball.NetId, BinaryPrimitives.ReadUInt32LittleEndian(created.Plaintext.Span[21..]), "it points to the ball object");
         TestAssert.Equal(hero.NetId, BinaryPrimitives.ReadUInt32LittleEndian(created.Plaintext.Span[29..]), "bound to Orianna");
         TestAssert.True(created.Plaintext.Span[41..49].SequenceEqual(created.Plaintext.Span[49..57]), "its target anchor is the ball, not Orianna");
