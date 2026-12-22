@@ -259,7 +259,7 @@ public static class BbMonkeyKingChecks
         TestAssert.True(Buff(match.Hero, "MonkeyKingSpinToWin") is not null, "the spin runs");
         TestAssert.True(Buff(match.Foe, "MonkeyKingSpinKnockup") is not null, "the first hit knocks the foe up");
         TestAssert.True(Buff(match.Foe, "MonkeyKingSpinMarkerOrder") is not null, "and marks it for five seconds");
-        match.Advance(4.1);
+        match.Advance(4.2);     // it goes on the match's 0.26 s pass
         var ticks = HitsOn(match, "Foe");
         TestAssert.True(ticks.Count >= 8 && ticks.Count <= 9, $"eight ticks in four seconds (saw {ticks.Count})");
         TestAssert.Near(0.5 * (20.0 + 1.2 * attack), ticks[0].Raw, 0.5, "each tick: half of (20 plus 1.2 times the attack damage)");
