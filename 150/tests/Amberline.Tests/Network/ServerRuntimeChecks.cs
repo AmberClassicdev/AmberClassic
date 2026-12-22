@@ -155,8 +155,10 @@ public static class ServerRuntimeChecks
         TestAssert.Equal(GameMaps.TwistedTreeline, ServerOptions.Parse(["--map-id", "4"]).MapId, "--map-id 4 names the old Twisted Treeline");
         TestAssert.Equal(GameMaps.TwistedTreeline, BitConverter.ToInt32(LoadingPackets.SynchVersionS2C(mapId: GameMaps.TwistedTreeline).Plaintext.Span.Slice(6, 4)),
             "SynchVersion carries map 4");
-        foreach (var refused in new[] { "2", "6" })
-            TestAssert.Throws<ArgumentException>(() => ServerOptions.Parse(["--map-id", refused]), $"--map-id {refused} is refused");
+        // NOT RETAIL (owner, 22 December 2026): Summoner's Rift's autumn (2) and winter (6) sceneries.
+        TestAssert.Equal(GameMaps.Harrowing, ServerOptions.Parse(["--map-id", "2"]).MapId, "--map-id 2 names the autumn rift");
+        TestAssert.Equal(GameMaps.Winter, ServerOptions.Parse(["--map-id", "6"]).MapId, "--map-id 6 names the winter rift");
+        TestAssert.Throws<ArgumentException>(() => ServerOptions.Parse(["--map-id", "5"]), "--map-id 5 is refused");
         TestAssert.Throws<ArgumentOutOfRangeException>(() => GameDataPaths.MapFolder(5), "map 5 is refused");
         var synch = LoadingPackets.SynchVersionS2C(mapId: GameMaps.TwistedTreeline2012).Plaintext.Span;
         TestAssert.Equal(GameMaps.TwistedTreeline2012, BitConverter.ToInt32(synch.Slice(6, 4)), "SynchVersion carries map 10");
