@@ -542,6 +542,12 @@ public static class BbBaseLibrary
     {
         var whom = c.Var("WhomToOrderVar");
         var target = c.Var("TargetOfOrderVar");
+        // NOT RETAIL: a hand-written 1.0.0.150 script may order a walk to a point (EliseHumanW: the Volatile Spiderling); a shipped one names a unit.
+        if (target is BbTable point)
+        {
+            c.Host.IssueOrder(whom, BbRuntime.NumberOrNull(c.Value("Order")), point, null);
+            return;
+        }
         c.Host.IssueOrder(whom, BbRuntime.NumberOrNull(c.Value("Order")), c.Host.GetPosition(target), target);
     }
 

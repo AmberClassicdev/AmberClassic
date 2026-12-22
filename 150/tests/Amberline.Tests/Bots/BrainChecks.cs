@@ -1706,6 +1706,33 @@ public static partial class BrainChecks
             var text = File.ReadAllText(spelled);
             TestAssert.Equal(text.IndexOf("kugel|", StringComparison.OrdinalIgnoreCase), text.LastIndexOf("kugel|", StringComparison.OrdinalIgnoreCase), "one entry in the file");
 
+            // The minute's save runs away from the match's thread: what is learned while it runs is kept for the next one, nothing is counted twice.
+            var busy = Path.Combine(data.FullName, "busy.json");
+            var match = new BotMemory(busy);
+            var running = new List<Task>();
+            for (var i = 0; i < 300; i++)
+            {
+                match.Judge("Jax|vs|Renekton", good: true, bad: false);
+                match.Threatened(kind, 1.5);
+                if (i % 10 == 0) running.Add(match.SaveInBackground());
+            }
+            match.Save();
+            Task.WaitAll(running.ToArray());
+            var after = new BotMemory(busy);
+            TestAssert.True(after.Engagements("Jax|vs|Renekton") is { N: 300, Good: 300, Bad: 0 }, $"each engagement once ({after.Engagements("Jax|vs|Renekton")})");
+            TestAssert.True(Math.Abs(after.ThreatFactor(kind) - 1.5) < 1e-9, "and the threat");
+
+            // A save that cannot write (its place is a folder) loses nothing: written once the way is free.
+            var blocked = Path.Combine(data.FullName, "blocked.json");
+            Directory.CreateDirectory(Path.Combine(blocked, "in-the-way"));
+            var kept = new BotMemory(blocked);
+            kept.Judge("Jax|vs|Renekton", good: true, bad: false);
+            kept.Save();
+            kept.Judge("Jax|vs|Renekton", good: false, bad: true);
+            Directory.Delete(blocked, recursive: true);
+            kept.Save();
+            TestAssert.True(new BotMemory(blocked).Engagements("Jax|vs|Renekton") is { N: 2, Good: 1, Bad: 1 }, "both engagements, after the failed save");
+
             // In the brain: a line spell that missed 20 times out of 20 at this distance on a standing hero is not thrown.
             List<BrainAction> Throw(BotMemory? memory, string name = "TestLine", bool damages = true)
             {
