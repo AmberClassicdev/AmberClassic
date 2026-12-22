@@ -286,6 +286,7 @@ public sealed partial class UtilityBrain
     private bool Heed(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
+        if (Minded(o)) return AnswerCall(o, acts);
         if (o.Time < _orderUntil && _orderKind is "drag" or "baron" && !_orderSaid)
         {
             var camp = _orderKind == "drag" ? o.DragonCamp : o.BaronCamp;
