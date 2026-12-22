@@ -8,7 +8,7 @@ using static Amberline.Tests.BbM3;
 namespace Amberline.Tests;
 
 /// <summary>
-/// 1.0.0.150: the routes that follow a teleport carry its flag and id, as Riot's did (ClientReplicationStore.TeleportFlagSeconds). A plain route
+/// 1.0.0.150: the routes that follow a teleport carry its flag and id, as Riot's did, until the client confirms it (WaypointAcc). A plain route
 /// in the teleport's own step made the client slide the model to the landing point, through walls (Discord report, 22 December 2026).
 /// </summary>
 public static class TeleportRouteChecks150
@@ -59,13 +59,34 @@ public static class TeleportRouteChecks150
         TestAssert.Equal(id, landing[1].Teleport);
         TestAssert.True(landing[1].Points > 1, "the walk");
 
-        // A route sent later than the flag's time is plain again.
-        var late = teleport.At + ClientReplicationStore.TeleportFlagSeconds + 0.1;
-        store.TakeBatch(late);
-        groups.Clear();
-        store.Batch(VisionPackets.WaypointList(match.Hero.NetId, [new Position2(7000, 7000), new Position2(7200, 7000)], 1_000_000));
-        Note(late, store.TakeBatch(late));
-        TestAssert.True(groups.Single().Teleport is null, "a later route has no flag");
+        // The flag stays until the client's WaypointAcc names this teleport, however long that takes; then a route is plain again.
+        byte? Next(double at)
+        {
+            groups.Clear();
+            store.Batch(VisionPackets.WaypointList(match.Hero.NetId, [new Position2(7000, 7000), new Position2(7200, 7000)], 1_000_000));
+            Note(at, store.TakeBatch(at));
+            return groups.Single().Teleport;
+        }
+        byte[] Acc(params (uint Unit, byte Teleport)[] named)
+        {
+            var bytes = new byte[10 + 5 * named.Length];
+            bytes[0] = ClientReplicationStore.WaypointAccOpcode;
+            bytes[9] = (byte)named.Length;
+            for (var index = 0; index < named.Length; index++)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(10 + 5 * index), named[index].Unit);
+                bytes[14 + 5 * index] = named[index].Teleport;
+            }
+            return bytes;
+        }
+        var late = teleport.At + 3.0;
+        TestAssert.Equal(id, Next(late));
+        store.ConfirmTeleports(Acc());
+        store.ConfirmTeleports(Acc((match.Hero.NetId, (byte)(id - 1)), (match.Foe.NetId, id)));
+        store.ConfirmTeleports(Acc((match.Hero.NetId, id)).AsSpan(0, 12));
+        TestAssert.Equal(id, Next(late));
+        store.ConfirmTeleports(Acc((match.Foe.NetId, id), (match.Hero.NetId, id)));
+        TestAssert.True(Next(late) is null, "a route after the client's answer has no flag");
     }
 
     private static bool IsRoute(Entity unit, PlaintextPacket packet) =>

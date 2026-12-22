@@ -75,7 +75,6 @@ public sealed partial class ClientReplicationStore
     /// </summary>
     public IReadOnlyList<PlaintextPacket> TakeBatch(double now, bool force = false)
     {
-        _routeClock = now;
         var routes = DrainRoutes();
         if (!force && now - _lastBatch < BatchInterval - 1e-6) return routes;
         _lastBatch = now;
