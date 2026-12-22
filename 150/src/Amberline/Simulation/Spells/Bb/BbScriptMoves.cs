@@ -50,9 +50,6 @@ internal sealed class BbScriptMoves
     // One 30 Hz step: how far a trip-sized buff and the move it started may round their ends apart at tick quantisation.
     private const double TripStep = 1.0 / 30.0;
 
-    // Batch 371: how close a repeated update-hook move's endpoint may sit to the running dash's endpoint (wire quantisation is 2 units).
-    private const double RepeatTolerance = 4.0;
-
     /// <summary>Reconstruction: retail's rule for a postponed hero order is not recovered; this is how long it waits for the hero to be able to walk again before it is dropped.</summary>
     private const double ResumeWindow = 5.0;
 
@@ -132,17 +129,9 @@ internal sealed class BbScriptMoves
             destination = stepped;
         var length = BbSpellHost.Distance(origin, destination);
         var (source, effect) = Origin(unit);
-        // Batch 371 (owner finding 107, "Skarner R really stuttery when moving the enemy"): an update hook that repeats a move to the endpoint
-        // the unit is already dashing to continues that dash. SkarnerImpale's BuffOnUpdateActions re-issues BBMove every update (30 Hz) at 2.6 times
-        // the distance, and each re-issue superseded the running dash and sent a new one: 45 dash packets in one 1.5 s impale, the victim restarting
-        // its dash every tick. The endpoint is the caster less the away distance, the same point on every update, so the first dash keeps it and its
-        // trip of 1 / 2.6 s. Once the victim stands on that point, the repeat sends nothing (a zero-length move sends nothing either).
-        // Reconstruction: the retail server's handling of a repeated update-hook BBMove is unrecovered; the dash count is the emulator's rule.
-        if (!firstCollision && _host.HasFrame && _host.Frame.Hook == "BuffOnUpdateActions" &&
-            (unit.ForcedMove is { Completed: false } running
-                ? running.SourceNetId == source && BbSpellHost.Distance(running.Destination, destination) <= RepeatTolerance
-                : BbSpellHost.Distance(origin, destination) <= RepeatTolerance))
-            return unit.ForcedMove;
+        // An update hook that repeats a move sends every repeat, a move to the endpoint the unit already dashes to included. Riot's 151 replays,
+        // SkarnerImpale with Skarner standing still: a 0x61 on the victim at each of his 0.26 s passes, each at 2.6 x the distance left (600, 105,
+        // 39, 17, 11, 6). The 1.0.0.132 line sends one only (batch 371, owner finding 107): its hooks ran 30 times a second.
         if (length <= 1e-9)
             return Track(unit, InstantMove(destination, speed, source, effect), null, null);
 

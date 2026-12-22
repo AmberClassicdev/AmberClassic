@@ -672,13 +672,17 @@ internal sealed partial class BbHookRouter : IBbHookSink
             if (world)
                 effects.CreateEffect(effect, default, target: default, bindNetId: target.NetId, ownerPosition: default, boneName: bone);
             else
+            {
                 // The after effect: no target object, the second point at the origin (28 098 of 28 098 creates with flags 0).
+                effects.EffectTargetAtOrigin = true;
                 effects.CreateEffect(effect, target.Position, target: default, bindNetId: target.NetId, ownerPosition: target.Position, boneName: bone);
+            }
         }
         finally
         {
             effects.EffectPackage = 0;
             effects.EffectFourthNetId = 0;
+            effects.EffectTargetAtOrigin = false;
         }
         frame.Effects.Add((effect, target.NetId));
     }
