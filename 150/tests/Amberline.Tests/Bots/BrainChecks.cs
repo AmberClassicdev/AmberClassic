@@ -1695,6 +1695,17 @@ public static partial class BrainChecks
             var third = new BotMemory(path);
             TestAssert.True(third.Throws(far) is { N: 20, Good: 3 } && Math.Abs(third.ThreatFactor(kind) - 1.5) < 1e-9, "kept for the next game");
 
+            // One spell, two spellings (Lux's E): one hit rate, also from a file that holds both.
+            var spelled = Path.Combine(data.FullName, "spelled.json");
+            File.WriteAllText(spelled, "{\"Throws\":{\"LuxLightStrikeKugel|far|moving\":{\"N\":12,\"Good\":3,\"Bad\":9},\"LuxLightstrikeKugel|far|moving\":{\"N\":8,\"Good\":1,\"Bad\":7}}}");
+            var lux = new BotMemory(spelled);
+            TestAssert.True(lux.Throws("LuxLightStrikeKugel|far|moving") is { N: 20, Good: 4, Bad: 16 }, "the two spellings are read together");
+            lux.Thrown("LuxLightstrikeKugel|far|moving", hit: true);
+            lux.Save();
+            TestAssert.True(new BotMemory(spelled).Throws("LuxLightStrikeKugel|far|moving") is { N: 21, Good: 5 }, "saved as one");
+            var text = File.ReadAllText(spelled);
+            TestAssert.Equal(text.IndexOf("kugel|", StringComparison.OrdinalIgnoreCase), text.LastIndexOf("kugel|", StringComparison.OrdinalIgnoreCase), "one entry in the file");
+
             // In the brain: a line spell that missed 20 times out of 20 at this distance on a standing hero is not thrown.
             List<BrainAction> Throw(BotMemory? memory, string name = "TestLine", bool damages = true)
             {
