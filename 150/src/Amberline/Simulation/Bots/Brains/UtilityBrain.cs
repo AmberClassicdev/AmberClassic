@@ -246,16 +246,18 @@ public sealed partial class UtilityBrain : IBrain
     private bool Turrets(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
-        if (me.Dead || o.Self.Casting || o.Self.AttackWindup || _option == Option.Retreat || o.Time - _turretPlaced < 1.5) return false;
-        // His ultimate (UPGRADE!!!) goes off when an enemy hero comes within 900 of his turrets (it upgrades them and his next spell).
-        if (o.Self.Spells[Ultimate] is { Ready: true, Rank: > 0 } upgrade && upgrade.Name.StartsWith("UPGRADE", StringComparison.Ordinal) &&
-            TurretNest(o) is { } nest && o.Enemies.Any(e => !e.Dead && e.Targetable && Distance(e.Position, nest) < 900.0))
+        var upgrade = o.Self.Spells[Ultimate];
+        var upgrades = upgrade.Ready && upgrade.Rank > 0 && upgrade.Name.StartsWith("UPGRADE", StringComparison.Ordinal);
+        if (me.Dead || o.Self.Casting || o.Self.AttackWindup || (_option == Option.Retreat && !(upgrades && Tuning.CastSense)) || o.Time - _turretPlaced < 1.5) return false;
+        // 1.0.0.150 (owner, 22 December 2026: "Heimer's R goes off anyhow"): only where it is worth its cooldown (UpgradeNow), a chase included.
+        if (upgrades && UpgradeNow(o))
         {
             acts.Add(BrainAction.Cast(upgrade.Slot, me.Position, me.Id));
             _slotTried[upgrade.Slot] = o.Time;
             Task = "cast-3";
             return true;
         }
+        if (_option == Option.Retreat) return false;
         var q = o.Self.Spells.FirstOrDefault(s => s.Name == TurretSpell);
         // The H-28G casts only with a stocked turret (its CanCast: HeimerdingerTurretReady); without one the server refuses it (the champions
         // bench of 18 December 2026: 362 refused casts in 20 minutes).
@@ -1041,6 +1043,8 @@ public sealed partial class UtilityBrain : IBrain
     {
         o.PersonThreat = Tuning.PersonThreat;
         o.PersonBurst = Tuning.PersonBurst;
+        if (!Tuning.CastSense)
+            foreach (var u in o.Enemies.Concat(o.Allies).Append(o.Self.Unit)) (u.UndyingFor, u.InvulnerableFor, u.RevivesFor, u.Stasis) = (0.0, 0.0, 0.0, false);
         Mistakes(o);
         if (Minded(o)) o.Mind!.See(o);
         _crash = CrashWanted(o) || (Shoving(o) && (!o.Self.UsesMana || o.Self.Unit.Mana >= 0.3 * o.Self.Unit.MaxMana));
@@ -1090,7 +1094,8 @@ public sealed partial class UtilityBrain : IBrain
             return;
         }
         if (LastStand(o, acts)) return;
-        if (EscapeCast(o, acts)) return;
+        if (Rage(o, acts)) return;
+        if (!Untouchable(o) && EscapeCast(o, acts)) return;
         if (SpellShieldUp(o, acts)) return;
         if (GlobalUltimate(o, acts)) return;
         if (Interrupt(o, acts)) return;
@@ -1155,7 +1160,7 @@ public sealed partial class UtilityBrain : IBrain
             }
         }
         // Amber Classic (game 610): the walk home of a hurt bot (Sustain) gives way to a hero it kills now under its own turret (TurnOn).
-        if ((me.Dead || TurnOn(o) is null) && Sustain(o, acts, withdraw)) return;
+        if ((me.Dead || (TurnOn(o) is null && !Untouchable(o))) && Sustain(o, acts, withdraw)) return;
         if (me.Dead)
         {
             Task = "dead";
@@ -2609,6 +2614,7 @@ public sealed partial class UtilityBrain : IBrain
             // Owner, 17 December 2026: the "X is fed, careful" line is gone.
             Up(0.72, "ahead");
         }
+        if (Untouchable(o)) retreat = 0.0;
         _scores[(int)Option.Retreat] = retreat;
         RetreatWhy = retreat > 0.0 ? why : "";
 
@@ -2809,6 +2815,7 @@ public sealed partial class UtilityBrain : IBrain
             _scores[(int)Option.Retreat] = Math.Min(_scores[(int)Option.Retreat], 0.5);
         }
         if (_turnOn == 0) MindFight(o, ref bestAllin, ref bestTrade);
+        RageScore(o, ref bestAllin, ref bestTrade);
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
 
@@ -3255,7 +3262,9 @@ public sealed partial class UtilityBrain : IBrain
             physical += 2.0 * a.AttackDamage;
             magic += 20.0 * a.Level;
         }
-        return (physical * 100.0 / (100.0 + Math.Max(0.0, target.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, target.SpellBlock))) * o.DamageRead;
+        var dealt = (physical * 100.0 / (100.0 + Math.Max(0.0, target.Armor)) + magic * 100.0 / (100.0 + Math.Max(0.0, target.SpellBlock))) * o.DamageRead;
+        // 1.0.0.150 (22 December 2026): nobody dies under Undying Rage, nor is hurt under an Intervention or an Hourglass; the last second of either is none.
+        return target.InvulnerableFor > 1.0 ? 0.0 : target.UndyingFor > 1.0 ? Math.Min(dealt, Math.Max(0.0, target.Health - 1.0)) : dealt;
     }
 
     /// <summary>What the visible enemy heroes within 1100 of a point can take off it in a few seconds (Sundial's threat).</summary>
@@ -3411,13 +3420,14 @@ public sealed partial class UtilityBrain : IBrain
                     var chased = hp < FlashChased && closest is not null && near < 500.0 && closest.AttackTarget == me.Id;
                     if (_option == Option.Retreat && ((hp < 0.2 && near < 450.0) || doomed || chased))
                     {
-                        var to = Toward(me.Position, o.OwnFountain, 400.0);
+                        // 1.0.0.150: onto ground it can stand on, over the wall that lengthens the chase if there is one.
+                        if ((Tuning.CastSense ? WayOut(o, 400.0) : Toward(me.Position, o.OwnFountain, 400.0)) is not { } to) break;
                         act = self with { Point = to, End = to };
                         why = doomed ? "escape-doomed" : chased ? "escape-chased" : "escape-low";
                     }
                     else if (_option == Option.Allin && target is not null && target.Health < FlashKill * target.MaxHealth && FlashKillWorth(o, target))
                     {
-                        var to = Toward(me.Position, target.Position, 400.0);
+                        if ((Tuning.CastSense ? Landing(o, Toward(me.Position, target.Position, 400.0), 400.0) : Toward(me.Position, target.Position, 400.0)) is not { } to) break;
                         act = self with { Point = to, End = to };
                         why = "kill";
                     }
@@ -3541,6 +3551,11 @@ public sealed partial class UtilityBrain : IBrain
                 if (grabbed) return true;
                 continue;
             }
+            if (Crowstorm(o, s, slot, acts) is bool crows)
+            {
+                if (crows) return true;
+                continue;
+            }
             if (Ultimate150(o, s, slot, focusTarget, monster, chaser, escaping, acts) is bool ulted)
             {
                 if (ulted) return true;
@@ -3579,7 +3594,7 @@ public sealed partial class UtilityBrain : IBrain
             BrainAction? act;
             if (monster is null && !escaping && SetupTrap(o, s, slot, acts)) return true;
             // Sundial server.bot.utility.heals-shields: a heal or a shield the table shows goes first where it is wanted.
-            if (monster is null && Protect(o, s, slot, enemiesNear) is BrainAction care)
+            if (monster is null && !(s.Name == "Bloodlust" && me.UndyingFor > RageHeal) && Protect(o, s, slot, enemiesNear) is BrainAction care)
             {
                 acts.Add(care);
                 _slotTried[slot] = o.Time;
@@ -3608,8 +3623,7 @@ public sealed partial class UtilityBrain : IBrain
                 }
                 // Retreating: only a dash, toward home, with a hero close and its health low.
                 if (chaser is null || !dash || hp >= 0.4) continue;
-                var to = Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0)));
-                act = BrainAction.Cast(slot, to);
+                act = DashAway(o, s);
             }
             else
             {
@@ -3772,6 +3786,7 @@ public sealed partial class UtilityBrain : IBrain
                 // Amber Classic (spells review): Cassiopeia's Twin Fang on a poisoned champion (its short cooldown) or one nearly dead.
                 if (hero && s.Name.Equals("CassiopeiaTwinFang", StringComparison.OrdinalIgnoreCase) &&
                     !target.Buffs.Any(b => b.Contains("Poison", StringComparison.OrdinalIgnoreCase)) && target.HealthFraction >= 0.2) continue;
+                if (Tuning.CastSense && s.Name.Equals("Drain", StringComparison.OrdinalIgnoreCase) && !DrainNow(o, s, target)) continue;
                 // Annie: with her stun ready (Pyromania), her spells go to champions only.
                 if (!hero && o.Self.Buffs.Contains("Pyromania_particle")) continue;
                 act = Aim(o, s, target);
@@ -3785,6 +3800,13 @@ public sealed partial class UtilityBrain : IBrain
                 var off = AimSlop(chosen.Point);
                 var (dx, dz) = (off.X - chosen.Point.X, off.Z - chosen.Point.Z);
                 if (dx != 0.0 || dz != 0.0) chosen = chosen with { Point = off, End = new Position2(chosen.End.X + dx, chosen.End.Z + dz) };
+            }
+            // 1.0.0.150 (owner, 22 December 2026: "Tryndamere dashed into a wall he cannot cross"): a dash or a leap lands on ground it can stand on.
+            if (Tuning.CastSense && !escaping && chosen is { Kind: BrainActionKind.Cast, Target: 0 } && (s.Facts.Move & (SpellMove.Dash | SpellMove.Blink)) != 0 &&
+                !NoWayOut.Contains(s.Name) && chosen.Point != me.Position)
+            {
+                if (Landing(o, chosen.Point, Math.Min(EffectiveRange(s), LongestDash)) is not { } spot) continue;
+                if (spot != chosen.Point) chosen = chosen with { Point = spot, End = spot };
             }
             acts.Add(chosen);
             if (focusTarget is { Kind: UnitKind.Hero } && !fighting && !escaping) _lastPoke = o.Time;
@@ -3879,7 +3901,7 @@ public sealed partial class UtilityBrain : IBrain
                      Distance(chaser.Position, me.Position) <= EffectiveRange(s) + chaser.Radius && CondemnNow(o, s, chaser))
                 act = BrainAction.Cast(s.Slot, chaser.Position, chaser.Id);
             else if (IsDash(s) && s.Name != "Gate")
-                act = BrainAction.Cast(s.Slot, Toward(me.Position, o.OwnFountain, Math.Max(AimFloor, Math.Min(EffectiveRange(s), 600.0))));
+                act = DashAway(o, s);
             else if (s.Name.Equals("JarvanIVDemacianStandard", StringComparison.OrdinalIgnoreCase) &&
                      o.Self.Spells.Any(q => q.Ready && q.Rank > 0 && q.Name.Equals("JarvanIVDragonStrike", StringComparison.OrdinalIgnoreCase) &&
                          (!o.Self.UsesMana || me.Mana >= s.ManaCost + q.ManaCost)))
