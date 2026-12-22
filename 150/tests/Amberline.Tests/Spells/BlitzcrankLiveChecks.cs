@@ -383,9 +383,12 @@ public static partial class ChampionLiveRegressionChecks
         match.Cast(1, 1, nidalee);
         var pounce = nidalee.ForcedMove ?? throw new InvalidOperationException("Pounce did not start");
         var health = hero.Health;
-        runtime.Tick(.04);
+        // 1.0.0.150: the hook meets her as its head passes her centre (LineContact), no later than its 180 units at its speed plus a step; she leaps
+        // towards it, so sooner. The old rule met her body, 40 ms in.
+        var flight = 180.0 / GameData.Default.Spell("RocketGrabMissile").MissileSpeed + 1.0 / 30.0;
+        for (var t = 0.0; t < flight && ReferenceEquals(nidalee.ForcedMove, pounce); t += .01) runtime.Tick(.01);
         var pull = nidalee.ForcedMove ?? throw new InvalidOperationException("grab did not pull");
-        TestAssert.Equal("RocketGrab2", pull.Effect, "hook takes ownership forty ms into Pounce");
+        TestAssert.Equal("RocketGrab2", pull.Effect, "hook takes ownership during Pounce");
         TestAssert.False(ReferenceEquals(pounce, pull), "pull replaces Pounce");
         TestAssert.False(pounce.Succeeded, "replacement cannot report a successful landing");
         // The pull is RocketGrab2's BBMove to Blitzcrank's position, FURTHEST_WITHIN_RANGE: on open ground the client-quantized point of his
