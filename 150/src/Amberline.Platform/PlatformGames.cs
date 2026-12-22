@@ -5,6 +5,7 @@ using Amberline.Host;
 using Amberline.Network.Sessions;
 using Amberline.Network.Spectator;
 using Amberline.Server;
+using Amberline.Simulation.Bots;
 using RtmpSharp.IO;
 
 namespace Amberline.Platform;
@@ -168,6 +169,9 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         public string SkillLevelName = skillLevelName ?? PlatformBots.SkillName(skillLevel);
         /// <summary>Retail or default spells and pages; the match name is fixed at launch.</summary>
         public MatchPlayer Loadout = loadout;
+        /// <summary>NOT RETAIL: the server drew this champion (Co-op, "[bots]"), so <see cref="ComposeBots"/> may draw it again. A bot the
+        /// lobby's owner chose keeps its champion.</summary>
+        public bool Drawn;
     }
     public sealed class Lobby(int id, string name, string password, long owner, int capacity)
     {
@@ -974,8 +978,50 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
                 if (game.Bots.Any(b => b.Team == team && b.Champion == champion) || game.Members.Any(m => m.Team == team && m.Champion == champion) ||
                     (game.Bots.Any(b => b.Champion == champion) && drawn.Any(c => !game.Bots.Any(b => b.Champion == c))))
                     continue;
-                game.Bots.Add(new(champion, team, 0, OfferedBotSeat(PlatformBots.Seat(champion, team, 0), game.MapId), null));
+                game.Bots.Add(new(champion, team, 0, OfferedBotSeat(PlatformBots.Seat(champion, team, 0), game.MapId), null) { Drawn = true });
             }
+        }
+        ComposeBots(game, fresh: true);
+    }
+
+    /// <summary>
+    /// NOT RETAIL (Amber Classic, owner, 22 December 2026: "junglers picked on Summoner's Rift, not four mages, a viable composition"): on
+    /// Summoner's Rift the champions the server draws for bots make a team with their people and with the bots the lobby's owner chose
+    /// (<see cref="TeamComposition.Draw"/>): a jungler, a top, a mid, a marksman and a support. Drawn when the bots are seated (<paramref
+    /// name="fresh"/>), and once more when the people have all locked in: then only the bots whose place a person took, or that leave the team
+    /// without a place filled, get another champion, and the stock client reads the bots anew from the pushed GameDTO. No champion is in
+    /// the game twice while the pool lasts, and none a draft banned. Every other map, and All Random, keep their draw.
+    /// </summary>
+    private void ComposeBots(Lobby game, bool fresh = false)
+    {
+        if (game.IsAllRandom || game.GameMode == GameMaps.TutorialMode || !GameMaps.IsRift(LaunchMap(game).MapId) || !game.Bots.Any(bot => bot.Drawn)) return;
+        var smite = AirGameDtos.SpellNamesFor(game.MapId).Where(spell => spell.Value == "SummonerSmite").Select(spell => spell.Key).ToHashSet();
+        var pool = CoopBotPool().Where(id => !game.BannedChampions.Any(ban => ban.Champion == id)).ToArray();
+        foreach (var team in new[] { Team.Order, Team.Chaos })
+        {
+            var bots = game.Bots.Where(bot => bot.Team == team).ToArray();
+            var people = game.Members.Where(member => member.Team == team).ToArray();
+            if (!bots.Any(bot => bot.Drawn) || bots.Length + people.Length > TeamComposition.FullTeam) continue;
+            var seats = people.Select(member => new TeamSeat(member.Champion == 0 ? null : AirGameDtos.ChampionNames[member.Champion], Person: true,
+                    Smite: smite.Contains(member.Spell1) || smite.Contains(member.Spell2)))
+                .Concat(bots.Select(bot => new TeamSeat(bot.Drawn && fresh ? null : AirGameDtos.ChampionNames[bot.Champion], Person: false,
+                    Drawn: bot.Drawn))).ToArray();
+            // This team's drawn bots are left in the pool of a fresh draw only: a champion in the game is not free, one of the other team is spare.
+            var mine = people.Select(member => member.Champion).Concat(bots.Where(bot => !(bot.Drawn && fresh)).Select(bot => bot.Champion)).ToHashSet();
+            var theirs = game.Members.Where(member => member.Team != team).Select(member => member.Champion)
+                .Concat(game.Bots.Where(bot => bot.Team != team && !(bot.Drawn && fresh && team == Team.Order)).Select(bot => bot.Champion)).ToHashSet();
+            string[] Names(IEnumerable<int> ids) => ids.Select(id => AirGameDtos.ChampionNames[id]).ToArray();
+            var champions = TeamComposition.Draw(seats, Names(pool.Where(id => !mine.Contains(id) && !theirs.Contains(id))),
+                Names(game.IsDraft ? [] : pool.Where(id => !mine.Contains(id) && theirs.Contains(id))), Random.Shared);
+            for (var i = 0; i < bots.Length; i++)
+            {
+                if (!bots[i].Drawn || champions[people.Length + i] is not { } name) continue;
+                if (!fresh && name == AirGameDtos.ChampionNames[bots[i].Champion]) continue;
+                var champion = pool.First(id => AirGameDtos.ChampionNames[id] == name);
+                bots[i].Champion = champion;
+                bots[i].Loadout = OfferedBotSeat(PlatformBots.Seat(champion, team, bots[i].SkillLevel), game.MapId);
+            }
+            Console.WriteLine($"AIR game={game.Id} bots {(fresh ? "drawn" : "after the picks")} team={team}: {string.Join(", ", champions.Select(name => name ?? "?"))}");
         }
     }
 
@@ -1128,6 +1174,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             game.Deadline = _clock.GetUtcNow().AddSeconds(DraftPickServerSeconds);
         else
         {
+            ComposeBots(game);
             game.State = "POST_CHAMP_SELECT";
             game.Deadline = _clock.GetUtcNow().AddSeconds(DraftPostPickServerSeconds);
         }
@@ -1377,6 +1424,15 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             var candidates = mine.Where(i => !Excluded(i)).ToList();
             if (candidates.Count == 0) continue;
             var pick = candidates.OrderBy(Rank).ThenBy(i => i).First();
+            // 22 December 2026: on Summoner's Rift the seat the composition sends to the jungle (TeamComposition.Assign), so a team with
+            // Jax top and Amumu keeps Amumu in the jungle whatever their order.
+            if (!twistedTreeline)
+            {
+                var roles = TeamComposition.Assign(people.Select(p => new TeamSeat(p.Champion, Person: true))
+                    .Concat(mine.Select(i => new TeamSeat(bots[i].Champion, Person: false))).ToArray());
+                var jungle = Array.IndexOf(roles, TeamRole.Jungle) - people.Count;
+                if (jungle >= 0 && !Excluded(mine[jungle])) pick = mine[jungle];
+            }
             bots[pick] = bots[pick] with { SummonerSpell1 = "SummonerSmite", SummonerSpell2 = "SummonerFlash" };
         }
         return bots;
@@ -1606,6 +1662,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
                 { SummonerSpell1 = offered[first], SummonerSpell2 = offered[second] });
             member.Spell1 = first;
             member.Spell2 = second;
+            // Smite taken or dropped after the lock-in: the team has two junglers, or none.
+            if (game.State == "POST_CHAMP_SELECT") ComposeBots(game);
             Changed(game);
             return AirGameDtos.Game(game);
         }
@@ -1625,7 +1683,11 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
                 if (game.Members.Where(m => m.PickTurn == game.PickTurn).All(m => m.Locked)) NextPickTurn(game);
             }
             else if (game.Members.All(m => m.Locked))
-            { game.State = "POST_CHAMP_SELECT"; game.Deadline = _clock.GetUtcNow().AddSeconds(PostPickServerSeconds); }
+            {
+                ComposeBots(game);
+                game.State = "POST_CHAMP_SELECT";
+                game.Deadline = _clock.GetUtcNow().AddSeconds(PostPickServerSeconds);
+            }
             Changed(game);
         }
     }
@@ -1888,6 +1950,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
                         if (game.IsDraft) NextPickTurn(game);
                         else
                         {
+                            ComposeBots(game);
                             game.State = "POST_CHAMP_SELECT";
                             game.Deadline = _clock.GetUtcNow().AddSeconds(PostPickServerSeconds);
                         }
@@ -2184,7 +2247,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// <summary>
     /// NOT RETAIL (Amber Classic, owner's request of 20 December 2026: the Co-op queues play the Amber bots): the Co-op bots are drawn
     /// from every champion the server runs as a bot, the "[bots]" custom games' list (FillTaggedBots), not from retail's 18 game_bot_
-    /// champions (ChampionCatalog.RetailBot); a random one per seat, no champion twice.
+    /// champions (ChampionCatalog.RetailBot); a random one per seat, no champion twice. On Summoner's Rift they make a team (ComposeBots).
     /// NOT RETAIL (batch 751): never one the host turned off (PlatformControls); retail had no host switch.
     /// </summary>
     private int[] CoopBotPool() => ChampionCatalog.All
@@ -2225,7 +2288,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             var seats = Enumerable.Repeat(Team.Order, rule.TeamSize - picked.Length).Concat(Enumerable.Repeat(Team.Chaos, rule.TeamSize)).ToArray();
             var skill = picked[0].BotSkill;
             for (var seat = 0; seat < seats.Length; seat++)
-                game.Bots.Add(new(pool[seat], seats[seat], skill, OfferedBotSeat(PlatformBots.Seat(pool[seat], seats[seat], skill), rule.MapId)));
+                game.Bots.Add(new(pool[seat], seats[seat], skill, OfferedBotSeat(PlatformBots.Seat(pool[seat], seats[seat], skill), rule.MapId)) { Drawn = true });
+            ComposeBots(game, fresh: true);
         }
         // A draft queue (14, 17) runs batch 543's draft: two humans' teams always have captains, so it opens with the bans.
         // 1.0.0.150 line (accept window): with an accept time the game first asks every human to accept it (AcceptPopped, Tick).
