@@ -221,11 +221,28 @@ public sealed partial class MinionAiSystem
         minion.Waypoints.Clear();
         minion.Target = null;
         if (!hadOrder) return;
-        _lastStop.Remove(minion.NetId);
         if (_packets.IsReferenceReady(minion))
         {
             try { clearObserver?.Invoke(minion, hadWaypoints, hadTarget, movedSinceAnchor); }
             catch { /* diagnostics must never change movement */ }
+        }
+        PublishStop(minion, reason);
+    }
+
+    /// <summary>
+    /// Patch 150: publishes the stop of a minion whose swing cut its walk (CombatService.MinionSwingStop150, which already took the route
+    /// away, so <see cref="ClearMovement"/> would find nothing to stop). A push since the swing has its own path on the clients.
+    /// </summary>
+    internal void StopForSwing(Entity minion)
+    {
+        if (minion.ForcedMove is null) PublishStop(minion, "swing-stop");
+    }
+
+    private void PublishStop(Entity minion, string reason)
+    {
+        _lastStop.Remove(minion.NetId);
+        if (_packets.IsReferenceReady(minion))
+        {
             // The stop is a one-point path on the minion's point, installed on receipt: seated on its anchor at once.
             _movement.InstallStop(minion);
             _packets.SendStop(minion, _world.Clock.SyncId(), reason);

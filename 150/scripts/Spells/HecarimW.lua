@@ -10,6 +10,13 @@
 -- effect sits on the left hand, the enemy team sees the red aura (hecarim_defile_red.troy, preloaded by the 150 stub), and every second
 -- tick each drained unit sends HecarimWVFX (ExtraSpell6, the syphon) to Hecarim.
 SelfExecuteBuildingBlocks = {
+  -- The whole-body clip while he stands still: see HecarimWAnimation.lua and HecarimRapidSlash.lua.
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OverrideAnim = "Spell2_Fullbody", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle2", OverrideAnim = "Spell2_Fullbody", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle3", OverrideAnim = "Spell2_Fullbody", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle4", OverrideAnim = "Spell2_Fullbody", OwnerVar = "Owner" } },
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimRapidSlash", ResetDuration = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimWAnimation", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, IsHiddenOnClient = true, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell2_Upperbody", TargetVar = "Owner", ScaleTime = 0, Lock = false, Blend = true, Loop = false } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_W_cas.troy", BindObjectVar = "Owner", PosVar = "Owner", BoneName = "L_Hand", TargetBoneName = "L_Hand", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Total", Effect = 2 } },
