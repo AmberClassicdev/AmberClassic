@@ -1072,7 +1072,10 @@ public static class HeadlessMatch
                 {
                     1 => Enumerable.Repeat(1, members.Count).ToArray(),
                     2 => BrainSeats.AssignTwoLanes(0, members.Count),
-                    _ => BrainSeats.AssignLanes(members.Select(index => participants[index].ChampionName).ToList()),
+                    _ => brains.ComposeLanes(
+                        participants.Where((seat, index) => seat.Team == team.Key && !seats.Contains(index)).ToList(),
+                        members.Select(index => participants[index]).ToList(),
+                        team.Where(junglers.Contains).Select(index => participants[index]).FirstOrDefault()),
                 };
                 foreach (var index in team)
                 {
