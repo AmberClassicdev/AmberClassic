@@ -113,6 +113,35 @@ public static class BbGalioChecks
     // Bulwark (W): armor and magic resist on an ally, a heal of Galio on each hit that falls by a fifth
     // ------------------------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// Riot's servers renewed an overlapping, exclusive buff the same caster's script put again (264 recorded 1.0.0.132 games: Olaf's axe 89 re-adds of
+    /// 89, Cripple 250 of 250, UrgotSlow 73 of 73): one instance, one count, a new timer.
+    /// </summary>
+    [Check("scripting.exclusive-overlap-of-one-caster-renews-instead-of-stacking")]
+    public static void ExclusiveOverlapRenews()
+    {
+        using var match = Arena();
+        var at = match.Foe.Position;
+        TestAssert.True(match.Cast(0, at: at), "Resolute Smite is cast");
+        match.Advance(1.2);
+        var slow = Buff(match.Foe, "GalioResoluteSmite")!;
+        var speed = match.Foe.Speed;
+        match.Refill();
+        match.Foe.Position = at;
+        TestAssert.True(match.Cast(0, at: at), "a second Resolute Smite lands before the first slow ends");
+        match.Advance(1.2);
+        var held = match.Foe.Buffs.Where(buff => buff.Name == "GalioResoluteSmite").ToArray();
+        TestAssert.Equal(1, held.Length, "one instance of the slow");
+        TestAssert.Equal(1, held[0].Stacks, "one stack");
+        TestAssert.True(ReferenceEquals(slow, held[0]), "the live one was renewed");
+        TestAssert.Near(speed, match.Foe.Speed, 1e-6, "the slow does not add up");
+        match.Advance(1.1);
+        TestAssert.True(Buff(match.Foe, "GalioResoluteSmite") is not null, "the timer restarted with the second hit");
+        match.Advance(1.6);
+        TestAssert.True(Buff(match.Foe, "GalioResoluteSmite") is null, "and it ends 2.5 seconds after it");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+
     [Check("scripting.bb-galio-bulwark-shields-an-ally-and-heals-galio-on-each-hit")]
     public static void BulwarkShieldsAnAllyAndHealsGalio()
     {

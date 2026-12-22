@@ -143,6 +143,8 @@ internal sealed class BbBuffRuntime
     private readonly BbScriptSet _scripts;
     private readonly BbHookRouter _router;
     private readonly Dictionary<BuffState, BbBuffInstance> _instances = new(ReferenceEqualityComparer.Instance);
+    // The script whose run added each buff (BbBuffInstance is host code). An overlapping re-add renews only its own script's buff.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<BbBuffInstance, string> _addedBy = new();
     // Reconstruction (batch 433): the OnBuffDeactivate hooks of buffs a missile-end dispatch removes wait for that dispatch to end (DeferDeactivations).
     private readonly List<(BbBuffInstance Instance, bool Expired)> _pendingDeactivations = new();
     private int _deferredDeactivations;
@@ -986,10 +988,21 @@ internal sealed class BbBuffRuntime
         // two buffs, each with its own count. The hand-written buffs did this with BuffPayload.PerCaster; the script path did not (batch 98, row 19).
         // Batch 407 (Reconstruction): an overlapping add with StacksExclusive (the client's default, Gangplank's R Slow) that its own periodic hook
         // re-applies (BuffOnUpdateActions or ChannelingUpdateStats: the same caster adds it every tick) renews the caster's live instance instead of
-        // adding one. Event-driven adds (a cast, a hit, an activation, a missile) keep one instance per application, as before batch 407.
+        // adding one.
         // Pantheon's counter (StacksExclusive false) stacks either way.
         var periodicReapply = addType == BbBuffAddType.BUFF_STACKS_AND_OVERLAPS && request.StacksExclusive && _host.HasFrame &&
                               _host.Frame.Hook is "BuffOnUpdateActions" or "ChannelingUpdateStats";
+        // The same holds when a hit or a missile re-applies it. The 264 recorded 1.0.0.132 games, re-adds before the end that kept the count and
+        // renewed the timer against those that raised it: olafSlow 89 to 0, Cripple 250 to 0, UrgotSlow 73 to 0, RocketJumpSlow 58 to 0, FrostArrow
+        // 2 509 to 0, KogMawVoidOozeSlow 3 126 to 9. Two instances of one caster stand side by side only when two scripts add the name (Randuin's
+        // active over its passive: BlackOmen, 16 rises). Before this, an axe that hit a unit and landed on it slowed it twice (Olaf's Q).
+        // A BUFF_Internal buff never reaches the client, so the recordings do not show its case: it keeps an instance per application (Mordekaiser's
+        // damage buffs deal it in OnBuffActivate).
+        if (!periodicReapply && overlapping && type != BuffType.Internal && request.StacksExclusive && _host.HasFrame &&
+            request.Target.Buffs.FirstOrDefault(buff => buff.CasterNetId == request.Caster.NetId &&
+                string.Equals(buff.Name, request.Name, StringComparison.Ordinal)) is { } own &&
+            _instances.TryGetValue(own, out var ownInstance) && _addedBy.TryGetValue(ownInstance, out var ownScript) && ownScript == _host.Frame.ScriptName)
+            periodicReapply = true;
         var perCaster = addType is BbBuffAddType.BUFF_STACKS_AND_RENEWS or BbBuffAddType.BUFF_STACKS_AND_CONTINUE || periodicReapply;
         // An overlapping add never throws and declines itself on a full table (AddOverlappingBuff), so only the other add types preflight.
         // The adds that go through BuffLifecycle.AddBuff (a replacing add, a renewing add of a buff that is not there yet) also reserve the
@@ -1211,6 +1224,7 @@ internal sealed class BbBuffRuntime
             if (!known)
             {
                 instance = new BbBuffInstance { Script = script, Name = request.Name, Owner = request.Target, State = state };
+                if (_host.HasFrame) _addedBy.AddOrUpdate(instance, _host.Frame.ScriptName);
                 _instances[state] = instance;
                 NoteHandOverAdd(instance);
                 instance.StartTime = _host.Spells.CurrentTime;
