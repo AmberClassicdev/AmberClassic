@@ -83,7 +83,7 @@ public static partial class ChampionLiveRegressionChecks
             // VFX sweep F4, 27 Sept 2026: the native cast owns its winddown;
             // movement no longer stops a synthetic Spell1 gesture.
             // 19 October 2026 (batch 109): the ghoul now appears at the cast frame (YorickSummonDecayed.SelfExecute), and the dispatcher keeps the held
-            // move until 0.1 s after it (batch 76), so the held move is the first move after the summon: it runs by itself within that gap.
+            // move until just after it (batch 76), so the held move is the first move after the summon: it runs by itself within that gap.
             var summonedMark = packets.Count;
             match.Runtime.Tick(0.2);
             var firstMove = packets.Skip(summonedMark).ToArray();
