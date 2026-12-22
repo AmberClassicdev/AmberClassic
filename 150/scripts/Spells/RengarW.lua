@@ -25,7 +25,7 @@ SelfExecuteBuildingBlocks = {
         FollowsGroundTilt = false, FacesTarget = false } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarWRoar.troy", Flags = 0, EffectIDVar = "RoarFx",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", PosVar = "Owner", EffectName = "RengarWRoar.troy", Flags = 0, EffectIDVar = "RoarFx",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
         FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
         FollowsGroundTilt = false, FacesTarget = false } },

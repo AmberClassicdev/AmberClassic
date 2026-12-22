@@ -97,9 +97,9 @@ public static class BbMoveChecks
         TestAssert.True(Set(sized, "Success") && Set(sized, "Ended"), "the trip-sized buff was still there when the move landed");
 
         foe.Facing = new Position2(1.0, 0.0);
-        var brief = Activate(match, foe, match.Hero, Script([Point("Dest", 300), Move("Dest", 1000, 0)]), 0.1);
+        var brief = Activate(match, foe, match.Hero, Script([Point("Dest", 500), Move("Dest", 1000, 0)]), 0.1);
         TestAssert.Near(0.1, brief.State.ExpiresAt, 1e-9, "the shorter buff keeps the life the script gave it");
-        match.Advance(0.2);
+        match.Advance(0.4);     // it goes on the match's 0.26 s pass
         TestAssert.True(foe.ForcedMove is { Completed: false }, "the move is still under way");
         TestAssert.False(foe.Buffs.Any(buff => buff.Name == Probe), "the buff the script made shorter than the trip ended at its own time");
         TestAssert.False(Set(brief, "Success"), "and its move had not landed yet");

@@ -24,12 +24,13 @@ SelfExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "Speed", Src1Value = 0, Src2Value = 0.01, DestVar = "Speed", DestVarTable = "NextBuffVars", MathOp = MO_MULTIPLY } },
   -- The stealth comes about a second after the cast (LoL Wikia, Rengar/Strategy, revision before 2012-11-13: "not immediately turn
   -- invisible but after about a second"). The 1.0.0.150 client names the buff that waits: RengarR_Internal (it preloads RengarR).
-  -- Choice: exactly 1 s, and the Effect2 seconds count from the stealth.
+  -- 0.75 s, ended on his 0.26 s pass: at Riot the stealth buff comes 0.75 to 1.0 s after the cast (104 casts, median 0.89, replays 150 to
+  -- 152), the time of the cast's fade. Choice: the Effect2 seconds count from the stealth.
   { Function = BBSetVarInTable, Params = { DestVar = "Duration", DestVarTable = "NextBuffVars", SrcVar = "Duration" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Reach", Effect = 3, LevelVar = "Level" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Reach", DestVarTable = "NextBuffVars", SrcVar = "Reach" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR_Internal", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 1,
+      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.75,
       BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
 OnBuffActivateBuildingBlocks = {
