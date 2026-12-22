@@ -205,6 +205,83 @@ public static partial class BrainChecks
         TestAssert.True(mind.OrdersOf(Me).Kind != TeamMind.Errand.Press, "not into five, with two of ours down");
     }
 
+    [Check("brain.team-mind-defends-as-one")]
+    public static void TeamMindDefendsAsOne()
+    {
+        // Three of them come down the middle to our turret there; four of ours stand by the next lane.
+        var o = AfterLanes();
+        var turret = Turret(800, Team.Order, 2500);
+        (turret.RoleLane, turret.Targetable) = (1, true);
+        o.Structures.Add(turret);
+        var four = o.Allies.Append(o.Self.Unit).ToList();
+        for (var i = 0; i < 4; i++) (Grown(four[i]).Position, four[i].MoveSpeed) = (new Position2(2400 + 60 * i, 1900), 330);
+        for (var i = 0; i < 3; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 4700 + 30 * i, health: 600)));
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        var order = mind.OrdersOf(Me);
+        TestAssert.Equal((TeamMind.Errand.Defend, 800u, "meet"), (order.Kind, order.Target, order.Why), "called before the turret is struck");
+        TestAssert.True(order.At.X < 2000 && Math.Abs(order.At.Z) < 1, $"to a place behind it ({order.At.X:0}, {order.At.Z:0})");
+        foreach (var u in four) u.Position = new Position2(1500, 0);
+        o.Time += 1.0;
+        mind.See(o);
+        TestAssert.Equal("defend", mind.OrdersOf(Me).Why, "together there, they go in");
+        // Two against five give an outer turret up.
+        for (var i = 3; i < 5; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 4700 + 30 * i, health: 600)));
+        o.Allies[0].Dead = o.Allies[1].Dead = true;
+        var few = new TeamMind(Team.Order, null);
+        few.See(o);
+        TestAssert.True(few.OrdersOf(Me).Kind != TeamMind.Errand.Defend, "nobody dies for an outer turret");
+    }
+
+    [Check("brain.team-mind-comes-home-for-its-base")]
+    public static void TeamMindComesHomeForItsBase()
+    {
+        // Three of them at our middle inhibitor, all four of ours far down the bottom lane with a wave at the turret there: too far to walk, a
+        // Recall away.
+        var o = AfterLanes();
+        for (var i = 0; i < 8; i++)
+        {
+            var m = Minion((uint)(20 + i), Team.Order, 7000 + 20 * i);
+            (m.Lane, m.Position) = (2, new Position2(m.Position.X, 0));
+            o.Minions.Add(m);
+        }
+        var inhibitor = Turret(810, Team.Order, 1200);
+        (inhibitor.Kind, inhibitor.RoleLane, inhibitor.Targetable, inhibitor.AttackDamage) = (UnitKind.Inhibitor, 1, true, 0);
+        (inhibitor.Health, inhibitor.MaxHealth) = (4000, 4000);
+        o.Structures.Add(inhibitor);
+        var four = o.Allies.Append(o.Self.Unit).ToList();
+        for (var i = 0; i < 4; i++) (Grown(four[i]).Position, four[i].MoveSpeed) = (new Position2(9500 + 30 * i, 0), 330);
+        for (var i = 0; i < 3; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 1400 + 30 * i, health: 600)));
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        TestAssert.True(four.Count(u => mind.OrdersOf(u.Id) is { Kind: TeamMind.Errand.Defend, Target: 810u }) >= 3, "called home for the inhibitor");
+        foreach (var u in four) u.Recalling = true;
+        four[0].Recalling = false;
+        o.Time += 1.0;
+        mind.See(o);
+        TestAssert.Equal(810u, mind.OrdersOf(four[0].Id).Target, "those on their way home are counted with him");
+    }
+
+    [Check("brain.team-mind-sweeps-its-base")]
+    public static void TeamMindSweepsItsBase()
+    {
+        // Eight of our minions strike the middle turret and all four of ours are there; six of theirs are inside our base, nobody in sight.
+        var o = AfterLanes();
+        for (var i = 0; i < 8; i++) o.Minions.Add(Minion((uint)(20 + i), Team.Order, 7000 + 20 * i));
+        for (var i = 0; i < 6; i++)
+        {
+            var raider = Minion((uint)(40 + i), Team.Chaos, 300 + 20 * i);
+            (raider.Lane, raider.Position) = (0, new Position2(300 + 20 * i, 2000));
+            o.Minions.Add(raider);
+        }
+        var four = o.Allies.Append(o.Self.Unit).ToList();
+        foreach (var u in four) Grown(u).Position = new Position2(6500, 0);
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        TestAssert.Equal(1, four.Count(u => mind.OrdersOf(u.Id) is { Kind: TeamMind.Errand.Lane, Lane: 0, Why: "side" }), "one goes home to them");
+        TestAssert.Equal(3, four.Count(u => mind.OrdersOf(u.Id).Target == 901u), "the others take the turret");
+    }
+
     [Check("brain.team-mind-ends-the-game")]
     public static void TeamMindEndsTheGame()
     {
