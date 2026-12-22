@@ -935,11 +935,11 @@ public sealed class BbChampionModule : IChampionSpellModule
         // (batch 324, BbHookRouter.RunChildSpellCast: Talon's Shadow Assault stealth survives its own ring of flagged children).
         if (hero.UnitType == UnitType.Hero && child.SlotType == BbSlotType.ExtraSlots)
             host.Router.RunChildSpellCast(hero, child.Slot, name, script, rank, child.Target);
-        // Reconstruction (owner playtest 25 September 2026, #7 and #22): a child cast with a cast time of its own plays its clip (Mystic Shot's,
-        // Spiral Blade's), which outlasts that cast time: the first order after the cast frame stops it (Entity.CastClipActive, SpellSystem.CancelOrder).
+        // A child cast with a cast time of its own plays its clip (Mystic Shot's, Spiral Blade's), which outlasts that cast time. No order cuts it:
+        // Riot's 1.0.0.132 server sent no 0x2B after these casts (SpellSystem.StopCastGesture).
         // A child that carries the force-casting bit (Yorick's three summons) gets a SpellCaster on the client (its cast routine), which owns the
         // winddown as it does for a slot spell; the children of the playtest (Ezreal, Sivir, Blitzcrank: the script passes ForceCastingOrChannelling false) run
-        // at once with no SpellCaster, so the clip is the server's to cut (Reconstruction; the F4 decision of 27 September for Yorick's W is kept).
+        // at once with no SpellCaster.
         // A swing replacement also gets a SpellCaster (it carries the isAutoAttack bit): the client owns its clip and a server 0x2B would cut the
         // very animation the bit was set for. A child a BuffOnPreAttack hook casts stands in for the swing the script skipped (Xin Zhao's Three
         // Talon Strike, Renekton's Ruthless Predator): the client is told it is the hero's own ATTACK (the isAutoAttack flag, byte 0x01),
@@ -949,8 +949,6 @@ public sealed class BbChampionModule : IChampionSpellModule
         // every spell-caster init builds for a non-auto-attack cast of the player's hero opens the HUD cast bar, an
         // isAutoAttack cast does not (owner finding 23: a bar on every Three Talon Strike attack).
         var swingReplacement = hero.UnitType == UnitType.Hero && string.Equals(child.Frame.Hook, "BuffOnPreAttack", StringComparison.Ordinal);
-        if (hero.UnitType == UnitType.Hero && !child.FireWithoutCasting && !child.ForceCastingOrChannelling && !swingReplacement && data.CastDelay > 0.0)
-            hero.CastClipActive = true;
         void Charge()
         {
             if (!child.OverrideCooldownCheck) StartChildCooldown(system, hero, child.Slot, parentSlot, data, rank);
@@ -1364,7 +1362,6 @@ public sealed class BbChampionModule : IChampionSpellModule
         // A channel ends with its caster (ChannelingStopSource_Die).
         _host?.Channels.Stop(hero, BbChannelingStopCondition.ChannelingStopCondition_Cancel, BbChannelingStopSource.ChannelingStopSource_Die);
         // A cast that dies in its windup is cancelled; a launched missile or an elapsed effect is not.
-        hero.CastClipActive = false;
         foreach (var flight in _flights.Where(item => ReferenceEquals(item.Caster, hero)).ToArray())
             flight.CancelBeforeLaunch(system);
         foreach (var line in _lines.Where(item => ReferenceEquals(item.Caster, hero)).ToArray())

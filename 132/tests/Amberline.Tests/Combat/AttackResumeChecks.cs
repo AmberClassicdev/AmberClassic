@@ -4,6 +4,7 @@ using Amberline.Core;
 using Amberline.Data;
 using Amberline.Network.Diagnostics;
 using Amberline.Network.Protocol;
+using Amberline.Simulation.Spells;
 using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
@@ -215,7 +216,7 @@ public static class AttackResumeChecks
                 var castAt = capture.Packets.Skip(sent).First(entry => entry.Packet.Plaintext.Span[0] == SpellPackets.CastSpellAnswerOpcode &&
                     BinaryPrimitives.ReadUInt32LittleEndian(entry.Packet.Plaintext.Span[1..]) == hero.NetId).At;
                 // Past the instant a postponed attack would come back (the cast frame, the settle margin, a few steps), still walking.
-                while (match.Now < castAt + data.CastDelay + 0.1 + 6 * Step) match.Advance(Step);
+                while (match.Now < castAt + data.CastDelay + SpellWindup.SettleSeconds + 6 * Step) match.Advance(Step);
                 TestAssert.False(Swings(capture, hero).Any(entry => entry.At > pressed), $"{context}: a move in the wind-up is the newer order, no swing follows");
                 TestAssert.True(hero.CastPostponedOrder is null && hero.Position.Z < start.Z - 30.0,
                     $"{context}: the move replaced the postponed attack and the hero walked it ({start} -> {hero.Position})");
@@ -230,7 +231,7 @@ public static class AttackResumeChecks
             TestAssert.True(next.At >= cast + data.CastDelay - 1e-6, $"{context}: the swing at {next.At:0.000} comes before the cast frame {cast + data.CastDelay:0.000}");
             // The cast frame plus the settle margin of an order held behind a wind-up (SpellWindup.SettleSeconds), on the step grid; a swing
             // still cooling down waits for its period.
-            var due = Math.Max(cast + data.CastDelay + 0.1, phase == 3 ? 0.0 : cooldownEnds);
+            var due = Math.Max(cast + data.CastDelay + SpellWindup.SettleSeconds, phase == 3 ? 0.0 : cooldownEnds);
             TestAssert.True(next.At <= due + 3 * Step + 1e-6,
                 $"{context}: the next swing at {next.At:0.000} (+{next.At - pressed:0.000} after the press) waits past {due:0.000}");
         }

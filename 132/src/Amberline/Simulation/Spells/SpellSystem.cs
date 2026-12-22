@@ -91,6 +91,8 @@ public sealed partial class SpellSystem
     private readonly HeroStatsService? _heroStats;
     private HeroAttackOrderSystem? _heroOrders;
     private double _time;
+    // 1.0.0.132: whether the clock already stands at the step whose packets leave next (from this step's Tick to EndStep).
+    private bool _stepOpen;
     // Batch 404: actions due at a later match time (RunAt), run in the order they were queued once the step's clock reaches them.
     private readonly List<(double At, Action Run)> _timedActions = new();
     // Batch 246: each holder's self-buff poll line (Bb.BbSelfUpdate) and whether this step is on it. Batch 720: every unit keeps one, the
@@ -148,6 +150,23 @@ public sealed partial class SpellSystem
     /// cube's corpse is killed then, BbBuffRuntime.OnUnitDeath).
     /// </summary>
     public void RunAt(double at, Action action) => _timedActions.Add((at, action));
+
+    /// <summary>
+    /// 1.0.0.132: the step is over, its deferred orders included, and its packets leave now. A cast made in it started its client's window with
+    /// it (<see cref="SpellWindup.StepSent"/>).
+    /// </summary>
+    internal void EndStep()
+    {
+        _stepOpen = false;
+        foreach (var hero in _world.Entities.Values)
+            if (hero.UnitType == UnitType.Hero) SpellWindup.StepSent(hero);
+    }
+
+    /// <summary>
+    /// 1.0.0.132: how much later than this clock the packets queued now leave: a cast made between two steps (a press the network pump read, a
+    /// robot's order) leaves at the end of the next one, so its cast frame on the client comes a step later than this clock counts.
+    /// </summary>
+    private double SendLead => _stepOpen ? 0.0 : 1.0 / 30.0;
 
     /// <summary>
     /// Reconstruction (batch 419, batch 418 evidence): an effect the wire sent unbound because its unit was dead (ReplicationDelivery.OnWire) is killed
@@ -533,16 +552,12 @@ public sealed partial class SpellSystem
         _championHooks.CancelChannel(hero, "order");
     }
 
-    // The cast clip of a windup child cast (Ezreal Q/W, Sivir Q, Blitzcrank Q) outlasts its 0.25 s
-    // uncancellable windup. The stock client refuses Stop during that windup
-    // (the cancel-blocked check), so only a later order cuts the clip;
-    // that keeps the hero from sliding in it (playtest #7/#22).
+    // An order leaves the cast clip of a windup child (Ezreal Q/W, Sivir Q, Blitzcrank Q, Gragas Q, Dr. Mundo Q) to the client: in 60 recorded
+    // 1.0.0.132 games Riot's server sent no 0x2B within 1.5 s of any of their 2 237 casts. This server cut the clip with the first
+    // order since playtest #7/#22 (the hero slid in it).
     internal void StopCastGesture(Entity hero)
     {
         ReleaseHeldUnlock(hero);
-        if (!hero.CastClipActive || SpellWindup.IsWindingUp(hero)) return;
-        hero.CastClipActive = false;
-        if (_effects.IsReferenceReady(hero)) _effects.StopAnimation(hero);
     }
 
     /// <summary>
@@ -577,13 +592,14 @@ public sealed partial class SpellSystem
     internal void ReleaseHeldUnlock(Entity unit)
     {
         if (!_heldUnlocks.Remove(unit.NetId, out var clipEnd) || _time >= clipEnd) return;
-        if (_effects.IsReferenceReady(unit)) _effects.StopAnimation(unit);
+        if (_effects.IsReferenceReady(unit)) _effects.StopAnimation(unit, blend: true);
     }
 
     public void Tick(double dt)
     {
         if (!double.IsFinite(dt) || dt < 0.0) throw new ArgumentOutOfRangeException(nameof(dt));
         _time += dt;
+        _stepOpen = true;
         // Missiles and delayed impacts share one insertion-ordered phase. This
         // keeps Annie, Shaco, and pet projectiles in the same source order.
         TickSharedProjectiles(dt);
@@ -996,7 +1012,7 @@ public sealed partial class SpellSystem
         if (interruptOrder)
         {
             // Batch 807: an attack order is postponed for a windup spell and handed back after its cast frame (batch 929: a walk too).
-            PostponedHeroOrders.PostponeForCast(this, hero, OrderHandBackDelay(hero, slot, data), _time, keepWalk: !_castEndsApproach);
+            PostponedHeroOrders.PostponeForCast(this, hero, OrderHandBackDelay(hero, slot, data), _time + SendLead, keepWalk: !_castEndsApproach);
             _combat.InterruptBasicAttack(hero);
             hero.Waypoints.Clear();
             hero.Target = null;

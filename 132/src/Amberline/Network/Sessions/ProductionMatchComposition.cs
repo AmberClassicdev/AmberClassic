@@ -958,7 +958,7 @@ internal static class ProductionMatchComposition
             pets, boxes, shopModel, passives, heroOrders, bots, fidelityTrace,
             visibilityBaseline, minionFidelity, collisionTrace)
         {
-            ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); },
+            ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); spells.EndStep(); },
             PlaytestDiagnostics = playtest,
             Quests = quests,
             MapScript = training is not null ? training.Tick : aram ? AramStart(world, combat, unitScripts, level, data, navigation, sessionLog) : null,

@@ -242,7 +242,7 @@ public static partial class ChampionLiveRegressionChecks
                 // Playtest #7, 25 Sept 2026: this reverses the old "before
                 // launch" expectation. The stock client refuses Stop during
                 // the windup; a 0x2B or stationary C1 here cut the gesture and
-                // launched the missile from an idle Ezreal. The order is held through the windup (SpellWindup) and applied 0.1 s
+                // launched the missile from an idle Ezreal. The order is held through the windup (SpellWindup) and applied right
                 // after it, so nothing reaches the client inside the windup.
                 TestAssert.False(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0x2B),
                     "an order during the uncancellable windup keeps the Q/W clip");
@@ -256,8 +256,9 @@ public static partial class ChampionLiveRegressionChecks
             }
             else
             {
-                TestAssert.True(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0x2B),
-                    "a movement order after launch emits native stop-animation for the Q/W clip");
+                // 60 recorded 1.0.0.132 games: Riot's server sent no 0x2B after these casts (SpellSystem.StopCastGesture).
+                TestAssert.False(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0x2B),
+                    "a movement order after launch leaves the Q/W clip to the client");
                 if (order != 3)
                     TestAssert.True(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0xC2),
                         "the same movement order emits the authoritative stop waypoint");

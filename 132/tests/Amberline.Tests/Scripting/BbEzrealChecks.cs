@@ -188,11 +188,8 @@ public static class BbEzrealChecks
             wire.Packets.Clear();
             match.Runtime.Spells.CancelOrder(match.Hero);
             match.Advance(0.05);
-            TestAssert.Equal(1, wire.Packets.Count(item => item.Packet.Plaintext.Span[0] == 0x2B), $"slot {slot}: the first order after launch stops the clip");
-            wire.Packets.Clear();
-            match.Runtime.Spells.CancelOrder(match.Hero);
-            match.Advance(0.05);
-            TestAssert.Equal(0, wire.Packets.Count(item => item.Packet.Plaintext.Span[0] == 0x2B), "and only the first");
+            // 60 recorded 1.0.0.132 games: no 0x2B after any of 721 casts of the two children (SpellSystem.StopCastGesture).
+            TestAssert.Equal(0, wire.Packets.Count(item => item.Packet.Plaintext.Span[0] == 0x2B), $"slot {slot}: an order after launch leaves the clip to the client");
             NoFailures(match);
         }
     }

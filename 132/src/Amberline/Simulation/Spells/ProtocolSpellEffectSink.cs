@@ -310,7 +310,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void PlayEmote(Entity unit, ChampionEmote emote) =>
         Enqueue(EmotePackets.Play(unit.NetId, emote));
 
-    public void StopAnimation(Entity unit, bool blend = true)
+    public void StopAnimation(Entity unit, bool blend = false)
     {
         unit.AnimationSerial++;
         unit.AnimationLocked = false;
