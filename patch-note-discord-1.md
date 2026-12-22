@@ -11,8 +11,10 @@ Hit on a minion, compared with before
 + Sivir Q: 102 ms later
 + Janna Q: 220 ms later
 Furthest champion hit (centre of a 65 radius champion)
-- Ezreal Q 1225, Janna Q without charge 1315
-+ Ezreal Q 1100, Janna Q without charge 1100
+- Ezreal Q 1225 at rank 1, 1325 at ranks 2 to 5
++ Ezreal Q 1100 at rank 1, 1200 at ranks 2 to 5
+- Janna Q without charge 1315
++ Janna Q without charge 1100
 Width of the missiles
   no change
 ```
