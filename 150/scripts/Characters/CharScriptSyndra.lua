@@ -38,6 +38,8 @@ CharOnLevelUpSpellBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "Rank" } },
     { Function = BBIf, Params = { Src1Var = "Rank", Value2 = 5, CompareOp = CO_EQUAL }, SubBlocks = {
+      -- Riot's server named SyndraE5 into the slot in the frame of the rank, before the line (1.0.0.152 replay, 1322 s).
+      { Function = BBSetSpell, Params = { SlotNumber = 2, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "SyndraE5", TargetVar = "Owner" } },
       { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", TargetBoneName = "root", EffectName = "Syndra_E5_dialogue.troy", Flags = 0, EffectIDVar = "LineFx",
           TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
           FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },

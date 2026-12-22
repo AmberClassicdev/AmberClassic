@@ -1025,7 +1025,10 @@ public sealed class BbChampionModule : IChampionSpellModule
         // A swing replacement keeps the child's own cast frame (the server lands its effect at CastDelay) but lives for the hero's
         // attack period, as the 0x0D's SpellCastInfo does (the attack-delay routine). The child's 0.175 s would end the
         // client's SpellCaster before the swing's own clip and hit at the end of the attack period.
-        var attackTotal = swingReplacement ? Math.Max(hero.AttackPeriod, data.CastDelay) : data.TotalTime;
+        // 1.0.0.150: not a replacement cast with ForceCastingOrChannelling (Pick a Card's three PreAttacks): the client builds its SpellCaster for the
+        // 0x04 bit, and Riot's server sent them with that bit alone and the record's own times, 0.125 / 0.5 (557 of 557, 150/151 replays).
+        var swingTimes = swingReplacement && !child.ForceCastingOrChannelling;
+        var attackTotal = swingTimes ? Math.Max(hero.AttackPeriod, data.CastDelay) : data.TotalTime;
         SpellCastInfo Announce(uint missileId, Position3 at, Position3 end, IReadOnlyList<SpellCastTarget> targets)
         {
             // the reveal routine runs at the cast on the list the packet carries (the instant-cast call site serves the child
@@ -1043,7 +1046,7 @@ public sealed class BbChampionModule : IChampionSpellModule
                 {
                     Flags = (byte)((child.ForceCastingOrChannelling ? ChannellingFlag : (byte)0) |
                                    (child.OverrideCastPosition ? OverrideCastPositionFlag : (byte)0) |
-                                   (swingReplacement ? AutoAttackFlag : (byte)0)),
+                                   (swingTimes ? AutoAttackFlag : (byte)0)),
                 });
         }
 
