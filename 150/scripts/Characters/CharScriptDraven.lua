@@ -28,6 +28,7 @@ CharOnHitUnitBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Axes", SrcVarTable = "CharVars", SrcVar = "AxeThrown", SrcValue = 0 } },
   -- An attack without an axe: Draven_BasicAttack_tar.troy at the chest of whatever it hits, turrets included, or Draven_crit_tar.troy on a
   -- critical strike (1.0.0.151 replays, Draven unchanged in 151: 1136 and 118; the attack records name no hit effect).
+  -- Soul Reaver's own Draven_BasicAttack_tar_shadow.troy has no bone (405 of 405 in the replays of 1.0.0.148 and 151).
   { Function = BBIf, Params = { Src1Var = "Axes", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "HitResult", Value2 = HIT_Critical, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "DravenSkin" } },
@@ -41,7 +42,7 @@ CharOnHitUnitBuildingBlocks = {
     { Function = BBElseIf, Params = { Src1Var = "HitResult", Value2 = HIT_Miss, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
       { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "DravenSkin" } },
       { Function = BBIf, Params = { Src1Var = "DravenSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-        { Function = BBSpellEffectCreate, Params = { EffectName = "Draven_BasicAttack_tar_shadow.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+        { Function = BBSpellEffectCreate, Params = { EffectName = "Draven_BasicAttack_tar_shadow.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
       } },
       { Function = BBElse, Params = {}, SubBlocks = {
         { Function = BBSpellEffectCreate, Params = { EffectName = "Draven_BasicAttack_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "C_BUFFBONE_GLB_CHEST_LOC", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
