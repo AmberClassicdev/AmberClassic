@@ -1,6 +1,7 @@
 using Amberline.Core;
 using Amberline.Data;
 using Amberline.Simulation;
+using Amberline.Simulation.Combat;
 
 namespace Amberline.Tests;
 
@@ -344,6 +345,67 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(Cast150(match, rengar, 0, rengar.Position), "Savagery is cast");
         var after = Drops150(match, annie, 0.4);
         TestAssert.True(after.Count >= 1, "an attack lands within 0.4 s of the Q: " + string.Join(", ", after));
+    }
+
+    // Player report of 22 December 2026 ("Rengar Q animation not playing"). Riot's servers swap the four attack clips as Savagery's attack
+    // starts (Spell1 within 50 between the bodies, else Spell1_Long) and take the swap away as the next attack or leap starts.
+    [Check("scripting.authored150-rengar-q-swings-with-its-own-clip")]
+    public static void RengarQClip()
+    {
+        foreach (var skin in new[] { 0, 1 })
+        foreach (var ferocity in new[] { 0.0, 5.0 })
+        foreach (var (gap, clip) in new[] { (30.0, "Spell1"), (80.0, "Spell1_Long") })
+        {
+            using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+            var rengar = match.Hero(0);
+            var annie = match.Hero(1);
+            rengar.SkinId = skin;
+            annie.Position = new Position2(rengar.Position.X + HitRadius.Of(rengar) + HitRadius.Of(annie) + gap, rengar.Position.Z);
+            RealHealth150(match, annie);
+            rengar.Mana = ferocity;
+            var label = $"skin {skin}, Ferocity {ferocity}, gap {gap}";
+            TestAssert.True(Cast150(match, rengar, 0, rengar.Position), "Savagery is cast");
+            TestAssert.Equal(0, rengar.ScriptAnimationOverrides.Count, label + ": the cast alone swaps nothing");
+            match.Clear();
+            Attack150(match, 0, annie);
+            var steps = string.Join("\n", Steps150(match, 0.5));
+            Console.WriteLine($"{label}:\n{steps}");
+            var set = steps.IndexOf("SetAnimStates", StringComparison.Ordinal);
+            var attack = steps.IndexOf("BasicAttack", StringComparison.Ordinal);
+            TestAssert.True(set >= 0 && attack > set, label + ": the swap is sent before the attack");
+            foreach (var name in new[] { "attack1", "attack2", "attack3", "crit" })
+                TestAssert.Equal(clip, rengar.ScriptAnimationOverrides.GetValueOrDefault(name), $"{label}: {name}");
+            for (var i = 0; i < 90 && rengar.ScriptAnimationOverrides.Count > 0; i++) match.Runtime.Tick(1.0 / 30.0);
+            TestAssert.Equal(0, rengar.ScriptAnimationOverrides.Count, label + ": the next attack has its own clip again");
+            TestAssert.False(HasBuff150(rengar, "RengarQBuff"), label + ": after the empowered attack");
+        }
+    }
+
+    // The leap with Savagery ready: Spell1_Long from the leap on, still there after the landing hit (which has no attack packet).
+    [Check("scripting.authored150-rengar-leap-with-q-sets-the-long-clip")]
+    public static void RengarLeapQClip()
+    {
+        foreach (var ready in new[] { true, false })
+        {
+            using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+            var rengar = match.Hero(0);
+            var annie = match.Hero(1);
+            annie.Position = new Position2(rengar.Position.X + 500.0, rengar.Position.Z);
+            RealHealth150(match, annie);
+            if (ready) TestAssert.True(Cast150(match, rengar, 0, rengar.Position), "Savagery is cast");
+            else rengar.ScriptAnimationOverrides["attack1"] = "Spell1";
+            TestAssert.True(Cast150(match, rengar, 3, rengar.Position), "Thrill of the Hunt is cast");
+            match.Runtime.Tick(1.3);
+            Attack150(match, 0, annie);
+            var leapt = false;
+            for (var i = 0; i < 15 && !leapt; i++) { match.Runtime.Tick(1.0 / 30.0); leapt = HasBuff150(rengar, "RengarNewPassiveBuffDash"); }
+            TestAssert.True(leapt, "he leaps");
+            var expected = ready ? "Spell1_Long" : null;
+            TestAssert.Equal(expected, rengar.ScriptAnimationOverrides.GetValueOrDefault("attack1"), $"Q ready {ready}: at the leap");
+            for (var i = 0; i < 30 && HasBuff150(rengar, "RengarNewPassiveBuffDash"); i++) match.Runtime.Tick(1.0 / 30.0);
+            TestAssert.False(HasBuff150(rengar, "RengarNewPassiveBuffDash"), "he lands");
+            TestAssert.Equal(expected, rengar.ScriptAnimationOverrides.GetValueOrDefault("attack1"), $"Q ready {ready}: the landing hit changes nothing");
+        }
     }
 
     [Check("scripting.authored150-rengar-bonetooth-necklace-counts-trophies")]
