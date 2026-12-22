@@ -133,7 +133,7 @@ public static partial class ChampionLiveRegressionChecks
         using var match = new Match("Shaco", Team.Order);
         var hero = match.Hero(0);
         match.Cast(0, 3, hero);
-        Advance(match, 0.7);
+        Advance(match, 0.8); // the clone comes 0.26 to 0.51 s after the cast frame on Riot's servers (40 casts, 150/151)
         match.Runtime.Delivery.Flush();
         TestAssert.True(match.Runtime.World.Entities.Values.Any(unit => unit.Kind == EntityKind.ShacoClone && unit.OwnerNetId == hero.NetId), "the clone exists");
         TestAssert.True(HasEffect(match.Captures[0], "Jester_Copy"), "Shaco's team is shown the mark");
