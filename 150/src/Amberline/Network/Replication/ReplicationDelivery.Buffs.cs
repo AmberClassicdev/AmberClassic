@@ -1,3 +1,4 @@
+using Amberline.Core.Buffs;
 using Amberline.Network.Protocol;
 using Amberline.Simulation.Spells;
 using Amberline.Simulation.Spells.Champions;
@@ -46,8 +47,9 @@ public sealed partial class ReplicationDelivery
         // 1.0.0.150 (20 December 2026): a renewal of a stacked copy (count above 1, a stack held at its cap included) goes out as the 0x1F
         // (0x1C on the 150 wire) carrying the unchanged count, never as the 0x32 (0x2F): replays 150/1501/151, 0 renewals 0x2F of a copy
         // whose count was above 1, against 10 062 count packets with an unchanged count for GravesPassiveGrit, 1 908 VolibearWStats,
-        // 1 099 JaxRelentlessAssaultAS, Warwick's passive and Poppy's W alike. Single-count renewals keep the choice below (Riot used both).
-        return held.Count != add.Count || add.Count > 1 || ClientActivationFx(add)
+        // 1 099 JaxRelentlessAssaultAS, Warwick's passive and Poppy's W alike. A single-count renewal goes by the script's add type
+        // (BuffPayload.RenewsByCount150), a common control a native puts back (NearSight 880, Slow, Silence, Fear) by the count packet.
+        return held.Count != add.Count || add.Count > 1 || RenewsByCount(add)
             ? SpellPackets.UpdateBuffCount(add.TargetNetId, add.Slot, add.Count, add.Duration,
                 add.CasterNetId, add.RunningTime)
             : SpellPackets.RenewBuff(add.TargetNetId, add.Slot, add.Duration, add.CasterNetId, 0f);
@@ -173,10 +175,15 @@ public sealed partial class ReplicationDelivery
         return !holds;
     }
 
-    /// <summary>Whether the buff in this add's slot paints an activation particle of its own on the client.</summary>
-    private bool ClientActivationFx(BuffAdd add) =>
-        World.Get(add.TargetNetId)?.Buffs.FirstOrDefault(buff => buff.Slot == add.Slot) is { } live &&
-        live.Payload.ClientActivationFx;
+    /// <summary>
+    /// Whether a single-count renewal of the buff in this add's slot goes out as the count packet: Riot's choice by the script's add type, else the
+    /// silent form for a buff that paints an activation particle of its own on the client.
+    /// </summary>
+    private bool RenewsByCount(BuffAdd add)
+    {
+        if (World.Get(add.TargetNetId)?.Buffs.FirstOrDefault(buff => buff.Slot == add.Slot) is not { } live) return false;
+        return live.Payload.RenewsByCount150 ?? (live.Payload.ClientActivationFx || live.Type is BuffType.NearSight or BuffType.Silence or BuffType.Fear or BuffType.Stun);
+    }
 
     private static bool IsRefreshRebuilt(PlaintextPacket packet)
     {
