@@ -1,5 +1,5 @@
 -- Varus, Chain of Corruption: a tendril on its way to a champion near a rooted one (see VarusR.lua and VarusRRoot.lua). NOT RETAIL:
--- written for Amberline (150/scripts/README.md). The 1.0.0.150 stub of this name is the buff the player sees (VarusRShackles) and
+-- written for Amberline (150/scripts/README.md). The player sees VarusRTooltip (VarusRShackles), added with it; the 1.0.0.150 stub
 -- preloads Varus_R_secondary_beam, drawn here from the rooted champion to this one, and Varus_R_TendrilTarget on this one.
 -- When it ends, the champion is struck if it is still within 600 of the champion the tendril came from and was not struck yet.
 OnBuffActivateBuildingBlocks = {
