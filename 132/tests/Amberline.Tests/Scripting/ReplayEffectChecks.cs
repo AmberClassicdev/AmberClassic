@@ -233,7 +233,8 @@ public static class ReplayEffectChecks
     }
 
     // Effects the shipped scripts create and Riot's server never sends: JaxDodger 0 in 2374 casts, voidflash 0 in 1289, KogMawVoidOoze_tar 0 in 503,
-    // Leblanc_displacement_blink_target 0 in 749, swain_torment_tar 0 with flags 0x20 in 447 (the default hit pass sends its own, flags 0).
+    // Leblanc_displacement_blink_target 0 in 749, swain_torment_tar 0 with flags 0x20 in 447 (the default hit pass sends its own, flags 0),
+    // xenZiou_battle_cry_weapon_01 0 in 908 of Wukong's Crushing Blows. Xin Zhao's own Battle Cry keeps it.
     [Check("scripting.replay-fx-effects-the-replays-never-show-are-not-sent")]
     public static void EffectsTheReplaysNeverShowAreNotSent()
     {
@@ -241,6 +242,7 @@ public static class ReplayEffectChecks
         {
             ("Jax", 2, "JaxDodger", "JaxDodger"), ("Malzahar", 0, "voidflash", "voidportal_green"), ("KogMaw", 2, "KogMawVoidOoze_tar", "KogMawVoidOoze_green"),
             ("Leblanc", 1, "Leblanc_displacement_blink_target", "LeBlanc_Displacement_Yellow_mis"), ("Swain", 2, "swain_torment_tar", "swain_torment_marker"),
+            ("MonkeyKing", 0, "xenZiou_battle_cry_weapon_01", "xenZiou_battle_cry_weapon_01"),
         })
         {
             var packets = CastPackets(champion, slot, 2.0, targeted: champion == "Swain");
@@ -248,5 +250,6 @@ public static class ReplayEffectChecks
             if (never != still) TestAssert.True(packets.Any(packet => EffectNamed(packet, still)), $"{champion}: {still} still is");
             if (champion == "Swain") TestAssert.Equal(1, packets.Count(packet => EffectNamed(packet, never)), "Torment's own hit effect is sent once");
         }
+        TestAssert.True(CastPackets("XinZhao", 1, 2.0).Any(packet => EffectNamed(packet, "xenZiou_battle_cry_weapon_01")), "Xin Zhao's Battle Cry keeps its weapon effect");
     }
 }

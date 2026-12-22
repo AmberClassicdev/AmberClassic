@@ -518,7 +518,8 @@ internal sealed class BbBuffRuntime
     /// The entries below are creates of the shipped scripts that Riot's server never sends (264 replays): JaxDodger 0 in 2374 Counter Strikes (the buff's own
     /// AutoBuffActivateEffect, which the client draws), voidflash 0 in 1289 Calls of the Void, KogMawVoidOoze_tar 0 in 503 Void Oozes,
     /// Leblanc_displacement_blink_target 0 in 749 Distortions and its _ult 0 in 66 mimicked ones, and swain_torment_tar 0 as a script effect in 447 Torments (only
-    /// the default hit pass's, flags 0). Other effects of the same blocks are there. The rule Riot's server follows is not known.
+    /// the default hit pass's, flags 0), and xenZiou_battle_cry_weapon_01 0 in 908 of Wukong's Crushing Blows (18 games without Xin Zhao,
+    /// whose Battle Cry it belongs to; here it stayed on the weapon for 30 seconds). Other effects of the same blocks are there. The rule Riot's server follows is not known.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string[]> CopiedEffectCreates =
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
@@ -529,6 +530,7 @@ internal sealed class BbBuffRuntime
             ["Leblanc_displacement_blink_target.troy"] = ["LeblancSlideMove"],
             ["Leblanc_displacement_blink_target_ult.troy"] = ["LeblancSlideMoveM"],
             ["swain_torment_tar.troy"] = ["SwainTorment"],
+            ["xenZiou_battle_cry_weapon_01.troy"] = ["MonkeyKingDoubleAttack"],
         };
 
     /// <summary>
