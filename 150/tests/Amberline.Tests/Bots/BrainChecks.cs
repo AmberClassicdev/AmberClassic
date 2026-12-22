@@ -1110,6 +1110,10 @@ public static partial class BrainChecks
             TestAssert.Equal(2.0, modes["hard", "aram"].FightOdds, "over the profile's");
             TestAssert.Equal(BotTuning.Hard.TeamEngage, modes["hard", "rift"].TeamEngage, "not in another mode");
             TestAssert.Equal(BotTuning.Normal.TeamEngage, modes["normal", "aram"].TeamEngage, "nor for another profile");
+            // A mode may keep the bots without a team's mind.
+            File.WriteAllText(Path.Combine(folder, "bots-tuning.json"),
+                """{ "profiles": { "hard@rift": { "TeamMind": false }, "hard@aram": { "TeamMind": true } } }""");
+            TestAssert.Equal((false, true), (BotTuning.Load(path)["hard", "rift"].TeamMind, BotTuning.Load(path)["hard", "aram"].TeamMind), "a file's word on one mode");
             File.WriteAllText(Path.Combine(folder, "bots-tuning.json"), """{ "profiles": { "hard@moon": { "TeamEngage": 0.7 } } }""");
             TestAssert.True(BotTuning.Load(path).Error is not null, "an unknown mode is said");
             File.WriteAllText(Path.Combine(folder, "bots-tuning.json"), """{ "profiles": { "hard": { "Nonsense": 1 } } }""");

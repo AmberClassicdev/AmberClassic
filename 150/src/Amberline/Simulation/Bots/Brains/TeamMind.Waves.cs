@@ -129,6 +129,7 @@ public sealed partial class TeamMind
 
     private void PickGroupLane(Observation o, List<UnitView> left, List<LaneNow> lanes)
     {
+        if (_siege >= 0) { _groupLane = _siege; return; }
         // The lane whose next structure is worth the most for the time until the team and a wave of ours are there: twenty minions of ours stood
         // at a side lane's turret while the team walked up and down the middle.
         if (_groupLane < 0 || lanes.All(l => l.Id != _groupLane) || o.Time - _groupSince > 8.0)

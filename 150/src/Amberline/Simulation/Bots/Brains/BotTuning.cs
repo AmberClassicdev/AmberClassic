@@ -116,6 +116,10 @@ public sealed record BotTuning
     [Tunable(-0.8, 0.4)] public double TeamStay { get; init; } = -0.1;
     [Tunable(2.0, 12.0)] public double TeamJoin { get; init; } = 6.0;
     [Tunable(0.15, 0.5)] public double TeamSpent { get; init; } = 0.3;
+    /// <summary>1.0.0.150: seconds of walk a jungler, or anyone after the lane phase, goes for an altar of the Twisted Treeline (a laner less).</summary>
+    [Tunable(3.0, 20.0)] public double AltarWalk { get; init; } = 9.0;
+    /// <summary>1.0.0.150: seconds a team of three keeps to the lane it sieges without taking anything off its structure (0: chosen anew each second).</summary>
+    [Tunable(0.0, 180.0)] public double SiegeHold { get; init; } = 60.0;
     /// <summary>
     /// 1.0.0.150 (22 December 2026): what keeps a bot on its errand on the Crystal Scar (TeamMind.Points.cs), in nexus health another share
     /// of the team must be worth more: on its way, and on a channel; and how much of a share's worth is what it was the second before.

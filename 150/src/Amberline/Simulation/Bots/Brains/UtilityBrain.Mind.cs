@@ -12,6 +12,7 @@ public sealed partial class UtilityBrain
     private TeamMind.Orders _errand;
     private TeamMind.Call _call;
     private string _errandSaid = "";
+    private double _siegedAt = -100.0;
 
     /// <summary>It plays with its team's mind (<see cref="BotTuning.TeamMind"/>).</summary>
     private bool Minded(Observation o) => Tuning.TeamMind && o.Mind is not null;
@@ -23,7 +24,8 @@ public sealed partial class UtilityBrain
         _errand = o.Mind!.OrdersOf(me.Id);
         _call = o.Mind.FightOf(me.Id);
         // Weaker players do not all answer the team's call (BotTuning.Teamwork): this one stays with its lane for this structure or boss.
-        if (_errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss or TeamMind.Errand.Defend && !Cooperates("errand", _errand.Target, o.Time, 40.0))
+        // (Not on the Proving Grounds: with one lane there is no other place to be, and a bot halfway down it only weakened every push.)
+        if (o.Map != Aram && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss or TeamMind.Errand.Defend && !Cooperates("errand", _errand.Target, o.Time, 40.0))
             _errand = new TeamMind.Orders(TeamMind.Errand.Lane, _lane, 0, me.Position, 0.55, "own");
         _plan = Plan.None;
         _planLane = -1;
@@ -63,6 +65,9 @@ public sealed partial class UtilityBrain
     /// <summary>Its lane phase over, it clears waves as fast as it can: the wave pushed is what takes turrets, and the gold is the same.</summary>
     private bool Shoving(Observation o) => Minded(o) && o.Map != CrystalScar && !o.Mind!.Laning &&
         _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press or TeamMind.Errand.Defend;
+
+    /// <summary>On the Rift: called with the others to a structure of theirs (TeamMind.Guard).</summary>
+    private bool Guards(Observation o) => Minded(o) && o.Lanes.Count == 3 && !o.Mind!.Laning && _errand is { Kind: TeamMind.Errand.Defend, Target: not 0 };
 
     /// <summary>The team's mind has given it a lane's waves to take.</summary>
     private bool Waved(Observation o) => Minded(o) && Tuning.Waves && !o.Mind!.Laning && _errand.Kind == TeamMind.Errand.Lane;
