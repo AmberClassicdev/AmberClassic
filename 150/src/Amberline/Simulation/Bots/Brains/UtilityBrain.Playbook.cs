@@ -179,7 +179,11 @@ public sealed partial class UtilityBrain
         var ahead = me.Level > foe.Level || (foe.HealthFraction < 0.5 && me.HealthFraction > 0.7);
         if (!ahead) return false;
         var wave = o.Minions.Where(m => !m.Dead && m.Team != me.Team && m.Lane == o.LaneId).ToList();
-        return wave.Count > 0 && wave.Average(m => Progress(o, m.Position)) < 0.5;
+        if (wave.Count == 0 || wave.Average(m => Progress(o, m.Position)) >= 0.5) return false;
+        // Held by last hits only, the wave stays where it is as long as theirs are a few more than ours; many more, or already at its turret,
+        // it has to be thinned or the turret takes them.
+        return !Tuning.Waves || (wave.Count - o.Minions.Count(m => !m.Dead && m.Team == me.Team && m.Lane == o.LaneId) <= 4 &&
+            !o.Structures.Any(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret && wave.Any(m => Distance(m.Position, s.Position) < s.AttackRange)));
     }
 
     /// <summary>A laner's wave to handle before an objective trip: its lane's enemy wave within 1200 (it is pushed or taken first).</summary>

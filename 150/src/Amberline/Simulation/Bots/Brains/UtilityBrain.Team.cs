@@ -525,6 +525,7 @@ public sealed partial class UtilityBrain
         var partnerHome = o.Time - _partnerRecalledAt < 8.0 && LanePartner(o) is { } partner && partner.Id == _recallPartner;
         var reason = buy || me.HealthFraction < 0.6 || mana < 0.35 || partnerHome ||
             (OpponentDead(o) && (o.Self.Gold >= 500.0 || me.HealthFraction < 0.85 || mana < 0.6));
+        if (Tuning.Waves && Laned(o) && InLaningPhase(o)) reason = partnerHome || HomeWorth(o);
         if (!reason || Sieging(o) || o.Self.Buffs.Contains("ExaltedWithBaronNashor")) return false;
         if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0)) return false;
         if (_danger.Any(d => o.Time < d.Value.Until && Distance(d.Value.At, me.Position) < 2500.0)) return false;

@@ -78,7 +78,7 @@ public sealed partial class TeamMind
                 var with = o.Allies.Append(o.Self.Unit).Where(u => !u.Dead && !u.Recalling && Gap(u, b) < 1800.0).ToList();
                 if (with.All(u => u.Id != b.Id)) with.Add(b);
                 var together = with.Count >= (lanes.Count == 2 ? 2 : 3);
-                orders[b.Id] = new Orders(Errand.Lane, lanes[l].Id, 0, lanes[l].Meeting, SafeDepth(o, lanes[l], with), together && on.Count > 1 ? "group" : "wave");
+                orders[b.Id] = new Orders(Errand.Lane, lanes[l].Id, 0, lanes[l].Meeting, Steady(o, b.Id, lanes[l].Id, SafeDepth(o, lanes[l], with)), together && on.Count > 1 ? "group" : "wave");
             }
         }
     }
@@ -101,6 +101,7 @@ public sealed partial class TeamMind
         var ours = units.Select(u => Strength(u)).ToList();
         var hidden = Unseen(o).ToList();
         var deep = least;
+        var alone = units.Count == 1;
         for (var share = least + 0.07; share < 0.9; share += 0.07)
         {
             var at = PointAt(lane.Route, share);
@@ -112,19 +113,31 @@ public sealed partial class TeamMind
             {
                 if (e.Dead || e.Kind != UnitKind.Hero) continue;
                 var eta = (1.15 * MinimalBrain.Distance(e.Position, at) - 900.0) / Math.Max(300.0, e.MoveSpeed);
-                if (eta <= 4.0) foes.Add(Strength(e, Math.Max(0.0, eta)));
+                if (eta <= 5.0) foes.Add(Strength(e, Math.Max(0.0, eta)));
             }
             foreach (var (foe, since) in hidden)
             {
                 var eta = (1.15 * MinimalBrain.Distance(foe.Position, at) - 900.0) / Math.Max(300.0, foe.MoveSpeed) - since;
-                if (eta <= 4.0) maybe.Add(Strength(foe, Math.Max(0.0, eta), Math.Max(about, Math.Exp(-Math.Max(0.0, since - 4.0) / 20.0))));
+                if (eta <= 5.0) maybe.Add(Strength(foe, Math.Max(0.0, eta), Math.Max(about, Math.Exp(-Math.Max(0.0, since - 4.0) / 20.0))));
             }
-            if (foes.Count > 0 && Judge(ours, foes) < -0.25) break;
+            // One alone holds its ground against one of its strength (who trades and who leaves is the fight's own question), not against two.
+            if (foes.Count > 0 && Judge(ours, foes) < (alone && foes.Count > 1 ? -0.05 : -0.25)) break;
             // A hero lost for a wave is a bad trade, a small chance of it one worth taking.
             if (maybe.Count > 0 && Expect(ours, foes, maybe) < -0.22 * ours.Count) break;
             deep = share;
         }
         return deep;
+    }
+
+    private readonly Dictionary<uint, (int Lane, double Depth, double Until)> _depths = new();
+
+    /// <summary>Back as soon as it is no longer safe; forward again only once it has been safe for three seconds, not at each flicker.</summary>
+    private double Steady(Observation o, uint bot, int lane, double depth)
+    {
+        if (!_depths.TryGetValue(bot, out var was) || was.Lane != lane || depth <= was.Depth) _depths[bot] = (lane, depth, o.Time + 3.0);
+        else if (o.Time < was.Until) return was.Depth;
+        else _depths[bot] = (lane, depth, o.Time + 3.0);
+        return depth;
     }
 
     private void PickGroupLane(Observation o, List<UnitView> left, List<LaneNow> lanes)
