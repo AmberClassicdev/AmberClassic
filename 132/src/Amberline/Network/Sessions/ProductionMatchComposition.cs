@@ -741,6 +741,13 @@ internal static class ProductionMatchComposition
         // Batch 823: an item's cast answer force-stops the hero's pending windup, as a champion cast does (batch 801).
         items.StopWindupForCast = (hero, slot) =>
             (dispatcher.FindModule(hero.ChampionName) as BbChampionModule)?.FireWindupCastFrames(spells, hero, slot);
+        // The item use of the recorded 1.0.0.132 games (ItemService.RetailCast, StopChannelForCast). A use channel that is still in its own windup is
+        // left alone: no recorded item falls inside one.
+        items.RetailCast = spells.RetailItemCast;
+        items.StopChannelForCast = hero =>
+        {
+            if (hero.ActiveScriptChannels > 0) spells.StopChanneling(hero, "spell request");
+        };
         hooks.LoadoutScriptHooks = hooks.LoadoutHooks.BindMatch(spells, LogScriptException);
         // A map unit gets its character script at the character's creation, the rule HeroCreated gives a hero
         // (batch 159 step 2). CreateMapEntities runs the turret's CharOnActivate through here and, told that the

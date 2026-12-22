@@ -1,3 +1,4 @@
+using Amberline.Core;
 using Amberline.Data;
 using Amberline.Scripting.BuildingBlocks;
 
@@ -24,6 +25,10 @@ namespace Amberline.Simulation.Items;
 /// (its fill step) the bare cooldown, and the item helper shows no cooldown. Item slots are neither of the hero slots, so
 /// they are treated like the summoner spells; the difference would be 12 s against 7.2 s at the 40 % cap on the two elixirs.
 /// </para>
+/// <para>
+/// The 1.0.0.132 line does reduce the inibin value, and only that one: recorded games show it (<see cref="Announced"/>). <see cref="Of"/> stays
+/// the 1.0.0.126 rule.
+/// </para>
 /// </summary>
 public sealed class ItemCooldowns
 {
@@ -46,6 +51,22 @@ public sealed class ItemCooldowns
             throw new InvalidDataException($"item {itemId} has no active spell");
         var level = Math.Clamp(item.SpellLevel, 1, SpellData.MaxSpellLevel);
         return _cache[itemId] = ScriptCooldown(item.SpellName) ?? _data.Spell(item.SpellName, level).Cooldowns[level - 1];
+    }
+
+    /// <summary>
+    /// The cooldown the 1.0.0.132 cast answer of an item names and its slot takes before the script runs: the spell record's own, times one
+    /// plus the hero's <c>PercentCooldownMod</c>. Recorded 1.0.0.132 games (264 games, 22 December 2026): a potion's answer carries 1.0, 0.96,
+    /// 0.9 ... with its drinker's reduction, Youmuu's Ghostblade 51, 48.6 or 36, Zhonya's Hourglass 86.4, Mourning 40 and Quicksilver
+    /// Sash 0. A script's cooldown then replaces it unreduced (the shortest reuse of a 60 s active was 60.2 s, at 20 to 40 % reduction too).
+    /// </summary>
+    public double Announced(Entity hero, int itemId)
+    {
+        ArgumentNullException.ThrowIfNull(hero);
+        var item = _catalog.Get(itemId);
+        if (item is null || item.SpellName.Length == 0)
+            throw new InvalidDataException($"item {itemId} has no active spell");
+        var level = Math.Clamp(item.SpellLevel, 1, SpellData.MaxSpellLevel);
+        return Math.Max(0.0, _data.Spell(item.SpellName, level).Cooldowns[level - 1] * (1.0 + hero.CooldownMod));
     }
 
     /// <summary>

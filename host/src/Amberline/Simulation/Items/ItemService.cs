@@ -118,6 +118,28 @@ public sealed partial class ItemService
     public Action<Entity, int>? StopWindupForCast { get; set; }
 
     /// <summary>
+    /// Completes the cast answer of an item's active the way the recorded 1.0.0.132 games show it (264 games, 22 December 2026): the designer
+    /// times, the missile and spell ids and the target list. Arguments are the hero, the item's spell record and the answer built here. Wired
+    /// by the 1.0.0.132 composition only (<c>SpellSystem.RetailItemCast</c>), and setting it also selects the rest of that line's item use:
+    /// <list type="bullet">
+    /// <item>a consumable sends a cast answer too (5 687 of the recorded potions; none was drunk without one);</item>
+    /// <item>the answer goes out first, the use answer (0xA8) right after it, and the item's script runs only then;</item>
+    /// <item>the answer names the spell record's own cooldown, with the hero's cooldown reduction (<see cref="ItemCooldowns.Announced"/>),
+    /// and no cooldown packet follows it: the only one retail sent is the script's own (<c>BBSetSlotSpellCooldownTimeVer2</c>);</item>
+    /// <item>a ward's answer carries the ground height of its point.</item>
+    /// </list>
+    /// The 1.0.0.126 line, which no recorded game covers, leaves it unset and keeps its own packets.
+    /// </summary>
+    public Func<Entity, SpellData, SpellCastInfo, SpellCastInfo>? RetailCast { get; set; }
+
+    /// <summary>
+    /// Ends the channel the hero runs when an item is used. Recorded 1.0.0.132 games (264 games, 22 December 2026): the seven items used inside
+    /// their owner's own running channel (a potion in Meditate, in Monsoon, in the improved Recall and three times in a capture, Shurelya's Reverie
+    /// in Recall) all ended it in the same millisecond, and no channel outlived an item. Wired by the 1.0.0.132 composition only.
+    /// </summary>
+    public Action<Entity>? StopChannelForCast { get; set; }
+
+    /// <summary>
     /// Whether the item-slot cast of an inventory slot names a unit with the click rather than a point. The answer is
     /// the shipped spell's own targeting: a unit-target cast (TTYPE_Target / TTYPE_TargetOrLocation) asks for one and
     /// every other shape is placed or drunk and does not. The wards and the consumables still cast by hand never ask
@@ -248,20 +270,22 @@ public sealed partial class ItemService
             !BuffLifecycle.CanAddNamedBuffs(target is not null && slot.ItemId == 3123 ? target : hero, capacityName))
             return ItemUseResult.Reject("buff_slots_full");
 
-        var cooldown = hero.CooldownsDisabled ? 0.0 : _cooldowns.Of(slot.ItemId);
+        var retail = RetailCast is not null;
+        var cooldown = UseCooldown(hero, slot.ItemId);
         SetCooldown(hero, inventorySlot, cooldown);
         var at = new Position3(aim.X, _navigation.HeightAt(aim), aim.Z);
         var launch = new Position3(hero.Position.X, _navigation.HeightAt(hero.Position), hero.Position.Z);
         SendCast(hero, request, spellName, cooldown, at, launch,
             target is null ? null : new[] { new SpellCastTarget(target.NetId, at, 0) });
-        _effects.SendCooldown(hero, request.Slot, cooldown);
+        if (retail) SendUse(hero, inventorySlot, slot.Count, slot.Charges);
+        else _effects.SendCooldown(hero, request.Slot, cooldown);
 
         // The cast itself. The script's SelfExecute / TargetExecute own what the use does and write the cooldown of
         // every slot that holds the item over the one just set, the way retail's own cost write is followed by the
         // script's own (BBSetSlotSpellCooldownTimeVer2).
         CastItemSpell?.Invoke(hero, spellName, inventorySlot, at, at, target ?? hero, slot.ItemId);
 
-        SendUse(hero, inventorySlot, slot.Count, slot.Charges);
+        if (!retail) SendUse(hero, inventorySlot, slot.Count, slot.Charges);
         return ItemUseResult.Success;
     }
 
@@ -300,7 +324,7 @@ public sealed partial class ItemService
         if (DistanceSquared(target, hero.Position) > reach * reach)
             return ItemUseResult.Reject("range");
 
-        var cooldown = hero.CooldownsDisabled ? 0.0 : _cooldowns.Of(slot.ItemId);
+        var cooldown = UseCooldown(hero, slot.ItemId);
         InventoryResult? consumedResult = null;
         if (consumed)
         {
@@ -314,10 +338,18 @@ public sealed partial class ItemService
         // (IsWard, VisibilitySize 0, gold redirected to its owner), its three buffs (SharedWardBuff, the ward's own
         // 180 s invisibility row and the 2 s ItemPlacementMissile placement marker) and the placement missile of
         // extra slot 7. The ward is the script's own; nothing here builds one any more.
-        // The ward cast packet intentionally carries a zero target height; only the launch point is sampled from the
-        // navigation grid.
-        var castPosition = new Position3(target.X, 0.0, target.Z);
+        // The 1.0.0.126 ward cast packet intentionally carries a zero target height; only the launch point is sampled from the
+        // navigation grid. The recorded 1.0.0.132 ones carry the ground height of the point.
+        var retail = RetailCast is not null;
+        var castPosition = new Position3(target.X, retail ? _navigation.HeightAt(target) : 0.0, target.Z);
         var launch = new Position3(hero.Position.X, _navigation.HeightAt(hero.Position), hero.Position.Z);
+        if (retail)
+        {
+            SendCast(hero, request, spellName, cooldown, castPosition, launch);
+            SendUse(hero, inventorySlot, consumedResult?.Count ?? slot.Count, hero.Inventory[inventorySlot]?.Charges ?? 0);
+            CastItemSpell?.Invoke(hero, spellName, inventorySlot, castPosition, castPosition, hero, slot.ItemId);
+            return ItemUseResult.Success;
+        }
         CastItemSpell?.Invoke(hero, spellName, inventorySlot, castPosition, castPosition, hero, slot.ItemId);
 
         SendCast(hero, request, spellName, cooldown, castPosition, launch);
@@ -356,6 +388,17 @@ public sealed partial class ItemService
         // MaxStack 5, stacked and continued); the five elixirs and Oracle's add their own named row. All of it is the
         // cast script's TargetExecute / SelfExecute now.
         var at = new Position3(hero.Position.X, _navigation.HeightAt(hero.Position), hero.Position.Z);
+        if (RetailCast is not null)
+        {
+            var announced = UseCooldown(hero, id);
+            // A used-up stack leaves no slot to cool down; the answer names the cooldown all the same.
+            if (hero.Inventory[inventorySlot] is not null) SetCooldown(hero, inventorySlot, announced);
+            // Whether a potion breaks a stealth is not measured: the rule stays what it was before a consumable had a cast answer.
+            SendCast(hero, request, spellName, announced, at, at, breaksStealth: false);
+            SendUse(hero, inventorySlot, result.Count, hero.Inventory[inventorySlot]?.Charges ?? 0);
+            CastItemSpell?.Invoke(hero, spellName, inventorySlot, at, at, hero, id);
+            return ItemUseResult.Success;
+        }
         CastItemSpell?.Invoke(hero, spellName, inventorySlot, at, at, hero, id);
 
         // The consumable's spell inibin carries the use cooldown (1 s on the potions
@@ -404,28 +447,38 @@ public sealed partial class ItemService
 
     private void SendCast(Entity hero, ItemUseRequest request, string spellName,
         double cooldown, Position3 target, Position3 launch,
-        IReadOnlyList<SpellCastTarget>? targets = null)
+        IReadOnlyList<SpellCastTarget>? targets = null, bool breaksStealth = true)
     {
         // Batch 823: the client's cast handler force-stops the
         // spellbook's pending windup before it casts any answer of a slot up to 0x29, so this answer runs that windup's cast frame (its cost and
         // cooldown) and cuts the channel it opens, before the item's own cast. An item's spell has BelongsToAvatar clear, which puts its answer
         // in the champion's spellbook (AB 2524945), where the windup is; a summoner spell has it set.
-        // Here, where every item cast answer is sent: a consumable sends none (UseConsumable), so its client stops nothing. A ward's script
-        // has already run (UseWard). Reconstruction: the retail server's cast handler is not in the client; this is the order its answer imposes.
+        // Here, where every item cast answer is sent: on the 1.0.0.126 line a consumable sends none (UseConsumable), so its client stops
+        // nothing, and a ward's script has already run (UseWard). Reconstruction: the retail server's cast handler is not in the client; this is the order its answer imposes.
         StopWindupForCast?.Invoke(hero, request.Slot);
+        StopChannelForCast?.Invoke(hero);
         // Both stealth buffs honor the cast script's own CastingBreaksStealth flag (the rule their shipped
         // BuffOnSpellCast applies to a champion cast, Deceive.luaobj / VayneTumbleFade.luaobj); a cast that says
         // nothing and does not set DoesntTriggerSpellCasts breaks the stealth. An item's own active raises no
         // BuffOnSpellCast (batch 164), so this reader is the item path's runner of that rule.
-        if (CastingBreaksStealthOf?.Invoke(hero, spellName) ?? true)
+        if (breaksStealth && (CastingBreaksStealthOf?.Invoke(hero, spellName) ?? true))
             foreach (var fade in hero.Buffs.Where(buff => buff.Name is "VayneTumbleFade" or "Deceive").ToArray())
                 _buffs.RemoveBuff(hero, fade.Slot);
         if (!_effects.IsReferenceReady(hero)) return;
-        _effects.SendCast(hero, new SpellCastInfo(
+        var info = new SpellCastInfo(
             SpellPackets.BuffNameHash(spellName), hero.NetId, 1, hero.NetId, 0,
             target, target, targets ?? Array.Empty<SpellCastTarget>(), Float(cooldown), 0.0f,
-            request.Slot, launch));
+            request.Slot, launch);
+        if (RetailCast is not null && SpellOf(spellName) is { } spell) info = RetailCast(hero, spell, info);
+        _effects.SendCast(hero, info);
     }
+
+    /// <summary>
+    /// The cooldown a use puts on its slot before the item's script runs: the spell record's own with the hero's reduction where
+    /// <see cref="RetailCast"/> is wired, else the value the script will write (<see cref="ItemCooldowns.Of"/>).
+    /// </summary>
+    private double UseCooldown(Entity hero, int itemId) =>
+        hero.CooldownsDisabled ? 0.0 : RetailCast is not null ? _cooldowns.Announced(hero, itemId) : _cooldowns.Of(itemId);
 
     /// <summary>
     /// The used slot's own cooldown, the write <c>ApplyCostsOfSpell</c> makes before a cast. The script of an active

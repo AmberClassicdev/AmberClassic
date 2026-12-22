@@ -592,7 +592,7 @@ public sealed class BbChampionModule : IChampionSpellModule
             // client flies the missile (DoCast_ClientAndServer creates one for CastType 1 to 3), and the damage and the area of SpellOnMissileEnd
             // land where it ends, so it takes the line path of a ground location spell (CastLocation) and has no windup victims.
             case BbTargetType.TTYPE_Area when CastType(spell) == 3 && spell.MissileSpeed > 0.0 && !spell.IsInstant:
-                CastLocation(system, host, hero, script, slot, rank, request, cast, spell, current.Flags, BbTargetType.TTYPE_Location);
+                CastLocation(system, host, hero, script, slot, rank, request, cast, spell, current.Flags, BbTargetType.TTYPE_Location, listsArea: true);
                 break;
             case BbTargetType.TTYPE_Area:
                 CastArea(system, host, hero, script, slot, rank, request, cast, spell, current.Flags);
@@ -637,10 +637,11 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// Triumphant Roar, Sona's three songs). The farthest listed unit stands at the radius for each of them. A spell whose flags name no unit
     /// kind at all (Raise Morale, Playful: <c>AlwaysSelf</c> alone) listed units of every team. It goes on the packet after
     /// <see cref="SpellSystem.BuildChampionCastInfo"/>, whose reveal routine keeps reading the enemies only. The Area spells that are a missile themselves
-    /// (Resolute Smite, Miasma, Lucent Singularity: <see cref="CastLocation"/>) keep their empty list: retail lists the units there too, but the
-    /// effect of that list on the client's missile is not checked in play.
+    /// (Resolute Smite, Miasma, Lucent Singularity: <see cref="CastLocation"/>) list them too: 2 872 recorded units, none farther than CastRadius. The
+    /// list builds no further missile: the 1.0.0.132 client's DoCast_ClientAndServer loops over the targets for CastType 1 only, and for CastType 3
+    /// makes one obj_SpellLineMissile and sets the target count of its copy to 0 unless the spell has LineMissileTrackUnits, which these three lack.
     /// </summary>
-    private static IReadOnlyList<SpellCastTarget> ListedInArea(SpellSystem system, Entity hero, Position2 centre, double radius, HashSet<string> flags)
+    internal static IReadOnlyList<SpellCastTarget> ListedInArea(SpellSystem system, Entity hero, Position2 centre, double radius, HashSet<string> flags)
     {
         if (!flags.Any(flag => flag.StartsWith("Affect", StringComparison.Ordinal)))
             flags = [.. flags, "AffectEnemies", "AffectFriends", "AffectNeutral", "AffectMinions", "AffectHeroes"];
@@ -879,7 +880,8 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// </list>
     /// </summary>
     private void CastLocation(SpellSystem system, BbSpellHost host, Entity hero, BbScript script, int slot, int rank,
-        SpellCastRequest request, ChampionCastContext cast, SpellData spell, HashSet<string> flags, BbTargetType type)
+        SpellCastRequest request, ChampionCastContext cast, SpellData spell, HashSet<string> flags, BbTargetType type,
+        bool listsArea = false)
     {
         var point = new Position2(request.Position.X, request.Position.Z);
         var at = Ground(system, point);
@@ -903,7 +905,9 @@ public sealed class BbChampionModule : IChampionSpellModule
         if (system.Effects.IsReferenceReady(hero))
         {
             if (aimed) system.Effects.SendFaceDirection(hero, new Position3(facing.X, 0.0, facing.Z));
-            system.Effects.SendCast(hero, castInfo);
+            // An Area spell that is a line missile lists the units of its circle like any Area spell (ListedInArea). Its missile's own cast info keeps an
+            // empty list, as the 0x41 of the recorded ones did.
+            system.Effects.SendCast(hero, listsArea ? castInfo with { Targets = ListedInArea(system, hero, point, spell.CastRadius, flags) } : castInfo);
         }
         IReadOnlyList<Entity> Units(SpellSystem sys) => type == BbTargetType.TTYPE_Area
             ? BbSpellTargeting.Area(sys, hero, point, spell.CastRadius, flags) : Array.Empty<Entity>();

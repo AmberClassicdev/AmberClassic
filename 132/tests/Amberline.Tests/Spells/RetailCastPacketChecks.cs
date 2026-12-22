@@ -57,6 +57,27 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
+    [Check("spells-area-line-cast-lists-its-circle-and-flies-one-missile")]
+    public static void AreaLineCastListsItsCircle()
+    {
+        foreach (var (champion, slot, spell, ally) in new[]
+                 { ("Galio", 0, "GalioResoluteSmite", false), ("Cassiopeia", 1, "CassiopeiaMiasma", false), ("Lux", 2, "LuxLightStrikeKugel", true) })
+        {
+            using var match = new Match(champion, Team.Order, ally: true);
+            var target = match.Hero(ally ? 2 : 1);
+            match.Hero(1).Position = ally ? new Position2(7000, 7900) : new Position2(7500, 7000);
+            match.Hero(2).Position = ally ? new Position2(7500, 7000) : new Position2(7000, 7900);
+            match.Runtime.Tick(0.05);
+            match.Clear();
+            match.CastGround(0, new Position2(7500, 7000), slot);
+            var cast = WireCastOf(match, 0, spell);
+            TestAssert.True(cast is not null, $"{spell} is announced");
+            TestAssert.True(cast!.Targets.SequenceEqual([target.NetId]), $"{spell} lists the unit in its circle its flags admit, and no other");
+            for (var i = 0; i < 6; i++) match.Runtime.Tick(0.05);
+            TestAssert.Equal(1, match.Runtime.Spells.SharedProjectiles.Count(p => p.Snapshot.CasterNetId == match.Hero(0).NetId), $"{spell}: one missile");
+        }
+    }
+
     [Check("spells-area-cast-list-does-not-reveal-its-caster")]
     public static void TheWiderListRevealsNoOne()
     {
@@ -143,5 +164,161 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(0.15);
         TestAssert.True(Drinking(), "and is drunk on the first step past it");
         TestAssert.True(hero.Inventory[0] is null, "once");
+    }
+
+    private static uint HashOf(PlaintextPacket packet, int at) => BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[at..]);
+
+    /// <summary>The opcodes seat 0 received, in order, with every cast answer replaced by its spell.</summary>
+    private static List<string> ItemWire(Match match, params string[] spells) =>
+        match.Captures[0].Packets.Where(packet => packet.Plaintext.Length > 0).Select(packet => packet.Plaintext.Span[0] == 0xBE
+            ? spells.FirstOrDefault(spell => HashOf(packet, 11) == SpellSystem.ProtocolHash(spell)) ?? "cast"
+            : $"{packet.Plaintext.Span[0]:X2}").ToList();
+
+    [Check("items-cast-answer-first-then-the-use-then-the-script")]
+    public static void ItemCastAnswerOrder()
+    {
+        // Item, its spell, the designer total, the cooldown the answer names at 10 % reduction, the one its slot then has, the target count and
+        // whether the script sends a cooldown packet. Randuin's Omen's flags admit allies, not enemies: the recorded casts listed 146 allies, no enemy.
+        foreach (var (item, spell, total, named, kept, targets, packet) in new (int, string, double, double, double, int, bool)[]
+                 {
+                     (2003, "RegenerationPotion", 2.0, 0.9, 0.9, 1, false), (2039, "PotionOfBrilliance", 2.0, 10.8, 10.8, 1, false),
+                     (2042, "OracleElixirSight", 2.0, 0.9, 0.9, 1, false), (2044, "SightWard", 1.4, 0.0, 0.0, 0, false),
+                     (3154, "WriggleLantern", 1.4, 0.0, 180.0, 0, true), (3142, "YoumusBlade", 1.0, 54.0, 60.0, 1, true),
+                     (3143, "RanduinsOmen", 1.0, 54.0, 60.0, 1, true), (3157, "ZhonyasHourglass", 2.0, 81.0, 90.0, 1, true),
+                     (3140, "QuicksilverSash", 2.0, 0.0, 90.0, 1, true), (3128, "DeathfireGrasp", 0.8, 54.0, 60.0, 1, true),
+                     (3123, "Mourning", 0.8, 36.0, 20.0, 1, true),
+                 })
+        {
+            using var match = new Match("Annie", Team.Order);
+            var hero = match.Hero(0);
+            match.Hero(1).Position = hero.Position + new Position2(400, 0);
+            hero.Inventory = [new(item, 2), null, null, null, null, null];
+            match.Runtime.Tick(0.05);
+            hero.CooldownMod = -0.1;
+            hero.Health = 300;
+            match.Clear();
+            var targeted = item is 3128 or 3123;
+            match.Cast(0, SpellSystem.ChampionSlotCount, targeted ? match.Hero(1) : hero);
+            match.Runtime.Delivery.Flush();
+            var wire = ItemWire(match, spell, "ItemPlacementMissile");
+            var cast = WireCastOf(match, 0, spell);
+            TestAssert.True(cast is not null, $"{spell} is announced");
+            TestAssert.Equal(1, wire.Count(entry => entry == spell), $"{spell}: once");
+            TestAssert.Near(total, cast!.TotalTime, 0.001, $"{spell}: the designer total");
+            TestAssert.Near(named, cast.Cooldown, 0.001, $"{spell}: its record's cooldown with the reduction");
+            TestAssert.Near(kept, hero.ItemCooldowns[0], 0.001, $"{spell}: the slot's cooldown");
+            TestAssert.Equal(targets, cast.Targets.Length, $"{spell}: the listed units");
+            if (targets > 0)
+                TestAssert.True(cast.Targets.Contains(targeted ? match.Hero(1).NetId : hero.NetId), $"{spell}: lists its unit or its caster");
+            TestAssert.Equal("A8", wire[wire.IndexOf(spell) + 1], $"{spell}: the use answer follows the cast answer");
+            TestAssert.Equal(packet ? 1 : 0, wire.Count(entry => entry == "8B"), $"{spell}: only the script sends a cooldown packet");
+            if (packet) TestAssert.True(wire.IndexOf("8B") > wire.IndexOf(spell), $"{spell}: after the cast answer");
+            if (item is 2044 or 3154)
+            {
+                match.Runtime.Tick(0.05);
+                wire = ItemWire(match, "ItemPlacementMissile");
+                TestAssert.False(wire.Contains("ItemPlacementMissile"), $"{spell}: the placement has no cast answer");
+                TestAssert.Equal(1, wire.Count(entry => entry == "41"), $"{spell}: it is one missile");
+            }
+        }
+    }
+
+    [Check("items-used-in-a-channel-end-it")]
+    public static void ItemUseEndsTheChannel()
+    {
+        // The recorded pairs: a potion in Meditate, in Monsoon and in the Recall, and an active in the Recall.
+        foreach (var (champion, slot, buff, item, used) in new[]
+                 {
+                     ("MasterYi", 1, "Meditate", 2003, "RegenerationPotion"), ("Janna", 3, "ReapTheWhirlwind", 2003, "RegenerationPotion"),
+                     ("Annie", SpellSystem.RecallSlot, "Recall", 2003, "RegenerationPotion"),
+                     ("Annie", SpellSystem.RecallSlot, "Recall", 3142, "SpectralFury"),
+                 })
+        {
+            using var match = new Match(champion, Team.Order);
+            var hero = match.Hero(0);
+            hero.Inventory = [new(item, 2), null, null, null, null, null];
+            match.Runtime.Tick(0.05);
+            hero.Health = 300;
+            match.Cast(0, slot, hero);
+            for (var i = 0; i < 20; i++) match.Runtime.Tick(0.05);
+            TestAssert.True(hero.ActiveScriptChannels > 0 && hero.Buffs.Any(b => b.Name == buff), $"{buff} is being channelled");
+            match.Cast(0, SpellSystem.ChampionSlotCount, hero);
+            TestAssert.True(hero.Buffs.Any(b => b.Name == used), $"{used}: the item is used");
+            TestAssert.Equal(0, hero.ActiveScriptChannels, $"{buff}: {used} ends the channel at once");
+            TestAssert.False(hero.Buffs.Any(b => b.Name == buff), $"{buff} is gone");
+        }
+    }
+
+    [Check("items-refused-in-a-channel-leave-it")]
+    public static void RefusedItemLeavesTheChannel()
+    {
+        using var match = new Match("Annie", Team.Order);
+        var hero = match.Hero(0);
+        hero.Inventory = [new(2003, 2), null, null, null, null, null];
+        match.Runtime.Tick(0.05);
+        hero.Health = hero.MaxHealth;
+        match.Cast(0, SpellSystem.RecallSlot, hero);
+        for (var i = 0; i < 20; i++) match.Runtime.Tick(0.05);
+        TestAssert.True(hero.ActiveScriptChannels > 0, "the Recall is being channelled");
+        TestAssert.False(match.TryCast(0, SpellSystem.ChampionSlotCount, hero), "the potion is refused at full health");
+        TestAssert.False(hero.Buffs.Any(b => b.Name == "RegenerationPotion"), "a full health hero drinks nothing");
+        TestAssert.True(hero.ActiveScriptChannels > 0, "and the Recall goes on");
+    }
+
+    [Check("items-used-in-every-channel-stop-it-unless-uncancellable")]
+    public static void ItemUseInEveryChannel()
+    {
+        // The channels a player's own cast may stop, and the ones that carry CantCancelWhileChanneling. The recorded games hold a potion in
+        // Meditate, Monsoon, the Recall and the capture; the client's rule is the same for every spell of the first list.
+        foreach (var (champion, slot, seconds, goesOn) in new[]
+                 {
+                     ("FiddleSticks", 1, 1.0, false), ("Galio", 3, 0.8, false), ("Pantheon", 2, 0.6, false), ("Pantheon", 3, 1.0, false),
+                     ("Malzahar", 3, 1.0, false), ("Katarina", 3, 1.0, false), ("Nunu", 3, 1.0, false), ("Gragas", 1, 0.7, false),
+                     ("MissFortune", 3, 1.0, false), ("FiddleSticks", 3, 1.0, true), ("Caitlyn", 3, 1.0, true), ("Warwick", 3, 1.0, true),
+                     ("Karthus", 3, 1.0, true),
+                 })
+        {
+            using var match = new Match(champion, Team.Order);
+            var hero = match.Hero(0);
+            var spell = $"{champion} slot {slot}";
+            hero.Inventory = [new(2003, 2), null, null, null, null, null];
+            match.Runtime.Tick(0.05);
+            hero.Health = 300;
+            match.Cast(0, slot, match.Hero(1));
+            for (var elapsed = 0.0; elapsed < seconds - 1e-9; elapsed += 0.05) match.Runtime.Tick(0.05);
+            TestAssert.True(hero.ActiveScriptChannels > 0, $"{spell} is being channelled");
+            match.Cast(0, SpellSystem.ChampionSlotCount, hero);
+            TestAssert.True(hero.Buffs.Any(b => b.Name == "RegenerationPotion"), $"{spell}: the potion is drunk");
+            TestAssert.Equal(1, hero.Inventory[0]?.Count ?? 0, $"{spell}: one charge is gone");
+            TestAssert.Equal(goesOn, hero.ActiveScriptChannels > 0, $"{spell}: the channel goes on");
+        }
+    }
+
+    [Check("summoner-spells-leave-a-channel-running")]
+    public static void SummonerSpellLeavesTheChannel()
+    {
+        // The recorded pairs: Ignite in Drain, Nether Grasp, Death Lotus and Heartseeker, and Clairvoyance in the Recall.
+        foreach (var (champion, slot, summoner, goesOn) in new[]
+                 {
+                     ("FiddleSticks", 1, "SummonerDot", true), ("Malzahar", 3, "SummonerDot", true), ("Katarina", 3, "SummonerDot", true),
+                     ("Annie", SpellSystem.RecallSlot, "SummonerClairvoyance", true), ("Annie", SpellSystem.RecallSlot, "SummonerFlash", false),
+                 })
+        {
+            using var match = new Match(champion, Team.Order);
+            var hero = match.Hero(0);
+            hero.SummonerSpells[0] = summoner;
+            hero.SummonerCooldowns[0] = 0;
+            match.Runtime.Tick(0.05);
+            match.Cast(0, slot, slot == SpellSystem.RecallSlot ? hero : match.Hero(1));
+            for (var i = 0; i < 20; i++) match.Runtime.Tick(0.05);
+            TestAssert.True(hero.ActiveScriptChannels > 0, $"{champion} slot {slot} is being channelled");
+            var target = match.Hero(1);
+            TestAssert.True(match.Runtime.Spells.HandleCastRequest(hero, new SpellCastRequest(0, true,
+                new Position3(target.Position.X, 0, target.Position.Z), new Position3(target.Position.X, 0, target.Position.Z), target.NetId),
+                match.Runtime.World.Clock.Now()), $"{summoner} is cast");
+            TestAssert.Equal(goesOn, hero.ActiveScriptChannels > 0, $"{champion} slot {slot}: the channel goes on after {summoner}");
+            for (var i = 0; i < 4; i++) match.Runtime.Tick(0.05);
+            TestAssert.Equal(goesOn, hero.ActiveScriptChannels > 0, $"{champion} slot {slot}: and still after a few steps");
+        }
     }
 }

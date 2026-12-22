@@ -153,11 +153,11 @@ public static partial class ChampionLiveRegressionChecks
             match.Clear();
             TestAssert.True(match.TryCast(0, 4, hero), $"{team} {spell}: first use accepted");
             TestAssert.Near(cooldown, hero.ItemCooldowns[0], 1e-9, $"{team} {spell}: slot cooldown set");
-            TestAssert.Equal(1, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0x8B &&
+            // Recorded 1.0.0.132 games (22 December 2026): the cast answer names the cooldown and no cooldown packet follows it (ItemService.RetailCast).
+            TestAssert.Near(cooldown, WireCastOf(match, 0, spell)?.Cooldown ?? -1.0, 1e-6, $"{team} {spell}: the cast answer names the cooldown");
+            TestAssert.Equal(0, match.Captures[0].Packets.Count(packet => Opcode(packet) == 0x8B &&
                 BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]) == hero.NetId &&
-                packet.Plaintext.Span[5] == 4 &&
-                BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[6..]) == (float)cooldown),
-                $"{team} {spell}: cooldown packet for item slot 4");
+                packet.Plaintext.Span[5] == 4), $"{team} {spell}: no cooldown packet for item slot 4");
             TestAssert.False(match.TryCast(0, 4, hero), $"{team} {spell}: second use inside the cooldown");
             TestAssert.Equal(2, hero.Inventory[0]!.Count, $"{team} {spell}: rejected use keeps the charge");
             runtime.Tick(cooldown);
