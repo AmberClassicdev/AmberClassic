@@ -138,7 +138,7 @@ public sealed partial class TeamMind
         var orders = new Dictionary<uint, Orders>();
         var alive = ours.Where(u => !u.Dead).ToList();
         var bots = alive.Where(u => !u.Player).ToList();
-        var fit = alive.Where(u => u.HealthFraction >= 0.45 && !u.Recalling).ToList();
+        var fit = alive.Where(u => u.HealthFraction >= 0.4 && !u.Recalling).ToList();
         var free = new HashSet<uint>(bots.Select(b => b.Id));
 
         Hold(o, alive, lanes, orders, free);
@@ -235,7 +235,7 @@ public sealed partial class TeamMind
                 : !Laning && going.Count >= group ? 0.5 : 0.9;
             var sure = heroes == 0 ? wave.Count >= 2 && wave.Eta <= arrive + 10.0 || going.Count >= 2 || bare - arrive < 8.0 : edge >= needed;
             if (!sure) continue;
-            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? 1.4 : 1.0);
+            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? 1.6 : 1.0);
             if (score <= bestScore) continue;
             (best, bestLane, bestScore, team) = (s, lane.Id, score, going.Select(g => g.Unit).ToList());
         }
@@ -252,7 +252,7 @@ public sealed partial class TeamMind
         HashSet<uint> free)
     {
         _press = best.Id;
-        _pressUntil = o.Time + 4.0;
+        _pressUntil = o.Time + 12.0;
         // One stays with the waves when there is no hurry and one of our own lanes is being pushed in.
         var keeper = team.Count >= 4 && Window < 15.0 && best.Kind != UnitKind.Nexus &&
             lanes.Any(l => l.Id != bestLane && l.TheirMinions >= 4 && l.Theirs < 0.35)
