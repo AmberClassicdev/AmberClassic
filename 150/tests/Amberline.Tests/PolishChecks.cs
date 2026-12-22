@@ -149,22 +149,24 @@ public static class PolishChecks
             BinaryPrimitives.ReadUInt32LittleEndian(p.Plaintext.Span[9..]) == auraHash && p.Plaintext.Span[5] == auraSlot).ToArray();
         TestAssert.Equal(1, adds.Length, "the cloud's first pulse places the aura slow and the rest renew it in place");
         var slot = adds[0].Plaintext.Span[5];
-        var renewals = m.Captures[1].Packets.Where(p => p.Plaintext.Length >= 19 && p.Plaintext.Span[0] == 0x1F &&
+        // 1.0.0.150: Riot's servers renewed this aura with the replace packet, 1 783 times of 1 783 (150/151 replays), as every buff a script adds
+        // with BUFF_REPLACE_EXISTING (BbBuffRuntime.RenewalByCount150); the count update of batch 157 was the 132 line's own choice.
+        var renewals = m.Captures[1].Packets.Where(p => p.Plaintext.Length >= 18 && p.Plaintext.Span[0] == 0x32 &&
             BinaryPrimitives.ReadUInt32LittleEndian(p.Plaintext.Span[1..]) == enemy.NetId &&
             p.Plaintext.Span[5] == slot).ToArray();
         TestAssert.True(adds.Length + renewals.Length >= 5,
             "the cloud pulses every half second: " + (adds.Length + renewals.Length));
         TestAssert.True(renewals.All(p =>
-                Math.Abs(BinaryPrimitives.ReadSingleLittleEndian(p.Plaintext.Span[7..]) - 1.0f) < 0.05f),
+                Math.Abs(BinaryPrimitives.ReadSingleLittleEndian(p.Plaintext.Span[10..]) - 1.0f) < 0.05f),
             "every pulse carries the script's one-second duration (the HUD timer must not run out)");
         TestAssert.Equal(1, enemy.Buffs.Count(b => b.Name == "YorickDecayedAuraSlow"), "one live instance");
         TestAssert.Equal(0, m.Captures[1].Packets.Count(p => p.Plaintext.Span[0] == 0x80 &&
             BinaryPrimitives.ReadUInt32LittleEndian(p.Plaintext.Span[1..]) == enemy.NetId &&
             BinaryPrimitives.ReadUInt32LittleEndian(p.Plaintext.Span[6..]) == auraHash && p.Plaintext.Span[5] == auraSlot),
             "a replacement of a live buff withholds the removal (batch 157 part 3)");
-        TestAssert.Equal(0, m.Captures[1].Packets.Count(p => p.Plaintext.Span[0] == 0x32 &&
-            BinaryPrimitives.ReadUInt32LittleEndian(p.Plaintext.Span[1..]) == enemy.NetId),
-            "a keep-alive pulse must not re-light the client's torch (the torch restart)");
+        TestAssert.Equal(0, m.Captures[1].Packets.Count(p => p.Plaintext.Span[0] == 0x1F &&
+            BinaryPrimitives.ReadUInt32LittleEndian(p.Plaintext.Span[1..]) == enemy.NetId && p.Plaintext.Span[5] == slot),
+            "no count update for it, as on Riot's servers");
         enemy.Position = new(10000, 10000);
         for (var tick = 0; tick < 12; tick++) m.Runtime.Tick(.1);
         TestAssert.False(enemy.Buffs.Any(b => b.Name == "YorickDecayedAuraSlow"));
