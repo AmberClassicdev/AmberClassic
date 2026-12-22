@@ -95,20 +95,32 @@ public static partial class ChampionLiveRegressionChecks
             $"the second half ({burn:0.0}) a second after the hit: " + string.Join(", ", drops));
     }
 
+    // Riot's 1.0.0.151 replay 079770ba, 76 casts, from the point 25 in front of Nautilus: the first wave strikes up to 350, the second from 200 to
+    // 450, the third from 325 to 575.
     [Check("scripting.authored150-nautilus-e-three-waves-full-then-half")]
     public static void NautilusE()
     {
         using var match = new Match("Nautilus", Team.Order, enemyChampion: "Annie");
         var nautilus = match.Hero(0);
         var annie = match.Hero(1);
-        annie.Position = new Position2(nautilus.Position.X + 80.0, nautilus.Position.Z);
-        annie.Health = annie.MaxHealth;
-        TestAssert.True(Cast150(match, nautilus, 2, nautilus.Position), "Riptide is cast");
-        var drops = Drops150(match, annie, 1.5);
         var full = Mitigated150(Effect150("NautilusSplashZone", 1, 1) + Ap150(nautilus, "NautilusSplashZone"), annie.SpellBlock);
-        TestAssert.Equal(3, drops.Count, "three waves reach Annie near him: " + string.Join(", ", drops));
-        TestAssert.Near(full * 0.5, drops[2].Damage, 2.0, "a further wave deals half");
-        TestAssert.True(HasBuff150(annie, "NautilusSplashZoneSlow"), "slowed");
+        // The first slow makes the server work out Annie's own maximum health, in place of the 5 000 the bench starts her with: one cast before the counts.
+        annie.Position = new Position2(nautilus.Position.X + 100.0, nautilus.Position.Z);
+        TestAssert.True(Cast150(match, nautilus, 2, nautilus.Position), "the first Riptide is cast");
+        for (var t = 0.0; t < 12.5; t += 0.05) match.Runtime.Tick(0.05);
+        foreach (var (away, waves) in new[] { (80.0, 1), (180.0, 1), (220.0, 2), (337.0, 3), (400.0, 2), (440.0, 2), (460.0, 1), (560.0, 1), (590.0, 0) })
+        {
+            nautilus.Facing = new Position2(1.0, 0.0);
+            annie.Position = new Position2(nautilus.Position.X + 25.0 + away, nautilus.Position.Z);
+            annie.Health = annie.MaxHealth;
+            nautilus.Mana = nautilus.MaxMana;
+            TestAssert.True(Cast150(match, nautilus, 2, nautilus.Position), "Riptide is cast");
+            var drops = Drops150(match, annie, 1.5);
+            TestAssert.Equal(waves, drops.Count, $"waves that reach a unit {away} from the centre: " + string.Join(", ", drops));
+            for (var i = 0; i < drops.Count; i++) TestAssert.Near(i == 0 ? full : full * 0.5, drops[i].Damage, 2.0, $"wave {i + 1} of {waves} at {away}");
+            if (waves > 0) TestAssert.True(HasBuff150(annie, "NautilusSplashZoneSlow"), "slowed");
+            for (var t = 0.0; t < 11.0; t += 0.05) match.Runtime.Tick(0.05);
+        }
     }
 
     [Check("scripting.authored150-nautilus-r-erupts-under-its-target-and-lifts-the-path")]
