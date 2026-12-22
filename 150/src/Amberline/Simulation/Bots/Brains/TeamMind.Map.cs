@@ -325,8 +325,11 @@ public sealed partial class TeamMind
             var heroes = answers.Count;
             // A structure nearly down with a wave at it is finished in passing by whoever is by it, if no enemy in sight comes in time: a turret at
             // 108 health stood eleven minutes with fifteen minions round it and one bot of ours waiting out of its reach.
-            var finish = wave.Count >= 4 && wave.Eta <= 0.0 && with - arrive < 8.0 && going[0].Eta < 8.0 && !o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero &&
-                (Walk(e.Position, s.Position) - 700.0) / Math.Max(300.0, e.MoveSpeed) < going[0].Eta + TakeSeconds(s, [going[0].Unit], with: true, wave.Dps));
+            bool Seen(double before) => o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && (Walk(e.Position, s.Position) - 700.0) / Math.Max(300.0, e.MoveSpeed) < before);
+            var finish = wave.Count >= 4 && wave.Eta <= 0.0 && with - arrive < 8.0 && going[0].Eta < 8.0 && !Seen(going[0].Eta + TakeSeconds(s, [going[0].Unit], with: true, wave.Dps));
+            // Nor is one left that falls to the team in a few blows, wave or not: four turned from the middle turret at 423 health, twice in a minute.
+            var blows = _steady && !finish && bare < 1e5 && bare - arrive < 6.0 && arrive < 8.0 && going.Count >= 2 && !Seen(bare);
+            finish |= blows;
             // The nexus ends the game: it is struck to the end, whoever comes, if it falls before those who strike it do.
             var end = s.Kind == UnitKind.Nexus && s.Targetable && (_racing || done - arrive < 0.6 * Outlasts(units.Select(u => Strength(u)), [.. them, .. maybe]));
             var alone = going.Count < (Laning ? 1 : 2) && Lead < 2 && heroes > 0 && !finish && !end;
@@ -354,6 +357,8 @@ public sealed partial class TeamMind
             var sure = end || (heroes == 0 ? wave.Count >= 2 && wave.Eta <= arrive + 10.0 || bare < 1e5 : edge >= needed && done < 1e5 && !alone);
             // Begun, it goes on while those in sight do not win: ten seconds without a sight of them, or until the next wave, are no reason to go.
             var kept = _steady && s.Id == _press && o.Time < _pressUntil;
+            if (BotTrace.On && !Laning)
+                BotTrace.Line($"{o.Time:0} {_team} look {lane.Id} {(s.Id == _press ? "on" : "off")} sure {sure} finish {finish} passing {passing} calm {calm:0.00} edge {edge:0.00} needed {needed:0.00} done {done:0} arrive {arrive:0} wave {wave.Count}/{wave.Eta:0} bare {Math.Min(bare, 999):0} seen {them.Count} maybe {maybe.Count} going {going.Count} hp {s.Health:0}");
             if (sure) { if (kept) _pressSure = o.Time; }
             else if (kept && o.Time - _pressSure < Grace && calm >= Math.Min(-0.35, stake) && (done < 1e5 || wave.Eta < 25.0)) sure = true;
             if (!sure && finish) going = going.Where(g => g.Eta < 8.0).ToList();
