@@ -45,7 +45,8 @@ BuffOnMoveEndBuildingBlocks = {
         { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "FlurryLevel" } },
         { Function = BBGetSpellEffect, Params = { DestVar = "MSDuration", Effect = 4, SpellName = "FioraFlurry", LevelVar = "FlurryLevel" } },
         { Function = BBGetSpellEffect, Params = { DestVar = "MaxStacks", Effect = 5, SpellName = "FioraFlurry", LevelVar = "FlurryLevel" } },
-        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraFlurryDummy", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Haste, Duration = 0, DurationVar = "MSDuration", MaxStack = 0, MaxStackVar = "MaxStacks", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+        -- Riot typed it BUFF_CombatEnchancer, not BUFF_Haste (1.0.0.151 replays, every add).
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraFlurryDummy", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 0, DurationVar = "MSDuration", MaxStack = 0, MaxStackVar = "MaxStacks", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
       } },
     } },
   } },
