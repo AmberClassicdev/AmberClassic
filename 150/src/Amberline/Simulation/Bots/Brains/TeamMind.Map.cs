@@ -259,6 +259,10 @@ public sealed partial class TeamMind
             var held = new List<Fighter>();
             if (s.Kind == UnitKind.Turret) held.Add(Turret(s));
             var them = raiders.Select(e => Strength(e)).ToList();
+            // One seen at a turret is seldom alone late in a game: those out of sight who could be there count for a part. Garen went alone to
+            // one of them, three others out of sight, and died in four seconds.
+            var maybe = !_steady ? [] : Answers(o, s.Position).Where(a => a.Hidden && a.Eta <= 3.0 && raiders.All(e => e.Id != a.Foe.Id))
+                .Select(a => Strength(a.Foe, a.Eta, 0.4)).ToList();
             var sent = new List<uint>();
             var won = false;
             foreach (var (u, eta) in alive.Where(u => !u.Recalling && (u.HealthFraction > 0.35 || basic))
@@ -275,7 +279,7 @@ public sealed partial class TeamMind
                 held.Add(Strength(u, eta < falls - 4.0 ? 0.0 : eta));
                 if (free.Contains(u.Id)) sent.Add(u.Id);
                 // Those who came for it stay for it unless it goes badly.
-                if (!all && Judge(held, them) >= (_steady && OrdersOf(u.Id) is { Kind: Errand.Defend } on && on.Target == s.Id ? 0.0 : 0.2)) { won = true; break; }
+                if (!all && (maybe.Count == 0 ? Judge(held, them) : Expect(held, them, maybe)) >= (_steady && OrdersOf(u.Id) is { Kind: Errand.Defend } on && on.Target == s.Id ? 0.0 : 0.2)) { won = true; break; }
             }
             if (!won && !basic) continue;
             AllHome |= all;
