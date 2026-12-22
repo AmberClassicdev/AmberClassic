@@ -297,19 +297,20 @@ public static class VisionPackets
     }
 
     /// <summary>
-    /// One route as an entry of a 0x65 group (header 0: not a teleport, the point count, the net id, then the points on the 2-unit grid as
-    /// <see cref="WritePath"/> writes them). Retail sent every route this way: no 0xC2 in the 1.0.0.132 recordings
+    /// One route as an entry of a 0x65 group (the teleport flag, the point count, the net id, the teleport id when flagged
+    /// (<see cref="TeleportFlags"/>), then the points on the 2-unit grid as <see cref="WritePath"/> writes them). Retail sent every route this way: no 0xC2 in the 1.0.0.132 recordings
     /// (analyses/replays-132/pathing.md, P1). Null when a point is outside the signed-short grid.
     /// </summary>
-    public static byte[]? RouteEntry(uint netId, IReadOnlyList<Position2> waypoints, NavigationBounds bounds)
+    public static byte[]? RouteEntry(uint netId, IReadOnlyList<Position2> waypoints, NavigationBounds bounds, byte? teleportId = null)
     {
         // The entry's point count is 7 bits (the 0x65 reader masks it with 0x7F; 99 points at most in the recordings).
         if (waypoints.Count is 0 or > 0x7F) return null;
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
-        writer.Write((ushort)0);
+        writer.Write((ushort)(teleportId is null ? 0 : 1));
         writer.Write((ushort)waypoints.Count);
         writer.Write(netId);
+        if (teleportId is byte id) writer.Write(id);
         try { WritePath(writer, waypoints, bounds); }
         catch (ArgumentOutOfRangeException) { return null; }
         writer.Flush();
