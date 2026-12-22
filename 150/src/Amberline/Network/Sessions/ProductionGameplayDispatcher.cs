@@ -536,8 +536,9 @@ internal sealed partial class ProductionGameplayDispatcher
                 // the held order alone. The held cast goes through HandleCastRequest again when it fires, which checks the gates, the
                 // target and the range like a fresh press; a failure is dropped silently, as any refused cast is answered (no packet).
                 var queues = _spells.CreatesSpellCaster(context.Hero, request.Value);
-                // 1.0.0.150: a champion spell that only the hero's control state refuses is kept for the end of that state.
-                if (HoldCastBehindControl(context, request.Value, normal: queues)) return true;
+                // 1.0.0.150: a champion spell that only the hero's control state refuses is kept for the end of that state. For the caller (a robot's
+                // brain among them) the press is refused, as before: nothing is cast now.
+                if (HoldCastBehindControl(context, request.Value, normal: queues)) return false;
                 if (queues && context.Hero.Alive && SpellWindup.IsWindingUp(context.Hero))
                 {
                     if (!request.Value.IsSummoner && request.Value.Slot < SpellSystem.ChampionSlotCount &&
