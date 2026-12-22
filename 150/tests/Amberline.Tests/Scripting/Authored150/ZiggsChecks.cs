@@ -165,21 +165,55 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(11, mines.Count, "eleven mines lie in the field");
         TestAssert.True(mines.All(m => Dist150(m.Position, center) <= 201.0), "around the centre");
         var full = Mitigated150(Effect150("ZiggsE", 1, 1) + ziggs.AbilityPower * GameData.Default.Spell("ZiggsE").Coefficient, annie.SpellBlock);
-        annie.Position = mines[0].Position;
-        var first = Drops150(match, annie, 0.5);
+        // Riot's 1.0.0.151 traffic: the burst reaches 135 units from the mine to the unit's centre. Beyond an outer mine, the others are farther than that.
+        var outer = mines.Where(m => Dist150(m.Position, center) > 190.0).ToList();
+        TestAssert.Equal(8, outer.Count, "eight mines on the outer ring");
+        Position2 Beyond(Entity mine, double distance) => new(
+            mine.Position.X + (mine.Position.X - center.X) / Dist150(mine.Position, center) * distance,
+            mine.Position.Z + (mine.Position.Z - center.Z) / Dist150(mine.Position, center) * distance);
+        bool Lies(Entity mine) => mine.Buffs.Any(b => b.Name.Equals("ZiggsEMine", StringComparison.OrdinalIgnoreCase));
+        annie.Position = Beyond(outer[0], 140.0);
+        Drops150(match, annie, 0.6);
+        TestAssert.Equal(11, mines.Count(Lies), "no mine bursts at 140 units");
+        annie.Position = Beyond(outer[0], 125.0);
+        var first = Drops150(match, annie, 0.6);
         // The harness starts its heroes at 5000 health; the slow's stat refresh brings Annie back to her own maximum, so the first drop is
         // not the mine's damage alone. The second mine, past the slow, measures the formula (40 % of the full amount).
-        TestAssert.Equal(1, first.Count, "the mine under Annie bursts once: " + string.Join(", ", first));
+        TestAssert.Equal(1, first.Count, "the mine 125 units from Annie bursts once: " + string.Join(", ", first));
         TestAssert.True(HasBuff150(annie, "ZiggsESlow"), "slowed");
-        TestAssert.False(mines[0].Buffs.Any(b => b.Name.Equals("ZiggsEMine", StringComparison.OrdinalIgnoreCase)), "the mine is spent");
-        var far = mines.OrderByDescending(m => Dist150(m.Position, mines[0].Position)).First();
+        TestAssert.False(Lies(outer[0]), "the mine is spent");
+        TestAssert.Equal(10, mines.Count(Lies), "the others lie");
+        var far = outer.OrderByDescending(m => Dist150(m.Position, outer[0].Position)).First();
+        annie.Position = new Position2(center.X + 1000.0, center.Z);
         Drops150(match, annie, 2.0);
         TestAssert.False(HasBuff150(annie, "ZiggsESlow"), "the slow lasts Effect4 seconds");
         annie.Health = annie.MaxHealth;
-        annie.Position = far.Position;
-        var second = Drops150(match, annie, 0.5);
+        annie.Position = Beyond(far, 125.0);
+        var second = Drops150(match, annie, 0.6);
         TestAssert.Equal(1, second.Count, "another mine bursts");
         TestAssert.Near(full * 0.4, second[0].Damage, 2.0, "a further mine deals 40 %");
+    }
+
+    /// <summary>A mine that lands in a wall bursts at once instead of lying there (Riot's 1.0.0.151 traffic: 83 such mines, none of the 1213 that opened).</summary>
+    [Check("scripting.authored150-ziggs-e-mines-that-land-in-a-wall-do-not-lie")]
+    public static void ZiggsEMinesInAWall()
+    {
+        using var match = new Match("Ziggs", Team.Order, enemyChampion: "Annie");
+        var ziggs = match.Hero(0);
+        match.Hero(1).Position = new Position2(13000.0, 13000.0);
+        ziggs.Position = new Position2(6800.0, 7300.0);
+        var navigation = match.Runtime.Spells.Movement.Navigation;
+        // The nearest throw whose outer ring (200 units) is partly in a wall whatever its turn: its centre walkable, a quarter to three quarters of the ring not.
+        var center = Enumerable.Range(0, 72).SelectMany(a => Enumerable.Range(4, 14).Select(d => new Position2(
+                ziggs.Position.X + Math.Cos(a * Math.PI / 36.0) * d * 50.0, ziggs.Position.Z + Math.Sin(a * Math.PI / 36.0) * d * 50.0)))
+            .First(c => navigation.IsMovementWalkable(c) && Enumerable.Range(0, 72).Count(r => !navigation.IsMovementWalkable(new Position2(
+                c.X + Math.Cos(r * Math.PI / 36.0) * 200.0, c.Z + Math.Sin(r * Math.PI / 36.0) * 200.0))) is >= 18 and <= 54);
+        TestAssert.True(Cast150(match, ziggs, 2, center), "Hexplosive Minefield is cast");
+        Drops150(match, match.Hero(1), 2.0);
+        var lying = match.Runtime.World.Entities.Values
+            .Where(u => u.Placemarker && u.Buffs.Any(b => b.Name.Equals("ZiggsEMine", StringComparison.OrdinalIgnoreCase))).ToList();
+        TestAssert.True(lying.Count is > 0 and < 11, "some mines lie and some burst in the wall: " + lying.Count);
+        TestAssert.True(lying.All(m => navigation.IsMovementWalkable(m.Position)), "every lying mine is on walkable ground");
     }
 
     [Check("scripting.authored150-ziggs-r-full-at-the-centre-80-percent-outside")]

@@ -567,7 +567,12 @@ internal sealed partial class BbHookRouter : IBbHookSink
         // name it as the hit effect; owner decision, 27 October 2026: a foreign torch copied from another champion is a bug.
         if (data.Hit is { } hit && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, hit.Effect))
             DrawDefaultEffect(hit.Effect, hit.Bone, target, frame, world: true, besideScript: RecordHitBesideScript.Contains(script.Name));
-        if (data.After is { } after && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, after)) DrawDefaultEffect(after, null, target, frame);
+        // Both fields enabled with the same effect: Riot's server sends the hit effect and the after effect, in that order (1.0.0.150/151 traffic:
+        // Veigar's Baleful Strike, permission_shadowbolt_tar twice on 237 of 237 units; Gangplank's Parley, pirate_parley_tar twice on 333 of 333).
+        // They are the only two such records of 150.
+        var sameAsHit = data.Hit is { } first && data.After is { } second &&
+            string.Equals(Path.GetFileNameWithoutExtension(first.Effect), Path.GetFileNameWithoutExtension(second), StringComparison.OrdinalIgnoreCase);
+        if (data.After is { } after && !BbBuffRuntime.IsCopiedEffectCreate(script.Name, after)) DrawDefaultEffect(after, null, target, frame, besideScript: sameAsHit);
     }
 
     /// <summary>
