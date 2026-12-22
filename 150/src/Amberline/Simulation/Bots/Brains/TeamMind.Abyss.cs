@@ -24,13 +24,13 @@ public sealed partial class TeamMind
         _calls.Clear();
         var mates = ours.Where(u => !u.Dead).ToList();
         var seen = o.Enemies.Where(e => !e.Dead && e.Kind == UnitKind.Hero).ToList();
-        if (mates.Count == 0 || seen.Count == 0) { Turn(o, Stance.None); return; }
+        if (mates.Count == 0 || seen.Count == 0) { Cover = null; Turn(o, Stance.None); return; }
         var (gap, contact) = (double.MaxValue, default(Position2));
         foreach (var m in mates)
             foreach (var e in seen)
                 if (Gap(m, e) is var g && g < gap)
                     (gap, contact) = (g, new Position2((m.Position.X + e.Position.X) / 2.0, (m.Position.Z + e.Position.Z) / 2.0));
-        if (gap > BrawlReach) { Turn(o, Stance.None); return; }
+        if (gap > BrawlReach) { Cover = null; Turn(o, Stance.None); return; }
 
         double Eta(UnitView u) => Math.Max(0.0, MinimalBrain.Distance(u.Position, contact) - Math.Max(u.AttackRange, 500.0) - 150.0) / Math.Max(200.0, u.MoveSpeed);
         var foes = seen.Select(e => (Unit: e, Eta: Eta(e))).Where(x => x.Eta <= BrawlJoin).Select(x => Strength(x.Unit, x.Eta)).ToList();
@@ -46,12 +46,21 @@ public sealed partial class TeamMind
             if (MinimalBrain.Distance(contact, t.Position) > t.AttackRange + t.Radius + (t.Team == _team ? 100.0 : 250.0)) continue;
             if (t.Team != _team) foes.Add(Turret(t));
         }
-        var turrets = o.Structures.Where(t => t.Team == _team && !t.Dead && t.Kind == UnitKind.Turret && t.AttackDamage > 0.0 &&
-            MinimalBrain.Distance(contact, t.Position) <= t.AttackRange + t.Radius + 100.0).Select(Turret).ToList();
         var etas = mates.Select(m => (Unit: m, Eta: Eta(m))).Where(x => x.Eta <= BrawlJoin).ToList();
         var here = etas.Where(x => x.Eta <= 1.2).ToList();
-        var all = Judge([.. etas.Select(x => Strength(x.Unit, x.Eta)), .. turrets], foes);
-        var now = here.Count == etas.Count ? all : Judge([.. here.Select(x => Strength(x.Unit, x.Eta)), .. turrets], foes);
+        double Read(List<(UnitView Unit, double Eta)> who, List<Fighter> with) => Judge([.. who.Select(x => Strength(x.Unit, x.Eta)), .. with], foes);
+        // Our turret fights beside us only where it reaches: it wins the fight of those who come under it, not one further up the lane. So the
+        // team goes in on its own strength; short of that, with the turret's, only at who stands in its reach (Cover).
+        var turret = o.Structures.FirstOrDefault(t => t.Team == _team && !t.Dead && !t.Shrine && t.Kind == UnitKind.Turret && t.AttackDamage > 0.0 &&
+            MinimalBrain.Distance(contact, t.Position) <= t.AttackRange + t.Radius + 100.0);
+        var (all, now) = (Read(etas, []), Read(here, []));
+        Cover = null;
+        if (turret is not null && now < _tuning.AbyssEngage && seen.Any(e => MinimalBrain.Distance(e.Position, turret.Position) < turret.AttackRange + turret.Radius))
+        {
+            var held = new List<Fighter> { Turret(turret) };
+            (all, now) = (Read(etas, held), Read(here, held));
+            Cover = turret;
+        }
 
         // One stance, with a gap between going in and coming out, so the five neither trickle in nor turn back at the first wound.
         var fighting = _brawl == Stance.Engage;
@@ -68,6 +77,9 @@ public sealed partial class TeamMind
         foreach (var m in mates)
             if (Eta(m) <= BrawlJoin) _calls[m.Id] = new Call(stance, focus, all, contact, here.Count, foes.Count, rally);
     }
+
+    /// <summary>The turret of ours the team's stance leans on: only who stands in its reach is gone in at; null when it fights on its own strength.</summary>
+    public UnitView? Cover { get; private set; }
 
     private void Turn(Observation o, Stance stance)
     {
@@ -93,7 +105,13 @@ public sealed partial class TeamMind
         return true;
     }
 
+    /// <summary>Seconds before the first enemy that may be alive can stand within reach of a point (a hero's spells reach further than its walk).</summary>
+    public double Alone(Observation o, Position2 at) => Answers(o, at).Select(a => a.Eta - 1.5).DefaultIfEmpty(99.0).Min();
+
     // ---- The lane ----
+
+    /// <summary>Where the team falls back to and waits for its dead, as a share of the lane: its foremost turret that can be held.</summary>
+    public double Post { get; private set; } = 0.08;
 
     /// <summary>
     /// The one errand of the lane: the next structure when what the enemy can bring before it falls is beaten, else the wave, together. No
@@ -109,7 +127,19 @@ public sealed partial class TeamMind
         var lane = lanes[0];
         var foes = Math.Max(0, o.EnemyChampions.Count - o.EnemiesDead);
         // Those who come back one by one wait for each other under their next turret: walked up alone, each met five.
-        var post = lane.Own is { } own ? Along(lane.Route, own.Position) : 0.05;
+        // A turret their many are already at is not held by two: those wait at the one behind it, and the last one is always held.
+        var posts = o.Structures.Where(s => s.Team == _team && !s.Dead && !s.Shrine && s.Kind == UnitKind.Turret)
+            .Select(s => (Spot: Along(lane.Route, s.Position), At: s.Position)).OrderByDescending(s => s.Spot).ToList();
+        var post = posts.Count > 0 ? posts[^1].Spot : 0.05;
+        foreach (var (spot, at) in posts)
+        {
+            var there = o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Along(lane.Route, e.Position) < spot + 0.12);
+            var held = alive.Count(u => Along(lane.Route, u.Position) >= spot - 0.08);
+            if (there - held >= (spot > Post + 0.01 ? 1 : 2)) continue;
+            post = spot;
+            break;
+        }
+        Post = post;
         var up = alive.Count(u => Along(lane.Route, u.Position) >= post - 0.08);
         if (foes <= 1 || up >= foes || (Together ? up >= foes - 1 : up >= alive.Count && up >= foes - 1)) Together = true;
         else if (foes >= 2) Together = false;
