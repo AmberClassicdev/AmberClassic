@@ -39,7 +39,10 @@ BuffOnUpdateActionsBuildingBlocks = {
       ExecuteImmediately = true }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Level", SrcVar = "Level", SrcVarTable = "InstanceVars" } },
     { Function = BBSetVarInTable, Params = { DestVar = "Varus", SrcVar = "Attacker" } },
-    { Function = BBGetSpellEffect, Params = { DestVar = "Reach", SpellName = "VarusE", DataField = "CastRadius" } },
+    -- 300, not the record's CastRadius (235, the aiming circle). Riot's 1.0.0.151 replays: 169 units hit, spread evenly up to 297 from the
+    -- landing, minions and champions alike; no patch note names this radius. The slow has the same reach: it
+    -- was on 30 of the 31 units hit beyond 240 at the landing.
+    { Function = BBSetVarInTable, Params = { DestVar = "Reach", SrcValue = 300 } },
     { Function = BBGetSpellEffect, Params = { DestVar = "Slow", SpellName = "VarusE", Effect = 2, LevelVar = "Level" } },
     { Function = BBMath, Params = { Src1Var = "Slow", Src1Value = 0, Src2Value = -0.01, DestVar = "MoveSpeedMod", DestVarTable = "NextBuffVars", MathOp = MO_MULTIPLY } },
     { Function = BBSetVarInTable, Params = { DestVar = "AttackSpeedMod", DestVarTable = "NextBuffVars", SrcValue = 0 } },

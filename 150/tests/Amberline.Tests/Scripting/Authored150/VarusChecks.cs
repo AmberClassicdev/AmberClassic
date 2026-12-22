@@ -145,6 +145,24 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(HasBuff150(annie, "Slow"), "slowed");
     }
 
+    /// <summary>The blasts reach as far as Riot's did in the replays, further than the aiming circle of their records (235, 180, 220).</summary>
+    [Check("scripting.authored150-varus-syndra-zyra-blasts-reach-past-their-aiming-circle")]
+    public static void BlastRadii()
+    {
+        foreach (var (champion, slot, radius) in new[] { ("Varus", 2, 300.0), ("Syndra", 0, 210.0), ("Zyra", 0, 260.0) })
+            foreach (var (gap, hit) in new[] { (radius - 8.0, true), (radius + 8.0, false) })
+            {
+                using var match = new Match(champion, Team.Order, enemyChampion: "Annie");
+                var caster = match.Hero(0);
+                var annie = match.Hero(1);
+                var center = new Position2(caster.Position.X + 400.0, caster.Position.Z);
+                annie.Position = new Position2(center.X, center.Z + gap);
+                RealHealth150(match, annie);
+                TestAssert.True(Cast150(match, caster, slot, center), champion + " casts");
+                TestAssert.Equal(hit, Drops150(match, annie, 1.6).Count > 0, $"{champion}: a hero {gap:0} from the centre is " + (hit ? "hit" : "missed"));
+            }
+    }
+
     [Check("scripting.authored150-varus-r-roots-and-spreads-to-a-nearby-champion")]
     public static void VarusR()
     {

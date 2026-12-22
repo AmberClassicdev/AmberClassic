@@ -77,7 +77,9 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "BurstPos" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "ZyraQFissure", Effect = 1, LevelVar = "Level", LevelVarTable = "InstanceVars" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "ZyraQFissure", DataField = "Coefficient" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Radius", SpellName = "ZyraQFissure", DataField = "CastRadius" } },
+  -- 260, not the record's CastRadius (220, the aiming circle). Riot's replays: 18 units hit up to 242 (1.0.0.150) and 180 more, spread evenly
+  -- up to 260 (1.0.0.152).
+  { Function = BBSetVarInTable, Params = { DestVar = "Radius", SrcValue = 260 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Zyra", CenterVar = "BurstPos", Range = 0, RangeVar = "Radius",
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
     { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "ZyraSkin" } },
