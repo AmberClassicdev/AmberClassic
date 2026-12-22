@@ -144,6 +144,40 @@ public static class EffectLife150Checks
         NoFailure(match);
     }
 
+    [Check("authored150.lulu-whimsy-plays-its-clip-on-an-ally-only-and-lets-it-go")]
+    public static void LuluWhimsyClip()
+    {
+        using var match = Arena("Lulu", 400);
+        TestAssert.True(match.Cast(1, match.Foe), "Whimsy on the enemy casts");
+        match.Advance(0.2);
+        TestAssert.False(match.Foe.Buffs.Any(buff => buff.Name == "LuluWTwo"), "the polymorph waits its windup");
+        match.Advance(0.6);
+        TestAssert.True(match.Foe.Buffs.Any(buff => buff.Name == "LuluWTwo"), "and lands");
+        TestAssert.False(match.Log.Animations.Any(line => line.EndsWith(" Spell2")), "no clip from the server");
+        match.Refill();
+        TestAssert.True(match.Cast(1, match.Hero), "Whimsy on herself casts");
+        match.Advance(0.1);
+        TestAssert.True(match.Log.Animations.Any(line => line.EndsWith(" Spell2")), "the server plays the clip");
+        TestAssert.True(match.Hero.Buffs.Any(buff => buff.Name == "UnlockAnimation"), "with a timed unlock");
+        match.Advance(0.7);
+        TestAssert.False(match.Hero.Buffs.Any(buff => buff.Name == "UnlockAnimation"), "0.5 to 0.77 s later");
+        NoFailure(match);
+    }
+
+    [Check("authored150.garen-courage-glow-goes-with-the-shield")]
+    public static void GarenCourageGlow()
+    {
+        using var match = Arena("Garen", 800);
+        TestAssert.True(match.Cast(1, match.Hero), "Courage casts");
+        match.Advance(1.0);
+        var glow = Ids(match, "garen_commandingPresence_unit_buf_self.troy");
+        TestAssert.Equal(1, glow.Count, "the shield's glow");
+        TestAssert.False(match.Log.Killed.Contains(glow[0]), "lit while it lasts");
+        match.Advance(6.0);
+        TestAssert.True(match.Log.Killed.Contains(glow[0]), "gone with it");
+        NoFailure(match);
+    }
+
     [Check("authored150.lux-second-press-of-lucent-singularity-costs-nothing")]
     public static void LuxDetonation()
     {
