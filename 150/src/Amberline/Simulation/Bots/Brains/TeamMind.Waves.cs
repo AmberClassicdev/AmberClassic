@@ -105,6 +105,9 @@ public sealed partial class TeamMind
         {
             var at = PointAt(lane.Route, share);
             var foes = new List<Fighter>();
+            var maybe = new List<Fighter>();
+            // The nearer their base, the likelier one of them out of sight is about.
+            var about = Math.Clamp(0.15 + 0.9 * (share - 0.5), 0.15, 0.5);
             foreach (var e in o.Enemies)
             {
                 if (e.Dead || e.Kind != UnitKind.Hero) continue;
@@ -114,9 +117,11 @@ public sealed partial class TeamMind
             foreach (var (foe, since) in hidden)
             {
                 var eta = (1.15 * MinimalBrain.Distance(foe.Position, at) - 900.0) / Math.Max(300.0, foe.MoveSpeed) - since;
-                if (eta <= 4.0) foes.Add(Strength(foe, Math.Max(0.0, eta), Math.Max(0.3, Math.Exp(-Math.Max(0.0, since - 4.0) / 20.0))));
+                if (eta <= 4.0) maybe.Add(Strength(foe, Math.Max(0.0, eta), Math.Max(about, Math.Exp(-Math.Max(0.0, since - 4.0) / 20.0))));
             }
             if (foes.Count > 0 && Judge(ours, foes) < -0.25) break;
+            // A hero lost for a wave is a bad trade, a small chance of it one worth taking.
+            if (maybe.Count > 0 && Expect(ours, foes, maybe) < -0.22 * ours.Count) break;
             deep = share;
         }
         return deep;
