@@ -80,6 +80,12 @@ public sealed class UnitView
     public bool Recalling;
     /// <summary>Crowd control keeps it from moving (stun, root, suppression, ...).</summary>
     public bool Immobile;
+    /// <summary>1.0.0.150 (owner, 22 December 2026): seconds left during which blows cannot take its last point of health (Undying Rage), and
+    /// during which they take nothing (Kayle's Intervention, Zhonya's Hourglass), as its aura shows; 0 without. Stasis: it does nothing either.</summary>
+    public double UndyingFor, InvulnerableFor;
+    public bool Stasis;
+    /// <summary>1.0.0.150: seconds left of Zilean's Chrono Shift on it: killed, it comes back.</summary>
+    public double RevivesFor;
     /// <summary>Amber Classic: a champion carrying Smite (its summoner spells are shown to every player): the jungler.</summary>
     public bool Smite;
     /// <summary>Amber Classic: a hero channelling a spell (Katarina's Death Lotus, Nunu's Absolute Zero, ...), as everyone who sees it can tell.</summary>
@@ -242,6 +248,8 @@ public sealed class SelfView
     public bool Zombie;
     /// <summary>Where its own living summoned units stand (Heimerdinger's turrets, Malzahar's voidlings, ...).</summary>
     public List<Position2> Pets = new();
+    /// <summary>1.0.0.150: the share of its health each of them has left, in the order of <see cref="Pets"/>.</summary>
+    public List<double> PetHealth = new();
     /// <summary>Amber Classic (owner, 18 December 2026: "LeBlanc's clone should move, Shaco's too"): its controllable clone (Shaco's
     /// hallucination, LeBlanc's image, Mordekaiser's ghost), 0 when none.</summary>
     public uint Clone;
