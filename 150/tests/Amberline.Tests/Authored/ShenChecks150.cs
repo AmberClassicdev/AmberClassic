@@ -43,7 +43,11 @@ public static class ShenChecks150
         var lost = health - match.Foe.Health;
         var expected = match.Hero.AttackDamage + 4.0 + 4.0 * match.Hero.Level;
         TestAssert.Near(expected, lost, 1.0, $"attack + {4 + 4 * match.Hero.Level} magic at level {match.Hero.Level} with no bonus health");
+        // What the client shows (150 replay): 9 stacks at the strike, then the seconds left, rounded up.
+        TestAssert.Equal(9, timer!.Stacks, "the timer starts at 9 stacks");
         var struck = match.Now;
+        match.Advance(3.4);
+        TestAssert.Equal(6, Buff(match.Hero, "ShenWayOfTheNinjaCooldown")!.Stacks, "6 stacks between 3 and 4 seconds after the strike");
         TestAssert.Near(9.0, Gone(match, "ShenWayOfTheNinjaCooldown", 12.0) - struck, 0.15, "the timer is 9 seconds (V1.0.0.140b)");
         match.Advance(0.5);
         TestAssert.True(Buff(match.Hero, "ShenWayOfTheNinjaAura") is not null, "the Ki Strike is ready again");

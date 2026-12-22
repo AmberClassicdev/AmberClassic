@@ -218,8 +218,8 @@ public static partial class ChampionLiveRegressionChecks
             "a move away from the landing ally remains routable");
     }
 
-    [Check("spells-live-ezreal-qw-stop-animation-on-move")]
-    public static void EzrealMoveStopsQAndWAnimation()
+    [Check("spells-live-ezreal-qw-sends-no-stop-animation-on-move")]
+    public static void EzrealMoveSendsNoStopForQAndW()
     {
         foreach (var slot in new[] { 0, 1 })
         foreach (var afterLaunch in new[] { false, true })
@@ -256,8 +256,9 @@ public static partial class ChampionLiveRegressionChecks
             }
             else
             {
-                TestAssert.True(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0x2B),
-                    "a movement order after launch emits native stop-animation for the Q/W clip");
+                // 1.0.0.150: Riot's servers sent no stop after 2362 Mystic Shot and 566 Essence Flux missiles (SpellSystem.StopCastGesture).
+                TestAssert.False(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0x2B),
+                    "a movement order after launch sends no stop for the Q/W clip");
                 if (order != 3)
                     TestAssert.True(match.Captures[0].Packets.Any(packet => Opcode(packet) == 0xC2),
                         "the same movement order emits the authoritative stop waypoint");

@@ -263,7 +263,7 @@ public static class BbRenektonChecks
         var furyBefore = match.Hero.Mana;
         match.Advance(3.0);
         TestAssert.Near(120.0, foeBefore - match.Foe.Health, 25.0, "forty magic damage a second in its area for three seconds (a 20 more or less with the pass)");
-        TestAssert.Near(15.0, match.Hero.Mana - furyBefore, 1.0, "five fury a second while it lasts");
+        TestAssert.Near(15.0, match.Hero.Mana - furyBefore, 2.6, "five fury a second while it lasts (half a second's share more or less with the pass)");
 
         match.Advance(12.5);
         TestAssert.False(match.Hero.Buffs.Any(buff => buff.Name == "RenektonReignOfTheTyrant"), "the form ends fifteen seconds after the cast");

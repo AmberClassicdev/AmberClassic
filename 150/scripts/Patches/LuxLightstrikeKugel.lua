@@ -7,7 +7,16 @@
 -- hidden byte clear, 5 s: 543 adds in Riot's 1.0.0.151 replays). A BUFF_Internal buff never reaches the 150 client, so the add carries Riot's type.
 -- The 132 file's torch LuxLightstrike_mis.troy stayed on Lux while the singularity stood: Riot's server sent that effect only unbound, at the
 -- singularity (1.0.0.150/151 replays: 588 of 588), so the slot is turned off.
+-- The second press (LuxLightstrikeToggle, the detonation) costs nothing on Riot's server: mana 0 in 500 of 500 cast answers of the 1.0.0.151
+-- replays, while its 150 record holds the first press's cost. The slot's cost is lowered to 0 as long as the singularity stands, the way
+-- the shipped scripts do it (DeathDefiedBuff: BBSetPARCostInc -150).
 Patches = {
+  { Global = "OnBuffActivateBuildingBlocks", Append = {
+      { Function = BBSetPARCostInc, Params = { SpellSlotOwnerVar = "Owner", SpellSlot = 2, SlotType = SpellSlots, Cost = -150, PARType = PAR_MANA } },
+    } },
+  { Global = "OnBuffDeactivateBuildingBlocks", Append = {
+      { Function = BBSetPARCostInc, Params = { SpellSlotOwnerVar = "Owner", SpellSlot = 2, SlotType = SpellSlots, Cost = 0, PARType = PAR_MANA } },
+    } },
   { Global = "AutoBuffActivateEffect", Value = "" },
   { Global = "SpellOnMissileEndBuildingBlocks", Function = "BBSpellBuffAdd", Where = { BuffType = "BUFF_Internal" },
     Set = { BuffType = BUFF_CombatEnchancer, BuffName = "LuxLightstrikeKugel" } },

@@ -764,6 +764,33 @@ public static class Patch150WireChecks
     }
 
 
+    [Check("protocol.150-same-champion-in-two-skins-keeps-each-package")]
+    public static void SameChampionInTwoSkinsKeepsEachPackage()
+    {
+        // Riot's 1.0.0.150/151 server keyed every effect of a skin 1 Kha'Zix under Khazix01 (4 609 effects in 6 replays): the caster's skin decides.
+        const uint first = 0x40000021, second = 0x40000022, leap = 0x2222, firstLeap = 0x40000900, secondLeap = 0x40000901, foreign = 0x40000902;
+        var buff = SpellPackets.BuffNameHash("KhazixPDamage");
+        uint Key(string character, int skin) => Patch150Wire.CharacterPackageHash(character, skin);
+        var units = new Patch150Units
+        {
+            FxOwners = hash => hash == leap ? [("Khazix", -1)] : null,
+            BuffOwners = hash => hash == buff ? ["Khazix"] : null,
+            FxPackageOfEffect = id => id switch { firstLeap => Key("Khazix", 0), secondLeap => Key("Khazix", 1), foreign => Key("Ahri", 3), _ => 0 },
+            BuffPackageOfAdd = (holder, _) => holder == second ? Key("Khazix", 1) : Key("Khazix", 0),
+        };
+        Wire(SpawnPackets.CreateHero(first, 1, "Player", "Khazix", teamIsOrder: true, skinId: 0), units);
+        Wire(SpawnPackets.CreateHero(second, 2, "Other", "Khazix", teamIsOrder: false, skinId: 1), units);
+        uint Effect(uint id) => BinaryPrimitives.ReadUInt32LittleEndian(Wire(FxPackets.CreateGroup(leap, id, new(100, 200),
+            new NavigationBounds(0, 14000, 0, 14000), (_, _) => 0f), units).AsSpan(6));
+        uint Added(uint holder) => BinaryPrimitives.ReadUInt32LittleEndian(
+            Wire(SpellPackets.AddBuff(new BuffAdd(holder, 3, 5, buff, 0f, holder, 1, 0, 2f)), units).AsSpan(13));
+        TestAssert.Equal(Key("Khazix", 0), Effect(firstLeap), "the base Kha'Zix's leap");
+        TestAssert.Equal(Key("Khazix", 1), Effect(secondLeap), "the Mecha Kha'Zix's leap");
+        TestAssert.Equal(Key("Khazix", 0), Effect(foreign), "another character's key: the folder's package, in the first skin given");
+        TestAssert.Equal(Key("Khazix", 0), Added(first), "the base Kha'Zix's buff");
+        TestAssert.Equal(Key("Khazix", 1), Added(second), "the Mecha Kha'Zix's buff");
+    }
+
     [Check("protocol.150-fx-script-origin-package")]
     public static void FxCreateGroupNamesTheScriptOriginPackage()
     {

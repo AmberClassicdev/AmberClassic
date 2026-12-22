@@ -17,6 +17,8 @@ TargetExecuteBuildingBlocks = {
   {Function = BBSpawnMinion, Params = {Name = "HiddenMinion", Skin = "SwainBeam", AiScript = "idle.lua", PosVar = "RavenPosition", Team = TEAM_ORDER,
     TeamVar = "TeamID", Stunned = false, Rooted = true, Silenced = false, Invulnerable = true, MagicImmune = true, IgnoreCollision = true,
     Placemarker = false, VisibilitySize = 0, DestVar = "Raven", GoldRedirectTargetVar = "Owner"}},
+  {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "Skin"}}, -- the raven's buffs draw Swain's skin (Patches/SwainBeam.lua)
+  {Function = BBSetVarInTable, Params = {DestVar = "SwainSkin", DestVarTable = "NextBuffVars", SrcVar = "Skin"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Slow", Effect = 2}},
   {Function = BBMath, Params = {Src1Var = "Slow", Src1Value = 0, Src2Value = -100, DestVar = "MoveSpeedMod", DestVarTable = "NextBuffVars", MathOp = MO_DIVIDE}},
   {Function = BBSetVarInTable, Params = {DestVar = "AttackSpeedMod", DestVarTable = "NextBuffVars", SrcValue = 0}},
