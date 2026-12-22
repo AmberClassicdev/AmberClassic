@@ -8,7 +8,8 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetSpellEffect, Params = { DestVar = "AttackSpeed", Effect = 1 } },
   { Function = BBMath, Params = { Src1Var = "AttackSpeed", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVarTable = "NextBuffVars", DestVar = "AttackSpeed" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Duration", Effect = 2 } },
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraFlurry", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Haste, Duration = 0, DurationVar = "Duration", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+  -- Riot typed it BUFF_CombatEnchancer, not BUFF_Haste (1.0.0.151 replays, every add).
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraFlurry", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 0, DurationVar = "Duration", MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
 }
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "AttackSpeed", RequiredVarTable = "InstanceVars" } },
