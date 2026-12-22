@@ -630,6 +630,23 @@ public sealed class BbChampionModule : IChampionSpellModule
             }
             : info;
 
+    /// <summary>
+    /// The target list of the cast packet of a self area or a ground area, as recorded 1.0.0.132 games show it (264 games, 22 December 2026,
+    /// every SelfAOE and Area spell of the slots 0 to 3 with 20 casts or more): the units the spell's own <c>Flags</c> admit whose centre is
+    /// within <c>CastRadius</c> of the caster or of the clicked point, the caster included when the flags take it (Tides of Blood, Pulverize,
+    /// Triumphant Roar, Sona's three songs). The farthest listed unit stands at the radius for each of them. A spell whose flags name no unit
+    /// kind at all (Raise Morale, Playful: <c>AlwaysSelf</c> alone) listed units of every team. It goes on the packet after
+    /// <see cref="SpellSystem.BuildChampionCastInfo"/>, whose reveal routine keeps reading the enemies only. The Area spells that are a missile themselves
+    /// (Resolute Smite, Miasma, Lucent Singularity: <see cref="CastLocation"/>) keep their empty list: retail lists the units there too, but the
+    /// effect of that list on the client's missile is not checked in play.
+    /// </summary>
+    private static IReadOnlyList<SpellCastTarget> ListedInArea(SpellSystem system, Entity hero, Position2 centre, double radius, HashSet<string> flags)
+    {
+        if (!flags.Any(flag => flag.StartsWith("Affect", StringComparison.Ordinal)))
+            flags = [.. flags, "AffectEnemies", "AffectFriends", "AffectNeutral", "AffectMinions", "AffectHeroes"];
+        return SpellSystem.CastTargetsOf(BbSpellTargeting.Area(system, hero, centre, radius, flags));
+    }
+
     /// <summary>The <c>isForceCastingOrChannelling</c> bit of <see cref="SpellCastInfo.Flags"/> (0x04).</summary>
     private const byte ChannellingFlag = 0x04;
 
@@ -754,7 +771,8 @@ public sealed class BbChampionModule : IChampionSpellModule
         }
         // The list is the enemies within the radius of the caster (the maintained cast-list rule, as CastArea): it is what reveals the
         // caster to the units it strikes (SpellRevealsChampion; Janna's Monsoon sets none, which the client reads as true).
-        var castInfo = system.BuildChampionCastInfo(hero, cast, slot, aim, system.AreaCastTargets(hero, hero.Position, spell.CastRadius), 0, aim);
+        var castInfo = system.BuildChampionCastInfo(hero, cast, slot, aim, system.AreaCastTargets(hero, hero.Position, spell.CastRadius), 0, aim)
+            with { Targets = ListedInArea(system, hero, hero.Position, spell.CastRadius, flags) };
         castInfo = Channelled(script, castInfo);
         if (system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, castInfo);
         // SelfExecute runs at the cast frame (see BbHookRouter.RunSelfExecute): a windup spell runs it when the windup ends, right
@@ -811,7 +829,8 @@ public sealed class BbChampionModule : IChampionSpellModule
         var point = SummonFloor(system, script, clicked);
         var at = new Position3(point.X, request.Position.Y, point.Z);
         var castInfo = system.BuildChampionCastInfo(hero, cast, slot, new Position3(clicked.X, request.Position.Y, clicked.Z),
-            system.AreaCastTargets(hero, clicked, spell.CastRadius), 0, new Position3(clicked.X, request.Position.Y, clicked.Z));
+            system.AreaCastTargets(hero, clicked, spell.CastRadius), 0, new Position3(clicked.X, request.Position.Y, clicked.Z))
+            with { Targets = ListedInArea(system, hero, clicked, spell.CastRadius, flags) };
         castInfo = Channelled(script, castInfo);
         if (system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, castInfo);
         IReadOnlyList<Entity> Victims(SpellSystem sys) => BbSpellTargeting.Area(sys, hero, point, spell.CastRadius, flags);
@@ -878,6 +897,8 @@ public sealed class BbChampionModule : IChampionSpellModule
         var line = IsLineSkillshot(spell, type);
         var missileId = line ? system.World.Allocate(UnitType.Missile) : 0u;
         var castInfo = system.BuildChampionCastInfo(hero, cast, slot, at, Array.Empty<SpellCastTarget>(), missileId, end);
+        // Recorded 1.0.0.132 games: Orianna's W (180 of 181 casts) and R (23 of 23), the two OffsetAOE spells, list the caster alone.
+        if (type == OffsetAOE) castInfo = castInfo with { Targets = [new SpellCastTarget(hero.NetId, Ground(system, hero.Position), 0)] };
         castInfo = Channelled(script, castInfo);
         if (system.Effects.IsReferenceReady(hero))
         {
