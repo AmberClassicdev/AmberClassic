@@ -9,6 +9,10 @@
 -- from Vilemaw's first spawn (600 s, as the Ancient Golem's spawnTime 101 is its own); the wiki's 5011 and 143 are its readings of a
 -- live Vilemaw, not reproduced exactly.
 CharOnActivateBuildingBlocks = {
+  -- Immovable, as the Baron's 1.0.0.132 CharScriptWorm sets it: Riot's server replicated Vilemaw's action state as 0x0A (can cast, immovable; it
+  -- neither attacks nor moves) in the three replays that have it (1.0.0.151 spectators 0b45a6be, 8c52f4f3, 6204835c). Leashed.luaobj 1.0.0.150 asks
+  -- it (GetAmImmovable) to give up a target that left the attack range.
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetImmovable } },
   -- The rotation's state (TT_ActionTimer, TT_ActionTimer2): fighting (Aggro_Idle1), a pair of stings done since the last Smash series, slams left.
   { Function = BBSetVarInTable, Params = { DestVar = "Aggro", DestVarTable = "CharVars", SrcValue = false } },
   { Function = BBSetVarInTable, Params = { DestVar = "Stung", DestVarTable = "CharVars", SrcValue = false } },
@@ -46,7 +50,8 @@ UpdateSelfBuffStatsBuildingBlocks = {
       CanMitigateDuration = false, IsHiddenOnClient = false } },
   } },
 }
--- The rotation starts on the first damage Vilemaw takes (CharScriptWorm's CharOnPreDamage answers the same way) and then runs while Vilemaw lives.
+-- The rotation starts on the first damage Vilemaw takes (CharScriptWorm's CharOnPreDamage answers the same way) and its timers then run while Vilemaw
+-- lives; they act only while Leashed.luaobj holds a target (TT_ActionTimer).
 -- Reconstruction: the first timer is CharScriptWorm's 0.5 s ActionTimer poll (Spells/ActionTimer.luaobj, 1.0.0.132). The Vortex waits 20 s from
 -- the first hit (TT_SpiderbossVortexCD): Riot's Vilemaw did not cast it in a 12 s fight (replay 1.0.0.151 0b45a6be), see TT_ActionTimer.
 CharOnPreDamageBuildingBlocks = {
